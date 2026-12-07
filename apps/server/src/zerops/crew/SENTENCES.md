@@ -1,4 +1,4 @@
-next: CM83
+next: CM84
 
 - CM1 — A task the lead plans waits as a proposal for the person's Start unless the run lets the lead start tasks; a task from the person or from a message is queued at once, and Start queues a proposal
 - CM2 — A crewmate's turn that fails for infrastructure queues its task again once, as its next attempt; a second such ending parks the task
@@ -82,4 +82,4 @@ next: CM83
 - CM80 — A crewmate's persona is said in its prompt after its job; breaks: a crewmate never hears the persona the person gave it
 - CM81 — A crewmate with no persona is told nothing of one: its prompt ends with its job; breaks: a crewmate without a persona is told of one that no longer applies
 - CM82 — A saved persona, given, changed or taken away, bumps only that crewmate's job version and marks only it, as a saved job does; breaks: a crewmate goes on in the conversation it started with the persona it had
-- CM+1 — Once a crew is removed, the Mate's crewmates file keeps only the crewmates some crew still seats and says whom it dropped; with nobody to drop it is left as it is
+- CM83 — Once a crew is removed, the Mate's crewmates file keeps only the crewmates some crew still seats and says whom it dropped; with nobody to drop it is left as it is

@@ -96,7 +96,8 @@ export type CrewTabLine =
   /** Being edited: *Remove crew* (off while the crew has a task) and Done. */
   | { readonly kind: "edit"; readonly removable: boolean }
   /** *Remove crew* asks: Remove, or Keep it. */
-  | { readonly kind: "remove" }
+  /** Remove crew asks; `leaving`: the crewmates who go from the Mate with it, by name. */
+  | { readonly kind: "remove"; readonly leaving: ReadonlyArray<string> }
   /** A new crew: *Create crew*, off while a seat it needs is empty (`missing`). */
   | { readonly kind: "create"; readonly missing: ReadonlyArray<CrewMissingSeat> };
 
@@ -117,6 +118,8 @@ export interface CrewTabLineInput {
   readonly crewmates: ReadonlyArray<
     Pick<Crewmate, "handle" | "kind" | "displayName" | "currentThreadId">
   >;
+  /** Who would go from the Mate with the crew (`crewmatesOnlyHere`), by name; asked when removing. */
+  readonly leaving?: ReadonlyArray<string> | undefined;
 }
 
 /** The press for what waits: the first need, on whom it stands (`crewNeedOwner`), and the rest. */
@@ -147,7 +150,7 @@ export function crewTabLine(card: CrewTabLineInput): CrewTabLine {
   }
   // A crew with a task, at work or up next, is never removed: its task would be left half done.
   const removable = !card.atWork && card.upNext === undefined;
-  if (card.mode === "removing" && removable) return { kind: "remove" };
+  if (card.mode === "removing" && removable) return { kind: "remove", leaving: card.leaving ?? [] };
   if (card.mode !== "shown") return { kind: "edit", removable };
   // At work, what waits stands in the conversation's cards, and the faces wear the dot.
   if (card.atWork) return { kind: "work" };

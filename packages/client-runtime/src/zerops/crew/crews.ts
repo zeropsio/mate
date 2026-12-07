@@ -62,6 +62,19 @@ export function crewSeatCandidates<C extends { readonly handle: string }>(
 }
 
 /**
+ * Of a crew's crewmates (`handles`), those no other of the Mate's crews seats (`others`, each
+ * crew's seated handles): a crewmate lives while a crew seats it, so these go from the Mate with
+ * this crew, or with their removal from it.
+ */
+export function crewmatesOnlyHere(
+  handles: ReadonlyArray<string>,
+  others: ReadonlyArray<ReadonlyArray<string>>,
+): ReadonlyArray<string> {
+  const elsewhere = new Set(others.flat());
+  return handles.filter((handle) => !elsewhere.has(handle));
+}
+
+/**
  * The crew the Mate's card offers for a task (*Use <crew>*): the first free crew with a lead and
  * nothing up next, else the first with a lead and nothing up next, whose task then waits; `null`
  * where no crew can take one.

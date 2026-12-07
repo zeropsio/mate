@@ -1,4 +1,4 @@
-next: CA70
+next: CA71
 
 - CA8 — A confirmed delivery names the exact accepted commits on the branch that holds them and asks for that branch's Draft. An answer with only local edits cannot start a delivery
 - CA1 — A crewmate's login is run only by the person who signed it in: another viewer finds it closed, with whose it is
@@ -64,3 +64,4 @@ next: CA70
 - CA67 — A crew's card not at work, with something of it waiting on the reader, ends its line in one press: the first need in the words the menu's Needs you says it in, naming the crewmate it stands on (the lead where it names nobody), the count of the rest, opening that crewmate's conversation in this crew or its page where it has none there yet; at work its line holds no such press; breaks: a stopped crew whose lead's plan waits says only Give it a task, and nothing leads to the plan
 - CA68 — Being edited, a line-up at 44 draws at 36 where its faces, the reader and its ghost seats come to more than seven, and stays at 44 at seven; shown, the same crew keeps 44; breaks: a crew of six being edited wraps its Builds group and leaves a ghost seat alone on a second line
 - CA69 — While no crewmate reviews, the Reviews seat is the Mate's own person: the reader in their own Mate, said as You, and in a Mate the reader only reads along in, its owner by name; breaks: a colleague's crew says You review it, to a reader who cannot
+- CA70 — Remove crew's question names the crewmates no other of the Mate's crews seats, who go from the Mate with it, and none another crew seats; breaks: removing a crew deletes crewmates the person was never told about, or names one that stays in another crew

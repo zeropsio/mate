@@ -39,7 +39,7 @@ import {
   crewRunActive,
   crewRunStanding,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import { crewSeatCandidates } from "@t3tools/client-runtime/zerops/crew/crews";
+import { crewSeatCandidates, crewmatesOnlyHere } from "@t3tools/client-runtime/zerops/crew/crews";
 import { crewmatesOfMate } from "@t3tools/client-runtime/data";
 import { crewStartOf } from "@t3tools/client-runtime/zerops/crew/crewValues";
 import {
@@ -140,6 +140,8 @@ interface CrewSectionHostProps {
   readonly cost: CrewMeterRead;
   /** Where the Mate's builders can work: its dev services, as any of its crews reads them. */
   readonly devHosts: ReadonlyArray<CrewDevHost>;
+  /** The Mate's other crews' seated crewmates, by handle: who leaves with this crew is the rest. */
+  readonly elsewhere: ReadonlyArray<ReadonlyArray<string>>;
   /** The crewmate shown in place of the crews, when it is this crew's; `null` draws the crew. */
   readonly tabView: CrewTabView | null;
   readonly setView: (view: CrewTabView | null) => void;
@@ -172,6 +174,7 @@ export function CrewSectionHost({
   onSignIn,
   cost,
   devHosts,
+  elsewhere,
   tabView: asked,
   setView,
   several,
@@ -275,6 +278,11 @@ export function CrewSectionHost({
         ? crewAsking(snapshot.attention, snapshot.crewmates)
         : NOBODY_ASKS,
   });
+  // Who goes from the Mate with this crew, or with their removal from it: no other crew seats them.
+  const onlyHere = crewmatesOnlyHere(
+    seats.map((seat) => seat.handle),
+    elsewhere,
+  );
   const editing = !created || mode !== "shown";
   const line = crewTabLine({
     mode: created ? mode : "new",
@@ -285,6 +293,7 @@ export function CrewSectionHost({
     crewId,
     needs: created && snapshot !== null ? snapshot.attention : [],
     crewmates: created && snapshot !== null ? snapshot.crewmates : [],
+    leaving: onlyHere.map((handle) => seats.find((seat) => seat.handle === handle)?.name ?? handle),
   });
   const hasLead = seats.some((seat) => seat.kind === "lead");
   // The Mate's crewmates, from every crew: a ghost seat offers those this crew does not seat yet.
@@ -374,7 +383,8 @@ export function CrewSectionHost({
    */
   const remove = async (handle: string, ask: boolean) => {
     const name = seats.find((row) => row.handle === handle)?.name ?? "";
-    if (ask && !(await requestConfirmDialog(crewRemoveConfirm(name)))) return;
+    if (ask && !(await requestConfirmDialog(crewRemoveConfirm(name, onlyHere.includes(handle)))))
+      return;
     if (!created || !standing.has(handle)) {
       const saved = await save(
         { ...definition, members: definition.members.filter((member) => member.handle !== handle) },

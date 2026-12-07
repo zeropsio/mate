@@ -1021,8 +1021,6 @@ export const CREW_WORDS = {
   edit: "Edit",
   removeCrew: "Remove crew",
   removeCrewOff: "A crew with a task cannot be removed",
-  /** Remove crew's question, asked on the crew's line: Remove, or Keep it. */
-  removeAsk: "Remove this crew?",
   remove: "Remove",
   keepIt: "Keep it",
   /** The press after the last crew that adds another. */
@@ -1082,6 +1080,22 @@ export const crewSeatTip = (
   };
   return `${name} · ${seat} · ${words[corner]}`;
 };
+
+/** Names as a sentence lists them: "Ines", "Ines and Theo", "Ines, Theo and 2 others". */
+export function crewNamesWords(names: ReadonlyArray<string>): string {
+  if (names.length <= 1) return names[0] ?? "";
+  if (names.length <= 3) return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return `${names.slice(0, 2).join(", ")} and ${names.length - 2} others`;
+}
+
+/**
+ * Remove crew's question, asked on the crew's line beside Remove and Keep it: with the crewmates
+ * no other crew seats, who go from the Mate with it (`crewmatesOnlyHere`).
+ */
+export function crewRemoveAsk(leaving: ReadonlyArray<string>): string {
+  if (leaving.length === 0) return "Remove this crew?";
+  return `Remove this crew? ${crewNamesWords(leaving)} ${leaving.length === 1 ? "goes" : "go"} with it.`;
+}
 
 /** The remove mark on a face while its crew is edited: "Remove Theo from the crew". */
 export const crewSeatRemoveTip = (name: string): string => `Remove ${name} from the crew`;
@@ -1193,7 +1207,12 @@ export const crewRoleWord = (mateName: string, kind: Crewmate["kind"]): string =
 
 /* ------------------------------------------------------------ confirms, asks */
 
-export const crewRemoveConfirm = (name: string): string => `Remove ${name} from the crew?`;
+/**
+ * A crewmate's removal from its crew, asked first; `last` where no other crew seats it, so it goes
+ * from the Mate.
+ */
+export const crewRemoveConfirm = (name: string, last: boolean): string =>
+  last ? `Remove ${name} for good? ${name} is in no other crew.` : `Remove ${name} from the crew?`;
 
 export const crewRemoveUnlandedConfirm = (name: string, mateName: string): string =>
   `Some of ${crewPossessive(name)} work isn't in ${crewPossessive(mateName)} code. Drop it and remove ${name}?`;

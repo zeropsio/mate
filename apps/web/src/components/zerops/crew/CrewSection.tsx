@@ -18,7 +18,11 @@ import type {
   CrewMissingSeat,
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import type { CrewLineUpModel, CrewSeatOpen } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
-import { CREW_WORDS, crewCreateOff } from "@t3tools/client-runtime/zerops/crew/phrases";
+import {
+  CREW_WORDS,
+  crewCreateOff,
+  crewRemoveAsk,
+} from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   PROCESS_PRESS_WORDS,
   WORK_PHASE_WORDS,
@@ -333,7 +337,9 @@ function Line({
     case "remove":
       return (
         <>
-          <span className="text-body text-foreground">{CREW_WORDS.removeAsk}</span>
+          <span className="min-w-0 truncate text-body text-foreground">
+            {crewRemoveAsk(line.leaving)}
+          </span>
           <Button disabled={busy} onClick={presses.onRemove} size="sm" variant="destructive">
             {CREW_WORDS.remove}
           </Button>

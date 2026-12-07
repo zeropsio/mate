@@ -1,6 +1,8 @@
 import { ThreadId, type Crewmate } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
+import { crewmatesOnlyHere } from "./crews.ts";
+
 import {
   crewCardKind,
   crewTabLine,
@@ -107,7 +109,7 @@ it("CA63: A crew being edited offers Remove crew only while it holds no task, at
     { kind: "edit", removable: true },
     { kind: "edit", removable: false },
     { kind: "edit", removable: false },
-    { kind: "remove" },
+    { kind: "remove", leaving: [] },
     { kind: "edit", removable: false },
   ]);
 });
@@ -214,4 +216,20 @@ it("CA67: A crew's card not at work, with something of it waiting on the reader,
     },
     { kind: "work" },
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crews.ts |   return handles.filter((handle) => !elsewhere.has(handle)); →   return handles;
+it("CA70: Remove crew's question names the crewmates no other of the Mate's crews seats, who go from the Mate with it, and none another crew seats; breaks: removing a crew deletes crewmates the person was never told about, or names one that stays in another crew", () => {
+  const leaving = (others: ReadonlyArray<ReadonlyArray<string>>) => {
+    const line = shown({
+      mode: "removing",
+      leaving: crewmatesOnlyHere(["ines", "theo", "mira"], others),
+    });
+    return line.kind === "remove" ? line.leaving : null;
+  };
+  expect({
+    alone: leaving([]),
+    shared: leaving([["theo"], ["mira", "pax"]]),
+    allShared: leaving([["ines", "theo", "mira"]]),
+  }).toEqual({ alone: ["ines", "theo", "mira"], shared: ["ines"], allShared: [] });
 });

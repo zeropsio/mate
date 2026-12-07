@@ -123,7 +123,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/crew/CrewHome.ts |       for (const member of parsed.definition.members) seated.add(member.handle); →       for (const member of parsed.definition.members.slice(1)) seated.add(member.handle);
 it.effect(
-  "CM+1: Once a crew is removed, the Mate's crewmates file keeps only the crewmates some crew still seats and says whom it dropped; with nobody to drop it is left as it is",
+  "CM83: Once a crew is removed, the Mate's crewmates file keeps only the crewmates some crew still seats and says whom it dropped; with nobody to drop it is left as it is",
   () =>
     withHome(
       testTempDir("t3-crew-home-"),
