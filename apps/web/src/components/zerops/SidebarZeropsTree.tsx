@@ -10,14 +10,10 @@ import { KeptGitQuestions } from "./KeptGitQuestions";
 import { menuMateKeys, shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import { useAutomatedKey } from "~/zerops/useAutomationSettings";
 import { useMateTaskChangeStanding } from "~/zerops/useTaskChangeStanding";
-import { useOrgOffers } from "../../zerops/useHqOffers";
 import { useCodeStandings } from "../../zerops/useCodeStandings";
-import { useAddMateDoor, type AddMateDoor } from "../../zerops/addMateDoor";
+import { type AddMateDoor } from "../../zerops/addMateDoor";
 import { useNavigate } from "@tanstack/react-router";
-import { codeStandingLine, projectDeleteOffered } from "@t3tools/client-runtime/zerops";
-import { useNewMateGate } from "../../zerops/useNewMateGates";
-import { environmentDoorLabel } from "~/zerops/putLive.logic";
-import { useAddressesSheet } from "~/zerops/addressesSheet";
+import { codeStandingLine } from "@t3tools/client-runtime/zerops";
 import { readMenuRowsMemory, writeMenuRowsMemory } from "~/zerops/mateIdentityMemory";
 import { useHeldFor } from "~/zerops/useHeldFor";
 import { hqNavigationAtom } from "~/state/zerops";
@@ -104,13 +100,11 @@ import {
   type CanonicalEnvironmentRow as EnvironmentRow,
   type FlowPullRequest,
   type MateLineStanding,
-  type GroupFlowPreview,
   type Moved,
   type GroupFlow,
   type GroupEnvironmentTier,
   type GroupFlowStop,
   type ListedStop,
-  applicationEnvironments,
   type StopComing,
   type ZeropsEnvironmentRole,
   type ZeropsEnvironmentServices,
@@ -140,8 +134,9 @@ import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/bra
 import {
   BellOffIcon,
   BoxIcon,
-  CloudOffIcon,
   LayoutDashboardIcon,
+  SettingsIcon,
+  CloudOffIcon,
   PauseIcon,
   PlusIcon,
   SquareIcon,
@@ -169,7 +164,11 @@ import { changeStandingLine } from "@t3tools/client-runtime/zerops";
 import { formatShortTimestamp, formatUpcomingTimestamp } from "~/timestampFormat";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
-import { SidebarBirthMenu, SidebarComingEnds, type SharedBirthRow } from "./SidebarComingEnds";
+import { StoppedCreationDialog, type SharedBirthRow } from "./SidebarComingEnds";
+import type { SidebarMateActions } from "./mateActions/useSidebarMateActions";
+import { mateSettingsLocation } from "../settingsNext/mates/mates.logic";
+import { useOptionalSidebar } from "../ui/sidebar";
+import { Link } from "@tanstack/react-router";
 import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
 import { stopInk, StopGlyph } from "../ui/stops";
@@ -224,8 +223,6 @@ import { MateWorkingTime } from "./SidebarMateWorkingTime";
 import { FACE_CUT, FACE_CUT_KID, FACE_PALE } from "./menuFace";
 import { PlatformProjectRow } from "./SidebarPlatformProjectRow";
 import { useRowDrag } from "./SidebarRowDrag";
-import { useMateCrew } from "~/zerops/crew/useCrew";
-import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { projectFolded } from "~/zerops/collapsedProjects";
 import { menuComingMatesAtom, menuPersonFactsAtom } from "./SidebarRail";
@@ -235,8 +232,6 @@ import {
   rememberProjectsOnScreen,
   useProjectOrder,
 } from "~/zerops/projectOrderPreference";
-import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
-import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
 import {
   useHqPersonNames,
   useHqProjectPerson,
@@ -267,30 +262,21 @@ import { STOP_ARM_MS, stopArmStep, type StopArm, type StopArmEvent } from "./Sid
 import { useStopPress } from "~/zerops/conversationStop";
 import { withStopPress } from "~/zerops/conversationStop.logic";
 import {
-  addressesPlace,
   menuEmptyOffer,
-  projectHeadingMenu,
   sidebarMateKey,
-  type HeadingMenuEntry,
   type MenuEmptyOffer,
+  type StoppedCreation,
 } from "./SidebarZeropsTree.logic";
 import {
   groupHoldsCurrent,
   groupMateOrder,
   groupRowPress,
   heldOrder,
-  projectMateOffers,
+  projectReorderKey,
   projectRowKey,
   projectRowKind,
   viewerMates,
 } from "./SidebarProjectRow.logic";
-import {
-  MateMenu,
-  MateRenameField,
-  ProjectMenu,
-  type MateRowActions,
-  type MenuPoint,
-} from "./SidebarMateMenu";
 import { SidebarProjectFold, type ProjectFoldMotion } from "./SidebarProjectFold";
 import { ProjectCluster, type ClusterFace } from "./SidebarProjectCluster";
 import {
@@ -326,8 +312,6 @@ import {
   mateBornLine,
   mateLifeRowView,
   mateRowLife,
-  mateRowMenu,
-  mateCrewItem,
   mateRowDotLabel,
   WAITS_ON_MAKER_LINE,
   mateNotYours,
@@ -520,17 +504,8 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
   readonly keyedReadings?: boolean;
   readonly onSelect: (candidate: T) => void;
   /**
-   * Asks for a Mate in a project: the New Mate dialog opens over whatever is on screen
-   * (`useAddMate`). Absent — a harness — the heading's + does nothing.
-   */
-  readonly onAddMate?: ((groupId: string) => void) | undefined;
-  /** Asks for automated Mates in a project (`useAddAutomatedMates`); absent where HQ makes none. */
-  readonly onAddAutomatedMates?: ((groupId: string) => void) | undefined;
-  /** Opens the form that sets a stage or a production up; absent, its item opens the projects page. */
-  readonly onSetUp?: ((groupId: string, tier: GroupEnvironmentTier) => void) | undefined;
-  /**
    * A Mate in its first minutes (`mateComing`): still coming up, or never came. Its row says so
-   * in the projects page's words, asleep, with no menu, and a press opens its own view. Absent,
+   * in the projects page's words, asleep, and a press opens its own view. Absent,
    * a listed Mate is up as far as the tree knows.
    */
   readonly getComing?: ((candidate: T) => MateComing | undefined) | undefined;
@@ -549,7 +524,7 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
   /** Asks for a New project, as the top row's + does. */
   readonly onNewProject?: (() => void) | undefined;
   readonly activeProjectId?: string | null;
-  readonly projectSettingsId?: string | undefined;
+  readonly activeSettings?: { readonly groupId: string; readonly mateKey?: string } | undefined;
   /**
    * The route names a Mate whose row is not found yet (its listing still read): the open Mate is
    * unknown, not none. A reload's open Mate found late is still the one it opened on.
@@ -620,19 +595,12 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
   readonly onOpenGroup?: ((groupId: string) => void) | undefined;
   /** How clock times read — the paused Mate's "picks up at" — per the viewer's setting. */
   readonly timestampFormat?: TimestampFormat;
-  /**
-   * What each Mate's own menu can do (`useSidebarMateMenus`). Absent — a
-   * harness, a test — the rows carry no menu.
-   */
+  /** Stop, read state and the viewer's mute preference for this row. */
   readonly getMateActions?:
-    | ((candidate: T, activity: ZeropsAgentActivity | undefined) => MateRowActions | undefined)
+    | ((candidate: T, activity: ZeropsAgentActivity | undefined) => SidebarMateActions | undefined)
     | undefined;
   readonly getBirth?: ((birthId: string) => SharedBirthRow | undefined) | undefined;
-  /**
-   * Opens a Mate's conversation on its Crew tab — its menu's crew item
-   * (`mateCrewItem`). Absent, the menu offers none.
-   */
-  readonly onOpenCrew?: ((candidate: T) => void) | undefined;
+  readonly stoppedCreations?: ReadonlyArray<StoppedCreation> | undefined;
   /**
    * Whether the menu lists this Mate — the account menu's Mine / Everyone
    * (`shownInScope`). Absent, every Mate.
@@ -656,9 +624,7 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
    */
   readonly onShowEveryone?: (() => void) | undefined;
   /**
-   * A Mate's crew as a fixture draws it (a harness): its crew line, and
-   * whether its menu offers *Set up a crew* or *Crew*. Absent, each Mate's
-   * crew line and menu read its crew from HQ (`useMateCrew`).
+   * A Mate's crew as a fixture draws it. The live crew line reads its crew from HQ.
    */
   readonly getCrew?: ((candidate: T) => SidebarCrewRead | undefined) | undefined;
 }
@@ -669,10 +635,6 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
  */
 /** Without a door the empty place offers no New project. */
 const NO_DOOR: AddMateDoor = { kind: "none" };
-/** A Mate without an app: one list, so its row keeps its identity across renders. */
-const NO_APPS: ReadonlyArray<GroupFlowPreview> = [];
-/** A project whose ··· has nothing of its own yet. */
-const NO_MENU: ReadonlyArray<HeadingMenuEntry> = [];
 /** A place's menu where the project has lost the place since its row was drawn. */
 const NO_PLACES: ChipMenuModel = { stops: [] };
 
@@ -692,7 +654,6 @@ interface ProjectPlan {
 interface ProjectLatest {
   readonly out: () => void;
   readonly drag: (event: ReactPointerEvent<HTMLElement>) => void;
-  readonly menu: () => ReadonlyArray<HeadingMenuEntry>;
   readonly production: ((nowMs: number) => ChipMenuModel) | undefined;
   readonly stages: ((nowMs: number) => ChipMenuModel) | undefined;
   /** The project's own page. */
@@ -703,7 +664,6 @@ interface ProjectLatest {
 interface ProjectRefs {
   readonly out: () => void;
   readonly drag: (event: ReactPointerEvent<HTMLElement>) => void;
-  readonly menu: () => ReadonlyArray<HeadingMenuEntry>;
   readonly production: (nowMs: number) => ChipMenuModel;
   readonly stages: (nowMs: number) => ChipMenuModel;
   /** The project's own page. */
@@ -776,9 +736,6 @@ export const SidebarZeropsTree = memo(SidebarZeropsTreeView) as typeof SidebarZe
 function SidebarZeropsTreeView<T extends RosterCandidate>({
   candidates,
   onSelect,
-  onAddMate,
-  onAddAutomatedMates,
-  onSetUp,
   getComing,
   onOpenComing,
   onBrowseProjects,
@@ -786,7 +743,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   onNewProject,
   onOpenGroup,
   activeProjectId,
-  projectSettingsId,
+  activeSettings,
   activeProjectResolving = false,
   activeConversation,
   getActivity,
@@ -803,7 +760,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   timestampFormat = "locale",
   getMateActions,
   getBirth,
-  onOpenCrew,
+  stoppedCreations = [],
   shown,
   platformProject,
   showPlatformProjects = false,
@@ -861,6 +818,27 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       ),
     ]),
   );
+  const stoppedByKey = new Map<string, StoppedCreation>();
+  for (const stopped of stoppedCreations) {
+    const pending = comingIn.get(stopped.groupId);
+    if (pending === undefined) continue;
+    const key = memberKeyOf(stopped.member);
+    const recorded = menu.groups
+      .find((group) => group.id === stopped.groupId)
+      ?.members.find((member) => member.key === key);
+    if (recorded !== undefined && (recorded.projectId !== null || !stopped.mayStartOver)) continue;
+    stoppedByKey.set(key, stopped);
+    if (!pending.some((member) => memberKeyOf(member) === key)) pending.push(stopped.member);
+  }
+  const settingsMember =
+    activeSettings?.mateKey === undefined
+      ? undefined
+      : menu.groups
+          .find((group) => group.id === activeSettings.groupId)
+          ?.members.find(
+            (member) => member.key === activeSettings.mateKey && member.kind === "mate",
+          );
+  const selectedMate = settingsMember?.projectId ?? settingsMember?.key ?? activeProjectId;
   const ungroupedComing = menu.ungrouped.flatMap((member) =>
     member.placement === null ? [comingMember(member, undefined)] : [],
   );
@@ -896,7 +874,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   // Same preference the projects screen's sort control and the account menu
   // write (`projectOrderPreference.ts`) — read here too so the surfaces stay
   // in step without either one owning the other. In *Custom* the headings
-  // take a grip, and every heading's menu moves its project up or down.
+  // can be dragged. Alt+arrows move the focused project in any order.
   const projectOrder = useProjectOrder();
   // Only the Mates HQ says wait on the viewer wait on them (`waitsOnViewer`).
   const waitsOnViewer = useWaitsOnViewer();
@@ -928,7 +906,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       drag: (event) => {
         latest()?.drag(event);
       },
-      menu: () => latest()?.menu() ?? NO_MENU,
       production: (nowMs) => latest()?.production?.(nowMs) ?? NO_PLACES,
       stages: (nowMs) => latest()?.stages?.(nowMs) ?? NO_PLACES,
       openPage: () => {
@@ -938,14 +915,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     projectRefs.set(id, made);
     return made;
   };
-  // Whether *Add stage* and *Put it live* stand in a project's menu (`applicationEnvironments`).
-  const environmentFacts = useApplicationEnvironmentFacts();
-  const { blocked: creationsBlocked } = useEnvironmentCreationActivity();
-  const orgOffer = useOrgOffers();
   const codeStandings = useCodeStandings();
   const navigate = useNavigate();
-  const addMateGate = useNewMateGate();
-  const addMateDoor = useAddMateDoor();
   const treeRef = useRef<HTMLElement>(null);
   // The menu's fill: rows that take the loading rows' place fade in where they stand, once
   // (`fadeFillOver`). Rows drawn by the first commit, or put back, are simply there.
@@ -1416,7 +1387,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const everyMate = entries.filter(({ item }) => hasMate(item));
     // Whose Mates the viewer asked to see (Mine / Everyone).
     const mateEntries = everyMate.filter(({ item }) => shown?.(item) ?? true);
-    const projectSettingsOpen = group !== undefined && id === projectSettingsId;
     // Its Mates being created — the viewer's own — after their listed ones: the listing holds none yet.
     const coming = (group === undefined ? ungroupedComing : group.pending).filter(
       (member) => member.kind === "mate",
@@ -1424,6 +1394,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     if (group !== undefined && coming.length > 0) comingByGroup[id] = coming;
     const mateCount = mateEntries.length + coming.length;
     if (mateCount === 0 && group === undefined) return null;
+    const projectSelected = activeSettings?.groupId === id && activeSettings.mateKey === undefined;
     const others = entries.filter(({ item }) => !hasMate(item));
     // The one derivation the projects page draws from too (`groupFlow.ts`), fed through the page's
     // own input (`groupFlowInputOf`): read once here, so what this row says of the project's
@@ -1620,8 +1591,11 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     );
     const shownIds = new Set(mateEntries.map(({ item }) => item.project.id));
     const ordered = everyOrdered.filter(({ projectId }) => shownIds.has(projectId));
-    const kind = projectRowKind({ mates: mateCount });
-    // A group's fold, from its row's press, its keys or its menu: its Mates unfold under it or
+    // A lone birth is its own row, below the project's door, until its Mate is listed.
+    const kind = projectRowKind({
+      mates: mateEntries.length === 0 && mateCount === 1 ? 0 : mateCount,
+    });
+    // A group's fold, from its row's press or its keys: its Mates unfold under it or
     // fold away.
     const toggle = (opening: boolean) => {
       if (!opening) {
@@ -1646,28 +1620,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       foldProject(id, opening);
       setFolds((moving) => new Map(moving).set(id, opening ? "opening" : "closing"));
     };
-    // The project's own verbs, on its row's ··· — first in a single Mate's, read as it draws. A
-    // group's Fold or Unfold folds alone: it opens no Mate, as the row's press may.
-    const projectMenu = () =>
-      group === undefined
-        ? NO_MENU
-        : projectMenuOf(
-            group,
-            kind === "group"
-              ? {
-                  open: !collapsed.has(id),
-                  toggle: () => {
-                    toggle(collapsed.has(id));
-                  },
-                }
-              : undefined,
-            addressesPlace({
-              production: productionItem?.project.id,
-              stages: stages.map(({ stop }) => targetProjectId(stop.id)),
-              mates: ordered.map(({ item }) => item.project.id),
-            }),
-            kind === "bare" && everyMate.length === 0,
-          );
     const demand =
       group === undefined
         ? null
@@ -1819,7 +1771,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       drag: (event) => {
         dragOf?.(event);
       },
-      menu: projectMenu,
       production,
       stages: stagesMenu,
       openPage: () => {
@@ -1903,9 +1854,9 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         projectId: item.project.id,
       });
     const mateRow = (item: T, at: "solo" | "kid" | "alone") => {
-      const active = item.project.id === activeProjectId || (at === "solo" && projectSettingsOpen);
-      const apps =
-        projectFlow.mates.find((mate) => mate.projectId === item.project.id)?.previews ?? NO_APPS;
+      const mateKey = mateKeyOf(item);
+      const projectId = item.project.id;
+      const active = projectId === selectedMate || (at === "solo" && projectSelected);
       const number = numbers.get(item.project.id);
       const change = standingOf(item);
       return (
@@ -1925,25 +1876,24 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             active={active}
             activity={keyedReadings ? undefined : getActivity?.(item)}
             up={mateAwake(item, hqMates)}
-            apps={apps}
             candidate={item}
             change={change}
             coming={getComing?.(item)}
             conversationsRead={getConversationsRead?.(item) === true}
-            crew={getCrew?.(item)}
             crewFacts={crewRows.get(item.project.id)}
-            onOpenCrew={onOpenCrew}
             keys={mateKeys}
             kid={at === "kid"}
             number={number !== undefined && number <= 9 ? number : undefined}
             numbers={numbersShown}
             onDragStart={at === "solo" && dragOf !== undefined ? refs.drag : undefined}
             onOut={at === "kid" ? refs.out : undefined}
-            onOpenProject={at === "solo" ? refs.openPage : undefined}
             onSelect={onSelect}
             owner={keyedReadings ? undefined : getOwner?.(item)}
             project={at === "solo" ? projectName : undefined}
-            projectMenu={at === "solo" ? refs.menu : undefined}
+            projectGroupId={at === "solo" ? id : undefined}
+            onOpenProjectPage={at === "solo" ? refs.openPage : undefined}
+            settingsGroupId={group !== undefined && memberKeys.has(projectId) ? id : undefined}
+            mateKey={mateKey}
             reviewWaits={reviewWaits(item)}
             inReview={inReview(item)}
             sites={at === "solo" ? sites : undefined}
@@ -1953,8 +1903,9 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         </MateUnit>
       );
     };
-    const comingRow = (member: ZeropsGroupPendingMember, at: "solo" | "kid" | "alone") => {
-      const active = member.projectId === activeProjectId || (at === "solo" && projectSettingsOpen);
+    const comingRow = (member: ZeropsGroupPendingMember, at: "kid" | "alone") => {
+      const stopped = stoppedByKey.get(memberKeyOf(member));
+      const active = member.projectId === selectedMate || memberKeyOf(member) === selectedMate;
       return (
         // Keyed by its birth: the row stays the same row while its project's id replaces the
         // birth's own, and once its Mate's row stands in its place.
@@ -1971,8 +1922,10 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             kid={at === "kid"}
             name={member.name}
             onOpen={onOpenComing}
-            onOpenProject={at === "solo" ? refs.openPage : undefined}
-            project={at === "solo" ? projectName : undefined}
+            settingsGroupId={group?.groupId}
+            stopped={stopped}
+            keys={mateKeys}
+            onOut={at === "kid" ? refs.out : undefined}
           />
         </MateUnit>
       );
@@ -2014,7 +1967,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     }
     if (kind === "solo") {
       const only = ordered[0];
-      if (projectSettingsOpen) bandKey = only?.projectId ?? coming[0]?.projectId;
+      if (projectSelected) bandKey = only?.projectId;
       return {
         drawn: only === undefined ? [] : [only.projectId],
         order,
@@ -2022,18 +1975,14 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         render: () => (
           <RowMarksScope review={review}>
             {demand}
-            {only === undefined
-              ? coming[0] === undefined
-                ? null
-                : comingRow(coming[0], "solo")
-              : mateRow(only.item, "solo")}
+            {only === undefined ? null : mateRow(only.item, "solo")}
           </RowMarksScope>
         ),
       };
     }
     if (kind === "bare") {
       const empty = everyMate.length === 0;
-      if (projectSettingsOpen) bandKey = `group:${id}`;
+      if (projectSelected) bandKey = `group:${id}`;
       return {
         drawn: [],
         order,
@@ -2042,14 +1991,13 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           <RowMarksScope review={review}>
             {demand}
             <ProjectBareRow
-              current={projectSettingsOpen}
+              current={projectSelected}
               groupId={id}
               keys={mateKeys}
               line={
                 codeStandingLine(codeStandings(id).standing)?.words ??
                 (empty ? "No Mate yet" : undefined)
               }
-              menu={projectMenu()}
               name={projectName}
               onDragStart={dragOf}
               onOpen={() => {
@@ -2061,9 +2009,10 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                   });
                 else refs.openPage();
               }}
-              onOpenProject={refs.openPage}
+              onOpenPage={refs.openPage}
               sites={sites}
             />
+            {coming.map((member) => comingRow(member, "kid"))}
           </RowMarksScope>
         ),
       };
@@ -2138,11 +2087,11 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       ];
     });
     const current =
-      projectSettingsOpen ||
+      projectSelected ||
       groupHoldsCurrent({
         open,
         mates: [...ordered.map((entry) => entry.projectId), ...coming.map((m) => m.projectId)],
-        active: activeProjectId ?? undefined,
+        active: selectedMate ?? undefined,
       });
     if (current) bandKey = `group:${id}`;
     const row = (
@@ -2170,7 +2119,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
               }
         }
         mates={mateCount}
-        menu={projectMenu()}
         more={cluster.more}
         name={projectName}
         pendingNeedsAttention={leadEntry === undefined && coming.some(birthNeedsAttention)}
@@ -2182,7 +2130,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             )
             ?.focus();
         }}
-        onOpenProject={refs.openPage}
         onPress={() => {
           const press = groupRowPress({
             open,
@@ -2200,6 +2147,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           toggle(!open);
         }}
         open={open}
+        onOpenPage={refs.openPage}
         sites={sites}
         timestampFormat={timestampFormat}
       />
@@ -2266,112 +2214,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     };
   };
 
-  /**
-   * A project's ···: its own verbs — fold, add a Mate, open it, its addresses (at `place`, its
-   * production or first place), move it, set a place up; `withoutMate`, Start a Mate and, to whoever
-   * may delete it, its Delete (app-lifecycle.md).
-   */
-  const projectMenuOf = (
-    group: CanonicalGroup,
-    fold: { readonly open: boolean; readonly toggle: () => void } | undefined,
-    place: string | undefined,
-    withoutMate = false,
-  ): ReadonlyArray<HeadingMenuEntry> => {
-    const flow = getFlow?.(group.groupId);
-    const environments = applicationEnvironments(
-      environmentFacts(
-        group.groupId,
-        flow === undefined
-          ? undefined
-          : {
-              environments: [...flow.environments.values()],
-              recipeRead: flow.recipeRead === true,
-              recipeTiers: flow.recipeTiers ?? [],
-              merged: flow.merged ?? [],
-              pullRequests: flow.pullRequests,
-              outside: flow.outside,
-            },
-      ),
-    );
-    const door = addMateDoor(group.groupId);
-    const mateOffers = projectMateOffers({
-      door,
-      automatedMates: onAddAutomatedMates !== undefined,
-    });
-    return projectHeadingMenu({
-      collapsed: fold?.open === false,
-      onToggle: fold?.toggle,
-      startMate: withoutMate,
-      onDelete: projectDeleteOffered({
-        withoutMate,
-        mayDelete: orgOffer("delete_app").kind === "allowed",
-      })
-        ? {
-            name: group.name,
-            act: () => {
-              void navigate({
-                to: "/projects/$projectKey/delete",
-                params: { projectKey: group.groupId },
-                search: {},
-              });
-            },
-          }
-        : undefined,
-      // Offered, or — refused to a person who works with a Mate here — drawn disabled with whom
-      // to ask; a person who only reads sees none (`addMateDoor`).
-      onAddMate: mateOffers.newMate
-        ? () => {
-            onAddMate?.(group.groupId);
-          }
-        : undefined,
-      onAddAutomatedMates:
-        mateOffers.automatedMates && onAddAutomatedMates !== undefined
-          ? () => {
-              onAddAutomatedMates(group.groupId);
-            }
-          : undefined,
-      addMateWhy:
-        door.kind === "off"
-          ? door.why
-          : addMateGate({
-              group,
-              environments:
-                groups.find((entry) => entry.group.groupId === group.groupId)?.environments ?? [],
-            }),
-      onBoard: () => {
-        void navigate({ to: "/group/$groupId/board", params: { groupId: group.groupId } });
-      },
-      onAddresses:
-        place === undefined || accountOrgId === null
-          ? undefined
-          : () => {
-              useAddressesSheet
-                .getState()
-                .open({ orgId: accountOrgId, projectId: place, groupId: group.groupId });
-            },
-      reorder: {
-        canMoveUp: onScreen.indexOf(group.groupId) > 0,
-        canMoveDown: onScreen.at(-1) !== group.groupId,
-        onMove: (direction) => {
-          moveByKey(group.groupId, group.name, direction);
-        },
-      },
-      setUp: (["stage", "production"] as const)
-        .filter((tier) => environments.addable[tier])
-        .map((tier) => ({
-          disabled: creationsBlocked.has(group.groupId),
-          label: environmentDoorLabel(tier, tier === "stage" ? "Stage" : "Production"),
-          act:
-            onSetUp === undefined
-              ? onBrowseProjects
-              : () => {
-                  onSetUp(group.groupId, tier);
-                },
-        })),
-      onBrowseProjects,
-    });
-  };
-
   /** A project's own row takes the focus: its group's, or its one Mate's. */
   const focusProjectRow = (groupId: string) => {
     treeRef.current
@@ -2389,7 +2231,9 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   const ungrouped = view.ungrouped.map((item) => ({ item, role: undefined }));
   const ungroupedMates = ungrouped.some(({ item }) => hasMate(item) && (shown?.(item) ?? true));
 
-  const drawn = new Set(onScreen);
+  // The projects drawn, in order: a move by keyboard or by drag names its
+  // place by these neighbours, and the order it writes still holds the rest.
+  const drawn = new Set(groups.map(({ group }) => group.groupId));
   const moveProject = (groupId: string, before: string | null, name: string) => {
     if (before !== null && !onScreen.includes(before)) return;
     const next = movedBefore(onScreen, groupId, before);
@@ -2406,8 +2250,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     });
   };
 
-  // The open conversation's row wears the band — or, folded around it, its group's row.
-  let bandKey: string | null | undefined = activeProjectId;
+  // The selected Mate's row wears the band, or its group when folded.
+  let bandKey: string | null | undefined = selectedMate;
   // Every project planned first — which of its Mates it draws as rows, and in what order — so the
   // Mates drawn are numbered top to bottom (⌥1–9) before any row is drawn.
   const numbers = new Map<string, number>();
@@ -2543,6 +2387,19 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       data-zerops-surface="sidebar-environments"
       onPointerEnter={holdOrder.hold}
       onPointerLeave={holdOrder.release}
+      onKeyDown={(event) => {
+        const direction = projectReorderKey(event);
+        if (direction === undefined || !(event.target instanceof HTMLElement)) return;
+        const row = event.target;
+        if (!row.hasAttribute("data-zerops-row")) return;
+        const groupId = row.closest<HTMLElement>("[data-zerops-project-row]")?.dataset
+          .zeropsProjectRow;
+        if (groupId === undefined) return;
+        const group = groups.find(({ group }) => group.groupId === groupId)?.group;
+        if (group === undefined) return;
+        event.preventDefault();
+        moveByKey(groupId, group.name, direction);
+      }}
       ref={treeRef}
     >
       {structureView.updateRequired ? (
@@ -2905,6 +2762,7 @@ function GroupRowWords<T extends RosterCandidate>({
       : `${state.name}: `;
   return (
     <Row
+      lineInSubgrid
       lead={mark}
       pressable="band"
       render={render}
@@ -3019,10 +2877,9 @@ function ProjectGroupRow<T extends RosterCandidate>({
   keyedReadings,
   timestampFormat,
   sites,
-  menu,
+  onOpenPage,
   keys,
   onPress,
-  onOpenProject,
   onToggle,
   onInto,
   onDragStart,
@@ -3043,82 +2900,39 @@ function ProjectGroupRow<T extends RosterCandidate>({
   readonly keyedReadings: boolean;
   readonly timestampFormat: TimestampFormat;
   readonly sites: ProjectSitesInput | undefined;
-  readonly menu: ReadonlyArray<HeadingMenuEntry>;
+  readonly onOpenPage: () => void;
   readonly keys: MateRowKeys;
   /** A press: opens it — and the viewer's one Mate in it — or folds it (`groupRowPress`). */
   readonly onPress: () => void;
-  readonly onOpenProject: () => void;
   /** → and ←: open or fold it alone; a key walking the list never opens a conversation. */
   readonly onToggle: () => void;
   /** → on its open row: its first Mate takes the focus. */
   readonly onInto: () => void;
   readonly onDragStart?: ((event: ReactPointerEvent<HTMLElement>) => void) | undefined;
 }) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [menuAt, setMenuAt] = useState<MenuPoint | undefined>(undefined);
   const rowBox = useRef<HTMLDivElement>(null);
   const tagsBox = useRef<HTMLSpanElement>(null);
-  const hasTags = sites !== undefined;
-  useTagsRoom(rowBox, tagsBox, hasTags);
+  useTagsRoom(rowBox, tagsBox, sites !== undefined);
   const drag = useRowDrag(onDragStart);
-  const longPress = useRef<{ timer: ReturnType<typeof setTimeout> | null; fired: boolean }>({
-    timer: null,
-    fired: false,
-  });
-  const cancelLongPress = () => {
-    if (longPress.current.timer !== null) clearTimeout(longPress.current.timer);
-    longPress.current.timer = null;
-  };
-  const openMenu = (at?: MenuPoint) => {
-    setMenuAt(at);
-    setMenuOpen(true);
-  };
   const body = (tags: ReactNode, globe: ReactNode) => (
     <MateUnit active={current} projectId={`group:${groupId}`}>
       <div
-        className={PROJECT_ROW_BOX}
+        className={ROW_BOX}
         data-menu-row-box=""
         data-zerops-project-row={groupId}
         data-zerops-surface="sidebar-project-row"
-        onContextMenu={(event) => {
-          event.preventDefault();
-          if (longPress.current.fired) return;
-          openMenu({ x: event.clientX, y: event.clientY });
-        }}
-        onPointerCancel={cancelLongPress}
-        onPointerDown={(event) => {
-          drag.handlers.onPointerDown?.(event);
-          if (event.pointerType !== "touch") return;
-          longPress.current.fired = false;
-          cancelLongPress();
-          longPress.current.timer = setTimeout(() => {
-            longPress.current.fired = true;
-            openMenu();
-          }, 480);
-        }}
-        onPointerLeave={cancelLongPress}
-        onPointerMove={(event) => {
-          drag.handlers.onPointerMove?.(event);
-          if (event.pointerType === "touch" && event.movementY !== 0) cancelLongPress();
-        }}
-        onPointerUp={() => {
-          drag.handlers.onPointerUp?.();
-          cancelLongPress();
-        }}
+        {...drag.handlers}
         ref={rowBox}
       >
         {(() => {
           const button = {
             "aria-current": current ? ("true" as const) : undefined,
             "aria-expanded": open,
+            "aria-keyshortcuts": "Alt+ArrowUp Alt+ArrowDown",
             "data-zerops-row": "",
             "data-zerops-surface": "sidebar-project",
             onClick: () => {
               if (drag.swallowClick()) return;
-              if (longPress.current.fired) {
-                longPress.current.fired = false;
-                return;
-              }
               onPress();
             },
             onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
@@ -3143,16 +2957,13 @@ function ProjectGroupRow<T extends RosterCandidate>({
                 onInto();
                 return;
               }
-              if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
-                event.preventDefault();
-                openMenu();
-              }
             },
             type: "button" as const,
           };
           const cluster = <ProjectCluster faces={faces} more={more} />;
           return lead === undefined ? (
             <Row
+              lineInSubgrid
               line={`${String(mates)} Mates${pendingNeedsAttention ? " · setup needs attention" : " coming up"}`}
               lead={cluster}
               meta={<span className="min-w-16" />}
@@ -3186,29 +2997,19 @@ function ProjectGroupRow<T extends RosterCandidate>({
             />
           );
         })()}
-        {hasTags ? (
+        {tags === undefined ? null : (
           <span className={ROW_TAGS} data-row-control="" ref={tagsBox}>
             {tags}
           </span>
-        ) : null}
+        )}
         <span
-          className={PROJECT_ROW_VERBS}
+          className={ROW_VERBS}
           data-row-control=""
           data-row-verbs=""
           data-zerops-surface="sidebar-project-actions"
         >
-          <ProjectMenu
-            at={menuAt}
-            entries={menu}
-            name={name}
-            onOpenChange={(next) => {
-              setMenuOpen(next);
-              if (!next) setMenuAt(undefined);
-            }}
-            open={menuOpen}
-          />
           {globe}
-          <ProjectPageButton name={name} onOpen={onOpenProject} />
+          <ProjectPageMark name={name} onOpen={onOpenPage} />
         </span>
       </div>
     </MateUnit>
@@ -3219,7 +3020,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
 /**
  * A project with no visible Mate: its mark where a face would be, its name, and its standing.
  * The project page opens from its row and its door. An empty project can also offer deletion
- * recovery from the row, Start a Mate, and Delete.
+ * recovery from the row.
  */
 function ProjectBareRow({
   current,
@@ -3227,10 +3028,9 @@ function ProjectBareRow({
   name,
   line,
   sites,
-  menu,
+  onOpenPage,
   keys,
   onOpen,
-  onOpenProject,
   onDragStart,
 }: {
   readonly current: boolean;
@@ -3238,37 +3038,28 @@ function ProjectBareRow({
   readonly name: string;
   readonly line: string | undefined;
   readonly sites: ProjectSitesInput | undefined;
-  readonly menu: ReadonlyArray<HeadingMenuEntry>;
+  readonly onOpenPage: () => void;
   readonly keys: MateRowKeys;
   readonly onOpen: () => void;
-  readonly onOpenProject: () => void;
   readonly onDragStart?: ((event: ReactPointerEvent<HTMLElement>) => void) | undefined;
 }) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [menuAt, setMenuAt] = useState<MenuPoint | undefined>(undefined);
   const rowBox = useRef<HTMLDivElement>(null);
   const tagsBox = useRef<HTMLSpanElement>(null);
-  const hasTags = sites !== undefined;
-  useTagsRoom(rowBox, tagsBox, hasTags);
+  useTagsRoom(rowBox, tagsBox, sites !== undefined);
   const drag = useRowDrag(onDragStart);
   const body = (tags: ReactNode, globe: ReactNode) => (
     <MateUnit active={current} projectId={`group:${groupId}`}>
       <div
-        className={PROJECT_ROW_BOX}
+        className={ROW_BOX}
         data-menu-row-box=""
         data-zerops-project-row={groupId}
         data-zerops-surface="sidebar-project-row"
-        onContextMenu={(event) => {
-          event.preventDefault();
-          setMenuAt({ x: event.clientX, y: event.clientY });
-          setMenuOpen(true);
-        }}
-        onPointerDown={drag.handlers.onPointerDown}
-        onPointerMove={drag.handlers.onPointerMove}
-        onPointerUp={drag.handlers.onPointerUp}
+        {...drag.handlers}
         ref={rowBox}
       >
         <Row
+          aria-current={current ? "true" : undefined}
+          lineInSubgrid
           lead={
             <LogoTile ground="menu">
               <BoxIcon />
@@ -3279,7 +3070,7 @@ function ProjectBareRow({
           pressable="band"
           render={
             <button
-              aria-current={current ? "true" : undefined}
+              aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
               data-zerops-row=""
               data-zerops-surface="sidebar-project"
               onClick={() => {
@@ -3305,29 +3096,19 @@ function ProjectBareRow({
           badges={<ProjectNameMarks />}
           title={<span data-zerops-surface="sidebar-project-name">{name}</span>}
         />
-        {hasTags ? (
+        {tags === undefined ? null : (
           <span className={ROW_TAGS} data-row-control="" ref={tagsBox}>
             {tags}
           </span>
-        ) : null}
+        )}
         <span
-          className={PROJECT_ROW_VERBS}
+          className={ROW_VERBS}
           data-row-control=""
           data-row-verbs=""
           data-zerops-surface="sidebar-project-actions"
         >
-          <ProjectMenu
-            at={menuAt}
-            entries={menu}
-            name={name}
-            onOpenChange={(next) => {
-              setMenuOpen(next);
-              if (!next) setMenuAt(undefined);
-            }}
-            open={menuOpen}
-          />
           {globe}
-          <ProjectPageButton name={name} onOpen={onOpenProject} />
+          <ProjectPageMark name={name} onOpen={onOpenPage} />
         </span>
       </div>
     </MateUnit>
@@ -3377,6 +3158,7 @@ function KeyedMateRow<T extends RosterCandidate>(props: Parameters<typeof MateRo
       {...props}
       activity={activity}
       up={props.up || linked}
+      noAccess={person?.entry === "none"}
       owner={zeropsMateOwnerOf(person?.owner, viewer)}
     />
   );
@@ -3677,10 +3459,12 @@ function MateRowView<T extends RosterCandidate>({
   onSelect,
   owner,
   timestampFormat,
-  actions: offered,
-  crew,
-  onOpenCrew,
-  apps = NO_APPS,
+  actions,
+  settingsGroupId,
+  mateKey,
+  projectGroupId,
+  onOpenProjectPage,
+  noAccess = false,
   keys,
   number,
   numbers = false,
@@ -3690,8 +3474,6 @@ function MateRowView<T extends RosterCandidate>({
   project,
   kid = false,
   sites,
-  projectMenu: groupMenu,
-  onOpenProject,
   crewFacts,
   onOut,
   onDragStart,
@@ -3711,14 +3493,12 @@ function MateRowView<T extends RosterCandidate>({
   readonly onSelect: (candidate: T) => void;
   readonly owner: ZeropsMateOwner | undefined;
   readonly timestampFormat: TimestampFormat;
-  /** Its menu's verbs; absent, the row carries no menu (a harness, a test). */
-  readonly actions?: MateRowActions | undefined;
-  /** Its crew as a fixture draws it (a harness); absent, its feed once connected. */
-  readonly crew?: SidebarCrewRead | undefined;
-  /** Opens it on its Crew tab; absent, its menu offers no crew. */
-  readonly onOpenCrew?: ((candidate: T) => void) | undefined;
-  /** Its apps — each pair's stage route, by its service's name — where it has them. */
-  readonly apps?: ReadonlyArray<GroupFlowPreview> | undefined;
+  readonly actions?: SidebarMateActions | undefined;
+  readonly settingsGroupId?: string | undefined;
+  readonly mateKey?: string | undefined;
+  readonly projectGroupId?: string | undefined;
+  readonly onOpenProjectPage?: (() => void) | undefined;
+  readonly noAccess?: boolean | undefined;
   /** j and k, handed back to the tree. */
   readonly keys?: MateRowKeys | undefined;
   /** Its place among the drawn Mates, 1–9, for ⌥ and its number. */
@@ -3737,11 +3517,8 @@ function MateRowView<T extends RosterCandidate>({
   readonly project?: string | undefined;
   /** It stands under its project's row, the group open: indented, its face smaller. */
   readonly kid?: boolean;
-  /** Its project's places (`ProjectSites`: the globe, the places' tag), where it is the project's row. */
+  /** Its project's places, where it is the project's row. */
   readonly sites?: ProjectSitesInput | undefined;
-  /** Its project's own items, read as its ··· draws, first in it, a line apart from its own. */
-  readonly projectMenu?: (() => ReadonlyArray<HeadingMenuEntry>) | undefined;
-  readonly onOpenProject?: (() => void) | undefined;
   /**
    * Its crew (`useCrewRows`): mini Mates after its name, what it needs of the viewer on its line,
    * its state in its row's name. The same object while nothing of it changed.
@@ -3754,7 +3531,6 @@ function MateRowView<T extends RosterCandidate>({
 }) {
   const {
     name,
-    deletion,
     deleting,
     outsideHq,
     view,
@@ -3786,34 +3562,13 @@ function MateRowView<T extends RosterCandidate>({
   const workStop = change?.stop ?? null;
   const workTone =
     change?.tone === "failed" ? "failed" : change?.asks === true ? "attention" : "own";
-  const projectMenu = offered?.setupOnly === true ? undefined : groupMenu;
-  // One waiting for its maker's Continue offers that, to its maker (`actionsFor`).
-  const actions: MateRowActions | undefined = mateRowMenu({
-    deleting: deletion.kind === "deleting",
-    actions: offered,
-  });
   const warmIntent = useWarmIntent(activity?.threadKey);
-  // Its menu's door to its crew (`mateCrewItem`): crew mode off, on with no crew yet, or a crew
-  // applied, as HQ holds it of any Mate — or a fixture's.
-  const liveCrewStatus = useMateCrew(
-    onOpenCrew !== undefined && crew === undefined ? candidate.project.id : null,
-  ).status;
-  const crewStatus = crew === undefined ? liveCrewStatus : crew.status;
-  // Setting a crew up is the viewer's only on a login they may run (D6): read where it is offered.
-  const setUpAccess = useCrewAccess(
-    onOpenCrew !== undefined &&
-      crew === undefined &&
-      crewStatus === "none" &&
-      owner?.isViewer === true &&
-      candidate.group === "connected"
-      ? (candidate.environmentId ?? null)
-      : null,
-    null,
-  );
-  const crewItem =
-    onOpenCrew === undefined
-      ? null
-      : mateCrewItem({ status: crewStatus, owner, mayChange: setUpAccess.crew === null });
+  const mayOpen = !deleting && !outsideHq && !noAccess;
+  const settings =
+    mayOpen && settingsGroupId !== undefined && mateKey !== undefined
+      ? { groupId: settingsGroupId, mateKey }
+      : undefined;
+  const stop = mayOpen ? actions?.stop : undefined;
   const unread = activity?.unread === true;
   const dotStanding = second.dotStanding;
   const standingDot = dotStanding === undefined ? undefined : mateDot(dotStanding, unread);
@@ -3826,14 +3581,14 @@ function MateRowView<T extends RosterCandidate>({
   // Stopping from the row is two presses (`stopArmStep`): the ■ or x arms it, a second press
   // within 3 s stops; leaving, Esc, blur, the time or the run ending by itself let it go.
   const [stopArm, setStopArm] = useState<StopArm>(null);
-  if (stopArm !== null && actions?.stop === undefined) {
+  if (stopArm !== null && stop === undefined) {
     setStopArm(stopArmStep(stopArm, { kind: "run-ended" }).state);
   }
   const armed = stopArm !== null;
   const stepStop = (event: StopArmEvent) => {
     const next = stopArmStep(stopArm, event);
     setStopArm(next.state);
-    if (next.stop) actions?.stop?.();
+    if (next.stop) stop?.();
   };
   useEffect(() => {
     if (stopArm === null) return;
@@ -3847,62 +3602,20 @@ function MateRowView<T extends RosterCandidate>({
       clearTimeout(timer);
     };
   }, [stopArm]);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [menuAt, setMenuAt] = useState<MenuPoint | undefined>(undefined);
-  const [renaming, setRenaming] = useState(false);
-  const rowButton = useRef<HTMLButtonElement>(null);
   const rowBox = useRef<HTMLDivElement>(null);
   const tagsBox = useRef<HTMLSpanElement>(null);
   useTagsRoom(rowBox, tagsBox, sites !== undefined);
   const drag = useRowDrag(onDragStart);
   const crewWords = crewFacts?.words;
-  const openMenu = (at?: MenuPoint) => {
-    setMenuAt(at);
-    setMenuOpen(true);
-  };
-  // A finger held on the row opens its menu, as a right-click does: a phone
-  // has neither that nor a hover to show the menu's trigger. The click that
-  // ends the hold is the menu's, not an open.
-  const longPress = useRef<{ timer: ReturnType<typeof setTimeout> | null; fired: boolean }>({
-    timer: null,
-    fired: false,
-  });
-  const cancelLongPress = () => {
-    if (longPress.current.timer !== null) clearTimeout(longPress.current.timer);
-    longPress.current.timer = null;
-  };
-  // The project's verbs ride the Mate's own menu, or a menu of their own where the Mate offers none.
-  const menuShown = actions !== undefined || projectMenu !== undefined;
 
   const body = (tags: ReactNode, globe: ReactNode) => (
-    // The row is the container, not the button: the menu's trigger sits in
-    // the row beside the button, never inside it. Both are lit as the row's
-    // unit (`MateUnit`), wherever on it the pointer is.
     <div
-      className={onOpenProject === undefined ? ROW_BOX : PROJECT_ROW_BOX}
+      className={ROW_BOX}
       data-menu-row-box=""
       data-zerops-mate-row={candidate.project.id}
+      data-zerops-project-row={projectGroupId}
       data-zerops-surface="sidebar-mate-row"
-      onContextMenu={
-        !menuShown
-          ? undefined
-          : (event) => {
-              event.preventDefault();
-              if (longPress.current.fired) return;
-              openMenu({ x: event.clientX, y: event.clientY });
-            }
-      }
-      onPointerCancel={cancelLongPress}
-      onPointerDown={(event) => {
-        drag.handlers.onPointerDown?.(event);
-        if (!menuShown || event.pointerType !== "touch") return;
-        longPress.current.fired = false;
-        cancelLongPress();
-        longPress.current.timer = setTimeout(() => {
-          longPress.current.fired = true;
-          openMenu();
-        }, 480);
-      }}
+      {...drag.handlers}
       onBlur={(event) => {
         if (armed && !event.currentTarget.contains(event.relatedTarget as Node | null)) {
           stepStop({ kind: "blur" });
@@ -3917,18 +3630,9 @@ function MateRowView<T extends RosterCandidate>({
         }
       }}
       onPointerLeave={(event) => {
-        cancelLongPress();
         // Only a mouse leaves: a tap fires pointerleave before its click, and a second tap on
         // Stop? must still stop.
         if (armed && event.pointerType === "mouse") stepStop({ kind: "leave" });
-      }}
-      onPointerMove={(event) => {
-        drag.handlers.onPointerMove?.(event);
-        if (event.pointerType === "touch" && event.movementY !== 0) cancelLongPress();
-      }}
-      onPointerUp={() => {
-        drag.handlers.onPointerUp?.();
-        cancelLongPress();
       }}
       ref={rowBox}
     >
@@ -3937,9 +3641,10 @@ function MateRowView<T extends RosterCandidate>({
         // on the name's line, whatever number of lines follow it. It paints nothing of its own:
         // its unit is lit, under the pointer or by the list's one band, which slides to it
         // (`SidebarSelectedBand`).
+        lineInSubgrid
         pressable="band"
         size="lg"
-        render={<button ref={rowButton} type="button" />}
+        render={<button type="button" />}
         aria-current={active ? "true" : undefined}
         aria-label={
           dotLabel === undefined
@@ -3952,7 +3657,8 @@ function MateRowView<T extends RosterCandidate>({
                 .filter((words) => words !== undefined)
                 .join(", ")
         }
-        aria-disabled={deleting || outsideHq || undefined}
+        aria-disabled={!mayOpen || undefined}
+        aria-keyshortcuts={projectGroupId === undefined ? undefined : "Alt+ArrowUp Alt+ArrowDown"}
         data-zerops-row=""
         data-zerops-surface="sidebar-mate"
         // Resting on it, focusing or touching it warms its conversation, so
@@ -3960,11 +3666,7 @@ function MateRowView<T extends RosterCandidate>({
         {...warmIntent}
         onClick={() => {
           if (drag.swallowClick()) return;
-          if (longPress.current.fired) {
-            longPress.current.fired = false;
-            return;
-          }
-          if (deleting || outsideHq) return;
+          if (!mayOpen) return;
           // The band leaves for this row in the press's own frame (`slideSelectedBandTo`).
           slideSelectedBandTo(candidate.project.id);
           onSelect(candidate);
@@ -3992,21 +3694,15 @@ function MateRowView<T extends RosterCandidate>({
           }
           // x arms a working Mate's stop and x again stops it, e marks it read or unread.
           const action = sidebarMateKey({ key: event.key, modified });
-          if (action === "stop" && actions?.stop !== undefined) {
+          if (action === "stop" && stop !== undefined) {
             event.preventDefault();
             stepStop({ kind: "press", at: Date.now() });
             return;
           }
-          if (action === "unread" && actions?.toggleUnread !== undefined) {
+          if (action === "unread" && mayOpen && actions?.toggleUnread !== undefined) {
             event.preventDefault();
             actions.toggleUnread();
             return;
-          }
-          // The keyboard's right-click: the menu key, or Shift+F10.
-          if (!menuShown) return;
-          if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
-            event.preventDefault();
-            openMenu();
           }
         }}
         onFocus={(event) => {
@@ -4052,10 +3748,7 @@ function MateRowView<T extends RosterCandidate>({
         // before it does (`Row`'s badges), the time and dot at its end, and one line under it.
         strong={view.strongName}
         title={
-          <span
-            className={cn("flex min-w-0", renaming && "invisible")}
-            data-zerops-surface="sidebar-mate-name"
-          >
+          <span className="flex min-w-0" data-zerops-surface="sidebar-mate-name">
             {project === undefined || sameName(project, name) ? (
               <span className="min-w-0 truncate">{name}</span>
             ) : (
@@ -4070,50 +3763,35 @@ function MateRowView<T extends RosterCandidate>({
           </span>
         }
         badges={
-          renaming ? undefined : (
-            <>
-              {kid || (project !== undefined && !sameName(project, name)) ? null : (
-                <ProjectNameMarks />
-              )}
-              {candidate.project.hq?.mate?.automated === true ? <MateAutomatedMark /> : null}
-              {workStop === null ? null : (
-                <span className="flex shrink-0 items-center gap-1">
-                  <StopGlyph label={WORK_PHASE_WORDS[workStop]} stop={workStop} tone={workTone} />
-                  {change?.number === undefined || !showsWorkNumber(workStop) ? null : (
-                    <span className={cn("text-caption tabular-nums", stopInk(workStop, workTone))}>
-                      {WORK_CARD_WORDS.number(change.number)}
-                    </span>
-                  )}
-                </span>
-              )}
-              {crewFacts === undefined ? null : <SidebarCrewMinis facts={crewFacts} />}
-              {actions?.muted === true ? (
-                <BellOffIcon
-                  aria-label="Notifications muted"
-                  className="size-3 shrink-0 text-sidebar-muted-foreground/70"
-                  data-zerops-surface="sidebar-mate-muted"
-                  role="img"
-                />
-              ) : null}
-            </>
-          )
+          <>
+            {kid || (project !== undefined && !sameName(project, name)) ? null : (
+              <ProjectNameMarks />
+            )}
+            {candidate.project.hq?.mate?.automated === true ? <MateAutomatedMark /> : null}
+            {workStop === null ? null : (
+              <span className="flex shrink-0 items-center gap-1">
+                <StopGlyph label={WORK_PHASE_WORDS[workStop]} stop={workStop} tone={workTone} />
+                {change?.number === undefined || !showsWorkNumber(workStop) ? null : (
+                  <span className={cn("text-caption tabular-nums", stopInk(workStop, workTone))}>
+                    {WORK_CARD_WORDS.number(change.number)}
+                  </span>
+                )}
+              </span>
+            )}
+            {crewFacts === undefined ? null : <SidebarCrewMinis facts={crewFacts} />}
+            {actions?.muted === true ? (
+              <BellOffIcon
+                aria-label="Notifications muted"
+                className="size-3 shrink-0 text-sidebar-muted-foreground/70"
+                data-zerops-surface="sidebar-mate-muted"
+                role="img"
+              />
+            ) : null}
+          </>
         }
-        // A slot that is always there: the time, which gives way to the row's verbs on hover and
-        // focus without anything moving. A project's row holds three verbs there, a Mate under one
-        // two.
         meta={
           <span
-            className={cn(
-              // The room the row's verbs take on hover; under a finger they stand on the line
-              // below, and the name has it.
-              // Beside a places' tag the time stays where it is, under the pointer too: the verbs
-              // come in before the tag.
-              "relative flex h-5.5 shrink-0 items-center justify-end in-data-tags:opacity-100! pointer-coarse:min-w-0",
-              project === undefined ? "min-w-11" : "min-w-16",
-              menuShown &&
-                "transition-opacity group-any-hover/mate:opacity-0 group-has-[:focus-visible]/mate:opacity-0 group-has-[[data-popup-open]]/mate:opacity-0",
-              armed && "opacity-0",
-            )}
+            className="relative flex h-5.5 shrink-0 items-center justify-end"
             data-menu-time-box=""
           >
             <span
@@ -4142,23 +3820,27 @@ function MateRowView<T extends RosterCandidate>({
           </span>
         }
         line={
-          <>
-            {/* One line under the name: its conversation's last message (the owner,
+          noAccess ? (
+            "You have no access to it."
+          ) : (
+            <>
+              {/* One line under the name: its conversation's last message (the owner,
                 2026-12-04). What its crew needs of the viewer its crew's faces and Needs you say. */}
-            {heldLines === 0 ? null : (
-              // As tall as the line it holds the place of (14/22): two pixels short, every row
-              // below grew by them when its Mate's words were read, a moment after the menu filled.
-              <span aria-hidden="true" className="block text-body leading-5.5 h-5.5" />
-            )}
-            <MateSecondLine
-              askChanged={askChanged}
-              askLine={askLine}
-              draftOf={draftOf}
-              known={known}
-              second={second}
-              view={view}
-            />
-          </>
+              {heldLines === 0 ? null : (
+                // As tall as the line it holds the place of (14/22): two pixels short, every row
+                // below grew by them when its Mate's words were read, a moment after the menu filled.
+                <span aria-hidden="true" className="block text-body leading-5.5 h-5.5" />
+              )}
+              <MateSecondLine
+                askChanged={askChanged}
+                askLine={askLine}
+                draftOf={draftOf}
+                known={known}
+                second={second}
+                view={view}
+              />
+            </>
+          )
         }
       />
       {tags === undefined ? null : (
@@ -4178,25 +3860,25 @@ function MateRowView<T extends RosterCandidate>({
           </InlineButton>
         </span>
       )}
-      {!menuShown && globe === undefined && onOpenProject === undefined ? null : (
+      {stop === undefined &&
+      globe === undefined &&
+      settings === undefined &&
+      (project === undefined || onOpenProjectPage === undefined) ? null : (
         <span
-          className={cn(
-            onOpenProject === undefined ? ROW_VERBS : PROJECT_ROW_VERBS,
-            armed && "opacity-100 pointer-fine:visible",
-          )}
+          className={cn(ROW_VERBS, armed && "flex")}
           data-row-control=""
           data-row-verbs=""
           data-zerops-surface="sidebar-mate-actions"
         >
-          {actions?.stop === undefined ? null : (
-            // While it works, the time's slot is also its stop: armed by a first press, a red
-            // "Stop?" stands where the ■ stood, and only it stops (`stopArmStep`).
+          {stop === undefined ? null : (
+            // The first press arms Stop. The second stops the turn (`stopArmStep`).
             <Tooltip>
               <TooltipTrigger
                 render={
                   // Armed, its confirm in red words where the ■ stood.
                   <Button
                     aria-label={armed ? `Confirm stop ${name}` : `Stop ${name}`}
+                    className="pointer-coarse:me-2 pointer-coarse:min-w-11"
                     data-armed={armed ? "" : undefined}
                     data-zerops-surface="sidebar-mate-stop"
                     onClick={() => {
@@ -4219,102 +3901,16 @@ function MateRowView<T extends RosterCandidate>({
               </TooltipPopup>
             </Tooltip>
           )}
-          {actions === undefined ? (
-            projectMenu === undefined ? null : (
-              <ProjectMenu
-                at={menuAt}
-                entries={projectMenu()}
-                name={project ?? name}
-                onOpenChange={(next) => {
-                  setMenuOpen(next);
-                  if (!next) setMenuAt(undefined);
-                }}
-                open={menuOpen}
-              />
-            )
-          ) : (
-            <MateMenu
-              actions={actions}
-              apps={apps}
-              at={menuAt}
-              crew={
-                crewItem === null || onOpenCrew === undefined
-                  ? undefined
-                  : {
-                      label: crewItem.label,
-                      onSelect: () => {
-                        setMenuOpen(false);
-                        onOpenCrew(candidate);
-                      },
-                    }
-              }
-              name={name}
-              onOpenChange={(next) => {
-                setMenuOpen(next);
-                if (!next) setMenuAt(undefined);
-              }}
-              onOpenMate={() => {
-                setMenuOpen(false);
-                onSelect(candidate);
-              }}
-              onRename={() => {
-                setMenuOpen(false);
-                setRenaming(true);
-              }}
-              open={menuOpen}
-              project={
-                project === undefined || projectMenu === undefined
-                  ? undefined
-                  : { name: project, entries: projectMenu() }
-              }
-              shortcuts
-            />
-          )}
           {globe}
-          {onOpenProject === undefined ? null : (
-            <ProjectPageButton name={project ?? name} onOpen={onOpenProject} />
+          {settings === undefined ? null : <MateSettingsMark name={name} {...settings} />}
+          {project === undefined || onOpenProjectPage === undefined ? null : (
+            <ProjectPageMark name={project} onOpen={onOpenProjectPage} />
           )}
         </span>
       )}
-      {renaming && actions?.rename !== undefined ? (
-        <MateRenameField
-          onDone={() => {
-            setRenaming(false);
-            rowButton.current?.focus();
-          }}
-          rename={actions.rename}
-        />
-      ) : null}
     </div>
   );
-  return withProjectParts(sites, body);
-}
-
-function ProjectPageButton({
-  name,
-  onOpen,
-}: {
-  readonly name: string;
-  readonly onOpen: () => void;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            aria-label={`${name}'s page`}
-            data-zerops-surface="sidebar-project-page"
-            onClick={onOpen}
-            size="icon-sm"
-            variant="sidebar"
-          />
-        }
-      >
-        <LayoutDashboardIcon aria-hidden="true" />
-      </TooltipTrigger>
-      <TooltipPopup side="bottom">Project page</TooltipPopup>
-    </Tooltip>
-  );
+  return withProjectParts(noAccess || outsideHq ? undefined : sites, body);
 }
 
 /**
@@ -4514,15 +4110,11 @@ function MateSlot({
 }
 
 /**
- * A row's box (`useTagsRoom` measures it): the container its tags read, the room its places' tag
- * and time take at the end of the name's line (`data-tags`, `--menu-tags-w`, `--menu-time-w`),
- * which the name gives up — under the pointer the verbs' room too, never under them. Under a
- * finger nothing hovers, so the row's verbs stand at rest at the end of the line under the name,
- * which stops short of its ··· (and of a working Mate's ■ before it); a row of one line has its
- * ··· where its time would stand.
+ * The row's title spans the controls' track. Its second line ends at the first visible control.
+ * The controls sit beside the row button, which still spans the whole row.
  */
 const ROW_BOX =
-  "relative @container/menu-row data-tags:[&_[data-slot=row-meta]]:min-w-[calc(var(--menu-time-w,0px)+var(--menu-tags-w,0px))] data-tags:[&_[data-slot=row-meta]]:justify-end pointer-fine:data-tags:hover:[&_[data-slot=row-meta]]:min-w-[calc(var(--menu-time-w,0px)+var(--menu-tags-w,0px)+4px+var(--spacing)*16)] pointer-fine:data-tags:has-focus-visible:[&_[data-slot=row-meta]]:min-w-[calc(var(--menu-time-w,0px)+var(--menu-tags-w,0px)+4px+var(--spacing)*16)] pointer-fine:data-tags:has-data-popup-open:[&_[data-slot=row-meta]]:min-w-[calc(var(--menu-time-w,0px)+var(--menu-tags-w,0px)+4px+var(--spacing)*16)] pointer-coarse:[&_[data-slot=row-line]>*]:pe-8 pointer-coarse:has-[>[data-row-verbs]>[data-zerops-surface=sidebar-mate-stop]]:[&_[data-slot=row-line]>*]:pe-15 pointer-coarse:[&:not(:has([data-slot=row-line]>*))_[data-menu-time-box]]:opacity-0!";
+  "group/sidebar-row relative grid grid-cols-[3.625rem_minmax(0,1fr)_auto] @container/menu-row data-tags:[&_[data-slot=row-meta]]:min-w-[calc(var(--menu-time-w,0px)+var(--menu-tags-w,0px))] data-tags:[&_[data-slot=row-meta]]:justify-end";
 
 /**
  * A project's places' tag — there only while a place is not calm — at the end of the name's line,
@@ -4533,27 +4125,67 @@ const ROW_BOX =
 const ROW_TAGS =
   "pointer-events-none absolute top-2.75 end-[calc(10px+var(--menu-time-w,0px))] z-1 flex h-5.5 items-center gap-2 [&_:is(button,a,[role=button])]:pointer-events-auto";
 
-/**
- * A row's verbs at its end, in the time's place under the pointer and on focus; beside a places'
- * tag they come in before it. Under a finger they stand at rest on the line under the name.
- */
-/**
- * A row's verbs. Under a fine pointer they stand centred on the row, its whole height, side by side
- * and 8 px further in from its end, over its time and words on the row's own ground
- * (`--menu-ground`: at rest, hovered, or the band's), so the words under them are covered; they
- * fade in from it over 32 px on their start side, and the name and its line run out under a soft
- * edge instead of being cut.
- */
+/** On touch the buttons have a 44 px hit area and stand apart. */
 const ROW_VERBS =
-  "absolute top-2 end-2 flex h-7 items-center opacity-0 transition-opacity group-any-hover/mate:opacity-100 group-has-[:focus-visible]/mate:opacity-100 has-[[data-popup-open]]:opacity-100 in-data-tags:end-[calc(10px+var(--menu-time-w,0px)+var(--menu-tags-w,0px)+4px)] pointer-fine:inset-y-0 pointer-fine:z-2 pointer-fine:h-auto pointer-fine:bg-(--menu-ground,var(--color-sidebar)) pointer-fine:pe-2 pointer-fine:before:pointer-events-none pointer-fine:before:absolute pointer-fine:before:inset-y-0 pointer-fine:before:end-full pointer-fine:before:w-8 pointer-fine:before:bg-linear-to-l pointer-fine:before:from-(--menu-ground,var(--color-sidebar)) pointer-fine:before:to-transparent pointer-fine:rtl:before:bg-linear-to-r pointer-coarse:top-auto pointer-coarse:bottom-2 pointer-coarse:opacity-100 pointer-coarse:in-data-tags:end-2";
+  "z-1 col-start-3 row-start-1 mt-7.5 hidden items-center self-start pe-2.5 group-hover/sidebar-row:flex group-has-[:focus-visible]/sidebar-row:flex has-[[data-popup-open]]:flex pointer-coarse:flex pointer-coarse:gap-2";
 
-// Project actions stand on the second line. Reserve space on touch for the door, then for the
-// menu and the stop where they are drawn. A place tag and the time share only the title's line.
-const PROJECT_ROW_BOX =
-  "relative @container/menu-row data-tags:[&_[data-slot=row-meta]]:min-w-[calc(var(--menu-time-w,0px)+var(--menu-tags-w,0px))] data-tags:[&_[data-slot=row-meta]]:justify-end pointer-coarse:[&_[data-slot=row-line]]:pe-11 pointer-coarse:has-[>[data-row-verbs]>:is([data-zerops-surface=sidebar-project-more],[data-zerops-surface=sidebar-mate-more])]:[&_[data-slot=row-line]]:pe-24 pointer-coarse:has-[>[data-row-verbs]>[data-zerops-surface=sidebar-mate-stop]]:[&_[data-slot=row-line]]:pe-40";
+function ProjectPageMark({ name, onOpen }: { readonly name: string; readonly onOpen: () => void }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            aria-label={`${name}'s page`}
+            className="pointer-coarse:w-11"
+            data-zerops-surface="sidebar-project-page"
+            onClick={onOpen}
+            size="icon-sm"
+            variant="sidebar"
+          />
+        }
+      >
+        <LayoutDashboardIcon aria-hidden="true" className="size-3.5" />
+      </TooltipTrigger>
+      <TooltipPopup side="bottom">Project page</TooltipPopup>
+    </Tooltip>
+  );
+}
 
-const PROJECT_ROW_VERBS =
-  "absolute end-2 bottom-2 z-2 flex h-7 items-center pointer-fine:invisible pointer-fine:group-hover/mate:visible pointer-fine:group-has-[:focus-visible]/mate:visible pointer-fine:has-data-popup-open:visible pointer-fine:bg-(--menu-ground,var(--color-sidebar)) pointer-fine:before:pointer-events-none pointer-fine:before:absolute pointer-fine:before:inset-y-0 pointer-fine:before:end-full pointer-fine:before:w-8 pointer-fine:before:bg-linear-to-l pointer-fine:before:from-(--menu-ground,var(--color-sidebar)) pointer-fine:before:to-transparent pointer-fine:rtl:before:bg-linear-to-r pointer-coarse:gap-2 pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11 pointer-coarse:[&>[data-zerops-surface=sidebar-mate-stop]]:me-2";
+function MateSettingsMark({
+  groupId,
+  mateKey,
+  name,
+}: {
+  readonly groupId: string;
+  readonly mateKey: string;
+  readonly name: string;
+}) {
+  const sidebar = useOptionalSidebar();
+  const label = `${name}'s settings`;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            aria-label={label}
+            className="pointer-coarse:w-11"
+            data-zerops-surface="sidebar-mate-settings"
+            onClick={() => {
+              if (sidebar?.isMobile) sidebar.setOpenMobile(false);
+            }}
+            render={<Link {...mateSettingsLocation(groupId, mateKey)} />}
+            size="icon-sm"
+            variant="ghost-aside"
+          />
+        }
+      >
+        <SettingsIcon aria-hidden="true" className="size-3.5" />
+      </TooltipTrigger>
+      <TooltipPopup side="bottom">{label}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
 /** A quiet line in the list: the word above Mates in no project, and what the list leaves out. */
 const QUIET_LINE = "px-2 pt-3.5 pb-1 text-caption font-medium text-sidebar-muted-foreground";
 
@@ -4739,30 +4371,41 @@ function MateReply({
  * seat and words.
  */
 function ComingMateRow({
-  name,
   coming,
+  name,
   active,
   onOpen,
-  onOpenProject,
-  project,
-  kid = false,
+  kid,
   shared,
+  stopped,
+  settingsGroupId,
+  keys,
+  onOut,
 }: {
-  readonly name: string;
   readonly coming: ZeropsGroupPendingMember;
+  readonly name: string;
   readonly active: boolean;
-  readonly onOpen: ((projectId: string) => void) | undefined;
-  readonly onOpenProject?: (() => void) | undefined;
-  /** The project it is the one Mate of: its row is the project's, "Project · Mate". */
-  readonly project?: string | undefined;
-  /** It stands under its project's row, the group open. */
-  readonly kid?: boolean;
+  readonly onOpen?: ((projectId: string) => void) | undefined;
+  readonly kid: boolean;
   readonly shared?: SharedBirthRow | undefined;
+  readonly stopped?: StoppedCreation | undefined;
+  readonly settingsGroupId: string | undefined;
+  readonly keys: MateRowKeys;
+  readonly onOut?: (() => void) | undefined;
 }) {
   const tint = coming.face?.tint ?? "slate";
+  const line =
+    stopped !== undefined
+      ? { words: stopped.reason, since: undefined, tone: "attention" as const }
+      : shared?.waitsOnMaker === true
+        ? WAITS_ON_MAKER_LINE
+        : shared?.attention === true
+          ? { words: shared.line, since: undefined, tone: "attention" as const }
+          : pendingBornLine(coming);
   const row = (
     <Row
       aria-current={active ? "true" : undefined}
+      lineInSubgrid
       data-zerops-mate-row={coming.projectId}
       data-zerops-row=""
       data-zerops-surface="sidebar-mate-coming"
@@ -4773,63 +4416,44 @@ function ComingMateRow({
               className={kid ? "size-7" : "size-9"}
               shape={coming.face?.shape ?? mateShapeOf(undefined, tint)}
               size={kid ? 24 : 32}
-              state={mateBirthFace(comingStopped(coming, shared))}
+              state={mateBirthFace(stopped !== undefined || comingStopped(coming, shared))}
               tint={tint}
             />
           </span>
           {COMING_SEAT === null ? null : <MateOwnerMark seat={COMING_SEAT} />}
         </span>
       }
-      line={
-        <MateComingLine
-          line={
-            shared?.waitsOnMaker === true
-              ? WAITS_ON_MAKER_LINE
-              : shared?.attention === true
-                ? { words: shared.line, since: undefined, tone: "attention" }
-                : pendingBornLine(coming)
-          }
-        />
-      }
-      onClick={() => {
-        onOpen?.(coming.projectId);
+      line={<MateComingLine line={line} />}
+      onClick={stopped === undefined ? () => onOpen?.(coming.projectId) : undefined}
+      onKeyDown={(event) => {
+        const step = projectRowKey({
+          key: event.key,
+          modified: event.metaKey || event.ctrlKey || event.altKey,
+          kind: kid ? "kid" : "solo",
+          open: false,
+        });
+        if (step === "next" || step === "previous") {
+          event.preventDefault();
+          keys.move(event.currentTarget, step === "next" ? 1 : -1);
+        } else if (step === "out" && onOut !== undefined) {
+          event.preventDefault();
+          onOut();
+        }
       }}
       pressable="band"
       render={<button type="button" />}
       size="lg"
-      title={
-        <span className="flex min-w-0">
-          {project === undefined || sameName(project, name) ? (
-            <span className="min-w-0 truncate">{name}</span>
-          ) : (
-            <>
-              <span className="min-w-0 truncate">{project}</span>
-              <span className={MATE_NAME_AFTER}>{`\u00a0· ${name}`}</span>
-            </>
-          )}
-        </span>
-      }
+      title={name}
     />
   );
-  // A creation that stopped before Zerops took it: its ⋯ ends it, or starts it over.
-  const withMenu =
-    shared === undefined ? (
-      <SidebarComingEnds birthId={coming.projectId} name={name}>
-        {row}
-      </SidebarComingEnds>
-    ) : (
-      <SidebarBirthMenu entries={shared.entries} name={name}>
-        {row}
-      </SidebarBirthMenu>
-    );
-  return onOpenProject === undefined ? (
-    withMenu
-  ) : (
-    <div className={PROJECT_ROW_BOX} data-zerops-surface="sidebar-project-row">
-      {withMenu}
-      <span className={PROJECT_ROW_VERBS} data-row-control="" data-row-verbs="">
-        <ProjectPageButton name={project ?? name} onOpen={onOpenProject} />
-      </span>
+  return (
+    <div className={ROW_BOX}>
+      {stopped === undefined ? row : <StoppedCreationDialog creation={stopped} row={row} />}
+      {settingsGroupId === undefined || stopped !== undefined ? null : (
+        <span className={ROW_VERBS} data-row-control="" data-row-verbs="">
+          <MateSettingsMark groupId={settingsGroupId} mateKey={memberKeyOf(coming)} name={name} />
+        </span>
+      )}
     </div>
   );
 }

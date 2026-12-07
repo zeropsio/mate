@@ -1,40 +1,26 @@
 import { expect, it } from "vite-plus/test";
-import type { AddMateDoor } from "../../zerops/addMateDoor";
-import { projectMateOffers } from "./SidebarProjectRow.logic";
+import { projectReorderKey } from "./SidebarProjectRow.logic";
+import { movedBefore } from "~/zerops/projectOrderPreference";
+import { keyboardTarget } from "./SidebarProjectReorder";
 
-// witness: apps/web/src/components/zerops/SidebarProjectRow.logic.ts | automatedMates: input.door.kind === "offered" && input.automatedMates, → automatedMates: input.door.kind === "offered" && true,
-it("MN104: a project group offers New Mate and Automated Mates according to its Add door and whether HQ makes automated Mates; breaks: a project offers automation this HQ cannot make or hides an action the viewer may use", () => {
-  const cases: ReadonlyArray<{
-    door: AddMateDoor;
-    automatedMates: boolean;
-    expected: { newMate: boolean; automatedMates: boolean };
-  }> = [
-    {
-      door: { kind: "offered" },
-      automatedMates: true,
-      expected: { newMate: true, automatedMates: true },
-    },
-    {
-      door: { kind: "offered" },
-      automatedMates: false,
-      expected: { newMate: true, automatedMates: false },
-    },
-    {
-      door: { kind: "off", why: "Ask an Owner" },
-      automatedMates: true,
-      expected: { newMate: true, automatedMates: false },
-    },
-    {
-      door: { kind: "none" },
-      automatedMates: true,
-      expected: { newMate: false, automatedMates: false },
-    },
-    {
-      door: { kind: "unknown" },
-      automatedMates: true,
-      expected: { newMate: false, automatedMates: false },
-    },
-  ];
-  for (const { door, automatedMates, expected } of cases)
-    expect(projectMateOffers({ door, automatedMates })).toEqual(expected);
+// witness: apps/web/src/components/zerops/SidebarProjectRow.logic.ts | !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey → event.ctrlKey || event.metaKey || event.shiftKey
+it("MN+1: Alt+Up and Alt+Down move a focused project by one neighbor while unmodified arrows keep their list navigation; breaks: walking the list changes the project order", () => {
+  const keys = { altKey: true, ctrlKey: false, metaKey: false, shiftKey: false };
+  const order = ["first", "second", "third"];
+
+  const up = projectReorderKey({ ...keys, key: "ArrowUp" });
+  expect(up).toBe("up");
+  const beforeUp = keyboardTarget(order, "second", up!);
+  expect(beforeUp).toBe("first");
+  expect(movedBefore(order, "second", beforeUp!)).toEqual(["second", "first", "third"]);
+  expect(keyboardTarget(order, "first", up!)).toBeUndefined();
+
+  const down = projectReorderKey({ ...keys, key: "ArrowDown" });
+  expect(down).toBe("down");
+  const beforeDown = keyboardTarget(order, "second", down!);
+  expect(beforeDown).toBeNull();
+  expect(movedBefore(order, "second", beforeDown!)).toEqual(["first", "third", "second"]);
+  expect(keyboardTarget(order, "third", down!)).toBeUndefined();
+
+  expect(projectReorderKey({ ...keys, key: "ArrowDown", altKey: false })).toBeUndefined();
 });

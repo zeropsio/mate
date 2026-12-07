@@ -11,7 +11,8 @@
  * - `working`: at its first job;
  * - `blinking`: at work while its socket reconnects — its face still works;
  * - `remembered`: its row from HQ's last word of it, stored while it slept, its socket not open yet;
- * - `stopped`: its birth alone, HQ stopped after Zerops gave no answer to the project create.
+ * - `stopped`: its birth alone, HQ stopped after Zerops gave no answer to the project create;
+ * - `refused-here`: the Add was refused before HQ took it, and its row opens the reason.
  *
  * Each phase carries the menu's tree (`menuTree`) a real account would derive from HQ's word: the
  * harness seeds `menuTreeAtom` with it, so Quinn comes up from its birth as in the app.
@@ -24,6 +25,10 @@ import type { HqMate, HqPlacement } from "@t3tools/client-runtime/zerops/hq";
 import { EnvironmentId, ThreadId, ZeropsUserId } from "@t3tools/contracts";
 
 import type { SharedBirthRow } from "~/components/zerops/SidebarComingEnds";
+import {
+  stoppedCreationsOf,
+  type StoppedCreation,
+} from "~/components/zerops/SidebarZeropsTree.logic";
 import { restingActivity, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import {
   birthPresentation,
@@ -45,6 +50,7 @@ export const COMING_PHASES = [
   "blinking",
   "remembered",
   "stopped",
+  "refused-here",
 ] as const;
 
 export type ComingPhase = (typeof COMING_PHASES)[number];
@@ -285,6 +291,7 @@ export interface ComingMenu {
   readonly coming: (candidate: CandidateRow) => MateComing | undefined;
   /** The menu's tree a real account derives from HQ's word in this phase (`menuTreeAtom`). */
   readonly tree: MenuTree;
+  readonly stoppedCreations: ReadonlyArray<StoppedCreation>;
   /** A birth's row by its id, as the menu reads it (`getBirth`): Quinn's says stopped once it did. */
   readonly getBirth: (birthId: string) => SharedBirthRow | undefined;
 }
@@ -307,8 +314,31 @@ const quinnStopped = birthPresentation({
 const QUINN_STOPPED: SharedBirthRow = {
   line: quinnStopped.row,
   attention: quinnStopped.attention,
-  entries: [],
 };
+
+const REFUSED_QUINN = stoppedCreationsOf(
+  [
+    {
+      organizationId: "fixture-org",
+      creator: "u-harness",
+      birthId: QUINN_BIRTH_ID,
+      name: ACME_DOCS.name,
+      botName: "Quinn",
+      face: { tint: "coral", shape: "gem" },
+      locationId: null,
+      agents: [],
+      adds: { appId: ACME_DOCS.id },
+      startedAt: BORN_AT,
+      hq: { projectId: "fixture-hq", address: "https://hq.example.test" },
+      appId: ACME_DOCS.id,
+      intent: null,
+      step: "create",
+      failed: { reason: "A Mate named Quinn already exists.", uncertain: false },
+      projectId: null,
+    },
+  ],
+  "fixture-org",
+);
 
 /** The menu with Quinn in one of its phases. */
 export function comingMenu(phase: ComingPhase): ComingMenu {
@@ -316,6 +346,7 @@ export function comingMenu(phase: ComingPhase): ComingMenu {
     switch (phase) {
       case "pending":
       case "stopped":
+      case "refused-here":
         return undefined;
       case "coming":
       case "slow":
@@ -361,6 +392,7 @@ export function comingMenu(phase: ComingPhase): ComingMenu {
   const quinnInTree = quinnMember(phase, quinn);
   return {
     candidates: [FEN, ADA, ...(quinn === undefined ? [] : [quinn])],
+    stoppedCreations: phase === "refused-here" ? REFUSED_QUINN : [],
     // Empty but for its one group (`ungrouped`, `platform`, `undrawn`, and whatever else a tree
     // with members holds as MENU_LOADING does), so the literal follows the tree's shape.
     tree: {

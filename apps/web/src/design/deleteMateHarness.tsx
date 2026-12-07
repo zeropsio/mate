@@ -18,7 +18,6 @@ import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import type { MateRowActions } from "~/components/zerops/SidebarMateMenu";
 import { SidebarZeropsTree } from "~/components/zerops/SidebarZeropsTree";
 import { mateDeletionLine } from "~/components/zerops/SidebarMateRow.logic";
 import {
@@ -32,7 +31,6 @@ import { ZeropsDeleteMateDialog } from "~/components/zerops/ZeropsDeleteMateDial
 import { ZeropsDeletionPage } from "~/components/zerops/ZeropsDeletionPage";
 import {
   deleteMateServiceCount,
-  deleteMateVerb,
   deleteMateWords,
 } from "~/components/zerops/ZeropsDeleteMateDialog.logic";
 import { Page } from "~/components/ui/page";
@@ -494,24 +492,6 @@ const OWNERS = new Map<string, ZeropsMateOwner>([
 
 const NO_CREW = { status: "none", crew: null, logins: {} } as const;
 
-function actionsOf(candidate: Candidate, live: ZeropsAgentActivity | undefined): MateRowActions {
-  const name = candidate.project.name;
-  return {
-    muted: false,
-    toggleMute: () => {},
-    toggleUnread: () => {},
-    copyLink: () => {},
-    rename: { initialValue: name, validate: () => undefined, commit: () => {} },
-    ...(live?.face === "working" ? { stop: () => {} } : {}),
-    entries: [
-      { id: "restart", label: "Restart", onSelect: () => {} },
-      { id: "assign", label: "Hand over…", onSelect: () => {} },
-      { id: "move", label: "Move to project…", onSelect: () => {} },
-      { id: "delete", label: deleteMateVerb(name), variant: "destructive", onSelect: () => {} },
-    ],
-  };
-}
-
 /** The menu at the owner's width, as the app draws it: the project, its three Mates. */
 function Menu({ candidates }: { readonly candidates: ReadonlyArray<Candidate> }) {
   return (
@@ -528,7 +508,10 @@ function Menu({ candidates }: { readonly candidates: ReadonlyArray<Candidate> })
             complete
             getActivity={(item) => ACTIVITY.get(item.project.id)}
             getCrew={() => NO_CREW}
-            getMateActions={(item, live) => actionsOf(item, live)}
+            getMateActions={(_item, live) => ({
+              muted: false,
+              ...(live?.face === "working" ? { stop: () => {} } : {}),
+            })}
             getOwner={(item) => OWNERS.get(item.project.id)}
             onBrowseProjects={() => {}}
             onSelect={() => {}}

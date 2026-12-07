@@ -1810,6 +1810,7 @@ function SidebarFrame({
               getConversationsRead={(item) => item.group === "connected"}
               getComing={coming?.coming}
               getBirth={coming?.getBirth}
+              stoppedCreations={coming?.stoppedCreations}
               onOpenComing={(projectId) => {
                 menuActions.push(`coming ${projectId}`);
                 setOpen(projectId);
@@ -1819,28 +1820,12 @@ function SidebarFrame({
               getCrew={(item) => (FIXTURES.crews ?? CREWS).get(item.project.id)}
               getMateActions={(item, live) => ({
                 muted: item.project.id === "notes-iris",
-                toggleMute: () => {},
                 toggleUnread: () => {},
-                copyLink: () => {},
-                rename: {
-                  initialValue: item.project.name,
-                  validate: (value) => (value.trim() === "" ? "Give the Mate a name." : undefined),
-                  commit: () => {},
-                },
                 ...(live?.face === "working" ? { stop: () => {} } : {}),
-                entries: [
-                  { id: "restart", label: "Restart", onSelect: () => {} },
-                  { id: "assign", label: "Hand over…", onSelect: () => {} },
-                  { id: "move", label: "Move to project…", onSelect: () => {} },
-                ],
               })}
               onBrowseProjects={() => {}}
               onSelect={(item) => {
                 menuActions.push(`open ${item.project.id}`);
-                setOpen(item.project.id);
-              }}
-              onOpenCrew={(item) => {
-                menuActions.push(`crew ${item.project.id}`);
                 setOpen(item.project.id);
               }}
               activeProjectId={open}

@@ -165,7 +165,6 @@ export function ProjectSites(
             render={
               <Button
                 aria-label={`Addresses of ${projectName}`}
-                // A finger never hovers: the row's ··· holds its addresses ("Addresses").
                 className="group/globe pointer-coarse:hidden"
                 data-empty={none ? "" : undefined}
                 data-zerops-surface="sidebar-project-sites"

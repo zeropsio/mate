@@ -7,8 +7,8 @@
  * deciding — and a small copy of the name follows the pointer. The drop is
  * the only moment anything moves.
  *
- * The keyboard's way is the project's menu: *Move up* and *Move down*, from
- * any order. Every move is said out loud for a screen reader.
+ * Alt+Up and Alt+Down move the focused project from any order. Every move is
+ * said out loud for a screen reader.
  */
 import {
   useCallback,

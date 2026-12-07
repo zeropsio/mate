@@ -139,6 +139,11 @@ interface RowLayoutProps
   readonly line?: ReactNode;
   /** Let the line reach beneath an end slot that stays beside the title, on a row without a lead. */
   readonly lineUnderControl?: boolean;
+  /**
+   * In a three-column parent grid (lead, line, controls), the title spans the last two
+   * columns and the line shares its space with sibling controls outside the row button.
+   */
+  readonly lineInSubgrid?: boolean;
   /** A setting's description: its whole sentence, wrapped. */
   readonly lineWraps?: boolean;
   /** A chart or meters below the title, in place of the muted line when present. */
@@ -189,6 +194,7 @@ function RowSlots({
   meta,
   line,
   lineUnderControl = false,
+  lineInSubgrid = false,
   lineWraps = false,
   reading,
   holdLine = false,
@@ -218,6 +224,7 @@ function RowSlots({
       // A control that leaves the words less than 12rem goes under them, at the row's end.
       endWraps && "flex-wrap",
       lineExtends && "@container",
+      lineInSubgrid && "col-span-full col-start-1 row-start-1 grid grid-cols-subgrid gap-0",
       className,
     ),
     "data-slot": "row",
@@ -240,6 +247,7 @@ function RowSlots({
             endWraps && "basis-48",
             holdLine && "min-h-[calc(var(--row-head-height)+var(--row-line-height))]",
             holdLine && !hasDetail && "justify-center",
+            lineInSubgrid && "col-span-2 grid grid-cols-subgrid",
           )}
           data-slot="row-body"
         >
@@ -248,6 +256,7 @@ function RowSlots({
               "flex min-w-0 items-center gap-2",
               rowSize === "bar" ? "min-h-(--row-head-height)" : "h-(--row-head-height)",
               HEAD_CLASS[rowSize],
+              lineInSubgrid && "col-span-2",
             )}
           >
             <span className="flex min-w-0 flex-1 items-center gap-1.5">

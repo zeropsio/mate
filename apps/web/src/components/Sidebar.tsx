@@ -28,15 +28,13 @@ import {
   SidebarOverviewLink,
   sidebarAccountDestinationIcon,
 } from "./sidebar/SidebarChrome";
-import { newMateView, useAddAutomatedMates, useAddMate } from "../zerops/newMate";
+import { newMateView } from "../zerops/newMate";
 import { useNewProjectDoor } from "../zerops/addMateDoor";
-import { useOpenPutLive } from "../zerops/putLive";
 import { useReleaseOffers } from "~/zerops/useAppWork";
 import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
-import { useAddEnvironment } from "../zerops/useAddEnvironment";
 import { useCreations } from "../zerops/creations";
 import { newProjectView } from "../zerops/newProjectBirth";
-import { useSharedBirths } from "../zerops/sharedBirths";
+import { sharedBirthPresentation, useSharedBirths } from "../zerops/sharedBirths";
 import {
   useMateComingOf,
   useMateConversationsRead,
@@ -61,7 +59,8 @@ import {
 } from "./zerops/SidebarZeropsTree";
 import { rollbacksOf } from "./zerops/SidebarProductionChip.logic";
 import { useMatesActivity } from "../zerops/useZeropsAgentActivity";
-import { useSidebarMateMenus } from "./zerops/mateActions/useSidebarMateMenus";
+import { useSidebarMateActions } from "./zerops/mateActions/useSidebarMateActions";
+import { stoppedCreationsOf } from "./zerops/SidebarZeropsTree.logic";
 import { menuDrawsLoadingRows } from "./zerops/SidebarProjects.logic";
 import { SidebarWaitingCount } from "./zerops/SidebarWaiting";
 import { useViewerWaits, useWaitingNext } from "./zerops/useSidebarWaiting";
@@ -109,9 +108,7 @@ const ZEROPS_SIDEBAR_SURFACE = {
 } as const;
 
 /** What one of the Mate tree's verbs is called with. */
-type TreeVerbArgs<K extends "onNoticeAct" | "onSetUp"> = Parameters<
-  NonNullable<SidebarZeropsTreeProps<never>[K]>
->;
+type NoticeArgs = Parameters<NonNullable<SidebarZeropsTreeProps<never>["onNoticeAct"]>>;
 
 export default function Sidebar() {
   const threads = useThreadShells();
@@ -133,6 +130,20 @@ export default function Sidebar() {
     zeropsMenuState !== "unreachable";
   const zeropsMade = useCreations();
   const sharedBirths = useSharedBirths();
+  const orgId = zeropsSession.activeOrganization?.id;
+  const stoppedCreations = useMemo(
+    () => stoppedCreationsOf(zeropsMade, orgId),
+    [zeropsMade, orgId],
+  );
+  const getBirth = useCallback(
+    (birthId: string) => {
+      const birth = sharedBirths.find(({ id }) => id === birthId);
+      if (birth === undefined) return undefined;
+      const { row, attention, waitsOnMaker } = sharedBirthPresentation(birth);
+      return { line: row, attention, waitsOnMaker };
+    },
+    [sharedBirths],
+  );
   // A Mate HQ is making is a row to draw before any project of its is listed (`menuTree`).
   const zeropsMenuComing = useAtomValue(menuComingAtom);
   // Whose each Mate is, for the badge on the corner of its face.
@@ -208,11 +219,6 @@ export default function Sidebar() {
     },
     [isMobile, router, setOpenMobile],
   );
-  const projectSettingsId = useMatch({
-    from: "/_chat/group/$groupId/settings",
-    shouldThrow: false,
-    select: (match) => (match.search.mate === undefined ? match.params.groupId : undefined),
-  });
   const openReview = useOpenReview();
   const zeropsSidebarFlowWithPages = useCallback(
     (groupId: string): SidebarProjectFlow | undefined => {
@@ -239,6 +245,15 @@ export default function Sidebar() {
     conversationKey: activeZeropsConversation,
     resolving: activeZeropsProjectResolving,
   } = useOpenMate();
+  const activeSettings = useMatch({
+    from: "/_chat/group/$groupId/settings",
+    shouldThrow: false,
+    select: ({ params, search }) => ({
+      groupId: params.groupId,
+      ...(search.mate === undefined ? {} : { mateKey: search.mate }),
+    }),
+    structuralSharing: true,
+  });
   // The roster's Create button asks for the New project page beside the menu.
   const newProjectDoor = useNewProjectDoor();
   const openNewProject = useCallback(() => {
@@ -248,12 +263,6 @@ export default function Sidebar() {
     void router.navigate({ to: "/zerops/new" });
   }, [isMobile, router, setOpenMobile]);
 
-  // A project's menu asks for a Mate in that project: the New Mate
-  // dialog opens over whatever is on screen (`ZeropsNewMateHost`).
-  const addMate = useAddMate();
-  // "Add stage": the projects page's own form, opened there; "Put it live": its sheet, here.
-  const addEnvironment = useAddEnvironment();
-  const openPutLive = useOpenPutLive();
   // A Mate still coming up opens its own view, where it comes up — a New
   // project's first Mate, before the platform has made its project, by the
   // creation's own id.
@@ -285,14 +294,6 @@ export default function Sidebar() {
     zeropsMenuProjects.map(({ id }) => id),
     "hqAppWork",
   );
-  const addAutomatedMates = useAddAutomatedMates();
-  const onZeropsNewAutomatedMates = useCallback(
-    (groupId: string) => {
-      if (isMobile) setOpenMobile(false);
-      addAutomatedMates(groupId);
-    },
-    [addAutomatedMates, isMobile, setOpenMobile],
-  );
   // The Overview row: lit while the overview is open, its line the organization in one sentence.
   const zeropsOverviewOpen = useLocation({ select: (location) => location.pathname === "/zerops" });
   // While the menu is still reading, the line says nothing rather than "No projects yet".
@@ -313,8 +314,7 @@ export default function Sidebar() {
   // projects screen reads too (`mateActivity.ts`), so a Mate says the same
   // thing in both places.
   const zeropsAgentActivity = useMatesActivity(true);
-  // Each Mate's own menu: the projects screen's verbs, and this viewer's own.
-  const zeropsMateMenus = useSidebarMateMenus({ threads });
+  const getZeropsMateActions = useSidebarMateActions(threads);
   // What a Mate's row says (`useMateRowActivity`): its attention, at rest
   // while that word is not of now.
   const zeropsRowActivity = useMateRowActivity(zeropsAgentActivity);
@@ -359,23 +359,11 @@ export default function Sidebar() {
   // The tree's verbs, the same functions from render to render: the tree and its rows are
   // memoised, and a streaming Mate re-renders this whole menu on every shell event.
   const onZeropsNoticeAct = useCallback(
-    (...[affordance]: TreeVerbArgs<"onNoticeAct">) => {
+    (...[affordance]: NoticeArgs) => {
       if (affordance.kind === "go-to-projects") navigateToZeropsProjects();
       else refreshZeropsCandidates();
     },
     [navigateToZeropsProjects, refreshZeropsCandidates],
-  );
-  const onZeropsSetUp = useCallback(
-    (...[groupId, tier]: TreeVerbArgs<"onSetUp">) => {
-      if (isMobile) setOpenMobile(false);
-      // Production is put live over what is on screen; a stage is the projects page's form.
-      if (tier === "production") {
-        openPutLive(groupId);
-        return;
-      }
-      addEnvironment(groupId, tier);
-    },
-    [addEnvironment, isMobile, openPutLive, setOpenMobile],
   );
   // The menu's top row is the person's Chief: its conversation once it is listed, else the Chief
   // page, where it is set up.
@@ -385,7 +373,7 @@ export default function Sidebar() {
     void router.navigate({ to: "/chief" });
   }, [isMobile, router, setOpenMobile]);
   const zeropsListed = zeropsCandidates;
-  // Who is coming, and each row's menu, as the list is handed them: the same getters while they
+  // Who is coming and each row's actions: the same getters while they
   // answer the same for every Mate listed. Both are built off shared state — every Mate's link,
   // every write under way — and were rebuilt, and the whole list drawn again, three times as one
   // conversation opened.
@@ -395,7 +383,6 @@ export default function Sidebar() {
     listedMateKey,
     sameAsRead,
   );
-  const getZeropsMateActions = zeropsMateMenus.getMateActions;
   const zeropsActionsOf = useCallback(
     (candidate: (typeof zeropsCandidates)[number]) =>
       getZeropsMateActions(candidate, zeropsRowActivity(candidate)),
@@ -415,20 +402,10 @@ export default function Sidebar() {
     },
     [isMobile, openMate, setOpenMobile],
   );
-  const onZeropsOpenCrew = useCallback(
-    (candidate: (typeof zeropsCandidates)[number]) => {
-      if (isMobile) setOpenMobile(false);
-      openMate(candidate, (conversation) => {
-        openCrewTab(conversation);
-      });
-    },
-    [isMobile, openMate, setOpenMobile],
-  );
   // What every row of the list is handed to call: the same functions for the menu's life, so
   // opening another Mate redraws the two rows whose state changed, not each row for a new handler.
   const zeropsRowVerbs = useStableHandlers({
     select: onZeropsSelect,
-    openCrew: onZeropsOpenCrew,
   });
   // What waits on the viewer (`useViewerWaits`), the overview's tab and cards read the same: the
   // Needs you row, the header's count and the rail; ⌥↓ goes to the next.
@@ -494,7 +471,7 @@ export default function Sidebar() {
     candidates: zeropsListed,
     activityOf: zeropsRowActivity,
     comingOf: zeropsListedComing,
-    birthOf: zeropsMateMenus.getBirth,
+    birthOf: getBirth,
     shown: zeropsShown,
     ownerOf: zeropsMateOwner,
     projectName: zeropsProjectName,
@@ -648,7 +625,7 @@ export default function Sidebar() {
               hold={zeropsListHeld}
               onShowEveryone={zeropsMateScope === "mine" ? showEveryoneMates : undefined}
               activeProjectId={activeZeropsProjectId}
-              projectSettingsId={projectSettingsId}
+              activeSettings={activeSettings}
               activeProjectResolving={activeZeropsProjectResolving}
               activeConversation={activeZeropsConversation}
               candidates={zeropsListed}
@@ -656,9 +633,6 @@ export default function Sidebar() {
               notice={zeropsNotice}
               reading={zeropsMenuReading}
               onNoticeAct={onZeropsNoticeAct}
-              onAddMate={addMate}
-              onAddAutomatedMates={onZeropsNewAutomatedMates}
-              onSetUp={onZeropsSetUp}
               getComing={zeropsListedComing}
               onOpenComing={openComingMate}
               onBrowseProjects={navigateToZeropsProjects}
@@ -667,7 +641,8 @@ export default function Sidebar() {
               getFlow={zeropsSidebarFlowWithPages}
               getOwner={zeropsMateOwner}
               getMateActions={zeropsListedActions}
-              getBirth={zeropsMateMenus.getBirth}
+              getBirth={getBirth}
+              stoppedCreations={stoppedCreations}
               shown={zeropsShown}
               platformProject={zeropsPlatformProject}
               showPlatformProjects={zeropsPlatformProjects === "shown"}
@@ -678,12 +653,9 @@ export default function Sidebar() {
               keyedReadings
               getConversationsRead={zeropsConversationsRead}
               onSelect={zeropsRowVerbs.select}
-              onOpenCrew={zeropsRowVerbs.openCrew}
             />
           ) : null}
           {zeropsFirstRun ? <SidebarFirstRunHint /> : null}
-          {/* The dialogs a Mate's own menu opens: rename, hand over, move. */}
-          {zeropsSignedIn ? zeropsMateMenus.dialogs : null}
         </SidebarGroup>
       </SidebarContent>
       {/* Account notices sit above the pinned footer controls; without one,

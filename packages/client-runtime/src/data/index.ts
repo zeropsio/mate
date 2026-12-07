@@ -68,6 +68,7 @@ export {
   createMateActivityReaders,
   projectMateActivity,
   seenResultsOf,
+  shownMateActionTargetsAtom,
   underWay,
   type MateActivityInput,
   type MateActivityView,

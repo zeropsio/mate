@@ -14,19 +14,6 @@
 
 import { onlyOwnMate } from "@t3tools/client-runtime/data";
 
-import type { AddMateDoor } from "../../zerops/addMateDoor";
-
-/** The project's own menu keeps the viewer's Add door and offers automation where HQ makes it. */
-export function projectMateOffers(input: {
-  readonly door: AddMateDoor;
-  readonly automatedMates: boolean;
-}): { readonly newMate: boolean; readonly automatedMates: boolean } {
-  return {
-    newMate: input.door.kind === "offered" || input.door.kind === "off",
-    automatedMates: input.door.kind === "offered" && input.automatedMates,
-  };
-}
-
 /** What a project is in the menu: one Mate's row, a group of Mates, or the project alone. */
 type ProjectRowKind = "solo" | "group" | "bare";
 
@@ -162,4 +149,18 @@ export function projectRowKey(input: {
     default:
       return undefined;
   }
+}
+
+/** Only Alt plus a vertical arrow moves the focused project. */
+export function projectReorderKey(event: {
+  readonly key: string;
+  readonly altKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+  readonly shiftKey: boolean;
+}): "up" | "down" | undefined {
+  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return undefined;
+  if (event.key === "ArrowUp") return "up";
+  if (event.key === "ArrowDown") return "down";
+  return undefined;
 }

@@ -27,11 +27,8 @@ import {
   type MatePoseFacts,
   type ZeropsGroupPendingMember,
 } from "@t3tools/client-runtime/zerops";
-import { CREW_SET_UP_WORD } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { CrewStatus } from "@t3tools/contracts";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
-import type { ZeropsMenuEntry } from "./ZeropsProjectMenu";
 
 import {
   answerAwaitedWords,
@@ -61,18 +58,9 @@ import { elapsedWords } from "@t3tools/shared/timeWords";
 /**
  * The props a Mate's row is handed read anew on each draw of the menu — whose it is, whether it
  * is still coming up — and compared by what they say. Every other prop is the same value or a
- * change: the activity, the menu and the verbs stand while they say the same (`matesActivityOf`).
+ * change: the activity and the verbs stand while they say the same (`matesActivityOf`).
  */
-const READ_ANEW: ReadonlySet<string> = new Set([
-  "owner",
-  "coming",
-  "crew",
-  "change",
-  "landed",
-  // A project's row: its previews, and its changes and release, read anew from its flow.
-  "apps",
-  "review",
-]);
+const READ_ANEW: ReadonlySet<string> = new Set(["owner", "coming", "change"]);
 
 /**
  * Whether a memoised Mate's row may skip its redraw: every prop the same, the ones read anew
@@ -186,40 +174,6 @@ export function mateNotYours(input: {
       return !input.isViewer;
     case "unnamed":
       return input.mine === false;
-  }
-}
-
-/** The crew's door in a Mate's own menu. */
-interface MateCrewItem {
-  readonly label: string;
-}
-
-/**
- * The crew's door in a Mate's own menu (the owner, 2026-09-29: "allow setting
- * up crew from more menu in the left col"): *Set up a crew* where the Mate has
- * none, *Crew* where it has one, each opening its conversation on the Crew
- * tab. Only where crew mode is on — its feed says `none` or `applied`, as the
- * tab's own availability reads it — and only on the viewer's own Mate: a
- * crew's turns run only as the person who signed its agent in (D6), so a
- * colleague's Mate, and one whose owner is not named yet, offer none. Where
- * its agent is signed in by somebody else, the viewer's own Mate still opens
- * its crew to read, and offers no setup (`crewAccess`).
- */
-export function mateCrewItem(input: {
-  readonly status: CrewStatus | null;
-  readonly owner: { readonly isViewer: boolean } | undefined;
-  /** The viewer may run the login a new crew runs on; absent, they may. */
-  readonly mayChange?: boolean;
-}): MateCrewItem | null {
-  if (input.owner?.isViewer !== true) return null;
-  switch (input.status) {
-    case "none":
-      return input.mayChange === false ? null : { label: CREW_SET_UP_WORD };
-    case "applied":
-      return { label: "Crew" };
-    case "off":
-    case null:
-      return null;
   }
 }
 
@@ -897,16 +851,6 @@ export function comingStopped(
 ): boolean {
   if (birth?.waitsOnMaker === true) return false;
   return birth?.attention ?? member.failed === true;
-}
-
-/** A departing Mate offers no menu. A setup menu stands only when it has an action. */
-export function mateRowMenu<
-  A extends { readonly setupOnly?: boolean; readonly entries: ReadonlyArray<unknown> },
->(input: { readonly deleting: boolean; readonly actions: A | undefined }): A | undefined {
-  const { actions } = input;
-  return input.deleting || (actions?.setupOnly === true && actions.entries.length === 0)
-    ? undefined
-    : actions;
 }
 
 /**
@@ -1681,35 +1625,4 @@ function mateAutomatedSecond(input: {
   if (view.state === "paused" && view.slot.kind === "paused")
     return { kind: "paused", until: view.slot.until };
   return automated.task === null && restLine !== undefined ? restLine : taskLine();
-}
-
-/** The shared verbs this menu carries, relabelled for a Mate's own menu. */
-const SHARED_VERBS: Readonly<Record<string, string | null>> = {
-  continue: null,
-  "continue-restart": null,
-  "end-restart": null,
-  "continue-mate-change": null,
-  "end-mate-change": null,
-  "continue-move": null,
-  "end-move": null,
-  "continue-handover": null,
-  "end-handover": null,
-  start: null,
-  stop: null,
-  restart: null,
-  assign: "Hand over…",
-  access: null,
-  move: "Move to project…",
-  delete: null,
-};
-
-/** `useMateActions`' entries this menu offers, in its words; the rest are the projects screen's. */
-export function sidebarMateVerbs(
-  entries: ReadonlyArray<ZeropsMenuEntry>,
-): ReadonlyArray<ZeropsMenuEntry> {
-  return entries.flatMap((entry) => {
-    if ("separator" in entry || !(entry.id in SHARED_VERBS)) return [];
-    const label = SHARED_VERBS[entry.id];
-    return [label === null || label === undefined ? entry : { ...entry, label }];
-  });
 }

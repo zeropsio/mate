@@ -1,0 +1,137 @@
+import { useAtomValue } from "@effect/atom-react";
+import { shownMateActionTargetsAtom, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
+import { projectNameInApp } from "@t3tools/client-runtime/zerops";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { useCallback, useMemo, useState } from "react";
+
+import { toastManager } from "~/lib/toasts";
+import { useUiStateStore } from "~/uiStateStore";
+import { useStopConversation } from "~/zerops/conversationStop";
+import { useMutedMates } from "~/zerops/mutedMates";
+import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
+
+export interface SidebarMateActions {
+  readonly muted: boolean;
+  readonly toggleUnread?: (() => void) | undefined;
+  readonly stop?: (() => void) | undefined;
+}
+
+/** Memoised rows keep their callbacks while the same presses are offered. */
+function createActionReader() {
+  const built = new WeakMap<
+    ZeropsCandidatePresentation,
+    { latest: SidebarMateActions; readonly handed: SidebarMateActions }
+  >();
+  return (candidate: ZeropsCandidatePresentation, latest: SidebarMateActions) => {
+    const held = built.get(candidate);
+    if (
+      held !== undefined &&
+      held.handed.muted === latest.muted &&
+      (held.handed.toggleUnread === undefined) === (latest.toggleUnread === undefined) &&
+      (held.handed.stop === undefined) === (latest.stop === undefined)
+    ) {
+      held.latest = latest;
+      return held.handed;
+    }
+    const current: { latest: SidebarMateActions; readonly handed: SidebarMateActions } = {
+      latest,
+      handed: {
+        muted: latest.muted,
+        toggleUnread:
+          latest.toggleUnread === undefined
+            ? undefined
+            : () => {
+                current.latest.toggleUnread?.();
+              },
+        stop:
+          latest.stop === undefined
+            ? undefined
+            : () => {
+                current.latest.stop?.();
+              },
+      },
+    };
+    built.set(candidate, current);
+    return current.handed;
+  };
+}
+
+/** Each chat's last finished turn by thread key, the last map kept while it reads the same. */
+function createCompletedAtReader(): (
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+) => ReadonlyMap<string, string> {
+  let last: ReadonlyMap<string, string> = new Map();
+  return (threads) => {
+    const byThread = new Map<string, string>();
+    for (const thread of threads) {
+      const at = thread.latestTurn?.completedAt;
+      if (at !== null && at !== undefined) byThread.set(`${thread.environmentId}:${thread.id}`, at);
+    }
+    const same =
+      byThread.size === last.size && [...byThread].every(([key, at]) => last.get(key) === at);
+    if (!same) last = byThread;
+    return last;
+  };
+}
+
+export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadShell>) {
+  const { muted } = useMutedMates();
+  const markThreadUnread = useUiStateStore((store) => store.markThreadUnread);
+  const markThreadVisited = useUiStateStore((store) => store.markThreadVisited);
+  const stopConversation = useStopConversation();
+  const targets = useAtomValue(shownMateActionTargetsAtom);
+  const [completedAtOf] = useState(createCompletedAtReader);
+  const completedAt = useMemo(() => completedAtOf(threads), [completedAtOf, threads]);
+  const [readActions] = useState(createActionReader);
+
+  return useCallback(
+    (candidate: ZeropsCandidatePresentation, activity: ZeropsAgentActivity | undefined) => {
+      const target = targets[candidate.project.id];
+      const environmentId = candidate.environmentId ?? target?.environmentId;
+      const finished =
+        activity === undefined
+          ? undefined
+          : (completedAt.get(activity.threadKey) ??
+            (target?.threadId === activity.threadId ? target.completedAt : undefined));
+      return readActions(candidate, {
+        muted: environmentId !== undefined && muted.includes(environmentId),
+        toggleUnread:
+          activity === undefined || finished === undefined
+            ? undefined
+            : () => {
+                if (activity.unread)
+                  markThreadVisited(activity.threadKey, new Date().toISOString());
+                else markThreadUnread(activity.threadKey, finished);
+              },
+        // The same stop command the composer sends: the turn and everything it started.
+        stop:
+          environmentId === undefined || activity?.face !== "working"
+            ? undefined
+            : () => {
+                void stopConversation({
+                  environmentId,
+                  threadId: activity.threadId,
+                  turnId: activity.turnId ?? null,
+                }).then((answer) => {
+                  if (answer.kind === "refused") {
+                    toastManager.add({
+                      type: "error",
+                      title: `Could not stop ${projectNameInApp(candidate.project)}`,
+                      description: answer.reason,
+                    });
+                  }
+                });
+              },
+      });
+    },
+    [
+      completedAt,
+      markThreadUnread,
+      markThreadVisited,
+      muted,
+      readActions,
+      stopConversation,
+      targets,
+    ],
+  );
+}

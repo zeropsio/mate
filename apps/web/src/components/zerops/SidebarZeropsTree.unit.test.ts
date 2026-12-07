@@ -4,33 +4,9 @@ import * as Schema from "effect/Schema";
 import { mateDeletionOf, mateGoing, type MateDeletion } from "@t3tools/client-runtime/data";
 import { HqOperation } from "@t3tools/client-runtime/data/fixtures";
 import { ASK_TO_CREATE_PROJECTS } from "../../zerops/addMateDoor.ts";
-import {
-  menuEmptyOffer,
-  projectHeadingMenu,
-  type MenuEmptyOffer,
-} from "./SidebarZeropsTree.logic.ts";
+import { menuEmptyOffer, type MenuEmptyOffer } from "./SidebarZeropsTree.logic.ts";
 
 const decodeHqOperation = Schema.decodeUnknownSync(HqOperation);
-
-// witness: apps/web/src/components/zerops/SidebarZeropsTree.logic.ts | reorder === undefined || (!reorder.canMoveUp && !reorder.canMoveDown) → reorder === undefined
-it("MN430: A project that cannot move is offered no move", () => {
-  const entries = projectHeadingMenu({
-    collapsed: false,
-    onToggle: () => {},
-    onAddMate: () => {},
-    onBoard: () => {},
-    reorder: { canMoveUp: false, canMoveDown: false, onMove: () => {} },
-    setUp: [],
-    onBrowseProjects: () => {},
-  });
-  const labels = entries.flatMap((entry) => (entry.kind === "item" ? [entry.label] : []));
-  expect(labels).not.toContain("Move up");
-  expect(labels).not.toContain("Move down");
-  const separatorPairs = entries.filter(
-    (entry, index) => entry.kind === "separator" && entries[index + 1]?.kind === "separator",
-  );
-  expect(separatorPairs).toEqual([]);
-});
 
 // witness: packages/client-runtime/src/data/projections/mateDeletion.ts | if (deletion.kind === "going") return DELETING; → if (deletion.kind === "going") return NONE;
 it("MN2: A Mate whose deletion HQ runs shows deleting on every device until HQ releases it, and cannot be opened", () => {

@@ -25,6 +25,7 @@ import {
   hqMateOverviewAtom,
   mateAttentionAtom,
   shownAttentionProjectsAtom,
+  shownHqMatesAtom,
 } from "../reads.ts";
 import {
   restingActivity,
@@ -43,6 +44,20 @@ const EMPTY_ACTIVITY: ReadonlyMap<string, ZeropsAgentActivity> = new Map();
 const UNDER_WAY: ReadonlySet<ThreadStatusKind> = new Set(["connecting", "working", "monitoring"]);
 
 export const underWay = (kind: ThreadStatusKind): boolean => UNDER_WAY.has(kind);
+
+/** Where Stop, unread and the mute indicator act when the viewer has no socket to the Mate. */
+export const shownMateActionTargetsAtom = Atom.make((get) =>
+  Object.fromEntries(
+    Object.entries(get(shownHqMatesAtom).mates).map(([id, mate]) => [
+      id,
+      {
+        environmentId: mate.identity?.environmentId,
+        threadId: mate.main?.id,
+        completedAt: mate.main?.latestTurn?.completedAt ?? undefined,
+      },
+    ]),
+  ),
+).pipe(Atom.withEquality(sameValue));
 
 /** Tab observations used when reading the account's activity. */
 export interface MateActivityView {

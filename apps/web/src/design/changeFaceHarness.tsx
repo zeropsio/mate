@@ -1,10 +1,10 @@
 /**
- * Changing a Mate's face, in each of its states: the verb in a Mate's own menu, beside Rename;
+ * Changing a Mate's face, in each of its states: the verb in its settings;
  * the dialog as it opens on the face the Mate wears, with a colour and a shape picked, saving,
  * and refused; and the menu taking the saved face.
  *
- * Served by the dev server at `/design-face.html` (`?theme=dark`; `?state=`: `menu` — Fen's menu
- * open, the verb beside Rename; `idle` — the dialog as it opens; `picked` — Rose and Seal picked;
+ * Served by the dev server at `/design-face.html` (`?theme=dark`; `?state=`: `menu` — the
+ * settings entry; `idle` — the dialog as it opens; `picked` — Rose and Seal picked;
  * `saving` — Save pressed, the platform answering; `refused` — the platform's reason beside the
  * buttons; `before` — the menu, nothing open). The dialog opens over the menu at the owner's
  * 435 px, as it does in the app. Open it at 1786 × 1000. `window.__faceHarness.answer("yes")`
@@ -26,12 +26,11 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import type { MateRowActions } from "~/components/zerops/SidebarMateMenu";
 import { SidebarZeropsTree } from "~/components/zerops/SidebarZeropsTree";
 import { ZeropsChangeFaceDialog } from "~/components/zerops/ZeropsChangeFaceDialog";
 import { mateFaceOf } from "~/components/zerops/ZeropsChangeFaceDialog.logic";
-import { deleteMateVerb } from "~/components/zerops/ZeropsDeleteMateDialog.logic";
 import { SidebarContent, SidebarProvider } from "~/components/ui/sidebar";
+import { Button } from "~/components/ui/button";
 import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import "../index.css";
 import { legacyStateElement } from "./mount";
@@ -208,49 +207,6 @@ function Harness() {
     };
   }, []);
 
-  // Fen's menu, opened as a right-click opens it.
-  useEffect(() => {
-    if (STATE !== "menu") return;
-    const opening = window.setTimeout(() => {
-      const row = document.querySelector<HTMLElement>(`[data-zerops-mate-row="${FEN}"]`);
-      const box = row?.getBoundingClientRect();
-      if (row === null || row === undefined || box === undefined) return;
-      row.dispatchEvent(
-        new MouseEvent("contextmenu", {
-          bubbles: true,
-          cancelable: true,
-          clientX: box.left + 180,
-          clientY: box.top + 22,
-        }),
-      );
-    }, 300);
-    return () => {
-      window.clearTimeout(opening);
-    };
-  }, []);
-
-  const actionsOf = (candidate: CandidateRow): MateRowActions => {
-    const name = candidate.project.name;
-    return {
-      muted: false,
-      toggleMute: () => {},
-      toggleUnread: () => {},
-      copyLink: () => {},
-      rename: { initialValue: name, validate: () => undefined, commit: () => {} },
-      changeFace: () => {
-        setError(null);
-        setPending(false);
-        setDialog("open");
-      },
-      entries: [
-        { id: "restart", label: "Restart", onSelect: () => {} },
-        { id: "assign", label: "Hand over…", onSelect: () => {} },
-        { id: "move", label: "Move to project…", onSelect: () => {} },
-        { id: "delete", label: deleteMateVerb(name), variant: "destructive", onSelect: () => {} },
-      ],
-    };
-  };
-
   return (
     <div className="flex min-h-screen bg-background text-foreground">
       <SidebarProvider className="block">
@@ -267,7 +223,6 @@ function Harness() {
                 complete
                 getActivity={(item) => ACTIVITY.get(item.project.id)}
                 getCrew={() => NO_CREW}
-                getMateActions={(item) => actionsOf(item)}
                 onBrowseProjects={() => {}}
                 onSelect={() => {}}
                 timestampFormat="24-hour"
@@ -277,7 +232,13 @@ function Harness() {
         </aside>
       </SidebarProvider>
       <main className="flex min-w-0 flex-1 items-start justify-center p-10">
-        <p className="max-w-md text-body text-muted-foreground">The conversation opens here.</p>
+        {STATE === "menu" ? (
+          <Button onClick={() => window.__faceHarness?.open()} variant="secondary">
+            Change face…
+          </Button>
+        ) : (
+          <p className="max-w-md text-body text-muted-foreground">The conversation opens here.</p>
+        )}
       </main>
       {dialog === null ? null : (
         <ZeropsChangeFaceDialog

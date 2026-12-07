@@ -24,7 +24,6 @@ import {
   mateRowLife,
   mateRowSecond,
   mateRowTime,
-  sidebarMateVerbs,
   mateAutomation,
   mateAutomatedLine,
 } from "./SidebarMateRow.logic.ts";
@@ -223,15 +222,6 @@ it("MN67: A Mate restarting reads restarting on its row and card for the whole r
     200_001,
   );
   expect(second(pastCap)).toBe("sign-in");
-});
-
-// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts |   "end-restart": null, → "end-restart-off": null,
-it("MN432: A Mate's row menu keeps the Continue and End HQ offers on its waiting restart or move; breaks: an Owner sees no way to end a restart that holds the Mate", () => {
-  const offered = ["continue-restart", "end-restart", "continue-move", "end-move"];
-  const entries = offered.map((id) => ({ id, label: id, onSelect: () => {} }));
-  expect(
-    sidebarMateVerbs(entries).flatMap((entry) => ("separator" in entry ? [] : [entry.id])),
-  ).toEqual(offered);
 });
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | ...(task.checksGivenUp == null ? {} : { checksGivenUp: task.checksGivenUp }), → ...(task.checksGivenUp == null ? { checksGivenUp: task.checksGivenUp } : {}),

@@ -4,7 +4,6 @@ import {
   faceAction,
   hqOperationOf,
   mateDeletionOfProject,
-  mateProjectChangeOf,
   mateGoing,
   NO_FACE_ACTION,
   operationFailureDetails,
@@ -79,7 +78,6 @@ import {
 import { moveAttemptFor, type MoveAttempt } from "./moveAttempt";
 import {
   mateBirthMenuOffers,
-  mateFaceOffered,
   mateMenuOffers,
   type MateMenuIntent,
   type MateMenuOffer,
@@ -152,7 +150,7 @@ import { randomUUID } from "~/lib/utils";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { submitZeropsWrite, writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
-import { sharedBirthsAtom, type SharedBirth } from "@t3tools/client-runtime/data";
+import { sharedBirthsAtom } from "@t3tools/client-runtime/data";
 import { useBirthActions } from "~/zerops/useBirthActions";
 import { useSharedBirths } from "~/zerops/sharedBirths";
 import { ZeropsOperationEndDialog } from "../ZeropsOperationEnd";
@@ -268,7 +266,6 @@ export interface MateActions {
     /** Entries the surface adds to the quick group — the update control's. */
     extraQuick?: ReadonlyArray<ZeropsMenuEntry>,
   ) => MateMenuActions;
-  readonly birthFor: (birthId: string) => SharedBirth | undefined;
   readonly birthActionsFor: (birthId: string) => ReadonlyArray<ZeropsMenuEntry>;
   readonly start: (candidate: ZeropsCandidatePresentation) => void;
   /** Mounted once by the caller: rename, hand over, move. */
@@ -278,30 +275,10 @@ export interface MateActions {
    * refused): `undefined` where HQ does not say this person may hand it over.
    */
   readonly handOver: (candidate: ZeropsCandidatePresentation) => (() => void) | undefined;
-  /**
-   * *Rename Mate* without its dialog, for a surface that renames in place:
-   * the same validation and the same write. `undefined` where this person
-   * may not rename the Mate.
-   */
-  readonly renameInPlace: (candidate: ZeropsCandidatePresentation) => MateRenameInPlace | undefined;
-  /**
-   * Opens the Mate's *Change face…* dialog, for a menu that places the verb itself: `undefined`
-   * where this person may not change it (where they may not rename it).
-   */
-  readonly changeFace: (candidate: ZeropsCandidatePresentation) => (() => void) | undefined;
   /** Which Mate has a write in flight, so its own row says so and takes no second press. */
   readonly busyKey: string | null;
   /** Why the last write failed; `null` when none did. */
   readonly trouble: string | null;
-}
-
-/** One Mate's name, edited where it stands. */
-export interface MateRenameInPlace {
-  readonly initialValue: string;
-  /** Why this name will not do, or `undefined` when it will. */
-  readonly validate: (value: string) => string | undefined;
-  /** Writes the name — trimmed, inner spaces collapsed, as the dialog writes it. */
-  readonly commit: (value: string) => void;
 }
 
 /** The two reads a caller already holds, handed over rather than taken again here. */
@@ -1088,16 +1065,6 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
     [selectMenuIntent],
   );
 
-  const changeFace = useCallback(
-    (candidate: ZeropsCandidatePresentation): (() => void) | undefined => {
-      if (!mateFaceOffered(stateOf(candidate).verbs.face, busyKey === candidate.key)) {
-        return undefined;
-      }
-      return () => selectMenuIntent({ kind: "face", candidate });
-    },
-    [busyKey, selectMenuIntent, stateOf],
-  );
-
   const birthFor = useCallback((id: string) => births.find((birth) => birth.id === id), [births]);
   const birthActionsFor = useCallback(
     (id: string): ReadonlyArray<ZeropsMenuEntry> => {
@@ -1134,27 +1101,6 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
       };
     },
     [activeOrganization?.id, bindMenuOffer, births, busyKey, candidates, serverVersions, stateOf],
-  );
-
-  const renameInPlace = useCallback(
-    (candidate: ZeropsCandidatePresentation): MateRenameInPlace | undefined => {
-      const change = mateProjectChangeOf(candidate.project.hq?.operation);
-      if (busyKey === candidate.key || !stateOf(candidate).verbs.rename || change?.open === true)
-        return undefined;
-      const current = projectNameInApp(candidate.project);
-      return {
-        initialValue: current,
-        validate: (value) =>
-          validateBotName(value, taken, {
-            current,
-            appName: readZeropsMembership(candidate.project).label,
-          }),
-        commit: (value) => {
-          rename(candidate, value.replace(/\s+/g, " ").trim());
-        },
-      };
-    },
-    [busyKey, stateOf, rename, taken],
   );
 
   const close = useCallback(() => {
@@ -1478,15 +1424,12 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
 
   return {
     actionsFor,
-    birthFor,
     birthActionsFor,
     start,
     dialogs,
     handOver,
     busyKey,
     trouble,
-    renameInPlace,
-    changeFace,
   };
 }
 

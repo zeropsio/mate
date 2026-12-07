@@ -285,7 +285,7 @@ export function hasCrewSurface(status: CrewStatus | null): status is "none" | "a
 export interface MateCrewRead {
   /**
    * Its crew's status — crew mode off, on with no crew yet, or a crew applied — for its menu's door
-   * to it (`mateCrewItem`); `null` where HQ holds no overview of the Mate.
+   * to it; `null` where HQ holds no overview of the Mate.
    */
   readonly status: CrewStatus | null;
   /** Its applied crew; `null` where none is applied, or HQ holds no overview of it. */
