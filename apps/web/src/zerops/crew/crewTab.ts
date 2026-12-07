@@ -15,15 +15,13 @@ import { useRightPanelStore } from "~/rightPanelStore";
 
 /**
  * What the Crew tab shows in place of its crews: one crewmate of `crew` (the Mate's first where
- * none is named), by its handle, or someone new (`null`) seated in `seat`, from the Mate's
- * crewmates (`from`) or new.
+ * none is named), by its handle, or someone new (`null`) seated in `seat`.
  */
 export type CrewTabView = {
   readonly kind: "crewmate";
   readonly handle: string | null;
   readonly seat?: CrewMemberKind;
   readonly crew?: string;
-  readonly from?: string;
 };
 
 /** What the Crew tab is asked to show: a crewmate (`CrewTabView`), or one crew in full. */

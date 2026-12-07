@@ -435,10 +435,6 @@ export function CrewSectionHost({
   };
 
   if (view !== null) {
-    const from =
-      view.from === undefined
-        ? undefined
-        : mateCrewmates?.find((crewmate) => crewmate.handle === view.from);
     return (
       <section className="flex flex-1 flex-col" data-zerops-crew>
         <div
@@ -454,7 +450,7 @@ export function CrewSectionHost({
             devHosts={devHosts}
             crewmates={created && snapshot !== null ? snapshot.crewmates : []}
             environmentId={environmentId}
-            key={view.handle ?? `new:${view.seat ?? "writer"}:${view.from ?? ""}`}
+            key={view.handle ?? `new:${view.seat ?? "writer"}`}
             mateHandles={new Set(mateCrewmates?.map((crewmate) => crewmate.handle))}
             mateTint={mate?.tint}
             onBack={() => setView(null)}
@@ -464,7 +460,7 @@ export function CrewSectionHost({
             providers={providers}
             save={save}
             saveLock={(login) => viewLock(view) ?? access.login(login)}
-            target={{ handle: view.handle, seat: view.seat ?? "writer", from }}
+            target={{ handle: view.handle, seat: view.seat ?? "writer" }}
           />
         </div>
       </section>

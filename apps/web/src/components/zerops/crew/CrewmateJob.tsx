@@ -2,8 +2,8 @@
  * One crewmate, opened in the Crew tab in place of the crews (`CrewmatePage` draws it): who it is,
  * what it runs on, its persona, its job in this crew, its seat and, for a builder of a project
  * with several places, where it works: Anywhere by default, or one place, which pins it there as
- * that part's builder. One of the Mate's crewmates seated from another crew keeps who it is (its
- * name, face, what it runs on and its persona) and gets its job in this crew.
+ * that part's builder. (One of the Mate's crewmates is seated from a ghost seat's menu by the
+ * Crew tab, `crewmateSeated`; its page opens once it sits.)
  *
  * Edits to a crewmate on the crew home apply as they are made: each is written to the crew home,
  * and a crewmate of a standing crew picks it up with its next message (`jobSave`), in a fresh
@@ -29,11 +29,9 @@ import {
   crewTints,
   withSharedDatabase,
   type CrewDefinition,
-  type CrewMemberSpec,
-  type MateCrewmate,
 } from "@t3tools/shared/crewHome";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { buildThreadRouteParams } from "../../../threadRoutes";
 import {
@@ -64,8 +62,6 @@ export interface CrewmateTarget {
   readonly handle: string | null;
   /** The seat a new crewmate takes. */
   readonly seat: CrewMemberKind;
-  /** The Mate's crewmate a new seat is given to, from its other crews; absent for someone new. */
-  readonly from?: MateCrewmate | undefined;
 }
 
 export function CrewmateJob({
@@ -118,23 +114,7 @@ export function CrewmateJob({
 }) {
   const navigate = useNavigate();
   const org = useOrgPersonaTemplates();
-  const before = definition.members.find((member) => member.handle === target.handle);
-  const from = before === undefined ? target.from : undefined;
-  // Who it is, as the Mate's crewmates record it: what a spec of this crew does not show is kept.
-  const known: CrewMemberSpec | undefined =
-    before ??
-    (from === undefined
-      ? undefined
-      : {
-          ...from,
-          kind: target.seat,
-          readOnly: target.seat !== "writer",
-          restartAfterMerge: false,
-          afterLandRestart: false,
-          env: {},
-          migrations: [],
-          job: "",
-        });
+  const known = definition.members.find((member) => member.handle === target.handle);
   const fresh = known === undefined;
   const [draft, setDraft] = useState<CrewmateDraft>(() =>
     known === undefined
@@ -147,16 +127,14 @@ export function CrewmateJob({
         }
       : crewmateDraftOf(known),
   );
-  const [seat, setSeat] = useState<CrewMemberKind>(before?.kind ?? target.seat);
+  const [seat, setSeat] = useState<CrewMemberKind>(known?.kind ?? target.seat);
   const [refused, setRefused] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const catalog = providers ?? [];
   const places = [...devHosts.map((host) => host.host), ...(pools ?? [])];
   const tint =
     draft.tint ??
-    (before === undefined
-      ? undefined
-      : crewTints(definition.members, mateTint).get(before.handle)) ??
+    (known === undefined ? undefined : crewTints(definition.members, mateTint).get(known.handle)) ??
     "slate";
   const standing = crewmates.find((row) => row.handle === known?.handle);
   const page = crewmatePage({
@@ -200,7 +178,7 @@ export function CrewmateJob({
     );
     const databaseHosts = devHosts.flatMap((host) => (host.database === true ? [host.host] : []));
     const saved = await save(
-      withSharedDatabase(withMember(definition, before?.handle ?? null, spec), databaseHosts),
+      withSharedDatabase(withMember(definition, known?.handle ?? null, spec), databaseHosts),
       [CREW_HOME_FILE, crewJobFile(spec.handle)],
     );
     if (!saved) return;
@@ -208,10 +186,10 @@ export function CrewmateJob({
       handle: spec.handle,
       onRoster: applied.has(spec.handle),
       crewApplied,
-      fresh: crewmateNeedsFresh(before, spec),
+      fresh: crewmateNeedsFresh(known, spec),
     });
     if (command !== null) await commands.send(command, CREW_ORIGIN.crewmate(spec.handle));
-    if (before === undefined) onOpened(spec.handle);
+    if (known === undefined) onOpened(spec.handle);
   };
 
   /** A change: someone new keeps it until *Add*; one on the crew home is written at once. */
@@ -221,14 +199,6 @@ export function CrewmateJob({
     setSeat(nextSeat);
     if (!fresh) void apply(next, nextSeat);
   };
-
-  // One of the Mate's crewmates has its name already: it sits as soon as it is picked.
-  const seated = useRef(false);
-  useEffect(() => {
-    if (from === undefined || seated.current) return;
-    seated.current = true;
-    void apply(draft, seat);
-  });
 
   const job = draft.howItWorks === "" ? draft.job : `${draft.job}\n${draft.howItWorks}`;
   return (
