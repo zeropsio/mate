@@ -237,7 +237,12 @@ import {
   McpServersListInput,
   McpServerTargetInput,
 } from "./mcpServers.ts";
-import { ServerSettings, ServerSettingsError, ServerSettingsPatch } from "./settings.ts";
+import {
+  ServerPersonaPatch,
+  ServerSettings,
+  ServerSettingsError,
+  ServerSettingsPatch,
+} from "./settings.ts";
 import {
   SourceControlCloneRepositoryInput,
   SourceControlCloneRepositoryResult,
@@ -502,7 +507,15 @@ const WsServerGetSettingsRpc = Rpc.make(WS_METHODS.serverGetSettings, {
 });
 
 const WsServerUpdateSettingsRpc = Rpc.make(WS_METHODS.serverUpdateSettings, {
-  payload: Schema.Struct({ patch: ServerSettingsPatch }),
+  // The written persona travels only in `personaPatch`: a Mate older than it requires `patch`, so
+  // it refuses the whole request instead of switching the persona and dropping the text.
+  payload: Schema.Union([
+    Schema.Struct({ patch: ServerSettingsPatch, personaPatch: Schema.optionalKey(Schema.Never) }),
+    Schema.Struct({
+      personaPatch: ServerPersonaPatch,
+      patch: Schema.optionalKey(Schema.Never),
+    }),
+  ]),
   success: ServerSettings,
   error: Schema.Union([ServerSettingsError, EnvironmentAuthorizationError]),
 });

@@ -143,11 +143,11 @@ export const registerServerRpc = ({
       admit(WS_METHODS.serverRemoveKeybinding, keybindings.removeKeybindingRule(rule)),
     [WS_METHODS.serverGetSettings]: (_input) =>
       serverSettings.getSettings.pipe(Effect.map(ServerSettings.redactServerSettingsForClient)),
-    [WS_METHODS.serverUpdateSettings]: ({ patch }) =>
+    [WS_METHODS.serverUpdateSettings]: ({ patch, personaPatch }) =>
       admit(
         WS_METHODS.serverUpdateSettings,
         serverSettings
-          .updateSettings(patch)
+          .updateSettings(personaPatch ?? patch)
           .pipe(Effect.map(ServerSettings.redactServerSettingsForClient)),
       ),
     [WS_METHODS.serverDiscoverSourceControl]: (_input) => sourceControlDiscovery.discover,

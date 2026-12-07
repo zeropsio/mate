@@ -7,6 +7,7 @@ import {
   type ServerProvider,
   ServerSettings,
   type ServerSettingsPatch,
+  type ServerSettingsUpdate,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -143,7 +144,7 @@ function mergeSettingsEntries<Value>(
 
 export function applyServerSettingsPatch(
   current: ServerSettings,
-  patch: ServerSettingsPatch,
+  patch: ServerSettingsUpdate,
 ): ServerSettings {
   const selectionPatch = patch.textGenerationModelSelection;
   const {
@@ -254,6 +255,7 @@ export function applyServerSettingsPatch(
       : {}),
     // Replaced whole: an edited text must not keep the template reference it no longer matches.
     ...(patch.persona !== undefined ? { persona: patch.persona } : {}),
+    ...(patch.writtenPersona !== undefined ? { writtenPersona: patch.writtenPersona } : {}),
     ...(automaticGitFetchInterval !== undefined ? { automaticGitFetchInterval } : {}),
     ...(providerHealthRefreshInterval !== undefined ? { providerHealthRefreshInterval } : {}),
   };

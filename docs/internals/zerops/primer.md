@@ -43,7 +43,9 @@
   the conversation's and the Mate's own verbs, for whom HQ lets operate while they act.
 - A **persona** is standing instructions for how a coding agent works and talks: a Mate's, in its
   chats outside a crew, or a crewmate's own, in that crewmate's conversation. It starts from a
-  **persona template**, Zerops's own or one an organization keeps in HQ, or is written by hand.
+  **persona template**, Zerops's own or one an organization keeps in HQ, or is written by hand. A
+  Mate keeps one **written persona**, its own hand-written text, apart from the persona in use, so
+  switching to another persona never loses it.
 - A **crew** is a standing group of a Mate's coding agents; a Mate may have several, and they work one
   at a time: a task given to one while another works waits as its **Up next**. A **crewmate** is one
   of the Mate's coding agents, with a **seat** in each crew it sits in.

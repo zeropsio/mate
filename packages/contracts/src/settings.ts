@@ -590,10 +590,15 @@ export const MatePersonaTemplateRef = Schema.Struct({
 });
 export type MatePersonaTemplateRef = typeof MatePersonaTemplateRef.Type;
 
-/** How a Mate works and talks in every chat: text its coding agents follow. */
-export const MatePersona = Schema.Struct({
+const MatePersonaText = Schema.Struct({
   name: MatePersonaName,
   instructions: MatePersonaInstructions,
+});
+const WrittenMatePersona = Schema.NullOr(MatePersonaText);
+
+/** How a Mate works and talks in every chat: text its coding agents follow. */
+export const MatePersona = Schema.Struct({
+  ...MatePersonaText.fields,
   template: Schema.optionalKey(MatePersonaTemplateRef),
 });
 export type MatePersona = typeof MatePersona.Type;
@@ -727,6 +732,11 @@ export const ServerSettings = Schema.Struct({
   ),
   /** The Mate's persona; its chats outside a crew follow it from their next message. */
   persona: Schema.NullOr(MatePersona).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  /**
+   * The Mate's own written persona, kept apart from the persona in use so a switch never loses it.
+   * `null`: nothing written. Absent: a Mate older than this field, which has no such slot.
+   */
+  writtenPersona: Schema.optionalKey(WrittenMatePersona),
 
   // Legacy single-instance-per-driver settings. Continues to be the source
   // of truth until `providerInstances` (below) lands per-driver migration
@@ -770,7 +780,9 @@ export const ServerSettings = Schema.Struct({
 });
 export type ServerSettings = typeof ServerSettings.Type;
 
-export const DEFAULT_SERVER_SETTINGS: ServerSettings = Schema.decodeSync(ServerSettings)({});
+export const DEFAULT_SERVER_SETTINGS: ServerSettings = Schema.decodeSync(ServerSettings)({
+  writtenPersona: null,
+});
 
 /**
  * Read the legacy `enabled` flag embedded in a provider instance config
@@ -989,6 +1001,13 @@ export const ServerSettingsPatch = Schema.Struct({
   ),
 });
 export type ServerSettingsPatch = typeof ServerSettingsPatch.Type;
+
+/** Writes or clears the written persona, and with `persona` puts a persona in use in the same write. */
+export const ServerPersonaPatch = Schema.Struct({
+  writtenPersona: WrittenMatePersona,
+  persona: ServerSettingsPatch.fields.persona,
+});
+export type ServerSettingsUpdate = ServerSettingsPatch & Pick<ServerSettings, "writtenPersona">;
 
 export const ClientSettingsPatch = Schema.Struct({
   notificationMode: Schema.optionalKey(NotificationMode),

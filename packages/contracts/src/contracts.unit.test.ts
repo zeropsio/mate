@@ -14,6 +14,7 @@ import { EngineAnswer, EngineConversationFrame } from "./engineWire.ts";
 import { VcsCreateRefInput, VcsCreateWorktreeInput, VcsSwitchRefInput } from "./git.ts";
 import { ReviewDiffFileContentsInput, ReviewDiffPreviewInput } from "./review.ts";
 import { MateMessage, mateMessageItemOf } from "./mateMessage.ts";
+import { ServerSettings } from "./settings.ts";
 
 /** A decode's value, or the case fails on an assertion (never a thrown parse error) when it failed. */
 const decoded = <A>(exit: Exit.Exit<A, unknown>): A => {
@@ -310,4 +311,17 @@ it("CT8: A person's message carrying a task whose source kind a newer build adde
     items: [{ seq: 1, kind: "person", task: { kind: "unknown", type: "jira-issue" } }],
   });
   expect((frame as { items: ReadonlyArray<unknown> }).items).toHaveLength(1);
+});
+
+// witness: packages/contracts/src/settings.ts | writtenPersona: Schema.optionalKey(WrittenMatePersona), → writtenPersona: WrittenMatePersona.pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+it("CT11: A Mate's settings that carry no written persona read as a Mate that keeps none, apart from a current Mate's empty one; breaks: an older Mate is offered a place for a written persona and the text written there is lost", () => {
+  const decode = Schema.decodeUnknownExit(ServerSettings);
+  const persona = { name: "Short and Czech", instructions: "Answer in Czech." };
+
+  const older = decoded(decode({ persona }));
+  expect(Object.hasOwn(older, "writtenPersona")).toBe(false);
+  expect(decoded(decode({ persona, writtenPersona: null })).writtenPersona).toBeNull();
+  expect(decoded(decode({ persona: null, writtenPersona: persona })).writtenPersona).toEqual(
+    persona,
+  );
 });

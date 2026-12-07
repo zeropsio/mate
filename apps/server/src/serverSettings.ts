@@ -27,7 +27,7 @@ import {
   resolveProviderInstanceEnabled,
   ServerSettings,
   ServerSettingsError,
-  type ServerSettingsPatch,
+  type ServerSettingsUpdate,
 } from "@t3tools/contracts";
 import * as Cache from "effect/Cache";
 import * as Cause from "effect/Cause";
@@ -198,7 +198,7 @@ export class ServerSettingsService extends Context.Service<
 
     /** Patch settings and persist. Returns the new full settings object. */
     readonly updateSettings: (
-      patch: ServerSettingsPatch,
+      patch: ServerSettingsUpdate,
     ) => Effect.Effect<ServerSettings, ServerSettingsError>;
 
     /** Stream of settings change events. */
@@ -412,7 +412,7 @@ const make = Effect.gen(function* () {
           cause: decoded.cause,
         });
       } else {
-        settings = decoded.value;
+        settings = { ...decoded.value, writtenPersona: decoded.value.writtenPersona ?? null };
       }
     }
 
@@ -748,7 +748,7 @@ const make = Effect.gen(function* () {
   };
 
   const updateSettings = (
-    patch: ServerSettingsPatch,
+    patch: ServerSettingsUpdate,
   ): Effect.Effect<ServerSettings, ServerSettingsError> =>
     writeSemaphore.withPermits(1)(
       Effect.gen(function* () {
