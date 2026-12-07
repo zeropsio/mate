@@ -2,8 +2,8 @@
  * A task's own mark, where no face or seat leads it (`refLead`, a change's status): one family of 16 px marks drawn
  * in 1.5 px strokes of the ink around them — queued a hollow circle, waiting for others a dashed
  * one, merged a circle with a check (a change's own merged mark, `ChangeGlyph`), live a circle with
- * a filled dot at its heart, done a filled check, failed a circle crossed out, stopped a circle struck through,
- * closed a hollow circle crossed out, and the next release an arrow up from a line. Each says
+ * a filled dot at its heart, done a filled check, failed a circle crossed out, stopped or dropped
+ * a circle struck through, and the next release an arrow up from a line. Each says
  * its state to a screen reader by its row's words, so the mark itself is hidden from it.
  */
 import { useId } from "react";
@@ -58,8 +58,8 @@ export function TaskGlyph({
         <circle cx="8" cy="8" r="6.25" strokeDasharray={glyph === "held" ? "2.2 2.2" : undefined} />
       )}
       {glyph === "merged" ? <path d="m5.25 8.25 1.9 1.9 3.6-3.9" /> : null}
-      {glyph === "failed" || glyph === "closed" ? <path d="m6 6 4 4m0-4-4 4" /> : null}
-      {glyph === "stopped" ? <path d="m4.6 11.4 6.8-6.8" /> : null}
+      {glyph === "failed" ? <path d="m6 6 4 4m0-4-4 4" /> : null}
+      {glyph === "stopped" || glyph === "closed" ? <path d="m4.6 11.4 6.8-6.8" /> : null}
       {glyph === "live" ? (
         <circle cx="8" cy="8" fill="currentColor" r="2.75" stroke="none" />
       ) : null}

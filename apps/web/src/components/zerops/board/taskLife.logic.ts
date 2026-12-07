@@ -1,13 +1,22 @@
 /**
  * A Board task's life, as every surface that draws it says it — its card in a conversation, its
- * row on the Board, its opened panel's head: its line (`workLine`, the Board's own lanes, lit at
- * the one HQ stands it in), where it stands there in two or three words and their ink, whether
+ * row on the Board, its opened panel's head: its phase, the card's ladder (`workLine`),
+ * where it stands in words and their ink, whether
  * work runs there now, whether it waits on the reader, its one fact and its crew's count. One
  * answer: the surfaces only lay it out; who leads it is the Board's row's lead (`rowLead`).
  */
 import type { WorkState } from "@t3tools/client-runtime/zerops";
 import { crewPiecesCounted } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import {
+  DROPPED_WORD,
+  FAILED_WORD,
+  NEEDS_YOU_WORD,
+  STOPPED_WORD,
+  WORK_CARD_WORDS,
+  WORK_ENDED_WORD,
+  WORK_PHASE,
+  type WorkStop,
+} from "@t3tools/client-runtime/zerops/phaseWords";
 import { boardWorkPlacement } from "@t3tools/client-runtime/zerops/work/boardWorkPlacement";
 import { workLine, workLineTone } from "@t3tools/client-runtime/zerops/work/workLadder";
 import type { WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
@@ -62,6 +71,8 @@ export type TaskLifeRow = Pick<
   | "why"
   | "cost"
   | "crew"
+  | "time"
+  | "endedAt"
 >;
 
 export interface TaskLifeInput {
@@ -83,10 +94,12 @@ export interface TaskLifeInput {
 }
 
 export interface TaskLife {
-  /** Its stops (`workLine`): to Live, to Merged where no release says more, or to Done. */
+  /** Its change ladder, through Merged or Live. */
   readonly stops: WorkLineStops;
-  /** The stop it stands at, an index of `stops`: its lane's; -1 while not on the Board. */
+  /** The lit stop, or -1 before work starts. */
   readonly at: number;
+  readonly phase: WorkStop | null;
+  readonly outcome: TaskOutcome | null;
   readonly words: string;
   readonly tone: TaskLifeTone;
   /** Its Mate works on it now: the lit stop breathes. */
@@ -99,6 +112,33 @@ export interface TaskLife {
   readonly fact: string | null;
   /** Its crew's count of pieces, where its Mate's crew told HQ one. */
   readonly crew: { readonly done: number; readonly total: number } | null;
+}
+
+export interface TaskOutcome {
+  readonly glyph: "done" | "stopped";
+  readonly word: string;
+  readonly reason: string | null;
+  readonly time: string;
+  readonly at?: string | undefined;
+}
+
+/** Finished, stopped and dropped work use the outcome on every task surface. */
+export function taskOutcome(
+  status: TaskStatus,
+  reason: string | null,
+  time: string,
+  at?: string,
+): TaskOutcome | null {
+  switch (status) {
+    case "done":
+      return { glyph: "done", word: WORK_ENDED_WORD, reason, time, at };
+    case "stopped":
+      return { glyph: "stopped", word: STOPPED_WORD, reason, time, at };
+    case "closed":
+      return { glyph: "stopped", word: DROPPED_WORD, reason, time, at };
+    default:
+      return null;
+  }
 }
 
 /** "2nd", "3rd", "11th", "21st". */
@@ -311,8 +351,8 @@ function standingOf(
     }
     case "review":
       return row.linkedStanding === "checked"
-        ? { words: "Ready to merge", fact: change }
-        : { words: "Draft ready", tone: "info", fact: change };
+        ? { words: WORK_CARD_WORDS.readyToMerge, fact: change }
+        : { words: WORK_CARD_WORDS.readyToAccept, tone: "info", fact: change };
     case "stopping":
       return { words: "Stopping", tone: "neutral", fact: null };
     case "starting":
@@ -350,7 +390,7 @@ function standingOf(
       }
       if (row.briefQueued)
         return {
-          words: "Next",
+          words: WORK_CARD_WORDS.upNext,
           tone: "neutral",
           fact: `${capital(whose(row.holder, holder) ?? mate)} starts it after what it is on`,
         };
@@ -385,13 +425,13 @@ function standingOf(
     case "final":
       return { words: "Merged", ...merged(change) };
     case "closed":
-      return { words: "Closed", tone: "neutral", fact: change };
+      return { words: DROPPED_WORD, tone: "neutral", fact: row.why };
     case "done":
-      return { words: "Done", tone: "success", fact: null };
+      return { words: WORK_ENDED_WORD, tone: "success", fact: null };
     case "failed":
-      return { words: "Failed", tone: "danger", fact: row.why };
+      return { words: FAILED_WORD, tone: "danger", fact: row.why };
     case "stopped":
-      return { words: "Stopped", tone: "neutral", fact: row.why };
+      return { words: STOPPED_WORD, tone: "neutral", fact: row.why };
   }
 }
 
@@ -419,9 +459,9 @@ export function taskLife(input: TaskLifeInput): TaskLife {
   if (proposal !== null || row === null) {
     const words = proposal === null ? "On the Board" : PROPOSAL_WORDS[proposal];
     return {
-      // Put, not read yet: at its first stop; a proposal stands before it.
-      stops: workLine("notStarted", true).stops,
-      at: proposal === null ? 0 : -1,
+      ...workLine("notStarted", input.goesLive !== false),
+      phase: 0,
+      outcome: null,
       words,
       tone: "neutral",
       pulse: false,
@@ -436,8 +476,10 @@ export function taskLife(input: TaskLifeInput): TaskLife {
   const line = workLine(row.work, input.goesLive !== false && !endsAtMerged(row.status));
   return {
     ...line,
+    phase: WORK_PHASE[row.work],
+    outcome: row.work === "ended" ? taskOutcome(row.status, row.why, row.time, row.endedAt) : null,
     words: standing.words,
-    tone: standing.tone ?? workLineTone(line.at, { waits: true, failed: false }),
+    tone: standing.tone ?? workLineTone(line.at, { waits: standing.yours === true, failed: false }),
     pulse: standing.pulse === true,
     yours: standing.yours === true,
     waiting: standing.waiting === true,

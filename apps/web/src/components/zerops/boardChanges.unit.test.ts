@@ -1,5 +1,6 @@
 import { changeWorkKey } from "@t3tools/client-runtime/data";
 import { applicationLadder, flowChange } from "@t3tools/client-runtime/zerops";
+import { STOP_WORDS, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   navigationStandingLiteral,
   overviewStandingLiterals as literals,
@@ -132,14 +133,14 @@ it("MN321: The Board marks the merged change whose Stage deploy went live while 
   expect(stageLines(undefined).stages.get("web#33")?.kind).toBe("arrived");
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |           ? { text: capitalized(workWordWithoutTurn(status.word)), tone: "quiet" } →           ? null
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |                 ? { text: capitalized(workWordWithoutTurn(status.word)), tone: "failed" } →                 ? null
 it("MN322: The Board marks a failed Stage deploy on its own merged change with its reported reason", () => {
   const { lines, stages } = stageLines(boardStageEvidence.environments);
   const failure = stages.get("web#34")?.build;
   expect(failure?.kind).toBe("failed");
   if (failure?.kind !== "failed") throw new Error("Missing failed Stage job");
   expect(lines.get(34)?.word?.text).toContain(failure.reason);
-  expect(lines.get(34)?.word?.tone).toBe("quiet");
+  expect(lines.get(34)?.word?.tone).toBe("failed");
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |         ongoing ? null : change.next, →         change.next,
@@ -155,11 +156,11 @@ it("MN323: The Board shows the Preview underway for both Accept and a rebuild wi
     expect(row.status.kind).toBe("building");
     if (number === 41) expect(row.next).toBeDefined();
     const look = rowLook({
-      item: { kind: "change", change: row, work: row.state, goesLive: true },
+      item: { kind: "change", change: row, work: row.state, task: null },
       age: "",
     });
     expect(look.said).toBe(
-      [look.stops[look.at]?.name, row.who, `#${number}`, row.status.word].join(" · "),
+      [WORK_PHASE_WORDS[look.phase ?? 0], row.who, `#${number}`, row.status.word].join(" · "),
     );
   }
 });
@@ -456,12 +457,12 @@ it("MN492: Until the Board's tasks, its changes with their Work and HQ's word on
   const known = { state: "known", board: boardOf(tasks, Date.parse(mergedAt), {}) } as const;
   const reading = {
     state: "reading",
-    predicted: { queued: 0, progress: 2, review: 0, merged: 0, live: 0, done: 5 },
+    predicted: { queued: 0, progress: 2, review: 0, merged: 0, live: 0, done: 5, stopped: 0 },
   } as const;
   const lanes = (
     tasksRead: BoardView["read"],
     changes: Parameters<typeof boardLanes>[1],
-    version: Parameters<typeof boardLanes>[6],
+    version: Parameters<typeof boardLanes>[5],
   ) => {
     const board = boardLanes(
       tasksRead,
@@ -469,7 +470,6 @@ it("MN492: Until the Board's tasks, its changes with their Work and HQ's word on
       new Set(),
       Date.parse(mergedAt),
       undefined,
-      true,
       version,
     );
     return [
@@ -509,16 +509,8 @@ it("MN492: Until the Board's tasks, its changes with their Work and HQ's word on
   ]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |               goesLive, →               goesLive: true,
-it("MN472: Where an application's work ends at Merged, every row of its Board draws its line to Merged, open changes and tasks under way included, and draws it to Live elsewhere; breaks: open rows show a Live stop the Board has no lane for, and their line loses a stop at merge", () => {
-  const sections = read(literals.author);
-  const board = { state: "known", board: boardOf([], 0, {}) } as const;
-  const lastStops = (goesLive: boolean) =>
-    boardLanes(board, sections, new Set(), 0, undefined, goesLive).lanes.flatMap(({ items }) =>
-      items.flatMap((item) =>
-        item.kind === "change" ? [rowLook({ item, age: "" }).stops.at(-1)?.name] : [],
-      ),
-    );
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |   const line = workLine(row.work, input.goesLive !== false && !endsAtMerged(row.status)); →   const line = workLine(row.work, !endsAtMerged(row.status));
+it("MN472: An open task's ladder has four stops when Mate releases to production and ends at Merged when it does not", () => {
   const underWay: HqAppTask = {
     id: "w",
     title: "Show delivery dates",
@@ -539,14 +531,12 @@ it("MN472: Where an application's work ends at Merged, every row of its Board dr
   };
   const [working] = boardOf([underWay], 0, {}).lanes.progress;
   if (working === undefined) throw new Error("Missing the task under way");
-  const taskLast = (goesLive: boolean) =>
-    taskLife({ proposal: null, row: working, holder: null, mood: null, goesLive }).stops.at(-1)
-      ?.name;
-  expect(lastStops(true).length).toBeGreaterThan(0);
-  expect({
-    live: [...new Set([...lastStops(true), taskLast(true)])],
-    merged: [...new Set([...lastStops(false), taskLast(false)])],
-  }).toEqual({ live: ["Live"], merged: ["Merged"] });
+  const taskStops = (goesLive: boolean) =>
+    taskLife({ proposal: null, row: working, holder: null, mood: null, goesLive }).stops.map(
+      ({ name }) => name,
+    );
+  expect(taskStops(true)).toEqual([...STOP_WORDS]);
+  expect(taskStops(false)).toEqual(STOP_WORDS.slice(0, 3));
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |           return { kind: "glyph", glyph: item.work }; →           return mate;

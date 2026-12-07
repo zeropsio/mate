@@ -5,7 +5,7 @@ import type { HqWorkRow } from "@t3tools/shared/hqWork";
 import { previewBuildParts } from "../partLook.ts";
 import {
   STOP_WORDS,
-  WORK_ENDED_WORD,
+  WORK_PHASE,
   workStepWords,
   type WorkCellId,
   type WorkState,
@@ -13,11 +13,10 @@ import {
 import type { WorkStep } from "./workStep.ts";
 
 const rungNames = {
-  "not-started": STOP_WORDS[0],
-  "working-on": STOP_WORDS[1],
-  checked: STOP_WORDS[2],
-  merged: STOP_WORDS[3],
-  live: STOP_WORDS[4],
+  "working-on": STOP_WORDS[0],
+  checked: STOP_WORDS[1],
+  merged: STOP_WORDS[2],
+  live: STOP_WORDS[3],
 } as const;
 
 export type WorkRungId = keyof typeof rungNames;
@@ -25,20 +24,20 @@ const rungOrder = Object.keys(rungNames) as WorkRungId[];
 
 const currentRung = {
   unknown: null,
-  T1: "not-started",
-  T2: "not-started",
-  T2b: "not-started",
-  T4: "not-started",
-  T5: "not-started",
-  T6: "not-started",
-  T7: "not-started",
-  T8: "not-started",
-  T9: "not-started",
-  T10: "not-started",
-  T11: "not-started",
-  T12: "not-started",
-  T13: "not-started",
-  T14: "not-started",
+  T1: null,
+  T2: null,
+  T2b: null,
+  T4: "working-on",
+  T5: "working-on",
+  T6: "working-on",
+  T7: "working-on",
+  T8: "working-on",
+  T9: "working-on",
+  T10: null,
+  T11: null,
+  T12: null,
+  T13: "working-on",
+  T14: "working-on",
   D1: "working-on",
   D2: "working-on",
   D3: "working-on",
@@ -64,7 +63,7 @@ const currentRung = {
   C10: "checked",
   "C10-unavailable": "checked",
   C11: "checked",
-  C12: "checked",
+  C12: null,
   C13: "checked",
   M1: "merged",
   M1g: "merged",
@@ -76,18 +75,18 @@ const currentRung = {
   M7: "merged",
   M8: "merged",
   M9: "merged",
-  M10: "live",
+  M10: "merged",
   M11: "merged",
-  M12: "live",
-  M13: "live",
-  M14: "live",
-  M14b: "live",
-  "M2+M14": "live",
-  M15: "live",
-  M16: "live",
-  M17: "live",
-  M18: "live",
-  M19: "live",
+  M12: "merged",
+  M13: "merged",
+  M14: "merged",
+  M14b: "merged",
+  "M2+M14": "merged",
+  M15: "merged",
+  M16: "merged",
+  M17: "merged",
+  M18: "merged",
+  M19: "merged",
   L1: "live",
   L2: "live",
   L3: "live",
@@ -131,8 +130,6 @@ export interface WorkLadderHistory extends WorkProgressEvidence {
   };
   readonly live?: WorkRecordEvidence & { readonly tag: string };
   readonly failed?: HqWorkRow["failed"];
-  /** The last Work cell before a drop, when it is known. */
-  readonly beforeDrop?: WorkCellId;
 }
 
 interface WorkRecordLine {
@@ -154,17 +151,11 @@ function rungRecords({ request, draft, check, merge, live }: WorkLadderHistory) 
   const others = release?.others ?? 0;
   const together = others === 0 ? "" : ` with ${others} ${others === 1 ? "other" : "others"}`;
   return {
-    "not-started":
-      request === undefined
-        ? undefined
-        : record(
-            request,
-            `${request.source === "chat" ? "asked in chat" : "put on the Board"}${by(request.by)}`,
-            taken === undefined ? undefined : `taken into ${taken.mate}${by(taken.by)}`,
-          ),
     "working-on":
       draft === undefined
-        ? undefined
+        ? request === undefined || taken === undefined
+          ? undefined
+          : record(request, `taken into ${taken.mate}${by(taken.by)}`)
         : record(
             draft,
             `${draft.mate === undefined ? "" : `${draft.mate} made `}version ${draft.version}`,
@@ -193,6 +184,15 @@ function rungRecords({ request, draft, check, merge, live }: WorkLadderHistory) 
 /** Use the steps reported for the current rung by the operation's owner. */
 export function workProgress(row: WorkStep, evidence: WorkProgressEvidence = {}) {
   if (row.cell === "C12") return [];
+  const progress = row.releaseProgress;
+  if (progress !== undefined)
+    return [
+      {
+        kind: "release" as const,
+        ...progress,
+        text: workStepWords(progress.step, progress.total),
+      },
+    ];
   switch (currentRung[row.cell]) {
     case "working-on":
     case "checked":
@@ -202,18 +202,6 @@ export function workProgress(row: WorkStep, evidence: WorkProgressEvidence = {})
     case "merged":
       if (row.stage?.branch !== undefined) return [{ kind: "stage-ci" as const, ...row.stage }];
       return (evidence.stageBuilds ?? []).map((job) => ({ kind: "stage-build" as const, ...job }));
-    case "live": {
-      const progress = row.releaseProgress;
-      return progress === undefined
-        ? []
-        : [
-            {
-              kind: "release" as const,
-              ...progress,
-              text: workStepWords(progress.step, progress.total),
-            },
-          ];
-    }
     default:
       return [];
   }
@@ -231,17 +219,15 @@ export function workRungTone(row: WorkStep): WorkRungTone {
   return row.waits ? "your-turn" : "quiet";
 }
 
-/** The card's five rungs and Now, using Work's standing, offers and history. */
+/** The card's rungs and Now, using Work's standing, offers and history. */
 export function workLadder(row: WorkStep, history: WorkLadderHistory = {}) {
-  const struck = row.cell === "C12";
-  const beforeDrop =
-    struck && history.beforeDrop !== undefined ? currentRung[history.beforeDrop] : null;
-  const current = beforeDrop ?? currentRung[row.cell];
+  const struck = row.cell === "C12" || (row.state === "ended" && row.cell !== "T7");
+  const current = struck ? null : currentRung[row.cell];
   const currentIndex = current === null ? -1 : rungOrder.indexOf(current);
   const stageFailed = row.cell === "M2+M14" || history.failed?.includes("stage") === true;
   const records = rungRecords(history);
   const tone = workRungTone(row);
-  const rungs = rungOrder.map((id, index) => {
+  const rungs = (struck ? [] : rungOrder).map((id, index) => {
     const state: WorkRungState =
       id === current
         ? "current"
@@ -262,42 +248,22 @@ export function workLadder(row: WorkStep, history: WorkLadderHistory = {}) {
   return { rungs, current, struck, now: { step: row, tone, progress: workProgress(row, history) } };
 }
 
-/** A stop of a piece of work's line: a rung, or Done for work that ended without reaching main. */
-export type WorkLineStop = WorkRungId | "ended";
-
-const lineStop = {
-  notStarted: "not-started",
-  making: "working-on",
-  checked: "checked",
-  merged: "merged",
-  live: "live",
-  ended: "ended",
-} as const satisfies Record<WorkState, WorkLineStop>;
-
-/** Work that ended without its code reaching main: it never stood at Checked, Merged or Live. */
-const endedLine: ReadonlyArray<WorkLineStop> = ["not-started", "working-on", "ended"];
-
 /**
- * A piece of work's line in a list row: the rungs as its stops, each named as its Work section is
- * headed, lit at the section HQ stands it in (`state`). Code runs to Live; merged code nothing says
- * goes live (`goesLive` false) ends at Merged; work that ended without its code reaching main draws
- * the shorter line to Done, lit at its end.
+ * The line on a work card, lit at the recorded phase. Backlog leaves it unlit. Only work with
+ * a production release has a Live stop, and ended work has an outcome instead of a line.
  */
 export function workLine(state: WorkState, goesLive: boolean) {
-  const ids: ReadonlyArray<WorkLineStop> =
-    state === "ended"
-      ? endedLine
-      : goesLive || state === "live"
-        ? rungOrder
-        : rungOrder.slice(0, 4);
+  const phase = WORK_PHASE[state];
+  const ids =
+    phase === null ? [] : goesLive || state === "live" ? rungOrder : rungOrder.slice(0, 3);
   return {
-    stops: ids.map((id) => ({ id, name: id === "ended" ? WORK_ENDED_WORD : rungNames[id] })),
-    at: ids.indexOf(lineStop[state]),
+    stops: ids.map((id) => ({ id, name: rungNames[id] })),
+    at: (phase ?? 0) - 1,
   };
 }
 
 /**
- * The tone a work's five-stop line is lit in at its stop: the attention ink while it waits on the
+ * The tone a work's line is lit in at its stop: the attention ink while it waits on the
  * reader, failed where it failed, quiet before anyone took it, done from Merged on, else busy.
  */
 export function workLineTone(
@@ -306,6 +272,6 @@ export function workLineTone(
 ): "neutral" | "info" | "success" | "warning" | "danger" {
   if (failed) return "danger";
   if (waits) return "warning";
-  if (at <= 0) return "neutral";
-  return at >= 3 ? "success" : "info";
+  if (at < 0) return "neutral";
+  return at >= 2 ? "success" : "info";
 }

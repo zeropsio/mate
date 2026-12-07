@@ -1,9 +1,9 @@
+import { WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { StopGlyph, type StopGlyphTone, type StopIndex } from "~/components/ui/stops";
 
 import { definePlayground, jsxElement } from "../kitPlayground";
 import { variantsOf } from "../specimenLabel";
 
-const LIFE = ["Backlog", "In progress", "In review", "Merged", "Live"] as const;
 const STOP = ["0", "1", "2", "3", "4"] as const;
 const TONES = variantsOf<StopGlyphTone>({ own: true, attention: true, failed: true, muted: true });
 const SIZES = variantsOf<"sm" | "lg">({ sm: true, lg: true });
@@ -20,12 +20,12 @@ export default definePlayground({
   initial: { stop: "1", tone: "own", size: "sm" },
   render: ({ stop, tone, size }) => {
     const at = Number(stop) as StopIndex;
-    return <StopGlyph label={LIFE[at]} size={size} stop={at} tone={tone} />;
+    return <StopGlyph label={WORK_PHASE_WORDS[at]} size={size} stop={at} tone={tone} />;
   },
   jsx: ({ stop, tone, size }) =>
     jsxElement(
       "StopGlyph",
-      { stop: Number(stop), label: LIFE[Number(stop) as StopIndex], tone, size },
+      { stop: Number(stop), label: WORK_PHASE_WORDS[Number(stop) as StopIndex], tone, size },
       undefined,
       { tone: "own", size: "sm" },
     ),

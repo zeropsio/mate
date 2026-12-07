@@ -1,13 +1,14 @@
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { workReference, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import type { HqMate } from "./hq/client.ts";
-import { knownWorkState, workWordWithoutTurn } from "./phaseWords.ts";
+import { knownWorkState, WORK_PHASE, type WorkStop, workWordWithoutTurn } from "./phaseWords.ts";
 import { workStep, type WorkStep, type WorkStepReader, type WorkStepRow } from "./work/workStep.ts";
 
 export type MateLineStanding = Pick<WorkStep, "word" | "tone"> & {
   readonly title: string;
   readonly repo?: string;
   readonly number?: number;
+  readonly stop?: WorkStop | null | undefined;
   readonly asks: boolean;
   readonly reportedFailure?: true;
 };
@@ -51,9 +52,10 @@ export function currentWorkLine(
     liveTag: work.liveTag ?? undefined,
     mate: projectId,
   } satisfies WorkStepRow;
-  const { word, tone, summary, readyDraft } = workStep(row, {}, reader);
+  const { state, word, tone, summary, readyDraft } = workStep(row, {}, reader);
   return {
     ...link,
+    stop: state === undefined || state === "unknown" ? null : WORK_PHASE[state],
     title,
     word,
     phase: summary ?? workWordWithoutTurn(word),

@@ -1,3 +1,4 @@
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { type ApprovalRequestId } from "@t3tools/contracts";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type PendingUserInput } from "../../session-logic";
@@ -96,7 +97,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
       isResponding={respondingRequestIds.includes(activePrompt.requestId)}
       answers={answers}
       questionIndex={questionIndex}
-      waitingLabel="Waiting for you"
+      waitingLabel={NEEDS_YOU_WORD}
       face={face}
       who={who}
       answer={answer}

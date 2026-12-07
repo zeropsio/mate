@@ -153,7 +153,7 @@ export function projectWaitWords(wait: ProjectWait): {
     case "plan":
       return { text: `${name} has a plan for you to accept`, verb };
     case "failed":
-      return { text: `${name} stopped on an error`, verb };
+      return { text: `${name} failed`, verb };
     case "sign-in":
       return { text: `${name} waits for your sign-in`, verb };
   }

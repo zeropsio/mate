@@ -29,6 +29,7 @@ import {
   type RunVersionOffer,
   type RunDialog,
   reviewChangeVersion,
+  workGoesLive,
   type ConversationReader,
   type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
@@ -1413,20 +1414,26 @@ export function ChangeReviewView({
         return;
     }
   };
-  const stopAt = workLine(work, true);
+  const stopAt = workLine(work, workGoesLive(props.delivery?.ladder));
   const steps = process === undefined ? [] : processSteps(process, reader).steps;
   const waits = steps.some((step) => step.kind === "person");
   // HQ's Work gave the reader a step this read of the change cannot press yet: read it again,
   // the step's presses waiting until it is here.
   const behind = !moved && stepAheadOfRead(steps, writes, firstAccept);
   // Its stop as the work's card stands it (`workStanding`): one moment, one line.
-  const at = process === undefined ? stopAt.at : workStanding(process, reader).stop;
-  const line = {
-    stops: stopAt.stops.map((stop) => stop.name),
-    at,
-    tone: workLineTone(at, { waits, failed: copy.tone === "failed" || hold?.failed === true }),
-    pulse: copy.tone === "busy" && hold === undefined,
-  };
+  const at = process === undefined ? stopAt.at : workStanding(process, reader).stop - 1;
+  const line =
+    stopAt.stops.length === 0
+      ? undefined
+      : {
+          stops: stopAt.stops.map((stop) => stop.name),
+          at,
+          tone: workLineTone(at, {
+            waits,
+            failed: copy.tone === "failed" || hold?.failed === true,
+          }),
+          pulse: copy.tone === "busy" && hold === undefined,
+        };
   // What the block draws no step for stays the sheet's: the standing's own words and presses.
   const unmapped = process === undefined && !moved;
   // Where the block draws GitHub's lost connection (C13), its hold carries Reconnect GitHub.

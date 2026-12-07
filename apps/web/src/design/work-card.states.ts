@@ -8,7 +8,7 @@ export default {
     { id: "p3-draft-no-drop", label: "Its Draft, ready to accept, Drop not offered" },
     { id: "p7-taken", label: "A taken task's card in its chapter" },
     { id: "p8-left", label: "Stopped before a Draft" },
-    { id: "p46-draft", label: "A crew's work, its Draft ready" },
+    { id: "p46-draft", label: "A crew's work, ready to accept" },
     {
       id: "crew-beside-own",
       label: "A crew's run and the Mate's own Draft in one chapter: two cards",

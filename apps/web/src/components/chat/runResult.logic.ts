@@ -32,6 +32,7 @@ import {
   type ChangeStatus,
   type ReleaseEndedEvent,
   type StandingReader,
+  workGoesLive,
 } from "@t3tools/client-runtime/zerops";
 import type { ProcessPerson } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
@@ -548,6 +549,7 @@ export interface ChangeWork {
   readonly facts: WorkChangeFacts;
   readonly reader: ProcessPerson;
   readonly owner: ProcessPerson;
+  readonly goesLive?: boolean | undefined;
   /** The Board task HQ links it to, if any: its card stands in that task's chapter alone. */
   readonly taskId?: string | undefined;
 }
@@ -668,7 +670,10 @@ export function chatStandingRow(
       title,
       status,
       link: { appId: groupId, repo: repository, number },
-      work: changeWork(change, line, reader, builtMs),
+      work: {
+        ...changeWork(change, line, reader, builtMs),
+        goesLive: workGoesLive(placement?.ladder),
+      },
     },
     words: line.words ?? null,
     version: null,

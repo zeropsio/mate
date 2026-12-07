@@ -1,3 +1,4 @@
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { memo, type ReactNode } from "react";
 import { type PendingApproval } from "../../session-logic";
 import { cn } from "~/lib/utils";
@@ -87,7 +88,7 @@ export const ComposerPendingApprovalPanel = memo(function ComposerPendingApprova
       title={
         <>
           {/* The face's needs pose says it waits on the viewer; anyone else is named. */}
-          {waitingLabel === undefined ? <span className="sr-only">Waiting for you</span> : null}
+          {waitingLabel === undefined ? <span className="sr-only">{NEEDS_YOU_WORD}</span> : null}
           <span data-pending-request-kind={requestKind}>{asks}</span>
           {approval.appName ? (
             <>

@@ -63,14 +63,14 @@ import { Card } from "~/components/ui/card";
 const STATUS_VISUALS: Record<RuntimeSubagent["status"], { tone: BadgeTone; label: string }> = {
   pending: { tone: "info", label: "Working" },
   running: { tone: "info", label: "Working" },
-  waiting: { tone: "info", label: "Working" },
+  waiting: { tone: "warning", label: NEEDS_YOU_WORD },
   // Idle reads as settled (neutral, not sky): a resting Codex child looks done
   // unless resumed — live-test: sky idle dots read as stuck in-progress.
   idle: { tone: "neutral", label: "Idle · resumable" },
-  completed: { tone: "success", label: "Completed" },
+  completed: { tone: "success", label: "Done" },
   failed: { tone: "danger", label: "Failed" },
   cancelled: { tone: "neutral", label: "Stopped" },
-  interrupted: { tone: "neutral", label: "Stopped" },
+  interrupted: { tone: "neutral", label: "Cut off" },
 };
 
 export function StatusDot({ status }: { status: RuntimeSubagent["status"] }) {
@@ -99,7 +99,7 @@ export function HelperMark({ status }: { status: RuntimeSubagent["status"] }) {
     return <Minus aria-hidden className="size-3.5 text-muted-foreground" strokeWidth={2.5} />;
   }
   return status === "waiting" ? (
-    <Badge aria-label="Waiting" dot tone="warning" />
+    <Badge aria-label={NEEDS_YOU_WORD} dot tone="warning" />
   ) : status === "idle" ? (
     <Badge aria-label="Idle" dot tone="neutral" />
   ) : (
@@ -115,7 +115,7 @@ const STATE_WORDS: Record<RuntimeSubagent["status"], string> = {
   completed: "Done",
   failed: "Failed",
   cancelled: "Stopped",
-  interrupted: "Stopped",
+  interrupted: "Cut off",
 };
 
 /**

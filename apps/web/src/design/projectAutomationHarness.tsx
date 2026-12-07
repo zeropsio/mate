@@ -1495,6 +1495,7 @@ const STATES: ReadonlyArray<{
               merged: 1,
               live: 2,
               done: 3,
+              stopped: 0,
             },
           },
         }}
@@ -2190,7 +2191,7 @@ function loadedBoard(step: number): {
       ? known.read
       : {
           state: "reading",
-          predicted: { queued: 0, progress: 0, review: 0, merged: 0, live: 0, done: 0 },
+          predicted: { queued: 0, progress: 0, review: 0, merged: 0, live: 0, done: 0, stopped: 0 },
         },
     versions: navigation ? loadVersions : "reading",
   };
@@ -2592,10 +2593,7 @@ const SESSIONS: ReadonlyArray<readonly [string, TaskSession]> = [
   ["Queued", { ...AT, status: "queued", stoppable: true, workedMs: 0, spentUsd: 0 }],
   ["Starting", { ...AT, status: "starting", stoppable: true, workedMs: 0, spentUsd: 0 }],
   ["Working", { ...AT, status: "working", stoppable: true, workedMs: 754_000, spentUsd: 0.42 }],
-  [
-    "Waiting for you",
-    { ...AT, status: "waiting", stoppable: true, workedMs: 1_200_000, spentUsd: 1.37 },
-  ],
+  ["Needs you", { ...AT, status: "waiting", stoppable: true, workedMs: 1_200_000, spentUsd: 1.37 }],
   ["Stopping", { ...AT, status: "stopping", workedMs: 1_200_000, spentUsd: 1.37 }],
   [
     "Draft in Mate",

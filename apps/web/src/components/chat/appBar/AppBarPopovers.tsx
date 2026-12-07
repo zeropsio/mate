@@ -3,7 +3,7 @@
  *
  * - The Mate's popover: its work by stop, as a list. Each stop is headed by its dot, its name and
  *   its count; each work is one row: the Mate's face (the builder's where one crewmate builds it
- *   alone), the title, the crew's faces and meter where a crew builds it, the five-stop line and
+ *   alone), the title, the crew's faces and meter where a crew builds it, the phase mark and
  *   what it needs as one word at the row's end, and the open-in-panel press where a Draft's site
  *   answers. A row goes to its card, where the ask and its answers stand. Its last press, under a
  *   rule, archives the Mate's conversation and starts a fresh one, for its owner. With no work it
@@ -12,7 +12,7 @@
  *   name, and what it does (its task with its meter, its task up next, or Free). A face opens that
  *   crewmate's conversation; the row opens the Crew tab at that crew.
  */
-import { STOP_WORDS, WORK_EMPTY_WORDS } from "@t3tools/client-runtime/zerops";
+import { WORK_EMPTY_WORDS } from "@t3tools/client-runtime/zerops";
 import { CREW_WORDS, crewOpenTip } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   MATE_BAR_WORDS,
@@ -20,7 +20,7 @@ import {
   type MateBarRow,
   type MateBarSeat,
 } from "@t3tools/client-runtime/zerops/mateBar";
-import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { WORK_CARD_WORDS, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { ArchiveIcon, PanelRightIcon } from "lucide-react";
 
 import { Badge } from "~/components/ui/badge";
@@ -28,7 +28,7 @@ import { Button } from "~/components/ui/button";
 import { Meter } from "~/components/ui/meter";
 import { PopoverClose } from "~/components/ui/popover";
 import { Separator } from "~/components/ui/separator";
-import { Stops } from "~/components/ui/stops";
+import { StopGlyph, stopInk } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { MateFace } from "~/components/zerops/primitives";
@@ -104,7 +104,7 @@ export function MatePopover({
       {groups.map((group) => {
         if (group.rows.length === 0) return null;
         const waits = group.rows.some((row) => row.waits);
-        const name = STOP_WORDS[group.stop];
+        const name = WORK_PHASE_WORDS[group.stop];
         return (
           <section className="grid gap-0.5" key={group.stop}>
             <h4 className="flex h-7 items-center gap-2 px-2 text-caption">
@@ -122,109 +122,111 @@ export function MatePopover({
               </Badge>
             </h4>
             <ul className="grid">
-              {group.rows.map((row) => (
-                <li
-                  className={cn(
-                    "relative grid min-h-11 items-center gap-3 rounded-control ps-2 pe-1.5 pointer-fine:hover:bg-item-hover",
-                    // Narrow, the crew's faces and the stop's line give way: the title keeps the room.
-                    anySite
-                      ? "grid-cols-[24px_minmax(0,1fr)_auto_32px] @xl/work:grid-cols-[24px_minmax(0,1fr)_auto_212px_32px]"
-                      : "grid-cols-[24px_minmax(0,1fr)_auto] @xl/work:grid-cols-[24px_minmax(0,1fr)_auto_212px]",
-                  )}
-                  key={row.key}
-                >
-                  <span className="flex justify-center">
-                    <MateFace
-                      shape={row.face.shape}
-                      size={24}
-                      state={row.face.state}
-                      tint={row.face.tint}
-                    />
-                  </span>
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <PopoverClose
-                          onClick={row.onOpen}
-                          render={
-                            <Button
-                              className="flex max-w-full min-w-0 items-baseline justify-self-start after:absolute after:inset-0"
-                              variant="bare"
-                            />
-                          }
-                        />
-                      }
-                    >
-                      <Text render={<span />} truncate variant="heading">
-                        {row.title}
-                      </Text>
-                      {row.note === null ? null : (
-                        // The quiet fact gives way before the title does.
-                        <Text
-                          className="ms-2 shrink-[4]"
-                          render={<span />}
-                          translate="no"
-                          truncate
-                          variant="remark"
-                        >
-                          {row.note}
-                        </Text>
-                      )}
-                    </TooltipTrigger>
-                    <TooltipPopup side="bottom">{MATE_BAR_WORDS.showInConversation}</TooltipPopup>
-                  </Tooltip>
-                  <span className="hidden items-center gap-2.5 @xl/work:flex">
-                    {row.crew === null ? null : (
-                      <>
-                        <Faces seats={row.crew.seats} />
-                        {row.crew.meter === null ? null : <PiecesMeter meter={row.crew.meter} />}
-                      </>
+              {group.rows.map((row) => {
+                const tone = row.failed === true ? "failed" : row.waits ? "attention" : "own";
+                return (
+                  <li
+                    className={cn(
+                      "relative grid min-h-11 items-center gap-3 rounded-control ps-2 pe-1.5 pointer-fine:hover:bg-item-hover",
+                      anySite
+                        ? "grid-cols-[24px_minmax(0,1fr)_minmax(0,max-content)_32px] @xl/work:grid-cols-[24px_minmax(0,1fr)_auto_minmax(0,max-content)_32px]"
+                        : "grid-cols-[24px_minmax(0,1fr)_minmax(0,max-content)] @xl/work:grid-cols-[24px_minmax(0,1fr)_auto_minmax(0,max-content)]",
                     )}
-                  </span>
-                  <span className="flex min-w-0 items-center justify-end gap-3 @xl/work:justify-between">
-                    <span className="hidden shrink-0 @xl/work:flex">
-                      <Stops
-                        at={row.stop}
-                        said={STOP_WORDS[row.stop]}
-                        stops={STOP_WORDS}
-                        tone={row.waits ? "warning" : "info"}
+                    key={row.key}
+                  >
+                    <span className="flex justify-center">
+                      <MateFace
+                        shape={row.face.shape}
+                        size={24}
+                        state={row.face.state}
+                        tint={row.face.tint}
                       />
                     </span>
-                    {row.word === null ? null : (
-                      <span
-                        className={cn(
-                          "min-w-0 truncate text-line font-medium",
-                          row.waits ? "text-status-attention-text" : "text-muted-foreground",
-                        )}
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <PopoverClose
+                            onClick={row.onOpen}
+                            render={
+                              <Button
+                                className="flex max-w-full min-w-0 items-baseline justify-self-start after:absolute after:inset-0"
+                                variant="bare"
+                              />
+                            }
+                          />
+                        }
                       >
-                        {row.word}
-                      </span>
-                    )}
-                  </span>
-                  {anySite ? (
-                    row.onSite === null ? (
-                      <span />
-                    ) : (
-                      <Tooltip>
-                        <TooltipTrigger
-                          render={
-                            <PopoverClose
-                              aria-label={MATE_BAR_WORDS.openItsSite}
-                              onClick={row.onSite}
-                              render={
-                                <Button className="relative z-1" size="icon-sm" variant="ghost" />
-                              }
-                            />
-                          }
+                        <Text render={<span />} truncate variant="heading">
+                          {row.title}
+                        </Text>
+                        {row.note === null ? null : (
+                          // The quiet fact gives way before the title does.
+                          <Text
+                            className="ms-2 shrink-[4]"
+                            render={<span />}
+                            translate="no"
+                            truncate
+                            variant="remark"
+                          >
+                            {row.note}
+                          </Text>
+                        )}
+                      </TooltipTrigger>
+                      <TooltipPopup side="bottom">{MATE_BAR_WORDS.showInConversation}</TooltipPopup>
+                    </Tooltip>
+                    <span className="hidden items-center gap-2.5 @xl/work:flex">
+                      {row.crew === null ? null : (
+                        <>
+                          <Faces seats={row.crew.seats} />
+                          {row.crew.meter === null ? null : <PiecesMeter meter={row.crew.meter} />}
+                        </>
+                      )}
+                    </span>
+                    <span className="flex min-w-0 items-center justify-end gap-2">
+                      <StopGlyph label={name} stop={row.stop} tone={tone} />
+                      {row.number === undefined ? null : (
+                        <span
+                          className={cn("shrink-0 text-line tabular-nums", stopInk(row.stop, tone))}
                         >
-                          <PanelRightIcon aria-hidden="true" />
-                        </TooltipTrigger>
-                        <TooltipPopup side="bottom">{MATE_BAR_WORDS.openItsSite}</TooltipPopup>
-                      </Tooltip>
-                    )
-                  ) : null}
-                </li>
-              ))}
+                          {WORK_CARD_WORDS.number(row.number)}
+                        </span>
+                      )}
+                      {row.word === null ? null : (
+                        <span
+                          className={cn(
+                            "min-w-0 truncate text-line font-medium",
+                            tone === "own" ? "text-muted-foreground" : stopInk(row.stop, tone),
+                          )}
+                        >
+                          {row.word}
+                        </span>
+                      )}
+                    </span>
+                    {anySite ? (
+                      row.onSite === null ? (
+                        <span />
+                      ) : (
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <PopoverClose
+                                aria-label={MATE_BAR_WORDS.openItsSite}
+                                onClick={row.onSite}
+                                render={
+                                  <Button className="relative z-1" size="icon-sm" variant="ghost" />
+                                }
+                              />
+                            }
+                          >
+                            <PanelRightIcon aria-hidden="true" />
+                          </TooltipTrigger>
+                          <TooltipPopup side="bottom">{MATE_BAR_WORDS.openItsSite}</TooltipPopup>
+                        </Tooltip>
+                      )
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
           </section>
         );

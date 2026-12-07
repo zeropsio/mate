@@ -4,7 +4,13 @@ import { crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { BoardWait, NeedsYouItem, NeedsYouStand } from "@t3tools/client-runtime/data";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
-import { NEED_WORDS, NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import {
+  NEED_WORDS,
+  NEEDS_YOU_WORD,
+  showsWorkNumber,
+  WORK_PHASE,
+  type WorkStop,
+} from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   sameHold,
   sharedHold,
@@ -12,7 +18,6 @@ import {
   workNeedWord,
   type SharedHold,
 } from "@t3tools/client-runtime/zerops/work/workStep";
-import { workLine } from "@t3tools/client-runtime/zerops/work/workLadder";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 
 export type WaitingKind = "plan" | "question" | "failed" | "change" | "sign-in";
@@ -328,6 +333,23 @@ export interface NeedsYouList {
   readonly count: number;
 }
 
+/** Group recorded work by phase, keeping the order of the asks within each phase. */
+export function needsYouGroups(work: NeedsYouList["work"]) {
+  const grouped = new Map<WorkStop | null, NeedsYouEntry[]>();
+  for (const entry of work) {
+    const mark = entry.kind === "one" ? entry.row.mark : entry.items[0]?.row.mark;
+    const phase = mark?.phase ?? null;
+    const rows = grouped.get(phase) ?? [];
+    rows.push(entry);
+    grouped.set(phase, rows);
+  }
+  const phases = [0, 1, 2, 3, 4, null] as const;
+  return phases.flatMap((phase) => {
+    const rows = grouped.get(phase);
+    return rows === undefined ? [] : [{ phase, rows }];
+  });
+}
+
 /** A Mate whose coding agent needs the viewer to sign it in again: a chore, never work in hand. */
 export const isSignInAgain = (item: WaitingItem): item is WaitingMateItem =>
   item.kind === "sign-in" && item.mate.signInNeed === "sign-in-again";
@@ -338,6 +360,7 @@ export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
   const groups: Array<{
     readonly change: WaitingChange;
     readonly hold: SharedHold;
+    readonly phase: WorkStop | null;
     readonly items: Array<WaitingItem>;
   }> = [];
   const groupOf = new Map<WaitingItem, (typeof groups)[number]>();
@@ -346,10 +369,14 @@ export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
     const hold =
       change?.need === undefined ? undefined : sharedHold(change.need, change.repository);
     if (change === undefined || hold === undefined) continue;
+    const phase = markOf(item.stand)?.phase ?? null;
     const found = groups.find(
-      (group) => group.change.groupId === change.groupId && sameHold(group.hold, hold),
+      (group) =>
+        group.change.groupId === change.groupId &&
+        group.phase === phase &&
+        sameHold(group.hold, hold),
     );
-    const group = found ?? { change, hold, items: [] };
+    const group = found ?? { change, hold, phase, items: [] };
     if (found === undefined) groups.push(group);
     group.items.push(item);
     groupOf.set(item, group);
@@ -374,7 +401,7 @@ export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
     const counted = `${String(group.items.length)} changes`;
     work.push({
       kind: "hold",
-      key: JSON.stringify([change.groupId, hold.need, hold.repo]),
+      key: JSON.stringify([change.groupId, hold.need, hold.repo, group.phase]),
       hold,
       appName: change.appName,
       title: `${counted} wait · ${change.appName}`,
@@ -431,11 +458,11 @@ export const NEEDS_YOU_OPENS_WORDS = {
   release: "Open the release",
 } as const satisfies Record<NeedsYouOpens, string>;
 
-/** A Needs-you row's five-stop line: lit where its work stands, in the attention or failed ink. */
-export interface NeedsYouLine {
-  readonly stops: ReadonlyArray<string>;
-  readonly at: number;
-  readonly tone: "warning" | "danger";
+/** A Needs-you row's phase mark and change number in the attention or failure ink. */
+export interface NeedsYouMark {
+  readonly phase: WorkStop;
+  readonly number?: number | undefined;
+  readonly tone: "attention" | "failed";
 }
 
 /**
@@ -446,16 +473,21 @@ export interface NeedsYouRow {
   readonly title: string;
   /** Where it is, quietly after its title: a Mate's project, where its title is the Mate. */
   readonly place?: string | undefined;
-  readonly line: NeedsYouLine | null;
+  readonly mark: NeedsYouMark | null;
   /** None where the row that holds it says it for all it holds. */
   readonly word: string | null;
   readonly opens: NeedsYouOpens;
 }
 
-const lineOf = (stand: NeedsYouStand | undefined): NeedsYouLine | null => {
+const markOf = (stand: NeedsYouStand | undefined, number?: number): NeedsYouMark | null => {
   if (stand === undefined) return null;
-  const { stops, at } = workLine(stand.state, stand.goesLive);
-  return { stops: stops.map((stop) => stop.name), at, tone: "warning" };
+  const phase = WORK_PHASE[stand.state];
+  if (phase === null) return null;
+  return {
+    phase,
+    number: showsWorkNumber(phase) ? (stand.number ?? number) : undefined,
+    tone: stand.failed === true ? "failed" : "attention",
+  };
 };
 
 /** What a crewmate's need asks of the person: an answer, an accept, else a fix. */
@@ -469,14 +501,12 @@ function crewNeedWord(need: WaitingCrewNeed): string {
 
 /** A Needs-you item as its row says it (`NeedsYouRow`). */
 export function needsYouRow(item: WaitingItem): NeedsYouRow & { readonly word: string } {
-  const line = lineOf(item.stand);
+  const mark = markOf(item.stand, changeOf(item)?.number);
   switch (item.kind) {
     case "release": {
-      // The merged work did not go live: its line stops at Merged, in the failed ink.
-      const { stops, at } = workLine("merged", true);
       return {
         title: `${item.release.name} ${item.release.tag}`,
-        line: { stops: stops.map((stop) => stop.name), at, tone: "danger" },
+        mark: { phase: WORK_PHASE.merged, tone: "failed" },
         word: NEED_WORDS.releaseAgain,
         opens: "release",
       };
@@ -484,55 +514,55 @@ export function needsYouRow(item: WaitingItem): NeedsYouRow & { readonly word: s
     case "work":
       return {
         title: item.change.title,
-        line,
+        mark,
         word: workNeedWord(item.change.need ?? "accept"),
         opens: "change",
       };
     case "task":
-      return { title: item.task.title, line, word: NEED_WORDS.answer, opens: "conversation" };
+      return { title: item.task.title, mark, word: NEED_WORDS.answer, opens: "conversation" };
     case "asked":
-      return { title: item.board.title, line, word: NEED_WORDS.answer, opens: "board" };
+      return { title: item.board.title, mark, word: NEED_WORDS.answer, opens: "board" };
     case "held":
-      return { title: item.board.title, line, word: workNeedWord(item.need), opens: "board" };
+      return { title: item.board.title, mark, word: workNeedWord(item.need), opens: "board" };
     case "crew":
       return {
         title: item.crew.crewmate.name,
-        line,
+        mark,
         word: crewNeedWord(item.crew.need),
         opens: "crew",
       };
     case "change":
       return {
         title: item.mate.change?.title ?? item.mate.text ?? item.mate.name,
-        line,
+        mark,
         word: workNeedWord(item.mate.change?.need ?? "accept"),
         opens: "conversation",
       };
     case "plan":
       return {
         title: item.mate.text ?? item.mate.name,
-        line,
+        mark,
         word: NEED_WORDS.accept,
         opens: "conversation",
       };
     case "question":
       return {
         title: item.mate.text ?? item.mate.name,
-        line,
+        mark,
         word: NEED_WORDS.answer,
         opens: "conversation",
       };
     case "failed":
       return {
         title: item.mate.text ?? item.mate.name,
-        line,
+        mark: mark === null ? null : { ...mark, tone: "failed" },
         word: NEED_WORDS.fix,
         opens: "conversation",
       };
     case "sign-in":
       return {
         title: item.mate.text ?? item.mate.name,
-        line: null,
+        mark: null,
         word: NEED_WORDS.signIn,
         opens: "conversation",
       };

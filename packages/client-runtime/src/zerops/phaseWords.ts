@@ -5,13 +5,19 @@ import { ACCEPTANCE_MODE_WORDS } from "./standingTable.ts";
 
 export const CHECKING_WORD = "Checking";
 export const WORK_ENDED_WORD = "Done";
+export const BACKLOG_WORD = "Backlog";
+export const STOPPED_WORD = "Stopped";
+export const DROPPED_WORD = "Dropped";
+export const FAILED_WORD = "Failed";
 
-/**
- * The five stops every piece of work passes, in order: a stop glyph's `stop` is its index here.
- * Display words for HQ's Work states (not started, being made, checked, merged, live), whose
- * concept names do not change.
- */
-export const STOP_WORDS = ["Backlog", "In progress", "In review", "Merged", "Live"] as const;
+/** A change's ladder, in order. Backlog has a mark but does not light a stop. */
+export const STOP_WORDS = ["In progress", "In review", "Merged", "Live"] as const;
+export const WORK_PHASE_WORDS = [BACKLOG_WORD, ...STOP_WORDS] as const;
+export type WorkStop = 0 | 1 | 2 | 3 | 4;
+
+/** Grouped rows show the change number once pushed, through its merge. */
+export const showsWorkNumber = (phase: WorkStop | null): boolean =>
+  phase === 1 || phase === 2 || phase === 3;
 
 /** The one name of what blocks the person: asks, and a release they pressed that failed. */
 export const NEEDS_YOU_WORD = "Needs you";
@@ -25,10 +31,10 @@ export const WAITING_CARDS_WORDS = {
 
 /** The stop a place's work stands at. */
 export const PHASE_WORDS = {
-  draft: STOP_WORDS[1],
-  preview: STOP_WORDS[2],
-  stage: STOP_WORDS[3],
-  production: STOP_WORDS[4],
+  draft: STOP_WORDS[0],
+  preview: STOP_WORDS[1],
+  stage: STOP_WORDS[2],
+  production: STOP_WORDS[3],
 } as const;
 
 /** The places by their own names, where a surface names the place rather than the stop. */
@@ -110,6 +116,15 @@ export const PROJECT_PLACES_WORDS = {
 export type WorkState = HqWorkState;
 const isWorkState = Schema.is(HqWorkState);
 
+export const WORK_PHASE = {
+  notStarted: 0,
+  making: 1,
+  checked: 2,
+  merged: 3,
+  live: 4,
+  ended: null,
+} as const satisfies Record<WorkState, WorkStop | null>;
+
 export function knownWorkState(state: string | undefined): WorkState | undefined {
   return isWorkState(state) ? state : undefined;
 }
@@ -120,7 +135,7 @@ export const WORK_GROUP_WORDS = {
   merging: "Merging",
   making: "In the making",
   others: "Waits for others",
-  queued: STOP_WORDS[0],
+  queued: BACKLOG_WORD,
   notDraftYet: "Not a Draft yet",
   yours: "Yours",
   unassigned: "Unassigned",
@@ -204,6 +219,8 @@ export const WORK_CONVERSATION_WORDS = {
  */
 export const WORK_CARD_WORDS = {
   readyToAccept: "Ready to accept",
+  readyToMerge: "Ready to merge",
+  waitsOn: (name: string) => `Waits on ${name}`,
   planToAccept: "Plan to accept",
   checking: CHECKING_WORD,
   merging: WORK_GROUP_WORDS.merging,
@@ -458,7 +475,7 @@ export const WORK_CELLS = {
         ? "A task this needs couldn’t finish. Decide whether it still needs it."
         : `It needs “${title}”, which ${reason}. Decide whether it still needs it.`,
     ),
-  T7: ({ mate, reason }) => failed("stopped on an error", because(`${mate} stopped`, reason)),
+  T7: ({ mate, reason }) => failed(FAILED_WORD, because(`${mate} failed`, reason)),
   T8: ({ observed }) => observed ?? quiet(working),
   T9: ({ mate, count, repo }) =>
     quiet(
@@ -466,7 +483,7 @@ export const WORK_CELLS = {
       `${mate} has ${count} open works in ${repo}. It can open this one when one of them merges or is dropped.`,
     ),
   T10: () => quiet("done"),
-  T11: () => quiet("closed"),
+  T11: () => quiet(DROPPED_WORD),
   T12: () => quiet("stopped"),
   T13: () => running("starting", "The Mate is starting the task."),
   T14: () => running("stopping", "The Mate is stopping the task."),
@@ -579,7 +596,8 @@ export const WORK_CELLS = {
   "C10-unavailable": () =>
     failed("couldn’t be checked", "The build service didn’t answer. Nothing changed."),
   C11: () => running("merging", "Merging into main."),
-  C12: ({ stage }) => quiet(stage?.word ?? "dropped", stage?.text ?? "Closed. Its code is kept."),
+  C12: ({ stage }) =>
+    quiet(stage?.word ?? DROPPED_WORD, stage?.text ?? "Dropped. Its code is kept."),
   C13: ({ repo, count, canReconnect }) =>
     quiet(
       "can’t merge · GitHub disconnected",

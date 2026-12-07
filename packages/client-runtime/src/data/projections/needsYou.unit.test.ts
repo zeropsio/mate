@@ -138,7 +138,7 @@ it("PJ204: Needs you follows navigation Work asks even when another Work has rev
       projectId,
       sourceKey: "c:api:1",
       ask,
-      stand: { state: "making", goesLive: false },
+      stand: { state: "making", number: 1 },
       card: { title: pulled.title, conversations: [] },
     },
   ];

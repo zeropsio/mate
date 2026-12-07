@@ -11,7 +11,7 @@
  * Presentational: every press is a callback, so the host (`CrewSectionHost`) owns the commands.
  * Every press here is `lg` in the slot and `md` anywhere else.
  */
-import { STOP_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { WORK_PHASE_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { CrewSetupSlot } from "@t3tools/client-runtime/zerops/crew/crewSetupStep";
 import {
   CREW_BUDGET_CHOICES,
@@ -420,7 +420,7 @@ function Slot({ slot, busy, onCreate, onDiscard, onPutBack, setup, give, work }:
   if (slot.kind === "up-next") {
     return (
       <div className="flex h-10 min-w-0 items-center gap-2.5" data-crew-slot="up-next">
-        <StopGlyph label={STOP_WORDS[0]} size="lg" stop={0} />
+        <StopGlyph label={WORK_PHASE_WORDS[0]} size="lg" stop={0} />
         <Text render={<span />} truncate variant="heading">
           {slot.task ?? ""}
         </Text>
@@ -443,7 +443,7 @@ function Slot({ slot, busy, onCreate, onDiscard, onPutBack, setup, give, work }:
   }
   return (
     <div className="flex h-10 min-w-0 items-center gap-2.5" data-crew-slot="work">
-      <StopGlyph label={STOP_WORDS[1]} size="lg" stop={1} />
+      <StopGlyph label={WORK_PHASE_WORDS[1]} size="lg" stop={1} />
       <Text render={<span />} truncate variant="heading">
         {work?.title ?? ""}
       </Text>
@@ -492,10 +492,10 @@ function CrewGiveMenu({
           <MenuItem disabled>{CREW_WORDS.giveNone}</MenuItem>
         ) : (
           <MenuGroup>
-            <MenuGroupLabel>{STOP_WORDS[0]}</MenuGroupLabel>
+            <MenuGroupLabel>{WORK_PHASE_WORDS[0]}</MenuGroupLabel>
             {tasks.map((task) => (
               <MenuItem key={task.id} onClick={() => onGive(task.id)}>
-                <StopGlyph label={STOP_WORDS[0]} stop={0} />
+                <StopGlyph label={WORK_PHASE_WORDS[0]} stop={0} />
                 <span className="min-w-0 truncate">{task.title}</span>
               </MenuItem>
             ))}

@@ -1,10 +1,10 @@
+import { STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { Stops, type StopsTone } from "~/components/ui/stops";
 
 import { definePlayground, jsxCode, jsxElement } from "../kitPlayground";
 import { variantsOf } from "../specimenLabel";
 
-const LIFE = ["Backlog", "In progress", "In review", "Merged", "Live"] as const;
-const AT = ["-1", "0", "1", "2", "3", "4"] as const;
+const AT = ["-1", "0", "1", "2", "3"] as const;
 const TONES = variantsOf<StopsTone>({
   neutral: true,
   info: true,
@@ -26,7 +26,7 @@ export default definePlayground({
     words: { kind: "text", note: "where it stands, in a few words" },
   },
   initial: {
-    at: "1",
+    at: "0",
     tone: "info",
     pulse: true,
     strong: false,
@@ -39,7 +39,7 @@ export default definePlayground({
         at={Number(at)}
         labelled={labelled}
         pulse={pulse}
-        stops={LIFE}
+        stops={STOP_WORDS}
         strong={strong}
         tone={tone}
         words={words === "" ? undefined : words}
@@ -50,7 +50,7 @@ export default definePlayground({
     jsxElement(
       "Stops",
       {
-        stops: jsxCode("LIFE"),
+        stops: jsxCode("STOP_WORDS"),
         at: Number(at),
         tone,
         pulse,

@@ -13,7 +13,7 @@ import { nextOnItsMate, type HqAppTask } from "@t3tools/shared/hqIntake";
 
 import { offered } from "./addressAnswers.ts";
 import type { AppAddress } from "./appAddresses.ts";
-import { NEEDS_YOU_WORD, WORK_GROUP_WORDS } from "./phaseWords.ts";
+import { FAILED_WORD, NEEDS_YOU_WORD, WORK_GROUP_WORDS } from "./phaseWords.ts";
 
 /** The two stops a Mate's own work stands at on the pill: In progress (1) and In review (2). */
 export type BarStop = 1 | 2;
@@ -27,6 +27,7 @@ export interface MateBarWork {
   readonly waits: boolean;
   /** What it needs of the reader, as one word ("Answer", "Accept", "Merge"); `null`: nothing. */
   readonly need: string | null;
+  readonly failed?: boolean | undefined;
 }
 
 /** A task of the application as the bar reads it. */
@@ -142,8 +143,10 @@ export interface MateBarRow {
   readonly key: string;
   readonly title: string;
   readonly stop: BarStop;
-  /** It waits on the reader: its word and its line's mark in the attention ink. */
+  /** It waits on the reader: its word and mark in the attention ink. */
   readonly waits: boolean;
+  readonly failed?: boolean | undefined;
+  readonly number?: number | undefined;
   /** The one word at its end: what it needs of the reader, or what it is while no Draft. */
   readonly word: string | null;
   /** A quiet second fact after its title (a branch); `null`: none. */
@@ -337,14 +340,17 @@ export function mateBar(input: MateBarInput): MateBar {
       title: work.title,
       note: null,
       stop: work.stop,
+      number: work.change.number,
+      ...(work.failed === true ? { failed: true } : {}),
       open: { kind: "change", ...work.change },
     } as const;
-    if (sameChange(runTask?.change, work.change)) return runRow(row, work.waits, work.need);
+    const word = work.failed === true ? FAILED_WORD : work.need;
+    if (sameChange(runTask?.change, work.change)) return runRow(row, work.waits, word);
     const piece = input.builderWork.find((each) => sameChange(each.draft, work.change));
     return {
       ...row,
       waits: work.waits,
-      word: work.need,
+      word,
       crew: piece === undefined ? null : pieceCrew(piece),
     };
   });

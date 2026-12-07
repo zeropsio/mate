@@ -20,7 +20,7 @@ const wren = { projectId: "wren", name: "Wren", tint: "sky", shape: "squircle" }
 const GIFT: WaitingItem = {
   kind: "change",
   key: "m:lark",
-  stand: { state: "checked", goesLive: true },
+  stand: { state: "checked", number: 12 },
   mate: {
     ...lark,
     face: "needs",
@@ -40,7 +40,7 @@ const GIFT: WaitingItem = {
 const NEWSLETTER: WaitingItem = {
   kind: "change",
   key: "m:moss",
-  stand: { state: "making", goesLive: true },
+  stand: { state: "making", number: 14 },
   mate: {
     ...moss,
     face: "needs",
@@ -66,7 +66,7 @@ const larkChange = (
 ): WaitingItem => ({
   kind: "change",
   key: `m:lark:${String(number)}`,
-  stand: { state, goesLive: true },
+  stand: { state, number },
   mate: {
     ...lark,
     face: "needs",
@@ -136,7 +136,7 @@ const EVERY: ReadonlyArray<WaitingItem> = [
     kind: "held",
     key: "b:plant-shop:wrap",
     need: "broken-need",
-    stand: { state: "notStarted", goesLive: true },
+    stand: { state: "notStarted" },
     board: {
       appId: "plant-shop",
       appName: "Plant shop",
@@ -165,7 +165,7 @@ const mateChange = (
   return {
     kind: "change",
     key: `m:${mate.projectId}:${String(change.number)}`,
-    stand: { state, goesLive: true },
+    stand: { state, number: change.number },
     mate: {
       ...mate,
       face: "needs",

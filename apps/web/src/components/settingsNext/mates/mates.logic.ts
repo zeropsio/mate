@@ -242,7 +242,7 @@ const WORK_FAILURE_WORDS: Record<HqCurrentWork["failed"][number], string> = {
   preview: "Preview check failed",
   stage: "Stage failed",
   release: "Release failed",
-  task: "Task stopped on an error",
+  task: "Task failed",
 };
 
 export function mateStateChip({

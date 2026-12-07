@@ -19,6 +19,12 @@ export function taskWorkStep(
   mateName = "Its Mate",
 ) {
   const verdict = typeof work === "string" ? { state: work } : work;
+  const state =
+    status === "closed" || status === "stopped"
+      ? "ended"
+      : status === "failed" && (verdict?.state === "ended" || verdict?.state === undefined)
+        ? "making"
+        : (verdict?.state ?? recordedTaskWorkState(status));
   const run =
     status === "starting" ||
     status === "stopping" ||
@@ -27,11 +33,12 @@ export function taskWorkStep(
     status === "stopped"
       ? status
       : undefined;
+  const failed = verdict?.failed ?? [];
   return workStep(
     {
       ...verdict,
-      state: verdict?.state ?? recordedTaskWorkState(status),
-      failed: verdict?.failed ?? (status === "failed" ? ["task"] : undefined),
+      state,
+      failed: status === "failed" && !failed.includes("task") ? [...failed, "task"] : failed,
       taskStanding: run === undefined ? undefined : { offers: [], run },
     },
     {},
@@ -60,7 +67,6 @@ function recordedTaskWorkState(status: TaskStatus): HqWorkVerdict["state"] {
     case "done":
     case "closed":
     case "stopped":
-    case "failed":
       return "ended";
     default:
       return "making";

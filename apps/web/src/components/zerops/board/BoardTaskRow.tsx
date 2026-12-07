@@ -18,7 +18,7 @@ import { Card } from "../../ui/card";
 import { ComposerFrame } from "../../ui/composer-frame";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
-import { TaskLine, useTaskLife } from "./TaskLine";
+import { TaskRowState, useTaskLife } from "./TaskLine";
 import { planTaskLife } from "./taskLife.logic";
 
 /** Where its putter's answer stands: sent, on its way, or refused in HQ's words. */
@@ -70,7 +70,10 @@ export function BoardTaskRowView({
           )}
         </p>
         <span className="flex h-5 min-w-0 items-center">
-          <TaskLine life={life} putBy={{ kind: "origin", origin: row.origin }} />
+          <TaskRowState
+            life={life}
+            number={row.change?.work === undefined ? undefined : row.change.said}
+          />
         </span>
       </div>
       {question === null ? null : (

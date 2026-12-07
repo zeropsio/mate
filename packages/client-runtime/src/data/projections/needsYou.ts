@@ -13,7 +13,6 @@ import { sameValue } from "./equal.ts";
 import { hqMateAnswered, hqMateOverview } from "./hqMates.ts";
 import { matesAttention } from "./mateAttention.ts";
 import { mateSignIn } from "./mateSignIn.ts";
-import { applicationFacts } from "./permissionFacts.ts";
 import { zeropsViewerId } from "./zeropsPeople.ts";
 
 type CrewWait = {
@@ -28,12 +27,12 @@ type CrewWait = {
 );
 
 /**
- * Where the waiting work stands, as HQ's Work row says it: the state its five-stop line is lit at,
- * and whether its application has a production for it to go live in. Absent until HQ sends the row.
+ * The waiting work's phase and change number, once HQ sends the Work row.
  */
 export interface NeedsYouStand {
   readonly state: HqWorkState;
-  readonly goesLive: boolean;
+  readonly number?: number | undefined;
+  readonly failed?: boolean | undefined;
 }
 
 /** The waiting work's card, as its Work row says it: its title, and the conversations it stands in. */
@@ -186,7 +185,7 @@ export const needsYou: Projection<string, NeedsYouRead> = {
 
     // Which Mate the waiting work is with, where it stands and its card, from its Work row once HQ
     // sent it.
-    const workOf = (appId: string, key: string, goesLive: boolean) => {
+    const workOf = (appId: string, key: string) => {
       const rowId = appWorkRecordId(appId, `work:${key}`);
       const fact = read.fact("hqAppWork", rowId);
       const row = fact.kind === "known" && fact.value.kind === "row" ? fact.value.value : null;
@@ -196,7 +195,11 @@ export const needsYou: Projection<string, NeedsYouRead> = {
         ...(row == null
           ? {}
           : {
-              stand: { state: row.state, goesLive },
+              stand: {
+                state: row.state,
+                number: row.change?.number,
+                ...(row.failed?.length ? { failed: true } : {}),
+              },
               card: { title: row.title, conversations: row.conversations },
             }),
       };
@@ -205,11 +208,10 @@ export const needsYou: Projection<string, NeedsYouRead> = {
       const fact = read.fact("hqApp", appId);
       if (fact.kind !== "known") continue;
       const app = fact.value;
-      const goesLive = applicationFacts(app, []).production !== null;
       const asks = Object.entries(app.asks ?? {});
       const seen = new Set(asks.map(([key]) => key));
       for (const [sourceKey, ask] of asks)
-        items.push({ kind: "work", appId, sourceKey, ask, ...workOf(appId, sourceKey, goesLive) });
+        items.push({ kind: "work", appId, sourceKey, ask, ...workOf(appId, sourceKey) });
 
       const board = boardWaitsOf(app, appId, viewer);
       for (const [waits, need] of [
@@ -226,7 +228,7 @@ export const needsYou: Projection<string, NeedsYouRead> = {
             sourceKey,
             need,
             at: task.at,
-            ...workOf(appId, sourceKey, goesLive),
+            ...workOf(appId, sourceKey),
           });
         }
       }

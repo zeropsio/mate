@@ -1095,7 +1095,7 @@ export function crewRunPieceWords(
           : "Answered";
     switch (piece.kind) {
       case "next":
-        return stopped ? "Left" : "Next";
+        return stopped ? "Left" : "Up next";
       case "builds":
         return "Building";
       case "waits":

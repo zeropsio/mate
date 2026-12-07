@@ -385,20 +385,25 @@ function LiveGlyph(props: GlyphProps) {
 /** One picture per stop: the work as one sheet, in the tray, written, badged, bound, flown out. */
 const STOP_ICONS = [BacklogGlyph, InProgressGlyph, InReviewGlyph, MergedGlyph, LiveGlyph] as const;
 
-/** A stop's own ink: Backlog rests, the two working stops are busy, the two done stops are ok. */
+/** Phase ink for Backlog, In progress, In review, Merged and Live. */
 const STOP_INK = [
   "text-muted-foreground",
-  "text-status-busy",
-  "text-status-busy",
-  "text-status-ok",
-  "text-status-ok",
+  "text-status-busy-text",
+  "text-violet-700 dark:text-violet-300",
+  "text-status-ok-text",
+  "text-teal-700 dark:text-teal-300",
 ] as const;
 
 const TONE_INK = {
-  attention: "text-status-attention",
-  failed: "text-status-failed",
+  attention: "text-status-attention-text",
+  failed: "text-status-failed-text",
   muted: "text-muted-foreground",
 } as const;
+
+/** Share the mark's ink with its change number. */
+export function stopInk(stop: StopIndex, tone: StopGlyphTone = "own"): string {
+  return tone === "own" ? STOP_INK[stop] : TONE_INK[tone];
+}
 
 /**
  * A work's lead: the glyph of the stop it stands at, in that stop's ink, or the attention ink where
@@ -420,11 +425,7 @@ function StopGlyph({
   return (
     <Icon
       aria-label={label}
-      className={cn(
-        "shrink-0",
-        size === "sm" ? "size-3.5" : "size-5",
-        tone === "own" ? STOP_INK[stop] : TONE_INK[tone],
-      )}
+      className={cn("shrink-0", size === "sm" ? "size-3.5" : "size-5", stopInk(stop, tone))}
       data-slot="stop-glyph"
       data-stop={stop}
       role="img"

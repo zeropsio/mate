@@ -11,14 +11,14 @@ export default defineKitSection({
   id: "mate-dot",
   title: "MateDot",
   purpose:
-    "A Mate's state as one dot, the same wherever a Mate is drawn: amber waits on you, blue an unseen result, red stopped on an error, its own tint at work.",
+    "A Mate's state as one dot, the same wherever a Mate is drawn: amber waits on you, blue an unseen result, red failed, its own tint at work.",
   group: "Chosen",
   kind: "Identity",
   source: "apps/web/src/components/zerops/MateDot.tsx",
   render: () => (
     <Specimens>
       <SpecimenBlock
-        note="Amber waits on you, blue an unseen result, red stopped on an error, its own tint at work."
+        note="Amber waits on you, blue an unseen result, red failed, its own tint at work."
         title="Tones"
       >
         <SpecimenGrid>

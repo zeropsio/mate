@@ -6,7 +6,7 @@
  */
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import type { ReleaseStanding } from "@t3tools/client-runtime/data";
-import type { WorkState } from "@t3tools/client-runtime/zerops";
+import { knownWorkState, type WorkState } from "@t3tools/client-runtime/zerops";
 import {
   MATE_TASKS_CONVERSATION_ID,
   mateTaskIdOfConversation,
@@ -55,6 +55,8 @@ export interface TaskSession {
   /** Not known: nothing is said. */
   readonly status: TaskStatus | null;
   readonly linkedStanding?: WorkState | undefined;
+  readonly detail?: string | null | undefined;
+  readonly endedAt?: string | undefined;
   /** HQ's task, to stop it by. */
   readonly taskId: string | null;
   readonly stoppable: boolean;
@@ -64,7 +66,7 @@ export interface TaskSession {
   readonly pullRequest: HqPullRequest | null;
   /**
    * A task the person took whose brief still waits behind the turn under way, as HQ's record says
-   * (`nextOnItsMate`): it says Next (`laneState`). Absent: not.
+   * (`nextOnItsMate`): it says Up next (`laneState`). Absent: not.
    */
   readonly briefQueued?: true;
   /**
@@ -162,10 +164,15 @@ export function taskSession(input: TaskSessionInput): TaskSession {
   const briefQueued = record !== undefined && nextOnItsMate(record);
   const change = record?.change ?? record?.changes?.at(-1) ?? null;
   const linkedStanding =
-    shown === "review" ? linkedTaskStanding(record?.change, input.openChanges) : undefined;
+    shown === "review" || shown === "failed"
+      ? (linkedTaskStanding(change, input.openChanges) ?? knownWorkState(record?.work?.state))
+      : undefined;
+  const endedAt = mine?.endedAt ?? record?.endedAt;
   return {
     status: shown,
     ...(linkedStanding === undefined ? {} : { linkedStanding }),
+    ...(record?.detail == null ? {} : { detail: record.detail }),
+    ...(endedAt == null ? {} : { endedAt }),
     ...(briefQueued ? { briefQueued: true as const } : {}),
     ...(answeredByItsMate({
       status: shown,

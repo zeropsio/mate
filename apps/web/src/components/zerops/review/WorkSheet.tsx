@@ -187,7 +187,7 @@ export interface WorkSheetProps {
   readonly back?: { readonly label: string; readonly onPress: () => void } | undefined;
   /** The title takes the focus as the sheet opens, so no press lights a ring unasked. */
   readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
-  /** The five stops, lit at the work's; absent on a piece. */
+  /** The change ladder, lit at the work's phase. */
   readonly line?:
     | {
         readonly stops: ReadonlyArray<string>;
@@ -196,6 +196,8 @@ export interface WorkSheetProps {
         readonly pulse?: boolean | undefined;
       }
     | undefined;
+  /** A task's head word before work starts, or its outcome after it ends. */
+  readonly taskState?: ReactNode;
   /** Who has it and what it is: its Mate or crew, its number as a chip, who put it. */
   readonly holders?: ReactNode;
   /** Several Drafts ready at once: "1/2" and the steps between them. */
@@ -295,6 +297,7 @@ export function WorkSheet({
   back,
   headingRef,
   line,
+  taskState,
   holders,
   walk,
   menu,
@@ -367,6 +370,7 @@ export function WorkSheet({
           tone={line.tone}
         />
       )}
+      {taskState}
       {holders === undefined ? null : (
         <div className="flex min-w-0 items-center gap-2.5">{holders}</div>
       )}

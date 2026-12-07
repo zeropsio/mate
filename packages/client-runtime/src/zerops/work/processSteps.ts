@@ -990,6 +990,7 @@ function acceptDraft(work: WorkProcess, reader: ProcessReader, changer: string) 
     look: index === 0 ? "primary" : "secondary",
   }));
   const acceptLabel = accepts[0]?.label ?? plain.label;
+  const acceptor = work.at === "draft" && work.accepts?.length ? reader.person : work.owner;
   const site = work.at === "draft" ? work.site : undefined;
   if (site !== undefined) {
     accepts.push({
@@ -998,7 +999,7 @@ function acceptDraft(work: WorkProcess, reader: ProcessReader, changer: string) 
       look: "site",
     });
   }
-  return personsStep("accept", acceptLabel, work.owner, reader, {
+  return personsStep("accept", acceptLabel, acceptor, reader, {
     presses: accepts,
     quiet: [
       { act: "ask-to-change", ...PROCESS_PRESS.askToChangeDraft(changer), look: "quiet" },

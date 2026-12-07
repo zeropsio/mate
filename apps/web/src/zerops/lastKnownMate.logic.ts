@@ -22,7 +22,7 @@ export function lastKnownMateWords(
           timestampFormat,
         )
       : held.kind === "failed"
-        ? `${name} stopped on an error.`
+        ? `${name} failed.`
         : held.kind === "approval"
           ? `${name} was waiting for approval.`
           : held.kind === "input"

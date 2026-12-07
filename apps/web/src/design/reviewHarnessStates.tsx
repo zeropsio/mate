@@ -361,16 +361,16 @@ const MERGEABLE_LADDER = applicationLadder({
 });
 
 export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
-  { id: "B-ready", label: "Draft ready", answer: B.ready },
-  { id: "B-ready-github", label: "Draft ready for GitHub", answer: B.readyAcceptFirst },
+  { id: "B-ready", label: "Ready to accept", answer: B.ready },
+  { id: "B-ready-github", label: "Ready to accept for GitHub", answer: B.readyAcceptFirst },
   {
     id: "B-ready-merge-first",
-    label: "Draft ready to accept and merge",
+    label: "Ready to accept and merge",
     answer: B.readyMergeFirst,
   },
   {
     id: "B-ready-working",
-    label: "Draft ready, Mate working",
+    label: "Ready to accept, Mate working",
     answer: B.ready,
     chatWorking: true,
   },
@@ -383,10 +383,10 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "G-hint", label: "Draft modes hint", answer: B.readyAcceptFirst },
   {
     id: "B-ready-limited",
-    label: "Draft ready, limited merge",
+    label: "Ready to accept, limited merge",
     answer: { ...B.ready, mergeCandidates: ["u-ada", "u-sam"] },
   },
-  { id: "B-ready-nothing", label: "Draft ready, no recorded parts", answer: B.ready },
+  { id: "B-ready-nothing", label: "Ready to accept, no recorded parts", answer: B.ready },
   {
     id: "B-draft-other",
     label: "Colleague's draft",

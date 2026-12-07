@@ -20,12 +20,14 @@ import type { ReactNode } from "react";
 
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
+import { showsWorkNumber, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { cn } from "~/lib/utils";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import { usePersonFace } from "~/zerops/useZeropsMateOwners";
 
 import { GitHubIcon } from "../../Icons";
 import { Meter } from "../../ui/meter";
-import { Stops } from "../../ui/stops";
+import { StopGlyph, stopInk, Stops } from "../../ui/stops";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { MateFace, PersonAvatar } from "../primitives";
@@ -37,6 +39,7 @@ import {
   taskLife,
   type TaskLife,
   type TaskLifeInput,
+  type TaskOutcome,
   type TaskProposal,
 } from "./taskLife.logic";
 
@@ -175,6 +178,7 @@ export function TaskLine({
   readonly life: TaskLife;
   readonly putBy: TaskPutBy | null;
 }) {
+  if (life.outcome !== null) return <TaskOutcomeLine outcome={life.outcome} />;
   return (
     <span className="flex min-w-0 items-center gap-2.5" data-task-life={life.words}>
       <Stops
@@ -192,16 +196,54 @@ export function TaskLine({
   );
 }
 
-/** Its life with every stop named under its mark: its opened panel's head. */
-export function TaskStopsNamed({ life }: { readonly life: TaskLife }) {
+/** Its phase and words in a plan's list of tasks. */
+export function TaskRowState({
+  life,
+  number,
+}: {
+  readonly life: TaskLife;
+  readonly number: string | undefined;
+}) {
+  if (life.outcome !== null) return <TaskOutcomeLine outcome={life.outcome} />;
+  const { phase } = life;
+  const tone = life.tone === "danger" ? "failed" : life.yours ? "attention" : "own";
   return (
-    <Stops
-      at={life.at}
-      labelled
-      pulse={life.pulse}
-      stops={life.stops.map((stop) => stop.name)}
-      tone={life.tone}
-    />
+    <span className="flex min-w-0 items-center gap-2" data-task-life={life.words}>
+      {phase === null ? null : (
+        <StopGlyph label={WORK_PHASE_WORDS[phase]} stop={phase} tone={tone} />
+      )}
+      {phase !== null && showsWorkNumber(phase) && number !== undefined ? (
+        <span className={cn("shrink-0 text-line tabular-nums", stopInk(phase, tone))}>
+          {number}
+        </span>
+      ) : null}
+      <span className={cn("truncate text-line", phase === null ? undefined : stopInk(phase, tone))}>
+        {life.words}
+        {life.tone !== "danger" || life.fact === null ? null : ` · ${life.fact}`}
+      </span>
+      <CrewMeter life={life} />
+    </span>
+  );
+}
+
+/** The recorded outcome of a task with its reason and time. */
+export function TaskOutcomeLine({ outcome }: { readonly outcome: TaskOutcome }) {
+  return (
+    <span
+      className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-line"
+      data-task-life={outcome.word}
+    >
+      <TaskGlyph glyph={outcome.glyph} />
+      <span className="font-medium">{outcome.word}</span>
+      {outcome.reason === null ? null : (
+        <span className="min-w-0 wrap-anywhere text-muted-foreground">{outcome.reason}</span>
+      )}
+      {outcome.time === "" ? null : (
+        <time className="shrink-0 text-muted-foreground" dateTime={outcome.at}>
+          {outcome.time}
+        </time>
+      )}
+    </span>
   );
 }
 

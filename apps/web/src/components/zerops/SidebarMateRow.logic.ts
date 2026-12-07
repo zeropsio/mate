@@ -1,5 +1,5 @@
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import { FAILED_WORD, NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { personMark } from "./primitives/person.logic";
 import { messagePreviewText } from "@t3tools/shared/messagePreview";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
@@ -229,7 +229,7 @@ export function mateCrewItem(input: {
  * word; a screen reader and the closed menu's card say it.
  */
 export const mateDotLabel = (tone: "attention" | "unread" | "failed"): string =>
-  tone === "unread" ? "Unseen reply" : tone === "failed" ? "Stopped on an error" : NEEDS_YOU_WORD;
+  tone === "unread" ? "Unseen reply" : tone === "failed" ? FAILED_WORD : NEEDS_YOU_WORD;
 
 /**
  * What the row's dot says to a screen reader and the closed menu's card: a provider limit as such;

@@ -26,6 +26,7 @@ export interface Predicted extends PredictedBoard {
   readonly mergedMore?: boolean | undefined;
   readonly liveMore?: boolean | undefined;
   readonly doneMore?: boolean | undefined;
+  readonly stoppedMore?: boolean | undefined;
 }
 
 /** What the reader may do with each task on the Board, and the presses; absent: a reader only. */
@@ -106,8 +107,7 @@ export interface BoardView {
    */
   readonly versions?: ReadonlyArray<LiveVersion> | "reading" | undefined;
   /**
-   * The application's work goes on from Merged to Live (`workGoesLive`): every row's line runs to
-   * Live, else to Merged. Absent: it does.
+   * Whether the application's task sheet has a Live stop (`workGoesLive`). Absent: it does.
    */
   readonly goesLive?: boolean | undefined;
 }

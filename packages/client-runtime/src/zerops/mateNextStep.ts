@@ -12,6 +12,7 @@ import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import { blockingHolds, changeReference } from "./baseNote.ts";
 import { failureWords } from "./buildWords.ts";
+import { WORK_CARD_WORDS } from "./phaseWords.ts";
 import {
   changeNextActor,
   changePastActor,
@@ -423,7 +424,8 @@ function standingSheetWords(
     case "ready":
     case "ready-first-version":
     case "ready-built-while-working": {
-      const title = phrase === "ready-first-version" ? "First version ready" : "Draft ready";
+      const title =
+        phrase === "ready-first-version" ? "First version ready" : WORK_CARD_WORDS.readyToAccept;
       const next = asks ? undefined : changeNextWords(change, reader);
       const standing =
         phrase === "ready-built-while-working"
@@ -441,17 +443,17 @@ function standingSheetWords(
     }
     case "ready-after-failure":
       return {
-        title: "Draft ready",
+        title: WORK_CARD_WORDS.readyToAccept,
         detail: `${changeTitle} · changed since it did not pass`,
       };
     case "ready-stopped":
       return {
-        title: "Draft ready",
+        title: WORK_CARD_WORDS.readyToAccept,
         detail: `${changeTitle} · ${status.word}`,
       };
     case "ready-could-not-build":
       return {
-        title: "Draft ready",
+        title: WORK_CARD_WORDS.readyToAccept,
         detail: `${changeTitle} · ${mateName} could not put it on the Preview`,
       };
     case "accepting-already-built":

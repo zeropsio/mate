@@ -4,7 +4,7 @@
  * it offers beside where the task stands. Everything else the reader may do with it waits behind
  * ···.
  */
-import { STOP_WORDS } from "@t3tools/client-runtime/zerops";
+import { WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ChapterStanding, WorkStop } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { TaskSession } from "~/zerops/taskSession.logic";
 import type { TaskTone } from "~/zerops/taskStatus";
@@ -50,7 +50,7 @@ const RECORD_TONE: Readonly<Record<TaskTone, Pick<ChapterStanding, "tone" | "pul
   needs: { tone: "attention", pulse: false, waits: true },
   review: { tone: "busy", pulse: false, waits: false },
   finished: { tone: "ok", pulse: false, waits: false },
-  failed: { tone: "attention", pulse: false, waits: false },
+  failed: { tone: "failed", pulse: false, waits: false },
   quiet: { tone: "quiet", pulse: false, waits: false },
 };
 
@@ -58,7 +58,7 @@ const RECORD_TONE: Readonly<Record<TaskTone, Pick<ChapterStanding, "tone" | "pul
  * Where a task stands by its own record, while no change of it is read (`chapterStanding`): the
  * stop of the lane its Board stands it in (`laneOf`) and that lane's word and tone (`laneState`).
  * Its word is its stop's, but where it waits on the reader before review (Needs you), was answered
- * without a change (its taker's Mark done waits), or its brief waits its turn (Next). Work that
+ * without a change (its taker's Mark done waits), or its brief waits its turn (Up next). Work that
  * ended any other way has no stop. `null` until its status is read.
  */
 export function taskRecordStanding(
@@ -68,18 +68,19 @@ export function taskRecordStanding(
   if (status === null) return null;
   const lane = laneOf(status, session.linkedStanding);
   const index = LANES.findIndex((entry) => entry.id === lane);
-  const stop = index >= 0 && index < STOP_WORDS.length ? (index as WorkStop) : null;
+  const stop = index >= 0 && index < WORK_PHASE_WORDS.length ? (index as WorkStop) : null;
   const state =
     session.answered === true
       ? { words: TASK_REPLIED, tone: "needs" as const }
       : laneState(lane, status, session.briefQueued === true, session.linkedStanding);
   const own =
     session.answered === true ||
+    status === "failed" ||
     (state.tone === "needs" && lane !== "review") ||
     (lane === "progress" && session.briefQueued === true);
   return {
     stop,
-    word: stop === null || own ? state.words : STOP_WORDS[stop],
+    word: stop === null || own ? state.words : WORK_PHASE_WORDS[stop],
     ...RECORD_TONE[state.tone],
   };
 }

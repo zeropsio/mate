@@ -49,7 +49,7 @@ import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
 import { BoardTaskQuestion } from "../board/BoardTaskRow";
-import { useHolderMood, useTaskLife } from "../board/TaskLine";
+import { TaskOutcomeLine, useHolderMood, useTaskLife } from "../board/TaskLine";
 import { sheetFacts } from "../board/taskLife.logic";
 import { ProcessBlock } from "../process/ProcessBlock";
 import { ReviewSection, useReviewFold } from "../review/ZeropsReviewSurface";
@@ -177,10 +177,6 @@ export function TaskSheet({
           {row.why}
         </Text>
       </Card>
-    ) : row.status === "stopped" && row.why !== null ? (
-      <Text render={<p />} variant="description">
-        {row.why}
-      </Text>
     ) : row.broken.length > 0 ? (
       <Card size="sm" tone="attention" variant="wash">
         <Text render={<p />} variant="description">
@@ -252,12 +248,25 @@ export function TaskSheet({
       onExpand={wide?.toggle}
       headingRef={headingRef}
       holders={<TaskSheetFacts board={board} crew={crew} row={row} />}
-      line={{
-        stops: life.stops.map((stop) => stop.name),
-        at: life.at,
-        tone: life.tone,
-        pulse: life.pulse,
-      }}
+      line={
+        life.stops.length === 0
+          ? undefined
+          : {
+              stops: life.stops.map((stop) => stop.name),
+              at: life.at,
+              tone: life.tone,
+              pulse: life.pulse,
+            }
+      }
+      taskState={
+        life.outcome !== null ? (
+          <TaskOutcomeLine outcome={life.outcome} />
+        ) : life.phase === 0 || row.status === "failed" ? (
+          <Text render={<span />} variant={row.status === "failed" ? "error" : "description"}>
+            {life.words}
+          </Text>
+        ) : null
+      }
       now={
         untaken ? undefined : work === undefined ? (
           waiting === null && presses === null ? undefined : (

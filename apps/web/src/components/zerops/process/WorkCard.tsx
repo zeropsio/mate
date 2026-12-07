@@ -27,7 +27,7 @@ import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
-import { StopGlyph, Stops, type StopsTone } from "~/components/ui/stops";
+import { stopInk, StopGlyph, Stops, type StopsTone } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
@@ -42,6 +42,7 @@ export const STOPS_TONE: Readonly<Record<ChapterStanding["tone"], StopsTone>> = 
   attention: "warning",
   ok: "success",
   quiet: "neutral",
+  failed: "danger",
 };
 
 /** One entry of the card's ··· menu: Drop, and whatever else its place offers. */
@@ -68,17 +69,30 @@ function Lead({ lead }: { readonly lead: WorkCardLead }) {
 }
 
 /** The line and the card's word: where the work stands. */
-function Standing({ at }: { readonly at: WorkStanding }) {
+function Standing({
+  at,
+  goesLive,
+}: {
+  readonly at: WorkStanding;
+  readonly goesLive?: boolean | undefined;
+}) {
   return (
     <span className="me-1.5 flex shrink-0 items-center gap-3.5">
       <Stops
-        at={at.stop}
+        at={at.stop - 1}
         pulse={at.pulse}
         said={`${at.stopName}, ${at.word}`}
-        stops={STOP_WORDS}
+        stops={goesLive === false && at.stop !== 4 ? STOP_WORDS.slice(0, 3) : STOP_WORDS}
         tone={STOPS_TONE[at.tone]}
       />
-      <span className="text-prose whitespace-nowrap text-foreground">{at.word}</span>
+      <span
+        className={cn(
+          "text-prose whitespace-nowrap",
+          at.tone === "failed" ? "text-status-failed-text" : "text-foreground",
+        )}
+      >
+        {at.word}
+      </span>
     </span>
   );
 }
@@ -107,11 +121,13 @@ function MoreMenu({ items }: { readonly items: ReadonlyArray<WorkCardMenuItem> }
 function Title({
   title,
   tag,
+  tagInk,
   onOpen,
   wraps = false,
 }: {
   readonly title: string;
   readonly tag?: string | undefined;
+  readonly tagInk?: string | undefined;
   readonly onOpen?: (() => void) | undefined;
   /** It wraps to as many lines as it needs, rather than ending in an ellipsis. */
   readonly wraps?: boolean;
@@ -133,7 +149,7 @@ function Title({
           </InlineButton>
         </span>
       )}
-      {tag === undefined ? null : <Badge>{tag}</Badge>}
+      {tag === undefined ? null : <Badge className={tagInk}>{tag}</Badge>}
     </Text>
   );
 }
@@ -286,7 +302,9 @@ export function WorkCard({
         <HeadRow
           end={
             <>
-              {head.line === undefined ? null : <Standing at={head.line} />}
+              {head.line === undefined ? null : (
+                <Standing at={head.line} goesLive={isPieceCard(card) ? undefined : card.goesLive} />
+              )}
               <MoreMenu items={menu} />
             </>
           }
@@ -392,22 +410,22 @@ function FoldedRow({
           tall
           end={
             <>
-              {folded.line === undefined ? null : folded.worded ? (
-                <Standing at={folded.line} />
-              ) : (
-                <Stops
-                  at={folded.line.stop}
-                  pulse={folded.line.pulse}
-                  said={`${folded.line.stopName}, ${folded.line.word}`}
-                  stops={STOP_WORDS}
-                  tone={STOPS_TONE[folded.line.tone]}
-                />
+              {folded.word === undefined ? null : (
+                <span className="text-prose min-w-0 truncate">{folded.word}</span>
               )}
               <FoldedEnd folded={folded} onPress={onPress} />
             </>
           }
           lead={<StopGlyph label={folded.stopName} stop={folded.stop} tone={folded.tone} />}
-          title={<Title onOpen={onOpen} tag={folded.tag} title={folded.title} wraps={wraps} />}
+          title={
+            <Title
+              onOpen={onOpen}
+              tag={folded.tag}
+              tagInk={stopInk(folded.stop, folded.tone)}
+              title={folded.title}
+              wraps={wraps}
+            />
+          }
         />
       </div>
     </Card>

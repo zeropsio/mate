@@ -1,4 +1,8 @@
-import { NEEDS_YOU_WORD, STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import {
+  NEEDS_YOU_WORD,
+  STOP_WORDS,
+  WORK_PHASE_WORDS,
+} from "@t3tools/client-runtime/zerops/phaseWords";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { EventId, type OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
@@ -219,8 +223,8 @@ const shopChange = {
   },
 };
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   { id: "queued", name: STOP_WORDS[0] }, →   { id: "review", name: STOP_WORDS[0] },
-it("MN146: The Board draws its lanes in the order of the work's stops, Backlog, In progress, In review, Merged and Live, then Done; what waits for the reader stands in its own stop's lane; breaks: a lane stands out of the work's order, or a piece of work is drawn apart from its stop", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   { id: "queued", name: WORK_PHASE_WORDS[0] }, →   { id: "review", name: WORK_PHASE_WORDS[0] },
+it("MN146: The Board draws Backlog, In progress, In review, Merged, Live, Done and Stopped in that order. Each piece of work stands in its own phase or outcome lane", () => {
   expect(LANES.map((lane) => lane.id)).toEqual([
     "queued",
     "progress",
@@ -228,7 +232,9 @@ it("MN146: The Board draws its lanes in the order of the work's stops, Backlog, 
     "merged",
     "live",
     "done",
+    "stopped",
   ]);
+  expect(LANES.map((lane) => lane.name)).toEqual([...WORK_PHASE_WORDS, "Done", "Stopped"]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   if (holder === null || row.status === "queued" || row.status === "held") →   if (holder === null || row.lane === "queued" || row.status === "held")
@@ -288,12 +294,12 @@ it("MN148: A row leads with who holds the work now: the Mate that has a task, at
     ["work", "working"],
     ["ask", "needs"],
     ["took", "working"],
+    ["failed", "failed"],
     ["rev", "idle"],
     ["merged", "merged"],
     ["done", "done"],
-    ["failed", "failed"],
     ["stopped", "stopped"],
-    ["closed", "closed"],
+    ["closed", "stopped"],
   ]);
 });
 
@@ -503,7 +509,7 @@ it("MN158: Open its conversation for a task a person took opens at the task's ca
 });
 
 // witness: packages/shared/src/hqIntake.ts | task.state === "taken" && task.startedAt === null; → task.state === "taken";
-it("MN160: A task a person took while their Mate was on another says Next, quietly, while HQ has heard no start of it, its brief waiting in the Mate's conversation behind that turn, and In progress once HQ says its brief reached the Mate, on the Board and on its card alike, whether or not the reader's page holds that conversation; a task under review or ended says its own lane whatever its brief; breaks: a task its Mate has not started reads as under way, beside the task it really is on, or the Board page says In progress where the task's card says Next", () => {
+it("MN160: A task a person took while their Mate was on another says Up next, quietly, until HQ says its brief reached that Mate. It then says In progress on both the Board and its card. A reviewed or ended task says its own phase or outcome whatever its brief", () => {
   // Ivo took task 1 into his Fern's main conversation; its brief waits behind Fern's turn.
   const started = (startedAt: string | null) => ({ ...taken, startedAt });
   const onBoard = (startedAt: string | null) =>
@@ -532,9 +538,9 @@ it("MN160: A task a person took while their Mate was on another says Next, quiet
     review: laneState("review", "review", true, "checked"),
     merged: laneState("merged", "merged", true),
   }).toEqual({
-    waiting: [{ words: "Next", tone: "quiet" }],
+    waiting: [{ words: "Up next", tone: "quiet" }],
     reached: [{ words: LANES.find((lane) => lane.id === "progress")?.name, tone: "working" }],
-    cardWaiting: { words: "Next", tone: "quiet" },
+    cardWaiting: { words: "Up next", tone: "quiet" },
     cardReached: { words: LANES.find((lane) => lane.id === "progress")?.name, tone: "working" },
     review: laneState("review", "review", false, "checked"),
     merged: { words: "Merged", tone: "finished" },
@@ -542,7 +548,7 @@ it("MN160: A task a person took while their Mate was on another says Next, quiet
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return "merged"; → return "done";
-it("MN231: A task whose change merged and waits for every production stands under Merged, apart from the tasks that ended any other way under Done, and says Merged wherever it is drawn; breaks: a merged task is lost among the failed and stopped ones, so what waits for the next release cannot be told from what ended", () => {
+it("MN231: A merged task waiting for production stands in Merged, a failed task stays in its working phase, a dropped task stands in Stopped, and Done holds only work that finished successfully without a change", () => {
   const { lanes } = boardOf(
     [
       task({ id: "m", state: "merged", mate: sol, endedAt: "2026-11-27T11:00:00Z" }),
@@ -556,17 +562,21 @@ it("MN231: A task whose change merged and waits for every production stands unde
   const ids = (rows: typeof lanes.merged) => rows.map((row) => row.id);
   expect({
     merged: ids(lanes.merged),
+    progress: ids(lanes.progress),
+    stopped: ids(lanes.stopped),
     done: ids(lanes.done),
     said: laneState(laneOf("unreleased"), "unreleased", false),
   }).toEqual({
     merged: ["m"],
-    done: ["c", "f"],
+    progress: ["f", "w"],
+    stopped: ["c"],
+    done: [],
     said: { words: "Merged", tone: "finished" },
   });
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const merged = known.filter((task) => task.ended === "merged").length; → const merged = 0;
-it("MN232: While the Board reads, the merged tasks hold as many rows as navigation says merged, under a heading named only once HQ said where their changes stand, and Done the others it says ended, each up to the few it shows; breaks: the Board jumps when its read lands, a merged task's row moving from Done, or it names a lane the merged tasks then leave", () => {
+it("MN232: While the Board reads, navigation predicts up to five rows in each of Merged, Done and Stopped. A failed task predicts a row in In progress", () => {
   const ended = (id: string, how: "merged" | "failed" | "stopped") => ({
     id,
     title: `Task ${id}`,
@@ -584,7 +594,7 @@ it("MN232: While the Board reads, the merged tasks hold as many rows as navigati
       ],
       0,
     ),
-  ).toMatchObject({ merged: 5, done: 2 });
+  ).toMatchObject({ merged: 5, progress: 1, done: 0, stopped: 1 });
 });
 
 /** A merged task of Sol's, its change `shop#<number>`, ended at `endedAt`. */
@@ -611,13 +621,13 @@ it("MN234: A task whose change runs in production stands under Live, between Mer
     { appId: "shop", released: (each) => (each.change?.number === 4 ? "waiting" : "live") },
   );
   expect({
-    after: LANES.map((lane) => lane.id).slice(-3),
+    after: LANES.map((lane) => lane.id).slice(-4),
     merged: board.lanes.merged.map((row) => row.id),
     live: board.lanes.live.map((row) => row.id),
     shown: board.shown.live,
     said: laneState("live", "live", false),
   }).toEqual({
-    after: ["merged", "live", "done"],
+    after: ["merged", "live", "done", "stopped"],
     merged: ["d"],
     live: ["a", "b", "c"],
     shown: 2,
@@ -644,7 +654,7 @@ it("MN343: A Merged or Live lane that merged nothing this week still shows its l
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |     const endedThisWeek = lane.id === "done" && more ? countRecent(tasks, nowMs) : null; →     const endedThisWeek = null;
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | (lane.id === "done" || lane.id === "stopped") && more ? countRecent(tasks, nowMs) : null; → null;
 it("MN491: A Done lane past its latest five says in its heading how many of its tasks ended this week, or no figure where none did, and offers the rest behind Show earlier; breaks: its heading counts the ended tasks the Board holds, a figure that stays the same however many tasks are marked done", () => {
   const done = (ended: ReadonlyArray<string>) => {
     const board = boardOf(
@@ -675,7 +685,7 @@ it("MN491: A Done lane past its latest five says in its heading how many of its 
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return "merged"; → return "live";
-it("MN235: A merged task whose production says nothing more — a release with no recorded history decides it — stands under Merged and says Merged, never under Live; breaks: the Board claims a change runs in production when nobody knows, or a merge sits among the failed and stopped tasks in Done", () => {
+it("MN235: A merged task with unknown production standing stays under Merged. The Board says Live when HQ has production evidence", () => {
   const { lanes } = boardOf([mergedTask("m", 9, "2026-11-27T11:00:00Z")], NOW, {
     appId: "shop",
     released: () => "merged",
@@ -813,15 +823,29 @@ const stopOf = (life: ReturnType<typeof taskLife>) =>
   life.at === -1 ? "none" : (life.stops[life.at]?.name ?? "none");
 
 // witness: apps/web/src/components/zerops/board/taskLife.logic.ts |   const line = workLine(row.work, input.goesLive !== false && !endsAtMerged(row.status)); →   const line = workLine("making", input.goesLive !== false && !endsAtMerged(row.status));
-it("MN363: A Board task's line is the Board's lanes lit at the Work section HQ stands it in, on its row, card and panel alike — Backlog while queued or waiting for other tasks, In progress while a Mate has it or makes its Draft, Merged and Live as its change moves, Done where it ended without its code reaching main — and a proposal stands before its first stop; breaks: a task's line is lit at another lane than the one it stands in, or a finished task reads as stopped halfway", () => {
+it("MN363: On a task card or sheet, the four-stop ladder follows the Work phase. Backlog leaves it unlit, failure keeps its phase, and a finished, stopped or dropped task has an outcome instead", () => {
   const rows = lifeRows([
     task({ id: "q", state: "queued", position: 1, source: put }),
     task({ id: "h", state: "held", needs: [{ taskId: "q", state: "waiting" }] }),
     task({ id: "w", state: "working", mate: sol }),
     task({ id: "d", state: "working", mate: sol, change: { repo: "shop", number: 9 } }),
-    task({ id: "r", state: "review", mate: sol, change: { repo: "shop", number: 4 } }),
+    task({
+      id: "r",
+      state: "review",
+      mate: sol,
+      change: { repo: "shop", number: 4 },
+      work: shopChange.work,
+    }),
     task({ id: "done", state: "done", mate: sol, endedAt: "2026-11-27T11:00:00Z" }),
     task({ id: "failed", state: "failed", mate: sol, endedAt: "2026-11-27T11:00:00Z" }),
+    task({
+      id: "stopped",
+      state: "stopped",
+      mate: sol,
+      detail: "The request changed.",
+      endedAt: "2026-11-27T11:00:00Z",
+    }),
+    task({ id: "dropped", state: "closed", mate: sol, endedAt: "2026-11-27T11:00:00Z" }),
   ]);
   const at = (id: string) => {
     const row = rows.find((each) => each.id === id);
@@ -829,7 +853,7 @@ it("MN363: A Board task's line is the Board's lanes lit at the Work section HQ s
   };
   const [merged] = lifeRows([task({ id: "m", state: "merged", mate: sol })], "waiting");
   const [live] = lifeRows([task({ id: "l", state: "merged", mate: sol })], "live");
-  const [backlog, progress, , mergedWord, liveWord] = STOP_WORDS;
+  const [progress, review, mergedWord, liveWord] = STOP_WORDS;
   expect({
     proposed: stopOf(taskLife({ proposal: "asking", row: null, holder: null, mood: null })),
     queued: at("q"),
@@ -841,18 +865,33 @@ it("MN363: A Board task's line is the Board's lanes lit at the Work section HQ s
     live: live === undefined ? null : stopOf(lifeOf(live)),
     done: at("done"),
     failed: at("failed"),
+    stopped: at("stopped"),
+    dropped: at("dropped"),
   }).toEqual({
     proposed: "none",
-    queued: backlog,
-    held: backlog,
+    queued: "none",
+    held: "none",
     working: progress,
     drafted: progress,
-    review: progress,
+    review,
     merged: mergedWord,
     live: liveWord,
-    done: "Done",
-    failed: "Done",
+    done: "none",
+    failed: progress,
+    stopped: "none",
+    dropped: "none",
   });
+  expect(
+    rows.filter((row) => row.lane === "stopped").map((row) => lifeOf(row).outcome),
+  ).toMatchObject([
+    {
+      glyph: "stopped",
+      word: "Stopped",
+      reason: "The request changed.",
+      at: "2026-11-27T11:00:00Z",
+    },
+    { glyph: "stopped", word: "Dropped", reason: null, at: "2026-11-27T11:00:00Z" },
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/board/taskLife.logic.ts |   const line = workLine(row.work, input.goesLive !== false && !endsAtMerged(row.status)); →   const line = workLine(row.work, input.goesLive !== false);
@@ -867,15 +906,15 @@ it("MN364: A merged task's line ends at Merged where nothing says it goes live �
     waiting: merged("waiting"),
     live: merged("live"),
   }).toEqual({
-    unanswered: STOP_WORDS.slice(0, 4),
-    final: STOP_WORDS.slice(0, 4),
+    unanswered: STOP_WORDS.slice(0, 3),
+    final: STOP_WORDS.slice(0, 3),
     waiting: [...STOP_WORDS],
     live: [...STOP_WORDS],
   });
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |       ? item.pressed →       ? false
-it("MN471: A row says at most one word beside its line, and only where something is wrong or waits on a person — a failure in the failure's ink, a wait on the reader in the attention's ink unless a press of theirs on the row says it, a wait on someone else naming whom, quietly — while what it could say besides stands on its line's hover; breaks: rows read as chains of words, a word repeats what the row's press already says, or a row blocked on a person reads like work under way", () => {
+it("MN471: A Board row has a phase mark and says a failure in red with its reason or a wait in the reader's attention ink. A wait on a colleague names them quietly, and a press can carry the reader's wait word", () => {
   const mine = { ...put, putBy: "u-mara" };
   const rows = lifeRows(
     [
@@ -890,24 +929,26 @@ it("MN471: A row says at most one word beside its line, and only where something
   const look = (id: string, pressed: boolean) => {
     const row = rows.find((each) => each.id === id);
     if (row === undefined) return null;
-    const { word, said } = rowLook({
+    const { word, said, reason } = rowLook({
       item: { kind: "task", life: lifeOf(row), press: { kind: "idle" }, pressed },
       age: "4m",
     });
-    return { word, said };
+    return { word, said, reason };
   };
   expect({
     asksYou: look("a", false)?.word,
     asksYouPressed: look("a", true)?.word,
     asksRhea: look("b", false)?.word,
     failed: look("f", false)?.word,
+    reason: look("f", false)?.reason,
     working: look("w", false),
   }).toEqual({
     asksYou: { text: NEEDS_YOU_WORD, tone: "attention" },
     asksYouPressed: null,
     asksRhea: { text: "Waits on Rhea", tone: "quiet" },
     failed: { text: "Failed", tone: "failed" },
-    working: { word: null, said: `${STOP_WORDS[1]} · Sol is at work · 4m` },
+    reason: "No catalogue file.",
+    working: { word: null, reason: null, said: `${STOP_WORDS[0]} · Sol is at work · 4m` },
   });
 });
 

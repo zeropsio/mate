@@ -20,7 +20,9 @@ import {
   PLACE_WORDS,
   PROCESS_STEP_WORDS,
   PLACE_STATE_WORDS,
-  STOP_WORDS,
+  showsWorkNumber,
+  WORK_PHASE_WORDS,
+  type WorkStop,
   WORK_CARD_WORDS,
   workWordWithoutTurn,
 } from "../phaseWords.ts";
@@ -45,8 +47,7 @@ import {
   type WorkProcess,
 } from "./processSteps.ts";
 
-/** Backlog, In progress, In review, Merged, Live: an index into `STOP_WORDS`. */
-export type WorkStop = 0 | 1 | 2 | 3 | 4;
+export type { WorkStop } from "../phaseWords.ts";
 
 /** Where the card stands: under a chat request, or in a taken task's chapter, whose head names it. */
 export type WorkCardPlace = "chat" | "chapter";
@@ -57,6 +58,7 @@ export interface WorkCardInput {
   readonly title: string;
   /** The Draft's number, once its Mate opened one. */
   readonly draft?: number | undefined;
+  readonly goesLive?: boolean | undefined;
   readonly process: WorkProcess;
 }
 
@@ -74,7 +76,7 @@ export interface WorkStanding {
   readonly stop: WorkStop;
   readonly stopName: string;
   readonly word: string;
-  readonly tone: "busy" | "attention" | "ok";
+  readonly tone: "busy" | "attention" | "ok" | "failed";
   /** Work runs at its stop: the stop breathes. */
   readonly pulse: boolean;
   /** Its step is the reader's. */
@@ -82,7 +84,7 @@ export interface WorkStanding {
 }
 
 /** A stop glyph's ink: its stop's own, or the attention ink where the step is the reader's. */
-export type WorkGlyphTone = "own" | "attention";
+export type WorkGlyphTone = "own" | "attention" | "failed";
 
 export type WorkCardLead =
   /** Before a Draft, the Mate that builds it leads its card, working while it builds. */
@@ -130,15 +132,10 @@ export interface FoldedWork {
   readonly tone: WorkGlyphTone;
   readonly title: string;
   readonly tag?: string | undefined;
-  readonly line?: WorkStanding | undefined;
+  readonly word?: string | undefined;
   readonly end: FoldedWorkEnd;
   /** Its step is the reader's: the row stands on the attention ground. */
   readonly waits: boolean;
-  /**
-   * Its line says its word beside the press: what holds the work (no longer builds on main), which
-   * the press that fixes it does not say.
-   */
-  readonly worded: boolean;
 }
 
 /* ------------------------------------------------------------ standing */
@@ -151,7 +148,7 @@ function standing(
 ): WorkStanding {
   return {
     stop,
-    stopName: STOP_WORDS[stop],
+    stopName: WORK_PHASE_WORDS[stop],
     word,
     tone,
     pulse: extra.pulse ?? false,
@@ -167,30 +164,32 @@ export function workStanding(process: WorkProcess, reader: ProcessReader): WorkS
   const yours = (word: string) =>
     mine
       ? standing(1, word, "attention", { waits: true })
-      : standing(1, STOP_WORDS[1], "busy", { pulse: true });
+      : standing(1, WORK_PHASE_WORDS[1], "busy", { pulse: true });
   switch (process.at) {
     case "planning":
       return (process.needs ?? []).length > 0
         ? yours(NEEDS_YOU_WORD)
-        : standing(1, STOP_WORDS[1], "busy", { pulse: true });
+        : standing(1, WORK_PHASE_WORDS[1], "busy", { pulse: true });
     case "plan":
       return yours(WORK_CARD_WORDS.planToAccept);
     case "building": {
       const asks =
         (process.needs ?? []).length > 0 ||
         (process.pieces ?? []).some((piece) => ["asks", "review", "failed"].includes(piece.state));
-      return asks ? yours(NEEDS_YOU_WORD) : standing(1, STOP_WORDS[1], "busy", { pulse: true });
+      return asks
+        ? yours(NEEDS_YOU_WORD)
+        : standing(1, WORK_PHASE_WORDS[1], "busy", { pulse: true });
     }
     case "opening":
       return process.finish === "person"
         ? yours(NEEDS_YOU_WORD)
-        : standing(1, STOP_WORDS[1], "busy", { pulse: true });
+        : standing(1, WORK_PHASE_WORDS[1], "busy", { pulse: true });
     case "left":
       return yours(NEEDS_YOU_WORD);
     case "draft":
       return mine
         ? standing(1, WORK_CARD_WORDS.readyToAccept, "attention", { waits: true })
-        : standing(1, WORK_CARD_WORDS.readyToAccept, "busy");
+        : standing(1, WORK_CARD_WORDS.waitsOn(process.owner.name), "busy");
     case "checking":
     case "checked":
       if (process.hold !== undefined) {
@@ -198,7 +197,7 @@ export function workStanding(process: WorkProcess, reader: ProcessReader): WorkS
         return standing(
           2,
           holdTitle(process.hold),
-          waits || process.hold.failed ? "attention" : "busy",
+          process.hold.failed ? "failed" : waits ? "attention" : "busy",
           { waits },
         );
       }
@@ -207,18 +206,18 @@ export function workStanding(process: WorkProcess, reader: ProcessReader): WorkS
       // Merging, it stays In review until main holds it.
       if (process.merging === true)
         return standing(2, WORK_CARD_WORDS.merging, "busy", { pulse: true });
-      return whoIsReader(process.merger, reader)
-        ? standing(2, STOP_WORDS[2], "attention", { waits: true })
-        : standing(2, STOP_WORDS[2], "busy");
+      return mine
+        ? standing(2, WORK_CARD_WORDS.readyToMerge, "attention", { waits: true })
+        : standing(2, WORK_CARD_WORDS.waitsOn(process.owner.name), "busy");
     case "merging":
-      return standing(3, WORK_CARD_WORDS.merging, "busy", { pulse: true });
+      return standing(2, WORK_CARD_WORDS.merging, "busy", { pulse: true });
     case "merged":
-      // While the release that carries it goes out, it stands at Live, at work.
+      // The change stays Merged while the release that carries it goes out.
       return process.release?.state === "running"
-        ? standing(4, PLACE_STATE_WORDS.releasing, "busy", { pulse: true })
-        : standing(3, STOP_WORDS[3], "ok");
+        ? standing(3, PLACE_STATE_WORDS.releasing, "busy", { pulse: true })
+        : standing(3, WORK_PHASE_WORDS[3], "ok");
     case "live":
-      return standing(4, STOP_WORDS[4], "ok");
+      return standing(4, WORK_PHASE_WORDS[4], "ok");
   }
 }
 
@@ -234,6 +233,7 @@ export interface ChapterStanding {
   readonly tone: WorkStanding["tone"] | "quiet";
   readonly pulse: boolean;
   readonly waits: boolean;
+  readonly goesLive?: boolean | undefined;
 }
 
 /**
@@ -247,7 +247,9 @@ export function chapterStanding(
   record: ChapterStanding | null,
   reader: ProcessReader,
 ): ChapterStanding | null {
-  return change === null ? record : workStanding(change, reader);
+  return change === null || (record !== null && (record.stop === null || record.tone === "failed"))
+    ? record
+    : workStanding(change, reader);
 }
 
 /** How the card runs what HQ asks of the reader; its label is the ask's press (`WORK_ASK_PRESSES`). */
@@ -313,9 +315,8 @@ export interface ChangeWorkPeople {
  * Who a change's card and its sheet name, from HQ's facts and what HQ offers the reader. The
  * reader where HQ offers them the step (Accept, Merge) or gives them the turn; else whom HQ names
  * next: a person by their user id, the change's Mate as the Mate, a role (any merger, an Owner or
- * Admin) by its words, never as a person. The Draft's owner is a person HQ names, else its author,
- * else the reader; its merger is whom HQ names for Merge, else the first merge candidate, else the
- * owner; a hold is whom HQ names next, else the owner.
+ * Admin) by its words. The author owns the change. With no author, the Accept offer or person HQ
+ * names supplies the owner. Its merger and the reader's offer can differ from its owner.
  */
 export function changeWorkPeople(
   change: {
@@ -343,7 +344,7 @@ export function changeWorkPeople(
         : undefined;
   const author =
     typeof change.authorUserId === "string" ? personOf(change.authorUserId) : undefined;
-  const owner = offers.accept ? you : named?.kind === "person" ? named.person : (author ?? you);
+  const owner = author ?? (offers.accept || named?.kind !== "person" ? you : named.person);
   const candidate = change.mergeCandidates?.[0];
   const guessed = candidate === undefined ? owner : personOf(candidate);
   // Only HQ's offer or its naming makes the reader the merger: a guess that lands on them would
@@ -368,7 +369,7 @@ function glyphOf(at: WorkStanding): WorkCardLead {
     kind: "glyph",
     stop: at.stop,
     label: at.stopName,
-    tone: at.waits ? "attention" : "own",
+    tone: at.tone === "failed" ? "failed" : at.waits ? "attention" : "own",
   };
 }
 
@@ -438,8 +439,8 @@ function foldedWord(process: WorkProcess, at: WorkStanding): FoldedWorkEnd {
 }
 
 /** Something holds the work short of its merge (`workHold`). */
-const holds = (process: WorkProcess): boolean =>
-  (process.at === "checking" || process.at === "checked") && process.hold !== undefined;
+const heldBy = (process: WorkProcess): ProcessHold | undefined =>
+  process.at === "checking" || process.at === "checked" ? process.hold : undefined;
 
 /**
  * A work's card folded to one row, as an older chapter keeps it: its stop glyph, what the card is
@@ -448,6 +449,7 @@ const holds = (process: WorkProcess): boolean =>
  */
 export function foldedWork(card: WorkCardInput, reader: ProcessReader): FoldedWork {
   const at = workStanding(card.process, reader);
+  const hold = heldBy(card.process);
   const head = workCardHead(card, reader);
   const view = processSteps(card.process, reader);
   const person = view.steps.find((item) => item.kind === "person");
@@ -464,26 +466,28 @@ export function foldedWork(card: WorkCardInput, reader: ProcessReader): FoldedWo
   return {
     stop: at.stop,
     stopName: at.stopName,
-    tone: at.waits ? "attention" : "own",
+    tone: at.tone === "failed" ? "failed" : at.waits ? "attention" : "own",
     title: card.title,
-    tag: head.tag,
-    line: head.tag === undefined ? undefined : head.line,
+    tag: showsWorkNumber(at.stop) ? head.tag : undefined,
+    word:
+      end.kind === "press" &&
+      (hold !== undefined || at.word === WORK_CARD_WORDS.waitsOn(card.process.owner.name))
+        ? at.word
+        : undefined,
     end,
     waits: at.waits,
-    worded: end.kind === "press" && holds(card.process),
   };
 }
 
 /** A task taken into the Mate that waits its turn behind the work under way: a folded Up next row. */
 export function upNextWork(title: string): FoldedWork {
   return {
-    stop: 0,
-    stopName: STOP_WORDS[0],
+    stop: 1,
+    stopName: WORK_PHASE_WORDS[1],
     tone: "own",
     title,
     end: { kind: "word", text: WORK_CARD_WORDS.upNext },
     waits: false,
-    worded: false,
   };
 }
 

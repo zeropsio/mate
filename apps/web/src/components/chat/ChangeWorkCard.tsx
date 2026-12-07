@@ -118,16 +118,18 @@ export function ChangeWorkCard({
     );
     const process = drawn === null || piece === undefined ? drawn : { ...drawn, part: piece.part };
     // A chat request's card is the one `chatWorkCard` decides; a chapter's is its task's.
-    if (!chaptered)
-      return chatWorkCard({
+    if (!chaptered) {
+      const request = chatWorkCard({
         ...frame,
         title,
         changedCode: true,
         running: false,
         change: { number: link.number, process },
       });
+      return request === null ? null : { ...request, goesLive: work.goesLive };
+    }
     if (process === null) return null;
-    return { place: "chapter", title, draft: link.number, process };
+    return { place: "chapter", title, draft: link.number, process, goesLive: work.goesLive };
   }, [chaptered, crew, link.number, mateProjectId, piece, speaker, title, work]);
   const reader = useMemo<ProcessReader>(
     () => ({

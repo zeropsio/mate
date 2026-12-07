@@ -171,6 +171,12 @@ import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
 import { SidebarBirthMenu, SidebarComingEnds, type SharedBirthRow } from "./SidebarComingEnds";
 import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
+import { stopInk, StopGlyph } from "../ui/stops";
+import {
+  showsWorkNumber,
+  WORK_PHASE_WORDS,
+  WORK_CARD_WORDS,
+} from "@t3tools/client-runtime/zerops/phaseWords";
 import { Spinner } from "../ui/spinner";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -3788,6 +3794,9 @@ function MateRowView<T extends RosterCandidate>({
     inReview,
     change,
   });
+  const workStop = change?.stop ?? null;
+  const workTone =
+    change?.tone === "failed" ? "failed" : change?.asks === true ? "attention" : "own";
   const projectMenu = offered?.setupOnly === true ? undefined : groupMenu;
   // One waiting for its maker's Continue offers that, to its maker (`actionsFor`).
   const actions: MateRowActions | undefined = mateRowMenu({
@@ -4078,6 +4087,16 @@ function MateRowView<T extends RosterCandidate>({
                 <ProjectNameMarks />
               )}
               {candidate.project.hq?.mate?.automated === true ? <MateAutomatedMark /> : null}
+              {workStop === null ? null : (
+                <span className="flex shrink-0 items-center gap-1">
+                  <StopGlyph label={WORK_PHASE_WORDS[workStop]} stop={workStop} tone={workTone} />
+                  {change?.number === undefined || !showsWorkNumber(workStop) ? null : (
+                    <span className={cn("text-caption tabular-nums", stopInk(workStop, workTone))}>
+                      {WORK_CARD_WORDS.number(change.number)}
+                    </span>
+                  )}
+                </span>
+              )}
               {crewFacts === undefined ? null : <SidebarCrewMinis facts={crewFacts} />}
               {actions?.muted === true ? (
                 <BellOffIcon

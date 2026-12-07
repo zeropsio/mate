@@ -98,7 +98,7 @@ export function projectAttention(
   for (const mate of input.failedMates ?? []) {
     items.push({
       kind: "mate-failed",
-      text: `${mate.name} stopped on an error`,
+      text: `${mate.name} failed`,
       verb: "Open",
       target: { kind: "mate", projectId: mate.projectId },
     });

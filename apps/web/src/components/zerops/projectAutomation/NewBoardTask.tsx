@@ -15,7 +15,7 @@
  * is said in place, the draft kept to send again; where HQ's answer was lost, the draft is kept as
  * it was sent, since its task may exist.
  */
-import { STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { BACKLOG_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { BOARD_BRIEF_MAX } from "@t3tools/shared/hqIntake";
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import { PlusIcon } from "lucide-react";
@@ -178,7 +178,7 @@ function StatusLine({
             {`${over.toLocaleString("en")} characters past the ${BOARD_BRIEF_MAX.toLocaleString("en")} a brief holds${pictures === 0 ? "." : `, each picture counted as ${String(BRIEF_PICTURE_CHARACTERS)}.`}`}
           </Text>
         );
-      return preparing ?? `It waits in ${STOP_WORDS[0]} until someone takes it.`;
+      return preparing ?? `It waits in ${BACKLOG_WORD} until someone takes it.`;
   }
 }
 

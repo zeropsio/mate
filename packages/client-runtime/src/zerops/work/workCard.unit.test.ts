@@ -91,7 +91,7 @@ it("WSA110: A folded card ends in the step's word, or where the step is the read
   });
   const ends = [
     { process: checked, person: dana, end: { kind: "press", press: { act: "merge" } } },
-    { process: checked, person: rhea, end: { kind: "word" } },
+    { process: checked, person: rhea, end: { kind: "word", text: "Waits on Dana" } },
     { process: draft, person: dana, end: { kind: "press", press: { act: "accept-draft" } } },
     {
       process: {
@@ -244,8 +244,8 @@ it("WSA125: An accepted change HQ says no longer builds on main stops at its fai
   }
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | return change === null ? record : workStanding(change, reader); → return record ?? (change === null ? null : workStanding(change, reader));
-it("WSA126: A task's chapter stands where the change HQ links to it stands, as that change's card says it, and by the task's own record only while it has none; breaks: the head and its capsule read In progress over a Draft that waits for its Accept", () => {
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | return change === null || (record !== null && (record.stop === null || record.tone === "failed")) → return change === null || record !== null
+it("WSA126: A task chapter reads its linked change's phase and words while open. A task outcome or failure keeps its own standing", () => {
   // What the Board lane said of the task live: In progress, its Mate at work.
   const lane: ChapterStanding = {
     stop: 1,
@@ -267,7 +267,7 @@ it("WSA126: A task's chapter stands where the change HQ links to it stands, as t
       change: { ...facts, accepted, check: [{ name: "Preview", state: "running" }] },
       at: [2, "Checking", "busy"],
     },
-    { change: { ...facts, work: "checked", accepted }, at: [2, "In review", "attention"] },
+    { change: { ...facts, work: "checked", accepted }, at: [2, "Ready to merge", "attention"] },
     {
       change: { ...facts, work: "merged", mergedAt: "2026-12-06T13:00:00Z" },
       at: [3, "Merged", "ok"],
@@ -391,7 +391,7 @@ it("WSA131: A merged change's Stage build row stands as HQ's work row says Stage
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |       return process.release?.state === "running" →       return process.release?.state === "failed"
-it("WSA133: A merged change stands at Live, at work, worded Releasing, while the release that carries it goes out, and at Merged before and after; breaks: the chapter's head and capsule still read Merged while its release deploys", () => {
+it("WSA133: A merged change remains at Merged while the release that carries it runs and says Releasing while that run is underway", () => {
   const merged = (release?: { readonly tag: string; readonly state: "ready" | "running" }) =>
     workStanding(
       {
@@ -413,7 +413,7 @@ it("WSA133: A merged change stands at Live, at work, worded Releasing, while the
   ).toEqual([
     [3, "Merged", "ok", false],
     [3, "Merged", "ok", false],
-    [4, "Releasing", "busy", true],
+    [3, "Releasing", "busy", true],
   ]);
 });
 

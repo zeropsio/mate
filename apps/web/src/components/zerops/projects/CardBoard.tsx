@@ -1,7 +1,7 @@
 /**
  * A project's Board on its card on the Overview: what is under way (In progress) and what nobody
  * has started (Backlog), each lane headed as the Board heads it and each task led as the Board leads
- * it — the face of who has it, else Backlog's mark — with its title and how long. The Board's other
+ * it. Its phase mark, change number and state use the Board's words. The Board's other
  * lanes are the card's already: a change to review is in Needs you, what merged is Ready for
  * production. A lane with no task draws nothing. A row opens the Board at its task, and "+ N more"
  * the Board.
@@ -16,9 +16,9 @@ import { cn } from "~/lib/utils";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
 import { useTaskLife } from "../board/TaskLine";
-import { TaskRowLead } from "../projectAutomation/BoardList";
+import { TaskRowLead, WorkStateLine } from "../projectAutomation/BoardList";
 import { useBoardGlance, type BoardTasks } from "../projectAutomation/ProjectAutomation";
-import { LANES, type BoardRow } from "../projectAutomation/taskBoard.logic";
+import { LANES, rowLead, rowLook, type BoardRow } from "../projectAutomation/taskBoard.logic";
 import { CardMoreLink } from "./CardMoreLink";
 
 /** The lanes a card shows, in the Board's order, and how many of each lane's tasks stand on it. */
@@ -106,7 +106,7 @@ function CardLane({
   );
 }
 
-/** One task as the Board leads it, its title and how long; pressed, the Board opens at it. */
+/** One task as the Board shows it. Pressing the row opens the Board at that task. */
 function CardTaskRow({
   groupId,
   row,
@@ -116,11 +116,31 @@ function CardTaskRow({
   readonly row: BoardRow;
   readonly face: BoardFace | undefined;
 }) {
-  const { state, holderWords } = useTaskLife(row, face, null);
+  const { life, state, holderWords } = useTaskLife(row, face, null);
+  const lead = rowLead(row);
+  const look = rowLook({
+    item: { kind: "task", life, press: { kind: "idle" }, pressed: false, change: row.change },
+    age: row.age,
+  });
+  const mark = lead.kind !== "glyph" && look.phase !== null;
   return (
     <Row
       data-zerops-task={row.id}
-      lead={<TaskRowLead face={face} holderWords={holderWords} row={row} size={24} state={state} />}
+      lead={
+        <TaskRowLead
+          face={face}
+          holderWords={holderWords}
+          lead={lead}
+          look={look}
+          size={24}
+          state={state}
+        />
+      }
+      line={
+        mark || look.number !== null || look.word !== null || look.crew !== null ? (
+          <WorkStateLine look={look} mark={mark} />
+        ) : undefined
+      }
       meta={row.age === "" ? undefined : row.age}
       pressable
       render={

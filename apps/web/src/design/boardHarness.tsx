@@ -563,7 +563,7 @@ const planTask = (id: string, at: number, patch: Partial<HqAppTask>): HqAppTask 
     source: { ...SOURCE, title: PLAN[at]?.title ?? "" },
     ...patch,
   });
-/** On the board: the first at work by the pool's Wren, the others held on what comes before. */
+/** On the Board: the first at work by the pool's Wren, the others held on what comes before. */
 const PLAN_ON_BOARD = [
   planTask("70", 0, {
     state: "working",
@@ -712,7 +712,7 @@ const PLAN_STATES = [
   },
   {
     id: "plan-reading",
-    title: "On the board after a reload, its tasks not read yet: each stands as its row's shape",
+    title: "On the Board after a reload, its tasks not read yet: each stands as its row's shape",
     view: (
       <PlanCard
         id="reading"
@@ -723,7 +723,7 @@ const PLAN_STATES = [
   },
   {
     id: "plan-on-board",
-    title: "On the board: the first at work, the others held on what comes before",
+    title: "On the Board: the first at work, the others held on what comes before",
     view: <PlanCard id="on-board" records={PLAN_ON_BOARD} state={planPut(PLAN_ON_BOARD)} />,
   },
   {

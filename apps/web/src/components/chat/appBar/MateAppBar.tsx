@@ -320,6 +320,7 @@ export function MateAppBar({
             stop,
             waits: line.asks,
             need: line.asks ? (line.need ?? NEEDS_YOU_WORD) : null,
+            failed: line.step.tone === "failed",
           })),
     looseWork:
       standing.inventory?.rows.map((row) => ({

@@ -8,7 +8,7 @@
  * It draws `mateBar`'s answer and decides nothing; its popovers' contents come in as slots.
  */
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { STOP_WORDS } from "@t3tools/client-runtime/zerops";
+import { WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   barVersion,
   MATE_BAR_WORDS,
@@ -467,7 +467,7 @@ export function AppBarView({
     <span className="ms-1 inline-flex items-center gap-2 group-data-tight/pill:ms-0 group-data-tight/pill:gap-1.5">
       <Stop
         count={inProgress?.length ?? null}
-        name={STOP_WORDS[1]}
+        name={WORK_PHASE_WORDS[1]}
         queued={bar.queued}
         stop={1}
         waits={inProgress?.some((row) => row.waits) === true}
@@ -478,7 +478,7 @@ export function AppBarView({
       />
       <Stop
         count={inReview?.length ?? null}
-        name={STOP_WORDS[2]}
+        name={WORK_PHASE_WORDS[2]}
         stop={2}
         waits={inReview?.some((row) => row.waits) === true}
       />

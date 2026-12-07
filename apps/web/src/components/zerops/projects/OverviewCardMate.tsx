@@ -314,7 +314,7 @@ export function OverviewCardMate({
         }}
         onFix={() => {
           askToFix(projectId, {
-            what: `${name}'s last run stopped on an error`,
+            what: `${name}'s last run failed`,
             error: activity?.errorLine,
             ask: "Find out why, fix it, and carry on.",
           });

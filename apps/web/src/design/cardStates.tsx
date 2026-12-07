@@ -710,7 +710,7 @@ export function CardStates() {
         />
       </CardState>
       <CardState
-        label="Waiting for you"
+        label="Needs you"
         note="Its question in the chat, in its tint; the now line waits, its clock standing still."
       >
         <Turn

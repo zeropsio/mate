@@ -2357,7 +2357,7 @@ export function ZeropsProjectsContent({
                 );
               } else if (wait.ask === "failed") {
                 askToFix(wait.mate.projectId, {
-                  what: `${wait.mate.name} stopped on an error`,
+                  what: `${wait.mate.name} failed`,
                   error: wait.mate.text,
                   ask: "Find out why, fix it, and carry on.",
                 });

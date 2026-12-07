@@ -2,8 +2,8 @@
  * The Board's rows, on its page: its lanes, one per stop of the work, plain, each led by its
  * heading, on the page's one left edge. Every piece of work is one row in one grammar, a task and
  * the Draft it made alike: who holds it now — a Mate's face, a person's avatar — else the glyph of
- * the stop it stands at (`rowLead`, `changeHolder`), its title, its line of the Board's lanes lit
- * at the lane it stands in, at most one word, and a press only where the Board offers one: Take
+ * the phase it stands in (`rowLead`, `changeHolder`), its title, change number, state, and a press
+ * where the Board offers one
  * (`rowLook`). What waits on the reader says so in its word, in its stop's lane; Needs you is the
  * menu's list. The keyboard walks every row (↑ ↓ or j k): Enter opens a task's panel or a
  * change's review.
@@ -14,6 +14,7 @@ import {
   flowVerbLabel,
   type LiveVersion,
 } from "@t3tools/client-runtime/zerops";
+import { WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { WORK_ASK_PRESSES, type SharedHold } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { ChevronDownIcon } from "lucide-react";
@@ -32,6 +33,9 @@ import {
 } from "react";
 
 import type { BoardFace } from "~/zerops/useBoardTasks";
+import { useAskMateToFix } from "~/zerops/fixRequest";
+import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
+import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
 import { cn } from "~/lib/utils";
 
 import { Badge } from "../../ui/badge";
@@ -54,15 +58,14 @@ import { SectionHeader } from "../../ui/section";
 import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
-import { StopGlyph, Stops, type StopIndex } from "../../ui/stops";
+import { StopGlyph, stopInk } from "../../ui/stops";
 import { holderWords, type NamedHolder } from "../board/taskLife.logic";
-import { CrewMeter, HolderMark, TaskLeadMark, useHolderMood, useTaskLife } from "../board/TaskLine";
+import { CrewMeter, HolderMark, useHolderMood, useTaskLife } from "../board/TaskLine";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { useRowMotion } from "./useRowMotion";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 import {
-  LANES,
   NO_TASKS_WORDS,
   activeTask,
   boardLanes,
@@ -135,48 +138,35 @@ export function crewPress(
 }
 
 /**
- * Some row of the Board counts its crew's pieces (`boardLanes`' `crews`): every line keeps a
- * count's room after its stops, and the line's slot is wider.
+ * Some row of the Board counts its crew's pieces, so the metadata column has room for a meter.
  */
 const CrewRoom = createContext(false);
 
-/**
- * A piece of work's line (`RowLook`): the Board's lanes as its stops, lit at the lane it stands in,
- * all it could say on hover, a task's crew count after it, and at most one word beside it in its
- * ink; work that ended (Done) draws no line, only its word.
- */
-function WorkLine({ look }: { readonly look: RowLook }) {
-  const { word } = look;
-  const crews = use(CrewRoom);
-  const meter = <CrewMeter life={look} />;
+/** The row's change number, crew count and state, with its recorded details on hover. */
+export function WorkStateLine({ look, mark }: { readonly look: RowLook; readonly mark: boolean }) {
+  const { word, phase, ink, number, reason } = look;
   return (
-    <span className="flex min-w-0 items-center gap-2.5">
-      {/* Five stops' room whatever its length, and kept where no line is drawn, so every meter
-          and word starts on one edge. */}
-      <span className="flex w-27 shrink-0">
-        {look.track ? (
-          <Stops
-            at={look.at}
-            pulse={look.pulse}
-            said={look.said}
-            stops={look.stops.map((stop) => stop.name)}
-            tone={look.tone}
-          />
-        ) : null}
-      </span>
-      {crews ? <span className="flex w-22 shrink-0">{meter}</span> : meter}
+    <span className="flex min-w-0 items-center gap-2" title={look.said}>
+      {mark && phase !== null ? (
+        <StopGlyph label={WORK_PHASE_WORDS[phase]} stop={phase} tone={ink} />
+      ) : null}
+      {number === null || phase === null ? null : (
+        <span className={cn("shrink-0 text-line tabular-nums", stopInk(phase, ink))}>{number}</span>
+      )}
+      <CrewMeter life={look} />
       {word === null ? null : (
         <span
           className={cn(
             META,
             word.tone === "attention" && "font-medium text-status-attention-text",
-            word.tone === "failed" && "text-status-failed-text",
+            word.tone === "failed" && "shrink-0 text-status-failed-text",
           )}
           role={word.tone === "failed" ? "alert" : undefined}
         >
           {word.text}
         </span>
       )}
+      {reason === null ? null : <span className={META}>{reason}</span>}
     </span>
   );
 }
@@ -519,60 +509,41 @@ function BoardItemRow({
  */
 const ROW_VERBS: ReadonlySet<TaskVerb> = new Set(["take"]);
 
-/**
- * Where a lead names no holder, the stop the work stands at, and the lane whose name says it:
- * queued and waiting for others at Backlog, merged at Merged, live at Live (`StopGlyph`). An ended
- * task's mark (Done) stays its own.
- */
-const STOP_LEADS: Partial<
-  Record<Extract<RowLead, { kind: "glyph" }>["glyph"], { stop: StopIndex; lane: Lane }>
-> = {
-  queued: { stop: 0, lane: "queued" },
-  held: { stop: 0, lane: "queued" },
-  merged: { stop: 3, lane: "merged" },
-  live: { stop: 4, lane: "live" },
-};
-
-/** The stop's glyph where the lead names no holder (`STOP_LEADS`), in the attention ink where it waits on the reader. */
-function stopLead(lead: RowLead, yours: boolean): ReactNode {
-  const stopOf = lead.kind === "glyph" ? STOP_LEADS[lead.glyph] : undefined;
-  if (stopOf === undefined) return null;
-  return (
-    <StopGlyph
-      label={LANES.find((lane) => lane.id === stopOf.lane)?.name ?? ""}
-      stop={stopOf.stop}
-      tone={yours ? "attention" : "own"}
-    />
-  );
+/** A row with no holder can place its phase mark in the lead. */
+function stopLead(lead: RowLead, look: RowLook): ReactNode {
+  const { phase, ink } = look;
+  if (lead.kind !== "glyph" || lead.glyph === "failed" || phase === null) return null;
+  return <StopGlyph label={WORK_PHASE_WORDS[phase]} stop={phase} tone={ink} />;
 }
 
 /**
  * What leads a task's row wherever the Board's rows stand (its lanes, a project's Overview card):
  * the face of who holds it in its menu's mood, else its stop's glyph (`stopLead`), else its own
- * mark for how it ended (`TaskLeadMark`).
+ * mark for its outcome (`HolderMark`).
  */
 export function TaskRowLead({
-  row,
+  lead,
+  look,
   face,
   state,
   holderWords,
   size,
 }: {
-  readonly row: BoardRow;
+  readonly lead: RowLead;
+  readonly look: RowLook;
   readonly face: BoardFace | undefined;
   readonly state: MateMarkState;
   readonly holderWords: string | null;
   readonly size: 20 | 24;
 }) {
   return (
-    stopLead(rowLead(row), row.asks !== null) ?? (
-      <TaskLeadMark
-        board="glyph"
+    stopLead(lead, look) ?? (
+      <HolderMark
         face={face}
-        holderWords={holderWords}
-        row={row}
+        lead={lead}
         size={size}
         state={state}
+        words={lead.kind === "mate" ? holderWords : null}
       />
     )
   );
@@ -580,7 +551,7 @@ export function TaskRowLead({
 
 /**
  * One task of the Board, in its lane, in the grammar of every row: who holds it, else its stop's
- * glyph (`rowLead`), its title, its line (`WorkLine`) with at most one word, and Take where the
+ * glyph (`rowLead`), its title, its state, and Take where the
  * Board offers it.
  */
 function TaskItem({
@@ -618,15 +589,31 @@ function TaskItem({
       </span>
     );
   const look = rowLook({
-    item: { kind: "task", life, press, pressed: verb !== null },
+    item: {
+      kind: "task",
+      life,
+      press,
+      pressed: verb !== null,
+      change: row.change,
+    },
     stage,
     age: row.age,
   });
+  const lead = rowLead(row);
   return (
     <BoardItemRow
       end={end}
-      lead={<TaskRowLead face={face} holderWords={holderWords} row={row} size={24} state={state} />}
-      line={<WorkLine look={look} />}
+      lead={
+        <TaskRowLead
+          face={face}
+          holderWords={holderWords}
+          lead={lead}
+          look={look}
+          size={24}
+          state={state}
+        />
+      }
+      line={<WorkStateLine look={look} mark={lead.kind !== "glyph"} />}
       onOpen={
         pick === undefined
           ? undefined
@@ -647,8 +634,8 @@ function TaskItem({
 /**
  * A change on the Board in the grammar of every row, one row with the task it became where the
  * Board holds it, titled by the task: its lead (`changeLead`: its Mate, the person who holds its
- * move, else its stop's glyph), its line and at most one word. Its number and where it stands in words wait on the
- * line's hover. Pressing the row opens its task's sheet where a task made it, else its review.
+ * move, else its phase mark), its change number and state. Pressing the row opens its task's
+ * sheet where a task made it, else its review.
  */
 function ChangeItem({
   item,
@@ -668,7 +655,7 @@ function ChangeItem({
     mate === undefined
       ? undefined
       : { name: mate.name, tint: mate.tint ?? "slate", shape: mate.shape };
-  const lead = changeLead(item);
+  const lead = task?.status === "failed" ? rowLead(task) : changeLead(item);
   const mood = useHolderMood(lead.kind === "mate" ? pull.mateProjectId : null, face).state;
   // A move that is the reader's puts its Mate's face in the needs mood, whatever its menu says.
   const state = lead.kind === "mate" && lead.state === "needs" ? "needs" : mood;
@@ -690,9 +677,13 @@ function ChangeItem({
         : null;
   return (
     <BoardItemRow
-      end={null}
+      end={
+        task?.status === "failed" && change.need === "retry" && mate !== undefined ? (
+          <RetryChangeTask change={change} mateName={mate.name} task={task} />
+        ) : null
+      }
       lead={
-        stopLead(lead, false) ?? (
+        stopLead(lead, look) ?? (
           <HolderMark
             face={face}
             lead={lead}
@@ -702,7 +693,7 @@ function ChangeItem({
           />
         )
       }
-      line={<WorkLine look={look} />}
+      line={<WorkStateLine look={look} mark={lead.kind !== "glyph"} />}
       onOpen={open}
       option={option}
       picked={task !== null && task.id === board.selected}
@@ -711,6 +702,46 @@ function ChangeItem({
       task={task?.id}
       title={task?.title ?? displayChangeTitle(pull)}
     />
+  );
+}
+
+/** HQ's Work retry ask opens the affected Mate's composer with the failure and branch. */
+function RetryChangeTask({
+  change: { pull },
+  mateName,
+  task,
+}: {
+  readonly change: BoardChangeItem["change"];
+  readonly mateName: string;
+  readonly task: BoardRow;
+}) {
+  const person = useHqProjectPerson(pull.mateProjectId);
+  const conversation = useMateConversationOffers(null, person?.entry);
+  const askMateToFix = useAskMateToFix();
+  if (!conversation.write) return null;
+  return (
+    <Button
+      onClick={() =>
+        askMateToFix(
+          pull.mateProjectId,
+          {
+            what: `The task “${task.title}” failed.`,
+            at: task.endedAt,
+            error: task.why ?? undefined,
+            ask: "Find out why and try the task again.",
+          },
+          {
+            branch: pull.branch,
+            repositoryUrl: pull.repositoryUrl,
+            about: { kind: "change", repo: pull.repository, number: pull.number },
+          },
+        )
+      }
+      size="sm"
+      variant="secondary"
+    >
+      {WORK_ASK_PRESSES.retry.label(mateName)}
+    </Button>
   );
 }
 
@@ -938,7 +969,6 @@ export function BoardLanes({
     opened,
     undefined,
     changes?.stages,
-    board.goesLive !== false,
     board.versions === "reading" ? "reading" : version,
   );
   // Primed from the lanes' first paint, placeholders or rows: as the read lands, its rows arrive in

@@ -28,6 +28,7 @@ import {
   type ApplicationLadder,
   type ChangePlacement,
 } from "@t3tools/client-runtime/zerops";
+import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { AppWorkRow } from "@t3tools/client-runtime/data";
 import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { PreviewBuildPart } from "@t3tools/client-runtime/zerops/partLook";
@@ -360,7 +361,7 @@ export function changeSheetVerdict(
   const failure = failedParts(parts);
   const failureLine = failure !== "" ? `${failure} ` : "";
   // The sheet says where the change stands in the words of the row that opened it.
-  const readyTitle = "Draft ready";
+  const readyTitle = WORK_CARD_WORDS.readyToAccept;
   const namedMergers = () =>
     MERGER_NAMES.format((change.mergeCandidates ?? []).flatMap((id) => nameOf(id) ?? []));
   const next = changeNextWords(change, reader);

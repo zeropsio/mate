@@ -37,7 +37,7 @@ import {
   type ConversationTask,
 } from "~/zerops/automatedMate.logic";
 import { spentWords, type TaskSession } from "~/zerops/taskSession.logic";
-import { workedWords } from "~/zerops/taskStatus";
+import { endedWords, workedWords } from "~/zerops/taskStatus";
 import { useMateAppId, useTaskSession } from "~/zerops/useTaskSession";
 import { useOpenTaskConversation } from "~/zerops/useBoardTasks";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
@@ -46,6 +46,7 @@ import { useRightPanelStore } from "~/rightPanelStore";
 import { useHqPersonNames, usePersonNames, useViewerCalled } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { projectNameInApp, STOP_WORDS, zeropsAccountDisplay } from "@t3tools/client-runtime/zerops";
+import { WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import {
   chapterStanding,
@@ -59,6 +60,8 @@ import {
 } from "./projectAutomation/taskBoard.logic";
 import { taskBarScope, taskCardKey, useTaskBarCard } from "./taskCardSight";
 import { taskChapterPress, taskRecordStanding } from "./taskChapter.logic";
+import { TaskOutcomeLine } from "./board/TaskLine";
+import { taskOutcome } from "./board/taskLife.logic";
 import {
   taskMessageOrigin,
   taskMessageWords,
@@ -249,28 +252,50 @@ export function TaskHeadingEnd({
   if (stopAsk !== null && parts === undefined) return stopAsk;
   // Where the task stands, its line lit at its stop in its state's colour, and its word: what tells
   // one chapter from the next. Until it is read, the word keeps its room unseen.
-  const stands = (
-    <span
-      className={cn("me-1.5 flex shrink-0 items-center gap-3.5", standing === null && "invisible")}
-      data-zerops-surface="mate-task-status"
-    >
-      {standing?.stop == null ? null : (
-        <Stops
-          at={standing.stop}
-          pulse={standing.pulse}
-          said={`${STOP_WORDS[standing.stop]}, ${standing.word}`}
-          stops={STOP_WORDS}
-          tone={STOPS_TONE[standing.tone]}
-        />
-      )}
+  const outcome =
+    session.status === null
+      ? null
+      : taskOutcome(
+          session.status,
+          session.detail ?? null,
+          endedWords(session.endedAt ?? null, Date.now()) ?? "",
+          session.endedAt,
+        );
+  const stands =
+    outcome !== null ? (
+      <TaskOutcomeLine outcome={outcome} />
+    ) : (
       <span
-        className="text-prose whitespace-nowrap text-foreground"
-        data-zerops-surface="mate-task-status-words"
+        className={cn(
+          "me-1.5 flex shrink-0 items-center gap-3.5",
+          standing === null && "invisible",
+        )}
+        data-zerops-surface="mate-task-status"
       >
-        {standing?.word ?? " "}
+        {standing?.stop == null ? null : (
+          <Stops
+            at={standing.stop - 1}
+            pulse={standing.pulse}
+            said={`${WORK_PHASE_WORDS[standing.stop]}, ${standing.word}`}
+            stops={
+              standing.goesLive === false && standing.stop !== 4
+                ? STOP_WORDS.slice(0, 3)
+                : STOP_WORDS
+            }
+            tone={STOPS_TONE[standing.tone]}
+          />
+        )}
+        <span
+          className={cn(
+            "text-prose whitespace-nowrap",
+            standing?.tone === "failed" ? "text-status-failed-text" : "text-foreground",
+          )}
+          data-zerops-surface="mate-task-status-words"
+        >
+          {standing?.word ?? " "}
+        </span>
       </span>
-    </span>
-  );
+    );
   const menu = (
     <span className="flex">
       <Menu>
@@ -470,7 +495,7 @@ function TaskBarWatch({
 }
 
 /**
- * The capsule under the app bar: the chapter's stop as its glyph, its title, and its five stops,
+ * The capsule under the app bar: the chapter's stop as its glyph and its title,
  * standing where its head stands (`chapterStanding`), in the attention's ink there or while its
  * crew asks the reader.
  */
@@ -502,23 +527,14 @@ export function MateTaskBarView({
       >
         {line === null ? null : (
           <StopGlyph
-            label={STOP_WORDS[line.stop]}
+            label={WORK_PHASE_WORDS[line.stop]}
             stop={line.stop}
-            tone={attention ? "attention" : "own"}
+            tone={line.tone === "failed" ? "failed" : attention ? "attention" : "own"}
           />
         )}
         <Text className="min-w-0" render={<h3 />} truncate variant="heading">
           {task.title}
         </Text>
-        {line === null ? null : (
-          <Stops
-            at={line.stop}
-            pulse={line.pulse}
-            said={`${STOP_WORDS[line.stop]}, ${line.word}`}
-            stops={STOP_WORDS}
-            tone={crewAsks ? "warning" : STOPS_TONE[line.tone]}
-          />
-        )}
       </div>
     </div>
   );
@@ -590,14 +606,14 @@ function useChapterStanding(
   session: TaskSession,
   environmentId: EnvironmentId,
 ): { readonly standing: ChapterStanding | null; readonly worked: boolean } {
-  const { process, reader } = useChangeMoment(environmentId, session.change);
-  return useMemo(
-    () => ({
-      standing: chapterStanding(process, taskRecordStanding(session), reader),
+  const { process, reader, goesLive } = useChangeMoment(environmentId, session.change);
+  return useMemo(() => {
+    const standing = chapterStanding(process, taskRecordStanding(session), reader);
+    return {
+      standing: standing === null ? null : { ...standing, goesLive },
       worked: process !== null,
-    }),
-    [process, reader, session],
-  );
+    };
+  }, [goesLive, process, reader, session]);
 }
 
 /**

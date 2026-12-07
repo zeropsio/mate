@@ -1,10 +1,10 @@
+import { STOP_WORDS, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { PersonAvatar } from "~/components/zerops/primitives";
 import { StopGlyph, type StopIndex, Stops } from "~/components/ui/stops";
 
 import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
 
-const LIFE = ["Backlog", "In progress", "In review", "Merged", "Live"] as const;
 const AT: ReadonlyArray<StopIndex> = [0, 1, 2, 3, 4];
 
 function StopsSpecimens() {
@@ -15,20 +15,20 @@ function StopsSpecimens() {
         title="Where it stands"
       >
         <SpecimenGrid size="md">
-          <Specimen label="at={-1}" note="Not on its way yet">
-            <Stops at={-1} stops={LIFE} words="Not on the Board yet" />
+          <Specimen label="at={-1}" note="Backlog">
+            <Stops at={-1} stops={STOP_WORDS} words="2nd in line" />
           </Specimen>
-          <Specimen label='at={1} tone="info" pulse' note="Work running at the stop">
-            <Stops at={1} pulse stops={LIFE} tone="info" words="Sol is at work" />
+          <Specimen label='at={0} tone="info" pulse' note="Work running at the stop">
+            <Stops at={0} pulse stops={STOP_WORDS} tone="info" words="Sol is at work" />
           </Specimen>
           <Specimen label='at={1} tone="warning" strong' note="It waits on the reader">
-            <Stops at={1} stops={LIFE} strong tone="warning" words="Needs you" />
+            <Stops at={1} stops={STOP_WORDS} strong tone="warning" words="Needs you" />
           </Specimen>
-          <Specimen label='at={4} tone="success"' note="The last stop">
-            <Stops at={4} stops={LIFE} tone="success" words="Live" />
+          <Specimen label='at={3} tone="success"' note="The last stop">
+            <Stops at={3} stops={STOP_WORDS} tone="success" words="Live" />
           </Specimen>
-          <Specimen label="stops={4}" note="A run that ends a stop earlier">
-            <Stops at={3} stops={LIFE.slice(0, 4)} tone="success" words="Merged" />
+          <Specimen label="Three stops" note="A run that ends a stop earlier">
+            <Stops at={2} stops={STOP_WORDS.slice(0, 3)} tone="success" words="Merged" />
           </Specimen>
         </SpecimenGrid>
       </SpecimenBlock>
@@ -36,10 +36,10 @@ function StopsSpecimens() {
         <SpecimenGrid size="md">
           <Specimen label="lead={<PersonAvatar size={16} />}" note="Who put a task">
             <Stops
-              at={0}
+              at={-1}
               fact="Put on the Board by Rhea"
               lead={<PersonAvatar name="Rhea" size={16} />}
-              stops={LIFE}
+              stops={STOP_WORDS}
               words="2nd in line"
             />
           </Specimen>
@@ -53,14 +53,14 @@ function StopsSpecimens() {
           <Specimen label='size="sm"' note="Rows, cards and the app bar">
             <span className="flex items-center gap-3">
               {AT.map((stop) => (
-                <StopGlyph key={stop} label={LIFE[stop]} stop={stop} />
+                <StopGlyph key={stop} label={WORK_PHASE_WORDS[stop]} stop={stop} />
               ))}
             </span>
           </Specimen>
           <Specimen label='size="lg"' note="Where a stop is named on its own">
             <span className="flex items-center gap-3">
               {AT.map((stop) => (
-                <StopGlyph key={stop} label={LIFE[stop]} size="lg" stop={stop} />
+                <StopGlyph key={stop} label={WORK_PHASE_WORDS[stop]} size="lg" stop={stop} />
               ))}
             </span>
           </Specimen>
@@ -69,9 +69,9 @@ function StopsSpecimens() {
             note="What the work's state says over its stop"
           >
             <span className="flex items-center gap-3">
-              <StopGlyph label={LIFE[1]} stop={1} tone="attention" />
-              <StopGlyph label={LIFE[2]} stop={2} tone="failed" />
-              <StopGlyph label={LIFE[4]} stop={4} tone="muted" />
+              <StopGlyph label={WORK_PHASE_WORDS[1]} stop={1} tone="attention" />
+              <StopGlyph label={WORK_PHASE_WORDS[2]} stop={2} tone="failed" />
+              <StopGlyph label={WORK_PHASE_WORDS[4]} stop={4} tone="muted" />
             </span>
           </Specimen>
         </SpecimenGrid>
@@ -80,7 +80,7 @@ function StopsSpecimens() {
         <SpecimenGrid size="md">
           <Specimen label="labelled" note="An opened task's head">
             <div className="w-80">
-              <Stops at={2} labelled stops={LIFE} tone="info" />
+              <Stops at={2} labelled stops={STOP_WORDS} tone="info" />
             </div>
           </Specimen>
         </SpecimenGrid>
@@ -92,8 +92,7 @@ function StopsSpecimens() {
 export default defineKitSection({
   id: "stops",
   title: "Stops",
-  purpose:
-    "A thing's way through a fixed run of stops, as one drawn line: a task from the Board to Live.",
+  purpose: "A change’s ladder from In progress to Live. Grouped rows use the phase’s glyph.",
   group: "Kit",
   kind: "Data",
   source: "apps/web/src/components/ui/stops.tsx",

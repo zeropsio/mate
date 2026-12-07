@@ -3,13 +3,7 @@ import type { HqWork } from "@t3tools/shared/hqWork";
 import { expect, it } from "vite-plus/test";
 
 import { acceptingPreviewBuild } from "../__fixtures__/acceptingPreviewBuild.ts";
-import {
-  STOP_WORDS,
-  WORK_CELLS,
-  WORK_ENDED_WORD,
-  workCellText,
-  type WorkCellId,
-} from "../phaseWords.ts";
+import { STOP_WORDS, WORK_CELLS, workCellText, type WorkCellId } from "../phaseWords.ts";
 import { workLadder, workLine, workProgress, type WorkLadderHistory } from "./workLadder.ts";
 import { workStep, type WorkStep } from "./workStep.ts";
 
@@ -20,15 +14,33 @@ const tag = "v1.3.0";
 
 function step(cell: WorkCellId, waits = false): WorkStep {
   const { tone = "quiet", ...words } = workCellText(cell, { mate: reader.mateName, tag });
-  return { cell, state: "unknown", ...words, tone, composer: "none", waits, menu: [] };
+  const state = cell === "T10" || cell === "T11" || cell === "T12" ? "ended" : "unknown";
+  return { cell, state, ...words, tone, composer: "none", waits, menu: [] };
 }
 
 // witness: packages/client-runtime/src/zerops/work/workLadder.ts | D6: "checked", → D6: "working-on",
-it("WSA91: Every Work standing keeps its Now on the right rung, including a failed Stage before a failed release", () => {
-  const ids = ["not-started", "working-on", "checked", "merged", "live"];
+it("WSA91: Work has four rungs. Backlog stands before them, ended Work has no ladder, and a release underway or failed remains at Merged until the change is Live", () => {
+  const ids = ["working-on", "checked", "merged", "live"];
   const cellsByRung = [
-    ["T10", "T11", "T12", "T13", "T14", "T1", "T2", "T2b", "T4", "T5", "T6", "T7", "T8", "T9"],
-    ["D1", "D2", "D3", "D4", "D5", "D7", "D8", "D9", "D10"],
+    [
+      "T4",
+      "T5",
+      "T6",
+      "T7",
+      "T8",
+      "T9",
+      "T13",
+      "T14",
+      "D1",
+      "D2",
+      "D3",
+      "D4",
+      "D5",
+      "D7",
+      "D8",
+      "D9",
+      "D10",
+    ],
     [
       "D6",
       "C1",
@@ -46,11 +58,20 @@ it("WSA91: Every Work standing keeps its Now on the right rung, including a fail
       "C10",
       "C10-unavailable",
       "C11",
-      "C12",
       "C13",
     ],
-    ["M1", "M1g", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "M9", "M11"],
     [
+      "M1",
+      "M1g",
+      "M2",
+      "M3",
+      "M4",
+      "M5",
+      "M6",
+      "M7",
+      "M8",
+      "M9",
+      "M11",
       "M10",
       "M12",
       "M13",
@@ -62,15 +83,14 @@ it("WSA91: Every Work standing keeps its Now on the right rung, including a fail
       "M17",
       "M18",
       "M19",
-      "L1",
-      "L2",
-      "L3",
-      "L4",
-      "L5",
     ],
-    ["unknown"],
+    ["L1", "L2", "L3", "L4", "L5"],
   ] as const satisfies ReadonlyArray<ReadonlyArray<WorkCellId>>;
-  expect(cellsByRung.flat().sort()).toEqual(Object.keys(WORK_CELLS).sort());
+  const unlit = ["T1", "T2", "T2b", "unknown"] as const;
+  const ended = ["C12", "T10", "T11", "T12"] as const;
+  expect([...cellsByRung.flat(), ...unlit, ...ended].sort()).toEqual(
+    Object.keys(WORK_CELLS).sort(),
+  );
 
   for (const [index, cells] of cellsByRung.entries()) {
     for (const cell of cells) {
@@ -86,14 +106,24 @@ it("WSA91: Every Work standing keeps its Now on the right rung, including a fail
         ladder.rungs.map((rung) => rung.state),
         cell,
       ).toEqual(
-        ids.map((id, rung) => {
-          if (cell === "unknown" || rung > index) return "future";
+        ids.map((_, rung) => {
+          if (rung > index) return "future";
           if (rung === index) return "current";
-          if (cell === "M2+M14" && id === "merged") return "failed";
           return "passed";
         }),
       );
     }
+  }
+  for (const cell of unlit) {
+    const ladder = workLadder(step(cell));
+    expect(ladder.current, cell).toBeNull();
+    expect(
+      ladder.rungs.map(({ state }) => state),
+      cell,
+    ).toEqual(ids.map(() => "future"));
+  }
+  for (const cell of ended) {
+    expect(workLadder(step(cell)), cell).toMatchObject({ current: null, rungs: [], struck: true });
   }
 
   const tones = [
@@ -113,18 +143,12 @@ it("WSA91: Every Work standing keeps its Now on the right rung, including a fail
     expect(ladder.now.tone).toBe(tone);
     expect(ladder.rungs.find(({ state }) => state === "current")?.tone).toBe(tone);
   }
-
-  expect(workLadder(step("C12"), { beforeDrop: "D3" })).toMatchObject({
-    current: "working-on",
-    struck: true,
-  });
 });
 
 // witness: packages/client-runtime/src/zerops/work/workLadder.ts | return at == null ? { text } : { text, at }; → return at == null ? { text } : { text };
 it("WSA92: Rung records show only their own Work times and acknowledge a Draft try only for its recorded version", () => {
   const history = {
-    request: { source: "chat", by: "Sam", work: { at } },
-    draft: { version: 3, mate: "Wren", triedVersion: 2 },
+    draft: { version: 3, mate: "Wren", triedVersion: 2, work: { at } },
     check: { acceptedBy: "Sam", version: 3, passed: true, work: { at: null } },
     merge: { by: "Jo", release: { tag, others: 2 }, work: { at: mergedAt } },
     live: { tag },
@@ -132,8 +156,7 @@ it("WSA92: Rung records show only their own Work times and acknowledge a Draft t
 
   const records = workLadder(step("L1"), history).rungs.map(({ record }) => record);
   expect(records).toMatchObject([
-    { text: expect.stringContaining("Sam"), at },
-    { text: expect.stringContaining("3") },
+    { text: expect.stringContaining("3"), at },
     { text: expect.stringContaining("Sam") },
     { text: expect.stringContaining(tag), at: mergedAt },
     { text: expect.stringContaining(tag) },
@@ -141,17 +164,16 @@ it("WSA92: Rung records show only their own Work times and acknowledge a Draft t
   expect(records.map((record) => record !== undefined && "at" in record)).toEqual([
     true,
     false,
-    false,
     true,
     false,
   ]);
-  expect(records[1]?.text).not.toContain("tried");
-  expect(records[2]?.text).toContain(String(history.check.version));
+  expect(records[0]?.text).not.toContain("tried");
+  expect(records[1]?.text).toContain(String(history.check.version));
   const tried = workLadder(step("D3"), { draft: { ...history.draft, triedVersion: 3 } });
-  expect(tried.rungs[1]?.record?.text).toContain("tried");
+  expect(tried.rungs[0]?.record?.text).toContain("tried");
   expect(
     workLadder(step("D3"), history)
-      .rungs.slice(2)
+      .rungs.slice(1)
       .map(({ record }) => record),
   ).toEqual([undefined, undefined, undefined]);
 });
@@ -267,22 +289,22 @@ it("WSA93: Work progress follows the current check, Stage and carried release wi
   expect(workLadder(earlier).now.progress).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workLadder.ts | const endedLine: ReadonlyArray<WorkLineStop> = ["not-started", "working-on", "ended"]; → const endedLine: ReadonlyArray<WorkLineStop> = ["not-started", "working-on", "checked", "ended"];
-it("WSA96: A piece of work's line runs Backlog, In progress, In review, Merged, Live, lit at the Work section HQ stands it in; merged work nothing says goes live ends at Merged, and work that ended without its code reaching main draws the shorter line Backlog, In progress, Done, lit at Done; breaks: a finished task reads as stopped halfway, or a merge nobody will release shows Live ahead of it", () => {
+// witness: packages/client-runtime/src/zerops/work/workLadder.ts | phase === null ? [] : goesLive || state === "live" ? rungOrder : rungOrder.slice(0, 3) → goesLive || state === "live" ? rungOrder : rungOrder.slice(0, 3)
+it("WSA96: The Work ladder lights In progress, In review, Merged or Live at the phase HQ records. Backlog is unlit, a project without a Mate production release has three stops, and ended work has no ladder", () => {
   const drawn = (line: ReturnType<typeof workLine>) => ({
     names: line.stops.map(({ name }) => name),
     lit: line.stops[line.at]?.name,
   });
   const code = [...STOP_WORDS];
-  const [backlog, progress, review, merged, live] = STOP_WORDS;
-  expect(drawn(workLine("notStarted", true))).toEqual({ names: code, lit: backlog });
+  const [progress, review, merged, live] = STOP_WORDS;
+  expect(drawn(workLine("notStarted", true))).toEqual({ names: code, lit: undefined });
   expect(drawn(workLine("making", true))).toEqual({ names: code, lit: progress });
   expect(drawn(workLine("checked", true))).toEqual({ names: code, lit: review });
   expect(drawn(workLine("merged", true))).toEqual({ names: code, lit: merged });
   expect(drawn(workLine("live", true))).toEqual({ names: code, lit: live });
-  expect(drawn(workLine("merged", false))).toEqual({ names: code.slice(0, 4), lit: merged });
+  expect(drawn(workLine("merged", false))).toEqual({ names: code.slice(0, 3), lit: merged });
   expect(drawn(workLine("ended", true))).toEqual({
-    names: [backlog, progress, WORK_ENDED_WORD],
-    lit: WORK_ENDED_WORD,
+    names: [],
+    lit: undefined,
   });
 });
