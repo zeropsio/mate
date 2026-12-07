@@ -1,5 +1,6 @@
 /**
- * An application's Board on its own page, `/group/$groupId/board`: the title and New task, with
+ * An application's Board on its own page, `/group/$groupId/board`: the project's pill standing on
+ * the Board over it (`boardHead`), then the title and New task, with
  * the pool under them where an automated Mate works it (`PoolLine`), then the whole
  * Board (`ProjectAutomation`). The work picked in `?work=<Work key>` (HQ's: `t:<task>`, or
  * `c:<repo>:<n>` once it made a change in Mate) opens in its one sheet over the page (`WorkSheet`), which never moves for it:
@@ -26,11 +27,13 @@ import { useProjectFlows } from "~/zerops/projectFlows";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useOpenReview } from "~/zerops/review";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
+import { AppBarSeat, MateAppBarOffChat, ProjectAppBar } from "~/components/chat/appBar/MateAppBar";
 
 import { PageHeader } from "../../ui/page-header";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { PageTrail, usePageTrail } from "../system";
 import { githubConnectLocation } from "../gitMirror.logic";
+import { useCurrentMate } from "../useCurrentMate";
 import { useGroupName } from "../ZeropsGroupDetail";
 import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
@@ -47,6 +50,7 @@ import {
   type ChangeSheet,
 } from "./TaskSheet";
 import { boardRead, taskSheetChange } from "./taskBoard.logic";
+import { boardHead } from "./boardHead.logic";
 import { useAppChanges } from "./useAppChanges";
 
 /** The page's column: the project page's (`Page`'s `page` width less its gutters). */
@@ -64,7 +68,8 @@ export function BoardPage({
   readonly onWork: (work: string | null) => void;
 }) {
   const name = useGroupName(groupId);
-  const trail = usePageTrail({ project: { groupId, name }, here: "Board" });
+  const head = boardHead(useCurrentMate(groupId, undefined));
+  const trail = usePageTrail(head.trail);
   const appIds = useMemo(() => [groupId], [groupId]);
   const { flows, groupsRead } = useProjectFlows(appIds);
   const flow = flows.get(groupId);
@@ -129,7 +134,24 @@ export function BoardPage({
     onReconnectGithub: (repo) => void navigate(githubConnectLocation(groupId, repo)),
   };
   return (
-    <ZeropsHostedFrame bar={false} width="full">
+    <ZeropsHostedFrame
+      bar={false}
+      pill={
+        <AppBarSeat>
+          {head.bar.kind === "mate" ? (
+            <MateAppBarOffChat
+              key={head.bar.mate.environmentId}
+              environmentId={head.bar.mate.environmentId}
+              here={head.bar.here}
+              mate={head.bar.mate.mate}
+            />
+          ) : (
+            <ProjectAppBar groupId={groupId} here={head.bar.here} projectName={name ?? null} />
+          )}
+        </AppBarSeat>
+      }
+      width="full"
+    >
       <BoardPageView
         board={view}
         wide={wide}

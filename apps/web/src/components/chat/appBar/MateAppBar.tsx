@@ -79,6 +79,7 @@ import { useAppsEnvironments } from "~/zerops/projectFlows";
 import { useMateMainConversation, useOpenAskedTask } from "~/zerops/useBoardTasks";
 import { useMateFaceFacts } from "~/zerops/useMateFace";
 import { useMateHeaderCues } from "~/zerops/useMateMoments";
+import { useMateWatching } from "~/zerops/useMateReadOnly";
 import { useOpenReview } from "~/zerops/review";
 import { useOpenAddress } from "~/zerops/openInMatePanel";
 import { useRightPanelStore } from "~/rightPanelStore";
@@ -416,6 +417,34 @@ export function ProjectAppBar({
       panelOpen={false}
       project={projectName === null ? null : { name: projectName, ...mark }}
       projectPopover={parts.projectPopover}
+    />
+  );
+}
+
+/**
+ * A Mate's pill off its conversation (the Board, the project's pages): its work is read from its
+ * main conversation, no side panel press stands, and nobody starts that conversation fresh here.
+ */
+export function MateAppBarOffChat({
+  environmentId,
+  mate,
+  here,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly mate: ZeropsMateIdentity;
+  readonly here: PillHere;
+}) {
+  const mainThread = useMateMainConversation(environmentId);
+  const watching = useMateWatching(environmentId);
+  return (
+    <MateAppBar
+      crewmateHandle={null}
+      environmentId={environmentId}
+      here={here}
+      mate={mate}
+      onStartFresh={null}
+      threadId={mainThread ?? null}
+      watching={watching}
     />
   );
 }

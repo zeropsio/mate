@@ -22,8 +22,8 @@ export interface Crumb {
 
 /**
  * A page's trail as crumbs, each step's press navigating to its page. Props as `pageTrail`:
- * `project` (`{ groupId, name }`, name `undefined` while unread) and `here` (the page's own name
- * past the project; absent on the project's page).
+ * `project` (`{ groupId, name }`, name `undefined` while unread; absent where the page's pill holds
+ * the project) and `here` (the page's own name past the project; absent on the project's page).
  */
 export function usePageTrail(input: {
   readonly project?: { readonly groupId: string; readonly name: string | undefined } | undefined;

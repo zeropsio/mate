@@ -31,7 +31,6 @@ import {
 
 export type ProjectBoardProps = ComponentProps<typeof BoardPage>;
 export type ReaderBoardProps = {
-  readonly projectName: string;
   readonly board: BoardView;
   readonly sources: ReadonlyArray<SourceRow>;
 };
@@ -373,7 +372,6 @@ const ignore = () => {};
 // HQ restricts schedule reads to admins. Supply the two already-read rows to the same Board
 // view to show how it renders each source without edit controls.
 const readerBoard = {
-  projectName: appName,
   board: {
     read: {
       state: "known",

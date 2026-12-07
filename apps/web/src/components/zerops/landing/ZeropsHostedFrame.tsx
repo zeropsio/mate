@@ -33,6 +33,7 @@ export function ZeropsHostedFrame({
   breadcrumb,
   actions,
   bar = true,
+  pill,
   centered = false,
   tall = false,
   footer,
@@ -50,6 +51,11 @@ export function ZeropsHostedFrame({
    * still needs something to drag by, so a bare strip stays.
    */
   readonly bar?: boolean;
+  /**
+   * A project's pill (`AppBarSeat`) in the bar's place, where it stands over a conversation: on a
+   * phone beside the menu's button, so the page's first line stays in the page under it.
+   */
+  readonly pill?: ReactNode;
   /** A single card in the middle of the page (sign-in, the callback) rather than a page. */
   readonly centered?: boolean;
   /**
@@ -75,7 +81,11 @@ export function ZeropsHostedFrame({
         {/* The bar's own padding goes; its content sits in the page's column,
             so the lockup lines up with the title and the account with the
             title row's action, at every width. */}
-        {bar ? (
+        {pill !== undefined ? (
+          <WorkspacePageHeader className="relative" data-zerops-frame="pill" electron={isElectron}>
+            {pill}
+          </WorkspacePageHeader>
+        ) : bar ? (
           <WorkspacePageHeader
             className={cn("px-0 sm:px-0", standalone && "border-b border-border")}
             data-zerops-frame={standalone ? "standalone" : "shell"}
@@ -132,7 +142,7 @@ export function ZeropsHostedFrame({
             )}
           </div>
         ) : (
-          <PhoneBarContext value={phone && !bar ? phoneBar : undefined}>
+          <PhoneBarContext value={phone && !bar && pill === undefined ? phoneBar : undefined}>
             <ScrollArea className="min-h-0 flex-1">
               {/* Under a phone's bar the page starts at once. */}
               <Page belowBar={phone} width={width}>

@@ -18,7 +18,7 @@ function ProjectBoardState(props: ProjectBoardProps | ReaderBoardProps) {
   // A reader's Board picks no work, so no sheet takes room beside it.
   const wide = useWorkSheetWide(null);
   if ("groupId" in props) return <BoardPage {...props} />;
-  const { board, projectName, sources } = props;
+  const { board, sources } = props;
   return (
     <ZeropsHostedFrame bar={false} width="full">
       <BoardPageView
@@ -32,9 +32,7 @@ function ProjectBoardState(props: ProjectBoardProps | ReaderBoardProps) {
         }
         newTask={null}
         onClose={() => {}}
-        trail={
-          <PageTrail trail={[{ label: "Overview" }, { label: projectName }, { label: "Board" }]} />
-        }
+        trail={<PageTrail trail={[{ label: "Overview" }, { label: "Board" }]} />}
       />
     </ZeropsHostedFrame>
   );
