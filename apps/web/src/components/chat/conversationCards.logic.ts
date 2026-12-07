@@ -9,7 +9,7 @@ import type { ReviewTarget } from "../../zerops/review";
 import { vaultAskAnchor, vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 
-/** A change's work card, as its turn's result row holds it (`OutcomeModel.cards`). */
+/** A change's work card, as its turn's answer or result row holds it (`OutcomeModel.cards`). */
 export function changeAnchor(repository: string, number: number): string {
   return `change:${repository}#${String(number)}`;
 }
@@ -49,9 +49,14 @@ export function rowCardAnchors(row: MessagesTimelineRow): ReadonlyArray<string> 
     }
     case "mirror-request":
       return [row.requestId];
-    case "record":
+    case "message":
+      // A turn's answer draws the work cards its run left under its words (`AnswerWork`).
+      return (row.report?.cards ?? []).map((change) =>
+        changeAnchor(change.repository, change.number),
+      );
     case "outcome":
-      return (row.outcome?.cards ?? []).map((change) =>
+      // A run that said nothing: its result row draws them.
+      return (row.outcome.cards ?? []).map((change) =>
         changeAnchor(change.repository, change.number),
       );
     case "draftless-work":
