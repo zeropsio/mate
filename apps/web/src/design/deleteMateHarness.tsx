@@ -608,27 +608,6 @@ function Harness() {
     };
   }, [dialog]);
 
-  // Fen's menu, opened as a right-click opens it.
-  useEffect(() => {
-    if (STATE !== "menu") return;
-    const opening = window.setTimeout(() => {
-      const row = document.querySelector<HTMLElement>(`[data-zerops-mate-row="${FEN.project.id}"]`);
-      const box = row?.getBoundingClientRect();
-      if (row === null || row === undefined || box === undefined) return;
-      row.dispatchEvent(
-        new MouseEvent("contextmenu", {
-          bubbles: true,
-          cancelable: true,
-          clientX: box.left + 180,
-          clientY: box.top + 22,
-        }),
-      );
-    }, 300);
-    return () => {
-      window.clearTimeout(opening);
-    };
-  }, []);
-
   const owner = OWNERS.get(QUINN.project.id);
   return (
     <div className="flex min-h-screen bg-background text-foreground">

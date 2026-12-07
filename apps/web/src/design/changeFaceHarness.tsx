@@ -1,10 +1,10 @@
 /**
- * Changing a Mate's face, in each of its states: the verb in its settings;
- * the dialog as it opens on the face the Mate wears, with a colour and a shape picked, saving,
- * and refused; and the menu taking the saved face.
+ * Changing a Mate's face, in each of its states: the dialog as it opens on the face the Mate
+ * wears, with a colour and a shape picked, saving, and refused; and the menu taking the saved
+ * face.
  *
- * Served by the dev server at `/design-face.html` (`?theme=dark`; `?state=`: `menu` — the
- * settings entry; `idle` — the dialog as it opens; `picked` — Rose and Seal picked;
+ * Served by the dev server at `/design-face.html` (`?theme=dark`; `?state=`: `idle` — the
+ * dialog as it opens; `picked` — Rose and Seal picked;
  * `saving` — Save pressed, the platform answering; `refused` — the platform's reason beside the
  * buttons; `before` — the menu, nothing open). The dialog opens over the menu at the owner's
  * 435 px, as it does in the app. Open it at 1786 × 1000. `window.__faceHarness.answer("yes")`
@@ -30,7 +30,6 @@ import { SidebarZeropsTree } from "~/components/zerops/SidebarZeropsTree";
 import { ZeropsChangeFaceDialog } from "~/components/zerops/ZeropsChangeFaceDialog";
 import { mateFaceOf } from "~/components/zerops/ZeropsChangeFaceDialog.logic";
 import { SidebarContent, SidebarProvider } from "~/components/ui/sidebar";
-import { Button } from "~/components/ui/button";
 import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import "../index.css";
 import { legacyStateElement } from "./mount";
@@ -38,8 +37,8 @@ import { minutesAgo } from "./time.fixtures";
 
 const params = new URLSearchParams(location.search);
 const STATE = params.get("state") ?? "default";
-/** The dialog stands open from the first paint, over the menu, in every state but the menu's. */
-const OPENS_AT_START = STATE !== "menu" && STATE !== "before";
+/** The dialog stands open from the first paint, over the menu, in every state but `before`. */
+const OPENS_AT_START = STATE !== "before";
 const MENU_WIDTH = 435;
 
 /** A Mate of Acme Docs as HQ places it, wearing `face` as HQ records it ("" where none was picked). */
@@ -232,13 +231,7 @@ function Harness() {
         </aside>
       </SidebarProvider>
       <main className="flex min-w-0 flex-1 items-start justify-center p-10">
-        {STATE === "menu" ? (
-          <Button onClick={() => window.__faceHarness?.open()} variant="secondary">
-            Change face…
-          </Button>
-        ) : (
-          <p className="max-w-md text-body text-muted-foreground">The conversation opens here.</p>
-        )}
+        <p className="max-w-md text-body text-muted-foreground">The conversation opens here.</p>
       </main>
       {dialog === null ? null : (
         <ZeropsChangeFaceDialog
