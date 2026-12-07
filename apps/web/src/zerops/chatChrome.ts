@@ -5,14 +5,9 @@
  * ChatView reads the feeds and the consumers keep their own rendering and
  * command wiring.
  */
-import {
-  type OtherAgentFields,
-  type ZeropsAgentAuthView,
-} from "@t3tools/client-runtime/zerops/agentLogin";
 import { nameUnderApp } from "@t3tools/client-runtime/zerops";
-import type { KnownMessage } from "@t3tools/client-runtime/zerops/knowledge";
 import type { ZeropsTopologyView } from "@t3tools/client-runtime/zerops/topology";
-import type { ScopedThreadRef, ZeropsAgentAuthSnapshot } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 
 interface ZeropsChatChrome {
   readonly threadRef: ScopedThreadRef | null;
@@ -26,18 +21,6 @@ interface ZeropsChatChrome {
    */
   readonly panel: "available" | "unknown";
   /**
-   * The agents' own home: visible whenever the feed itself is available
-   * (this is a Zerops environment that has answered), whether or not any
-   * agent currently needs attention — it is where agents are managed, not
-   * only where a demand for one is raised.
-   */
-  readonly agentAuthCard: ZeropsAgentAuthSnapshot | null;
-  /**
-   * While the feed has no snapshot, what the card's place says instead of
-   * showing no agents: that it is checking, or why the read failed.
-   */
-  readonly agentAuthUnknown: KnownMessage | null;
-  /**
    * The Zerops project's name, for the header and the draft headline. Read
    * from the topology whenever it has answered — a draft has an environment
    * before it has a thread, and "www" (the workspace folder) is not the
@@ -50,9 +33,6 @@ export function resolveZeropsChatChrome(
   threadRef: ScopedThreadRef | null,
   input: {
     readonly topology: ZeropsTopologyView | undefined;
-    readonly agentAuth: ZeropsAgentAuthView;
-    /** The environment's provider instances: an agent outside the sign-in is enough to work. */
-    readonly providers?: ReadonlyArray<OtherAgentFields> | undefined;
     /** The application its project belongs to, whose name its project's own name follows. */
     readonly appName?: string | undefined;
   },
@@ -66,22 +46,15 @@ export function resolveZeropsChatChrome(
     return {
       threadRef: null,
       panel: "unknown",
-      agentAuthCard: null,
-      agentAuthUnknown: null,
       projectName,
     };
   }
 
   const panel = input.topology === undefined ? "unknown" : "available";
-  const agentAuth = input.agentAuth.snapshot;
 
   return {
     threadRef,
     panel,
     projectName,
-    // The panel owns the snapshot even while closed. Chat chrome may expose an
-    // in-flow entry to that panel, but never render the card over the timeline.
-    agentAuthCard: agentAuth !== null && agentAuth.available ? agentAuth : null,
-    agentAuthUnknown: input.agentAuth.unknown,
   };
 }

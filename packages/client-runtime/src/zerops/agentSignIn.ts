@@ -59,7 +59,7 @@ export function signedOutAgent(
 }
 
 /** The secondary offer for replacing an existing agent sign-in. */
-export const AGENT_OWNERSHIP_RECOVERY_LABEL = "Use my own account instead…";
+export const AGENT_OWNERSHIP_RECOVERY_LABEL = "Use my account…";
 
 // What a person is told they sign a Mate in with, and which agent is a project's usual one.
 

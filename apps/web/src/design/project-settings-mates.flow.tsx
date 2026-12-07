@@ -8,7 +8,6 @@ import {
 import type { MateChip } from "~/components/settingsNext/mates/mates.logic";
 import {
   AddMateButton,
-  AutomatedMateKeyLine,
   MatePageMenu,
   MateSettingRow,
   MateSettingsSection,
@@ -20,13 +19,25 @@ import {
 } from "~/components/settingsNext/mates/MatesView";
 import { ValuesDoor, ValuesVault } from "~/components/settingsNext/values/ValuesVault";
 import { Button } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
 import { Page } from "~/components/ui/page";
+import { Section } from "~/components/ui/section";
+import { AgentSettingsRow } from "~/components/zerops/AgentSettingsRow";
+import { OpenCodeAgentRow } from "~/components/zerops/OpenCodeAgentKeys";
+import {
+  ZeropsAgentAuthCard,
+  type AgentSettingsActions,
+} from "~/components/zerops/ZeropsAgentAuthCard";
 
 import { defineFlow } from "./mount";
 import {
+  agentColleague,
+  agentRowStates,
+  agentViewer,
   amosAgents,
   automatedKey,
   automatedMateRow,
+  mateAgents,
   stoppedWork,
 } from "./project-settings-mates.fixtures";
 import states from "./project-settings-mates.states";
@@ -55,7 +66,14 @@ const press = (label: string, variant: "secondary" | "primary" = "secondary") =>
 const restart = press("Restart");
 const add = <AddMateButton onSelect={noop} />;
 const automationLink = <AutomationSettingsLink render={<a href="/settings/automation" />} />;
-const keyLine = <AutomatedMateKeyLine {...automatedKey} />;
+const agentActions: AgentSettingsActions = {
+  available: true,
+  signIn: noop,
+  cancel: noop,
+  recheck: noop,
+  signOut: noop,
+};
+const agentName = (id: string) => (id === agentColleague ? "Jonah" : undefined);
 const nav = <Button variant="bare" render={<a href="?state=mate-page" />} />;
 const back = <MatesBack render={<a href="?state=one" />} />;
 const act = (id: string, label: string) => ({ id, label, onSelect: noop });
@@ -128,24 +146,26 @@ function Sections({
   const door = reader ? undefined : nav;
   return (
     <>
-      <MateSettingsSection title="Agents">
+      <Section title="Agents">
         {automated ? (
-          <MateSettingRow title="Organization key" line={keyLine} link={door} />
+          <Card size="rows">
+            <AgentSettingsRow
+              agentId="opencode"
+              line={`${automatedKey.organization}’s API key · ${automatedMateRow.spent}`}
+            />
+          </Card>
         ) : (
-          <>
-            <MateSettingRow
-              title="Codex"
-              line={needsSignIn ? "Not signed in" : "Signed in by Jonah"}
-            />
-            <MateSettingRow
-              title="Claude Code"
-              line="Not signed in"
-              control={!reader && press("Sign in")}
-            />
+          <ZeropsAgentAuthCard
+            snapshot={mateAgents}
+            actions={reader ? undefined : agentActions}
+            nameOf={agentName}
+            signInDemanded={needsSignIn}
+            viewer={agentViewer}
+          >
             {!reader && <MateSettingRow title="Models and usage in Settings" link={door} />}
-          </>
+          </ZeropsAgentAuthCard>
         )}
-      </MateSettingsSection>
+      </Section>
       {!reader && (
         <MateSettingsSection title="How it works">
           <MateSettingRow title="Persona" line="Default" control={press("Open")} />
@@ -328,6 +348,28 @@ export default defineFlow<
     }),
     reader: show({ kind: "list", count: 1, rows: row({ ...amosRow, state: "read-only" }) }),
     "mate-page": show(detail),
+    "agent-states": show({
+      ...detail,
+      children: (
+        <Section title="Agents">
+          <ZeropsAgentAuthCard
+            snapshot={agentRowStates}
+            actions={agentActions}
+            nameOf={agentName}
+            viewer={agentViewer}
+          >
+            <OpenCodeAgentRow
+              keyNames={["Anthropic"]}
+              manage={
+                <Button size="sm" variant="ghost">
+                  Add a key…
+                </Button>
+              }
+            />
+          </ZeropsAgentAuthCard>
+        </Section>
+      ),
+    }),
     "ready-to-merge": show({
       ...detail,
       chip: { change: ready.change, label: "ready to merge", tone: "warning" },
@@ -371,7 +413,7 @@ export default defineFlow<
     "sign-in-needed": show({
       ...detail,
       chip: signIn,
-      actions: press("Sign in", "primary"),
+      actions: press("Open conversation"),
       children: <Sections needsSignIn />,
     }),
     "read-only": show({

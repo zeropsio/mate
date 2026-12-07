@@ -191,7 +191,10 @@ export function MatesSection({
   const { linkTarget } = useEnvironmentLinks();
   const automated = members?.filter(isAutomatedMate) ?? [];
   const offers = mateTabOffers(door.kind, manageOrganization, automated.length > 0);
-  const spent = useAutomatedSpend(groupId, mateKey === undefined && automated.length > 0);
+  const spent = useAutomatedSpend(
+    groupId,
+    automated.some((mate) => mateKey === undefined || mate.key === mateKey),
+  );
 
   if (tree.state === "refused" || tree.state === "unreachable") {
     return (
@@ -249,7 +252,11 @@ export function MatesSection({
         organization={organization}
         projectReadOnly={projectReadOnly}
         {...target(member.projectId)}
-        automationLink={offers.automationLink}
+        spent={
+          spent === undefined || !isAutomatedMate(member)
+            ? undefined
+            : automatedMateSpent(spent.get(member.projectId) ?? 0)
+        }
       />
     );
   }

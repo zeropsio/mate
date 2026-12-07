@@ -14,6 +14,7 @@ import { agentNameOf } from "@t3tools/shared/threadStatus";
 import { MATE_STOP_WORDS, type MateRowSecond } from "~/components/zerops/SidebarMateRow.logic";
 import type { ZeropsMenuSeparator } from "~/components/zerops/ZeropsProjectMenu";
 import type { AddMateDoor } from "~/zerops/addMateDoor";
+import { automatedMateOutOfCredit } from "~/zerops/automatedMate.logic";
 import { mateFailureWords } from "~/zerops/noticeWords";
 
 /** A section keeps its application's HQ rows in HQ order, including open births. */
@@ -176,7 +177,7 @@ export function settingsMateRowLine(
 }
 
 function automatedFailureLine(error: string, reason: string | undefined): string {
-  if (/^Payment Required: You have exhausted your budget\b/i.test(error)) {
+  if (automatedMateOutOfCredit(error)) {
     return "Stopped: the model account is out of credit";
   }
   return reason !== undefined && reason !== error

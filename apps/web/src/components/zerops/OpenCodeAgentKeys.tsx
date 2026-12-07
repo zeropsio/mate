@@ -1,94 +1,83 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-
 import {
   defaultOpenCodeInstance,
   OPENCODE_KEY_PROVIDERS,
-  openCodeFreeModelChosen,
   openCodeKeyIsSet,
 } from "@t3tools/shared/openCodeKeyProviders";
+import { useState, type ReactNode } from "react";
 
-import { OpenCodeIcon } from "~/components/Icons";
+import { OpenCodeProviderKeys } from "~/components/settings/OpenCodeProviderKeys";
 import { Button } from "~/components/ui/button";
+import {
+  Dialog,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "~/components/ui/dialog";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
 import { useEnvironment } from "~/state/environments";
-import { usePlatformCapabilities } from "../../zerops/usePlatformCapabilities";
-import { OpenCodeProviderKeys } from "../settings/OpenCodeProviderKeys";
-import { LogoTile } from "~/components/ui/logo-tile";
-import { Text } from "~/components/ui/text";
-import { Separator } from "~/components/ui/separator";
 
-/**
- * OpenCode's row among the Mate's coding agents: Mate signs nobody in to it,
- * but the model providers it runs by API key are signed in here, as in its
- * settings. Only where this Mate has OpenCode.
- */
-export function OpenCodeAgentKeys({ environmentId }: { readonly environmentId: EnvironmentId }) {
-  const providers = useEnvironment(environmentId)?.serverConfig?.providers;
-  const capabilities = usePlatformCapabilities(environmentId);
-  // Offered until the role is known to forbid it, as every project control is; the server decides.
-  const readOnly = capabilities.projectAccessKnown && !capabilities.operate;
-  const installed = providers?.some(
-    (provider) => provider.driver === "opencode" && provider.installed,
-  );
-  if (installed !== true) return null;
+import { AgentSettingsRow } from "./AgentSettingsRow";
+
+/** OpenCode's agent row: the providers whose keys are set, and the verb that adds one. */
+export function OpenCodeAgentRow({
+  keyNames,
+  manage,
+}: {
+  readonly keyNames: ReadonlyArray<string>;
+  readonly manage?: ReactNode;
+}) {
   return (
-    <>
-      <Separator />
-      <div className="flex items-start gap-3 px-4 py-2.5" data-zerops-opencode-keys>
-        <LogoTile>
-          <OpenCodeIcon />
-        </LogoTile>
-        <div className="grid min-w-0 flex-1 gap-1">
-          <Text variant="heading">OpenCode</Text>
-          <OpenCodeProviderKeys environmentId={environmentId} readOnly={readOnly} />
-        </div>
-      </div>
-    </>
+    <AgentSettingsRow agentId="opencode" line={keyNames.join(", ") || undefined} control={manage} />
   );
 }
 
-/**
- * OpenCode as one line among the Mate's home card's agents: whether a model key is set or its free
- * models are chosen, and the press that opens them (`OpenCodeAgentKeys`). Only where this Mate has
- * OpenCode.
- */
-export function OpenCodeAgentLine({
+export function OpenCodeAgentKeys({
   environmentId,
-  onManage,
+  writable,
 }: {
   readonly environmentId: EnvironmentId;
-  readonly onManage: () => void;
+  readonly writable: boolean;
 }) {
-  const providers = useEnvironment(environmentId)?.serverConfig?.providers;
+  const environment = useEnvironment(environmentId);
   const settings = useEnvironmentSettings(environmentId);
-  const installed = providers?.some(
-    (provider) => provider.driver === "opencode" && provider.installed,
-  );
-  if (installed !== true) return null;
+  const [managing, setManaging] = useState(false);
   const instance = defaultOpenCodeInstance(settings);
-  const keyed =
-    instance !== undefined &&
-    OPENCODE_KEY_PROVIDERS.some((provider) => openCodeKeyIsSet(instance, provider));
-  const free = openCodeFreeModelChosen(providers, settings.defaultModelSelection);
+  const keys = OPENCODE_KEY_PROVIDERS.filter((provider) => openCodeKeyIsSet(instance, provider));
+  const disabled = environment?.connection.phase !== "connected";
   return (
-    <li
-      className="flex min-h-10 min-w-0 items-center justify-between gap-3 py-1.5"
-      data-zerops-opencode-keys=""
-    >
-      <span className="flex min-w-0 items-center gap-2.5">
-        <LogoTile size="sm">
-          <OpenCodeIcon />
-        </LogoTile>
-        <Text className="shrink-0" variant="heading">
-          OpenCode
-        </Text>
-        <Text className="min-w-0" truncate variant="description">
-          {keyed ? "a model key is set" : free ? "runs on free models" : "needs a model key"}
-        </Text>
-      </span>
-      <Button onClick={onManage} size="sm" variant={keyed || free ? "ghost" : "link"}>
-        {keyed || free ? "Manage" : "Add key"}
-      </Button>
-    </li>
+    <>
+      <OpenCodeAgentRow
+        keyNames={keys.map(({ name }) => name)}
+        manage={
+          writable && (
+            <Button disabled={disabled} onClick={() => setManaging(true)} size="sm" variant="ghost">
+              Add a key…
+            </Button>
+          )
+        }
+      />
+      {keys.length > 0 && (
+        <OpenCodeProviderKeys
+          configuredRows
+          disabled={disabled}
+          environmentId={environmentId}
+          readOnly={!writable}
+        />
+      )}
+      {managing && writable && (
+        <Dialog open onOpenChange={setManaging}>
+          <DialogPopup>
+            <DialogHeader>
+              <DialogTitle>OpenCode keys</DialogTitle>
+            </DialogHeader>
+            <DialogPanel>
+              <OpenCodeProviderKeys environmentId={environmentId} readOnly={disabled} />
+            </DialogPanel>
+          </DialogPopup>
+        </Dialog>
+      )}
+    </>
   );
 }

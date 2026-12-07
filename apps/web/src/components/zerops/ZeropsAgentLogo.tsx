@@ -6,10 +6,18 @@ import { PROVIDER_ICON_BY_PROVIDER } from "../chat/providerIconUtils";
 export function ZeropsAgentLogo({
   agentId,
   className,
+  fallback,
 }: {
   readonly agentId: ZeropsAgentId;
   readonly className?: string;
+  readonly fallback?: string;
 }) {
   const Logo = PROVIDER_ICON_BY_PROVIDER[driverKindForAgent(agentId)];
-  return Logo === undefined ? null : <Logo aria-hidden="true" className={className} />;
+  return Logo === undefined ? (
+    fallback === undefined ? null : (
+      <span aria-hidden="true">{fallback}</span>
+    )
+  ) : (
+    <Logo aria-hidden="true" className={className} />
+  );
 }

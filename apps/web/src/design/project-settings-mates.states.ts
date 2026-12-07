@@ -9,6 +9,11 @@ export default {
     { id: "work-stopped", label: "Automated Mate whose work stopped", shows: "list" },
     { id: "reader", label: "Mates with read access", shows: "list" },
     { id: "mate-page", shows: "detail", label: "Mate whose change is ready to accept" },
+    {
+      id: "agent-states",
+      shows: "detail",
+      label: "Agent accounts, expired sign-in, project key, waiting for a code and OpenCode keys",
+    },
     { id: "ready-to-merge", shows: "detail", label: "Mate whose change is ready to merge" },
     { id: "live", shows: "detail", label: "Mate whose change is live" },
     { id: "coming", shows: "detail", label: "Mate being set up" },

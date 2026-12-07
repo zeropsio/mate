@@ -28,7 +28,9 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
+import { Row } from "../ui/row";
 import { Text } from "~/components/ui/text";
+import { requestConfirmDialog } from "~/confirmDialog";
 
 /**
  * How OpenCode runs, each one line: its free models, chosen or not, and the model providers it
@@ -40,9 +42,13 @@ import { Text } from "~/components/ui/text";
 export function OpenCodeProviderKeys({
   environmentId,
   readOnly,
+  configuredRows = false,
+  disabled = false,
 }: {
   readonly environmentId: EnvironmentId;
   readonly readOnly: boolean;
+  readonly configuredRows?: boolean;
+  readonly disabled?: boolean;
 }) {
   const settings = useEnvironmentSettings(environmentId);
   const providers = useEnvironment(environmentId)?.serverConfig?.providers;
@@ -64,7 +70,7 @@ export function OpenCodeProviderKeys({
   const free = chosen ? settings.defaultModelSelection : openCodeFreeModelSelection(providers);
   return (
     <div className="grid gap-2" data-opencode-provider-keys>
-      {free === null || free === undefined ? null : (
+      {configuredRows || free === null || free === undefined ? null : (
         <OpenCodeFreeModelsRow
           chosen={chosen}
           modelName={
@@ -81,12 +87,16 @@ export function OpenCodeProviderKeys({
           readOnly={readOnly}
         />
       )}
-      {OPENCODE_KEY_PROVIDERS.map((provider) => (
+      {OPENCODE_KEY_PROVIDERS.filter(
+        (provider) => !configuredRows || openCodeKeyIsSet(instance, provider),
+      ).map((provider) => (
         <OpenCodeProviderKeyRow
           key={provider.id}
           provider={provider}
           keySet={openCodeKeyIsSet(instance, provider)}
           readOnly={readOnly}
+          configuredRow={configuredRows}
+          disabled={disabled}
           onSave={(key) => writeInstance(withOpenCodeKey(instance, provider, key))}
           onRemove={() => writeInstance(withoutOpenCodeKey(instance, provider))}
         />
@@ -175,6 +185,8 @@ export function OpenCodeProviderKeyRow({
   readOnly,
   onSave,
   onRemove,
+  configuredRow = false,
+  disabled = false,
 }: {
   readonly provider: OpenCodeKeyProvider;
   readonly keySet: boolean;
@@ -182,6 +194,8 @@ export function OpenCodeProviderKeyRow({
   /** Resolves with the failure's words, or null once the server took the write. */
   readonly onSave: (key: string) => Promise<string | null>;
   readonly onRemove: () => Promise<string | null>;
+  readonly configuredRow?: boolean;
+  readonly disabled?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [key, setKey] = useState("");
@@ -204,6 +218,36 @@ export function OpenCodeProviderKeyRow({
       setError(failure);
     });
   };
+
+  if (configuredRow) {
+    return (
+      <Row
+        className="ms-11"
+        size="sm"
+        controlStays
+        title={`${provider.name} key`}
+        line={error ?? undefined}
+        control={
+          readOnly ? undefined : (
+            <Button
+              disabled={disabled || pending}
+              onClick={() => {
+                void requestConfirmDialog(`Remove the ${provider.name} key from OpenCode?`, {
+                  variant: "destructive",
+                })?.then((confirmed) => {
+                  if (confirmed) run(false, onRemove);
+                });
+              }}
+              size="sm"
+              variant="ghost"
+            >
+              Remove…
+            </Button>
+          )
+        }
+      />
+    );
+  }
 
   if (editing && !readOnly) {
     return (

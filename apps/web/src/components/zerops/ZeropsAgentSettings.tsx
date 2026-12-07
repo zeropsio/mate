@@ -1,0 +1,211 @@
+import { useAtomValue } from "@effect/atom-react";
+import { hqMateOverviewAtom } from "@t3tools/client-runtime/data";
+import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
+import { mateLoginRows } from "@t3tools/client-runtime/zerops/logins";
+import { recordedAgentSignIns } from "@t3tools/client-runtime/zerops/mateSignIn";
+import {
+  agentIdForDriverKind,
+  agentIdForProviderInstance,
+  isZeropsAgentId,
+  type CrewSnapshot,
+  type EnvironmentId,
+  type ZeropsAgentId,
+} from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
+import type { ReactNode } from "react";
+
+import { Card } from "~/components/ui/card";
+import { Section } from "~/components/ui/section";
+import { Skeleton } from "~/components/ui/skeleton";
+import { Text } from "~/components/ui/text";
+import { useThreadShell } from "~/state/entities";
+import { useEnvironment } from "~/state/environments";
+import { useAtomCommand } from "~/state/use-atom-command";
+import { zeropsCommands } from "~/state/zeropsCommands";
+import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
+import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
+import { useAgentLoginCancel } from "~/zerops/useAgentLoginCancel";
+import { useAgentSignOut } from "~/zerops/useAgentSignOut";
+import { useMateLogins } from "~/zerops/useMateLogins";
+import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
+import { usePersonNames } from "~/zerops/useZeropsMateOwners";
+
+import { AgentSettingsRow } from "./AgentSettingsRow";
+import { OpenCodeAgentKeys } from "./OpenCodeAgentKeys";
+import { ZeropsAgentAuthCard, type AgentSettingsActions } from "./ZeropsAgentAuthCard";
+import { recordedAgentRows } from "./ZeropsAgentAuthCard.logic";
+
+const EMPTY = Atom.make(() => undefined);
+const RESET_TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+
+/** Hooks are scoped to this Mate. An HQ digest can name a signer before its own feed answers. */
+export function ZeropsAgentSettings({
+  environmentId,
+  projectId,
+  orgId,
+  mateName = null,
+  crew,
+  writable,
+  embedded = false,
+  section = false,
+  signInDemanded = false,
+  conversationAgentId,
+  openAgentSignIn,
+  children,
+}: {
+  readonly environmentId: EnvironmentId | null;
+  readonly projectId?: string | undefined;
+  readonly orgId?: string | undefined;
+  readonly mateName?: string | null;
+  readonly crew: CrewSnapshot | null;
+  readonly writable: boolean;
+  readonly embedded?: boolean;
+  readonly section?: boolean;
+  readonly signInDemanded?: boolean;
+  readonly conversationAgentId?: ZeropsAgentId | undefined;
+  readonly openAgentSignIn: AgentSettingsActions["signIn"];
+  readonly children?: ReactNode;
+}) {
+  const auth = useZeropsAgentAuth(environmentId);
+  // Keep the raw credential evidence here. The send gate and sign-in dialog treat an unrecorded
+  // credential as signed out, while this row can say why it is unusable.
+  const authView = zeropsAgentAuthView(auth, { includeUnrecorded: true });
+  const snapshot = authView.snapshot?.available === true ? authView.snapshot : null;
+  const environment = useEnvironment(environmentId);
+  const capabilities = environment?.serverConfig?.environment?.capabilities;
+  const available =
+    environment?.connection.phase === "connected" &&
+    auth?.state === "known" &&
+    auth.freshness.kind === "live";
+  const viewer = useZeropsSessionOptional()?.user?.id;
+  const nameOf = usePersonNames(orgId);
+  const cancel = useAgentLoginCancel(environmentId);
+  const signOut = useAgentSignOut(environmentId);
+  const logins = useMateLogins(environmentId);
+  const checkAuth = useAtomCommand(zeropsCommands.agentAuthCheck, "zerops agent auth check");
+  const digest = useAtomValue(
+    projectId === undefined ? EMPTY : hqMateOverviewAtom(projectId),
+    (answer) => (snapshot === null ? answer?.logins : undefined),
+  );
+  const mainId = useAtomValue(
+    projectId === undefined ? EMPTY : hqMateOverviewAtom(projectId),
+    (answer) =>
+      signInDemanded && conversationAgentId === undefined ? answer?.main?.id : undefined,
+  );
+  const main = useThreadShell(
+    environmentId === null || mainId === undefined ? null : { environmentId, threadId: mainId },
+  );
+  const mainInstance = main?.modelSelection.instanceId;
+  const preferred =
+    conversationAgentId ??
+    agentIdForDriverKind(
+      environment?.serverConfig?.providers.find(({ instanceId }) => instanceId === mainInstance)
+        ?.driver,
+    ) ??
+    agentIdForProviderInstance(mainInstance);
+  const activity = projectId === undefined ? EMPTY : mateActivityAtom(projectId);
+  const limitedProvider = useAtomValue(activity, (answer) => answer?.limitProvider);
+  const pausedUntil = useAtomValue(activity, (answer) => answer?.pausedUntil);
+  const providerName = limitedProvider?.toLowerCase();
+  const limitedAgent = isZeropsAgentId(providerName)
+    ? providerName
+    : providerName === "claude" || providerName === "claude code"
+      ? "claude-code"
+      : agentIdForDriverKind(limitedProvider);
+  const usageLimit =
+    limitedAgent !== undefined && pausedUntil !== undefined
+      ? {
+          agent: limitedAgent,
+          line: `At its usage limit until ${RESET_TIME.format(new Date(pausedUntil))}`,
+        }
+      : undefined;
+  const actions: AgentSettingsActions | undefined =
+    writable && environmentId !== null
+      ? {
+          available,
+          signIn: openAgentSignIn,
+          cancel,
+          recheck: (agentId, loginId) => {
+            void checkAuth({
+              environmentId,
+              input: { agentId, ...(loginId === undefined ? {} : { loginId }) },
+            });
+          },
+          signOut: capabilities?.agentSignOut === true ? signOut.signOut : undefined,
+          signOutStatus: signOut.statusFor,
+          addLogin:
+            capabilities?.mateLogins === true
+              ? async (input) => {
+                  const id = await logins.add(input);
+                  if (id === undefined) return false;
+                  if (input.kind === "subscription") openAgentSignIn(input.agent, id);
+                  return true;
+                }
+              : undefined,
+          addLoginError: logins.addError,
+          signOutLogin: capabilities?.agentSignOut === true ? logins.signOut : undefined,
+          removeLogin: capabilities?.mateLogins === true ? logins.remove : undefined,
+          loginStatus: logins.statusFor,
+        }
+      : undefined;
+  const openCodeInstalled = environment?.serverConfig?.providers.some(
+    (provider) => provider.driver === "opencode" && provider.installed,
+  );
+  const openCode =
+    environmentId === null || openCodeInstalled !== true ? null : (
+      <OpenCodeAgentKeys environmentId={environmentId} writable={writable} />
+    );
+
+  let content;
+  if (snapshot !== null) {
+    content = (
+      <ZeropsAgentAuthCard
+        snapshot={snapshot}
+        logins={mateLoginRows(snapshot, crew)}
+        viewer={viewer}
+        nameOf={nameOf}
+        mateName={mateName}
+        actions={actions}
+        signInDemanded={signInDemanded}
+        conversationAgentId={preferred}
+        usageLimit={usageLimit}
+        embedded
+      >
+        {openCode}
+        {children}
+      </ZeropsAgentAuthCard>
+    );
+  } else {
+    const recorded = recordedAgentRows(recordedAgentSignIns(digest), viewer, nameOf);
+    const unknown = authView.unknown;
+    if (recorded.length === 0 && unknown === null && openCode === null && children == null)
+      return null;
+    content = (
+      <>
+        {recorded.map(({ id, line }) => (
+          <AgentSettingsRow key={id} agentId={id} line={line} />
+        ))}
+        {recorded.length === 0 &&
+          unknown !== null &&
+          (auth?.state === "reading" ? (
+            <div role="status" aria-label={unknown.text}>
+              {Array.from({ length: 5 }, (_, index) => (
+                <div aria-hidden="true" className="flex h-14 items-center gap-3 px-3" key={index}>
+                  <Skeleton className="size-8" />
+                  <Skeleton className="h-4 w-24" />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <Text className="px-3 py-2" render={<p />} variant="description">
+              {unknown.text}
+            </Text>
+          ))}
+        {openCode}
+        {children}
+      </>
+    );
+  }
+  const card = embedded ? content : <Card size="rows">{content}</Card>;
+  return section ? <Section title="Agents">{card}</Section> : card;
+}

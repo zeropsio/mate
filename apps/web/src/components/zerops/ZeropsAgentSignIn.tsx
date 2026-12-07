@@ -90,6 +90,7 @@ import {
   REPLACE_SIGN_IN_PRESS,
   replacedSignInLine,
   SHOW_WHATS_HAPPENING,
+  signInOpenedAt,
   signInAgents,
   startsAtOnce,
   signInFoot,
@@ -147,6 +148,7 @@ interface AgentSignInViewProps {
    * sign the Mate in (`mateSignInStanding`).
    */
   readonly openCode?: ReactNode | undefined;
+  readonly onAddLogin?: (() => void) | undefined;
 }
 
 /** OpenCode's card: it runs on its free models or a model provider's API key, never an account. */
@@ -165,9 +167,11 @@ export function AgentSignInView(props: AgentSignInViewProps) {
     fixed ? (agents[0]?.agentId ?? null) : null,
   );
   // When the open card's attempt began: a failure left from an earlier one is not its outcome.
-  const [since, setSince] = useState<number | null>(() => (fixed ? Date.now() : null));
   const open = openAgentOf(agents, chosen);
   const openAgent = agents.find((agent) => agent.agentId === open);
+  const [since, setSince] = useState<number | null>(() =>
+    fixed ? signInOpenedAt(openAgent?.login, Date.now()) : null,
+  );
   const [keysOpen, setKeysOpen] = useState(false);
 
   // Folds the open card: a login it started stops, so another can start.
@@ -180,7 +184,12 @@ export function AgentSignInView(props: AgentSignInViewProps) {
   // Choosing a card normally starts its login. A card with a credential asks before replacing it.
   const [waitsForPress, setWaitsForPress] = useState(() => {
     const opened = agents.find((agent) => agent.agentId === chosen);
-    return fixed && opened !== undefined && !startsAtOnce(opened);
+    return (
+      fixed &&
+      opened !== undefined &&
+      !loginRunning(opened.login) &&
+      (!startsAtOnce(opened) || props.onAddLogin !== undefined)
+    );
   });
   const choose = (agentId: ZeropsAgentId) => {
     if (openAgent !== undefined && openAgent.agentId !== agentId && loginRunning(openAgent.login))
@@ -195,7 +204,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
       props.onStart(agentId);
   };
 
-  const started = useRef(false);
+  const started = useRef(fixed && loginRunning(openAgent?.login));
   useEffect(() => {
     if (!fixed || waitsForPress || started.current || chosen === null || props.available === false)
       return;
@@ -223,21 +232,26 @@ export function AgentSignInView(props: AgentSignInViewProps) {
         </div>
       );
     if (openAgent === undefined || option !== openAgent.agentId) return null;
+    const waiting = waitsForPress && chosen === openAgent.agentId;
+    const replacing = !startsAtOnce(openAgent);
     return (
       <OpenCard
         {...props}
         agent={openAgent}
         since={since}
         replace={
-          waitsForPress && chosen === openAgent.agentId
-            ? replacedSignInLine({
-                agentId: openAgent.agentId,
-                authorizedBy: openAgent.authorizedBy,
-                viewerSubject: props.viewerSubject,
-                nameOf: props.nameOf ?? NO_NAMES,
-              })
-            : null
+          !waiting
+            ? null
+            : replacing
+              ? replacedSignInLine({
+                  agentId: openAgent.agentId,
+                  authorizedBy: openAgent.authorizedBy,
+                  viewerSubject: props.viewerSubject,
+                  nameOf: props.nameOf ?? NO_NAMES,
+                })
+              : "Choose how to sign in."
         }
+        replacing={replacing}
         onDismiss={props.onDismiss ?? fold}
         onReplace={() => {
           setWaitsForPress(false);
@@ -393,6 +407,8 @@ function OpenCard({
   available = true,
   since,
   replace,
+  replacing,
+  onAddLogin,
   onReplace,
   onDismiss,
   onRetry,
@@ -404,6 +420,7 @@ function OpenCard({
   readonly since: number | null;
   /** What signing in replaces, while the login waits for the person's press; null once it does not. */
   readonly replace: string | null;
+  readonly replacing: boolean;
   readonly onReplace: () => void;
   readonly onRetry: () => void;
 }) {
@@ -506,7 +523,7 @@ function OpenCard({
           <div className={STEP_CLASS} data-sign-in-step="replace">
             <span />
             <span className={STEP_WORDS_CLASS}>{replace}</span>
-            <div className={cn(STEP_PRESS_CLASS, "flex gap-2")}>
+            <div className={cn(STEP_PRESS_CLASS, "flex flex-wrap gap-2")}>
               <Button
                 data-sign-in-replace-cancel
                 autoFocus
@@ -516,8 +533,18 @@ function OpenCard({
               >
                 Cancel
               </Button>
-              <Button data-sign-in-replace onClick={onReplace} size="sm">
-                {REPLACE_SIGN_IN_PRESS}
+              {onAddLogin && (
+                <Button disabled={!available} onClick={onAddLogin} size="sm" variant="ghost">
+                  Add another login…
+                </Button>
+              )}
+              <Button
+                data-sign-in-replace={replacing || undefined}
+                disabled={!available}
+                onClick={onReplace}
+                size="sm"
+              >
+                {replacing ? REPLACE_SIGN_IN_PRESS : "Sign in"}
               </Button>
             </div>
           </div>
@@ -883,6 +910,7 @@ export function ZeropsAgentSignIn({
   agentId = null,
   login = null,
   onDismiss,
+  onAddLogin,
 }: {
   readonly environmentId: EnvironmentId | null;
   readonly mateName: string | null;
@@ -891,6 +919,7 @@ export function ZeropsAgentSignIn({
   /** Opened on a login beyond the agents' own. */
   readonly login?: SignInLogin | null;
   readonly onDismiss?: (() => void) | undefined;
+  readonly onAddLogin?: (() => void) | undefined;
 }) {
   const auth = useZeropsAgentAuth(environmentId);
   const snapshot = zeropsAgentAuthView(auth).snapshot;
@@ -960,6 +989,7 @@ export function ZeropsAgentSignIn({
       onCancel={onCancel}
       onStart={onStart}
       onDismiss={onDismiss}
+      onAddLogin={onAddLogin}
       onSubmitCode={onSubmitCode}
       terminal={terminal}
       title={login?.title}
@@ -1030,12 +1060,14 @@ export function ZeropsAgentSignInDialog({
   agentId,
   login = null,
   onClose,
+  onAddLogin,
 }: {
   readonly environmentId: EnvironmentId | null;
   readonly mateName: string | null;
   readonly agentId: ZeropsAgentId | null;
   readonly login?: SignInLogin | null;
   readonly onClose: () => void;
+  readonly onAddLogin?: (() => void) | undefined;
 }) {
   const snapshot = zeropsAgentAuthView(useZeropsAgentAuth(environmentId)).snapshot;
   const shown = login?.agentId ?? agentId;
@@ -1043,7 +1075,7 @@ export function ZeropsAgentSignInDialog({
     login !== null
       ? login.login
       : snapshot?.agents.find((agent) => agent.agentId === agentId)?.login;
-  const [openedAt] = useState(() => Date.now());
+  const [openedAt] = useState(() => signInOpenedAt(attempt, Date.now()));
   const signedIn = currentAttempt(attempt, openedAt)?.phase === "succeeded";
   useEffect(() => {
     if (!signedIn) return;
@@ -1064,6 +1096,7 @@ export function ZeropsAgentSignInDialog({
           environmentId={environmentId}
           login={login}
           onDismiss={onClose}
+          onAddLogin={onAddLogin}
           mateName={mateName}
         />
       </ZeropsAgentSignInDialogPopup>

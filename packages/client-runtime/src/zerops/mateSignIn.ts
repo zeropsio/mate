@@ -1,6 +1,6 @@
-import { isZeropsAgentId, type ZeropsAgentId, type ZeropsLoginState } from "@t3tools/contracts";
+import { isZeropsAgentId, ZeropsAgentId, type ZeropsLoginState } from "@t3tools/contracts";
 import type { HqMateEntry } from "@t3tools/shared/hqStream";
-import type { OverviewIdentity } from "@t3tools/shared/mateLink";
+import type { OverviewIdentity, OverviewLogins } from "@t3tools/shared/mateLink";
 import { ZEROPS_AGENT_NAMES } from "./agentSignIn.ts";
 
 interface MateSignInLogin {
@@ -15,6 +15,21 @@ function loginAuthorized(login: MateSignInLogin): boolean {
 
 export function mateLoginSigner(login: MateSignInLogin): string | null {
   return !login.token && loginAuthorized(login) ? login.signedInBy : null;
+}
+
+export type RecordedAgentSignIn =
+  | { readonly agentId: ZeropsAgentId; readonly kind: "key" }
+  | { readonly agentId: ZeropsAgentId; readonly kind: "personal"; readonly signer: string };
+
+/** The agent sign-ins HQ can name while the Mate's own feed is unavailable. */
+export function recordedAgentSignIns(logins: OverviewLogins | undefined) {
+  return ZeropsAgentId.literals.flatMap<RecordedAgentSignIn>((agentId) => {
+    const login = logins?.[agentId];
+    if (login === undefined) return [];
+    if (login.present && login.token) return [{ agentId, kind: "key" }];
+    const signer = mateLoginSigner(login);
+    return signer === null ? [] : [{ agentId, kind: "personal", signer }];
+  });
 }
 
 interface SignInStandingBase {

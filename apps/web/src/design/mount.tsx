@@ -37,6 +37,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
+import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
@@ -72,6 +73,9 @@ import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 
 import { NOW } from "./time.fixtures";
+
+/** The kit's reference clock as a DateTime, for fixtures whose contract holds one. */
+export const fixtureNow = DateTime.makeUnsafe(NOW);
 
 interface FlowState<Id extends string> {
   readonly id: Id;

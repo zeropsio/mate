@@ -278,6 +278,10 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - The client runtime owns the wording for an agent or login's sign-in standing. Coding agents
   and the model picker read it, and the server and composer use it to say why a credential
   prevents a turn.
+- Mate Settings and the chat panel use the same agent rows. The live feed supplies credential
+  state and attempts. A writer keeps the last live rows with disabled controls when the feed
+  becomes stale. A reader without a Mate connection sees HQ's recorded signers. Sign-in verbs
+  open the shared dialog, which handles the browser step and any verification code.
 - The Board’s waiting box and doors, the Overview cards and filter, and the menu and rail take
   their waiting counts from `needsYou`. Each shows the organization,
   application or Mate slice it can open. Details supply titles and destinations for those keys.

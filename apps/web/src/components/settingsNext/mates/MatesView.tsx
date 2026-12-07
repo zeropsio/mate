@@ -25,10 +25,8 @@ import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 
 import {
-  automatedMateKeyLine,
   settingsMateRowChip,
   settingsMateRowLine,
-  type AutomatedMateKey,
   type MateChip,
   type matePageOffers,
   type SettingsMateRowFacts,
@@ -87,10 +85,6 @@ export function SettingsMateRow({
       }
     />
   );
-}
-
-export function AutomatedMateKeyLine(automatedKey: AutomatedMateKey) {
-  return automatedMateKeyLine(automatedKey);
 }
 
 export function MateSettingRow({

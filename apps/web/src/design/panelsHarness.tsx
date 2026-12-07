@@ -976,9 +976,8 @@ const AGENTS: ZeropsAgentAuthSnapshot = {
 const agents = (
   <ZeropsAgentAuthCard
     conversationAgentId="claude-code"
-    density="compact"
-    onCancel={() => {}}
-    onSignIn={() => {}}
+    embedded
+    actions={{ available: true, cancel: () => {}, recheck: () => {}, signIn: () => {} }}
     snapshot={AGENTS}
   />
 );
@@ -1011,11 +1010,10 @@ const AGENTS_ATTENTION: ZeropsAgentAuthSnapshot = {
 const agentsAttention = (
   <ZeropsAgentAuthCard
     conversationAgentId="claude-code"
-    density="compact"
-    onCancel={() => {}}
-    onSignIn={() => {}}
+    embedded
+    actions={{ available: true, cancel: () => {}, recheck: () => {}, signIn: () => {} }}
     snapshot={AGENTS_ATTENTION}
-    viewerSubject={ZeropsUserId.make("u-me")}
+    viewer={ZeropsUserId.make("u-me")}
   />
 );
 

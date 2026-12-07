@@ -22,29 +22,36 @@ import { ZeropsAgentSignInDialog } from "./ZeropsAgentSignIn";
 import { useZeropsMateDirectory } from "~/zerops/useZeropsMates";
 import { zeropsMateAt } from "~/zerops/mateIdentities";
 
+export type OpenZeropsAgentSignIn = (
+  agentId: ZeropsAgentId,
+  loginId?: string,
+  onAddLogin?: () => void,
+) => void;
+
 export function useZeropsAgentSignInDialog(environmentId: EnvironmentId | null): {
-  readonly openFor: (agentId: ZeropsAgentId, loginId?: string) => void;
+  readonly openFor: OpenZeropsAgentSignIn;
   readonly dialog: ReactNode;
 } {
   const directory = useZeropsMateDirectory();
   const whoLivesHere = environmentId === null ? null : zeropsMateAt(directory, environmentId);
-  const [openAgentId, setOpenAgentId] = useState<ZeropsAgentId | null>(null);
-
-  const [openLoginId, setOpenLoginId] = useState<string | undefined>();
+  const [opened, setOpened] = useState<{
+    readonly agentId: ZeropsAgentId;
+    readonly loginId: string | undefined;
+    readonly onAddLogin: (() => void) | undefined;
+  } | null>(null);
   const snapshot = zeropsAgentAuthView(useZeropsAgentAuth(environmentId)).snapshot;
-  const login = snapshot?.logins?.find((row) => row.id === openLoginId && !row.default);
-  const openFor = useCallback((agentId: ZeropsAgentId, loginId?: string) => {
-    setOpenAgentId(agentId);
-    setOpenLoginId(loginId);
+  const login = snapshot?.logins?.find((row) => row.id === opened?.loginId && !row.default);
+  const openFor = useCallback<OpenZeropsAgentSignIn>((agentId, loginId, onAddLogin) => {
+    setOpened({ agentId, loginId, onAddLogin });
   }, []);
   const close = useCallback(() => {
-    setOpenAgentId(null);
+    setOpened(null);
   }, []);
 
   const dialog =
-    openAgentId === null || (openLoginId !== undefined && login === undefined) ? null : (
+    opened === null || (opened.loginId !== undefined && login === undefined) ? null : (
       <ZeropsAgentSignInDialog
-        agentId={openAgentId}
+        agentId={opened.agentId}
         login={
           login === undefined
             ? null
@@ -57,6 +64,14 @@ export function useZeropsAgentSignInDialog(environmentId: EnvironmentId | null):
         }
         environmentId={environmentId}
         mateName={whoLivesHere?.kind === "mate" ? whoLivesHere.mate.name : null}
+        onAddLogin={
+          opened.onAddLogin === undefined
+            ? undefined
+            : () => {
+                close();
+                opened.onAddLogin?.();
+              }
+        }
         onClose={close}
       />
     );

@@ -2,1090 +2,485 @@ import {
   AGENT_OWNERSHIP_RECOVERY_LABEL,
   ZEROPS_AGENT_NAMES,
 } from "@t3tools/client-runtime/zerops/agentSignIn";
-/**
- * One row per agent CLI (Claude Code, Codex): its authorization state and,
- * when the user needs to act, a "Sign in" button — or, while a server-driven
- * login session (S7 follow-up F8) is actually running, whatever THAT phase
- * needs: a disabled placeholder while the server navigates the CLI's own
- * menus, an "Open sign-in link" + copy actions once a URL (and, for Codex, a
- * device code) is known, a "paste the code" prompt, or a retry
- * button on failure.
- *
- * The button's handler is a prop — this component never reaches the
- * terminal or the RPC layer itself, so it renders with `renderToStaticMarkup`
- * alone. `useAgentLogin` is what the handler actually does (asks the server
- * to run the login and opens the terminal panel so the user can watch it);
- * whether its header demands a sign-in is the conversation's admission
- * (`agentAdmission`), handed in as `signInDemanded`: the Mate's own agent, not any agent.
- *
- * Crew mode's *Runs on* (PRD §4.3) makes it a list of logins, not two fixed
- * agents: under each agent's own row come its further logins — a second
- * account, an API key — each saying whose it is and which crewmates run on it,
- * then *Add another login* where the server keeps logins. Without `logins` the
- * card is exactly the two agent rows it always was.
- */
-import { Card } from "../ui/card";
+import { agentSignInStanding } from "@t3tools/client-runtime/zerops/agentLogin";
+import { crewLoginRunsWord } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { mateLoginSignerLine, type MateLoginRow } from "@t3tools/client-runtime/zerops/logins";
 import type {
-  EnvironmentId,
-  ZeropsAgentAuth,
   ZeropsAgentAuthSnapshot,
   ZeropsAgentId,
   ZeropsLoginAddInput,
   ZeropsLoginKind,
   ZeropsUserId,
 } from "@t3tools/contracts";
-import {
-  agentOwnershipNeedsAttention,
-  agentOwnershipNotice,
-  resolveAgentOwnership,
-  type ZeropsAgentOwnership,
-} from "@t3tools/client-runtime/zerops/agentOwnership";
-
-import { crewLoginRunsWord } from "@t3tools/client-runtime/zerops/crew/phrases";
-import { mateLoginSignerLine, type MateLoginRow } from "@t3tools/client-runtime/zerops/logins";
+import { EllipsisIcon } from "lucide-react";
 import { Fragment, useId, useState, type ReactNode } from "react";
 
-import { formatTimestamp } from "~/timestampFormat";
-import { ZeropsAgentLogo } from "./ZeropsAgentLogo";
 import { Button } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
+import {
+  Dialog,
+  DialogClose,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
-import {
-  agentSignInStanding,
-  type AgentSignInStanding,
-} from "@t3tools/client-runtime/zerops/agentLogin";
-import { resolveAgentAuthorizer } from "@t3tools/client-runtime/zerops/agentOwnership";
-import { OpenCodeAgentLine } from "./OpenCodeAgentKeys";
-import { STATUS_BADGE_TONE } from "./primitives";
-import { Badge } from "~/components/ui/badge";
-import { LogoTile } from "~/components/ui/logo-tile";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
+import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
-import { List } from "~/components/ui/list";
-import { Separator } from "~/components/ui/separator";
+import { AgentSettingsRow } from "./AgentSettingsRow";
+import type { OpenZeropsAgentSignIn } from "./useZeropsAgentSignInDialog";
+import {
+  agentRowView,
+  agentsInCatalogueOrder,
+  primaryAgentSignIn,
+  type AgentRowView,
+} from "./ZeropsAgentAuthCard.logic";
 
-export function ZeropsAgentAuthCard({
-  snapshot,
-  conversationAgentId,
-  signInDemanded = false,
-  viewerSubject,
-  onSignIn,
-  onCancel,
-  onRecheck,
-  signOutSupported,
-  onSignOut,
-  signOutPending,
-  signOutError,
-  otherAgents,
-  openCodeEnvironmentId,
-  density = "card",
-  ...loginProps
-}: {
-  readonly snapshot: ZeropsAgentAuthSnapshot;
-  /** Agents Mate signs nobody in to, whose model providers sign in here (OpenCode's keys). */
-  readonly otherAgents?: ReactNode;
-  /** The environment whose OpenCode the compact list names in a line of its own, where it has it. */
-  readonly openCodeEnvironmentId?: EnvironmentId | undefined;
-  /**
-   * `card` (default): every agent's controls in a card of their own. `compact` (inside the
-   * Mate's home card): one line per agent — its name, its state, one verb — and every control
-   * one press away, opened by itself while a sign-in runs or needs the person.
-   */
-  readonly density?: "card" | "compact";
-  /**
-   * Whether the conversation's own agent cannot work until somebody signs it in
-   * (`agentAdmission(...).attention`). Another agent's missing sign-in only
-   * offers its row's button: Milo, signed in to Claude, once sat under
-   * "Authorize coding agents" because Codex was not.
-   */
-  readonly signInDemanded?: boolean | undefined;
-  /**
-   * The agent the conversation runs on, where it is one this card signs in. Signed in, the card
-   * says so, and every other agent not signed in shrinks to a quiet line under it.
-   */
-  readonly conversationAgentId?: ZeropsAgentId | undefined;
-  /** The signed-in Zerops user id, so a row can say whose login it is (D6). */
-  readonly viewerSubject?: ZeropsUserId | undefined;
-  readonly onSignIn: (agentId: ZeropsAgentId) => void;
-  readonly onCancel: (agentId: ZeropsAgentId) => void;
-  /** Whether the environment advertises `capabilities.agentSignOut`; absent or false hides Sign out (older servers). */
-  readonly signOutSupported?: boolean | undefined;
-  readonly onSignOut?: ((agentId: ZeropsAgentId) => void) | undefined;
-  readonly signOutPending?: ReadonlySet<ZeropsAgentId> | undefined;
-  readonly signOutError?: ReadonlyMap<ZeropsAgentId, string> | undefined;
-} & ZeropsLoginsProps) {
-  // This is where agents are managed, so it stays up as long as the feed is
-  // available; the header alone demands, and only while the conversation's own
-  // agent needs a sign-in.
-  const own = snapshot.agents.find((agent) => agent.agentId === conversationAgentId);
-  const ownSignedIn =
-    !signInDemanded && own !== undefined && agentSignInStanding(own).action === "none";
-  const rows = (
-    <ZeropsAgentAuthRows
-      quietOffers={ownSignedIn}
-      onCancel={onCancel}
-      onRecheck={onRecheck}
-      onSignIn={onSignIn}
-      onSignOut={onSignOut}
-      signOutError={signOutError}
-      signOutPending={signOutPending}
-      signOutSupported={signOutSupported}
-      snapshot={snapshot}
-      viewerSubject={viewerSubject}
-      {...loginProps}
-    />
-  );
-  if (density === "compact")
-    return (
-      <CompactAgents
-        demanded={signInDemanded}
-        logins={loginProps.logins ?? NO_LOGINS}
-        loginStatus={loginProps.loginStatus}
-        addLoginError={loginProps.addLoginError}
-        onSignIn={onSignIn}
-        otherAgents={otherAgents}
-        openCodeEnvironmentId={openCodeEnvironmentId}
-        rows={rows}
-        signOutError={signOutError}
-        snapshot={snapshot}
-        viewerSubject={viewerSubject}
-      />
-    );
-  return (
-    <Card className="@container overflow-hidden" data-zerops-agent-auth-card variant="flat">
-      <header className="px-4 py-2.5">
-        <h3 className="text-body font-semibold text-foreground">
-          {signInDemanded ? "Authorize coding agents" : "Coding agents"}
-        </h3>
-        <Text className="mt-0.5" render={<p />} variant="note">
-          {/* Signed in, its row says it: the header only says whose access it is. */}
-          {ownSignedIn
-            ? "Access is shared by this project."
-            : "Sign in inside this Zerops Control Plane. Access is shared by this project."}
-        </Text>
-      </header>
-      <Separator />
-      {rows}
-      {otherAgents}
-    </Card>
-  );
-}
-
-/**
- * The coding agents as the Mate's home card lists them: one line each — its mark, its name, its
- * state, one verb (*Sign in* where that is all it needs, else *Manage*) — and, pressed or needed,
- * every control the card has, in place of the lines. A sign-in running or asking for the person,
- * a check that failed, or a refusal opens them by itself: nothing that needs a hand hides.
- */
-function CompactAgents({
-  snapshot,
-  demanded,
-  logins,
-  loginStatus,
-  addLoginError,
-  signOutError,
-  viewerSubject,
-  onSignIn,
-  rows,
-  otherAgents,
-  openCodeEnvironmentId,
-}: {
-  readonly snapshot: ZeropsAgentAuthSnapshot;
-  readonly demanded: boolean;
-  readonly logins: ReadonlyArray<MateLoginRow>;
-  readonly loginStatus: ((loginId: string) => ZeropsLoginActionStatus) | undefined;
-  readonly addLoginError: string | undefined;
-  readonly signOutError: ReadonlyMap<ZeropsAgentId, string> | undefined;
-  readonly viewerSubject: ZeropsUserId | undefined;
-  readonly onSignIn: (agentId: ZeropsAgentId) => void;
-  readonly rows: ReactNode;
-  readonly otherAgents: ReactNode;
-  readonly openCodeEnvironmentId: EnvironmentId | undefined;
-}) {
-  const [managing, setManaging] = useState(false);
-  const needsHand =
-    demanded ||
-    addLoginError !== undefined ||
-    (signOutError?.size ?? 0) > 0 ||
-    snapshot.agents.some((agent) => {
-      const { phase, action } = agentSignInStanding(agent, agent.login);
-      return (
-        phase !== "none" ||
-        action === "check-again" ||
-        action === "register-again" ||
-        agent.verification?.reason !== undefined ||
-        agent.registration?.reason !== undefined
-      );
-    }) ||
-    logins.some(
-      (login) =>
-        !login.default &&
-        (agentSignInStanding(login, login.login).action === "continue" ||
-          loginStatus?.(login.id).error !== undefined),
-    );
-  const open = managing || needsHand;
-  if (open)
-    return (
-      <div className="@container min-w-0" data-zerops-agent-auth-card data-density="compact">
-        {/* Opened by a press, it closes the same way; opened by what needs a hand, it stays. */}
-        {needsHand ? null : (
-          <div className="flex min-h-9 items-center justify-between gap-2 ps-0.5">
-            <Text variant="heading">Logins</Text>
-            <Button onClick={() => setManaging(false)} size="sm" variant="ghost">
-              Done
-            </Button>
-          </div>
-        )}
-        <div className="-mx-3.5">
-          {rows}
-          {otherAgents}
-        </div>
-      </div>
-    );
-  const manage = () => setManaging(true);
-  return (
-    <List
-      aria-label="The coding agents it works through"
-      className="flex min-w-0 flex-col"
-      data-zerops-agent-auth-card
-      data-density="compact"
-      render={<ul />}
-    >
-      {snapshot.agents.map((agent) => {
-        const standing = agentSignInStanding(agent, agent.login);
-        const signIn = standing.action === "sign-in";
-        const tone = signIn ? "off" : standing.tone;
-        const ownership = resolveAgentOwnership({
-          credPresent: agent.credPresent,
-          authorizedBy: resolveAgentAuthorizer(agent, viewerSubject),
-          viewerSubject,
-        });
-        // Whose login it is, is a fact of the row and never an alarm: a colleague's Mate works
-        // through its person's login, and whoever reads along is asked for nothing. Where the
-        // viewer is the one who must sign in, the conversation asks them.
-        const signedIn = standing.action === "none" && tone === "ok";
-        const word = signedIn
-          ? ownership === "mine"
-            ? "signed in by you"
-            : agentOwnershipNeedsAttention(ownership)
-              ? "signed in by another member"
-              : agent.state === "authorized-token"
-                ? "signed in by a project token"
-                : "signed in"
-          : signIn
-            ? standing.label
-            : (standing.badge ?? standing.label);
-        const extra = logins.filter((entry) => !entry.default && entry.agent === agent.agentId);
-        const signInOnly = signIn && extra.length === 0;
-        return (
-          <li
-            // One size for the row: the agent's name and its state words share a baseline, and a
-            // state said with a dot takes the row's size (it once took the page's, a size larger).
-            className="flex min-h-10 min-w-0 items-center justify-between gap-3 py-1.5 text-body"
-            data-agent-id={agent.agentId}
-            data-zerops-agent-line=""
-            key={agent.agentId}
-          >
-            <span className="flex min-w-0 items-center gap-2.5">
-              <AgentLogo agentId={agent.agentId} size="sm" />
-              <span className="shrink-0 font-medium text-foreground">
-                {ZEROPS_AGENT_NAMES[agent.agentId]}
-              </span>
-              {tone === "ok" || tone === "off" ? (
-                <span className="min-w-0 truncate text-muted-foreground">
-                  {extra.length === 0
-                    ? word
-                    : `${word} · ${String(extra.length)} more ${extra.length === 1 ? "login" : "logins"}`}
-                </span>
-              ) : (
-                <Badge dot tone={STATUS_BADGE_TONE[tone]}>
-                  {word}
-                </Badge>
-              )}
-            </span>
-            <Button
-              onClick={() => (signInOnly ? onSignIn(agent.agentId) : manage())}
-              size="sm"
-              variant={signInOnly ? "link" : "ghost"}
-            >
-              {signInOnly ? "Sign in" : "Manage"}
-            </Button>
-          </li>
-        );
-      })}
-      {openCodeEnvironmentId === undefined ? null : (
-        <OpenCodeAgentLine environmentId={openCodeEnvironmentId} onManage={manage} />
-      )}
-    </List>
-  );
-}
-
-/** No logins beyond the agent rows: a server that lists none. */
 const NO_LOGINS: ReadonlyArray<MateLoginRow> = [];
 
-/** A login's pending action and its last failure, from `useMateLogins`. */
-interface ZeropsLoginActionStatus {
+interface LoginActionStatus {
   readonly pending: boolean;
   readonly error: string | undefined;
 }
 
-/**
- * The logins beyond each agent's own (crew mode's *Runs on*). Every handler
- * absent hides its action; `onAddLogin` absent — a server without
- * `capabilities.mateLogins` — hides *Add another login*.
- */
-interface ZeropsLoginsProps {
-  readonly onRecheck?: ((agentId: ZeropsAgentId, loginId?: string) => void) | undefined;
-  /** Every login, as `mateLoginRows` lists them; the defaults lend their crewmates to the agent rows. */
-  readonly logins?: ReadonlyArray<MateLoginRow> | undefined;
-  /** A signer's name, where the client knows it. */
-  readonly nameOf?: ((userId: string) => string | undefined) | undefined;
-  readonly onAddLogin?: ((input: ZeropsLoginAddInput) => void) | undefined;
-  /** Why the last add was refused. */
+export interface AgentSettingsActions {
+  readonly available: boolean;
+  readonly signIn: OpenZeropsAgentSignIn;
+  readonly cancel: (agentId: ZeropsAgentId, loginId?: string) => void;
+  readonly recheck: (agentId: ZeropsAgentId, loginId?: string) => void;
+  readonly signOut?: ((agentId: ZeropsAgentId) => void) | undefined;
+  readonly signOutStatus?: ((agentId: ZeropsAgentId) => LoginActionStatus) | undefined;
+  readonly addLogin?: ((input: ZeropsLoginAddInput) => Promise<boolean>) | undefined;
   readonly addLoginError?: string | undefined;
-  readonly onSignInLogin?: ((login: MateLoginRow) => void) | undefined;
-  readonly onCancelLogin?: ((login: MateLoginRow) => void) | undefined;
-  readonly onSignOutLogin?: ((login: MateLoginRow) => void) | undefined;
-  readonly onRemoveLogin?: ((login: MateLoginRow) => void) | undefined;
-  readonly loginStatus?: ((loginId: string) => ZeropsLoginActionStatus) | undefined;
+  readonly signOutLogin?: ((login: MateLoginRow) => void) | undefined;
+  readonly removeLogin?: ((login: MateLoginRow) => void) | undefined;
+  readonly loginStatus?: ((loginId: string) => LoginActionStatus) | undefined;
 }
 
-/**
- * The rows alone — one per agent CLI, each followed by its further logins —
- * for a surface that already says why they are there (an empty conversation
- * asking for a sign-in) and needs no card header repeating it.
- */
-function ZeropsAgentAuthRows({
+export function ZeropsAgentAuthCard({
   snapshot,
-  viewerSubject,
-  onSignIn,
-  onCancel,
-  onRecheck,
-  signOutSupported,
-  onSignOut,
-  signOutPending,
-  signOutError,
   logins = NO_LOGINS,
+  viewer,
   nameOf,
-  onAddLogin,
-  addLoginError,
-  onSignInLogin,
-  onCancelLogin,
-  onSignOutLogin,
-  onRemoveLogin,
-  loginStatus,
-  quietOffers = false,
+  mateName = null,
+  signInDemanded = false,
+  conversationAgentId,
+  actions,
+  usageLimit,
+  embedded = false,
+  children,
 }: {
   readonly snapshot: ZeropsAgentAuthSnapshot;
-  /** The conversation's agent is signed in: another agent's bare sign-in is a quiet line, not a row. */
-  readonly quietOffers?: boolean | undefined;
-  readonly viewerSubject?: ZeropsUserId | undefined;
-  readonly onSignIn: (agentId: ZeropsAgentId) => void;
-  readonly onCancel: (agentId: ZeropsAgentId) => void;
-  readonly signOutSupported?: boolean | undefined;
-  readonly onSignOut?: ((agentId: ZeropsAgentId) => void) | undefined;
-  readonly signOutPending?: ReadonlySet<ZeropsAgentId> | undefined;
-  readonly signOutError?: ReadonlyMap<ZeropsAgentId, string> | undefined;
-} & ZeropsLoginsProps) {
-  // One authorized agent is enough to work: the other's row is then an
-  // offer, not a demand (the audit run, 2026-09-17: Codex's "Action
-  // required" stayed lit after Claude Code was signed in).
-  const anotherAuthorized = (agent: ZeropsAgentAuth) =>
-    snapshot.agents.some(
-      (other) => other.agentId !== agent.agentId && agentSignInStanding(other).action === "none",
-    );
-  // Nothing of its own to show — no sign-in running, no further login — so all it offers is a
-  // sign-in, which the signed-in conversation does not need.
-  const offerOnly = (agent: ZeropsAgentAuth) =>
-    quietOffers &&
-    agentSignInStanding(agent, agent.login).action === "sign-in" &&
-    !logins.some((login) => login.agent === agent.agentId && !login.default);
-  const offers = snapshot.agents.filter(offerOnly);
-  return (
-    <List data-zerops-agent-auth-rows>
-      {snapshot.agents
-        .filter((agent) => !offerOnly(agent))
-        .map((agent) => (
-          <Fragment key={agent.agentId}>
-            <ZeropsAgentAuthRow
-              agent={agent}
-              runsOn={logins.find((login) => login.default && login.agent === agent.agentId)}
-              onCancel={onCancel}
-              onRecheck={onRecheck}
-              onSignIn={onSignIn}
-              onSignOut={onSignOut}
-              quiet={anotherAuthorized(agent)}
-              signOutError={signOutError?.get(agent.agentId)}
-              signOutPending={signOutPending?.has(agent.agentId) ?? false}
-              signOutSupported={signOutSupported ?? false}
-              viewerSubject={viewerSubject}
-            />
-            {logins
-              .filter((login) => !login.default && login.agent === agent.agentId)
-              .map((login) => (
-                <ZeropsLoginRow
-                  key={login.id}
-                  login={login}
-                  nameOf={nameOf}
-                  onRecheck={onRecheck}
-                  onCancel={onCancelLogin}
-                  onRemove={onRemoveLogin}
-                  onSignIn={onSignInLogin}
-                  onSignOut={onSignOutLogin}
-                  status={loginStatus?.(login.id)}
-                  viewerSubject={viewerSubject}
-                />
-              ))}
-            {onAddLogin === undefined ? null : (
-              <AddLoginControl agentId={agent.agentId} error={addLoginError} onAdd={onAddLogin} />
-            )}
-          </Fragment>
-        ))}
-      {offers.map((agent) => (
-        <Text
-          className="flex flex-wrap items-center gap-x-2 px-4 py-2"
-          render={<p />}
-          variant="note"
-          key={agent.agentId}
-          data-agent-id={agent.agentId}
-          data-zerops-agent-offer
-        >
-          <span>{ZEROPS_AGENT_NAMES[agent.agentId]} isn’t signed in.</span>
-          <Button size="sm" variant="link" onClick={() => onSignIn(agent.agentId)}>
-            {agentSignInStanding(agent).actionLabel}
-          </Button>
-        </Text>
-      ))}
-    </List>
-  );
-}
-
-function ZeropsAgentAuthRow({
-  agent,
-  runsOn,
-  viewerSubject,
-  quiet,
-  onSignIn,
-  onCancel,
-  onRecheck,
-  signOutSupported,
-  onSignOut,
-  signOutPending,
-  signOutError,
-}: {
-  readonly agent: ZeropsAgentAuth;
-  /** This agent's own login, for the crewmates that run on it. */
-  readonly runsOn?: Pick<MateLoginRow, "crewmates" | "lead"> | undefined;
-  readonly viewerSubject?: ZeropsUserId | undefined;
-  /** Another agent is signed in, so this one's sign-in is an offer. */
-  readonly onRecheck?: ((agentId: ZeropsAgentId, loginId?: string) => void) | undefined;
-  readonly quiet: boolean;
-  readonly onSignIn: (agentId: ZeropsAgentId) => void;
-  readonly onCancel: (agentId: ZeropsAgentId) => void;
-  readonly signOutSupported: boolean;
-  readonly onSignOut?: ((agentId: ZeropsAgentId) => void) | undefined;
-  readonly signOutPending: boolean;
-  readonly signOutError?: string | undefined;
+  readonly logins?: ReadonlyArray<MateLoginRow>;
+  readonly viewer?: ZeropsUserId | undefined;
+  readonly nameOf?: ((subject: string) => string | undefined) | undefined;
+  readonly mateName?: string | null;
+  readonly signInDemanded?: boolean;
+  readonly conversationAgentId?: ZeropsAgentId | undefined;
+  readonly actions?: AgentSettingsActions | undefined;
+  readonly usageLimit?: { readonly agent: ZeropsAgentId; readonly line: string } | undefined;
+  readonly embedded?: boolean;
+  readonly children?: ReactNode;
 }) {
-  const standing = agentSignInStanding(agent, agent.login);
-  const credential = standing.phase === "none" ? standing : agentSignInStanding(agent);
-  const quietOffer = quiet && standing.action === "sign-in";
-  const tone = quietOffer ? "off" : standing.tone;
-  const badge = quietOffer ? standing.label : (standing.badge ?? standing.label);
-  // Whose subscription a turn here would spend. Silent for your own agent —
-  // telling someone their own login is theirs is noise on every screen.
-  const ownership = resolveAgentOwnership({
-    credPresent: agent.credPresent,
-    authorizedBy: resolveAgentAuthorizer(agent, viewerSubject),
-    viewerSubject,
+  const [addingLogin, setAddingLogin] = useState<ZeropsAgentId | null>(null);
+  const rows = agentsInCatalogueOrder(snapshot.agents).map((agent) => {
+    const id = agent.agentId;
+    const defaults = logins.find((login) => login.default && login.agent === id);
+    const extra = logins.filter((login) => !login.default && login.agent === id);
+    const status = actions?.signOutStatus?.(id);
+    const options = {
+      viewer,
+      nameOf,
+      mateName,
+      writable: actions !== undefined,
+      canSignOut: actions?.signOut !== undefined,
+      canAddLogin: actions?.addLogin !== undefined,
+      signOutError: status?.error,
+      usageLimit: usageLimit?.agent === id ? usageLimit.line : undefined,
+    };
+    return {
+      id,
+      defaults,
+      extra,
+      status,
+      view: agentRowView(agent, { ...options, loginCount: extra.length + 1 }),
+      defaultView:
+        extra.length > 0 ? agentRowView(agent, { ...options, loginCount: 1 }) : undefined,
+    };
   });
-  const ownershipNotice = agentOwnershipNotice(ownership);
-
-  return (
-    <div
-      className="flex flex-col items-stretch gap-2.5 px-4 py-2.5 text-body @sm:flex-row @sm:items-center @sm:justify-between"
-      data-agent-id={agent.agentId}
-      data-agent-state={agent.state}
-      data-agent-login-phase={standing.phase}
-      data-zerops-agent-auth-row
-    >
-      <div className="flex min-w-0 items-center gap-3" data-zerops-agent-identity>
-        <AgentLogo agentId={agent.agentId} />
-        <div className="min-w-0">
-          <span className="block leading-5 font-medium text-foreground">
-            {ZEROPS_AGENT_NAMES[agent.agentId]}
-          </span>
-          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-            <Badge dot tone={STATUS_BADGE_TONE[tone]}>
-              {badge}
-            </Badge>
-            {badge === standing.label ? null : (
-              <Text className="min-w-0" variant="note">
-                {standing.label}
-              </Text>
-            )}
-          </div>
-          {/* A check that holds says nothing a clock adds; one that did not, when it ran. */}
-          {agent.verification?.status === "authenticated" &&
-          agent.verification.reason === undefined ? null : (
-            <AuthCheckedAt at={agent.verification?.checkedAt} />
-          )}
-          <RunsOnLine runsOn={runsOn} />
-        </div>
-      </div>
-      <div className="flex min-w-0 flex-col items-start gap-1.5 ps-11 @sm:items-end @sm:ps-0">
-        {ownershipNotice === undefined ? null : (
-          <p
-            className={
-              agentOwnershipNeedsAttention(ownership)
-                ? "text-caption leading-4 text-warning"
-                : "text-caption leading-4 text-muted-foreground"
+  const primary = signInDemanded ? primaryAgentSignIn(rows, conversationAgentId) : undefined;
+  const content = (
+    <>
+      {rows.map(({ id, defaults, extra, status, view, defaultView }) => (
+        <Fragment key={id}>
+          <AgentSettingsRow
+            agentId={id}
+            line={view.action === "add-login" ? view.line : loginLine(view.line, defaults)}
+            tone={view.tone}
+            control={
+              actions &&
+              view.action && (
+                <AgentControl
+                  agentId={id}
+                  action={view.action}
+                  actions={actions}
+                  primary={id === primary}
+                  pending={status?.pending ?? false}
+                  onAddLogin={() => setAddingLogin(id)}
+                />
+              )
             }
-            data-zerops-agent-ownership={ownership}
-          >
-            {ownershipNotice}
-          </p>
-        )}
-        {agent.verification?.reason === undefined &&
-        agent.registration?.reason === undefined ? null : (
-          <Text render={<p />} variant="error">
-            {agent.verification?.reason ?? agent.registration?.reason}
-          </Text>
-        )}
-        {(credential.action === "check-again" || credential.action === "register-again") &&
-        onRecheck !== undefined &&
-        ownership !== "someone-else" ? (
-          <Button size="md" variant="primary" onClick={() => onRecheck(agent.agentId)}>
-            {credential.actionLabel}
-          </Button>
-        ) : (
-          <ZeropsAgentAuthActionSlot
-            agent={agent}
-            standing={standing}
-            onCancel={onCancel}
-            onSignIn={onSignIn}
-            onSignOut={onSignOut}
-            ownership={ownership}
-            signOutError={signOutError}
-            signOutPending={signOutPending}
-            signOutSupported={signOutSupported}
           />
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** The receipt's source time, without a clock or a background recheck. */
-function AuthCheckedAt({ at }: { readonly at: number | undefined }) {
-  if (at === undefined) return null;
-  const iso = new Date(at).toISOString();
-  return (
-    <Text render={<p />} variant="meta">
-      Last checked <time dateTime={iso}>{formatTimestamp(iso, "locale")}</time>
-    </Text>
-  );
-}
-
-/** Which crewmates run on a login, the lead named as the lead; nothing when none does. */
-function RunsOnLine({
-  runsOn,
-}: {
-  readonly runsOn?: Pick<MateLoginRow, "crewmates" | "lead"> | undefined;
-}) {
-  if (runsOn === undefined || runsOn.crewmates.length === 0) return null;
-  return (
-    <Text className="mt-0.5" render={<p />} variant="note" data-zerops-login-crewmates>
-      {crewLoginRunsWord(runsOn.crewmates, runsOn.lead)}
-    </Text>
-  );
-}
-
-/**
- * One login beyond its agent's own: whose it is, which crewmates run on it,
- * and what can be done — sign it in, sign it out (your own account), remove
- * it. A login somebody else signed in serves only their crews (N9).
- */
-function ZeropsLoginRow({
-  login,
-  viewerSubject,
-  nameOf,
-  status,
-  onSignIn,
-  onCancel,
-  onRecheck,
-  onSignOut,
-  onRemove,
-}: {
-  readonly login: MateLoginRow;
-  readonly viewerSubject?: ZeropsUserId | undefined;
-  readonly nameOf?: ((userId: string) => string | undefined) | undefined;
-  readonly onRecheck?: ((agentId: ZeropsAgentId, loginId?: string) => void) | undefined;
-  readonly status?: ZeropsLoginActionStatus | undefined;
-  readonly onSignIn?: ((login: MateLoginRow) => void) | undefined;
-  readonly onCancel?: ((login: MateLoginRow) => void) | undefined;
-  readonly onSignOut?: ((login: MateLoginRow) => void) | undefined;
-  readonly onRemove?: ((login: MateLoginRow) => void) | undefined;
-}) {
-  const standing = agentSignInStanding(login, login.login);
-  const signer = mateLoginSignerLine(login, viewerSubject, nameOf);
-  const someoneElses = login.signedInBy !== undefined && login.signedInBy !== viewerSubject;
-  const signerName = login.signedInBy === undefined ? "" : (nameOf?.(login.signedInBy) ?? "");
-  const walking = standing.action === "continue";
-  const signedIn = login.state === "authorized" || login.state === "registering";
-  const pending = status?.pending ?? false;
-
-  return (
-    <div
-      className="flex flex-col items-stretch gap-2.5 px-4 py-2.5 text-body @sm:flex-row @sm:items-center @sm:justify-between"
-      data-login-id={login.id}
-      data-login-state={login.state}
-      data-zerops-login-row
-    >
-      <div className="flex min-w-0 items-center gap-3">
-        <AgentLogo agentId={login.agent} />
-        <div className="min-w-0">
-          <span className="block leading-5 font-medium text-foreground">{login.title}</span>
-          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-            <Badge dot tone={STATUS_BADGE_TONE[standing.tone]}>
-              {standing.label}
-            </Badge>
-            {signer === standing.label ? null : (
-              <Text className="min-w-0" variant="note">
-                {signer}
-              </Text>
-            )}
-          </div>
-          <AuthCheckedAt at={login.verification?.checkedAt} />
-          <RunsOnLine runsOn={login} />
-        </div>
-      </div>
-      <div className="flex min-w-0 flex-col items-start gap-1.5 ps-11 @sm:items-end @sm:ps-0">
-        {someoneElses && signedIn ? (
-          <Text render={<p />} variant="note">
-            {signerName.trim().length === 0
-              ? "Only their crews can use it."
-              : `Only ${signerName.trim()}'s crews can use it.`}
-          </Text>
-        ) : null}
-        <div className="flex flex-wrap items-center gap-2 @sm:justify-end">
-          {walking && onSignIn !== undefined ? (
-            <Button
-              data-zerops-login-sign-in
-              onClick={() => {
-                onSignIn(login);
-              }}
-              size="md"
-              variant="primary"
-            >
-              {standing.actionLabel}
-            </Button>
-          ) : null}
-          {walking && onCancel !== undefined ? (
-            <Button
-              onClick={() => {
-                onCancel(login);
-              }}
+          {defaultView !== undefined && view.action === "add-login" && (
+            <Row
               size="sm"
-              variant="ghost"
-            >
-              Cancel
-            </Button>
-          ) : null}
-          {standing.action === "check-again" && !someoneElses && onRecheck !== undefined ? (
-            <Button
-              disabled={pending}
-              size="md"
-              variant="primary"
-              onClick={() => onRecheck(login.agent, login.id)}
-            >
-              {standing.actionLabel}
-            </Button>
-          ) : null}
-          {standing.action === "sign-in" && onSignIn !== undefined ? (
-            <Button
-              data-zerops-login-sign-in
-              disabled={pending}
-              onClick={() => {
-                onSignIn(login);
-              }}
-              size="md"
-              variant={someoneElses ? "link" : "primary"}
-            >
-              {someoneElses ? AGENT_OWNERSHIP_RECOVERY_LABEL : standing.actionLabel}
-            </Button>
-          ) : null}
-          {!walking &&
-          signedIn &&
-          login.kind === "subscription" &&
-          !someoneElses &&
-          onSignOut !== undefined ? (
-            <Button
-              data-zerops-login-sign-out
-              disabled={pending}
-              onClick={() => {
-                onSignOut(login);
-              }}
-              size="sm"
-              variant="ghost"
-            >
-              Sign out
-            </Button>
-          ) : null}
-          {onRemove === undefined ? null : (
-            <Button
-              data-zerops-login-remove
-              disabled={pending}
-              onClick={() => {
-                onRemove(login);
-              }}
-              size="sm"
-              variant="ghost"
-            >
-              {pending ? "Working…" : "Remove"}
-            </Button>
+              className="ms-11"
+              title={defaults?.title ?? "Default login"}
+              line={loginLine(defaultView.line, defaults)}
+              controlStays
+              control={
+                actions &&
+                defaultView.action && (
+                  <AgentControl
+                    agentId={id}
+                    action={defaultView.action}
+                    actions={actions}
+                    pending={status?.pending ?? false}
+                    onAddLogin={() => setAddingLogin(id)}
+                  />
+                )
+              }
+            />
           )}
-        </div>
-        {login.verification?.reason === undefined ? null : (
-          <Text render={<p />} variant="error">
-            {login.verification.reason}
-          </Text>
-        )}
-        {status?.error === undefined ? null : (
-          <Text
-            className="w-full @sm:text-right"
-            data-zerops-login-error
-            render={<p />}
-            variant="error"
-          >
-            {status.error}
-          </Text>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/**
- * *Add another login* under an agent: for Claude a second account or an API
- * key, for Codex a second account. An account is signed in right after it is
- * added; a key is stored for that login alone.
- */
-function AddLoginControl({
-  agentId,
-  error,
-  onAdd,
-}: {
-  readonly agentId: ZeropsAgentId;
-  readonly error?: string | undefined;
-  readonly onAdd: (input: ZeropsLoginAddInput) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<ZeropsLoginKind>("subscription");
-  const [label, setLabel] = useState("");
-  const [apiKey, setApiKey] = useState("");
-  const labelId = useId();
-  const keyId = useId();
-  const needsKey = kind === "apiKey";
-  const ready = needsKey ? apiKey.trim().length > 0 : label.trim().length > 0;
-
-  if (!open) {
-    return (
-      // The ghost button's own padding carries its words onto the rows' logo edge.
-      <div className="py-2 pr-4 pl-2.5">
-        <Button
-          data-zerops-add-login={agentId}
-          onClick={() => {
-            setOpen(true);
-          }}
-          size="sm"
-          variant="ghost"
-        >
-          + Add another login
-        </Button>
-        {error === undefined ? null : (
-          <Text className="ps-1.5" render={<p />} variant="error">
-            {error}
-          </Text>
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <form
-      className="space-y-2 px-4 py-2.5"
-      data-zerops-add-login-form={agentId}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!ready) return;
-        onAdd({
-          agent: agentId,
-          kind,
-          label: label.trim(),
-          ...(needsKey ? { apiKey: apiKey.trim() } : {}),
-        });
-        setOpen(false);
-        setLabel("");
-        setApiKey("");
-      }}
-    >
-      {agentId === "claude-code" ? (
-        <ToggleGroup
-          aria-label="Sign in with"
-          onValueChange={(value) => {
-            const next = value[0];
-            if (next === "subscription" || next === "apiKey") setKind(next);
-          }}
-          value={[kind]}
-          variant="segmented"
-        >
-          <Toggle value="subscription">Another account</Toggle>
-          <Toggle value="apiKey">API key</Toggle>
-        </ToggleGroup>
-      ) : null}
-      <div className="space-y-1">
-        <Label htmlFor={labelId}>{needsKey ? "Name (optional)" : "Name"}</Label>
-        <Input
-          id={labelId}
-          maxLength={32}
-          onChange={(event) => {
-            setLabel(event.target.value);
-          }}
-          placeholder="work"
-          value={label}
+          {extra.map((login) => (
+            <ExtraLoginRow
+              key={login.id}
+              login={login}
+              viewer={viewer}
+              nameOf={nameOf}
+              actions={actions}
+            />
+          ))}
+        </Fragment>
+      ))}
+      {children}
+      {addingLogin !== null && actions?.addLogin !== undefined && (
+        <AddLoginDialog
+          agentId={addingLogin}
+          error={actions.addLoginError}
+          available={actions.available}
+          onAdd={actions.addLogin}
+          onClose={() => setAddingLogin(null)}
         />
-      </div>
-      {needsKey ? (
-        <div className="space-y-1">
-          <Label htmlFor={keyId}>Anthropic API key</Label>
-          <Input
-            autoComplete="off"
-            id={keyId}
-            onChange={(event) => {
-              setApiKey(event.target.value);
-            }}
-            spellCheck={false}
-            type="password"
-            value={apiKey}
-          />
-        </div>
-      ) : null}
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button
-          onClick={() => {
-            setOpen(false);
-          }}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          Cancel
-        </Button>
-        <Button disabled={!ready} size="md" type="submit" variant="primary">
-          {needsKey ? "Add key" : "Add and sign in"}
-        </Button>
-      </div>
-    </form>
+      )}
+    </>
+  );
+  return embedded ? (
+    <div data-zerops-agent-auth-card>{content}</div>
+  ) : (
+    <Card size="rows" data-zerops-agent-auth-card>
+      {content}
+    </Card>
   );
 }
 
-function AgentLogo({
+const ACTION_WORDS = {
+  "sign-in": ["Sign in", "ghost"],
+  "sign-in-again": ["Sign in again", "secondary"],
+  "record-sign-in": ["Sign in", "secondary"],
+  "use-my-account": [AGENT_OWNERSHIP_RECOVERY_LABEL, "secondary"],
+  continue: ["Continue sign-in", "secondary"],
+  cancel: ["Cancel", "secondary"],
+  "retry-sign-in": ["Try again", "secondary"],
+  "switch-account": ["Switch account…", "ghost"],
+  "check-again": ["Check again", "secondary"],
+  "register-again": ["Register again", "secondary"],
+  "retry-sign-out": ["Try again", "secondary"],
+  "add-login": ["Add another login…", "ghost"],
+} as const;
+
+function AgentControl({
   agentId,
-  size = "md",
+  action,
+  actions,
+  pending,
+  primary = false,
+  onAddLogin,
 }: {
   readonly agentId: ZeropsAgentId;
-  /** `sm`: a compact line's 22 px mark. */
-  readonly size?: "sm" | "md";
+  readonly action: NonNullable<AgentRowView["action"]>;
+  readonly actions: AgentSettingsActions;
+  readonly pending: boolean;
+  readonly primary?: boolean;
+  readonly onAddLogin: () => void;
 }) {
-  return (
-    <LogoTile data-zerops-agent-logo={agentId} size={size}>
-      <ZeropsAgentLogo agentId={agentId} />
-    </LogoTile>
-  );
-}
-
-function ZeropsAgentAuthActionSlot({
-  agent,
-  standing,
-  onSignIn,
-  onCancel,
-  onSignOut,
-  ownership,
-  signOutSupported,
-  signOutPending,
-  signOutError,
-}: {
-  readonly agent: ZeropsAgentAuth;
-  readonly standing: AgentSignInStanding;
-  readonly onSignIn: (agentId: ZeropsAgentId) => void;
-  readonly onCancel: (agentId: ZeropsAgentId) => void;
-  readonly onSignOut?: ((agentId: ZeropsAgentId) => void) | undefined;
-  readonly ownership: ZeropsAgentOwnership;
-  readonly signOutSupported: boolean;
-  readonly signOutPending: boolean;
-  readonly signOutError?: string | undefined;
-}) {
-  if (standing.action === "continue") {
+  const disabled = !actions.available || pending;
+  const addLogin = actions.addLogin === undefined ? undefined : onAddLogin;
+  if (action === "account-menu") {
     return (
-      <div className="flex flex-wrap items-center gap-2 @sm:justify-end">
-        <Button
-          data-zerops-agent-primary-action
-          onClick={() => onSignIn(agent.agentId)}
-          size="md"
-          variant="primary"
+      <Menu>
+        <MenuTrigger
+          disabled={disabled}
+          render={
+            <Button
+              aria-label={ZEROPS_AGENT_NAMES[agentId] + " account actions"}
+              size="icon-sm"
+              variant="ghost"
+            />
+          }
         >
-          {standing.actionLabel}
-        </Button>
-        <CancelLoginButton agentId={agent.agentId} onCancel={onCancel} />
-      </div>
+          <EllipsisIcon aria-hidden="true" />
+        </MenuTrigger>
+        <MenuPopup align="end">
+          <MenuItem onClick={() => actions.signIn(agentId, undefined, addLogin)}>
+            Switch account…
+          </MenuItem>
+          <MenuItem onClick={() => actions.signOut?.(agentId)}>Sign out</MenuItem>
+        </MenuPopup>
+      </Menu>
     );
   }
-  if (standing.action === "review") {
-    return (
-      <Button onClick={() => onSignIn(agent.agentId)} size="md" variant="primary">
-        {standing.actionLabel}
-      </Button>
-    );
-  }
-  if (standing.phase !== "none") return null;
-  return (
-    <ZeropsAgentAuthActionButton
-      agent={agent}
-      standing={standing}
-      onSignIn={onSignIn}
-      onSignOut={onSignOut}
-      ownership={ownership}
-      signOutError={signOutError}
-      signOutPending={signOutPending}
-      signOutSupported={signOutSupported}
-    />
-  );
-}
-
-function CancelLoginButton({
-  agentId,
-  onCancel,
-}: {
-  readonly agentId: ZeropsAgentId;
-  readonly onCancel: (agentId: ZeropsAgentId) => void;
-}) {
+  const [label, weight] = ACTION_WORDS[action];
+  const variant = primary ? "primary" : weight;
+  const press = () => {
+    switch (action) {
+      case "cancel":
+        actions.cancel(agentId);
+        break;
+      case "check-again":
+      case "register-again":
+        actions.recheck(agentId);
+        break;
+      case "retry-sign-out":
+        actions.signOut?.(agentId);
+        break;
+      case "add-login":
+        onAddLogin();
+        break;
+      default:
+        actions.signIn(
+          agentId,
+          undefined,
+          action === "continue" || action === "retry-sign-in" ? undefined : addLogin,
+        );
+    }
+  };
   return (
     <Button
-      onClick={() => {
-        onCancel(agentId);
-      }}
+      className={variant === "ghost" ? undefined : "w-full"}
+      data-agent-action={action}
+      disabled={disabled}
+      onClick={press}
       size="sm"
-      variant="ghost"
+      variant={variant}
     >
-      Cancel
+      {label}
     </Button>
   );
 }
 
-/**
- * Once an agent is fully authorized (D6 round 5), the row is never a dead
- * end: a token-authorized agent belongs to the project, not a person, so
- * there is nothing to switch or sign out (`ZeropsAgentLoginErrorReason`'s
- * `"token-authorized"` is the server saying the same thing); everyone else
- * gets an account action (their own login: "Switch account"; anybody
- * else's, or nobody recorded: "Use my account") and, only where the
- * environment advertises `capabilities.agentSignOut`, "Sign out".
- */
-function ZeropsAgentAuthActionButton({
-  agent,
-  standing,
-  onSignIn,
-  onSignOut,
-  ownership,
-  signOutSupported,
-  signOutPending,
-  signOutError,
+function loginLine(line: string | undefined, login: MateLoginRow | undefined) {
+  const runsOn =
+    login === undefined || login.crewmates.length === 0
+      ? undefined
+      : crewLoginRunsWord(login.crewmates, login.lead);
+  return [line, runsOn].filter(Boolean).join(" · ") || undefined;
+}
+
+function ExtraLoginRow({
+  login,
+  viewer,
+  nameOf,
+  actions,
 }: {
-  readonly agent: ZeropsAgentAuth;
-  readonly standing: AgentSignInStanding;
-  readonly onSignIn: (agentId: ZeropsAgentId) => void;
-  readonly onSignOut?: ((agentId: ZeropsAgentId) => void) | undefined;
-  readonly ownership: ZeropsAgentOwnership;
-  readonly signOutSupported: boolean;
-  readonly signOutPending: boolean;
-  readonly signOutError?: string | undefined;
+  readonly login: MateLoginRow;
+  readonly viewer: ZeropsUserId | undefined;
+  readonly nameOf: ((subject: string) => string | undefined) | undefined;
+  readonly actions: AgentSettingsActions | undefined;
 }) {
-  const { action, actionLabel } = standing;
-  if (action === "sign-in") {
-    return (
-      <Button
-        data-zerops-agent-primary-action={ownership !== "someone-else" || undefined}
-        onClick={() => {
-          onSignIn(agent.agentId);
-        }}
-        size="md"
-        variant={ownership === "someone-else" ? "link" : "primary"}
-      >
-        {ownership === "someone-else" ? AGENT_OWNERSHIP_RECOVERY_LABEL : actionLabel}
-      </Button>
-    );
-  }
-  if (action === "registering" && actionLabel !== undefined) {
-    // The watcher marks this within seconds of the credential artifact
-    // appearing — there is nothing for the user to click while it does.
-    return (
-      <Button disabled size="sm" variant="secondary">
-        {actionLabel}
-      </Button>
-    );
-  }
-  if (action !== "none") return null;
-
-  if (agent.state === "authorized-token") {
-    return (
-      <Text render={<p />} variant="note">
-        Authorized by a project token
-      </Text>
-    );
-  }
-
-  if (ownership !== "mine" && ownership !== "someone-else" && ownership !== "unrecorded") {
-    return null;
-  }
-
+  const standing = agentSignInStanding(login, login.login);
+  const signer = mateLoginSignerLine(login, viewer, nameOf);
+  const other = login.signedInBy !== undefined && login.signedInBy !== viewer;
+  const status = actions?.loginStatus?.(login.id);
+  const disabled = actions?.available !== true || status?.pending === true;
+  const offers: ReadonlyArray<{ readonly label: string; readonly press: () => void }> = actions
+    ? [
+        ...(standing.action === "continue"
+          ? [
+              { label: "Continue sign-in", press: () => actions.signIn(login.agent, login.id) },
+              { label: "Cancel", press: () => actions.cancel(login.agent, login.id) },
+            ]
+          : []),
+        ...(standing.action === "check-again" && !other
+          ? [{ label: "Check again", press: () => actions.recheck(login.agent, login.id) }]
+          : []),
+        ...(standing.action === "sign-in" || standing.action === "review"
+          ? [
+              {
+                label: other ? AGENT_OWNERSHIP_RECOVERY_LABEL : "Sign in",
+                press: () => actions.signIn(login.agent, login.id),
+              },
+            ]
+          : []),
+        ...(standing.action === "none" &&
+        login.state === "authorized" &&
+        login.kind === "subscription"
+          ? [
+              {
+                label: other ? AGENT_OWNERSHIP_RECOVERY_LABEL : "Switch account…",
+                press: () => actions.signIn(login.agent, login.id),
+              },
+              ...(!other && actions.signOutLogin
+                ? [{ label: "Sign out", press: () => actions.signOutLogin?.(login) }]
+                : []),
+            ]
+          : []),
+        ...(!other && actions.removeLogin
+          ? [{ label: "Remove…", press: () => actions.removeLogin?.(login) }]
+          : []),
+      ]
+    : [];
   return (
-    <div className="flex flex-wrap items-center gap-2 @sm:justify-end">
-      <Button
-        {...(ownership === "mine"
-          ? { "data-zerops-agent-switch-account": true }
-          : { "data-zerops-agent-use-my-account": true })}
-        onClick={() => {
-          onSignIn(agent.agentId);
-        }}
-        size="sm"
-        variant={ownership === "someone-else" ? "link" : "secondary"}
-      >
-        {ownership === "mine" ? "Switch account" : AGENT_OWNERSHIP_RECOVERY_LABEL}
-      </Button>
-      {signOutSupported && onSignOut !== undefined ? (
-        <Button
-          data-zerops-agent-sign-out
-          disabled={signOutPending}
-          onClick={() => {
-            onSignOut(agent.agentId);
-          }}
-          size="sm"
-          variant="ghost"
-        >
-          {signOutPending ? "Signing out…" : "Sign out"}
-        </Button>
-      ) : null}
-      {signOutError === undefined ? null : (
-        <Text
-          className="w-full @sm:text-right"
-          data-zerops-agent-sign-out-error
-          render={<p />}
-          variant="error"
-        >
-          {signOutError}
-        </Text>
+    <Row
+      className="ms-11"
+      controlStays
+      data-login-id={login.id}
+      data-zerops-login-row
+      size="sm"
+      title={login.title}
+      line={loginLine(
+        status?.error ?? (standing.phase === "none" ? signer : standing.label),
+        login,
       )}
-    </div>
+      control={
+        offers.length === 1 ? (
+          <Button disabled={disabled} onClick={offers[0]?.press} size="sm" variant="ghost">
+            {offers[0]?.label}
+          </Button>
+        ) : offers.length > 1 ? (
+          <Menu>
+            <MenuTrigger
+              disabled={disabled}
+              render={
+                <Button aria-label={login.title + " actions"} size="icon-sm" variant="ghost" />
+              }
+            >
+              <EllipsisIcon aria-hidden="true" />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              {offers.map(({ label, press }) => (
+                <MenuItem key={label} onClick={press}>
+                  {label}
+                </MenuItem>
+              ))}
+            </MenuPopup>
+          </Menu>
+        ) : undefined
+      }
+    />
+  );
+}
+
+/** Adding an account names the login. The sign-in dialog handles the provider's steps. */
+function AddLoginDialog({
+  agentId,
+  error,
+  available,
+  onAdd,
+  onClose,
+}: {
+  readonly agentId: ZeropsAgentId;
+  readonly error: string | undefined;
+  readonly available: boolean;
+  readonly onAdd: (input: ZeropsLoginAddInput) => Promise<boolean>;
+  readonly onClose: () => void;
+}) {
+  const [kind, setKind] = useState<ZeropsLoginKind>("subscription");
+  const [label, setLabel] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [pending, setPending] = useState(false);
+  const labelId = useId();
+  const keyId = useId();
+  const needsKey = kind === "apiKey";
+  const ready = needsKey ? apiKey.trim().length > 0 : label.trim().length > 0;
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogPopup>
+        <DialogHeader>
+          <DialogTitle>Add a {ZEROPS_AGENT_NAMES[agentId]} login</DialogTitle>
+        </DialogHeader>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!available || !ready || pending) return;
+            setPending(true);
+            void onAdd({
+              agent: agentId,
+              kind,
+              label: label.trim(),
+              ...(needsKey ? { apiKey: apiKey.trim() } : {}),
+            }).then((added) => {
+              if (added) onClose();
+              else setPending(false);
+            });
+          }}
+        >
+          <DialogPanel>
+            {agentId === "claude-code" && (
+              <ToggleGroup
+                aria-label="Login type"
+                onValueChange={([next]) => {
+                  if (next === "subscription" || next === "apiKey") setKind(next);
+                }}
+                value={[kind]}
+                variant="segmented"
+              >
+                <Toggle value="subscription">Another account</Toggle>
+                <Toggle value="apiKey">API key</Toggle>
+              </ToggleGroup>
+            )}
+            <div className="space-y-1">
+              <Label htmlFor={labelId}>{needsKey ? "Name (optional)" : "Name"}</Label>
+              <Input
+                id={labelId}
+                maxLength={32}
+                onChange={(event) => setLabel(event.target.value)}
+                value={label}
+              />
+            </div>
+            {needsKey && (
+              <div className="space-y-1">
+                <Label htmlFor={keyId}>Anthropic API key</Label>
+                <Input
+                  autoComplete="off"
+                  id={keyId}
+                  onChange={(event) => setApiKey(event.target.value)}
+                  spellCheck={false}
+                  type="password"
+                  value={apiKey}
+                />
+              </div>
+            )}
+            {error !== undefined && <Text variant="error">{error}</Text>}
+          </DialogPanel>
+          <DialogFooter>
+            <DialogClose render={<Button size="sm" variant="ghost" />}>Cancel</DialogClose>
+            <Button disabled={!available || !ready || pending} size="sm" type="submit">
+              {needsKey ? "Add key" : "Add and sign in"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogPopup>
+    </Dialog>
   );
 }

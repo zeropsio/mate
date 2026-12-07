@@ -67,6 +67,10 @@ function acceptedNotReady(agent: ZeropsAgentAuth): boolean {
 export const startsAtOnce = (agent: Partial<Pick<ZeropsAgentAuth, "credPresent">>): boolean =>
   agent.credPresent !== true;
 
+export function signInOpenedAt(login: ZeropsAgentLoginState | undefined, now: number): number {
+  return login !== undefined && loginRunning(login) ? DateTime.toEpochMillis(login.startedAt) : now;
+}
+
 /** The press that starts a login over a sign-in the agent holds. */
 export const REPLACE_SIGN_IN_PRESS = "Sign in with your account";
 

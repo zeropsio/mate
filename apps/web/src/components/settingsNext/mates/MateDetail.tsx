@@ -1,25 +1,18 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
-import {
-  hqMateOverviewAtom,
-  mateGoing,
-  shownHqAppChangesAtom,
-  type MenuMate,
-} from "@t3tools/client-runtime/data";
+import { mateGoing, shownHqAppChangesAtom, type MenuMate } from "@t3tools/client-runtime/data";
 import { readZeropsMembership } from "@t3tools/client-runtime/zerops";
-import {
-  agentSignInStanding,
-  zeropsAgentAuthView,
-} from "@t3tools/client-runtime/zerops/agentLogin";
-import { ZEROPS_AGENT_NAMES } from "@t3tools/client-runtime/zerops/agentSignIn";
-import { mateLoginSigner } from "@t3tools/client-runtime/zerops/mateSignIn";
-import { isZeropsAgentId, type EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { Suspense, useState, type ReactNode } from "react";
 
 import { McpPanel, PersonaPanel } from "~/components/ConversationLazyPanels";
 import { Button } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
 import { Loading } from "~/components/ui/loading";
+import { Section } from "~/components/ui/section";
 import { Sheet, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from "~/components/ui/sheet";
+import { AutomatedAgentSettingsRow } from "~/components/zerops/AutomatedAgentSettingsRow";
+import { ZeropsAgentSettings } from "~/components/zerops/ZeropsAgentSettings";
 import { useMateActions } from "~/components/zerops/mateActions/useMateActions";
 import { usePlaceAccessPeople } from "~/components/zerops/projects/ProjectPeople";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
@@ -28,11 +21,12 @@ import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { useMateScreenLease } from "~/zerops/accountEnvironments";
 import { useProjectServices } from "~/zerops/accountData";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
+import { automatedMateOutOfCredit } from "~/zerops/automatedMate.logic";
+import { useCrew } from "~/zerops/crew/useCrew";
 import { useOpenReview } from "~/zerops/review";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { usePublicAccess } from "~/zerops/usePublicAccess";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
-import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
@@ -40,13 +34,7 @@ import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
 import { SettingsPlatformLink } from "../SettingsPlatformLink";
 import { ValuesDoor, ValuesVault } from "../values/ValuesVault";
-import {
-  AutomatedMateKeyLine,
-  MatePageMenu,
-  MateSettingRow,
-  MateSettingsSection,
-  MatesView,
-} from "./MatesView";
+import { MatePageMenu, MateSettingRow, MateSettingsSection, MatesView } from "./MatesView";
 import { mateChangeReview, matePageOffers, matePageReach, matePageRows } from "./mates.logic";
 import { useMateConfigurationReading } from "./useMateConfigurationReading";
 
@@ -62,7 +50,7 @@ export function MateDetail({
   environmentId,
   organization,
   projectReadOnly,
-  automationLink,
+  spent,
 }: {
   readonly member: MenuMate;
   readonly projectId: string;
@@ -72,7 +60,7 @@ export function MateDetail({
   readonly environmentId: EnvironmentId | undefined;
   readonly organization: string | undefined;
   readonly projectReadOnly: boolean;
-  readonly automationLink: boolean;
+  readonly spent: string | undefined;
 }) {
   const { identity, name, face, person, owner, orgId, chip, automatedKey, deletion } =
     useMateConfigurationReading(member, projectId, candidate, environmentId, organization);
@@ -115,16 +103,9 @@ export function MateDetail({
   const { controlsEnvironment, vaultOrganization } = rows;
   useMateScreenLease(reach.live ? projectId : null);
   const openMate = useOpenMate();
-  const signIn = useZeropsAgentSignInDialog(controlsEnvironment ?? null);
-  const snapshot = zeropsAgentAuthView(useZeropsAgentAuth(controlsEnvironment ?? null)).snapshot;
-  const agents = snapshot?.agents.map((agent) => ({
-    agent,
-    standing: agentSignInStanding(agent, agent.login),
-  }));
-  const firstSignIn = reach.signIn
-    ? agents?.find(({ standing }) => standing.action === "sign-in")?.agent.agentId
-    : undefined;
-  const logins = useAtomValue(hqMateOverviewAtom(projectId), (answer) => answer?.logins);
+  const agentEnvironment = automatedKey === undefined ? (controlsEnvironment ?? null) : null;
+  const crew = useCrew(agentEnvironment);
+  const signIn = useZeropsAgentSignInDialog(agentEnvironment);
   const publicAccess = usePublicAccess(projectId);
   const { services } = useProjectServices(projectId);
   const openAddresses = useAddressesSheet((state) => state.open);
@@ -145,57 +126,6 @@ export function MateDetail({
   ]
     .filter(Boolean)
     .join(" · ");
-  const agentRows =
-    automatedKey !== undefined
-      ? [
-          <MateSettingRow
-            key="organization-key"
-            title="Organization key"
-            line={<AutomatedMateKeyLine {...automatedKey} />}
-            link={automationLink ? <Link to="/settings/automation" /> : undefined}
-          />,
-        ]
-      : agents !== undefined
-        ? agents.map(({ agent, standing }) => {
-            const signer =
-              standing.tone === "ok" && agent.authorizedBy !== undefined
-                ? personName(agent.authorizedBy.subject)
-                : undefined;
-            return (
-              <MateSettingRow
-                key={agent.agentId}
-                title={ZEROPS_AGENT_NAMES[agent.agentId]}
-                line={signer === undefined ? standing.label : "Signed in by " + signer}
-                control={
-                  writable &&
-                  standing.action === "sign-in" &&
-                  agent.agentId !== firstSignIn && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => signIn.openFor(agent.agentId)}
-                    >
-                      Sign in
-                    </Button>
-                  )
-                }
-              />
-            );
-          })
-        : logins !== undefined &&
-          Object.entries(logins).flatMap(([id, login]) => {
-            if (!isZeropsAgentId(id)) return [];
-            const userId = mateLoginSigner(login);
-            if (userId === null) return [];
-            const signer = personName(userId);
-            return [
-              <MateSettingRow
-                key={id}
-                title={ZEROPS_AGENT_NAMES[id]}
-                line={signer === undefined ? "Signed in" : "Signed in by " + signer}
-              />,
-            ];
-          });
   const addressLine =
     publicAccess.state === "ready" ? `${publicAccess.routes.length} open to the web` : undefined;
   const addressDoor =
@@ -234,15 +164,8 @@ export function MateDetail({
               Open #{review.target.number}
             </Button>
           )}
-          {reach.signIn && (
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => {
-                if (firstSignIn !== undefined) signIn.openFor(firstSignIn);
-                else openMate({ projectId });
-              }}
-            >
+          {reach.signIn && agentEnvironment === null && (
+            <Button size="sm" variant="primary" onClick={() => openMate({ projectId })}>
               Sign in
             </Button>
           )}
@@ -300,11 +223,19 @@ export function MateDetail({
         </>
       }
     >
-      {((agentRows && agentRows.length > 0) ||
-        (automatedKey === undefined && controlsEnvironment !== undefined)) && (
-        <MateSettingsSection title="Agents">
-          {agentRows}
-          {automatedKey === undefined && controlsEnvironment !== undefined && (
+      {automatedKey === undefined ? (
+        <ZeropsAgentSettings
+          crew={crew.snapshot}
+          environmentId={agentEnvironment}
+          mateName={name}
+          openAgentSignIn={signIn.openFor}
+          orgId={orgId ?? undefined}
+          projectId={projectId}
+          signInDemanded={reach.signIn}
+          writable={writable}
+          section
+        >
+          {controlsEnvironment !== undefined && (
             <MateSettingRow
               title="Models and usage in Settings"
               link={
@@ -312,7 +243,17 @@ export function MateDetail({
               }
             />
           )}
-        </MateSettingsSection>
+        </ZeropsAgentSettings>
+      ) : (
+        <Section title="Agents">
+          <Card size="rows">
+            <AutomatedAgentSettingsRow
+              organization={automatedKey.organization}
+              spent={spent}
+              outOfCredit={automatedMateOutOfCredit(reason)}
+            />
+          </Card>
+        </Section>
       )}
       {(controlsEnvironment !== undefined || vaultOrganization !== null) && (
         <MateSettingsSection title="How it works">

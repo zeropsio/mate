@@ -1,80 +1,42 @@
-import { useAtomCommand } from "~/state/use-atom-command";
-import { zeropsCommands } from "~/state/zeropsCommands";
-import { ZeropsDataLinkContext } from "./dataLink";
-import { useRightPanelStore } from "../../rightPanelStore";
-/**
- * The Zerops right-panel surface: the project this Mate works in — its places,
- * each opening its page, and the way to the project's page — then the service
- * map of the Mate's own project.
- *
- * Reads both feeds and renders. Nothing here mutates the project — the agent
- * owns every change, through MCP.
- *
- * The coding agents' card is the control plane's: it is handed to the map,
- * which grows it out of the control plane's card, beside the Mate who lives
- * there. Only while the map cannot identify this environment's service — the
- * project unread, or read and found without one — does the card stand on its
- * own under a heading. While the agent-auth feed has no snapshot, the card's
- * place says so instead of showing no agents.
- *
- * The card lists every login of the project (crew mode's *Runs on*): the
- * crew feed says which crewmates run on each, and where the server keeps
- * logins, *Add another login* adds one and signs an account in through the
- * same dialog an agent's own login uses. The crew itself is not here: its
- * setup, its section and its board are the Crew tab's (`CrewPanel`).
- */
-import type { ScopedThreadRef, ZeropsAgentAuthSnapshot, ZeropsAgentId } from "@t3tools/contracts";
-import type { KnownMessage } from "@t3tools/client-runtime/zerops/knowledge";
-import { mateLoginRows } from "@t3tools/client-runtime/zerops/logins";
-import { useState } from "react";
-
-import { cn } from "~/lib/utils";
+import { crewPortOwners } from "@t3tools/client-runtime/zerops/projections/crew";
+import { buildZeropsServiceMap } from "@t3tools/client-runtime/zerops/serviceMap";
+import type { ScopedThreadRef, ZeropsAgentId } from "@t3tools/contracts";
 
 import { Button } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
+import { Loading } from "~/components/ui/loading";
 import { ScrollArea } from "~/components/ui/scroll-area";
-import { buildZeropsServiceMap } from "@t3tools/client-runtime/zerops/serviceMap";
-import { crewPortOwners } from "@t3tools/client-runtime/zerops/projections/crew";
-import { useEnvironment } from "~/state/environments";
-import { useAgentLoginCancel } from "../../zerops/useAgentLoginCancel";
-import { useAgentSignOut } from "../../zerops/useAgentSignOut";
-import { useCrew } from "../../zerops/crew/useCrew";
-import { useLeaseChats } from "../../zerops/useLeaseChats";
-import { useMateLogins } from "../../zerops/useMateLogins";
-import { useProjectTopology } from "../../zerops/useProjectTopology";
-import { useZeropsEnvironmentProject } from "../../zerops/useZeropsEnvironmentProject";
-import { useHqPersonNames } from "../../zerops/useZeropsMateOwners";
-import { useZeropsMateCopies } from "../../zerops/useZeropsFeeds";
-import { useZeropsSessionOptional } from "../../zerops/ZeropsSessionProvider";
-import { OpenCodeAgentKeys } from "./OpenCodeAgentKeys";
-import { ZeropsAgentAuthCard } from "./ZeropsAgentAuthCard";
-import { ZeropsAgentSignInDialog } from "./ZeropsAgentSignIn";
+import { useRightPanelStore } from "~/rightPanelStore";
+import { useCrew } from "~/zerops/crew/useCrew";
+import { useLeaseChats } from "~/zerops/useLeaseChats";
+import { usePlatformCapabilities } from "~/zerops/usePlatformCapabilities";
+import { useProjectTopology } from "~/zerops/useProjectTopology";
+import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
+import { useZeropsMateCopies } from "~/zerops/useZeropsFeeds";
+import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
+
+import { AutomatedAgentSettingsRow } from "./AutomatedAgentSettingsRow";
+import { ZeropsDataLinkContext } from "./dataLink";
+import { ZeropsAgentSettings } from "./ZeropsAgentSettings";
+import type { OpenZeropsAgentSignIn } from "./useZeropsAgentSignInDialog";
 import { ZeropsMateUpdateControl } from "./ZeropsMateUpdateControl";
 import { useMateOnPanel } from "./useMateOnPanel";
 import { useMatePanelProject } from "./useMatePanelProject";
 import { ZeropsServiceMap } from "./ZeropsServiceMap";
 import { MatePanelColumn } from "./MatePanelPlaces";
 import { MicroLabel } from "./primitives";
-import { automatedAgentsLine } from "~/zerops/automatedMate.logic";
-import { useAutomatedKey } from "~/zerops/useAutomationSettings";
-import { Loading } from "~/components/ui/loading";
-import { Text } from "~/components/ui/text";
 
 export function ZeropsPanel({
   threadRef,
   visible = true,
-  agentAuthCard,
-  agentAuthUnknown = null,
-  agentAuthSnapshot,
+  openAgentSignIn,
   agentSignInDemanded = false,
   conversationAgentId,
   runningToolLabel,
 }: {
   readonly threadRef: ScopedThreadRef | null;
   readonly visible?: boolean;
-  readonly agentAuthCard: ZeropsAgentAuthSnapshot | null;
-  /** While the agent-auth feed has no snapshot: that it is checking, or why the read failed. */
-  readonly agentAuthUnknown?: KnownMessage | null;
-  readonly agentAuthSnapshot?: ZeropsAgentAuthSnapshot | null | undefined;
+  readonly openAgentSignIn: OpenZeropsAgentSignIn;
   /** Whether the conversation's own agent needs a sign-in (`agentAdmission(...).attention`). */
   readonly agentSignInDemanded?: boolean | undefined;
   /** The agent the conversation runs on, where it is one the card signs in. */
@@ -84,18 +46,6 @@ export function ZeropsPanel({
 }) {
   const topology = useProjectTopology(threadRef?.environmentId ?? null, { metrics: visible });
   const lifecycle = useZeropsMateCopies(threadRef?.environmentId ?? null);
-  const [authorizationAgentId, setAuthorizationAgentId] = useState<
-    ZeropsAgentAuthSnapshot["agents"][number]["agentId"] | null
-  >(null);
-  const cancelAgentLogin = useAgentLoginCancel(threadRef?.environmentId ?? null);
-  const checkAuth = useAtomCommand(zeropsCommands.agentAuthCheck, "zerops agent auth check");
-  const agentSignOut = useAgentSignOut(threadRef?.environmentId ?? null);
-  // Absent on an older Mate: missing means unsupported, as for every capability.
-  const signOutSupported =
-    useEnvironment(threadRef?.environmentId ?? null)?.serverConfig?.environment?.capabilities
-      .agentSignOut === true;
-  // Whose login each agent is, so a row can say so (D6). Silent for your own.
-  const viewerSubject = useZeropsSessionOptional()?.user?.id;
   const crew = useCrew(threadRef?.environmentId ?? null);
   const leaseChats = useLeaseChats(threadRef?.environmentId ?? null);
   // A dev service's crew ports name their routes by whose app answers there; a dev pool's
@@ -107,106 +57,41 @@ export function ZeropsPanel({
     crew.snapshot === null ? undefined : crewPortOwners(crew.snapshot),
     leaseChats,
   );
-  const authorizationSnapshot = agentAuthSnapshot ?? agentAuthCard;
-  const authorizationAgent = authorizationSnapshot?.agents.find(
-    (agent) => agent.agentId === authorizationAgentId,
-  );
-  // The logins beyond each agent's own, and the one being signed in.
-  const logins = mateLoginRows(authorizationSnapshot, crew.snapshot);
-  const mateLogins = useMateLogins(threadRef?.environmentId ?? null);
-  const loginsSupported =
-    useEnvironment(threadRef?.environmentId ?? null)?.serverConfig?.environment?.capabilities
-      .mateLogins === true;
-  // Another member's login says whose it is — read from the Mate's own org,
-  // and only when some login names somebody else.
-  const mateProject = useZeropsEnvironmentProject(threadRef?.environmentId ?? null);
-  const loginSignerName = useHqPersonNames(mateProject?.orgId);
-  const [authorizationLoginId, setAuthorizationLoginId] = useState<string | null>(null);
-  const authorizationLogin = logins.find(
-    (login) => !login.default && login.id === authorizationLoginId,
-  );
   const environmentId = threadRef?.environmentId;
-  // An environment the Mate list has not reached shows the panel without a
-  // Mate, and no service is marked as its container until one is known.
   const { identity: mateIdentity, mate } = useMateOnPanel(environmentId);
   const project = useMatePanelProject(environmentId);
-  const signOutPending = new Set<ZeropsAgentId>(
-    (agentAuthCard?.agents ?? [])
-      .filter((agent) => agentSignOut.statusFor(agent.agentId).pending)
-      .map((agent) => agent.agentId),
-  );
-  const signOutError = new Map<ZeropsAgentId, string>(
-    (agentAuthCard?.agents ?? []).flatMap((agent) => {
-      const error = agentSignOut.statusFor(agent.agentId).error;
-      return error === undefined ? [] : [[agent.agentId, error] as const];
-    }),
-  );
-  // An automated Mate's agents run on the organization's key: nothing here signs it in.
-  const automatedKey = useAutomatedKey();
+  const mateProject = useZeropsEnvironmentProject(environmentId ?? null);
+  const { operate } = usePlatformCapabilities(environmentId ?? null);
+  const organization = useZeropsSessionOptional()?.activeOrganization;
   const currentServiceId = mateIdentity?.serviceId;
   const hasCurrentControlPlane =
     view?.groups.some((group) =>
       group.rows.some((row) => row.isControlPlane && row.service.serviceId === currentServiceId),
     ) ?? false;
+  const automatedAgent = (
+    <AutomatedAgentSettingsRow
+      organization={organization?.id === mateProject?.orgId ? organization?.name : undefined}
+    />
+  );
   const agents =
     mateIdentity?.automated === true ? (
-      <Text render={<p />} variant="description" data-zerops-surface="automated-mate-agents">
-        {automatedAgentsLine(mateIdentity.name, automatedKey)}
-      </Text>
-    ) : agentAuthCard === null ? (
-      agentAuthUnknown === null ? null : (
-        <ZeropsAgentAuthUnknown message={agentAuthUnknown} />
+      hasCurrentControlPlane ? (
+        automatedAgent
+      ) : (
+        <Card size="rows">{automatedAgent}</Card>
       )
-    ) : (
-      <ZeropsAgentAuthCard
-        density={hasCurrentControlPlane ? "compact" : "card"}
-        openCodeEnvironmentId={threadRef?.environmentId}
-        otherAgents={
-          threadRef === null ? undefined : (
-            <OpenCodeAgentKeys environmentId={threadRef.environmentId} />
-          )
-        }
+    ) : environmentId === undefined ? null : (
+      <ZeropsAgentSettings
+        crew={crew.snapshot}
+        environmentId={environmentId}
+        projectId={mateProject?.projectId}
+        orgId={mateProject?.orgId}
+        mateName={mateIdentity?.name ?? null}
+        writable={operate}
+        embedded={hasCurrentControlPlane}
         signInDemanded={agentSignInDemanded}
         conversationAgentId={conversationAgentId}
-        onRecheck={(agentId, loginId) => {
-          if (threadRef === null) return;
-          void checkAuth({
-            environmentId: threadRef.environmentId,
-            input: { agentId, ...(loginId === undefined ? {} : { loginId }) },
-          });
-        }}
-        onCancel={cancelAgentLogin}
-        onSignIn={setAuthorizationAgentId}
-        onSignOut={agentSignOut.signOut}
-        signOutError={signOutError}
-        signOutPending={signOutPending}
-        signOutSupported={signOutSupported}
-        snapshot={agentAuthCard}
-        viewerSubject={viewerSubject}
-        logins={logins}
-        nameOf={loginSignerName}
-        onAddLogin={
-          loginsSupported
-            ? (input) => {
-                void mateLogins.add(input).then((id) => {
-                  // An account is signed in right after it is added.
-                  if (id !== undefined && input.kind === "subscription") {
-                    setAuthorizationLoginId(id);
-                  }
-                });
-              }
-            : undefined
-        }
-        addLoginError={mateLogins.addError}
-        onSignInLogin={(login) => {
-          setAuthorizationLoginId(login.id);
-        }}
-        onCancelLogin={(login) => {
-          cancelAgentLogin(login.agent, login.id);
-        }}
-        onSignOutLogin={mateLogins.signOut}
-        onRemoveLogin={mateLogins.remove}
-        loginStatus={mateLogins.statusFor}
+        openAgentSignIn={openAgentSignIn}
       />
     );
   const body =
@@ -243,51 +128,27 @@ export function ZeropsPanel({
     );
 
   return (
-    <>
-      <ScrollArea className="h-full">
-        <div className="pb-4">
-          {/* The Code page's own column: the project's card stands where it does there. */}
-          <MatePanelColumn data-zerops-project-panel>
-            {body}
-            {topology.error === undefined ? null : (
-              <div>
-                <Button variant="secondary" size="sm" onClick={topology.again}>
-                  Try again
-                </Button>
-              </div>
-            )}
-            {agents === null || hasCurrentControlPlane ? null : (
-              <section className="space-y-2" data-zerops-agent-auth-tray>
-                <MicroLabel>Coding agents</MicroLabel>
-                {agents}
-              </section>
-            )}
-          </MatePanelColumn>
-        </div>
-      </ScrollArea>
-      {authorizationAgent === undefined ? null : (
-        <ZeropsAgentSignInDialog
-          agentId={authorizationAgent.agentId}
-          environmentId={threadRef?.environmentId ?? null}
-          mateName={mateIdentity?.name ?? null}
-          onClose={() => setAuthorizationAgentId(null)}
-        />
-      )}
-      {authorizationLogin === undefined ? null : (
-        <ZeropsAgentSignInDialog
-          agentId={authorizationLogin.agent}
-          environmentId={threadRef?.environmentId ?? null}
-          login={{
-            id: authorizationLogin.id,
-            agentId: authorizationLogin.agent,
-            title: authorizationLogin.title,
-            login: authorizationLogin.login,
-          }}
-          mateName={mateIdentity?.name ?? null}
-          onClose={() => setAuthorizationLoginId(null)}
-        />
-      )}
-    </>
+    <ScrollArea className="h-full">
+      <div className="pb-4">
+        {/* The Code page's own column: the project's card stands where it does there. */}
+        <MatePanelColumn data-zerops-project-panel>
+          {body}
+          {topology.error === undefined ? null : (
+            <div>
+              <Button variant="secondary" size="sm" onClick={topology.again}>
+                Try again
+              </Button>
+            </div>
+          )}
+          {agents === null || hasCurrentControlPlane ? null : (
+            <section className="space-y-2" data-zerops-agent-auth-tray>
+              <MicroLabel>Agents</MicroLabel>
+              {agents}
+            </section>
+          )}
+        </MatePanelColumn>
+      </div>
+    </ScrollArea>
   );
 }
 
@@ -302,22 +163,4 @@ export function ZeropsPanel({
  */
 export function ZeropsPanelPlaceholder() {
   return <Loading count={4} data-zerops-panel-placeholder label="The project" shape="rows" />;
-}
-
-/** The card's place while the agent-auth feed has no snapshot: checking, or why not. */
-function ZeropsAgentAuthUnknown({ message }: { readonly message: KnownMessage }) {
-  return (
-    <p
-      className={cn(
-        "text-muted-foreground text-body",
-        // A placeholder waits a beat before it says anything, so a quick
-        // answer never flickers "Checking…".
-        message.afterMs > 0 && "animate-zerops-appear",
-      )}
-      data-zerops-agent-auth-unknown
-      style={message.afterMs > 0 ? { animationDelay: `${message.afterMs}ms` } : undefined}
-    >
-      {message.text}
-    </p>
-  );
 }

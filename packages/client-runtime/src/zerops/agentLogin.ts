@@ -350,9 +350,14 @@ export function mateAgentAuthSnapshot(snapshot: ZeropsAgentAuthSnapshot): Zerops
  */
 export function zeropsAgentAuthView(
   read: Known<ZeropsAgentAuthSnapshot> | undefined,
+  { includeUnrecorded = false }: { readonly includeUnrecorded?: boolean } = {},
 ): ZeropsAgentAuthView {
   if (read === undefined) return { snapshot: null, unknown: null };
-  if (read.state === "known") return { snapshot: mateAgentAuthSnapshot(read.value), unknown: null };
+  if (read.state === "known")
+    return {
+      snapshot: includeUnrecorded ? read.value : mateAgentAuthSnapshot(read.value),
+      unknown: null,
+    };
   return {
     snapshot: null,
     unknown: knownPresentation(read, AGENT_AUTH_SURFACE, { nowMs: 0 }).message,
