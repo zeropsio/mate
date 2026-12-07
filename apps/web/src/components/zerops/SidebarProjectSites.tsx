@@ -9,7 +9,7 @@ import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { type AppPlaceAddressRead, type ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
 
 import { PROJECT_PLACES_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { GlobeIcon, LayoutDashboardIcon } from "lucide-react";
+import { GlobeIcon } from "lucide-react";
 import { useId, useMemo, useState, type ReactNode } from "react";
 
 import { isMacPlatform } from "~/lib/utils";
@@ -75,8 +75,6 @@ export interface ProjectSitesInput {
   readonly line: HeadingLineInput | undefined;
   /** The Stage jobs that can speak for a merged change on the project row. */
   readonly mergeDeploys?: ReadonlyArray<SitesStageDeploy> | undefined;
-  /** The project's own page; absent, no door to it is drawn. */
-  readonly onOpenPage?: (() => void) | undefined;
 }
 
 const NO_PLACE_READ: AppPlaceAddressRead = {
@@ -230,36 +228,7 @@ export function ProjectSites(
       open={open}
       triggerId={door === "tag" && shown !== undefined ? tagId : globeId}
     >
-      {children({
-        tag,
-        // The project's own page sits beside its addresses, as a link: a row's press may open a
-        // Mate or fold its group, so the page needs a door of its own (the owner, 2026-10-14).
-        globe: (
-          <>
-            {props.onOpenPage === undefined ? null : (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      aria-label={`${projectName}'s page`}
-                      // A finger never hovers: the row's ··· holds it ("Open project").
-                      className="pointer-coarse:hidden"
-                      data-zerops-surface="sidebar-project-page"
-                      onClick={props.onOpenPage}
-                      size="icon-sm"
-                      variant="sidebar"
-                    />
-                  }
-                >
-                  <LayoutDashboardIcon aria-hidden="true" className="size-3.5" />
-                </TooltipTrigger>
-                <TooltipPopup side="bottom">Project page</TooltipPopup>
-              </Tooltip>
-            )}
-            {globe}
-          </>
-        ),
-      })}
+      {children({ tag, globe })}
       <PopoverPopup
         align="end"
         // Kept at the door's end and slid to fit, never flipped to its start, and never out to the

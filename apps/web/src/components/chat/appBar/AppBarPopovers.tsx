@@ -6,9 +6,9 @@
  *   alone), the title, the crew's faces and meter where a crew builds it, the phase mark and
  *   what it needs as one word at the row's end, and the open-in-panel press where a Draft's site
  *   answers. A row goes to its card, where the ask and its answers stand. Under a rule, its
- *   presses: Settings opens the Mate's settings page, and the last archives the Mate's
- *   conversation and starts a fresh one, for its owner. With no work it is those presses alone,
- *   the size of a menu.
+ *   presses: Settings opens the Mate's settings page, Mark as unread marks its conversation
+ *   unread, and the last archives the Mate's conversation and starts a fresh one, for its owner.
+ *   With no work it is those presses alone, the size of a menu.
  * - The crews' popover: one block per crew in the order they were made, hairlines between them:
  *   its name, at its end the meter with figures, "Up next" or Setting up; under it its task while
  *   it has one; then its line-up at 32. A face opens that crewmate's conversation in that crew (its
@@ -30,6 +30,7 @@ import {
   ArchiveIcon,
   ArrowUpRightIcon,
   ChevronRightIcon,
+  MailIcon,
   PanelRightIcon,
   SettingsIcon,
   UsersIcon,
@@ -108,17 +109,19 @@ export function MatePopover({
   mateName,
   groups,
   onSettings = null,
+  onMarkUnread,
   onStartFresh = null,
 }: {
   readonly mateName: string;
   readonly groups: ReadonlyArray<MatePopoverGroup>;
   /** Opens the Mate's settings page; `null` where its project's Mates do not list it. */
   readonly onSettings?: (() => void) | null;
+  readonly onMarkUnread?: (() => void) | undefined;
   readonly onStartFresh?: (() => void) | null;
 }) {
   const anySite = groups.some((group) => group.rows.some((row) => row.onSite !== null));
   const anyRow = groups.some((group) => group.rows.length > 0);
-  const anyPress = onSettings !== null || onStartFresh !== null;
+  const anyPress = onSettings !== null || onMarkUnread !== undefined || onStartFresh !== null;
   return (
     <div
       aria-label={MATE_BAR_WORDS.mateSaid(mateName)}
@@ -264,6 +267,15 @@ export function MatePopover({
             >
               <SettingsIcon aria-hidden="true" />
               {MATE_BAR_WORDS.settings}
+            </PopoverClose>
+          )}
+          {onMarkUnread === undefined ? null : (
+            <PopoverClose
+              onClick={onMarkUnread}
+              render={<Button className="justify-self-start" size="sm" variant="ghost" />}
+            >
+              <MailIcon aria-hidden="true" />
+              {MATE_BAR_WORDS.markUnread}
             </PopoverClose>
           )}
           {onStartFresh === null ? null : (

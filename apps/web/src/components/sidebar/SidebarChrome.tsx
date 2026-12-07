@@ -43,7 +43,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
 }: {
   isElectron: boolean;
   /**
-   * What stands in the mark's place: Overview, on the menu's faces' column (`SidebarOverviewLink`).
+   * What stands in the mark's place: Projects, on the menu's faces' column (`SidebarOverviewLink`).
    */
   brand?: ReactNode;
   /**
@@ -94,7 +94,7 @@ export function SidebarOverviewLink({ current }: { readonly current: boolean }) 
           render={
             <Button
               aria-current={current ? "page" : undefined}
-              aria-label="Overview"
+              aria-label="Projects"
               data-zerops-surface="sidebar-overview"
               render={<Link to="/zerops" activeOptions={{ exact: true }} />}
               size="icon-md"
@@ -104,7 +104,7 @@ export function SidebarOverviewLink({ current }: { readonly current: boolean }) 
         >
           <LayoutGridIcon aria-hidden="true" className="size-5" />
         </TooltipTrigger>
-        <TooltipPopup side="bottom">Overview</TooltipPopup>
+        <TooltipPopup side="bottom">Projects</TooltipPopup>
       </Tooltip>
     </span>
   );

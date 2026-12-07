@@ -1,6 +1,7 @@
 import { ZeropsUserId } from "@t3tools/contracts";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
+import { projectFixtureEnvironment } from "./project-page.fixtures";
 
 export type SidebarCreateProps = Record<string, never>;
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
@@ -89,6 +90,61 @@ const noMateListing: Seeds["candidates"] = {
   ],
 };
 
+const colleagueId = ZeropsUserId.make("sidebar-colleague");
+const colleagueMate = project("shop-ada", "Shop - Ada");
+const billingProduction = project("billing-production", "Billing Production");
+const sidebarProject = (
+  id: string,
+  name: string,
+  projectId: string,
+  environments: Extract<Row, { family: "hqApp" }>["value"]["environments"] = [],
+): Row => ({
+  family: "hqApp",
+  id,
+  revision: hqRevision,
+  value: {
+    name,
+    projectIds: [projectId],
+    environments,
+    births: [],
+    changes: [],
+    releaseOffer: null,
+  },
+});
+
+// Billing has a place and no Mate. Shop's colleague-owned Mate disappears in Mine.
+const projectDoors: ReadonlyArray<Commit> = [
+  baseline(`zerops:${orgId}:projects`, [listed(colleagueMate), listed(billingProduction)]),
+  baseline(`hq:${orgId}:hq-apps`, [
+    sidebarProject("billing", "Billing", billingProduction.id, [
+      projectFixtureEnvironment(billingProduction.id, "production", "Production"),
+    ]),
+    sidebarProject("shop", "Shop", colleagueMate.id),
+  ]),
+  baseline(`hq:${orgId}:hq-placements`, [
+    {
+      family: "placement",
+      id: colleagueMate.id,
+      revision: hqRevision,
+      value: {
+        projectId: colleagueMate.id,
+        appId: "shop",
+        name: colleagueMate.name,
+        kind: "mate",
+        mate: { face: "", madeBy: colleagueId, standupRequestedBy: null },
+        person: {
+          mine: false,
+          ownerUserId: colleagueId,
+          waitsOnViewer: false,
+          unseen: null,
+          entry: "watches",
+        },
+      },
+    },
+  ]),
+  baseline(`hq:${orgId}:hq-births`, []),
+];
+
 function fixture(
   roleCode: string,
   canCreateProjects: boolean,
@@ -123,4 +179,5 @@ export const sidebarCreateFixtures = {
   "no-mate-offered": fixture("OWNER", true, noMate, noMateListing),
   "no-mate-cannot-create": fixture("BASIC_USER", false, noMate, noMateListing),
   "no-mate-reader": fixture("READ_ONLY", false, noMate, noMateListing),
+  "project-doors": fixture("OWNER", true, projectDoors),
 };

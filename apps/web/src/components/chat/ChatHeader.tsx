@@ -102,6 +102,7 @@ interface ChatHeaderProps {
   terminalOpen?: boolean;
   onToggleTerminal?: (() => void) | undefined;
   onNewThreadInProject: () => void;
+  onMarkUnread?: (() => void) | undefined;
   /** Archives the Mate's conversation and opens a fresh one in its place. */
   onStartFresh: () => void;
   onOpenProjectSettings?: (() => void) | undefined;
@@ -219,6 +220,7 @@ export const ChatHeader = memo(function ChatHeader({
   terminalOpen = false,
   onToggleTerminal,
   onNewThreadInProject,
+  onMarkUnread,
   onStartFresh,
   onOpenProjectSettings,
   onRunProjectScript,
@@ -610,6 +612,7 @@ export const ChatHeader = memo(function ChatHeader({
                   crewmateHandle={crewOrigin?.crewmate ?? null}
                   environmentId={activeThreadEnvironmentId}
                   mate={mate}
+                  onMarkUnread={onMarkUnread}
                   onStartFresh={startsFresh ? onStartFresh : null}
                   sidePanel={sidePanel}
                   threadId={isServerThread ? activeThreadId : null}

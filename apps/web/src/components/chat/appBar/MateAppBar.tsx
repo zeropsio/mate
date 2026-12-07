@@ -190,6 +190,7 @@ function MateWorkPopover({
   mateName,
   groups,
   threadRef,
+  onMarkUnread,
   onStartFresh,
 }: {
   readonly groupId: string;
@@ -197,6 +198,7 @@ function MateWorkPopover({
   readonly mateName: string;
   readonly groups: ReadonlyArray<{ readonly stop: 1 | 2; readonly rows: ReadonlyArray<WorkRow> }>;
   readonly threadRef: ScopedThreadRef | null;
+  readonly onMarkUnread: (() => void) | undefined;
   readonly onStartFresh: (() => void) | null;
 }) {
   const application = useApplicationPlaces(groupId);
@@ -218,6 +220,7 @@ function MateWorkPopover({
     <MatePopover
       groups={sited}
       mateName={mateName}
+      onMarkUnread={onMarkUnread}
       onSettings={settings === null ? null : () => void navigate(settings)}
       onStartFresh={onStartFresh}
     />
@@ -425,6 +428,7 @@ export function MateAppBar({
   watching,
   here = "mate",
   sidePanel = null,
+  onMarkUnread,
   onStartFresh,
 }: {
   readonly environmentId: EnvironmentId;
@@ -441,6 +445,7 @@ export function MateAppBar({
   readonly here?: PillHere;
   /** The side panel's pages; without them (off a conversation) no side panel press stands. */
   readonly sidePanel?: AppBarSidePanel | null;
+  readonly onMarkUnread?: (() => void) | undefined;
   /** Archive the Mate's conversation and start a fresh one; `null` where this person may not. */
   readonly onStartFresh: (() => void) | null;
 }) {
@@ -681,13 +686,19 @@ export function MateAppBar({
         mate={mateBarFace}
         matePopover={
           groupId === null || mate.projectId === undefined ? (
-            <MatePopover groups={groups} mateName={mate.name} onStartFresh={onStartFresh} />
+            <MatePopover
+              groups={groups}
+              mateName={mate.name}
+              onMarkUnread={onMarkUnread}
+              onStartFresh={onStartFresh}
+            />
           ) : (
             <MateWorkPopover
               groupId={groupId}
               groups={groups}
               mateName={mate.name}
               mateProjectId={mate.projectId}
+              onMarkUnread={onMarkUnread}
               onStartFresh={onStartFresh}
               threadRef={threadRef}
             />

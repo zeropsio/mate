@@ -7,7 +7,7 @@
  * at the pointer. What it offers, in order: the ways in (*Open*, then *Crew*
  * or *Set up a crew* on the viewer's own Mate with crew mode on, *Open app*,
  * *Copy link*), what this viewer keeps about it (*Mute notifications*,
- * *Mark as unread*, *Rename*, *Change face…*), the verbs the projects screen
+ * *Rename*, *Change face…*), the verbs the projects screen
  * offers too (`useMateActions`: *Restart* or *Start*, *Register in …*,
  * *Hand over…*, *Move to project…*) and its update's (*Check for updates*,
  * *Update to x.y.z*, `ZeropsMateUpdateControl`), while it works *Stop the run*, and last,
@@ -93,7 +93,6 @@ interface MateMenuItemsProps {
   readonly actions: MateRowActions;
   /** Absent where it is not the viewer's own Mate, or crew mode is not on. */
   readonly crew?: MateCrewEntry | undefined;
-  readonly unread: boolean;
   /** The Mate's apps — each pair's stage route, by its service's name — where it has them. */
   readonly apps: ReadonlyArray<GroupFlowPreview>;
   readonly onOpenMate: () => void;
@@ -107,7 +106,6 @@ interface MateMenuItemsProps {
 export function MateMenuItems({
   actions,
   crew,
-  unread,
   apps,
   onOpenMate,
   onRename,
@@ -173,12 +171,6 @@ export function MateMenuItems({
       {actions.toggleMute === undefined ? null : (
         <MenuItem data-zerops-mate-menu="mute" onClick={actions.toggleMute}>
           {actions.muted ? "Unmute notifications" : "Mute notifications"}
-        </MenuItem>
-      )}
-      {actions.toggleUnread === undefined ? null : (
-        <MenuItem data-zerops-mate-menu="unread" onClick={actions.toggleUnread}>
-          {unread ? "Mark as read" : "Mark as unread"}
-          {hint("E")}
         </MenuItem>
       )}
       {actions.rename === undefined ? null : (

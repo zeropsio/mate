@@ -707,7 +707,7 @@ export function SidebarRail({
             render={
               <Button
                 aria-current={overviewCurrent ? "page" : undefined}
-                aria-label="Overview"
+                aria-label="Projects"
                 data-zerops-surface="sidebar-rail-overview"
                 onClick={onOverview}
                 size="icon-md"
@@ -718,7 +718,7 @@ export function SidebarRail({
             <LayoutGridIcon aria-hidden="true" className="size-5" />
           </TooltipTrigger>
           <TooltipPopup side="right">
-            <RailTip line={headline} name="Overview" shortcut="⌥0" />
+            <RailTip line={headline} name="Projects" shortcut="⌥0" />
           </TooltipPopup>
         </Tooltip>
         {waitingCount === 0 ? null : (

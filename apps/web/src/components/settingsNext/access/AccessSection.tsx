@@ -32,6 +32,7 @@ import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useHqStructure } from "~/zerops/useHqOffers";
+import { useTeamOffers } from "~/zerops/usePlatformCapabilities";
 import { useAppMergers, type AppMergers } from "~/zerops/useAppMergers";
 import { useRepoGovernance } from "~/zerops/useRepoGovernance";
 import type { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
@@ -63,6 +64,7 @@ export function AccessSection({
   const orgId = useAccountOrgId();
   const structure = useHqStructure();
   const app = structure?.apps.find(({ id }) => id === groupId);
+  const { invite } = useTeamOffers();
   const places = useMemo(() => [...projects, ...hidden], [hidden, projects]);
   const projectIds = useMemo(() => places.map(({ projectId }) => projectId), [places]);
   // Hold the same reads when a place is renamed or HQ publishes new job progress.
@@ -119,6 +121,7 @@ export function AccessSection({
   return (
     <>
       <AccessView
+        canInvite={app !== undefined && invite}
         facts={{
           appId: groupId,
           availability:

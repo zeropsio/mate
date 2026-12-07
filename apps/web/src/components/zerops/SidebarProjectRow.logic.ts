@@ -4,9 +4,10 @@
  * and it would expand instead of going to detail (or expanding and going to detail if only one of
  * the mates is yours)").
  *
- * A project with one Mate is that Mate's row, "Project · Mate"; with several, one row whose faces
- * share the avatar and whose press opens them under it; with none, the project alone. What needs
- * the viewer rises to the project's row: the asking face leads and the line says the ask.
+ * A project with one visible Mate is that Mate's row, "Project · Mate". With several, one row
+ * shares their faces and opens their rows. With no visible Mate, including under Mine, the
+ * project stands alone. The project page button ends its row in each case.
+ * What needs the viewer rises to the project's row: the asking face leads and the line says the ask.
  *
  * Pure: no React, no store, no clock.
  */
@@ -26,7 +27,7 @@ export function projectMateOffers(input: {
   };
 }
 
-/** What a project is in the menu: one Mate's row, a group of Mates, or a project with none. */
+/** What a project is in the menu: one Mate's row, a group of Mates, or the project alone. */
 type ProjectRowKind = "solo" | "group" | "bare";
 
 /** `mates`: its Mates the menu lists, those being created included. */

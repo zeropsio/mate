@@ -793,6 +793,7 @@ function ConversationView(props: ChatViewProps) {
     };
   }, [routeKind, routeThreadRef, routeThreadState]);
   const markThreadVisited = useUiStateStore((store) => store.markThreadVisited);
+  const markThreadUnread = useUiStateStore((store) => store.markThreadUnread);
   const settings = useEnvironmentSettings(environmentId);
   const primaryServerSettings = useAtomValue(primaryServerSettingsAtom);
   const setStickyComposerModelSelection = useComposerDraftStore(
@@ -1233,30 +1234,24 @@ function ConversationView(props: ChatViewProps) {
     ? null
     : ((activeThread?.session?.status === "running" ? activeThread.session.activeTurnId : null) ??
       (activeLatestTurn?.state === "running" ? activeLatestTurn.turnId : null));
+  const serverThreadKey = serverThread?.id
+    ? scopedThreadKey(scopeThreadRef(serverThread.environmentId, serverThread.id))
+    : null;
+  const completedAt = serverThread?.latestTurn?.completedAt;
   // A result landing in the conversation on screen is seen at once, before its visit below.
-  useThreadOnScreen(
-    serverThread?.id
-      ? scopedThreadKey(scopeThreadRef(serverThread.environmentId, serverThread.id))
-      : null,
-  );
+  useThreadOnScreen(serverThreadKey);
   // Reading a finished thread clears the sidebar's Done badge. The visit is
   // stamped at the turn's completion time — not now/updatedAt — so it clears
   // exactly the completion the user is looking at: a wake or completion that
   // lands later still gets its signal (markThreadVisited never moves the
   // timestamp backwards).
   useEffect(() => {
-    const completedAt = serverThread?.latestTurn?.completedAt;
-    if (!serverThread?.id || !completedAt) return;
-    markThreadVisited(
-      scopedThreadKey(scopeThreadRef(serverThread.environmentId, serverThread.id)),
-      completedAt,
-    );
-  }, [
-    markThreadVisited,
-    serverThread?.environmentId,
-    serverThread?.id,
-    serverThread?.latestTurn?.completedAt,
-  ]);
+    if (serverThreadKey === null || !completedAt) return;
+    markThreadVisited(serverThreadKey, completedAt);
+  }, [completedAt, markThreadVisited, serverThreadKey]);
+  const markConversationUnread = useCallback(() => {
+    if (serverThreadKey !== null) markThreadUnread(serverThreadKey, completedAt);
+  }, [completedAt, markThreadUnread, serverThreadKey]);
   useEffect(() => {
     setMountedTerminalThreadKeys((currentThreadIds) => {
       const nextThreadIds = reconcileMountedTerminalThreadIds({
@@ -5961,6 +5956,7 @@ function ConversationView(props: ChatViewProps) {
               !watching && activeProject !== null ? toggleTerminalVisibility : undefined
             }
             onNewThreadInProject={handleNewThreadInActiveProject}
+            onMarkUnread={completedAt ? markConversationUnread : undefined}
             onStartFresh={handed.startFreshConversation}
             {...(activeDraftLogicalProjectKey
               ? { onOpenProjectSettings: handleOpenDraftProjectSettings }

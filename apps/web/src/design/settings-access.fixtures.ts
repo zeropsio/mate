@@ -58,6 +58,7 @@ const offers = {
 };
 
 export const owner: Props = {
+  canInvite: true,
   organization: "Orchard",
   onMerging: noWrite,
   grantActions: {
@@ -96,6 +97,7 @@ export const owner: Props = {
 
 export const developer: Props = {
   ...owner,
+  canInvite: false,
   facts: {
     ...owner.facts,
     people: {

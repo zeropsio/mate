@@ -87,10 +87,8 @@ export function addressesPlace(input: {
 }
 
 /**
- * A project heading's ··· (round 5): Fold, Add a Mate, Open project and its Board first — the
- * heading's own verbs, none of them on it at rest — then its Addresses where it has a place, Invite people for
- * someone who may bring people in (the project picked in the invitation), then moving it
- * among the others, then adding a stage or a production it lacks, and where projects are added.
+ * A project heading's ··· (round 5): Fold, Add a Mate, Board, Addresses, moving it among the
+ * others, then adding a stage or a production it lacks, and where projects are added.
  * The New Mate dialog opens over the view on screen: Add a Mate goes nowhere. A project without a
  * Mate starts one, and offers its Delete last of all, a line apart, in red (app-lifecycle.md).
  */
@@ -107,13 +105,10 @@ export function projectHeadingMenu(input: {
   readonly onAddAutomatedMates?: (() => void) | undefined;
   /** Why the project takes no Mate now, known before the press (`newMateGate`); Add stands off. */
   readonly addMateWhy?: string | null | undefined;
-  readonly onOpen: () => void;
   /** Opens the project's Board, on its own page (`/group/$groupId/board`). */
   readonly onBoard: () => void;
   /** Opens the addresses sheet for its place (`addressesPlace`); absent while it has none. */
   readonly onAddresses?: (() => void) | undefined;
-  /** Opens the invitation with this project picked; absent for someone who may not invite. */
-  readonly onInvite?: (() => void) | undefined;
   readonly reorder:
     | {
         readonly canMoveUp: boolean;
@@ -168,10 +163,8 @@ export function projectHeadingMenu(input: {
               act: input.onAddAutomatedMates,
             },
           ]),
-    item("Open project", input.onOpen),
     item("Board", input.onBoard),
     ...(input.onAddresses === undefined ? [] : [item("Addresses", input.onAddresses)]),
-    ...(input.onInvite === undefined ? [] : [item("Invite people", input.onInvite)]),
     separator,
     // Only the moves its place allows: the top project has no Move up, an only one neither.
     ...(reorder === undefined || (!reorder.canMoveUp && !reorder.canMoveDown)

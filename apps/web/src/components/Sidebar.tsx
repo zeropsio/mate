@@ -7,7 +7,7 @@ import { shownHqListNavigationAtom, shownHqPersonFactsAtom } from "@t3tools/clie
 import { useAtomValue } from "@effect/atom-react";
 import { Building2Icon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
-import { useLocation, useRouter } from "@tanstack/react-router";
+import { useLocation, useMatch, useRouter } from "@tanstack/react-router";
 
 import { isElectron } from "../env";
 import { shortcutLabelForCommand } from "../keybindings";
@@ -34,7 +34,6 @@ import { useOpenPutLive } from "../zerops/putLive";
 import { useReleaseOffers } from "~/zerops/useAppWork";
 import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 import { useAddEnvironment } from "../zerops/useAddEnvironment";
-import { useTeamOffers } from "../zerops/usePlatformCapabilities";
 import { useCreations } from "../zerops/creations";
 import { newProjectView } from "../zerops/newProjectBirth";
 import { useSharedBirths } from "../zerops/sharedBirths";
@@ -204,10 +203,16 @@ export default function Sidebar() {
   const { isMobile, setOpen, setOpenMobile } = useSidebar();
   const openGroup = useCallback(
     (groupId: string) => {
+      if (isMobile) setOpenMobile(false);
       void router.navigate({ to: "/group/$groupId/settings", params: { groupId } });
     },
-    [router],
+    [isMobile, router, setOpenMobile],
   );
+  const projectSettingsId = useMatch({
+    from: "/_chat/group/$groupId/settings",
+    shouldThrow: false,
+    select: (match) => (match.search.mate === undefined ? match.params.groupId : undefined),
+  });
   const openReview = useOpenReview();
   const zeropsSidebarFlowWithPages = useCallback(
     (groupId: string): SidebarProjectFlow | undefined => {
@@ -275,16 +280,6 @@ export default function Sidebar() {
     void router.navigate({ to: "/zerops" });
   }, [isMobile, router, setOpenMobile]);
   useOverviewKey(zeropsSignedIn ? navigateToZeropsProjects : undefined);
-  // A project's ··· brings people into it: the invitation, the project picked.
-  const teamOffered = useTeamOffers();
-  const inviteToProject = useCallback(
-    (groupId: string) => {
-      if (isMobile) setOpenMobile(false);
-      void router.navigate({ to: "/settings/team/invite", search: { project: groupId } });
-    },
-    [isMobile, router, setOpenMobile],
-  );
-
   const zeropsMenuProjects = useMenuProjects();
   useHqAppDetailHold(
     zeropsMenuProjects.map(({ id }) => id),
@@ -653,6 +648,7 @@ export default function Sidebar() {
               hold={zeropsListHeld}
               onShowEveryone={zeropsMateScope === "mine" ? showEveryoneMates : undefined}
               activeProjectId={activeZeropsProjectId}
+              projectSettingsId={projectSettingsId}
               activeProjectResolving={activeZeropsProjectResolving}
               activeConversation={activeZeropsConversation}
               candidates={zeropsListed}
@@ -662,7 +658,6 @@ export default function Sidebar() {
               onNoticeAct={onZeropsNoticeAct}
               onAddMate={addMate}
               onAddAutomatedMates={onZeropsNewAutomatedMates}
-              onInvite={teamOffered.invite ? inviteToProject : undefined}
               onSetUp={onZeropsSetUp}
               getComing={zeropsListedComing}
               onOpenComing={openComingMate}

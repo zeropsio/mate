@@ -644,6 +644,8 @@ export const MATE_BAR_WORDS = {
   looseWork: "Work not in a Draft yet",
   /** The Mate's settings page, under its project's Mates tab. */
   settings: "Settings",
+  /** Marks the Mate's conversation unread for this person. */
+  markUnread: "Mark as unread",
   /** The Mate's own start-over: its conversation archived, a fresh one in its place. */
   startFresh: "Archive and start fresh",
   showInConversation: "Show it in the conversation",

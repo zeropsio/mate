@@ -60,12 +60,14 @@ interface GrantActions {
 }
 
 export function AccessView({
+  canInvite = false,
   facts,
   organization,
   grantActions,
   requestActions,
   onMerging,
 }: {
+  readonly canInvite?: boolean;
   readonly facts: AccessFacts;
   readonly organization: string | undefined;
   readonly grantActions?: GrantActions;
@@ -163,6 +165,17 @@ export function AccessView({
       )}
 
       <Section
+        action={
+          canInvite ? (
+            <Button
+              render={<Link search={{ project: facts.appId }} to="/settings/team/invite" />}
+              size="sm"
+              variant="secondary"
+            >
+              Invite a person…
+            </Button>
+          ) : undefined
+        }
         count={
           people.kind !== "ready"
             ? undefined
@@ -171,7 +184,7 @@ export function AccessView({
               : `${String(people.count)} · ${String(people.invited)} invited`
         }
         line={panel.readOnlyLine}
-        title="People"
+        title="By role"
       >
         {people.kind === "reading" ? (
           <Loading count={3} label="Who has access" shape="rows" />
@@ -195,12 +208,6 @@ export function AccessView({
             </List>
           </Card>
         )}
-        <Text className="px-1" render={<p />} variant="remark">
-          Roles and invitations belong to {organization ?? "your organization"}:{" "}
-          <Link className="text-foreground underline-offset-2 hover:underline" to="/settings/team">
-            Team
-          </Link>
-        </Text>
       </Section>
 
       {people.kind === "ready" ? (

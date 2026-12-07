@@ -340,6 +340,7 @@ const stage = (
     <MatePopover
       groups={groupsOf(bar)}
       mateName={(rest.mate ?? LARK).name}
+      onMarkUnread={nothing}
       onSettings={nothing}
       onStartFresh={nothing}
     />
