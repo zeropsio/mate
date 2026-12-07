@@ -1830,6 +1830,7 @@ function SidebarFrame({
               }}
               activeProjectId={open}
               shown={shown}
+              scope={scope}
               timestampFormat="24-hour"
             />
           </RegistryContext>

@@ -11,3 +11,5 @@ next: CDS13
 - CDS10 — An unreadable address digest leaves the conversation's other remembered addresses available for its next note
 - CDS11 — An unreadable invitation name leaves the names of other invitees available
 - CDS12 — An unreadable welcome entry leaves other organizations marked as already welcomed
+- CDS+1 — Under Mine a project holding none of the viewer's Mates and none they are making is absent from the menu, while Everyone stands it
+- CDS+2 — Under Mine a project holding one of the viewer's Mates, or one they are making, stands in the menu

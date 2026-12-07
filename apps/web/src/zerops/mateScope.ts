@@ -39,3 +39,20 @@ export function shownInScope(
   if (scope === "everyone" || active) return true;
   return mine !== false;
 }
+
+/**
+ * Whether the menu stands a project's row: *Everyone* stands them all, a project with no Mate too;
+ * *Mine* only one holding a Mate it lists (`shownInScope`) or one the viewer is making in it, and
+ * the one whose page is open.
+ */
+export function projectShownInScope(
+  scope: MateScope,
+  project: {
+    /** Its Mates the menu lists, and those the viewer is making in it. */
+    readonly mates: number;
+    /** Its page is open. */
+    readonly active: boolean;
+  },
+): boolean {
+  return scope === "everyone" || project.active || project.mates > 0;
+}

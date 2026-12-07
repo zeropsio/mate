@@ -16,6 +16,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { codeStandingLine } from "@t3tools/client-runtime/zerops";
 import { readMenuRowsMemory, writeMenuRowsMemory } from "~/zerops/mateIdentityMemory";
 import { useHeldFor } from "~/zerops/useHeldFor";
+import { type MateScope, projectShownInScope } from "~/zerops/mateScope";
 import { hqNavigationAtom } from "~/state/zerops";
 import { fadeFillOver } from "~/lib/loadFills";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
@@ -607,6 +608,11 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
    */
   readonly shown?: ((candidate: T) => boolean) | undefined;
   /**
+   * Whose Mates the menu lists, which decides the projects it stands (`projectShownInScope`).
+   * Absent, everyone's.
+   */
+  readonly scope?: MateScope | undefined;
+  /**
    * A project only Platform holds (`isPlatformProject`): never a Mate here, whatever runs in it.
    * Absent, none is.
    */
@@ -762,6 +768,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   getBirth,
   stoppedCreations = [],
   shown,
+  scope = "everyone",
   platformProject,
   showPlatformProjects = false,
   onShowPlatformProjects,
@@ -1290,15 +1297,21 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   // the "other projects" fold: "I'd get rid of" it). The overview's cards stand in the same order.
   // A project moves for its work only where the person chose *Last activity*, and not while the
   // pointer is over the list: there the projects hold still like a project's Mates (`inPlace`).
-  const listedGroups = view.groups.map((entry) => ({
-    ...entry,
-    key: entry.group.groupId,
-    environments: entry.environments.flatMap(({ item, role }) =>
+  // Under *Mine* a project stands only for a Mate it lists or one being made in it: one holding
+  // only colleagues' Mates, or none, is absent rather than an empty row.
+  const listedGroups = view.groups.flatMap((entry) => {
+    const environments = entry.environments.flatMap(({ item, role }) =>
       item === undefined ? [] : [{ item, role }],
-    ),
-  }));
+    );
+    const mates =
+      environments.filter(({ item }) => hasMate(item) && (shown?.(item) ?? true)).length +
+      entry.group.pending.filter((member) => member.kind === "mate").length;
+    const active = activeSettings?.groupId === entry.group.groupId;
+    return projectShownInScope(scope, { mates, active })
+      ? [{ ...entry, key: entry.group.groupId, environments }]
+      : [];
+  });
   if (!byActivity) drawnOrders.current.delete(PROJECTS_LIST);
-  // Mine filters the Mates inside HQ projects. A project with no visible Mate draws its own row.
   const groups = byActivity ? inPlace(PROJECTS_LIST, listedGroups) : listedGroups;
   const onScreen = groups.map(({ group }) => group.groupId);
   rememberProjectsOnScreen(onScreen);

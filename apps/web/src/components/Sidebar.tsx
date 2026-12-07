@@ -644,6 +644,7 @@ export default function Sidebar() {
               getBirth={getBirth}
               stoppedCreations={stoppedCreations}
               shown={zeropsShown}
+              scope={zeropsMateScope}
               platformProject={zeropsPlatformProject}
               showPlatformProjects={zeropsPlatformProjects === "shown"}
               onShowPlatformProjects={showZeropsPlatformProjects}
