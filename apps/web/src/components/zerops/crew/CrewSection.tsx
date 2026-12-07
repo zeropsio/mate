@@ -391,7 +391,7 @@ function GivePress({ off, presses }: { readonly off: boolean; readonly presses: 
         <div className="flex flex-col gap-4 px-1.5 pt-3 pb-2" data-crew-give="">
           <div className="flex flex-col gap-2">
             <Text className="px-2" variant="label">
-              {CREW_WORDS.giveLimits}
+              {CREW_WORDS.mayUse}
             </Text>
             <div className="ps-2">
               <CrewTaskLimits {...give.limits} />

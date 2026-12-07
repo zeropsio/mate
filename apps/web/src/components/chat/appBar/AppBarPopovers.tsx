@@ -16,6 +16,7 @@
  */
 import { WORK_EMPTY_WORDS } from "@t3tools/client-runtime/zerops";
 import type { CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import { CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   MATE_BAR_WORDS,
   mateBarLineUp,
@@ -285,7 +286,7 @@ function CrewDoingEnd({ doing }: { readonly doing: MateBarCrew["doing"] }) {
       return (
         <Text className="flex items-center gap-1.5" render={<span />} variant="remark">
           <Spinner aria-hidden="true" size="xs" tone="busy" />
-          {MATE_BAR_WORDS.settingUp}
+          {CREW_WORDS.settingUp}
         </Text>
       );
     case "free":

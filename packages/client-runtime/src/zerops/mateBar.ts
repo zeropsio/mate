@@ -611,8 +611,6 @@ export const MATE_BAR_WORDS = {
   crewsSaid: (mateName: string, names: ReadonlyArray<string>) =>
     `${mateName}'s crews: ${names.join(", ")}`,
   crews: (mateName: string) => `${mateName}'s crews`,
-  /** A crew whose builders' copies of the code are still being made. */
-  settingUp: "Setting up",
   /** The crews' popover's foot: the Crew tab itself. */
   crewTab: "Crew tab",
   projectSaid: (

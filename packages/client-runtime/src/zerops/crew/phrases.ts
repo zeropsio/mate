@@ -988,8 +988,6 @@ export const CREW_WORDS = {
   give: CREW_PROCESS_WORDS.giveTask,
   /** Give it a task, off: a crew nobody leads cannot plan a task. */
   giveOff: "Add a lead first",
-  /** The group of Give it a task's popover that holds what each task holds. */
-  giveLimits: "This task may use",
   /** The Board has nothing untaken this crew could be given. */
   giveNone: "Nothing on the Board to give",
   openBoard: "Open the Board",
@@ -1009,14 +1007,12 @@ export const CREW_WORDS = {
   newCrew: "New crew",
   /** The Crew tab of a Mate with no crew. */
   noCrew: "No crew yet",
-  /** A crew folded under the one in view: it has no task. */
-  free: "Free",
   /** A ghost seat's menu: someone the Mate has no crewmate for yet. */
   newCrewmate: "New crewmate…",
   createdRow: "Created",
   /** Under a crewmate the Mate proposes that it does not have yet. */
   proposedNew: "New",
-  /** Over the three values a task given to a crew holds. */
+  /** Over the three values a task given to a crew holds: the proposal's, Give it a task's. */
   mayUse: "This task may use",
   /** What each task holds, as the values row says it. */
   noLimit: "No limit",
@@ -1044,18 +1040,11 @@ export const crewBudgetWord = (budget: number | "unlimited"): string =>
 export const crewHoursWord = (hours: number | "unlimited"): string =>
   hours === "unlimited" ? CREW_WORDS.noLimit : `${hours} h`;
 
-/** A folded crew's row: "Open Feature crew". */
-export const crewOpenTip = (name: string): string => `Open ${name}`;
-
 /** A face in a crew's line-up: its name and its seat, "Theo · Builds". */
 export const crewSeatTip = (name: string, seat: string): string => `${name} · ${seat}`;
 
 /** The remove mark on a face while its crew is edited: "Remove Theo from the crew". */
 export const crewSeatRemoveTip = (name: string): string => `Remove ${name} from the crew`;
-
-/** A seat's tooltip while its copy of the code is being made. */
-export const crewCopyMakingTip = (name: string): string =>
-  `${crewPossessive(name)} copy of the code is being made`;
 
 /** The proposal's press for a crew that already stands: "Use Feature crew". */
 export const crewUseWord = (crewName: string): string => `Use ${crewName}`;
@@ -1090,14 +1079,12 @@ export const CREWMATE_WORDS = {
   worksInTip: "Where in the project it may work",
   anywhere: "Anywhere",
   name: "Its name",
-  namePlaceholder: "Its name",
   persona: "Persona",
   noPersona: "No persona",
   personaNone: "None",
   personaNoneLine: "It works its own way.",
   writeOwn: "Write your own…",
   add: (crewName: string): string => `Add to ${crewName}`,
-  cancel: "Cancel",
 } as const;
 
 /* ------------------------------------------------------------ no crew yet, setup */

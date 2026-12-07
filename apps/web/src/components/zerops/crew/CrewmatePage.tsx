@@ -235,7 +235,7 @@ export function CrewmatePage(props: CrewmatePageProps) {
             {CREWMATE_WORDS.add(crewName)}
           </Button>
           <Button onClick={props.onBack} size="md" variant="ghost">
-            {CREWMATE_WORDS.cancel}
+            {CREW_WORDS.cancel}
           </Button>
         </div>
       )}
@@ -374,7 +374,7 @@ function NameField({
           autoFocus
           className="w-65 max-w-full"
           onChange={(event) => onName(event.target.value)}
-          placeholder={CREWMATE_WORDS.namePlaceholder}
+          placeholder={CREWMATE_WORDS.name}
           size="inline"
           value={name}
         />
