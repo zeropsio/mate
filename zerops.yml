@@ -5,28 +5,42 @@
 # for it. One `setup:` per deployable; the import (or the push) selects one
 # by service hostname, or by an explicit `zeropsSetup`.
 zerops:
+  # Shared build and document root for the static web deployments.
+  - setup: static-web
+    build:
+      base: ubuntu/nodejs@24
+      prepareCommands:
+        # Match packageManager and install into the unprivileged builder's cached base layer.
+        - npm install -g --prefix "$HOME/.local" pnpm@11.10.0
+      buildCommands:
+        # Install only the web dependency graph. Each command runs in its own shell.
+        - &web-install '"$HOME/.local/bin/pnpm" install --frozen-lockfile --prefer-offline --store-dir build/pnpm-store --filter "@t3tools/web..."'
+        # The frozen install above owns the dependency check. pnpm run would install all workspaces.
+        - &web-build 'pnpm_config_verify_deps_before_run=false "$HOME/.local/bin/pnpm" --filter @t3tools/web build'
+      cache:
+        - build/pnpm-store
+        - node_modules
+        - apps/*/node_modules
+        - packages/*/node_modules
+      # `~` shortens the deployed path: apps/web/dist lands at /var/www/dist.
+      deployFiles:
+        - apps/web/~dist
+      envVariables:
+        ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        PUPPETEER_SKIP_DOWNLOAD: "1"
+        CI: "1"
+    run:
+      base: alpine/static@1.0
+      routing:
+        # The static runtime reads its document root from routing.
+        root: dist
+
   # The mate web client, served at an origin root by its own nginx: the
   # delivery shape the hosted client needs (spec-mate §4 — "hosted separately,
   # not built into the container").
   - setup: prod
+    extends: static-web
     build:
-      base: ubuntu/nodejs@24
-      buildCommands:
-        # `packageManager` pins pnpm 11.10.0. The build container runs as an
-        # unprivileged user, so a plain `npm install -g` cannot write to
-        # /usr/lib/node_modules — install into $HOME and call the binary by
-        # path, since each build command gets its own shell and an exported
-        # PATH would not survive to the next one.
-        - npm install -g --prefix "$HOME/.local" pnpm@11.10.0
-        # `--filter @t3tools/web...` takes the web app and its workspace
-        # dependencies only, leaving the desktop (Electron) and mobile (Expo)
-        # halves of the monorepo uninstalled.
-        - $HOME/.local/bin/pnpm install --frozen-lockfile --filter "@t3tools/web..."
-        - $HOME/.local/bin/pnpm --filter @t3tools/web build
-      # `~` shortens the deployed path: apps/web/dist lands at /var/www/dist,
-      # which documentRoot below points nginx at.
-      deployFiles:
-        - apps/web/~dist
       envVariables:
         # Hosted-static mode: no local server, the Zerops account flow is the
         # one entry (`isHostedStaticApp`). Any value other than latest/nightly
@@ -51,11 +65,6 @@ zerops:
         # Build the design harness in parallel with the app and deploy both
         # from dist. The kit at /kit links to the resulting /design-*.html pages.
         VITE_DESIGN_HARNESS: beside
-        # `--filter` already leaves Electron out; this makes a stray install
-        # of it cheap rather than a 100 MB download.
-        ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
-        PUPPETEER_SKIP_DOWNLOAD: "1"
-        CI: "1"
         # VITE_BASE_PATH stays unset: this bundle is served at an origin
         # root, not under the container's /mate/ prefix.
         #
@@ -63,12 +72,7 @@ zerops:
         # app non-hosted and pins it to that backend. The repository `.env`
         # is gitignored, so a clone carries neither.
     run:
-      base: alpine/static@1.0
       routing:
-        # A Static service takes its document root from `routing`, not from
-        # `documentRoot` — that one is for webserver runtimes and is silently
-        # ignored here, leaving nginx on /var/www and every request a 404.
-        root: dist
         # The page and /sw.js (a real file, so the SPA fallback never answers it) are asked
         # again on every load: `/*` below. Served without a
         # Cache-Control header, a browser may reuse a page it fetched before
@@ -99,15 +103,12 @@ zerops:
   # `zeropsSubdomain`. Zerops leaves an unset reference as literal text, so
   # the first command refuses a build without them.
   - setup: staging
+    extends: static-web
     build:
-      base: ubuntu/nodejs@24
       buildCommands:
         - 'case "$VITE_HQ_ORIGIN $VITE_HOSTED_APP_URL" in "https://"*" https://"*) ;; *) echo "MATE_HQ_URL or zeropsSubdomain is not set on the web service" >&2; exit 1;; esac'
-        - npm install -g --prefix "$HOME/.local" pnpm@11.10.0
-        - $HOME/.local/bin/pnpm install --frozen-lockfile --filter "@t3tools/web..."
-        - $HOME/.local/bin/pnpm --filter @t3tools/web build
-      deployFiles:
-        - apps/web/~dist
+        - *web-install
+        - *web-build
       envVariables:
         VITE_HOSTED_APP_CHANNEL: latest
         # The web's own origin, its `web` service subdomain. The channel
@@ -119,14 +120,9 @@ zerops:
         VITE_ZEROPS_HQ_ORIGIN: https://hq.zerops.io
         VITE_APP_SHELL_WORKER: app-shell
         VITE_DESIGN_HARNESS: beside
-        ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
-        PUPPETEER_SKIP_DOWNLOAD: "1"
-        CI: "1"
         # VITE_BASE_PATH, VITE_HTTP_URL and VITE_WS_URL stay unset, as in prod.
     run:
-      base: alpine/static@1.0
       routing:
-        root: dist
         headers:
           - for: "/*"
             values:
@@ -142,14 +138,8 @@ zerops:
   # and `MATE_HQ_URL` (that Mate HQ's origin). The client is served at `https://mate.<host>`, the
   # origin that environment's Zerops HQ shares its session with.
   - setup: dev
+    extends: static-web
     build:
-      base: ubuntu/nodejs@24
-      buildCommands:
-        - npm install -g --prefix "$HOME/.local" pnpm@11.10.0
-        - $HOME/.local/bin/pnpm install --frozen-lockfile --filter "@t3tools/web..."
-        - $HOME/.local/bin/pnpm --filter @t3tools/web build
-      deployFiles:
-        - apps/web/~dist
       envVariables:
         VITE_HOSTED_APP_CHANNEL: latest
         VITE_HOSTED_APP_URL: https://mate.${RUNTIME_DEV_ENV_HOST}
@@ -158,14 +148,9 @@ zerops:
         VITE_ZEROPS_APP_URL: https://${RUNTIME_DEV_ENV_HOST}
         VITE_ZEROPS_HQ_ORIGIN: https://hq.${RUNTIME_DEV_ENV_HOST}
         VITE_DESIGN_HARNESS: beside
-        ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
-        PUPPETEER_SKIP_DOWNLOAD: "1"
-        CI: "1"
         # VITE_BASE_PATH, VITE_HTTP_URL and VITE_WS_URL stay unset, as in prod.
     run:
-      base: alpine/static@1.0
       routing:
-        root: dist
         headers:
           - for: "/*"
             values:
@@ -199,23 +184,12 @@ zerops:
   # It talks to no HQ and signs nobody in; it ships no service worker. Deploy
   # it from a checkout with `zcli push -P <project id> -S <service id> --setup harness`.
   - setup: harness
+    extends: static-web
     build:
-      base: ubuntu/nodejs@24
-      buildCommands:
-        - npm install -g --prefix "$HOME/.local" pnpm@11.10.0
-        - $HOME/.local/bin/pnpm install --frozen-lockfile --filter "@t3tools/web..."
-        - $HOME/.local/bin/pnpm --filter @t3tools/web build
-      deployFiles:
-        - apps/web/~dist
       envVariables:
         VITE_DESIGN_HARNESS: alone
-        ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
-        PUPPETEER_SKIP_DOWNLOAD: "1"
-        CI: "1"
     run:
-      base: alpine/static@1.0
       routing:
-        root: dist
         headers:
           - for: "/*"
             values:

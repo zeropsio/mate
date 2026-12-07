@@ -716,13 +716,55 @@ function designHarnessBesidePlugin(): Plugin {
   };
 }
 
+async function reportReactCompilerTime(compiler: ReturnType<typeof babel>) {
+  const plugin = await compiler;
+  const transform = plugin.transform;
+  if (typeof transform !== "object") throw new Error("Missing Babel transform hook");
+
+  // Rolldown omits a duration when calls overlap. Count each elapsed interval once.
+  const handler = transform.handler;
+  let pending = 0;
+  let startedAt = 0;
+  let elapsed = 0;
+  let count = 0;
+  transform.handler = async function (...args) {
+    if (pending++ === 0) startedAt = performance.now();
+    try {
+      return await handler.apply(this, args);
+    } finally {
+      if (--pending === 0) elapsed += performance.now() - startedAt;
+      count++;
+    }
+  };
+  const timing: Plugin = {
+    name: "mate:react-compiler-timing",
+    buildEnd(error) {
+      if (!error)
+        this.info(`React Compiler took ${(elapsed / 1000).toFixed(2)}s (${count} transforms)`);
+      elapsed = 0;
+      count = 0;
+    },
+  };
+  return [plugin, timing];
+}
+
 export default defineConfig(({ command, mode }) => {
   process.env.VITE_HQ_ORIGIN ||= command === "build" ? PRODUCTION_HQ_ORIGIN : ALFA_HQ_ORIGIN;
   const designHarness = command === "serve" ? "beside" : configuredDesignHarness;
   /** This build writes the harness's page alone: the harness setup, or a `beside` build's second pass. */
   const harnessBuild = command === "build" && (designHarness === "alone" || designHarnessPass);
-  const compiler = reactCompilerPreset();
+  const compilerPreset = reactCompilerPreset();
   const unitTest = command === "serve" && mode === "test";
+  const compiler = babel({
+    // The build can run two passes at once. Give each pass two Babel workers.
+    parallel: command === "build" ? 2 : false,
+    // Parse linked workspace sources outside the web root with the same options.
+    parserOpts: { plugins: ["typescript", "jsx"] },
+    // The sidebar regression reads the same compiled preference hook in its Node render test.
+    ...(unitTest
+      ? { include: /\/src\/zerops\/mutedMates\.ts$/u, presets: [compilerPreset.preset] }
+      : { presets: [compilerPreset] }),
+  });
   return {
     base,
     assetsInclude: ["**/*.wasm"],
@@ -749,17 +791,7 @@ export default defineConfig(({ command, mode }) => {
       tanstackRouter({ autoCodeSplitting: true, enableRouteGeneration: !designHarnessPass }),
       ...(bundledDev ? [bundledDevRefreshGlobalsPlugin()] : []),
       react(),
-      babel({
-        // We need to be explicit about the parser options after moving to @vitejs/plugin-react v6.0.0
-        // This is because the babel plugin only automatically parses typescript and jsx based on relative paths (e.g. "**/*.ts")
-        // whereas the previous version of the plugin parsed all files with a .ts extension.
-        // This is causing our packages/ directory to fail to parse, as they are not relative to the CWD.
-        parserOpts: { plugins: ["typescript", "jsx"] },
-        // The sidebar regression reads the same compiled preference hook in its Node render test.
-        ...(unitTest
-          ? { include: /\/src\/zerops\/mutedMates\.ts$/u, presets: [compiler.preset] }
-          : { presets: [compiler] }),
-      }),
+      command === "build" && !harnessBuild ? reportReactCompilerTime(compiler) : compiler,
       tailwindcss(),
     ],
     optimizeDeps: {
