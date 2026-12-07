@@ -14,7 +14,7 @@ import {
   flowVerbLabel,
   type LiveVersion,
 } from "@t3tools/client-runtime/zerops";
-import { WORK_ASK_PRESSES } from "@t3tools/client-runtime/zerops/work/workStep";
+import { WORK_ASK_PRESSES, type SharedHold } from "@t3tools/client-runtime/zerops/work/workStep";
 import { ChevronDownIcon } from "lucide-react";
 
 import {
@@ -76,7 +76,6 @@ import {
   type BoardRow,
   type BoardStages,
   type Lane,
-  type LaneHold,
   type RowLead,
   type RowLook,
   type TaskVerb,
@@ -726,7 +725,7 @@ function LaneHoldPress({
   hold,
   changes,
 }: {
-  readonly hold: LaneHold;
+  readonly hold: SharedHold;
   readonly changes: BoardChangesView;
 }) {
   return (

@@ -13,8 +13,10 @@ import {
 import { crewPiecesCounted } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { taskWorkStep } from "@t3tools/client-runtime/zerops/work/taskWork";
 import {
-  WORK_ASK_PRESSES,
+  sameHold,
+  sharedHold,
   workNeedWord,
+  type SharedHold,
   type WorkStep,
 } from "@t3tools/client-runtime/zerops/work/workStep";
 /**
@@ -788,17 +790,6 @@ export interface BoardChangeItem {
   readonly heldByLane?: true;
 }
 
-/**
- * What holds every row of a lane that waits on the reader, where each waits for the one cause one
- * press frees for all of them (GitHub's lost connection): the cause in its few words, the press,
- * and the repository it frees.
- */
-export interface LaneHold {
-  readonly cause: string;
-  readonly press: string;
-  readonly repo: string;
-}
-
 /** A row waits on someone: a change whose ask is the reader's, or a task that asks or is held. */
 const waitsOnSomeone = (item: BoardItem): boolean =>
   item.kind === "change"
@@ -806,24 +797,21 @@ const waitsOnSomeone = (item: BoardItem): boolean =>
     : item.row.question !== null || item.row.broken.length > 0;
 
 /**
- * The hold a lane's heading says once (`LaneHold`): where two or more of its rows wait and every
- * one of them is a change asking the reader for the same press that frees them all, in one
- * repository. Waits that differ, or a row that waits alone, say their own words on their rows.
+ * The hold a lane's heading says once (`SharedHold`): where two or more of its rows wait and every
+ * one of them is a change held by the same hold, freed by one press. Waits that differ, or a row
+ * that waits alone, say their own words on their rows.
  */
-export function laneHold(items: ReadonlyArray<BoardItem>): LaneHold | undefined {
-  const waiting = items.filter(waitsOnSomeone);
-  const [first] = waiting;
-  if (waiting.length < 2 || first?.kind !== "change" || first.change.need === undefined)
-    return undefined;
-  const need = first.change.need;
-  const repo = first.change.pull.repository;
-  const ask = WORK_ASK_PRESSES[need];
-  if (!("cause" in ask)) return undefined;
-  const shared = waiting.every(
-    (item) =>
-      item.kind === "change" && item.change.need === need && item.change.pull.repository === repo,
-  );
-  return shared ? { cause: ask.cause, press: ask.label(), repo } : undefined;
+export function laneHold(items: ReadonlyArray<BoardItem>): SharedHold | undefined {
+  const holds = items
+    .filter(waitsOnSomeone)
+    .map((item) =>
+      item.kind === "change" && item.change.need !== undefined
+        ? sharedHold(item.change.need, item.change.pull.repository)
+        : undefined,
+    );
+  const [first] = holds;
+  if (holds.length < 2 || first === undefined) return undefined;
+  return holds.every((hold) => hold !== undefined && sameHold(hold, first)) ? first : undefined;
 }
 
 export type BoardStages = ReadonlyMap<string, ChangeStatus>;

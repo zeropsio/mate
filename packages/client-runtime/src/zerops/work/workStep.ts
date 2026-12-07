@@ -115,6 +115,30 @@ export function workNeedPhrase(kind: HqWorkAsk["kind"], what: string): string {
   return WORK_ASK_PRESSES[kind].phrase(what);
 }
 
+/**
+ * What holds a work where its ask's one press frees every work the same ask holds in its
+ * repository (the ask's `cause`, GitHub's lost connection): the ask, the cause in its few words,
+ * the press, and the repository it frees. Works whose holds are the same (`sameHold`) wait for one
+ * press; a Board's lane and Needs you each say such a hold once.
+ */
+export interface SharedHold {
+  readonly need: HqWorkAsk["kind"];
+  readonly cause: string;
+  readonly press: string;
+  readonly repo: string;
+}
+
+/** A work's `SharedHold`; none where its ask's press frees that work alone. */
+export function sharedHold(need: HqWorkAsk["kind"], repo: string): SharedHold | undefined {
+  const ask = WORK_ASK_PRESSES[need];
+  return "cause" in ask ? { need, cause: ask.cause, press: ask.label(), repo } : undefined;
+}
+
+/** One press frees both holds' works: the same ask, in the same repository. */
+export function sameHold(left: SharedHold, right: SharedHold): boolean {
+  return left.need === right.need && left.repo === right.repo;
+}
+
 export type WorkRecovery = {
   readonly kind: "recover";
   readonly failure: "preview" | "stage" | "task" | "release" | "merge";

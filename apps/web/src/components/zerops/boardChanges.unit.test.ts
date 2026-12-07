@@ -525,7 +525,7 @@ it("MN473: A change on the Board leads with its Mate, in the needs mood where it
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   const shared = waiting.every( →   const shared = waiting.some(
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   return holds.every((hold) => hold !== undefined && sameHold(hold, first)) ? first : undefined; →   return holds.some((hold) => hold !== undefined && sameHold(hold, first)) ? first : undefined;
 it("MN481: Where every row of a lane that waits on the reader waits for the one press that frees them all, in one repository, the lane's heading says the cause and that press once and its rows drop the word; waits that differ, or a row that waits alone, keep their own words; breaks: changes GitHub's lost connection holds each end in the same word while the cause is said nowhere, or a different wait loses its word to the heading", () => {
   const [, accepted] = literals.author;
   const held = { ...accepted, ...standingLiterals.blockedGitHubDisconnected };
