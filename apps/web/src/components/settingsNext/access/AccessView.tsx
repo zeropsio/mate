@@ -57,8 +57,9 @@ interface GrantActions {
 
 // The two sections share their header and card tracks on wide pages. In one column, the
 // merge setting stays with the roles above it.
-const ACCESS_COLUMNS = "grid min-w-0 gap-8 @2xl:grid-cols-2 @2xl:gap-x-5 @2xl:gap-y-2";
-const ACCESS_COLUMN = "@2xl:row-span-2 @2xl:grid @2xl:grid-rows-subgrid";
+const ACCESS_COLUMNS = "grid min-w-0 grid-cols-1 gap-8 @2xl:grid-cols-2 @2xl:gap-x-5 @2xl:gap-y-2";
+const ACCESS_COLUMN =
+  "@2xl:row-span-2 @2xl:grid @2xl:grid-rows-subgrid @2xl:*:data-[slot=section-header]:self-start";
 const TITLE_CONTROL = "*:data-[slot=row-control]:self-start";
 const GRANT_RULE = "Developers reach only what they are given here.";
 
@@ -132,7 +133,7 @@ export function AccessView({
           className={ACCESS_COLUMN}
           title="By role"
         >
-          <div className="grid min-w-0 content-start gap-8">
+          <div className="grid min-w-0 grid-cols-1 content-start gap-8">
             {people.kind === "reading" ? (
               <Card size="rows">
                 <Loading count={4} label="Reading people by role" />
@@ -201,7 +202,7 @@ function AccessRequests({
           const trouble = actions.troubles[request.id];
           return (
             <Row
-              className="max-sm:*:data-[slot=row-control]:basis-full max-sm:*:data-[slot=row-control]:justify-end"
+              className="max-sm:*:data-[slot=row-control]:basis-full max-sm:*:data-[slot=row-control]:justify-end sm:items-center sm:*:data-[slot=row-body]:flex-row sm:*:data-[slot=row-body]:items-center sm:*:data-[slot=row-body]:gap-3"
               control={
                 canDecline || canGrant ? (
                   <>
@@ -330,7 +331,7 @@ function Grants({
       line={GRANT_RULE}
       title="By a grant"
     >
-      <div className="grid min-w-0 content-start gap-2">
+      <div className="grid min-w-0 grid-cols-1 content-start gap-2">
         {people.empty ? (
           <Card size="rows" variant="slot">
             <Row size="sm" title="No grants" />
