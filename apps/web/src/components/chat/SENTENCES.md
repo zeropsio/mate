@@ -1,4 +1,4 @@
-next: CS16
+next: CS19
 
 - CS1 — A standalone usage command opens the usage panel while the conversation is busy; breaks: the composer silently refuses access to usage during a send.
 - CS2 — A standalone MCP command opens the MCP panel even without turn admission; breaks: the person cannot reach MCP while their Mate waits to sign in.
@@ -15,6 +15,6 @@ next: CS16
 - CS13 — A turn's change card is anchored to the row that draws it, the answer under whose words it stands, so a row of the Needs you list goes to that row and finds the card in it; breaks: the list goes to the turn's work line above a long answer, the card stays under the composer and never rings
 - CS14 — A line of time, a day's or a pause's, stands only before a row it dates: one whose entry drew no row, left last or with only the end's notices after it, is not drawn; breaks: a conversation ends in a date line with nothing under it
 - CS15 — When earlier turns land above the conversation, the row that holds the reader's place is the first row in sight of the turns read, which begin at their first message: never a line of time, nor a row kept from earlier turns above them, which joins its turn far above; breaks: the reader is thrown thousands of pixels, following a kept approval or a day line to where it now stands
-- CS+1 — The tray keeps a carried-over helper that ends at or after the turn starts, and stands as done until the turn ends; breaks: a helper drops out of the tray as soon as it finishes
-- CS+2 — An open request keeps its waiting helper in the tray below the answer without background liveness; breaks: the helper is treated as cut off when the turn ends and its card is out of reach
-- CS+3 — When helpers wait and fail together the tray names neither and opens their list; breaks: the press chooses a single helper when several need attention
+- CS16 — The tray keeps a carried-over helper that ends at or after the turn starts, and stands as done until the turn ends; breaks: a helper drops out of the tray as soon as it finishes
+- CS17 — An open request keeps its waiting helper in the tray below the answer without background liveness; breaks: the helper is treated as cut off when the turn ends and its card is out of reach
+- CS18 — When helpers wait and fail together the tray names neither and opens their list; breaks: the press chooses a single helper when several need attention

@@ -671,12 +671,6 @@ interface ConversationStructure {
   /** Which stretch owns each timeline index — the person's messages included. */
   readonly stretchByIndex: ReadonlyMap<number, Stretch>;
   readonly unsettledTurnId: TurnId | null;
-  /**
-   * What an engine Mate's runs left running while none runs: the conversation's last card waits on
-   * it, under the last answer, with no run of its own (the owner, 2026-10-14: every earlier card is
-   * done, "the working card at bottom still goes on"). `since`: when the first of them began.
-   */
-  readonly waitsAtEnd: { readonly since: string } | null;
 }
 
 /** When a turn's entry ended: a message at its last update, work at its latest activity, an operation once settled. */
@@ -918,21 +912,6 @@ export function latestFinishedWordsAt(
 }
 
 /**
- * Whether an engine card's runs are over while what they started runs on: by the background work
- * the card holds, which ends in the same change as its run — the row's word comes a moment after,
- * and the card folded for that moment and opened again (Milo's stress run). A card that holds none
- * of its work goes by the row.
- */
-function engineCardWaits(card: EngineRunCard | undefined): boolean {
-  if (card === undefined) return false;
-  // Its work over, the agent's own turn on it is due: the card goes on until that turn opens
-  // (Milo's stress run 4: it folded to "worked", then the wake opened it again 1.9 s later).
-  if (card.state?.kind === "working" && card.state.turnDue === true) return true;
-  if (card.holdsWork === true) return card.waitsOn !== undefined;
-  return card.state?.kind === "working" && card.state.waitsOnHelpers;
-}
-
-/**
  * Whether work an engine conversation's runs started still runs after their turns: the composer
  * offers its Stop. A card whose work is over and whose agent's turn on it is due waits on nothing
  * the person could stop.
@@ -985,8 +964,7 @@ export function deriveConversationStructure(given: {
   // The latest run, its turns over, while what it started goes on.
   const latestSpan = spans.at(-1);
   const helperWorks = input.helperWorks;
-  // An engine card is done once its runs are: what they left running is waited on at the
-  // conversation's end, by a card of its own (`waitsAtEnd`).
+  // An engine card is done once its runs are: what they left running is the after-turn tray's.
   const waitingSpan =
     input.runCards !== undefined
       ? undefined
@@ -1349,13 +1327,7 @@ export function deriveConversationStructure(given: {
     });
   }
 
-  const holding =
-    input.runCards === undefined || liveSpan !== undefined
-      ? undefined
-      : turns.find((turn) => turn.span.turnIds.some((id) => engineCardWaits(input.runCards?.[id])));
-  const holdingSince = holding?.stretches[0]?.startedAt;
-  const waitsAtEnd = holdingSince === undefined ? null : { since: holdingSince };
-  return { turns, looseIndexes, stretchByIndex, unsettledTurnId, waitsAtEnd };
+  return { turns, looseIndexes, stretchByIndex, unsettledTurnId };
 }
 
 type ActivityAction =

@@ -49,7 +49,7 @@ function dockFor(
 }
 
 // witness: apps/web/src/components/chat/conversationDock.logic.ts |   ].filter((agent) => agent.completedAt === null || Date.parse(agent.completedAt) >= since); →   ].filter((agent) => agent.completedAt === null || Date.parse(agent.startedAt ?? agent.firstSeenAt) >= since);
-it("CS+1: The tray keeps a carried-over helper that ends at or after the turn starts, and stands as done until the turn ends; breaks: a helper drops out of the tray as soon as it finishes", () => {
+it("CS16: The tray keeps a carried-over helper that ends at or after the turn starts, and stands as done until the turn ends; breaks: a helper drops out of the tray as soon as it finishes", () => {
   const activities = [
     activity("old", "08:57"),
     activity("old", "09:05", "completed"),
@@ -70,7 +70,7 @@ it("CS+1: The tray keeps a carried-over helper that ends at or after the turn st
 });
 
 // witness: apps/web/src/components/ChatView.logic.ts |     input.hasPendingRequest || →     !input.hasPendingRequest ||
-it("CS+2: An open request keeps its waiting helper in the tray below the answer without background liveness; breaks: the helper is treated as cut off when the turn ends and its card is out of reach", () => {
+it("CS17: An open request keeps its waiting helper in the tray below the answer without background liveness; breaks: the helper is treated as cut off when the turn ends and its card is out of reach", () => {
   const sessionLive = helpersSessionLive({
     phase: "disconnected",
     backgroundLiveness: null,
@@ -94,7 +94,7 @@ it("CS+2: An open request keeps its waiting helper in the tray below the answer 
 });
 
 // witness: apps/web/src/components/chat/conversationDock.logic.ts |     helperId: named.length === 1 ? (named[0]?.id ?? null) : null, →     helperId: (noteworthy[0] ?? named[0])?.id ?? null,
-it("CS+3: When helpers wait and fail together the tray names neither and opens their list; breaks: the press chooses a single helper when several need attention", () => {
+it("CS18: When helpers wait and fail together the tray names neither and opens their list; breaks: the press chooses a single helper when several need attention", () => {
   const helpers = dockFor(
     [
       activity("review", "09:11"),
