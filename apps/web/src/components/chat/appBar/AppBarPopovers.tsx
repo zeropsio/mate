@@ -8,30 +8,41 @@
  *   answers. A row goes to its card, where the ask and its answers stand. Its last press, under a
  *   rule, archives the Mate's conversation and starts a fresh one, for its owner. With no work it
  *   is that press alone, the size of a menu.
- * - The crews' popover: each of the Mate's crews, the one at work first, as one row: its faces, its
- *   name, and what it does (its task with its meter, its task up next, or Free). A face opens that
- *   crewmate's conversation; the row opens the Crew tab at that crew.
+ * - The crews' popover: one block per crew in the order they were made, hairlines between them:
+ *   its name, at its end the meter with figures, "Up next" or Setting up; under it its task while
+ *   it has one; then its line-up at 32. A face opens that crewmate's conversation in that crew (its
+ *   page in the Crew tab where it has none there yet). In a crewmate's conversation its face stands
+ *   marked in its crew, and under a hairline its own presses. Its foot: the Crew tab.
  */
 import { WORK_EMPTY_WORDS } from "@t3tools/client-runtime/zerops";
-import { CREW_WORDS, crewOpenTip } from "@t3tools/client-runtime/zerops/crew/phrases";
+import type { CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import {
   MATE_BAR_WORDS,
+  mateBarLineUp,
   type MateBarCrew,
   type MateBarRow,
   type MateBarSeat,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import { WORK_CARD_WORDS, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { ArchiveIcon, PanelRightIcon } from "lucide-react";
+import {
+  ArchiveIcon,
+  ArrowUpRightIcon,
+  ChevronRightIcon,
+  PanelRightIcon,
+  UsersIcon,
+} from "lucide-react";
+import { Fragment } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Meter } from "~/components/ui/meter";
 import { PopoverClose } from "~/components/ui/popover";
 import { Separator } from "~/components/ui/separator";
+import { Spinner } from "~/components/ui/spinner";
 import { StopGlyph, stopInk } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { MateFace } from "~/components/zerops/primitives";
+import { CrewLineUp, MateFace } from "~/components/zerops/primitives";
 import { cn } from "~/lib/utils";
 
 import type { BarFace } from "./AppBar";
@@ -78,7 +89,12 @@ function PiecesMeter({
   return (
     <span className="flex shrink-0 items-center gap-2 text-line text-muted-foreground tabular-nums">
       <span className="flex w-10">
-        <Meter label={said} size="sm" value={meter.total === 0 ? 0 : meter.done / meter.total} />
+        <Meter
+          label={said}
+          size="sm"
+          tone="primary"
+          value={meter.total === 0 ? 0 : meter.done / meter.total}
+        />
       </span>
       {`${String(meter.done)}/${String(meter.total)}`}
     </span>
@@ -254,151 +270,156 @@ export function MatePopover({
   );
 }
 
-/** A crewmate's face in its crew's row: pressed, that crewmate's conversation. */
-function SeatFace({
-  seat,
-  said,
-  onOpen,
-}: {
-  readonly seat: MateBarSeat;
-  readonly said: string;
-  readonly onOpen: () => void;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <PopoverClose
-            aria-label={said}
-            onClick={onOpen}
-            render={<Button className="relative z-1" shape="round" variant="bare" />}
-          />
-        }
-      >
-        <MateFace
-          shape={seat.shape}
-          size={24}
-          state={seat.asks ? "needs" : seat.working ? "working" : "idle"}
-          tint={seat.tint}
-        />
-      </TooltipTrigger>
-      <TooltipPopup side="bottom">{said}</TooltipPopup>
-    </Tooltip>
-  );
-}
-
-/** What a crew works on, where it has a task: its run's, or the one up next. */
-const crewTaskOf = (doing: MateBarCrew["doing"]): string | null =>
-  doing.kind === "at-work" ? doing.task.title : doing.kind === "up-next" ? doing.title : null;
-
-/** What a crew does, at its row's end: its meter, Up next, or Free. */
+/** What a crew does, at its block's end: its meter with figures, Up next, Setting up, or nothing. */
 function CrewDoingEnd({ doing }: { readonly doing: MateBarCrew["doing"] }) {
   switch (doing.kind) {
     case "at-work":
       return doing.meter === null ? null : <PiecesMeter meter={doing.meter} />;
     case "up-next":
       return (
-        <Text render={<span />} variant="description">
+        <Text render={<span />} variant="remark">
           {WORK_CARD_WORDS.upNext}
         </Text>
       );
-    case "free":
+    case "setting-up":
       return (
-        <Text render={<span />} variant="description">
-          {CREW_WORDS.free}
+        <Text className="flex items-center gap-1.5" render={<span />} variant="remark">
+          <Spinner aria-hidden="true" size="xs" tone="busy" />
+          {MATE_BAR_WORDS.settingUp}
         </Text>
       );
+    case "free":
+      return null;
   }
+}
+
+/** A crew's task under its name while it has one: its stop's glyph, its title on one line. */
+function CrewTask({ doing }: { readonly doing: MateBarCrew["doing"] }) {
+  const task =
+    doing.kind === "at-work"
+      ? { stop: 1 as const, title: doing.task.title }
+      : doing.kind === "up-next"
+        ? { stop: 0 as const, title: doing.title }
+        : null;
+  if (task === null) return null;
+  return (
+    <Text className="mt-0.5 flex min-w-0 items-center gap-1.5" render={<p />} variant="remark">
+      <StopGlyph label={WORK_PHASE_WORDS[task.stop]} stop={task.stop} />
+      <span className="min-w-0 truncate">{task.title}</span>
+    </Text>
+  );
+}
+
+/** The crewmate whose conversation is open, and its own presses in the crews' popover. */
+export interface CrewPopoverCrewmate {
+  /** The crew whose conversation it is: its face stands marked there. */
+  readonly crewId: string;
+  readonly handle: string;
+  readonly name: string;
+  /** Opens the site it runs; `null` while it runs none. */
+  readonly onSite: (() => void) | null;
+  /** Its page in the Crew tab; `null` where this conversation's panel shows no Crew tab. */
+  readonly onPage: (() => void) | null;
+  /** Starts this conversation fresh; `null` where the reader may not. */
+  readonly onClear: (() => void) | null;
+  /** A press would act on a crew not read yet, or one is on its way. */
+  readonly busy: boolean;
 }
 
 export function CrewPopover({
   mateName,
   crews,
-  onOpenSeat,
-  onOpenCrew,
+  you,
+  crewmate = null,
+  onFace,
+  onCrewTab,
 }: {
   readonly mateName: string;
-  /** The Mate's crews, the one at work first (`mateBar`). */
+  /** The Mate's crews in the order they were made (`mateBar`). */
   readonly crews: ReadonlyArray<MateBarCrew>;
-  /** Opens a face's conversation in the crew of its row. */
-  readonly onOpenSeat: (seat: MateBarSeat) => void;
-  /** Opens the Crew tab at a crew; `undefined` where this conversation's panel shows no Crew tab. */
-  readonly onOpenCrew: ((crewId: string) => void) | undefined;
+  /** The reader, in Reviews where nobody sits there. */
+  readonly you: CrewLineUpReader | null;
+  /** In a crewmate's conversation, that crewmate. */
+  readonly crewmate?: CrewPopoverCrewmate | null;
+  /** A face's press in a crew's block (`mateBarSeatOpens` says where it goes). */
+  readonly onFace: (crew: MateBarCrew, handle: string) => void;
+  /** Opens the Crew tab; `undefined` where this conversation's panel shows no Crew tab. */
+  readonly onCrewTab: (() => void) | undefined;
 }) {
   return (
-    <ul
+    <div
       aria-label={MATE_BAR_WORDS.crews(mateName)}
-      // As wide as its rows need. Each row a subgrid: the crews' names line up whatever their
-      // faces, and what each does stands at the end. On a phone a crew's task goes under its name.
-      className="grid w-max max-w-full grid-cols-[auto_minmax(0,1fr)_auto] py-0.5 sm:grid-cols-[auto_auto_auto_auto]"
+      className="grid w-90 max-w-full [--mark-ground:var(--color-popover)]"
+      role="group"
     >
-      {crews.map((crew) => {
-        const task = crewTaskOf(crew.doing);
-        const name = (
-          <Text render={<span />} truncate variant="heading">
-            {crew.name}
-          </Text>
-        );
-        return (
-          <li
-            className={cn(
-              "relative col-span-full grid min-h-11 grid-cols-subgrid items-center gap-3 rounded-control py-1 ps-1.5 pe-2",
-              onOpenCrew === undefined ? undefined : "pointer-fine:hover:bg-item-hover",
-            )}
-            key={crew.id}
-          >
-            <span className="flex items-center gap-0.5">
-              {crew.seats.map((seat) => (
-                <SeatFace
-                  key={seat.handle}
-                  onOpen={() => onOpenSeat(seat)}
-                  said={MATE_BAR_WORDS.crewmateSaid(seat.name, mateName, crew.name)}
-                  seat={seat}
-                />
-              ))}
-            </span>
-            <span className="grid max-w-48 min-w-0">
-              {onOpenCrew === undefined ? (
-                name
-              ) : (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <PopoverClose
-                        onClick={() => onOpenCrew(crew.id)}
-                        render={
-                          <Button
-                            className="flex max-w-full min-w-0 justify-self-start after:absolute after:inset-0"
-                            variant="bare"
-                          />
-                        }
-                      />
-                    }
-                  >
-                    {name}
-                  </TooltipTrigger>
-                  <TooltipPopup side="bottom">{crewOpenTip(crew.name)}</TooltipPopup>
-                </Tooltip>
-              )}
-              {task === null ? null : (
-                <Text className="sm:hidden" render={<span />} truncate variant="note">
-                  {task}
-                </Text>
-              )}
-            </span>
-            <span className="hidden max-w-96 min-w-0 sm:flex">
-              {task === null ? null : (
-                <Text render={<span />} truncate variant="description">
-                  {task}
-                </Text>
-              )}
-            </span>
-            <span className="flex justify-end">
+      {crews.map((crew, index) => (
+        <Fragment key={crew.id}>
+          {index === 0 ? null : <Separator />}
+          <section aria-label={crew.name} className="grid min-w-0 px-4 pt-3 pb-3.5">
+            <div className="flex min-h-5 min-w-0 items-center gap-3">
+              <h4 className="min-w-0 flex-1 truncate text-body font-semibold text-foreground">
+                {crew.name}
+              </h4>
               <CrewDoingEnd doing={crew.doing} />
-            </span>
-          </li>
-        );
-      })}
-    </ul>
+            </div>
+            <CrewTask doing={crew.doing} />
+            <CrewLineUp
+              className="mt-2.5"
+              lineUp={mateBarLineUp(
+                crew,
+                you,
+                crewmate?.crewId === crew.id ? crewmate.handle : null,
+              )}
+              onFace={(handle) => onFace(crew, handle)}
+            />
+          </section>
+        </Fragment>
+      ))}
+      {crewmate === null ? null : (
+        <>
+          <Separator />
+          <div className="grid p-1.5">
+            {crewmate.onSite === null ? null : (
+              <PopoverClose
+                onClick={crewmate.onSite}
+                render={<Button className="w-full justify-start" variant="ghost" />}
+              >
+                {MATE_BAR_WORDS.openItsSite}
+                <ArrowUpRightIcon aria-hidden="true" className="ms-auto text-muted-foreground" />
+              </PopoverClose>
+            )}
+            {crewmate.onPage === null ? null : (
+              <PopoverClose
+                onClick={crewmate.onPage}
+                render={<Button className="w-full justify-start" variant="ghost" />}
+              >
+                {MATE_BAR_WORDS.crewmatePage(crewmate.name)}
+                <ChevronRightIcon aria-hidden="true" className="ms-auto text-muted-foreground" />
+              </PopoverClose>
+            )}
+            {crewmate.onClear === null ? null : (
+              <PopoverClose
+                disabled={crewmate.busy}
+                onClick={crewmate.onClear}
+                render={<Button className="w-full justify-start" variant="ghost" />}
+              >
+                {MATE_BAR_WORDS.clearThisConversation}
+              </PopoverClose>
+            )}
+          </div>
+        </>
+      )}
+      {onCrewTab === undefined ? null : (
+        <>
+          <Separator />
+          <div className="flex p-1.5">
+            <PopoverClose onClick={onCrewTab} render={<Button size="sm" variant="ghost" />}>
+              <UsersIcon aria-hidden="true" />
+              {MATE_BAR_WORDS.crewTab}
+            </PopoverClose>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

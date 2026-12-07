@@ -5,26 +5,35 @@
  * places (`ProjectPlacesPopover`). It decides nothing itself.
  */
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops";
+import { crewMenuFailureWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { builderPieces } from "@t3tools/client-runtime/zerops/crew/builderWork";
 import { crewPiecesCounted } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { workLadder } from "@t3tools/client-runtime/zerops/work/workLadder";
 import {
+  MATE_BAR_WORDS,
   mateBar,
+  mateBarSeatOpens,
   mateBarSeats,
   workSiteOf,
+  type MateBarCrew,
   type MateBarCrewInput,
   type MateBarRow,
-  type MateBarSeat,
   type MateBarWork,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import { releaseMeterOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useMemo, type ReactElement, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactElement, type ReactNode } from "react";
 
 import { useCrewRunNow } from "~/components/ask/CrewRunCard";
-import { CrewmateMenu } from "~/components/zerops/crew/CrewmateMenu";
+import { crewCopies } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
+import { useCrewReader } from "~/components/zerops/crew/useCrewReader";
+import { useCrewTry } from "~/components/zerops/crew/useCrewTry";
 import { ProjectPlacesPopover } from "~/components/zerops/ProjectPlaces";
 import { panelLaunches } from "~/components/zerops/watcherPanel.logic";
 import { useProjectMarkFaces } from "~/components/zerops/useProjectMarkFaces";
@@ -42,9 +51,14 @@ import {
   SurfaceSheetRows,
   type SurfaceAction,
 } from "~/components/RightPanelTabs";
+import { stackedThreadToast, toastManager } from "~/lib/toasts";
+import { useAtomCommand } from "~/state/use-atom-command";
 import { buildThreadRouteParams } from "~/threadRoutes";
-import { openCrewView } from "~/zerops/crew/crewTab";
+import { crewCommands } from "~/zerops/crew/crewCommands";
+import { crewOfThread, openCrewTab, openCrewView } from "~/zerops/crew/crewTab";
 import { useCrew, useCrewsOfMate } from "~/zerops/crew/useCrew";
+import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
+import { crewFailureSentence } from "~/zerops/crew/useCrewCommand";
 import { useCrewRunTask } from "~/zerops/crew/useCrewRunTask";
 import { mateFace } from "~/zerops/mateFace.logic";
 import { mateProjectPage, type ZeropsMateIdentity } from "~/zerops/mateIdentities";
@@ -61,7 +75,12 @@ import { useAppTaskSource, useBoardWaits } from "~/zerops/useTaskSourceSettings"
 
 import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
 import { AppBarView, type BarFace } from "./AppBar";
-import { CrewPopover, MatePopover, type MatePopoverRow } from "./AppBarPopovers";
+import {
+  CrewPopover,
+  MatePopover,
+  type CrewPopoverCrewmate,
+  type MatePopoverRow,
+} from "./AppBarPopovers";
 
 /**
  * Where a Mate's pill stands in its header: centred on the header's whole width. Below md the
@@ -81,8 +100,6 @@ const NO_SIDE_PANEL: AppBarSidePanel = {
   isOpen: false,
   shortcut: null,
 };
-const noEdit = () => undefined;
-
 /**
  * A Mate's pill while its conversation is on its way (`MateLinkStage`): what is known without the
  * conversation stands from the first frame, held still until the conversation takes over.
@@ -103,7 +120,6 @@ export function MateAppBarStandIn({
           crewmateHandle={null}
           environmentId={environmentId}
           mate={mate}
-          onEditJob={noEdit}
           onStartFresh={null}
           sidePanel={NO_SIDE_PANEL}
           threadId={null}
@@ -187,6 +203,57 @@ function MateWorkPopover({
   return <MatePopover groups={sited} mateName={mateName} onStartFresh={onStartFresh} />;
 }
 
+/**
+ * A crewmate's own presses in the crews' popover, in its conversation: its site while it runs one,
+ * its page in the Crew tab, and a fresh start of this conversation, for a reader who may run it.
+ */
+function useCrewmatePresses({
+  environmentId,
+  crewId,
+  handle,
+  name,
+  watching,
+  onPage,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly crewId: string | null;
+  readonly handle: string | null;
+  readonly name: string;
+  readonly watching: boolean;
+  readonly onPage: ((handle: string, crewId: string) => void) | null;
+}): CrewPopoverCrewmate | null {
+  const { snapshot, current } = useCrew(environmentId);
+  const access = useCrewAccess(environmentId, snapshot);
+  const tries = useCrewTry(environmentId, handle);
+  const runCommand = useAtomCommand(crewCommands.command, { reportFailure: false });
+  const [clearing, setClearing] = useState(false);
+  if (handle === null || crewId === null) return null;
+  const clear = async () => {
+    setClearing(true);
+    const result = await runCommand({ environmentId, input: { _tag: "startFresh", handle } });
+    setClearing(false);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: crewMenuFailureWord("clear", name),
+          description: crewFailureSentence(squashAtomCommandFailure(result)),
+        }),
+      );
+    }
+  };
+  const runs = !watching && access.crewmate(handle) === null;
+  return {
+    crewId,
+    handle,
+    name,
+    onSite: !watching && tries !== null && tries.opens ? tries.press : null,
+    onPage: onPage === null ? null : () => onPage(handle, crewId),
+    onClear: runs ? () => void clear() : null,
+    busy: clearing || !current || access.reading,
+  };
+}
+
 /** Where a standing line stands on the pill: In progress (1), In review (2), or not there. */
 function barStop(line: MateStandingLine): 1 | 2 | null {
   // Where HQ stands its Work, as the Board lights it; before HQ's Work row is read, its standing's rung.
@@ -203,7 +270,6 @@ export function MateAppBar({
   crewmateHandle,
   watching,
   sidePanel,
-  onEditJob,
   onStartFresh,
 }: {
   readonly environmentId: EnvironmentId;
@@ -213,7 +279,6 @@ export function MateAppBar({
   readonly crewmateHandle: string | null;
   readonly watching: boolean;
   readonly sidePanel: AppBarSidePanel;
-  readonly onEditJob: (handle: string) => void;
   /** Archive the Mate's conversation and start a fresh one; `null` where this person may not. */
   readonly onStartFresh: (() => void) | null;
 }) {
@@ -238,7 +303,8 @@ export function MateAppBar({
     (item) => item.kind === "release-failed",
   );
   const standing = useZeropsMateStanding(mate, "pill");
-  const { view, snapshot } = useCrew(environmentId);
+  const { snapshot } = useCrew(environmentId);
+  const reader = useCrewReader();
   const crews = useCrewsOfMate(environmentId);
   // The Mate's open Drafts and their branches, as the conversation already holds its application;
   // `undefined` until the application is read, when its Drafts and their standing are.
@@ -275,7 +341,8 @@ export function MateAppBar({
   const crewAtWork = card !== null && AT_WORK.has(card.phase);
   const runTask = useCrewRunTask(environmentId, snapshot?.run ?? null);
   // The Mate's crews as the Crew tab reads them, once every crew's feed has answered; the crew at
-  // work wears its run's moods, the others their crewmates at rest.
+  // work wears its run's moods, the others their crewmates at rest, a builder whose copy is being
+  // made at work.
   const crewsInput = useMemo((): ReadonlyArray<MateBarCrewInput> | null => {
     if (crews.some(({ crew }) => crew.status === null)) return null;
     return crews.flatMap(({ crewId, crew }): ReadonlyArray<MateBarCrewInput> => {
@@ -301,7 +368,9 @@ export function MateAppBar({
               }
             : held.upNext !== undefined
               ? { kind: "up-next", title: held.upNext.task ?? held.crew.briefTitle }
-              : { kind: "free" },
+              : crewCopies(held.crewmates).kind === "stand"
+                ? { kind: "free" }
+                : { kind: "setting-up" },
           seats: mateBarSeats(held.crewmates, roster),
         },
       ];
@@ -354,20 +423,25 @@ export function MateAppBar({
     restarting: face.restarting,
   };
   const mark = useProjectMarkFaces(groupId, { projectId: mate.projectId, face: mateBarFace });
-  const crewmate =
+  // In a crewmate's conversation, its seat in the crew whose conversation it is.
+  const crewOfConversation =
     crewmateHandle === null
-      ? null
-      : (view?.crewmates.find((row) => row.crewmate.handle === crewmateHandle)?.crewmate ?? null);
-  const crewmateFace: BarFace | null =
-    crewmate === null
+      ? undefined
+      : bar.crew?.crews.find(
+          (crew) =>
+            crew.id === crewOfThread(threadId ?? "") &&
+            crew.seats.some((seat) => seat.handle === crewmateHandle),
+        );
+  const crewmateSeat = crewOfConversation?.seats.find((seat) => seat.handle === crewmateHandle);
+  const crewmateFace =
+    crewOfConversation === undefined || crewmateSeat === undefined
       ? null
       : {
-          name: crewmate.displayName,
-          tint: crewmate.tint,
-          state:
-            card?.roster.find((row) => row.handle === crewmate.handle)?.state === "asks"
-              ? "needs"
-              : "idle",
+          name: crewmateSeat.name,
+          tint: crewmateSeat.tint,
+          shape: crewmateSeat.shape,
+          state: crewmateSeat.asks ? ("needs" as const) : ("idle" as const),
+          said: MATE_BAR_WORDS.crewmateSaid(crewmateSeat.name, crewOfConversation.name),
         };
   const openThread = (id: ThreadId | null | undefined) => {
     if (id == null) return;
@@ -376,8 +450,25 @@ export function MateAppBar({
       params: buildThreadRouteParams(scopeThreadRef(environmentId, id)),
     });
   };
-  // A crewmate's face in a crew's row: its conversation in that crew.
-  const openCrewmate = (seat: MateBarSeat) => openThread(seat.chat);
+  // A face in a crew's block: its conversation in that crew, else its page in the Crew tab.
+  const openPage =
+    opensCrewTab && threadRef !== null
+      ? (handle: string, crew: string) =>
+          openCrewView(threadRef, { kind: "crewmate", handle, crew })
+      : null;
+  const openFace = (crew: MateBarCrew, handle: string) => {
+    const opens = mateBarSeatOpens(crew, handle);
+    if (opens.kind === "conversation") openThread(opens.thread);
+    else openPage?.(opens.handle, opens.crewId);
+  };
+  const crewmatePresses = useCrewmatePresses({
+    environmentId,
+    crewId: crewOfConversation?.id ?? null,
+    handle: crewmateSeat?.handle ?? null,
+    name: crewmateSeat?.name ?? "",
+    watching,
+    onPage: openPage,
+  });
 
   // Each row goes where `mateBar` says it opens.
   const openRow = (row: MateBarRow) => {
@@ -443,15 +534,6 @@ export function MateAppBar({
     ),
     [panelActions, panelOpenKinds],
   );
-  const crewmateMenu: ReactNode =
-    crewmate === null || watching ? null : (
-      <CrewmateMenu
-        environmentId={environmentId}
-        handle={crewmate.handle}
-        mateName={mate.name}
-        onEditJob={onEditJob}
-      />
-    );
 
   return (
     <>
@@ -460,19 +542,18 @@ export function MateAppBar({
         crewPopover={
           bar.crew === null ? null : (
             <CrewPopover
+              crewmate={crewmatePresses}
               crews={bar.crew.crews}
               mateName={mate.name}
-              onOpenCrew={
-                opensCrewTab && threadRef !== null
-                  ? (crew) => openCrewView(threadRef, { kind: "crew", crew })
-                  : undefined
+              onCrewTab={
+                opensCrewTab && threadRef !== null ? () => openCrewTab(threadRef) : undefined
               }
-              onOpenSeat={openCrewmate}
+              onFace={openFace}
+              you={reader === null ? null : { name: reader.name, picture: reader.picture }}
             />
           )
         }
         crewmate={crewmateFace}
-        crewmateMenu={crewmateMenu}
         mate={mateBarFace}
         matePopover={
           groupId === null || mate.projectId === undefined ? (

@@ -5469,7 +5469,6 @@ function ConversationView(props: ChatViewProps) {
     usageContinue,
     withdrawHeldMessage: onWithdrawHeldMessage,
     startFreshConversation,
-    editCrewmateJob,
     runProjectScript,
     compactContext: onCompactContext,
     send: onSend,
@@ -5974,7 +5973,6 @@ function ConversationView(props: ChatViewProps) {
             }
             onNewThreadInProject={handleNewThreadInActiveProject}
             onStartFresh={handed.startFreshConversation}
-            onEditCrewmateJob={handed.editCrewmateJob}
             {...(activeDraftLogicalProjectKey
               ? { onOpenProjectSettings: handleOpenDraftProjectSettings }
               : {})}

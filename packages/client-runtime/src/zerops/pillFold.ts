@@ -14,11 +14,11 @@ export const PILL_FOLDS = [
   "project-name",
   /** Board's word: its icon and count stay. */
   "board-word",
-  /** The crew at work, down to one face and a count. */
+  /** The "+N" beside the crews' cluster: the cluster stays. */
   "crew",
   /** Release's word: its mark and count stay. */
   "release-word",
-  /** The Mate's name: its face stays, the crew's one face sitting on it. */
+  /** The Mate's name and the crews' cluster: its face stays; a crewmate's chip keeps its face. */
   "mate-name",
   /** The version: the project shows as its mark. */
   "version",

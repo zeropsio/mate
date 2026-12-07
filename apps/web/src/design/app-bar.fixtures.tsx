@@ -1,6 +1,6 @@
 import type {
   MateBar,
-  MateBarCrew,
+  MateBarCrewInput,
   MateBarRow,
   MateBarSeat,
 } from "@t3tools/client-runtime/zerops/mateBar";
@@ -8,19 +8,18 @@ import type { AppBarViewProps, BarFace } from "~/components/chat/appBar/AppBar";
 import {
   CrewPopover,
   MatePopover,
+  type CrewPopoverCrewmate,
   type MatePopoverGroup,
 } from "~/components/chat/appBar/AppBarPopovers";
 import type { ReactNode } from "react";
 
 import { SurfaceMenuItems, SurfaceSheetRows, surfaceActions } from "~/components/RightPanelTabs";
 import { MateTaskBarView } from "~/components/zerops/MateTaskCard";
-import { MenuItem, MenuPopup } from "~/components/ui/menu";
 
 /** Lark, the Mate of a made-up plant shop, and its Feature crew building gift wrapping. */
 const nothing = () => undefined;
 
 const LARK: BarFace = { name: "Lark", tint: "violet", state: "idle" };
-const PAX: BarFace = { name: "Pax", tint: "coral", state: "needs" };
 const SHOP = {
   name: "Plant shop",
   faces: [
@@ -63,7 +62,7 @@ const seat = (
   handle,
   name: handle[0]?.toUpperCase() + handle.slice(1),
   tint,
-  lead: false,
+  kind: "writer",
   working: false,
   asks: false,
   chat: null,
@@ -73,7 +72,7 @@ const seat = (
 const GIFT_WRAP = "Offer gift wrapping at checkout";
 
 /** Lark's three crews: Feature crew building gift wrapping, Fix crew free, Docs crew waiting. */
-const FEATURE_AT_WORK: MateBarCrew = {
+const FEATURE_AT_WORK: MateBarCrewInput = {
   id: "crew",
   name: "Feature crew",
   doing: {
@@ -82,7 +81,7 @@ const FEATURE_AT_WORK: MateBarCrew = {
     meter: { done: 0, total: 4 },
   },
   seats: [
-    seat("nell", "olive", { lead: true }),
+    seat("nell", "olive", { kind: "lead" }),
     seat("theo", "sky", { working: true }),
     seat("pax", "coral", { asks: true }),
     seat("edda", "amber", { working: true }),
@@ -90,32 +89,63 @@ const FEATURE_AT_WORK: MateBarCrew = {
 };
 const AT_REST = (seats: ReadonlyArray<MateBarSeat>) =>
   seats.map((each) => ({ ...each, working: false, asks: false }));
-const FEATURE_FREE: MateBarCrew = {
+const FEATURE_FREE: MateBarCrewInput = {
   ...FEATURE_AT_WORK,
   doing: { kind: "free" },
   seats: AT_REST(FEATURE_AT_WORK.seats),
 };
-const FIX_CREW: MateBarCrew = {
+const FIX_CREW: MateBarCrewInput = {
   id: "crew2",
   name: "Fix crew",
   doing: { kind: "free" },
-  seats: [seat("ivy", "rose", { lead: true }), seat("theo", "sky")],
+  seats: [seat("ivy", "rose", { kind: "lead" }), seat("theo", "sky")],
 };
-const DOCS_CREW: MateBarCrew = {
+const DOCS_CREW: MateBarCrewInput = {
   id: "crew3",
   name: "Docs crew",
   doing: { kind: "up-next", title: "Write a care guide for each plant" },
-  seats: [seat("rue", "sand", { lead: true }), seat("edda", "amber")],
+  seats: [seat("rue", "sand", { kind: "lead" }), seat("edda", "amber")],
 };
 
-/** Crews on the pill as `mateBar` stands them: each crewmate once, the crew at work's first. */
-const crewsOf = (crews: ReadonlyArray<MateBarCrew>, keep: string): MateBar["crew"] => {
-  const seats = new Map<string, MateBarSeat>();
-  for (const each of crews.flatMap((crew) => crew.seats))
-    if (!seats.has(each.handle)) seats.set(each.handle, each);
-  return { crews, seats: [...seats.values()], keep };
+/**
+ * Crews on the pill as `mateBar` stands them: in the order they were made, each crewmate in seat
+ * order, and every crewmate once in one cluster, its corner asking over working.
+ */
+const SEAT_ORDER = { lead: 0, writer: 1, reader: 2 } as const;
+const crewsOf = (crews: ReadonlyArray<MateBarCrewInput>): MateBar["crew"] => {
+  const drawn = crews.map((crew) => ({
+    ...crew,
+    seats: [...crew.seats].sort((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind]),
+  }));
+  const once = new Map<string, MateBarSeat>();
+  for (const each of drawn.flatMap((crew) => crew.seats))
+    if (!once.has(each.handle)) once.set(each.handle, each);
+  const everyone = drawn.flatMap((crew) => crew.seats);
+  const seats = [...once.values()];
+  return {
+    crews: drawn,
+    cluster: {
+      faces: seats.slice(0, 3).map((each) => ({
+        key: each.handle,
+        tint: each.tint,
+        shape: each.shape,
+        state: everyone.some((one) => one.handle === each.handle && one.asks)
+          ? "needs"
+          : everyone.some((one) => one.handle === each.handle && one.working)
+            ? "working"
+            : "idle",
+      })),
+      more: Math.max(0, seats.length - 3),
+      corner: everyone.some((each) => each.asks)
+        ? "asks"
+        : everyone.some((each) => each.working) || crews.some((c) => c.doing.kind === "at-work")
+          ? "working"
+          : null,
+    },
+    names: seats.map((each) => each.name),
+  };
 };
-const THREE_CREWS = crewsOf([FEATURE_AT_WORK, FIX_CREW, DOCS_CREW], "pax");
+const THREE_CREWS = crewsOf([FEATURE_AT_WORK, FIX_CREW, DOCS_CREW]);
 
 const GIFT_ROW: MateBarRow = {
   key: "task:task-gift",
@@ -172,14 +202,14 @@ const BAR: MateBar = {
 const CALM_BAR: MateBar = {
   ...QUIET_BAR,
   inProgress: [GIFT_ROW],
-  crew: crewsOf([FEATURE_AT_WORK], "pax"),
+  crew: crewsOf([FEATURE_AT_WORK]),
 };
 
 /** P83: the crew's task at work with nothing waiting on the person. */
 const AT_REST_BAR: MateBar = {
   ...CALM_BAR,
   inProgress: [{ ...GIFT_ROW, waits: false, word: null }],
-  crew: crewsOf([{ ...FEATURE_AT_WORK, seats: AT_REST(FEATURE_AT_WORK.seats) }], "nell"),
+  crew: crewsOf([{ ...FEATURE_AT_WORK, seats: AT_REST(FEATURE_AT_WORK.seats) }]),
 };
 
 /** P114: work at both stops; the crew's task waits on the person, the Draft in review on nobody. */
@@ -191,7 +221,7 @@ const BOTH_STOPS_BAR: MateBar = {
 /** P3: three crews, none at work: their faces stand at rest. */
 const CREWS_FREE_BAR: MateBar = {
   ...QUIET_BAR,
-  crew: crewsOf([FEATURE_FREE, FIX_CREW, { ...DOCS_CREW, doing: { kind: "free" } }], "nell"),
+  crew: crewsOf([FEATURE_FREE, FIX_CREW, { ...DOCS_CREW, doing: { kind: "free" } }]),
 };
 
 /** P4: the reads not in yet: the pill stands, its counts wait. */
@@ -268,23 +298,24 @@ const PAGES = surfaceActions({
   onAddTerminal: nothing,
 });
 
-const crewPopoverOf = (bar: MateBar) =>
+/** The reader, standing in Reviews where nobody sits there. */
+const DANA = { name: "Dana", picture: null };
+
+const crewPopoverOf = (
+  bar: MateBar,
+  mateName: string,
+  crewmate: CrewPopoverCrewmate | null = null,
+) =>
   bar.crew === null ? null : (
     <CrewPopover
+      crewmate={crewmate}
       crews={bar.crew.crews}
-      mateName={LARK.name}
-      onOpenCrew={nothing}
-      onOpenSeat={nothing}
+      mateName={mateName}
+      onCrewTab={nothing}
+      onFace={nothing}
+      you={DANA}
     />
   );
-
-const crewmateMenu = (
-  <MenuPopup align="start" sideOffset={12}>
-    <MenuItem onClick={nothing}>Open its site</MenuItem>
-    <MenuItem onClick={nothing}>Edit Pax</MenuItem>
-    <MenuItem onClick={nothing}>Clear its conversation</MenuItem>
-  </MenuPopup>
-);
 
 export interface AppBarStageProps extends AppBarViewProps {
   /** The conversation column's width, as the person's window leaves it. */
@@ -304,8 +335,14 @@ const stage = (
   project: SHOP,
   panelOpen: false,
   panelShortcut: "⌥⌘B",
-  matePopover: <MatePopover groups={groupsOf(bar)} mateName={LARK.name} onStartFresh={nothing} />,
-  crewPopover: crewPopoverOf(bar),
+  matePopover: (
+    <MatePopover
+      groups={groupsOf(bar)}
+      mateName={(rest.mate ?? LARK).name}
+      onStartFresh={nothing}
+    />
+  ),
+  crewPopover: crewPopoverOf(bar, (rest.mate ?? LARK).name),
   panelMenu: (
     <SurfaceMenuItems
       actions={PAGES}
@@ -339,6 +376,7 @@ export function harnessAppBar({
   onBack = nothing,
 }: {
   readonly mate: BarFace;
+  /** The crewmate whose conversation it is; its chip says its name. */
   readonly crewmate?: BarFace | null;
   /** What the pill says; at rest by default. */
   readonly bar?: MateBar;
@@ -348,18 +386,12 @@ export function harnessAppBar({
   return {
     bar,
     mate,
-    crewmate,
+    crewmate: crewmate === null ? null : { ...crewmate, said: crewmate.name },
     project,
     panelOpen: false,
     panelShortcut: "⌥⌘B",
     matePopover: <MatePopover groups={[]} mateName={mate.name} onStartFresh={nothing} />,
     crewPopover: null,
-    crewmateMenu:
-      crewmate === null ? null : (
-        <MenuPopup align="start" sideOffset={12}>
-          <MenuItem onClick={nothing}>Edit {crewmate.name}</MenuItem>
-        </MenuPopup>
-      ),
     panelMenu: <SurfaceMenuItems actions={PAGES} />,
     onBoard: nothing,
     onBack,
@@ -371,7 +403,7 @@ const POT_SIZE = "Pot size on plant cards";
 const PAX_BUILDS = seat("pax", "coral", { working: true });
 const THEO_BUILDS = seat("theo", "sky", { working: true });
 const partsCrew = (seats: ReadonlyArray<MateBarSeat>) =>
-  crewsOf([{ id: "crew", name: "Parts crew", doing: { kind: "free" }, seats }], "pax");
+  crewsOf([{ id: "crew", name: "Parts crew", doing: { kind: "free" }, seats }]);
 const pieceRow = (id: string, title: string, builder: MateBarSeat): MateBarRow => ({
   key: `piece:${id}`,
   title,
@@ -463,19 +495,126 @@ const WREN_WHOLE: MateBar = {
       open: { kind: "change", repo: "tea-house", number: 3 },
     },
   ],
-  crew: crewsOf(
-    [
-      {
-        id: "crew-copy",
-        name: "Copy crew",
-        doing: { kind: "free" },
-        seats: [seat("ivy", "rose", { lead: true }), seat("rue", "sand")],
-      },
-    ],
-    "ivy",
-  ),
+  crew: crewsOf([
+    {
+      id: "crew-copy",
+      name: "Copy crew",
+      doing: { kind: "free" },
+      seats: [seat("ivy", "rose", { kind: "lead" }), seat("rue", "sand")],
+    },
+  ]),
 };
 const wrenStage = (bar: MateBar) => stage(WIDE, bar, { mate: WREN, project: TEA });
+
+/**
+ * Opal, the Mate of a made-up guestbook, and its three crews of the same three crewmates, as the
+ * design board draws the pill: Guestbook crew (Ines leads, Theo builds, Mira reviews), then Docs
+ * and Check crews, where Dana reviews herself.
+ */
+const OPAL: BarFace = { name: "Opal", tint: "slate", shape: "squircle", state: "idle" };
+const GUESTBOOK_APP = {
+  name: "Guestbook",
+  faces: [
+    {
+      projectId: "p-opal",
+      name: "Opal",
+      tint: "slate",
+      shape: "squircle",
+      state: "idle",
+      known: true,
+      badge: null,
+    },
+  ],
+  more: 0,
+} as const satisfies AppBarViewProps["project"];
+const HEART = "Show a heart button beside each entry";
+const INES = seat("ines", "coral", { kind: "lead", shape: "pentagon" });
+const THEO = seat("theo", "amber", { shape: "hexagon" });
+const MIRA = seat("mira", "olive", { kind: "reader", shape: "clover" });
+const opalCrews = (
+  guestbook: MateBarCrewInput["doing"] = { kind: "free" },
+  docs: MateBarCrewInput["doing"] = { kind: "free" },
+): ReadonlyArray<MateBarCrewInput> => {
+  const works = guestbook.kind === "at-work";
+  return [
+    {
+      id: "guestbook",
+      name: "Guestbook crew",
+      doing: guestbook,
+      seats: [INES, { ...THEO, working: works }, { ...MIRA, asks: works }],
+    },
+    { id: "docs", name: "Docs crew", doing: docs, seats: [INES, THEO] },
+    { id: "check", name: "Check crew", doing: { kind: "free" }, seats: [INES, THEO] },
+  ];
+};
+const HEART_ROW: MateBarRow = {
+  key: "task:task-heart",
+  title: HEART,
+  note: null,
+  stop: 1,
+  waits: false,
+  word: null,
+  crew: null,
+  open: { kind: "task", taskId: "task-heart" },
+};
+/** The pill as the board draws Opal's: a task at work, nothing in review, a release of three. */
+const OPAL_BAR: MateBar = {
+  board: 2,
+  inProgress: [HEART_ROW],
+  inReview: [],
+  queued: 0,
+  crew: crewsOf(opalCrews()),
+  version: "v0.1.12",
+  release: { kind: "ready", count: 3, tag: "v0.1.13" },
+};
+/** Guestbook crew at its heart button, Mira asking; Docs crew's README up next. */
+const OPAL_AT_WORK: MateBar = {
+  ...OPAL_BAR,
+  inProgress: [{ ...HEART_ROW, waits: true, word: "Needs you" }],
+  crew: crewsOf(
+    opalCrews(
+      { kind: "at-work", task: { id: "task-heart", title: HEART }, meter: { done: 2, total: 4 } },
+      { kind: "up-next", title: "Write the README" },
+    ),
+  ),
+};
+/** Lark's one crew of six: three faces in the cluster and "+3" beside it. */
+const LARK_SIX: MateBar = {
+  ...OPAL_BAR,
+  crew: crewsOf([
+    {
+      id: "crew",
+      name: "Crew",
+      doing: { kind: "free" },
+      seats: [
+        seat("nell", "rose", { kind: "lead", shape: "flower" }),
+        seat("rui", "sky", { shape: "pick" }),
+        seat("kit", "coral", { shape: "pentagon" }),
+        seat("edda", "amber", { shape: "hexagon" }),
+        seat("moss", "sand", { shape: "seal" }),
+        seat("vale", "olive", { kind: "reader", shape: "clover" }),
+      ],
+    },
+  ]),
+};
+const opalStage = (bar: MateBar, rest: Partial<AppBarViewProps> = {}) =>
+  stage(WIDE, bar, { mate: OPAL, project: GUESTBOOK_APP, ...rest });
+/** Theo's own conversation in Guestbook crew: his chip where the cluster stood. */
+const THEO_CHIP = { ...THEO, state: "idle", said: "Theo, in Guestbook crew" } as const;
+const theoStage = (open: boolean) =>
+  opalStage(OPAL_BAR, {
+    crewmate: THEO_CHIP,
+    crewPopover: crewPopoverOf(OPAL_BAR, OPAL.name, {
+      crewId: "guestbook",
+      handle: "theo",
+      name: "Theo",
+      onSite: nothing,
+      onPage: nothing,
+      onClear: nothing,
+      busy: false,
+    }),
+    ...(open ? { open: "crew" } : {}),
+  });
 
 export const appBarFixtures = {
   "p110-wren-opens": wrenStage(WREN_OPENS),
@@ -483,6 +622,21 @@ export const appBarFixtures = {
   "p112-wren-hq": wrenStage(WREN_HQ),
   "p113-wren-whole": wrenStage(WREN_WHOLE),
   "p1-calm": stage(WIDE, QUIET_BAR),
+  "p115-opal": opalStage(OPAL_BAR),
+  "p116-lark": stage(WIDE, LARK_SIX),
+  "p117-crews": opalStage(OPAL_BAR, { open: "crew" }),
+  "p118-crews-work": opalStage(OPAL_AT_WORK, { open: "crew" }),
+  "p119-theo": theoStage(false),
+  "p120-theo-crews": theoStage(true),
+  "p121-one-crew": opalStage({ ...OPAL_BAR, crew: crewsOf(opalCrews().slice(0, 1)) }),
+  "p122-figure-12": opalStage({
+    ...OPAL_BAR,
+    inProgress: Array.from({ length: 12 }, (_, index) => ({
+      ...HEART_ROW,
+      key: `task:${String(index)}`,
+    })),
+  }),
+  "p123-no-release": opalStage({ ...OPAL_BAR, release: { kind: "none" } }),
   "p80-parts": stage(WIDE, BAR),
   "p72-mate": stage(WIDE, CALM_BAR, { open: "mate" }),
   "p114-both-stops": stage(WIDE, BOTH_STOPS_BAR),
@@ -490,7 +644,6 @@ export const appBarFixtures = {
   "p81-panel-menu": stage(WIDE, BAR, { open: "panel" }),
   "p82-panel-tip": stage(WIDE, BAR, { open: "panel-tip" }),
   "p83-panel-open": stage(812, AT_REST_BAR, { open: "panel", panelOpen: true }),
-  "p85-crew": stage(WIDE, BAR, { open: "crew" }),
   "p36-capsule": {
     ...stage(WIDE, CALM_BAR),
     capsule: (
@@ -515,7 +668,6 @@ export const appBarFixtures = {
       />
     ),
   },
-  "p86-path": stage(WIDE, CALM_BAR, { crewmate: PAX, crewmateMenu, open: "crewmate" }),
   "p51-builder-work": piecesStage(PAX_AT_WORK),
   "p53-two-parts": piecesStage(TWO_PARTS),
   "p2-empty": stage(WIDE, QUIET_BAR, { open: "mate" }),
@@ -527,8 +679,6 @@ export const appBarFixtures = {
   "p105-390-mate": stage(390, BAR, { open: "mate" }),
   "p106-360-mate": stage(PHONE, BAR, { open: "mate" }),
   "p107-320-mate": stage(320, BAR, { open: "mate" }),
-  "p108-360-crews": stage(PHONE, BAR, { open: "crew" }),
-  "p109-320-crews": stage(320, BAR, { open: "crew" }),
   "p100-1280": stage(AT_1280, BAR),
   "p101-tab": stage(WITH_TAB, BAR, { panelOpen: true }),
   "p102-360": stage(PHONE, BAR, { panelOpen: true }),

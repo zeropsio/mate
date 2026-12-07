@@ -5,6 +5,7 @@ import { ThreadId } from "@t3tools/contracts";
 import {
   barVersion,
   mateBar,
+  mateBarSeatOpens,
   mateBarSeats,
   upNextOnMate,
   workSiteOf,
@@ -34,7 +35,7 @@ const seat = (handle: string, extra: Partial<MateBarSeat> = {}): MateBarSeat => 
   handle,
   name: handle,
   tint: "violet",
-  lead: false,
+  kind: "writer",
   working: false,
   asks: false,
   chat: null,
@@ -116,7 +117,7 @@ describe("mateBar", () => {
               task: { id: "wrap", title: "Offer gift wrapping at checkout" },
               meter: { done: 0, total: 4 },
             },
-            [seat("nell", { lead: true }), seat("pax", { asks: true })],
+            [seat("nell", { kind: "lead" }), seat("pax", { asks: true })],
           ),
         ],
       }),
@@ -244,25 +245,9 @@ describe("mateBar", () => {
     ]);
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts | const keep = all.find((seat) => seat.asks) ?? all[0]; → const keep = all[0];
-  it("ZV540: A Mate with crews stands each of their crewmates once on its app bar, the crew at work's first, at rest while nobody works and working where its crew's run or its own piece works, lists its crews the one at work first, and folds its stack to whoever asks first; breaks: a Mate with crews shows nothing of them on its pill, a crewmate who sits in two crews stands twice, or the folded stack hides the one who asks", () => {
-    const free = mateBar(
-      input({
-        crews: [
-          crewOf("Fix crew", { kind: "free" }, [seat("nell", { lead: true }), seat("theo")]),
-          crewOf("Docs crew", { kind: "up-next", title: "Care guide" }, [
-            seat("ivy", { lead: true }),
-            seat("theo"),
-          ]),
-        ],
-      }),
-    );
-    expect(free.crew?.seats.map(({ handle, working }) => [handle, working])).toEqual([
-      ["nell", false],
-      ["theo", false],
-      ["ivy", false],
-    ]);
-    const busy = mateBar(
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |       .sort((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind]) →       .sort(() => 0)
+  it("ZV+1: A Mate's app bar lists its crews in the order they were made whatever each does, each crewmate in seat order (lead, builders, reviewers) and working where its crew's run or its own piece works, and stands them all as one cluster, the first crew's lead first and each crewmate once, its corner asking over working; breaks: the crew at work jumps to the top of the popover, a reviewer stands before the lead, a crewmate seated in two crews takes two faces, or a builder at its own piece rests on the pill", () => {
+    const bar = mateBar(
       input({
         builderWork: [
           {
@@ -272,46 +257,96 @@ describe("mateBar", () => {
           },
         ],
         crews: [
-          crewOf("Fix crew", { kind: "free" }, [seat("nell", { lead: true }), seat("theo")]),
+          crewOf("Fix crew", { kind: "free" }, [
+            seat("mira", { kind: "reader" }),
+            seat("theo"),
+            seat("nell", { kind: "lead" }),
+          ]),
           crewOf(
             "Feature crew",
             { kind: "at-work", task: { id: null, title: "Gift wrapping" }, meter: null },
-            [seat("edda", { lead: true, working: true }), seat("pax", { asks: true })],
+            [seat("nell", { kind: "lead", working: true }), seat("pax", { asks: true })],
           ),
         ],
       }),
     );
-    expect(busy.crew?.crews.map(({ id }) => id)).toEqual(["Feature crew", "Fix crew"]);
-    expect(busy.crew?.seats.map(({ handle, working }) => [handle, working])).toEqual([
-      ["edda", true],
-      ["pax", false],
-      ["nell", false],
-      ["theo", true],
+    expect(
+      bar.crew?.crews.map(({ id, seats }) => [
+        id,
+        seats.map(({ handle, working }) => [handle, working]),
+      ]),
+    ).toEqual([
+      [
+        "Fix crew",
+        [
+          ["nell", false],
+          ["theo", true],
+          ["mira", false],
+        ],
+      ],
+      [
+        "Feature crew",
+        [
+          ["nell", true],
+          ["pax", false],
+        ],
+      ],
     ]);
-    expect(busy.crew?.keep).toBe("pax");
+    expect(bar.crew?.cluster).toMatchObject({
+      faces: [
+        { key: "nell", state: "working" },
+        { key: "theo", state: "working" },
+        { key: "mira", state: "idle" },
+      ],
+      more: 1,
+      corner: "asks",
+    });
+    expect(bar.crew?.names).toEqual(["nell", "theo", "mira", "pax"]);
+    expect(mateBar(input({ crews: [] })).crew).toBeNull();
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts |       chat: crewmate.currentThreadId, →       chat: null,
-  it("ZV544: A crewmate's face in a crew's row of a Mate's crews opens its conversation in that crew, one per seat, so a crewmate seated in two crews opens two conversations; breaks: the lead's face in the third crew's row opens its conversation in the Mate's first crew", () => {
-    const lead = (chat: string) => ({
-      handle: "nell",
-      displayName: "Nell",
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |   const chat = crew.seats.find((seat) => seat.handle === handle)?.chat ?? null; →   const chat = crew.seats[0]?.chat ?? null;
+  it("ZV+2: A crewmate's face in a crew's block of a Mate's crews opens its conversation in that crew, one per seat, and one with no conversation there yet opens its page in that crew; breaks: the builder's face opens the lead's conversation, the lead's face in the second crew opens its conversation in the first, or a face with no conversation is a dead press", () => {
+    const crewmate = (handle: string, kind: "lead" | "writer", chat: string | null) => ({
+      handle,
+      displayName: handle,
       tint: "olive" as const,
-      kind: "lead" as const,
-      currentThreadId: ThreadId.make(chat),
+      kind,
+      currentThreadId: chat === null ? null : ThreadId.make(chat),
     });
     const bar = mateBar(
       input({
         crews: [
-          crewOf("Fix crew", { kind: "free" }, mateBarSeats([lead("fix-nell")], [])),
-          crewOf("Docs crew", { kind: "free" }, mateBarSeats([lead("docs-nell")], [])),
+          crewOf(
+            "Fix crew",
+            { kind: "free" },
+            mateBarSeats(
+              [crewmate("nell", "lead", "fix-nell"), crewmate("theo", "writer", null)],
+              [],
+            ),
+          ),
+          crewOf(
+            "Docs crew",
+            { kind: "free" },
+            mateBarSeats([crewmate("nell", "lead", "docs-nell")], []),
+          ),
         ],
       }),
     );
-    expect(bar.crew?.crews.map(({ id, seats }) => [id, seats[0]?.chat])).toEqual([
-      ["Fix crew", "fix-nell"],
-      ["Docs crew", "docs-nell"],
-    ]);
+    const [fix, docs] = bar.crew?.crews ?? [];
+    expect(fix && mateBarSeatOpens(fix, "nell")).toEqual({
+      kind: "conversation",
+      thread: "fix-nell",
+    });
+    expect(docs && mateBarSeatOpens(docs, "nell")).toEqual({
+      kind: "conversation",
+      thread: "docs-nell",
+    });
+    expect(fix && mateBarSeatOpens(fix, "theo")).toEqual({
+      kind: "page",
+      handle: "theo",
+      crewId: "Fix crew",
+    });
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts | const whole = tasks !== null && works !== null && crews !== null; → const whole = true;

@@ -1,6 +1,6 @@
 /**
  * The app bar: one pill over a Mate's conversation. Board with the tasks nobody has taken | the
- * Mate, its crews' faces and its two stops | the project with the version production runs, and
+ * Mate, its crews' cluster and its two stops | the project with the version production runs, and
  * Release while merged changes wait | the side panel press. Each part is a press that opens what
  * it names. As its column narrows it gives up room in one order (`pillFold`), and what it drops
  * stays in the parts' tooltips.
@@ -9,12 +9,7 @@
  */
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import {
-  barVersion,
-  MATE_BAR_WORDS,
-  type MateBar,
-  type MateBarSeat,
-} from "@t3tools/client-runtime/zerops/mateBar";
+import { barVersion, MATE_BAR_WORDS, type MateBar } from "@t3tools/client-runtime/zerops/mateBar";
 import {
   PILL_FOLDS,
   pillFold,
@@ -49,7 +44,7 @@ import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { StopGlyph } from "~/components/ui/stops";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { MateFace, type MateFaceProps } from "~/components/zerops/primitives";
+import { FaceCluster, MateFace, type MateFaceProps } from "~/components/zerops/primitives";
 import { ProjectMark, type ClusterFace } from "~/components/zerops/SidebarProjectCluster";
 import type { MateFaceCue } from "~/zerops/mateMoments.logic";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
@@ -69,16 +64,16 @@ export interface BarFace {
 }
 
 /** Which of the bar's popups stands open on its first frame: the design harness opens one. */
-export type AppBarOpen = "mate" | "crew" | "crewmate" | "panel" | "panel-tip";
+export type AppBarOpen = "mate" | "crew" | "panel" | "panel-tip";
 
 export interface AppBarViewProps {
   readonly bar: MateBar;
   readonly mate: BarFace;
   /**
-   * In a crewmate's conversation, the crewmate: the Mate's part reads as a path, the Mate muted as
-   * the way back, then the crewmate with its menu (`crewmateMenu`).
+   * In a crewmate's conversation, the crewmate: its chip stands in the cluster's place and opens
+   * the crews' popover, and the Mate's face and name are the way back (`onBack`).
    */
-  readonly crewmate?: BarFace | null | undefined;
+  readonly crewmate?: (BarFace & { readonly said: string }) | null | undefined;
   /**
    * The project: its name, and its Mates' faces as the menu's project row wears them (`more`: how
    * many past the three it shows), its mark where its version gives way.
@@ -94,10 +89,11 @@ export interface AppBarViewProps {
   readonly panelShortcut?: string | null | undefined;
   /** The Mate's popover: its work by stop. */
   readonly matePopover: ReactNode;
-  /** The crews' popover: each of the Mate's crews and what it does. */
+  /**
+   * The crews' popover: each of the Mate's crews and what it does; in a crewmate's conversation,
+   * with that crewmate marked and its own presses.
+   */
   readonly crewPopover: ReactNode;
-  /** The crewmate's menu in its path: its popup (`MenuPopup`). */
-  readonly crewmateMenu?: ReactNode;
   /** The side panel menu's items; `null` where the person is offered none: no press stands. */
   readonly panelMenu: ReactNode | null;
   /** The same pages on a phone, as a sheet's rows; `close` shuts the sheet as one opens. */
@@ -142,6 +138,13 @@ const PART = `${PART_BOX} transition-colors duration-150 ease-out-strong pointer
  */
 const MATE_GROUND =
   "relative inline-flex h-10 flex-none items-center rounded-full transition-colors duration-150 ease-out-strong pointer-fine:has-[[data-app-bar-mate-press]:hover]:bg-item-hover";
+
+/** The cluster's change to a crewmate's chip and back: 220 ms, only fading with reduced motion. */
+const CHIP_GLIDE = "duration-220 motion-reduce:transition-opacity";
+
+/** The stops' box after the Mate's crews. */
+const STOPS_BOX =
+  "ps-1 pe-4 group-data-tight/pill:ps-0.5 group-data-tight/pill:pe-2.5 group-data-tight/pill:group-data-fold-version/pill:pe-1.5";
 
 /** Between the pill's parts: a hairline. */
 function PartRule() {
@@ -229,70 +232,12 @@ function usePillFold(
   }, [pill, wrap]);
 }
 
-/** A face in the crew's stack: its corner spins while it works, and asks in its own mood. */
-function StackFace({ seat, keep }: { readonly seat: MateBarSeat; readonly keep: boolean }) {
-  return (
-    <span
-      className={cn(
-        "relative flex not-first:ms-0.5",
-        seat.asks && "z-1",
-        // Folded, the stack keeps one face: whoever asks, else the lead.
-        !keep && "group-data-fold-crew/pill:hidden",
-        keep && "group-data-fold-crew/pill:ms-0",
-      )}
-    >
-      <MateFace
-        shape={seat.shape}
-        size={16}
-        state={seat.asks ? "needs" : seat.working ? "working" : "idle"}
-        tint={seat.tint}
-      />
-      {seat.working && !seat.asks ? (
-        <span className="absolute -end-1 -bottom-1 flex">
-          {/* The stack's press says who works; the mark only draws it. */}
-          <Spinner aria-hidden="true" size="xs" tone="busy" />
-        </span>
-      ) : null}
-    </span>
-  );
-}
-
-/** The crews' faces as one stack, the crew at work's first: up to four, else one face and a count. */
-function CrewStack({ bar }: { readonly bar: MateBar }) {
-  const crew = bar.crew;
-  if (crew === null) return null;
-  const many = crew.seats.length > 4;
-  const shown = many
-    ? [
-        ...crew.seats.filter((seat) => seat.handle === crew.keep),
-        ...crew.seats.filter((seat) => seat.handle !== crew.keep),
-      ].slice(0, 3)
-    : crew.seats;
-  const others = crew.seats.length - 1;
-  return (
-    <span className="flex items-center">
-      {shown.map((seat) => (
-        <StackFace keep={seat.handle === crew.keep} key={seat.handle} seat={seat} />
-      ))}
-      {others === 0 ? null : (
-        <span
-          className={cn(
-            "ms-1.5 text-caption font-medium text-muted-foreground tabular-nums group-data-fold-mate-name/pill:hidden",
-            many ? undefined : "hidden group-data-fold-crew/pill:inline",
-          )}
-        >
-          {`+${String(many ? crew.seats.length - shown.length : others)}`}
-        </span>
-      )}
-    </span>
-  );
-}
-
 /**
  * Holds a part out of the pill while it has nothing to say, then opens its room in place: the pill
  * widens around it in one glide and its centre moves with it, rather than stepping. A part there
  * on the pill's first frame stands at once. `tuck` takes back, while it is held out, the gap its row
- * leaves before it; it stays the same at every fold, so measuring a fold never moves it.
+ * leaves before it; it stays the same at every fold, so measuring a fold never moves it. With
+ * reduced motion it stands or goes at once.
  */
 function Reveal({
   shown,
@@ -361,11 +306,14 @@ function Stop({
       <span aria-hidden="true" className="group-data-fold-stop-names/pill:hidden">
         {name}
       </span>
-      {shown > 0 ? (
-        <Badge count tone={waits ? "warning" : "neutral"}>
-          {shown}
-        </Badge>
-      ) : null}
+      {/* Its figure's slot is two figures wide whatever it holds: a count never moves the pill. */}
+      <span className="flex min-w-6.5 justify-center">
+        {shown > 0 ? (
+          <Badge count tone={waits ? "warning" : "neutral"}>
+            {shown}
+          </Badge>
+        ) : null}
+      </span>
       {queued > 0 ? (
         <Badge aria-label={MATE_BAR_WORDS.queuedSaid(queued)} count hollow>
           {`+${String(queued)}`}
@@ -403,7 +351,6 @@ export function AppBarView({
   panelShortcut,
   matePopover,
   crewPopover,
-  crewmateMenu,
   panelMenu,
   panelSheet,
   projectPopover,
@@ -421,13 +368,8 @@ export function AppBarView({
   const phone = useMediaQuery("max-sm");
   const [sheetOpen, setSheetOpen] = useState(open === "panel");
   usePillFold(wrap, pill);
-  const crewSaid =
-    bar.crew === null
-      ? ""
-      : MATE_BAR_WORDS.crewSaid(
-          bar.crew.crews.map((crew) => crew.name),
-          bar.crew.seats.map((seat) => seat.name),
-        );
+  const crews = bar.crew;
+  const crewsSaid = crews === null ? "" : MATE_BAR_WORDS.crewsSaid(mate.name, crews.names);
   const inProgress = bar.inProgress;
   const inReview = bar.inReview;
   // The stops stand once either has something: a Mate with no work carries no names for nothing.
@@ -472,146 +414,170 @@ export function AppBarView({
     />
   );
 
-  const matePart =
-    crewmate === null ? (
-      <Popover onOpenChange={setMateOpen} open={mateOpen}>
-        <span
-          className={cn(MATE_GROUND, mateOpen && "bg-item-hover")}
-          data-app-bar-mate=""
-          ref={mateSegment}
-        >
+  // The Mate's own conversation: its face and name open its work. A crewmate's: they are the way
+  // back, and the crewmate's chip stands where the crews' cluster stood.
+  const own = crewmate === null;
+  const mateLook = (
+    <span
+      className={cn(
+        PART_BOX,
+        "gap-2.5 ps-2 group-data-tight/pill:ps-1.5 group-data-tight/pill:group-data-fold-version/pill:ps-1",
+        own
+          ? "pe-1 group-data-tight/pill:pe-1 group-data-tight/pill:group-data-fold-version/pill:pe-0.5"
+          : // Round under the pointer.
+            "pe-2.5 transition-colors duration-150 ease-out-strong pointer-fine:group-hover/part:bg-item-hover group-data-tight/pill:pe-2",
+      )}
+    >
+      {own && mateFaceSlot !== undefined ? mateFaceSlot(mateFace(24, mate)) : mateFace(24, mate)}
+      <span
+        className={cn(
+          "text-typed font-semibold group-data-fold-mate-name/pill:hidden",
+          // The part ends at the name where no crew and no stop follow it.
+          own && crews === null && !stopsShown && "me-2.5 group-data-tight/pill:me-1.5",
+        )}
+      >
+        {mate.name}
+      </span>
+    </span>
+  );
+  const crewsPopup = (align: "center" | "start") => (
+    <PopoverPopup
+      align={align}
+      collisionPadding={8}
+      initialFocus={keyboardOpens}
+      padding="none"
+      sideOffset={8}
+    >
+      {crewPopover}
+    </PopoverPopup>
+  );
+
+  const matePart = (
+    <Popover onOpenChange={setMateOpen} open={own && mateOpen}>
+      <span
+        className={cn(MATE_GROUND, own && mateOpen && "bg-item-hover")}
+        data-app-bar-mate=""
+        ref={mateSegment}
+      >
+        {own ? (
           <Said said={MATE_BAR_WORDS.mateSaid(mate.name)}>
             <PopoverTrigger
               data-app-bar-mate-press=""
               render={<Button className={PRESS} shape="round" variant="bare" />}
             >
-              <span
-                className={cn(
-                  PART_BOX,
-                  "gap-2.5 ps-2 pe-1 group-data-tight/pill:ps-1.5 group-data-tight/pill:pe-1 group-data-tight/pill:group-data-fold-version/pill:ps-1 group-data-tight/pill:group-data-fold-version/pill:pe-0.5",
-                )}
-              >
-                {mateFaceSlot === undefined ? mateFace(24, mate) : mateFaceSlot(mateFace(24, mate))}
-                <span
-                  className={cn(
-                    "text-typed font-semibold group-data-fold-mate-name/pill:hidden",
-                    // The part ends at the name where no crew and no stop follow it.
-                    bar.crew === null && !stopsShown && "me-2.5 group-data-tight/pill:me-1.5",
-                  )}
-                >
-                  {mate.name}
-                </span>
-              </span>
+              {mateLook}
             </PopoverTrigger>
           </Said>
-          {/* Folded, the crew's one face sits on the Mate's corner. */}
-          <span
-            className={cn(
-              "flex flex-none",
-              bar.crew !== null &&
-                "group-data-fold-mate-name/pill:-ms-4 group-data-fold-mate-name/pill:mb-1 group-data-fold-mate-name/pill:self-end",
-            )}
-          >
-            <Reveal shown={bar.crew !== null}>
-              {bar.crew === null ? null : (
-                <Popover defaultOpen={open === "crew"}>
-                  <Said said={crewSaid}>
-                    <PopoverTrigger
-                      render={
-                        <Button
-                          aria-label={crewSaid}
-                          className="group/part flex flex-none"
-                          shape="round"
-                          variant="bare"
-                        />
-                      }
-                    >
-                      <span className="inline-flex h-7 items-center rounded-full ps-1.25 pe-1.75 pointer-fine:group-hover/part:bg-item-hover group-data-popup-open/part:bg-item-hover group-data-fold-mate-name/pill:h-5 group-data-fold-mate-name/pill:p-0">
-                        <CrewStack bar={bar} />
-                      </span>
-                    </PopoverTrigger>
-                  </Said>
-                  <PopoverPopup
-                    align="center"
-                    collisionPadding={8}
-                    initialFocus={keyboardOpens}
-                    padding="compact"
-                    sideOffset={12}
-                  >
-                    {crewPopover}
-                  </PopoverPopup>
-                </Popover>
-              )}
-            </Reveal>
-          </span>
-          <Reveal shown={stopsShown}>
+        ) : (
+          <Said said={MATE_BAR_WORDS.back(mate.name)}>
+            <Button
+              aria-label={MATE_BAR_WORDS.back(mate.name)}
+              className={PRESS}
+              onClick={onBack}
+              shape="round"
+              variant="bare"
+            >
+              {mateLook}
+            </Button>
+          </Said>
+        )}
+        {/* The crews' cluster, and in a crewmate's conversation its chip in the same place: the
+            bar's one change of width, gliding. */}
+        <Reveal
+          className={cn(CHIP_GLIDE, "group-data-fold-mate-name/pill:hidden")}
+          shown={own && crews !== null}
+        >
+          {crews === null ? null : (
+            <Popover defaultOpen={own && open === "crew"}>
+              <Said said={crewsSaid}>
+                <PopoverTrigger
+                  render={
+                    <Button
+                      aria-label={crewsSaid}
+                      className="group/part ms-0.5 me-1 flex flex-none"
+                      shape="round"
+                      variant="bare"
+                    />
+                  }
+                >
+                  <span className="inline-flex h-10 min-w-10 items-center justify-center gap-0.75 rounded-full px-1 transition-colors duration-150 ease-out-strong pointer-fine:group-hover/part:bg-item-hover group-data-popup-open/part:bg-item-hover">
+                    <FaceCluster
+                      corner={crews.cluster.corner}
+                      faces={crews.cluster.faces}
+                      ground="card"
+                      size={32}
+                    />
+                    {crews.cluster.more === 0 ? null : (
+                      <Text
+                        className="pe-0.75 group-data-fold-crew/pill:hidden"
+                        render={<span />}
+                        variant="meta"
+                      >
+                        {`+${String(crews.cluster.more)}`}
+                      </Text>
+                    )}
+                  </span>
+                </PopoverTrigger>
+              </Said>
+              {crewsPopup("center")}
+            </Popover>
+          )}
+        </Reveal>
+        {/* The chip takes back the room the way back's end adds. */}
+        <Reveal className={cn(CHIP_GLIDE, !own && "-ms-0.5")} shown={!own}>
+          {crewmate === null ? null : (
+            <Popover defaultOpen={open === "crew"}>
+              <Said said={crewmate.said}>
+                <PopoverTrigger
+                  render={
+                    <Button
+                      aria-current="page"
+                      aria-label={crewmate.said}
+                      className="group/part me-1.5 flex flex-none"
+                      shape="round"
+                      variant="bare"
+                    />
+                  }
+                >
+                  <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-item-picked ps-1.5 pe-2 text-body font-medium text-foreground group-data-fold-mate-name/pill:pe-1.5">
+                    {mateFace(20, crewmate)}
+                    <span className="group-data-fold-mate-name/pill:hidden">{crewmate.name}</span>
+                    <ChevronDownIcon
+                      aria-hidden="true"
+                      className="size-3.5 text-muted-foreground"
+                    />
+                  </span>
+                </PopoverTrigger>
+              </Said>
+              {crewsPopup("start")}
+            </Popover>
+          )}
+        </Reveal>
+        <Reveal shown={stopsShown}>
+          {own ? (
             <PopoverTrigger
               data-app-bar-mate-press=""
               render={<Button className={PRESS} shape="round" variant="bare" />}
             >
-              <span
-                className={cn(
-                  PART_BOX,
-                  "ps-1 pe-4 group-data-tight/pill:ps-0.5 group-data-tight/pill:pe-2.5 group-data-tight/pill:group-data-fold-version/pill:pe-1.5",
-                )}
-              >
-                {stopsFace}
-              </span>
+              <span className={cn(PART_BOX, STOPS_BOX)}>{stopsFace}</span>
             </PopoverTrigger>
-          </Reveal>
-        </span>
-        <PopoverPopup
-          align="center"
-          anchor={mateSegment}
-          collisionPadding={8}
-          initialFocus={keyboardOpens}
-          padding="compact"
-          sideOffset={10}
-        >
-          {matePopover}
-        </PopoverPopup>
-      </Popover>
-    ) : (
-      // A crewmate's conversation: the Mate's part reads as a path. The Mate, muted, is the way
-      // back; then the crewmate in the foreground ink, with its menu.
-      <span
-        className="inline-flex h-10 flex-none items-center gap-1.5 ps-2 pe-1"
-        data-app-bar-path=""
-      >
-        <Said said={MATE_BAR_WORDS.back(mate.name)}>
-          <Button
-            aria-label={MATE_BAR_WORDS.back(mate.name)}
-            className={PRESS}
-            onClick={onBack}
-            shape="round"
-            variant="bare"
-          >
-            <span className="inline-flex h-8 items-center gap-1.5 rounded-full px-1.5 text-body font-medium text-muted-foreground pointer-fine:group-hover/part:bg-item-hover pointer-fine:group-hover/part:text-foreground">
-              {mateFace(20, mate)}
-              <span className="group-data-fold-mate-name/pill:hidden">{mate.name}</span>
-            </span>
-          </Button>
-        </Said>
-        <Text aria-hidden="true" render={<span />} variant="description">
-          /
-        </Text>
-        <Menu defaultOpen={open === "crewmate"}>
-          <MenuTrigger
-            render={<Button aria-current="page" className={PRESS} shape="round" variant="bare" />}
-          >
-            <span className="inline-flex h-8 items-center gap-1.5 rounded-full px-1.5 text-body font-medium text-foreground pointer-fine:group-hover/part:bg-item-hover group-data-popup-open/part:bg-item-hover">
-              {mateFace(20, crewmate)}
-              <span className="group-data-fold-mate-name/pill:hidden">{crewmate.name}</span>
-              <ChevronDownIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-            </span>
-          </MenuTrigger>
-          {crewmateMenu}
-        </Menu>
-        <Reveal shown={stopsShown} tuck="-ms-1.5">
-          <span className="ps-1">{stopsFace}</span>
+          ) : (
+            <span className={cn(PART_BOX, STOPS_BOX)}>{stopsFace}</span>
+          )}
         </Reveal>
       </span>
-    );
+      <PopoverPopup
+        align="center"
+        anchor={mateSegment}
+        collisionPadding={8}
+        initialFocus={keyboardOpens}
+        padding="compact"
+        sideOffset={10}
+      >
+        {matePopover}
+      </PopoverPopup>
+    </Popover>
+  );
 
   const projectFace =
     project === null ? null : (

@@ -1,7 +1,7 @@
 /**
  * *Try its work* for one crewmate, as a press (`crewTry.ts` decides what it
- * does): the crewmate's menu on the conversation's line and *Try it* on a
- * finished task's result row both press it. An address it can open now opens
+ * does): *Try it* on a finished task's result row presses it, and the crews'
+ * popover in its conversation offers *Open its site* while it opens one. An address it can open now opens
  * at once; a stopped app is run, and a copy not on dev is shown there, and the
  * address opens once the crew's feed says it can — for as long as the engine
  * waits on a Show-on-dev request, then the wait is dropped.
@@ -52,6 +52,8 @@ interface CrewTryControl {
   readonly enabled: boolean;
   /** Offered to this viewer: for a crewmate they may not run, only a press that opens. */
   readonly offered: boolean;
+  /** It runs a site that answers now: a press opens it. */
+  readonly opens: boolean;
   readonly press: () => void;
   /** *Stop its app*, while its own app runs and the viewer runs it; `null` otherwise. */
   readonly stop: (() => void) | null;
@@ -149,6 +151,7 @@ export function useCrewTry(
     address,
     enabled: action !== null && current && !pending && !waitingHere && !access.reading,
     offered: runs || onlyOpens,
+    opens: action?.kind === "open",
     press: () => {
       if (action === null || !(runs || onlyOpens)) return;
       switch (action.kind) {

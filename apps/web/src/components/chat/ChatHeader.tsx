@@ -104,8 +104,6 @@ interface ChatHeaderProps {
   onNewThreadInProject: () => void;
   /** Archives the Mate's conversation and opens a fresh one in its place. */
   onStartFresh: () => void;
-  /** A crewmate's *Change its job*: the crew's Crewmate editor on that crewmate. */
-  onEditCrewmateJob: (handle: string) => void;
   onOpenProjectSettings?: (() => void) | undefined;
   onRunProjectScript: (script: ProjectScript) => void;
   onAddProjectScript: (input: NewProjectScriptInput) => Promise<ProjectScriptActionResult>;
@@ -222,7 +220,6 @@ export const ChatHeader = memo(function ChatHeader({
   onToggleTerminal,
   onNewThreadInProject,
   onStartFresh,
-  onEditCrewmateJob,
   onOpenProjectSettings,
   onRunProjectScript,
   onAddProjectScript,
@@ -613,7 +610,6 @@ export const ChatHeader = memo(function ChatHeader({
                   crewmateHandle={crewOrigin?.crewmate ?? null}
                   environmentId={activeThreadEnvironmentId}
                   mate={mate}
-                  onEditJob={onEditCrewmateJob}
                   onStartFresh={startsFresh ? onStartFresh : null}
                   sidePanel={sidePanel}
                   threadId={isServerThread ? activeThreadId : null}

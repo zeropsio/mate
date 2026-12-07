@@ -1,18 +1,27 @@
 /**
  * What a Mate's app bar says, part by part: the Board's tasks nobody has taken, the Mate's work at
  * In progress and In review as the rows its popover lists (chat work, started tasks and builders'
- * pieces included), the taken tasks waiting their turn on it, its crews with their crewmates'
- * faces, the version production runs, and the release waiting for production.
+ * pieces included), the taken tasks waiting their turn on it, its crews as one cluster of their
+ * crewmates and each crew's line-up, the version production runs, and the release waiting for
+ * production.
  *
  * Pure: the pill and its popovers draw this answer and compute none of it. A stop's count is the
  * number of its rows, and neither stands before the reads it comes from are whole.
  */
-import type { CrewTask, Crewmate, ThreadId } from "@t3tools/contracts";
+import type { CrewMemberKind, CrewTask, Crewmate, ThreadId } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { nextOnItsMate, type HqAppTask } from "@t3tools/shared/hqIntake";
 
 import { offered } from "./addressAnswers.ts";
 import type { AppAddress } from "./appAddresses.ts";
+import {
+  crewCluster,
+  crewLineUp,
+  type CrewCluster,
+  type CrewFaceState,
+  type CrewLineUpModel,
+  type CrewLineUpReader,
+} from "./crew/crewLineUp.ts";
 import { FAILED_WORD, NEEDS_YOU_WORD, WORK_GROUP_WORDS } from "./phaseWords.ts";
 
 /** The two stops a Mate's own work stands at on the pill: In progress (1) and In review (2). */
@@ -46,13 +55,13 @@ export interface MateBarLooseWork {
   readonly crew?: boolean | undefined;
 }
 
-/** A crewmate's face on the pill and in the crews' popover, the lead first. */
+/** A crewmate in its seat, as the crews' popover and a work's row draw it. */
 export interface MateBarSeat {
   readonly handle: string;
   readonly name: string;
   readonly tint: MateTintId;
   readonly shape?: MateShapeId | undefined;
-  readonly lead: boolean;
+  readonly kind: CrewMemberKind;
   /** It works now, or its copy is being made: a spinner in its face's corner. */
   readonly working: boolean;
   /** Something of it waits on the reader: its face wears the asking mood, and never folds away. */
@@ -74,9 +83,11 @@ export type MateBarCrewDoing =
     }
   /** A task given to it waits until no other crew works. */
   | { readonly kind: "up-next"; readonly title: string }
+  /** A builder's copy of the code is still being made. */
+  | { readonly kind: "setting-up" }
   | { readonly kind: "free" };
 
-/** One of the Mate's crews: its crewmates the lead first, each in its run's mood while at work. */
+/** One of the Mate's crews: its crewmates in their seats, each in its run's mood while at work. */
 export interface MateBarCrewInput {
   readonly id: string;
   readonly name: string;
@@ -160,23 +171,26 @@ export interface MateBarRow {
   readonly open: MateBarOpen;
 }
 
-/** One of the Mate's crews as the crews' popover lists it. */
+/** One of the Mate's crews as the crews' popover draws it. */
 export interface MateBarCrew {
   readonly id: string;
   readonly name: string;
   readonly doing: MateBarCrewDoing;
-  /** Lead first. */
+  /** Its crewmates in seat order (lead, builders, reviewers), each as it is in THIS crew. */
   readonly seats: ReadonlyArray<MateBarSeat>;
 }
 
-/** The Mate's crews on the pill: their crewmates' faces as one stack, and the crews it opens. */
+/** The Mate's crews on the pill: one cluster of their crewmates, and the crews it opens. */
 export interface MateBarCrews {
-  /** The crew at work first, then the others in the order they were made. */
+  /** In the order they were made, whatever each does: nothing re-sorts with state. */
   readonly crews: ReadonlyArray<MateBarCrew>;
-  /** Every crewmate of them once, the crew at work's first, the lead first. */
-  readonly seats: ReadonlyArray<MateBarSeat>;
-  /** The one face the stack folds to: whoever asks first, else the first. */
-  readonly keep: string;
+  /**
+   * Every crewmate of them once, the first crew's lead first and then in seat order across the
+   * crews; its corner the one state: something asks, else something works, else nothing.
+   */
+  readonly cluster: CrewCluster;
+  /** The names behind the cluster, in its order: what it says to a reader who cannot see it. */
+  readonly names: ReadonlyArray<string>;
 }
 
 export type MateBarRelease =
@@ -233,7 +247,7 @@ function builderPieceSeat({ task, builder }: MateBarBuilderPiece): MateBarSeat {
     handle: builder.handle,
     name: builder.displayName,
     tint: builder.tint,
-    lead: false,
+    kind: "writer",
     working: task.state === "working" || task.state === "checking",
     asks: false,
     chat: builder.currentThreadId,
@@ -257,7 +271,7 @@ export function mateBarSeats(
       handle: crewmate.handle,
       name: crewmate.displayName,
       tint: crewmate.tint,
-      lead: crewmate.kind === "lead",
+      kind: crewmate.kind,
       working: mood === "working" || mood === "coming",
       asks: mood === "asks",
       chat: crewmate.currentThreadId,
@@ -273,39 +287,88 @@ const sameChange = (
 const keyOf = (change: { readonly repo: string; readonly number: number }) =>
   `${change.repo}#${String(change.number)}`;
 
+const SEAT_ORDER: Record<CrewMemberKind, number> = { lead: 0, writer: 1, reader: 2 };
+
+/** A seat's state, as a face wears it: asking wins over working. */
+const seatState = (seat: MateBarSeat): CrewFaceState =>
+  seat.asks ? "asks" : seat.working ? "working" : "idle";
+
 /**
- * The Mate's crews on the pill: the crew at work first; each crewmate once in the stack, in the
- * crews' order, working or asking where it does so in any of them or builds a piece of its own.
+ * The Mate's crews on the pill, in the order they were made, each crewmate in seat order and
+ * working where its crew's run or its own piece works; and their one cluster. `null` while it has
+ * none.
  */
 function crewsOf(
   crews: ReadonlyArray<MateBarCrewInput>,
   pieces: ReadonlyArray<MateBarBuilderPiece>,
 ): MateBarCrews | null {
+  if (crews.every((crew) => crew.seats.length === 0)) return null;
   const building = new Set(
     pieces.flatMap((piece) => (builderPieceSeat(piece).working ? [piece.builder.handle] : [])),
   );
-  const ordered = [
-    ...crews.filter((crew) => crew.doing.kind === "at-work"),
-    ...crews.filter((crew) => crew.doing.kind !== "at-work"),
-  ].map((crew) => ({
+  const drawn = crews.map((crew) => ({
     ...crew,
-    seats: crew.seats.map((seat) =>
-      building.has(seat.handle) ? { ...seat, working: true } : seat,
-    ),
+    // A copy, so the sort leaves the input be; `toSorted` is not in Hermes.
+    seats: [...crew.seats]
+      .sort((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind])
+      .map((seat) => (building.has(seat.handle) ? { ...seat, working: true } : seat)),
   }));
-  const seats = new Map<string, MateBarSeat>();
-  for (const seat of ordered.flatMap((crew) => crew.seats)) {
-    const held = seats.get(seat.handle);
-    seats.set(
-      seat.handle,
-      held === undefined
-        ? seat
-        : { ...held, working: held.working || seat.working, asks: held.asks || seat.asks },
-    );
-  }
-  const all = [...seats.values()];
-  const keep = all.find((seat) => seat.asks) ?? all[0];
-  return keep === undefined ? null : { crews: ordered, seats: all, keep: keep.handle };
+  const everyone = drawn.flatMap((crew) => crew.seats);
+  const cluster = crewCluster(
+    everyone.map((seat) => ({
+      handle: seat.handle,
+      tint: seat.tint,
+      shape: seat.shape,
+      state: seatState(seat),
+    })),
+    {
+      working: drawn.some((crew) => crew.doing.kind === "at-work"),
+      asks: false,
+    },
+  );
+  const names = [...new Map(everyone.map((seat) => [seat.handle, seat.name])).values()];
+  return { crews: drawn, cluster, names };
+}
+
+/**
+ * A crew's line-up in the crews' popover, at 32: the reader in Reviews while nobody sits there,
+ * and `marked` (the crewmate whose conversation is open) on the picked ground.
+ */
+export function mateBarLineUp(
+  crew: MateBarCrew,
+  you: CrewLineUpReader | null,
+  marked: string | null,
+): CrewLineUpModel {
+  return crewLineUp({
+    seats: crew.seats.map((seat) => ({
+      handle: seat.handle,
+      name: seat.name,
+      tint: seat.tint,
+      shape: seat.shape,
+      kind: seat.kind,
+      state: seatState(seat),
+    })),
+    you,
+    editing: false,
+    size: 32,
+    marked,
+  });
+}
+
+/** Where a crewmate's face in the crews' popover goes: its conversation in that crew, or its page. */
+export type MateBarSeatOpen =
+  | { readonly kind: "conversation"; readonly thread: ThreadId }
+  | { readonly kind: "page"; readonly handle: string; readonly crewId: string };
+
+/**
+ * A face's press in a crew's block: that crewmate's conversation in that crew; one with no
+ * conversation there yet opens its page in the Crew tab instead, so no face is a dead press.
+ */
+export function mateBarSeatOpens(crew: MateBarCrew, handle: string): MateBarSeatOpen {
+  const chat = crew.seats.find((seat) => seat.handle === handle)?.chat ?? null;
+  return chat === null
+    ? { kind: "page", handle, crewId: crew.id }
+    : { kind: "conversation", thread: chat };
 }
 
 export function mateBar(input: MateBarInput): MateBar {
@@ -512,7 +575,7 @@ export function workSiteOf<
 const plural = (count: number, one: string, many: string) =>
   `${String(count)} ${count === 1 ? one : many}`;
 
-/** The app bar's own words; the stops' names are `STOP_WORDS`'. */
+/** The app bar's own words; the stops' names are `WORK_PHASE_WORDS`'. */
 export const MATE_BAR_WORDS = {
   board: "Board",
   boardSaid: (count: number) =>
@@ -524,10 +587,14 @@ export const MATE_BAR_WORDS = {
       : `${stop}, ${String(count)}${queued === 0 ? "" : `, and ${String(queued)} up next`}`,
   queuedSaid: (queued: number) =>
     `${plural(queued, "taken task waits its", "taken tasks wait their")} turn`,
-  /** The crews' stack: its crews by name, then every face in it. */
-  crewSaid: (crewNames: ReadonlyArray<string>, names: ReadonlyArray<string>) =>
-    `${crewNames.join(", ")}: ${names.join(", ")}`,
+  /** The crews' cluster: whose crews, then every crewmate in it. */
+  crewsSaid: (mateName: string, names: ReadonlyArray<string>) =>
+    `${mateName}'s crews: ${names.join(", ")}`,
   crews: (mateName: string) => `${mateName}'s crews`,
+  /** A crew whose builders' copies of the code are still being made. */
+  settingUp: "Setting up",
+  /** The crews' popover's foot: the Crew tab itself. */
+  crewTab: "Crew tab",
   projectSaid: (
     projectName: string,
     version: { readonly tag: string; readonly coming: boolean } | null,
@@ -546,11 +613,13 @@ export const MATE_BAR_WORDS = {
   releaseFailedSaid: (tag: string | null) => `Release ${tag ?? ""} failed`.replace("  ", " "),
   sidePanel: "Side panel",
   back: (mateName: string) => `Back to ${mateName}`,
-  crewmateSaid: (name: string, mateName: string, crewName: string) =>
-    `${name}, in ${mateName}'s ${crewName}`,
+  /** A crewmate's chip in its own conversation: who, and in which crew. */
+  crewmateSaid: (name: string, crewName: string) => `${name}, in ${crewName}`,
   openItsSite: "Open its site",
-  editCrewmate: (name: string) => `Edit ${name}`,
-  clearConversation: "Clear its conversation",
+  /** The chip's popover: the crewmate's page in the Crew tab. */
+  crewmatePage: (name: string) => `${name}'s page`,
+  /** The chip's popover: this crewmate starts fresh, keeping its job and its work. */
+  clearThisConversation: "Clear this conversation",
   /** Work in the Mate's copies that no Draft holds and no started task claims. */
   looseWork: "Work not in a Draft yet",
   /** The Mate's own start-over: its conversation archived, a fresh one in its place. */

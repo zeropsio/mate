@@ -492,24 +492,6 @@ export const CREW_PROCESS_WORDS = {
   finishRunTip: (mate: string) => `Ends the crew's run with every piece in. ${mate} opens a Draft.`,
 } as const;
 
-export const CREW_MENU = {
-  tryWork: "Open its site",
-  stopApp: "Stop its app",
-  changeJob: "Change its job",
-  clearConversation: "Clear its conversation",
-  removeFromCrew: "Remove from the crew",
-} as const;
-
-/** The line under a press in a crew menu, saying what it does. */
-export const CREW_MENU_LINES = {
-  changeJob: "What it's responsible for.",
-  clearConversation: "It keeps its job and its work.",
-} as const;
-
-/** *Remove from the crew*'s line. */
-export const crewRemoveLine = (mateName: string): string =>
-  `It leaves the crew. You decide about work not in ${crewPossessive(mateName)} code yet.`;
-
 /* ------------------------------------------------------------ the composer */
 
 /** While a plan waits for Start, a message changes it. */
@@ -1097,7 +1079,7 @@ export const CREWMATE_WORDS = {
   /** Why Open conversation is off: "Pax hasn't worked in Guestbook crew yet". */
   noConversation: (name: string, crewName: string): string =>
     `${name} hasn't worked in ${crewName} yet`,
-  clear: CREW_MENU.clearConversation,
+  clear: "Clear its conversation",
   removeFrom: (crewName: string): string => `Remove from ${crewName}`,
   seat: "Seat",
   /** Why Leads is off: "Ines leads this crew". */
@@ -1596,17 +1578,6 @@ export function crewJobSentence(jobFirstLine: string, name: string): string {
   const line = crewJobLine(jobFirstLine, name);
   const end = /[.!?](?=\s|$)/u.exec(line);
   return end === null ? line : line.slice(0, end.index + 1);
-}
-
-/**
- * What *Try its work* opens: the crewmate's own copy of the app on its crew
- * port, or — for a writer whose app cannot run on its own — its work shown
- * at the Mate's dev address. Either way nothing of it is in the Mate's code.
- */
-export function crewTryWorkLine(mateName: string, where: "own" | "dev"): string {
-  return where === "own"
-    ? `Opens its copy of the app. Nothing is in ${mateName}'s code yet.`
-    : `Opens it at ${mateName}'s dev address. Nothing is in ${mateName}'s code yet.`;
 }
 
 /** A finished piece's result row, beside *Review*: its work tried before it goes in. */
