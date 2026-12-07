@@ -539,10 +539,12 @@ export function useOverviewAccess(groupId: string) {
 }
 
 export function OverviewAccessView({
+  groupId,
   people,
   status,
   merging,
 }: {
+  readonly groupId: string;
   readonly people:
     | ReadonlyArray<{
         readonly key: string;
@@ -556,7 +558,15 @@ export function OverviewAccessView({
 }) {
   const byGrant = people?.filter((person) => person.byGrant).length ?? 0;
   return (
-    <Card size="md" className="min-w-0" data-zerops-surface="overview-access">
+    <Card
+      className="min-w-0"
+      data-zerops-surface="overview-access"
+      pressable
+      render={
+        <Link params={{ groupId }} search={{ tab: "access" }} to="/group/$groupId/settings" />
+      }
+      size="md"
+    >
       {people === undefined ? (
         status === undefined ? (
           <Skeleton className="h-8 w-full" surface="card" />

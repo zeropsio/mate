@@ -1,20 +1,23 @@
-import { Link } from "@tanstack/react-router";
 import { applicationEnvironments } from "@t3tools/client-runtime/zerops";
 import { mergedStageStanding } from "@t3tools/client-runtime/data";
 import { placeLine } from "@t3tools/client-runtime/zerops/work/placeLine";
+import { useState } from "react";
 import { Button } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
+import { EnvironmentSetUpSheet } from "~/components/zerops/EnvironmentSetUpSheet";
 import {
   ALREADY_LIVE_ELSEWHERE,
   OutsideProductionForm,
 } from "~/components/zerops/project/OutsideProduction";
 import { HiddenEnvironmentAsks } from "~/components/zerops/projects/ReadAccessRequests";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
+import { toastManager } from "~/lib/toasts";
 import { useAccountOrgId } from "~/zerops/accountData";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
+import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
+import { useProjectInventoryEntry } from "~/zerops/projectsInventory";
 import { useOpenPutLive } from "~/zerops/putLive";
-import { environmentSetUpLocation } from "~/zerops/setUpEnvironment";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { useAppMergers } from "~/zerops/useAppMergers";
 import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
@@ -31,15 +34,18 @@ import { useSettingsPlaceRows } from "./useSettingsPlaceRows";
 export function PlacesSection({
   application,
   groupId,
+  projectName,
   place,
   domain,
 }: {
   readonly application: ApplicationPlaces;
   readonly groupId: string;
+  readonly projectName: string | undefined;
   readonly place?: string | undefined;
   readonly domain?: string | undefined;
 }) {
   const { flow, groupFlow } = application;
+  const [stageOpen, setStageOpen] = useState(false);
   const openPutLive = useOpenPutLive();
   const orgId = useAccountOrgId();
   const app = useAppMergers(groupId);
@@ -73,19 +79,16 @@ export function PlacesSection({
     stageAvailable: environment.addable.stage && available,
     drafts: app.modes.rows,
   });
-  const addStage = offers.addStage
-    ? {
-        action: (
-          <Button
-            render={<Link {...environmentSetUpLocation(groupId, "stage")} />}
-            size="sm"
-            variant="secondary"
-          >
-            Add a Stage
-          </Button>
-        ),
-      }
-    : undefined;
+  const addStage =
+    offers.addStage && projectName !== undefined
+      ? {
+          action: (
+            <Button onClick={() => setStageOpen(true)} size="sm" variant="secondary">
+              Add a Stage
+            </Button>
+          ),
+        }
+      : undefined;
   const stage = mergedStageStanding(flow, undefined);
   const { rows, hiddenById, repairs, finishing } = useSettingsPlaceRows(application, groupId);
   const production = groupFlow?.production;
@@ -155,34 +158,71 @@ export function PlacesSection({
   };
 
   return (
-    <PlacesView
-      actions={actions}
-      domain={domain}
-      drafts={
-        <PlacesDraftSettings
-          app={app}
-          change={offers.changeDrafts}
-          ladder={flow?.ladder}
-          nameOf={names}
+    <>
+      <PlacesView
+        actions={actions}
+        domain={domain}
+        drafts={
+          <PlacesDraftSettings
+            app={app}
+            change={offers.changeDrafts}
+            ladder={flow?.ladder}
+            nameOf={names}
+          />
+        }
+        fixer={
+          fixer === undefined || !mayAsk
+            ? undefined
+            : {
+                mate: fixer.name,
+                ask: (problem) => askToFix(fixer.mateProjectId, problem),
+              }
+        }
+        groupId={groupId}
+        information={PlaceInformation}
+        place={place}
+        places={rows}
+        read={application.groupRead}
+        stageSetup={
+          addStage ?? (stageSetup?.tier === "stage" ? { reason: stageSetup.text } : undefined)
+        }
+        structure={structure}
+      />
+      {stageOpen && projectName !== undefined ? (
+        <SettingsStageSheet
+          close={() => setStageOpen(false)}
+          flow={flow}
+          groupId={groupId}
+          projectName={projectName}
         />
-      }
-      fixer={
-        fixer === undefined || !mayAsk
-          ? undefined
-          : {
-              mate: fixer.name,
-              ask: (problem) => askToFix(fixer.mateProjectId, problem),
-            }
-      }
-      groupId={groupId}
-      information={PlaceInformation}
-      place={place}
-      places={rows}
-      read={application.groupRead}
-      stageSetup={
-        addStage ?? (stageSetup?.tier === "stage" ? { reason: stageSetup.text } : undefined)
-      }
-      structure={structure}
+      ) : null}
+    </>
+  );
+}
+
+function SettingsStageSheet({
+  groupId,
+  projectName,
+  flow,
+  close,
+}: {
+  readonly groupId: string;
+  readonly projectName: string;
+  readonly flow: ZeropsProjectFlow | undefined;
+  readonly close: () => void;
+}) {
+  const entry = useProjectInventoryEntry(groupId);
+  return (
+    <EnvironmentSetUpSheet
+      close={close}
+      environments={entry?.environments ?? []}
+      flow={flow}
+      group={{ groupId, name: projectName }}
+      onResult={(run) => {
+        if (run.kind === "refused" && run.reason !== null)
+          toastManager.add({ type: "error", title: run.reason });
+      }}
+      role="stage"
     />
   );
 }

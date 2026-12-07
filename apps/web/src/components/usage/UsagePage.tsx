@@ -145,7 +145,9 @@ export function UsagePage({
   readonly scope: UsageScope;
   readonly onScopeChange: (scope: UsageScope) => void;
 }) {
-  const [preferences, setPreferences] = useState(readUsagePagePreferences);
+  const [preferences, setPreferences] = useState(() =>
+    readUsagePagePreferences(requestedScope.project),
+  );
   useEscapeToGoBack();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const shortcutOf = (option: (typeof METRIC_OPTIONS)[number] | (typeof WINDOW_OPTIONS)[number]) =>
@@ -296,9 +298,8 @@ export function UsagePage({
   };
   const selectWindow = (days: number) => {
     if (!isUsageWindowDays(days)) return;
-    const nextPreferences = { metric: preferences.metric, windowDays: days };
-    setPreferences(nextPreferences);
-    saveUsagePagePreferences(nextPreferences);
+    setPreferences({ metric: preferences.metric, windowDays: days });
+    saveUsagePagePreferences({ metric: readUsagePagePreferences().metric, windowDays: days });
     setWindowSelection({
       days,
       window: makeWindow(days, undefined, days === 1 ? "hour" : "day"),

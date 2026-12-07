@@ -1,11 +1,17 @@
+// @vitest-environment happy-dom
+
 import { placeLine, productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
 import { draftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
-import { stateElement } from "~/design/mount";
+import { legacyStateElement, stateElement } from "~/design/mount";
+import { ProjectHome } from "~/design/project-home.flow";
+import { projectHomeFixtures } from "~/design/project-home.fixtures";
 import places from "~/design/settings-places.flow";
 import {
   placesDraftRead,
@@ -155,4 +161,50 @@ it("SNL4: Draft settings wait for their first read, show when settings are unava
     kind: "known",
     mode: "straight-to-main",
   });
+});
+
+// witness: apps/web/src/components/settingsNext/places/PlaceInformation.tsx | search={{ tab: "access" }} → search={{ tab: "code" }}
+it("SNL5: Each place's Who reaches it row opens the same project's Access tab.", () => {
+  const html = renderToStaticMarkup(stateElement(places, "git-stage"));
+  const accessLinks =
+    html.match(/<a\b[^>]*href="\/group\/places-example\/settings\?tab=access"[^>]*>/gu) ?? [];
+  expect(accessLinks).toHaveLength(2);
+});
+
+// witness: apps/web/src/components/settingsNext/places/PlacesSection.tsx | onClick={() => setStageOpen(true)} → onClick={() => setStageOpen(false)}
+it("SNL6: Add a Stage opens that project's Stage setup over Places and closing it leaves Places open.", async () => {
+  const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
+    configurable: true,
+    value: true,
+  });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  try {
+    const { props, evidence } = projectHomeFixtures["places-wizzard"];
+    await act(() => {
+      root.render(legacyStateElement(createElement(ProjectHome, props), evidence));
+    });
+    const placesTab = container.querySelector("[data-settings-places]");
+    expect(placesTab).not.toBeNull();
+    const addStage = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Add a Stage",
+    );
+    expect(addStage).toBeDefined();
+    await act(() => addStage?.click());
+
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.querySelector("h2")?.textContent).toBe("Add a stage to Wizzard");
+    expect(container.querySelector("[data-settings-places]")).toBe(placesTab);
+    await act(() =>
+      dialog?.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click(),
+    );
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.querySelector("[data-settings-places]")).toBe(placesTab);
+  } finally {
+    await act(() => root.unmount());
+    container.remove();
+    if (actFlag) Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", actFlag);
+    else Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  }
 });

@@ -1,7 +1,5 @@
-/** The `/usage` search params as the page's scope; blank or non-string values are absent. */
+/** Keep the URL's search keys when the router validates and serializes them. */
 import { EnvironmentId } from "@t3tools/contracts";
-
-import type { UsageScope } from "../components/usage/usageDimensions";
 
 function presentString(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -9,15 +7,15 @@ function presentString(value: unknown): string | undefined {
   return trimmed === "" ? undefined : trimmed;
 }
 
-export function validateUsageSearch(raw: Record<string, unknown>): UsageScope {
+export function validateUsageSearch(raw: Record<string, unknown>) {
   const person = presentString(raw.person);
-  const project = presentString(raw.app);
-  const legacyProject = project === undefined ? presentString(raw.project) : undefined;
+  const app = presentString(raw.app);
+  const project = app === undefined ? presentString(raw.project) : undefined;
   const mate = presentString(raw.mate);
   return {
     ...(person === undefined ? {} : { person }),
+    ...(app === undefined ? {} : { app }),
     ...(project === undefined ? {} : { project }),
-    ...(legacyProject === undefined ? {} : { legacyProject }),
     ...(mate === undefined ? {} : { mate: EnvironmentId.make(mate) }),
   };
 }

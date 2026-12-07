@@ -257,6 +257,7 @@ function ProjectOverviewRead<T>({
     <Overview
       access={
         <OverviewAccessView
+          groupId={groupId}
           merging={merging.people === undefined ? undefined : mergingLine(merging.people)}
           people={access.kind === "people" ? access.people : undefined}
           status={access.kind === "unreadable" ? access.line : undefined}
@@ -266,6 +267,7 @@ function ProjectOverviewRead<T>({
       code={
         <OverviewRepoRows
           apps={mirror.apps?.kind === "ready" ? mirror.apps : null}
+          groupId={groupId}
           now={now}
           orgName={orgName}
           read={application.groupRead}

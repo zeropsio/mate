@@ -8,7 +8,8 @@ import { loadDoorEnvironmentCount } from "./-doorEnvironments";
 import { validateUsageSearch } from "./-usageSearch";
 
 function UsageRoute() {
-  const scope = Route.useSearch();
+  const { person, app, project, mate } = Route.useSearch();
+  const scope: UsageScope = { person, project: app, legacyProject: project, mate };
   const navigate = useNavigate({ from: "/usage" });
   const changeScope = useCallback(
     (next: UsageScope) => {

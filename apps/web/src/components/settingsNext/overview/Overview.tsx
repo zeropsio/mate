@@ -137,7 +137,7 @@ export function Overview({
         <section aria-labelledby="overview-spend" className="grid min-w-0 gap-2">
           <SectionHeader
             action={
-              <SectionLink render={<Link to="/usage" />}>
+              <SectionLink render={<Link search={{ app: groupId }} to="/usage" />}>
                 Usage
                 <ChevronRightIcon aria-hidden="true" />
               </SectionLink>

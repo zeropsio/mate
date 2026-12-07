@@ -1,4 +1,6 @@
+import { Link } from "@tanstack/react-router";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
+import { ChevronRightIcon } from "lucide-react";
 import { codeRepositories } from "~/components/settingsNext/code/code.logic";
 import { CodeRepoStatus } from "~/components/settingsNext/code/CodeRepoStatus";
 import { Card } from "~/components/ui/card";
@@ -11,12 +13,14 @@ import { Text } from "~/components/ui/text";
 import { repoState, type RepoStateApps } from "../gitMirror.logic";
 
 export function OverviewRepoRows({
+  groupId,
   now,
   repos,
   apps,
   orgName,
   read,
 }: {
+  readonly groupId: string;
   readonly now: number;
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
   readonly apps: RepoStateApps | null;
@@ -56,14 +60,23 @@ export function OverviewRepoRows({
       ) : (
         <List className="grid divide-y divide-border" render={<ul />}>
           {listed.entries.map((entry) => (
-            <Row
-              key={entry.name}
-              line={<CodeRepoStatus state={repoState(entry, { apps, orgName, now })} />}
-              lineWraps
-              render={<li />}
-              size="sm"
-              title={<RealName>{entry.name}</RealName>}
-            />
+            <li key={entry.name}>
+              <Row
+                line={<CodeRepoStatus state={repoState(entry, { apps, orgName, now })} />}
+                lineWraps
+                meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
+                pressable
+                render={
+                  <Link
+                    params={{ groupId }}
+                    search={{ tab: "code" }}
+                    to="/group/$groupId/settings"
+                  />
+                }
+                size="sm"
+                title={<RealName>{entry.name}</RealName>}
+              />
+            </li>
           ))}
         </List>
       )}

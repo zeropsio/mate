@@ -3,7 +3,6 @@ import { useReleaseOffers } from "~/zerops/useAppWork";
 import { ownerAtAdd } from "@t3tools/client-runtime/zerops/projectAccess";
 import { makeOrganizationRef } from "@t3tools/client-runtime/zerops/data";
 import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { useAddMateOffer } from "../../zerops/useHqOffers";
 import { useAddMateDoor, useNewProjectDoor, type AddMateDoor } from "../../zerops/addMateDoor";
 import { useCodeStandings } from "../../zerops/useCodeStandings";
@@ -11,7 +10,6 @@ import { codeStandingLine } from "@t3tools/client-runtime/zerops";
 import { useNewMateGate } from "../../zerops/useNewMateGates";
 import { placementNotice } from "./projects/placementNotice.logic";
 import { overviewPaints } from "./projects/projectsView.logic";
-import { useGitEnvironmentFormInputs } from "~/components/zerops/useGitEnvironmentFormInputs";
 import { isChief } from "@t3tools/client-runtime/zerops/chief";
 import { usePlatformCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useOpenMate } from "~/zerops/useOpenMate";
@@ -84,11 +82,7 @@ import { useAccountFirstRun } from "~/zerops/firstRun";
 import { FirstRunScreen } from "./projects/FirstRun";
 import { NoMateProjects, useNoMateProjects } from "./NoMateProjects";
 import { noMateLine } from "./NoMateProjects.logic";
-import {
-  useEnvironmentCreation,
-  useEnvironmentCreationActivity,
-  type EnvironmentCreationChoice,
-} from "~/zerops/useEnvironmentCreation";
+import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
 import { useConnectMate, type MateConnectTarget } from "~/zerops/accountEnvironments";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
 import { useAccountData, useAccountOrgId, useProjection } from "~/zerops/accountData";
@@ -100,7 +94,6 @@ import { useCreations } from "~/zerops/creations";
 import { newProjectView } from "~/zerops/newProjectBirth";
 import { sharedBirthPresentation, useSharedBirthState } from "~/zerops/sharedBirths";
 import {
-  useTakenBotNames,
   useZeropsCandidates,
   type ZeropsCandidatePresentation,
 } from "~/zerops/useZeropsCandidates";
@@ -124,9 +117,7 @@ import {
   applicationEnvironments,
   assignCandidateMateTints,
   mateShapeOf,
-  newMateTint,
   deployWord,
-  defaultAgentForRole,
   hasMate,
   projectNameInApp,
   readZeropsMembership,
@@ -167,23 +158,18 @@ import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 import { environmentSetupStep, ZeropsEnvironmentCreation } from "./ZeropsEnvironmentCreation";
 import { Failure } from "../ui/failure";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
-import { ZeropsEnvironmentCreationDialog } from "./ZeropsEnvironmentCreationDialog";
-import { creationRecipe, proposedEnvironmentName } from "./ZeropsEnvironmentCreationDialog.logic";
-import { newMateRecipeChange } from "@t3tools/client-runtime/zerops/newMateDoor";
-import { ZeropsCreditForecast } from "./ZeropsCreditForecast";
+import { EnvironmentSetUpSheet } from "./EnvironmentSetUpSheet";
 import {
   ZeropsProjectMenu,
   type ZeropsMenuAction,
   type ZeropsMenuEntry,
 } from "./ZeropsProjectMenu";
 import { GitMirrorDialog } from "./GitMirrorDialog";
-import { ProjectAccessDraft, roleProjectKind, WithDraftPeople } from "./projects/ProjectPeople";
 import { ZeropsProjectRenameMenu } from "./ZeropsProjectRenameMenu";
 import { useEnableRoute } from "~/zerops/useEnableRoute";
 import { useMateActions } from "./mateActions/useMateActions";
 import { useMateStates } from "./mateActions/useMateStates";
 import { useMateOffers, useOrgOffers } from "~/zerops/useHqOffers";
-import { useZeropsGroupRecipe } from "~/zerops/useZeropsGroupRecipe";
 import { useEnvironmentSetup } from "~/zerops/useEnvironmentSetup";
 import { useFlowVerbs } from "~/zerops/flowVerbs";
 import {
@@ -199,7 +185,7 @@ import { ZeropsSetUpMateDialog } from "./ZeropsSetUpMateDialog";
 
 import { ZeropsReleaseVerb } from "./ZeropsReleaseVerb";
 
-import { environmentRoleLabel, environmentRoleTag, groupNameUnread } from "./ZeropsGroupTree.logic";
+import { environmentRoleTag, groupNameUnread } from "./ZeropsGroupTree.logic";
 import {
   ZeropsProjectsFlow,
   type MateRenderOptions,
@@ -760,9 +746,6 @@ export function ZeropsProjectsContent({
   // The rows read so far; `listing` says whether they are all there are, and
   // the page's notice says so while they are not (`projectsListingNotice`).
   const candidates = useMemo(() => heldCandidates(listing).rows, [listing]);
-  // An agent's name must be new on the account, not just in the group: it is
-  // what the left menu calls the row, and two Adas is two of nothing.
-  const taken = useTakenBotNames();
   const nowMs = useNowMs();
   const {
     opening,
@@ -1327,10 +1310,6 @@ export function ZeropsProjectsContent({
 
   // Only the standalone Projects route supplies the setup address.
   const creationRequest = painted ? setUp : undefined;
-  const gitSetup = useGitEnvironmentFormInputs(
-    activeOrganization?.id,
-    creationRequest?.groupId ?? null,
-  );
   // Why Add a Mate stands off, where that is known before the press (`newMateGate`): HQ refusing
   // the person a Mate here, or the project's setup files not ready for another.
   const addMateGate = useNewMateGate();
@@ -1347,21 +1326,10 @@ export function ZeropsProjectsContent({
       ),
     });
   };
-  const requestedGroup = useMemo(
-    () =>
-      creationRequest === undefined
-        ? undefined
-        : groupTree.groups.find((entry) => entry.group.groupId === creationRequest.groupId),
-    [creationRequest, groupTree.groups],
-  );
-  // The recipe is the application's, read as the person through its HQ (guide
-  // 4.3) — never a sibling's export, which carried service shapes without their
-  // build setup and produced environments that could not build.
-  const groupRecipe = useZeropsGroupRecipe({
-    appId: creationRequest?.groupId,
-    tier: creationRequest?.role === "prod" ? "production" : "stage",
-    enabled: creationRequest !== undefined,
-  });
+  const requestedGroup =
+    creationRequest === undefined
+      ? undefined
+      : groupTree.groups.find((entry) => entry.group.groupId === creationRequest.groupId);
 
   // Every group's flow — its declared environments and what they run, what
   // is waiting to land, what was released — read while the page is drawn.
@@ -1396,20 +1364,6 @@ export function ZeropsProjectsContent({
   const openReview = useOpenReview();
   const askToFix = useAskMateToFix();
   const navigate = useNavigate();
-  // The change that adds a project's setup files, where one waits: what moves on a stage or a
-  // production held for want of them.
-  const setupChangeOf = (groupId: string) => {
-    const change = newMateRecipeChange({
-      flow: projectFlow.flows.get(groupId),
-      mateName: () => undefined,
-    });
-    return change === undefined
-      ? undefined
-      : () => {
-          creationRequest?.close();
-          openReview({ kind: "change", groupId, repository: RECIPE_REPO, number: change.number });
-        };
-  };
   const groupDeploys = projectFlow.flows;
   const applicationOperations = useAtomValue(applicationOperationsAtom);
   // A production just added is the intent to release (P7): the application whose production came
@@ -1475,48 +1429,11 @@ export function ZeropsProjectsContent({
    * (`verified.md`, 2026-09-07).
    */
   // A Mate is asked for over whatever is on screen (`ZeropsNewMateHost`), from here as from the
-  // left menu, and the person lands on it; a stage or a production is this page's own form.
+  // left menu, and the person lands on it.
   const addMate = useAddMate();
   const addEnvironment = useAddEnvironment();
   // Production is put live in one step, over this page (`PutLiveHost`).
   const openPutLive = useOpenPutLive();
-  // The creation itself is the account's (`useEnvironmentCreation`), shared with the New Mate
-  // dialog: a stage or a production is one start at HQ, whose operation this page shows.
-  const runCreation = useEnvironmentCreation();
-  const createEnvironment = useCallback(
-    async (
-      groupId: string,
-      role: EnvironmentSetUpForm["role"],
-      choice: EnvironmentCreationChoice,
-    ) => {
-      if (activeOrganization === null) return;
-      const entry = groupTree.groups.find((candidate) => candidate.group.groupId === groupId);
-      if (entry === undefined) return;
-      setToolError(null);
-      const run = await runCreation({
-        group: entry.group,
-        environments: entry.environments.flatMap(({ item }) =>
-          item === undefined ? [] : [{ item }],
-        ),
-        role,
-        choice,
-      });
-      if (run.kind === "refused") {
-        if (run.reason !== null) setToolError(run.reason);
-      } else if (run.kind === "born") {
-        // HQ took the Mate's Create and runs its birth: the Mate's row follows it on every
-        // device, and its connect lands the person in the conversation.
-        setConnectError(null);
-      } else if (role === "prod") {
-        rememberReleaseIntent({
-          orgId: activeOrganization.id,
-          groupId,
-          operationId: run.operationId,
-        });
-      }
-    },
-    [activeOrganization, groupTree.groups, runCreation, setConnectError],
-  );
   // Each application's environment operation, as HQ's navigation shows it to every device: a
   // stage or a production added (`environment`), or its deploy key set up (`deploy_key`).
   const environmentOperations = useMemo(
@@ -2493,66 +2410,33 @@ export function ZeropsProjectsContent({
         />
       ) : null}
       {creationRequest === undefined || requestedGroup === undefined ? null : (
-        <WithDraftPeople
-          groupId={creationRequest.groupId}
+        <EnvironmentSetUpSheet
+          close={creationRequest.close}
+          environments={requestedGroup.environments}
+          fallbackFocus={() =>
+            document
+              .getElementById(`project-${creationRequest.groupId}`)
+              ?.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]') ?? null
+          }
+          flow={groupDeploys.get(creationRequest.groupId)}
+          group={requestedGroup.group}
           key={`${creationRequest.groupId}:${creationRequest.role}`}
-          kind={roleProjectKind(creationRequest.role)}
-        >
-          {(people) => (
-            <ZeropsEnvironmentCreationDialog
-              people={people}
-              onSetupChange={setupChangeOf(creationRequest.groupId)}
-              access={(onChange) => (
-                <ProjectAccessDraft
-                  groupId={creationRequest.groupId}
-                  kind={roleProjectKind(creationRequest.role)}
-                  label="Project access"
-                  onChange={onChange}
-                />
-              )}
-              {...(activeOrganization == null
-                ? {}
-                : { forecast: <ZeropsCreditForecast organizationId={activeOrganization.id} /> })}
-              fallbackFocus={() =>
-                document
-                  .getElementById(`project-${creationRequest.groupId}`)
-                  ?.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]') ?? null
-              }
-              git={
-                gitSetup === undefined ? undefined : { ...gitSetup, onAdded: creationRequest.close }
-              }
-              tier={groupRecipe.tier}
-              tierServices={groupRecipe.services}
-              recipe={creationRecipe(groupRecipe)}
-              recipeRereading={groupRecipe.rereading}
-              onRecipeRetry={groupRecipe.reread}
-              defaultName={proposedEnvironmentName({
-                groupName: requestedGroup.group.name,
-                roleLabel:
-                  environmentRoleLabel(creationRequest.role)?.toLowerCase() ?? creationRequest.role,
-                taken: requestedGroup.environments.flatMap(({ item }) =>
-                  item === undefined ? [] : [item.project.name],
-                ),
-              })}
-              defaultTintFor={(name) => newMateTint(candidates, name)}
-              defaultWithAgent={defaultAgentForRole(creationRequest.role)}
-              groupName={requestedGroup.group.name}
-              key={`${creationRequest.groupId}:${creationRequest.role}`}
-              onCancel={creationRequest.close}
-              onCreate={(choice) => {
-                const { groupId, role } = creationRequest;
-                creationRequest.close();
-                void createEnvironment(groupId, role, choice);
-              }}
-              onOpenChange={(open) => {
-                if (!open) creationRequest.close();
-              }}
-              open
-              role={creationRequest.role}
-              takenBotNames={taken}
-            />
-          )}
-        </WithDraftPeople>
+          onResult={(run) => {
+            if (run.kind === "refused") {
+              if (run.reason !== null) setToolError(run.reason);
+            } else if (run.kind === "born") {
+              setConnectError(null);
+            } else if (creationRequest.role === "prod" && activeOrganization !== null) {
+              rememberReleaseIntent({
+                orgId: activeOrganization.id,
+                groupId: creationRequest.groupId,
+                operationId: run.operationId,
+              });
+            }
+          }}
+          onStart={() => setToolError(null)}
+          role={creationRequest.role}
+        />
       )}
       {/* A running stage has its progress on the project's Stage line. */}
       {environmentSetups.map(({ group, operation, standing }) =>

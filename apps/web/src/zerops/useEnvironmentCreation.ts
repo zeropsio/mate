@@ -109,7 +109,7 @@ type EnvironmentCreationRefused = { readonly kind: "refused"; readonly reason: s
 type EnvironmentCreationStarted = { readonly kind: "started"; readonly operationId: string };
 
 /** How a creation ended, for the surface that started it. */
-type EnvironmentCreationRun =
+export type EnvironmentCreationRun =
   | EnvironmentCreationRefused
   | EnvironmentCreationStarted
   /** HQ took the Mate's Create: its birth's operation, on HQ, does the rest. */

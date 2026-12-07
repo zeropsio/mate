@@ -6,7 +6,7 @@ import {
   type VaultView,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
-import { ArrowUpRightIcon } from "lucide-react";
+import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
 import { useEffect, useMemo, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -215,6 +215,15 @@ export function PlaceInformationRows({
               <Row
                 line={<Text variant="remark">{accessLine}</Text>}
                 lineWraps
+                meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
+                pressable
+                render={
+                  <Link
+                    params={{ groupId }}
+                    search={{ tab: "access" }}
+                    to="/group/$groupId/settings"
+                  />
+                }
                 size="sm"
                 title={<Text variant="heading">Who reaches it</Text>}
               />

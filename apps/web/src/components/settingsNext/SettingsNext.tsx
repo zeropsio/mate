@@ -187,6 +187,7 @@ export function SettingsNext({
             domain={search.domain}
             groupId={groupId}
             place={search.place}
+            projectName={groupName}
           />
         ) : null}
         {tab === "mates" ? (

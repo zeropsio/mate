@@ -4,16 +4,21 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
+import { readUsagePagePreferences } from "~/components/usage/usagePagePreferences";
 import { OverviewRepoRows } from "~/components/zerops/github/GithubRepoRows";
 import { repoState } from "~/components/zerops/gitMirror.logic";
 import { OverviewMateRows } from "~/components/zerops/project/ProjectPageBody";
 import { FRESH, type Item } from "~/components/zerops/projects/flowTestFixtures";
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
+import { OverviewAccessView } from "~/components/zerops/projects/ProjectPeople";
 import { legacyStateElement } from "~/design/mount";
 import { synced, tokenRefused, weather } from "~/design/project-code.fixtures";
+import { projectHomeFixtures } from "~/design/project-home.fixtures";
 import { NOW } from "~/design/time.fixtures";
+import { validateUsageSearch } from "~/routes/-usageSearch";
 import { codeRepoLine } from "../code/code.logic";
 import { settingsPlaceRow } from "../places/places.logic";
+import { Overview } from "./Overview";
 import { overviewNextStep, overviewPlaceLine } from "./overview.logic";
 
 // witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | const press = <Link {...mateSettingsLocation(entry.group.groupId, key)} />; → const press = <Link {...mateSettingsLocation(entry.group.groupId, projectId ?? key)} />;
@@ -204,15 +209,21 @@ it("SNPA10: Overview holds a place's address line while its addresses are read, 
   }).toEqual({ reading: true, none: false, shown: false });
 });
 
+const {
+  props: { groupId },
+  evidence,
+} = projectHomeFixtures["overview-wizzard"];
 const repoContext = { apps: null, orgName: undefined, now: NOW };
 
 function repoOnOverview(entry: RepoListEntry) {
   const html = renderToStaticMarkup(
-    createElement(OverviewRepoRows, { ...repoContext, repos: [entry], read: "known" }),
+    legacyStateElement(
+      createElement(OverviewRepoRows, { ...repoContext, groupId, repos: [entry], read: "known" }),
+      evidence,
+    ),
   );
   const answer = codeRepoLine(repoState(entry, repoContext));
   expect(html).toContain(answer.text);
-  expect(html).not.toContain("<a ");
   return html;
 }
 
@@ -229,4 +240,56 @@ it("SNPA7: Overview shows an in-sync repository with the Code row's words and do
 // witness: apps/web/src/components/settingsNext/code/code.logic.ts | bad: "danger" → bad: "warning"
 it("SNPA8: Overview shows a refused repository with the Code row's words and dot.", () => {
   expect(repoOnOverview(tokenRefused)).toContain('data-tone="danger"');
+});
+
+// witness: apps/web/src/components/zerops/projects/ProjectPeople.tsx | <Link params={{ groupId }} search={{ tab: "access" }} to="/group/$groupId/settings" /> → <Link params={{ groupId }} search={{ tab: "places" }} to="/group/$groupId/settings" />
+it("SNPA12: The Overview Access card body opens the same project's Access tab.", () => {
+  const html = renderToStaticMarkup(
+    legacyStateElement(
+      createElement(OverviewAccessView, { groupId, people: [], merging: undefined }),
+      evidence,
+    ),
+  );
+  expect(html).toMatch(/^<a\b[^>]*href="\/group\/wizzard\/settings\?tab=access"/u);
+});
+
+// witness: apps/web/src/components/settingsNext/overview/Overview.tsx | <SectionLink render={<Link search={{ app: groupId }} to="/usage" />}> → <SectionLink render={<Link to="/usage" />}>
+it("SNPA13: The Overview Usage link opens Usage scoped to the current project even when Limits is the saved view.", () => {
+  const html = renderToStaticMarkup(
+    legacyStateElement(
+      createElement(Overview, {
+        groupId,
+        step: undefined,
+        places: null,
+        mates: null,
+        mateCount: undefined,
+        access: null,
+        accessEditable: true,
+        spend: null,
+        code: null,
+      }),
+      evidence,
+    ),
+  );
+  expect(html).toContain('href="/usage?app=wizzard"');
+  const search = validateUsageSearch({ app: groupId });
+  expect(search).toEqual({ app: groupId });
+  expect(readUsagePagePreferences(search.app).metric).toBe("cost");
+  expect(readUsagePagePreferences().metric).toBe("limits");
+});
+
+// witness: apps/web/src/components/zerops/github/GithubRepoRows.tsx | search={{ tab: "code" }} → search={{ tab: "places" }}
+it("SNPA14: Each Overview repository row opens the same project's Code tab.", () => {
+  const html = renderToStaticMarkup(
+    legacyStateElement(
+      createElement(OverviewRepoRows, {
+        ...repoContext,
+        groupId,
+        repos: [weather, { ...synced, name: "forecast" }],
+        read: "known",
+      }),
+      evidence,
+    ),
+  );
+  expect(html.match(/<li><a\b[^>]*href="\/group\/wizzard\/settings\?tab=code"/gu)).toHaveLength(2);
 });

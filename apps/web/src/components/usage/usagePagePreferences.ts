@@ -23,5 +23,12 @@ const usagePagePreferences = storedValue(
   DEFAULT_PREFERENCES,
 );
 
-export const readUsagePagePreferences = usagePagePreferences.read;
+/** A project entry starts with a metric that can show that project's usage. */
+export function readUsagePagePreferences(projectId?: string): UsagePagePreferences {
+  const saved = usagePagePreferences.read();
+  return projectId !== undefined && saved.metric === "limits"
+    ? { ...saved, metric: "cost" }
+    : saved;
+}
+
 export const saveUsagePagePreferences = usagePagePreferences.write;
