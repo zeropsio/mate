@@ -3004,8 +3004,10 @@ function ConversationView(props: ChatViewProps) {
   // The Mate's crew: the board's tab exists only while its status says a crew
   // is, or could be, set up; its view gives the strip its crew group and a
   // crew thread its crewmate.
-  // The crew, not how fresh it is: nothing here shows or acts on its freshness.
-  const crew = useCrewValue(activeThreadEnvironmentId);
+  // The crew, not how fresh it is: nothing here shows or acts on its freshness. A crewmate's
+  // conversation reads the crew it is of: read against another of the Mate's crews, its current
+  // conversation would stand as an earlier one, with no composer and no plan to accept.
+  const crew = useCrewValue(activeThreadEnvironmentId, crewOfThread(activeThreadId ?? "") ?? "");
   // What this viewer may change on the crew: the answer the server's door reaches (D6).
   const crewDoor = useCrewAccess(activeThreadEnvironmentId, crew.snapshot);
   const openAgentAuthDialog = useCallback(() => {
@@ -6256,7 +6258,10 @@ function ConversationView(props: ChatViewProps) {
                       {activeCrewmate?.crewmate.kind === "lead" &&
                       activeCrewmate.crewmate.currentThreadId === threadId ? (
                         <div className="mx-auto w-full max-w-3xl pb-2" data-over-conversation="">
-                          <CrewLeadPlan environmentId={environmentId} />
+                          <CrewLeadPlan
+                            crewId={crewOfThread(threadId) ?? ""}
+                            environmentId={environmentId}
+                          />
                         </div>
                       ) : null}
                     </>

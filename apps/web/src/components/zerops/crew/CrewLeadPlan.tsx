@@ -248,11 +248,20 @@ function LeaveOut({
   );
 }
 
-/** The lead's plan in its chat, above its composer; nothing while the lead proposes nothing. */
-export function CrewLeadPlan({ environmentId }: { readonly environmentId: EnvironmentId }) {
-  const { snapshot, view, current } = useCrew(environmentId);
+/**
+ * The lead's plan in its chat, above its composer; nothing while the lead proposes nothing. Of the
+ * crew that conversation is of (`crewId`): a Mate's crews each have a lead and a plan of their own.
+ */
+export function CrewLeadPlan({
+  environmentId,
+  crewId,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly crewId: string;
+}) {
+  const { snapshot, view, current } = useCrew(environmentId, crewId);
   const access = useCrewAccess(environmentId, snapshot);
-  const commands = useCrewCommand(environmentId);
+  const commands = useCrewCommand(environmentId, undefined, crewId);
   const mate = useZeropsMate(environmentId);
   const [runDialog, setRunDialog] = useState<CrewRunDialogAsk | null>(null);
   const cost = useCrewMeter(environmentId, snapshot);
