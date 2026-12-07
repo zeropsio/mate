@@ -16,10 +16,11 @@ import {
 } from "./mateParts.ts";
 import { PHASE_WORDS as addressRoleTitle } from "./phaseWords.ts";
 import { placeVersion, placeVersionParts, type PlaceMoment } from "./placeVersion.ts";
-import { displayChangeTitle, type FlowPullRequest } from "./projectFlow.ts";
+import type { FlowPullRequest } from "./projectFlow.ts";
 import type { ZeropsPublicRoute } from "./publicRoutes.ts";
 import { acceptedVersionOfRun } from "./runVersion.ts";
 import type { PoolPair } from "./servicePairs.ts";
+import { workTitleOf } from "./work/workTitle.ts";
 import { previewAtAddress, type PreviewAtAddress, type YourAppRead } from "./yourAppHas.ts";
 
 export { offered };
@@ -267,7 +268,7 @@ export function mateAddressSites(mate: MateAddressFacts) {
           routePort,
           kind: "draft",
           change: draft,
-          version: { role: "draft", title: displayChangeTitle(draft), number: draft.number },
+          version: { role: "draft", title: workTitleOf(draft), number: draft.number },
           unsaved: unsaved !== undefined && (unsaved.fileCount > 0 || unsaved.unpushedCommits > 0),
         },
         reported?.filter((server) => server.url !== draftUrl) ?? otherAddresses,

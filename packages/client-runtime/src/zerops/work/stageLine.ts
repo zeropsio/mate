@@ -3,7 +3,7 @@ import type { HqDeliveryNavigationJob, HqPushNavigationJob } from "@t3tools/shar
 import type { HqWorkRow } from "@t3tools/shared/hqWork";
 
 import type { GroupFlowStop } from "../groupFlow.ts";
-import { WORK_PLACE_WORDS, WORK_PRESS_WORDS } from "../phaseWords.ts";
+import { WORK_PLACE_WORDS } from "../phaseWords.ts";
 import { placeVersion } from "../placeVersion.ts";
 import { sameCommit } from "../versionName.ts";
 
@@ -357,5 +357,3 @@ export function stageLine(
     }
   }
 }
-
-export const ADD_STAGE_LABEL = `${WORK_PRESS_WORDS.stage}…`;

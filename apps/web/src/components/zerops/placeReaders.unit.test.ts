@@ -60,7 +60,7 @@ const evidence = {
 } as const;
 
 // witness: apps/web/src/components/zerops/projectPlacesFacts.logic.ts | runs: placeVersion(stop, { role: "stage" })?.label, → runs: stop.version?.label,
-it("MN+1: For one Stage still serving its previous merge while the next one builds, the popover, Places, the Overview and Sites write the running version's one label, and Places and the Overview say the one standing the Stage standing owner gives; breaks: one surface names the building commit or words the Stage on its own", () => {
+it("MN519: For one Stage still serving its previous merge while the next one builds, the popover, Places, the Overview and Sites write the running version's one label, and Places and the Overview say the one standing the Stage standing owner gives; breaks: one surface names the building commit or words the Stage on its own", () => {
   const running = "13d1c00";
   const places = appPlaceStops(
     { groupFlow, flow: evidence, productionSince: undefined },

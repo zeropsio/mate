@@ -555,8 +555,6 @@
   {"path":"packages/client-runtime/src/zerops/appAccess.ts","kind":"derive-use","fingerprint":"import roleAtLeast","owner":"role answers","reason":"Existing import or call of an owner-only derivation.","expires":"never"},
   {"path":"packages/client-runtime/src/zerops/appAccess.ts","kind":"input","fingerprint":"ClientUser.roleCode","owner":"role answers","reason":"Existing read of a raw input outside its reader.","expires":"never"},
   {"path":"packages/client-runtime/src/zerops/appAccess.ts","kind":"input","fingerprint":"ClientUser.roleCode","owner":"role answers","reason":"Existing read of a raw input outside its reader.","expires":"never"},
-  {"path":"packages/client-runtime/src/zerops/appAddresses.ts","kind":"derive-use","fingerprint":"call displayChangeTitle","owner":"work title","reason":"Existing import or call of an owner-only derivation.","expires":"never"},
-  {"path":"packages/client-runtime/src/zerops/appAddresses.ts","kind":"derive-use","fingerprint":"import displayChangeTitle","owner":"work title","reason":"Existing import or call of an owner-only derivation.","expires":"never"},
   {"path":"packages/client-runtime/src/zerops/appAddresses.ts","kind":"word","fingerprint":"Stage","owner":"work state words","reason":"Existing local use of an owner’s word or signal.","expires":"never"},
   {"path":"packages/client-runtime/src/zerops/applicationLadder.ts","kind":"input","fingerprint":"HqChange.mergeRoute","owner":"work state words","reason":"Existing read of a raw input outside its reader.","expires":"never"},
   {"path":"packages/client-runtime/src/zerops/applicationLadder.ts","kind":"input","fingerprint":"HqChange.mergeRoute","owner":"work state words","reason":"Existing read of a raw input outside its reader.","expires":"never"},
