@@ -14,6 +14,7 @@ import { createContext, use, useState, type ReactNode } from "react";
 import type * as React from "react";
 
 import { cn } from "~/lib/utils";
+import { useGlidingHeight } from "~/components/chat/useGlidingHeight";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -788,10 +789,12 @@ function ProcessBlock({
   ...props
 }: Omit<React.ComponentProps<"ol">, "children"> & ProcessBlockProps) {
   const at = current ?? steps.length - 1;
+  // A change of its steps glides the tray's height, the conversation's rows moving with it.
+  const glideRef = useGlidingHeight<HTMLDivElement>();
   return (
     <BlockNamed value={named}>
       <Card variant="inset">
-        <div className="py-1.5">
+        <div className="py-1.5" ref={glideRef}>
           <ol
             {...props}
             aria-label={ariaLabel}
