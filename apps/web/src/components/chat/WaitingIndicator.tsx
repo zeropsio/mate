@@ -135,18 +135,18 @@ export function WaitingIndicator({
                   pressable
                   render={<button type="button" />}
                 >
-                  <span aria-hidden="true" className="grid size-6 place-items-center self-center">
+                  {/* A title takes two lines before it is cut; the face and the need word keep to its first. */}
+                  <span aria-hidden="true" className="grid size-6 place-items-center self-start">
                     <MateFace shape={card.who.shape} size={20} state="needs" tint={card.who.tint} />
                   </span>
                   <Text
-                    className="min-w-0 self-center"
+                    className="line-clamp-2 min-w-0 self-baseline"
                     render={<span />}
-                    truncate
                     variant="heading"
                   >
                     {card.title}
                   </Text>
-                  <span className="self-center text-line font-medium whitespace-nowrap text-status-attention-text">
+                  <span className="self-baseline text-line font-medium whitespace-nowrap text-status-attention-text">
                     {card.need}
                   </span>
                 </Row>

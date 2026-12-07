@@ -345,4 +345,27 @@ export const waitingIndicatorStates = {
   "p118-whole": whole,
   "p117-list": { ...whole, open: true },
   "p119-narrow": { ...whole, open: true, narrow: true },
+  "list-long-title": {
+    ...whole,
+    waits: [
+      TIPS,
+      wait(
+        "toggle",
+        lark,
+        "Give the pricing page a yearly toggle with a saved choice",
+        "Accept",
+        "16:20",
+      ),
+      wait(
+        "invoices",
+        lark,
+        "Send each customer a monthly invoice as a PDF, numbered per year, with the tax line split by country",
+        "Merge",
+        "16:30",
+      ),
+      PAX,
+    ],
+    sides: { ...whole.sides, toggle: "above", invoices: "above" },
+    open: true,
+  },
 } satisfies Record<string, WaitingIndicatorFixture>;

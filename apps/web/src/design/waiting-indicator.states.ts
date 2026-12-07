@@ -28,6 +28,7 @@ const pick = [
   { id: "p118-whole", label: "One above, one in view, one below" },
   { id: "p117-list", label: "The list, the next one marked" },
   { id: "p119-narrow", label: "The list in a 360 px column" },
+  { id: "list-long-title", label: "The list, a title on two lines" },
 ] as const;
 
 export default {
