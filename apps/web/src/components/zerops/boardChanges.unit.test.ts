@@ -374,7 +374,7 @@ it("MN337: Drafts lead the progress lane and accepted changes lead the review la
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | if (!accepting && phrase !== "rebuilding" && !reporting) return undefined; → if (!accepting && !reporting) return undefined;
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | if (!accepting && !rebuilding && !reporting) return undefined; → if (!accepting && !reporting) return undefined;
 it("MN209: HQ's rebuilding standing keeps the accepted change under Ready to merge and shows the queued Rebuild", () => {
   const { inReview } = read(literals.rebuilding);
   expect(inReview.map(({ pull, status }) => ({ number: pull.number, status }))).toMatchObject([

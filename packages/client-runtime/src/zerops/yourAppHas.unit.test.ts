@@ -52,13 +52,11 @@ it("ZV243: Your app shows the Accepted version HQ reports on that Preview part, 
   };
   const preview = [{ ...L.previewVersion, part: "api", version: latest.number }, L.previewVersion];
   expect(yourAppHas({ ...input, preview })).toMatchObject({
-    phraseKey: "preview-version",
     version: older.number,
     title: older.title,
     at: older.acceptedAt,
   });
   expect(yourAppHas({ ...input, preview, part: "api" })).toMatchObject({
-    phraseKey: "preview-version",
     version: latest.number,
     title: latest.title,
     at: latest.acceptedAt,
@@ -73,7 +71,7 @@ it("ZV243: Your app shows the Accepted version HQ reports on that Preview part, 
         { ...history, mateProjectId: "other-mate" },
       ],
     }),
-  ).toMatchObject({ phraseKey: "preview-version", version: older.number });
+  ).toMatchObject({ version: older.number });
   for (const current of [
     undefined,
     [],

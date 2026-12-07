@@ -380,7 +380,7 @@ it("WSA25: Only the first Checked work with the reader's Merge offer opens the m
   ).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | "C4", → "C3",
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | { ...writesWith(undefined, write("take-back")), composer: "receipt" }, → { ...writesWith(undefined, undefined), composer: "receipt" },
 it("WSA26: C4 keeps the already recorded merger and the take-back offer", () => {
   check(
     {
@@ -530,7 +530,7 @@ it("WSA36: C10-unavailable promotes the pinned rebuild when the build service di
       detail: {
         ...accepted,
         ...standingLiterals.rebuildFailedAuthor,
-        previewBuild: cutoverPreviewBuild,
+        previewBuild: { ...cutoverPreviewBuild, reason: "a stage did not answer" },
       },
       ask: ask("rebuild"),
     },

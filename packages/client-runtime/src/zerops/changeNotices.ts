@@ -2,7 +2,8 @@ import type { ChangeLink, HqChange, HqChangeComment } from "@t3tools/shared/hqCh
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { buildProgress } from "./buildProgress.ts";
 import type { BuildState } from "./buildWords.ts";
-import { standingRow } from "./standingTable.ts";
+import { unnamedStandingReader } from "./standingReader.ts";
+import { changeWorkStep } from "./work/workStep.ts";
 
 type FailedBuild = Extract<BuildState, { kind: "failed" }>;
 
@@ -81,9 +82,8 @@ export function changeNoticeRows(
     if (standing.change?.kind === "merged" && mergedAt !== null) {
       put("merged", mergedAt, { phraseKey: "merged" });
     }
-    const ended = standingRow(change)?.phraseKey;
     if (
-      (ended === "dropped-in-mate" || ended === "dropped-on-github") &&
+      changeWorkStep(change, {}, unnamedStandingReader).cell === "C12" &&
       change.closedAt !== null
     ) {
       put("closed", change.closedAt, { phraseKey: "dropped" });

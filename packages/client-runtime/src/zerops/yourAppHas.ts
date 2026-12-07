@@ -1,10 +1,8 @@
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { baseNote } from "./baseNote.ts";
-import { standingRow } from "./standingTable.ts";
 
 export interface YourAppHas {
-  readonly phraseKey: "preview-version";
   readonly title?: string;
   readonly at?: string;
   readonly version: number;
@@ -49,9 +47,8 @@ export function yourAppHas(
   },
 ): PlacedVersion | undefined {
   const preview = input.preview?.find((answer) => answer.part === input.part);
-  const row = standingRow(preview);
   if (
-    row?.phraseKey !== "preview-version" ||
+    preview?.kind !== "version" ||
     preview?.number === undefined ||
     preview.version === undefined
   ) {
@@ -81,7 +78,6 @@ export function yourAppHas(
   const build = record?.previewBuild;
   const notes = record === undefined ? [] : baseNote(record);
   return {
-    phraseKey: row.phraseKey,
     version: preview.version,
     ...(version === undefined ? {} : { title: version.title, at: version.acceptedAt }),
     change: {

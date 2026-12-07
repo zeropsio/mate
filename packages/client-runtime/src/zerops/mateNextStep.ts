@@ -12,7 +12,7 @@ import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import { blockingHolds, changeReference } from "./baseNote.ts";
 import { failureWords } from "./buildWords.ts";
-import { WORK_CARD_WORDS } from "./phaseWords.ts";
+import { workPhase } from "./phaseWords.ts";
 import {
   changeNextActor,
   changePastActor,
@@ -33,13 +33,12 @@ import {
   acceptanceMode,
   changeNumberLabel,
   changeReconnect,
-  GITHUB_DISCONNECTED,
   MERGED_AUTOMATICALLY,
   notMergedReasonWords,
   readerMove,
-  standingRow,
+  standingFacts,
   WAIT_FOR_GITHUB_RECONNECT,
-  type StandingRow,
+  type StandingFacts,
 } from "./standingTable.ts";
 import { changeWorkStep, type WorkStep } from "./work/workStep.ts";
 import { workRungTone } from "./work/workLadder.ts";
@@ -87,7 +86,7 @@ type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
   ]?: MateFlowChange[Field] | undefined;
 };
 
-export interface ChangeStandingLine extends StandingRow {
+export interface ChangeStandingLine extends StandingFacts {
   readonly repository: string;
   readonly number: number;
   readonly numberLabel: string;
@@ -164,7 +163,7 @@ export function changeNextWords(
 /** Draft wording and attribution of past actions shared by the sheet and compact rows. */
 export function changeStandingWords(
   change: Pick<ChangeStandingFacts, "authorUserId" | "next" | "acceptedVersion">,
-  row: StandingRow | undefined,
+  row: StandingFacts | undefined,
   reader: NextReader,
   holder?: { readonly mateName: string; readonly working: true | undefined },
 ) {
@@ -229,12 +228,12 @@ export function canOpenNamedChange(
   change: Pick<MateFlowChange, "standing" | "may" | "asks">,
   verb?: "draft" | "accept" | "merge",
 ) {
-  const row = standingRow(change);
-  if (row === undefined || !canViewChange(row)) return false;
+  const row = standingFacts(change);
+  if (row === undefined || !canViewChange(row, change)) return false;
   return verb === "draft" ? row.draft : verb === undefined || row.presses.includes(verb);
 }
 
-function standingButton(row: StandingRow, words: StandingSheetWords | undefined): RowButton {
+function standingButton(row: StandingFacts, words: StandingSheetWords | undefined): RowButton {
   if (row.draft && row.presses.length === 0) return "View";
   if (words?.button === "Review" || words?.button === "View") return words.button;
   return row.tone === "asks" || row.presses.includes("merge") || row.presses.includes("ask")
@@ -242,9 +241,12 @@ function standingButton(row: StandingRow, words: StandingSheetWords | undefined)
     : "View";
 }
 
-/** A Draft can be read even when HQ offers the reader no presses. */
-export function canViewChange(row: StandingRow): boolean {
-  return row.presses.length > 0 || (row.draft && row.phraseKey !== "unknown");
+/** A Draft can be read even when HQ offers the reader no presses, unless this client cannot read its standing. */
+export function canViewChange(
+  row: StandingFacts,
+  change: Pick<ChangeStandingFacts, "standing">,
+): boolean {
+  return row.presses.length > 0 || (row.draft && change.standing?.draft?.kind !== "unknown");
 }
 
 /** Wording and the offered Review or View press for a named change. */
@@ -253,9 +255,10 @@ export function changeStandingLine(
   reader: StandingReader = unnamedStandingReader,
   placement?: ChangePlacement,
 ): ChangeStandingLine | undefined {
-  const row = standingRow(change);
+  const row = standingFacts(change);
   if (row === undefined) return undefined;
   const { step, ...status } = changeWorkStatus(change, reader, placement);
+  const standing = change.standing;
   const title =
     status.place === "preview" && status.build !== undefined
       ? previewBuildTitle(change)
@@ -263,7 +266,7 @@ export function changeStandingLine(
   const github = change.pullRequest;
   const readerWords = changeStandingWords(change, row, reader);
   const words =
-    row.phraseKey === null
+    standing?.draft == null && standing?.change == null && step.cell !== "C12"
       ? undefined
       : standingSheetWords(change, {
           reader,
@@ -271,6 +274,7 @@ export function changeStandingLine(
           github: github !== undefined && isBrowsableUrl(github.url) ? github : undefined,
           row,
           status,
+          step,
         });
   const main = step.summary ?? (step.word || undefined);
   const said = main === undefined ? undefined : [main, row.taskWords].filter(Boolean).join(" · ");
@@ -289,7 +293,7 @@ export function changeStandingLine(
     state: said,
     detail: words?.listDetail,
     namedAsk: words?.namedAsk,
-    button: canViewChange(row) ? standingButton(row, words) : undefined,
+    button: canViewChange(row, change) ? standingButton(row, words) : undefined,
     askToMerge: words?.askToMerge,
     move: move === undefined ? undefined : changePressWords(move, reader).label,
   };
@@ -349,6 +353,17 @@ export function changeNoticeWords(notice: HqChangeNotice | undefined, mateName: 
   }
 }
 
+/**
+ * Where a change stands is its step's cell, said in the cell's word: the review sheet, the strip
+ * and the Mate's rows say the same. A cell with no word reads as the work's kind.
+ */
+export function standingTitle(
+  step: WorkStep,
+  draftLabel: ChangeStandingLine["draftLabel"],
+): string {
+  return capital(workPhase(step)) || (draftLabel ?? "Change");
+}
+
 function standingSheetWords(
   change: ChangeStandingFacts,
   {
@@ -357,16 +372,21 @@ function standingSheetWords(
     github,
     row,
     status,
+    step,
   }: {
     readonly reader: StandingReader;
     readonly readerWords: ReturnType<typeof changeStandingWords>;
     readonly github: GitHubLink | undefined;
-    readonly row: StandingRow;
+    readonly row: StandingFacts;
     readonly status: ChangeStatus;
+    readonly step: WorkStep;
   },
 ): StandingSheetWords {
   const changeTitle = displayChangeTitle(change);
-  const { phraseKey: phrase, noteKey: note, taskWords, tone, presses } = row;
+  const title = standingTitle(step, readerWords.draftLabel);
+  const { noteKey: note, taskWords, tone, presses } = row;
+  const draft = change.standing?.draft;
+  const side = change.standing?.change;
   const asks = tone === "asks";
   const mayAsk = presses.includes("ask");
   const label = `"${changeTitle}"`;
@@ -380,155 +400,165 @@ function standingSheetWords(
   const someoneElses = authorId != null && reader.userId !== undefined && !readerWords.isAuthor;
   const named = author === undefined ? "The change" : `${author}'s change`;
   const onPreview = status.place === "preview";
-  const preview = {
-    title: onPreview ? `${label} is on the Preview` : label,
-    detail: "",
-  };
-  const thenMerges =
-    note === "then-merges"
-      ? ` · ${changePressWords("merge-after-preview").label.toLowerCase()}`
-      : "";
   const pr = (after?: string): StandingDetail =>
     github === undefined
       ? (after ?? "")
       : { github, ...(after === undefined ? {} : { after: ` · ${after}` }) };
-
-  if (phrase === "ready" && change.standing?.change?.kind === "newer-work") {
+  const failure = (onPreviewBuild: boolean) => {
+    const { build } = status;
+    const failed = build?.kind === "failed" ? build : undefined;
+    const health = failed?.step?.phase === "health" && onPreviewBuild;
     return {
-      title: readerWords.newerWork,
-      detail: `The change still has ${acceptedVersion}`,
+      title,
+      detail: [
+        `${label} did not pass on ${onPreviewBuild ? "the Preview" : "the current main"}`,
+        failureWords(failed?.step, failed?.reason),
+        notice ?? (health ? `Tell ${mateName} what to change` : ""),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    };
+  };
+
+  if (draft?.kind === "ready" && side?.kind === "newer-work") {
+    return {
+      title,
+      detail: `${readerWords.newerWork} · The change still has ${acceptedVersion}`,
     };
   }
+  if (step.state === "merged" || step.state === "live") {
+    if (side?.kind !== "merged") return { title, detail: "" };
+    const merged =
+      side.reason === "as part of"
+        ? "Merged as part of another change"
+        : note === "merged-by-rule"
+          ? MERGED_AUTOMATICALLY
+          : side.reason === "on GitHub"
+            ? "Merged on GitHub"
+            : "Merged";
+    return { title, detail: merged };
+  }
 
-  switch (phrase) {
-    case "ready":
-    case "ready-first-version":
-    case "ready-built-while-working": {
-      const title =
-        phrase === "ready-first-version" ? "First version ready" : WORK_CARD_WORDS.readyToAccept;
-      const next = asks ? undefined : changeNextWords(change, reader);
-      const standing =
-        phrase === "ready-built-while-working"
-          ? onPreview
-            ? "changes the setup · already on the Preview"
-            : "changes the setup"
-          : phrase === "ready-first-version"
-            ? onPreview
-              ? "already on the Preview"
-              : ""
-            : "";
-      const facts = [standing, next].filter(Boolean).join(" · ");
-      const detail = [changeTitle, facts].filter(Boolean).join(" · ");
-      return { title, detail };
+  switch (step.cell) {
+    case "D2":
+    case "D3":
+    case "D4":
+    case "D5":
+    case "D9": {
+      switch (draft?.kind === "ready" ? (draft.note ?? "") : undefined) {
+        case "":
+        case "first version":
+        case "built while working": {
+          const next = asks ? undefined : changeNextWords(change, reader);
+          const standing =
+            draft?.kind === "ready" && draft.note === "built while working"
+              ? onPreview
+                ? "changes the setup · already on the Preview"
+                : "changes the setup"
+              : draft?.kind === "ready" && draft.note === "first version"
+                ? onPreview
+                  ? "first version · already on the Preview"
+                  : "first version"
+                : "";
+          const facts = [standing, next].filter(Boolean).join(" · ");
+          return { title, detail: [changeTitle, facts].filter(Boolean).join(" · ") };
+        }
+        case "after failure":
+          return { title, detail: `${changeTitle} · changed since it did not pass` };
+        case "stopped":
+          return { title, detail: `${changeTitle} · ${status.word}` };
+        case "could not build":
+          return {
+            title,
+            detail: `${changeTitle} · ${mateName} could not put it on the Preview`,
+          };
+        default:
+          return { title, detail: "" };
+      }
     }
-    case "ready-after-failure":
+    case "D10":
+      return draft == null
+        ? {
+            title,
+            detail: `${newerWorkTitle(change.next, reader)}${
+              change.acceptedVersion === undefined
+                ? ""
+                : ` · you see the version accepted at ${reader.clock(change.acceptedVersion.acceptedAt)}`
+            }`,
+          }
+        : { title, detail: "" };
+    case "C1":
+    case "C2":
+      if (draft?.kind === "accepting")
+        return { title, detail: `Putting ${label} on the Preview`, button: "Stop" };
       return {
-        title: WORK_CARD_WORDS.readyToAccept,
-        detail: `${changeTitle} · changed since it did not pass`,
+        title,
+        detail: status.sentence,
+        button: status.press === "Stop" ? status.press : "View",
       };
-    case "ready-stopped":
+    case "D6":
+      return failure(true);
+    case "C10":
+    case "C10-unavailable":
+      return failure(false);
+    case "D7":
       return {
-        title: WORK_CARD_WORDS.readyToAccept,
-        detail: `${changeTitle} · ${status.word}`,
-      };
-    case "ready-could-not-build":
-      return {
-        title: WORK_CARD_WORDS.readyToAccept,
-        detail: `${changeTitle} · ${mateName} could not put it on the Preview`,
-      };
-    case "accepting-already-built":
-    case "accepting-building":
-    case "accepting-waiting-offline":
-    case "accepting-waiting-stage":
-    case "accepting-unavailable": {
-      const { word } = status;
-      return {
-        title: `Putting ${label} on the Preview${thenMerges}`,
-        detail: word,
-        button: "Stop",
-      };
-    }
-    case "rebuilding": {
-      const { sentence, press } = status;
-      return { title: sentence, detail: "", button: press === "Stop" ? press : "View" };
-    }
-    case "failed":
-    case "rebuild-failed": {
-      const { build } = status;
-      const failed = build?.kind === "failed" ? build : undefined;
-      const failure = failureWords(failed?.step, failed?.reason);
-      const health = failed?.step?.phase === "health" && phrase === "failed";
-      const outcome =
-        phrase === "failed" ? "did not pass on the Preview" : "did not pass on the current main";
-      return {
-        title: `${label} ${outcome}`,
-        detail: [failure, notice ?? (health ? `Tell ${mateName} what to change` : "")]
-          .filter(Boolean)
-          .join(" · "),
-      };
-    }
-    case "rule-stopped":
-      return {
-        title: `Automatic accept stopped for ${label}`,
+        title,
         detail: change.previewBuild?.state === "failed" ? "It did not pass on the Preview." : "",
         button: "Review",
       };
-    case "blocked-github-disconnected":
-      return {
-        title: GITHUB_DISCONNECTED,
-        detail: changeNextWords(change, reader) ?? "",
-      };
-    case "blocked-base-not-accepted":
-      return {
-        title: `${label} is built on ${base}, which is not accepted yet`,
-        detail: `Accept ${base} first`,
-      };
-    case "blocked-base-dropped":
-    case "base-dropped":
-      return {
-        title: `${label} is built on ${base}, which was dropped`,
-        detail: "",
-      };
-    case "blocked-holds-other-work": {
-      const [number] = blockingHolds(change.holds);
-      const held = number === undefined ? "other work" : changeReference(number, titleOf);
-      const authorId =
-        number === undefined
-          ? undefined
-          : reader.relatedChange?.(change.repo, number)?.authorUserId;
-      const heldBy = authorId == null ? undefined : reader.person(authorId);
-      return {
-        title: `${label} contains ${heldBy === undefined ? held : `${heldBy}'s ${held}`}`,
-        detail: "It was not started from it",
-      };
-    }
-    case "base-first":
-      return { title: `Merge ${base} first`, detail: "" };
-    case "merge-waits-base":
-      return {
-        title: `${label} merges when ready`,
-        detail: `Waiting for ${base} to merge`,
-        button: "Not now",
-      };
-    case "sending-pending":
-      return {
-        ...preview,
-        detail: "GitHub does not have this version yet",
-      };
-    case "sending-behind":
-      return {
-        ...preview,
-        detail:
-          github === undefined
-            ? "GitHub still has the earlier version"
-            : { github, after: " still has the earlier version" },
-      };
-    case "sending-diverged":
-      return {
-        ...preview,
-        detail: "The version on GitHub differs",
-      };
-    case "mergeable": {
+    case "D8":
+      switch (draft?.kind === "blocked" ? draft.reason : undefined) {
+        case "base not accepted":
+          return {
+            title,
+            detail: `${label} is built on ${base}, which is not accepted yet · Accept ${base} first`,
+          };
+        case "base dropped":
+          return { title, detail: `${label} is built on ${base}, which was dropped` };
+        case "holds other work": {
+          const [number] = blockingHolds(change.holds);
+          const held = number === undefined ? "other work" : changeReference(number, titleOf);
+          const heldAuthor =
+            number === undefined
+              ? undefined
+              : reader.relatedChange?.(change.repo, number)?.authorUserId;
+          const heldBy = heldAuthor == null ? undefined : reader.person(heldAuthor);
+          return {
+            title,
+            detail: `${label} contains ${heldBy === undefined ? held : `${heldBy}'s ${held}`} · It was not started from it`,
+          };
+        }
+        default:
+          return failure(true);
+      }
+    case "C13":
+      return { title, detail: changeNextWords(change, reader) ?? "" };
+    case "C6c":
+      if (side?.kind === "base-dropped")
+        return { title, detail: `${label} is built on ${base}, which was dropped` };
+      if (side?.kind === "merge-waits")
+        return { title, detail: `Waiting for ${base} to merge`, button: "Not now" };
+      return { title, detail: `Merge ${base} first` };
+    case "C7":
+      switch (side?.kind === "sending" ? side.reason : undefined) {
+        case "behind":
+          return {
+            title,
+            detail:
+              github === undefined
+                ? "GitHub still has the earlier version"
+                : { github, after: " still has the earlier version" },
+          };
+        case "diverged":
+          return { title, detail: "The version on GitHub differs" };
+        default:
+          return { title, detail: "GitHub does not have this version yet" };
+      }
+    case "C3":
+    case "C4":
+    case "C4b":
+    case "C5": {
       const modeKey =
         note === "accepted-by-rule" ? acceptanceMode(authorId, reader.userId) : undefined;
       const mode = modeKey === undefined ? undefined : ACCEPTANCE_MODE_WORDS[modeKey];
@@ -552,7 +582,7 @@ function standingSheetWords(
             ? "It is a change now"
             : undefined);
         return {
-          ...preview,
+          title,
           detail: [
             introduction,
             offPreview === undefined ? undefined : capital(ready),
@@ -568,14 +598,14 @@ function standingSheetWords(
         const namedAsk =
           author === undefined ? "You were asked to merge" : `${author} asks you to merge`;
         return {
-          title: `${namedAsk} ${label}`,
-          detail: offPreview === undefined ? titleDetail : `${titleDetail} · ${ready}`,
+          title,
+          detail: `${namedAsk} ${label} · ${offPreview === undefined ? titleDetail : `${titleDetail} · ${ready}`}`,
           namedAsk,
         };
       }
       if (!mayMerge) {
         return {
-          ...preview,
+          title,
           detail: `${offPreview === undefined ? "" : `${capital(ready)} · `}${accepted}Waits for ${merger}${task}`,
           button: "View",
         };
@@ -588,9 +618,9 @@ function standingSheetWords(
             ? "checks running"
             : `checks ${checks === "passing" ? "passing" : "failed"}`;
       return {
-        title: someoneElses ? `${named} is ready to merge` : `${label} is ready to merge`,
+        title,
         detail: someoneElses
-          ? [titleDetail, offPreview].filter(Boolean).join(" · ")
+          ? [`${named} is ready to merge`, titleDetail, offPreview].filter(Boolean).join(" · ")
           : github === undefined
             ? `${accepted}${capital(status.previewNote ?? "")}${task}`
             : pr(
@@ -598,17 +628,23 @@ function standingSheetWords(
               ),
       };
     }
-    case "github-wait-checks": {
+    case "C6":
+    case "C6b": {
+      if (side?.kind === "merge-waits") {
+        const statusDetail = changeStatusWord(status);
+        return { title, detail: pr(statusDetail), statusDetail, button: "Not now" };
+      }
+      if (step.cell === "C6b") return { title, detail: pr() };
       const failed = change.pullRequest?.checks === "failing";
       const handoff = change.checksGivenUp != null && readerWords.isAuthor;
       return failed
         ? {
-            title: `GitHub's checks failed on ${label}`,
+            title,
             detail: pr(handoff ? `Tell ${mateName} what to change` : undefined),
             ...(handoff ? { button: "Review" as const } : {}),
           }
         : {
-            title: `${label} waits for GitHub's checks`,
+            title,
             detail: pr(
               change.pullRequest?.checks === "pending"
                 ? "required checks running"
@@ -616,80 +652,58 @@ function standingSheetWords(
             ),
           };
     }
-    case "github-wait-review":
+    case "C9":
       return {
-        title: `${label} needs a review on GitHub`,
-        detail: pr(),
-      };
-    case "merge-waits-checks":
-    case "merge-waits-review": {
-      const statusDetail = changeStatusWord(status);
-      return {
-        title: `${label} merges when ready`,
-        detail: pr(statusDetail),
-        statusDetail,
-        button: "Not now",
-      };
-    }
-    case "not-merged":
-    case "not-merged-conflict":
-    case "not-merged-refused":
-    case "not-merged-check-failed":
-    case "not-merged-no-right":
-    case "not-merged-turned-off":
-    case "not-merged-not-now":
-      return {
-        title: `${label} was not merged`,
-        detail: [notMergedReasonWords(phrase, change.mergeRefusal, titleOf), notice]
+        title,
+        detail: [
+          side?.kind === "not-merged"
+            ? notMergedReasonWords(side.reason, change.mergeRefusal, titleOf)
+            : undefined,
+          notice,
+        ]
           .filter(Boolean)
           .join(" · "),
         button: "Review",
       };
-    case "conflict": {
+    case "C8": {
+      if (side?.kind === "not-merged")
+        return {
+          title,
+          detail: [notMergedReasonWords(side.reason, change.mergeRefusal, titleOf), notice]
+            .filter(Boolean)
+            .join(" · "),
+          button: "Review",
+        };
       const files = change.conflictPaths?.length;
       const count =
         files === undefined || files === 0
           ? ""
           : `${String(files)} ${files === 1 ? "file" : "files"}`;
       return {
-        title: `${label} conflicts with main`,
+        title,
         detail: [count, notice].filter(Boolean).join(" · "),
         button: asks || (notice !== undefined && presses.includes("review")) ? "Review" : "View",
       };
     }
-    case "preview-not-yet": {
-      const words = previewNotYetWords(mateName, readerWords.accept);
-      return { ...words, listDetail: words.detail };
+    case "C10-not-yet": {
+      const { detail } = previewNotYetWords(mateName, readerWords.accept);
+      return { title, detail, listDetail: detail };
     }
-    case "newer-work": {
-      const time =
-        change.acceptedVersion === undefined ? "" : reader.clock(change.acceptedVersion.acceptedAt);
+    case "C11":
       return {
-        ...preview,
-        detail: `${newerWorkTitle(change.next, reader)}${time === "" ? "" : ` · you see the version accepted at ${time}`}`,
-      };
-    }
-    case "merging-claimed":
-    case "merging-unknown":
-      return {
-        title: `Merging ${label}`,
-        detail: phrase === "merging-unknown" ? "Waiting for GitHub's answer" : "",
+        title,
+        detail:
+          side?.kind === "merging" && side.reason === "unknown"
+            ? "Waiting for GitHub's answer"
+            : "",
         button: null,
       };
-    case "merged-in-mate":
-      return { title: note === "merged-by-rule" ? MERGED_AUTOMATICALLY : "Merged", detail: "" };
-    case "merged-on-github":
+    case "C12":
       return {
-        title: note === "merged-by-rule" ? MERGED_AUTOMATICALLY : "Merged on GitHub",
-        detail: "",
+        title,
+        detail: side?.kind === "dropped" && side.reason === "on GitHub" ? "Dropped on GitHub" : "",
       };
-    case "merged-as-part-of":
-      return { title: "Merged as part of another change", detail: "" };
-    case "dropped-in-mate":
-      return { title: "Dropped", detail: "" };
-    case "dropped-on-github":
-      return { title: "Dropped on GitHub", detail: "" };
     default:
-      return { title: changeTitle, detail: "" };
+      return { title, detail: "" };
   }
 }

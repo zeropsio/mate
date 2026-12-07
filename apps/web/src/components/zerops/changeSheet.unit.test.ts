@@ -1,16 +1,123 @@
-import { actOnBasePress } from "@t3tools/client-runtime/zerops";
+import { actOnBasePress, changeStandingLine } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import {
   baseStandingLiterals as B,
   changeNoticeLiterals,
   cutoverPreviewBuild,
+  readyNoteColleagueLiterals,
   standingLiterals as S,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
+import { workPhase, type WorkCellId } from "@t3tools/client-runtime/zerops/phaseWords";
 import { runVersionLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import { HqChange, type ChangeLink } from "@t3tools/shared/hqChanges";
 import { Schema } from "effect";
 import { expect, it } from "vite-plus/test";
 import { changeSheetVerdict, reviewRunTarget } from "./review/ZeropsChangeReview.logic";
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const title = standingTitle(step, readerWords.draftLabel); → const title = readerWords.draftLabel ?? "Change";
+it("MN+1: Every HQ standing that once had its own phrase stands in one work cell, and the review sheet's title, the strip's word and the Mate row's title are that cell's word; breaks: the review sheet says Conflicts with main while the strip says clashes with main", () => {
+  const L = { ...S, ...readyNoteColleagueLiterals };
+  type Name = {
+    [K in keyof typeof L]: (typeof L)[K] extends { readonly standing: unknown } ? K : never;
+  }[keyof typeof L];
+  // One row per former phrase key: the HQ answer that carried it, its cell and the cell's word.
+  const cases: Partial<Record<Name, readonly [WorkCellId, string]>> = {
+    working: ["D1", "Building"],
+    acceptingBuilding: ["C1", "Checking"],
+    acceptingThenMerges: ["C2", "Checking · then it merges"],
+    acceptingOffline: ["C1", "Checking"],
+    acceptingStage: ["C1", "Checking"],
+    acceptingUnavailable: ["C1", "Checking"],
+    rebuilding: ["C1", "Checking"],
+    failed: ["D6", "Check didn’t pass"],
+    ruleStopped: ["D7", "Automatic accept stopped"],
+    blockedBaseNotAccepted: ["D8", "Couldn’t prepare it"],
+    blockedBaseDropped: ["D8", "Couldn’t prepare it"],
+    blockedHoldsOtherWork: ["D8", "Couldn’t prepare it"],
+    blockedGitHubDisconnected: ["C13", "Can’t merge · GitHub disconnected"],
+    ready: ["D9", "Ready to accept"],
+    readyFirstVersion: ["D9", "Ready to accept"],
+    readyBuiltWhileWorking: ["D9", "Ready to accept"],
+    readyAfterFailure: ["D9", "Ready to accept"],
+    readyStopped: ["D9", "Ready to accept"],
+    readyCouldNotBuild: ["D9", "Ready to accept"],
+    newerWorkMerger: ["D10", "Building"],
+    mergedInMate: ["M15", "In main"],
+    mergedOnGitHub: ["M15", "In main"],
+    mergedAsPartOf: ["M15", "In main"],
+    droppedInMate: ["C12", "Dropped"],
+    droppedOnGitHub: ["C12", "Dropped"],
+    mergingClaimed: ["C11", "Merging"],
+    mergingUnknown: ["C11", "Merging"],
+    sendingPending: ["C7", "Sending to GitHub"],
+    sendingBehind: ["C7", "Sending to GitHub"],
+    sendingDiverged: ["C7", "Sending to GitHub"],
+    conflictAuthor: ["C8", "Clashes with main"],
+    notMergedConflict: ["C8", "Clashes with main"],
+    rebuildFailedAuthor: ["C10", "No longer builds on main"],
+    baseDropped: ["C6c", "Base was dropped"],
+    baseFirst: ["C6c", "Waits for another work"],
+    mergeWaitsBase: ["C6c", "Waits for another work"],
+    githubWaitChecks: ["C6", "Waits for GitHub checks"],
+    mergeWaitsChecks: ["C6", "Waits for GitHub checks"],
+    githubWaitReview: ["C6b", "Waits for a GitHub review"],
+    mergeWaitsReview: ["C6b", "Waits for a GitHub review"],
+    notMergedAuthor: ["C9", "Didn’t merge"],
+    notMergedCheck: ["C9", "Didn’t merge"],
+    notMergedNoRight: ["C9", "Didn’t merge"],
+    notMergedTurnedOff: ["C9", "Didn’t merge"],
+    notMergedNotNow: ["C9", "Didn’t merge"],
+    notMergedUnknown: ["C9", "Didn’t merge"],
+    mergeableAuthor: ["C3", "Ready to merge"],
+    unknownDraft: ["unknown", "Draft"],
+  };
+  const { acceptedVersion, versions: _versions, ...record } = changeNoticeLiterals.accepted;
+  const read = Schema.decodeUnknownSync(HqChange);
+  const reader = { mateName: "Wren", userId: "dana", person: (id: string) => id };
+  const titles = (answer: (typeof L)[Name], previewBuild?: typeof cutoverPreviewBuild) => {
+    const { standing } = answer;
+    const change = read({
+      ...record,
+      ...(standing.change == null ? {} : { acceptedVersion }),
+      ...(standing.draft == null
+        ? {}
+        : { revision: { head: acceptedVersion.head, text: "draft-text", state: "ready" } }),
+      ...answer,
+      ...(previewBuild === undefined ? {} : { previewBuild }),
+    });
+    const line = changeStandingLine(change, { ...reader, clock: (iso: string) => iso });
+    const sheet = changeSheetVerdict(change, changeReviewLook(change, undefined, true), {
+      canViewBase: true,
+      conflictCount: 0,
+      mateName: reader.mateName,
+      nameOf: reader.person,
+      now: Date.parse("2026-01-15T08:30:00Z"),
+      parts: [],
+      viewerId: reader.userId,
+    });
+    const strip = workPhase(line!.step);
+    return {
+      cell: line?.step.cell,
+      sheet: sheet.title,
+      row: line?.review?.title,
+      strip: strip.charAt(0).toUpperCase() + strip.slice(1),
+    };
+  };
+  for (const [name, [cell, title]] of Object.entries(cases) as [Name, [WorkCellId, string]][]) {
+    expect(titles(L[name]), name).toEqual({
+      cell,
+      sheet: title,
+      row: title,
+      strip: cell === "unknown" ? "" : title,
+    });
+  }
+  expect(titles(S.rebuildFailedAcceptAgain, cutoverPreviewBuild)).toEqual({
+    cell: "C10-not-yet",
+    sheet: "Not on the Preview yet",
+    row: "Not on the Preview yet",
+    strip: "Not on the Preview yet",
+  });
+});
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | changePastActor(version?.acceptedBy, reader) → changePastActor(authorId ?? undefined, reader)
 it("MN338: The sheet credits the selected version's recorded acceptor after a hand-over and uses You only for that person; breaks: a version is credited to the current author or an unrecorded acceptor", () => {
@@ -63,7 +170,7 @@ it("MN248: The version check and run address the selected change's repository an
   expect(reviewRunTarget(change, { ...version, builtTree: null })).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | look.row?.phraseKey === "preview-not-yet" && firstAccept !== undefined → false
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | cell === "C10-not-yet" && firstAccept !== undefined → false
 it("MN224: A sheet that offers Accept calls its work a draft and a blocked one opens its base", () => {
   const { acceptedVersion, versions: _versions, ...record } = changeNoticeLiterals.accepted;
   const { base, number, title } = B.baseNotAccepted;
@@ -82,7 +189,7 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
   const rows = [
     {
       change: blocked,
-      phrase: "blocked-base-not-accepted",
+      cell: "D8",
       author: true,
       baseVisible: true,
       heading: "Draft",
@@ -92,7 +199,7 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
     },
     {
       change: blockedReader,
-      phrase: "blocked-base-not-accepted",
+      cell: "D8",
       author: false,
       baseVisible: true,
       heading: "Draft",
@@ -102,7 +209,7 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
     },
     {
       change: blockedReader,
-      phrase: "blocked-base-not-accepted",
+      cell: "D8",
       author: false,
       baseVisible: false,
       heading: "Draft",
@@ -112,7 +219,7 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
     },
     {
       change: { ...draft, ...S.blockedBaseDropped },
-      phrase: "blocked-base-dropped",
+      cell: "D8",
       author: true,
       baseVisible: true,
       heading: "Draft",
@@ -122,7 +229,7 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
     },
     {
       change: { ...record, number, title, base, ...S.baseDropped, acceptedVersion },
-      phrase: "base-dropped",
+      cell: "C6c",
       author: true,
       baseVisible: true,
       heading: "Change",
@@ -132,7 +239,7 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
     },
     {
       change: { ...cutover, ...S.rebuildFailedAcceptAgain },
-      phrase: "preview-not-yet",
+      cell: "C10-not-yet",
       author: true,
       baseVisible: false,
       heading: "Draft",
@@ -142,7 +249,7 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
     },
     {
       change: { ...cutover, ...S.rebuildFailedReader },
-      phrase: "preview-not-yet",
+      cell: "C10-not-yet",
       author: false,
       baseVisible: false,
       heading: "Change",
@@ -156,7 +263,6 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
     const relatedChange = (number: number) =>
       row.baseVisible && number === B.layout.number ? B.layout : undefined;
     const look = changeReviewLook(row.change, undefined, row.author);
-    expect(look.row?.phraseKey).toBe(row.phrase);
     const sheet = changeSheetVerdict(row.change, look, {
       canViewBase: true,
       conflictCount: 0,
@@ -167,8 +273,9 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
       relatedChange,
       viewerId: row.author ? "dana" : "sam",
     });
-    expect(sheet.kindLabel, row.phrase).toBe(row.heading);
-    expect(sheet.body.match(/\b(?:draft|change)\b/u)?.[0], row.phrase).toBe(row.work);
+    expect(sheet.cell).toBe(row.cell);
+    expect(sheet.kindLabel, row.cell).toBe(row.heading);
+    expect(sheet.body.match(/\b(?:draft|change)\b/u)?.[0], row.cell).toBe(row.work);
     expect([
       ...sheet.basePresses.map(({ press }) => press.kind),
       ...sheet.writes.map(({ press }) => press),

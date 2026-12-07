@@ -119,7 +119,7 @@ export function projectAttention(
     if (
       row?.tone !== "asks" ||
       row.words === undefined ||
-      row.phraseKey !== "conflict" ||
+      row.step.cell !== "C8" ||
       !row.presses.includes("ask-mate")
     )
       continue;

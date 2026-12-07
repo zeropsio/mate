@@ -158,12 +158,12 @@ it("RV27: Review names the live release HQ proves for the selected Work, and sho
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | return change.merge?.state === "merged" ? changePastActor(change.merge.by, reader) : undefined; → return change.merge?.state === "merged" ? undefined : undefined;
 it("RV37: A merged change's sheet names the person HQ recorded merging it, as you for that person; breaks: a colleague's merge reads as anonymous once the conversation no longer has a line for it", () => {
   const change = changeNoticeLiterals.merged;
-  const title = (viewerId: string) =>
+  const body = (viewerId: string) =>
     changeSheetVerdict(change, changeReviewLook(change, undefined), { ...reviewContext, viewerId })
-      .title;
-  expect(title("dana")).toContain("Ada K.");
-  expect(title("ada")).toContain("you");
-  expect(title("ada")).not.toContain("Ada K.");
+      .body;
+  expect(body("dana")).toContain("Ada K.");
+  expect(body("ada")).toContain("you");
+  expect(body("ada")).not.toContain("Ada K.");
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const canMerge = readerWords.isAuthor && mayMerge === true; → const canMerge = readerWords.isAuthor && mayMerge === false;
@@ -275,7 +275,7 @@ it("RV16: The sheet's body names who can merge a ready draft and whether the Mat
   }
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | title: newerWorkTitle(change.next, reader), → title: newerWorkTitle(undefined, reader),
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | body: `${newerWorkTitle(change.next, reader)}. You see → body: `${newerWorkTitle(undefined, reader)}. You see
 it("RV25: An older Preview of newer work addresses the person HQ names as you when they read it", () => {
   const change = {
     ...changeNoticeLiterals.accepted,
@@ -291,8 +291,12 @@ it("RV25: An older Preview of newer work addresses the person HQ names as you wh
     now: Date.parse(change.updatedAt),
     parts: [],
   };
-  expect(changeSheetVerdict(change, look, { ...context, viewerId: "ada" }).title).toContain("You");
-  expect(changeSheetVerdict(change, look, { ...context, viewerId: "dana" }).title).toContain("Ada");
+  expect(changeSheetVerdict(change, look, { ...context, viewerId: "ada" }).body).toContain(
+    "You have newer work",
+  );
+  expect(changeSheetVerdict(change, look, { ...context, viewerId: "dana" }).body).toContain(
+    "Ada has newer work",
+  );
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const notice = changeNoticeWords(look.row?.notice, mateName); → const notice = changeNoticeWords(undefined, mateName);
@@ -362,7 +366,9 @@ it("RV24: A rule-accepted change keeps its acceptance visible and names the repl
   expect(sheet(change).statusDetail).toBeDefined();
   expect(sheet(changeNoticeLiterals.accepted).statusDetail).toBeUndefined();
   expect(sheet(change).notes).toEqual([]);
-  expect(sheet(change, [{ ...next, repo: "a-different-repo" }]).notes).toEqual([]);
+  expect(sheet(change, [{ ...next, repo: "a-different-repo" }]).notes).toEqual([
+    "This version is not on the Preview now.",
+  ]);
   expect(sheet(change, [current, next]).notes).toEqual([]);
   expect(sheet(change, [next]).notes).toEqual([
     `This version is no longer on the Preview. Change #${next.number} is there now.`,
@@ -451,7 +457,7 @@ it("RV17: A change ready to merge says each note HQ gives it on its own line; br
         ...standingLiterals.mergeableReader,
         standing: standingLiterals.mergeableMainMoved.standing,
       },
-      title: "Waiting for a merge",
+      title: "Checked",
       notes: [],
     },
   ];

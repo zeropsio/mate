@@ -5,10 +5,28 @@
 
 import { hasMate } from "./mateEnvironments.ts";
 import { projectNameInApp, type ZeropsGroupPendingMember } from "./groups.ts";
-import { isRecipeProposal, recipeProposalRedone, type FlowPullRequest } from "./projectFlow.ts";
+import { isRecipeProposal, type FlowPullRequest } from "./projectFlow.ts";
+import { unnamedStandingReader } from "./standingReader.ts";
+import { changeWorkStep } from "./work/workStep.ts";
 import { mateHasNoContainer, type ZeropsCandidate } from "./candidates.ts";
 import { crewPossessive } from "./crew/phrases.ts";
 import { mateStopStanding } from "./mateState.ts";
+
+/**
+ * A Mate's automatic proposal of the recipe's missing tiers (`isRecipeProposal`) that conflicts
+ * with main: zcp composes it again from main by itself, and Core lands it or closes it, so nobody
+ * is asked. One that stays open otherwise is one Core refused — it judges a recipe change once, on
+ * its push — and only a person lands it; one whose Mate is gone nobody redoes.
+ */
+function recipeProposalRedone(
+  pull: Pick<FlowPullRequest, "kind" | "title" | "repository" | "number" | "standing" | "mateGone">,
+): boolean {
+  return (
+    isRecipeProposal(pull) &&
+    pull.mateGone !== true &&
+    changeWorkStep({ ...pull, repo: pull.repository }, {}, unnamedStandingReader).cell === "C8"
+  );
+}
 
 /** Where the project's recipe stands, as the Mate's dialog tells it. */
 export type NewMateRecipe = "reading" | "recipe" | "none";

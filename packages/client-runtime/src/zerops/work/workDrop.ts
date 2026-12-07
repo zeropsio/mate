@@ -2,7 +2,6 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import type { StandingReader } from "../standingReader.ts";
 import type { ReviewAction } from "../changeAct.ts";
-import type { ChangeReviewLook } from "../draftLook.ts";
 
 export type ChangeWrite = Extract<ReviewAction, { readonly write: unknown }>;
 
@@ -35,17 +34,20 @@ export function workDropConfirmation({
   };
 }
 
-/** A Drop or a landing is final for this work. The next request starts a new one. */
+/**
+ * A Drop or a landing is final for this work. The next request starts a new one. `dropped` is the
+ * work's step standing dropped (C12).
+ */
 export function workAftermath(
   change: HqChange,
-  look: ChangeReviewLook,
+  dropped: boolean,
   title: string | undefined,
   reader: Pick<StandingReader, "mateName" | "userId" | "person">,
   mayAsk: boolean,
   when?: string,
 ) {
   const { mateName } = reader;
-  if (look.row?.phraseKey === "dropped-in-mate" || look.row?.phraseKey === "dropped-on-github") {
+  if (dropped) {
     const actor =
       change.closedByMate === true
         ? mateName

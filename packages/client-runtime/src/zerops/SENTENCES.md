@@ -158,7 +158,6 @@ next: ZV558
 - ZV226 — Only a failed open-change or describe-change with an error has a refusal to show; breaks: a completed handover or a different tool call shows a change refusal
 - ZV227 — A Draft keeps its title and standing for every reader HQ answers, with View and no presses for a colleague; breaks: a colleague loses the Draft or can accept it
 - ZV228 — A colleague's Draft keeps quiet standing when HQ asks its author
-- ZV229 — Each standing takes its phrase key from HQ's reason and note, and a ready Draft keeps its phrase when the Change has newer work
 - ZV230 — Working, settled and unknown standings have no tone so a dropped change leaves the strip, and a missing HQ answer yields no row
 - ZV231 — The row keeps the exact presses in the order HQ offers them so Drop stays after the offered action
 - ZV232 — A visible standing counts in Needs you only when HQ says it waits on this reader, so two mergers can see the same presses and different counts
@@ -204,7 +203,6 @@ next: ZV558
 - ZV276 — The switch is changeable only when HQ offers it to this reader
 - ZV277 — Lowering is offered only when a choice takes Merge from the rule and this reader has merges waiting
 - ZV278 — An acceptance that will merge and a change merged by rule keep HQ's notes, and a change ready to merge names the rule exactly when HQ says the rule accepted its version; breaks: the rule line appears for a person's Accept or in another standing
-- ZV279 — An unrecognized reason keeps the not-merged row and only HQ's presses
 - ZV280 — A conversation keeps an admitted change's Merge and its Drop or GitHub close as facts; breaks: a turn misses what landed while it ran, or a repair notice stays after its change was closed on GitHub.
 - ZV281 — A replay keeps the same notice keys after more facts arrive; breaks: the chat counts the same Merge again on reconnect.
 - ZV282 — A conversation can only show notices from its own reader-visible HQ changes; breaks: another Mate's change or a change the reader no longer sees appears in the chat.
@@ -231,8 +229,6 @@ next: ZV558
 - ZV319 — A blocked Draft shows the failure tone to both the person HQ asks and a colleague
 - ZV320 — Newer work gives amber to the author HQ asks and stays quiet for a colleague
 - ZV321 — Accepting, merging and waiting give blue for an unseen reply and otherwise no dot
-- ZV330 — A ready Draft with an unfamiliar note keeps the plain ready row and its offers; breaks: a note from a newer HQ blanks a Draft
-- ZV331 — Accepting an already-built Draft uses HQ's check-only phrase and keeps Stop in the offered order; breaks: the composer calls a check a fresh build
 - ZV332 — A passed work build supplies no Accepted version and adds nothing to the Versions fold for any reader; breaks: the work build appears as version 1
 - ZV333 — The Mate's start question is visible to readers and only its owner can Answer; breaks: colleagues cannot see the question or are offered a press into the Mate's chat
 - ZV335 — A numbered reference says Draft for the displayed draft and Change for the accepted row; breaks: a draft is called a change before Accept

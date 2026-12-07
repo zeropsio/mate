@@ -16,7 +16,7 @@ import {
   standingLiterals,
   taskStandingLiterals,
 } from "./standingLiterals.ts";
-import { readerMove, standingRow } from "./standingTable.ts";
+import { readerMove, standingFacts } from "./standingTable.ts";
 
 const reader = {
   mateName: "Theo",
@@ -28,9 +28,10 @@ const reader = {
 it("ZV382: A colleague who cannot stop a Draft's running Preview build sees its build standing in place of the author's name", () => {
   const change = { ...standingLiterals.acceptingBuildingReader, repo: "app", authorUserId: "dana" };
   const colleague = { ...reader, userId: "ada", person: () => "Dana" };
-  const row = standingRow(change);
-  expect(row?.phraseKey).toBe("accepting-building");
-  expect(row?.presses).toEqual([]);
+  expect(changeStandingLine({ ...change, number: 7, title: "Colours" }, colleague)?.step.cell).toBe(
+    "C1",
+  );
+  expect(standingFacts(change)?.presses).toEqual([]);
   expect(changeNextWords(change, colleague)).toContain(colleague.mateName);
   expect(changeNextWords(change, colleague)).not.toContain("Dana");
 });
@@ -133,7 +134,7 @@ it("ZV245: A Draft names the person HQ offers Accept to and the person HQ record
   const person = (id: string) => (id === "dana" ? "Dana" : "Ada");
   for (const [answer, userId, state, sentence] of cases) {
     const change = { ...answer, authorUserId: "dana" };
-    const words = changeStandingWords(change, standingRow(change), {
+    const words = changeStandingWords(change, standingFacts(change), {
       ...reader,
       userId,
       person,
@@ -175,12 +176,12 @@ it("ZV374: A Draft's words name its Mate as working in its chat, with what Accep
       [undefined, undefined],
     ] as const) {
       const person = { ...reader, userId };
-      const words = changeStandingWords(change, standingRow(change), person, holder);
+      const words = changeStandingWords(change, standingFacts(change), person, holder);
       expect(words.chatWorking, userId).toBe(expected);
     }
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | row.presses.length > 0 || (row.draft && row.phraseKey !== "unknown") → row.presses.length > 0
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | row.presses.length > 0 || (row.draft && change.standing?.draft?.kind !== "unknown") → row.presses.length > 0
 it("ZV227: A Draft keeps its title and standing for every reader HQ answers, with View and no presses for a colleague; breaks: a colleague loses the Draft or can accept it", () => {
   for (const change of navigationStandingLiterals) {
     if (change.standing?.draft == null) continue;
@@ -199,7 +200,8 @@ it("ZV227: A Draft keeps its title and standing for every reader HQ answers, wit
       );
       expect(colleague, `${userId}: ${change.title}`).toMatchObject({
         title: change.title,
-        phraseKey: author?.phraseKey,
+        draft: author?.draft,
+        workKind: author?.workKind,
         step: { waits: false },
         tone: author?.tone === "none" ? "none" : "quiet",
         presses: [],
@@ -213,11 +215,11 @@ it("ZV227: A Draft keeps its title and standing for every reader HQ answers, wit
 it("ZV228: A colleague's Draft keeps quiet standing when HQ asks its author", () => {
   const author = navigationStandingLiteral(1, "Colours", standingLiterals.ready);
   const colleague = { ...author, asks: false, may: [] };
-  expect(standingRow(author)?.tone).toBe("asks");
-  expect(standingRow(colleague)?.tone).toBe("quiet");
+  expect(standingFacts(author)?.tone).toBe("asks");
+  expect(standingFacts(colleague)?.tone).toBe("quiet");
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | button: canViewChange(row) ? standingButton(row, words) : undefined, → button: canViewChange(row) && row.phraseKey !== "working" ? standingButton(row, words) : undefined,
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | button: canViewChange(row, change) ? standingButton(row, words) : undefined, → button: canViewChange(row, change) && step.cell !== "D1" ? standingButton(row, words) : undefined,
 it("ZV367: A working Draft offers View without asking for review", () => {
   for (const change of mateWorkLiterals.workingDrafts) {
     expect(changeStandingLine(change, reader)).toMatchObject({

@@ -14,7 +14,9 @@ import {
   standingLiterals,
 } from "./standingLiterals.ts";
 import { changeNoticeRows } from "./changeNotices.ts";
-import { standingRow } from "./standingTable.ts";
+import { standingFacts } from "./standingTable.ts";
+import { unnamedStandingReader } from "./standingReader.ts";
+import { changeWorkStep } from "./work/workStep.ts";
 
 // witness: packages/client-runtime/src/zerops/changeNotices.ts | put("closed", change.closedAt, { phraseKey: "dropped" }); → undefined;
 it("ZV368: An HQ-confirmed Drop keeps its Dropped notice and clears its offered presses", () => {
@@ -42,8 +44,8 @@ it("ZV368: An HQ-confirmed Drop keeps its Dropped notice and clears its offered 
     may: [],
     asks: false,
   } as const;
-  expect(standingRow(closed)).toMatchObject({
-    phraseKey: "dropped-in-mate",
+  expect(changeWorkStep(closed, {}, unnamedStandingReader).cell).toBe("C12");
+  expect(standingFacts(closed)).toMatchObject({
     workKind: "draft",
     presses: [],
   });
@@ -67,8 +69,8 @@ it("ZV398: A Draft a person dropped reads Dropped, as one its Mate dropped; brea
     may: [],
     asks: false,
   } as const;
-  expect(standingRow(dropped)).toMatchObject({
-    phraseKey: "dropped-in-mate",
+  expect(changeWorkStep(dropped, {}, unnamedStandingReader).cell).toBe("C12");
+  expect(standingFacts(dropped)).toMatchObject({
     workKind: "draft",
     presses: [],
   });

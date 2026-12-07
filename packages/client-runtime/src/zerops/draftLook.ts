@@ -1,6 +1,6 @@
 import { isActiveChange, type HqChange } from "@t3tools/shared/hqChanges";
 import { workTitleOf } from "./work/workTitle.ts";
-import { standingRow } from "./standingTable.ts";
+import { standingFacts } from "./standingTable.ts";
 
 type DraftDisposition = "open" | "accepted" | "dropped" | "unread";
 
@@ -25,7 +25,7 @@ export function changeReviewLook(
   const draft = selectedVersion === undefined && change.revision !== undefined;
   const version = draft ? undefined : change.acceptedVersion;
   return {
-    row: standingRow(change, mayAskMate),
+    row: standingFacts(change, mayAskMate),
     open: isActiveChange(change.state) && change.pullRequest?.state !== "merged",
     title: workTitleOf({
       repo: change.repo,

@@ -71,7 +71,9 @@ import {
   type ProjectAttentionItem,
 } from "./projectAttention.ts";
 import { byNewest, type FlowPullRequest } from "./projectFlow.ts";
-import { standingRow } from "./standingTable.ts";
+import { standingFacts } from "./standingTable.ts";
+import { unnamedStandingReader } from "./standingReader.ts";
+import { changeWorkStep, MERGEABLE_CELLS } from "./work/workStep.ts";
 import { shortCommit, type ReleaseGate } from "./release.ts";
 import { REVIEW_LABEL, REVIEW_RELEASE_LABEL } from "./reviewVerdict.ts";
 import type { MatePart } from "./mateParts.ts";
@@ -595,8 +597,11 @@ function nextStepOf(
   if (failed !== undefined) return fromAttention("fix-deploy", failed);
 
   const mergeable = pullRequests.find((pull) => {
-    const row = standingRow(pull);
-    return row?.phraseKey === "mergeable" && row.tone === "asks" && row.presses.includes("merge");
+    const facts = standingFacts(pull);
+    if (facts?.tone !== "asks" || !facts.presses.includes("merge")) return false;
+    return MERGEABLE_CELLS.has(
+      changeWorkStep({ ...pull, repo: pull.repository }, {}, unnamedStandingReader).cell,
+    );
   });
   if (mergeable !== undefined)
     return {

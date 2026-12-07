@@ -207,7 +207,6 @@ const preview = {
   standing: {
     kind: "version",
     has: {
-      phraseKey: "preview-version",
       title: "Polish the checkout",
       at,
       version: 3,

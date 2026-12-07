@@ -45,6 +45,7 @@ it("WSA88: Board Work retains its HQ lane and shares waiting groups across equiv
     C8: ["checked", "C8"],
     C9: ["checked", "C9"],
     C10: ["checked", "C10"],
+    "C10-not-yet": ["checked", "C10-not-yet"],
     "C10-unavailable": ["checked", "C10-unavailable"],
     C11: ["checked"],
     C12: ["ended"],

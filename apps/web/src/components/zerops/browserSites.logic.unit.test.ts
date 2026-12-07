@@ -75,7 +75,6 @@ it("MN304: Each ladder address names its place and the version that runs there",
         standing: {
           kind: "version",
           has: {
-            phraseKey: "preview-version",
             title: "Colours",
             version: 3,
             at,

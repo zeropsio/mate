@@ -236,8 +236,6 @@ export const standingLiterals = {
     ...change({ kind: "blocked", reason: "GitHub disconnected" }, review, true),
     next: { who: "structure-writers", move: "reconnect" },
   },
-  question: { standing: { kind: "question" }, may: [], asks: true },
-  running: { standing: { kind: "running" }, may: [], asks: false },
 
   previewBirth: { repo: "web", part: "web", kind: "birth" } satisfies HqPreview,
   previewVersion: {
@@ -273,12 +271,6 @@ export const newerDraftReader = {
   asks: false,
   next: { who: ["dana"], move: "accept" },
 } as const;
-
-export const unknownReadyNoteLiteral = draft(
-  { kind: "ready", note: "a later note" },
-  acceptAndDrop,
-  true,
-);
 
 /** An HQ navigation record with the standing supplied by its case. */
 export function navigationStandingLiteral(

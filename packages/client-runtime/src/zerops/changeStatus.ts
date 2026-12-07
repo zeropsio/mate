@@ -6,11 +6,11 @@ import { buildProgress, previewBuildInProgress, waitingForPreviewStage } from ".
 import { buildWords, type BuildState } from "./buildWords.ts";
 import { stopPreviewBuildPin } from "./changeAct.ts";
 import type { HqDeliveryEnvironment } from "./hq/environments.ts";
-import { changeWorkStep, type WorkStep } from "./work/workStep.ts";
+import { changeWorkStep, MERGEABLE_CELLS, type WorkStep } from "./work/workStep.ts";
 import { CHECKING_WORD } from "./phaseWords.ts";
 import { displayChangeTitle } from "./projectFlow.ts";
 import { changeOnStage } from "./stageMarks.ts";
-import { standingRow, type StandingRow } from "./standingTable.ts";
+import { standingFacts, type StandingFacts } from "./standingTable.ts";
 
 import { changePastActor, unnamedStandingReader, type StandingReader } from "./standingReader.ts";
 export { changePastActor, unnamedStandingReader, type StandingReader } from "./standingReader.ts";
@@ -296,40 +296,48 @@ export function previewStageHolder(next: HqChangeNext | null | undefined, repo: 
 
 function previewBuildState(
   change: ChangeFacts,
-  row: StandingRow | undefined,
+  step: WorkStep,
+  facts: StandingFacts | undefined,
   reader: StandingReader,
 ):
   | { readonly origin: "accept" | "rebuild"; readonly state: Exclude<BuildState, { kind: "live" }> }
   | undefined {
-  const phrase = row?.phraseKey;
+  const { cell } = step;
   const draft = change.standing?.draft;
+  const side = change.standing?.change;
   const build = change.previewBuild;
-  const rebuild =
-    phrase === "rebuilding" ||
-    phrase === "rebuild-failed" ||
-    (phrase == null && build?.origin === "rebuild");
+  // The check of the accepted version on today's main: C1 checks either version, HQ's standing
+  // says which.
+  const rebuilding = draft == null && side?.kind === "rebuilding";
+  const rebuildFailed = cell === "C10" || cell === "C10-unavailable";
+  const unstated = draft == null && side == null;
+  const rebuild = rebuilding || rebuildFailed || (unstated && build?.origin === "rebuild");
   const origin = rebuild ? "rebuild" : "accept";
   const workBuild = build?.origin === "work" && change.acceptedVersion === undefined;
   const accepting = draft?.kind === "accepting";
   if (
-    phrase === "failed" ||
-    phrase === "rebuild-failed" ||
-    ((phrase === "rule-stopped" || workBuild) && build?.state === "failed")
+    cell === "D6" ||
+    draft?.kind === "failed" ||
+    rebuildFailed ||
+    ((cell === "D7" || workBuild) && build?.state === "failed")
   ) {
     const part = build?.parts?.find(({ outcome }) => outcome === "failed");
-    const step = part ?? buildProgress(build?.steps).find(({ state }) => state === "failed");
+    const failed = part ?? buildProgress(build?.steps).find(({ state }) => state === "failed");
     const reason = part?.reason ?? build?.reason;
     return {
       origin,
       state: {
         kind: "failed",
-        ...(step === undefined ? {} : { step }),
+        ...(failed === undefined ? {} : { step: failed }),
         ...(reason === undefined ? {} : { reason }),
-        ...(row?.notice === "taken" ? { told: reader.mateName } : {}),
+        ...(facts?.notice === "taken" ? { told: reader.mateName } : {}),
       },
     };
   }
-  if (phrase === "ready-stopped" || ((accepting || workBuild) && build?.state === "stopped")) {
+  if (
+    (draft?.kind === "ready" && draft.note === "stopped") ||
+    ((accepting || workBuild) && build?.state === "stopped")
+  ) {
     const actor = changePastActor(build?.stoppedBy, reader);
     const stoppedBy = actor === "you" ? "You" : actor;
     return {
@@ -341,8 +349,8 @@ function previewBuildState(
   // HQ can report work builds, and Rebuild before its standing arrives.
   const reporting =
     (build?.state === "building" || build?.state === "queued") &&
-    (build.origin === "work" || (rebuild && phrase == null));
-  if (!accepting && phrase !== "rebuilding" && !reporting) return undefined;
+    (build.origin === "work" || (rebuild && unstated));
+  if (!accepting && !rebuilding && !reporting) return undefined;
 
   const mate = reader.mateName;
   if (accepting && draft.reason === "unavailable") {
@@ -351,11 +359,12 @@ function previewBuildState(
       state: { kind: "waiting", reason: { kind: "retry", mate, at: reader.clock(draft.retryAt) } },
     };
   }
-  if (phrase === "accepting-waiting-offline" || build?.wait === "offline") {
+  const waits = accepting && draft.reason === "waiting" ? draft.wait : undefined;
+  if (waits === "offline" || build?.wait === "offline") {
     return { origin, state: { kind: "waiting", reason: { kind: "offline", mate } } };
   }
   if (
-    phrase === "accepting-waiting-stage" ||
+    waits === "stage" ||
     build?.wait === "stage" ||
     build?.reason === "stage_unavailable" ||
     build?.retryAt !== undefined
@@ -386,7 +395,7 @@ export function changeWorkStatus(
   placement: ChangePlacement = {},
 ): ChangeStatus & { readonly step: WorkStep } {
   const title = displayChangeTitle(change);
-  const row = standingRow(change);
+  const facts = standingFacts(change);
   const step = changeWorkStep(change, {}, reader);
   const { word, waits: asks } = step;
   if (step.state === "merged" || step.state === "live") {
@@ -403,13 +412,13 @@ export function changeWorkStatus(
       sentence,
     };
   }
-  const preview = previewBuildState(change, row, reader);
+  const preview = previewBuildState(change, step, facts, reader);
   if (preview !== undefined && change.state !== "closed") {
     const { origin, state: build } = preview;
     const revision = change.revision;
     const stop =
       (build.kind === "building" || build.kind === "waiting") &&
-      row?.presses.includes("stop") &&
+      facts?.presses.includes("stop") &&
       change.previewBuild?.origin !== "work"
         ? stopPreviewBuildPin(
             change.previewBuild,
@@ -438,9 +447,9 @@ export function changeWorkStatus(
       ...(stop === undefined ? {} : { stop }),
     };
   }
-  const phrase = row?.phraseKey;
+  const mergeable = MERGEABLE_CELLS.has(step.cell);
   const version = change.acceptedVersion?.number;
-  const draft = row?.draft || (row === undefined && version === undefined);
+  const draft = facts?.draft || (facts === undefined && version === undefined);
   const onPreview = version !== undefined && versionOnPreview(change, version, placement.previews);
   const place = draft
     ? placement.previews?.some(
@@ -453,7 +462,7 @@ export function changeWorkStatus(
       ? "preview"
       : undefined;
   const previewNote =
-    phrase === "mergeable" && placement.previews !== undefined
+    mergeable && placement.previews !== undefined
       ? onPreview
         ? ON_PREVIEW
         : OFF_PREVIEW
@@ -466,7 +475,7 @@ export function changeWorkStatus(
     kind,
     word,
     ...(step.summary === undefined ? {} : { summary: step.summary }),
-    ...(phrase === "mergeable" && change.acceptedVersion !== undefined
+    ...(mergeable && change.acceptedVersion !== undefined
       ? { accepted: changeAcceptedWords(change.acceptedVersion, reader) }
       : {}),
     sentence: word === "" ? `"${title}"` : `"${title}" · ${word}`,

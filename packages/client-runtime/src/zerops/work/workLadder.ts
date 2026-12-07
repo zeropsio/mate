@@ -61,6 +61,7 @@ const currentRung = {
   C8: "checked",
   C9: "checked",
   C10: "checked",
+  "C10-not-yet": "checked",
   "C10-unavailable": "checked",
   C11: "checked",
   C12: null,

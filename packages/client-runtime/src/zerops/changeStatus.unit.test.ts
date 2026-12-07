@@ -154,7 +154,7 @@ it("ZV479: A failed Preview retains the reported phase and refusal and offers Re
   expect(status.stop).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | phrase === "ready-stopped" || ((accepting || workBuild) && build?.state === "stopped") → (accepting || workBuild) && build?.state === "stopped"
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | (draft?.kind === "ready" && draft.note === "stopped") || → false ||
 it("ZV480: A stopped Accept returns to the Draft with no Stop pin", () => {
   const status = changeWorkStatus(
     {
@@ -168,7 +168,7 @@ it("ZV480: A stopped Accept returns to the Draft with no Stop pin", () => {
   expect(status.stop).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | const { word, waits: asks } = step; → const { word } = step; const asks = row?.tone === "asks";
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | const { word, waits: asks } = step; → const { word } = step; const asks = facts?.tone === "asks";
 it("ZV481: Review stands at the Draft or Preview when HQ asks this reader and stays open for someone else's move", () => {
   expect(
     changeWorkStatus(

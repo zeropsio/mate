@@ -56,6 +56,7 @@ it("WSA91: Work has four rungs. Backlog stands before them, ended Work has no la
       "C8",
       "C9",
       "C10",
+      "C10-not-yet",
       "C10-unavailable",
       "C11",
       "C13",

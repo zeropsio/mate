@@ -16,7 +16,6 @@ import {
 import {
   acceptanceMode,
   GITHUB_DISCONNECTED,
-  notMergedPhrase,
   notMergedReasonWords,
   RECONNECT_GITHUB,
 } from "../standingTable.ts";
@@ -264,6 +263,9 @@ export type WorkStepRow = {
   readonly closedWhen?: string | undefined;
 };
 
+/** The cells of a change ready to merge, whoever its merge waits on. */
+export const MERGEABLE_CELLS: ReadonlySet<WorkCellId> = new Set(["C3", "C4", "C4b", "C5"]);
+
 export interface WorkStepApp {
   readonly name?: string | undefined;
   readonly ladder?: ApplicationLadder | undefined;
@@ -319,11 +321,15 @@ export function changeWorkStep(change: NamedChangeWork, app: WorkStepApp, reader
       liveTag: change.liveTag ?? work?.liveTag,
       state:
         work?.state ??
-        (change.state === "closed" || change.standing?.change?.kind === "dropped"
+        // HQ's merged standing outranks a closed pull request: work merged as part of another
+        // change closes its own pull request unmerged.
+        (change.standing?.change?.kind === "dropped"
           ? "ended"
           : change.state === "merged" || change.standing?.change?.kind === "merged"
             ? "merged"
-            : undefined),
+            : change.state === "closed"
+              ? "ended"
+              : undefined),
       standing: work?.standing === undefined ? change.standing : work.standing,
       changeEvidence: change,
     },
@@ -389,11 +395,16 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
   const ask = row.ask?.kind;
   const own = !watcher && row.mine === true;
   const keeps = !watcher && row.mate !== null && (own || ask !== undefined);
+  const standing = row.standing ?? undefined;
+  const draft = standing?.draft;
+  const change = standing?.change;
+  const { state, stands } = row;
+  const dropped = change?.kind === "dropped" || (state === "ended" && row.change != null);
   const aftermath =
-    detail !== undefined && look !== undefined
+    detail !== undefined
       ? workAftermath(
           detail,
-          look,
+          dropped,
           row.title,
           { ...reader, mateName: mate },
           !watcher && reader.mayAskMate === true,
@@ -406,9 +417,6 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
     prompt === undefined
       ? []
       : [offered("ask-mate-work", prompt.label, { kind: "prompt", prompt: prompt.prompt })];
-  const standing = row.standing ?? undefined;
-  const draft = standing?.draft;
-  const change = standing?.change;
   const revising = workRevisionInProgress(standing, { ...row, mine: own });
   const writes =
     detail === undefined || look === undefined || watcher
@@ -426,7 +434,6 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
   const primary = (press: WorkStepPress | undefined): DecisionOffers =>
     press === undefined ? {} : { primary: press };
   const write = (id: string) => writes.find((press) => press.id === id);
-  const { state, stands } = row;
   const busy = row.busy ?? [];
   const failed = row.failed ?? [];
   const build = evidence?.previewBuild;
@@ -488,7 +495,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
 
   function classify(): WorkStepDecision {
     if (state === "unknown") return cell("unknown", {}, { composer: "none" });
-    if (change?.kind === "dropped" || (state === "ended" && row.change != null)) {
+    if (dropped) {
       return cell(
         "C12",
         {
@@ -554,6 +561,14 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
     if (change?.kind === "rebuild-failed" || ask === "rebuild") {
       const again = write("rebuild");
       const unavailable = build?.origin === "rebuild" && build.state === "unavailable";
+      // HQ supplies the latest build of the latest Accepted version: one brought over before the
+      // Preview existed never ran there, so nothing failed.
+      if (
+        change?.kind === "rebuild-failed" &&
+        build?.state === "unavailable" &&
+        build.reason === "not on the Preview before go-live"
+      )
+        return cell("C10-not-yet", {}, writesWith(write("accept") ?? write("accept-merge")));
       const fix = recovery("preview");
       if (unavailable) {
         const retry = again === undefined ? undefined : { ...again, label: "Try again" };
@@ -758,11 +773,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
       return cell(
         "C9",
         {
-          reason: notMergedReasonWords(
-            notMergedPhrase(change.reason),
-            evidence?.mergeRefusal,
-            () => undefined,
-          ),
+          reason: notMergedReasonWords(change.reason, evidence?.mergeRefusal, () => undefined),
         },
         writesWith(change.reason === "check failed" ? recovery("preview") : write("merge")),
       );

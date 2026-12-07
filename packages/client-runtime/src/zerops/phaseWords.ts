@@ -617,6 +617,12 @@ export const WORK_CELLS = {
       "no longer builds on main",
       "This version no longer builds on today’s main. Main is untouched.",
     ),
+  /** Brought over before the Preview existed: no version of it was ever built there. */
+  "C10-not-yet": ({ mate }) =>
+    quiet(
+      "not on the Preview yet",
+      `${mate} built it before the Preview existed. Accept puts it there.`,
+    ),
   "C10-unavailable": () =>
     failed("couldn’t be checked", "The build service didn’t answer. Nothing changed."),
   C11: () => running("merging", "Merging into main."),

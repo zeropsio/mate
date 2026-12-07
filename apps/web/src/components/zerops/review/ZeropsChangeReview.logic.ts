@@ -10,7 +10,6 @@ import {
   changeMerger,
   changeNoticeWords,
   changeStageDeployment,
-  changePressWords,
   changeUsesGithub,
   changeStatusWord,
   changeWorkStatus,
@@ -22,22 +21,21 @@ import {
   previewPartPhases,
   reviewAddresses,
   stageDidNotTakeWords,
+  standingTitle,
   PREVIEW_BUILD_MAY_FINISH,
   type AcceptedRunVersion,
   type AppAddress,
   type ApplicationLadder,
   type ChangePlacement,
 } from "@t3tools/client-runtime/zerops";
-import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import type { WorkCellId } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { AppWorkRow } from "@t3tools/client-runtime/data";
 import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { PreviewBuildPart } from "@t3tools/client-runtime/zerops/partLook";
-import type { StandingPhraseKey } from "@t3tools/client-runtime/zerops/standingTable";
 import type { ProcessAct, ProcessStepView } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
   ACCEPTANCE_MODE_WORDS,
   changeReconnect,
-  GITHUB_DISCONNECTED,
   notMergedReasonWords,
   WAIT_FOR_GITHUB_RECONNECT,
 } from "@t3tools/client-runtime/zerops/standingTable";
@@ -262,8 +260,8 @@ export function changeSheetVerdict(
     readonly writeRefused?: boolean | undefined;
   },
 ) {
-  const key = look.row?.phraseKey;
   const changeSide = change.standing?.change;
+  const draftSide = change.standing?.draft;
   const mergeableNotes = changeSide?.kind === "mergeable" ? (changeSide.notes ?? []) : [];
   const { repo } = change;
   const reconnect = changeReconnect(change);
@@ -276,10 +274,6 @@ export function changeSheetVerdict(
     mateName,
     nameOf,
   });
-  const work =
-    look.row?.phraseKey === "preview-not-yet" && firstAccept !== undefined
-      ? "draft"
-      : (look.row?.workKind ?? (look.draft ? "draft" : "change"));
   const reader = {
     mateName,
     userId: viewerId,
@@ -288,14 +282,21 @@ export function changeSheetVerdict(
     relatedChange: (repo: string, number: number) =>
       repo === change.repo ? relatedChange?.(number) : undefined,
   };
+  const placement = { previews, ladder, environments: delivery?.environments };
+  const status = changeWorkStatus({ ...change, work: workRow ?? change.work }, reader, placement);
+  const { step } = status;
+  const { cell } = step;
+  const work =
+    cell === "C10-not-yet" && firstAccept !== undefined
+      ? "draft"
+      : (look.row?.workKind ?? (look.draft ? "draft" : "change"));
   const readerWords = changeStandingWords(change, look.row, reader, {
     mateName,
     working: chatWorking,
   });
   const { authorSubject, accept, acceptor, acceptedVersion, newerWork } = readerWords;
-  const placement = { previews, ladder, environments: delivery?.environments };
-  const status = () =>
-    changeWorkStatus({ ...change, work: workRow ?? change.work }, reader, placement);
+  // The body says the rest in the sheet's own sentences.
+  const title = standingTitle(step, readerWords.draftLabel);
   const titleOf = (number: number) => relatedChange?.(number)?.title;
   const baseNumber = change.base?.number;
   const baseTitle = baseNumber === undefined ? undefined : titleOf(baseNumber);
@@ -317,8 +318,11 @@ export function changeSheetVerdict(
     });
   const notice = changeNoticeWords(look.row?.notice, mateName);
   const { draft: draftSite, previews: previewLinks } = reviewAddresses(addresses, change, look);
-  const sheet = (words: ReviewSheetWords, offeredBases = basePresses) => ({
+  const sheet = (words: Omit<ReviewSheetWords, "title">, offeredBases = basePresses) => ({
     ...words,
+    title,
+    cell,
+    speaks: standingSpeaks(cell, status.build?.kind === "waiting"),
     ...(notice === undefined
       ? {}
       : {
@@ -339,12 +343,9 @@ export function changeSheetVerdict(
   const acceptedTime = acceptedAt === undefined ? undefined : CLOCK.format(new Date(acceptedAt));
   const build = change.previewBuild;
   const note = look.row?.noteKey;
-  const thenMerges =
-    note === "then-merges" ? (changePressWords("merge-after-preview", ladder).sentence ?? "") : "";
   const rule = note === "accepted-by-rule" ? ACCEPTANCE_MODE_WORDS["accepted-by-rule"] : undefined;
-  const previewing = (title: string, body: string, running: boolean) =>
+  const previewing = (body: string, running: boolean) =>
     sheet({
-      title,
       body,
       tone: "busy",
       whySaid: true,
@@ -352,8 +353,6 @@ export function changeSheetVerdict(
     });
   const failure = failedParts(parts);
   const failureLine = failure !== "" ? `${failure} ` : "";
-  // The sheet says where the change stands in the words of the row that opened it.
-  const readyTitle = WORK_CARD_WORDS.readyToAccept;
   const namedMergers = () =>
     MERGER_NAMES.format((change.mergeCandidates ?? []).flatMap((id) => nameOf(id) ?? []));
   const next = changeNextWords(change, reader);
@@ -363,158 +362,220 @@ export function changeSheetVerdict(
     describes === undefined
       ? "This work has no description yet."
       : `${describes.name} ${describes.plural ? "have" : "has"} not described this work yet.`;
-  if (key === "blocked-github-disconnected") {
-    return sheet({
-      title: GITHUB_DISCONNECTED,
-      body: reconnect === "wait" ? WAIT_FOR_GITHUB_RECONNECT : "",
-      whySaid: true,
-    });
+  const builtOnDropped = `Built on ${base}, which was dropped. This ${work} still contains the base's work.`;
+  const rebuildProgress = () => {
+    const state = status.build;
+    if (
+      (changeSide?.kind === "rebuilding" || build?.origin === "rebuild") &&
+      (state?.kind === "building" || state?.kind === "waiting")
+    ) {
+      const { detail } = buildWords({
+        place: "preview",
+        origin: "rebuild",
+        title: look.title,
+        state,
+      });
+      return previewing(state.kind === "waiting" ? detail : "", state.kind === "building");
+    }
+    return undefined;
+  };
+  if (cell === "C13") {
+    return sheet({ body: reconnect === "wait" ? WAIT_FOR_GITHUB_RECONNECT : "", whySaid: true });
   }
-  if (revising && look.draft) {
-    const { step } = status();
-    return sheet({ title: step.word, body: step.explain ?? "", whySaid: true });
-  }
-  if ((key === "ready" || key === "working") && change.standing?.change?.kind === "newer-work") {
+  if (revising && look.draft) return sheet({ body: step.explain ?? "", whySaid: true });
+  if (
+    (draftSide?.kind === "ready" || draftSide?.kind === "working") &&
+    changeSide?.kind === "newer-work"
+  ) {
     return sheet({
-      title: newerWork,
-      body: `The change still has ${acceptedVersion}${acceptedTime === undefined ? "" : ` from ${acceptedTime}`}. ${key === "ready" ? `${accept} offers this version instead.` : undescribed}`,
+      body: `${newerWork}. The change still has ${acceptedVersion}${acceptedTime === undefined ? "" : ` from ${acceptedTime}`}. ${draftSide.kind === "ready" ? `${accept} offers this version instead.` : undescribed}`,
       ...(next === undefined || firstAccept !== undefined ? {} : { whySaid: true }),
     });
   }
-  switch (key) {
-    case "working":
-      return sheet({
-        title: "Draft",
-        body: undescribed,
-        ...(describes === undefined ? {} : { whySaid: true }),
-      });
-    case "ready":
-    case "ready-after-failure":
-    case "ready-could-not-build": {
+  if (step.state === "merged" || step.state === "live") {
+    if (changeSide?.kind !== "merged") return sheet({ body: "", tone: "done" });
+    if (changeSide.reason === "as part of") {
+      const carrier =
+        change.landedWith === undefined
+          ? "another change"
+          : changeReference(change.landedWith, titleOf);
+      return sheet({ body: `Merged as part of ${carrier}.`, tone: "done" });
+    }
+    const at = agoWords(change.mergedAt, now, { style: "sentence" });
+    const stage = changeStageDeployment(change, placement);
+    const place = delivery?.production;
+    const production =
+      typeof place === "object"
+        ? `Live in ${place.liveTag}.`
+        : place === "outside"
+          ? "Production is outside Mate."
+          : place === "live"
+            ? "Live in Production."
+            : place === "release"
+              ? "It reaches Production with a release."
+              : "";
+    const merger = changeMerger(change, reader);
+    const by = merger === undefined ? "" : ` by ${merger}`;
+    const merged =
+      note === "merged-by-rule"
+        ? "Merged automatically."
+        : changeSide.reason === "on GitHub"
+          ? `Merged on GitHub${by}.`
+          : at === undefined
+            ? `Merged${by}.`
+            : `Merged${by} ${at}.`;
+    return sheet({
+      body: [merged, production].filter(Boolean).join(" "),
+      ...(stage === undefined
+        ? {}
+        : {
+            stage: {
+              kind: stage.kind,
+              line:
+                stage.kind === "failed"
+                  ? stageDidNotTakeWords(stage.reason)
+                  : buildWords({ place: "stage", title: look.title, state: stage }).line,
+            },
+          }),
+      tone: "done",
+    });
+  }
+  switch (cell) {
+    case "D1":
+      return sheet({ body: undescribed, ...(describes === undefined ? {} : { whySaid: true }) });
+    case "D2":
+    case "D3":
+    case "D4":
+    case "D5":
+    case "D9": {
+      const ready = draftSide?.kind === "ready" ? draftSide.note : undefined;
+      if (draftSide?.kind !== "ready") return sheet({ body: step.explain ?? "" });
+      if (ready === "stopped") return sheet({ body: PREVIEW_BUILD_MAY_FINISH });
+      if (ready === "first version" || ready === "built while working") {
+        const onPreview = status.place === "preview";
+        const first = ready === "first version" ? "Its first version." : "";
+        return sheet({
+          body: onPreview
+            ? [
+                first,
+                `It is already on the Preview: ${mateName} built it there while working.${previewLinks.length === 0 ? "" : " Open the Preview, then accept it."} Accept only checks that it still answers.`,
+              ]
+                .filter(Boolean)
+                .join(" ")
+            : first,
+          ...(onPreview ? { whySaid: true } : {}),
+        });
+      }
       const canMerge = readerWords.isAuthor && mayMerge === true;
       const mergers = canMerge ? "You" : namedMergers() || "A merger";
       return sheet({
-        title: readyTitle,
         body: changeUsesGithub(context) ? "" : `${mergers} can merge it once it passes.`,
         ...(next === undefined || firstAccept !== undefined ? {} : { whySaid: true }),
       });
     }
-    case "ready-first-version":
-    case "ready-built-while-working": {
-      const onPreview = status().place === "preview";
+    case "D10":
       return sheet({
-        title: `${key === "ready-first-version" ? "First version ready" : readyTitle}${onPreview ? " · already on the Preview" : ""}`,
-        body: onPreview
-          ? `${mateName} built it there while working.${previewLinks.length === 0 ? "" : " Open the Preview, then accept it."} Accept only checks that it still answers.`
-          : "",
-        ...(onPreview ? { whySaid: true } : {}),
+        body: `${newerWorkTitle(change.next, reader)}. You see the version accepted${acceptedTime === undefined ? "" : ` at ${acceptedTime}`}.${next === undefined ? "" : ` ${next}.`}`,
+        ...(next === undefined ? {} : { whySaid: true }),
       });
-    }
-    case "accepting-already-built":
-    case "accepting-building":
-    case "accepting-waiting-offline":
-    case "accepting-waiting-stage":
-    case "accepting-unavailable": {
-      const state = status().build;
+    case "C1":
+    case "C2": {
+      if (draftSide?.kind !== "accepting") return rebuildProgress() ?? sheet({ body: "" });
+      const state = status.build;
       const words =
         state === undefined || state.kind === "live"
           ? undefined
           : buildWords({ place: "preview", origin: "accept", title: look.title, state });
       const detail =
-        key === "accepting-already-built" && state?.kind === "building"
+        draftSide.reason === "building" &&
+        build?.alreadyBuilt === true &&
+        state?.kind === "building"
           ? "Already built · checking that it answers"
           : words?.detail;
       return previewing(
-        words?.title ?? `Putting "${look.title}" on the Preview`,
-        [detail, thenMerges].filter(Boolean).join(" · "),
+        [words?.title ?? `Putting "${look.title}" on the Preview`, detail]
+          .filter(Boolean)
+          .join(" · "),
         state?.kind === "building",
       );
     }
-    case "failed":
+    case "D6":
       return sheet({
-        title: "Did not pass on the Preview",
         body: `${failureLine}This version did not become a change.${acceptedAt === undefined ? "" : ` The change still has ${acceptedVersion}.`}`,
         tone: "failed",
       });
-    case "rule-stopped": {
+    case "D7": {
       const explanation = "It did not pass on the Preview again.";
-      const next = look.row?.presses.includes("accept") ? " You can still accept it yourself." : "";
-      return sheet({
-        title: "Automatic accept stopped",
-        body: `${explanation}${next}`,
-        tone: "failed",
-      });
+      const offersAccept = look.row?.presses.includes("accept")
+        ? " You can still accept it yourself."
+        : "";
+      return sheet({ body: `${explanation}${offersAccept}`, tone: "failed" });
     }
-    case "blocked-base-not-accepted":
-      return sheet(
-        {
-          title: `Built on ${base}, which is not accepted yet`,
-          body: `Accept ${base} first.`,
-        },
-        canViewBase && baseNumber !== undefined && baseTitle !== undefined
-          ? [{ press: { kind: "view-base", number: baseNumber }, label: `Review ${base}` }]
-          : [],
-      );
-    case "blocked-base-dropped":
-    case "base-dropped":
+    case "D8":
+      switch (draftSide?.kind === "blocked" ? draftSide.reason : undefined) {
+        case "base not accepted":
+          return sheet(
+            { body: `Built on ${base}, which is not accepted yet. Accept ${base} first.` },
+            canViewBase && baseNumber !== undefined && baseTitle !== undefined
+              ? [{ press: { kind: "view-base", number: baseNumber }, label: `Review ${base}` }]
+              : [],
+          );
+        case "base dropped":
+          return sheet({ body: builtOnDropped });
+        case "holds other work": {
+          const numbers = blockingHolds(change.holds);
+          const names = numbers.map((number) => {
+            const label = changeReference(number, titleOf);
+            const author = relatedChange?.(number)?.authorUserId;
+            const owner = author == null ? undefined : nameOf(author);
+            return owner === undefined ? label : `${owner}'s ${label}`;
+          });
+          return sheet({
+            body: `It contains ${names.length > 0 ? names.join(", ") : "other work"}. ${mateName} can declare a base or remove the held work.`,
+          });
+        }
+        default:
+          return sheet({
+            body: `${failureLine}This version did not become a change.`,
+            tone: "failed",
+          });
+      }
+    case "C6c":
+      if (changeSide?.kind === "base-dropped") return sheet({ body: builtOnDropped });
+      if (changeSide?.kind === "merge-waits")
+        return sheet({ body: `It merges when ready, after ${base} merges.` });
       return sheet({
-        title: `Built on ${base}, which was dropped`,
-        body: `This ${work} still contains the base's work.`,
-      });
-    case "blocked-holds-other-work": {
-      const numbers = blockingHolds(change.holds);
-      const names = numbers.map((number) => {
-        const label = changeReference(number, titleOf);
-        const author = relatedChange?.(number)?.authorUserId;
-        const owner = author == null ? undefined : nameOf(author);
-        return owner === undefined ? label : `${owner}'s ${label}`;
-      });
-      return sheet({
-        title: `Contains ${numbers.length === 1 ? changeReference(numbers[0]!, titleOf) : "other work"}`,
-        body: `${names.length > 0 ? `It contains ${names.join(", ")}. ` : ""}${mateName} can declare a base or remove the held work.`,
-      });
-    }
-    case "base-first":
-      return sheet({
-        title: `Merge ${base} first`,
         body: `"${look.title}" is built on ${base}. It can merge once ${base} is merged.`,
       });
-    case "merge-waits-base":
+    case "C7": {
+      const reason = changeSide?.kind === "sending" ? changeSide.reason : undefined;
       return sheet({
-        title: "Merges when ready",
-        body: `Waiting for ${base} to merge.`,
-      });
-    case "ready-stopped":
-      return sheet({
-        title: changeStatusWord(status()),
-        body: PREVIEW_BUILD_MAY_FINISH,
-      });
-    case "sending-pending":
-    case "sending-behind":
-    case "sending-diverged":
-      return sheet({
-        title:
-          key === "sending-diverged"
-            ? "Differs from GitHub"
-            : mirrorPaused
-              ? "GitHub connection paused"
-              : key === "sending-behind"
-                ? "GitHub has an earlier version"
-                : "On its way to GitHub",
         body:
-          key === "sending-diverged"
+          reason === "diverged"
             ? "GitHub's branch has work Mate did not put there."
             : mirrorPaused
-              ? "The two main branches each have commits the other doesn't. Pushing resumes after a change that holds both histories merges in Mate."
-              : key === "sending-behind" && change.pullRequest !== undefined
-                ? "The PR on GitHub still has the earlier version."
+              ? "The GitHub connection is paused: the two main branches each have commits the other doesn't. Pushing resumes after a change that holds both histories merges in Mate."
+              : reason === "behind"
+                ? change.pullRequest !== undefined
+                  ? "The PR on GitHub still has the earlier version."
+                  : "GitHub has an earlier version."
                 : "Mate is putting it on GitHub.",
       });
-    case "mergeable": {
+    }
+    case "C3":
+    case "C4":
+    case "C4b":
+    case "C5": {
       const replaced = previewReplacementNote(change, look.version?.number, previews);
-      const current = status();
-      const previewNote = current.place === "preview" ? undefined : current.previewNote;
-      const previewNotes = replaced === undefined ? [] : [replaced];
+      const previewNote = status.place === "preview" ? undefined : status.previewNote;
+      // The title is the cell's word, so where the version stands against the Preview is a note;
+      // a replacement's note already says it is no longer there.
+      const previewNotes =
+        replaced !== undefined
+          ? [replaced]
+          : previewNote === undefined
+            ? []
+            : [`This version is ${previewNote}.`];
       const at = agoWords(acceptedAt, now, { style: "sentence" });
       const accepted =
         acceptor === undefined
@@ -526,8 +587,6 @@ export function changeSheetVerdict(
         const who = change.next?.move === "merge" && next !== undefined ? `${next}.` : "";
         const offersTry = writes.some(({ press }) => press === "rebuild");
         return sheet({
-          title:
-            previewNote === undefined ? "Waiting for a merge" : `Ready to merge · ${previewNote}`,
           body: [
             accepted,
             who,
@@ -555,14 +614,13 @@ export function changeSheetVerdict(
             ? ["GitHub's checks failed."]
             : [];
       return sheet({
-        title: previewNote === undefined ? "Ready to merge" : `Ready to merge · ${previewNote}`,
-        ...(rule === undefined ? {} : { statusDetail: rule }),
         body,
+        ...(rule === undefined ? {} : { statusDetail: rule }),
         ...(body.length === 0 ? {} : { whySaid: true }),
         notes: [
           ...previewNotes,
-          ...mergeableNotes.flatMap((said) => {
-            switch (said) {
+          ...mergeableNotes.flatMap((noted) => {
+            switch (noted) {
               case "main moved":
                 return [MAIN_MOVED_NOTE];
               case "checks state":
@@ -575,181 +633,123 @@ export function changeSheetVerdict(
         ],
       });
     }
-    case "github-wait-checks":
+    case "C6":
+    case "C6b":
+      return changeSide?.kind === "merge-waits"
+        ? sheet({
+            body: "It merges by itself once GitHub allows it.",
+            statusDetail: changeStatusWord(status),
+          })
+        : sheet({ body: "It can merge once GitHub allows it." });
+    case "C9":
       return sheet({
-        title:
-          change.pullRequest?.checks === "failing"
-            ? "GitHub's checks failed"
-            : "Waits for GitHub's checks",
-        body: "It can merge once GitHub allows it.",
-      });
-    case "github-wait-review":
-      return sheet({
-        title: "Needs a review on GitHub",
-        body: "It can merge once GitHub allows it.",
-      });
-    case "merge-waits-checks":
-    case "merge-waits-review":
-      return sheet({
-        title: "Merges when ready",
-        body: "",
-        statusDetail: changeStatusWord(status()),
-      });
-    case "not-merged":
-    case "not-merged-conflict":
-    case "not-merged-refused":
-    case "not-merged-check-failed":
-    case "not-merged-no-right":
-    case "not-merged-turned-off":
-    case "not-merged-not-now":
-      return sheet({
-        title: "Was not merged",
-        body: notMergedReasonWords(key, change.mergeRefusal, titleOf) ?? "",
+        body:
+          changeSide?.kind === "not-merged"
+            ? (notMergedReasonWords(changeSide.reason, change.mergeRefusal, titleOf) ?? "")
+            : "",
         tone: "failed",
       });
-    case "conflict":
-      return sheet({
-        title: "Conflicts with main",
-        body:
-          conflictCount === 0
-            ? ""
-            : conflictCount === 1
-              ? "1 file conflicts with main."
-              : `${conflictCount} files conflict with main.`,
-        tone: "attention",
-      });
-    case "preview-not-yet": {
-      const { title, detail } = previewNotYetWords(mateName, accept, work);
-      return sheet({ title, body: detail, tone: look.row?.tone === "asks" ? "asks" : "quiet" });
+    case "C8": {
+      const files =
+        conflictCount === 0
+          ? ""
+          : conflictCount === 1
+            ? "1 file conflicts with main."
+            : `${conflictCount} files conflict with main.`;
+      const refused =
+        changeSide?.kind === "not-merged"
+          ? `It was not merged. ${notMergedReasonWords(changeSide.reason, change.mergeRefusal, titleOf) ?? ""}`.trim()
+          : "";
+      return sheet({ body: [refused, files].filter(Boolean).join(" "), tone: "attention" });
     }
-    case "rebuild-failed":
+    case "C10-not-yet": {
+      const { detail } = previewNotYetWords(mateName, accept, work);
+      return sheet({ body: detail, tone: look.row?.tone === "asks" ? "asks" : "quiet" });
+    }
+    case "C10":
       return sheet({
-        title: "Did not pass on the current main",
-        body: `${failureLine}It cannot merge until a version passes.`,
+        body: `${failureLine}It did not pass on the current main and cannot merge until a version passes.`,
         tone: "failed",
       });
-    case "newer-work":
+    case "C10-unavailable":
+      return sheet({ body: step.explain ?? "", tone: "failed" });
+    case "C11":
       return sheet({
-        title: newerWorkTitle(change.next, reader),
-        body: `You see the version accepted${acceptedTime === undefined ? "" : ` at ${acceptedTime}`}.${next === undefined ? "" : ` ${next}.`}`,
-        ...(next === undefined ? {} : { whySaid: true }),
-      });
-    case "merging-claimed":
-    case "merging-unknown":
-      return sheet({
-        title: "Merging",
         body:
-          key === "merging-unknown" && changeUsesGithub(context)
+          changeSide?.kind === "merging" &&
+          changeSide.reason === "unknown" &&
+          changeUsesGithub(context)
             ? "Waiting for GitHub's answer."
             : "",
         tone: "busy",
       });
-    case "merged-as-part-of": {
-      const carrier =
-        change.landedWith === undefined
-          ? "another change"
-          : changeReference(change.landedWith, titleOf);
-      return sheet({ title: `Merged as part of ${carrier}`, body: "", tone: "done" });
-    }
-    case "merged-in-mate":
-    case "merged-on-github": {
-      const at = agoWords(change.mergedAt, now, { style: "sentence" });
-      const stage = changeStageDeployment(change, placement);
-      const place = delivery?.production;
-      const production =
-        typeof place === "object"
-          ? `Live in ${place.liveTag}.`
-          : place === "outside"
-            ? "Production is outside Mate."
-            : place === "live"
-              ? "Live in Production."
-              : place === "release"
-                ? "It reaches Production with a release."
-                : "";
-      const merger = changeMerger(change, reader);
-      const by = merger === undefined ? "" : ` by ${merger}`;
+    case "C12":
       return sheet({
-        title:
-          note === "merged-by-rule"
-            ? "Merged automatically"
-            : key === "merged-on-github"
-              ? `Merged on GitHub${by}`
-              : at === undefined
-                ? `Merged${by}`
-                : `Merged${by} ${at}`,
-        body: production,
-        ...(stage === undefined
-          ? {}
-          : {
-              stage: {
-                kind: stage.kind,
-                line:
-                  stage.kind === "failed"
-                    ? stageDidNotTakeWords(stage.reason)
-                    : buildWords({ place: "stage", title: look.title, state: stage }).line,
-              },
-            }),
+        body: `${changeSide?.kind === "dropped" && changeSide.reason === "on GitHub" ? "Closed on GitHub. " : ""}${change.closedByMate ? `${mateName} dropped it. ` : ""}Its branch stays in ${mateName}'s code.`,
         tone: "done",
       });
-    }
-    case "dropped-in-mate":
-    case "dropped-on-github":
-      return sheet({
-        title: key === "dropped-on-github" ? "Closed on GitHub" : "Dropped",
-        body: `${change.closedByMate ? `${mateName} dropped it. ` : ""}Its branch stays in ${mateName}'s code.`,
-        tone: "done",
-      });
-    case "rebuilding":
-    case null: {
-      const state = status().build;
-      if (
-        (key === "rebuilding" || change.previewBuild?.origin === "rebuild") &&
-        (state?.kind === "building" || state?.kind === "waiting")
-      ) {
-        const { title, detail } = buildWords({
-          place: "preview",
-          origin: "rebuild",
-          title: look.title,
-          state,
-        });
-        return previewing(title, state.kind === "waiting" ? detail : "", state.kind === "building");
-      }
-      return sheet({ title: readerWords.draftLabel ?? "Change", body: "" });
-    }
     default:
-      return sheet({ title: readerWords.draftLabel ?? "Change", body: "" });
+      return rebuildProgress() ?? sheet({ body: "" });
   }
 }
 
 /**
- * The standings the work's moment says whole: a Draft ready, its check running, ready to merge,
- * merging (Merge running in place), merged.
+ * The cells the work's moment says whole: a Draft being made or ready, its check running, ready to
+ * merge, merging (Merge running in place), GitHub's lost connection (its hold says it), and every
+ * merged and live cell.
  */
-const MOMENT_SAYS: ReadonlySet<StandingPhraseKey> = new Set<StandingPhraseKey>([
-  "ready",
-  "ready-after-failure",
-  "ready-could-not-build",
-  "ready-first-version",
-  "ready-built-while-working",
-  "working",
-  "accepting-building",
-  "accepting-already-built",
-  "mergeable",
-  "merging-claimed",
-  "merging-unknown",
-  "merged-in-mate",
-  "merged-on-github",
-  "merged-as-part-of",
-  "blocked-github-disconnected",
+const MOMENT_SAYS: ReadonlySet<WorkCellId> = new Set<WorkCellId>([
+  "D1",
+  "D2",
+  "D3",
+  "D4",
+  "D5",
+  "D9",
+  "C1",
+  "C2",
+  "C3",
+  "C4",
+  "C4b",
+  "C5",
+  "C11",
+  "C13",
+  "M1",
+  "M1g",
+  "M2",
+  "M3",
+  "M4",
+  "M5",
+  "M6",
+  "M7",
+  "M8",
+  "M9",
+  "M10",
+  "M11",
+  "M12",
+  "M13",
+  "M14",
+  "M14b",
+  "M2+M14",
+  "M15",
+  "M16",
+  "M17",
+  "M18",
+  "M19",
+  "L1",
+  "L2",
+  "L3",
+  "L4",
+  "L5",
 ]);
 
 /**
- * Whether a change's sheet says its standing in its own words under the work's moment: every
- * standing the moment does not say whole (a conflict, a refusal, a wait, a stop), so Now never
- * hides why the work stands still.
+ * Whether a change's sheet says its standing in its own words under the work's moment: every cell
+ * the moment does not say whole (a conflict, a refusal, a wait, a stop), and a check that waits
+ * (the moment says it checks, not why it waits), so Now never hides why the work stands still.
  */
-export function standingSpeaks(key: StandingPhraseKey | null | undefined): boolean {
-  return key == null || !MOMENT_SAYS.has(key);
+export function standingSpeaks(cell: WorkCellId, checkWaits: boolean): boolean {
+  if ((cell === "C1" || cell === "C2") && checkWaits) return true;
+  return !MOMENT_SAYS.has(cell);
 }
 
 /** The acts of the reader's step that write to HQ, and the offer each one runs. */

@@ -38,7 +38,6 @@ import { isSlashCommand } from "@t3tools/shared/userAsk";
 import { productionProjectOf, type EnvironmentPlace } from "./groupRows.ts";
 import { changePressWords } from "./applicationLadder.ts";
 import { movedCount, type Moved } from "./releaseCompare.ts";
-import { standingRow } from "./standingTable.ts";
 
 export type FlowPullRequestKind = "code" | "recipe";
 
@@ -131,20 +130,6 @@ export interface FlowPullRequest extends ChangeStandingRecord {
   readonly corePush?: HqCorePush | undefined;
   /** The pull request it is mirrored to on GitHub (`HqChange.pullRequest`); absent where none. */
   readonly pullRequest?: HqPullRequest | undefined;
-}
-
-/**
- * A Mate's automatic proposal of the recipe's missing tiers (`isRecipeProposal`) that conflicts
- * with main: zcp composes it again from main by itself, and Core lands it or closes it, so nobody
- * is asked. One that stays open otherwise is one Core refused — it judges a recipe change once, on
- * its push — and only a person lands it; one whose Mate is gone nobody redoes.
- */
-export function recipeProposalRedone(
-  pull: Pick<FlowPullRequest, "kind" | "title" | "standing" | "may" | "asks" | "mateGone">,
-): boolean {
-  return (
-    isRecipeProposal(pull) && standingRow(pull)?.phraseKey === "conflict" && pull.mateGone !== true
-  );
 }
 
 /**

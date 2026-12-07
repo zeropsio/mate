@@ -147,7 +147,6 @@ import {
   reviewRunTarget,
   sheetFilesOpen,
   sheetFoldsOpen,
-  standingSpeaks,
   stepAheadOfRead,
   stepPressWrite,
   versionTime,
@@ -1440,7 +1439,7 @@ export function ChangeReviewView({
   const unmapped = process === undefined && !moved;
   // Where the block draws GitHub's lost connection (C13), its hold carries Reconnect GitHub.
   const footReconnect = process !== undefined && hqStep.cell === "C13" ? undefined : reconnect;
-  const speaks = unmapped || (!moved && standingSpeaks(look.row?.phraseKey));
+  const speaks = unmapped || (!moved && copy.speaks);
   // The block's person step holds the Accepts, Merge and Stop; under it stands nothing they do.
   const extraPresses = writes.filter(
     (action) =>
@@ -1471,7 +1470,7 @@ export function ChangeReviewView({
         </div>
       ) : null}
       {speaks ? (
-        <div className="grid gap-1" data-review-state={look.row?.phraseKey ?? "unknown"}>
+        <div className="grid gap-1" data-review-state={copy.cell}>
           <Text render={<p />} variant={copy.tone === "failed" ? "error" : "description"}>
             {copy.title}
           </Text>

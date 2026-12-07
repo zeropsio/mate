@@ -22,7 +22,10 @@ import {
   sitesStandingLiterals,
   standingLiterals as L,
 } from "./standingLiterals.ts";
-import { standingRow, type StandingRow } from "./standingTable.ts";
+import { standingFacts, type StandingFacts } from "./standingTable.ts";
+import { unnamedStandingReader } from "./standingReader.ts";
+import { changeWorkStep } from "./work/workStep.ts";
+import type { WorkCellId } from "./phaseWords.ts";
 
 // witness: packages/client-runtime/src/zerops/draftLook.ts | versions: change.versions ?? [], → versions: change.previewBuild?.origin === "work" && change.previewBuild.state === "passed" ? [{ number: 1, head: change.previewBuild.head, title: change.title, acceptedAt: change.previewBuild.at }] : (change.versions ?? []),
 it("ZV332: A passed work build supplies no Accepted version and adds nothing to the Versions fold for any reader; breaks: the work build appears as version 1", () => {
@@ -90,53 +93,53 @@ const review = {
 // witness: packages/client-runtime/src/zerops/changeAct.ts | if (change.acceptedVersion !== undefined) { → if (change.acceptedVersion !== undefined && !look.draft) {
 it("ZV236: The review keeps the standing, versions and ordered presses HQ answered for its reader and pins Drop to the accepted version when a newer draft is visible; breaks: a colleague sees Merge, a conflicted version appears ready, or Drop sends the draft pin for an accepted change.", () => {
   const cases = [
-    [L.working, "working", "none", ["drop"]],
-    [L.ready, "ready", "asks", ["accept", "drop"]],
-    [L.readyStopped, "ready-stopped", "asks", ["accept", "drop"]],
-    [L.acceptingBuilding, "accepting-building", "quiet", ["stop", "drop"]],
-    [L.acceptingOffline, "accepting-waiting-offline", "quiet", ["stop", "drop"]],
-    [L.acceptingStage, "accepting-waiting-stage", "quiet", ["stop", "drop"]],
-    [L.acceptingUnavailable, "accepting-unavailable", "quiet", ["stop", "drop"]],
-    [L.failed, "failed", "asks", ["accept", "drop"]],
-    [L.sendingPending, "sending-pending", "quiet", ["review", "drop"]],
-    [L.sendingBehind, "sending-behind", "quiet", ["review", "drop"]],
-    [L.sendingDiverged, "sending-diverged", "quiet", ["review", "drop"]],
-    [L.mergeableAuthor, "mergeable", "asks", ["review", "merge", "drop"]],
-    [L.mergeableOtherMerger, "mergeable", "quiet", ["review", "merge", "drop"]],
-    [L.mergeableReader, "mergeable", "quiet", ["review"]],
-    [L.mergeableAuthorWaitsForSoleMerger, "mergeable", "quiet", ["review", "drop"]],
-    [L.mergeableAuthorMayAsk, "mergeable", "quiet", ["review", "ask", "drop"]],
-    [L.mergeableAuthorHasAsked, "mergeable", "quiet", ["review", "ask", "take-back", "drop"]],
-    [L.mergeableMainMoved, "mergeable", "asks", ["review", "rebuild", "merge", "drop"]],
-    [L.githubWaitChecks, "github-wait-checks", "quiet", ["review", "drop"]],
-    [L.githubWaitReview, "github-wait-review", "quiet", ["review", "drop"]],
-    [L.conflictAuthor, "conflict", "asks", ["review", "ask-mate", "drop"]],
-    [L.conflictWaiting, "conflict", "quiet", ["review", "drop"]],
-    [L.conflictTold, "conflict", "quiet", ["review", "drop"]],
-    [L.conflictMerger, "conflict", "quiet", ["review", "drop"]],
-    [L.conflictReader, "conflict", "quiet", ["review"]],
-    [L.rebuildFailedAuthor, "rebuild-failed", "asks", ["review", "rebuild", "drop"]],
-    [L.rebuildFailedAcceptAgain, "rebuild-failed", "asks", ["review", "accept", "drop"]],
-    [L.rebuildFailedMerger, "rebuild-failed", "quiet", ["review", "drop"]],
-    [L.rebuildFailedReader, "rebuild-failed", "quiet", ["review"]],
-    [L.newerWorkAuthor, "ready", "asks", ["accept", "drop"]],
-    [L.newerWorkAuthorWorking, "working", "none", ["drop"]],
-    [L.newerWorkMerger, "newer-work", "quiet", ["review", "drop"]],
-    [L.newerWorkReader, "newer-work", "quiet", ["review"]],
-    [L.rebuilding, "rebuilding", "quiet", ["review", "stop", "drop"]],
-    [L.mergingClaimed, "merging-claimed", "quiet", ["review"]],
-    [L.mergingUnknown, "merging-unknown", "quiet", ["review"]],
-    [L.mergedInMate, "merged-in-mate", "none", ["review"]],
-    [L.mergedOnGitHub, "merged-on-github", "none", ["review"]],
-    [L.droppedInMate, "dropped-in-mate", "none", ["review"]],
-    [L.droppedOnGitHub, "dropped-on-github", "none", ["review"]],
+    [L.working, "D1", "none", ["drop"]],
+    [L.ready, "D9", "asks", ["accept", "drop"]],
+    [L.readyStopped, "D9", "asks", ["accept", "drop"]],
+    [L.acceptingBuilding, "C1", "quiet", ["stop", "drop"]],
+    [L.acceptingOffline, "C1", "quiet", ["stop", "drop"]],
+    [L.acceptingStage, "C1", "quiet", ["stop", "drop"]],
+    [L.acceptingUnavailable, "C1", "quiet", ["stop", "drop"]],
+    [L.failed, "D6", "asks", ["accept", "drop"]],
+    [L.sendingPending, "C7", "quiet", ["review", "drop"]],
+    [L.sendingBehind, "C7", "quiet", ["review", "drop"]],
+    [L.sendingDiverged, "C7", "quiet", ["review", "drop"]],
+    [L.mergeableAuthor, "C3", "asks", ["review", "merge", "drop"]],
+    [L.mergeableOtherMerger, "C3", "quiet", ["review", "merge", "drop"]],
+    [L.mergeableReader, "C3", "quiet", ["review"]],
+    [L.mergeableAuthorWaitsForSoleMerger, "C4", "quiet", ["review", "drop"]],
+    [L.mergeableAuthorMayAsk, "C3", "quiet", ["review", "ask", "drop"]],
+    [L.mergeableAuthorHasAsked, "C4", "quiet", ["review", "ask", "take-back", "drop"]],
+    [L.mergeableMainMoved, "C3", "asks", ["review", "rebuild", "merge", "drop"]],
+    [L.githubWaitChecks, "C6", "quiet", ["review", "drop"]],
+    [L.githubWaitReview, "C6b", "quiet", ["review", "drop"]],
+    [L.conflictAuthor, "C8", "asks", ["review", "ask-mate", "drop"]],
+    [L.conflictWaiting, "C8", "quiet", ["review", "drop"]],
+    [L.conflictTold, "C8", "quiet", ["review", "drop"]],
+    [L.conflictMerger, "C8", "quiet", ["review", "drop"]],
+    [L.conflictReader, "C8", "quiet", ["review"]],
+    [L.rebuildFailedAuthor, "C10", "asks", ["review", "rebuild", "drop"]],
+    [L.rebuildFailedAcceptAgain, "C10", "asks", ["review", "accept", "drop"]],
+    [L.rebuildFailedMerger, "C10", "quiet", ["review", "drop"]],
+    [L.rebuildFailedReader, "C10", "quiet", ["review"]],
+    [L.newerWorkAuthor, "D9", "asks", ["accept", "drop"]],
+    [L.newerWorkAuthorWorking, "D10", "none", ["drop"]],
+    [L.newerWorkMerger, "D10", "quiet", ["review", "drop"]],
+    [L.newerWorkReader, "D10", "quiet", ["review"]],
+    [L.rebuilding, "C1", "quiet", ["review", "stop", "drop"]],
+    [L.mergingClaimed, "C11", "quiet", ["review"]],
+    [L.mergingUnknown, "C11", "quiet", ["review"]],
+    [L.mergedInMate, "M15", "none", ["review"]],
+    [L.mergedOnGitHub, "M15", "none", ["review"]],
+    [L.droppedInMate, "C12", "none", ["review"]],
+    [L.droppedOnGitHub, "C12", "none", ["review"]],
     [L.unknownDraft, "unknown", "none", []],
-    [L.unknownChange, "unknown", "none", []],
+    [L.unknownChange, "C3", "none", []],
   ] as const satisfies ReadonlyArray<
-    [unknown, StandingRow["phraseKey"], StandingRow["tone"], ReadonlyArray<HqChangePress>]
+    [unknown, WorkCellId, StandingFacts["tone"], ReadonlyArray<HqChangePress>]
   >;
 
-  for (const [answer, phraseKey, tone, presses] of cases) {
+  for (const [answer, cell, tone, presses] of cases) {
     const draft = answer.standing.draft !== null;
     const hasVersion = answer.standing.change !== null;
     const versions = hasVersion ? versionList : [];
@@ -161,7 +164,8 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
       ...(answer === L.mergeableAuthorHasAsked ? { asked: { userId: "sam", at } } : {}),
     };
     const look = changeReviewLook(record, undefined);
-    expect(look.row).toMatchObject({ phraseKey, tone, presses });
+    expect(changeWorkStep(record, {}, unnamedStandingReader).cell).toBe(cell);
+    expect(look.row).toMatchObject({ tone, presses });
     expect(look.versions).toEqual(versions);
     const actions = changeReviewActions(record, look);
     expect([...new Set(actions.map(({ press }) => press))]).toEqual(presses);
@@ -269,7 +273,7 @@ it("ZV237: A reviewed version keeps the title and description it was accepted wi
     body: accepted.body,
     head: versionList[1]?.head,
     draft: false,
-    row: { phraseKey: "newer-work", presses: ["review"] },
+    row: { presses: ["review"] },
   });
   expect(look.revision).toBeUndefined();
   expect(changeReviewActions(record, look)).toEqual([{ press: "review", version: 1 }]);
@@ -337,7 +341,7 @@ it("ZV240: Review opens the selected version with no write intent; breaks: openi
     versions: versionList,
   };
   const look = changeReviewLook(record, 2);
-  expect(look.row).toMatchObject({ phraseKey: "mergeable", presses: ["review"] });
+  expect(look.row).toMatchObject({ presses: ["review"] });
   expect(changeReviewActions(record, look)).toEqual([{ press: "review", version: 2 }]);
 });
 
@@ -361,7 +365,7 @@ it("ZV313: A base repair sends its chosen instruction once to the change's Mate 
   const link = { appId: "app", repo: "web", number: baseFirst.number };
   const prompts = new Map<string, string>();
   for (const answer of [draftBaseDropped, holdsOtherWork, baseNewer]) {
-    for (const press of standingRow(answer, true)?.basePresses ?? []) {
+    for (const press of standingFacts(answer, true)?.basePresses ?? []) {
       if (press.kind === "view-base") throw new Error("Expected a repair");
       const { prompt } = baseRepairWords(press.kind, to.mate, to.title, '"Layout"');
       actOnBasePress({ ...answer, ...link }, press, to);
@@ -372,7 +376,7 @@ it("ZV313: A base repair sends its chosen instruction once to the change's Mate 
   expect(prompts.size).toBe(5);
   expect(prompts.get("keep-base-work")).not.toBe(prompts.get("take-out-base-work"));
   expect(opened).toEqual([]);
-  actOnBasePress({ ...baseFirst, ...link }, standingRow(baseFirst)?.basePresses?.[0]!, to);
+  actOnBasePress({ ...baseFirst, ...link }, standingFacts(baseFirst)!.basePresses![0]!, to);
   expect(opened).toEqual([{ ...link, number: layout.number }]);
   expect(sent).toEqual([]);
 });

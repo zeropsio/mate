@@ -8,26 +8,16 @@ import type {
   HqChangeStanding,
   HqDraftStanding,
   HqNotMergedReason,
-  HqPreview,
-  HqReadyNote,
 } from "@t3tools/shared/hqChanges";
 import { mateTaskSourceLabel } from "@t3tools/contracts";
 
 import { blockingHolds } from "./baseNote.ts";
 import { mergeRefusalWords } from "./mergeRefusal.ts";
 
-type AskStanding = { readonly kind: "question" | "running" };
-
-type PreviewBuildEvidence = Pick<
-  NonNullable<HqChange["previewBuild"]>,
-  "state" | "reason" | "alreadyBuilt"
->;
-
 type StandingAnswer = {
-  readonly standing?: HqChangeStanding | AskStanding | undefined;
+  readonly standing?: HqChangeStanding | undefined;
   readonly may?: ReadonlyArray<HqChangeOffer> | undefined;
   readonly asks?: boolean | undefined;
-  readonly previewBuild?: PreviewBuildEvidence | undefined;
   readonly base?: HqChange["base"] | undefined;
   readonly holds?: HqChange["holds"] | undefined;
   readonly task?: HqChange["task"];
@@ -38,7 +28,7 @@ type StandingAnswer = {
   readonly mergeRefusal?: HqChange["mergeRefusal"] | undefined;
 };
 
-type ItemStanding = HqDraftStanding | HqAcceptedChangeStanding | AskStanding;
+type ItemStanding = HqDraftStanding | HqAcceptedChangeStanding;
 
 const withoutTone = new Set<ItemStanding["kind"]>(["working", "merged", "dropped", "unknown"]);
 
@@ -46,136 +36,23 @@ export const GITHUB_DISCONNECTED = "GitHub disconnected";
 export const RECONNECT_GITHUB = "Reconnect GitHub";
 export const WAIT_FOR_GITHUB_RECONNECT = "Waits for an Owner or Admin to reconnect GitHub";
 
-const blockedPhrases = {
-  "base not accepted": "blocked-base-not-accepted",
-  "base dropped": "blocked-base-dropped",
-  "holds other work": "blocked-holds-other-work",
-  [GITHUB_DISCONNECTED]: "blocked-github-disconnected",
-} as const satisfies Record<Extract<ItemStanding, { kind: "blocked" }>["reason"], string>;
-
-const readyPhrases = {
-  "first version": "ready-first-version",
-  "built while working": "ready-built-while-working",
-  "after failure": "ready-after-failure",
-  stopped: "ready-stopped",
-  "could not build": "ready-could-not-build",
-} as const satisfies Record<HqReadyNote, string>;
-
-const notMergedPhrases = {
-  conflict: "not-merged-conflict",
-  refused: "not-merged-refused",
-  "check failed": "not-merged-check-failed",
-  "no right": "not-merged-no-right",
-  "turned off": "not-merged-turned-off",
-  "not now": "not-merged-not-now",
-} as const satisfies Record<HqNotMergedReason, string>;
-
-function isNotMergedReason(reason: string): reason is HqNotMergedReason {
-  return Object.hasOwn(notMergedPhrases, reason);
-}
-
-export function notMergedPhrase(reason: string) {
-  return isNotMergedReason(reason) ? notMergedPhrases[reason] : "not-merged";
-}
-
-const mergedPhrases = {
-  "in Mate": "merged-in-mate",
-  "on GitHub": "merged-on-github",
-  "as part of": "merged-as-part-of",
-} as const satisfies Record<
-  Extract<HqAcceptedChangeStanding, { kind: "merged" }>["reason"],
-  string
->;
-
-const droppedPhrases = {
-  "in Mate": "dropped-in-mate",
-  "on GitHub": "dropped-on-github",
-} as const satisfies Record<
-  Extract<HqAcceptedChangeStanding, { kind: "dropped" }>["reason"],
-  string
->;
-
-const previewPhrases = {
-  birth: "preview-birth",
-  version: "preview-version",
-  work: "preview-work",
-  unpassed: "preview-unpassed",
-  unknown: "unknown",
-} as const satisfies Record<HqPreview["kind"], string>;
-
-function itemPhrase(standing: ItemStanding, build: PreviewBuildEvidence | undefined) {
-  switch (standing.kind) {
-    case "accepting":
-      if (standing.reason === "waiting") return `accepting-waiting-${standing.wait}` as const;
-      if (standing.reason === "building" && build?.alreadyBuilt === true)
-        return "accepting-already-built";
-      return `accepting-${standing.reason}` as const;
-    case "blocked":
-      return blockedPhrases[standing.reason];
-    case "ready": {
-      const { note } = standing;
-      if (note === undefined) return "ready";
-      return Object.hasOwn(readyPhrases, note)
-        ? readyPhrases[note as keyof typeof readyPhrases]
-        : "ready";
-    }
-    case "merged":
-      return mergedPhrases[standing.reason];
-    case "dropped":
-      return droppedPhrases[standing.reason];
-    case "merging":
-      return `merging-${standing.reason}` as const;
-    case "sending":
-      return `sending-${standing.reason}` as const;
-    case "github-wait":
-      return `github-wait-${standing.reason}` as const;
-    case "merge-waits":
-      return `merge-waits-${standing.reason}` as const;
-    case "not-merged":
-      return notMergedPhrase(standing.reason);
-    case "mergeable":
-      // HQ's ordered notes can apply together alongside this phrase.
-      return "mergeable";
-    case "rebuild-failed":
-      // On the change side HQ supplies the latest build of the latest Accepted version.
-      return build?.state === "unavailable" && build.reason === "not on the Preview before go-live"
-        ? "preview-not-yet"
-        : "rebuild-failed";
-    case "working":
-    case "failed":
-    case "rule-stopped":
-    case "rebuilding":
-    case "conflict":
-    case "base-dropped":
-    case "base-first":
-    case "newer-work":
-    case "question":
-    case "running":
-    case "unknown":
-      return standing.kind;
-  }
-  return standing satisfies never;
-}
-
-export type StandingPhraseKey =
-  | ReturnType<typeof itemPhrase>
-  | (typeof previewPhrases)[HqPreview["kind"]];
-
-const notMergedWords: Readonly<Partial<Record<StandingPhraseKey, string>>> = {
-  "not-merged-conflict": "It conflicts with main.",
-  "not-merged-refused": "The merge was refused.",
-  "not-merged-check-failed": "GitHub's checks failed.",
-  "not-merged-no-right": "The merge limit no longer allows it.",
-  "not-merged-turned-off": "Automatic steps were turned off.",
-  "not-merged-not-now": "The automatic merge was stopped.",
+const notMergedWords: Readonly<Record<HqNotMergedReason, string>> = {
+  conflict: "It conflicts with main.",
+  refused: "The merge was refused.",
+  "check failed": "GitHub's checks failed.",
+  "no right": "The merge limit no longer allows it.",
+  "turned off": "Automatic steps were turned off.",
+  "not now": "The automatic merge was stopped.",
 };
 
-/** HQ's specific refusal where it names one this client can say; else the standing's own reason. */
+/** HQ's specific refusal where it names one this client can say; else HQ's not-merged reason. */
 export const notMergedReasonWords = (
-  key: StandingPhraseKey,
+  reason: string,
   refusal: HqChange["mergeRefusal"],
   titleOf: (number: number) => string | undefined,
-) => mergeRefusalWords(refusal, titleOf) ?? notMergedWords[key];
+) =>
+  mergeRefusalWords(refusal, titleOf) ??
+  (Object.hasOwn(notMergedWords, reason) ? notMergedWords[reason as HqNotMergedReason] : undefined);
 
 function itemNote(item: ItemStanding | null, acceptedVersion: StandingAnswer["acceptedVersion"]) {
   if (item?.kind === "accepting" && item.note === "then merges") return "then-merges";
@@ -187,11 +64,7 @@ function itemNote(item: ItemStanding | null, acceptedVersion: StandingAnswer["ac
 export const MERGED_AUTOMATICALLY = "Merged automatically";
 
 function hasAcceptedVersion(value: Pick<StandingAnswer, "standing" | "acceptedVersion">) {
-  const { standing } = value;
-  return (
-    value.acceptedVersion !== undefined ||
-    (standing !== undefined && "change" in standing && standing.change !== null)
-  );
+  return value.acceptedVersion !== undefined || (value.standing?.change ?? null) !== null;
 }
 
 export const ACCEPTANCE_MODE_WORDS = {
@@ -216,8 +89,12 @@ function changeTaskSourceWords(source: NonNullable<HqChange["task"]>["source"]) 
     : mateTaskSourceLabel(source);
 }
 
-export interface StandingRow {
-  readonly phraseKey: StandingPhraseKey | null;
+/**
+ * HQ's answer on a change as one displayed standing reads it: the reader's tone and presses, the
+ * numbered work behind it and the base repairs it offers. Where the change stands is its step's
+ * cell (`workStep`); this holds no word of its own.
+ */
+export interface StandingFacts {
   readonly noteKey?: Exclude<ReturnType<typeof itemNote>, undefined>;
   readonly notice?: HqChangeNotice;
   readonly taskWords?: string;
@@ -230,7 +107,7 @@ export interface StandingRow {
 }
 
 /** A numbered reference uses the displayed standing. A link alone supplies only its number. */
-export function changeNumberLabel(number: number, row: StandingRow | undefined): string {
+export function changeNumberLabel(number: number, row: StandingFacts | undefined): string {
   const label = `#${number}`;
   if (row === undefined) return label;
   return `${row.workKind === "draft" ? "Draft" : "Change"} ${label}`;
@@ -253,11 +130,6 @@ export type ChangeBasePress =
   | { readonly kind: "view-base"; readonly number: number }
   | ChangeBaseRepair;
 
-const NOT_MERGED_PHRASES: ReadonlySet<StandingPhraseKey | null> = new Set([
-  "not-merged",
-  ...Object.values(notMergedPhrases),
-]);
-
 /** The recoveries HQ offers for a refused merge, each naming every change HQ lists. */
 function offeredRepairs(refusal: StandingAnswer["mergeRefusal"]): ReadonlyArray<ChangeBasePress> {
   const numbers = refusal?.changes ?? [];
@@ -270,24 +142,25 @@ function offeredRepairs(refusal: StandingAnswer["mergeRefusal"]): ReadonlyArray<
 }
 
 function basePresses(
-  phrase: StandingPhraseKey | null,
+  item: ItemStanding | null,
   { base, holds, mergeRefusal }: StandingAnswer,
   mayAskMate: boolean,
 ): ReadonlyArray<ChangeBasePress> {
-  const offered = NOT_MERGED_PHRASES.has(phrase) ? offeredRepairs(mergeRefusal) : [];
+  if (item === null) return [];
+  const offered = item.kind === "not-merged" ? offeredRepairs(mergeRefusal) : [];
   if (offered.length > 0) return offered;
   const number = base?.number;
   const view: ReadonlyArray<ChangeBasePress> =
-    phrase === "base-first" && number !== undefined ? [{ kind: "view-base", number }] : [];
+    item.kind === "base-first" && number !== undefined ? [{ kind: "view-base", number }] : [];
   if (!mayAskMate) return view;
-  switch (phrase) {
-    case "blocked-base-dropped":
-    case "base-dropped":
-      return [
-        { kind: "keep-base-work", number },
-        { kind: "take-out-base-work", number },
-      ];
-    case "blocked-holds-other-work": {
+  const reason = item.kind === "blocked" ? item.reason : undefined;
+  if (item.kind === "base-dropped" || reason === "base dropped")
+    return [
+      { kind: "keep-base-work", number },
+      { kind: "take-out-base-work", number },
+    ];
+  switch (reason ?? item.kind) {
+    case "holds other work": {
       const [held] = blockingHolds(holds);
       return held === undefined
         ? []
@@ -296,14 +169,10 @@ function basePresses(
             { kind: "take-out-held-work", number: held },
           ];
     }
-    case "blocked-base-not-accepted":
-    case "merged-as-part-of":
-    case "merged-in-mate":
-    case "merged-on-github":
-    case "dropped-in-mate":
-    case "dropped-on-github":
+    case "base not accepted":
+    case "merged":
+    case "dropped":
     case "unknown":
-    case null:
       return [];
     default:
       return base?.behind === true ? [...view, { kind: "bring-base-in", number }] : view;
@@ -367,34 +236,20 @@ export function readerMove(
 }
 
 /** A disconnected change takes the row before its open Draft, following HQ's next move. */
-export function standingRow(
-  value: StandingAnswer | HqPreview | null | undefined,
+export function standingFacts(
+  value: StandingAnswer | null | undefined,
   mayAskMate = false,
-): StandingRow | undefined {
+): StandingFacts | undefined {
   if (value === null || value === undefined) return undefined;
-  // A flow can carry both standing and its own kind (code or recipe).
-  if (!("standing" in value)) {
-    if (!("kind" in value) || !Object.prototype.hasOwnProperty.call(previewPhrases, value.kind))
-      return undefined;
-    return {
-      phraseKey: previewPhrases[value.kind],
-      tone: value.kind === "unknown" ? "none" : "quiet",
-      presses: [],
-      draft: false,
-    };
-  }
-
-  const { standing, may: offers, asks, previewBuild, task } = value;
+  const { standing, may: offers, asks, task } = value;
   if (standing === undefined || offers === undefined || asks === undefined) return undefined;
   const may = offers.filter((offer) => offer !== "end-task");
-  const draft = "draft" in standing && standing.draft !== null;
+  const draft = standing.draft != null;
   const accepted = hasAcceptedVersion(value);
   const item =
-    "draft" in standing
-      ? standing.change?.kind === "blocked"
-        ? standing.change
-        : (standing.draft ?? standing.change)
-      : standing;
+    standing.change?.kind === "blocked"
+      ? standing.change
+      : (standing.draft ?? standing.change ?? null);
   // Closed before it was ever accepted: dropped, whether its Mate or a person dropped it.
   const droppedDraft = item === null && value.state === "closed" && !accepted;
   const kind = item?.kind;
@@ -402,19 +257,12 @@ export function standingRow(
   const note = itemNote(item, value.acceptedVersion);
   const notice = item !== null && "notice" in item ? item.notice : undefined;
   const source = kind === "mergeable" && task ? changeTaskSourceWords(task.source) : undefined;
-
   // The HQ decoder clears may when either standing is unknown.
-  const phraseKey = droppedDraft
-    ? "dropped-in-mate"
-    : item === null
-      ? null
-      : itemPhrase(item, previewBuild);
-  const companions = basePresses(phraseKey, value, mayAskMate && may.length > 0);
+  const companions = basePresses(item, value, mayAskMate && may.length > 0);
   return {
     ...(note === undefined ? {} : { noteKey: note }),
     ...(notice === undefined ? {} : { notice }),
     ...(source === undefined ? {} : { taskWords: `task from ${source}` }),
-    phraseKey,
     tone,
     presses: may,
     draft,
