@@ -1,14 +1,11 @@
 /** Words and action targets for the web's Needs you rows. */
-import { ASK_TO_MERGE, REVIEW_LABEL, mateStartQuestion } from "@t3tools/client-runtime/zerops";
+import { mateStartQuestion } from "@t3tools/client-runtime/zerops";
 import { crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { BoardWait, NeedsYouStand } from "@t3tools/client-runtime/data";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
-import {
-  NEED_WORDS,
-  NEEDS_YOU_WORD,
-  workNeedWord,
-} from "@t3tools/client-runtime/zerops/phaseWords";
+import { NEED_WORDS, NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import { workNeedPhrase, workNeedWord } from "@t3tools/client-runtime/zerops/work/workStep";
 import { workLine } from "@t3tools/client-runtime/zerops/work/workLadder";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 
@@ -22,11 +19,6 @@ export interface WaitingChange {
   readonly title: string;
   /** The current Work title and standing as the Mate's row says them. */
   readonly line?: string | undefined;
-  /**
-   * HQ offers the person Ask to merge:
-   * what waits on them is their ask to merge, never a review.
-   */
-  readonly ask?: true | undefined;
   /** What HQ's Work ask needs of the person on it (`workNeedWord`). */
   readonly need?: HqWorkAsk["kind"] | undefined;
   /**
@@ -138,7 +130,13 @@ export type WaitingItem = { readonly stand?: NeedsYouStand | undefined } & (
    * A held task the viewer put whose need broke (`heldBroken`): it waits on them to drop that need
    * or stop it, on the Board.
    */
-  | { readonly kind: "held"; readonly key: string; readonly board: BoardWait }
+  | {
+      readonly kind: "held";
+      readonly key: string;
+      readonly board: BoardWait;
+      /** What HQ asks of the person on it (`workNeedWord`): a need that broke, a retry. */
+      readonly need: HqWorkAsk["kind"];
+    }
   | { readonly kind: "release"; readonly key: string; readonly release: WaitingRelease }
 );
 
@@ -207,8 +205,9 @@ export function waitingPhrase(item: WaitingItem): string {
   if (item.kind === "release") return `Release ${item.release.name} again`;
   if (item.kind === "task") return `Answer ${item.task.name}`;
   if (item.kind === "asked") return `Answer ${crewPossessive(item.board.appName)} task`;
-  if (item.kind === "held") return `Unblock ${crewPossessive(item.board.appName)} task`;
-  if (item.kind === "work") return `${changeNeedWord(item)} ${item.change.title}`;
+  if (item.kind === "held")
+    return workNeedPhrase(item.need, `${crewPossessive(item.board.appName)} task`);
+  if (item.kind === "work") return changeNeedPhrase(item, item.change.title);
   if (item.kind === "crew") {
     const { crewmate, need } = item.crew;
     if (need.kind === "ready") return `Accept ${crewPossessive(crewmate.name)} work`;
@@ -225,7 +224,7 @@ export function waitingPhrase(item: WaitingItem): string {
       const work = reviewWork(reviewCounts);
       // Several Drafts and changes each need their own act: the line counts them, each row says it.
       return work.single
-        ? `${changeNeedWord(item)} ${name}'s ${work.words}`
+        ? changeNeedPhrase(item, `${name}'s ${work.words}`)
         : `${work.words} from ${name}`;
     }
     case "failed":
@@ -242,30 +241,25 @@ export function waitingPhrase(item: WaitingItem): string {
 
 /** The press a Mate's wait offers on the overview's card, by its kind: it opens where it is met. */
 export const WAIT_LABELS = {
-  change: REVIEW_LABEL,
   plan: "See plan",
   question: "Answer",
   failed: "Ask to fix it",
   "sign-in": "Sign in",
-} as const satisfies Record<WaitingMateItem["kind"], string>;
-
-export type WaitLabel = (typeof WAIT_LABELS)[WaitingMateItem["kind"]] | typeof ASK_TO_MERGE;
+} as const satisfies Record<Exclude<WaitingMateItem["kind"], "change">, string>;
 
 /**
- * A Mate's wait's press for the person looking: its kind's (`WAIT_LABELS`), and *Ask to merge* for
- * a change of an application they cannot merge in — it waits on their ask, never on their review.
+ * A Mate's wait's press for the person looking: its kind's (`WAIT_LABELS`); for a change, the act
+ * it waits for, the word every list of it ends in (`needsYouRow`).
  */
-export function waitLabel(item: WaitingMateItem): WaitLabel {
-  return item.kind === "change" && item.mate.change?.ask === true
-    ? ASK_TO_MERGE
-    : WAIT_LABELS[item.kind];
+export function waitLabel(item: WaitingMateItem): string {
+  return item.kind === "change" ? needsYouRow(item).word : WAIT_LABELS[item.kind];
 }
 
-/** The act a change waits for (`NEED_WORDS`), or *Ask to merge* from one who cannot merge it. */
-function changeNeedWord(item: WaitingItem): string {
+/** The act a change waits for, said on the work it waits for (`workNeedPhrase`). */
+export function changeNeedPhrase(item: WaitingItem, what: string): string {
   const change =
     item.kind === "work" ? item.change : isMateWait(item) ? item.mate.change : undefined;
-  return change?.ask === true ? ASK_TO_MERGE : needsYouRow(item).word;
+  return workNeedPhrase(change?.need ?? "accept", what);
 }
 
 /** The row's line: the first two things, and how many more wait. */
@@ -366,7 +360,7 @@ export function needsYouRow(item: WaitingItem): NeedsYouRow {
     case "asked":
       return { title: item.board.title, line, word: NEED_WORDS.answer, opens: "board" };
     case "held":
-      return { title: item.board.title, line, word: NEED_WORDS.fix, opens: "board" };
+      return { title: item.board.title, line, word: workNeedWord(item.need), opens: "board" };
     case "crew":
       return {
         title: item.crew.crewmate.name,

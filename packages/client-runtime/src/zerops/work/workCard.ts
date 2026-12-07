@@ -13,7 +13,7 @@ import type { HqWork, HqWorkAsk, HqWorkState } from "@t3tools/shared/hqWork";
 import { changeNextActor, ROLE_ACTORS } from "../changeStatus.ts";
 import { chatDraftlessWork, type MateWorkLine } from "../mateWork.ts";
 import type { StandingReader } from "../standingReader.ts";
-import type { WorkStep } from "./workStep.ts";
+import { WORK_ASK_PRESSES, type WorkStep } from "./workStep.ts";
 
 import {
   NEEDS_YOU_WORD,
@@ -22,10 +22,8 @@ import {
   PLACE_STATE_WORDS,
   STOP_WORDS,
   WORK_CARD_WORDS,
-  WORK_PRESS_WORDS,
   workWordWithoutTurn,
 } from "../phaseWords.ts";
-import { changePressWords } from "../applicationLadder.ts";
 import { BUILD_PHASE_WORDS } from "../buildWords.ts";
 import {
   processSteps,
@@ -252,18 +250,13 @@ export function chapterStanding(
   return change === null ? record : workStanding(change, reader);
 }
 
-/** How the card runs what HQ asks of the reader, and its words as Needs you says them. */
-const ASK_PRESSES: Partial<
-  Record<
-    HqWorkAsk["kind"],
-    { readonly act: ProcessPress["act"]; readonly label: (mate: string) => string }
-  >
-> = {
-  fix: { act: "ask-to-fix", label: WORK_PRESS_WORDS.fix },
-  retry: { act: "ask-to-fix", label: WORK_PRESS_WORDS.retry },
-  accept: { act: "accept-draft", label: () => changePressWords("accept").label },
-  "accept-merge": { act: "accept-draft", label: () => changePressWords("accept-merge").label },
-  merge: { act: "merge", label: () => changePressWords("merge").label },
+/** How the card runs what HQ asks of the reader; its label is the ask's press (`WORK_ASK_PRESSES`). */
+const ASK_ACTS: Partial<Record<HqWorkAsk["kind"], ProcessPress["act"]>> = {
+  fix: "ask-to-fix",
+  retry: "ask-to-fix",
+  accept: "accept-draft",
+  "accept-merge": "accept-draft",
+  merge: "merge",
 };
 
 /**
@@ -292,16 +285,16 @@ export function workHold(
         : { press: { act: "reconnect-github", label: reconnect.label, look: "primary" } }),
     };
   }
-  const asked = ask == null || !step.waits ? undefined : ASK_PRESSES[ask.kind];
+  const act = ask == null || !step.waits ? undefined : ASK_ACTS[ask.kind];
   const failed = step.tone === "failed";
-  if (!failed && (asked === undefined || asked.act !== "ask-to-fix")) return undefined;
+  if (!failed && act !== "ask-to-fix") return undefined;
   return {
     word,
     failed,
     who,
-    ...(asked === undefined
+    ...(act === undefined || ask == null
       ? {}
-      : { press: { act: asked.act, label: asked.label(mateName), look: "primary" } }),
+      : { press: { act, label: WORK_ASK_PRESSES[ask.kind].label(mateName), look: "primary" } }),
   };
 }
 

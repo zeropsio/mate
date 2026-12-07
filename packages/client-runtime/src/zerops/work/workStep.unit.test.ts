@@ -9,7 +9,7 @@ import {
   overviewStandingLiterals,
   standingLiterals,
 } from "../standingLiterals.ts";
-import { workStep, type WorkStepApp, type WorkStepRow } from "./workStep.ts";
+import { workNeedWord, workStep, type WorkStepApp, type WorkStepRow } from "./workStep.ts";
 
 const reader = {
   mateName: "Wren",
@@ -944,4 +944,68 @@ it("WSA80: An accepted run suppresses a lingering review ask while the check is 
       menu: ["drop"],
     },
   );
+});
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |     word: RECONNECT_GITHUB, →     word: NEED_WORDS.fix,
+it("WSA+1: Every Work ask's need word is said by the press that answers it on the work's own step; breaks: a change GitHub's lost connection holds reads Fix on the Board, in Needs you and in the pill while its press is Reconnect GitHub…", () => {
+  const rebuildFailed = { ...accepted, ...standingLiterals.rebuildFailedAuthor };
+  const asked = (kind: HqWorkAsk["kind"], row: WorkStepRow, press: string) => ({
+    kind,
+    row: { ...row, ask: ask(kind) },
+    press,
+  });
+  for (const { kind, row, press } of [
+    asked("fix", { ...change, detail: rebuildFailed }, "recover"),
+    asked("retry", { ...task, change: ref, detail: draft, failed: ["task"] }, "recover"),
+    asked("answer", { ...task, taskStanding: { offers: ["answer"] } }, "answer"),
+    asked(
+      "broken-need",
+      {
+        ...task,
+        taskStanding: {
+          offers: ["open-need", "drop-need"],
+          need: { title: "Pot sizes", ended: true },
+        },
+      },
+      "drop-need",
+    ),
+    asked("accept", { ...change, state: "making", detail: ready }, "accept"),
+    asked(
+      "accept-merge",
+      { ...change, state: "making", detail: { ...draft, ...standingLiterals.readyMergeFirst } },
+      "accept-merge",
+    ),
+    asked("review", { ...change, state: "making", detail: ready }, "accept"),
+    asked("merge", { ...change, detail: mergeable }, "merge"),
+    asked(
+      "ask-mate",
+      { ...change, detail: { ...accepted, ...standingLiterals.conflictAuthor } },
+      "ask-mate",
+    ),
+    asked(
+      "try-again",
+      {
+        ...change,
+        state: "making",
+        detail: { ...draft, ...standingLiterals.ruleStoppedWithResume },
+      },
+      "accept",
+    ),
+    asked("rebuild", { ...change, detail: rebuildFailed }, "rebuild"),
+    asked(
+      "reconnect",
+      { ...change, detail: { ...accepted, ...standingLiterals.blockedGitHubDisconnected } },
+      "reconnect",
+    ),
+  ]) {
+    const step = workStep({ standing: row.detail?.standing, ...row }, {}, reader);
+    const answer = [step.primary, step.secondary, ...step.menu].find((each) => each?.id === press);
+    expect({
+      kind,
+      says: answer?.label.toLowerCase().includes(workNeedWord(kind).toLowerCase()),
+    }).toEqual({
+      kind,
+      says: true,
+    });
+  }
 });

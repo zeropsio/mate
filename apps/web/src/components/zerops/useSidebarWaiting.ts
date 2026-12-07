@@ -202,7 +202,6 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
           number,
           title,
           need: item.ask.kind,
-          ...(item.ask.kind === "ask-mate" ? { ask: true as const } : {}),
         };
         if (item.projectId === null) return { key, kind: "work", change };
         return {
@@ -238,7 +237,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
         };
       }
       const board: BoardWait = { appId: item.appId, appName, taskId, title, at };
-      return { key, kind: need === "answer" ? "asked" : "held", board };
+      return need === "answer" ? { key, kind: "asked", board } : { key, kind: "held", board, need };
     };
     return needs.items
       .toSorted((left, right) => rankOf(left) - rankOf(right))

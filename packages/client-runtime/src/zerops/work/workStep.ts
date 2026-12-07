@@ -1,11 +1,12 @@
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import type { HqWork, HqWorkRow, HqWorkVerdict } from "@t3tools/shared/hqWork";
+import type { HqWork, HqWorkAsk, HqWorkRow, HqWorkVerdict } from "@t3tools/shared/hqWork";
 
-import { type ApplicationLadder } from "../applicationLadder.ts";
+import { changePressWords, type ApplicationLadder } from "../applicationLadder.ts";
 import { changePastActor, type StandingReader } from "../standingReader.ts";
 import { changeReviewLook } from "../draftLook.ts";
 import {
+  NEED_WORDS,
   workCellText,
   workStepWords,
   workTurnWord,
@@ -23,6 +24,96 @@ import { changeReviewWriteOffers, workRevisionInProgress } from "./changeReviewO
 import { domainOffer } from "./domainOffer.ts";
 import { gitStageForMerge, stageLine, type StageStanding } from "./stageLine.ts";
 import { workAftermath, type ChangeWrite } from "./workDrop.ts";
+
+/**
+ * The one press that answers each Work ask, and the need word every row that lists the ask ends
+ * in: that press's own act, said short ("a need word is the press you would make"). The step's
+ * presses (`workStep`), the card's hold (`workHold`) and every list's row (`workNeedWord`) read
+ * their words here. `phrase` says the act on the work it waits for, where a list leads with it;
+ * `cause`, where one press frees every work the ask holds, names what holds them all.
+ */
+export const WORK_ASK_PRESSES = {
+  fix: {
+    word: NEED_WORDS.fix,
+    label: WORK_PRESS_WORDS.fix,
+    phrase: (what: string) => `Fix ${what}`,
+  },
+  retry: {
+    word: "Try again",
+    label: WORK_PRESS_WORDS.retry,
+    phrase: (what: string) => `Try ${what} again`,
+  },
+  answer: {
+    word: NEED_WORDS.answer,
+    label: () => NEED_WORDS.answer,
+    phrase: (what: string) => `Answer ${what}`,
+  },
+  "broken-need": {
+    word: "Drop the need",
+    label: () => "Drop the need",
+    phrase: (what: string) => `Drop the need of ${what}`,
+  },
+  accept: {
+    word: NEED_WORDS.accept,
+    label: () => changePressWords("accept").label,
+    phrase: (what: string) => `Accept ${what}`,
+  },
+  "accept-merge": {
+    word: changePressWords("accept-merge").label,
+    label: () => changePressWords("accept-merge").label,
+    phrase: (what: string) => `Accept and merge ${what}`,
+  },
+  review: {
+    word: NEED_WORDS.accept,
+    label: () => changePressWords("accept").label,
+    phrase: (what: string) => `Accept ${what}`,
+  },
+  merge: {
+    word: NEED_WORDS.merge,
+    label: () => changePressWords("merge").label,
+    phrase: (what: string) => `Merge ${what}`,
+  },
+  "ask-mate": {
+    word: "Merge main in",
+    label: (mate: string) => changePressWords("ask-mate", { mateName: mate }).label,
+    phrase: (what: string) => `Merge main into ${what}`,
+  },
+  // The rule stopped its automatic Accept: the person accepts it themselves, or lets it try again.
+  "try-again": {
+    word: NEED_WORDS.accept,
+    label: () => changePressWords("accept").label,
+    phrase: (what: string) => `Accept ${what}`,
+  },
+  rebuild: {
+    word: changePressWords("rebuild").label,
+    label: () => changePressWords("rebuild").label,
+    phrase: (what: string) => `Try ${what} on today's main`,
+  },
+  reconnect: {
+    word: RECONNECT_GITHUB,
+    label: () => `${RECONNECT_GITHUB}…`,
+    phrase: (what: string) => `${RECONNECT_GITHUB} for ${what}`,
+    cause: GITHUB_DISCONNECTED,
+  },
+} as const satisfies Record<
+  HqWorkAsk["kind"],
+  {
+    readonly word: string;
+    readonly label: (mate: string) => string;
+    readonly phrase: (what: string) => string;
+    readonly cause?: string;
+  }
+>;
+
+/** The act a Work ask needs of the person, as every row that lists it ends (`WORK_ASK_PRESSES`). */
+export function workNeedWord(kind: HqWorkAsk["kind"]): string {
+  return WORK_ASK_PRESSES[kind].word;
+}
+
+/** The act a Work ask needs, said on the work it waits for (`WORK_ASK_PRESSES`). */
+export function workNeedPhrase(kind: HqWorkAsk["kind"], what: string): string {
+  return WORK_ASK_PRESSES[kind].phrase(what);
+}
 
 export type WorkRecovery = {
   readonly kind: "recover";
@@ -231,7 +322,7 @@ export function workRecoveryPress(
     return undefined;
   return offered<WorkRecovery>(
     "recover",
-    failure === "task" ? WORK_PRESS_WORDS.retry(mate) : WORK_PRESS_WORDS.fix(mate),
+    WORK_ASK_PRESSES[failure === "task" ? "retry" : "fix"].label(mate),
     { kind: "recover", failure },
   );
 }
@@ -443,7 +534,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
     ) {
       const canReconnect = !watcher && ask === "reconnect";
       const press = canReconnect
-        ? offered("reconnect", `${RECONNECT_GITHUB}…`, { kind: "reconnect" })
+        ? offered("reconnect", WORK_ASK_PRESSES.reconnect.label(), { kind: "reconnect" })
         : undefined;
       return cell(
         "C13",
@@ -543,7 +634,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
       press("edit", "Edit"),
       press("remove", "Remove"),
       press("stop", WORK_PRESS_WORDS.stop),
-      press("drop-need", "Remove the need"),
+      press("drop-need", WORK_ASK_PRESSES["broken-need"].label()),
       press("put-back", "Put back"),
       press("done", "Mark done"),
     ].filter((value) => value !== undefined);
@@ -577,7 +668,8 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
           return cell("unknown", {}, { composer: "none" });
       }
     }
-    if (ask === "answer") return cell("T5", {}, { ...primary(press("answer", "Answer")), menu });
+    if (ask === "answer")
+      return cell("T5", {}, { ...primary(press("answer", WORK_ASK_PRESSES.answer.label())), menu });
     if (ask === "broken-need" || task?.need !== undefined)
       return cell(
         "T6",

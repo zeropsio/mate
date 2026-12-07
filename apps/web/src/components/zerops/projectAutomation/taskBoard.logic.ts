@@ -12,7 +12,7 @@ import {
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { crewPiecesCounted } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { taskWorkStep } from "@t3tools/client-runtime/zerops/work/taskWork";
-import type { WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
+import { workNeedWord, type WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
 /**
  * An application's Board, in words: its lanes, one per stop of the work — Backlog, In progress,
  * In review, Merged and Live — then Done for what ended any other way. What waits on the reader
@@ -1258,7 +1258,7 @@ export function rowLook(input: {
     const asked =
       change.button === undefined || change.need === undefined
         ? null
-        : ({ text: change.need, tone: "attention" } as const);
+        : ({ text: workNeedWord(change.need), tone: "attention" } as const);
     return {
       ...line,
       track: drawsTrack(line.stops),

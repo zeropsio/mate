@@ -18,11 +18,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { shownHqAppChangesAtom, workReference } from "@t3tools/client-runtime/data";
 import { mateStartQuestion } from "@t3tools/client-runtime/zerops";
-import {
-  NEED_WORDS,
-  PROCESS_STEP_WORDS,
-  workNeedWord,
-} from "@t3tools/client-runtime/zerops/phaseWords";
+import { NEED_WORDS, PROCESS_STEP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { workNeedWord } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { ProcessMate } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import type { ScopedThreadRef } from "@t3tools/contracts";

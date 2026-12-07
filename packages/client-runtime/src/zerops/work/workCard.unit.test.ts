@@ -180,7 +180,7 @@ const brokenOnMain = (ask: "fix" | null) => ({
   },
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | if (!failed && (asked === undefined || asked.act !== "ask-to-fix")) return undefined; → return undefined;
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | if (!failed && act !== "ask-to-fix") return undefined; → return undefined;
 it("WSA125: An accepted change HQ says no longer builds on main stops at its failed check and is its author's step, with HQ's Work ask as the press, on its card, its folded row and its steps alike; breaks: a check reads running forever with Stop while HQ asks the author to have the Mate fix it", () => {
   const cases = [
     {

@@ -1,3 +1,4 @@
+import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import type { WaitingItem } from "~/zerops/waiting.logic";
 import { SidebarCreateButton, SidebarOverviewLink } from "~/components/sidebar/SidebarChrome";
 import { SidebarJumpButton } from "~/components/zerops/SidebarJumpButton";
@@ -58,7 +59,7 @@ const NEWSLETTER: WaitingItem = {
 const larkChange = (
   number: number,
   title: string,
-  need: "accept" | "merge",
+  need: HqWorkAsk["kind"],
   state: "making" | "checked",
 ): WaitingItem => ({
   kind: "change",
@@ -89,6 +90,8 @@ const RELEASE_FAILED: WaitingItem = {
 const EVERY: ReadonlyArray<WaitingItem> = [
   GIFT,
   NEWSLETTER,
+  // Checked, and held where GitHub's connection to the project is gone: its press reconnects it.
+  larkChange(16, "Sell seeds by the gram", "reconnect", "checked"),
   {
     kind: "question",
     key: "q:wren",
@@ -117,6 +120,7 @@ const EVERY: ReadonlyArray<WaitingItem> = [
   {
     kind: "held",
     key: "b:plant-shop:wrap",
+    need: "broken-need",
     stand: { state: "notStarted", goesLive: true },
     board: {
       appId: "plant-shop",

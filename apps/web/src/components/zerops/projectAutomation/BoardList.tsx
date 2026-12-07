@@ -14,6 +14,7 @@ import {
   flowVerbLabel,
   type LiveVersion,
 } from "@t3tools/client-runtime/zerops";
+import { WORK_ASK_PRESSES } from "@t3tools/client-runtime/zerops/work/workStep";
 import { ChevronDownIcon } from "lucide-react";
 
 import {
@@ -236,6 +237,9 @@ function TakePress({
   );
 }
 
+/** The press that answers a need that broke, as every list of what waits says it. */
+const DROP_THE_NEED = WORK_ASK_PRESSES["broken-need"].label();
+
 /**
  * **Drop the need**: a held task's one need that broke, dropped at once; where several broke, a
  * choice of which, each by the task it names.
@@ -262,7 +266,7 @@ function DropNeedPress({
         size={size}
         variant={variant}
       >
-        Drop the need
+        {DROP_THE_NEED}
       </Button>
     );
   return (
@@ -276,7 +280,7 @@ function DropNeedPress({
           />
         }
       >
-        Drop the need
+        {DROP_THE_NEED}
         <ChevronDownIcon aria-hidden="true" />
       </MenuTrigger>
       <MenuPopup align="end" width="sm">

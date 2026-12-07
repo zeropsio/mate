@@ -1,4 +1,4 @@
-import { HqWorkState, type HqWork, type HqWorkAsk } from "@t3tools/shared/hqWork";
+import { HqWorkState, type HqWork } from "@t3tools/shared/hqWork";
 import * as Schema from "effect/Schema";
 
 import { ACCEPTANCE_MODE_WORDS } from "./standingTable.ts";
@@ -257,28 +257,6 @@ export const NEED_WORDS = {
   connect: "Connect",
   putOnBoard: "Put on board",
 } as const;
-
-/** The act a Work ask needs of the person (`NEED_WORDS`). */
-export function workNeedWord(kind: HqWorkAsk["kind"]): string {
-  switch (kind) {
-    case "accept":
-    case "accept-merge":
-    case "review":
-      return NEED_WORDS.accept;
-    case "merge":
-      return NEED_WORDS.merge;
-    case "answer":
-      return NEED_WORDS.answer;
-    case "ask-mate":
-    case "broken-need":
-    case "fix":
-    case "rebuild":
-    case "reconnect":
-    case "retry":
-    case "try-again":
-      return NEED_WORDS.fix;
-  }
-}
 
 /**
  * A piece of work's process block: its steps by their act, done steps in the past where the

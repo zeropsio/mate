@@ -1927,6 +1927,7 @@ function harnessWaits(input: {
       kind: "held",
       key: `b:${board.appId}:${board.taskId}`,
       board,
+      need: "broken-need",
     })),
     ...input.releases.map((release): WaitingItem => ({
       kind: "release",

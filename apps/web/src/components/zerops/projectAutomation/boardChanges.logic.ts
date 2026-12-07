@@ -5,7 +5,6 @@ import {
 } from "@t3tools/client-runtime/data";
 import { workSection } from "../board/taskLife.logic";
 import { workRungTone, type WorkRungTone } from "@t3tools/client-runtime/zerops/work/workLadder";
-import { workNeedWord } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   changeHolder,
   changeNextWords,
@@ -36,8 +35,8 @@ export interface BoardChangeRow {
   readonly status: ChangeStatus;
   /** The next move HQ names, where the status has not already said it. */
   readonly next: string | undefined;
-  /** The act HQ's Work ask needs of the reader (`workNeedWord`): the word their row ends in. */
-  readonly need?: string;
+  /** HQ's Work ask of the reader: their row ends in the act it needs (`workNeedWord`). */
+  readonly need?: HqWorkAsk["kind"];
   /** The reader's one press, where the move is theirs: their row says what it asks. */
   readonly button: ChangeStandingLine["button"];
   /**
@@ -123,7 +122,7 @@ export function overviewSections(input: {
             : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
         button: asks ? line.button : undefined,
         tone: workRungTone(step),
-        ...(ask === undefined ? {} : { need: workNeedWord(ask.kind) }),
+        ...(ask === undefined ? {} : { need: ask.kind }),
       };
       if (step.state === "checked") open.push(row);
       else drafts.push(row);

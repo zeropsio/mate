@@ -45,6 +45,7 @@ import {
 } from "../SidebarMateRow.logic";
 import { NO_CONTAINER_LINE, NOT_IN_HQ_LINE } from "../ZeropsProjectRow.logic";
 import {
+  changeNeedPhrase,
   isMateWait,
   reviewWork,
   waitingKindOf,
@@ -54,7 +55,6 @@ import {
   type WaitingMateItem,
   type WaitingKind,
   type WaitingMate,
-  type WaitLabel,
 } from "~/zerops/waiting.logic";
 import { mergedChangeWords, type MergedChangeWhere } from "../system/ChangeRow.logic";
 
@@ -115,7 +115,7 @@ function waitingItemOf(wait: ProjectWait): WaitingMateItem {
  */
 export function projectWaitWords(wait: ProjectWait): {
   readonly text: string;
-  readonly verb: WaitLabel;
+  readonly verb: string;
 } {
   const item = waitingItemOf(wait);
   const { name, text } = wait.mate;
@@ -155,7 +155,7 @@ export function projectWaitLabel(wait: ProjectWait, project: string): string {
   if (wait.kind === "review") {
     const work = reviewWork(wait.mate.reviewCounts);
     const who = work.single ? `${name}'s ${work.words}` : `${work.words} from ${name}`;
-    return `${waitLabel(waitingItemOf(wait))} ${who} in ${project}`;
+    return `${changeNeedPhrase(waitingItemOf(wait), who)} in ${project}`;
   }
   switch (wait.ask) {
     case "question":
