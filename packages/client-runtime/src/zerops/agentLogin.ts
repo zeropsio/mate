@@ -13,7 +13,6 @@ import {
   zeropsLoginTitle,
   type ZeropsAgentAuthFields,
 } from "@t3tools/shared/zeropsAgentAuth";
-import type { OpenCodeProviderFields } from "@t3tools/shared/openCodeKeyProviders";
 
 import { AGENT_SIGN_IN_LABELS, ZEROPS_AGENT_NAMES } from "./agentSignIn.ts";
 import {
@@ -24,7 +23,10 @@ import {
 } from "./knowledge/index.ts";
 
 type AgentAuthFields = ZeropsAgentAuthFields &
-  Pick<ZeropsAgentAuth, "verification" | "registration">;
+  Pick<ZeropsAgentAuth, "verification" | "registration" | "flagToken"> & {
+    /** Whose sign-in the Mate recorded; absent is a personal credential nobody may run. */
+    readonly authorizedBy?: { readonly subject: string } | undefined;
+  };
 type LoginIdentity = Pick<ZeropsLogin, "agent" | "kind" | "label" | "default">;
 type LoginStandingFields = LoginIdentity & Pick<ZeropsLogin, "state" | "verification">;
 type SignInSubject =
@@ -32,7 +34,16 @@ type SignInSubject =
   | { readonly agentId: ZeropsAgentId; readonly auth: ZeropsLoginState }
   | LoginStandingFields;
 
-type AuthAction = "sign-in" | "registering" | "check-again" | "register-again" | "none";
+type AuthAction =
+  | "sign-in"
+  /** A sign-in the project had no longer works here: it is signed in again. */
+  | "sign-in-again"
+  /** A personal credential the Mate holds no signer for: somebody signs it in through Mate. */
+  | "record-sign-in"
+  | "registering"
+  | "check-again"
+  | "register-again"
+  | "none";
 type RunningLoginPhase = Exclude<ZeropsAgentLoginPhase, "cancelled" | "failed" | "succeeded">;
 type SignInPhase = RunningLoginPhase | "failed" | "none" | "confirming";
 
@@ -124,9 +135,11 @@ const CHECK_AGAIN = {
   actionLabel: "Check again",
 } as const;
 
+/** An agent's own row: what the card lists for it, the Mate's computer named where it is known. */
 function agentAuthPresentation(
   agent: AgentAuthFields,
-  state = classifyZeropsAgentAuth(agent).kind,
+  state: ZeropsLoginState,
+  mateName: string | null,
 ): SignInPresentation {
   if (agent.verification?.status === "checking")
     return {
@@ -147,14 +160,23 @@ function agentAuthPresentation(
     };
   if (state === "registering" && agent.registration?.status === "accepted")
     return { label: "Registration accepted", tone: "off", action: "registering" };
-  if (state === "authorized" && agent.state === "authorized-token")
-    return { ...AUTH_STANDING.authorized, label: "Authorized (token)" };
+  if (state === "reconnect")
+    return {
+      ...AUTH_STANDING.reconnect,
+      label: mateName === null ? "No login on this computer" : `No login on ${mateName}’s computer`,
+      action: "sign-in-again",
+    };
+  if (state === "needs-reauth")
+    return { ...AUTH_STANDING["needs-reauth"], label: "Sign-in ran out", action: "sign-in-again" };
+  if (state === "authorized" && agent.flagToken)
+    return { ...AUTH_STANDING.authorized, label: "The project's API key" };
+  if (state === "authorized" && agent.credPresent && !agent.authorizedBy?.subject)
+    return {
+      label: "This sign-in was not recorded, so nobody can run it",
+      tone: "failed",
+      action: "record-sign-in",
+    };
   return AUTH_STANDING[state];
-}
-
-/** The credential's action without an attempt overlay, for turn and dialog decisions. */
-export function agentAuthAction(agent: AgentAuthFields): AuthAction {
-  return agentAuthPresentation(agent).action;
 }
 
 function extraLoginPresentation(login: LoginStandingFields): SignInPresentation {
@@ -215,10 +237,14 @@ const SESSION_STANDING: Readonly<
   },
 };
 
-/** A finished attempt yields to newer credential evidence. A success with its check still unanswered is confirming. */
+/**
+ * A finished attempt yields to newer credential evidence. A success with its check still unanswered is confirming.
+ * An agent's own row names the Mate's computer (`mateName`) where its login is missing there.
+ */
 export function agentSignInStanding(
   agent: SignInSubject,
   session?: Pick<ZeropsAgentLoginState, "phase" | "message">,
+  { mateName = null }: { readonly mateName?: string | null } = {},
 ): AgentSignInStanding {
   const login = "agent" in agent ? agent : undefined;
   const agentId = "agentId" in agent ? agent.agentId : agent.agent;
@@ -231,7 +257,7 @@ export function agentSignInStanding(
         : classifyZeropsAgentAuth(agent).kind;
   const base =
     rawAgent !== undefined
-      ? agentAuthPresentation(rawAgent, state)
+      ? agentAuthPresentation(rawAgent, state, mateName)
       : login !== undefined
         ? extraLoginPresentation(login)
         : AUTH_STANDING[state];
@@ -278,13 +304,11 @@ export function agentSignInStanding(
         };
   }
   const actionLabel =
-    base.action === "sign-in"
+    base.action === "sign-in" || base.action === "sign-in-again"
       ? (base.actionLabel ?? AGENT_SIGN_IN_LABELS[agentId])
       : base.actionLabel;
   return { ...base, phase: "none", reason, ...(actionLabel === undefined ? {} : { actionLabel }) };
 }
-
-export type OtherAgentFields = OpenCodeProviderFields;
 
 /** A login that has not ended: its credential is not a sign-in until it does. */
 export const loginInFlight = (

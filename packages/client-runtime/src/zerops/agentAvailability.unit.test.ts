@@ -10,6 +10,7 @@ import type { Known } from "./knowledge/index.ts";
 
 /** Every row read as signed out: an answer that read a row would be "needs sign-in". */
 const signedOut = (): ZeropsAgentAuthFacts => ({
+  agentId: "claude-code",
   state: "not-authorized",
   providerAuth: "unauthenticated",
   credPresent: false,

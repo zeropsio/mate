@@ -5,7 +5,6 @@ import {
 } from "@t3tools/client-runtime/zerops/agentOwnership";
 import { ZeropsAgentId, type ZeropsAgentAuth, type ZeropsUserId } from "@t3tools/contracts";
 import type { RecordedAgentSignIn } from "@t3tools/client-runtime/zerops/mateSignIn";
-import { classifyZeropsAgentAuth } from "@t3tools/shared/zeropsAgentAuth";
 
 type AgentRowAction =
   | "sign-in"
@@ -68,7 +67,7 @@ export function recordedAgentRows(
 /** Shape the feed's credential and attempt evidence into one line and one control. */
 export function agentRowView(agent: ZeropsAgentAuth, options: AgentRowOptions): AgentRowView {
   const { viewer, nameOf, mateName, writable, canSignOut, canAddLogin, loginCount } = options;
-  const standing = agentSignInStanding(agent, agent.login);
+  const standing = agentSignInStanding(agent, agent.login, { mateName });
   const signer = resolveAgentAuthorizer(agent, viewer);
   const ownership = resolveAgentOwnership({
     credPresent: agent.credPresent,
@@ -123,26 +122,16 @@ export function agentRowView(agent: ZeropsAgentAuth, options: AgentRowOptions): 
   }
   if (standing.tone === "busy") return { line: standing.label };
 
-  const state = classifyZeropsAgentAuth(agent).kind;
-  if (standing.action === "sign-in") {
-    const action = ownership === "someone-else" ? "use-my-account" : "sign-in-again";
-    if (state === "reconnect")
-      return {
-        line:
-          mateName === null ? "No login on this computer" : `No login on ${mateName}’s computer`,
-        tone: "warning",
-        action,
-      };
-    if (state === "needs-reauth") return { line: "Sign-in ran out", tone: "warning", action };
-    return { action: "sign-in" };
-  }
-  if (agent.flagToken) return { line: "The project's API key" };
-  if (ownership === "unrecorded")
+  if (standing.action === "sign-in-again")
     return {
-      line: "This sign-in was not recorded, so nobody can run it",
-      tone: "danger",
-      action: "record-sign-in",
+      line: standing.label,
+      tone: "warning",
+      action: ownership === "someone-else" ? "use-my-account" : "sign-in-again",
     };
+  if (standing.action === "sign-in") return { action: "sign-in" };
+  if (standing.action === "record-sign-in")
+    return { line: standing.label, tone: "danger", action: "record-sign-in" };
+  if (agent.flagToken) return { line: standing.label };
   const line =
     options.usageLimit === undefined ? personalLine : options.usageLimit + " · " + personalLine;
   return {

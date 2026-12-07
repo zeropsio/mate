@@ -37,8 +37,9 @@ import {
   type ZeropsAgentAuthRead,
 } from "../../zerops/agentAvailability.ts";
 import {
-  agentAuthAction,
+  agentSignInStanding,
   mateAgentAuthSnapshot,
+  type AgentSignInStanding,
   zeropsAgentUnavailableReason,
   zeropsLoginUnavailableReason,
 } from "../../zerops/agentLogin.ts";
@@ -148,7 +149,7 @@ export function agentAdmission(input: {
           ? "continue-sign-in"
           : spent === undefined || auth !== providerAuth
             ? "sign-in"
-            : agentAuthAction(spent.agent);
+            : endedSignIn(agentSignInStanding(spent.agent).action);
   const attention =
     readOnly || cause === null || input.instanceId === undefined
       ? null
@@ -163,7 +164,7 @@ export function agentAdmission(input: {
             login === undefined
               ? (provider?.displayName ?? "coding agent")
               : zeropsLoginTitle(login),
-          action: action === "none" || action === "registering" ? "sign-in" : action,
+          action,
         });
   const needsSignIn =
     input.empty === true && input.mateSignIn !== undefined && mateSignInNeeded(input.mateSignIn);
@@ -338,6 +339,11 @@ function admissionAttention(input: {
   };
 }
 
+/** A credential's own action as the admission offers it: a check or registration that ended, else a sign-in. */
+function endedSignIn(action: AgentSignInStanding["action"]): AgentAdmissionAttention["action"] {
+  return action === "check-again" || action === "register-again" ? action : "sign-in";
+}
+
 /** Normalize only admission evidence. Independent install, runtime and compatibility failures stay visible. */
 export function admissionProviderStatus<
   T extends {
@@ -434,6 +440,7 @@ export function resolveZeropsProviderAvailability(input: {
   if (input.agentAuth === undefined) return undefined;
   // Native availability retains its existing ownership path; web consumes auth facts only.
   const factsOf = (agent: ZeropsAgentAuthSnapshot["agents"][number]) => ({
+    agentId: agent.agentId,
     credPresent: agent.credPresent,
     flagToken: agent.flagToken,
     providerAuth: agent.providerAuth,

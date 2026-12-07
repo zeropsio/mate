@@ -6,6 +6,7 @@ import { agentSignInStanding, type AgentSignInStanding } from "./agentLogin.ts";
 type Expected = Pick<AgentSignInStanding, "phase" | "action" | "tone">;
 
 const signIn = { phase: "none", tone: "attention", action: "sign-in" } as const;
+const signInAgain = { ...signIn, action: "sign-in-again" } as const;
 const namedSignIn = { ...signIn, tone: "off" } as const;
 const registering = { phase: "none", tone: "busy", action: "registering" } as const;
 const checking = { phase: "none", tone: "busy", action: "none" } as const;
@@ -33,7 +34,7 @@ const authCases = [
   {
     auth: "reconnect",
     row: { state: "reconnect", providerAuth: "unknown", credPresent: false },
-    settled: signIn,
+    settled: signInAgain,
     succeeded: confirming,
     failed: review,
     named: signIn,
@@ -41,8 +42,8 @@ const authCases = [
   {
     auth: "needs-reauth",
     row: { state: "authorized", providerAuth: "unauthenticated", credPresent: true },
-    settled: signIn,
-    succeeded: signIn,
+    settled: signInAgain,
+    succeeded: signInAgain,
     failed: review,
     named: signIn,
   },
@@ -74,7 +75,12 @@ const authCases = [
 // witness: packages/client-runtime/src/zerops/agentLogin.ts | if (phase === "failed" && state !== "authorized" && (login !== undefined || !ended)) { → if (phase === "failed" && (login !== undefined || !ended)) {
 it("ZV519: An agent or named login offers the action of its current attempt or credential, so a failed attempt cannot hide a valid login", () => {
   for (const { auth, row, settled, succeeded, failed, named } of authCases) {
-    const agent = { agentId: "codex", ...row } as const;
+    const agent = {
+      agentId: "codex",
+      flagToken: false,
+      authorizedBy: { subject: "signer" },
+      ...row,
+    } as const;
     const login = {
       agent: "codex",
       kind: "subscription",
@@ -104,8 +110,58 @@ it("ZV519: An agent or named login offers the action of its current attempt or c
 
     const card = agentSignInStanding(agent);
     const picker = agentSignInStanding({ agentId: agent.agentId, auth });
-    expect(card.label, auth).toBe(picker.label);
     expect(card.actionLabel, auth).toBe(picker.actionLabel);
     expect(card.reason, auth).toBe(picker.reason);
+  }
+});
+
+const rowStates = [
+  {
+    state: "no login on the Mate's computer",
+    row: { state: "reconnect", providerAuth: "unknown", credPresent: false, flagToken: false },
+    expected: { label: "No login on Amos’s computer", tone: "attention", action: "sign-in-again" },
+  },
+  {
+    state: "sign-in ran out",
+    row: {
+      state: "authorized",
+      providerAuth: "unauthenticated",
+      credPresent: true,
+      flagToken: false,
+    },
+    expected: { label: "Sign-in ran out", tone: "attention", action: "sign-in-again" },
+  },
+  {
+    state: "the project's API key",
+    row: { state: "authorized", providerAuth: "authenticated", credPresent: true, flagToken: true },
+    expected: { label: "The project's API key", tone: "ok", action: "none" },
+  },
+  {
+    state: "sign-in not recorded",
+    row: {
+      state: "authorized",
+      providerAuth: "authenticated",
+      credPresent: true,
+      flagToken: false,
+    },
+    expected: {
+      label: "This sign-in was not recorded, so nobody can run it",
+      tone: "failed",
+      action: "record-sign-in",
+    },
+  },
+] as const satisfies ReadonlyArray<{
+  readonly state: string;
+  readonly row: Pick<ZeropsAgentAuth, "state" | "providerAuth" | "credPresent" | "flagToken">;
+  readonly expected: Pick<AgentSignInStanding, "label" | "tone" | "action">;
+}>;
+
+// witness: packages/client-runtime/src/zerops/agentLogin.ts | if (state === "authorized" && agent.flagToken) → if (state === "authorized" && agent.state === "authorized-token")
+it("ZV555: An agent's own standing answers each sign-in state its card row shows with the row's label, tone and action, so a lapsed login asks to be signed in again rather than recorded and the project's API key is never a personal sign-in", () => {
+  for (const { state, row, expected } of rowStates) {
+    const standing = agentSignInStanding({ agentId: "claude-code", ...row }, undefined, {
+      mateName: "Amos",
+    });
+    expect(standing, state).toMatchObject(expected);
   }
 });

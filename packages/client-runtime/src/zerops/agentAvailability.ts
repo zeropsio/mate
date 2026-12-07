@@ -62,7 +62,7 @@ import type {
 } from "@t3tools/contracts";
 
 import type { ZeropsAgentAuthorizer } from "./agentOwnership.ts";
-import { agentAuthAction } from "./agentLogin.ts";
+import { agentSignInStanding } from "./agentLogin.ts";
 import { mateLoginAsAgentRow } from "./logins.ts";
 import type { Known } from "./knowledge/index.ts";
 
@@ -98,7 +98,9 @@ const IN_PROGRESS_LOGIN_PHASES: ReadonlySet<ZeropsAgentLoginPhase> = new Set([
 
 /** One agent's row of the agent-auth feed (C13), with the signer of record (C14). */
 export interface ZeropsAgentAuthFacts
-  extends ZeropsAgentAuthFields, Pick<ZeropsAgentAuth, "verification" | "registration"> {
+  extends
+    ZeropsAgentAuthFields,
+    Pick<ZeropsAgentAuth, "agentId" | "verification" | "registration"> {
   readonly flagToken: boolean;
   /** Only the phase matters here — the rest of the login session is presentation. */
   readonly loginPhase?: ZeropsAgentLoginPhase | undefined;
@@ -208,7 +210,7 @@ export function resolveZeropsAgentAvailability(
     return { kind: "signing-in" };
   }
 
-  const action = agentAuthAction(agent);
+  const { action } = agentSignInStanding(agent);
   if (
     otherwise.kind !== "ready" &&
     otherwise.kind !== "someone-else" &&

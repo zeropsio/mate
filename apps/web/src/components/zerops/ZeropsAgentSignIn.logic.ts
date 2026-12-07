@@ -13,7 +13,7 @@
  * Pure: which agents are offered and in what order, which card stands open, and what each step
  * says for where the login stands.
  */
-import { agentAuthAction, loginInFlight } from "@t3tools/client-runtime/zerops/agentLogin";
+import { agentSignInStanding, loginInFlight } from "@t3tools/client-runtime/zerops/agentLogin";
 import {
   AGENT_SIGN_IN_CARDS,
   ZEROPS_AGENT_NAMES,
@@ -40,13 +40,18 @@ export function signInAgents(
   usual: ZeropsAgentId | null,
 ): ReadonlyArray<ZeropsAgentAuth> {
   const needing = agents.filter(
-    (agent) =>
-      agentAuthAction(agent) === "sign-in" || loginRunning(agent.login) || acceptedNotReady(agent),
+    (agent) => needsSignIn(agent) || loginRunning(agent.login) || acceptedNotReady(agent),
   );
   const offered = needing.length > 0 ? needing : agents;
   return [...offered].sort(
     (left, right) => Number(right.agentId === usual) - Number(left.agentId === usual),
   );
+}
+
+/** The agent's own standing asks for a sign-in, first or again. */
+function needsSignIn(agent: ZeropsAgentAuth): boolean {
+  const { action } = agentSignInStanding(agent);
+  return action === "sign-in" || action === "sign-in-again";
 }
 
 /**
@@ -55,7 +60,7 @@ export function signInAgents(
  * alone, as if the sign-in had failed.
  */
 function acceptedNotReady(agent: ZeropsAgentAuth): boolean {
-  return agent.login?.phase === "succeeded" && agentAuthAction(agent) === "registering";
+  return agent.login?.phase === "succeeded" && agentSignInStanding(agent).action === "registering";
 }
 
 /**

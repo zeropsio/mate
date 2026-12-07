@@ -116,7 +116,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "zeropsAgentUnavailableReason",
       "zeropsLoginUnavailableReason",
     ],
-    derive: ["signInIdentity", "agentAuthAction"],
+    derive: ["signInIdentity"],
     wireFields: ["signedInNow"],
     wireTypes: ["OverviewLogins"],
   },
