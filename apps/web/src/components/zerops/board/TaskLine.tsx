@@ -114,23 +114,26 @@ function PersonMark({ userId, named }: { readonly userId: string; readonly named
   );
 }
 
-/** Who put it, as a 16 px mark at the start of its line: a face, an avatar, a source's logo. */
+/** Who put it, as a 16 px mark: a face, an avatar, a source's logo; its words are its caller's. */
+export function PutMark({ putBy }: { readonly putBy: TaskPutBy }) {
+  return putBy.kind === "mate" ? (
+    <MateFace shape={putBy.face.shape} size={16} state="idle" tint={putBy.face.tint} />
+  ) : putBy.origin.putter !== null ? (
+    <PersonMark named={putBy.origin.putBy} userId={putBy.origin.putter} />
+  ) : (
+    <SourceMark kind={putBy.origin.kind} />
+  );
+}
+
+/** Who put it, as a 16 px mark at the start of its line, named on hover. */
 export function PutByMark({ putBy }: { readonly putBy: TaskPutBy }) {
-  const mark =
-    putBy.kind === "mate" ? (
-      <MateFace shape={putBy.face.shape} size={16} state="idle" tint={putBy.face.tint} />
-    ) : putBy.origin.putter !== null ? (
-      <PersonMark named={putBy.origin.putBy} userId={putBy.origin.putter} />
-    ) : (
-      <SourceMark kind={putBy.origin.kind} />
-    );
   return (
     <Tooltip>
       <TooltipTrigger
         aria-label={putWords(putBy)}
         render={<span className="flex size-4 shrink-0" role="img" />}
       >
-        {mark}
+        <PutMark putBy={putBy} />
       </TooltipTrigger>
       <TooltipPopup>{putWords(putBy)}</TooltipPopup>
     </Tooltip>

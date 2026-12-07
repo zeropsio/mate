@@ -117,15 +117,24 @@ export function WorkSheetCard({
   );
 }
 
-/** A crew among the sheet's holders: its lead's face and its builders', each over the last's edge. */
-export function WorkSheetCrew({ crew }: { readonly crew: ProcessCrew }) {
+/** A crew's faces: its lead's and its builders', each over the last's edge. */
+export function WorkSheetCrewFaces({ crew }: { readonly crew: ProcessCrew }) {
   const faces = [...(crew.lead === undefined ? [] : [crew.lead]), ...crew.builders];
   return (
+    <span className="flex shrink-0 items-center -space-x-0.75">
+      {faces.map((mate) => (
+        <MateFace key={mate.id} shape={mate.shape} size={16} state="idle" tint={mate.tint} />
+      ))}
+    </span>
+  );
+}
+
+/** A crew among the sheet's holders: its faces, its name on hover. */
+export function WorkSheetCrew({ crew }: { readonly crew: ProcessCrew }) {
+  return (
     <Tooltip>
-      <TooltipTrigger render={<span className="flex shrink-0 items-center -space-x-0.75" />}>
-        {faces.map((mate) => (
-          <MateFace key={mate.id} shape={mate.shape} size={16} state="idle" tint={mate.tint} />
-        ))}
+      <TooltipTrigger render={<span className="flex shrink-0" />}>
+        <WorkSheetCrewFaces crew={crew} />
       </TooltipTrigger>
       <TooltipPopup>{crew.name}</TooltipPopup>
     </Tooltip>
@@ -199,7 +208,7 @@ export interface WorkSheetProps {
         readonly pulse?: boolean | undefined;
       }
     | undefined;
-  /** Who has it: its Mate's face, its crew's, its number as a chip, who put it. */
+  /** Who has it and what it is: its Mate or crew, its number as a chip, who put it. */
   readonly holders?: ReactNode;
   /** Several Drafts ready at once: "1/2" and the steps between them. */
   readonly walk?: ReviewQueueLine | undefined;

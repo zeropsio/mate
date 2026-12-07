@@ -336,6 +336,7 @@ const queuedRow = {
   atWork: false,
   answered: false,
   change: null,
+  pullRequest: null,
   why: null,
   question: null,
   needs: [],

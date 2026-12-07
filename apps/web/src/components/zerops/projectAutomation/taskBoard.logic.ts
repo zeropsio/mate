@@ -260,16 +260,21 @@ export interface BoardRow {
   readonly changeKeys?: ReadonlyArray<string> | undefined;
   /** Merged and waiting for production, its changes run on the stage, as HQ's positions say. */
   readonly onStage?: boolean | undefined;
-  /** Its pull request on GitHub, else its change in Mate; `null` where it made none. */
+  /**
+   * Its work: its change in Mate, whether or not GitHub mirrors it; else, for a task with only a
+   * pull request on GitHub, that pull request; `null` where it made neither.
+   */
   readonly change: {
     readonly label: string;
     /** As its row's line says it, in the grammar of every change's row: "#14", or "PR #358". */
     readonly said: string;
     readonly href: string;
     readonly external: boolean;
-    /** Its change in Mate, which its sheet is: absent for a pull request on GitHub. */
+    /** Its change in Mate, which its sheet is: absent for a pull request on GitHub alone. */
     readonly work?: { readonly repo: string; readonly number: number } | undefined;
   } | null;
+  /** Its change's pull request on GitHub, where GitHub mirrors it ("PR #386"); `null`: none. */
+  readonly pullRequest: { readonly label: string; readonly href: string } | null;
   /** Why it failed or stopped, as its Mate or the person who stopped it said; `null`: not said. */
   readonly why: string | null;
   /** What its Mate asks, while it waits on a person's answer; `null`: it asks nothing. */
@@ -379,16 +384,17 @@ export function taskConversationRoute(
 }
 
 /**
- * A task's change, as the board links it: its pull request on GitHub, else its change in Mate, else
- * the latest change a person's Mate linked to the task it took.
+ * A task's work, as the Board links it: its change in Mate, else the latest change a person's Mate
+ * linked to the task it took, else its pull request on GitHub where it has nothing else. A pull
+ * request HQ names beside a change is that change's on GitHub (`pullRequestLink`), never its work.
  */
 function changeLink(task: HqAppTask, context: BoardContext): BoardRow["change"] {
-  if (task.pullRequest !== null) {
+  const change = task.change ?? task.changes?.at(-1) ?? null;
+  if (change === null) {
+    if (task.pullRequest === null) return null;
     const label = pullRequestName(task.pullRequest);
     return { label, said: label, href: task.pullRequest.url, external: true };
   }
-  const change = task.change ?? task.changes?.at(-1) ?? null;
-  if (change === null) return null;
   const key = lineChangeKey({ repository: change.repo, number: change.number });
   return {
     label: context.changeLabels?.get(key) ?? changeNumberLabel(change.number, undefined),
@@ -398,6 +404,12 @@ function changeLink(task: HqAppTask, context: BoardContext): BoardRow["change"] 
     work: { repo: change.repo, number: change.number },
   };
 }
+
+/** A task's pull request on GitHub, as its sheet links it out. */
+const pullRequestLink = (task: HqAppTask): BoardRow["pullRequest"] =>
+  task.pullRequest === null
+    ? null
+    : { label: pullRequestName(task.pullRequest), href: task.pullRequest.url };
 
 /**
  * Whether HQ holds a Mate on its last task's open change: only a Mate older than HQ's change per
@@ -736,6 +748,7 @@ export function boardOf(
       atWork,
       answered,
       change,
+      pullRequest: pullRequestLink(task),
       ...(changeKeys.length === 0 ? {} : { changeKeys }),
       ...(status === "unreleased" && context.onStage?.(task) === true ? { onStage: true } : {}),
       why: task.state === "failed" || task.state === "stopped" ? task.detail : null,
@@ -1427,7 +1440,7 @@ export const TAKEN_TASK_PRESSES = {
   release: "Put back",
   /** Put back's accessible name: where it goes. */
   releaseName: "Put back on the Board",
-  /** The way from a taken task's sheet to where its Mate works on it. */
+  /** What pressing a task's holder on its sheet does: its conversation opens. */
   conversation: "Open its conversation",
 } as const;
 
@@ -1437,9 +1450,8 @@ export type TaskVerb = "drop" | "take" | "review" | "done" | "answer";
 /**
  * What the reader may do with a task, as its row and its panel offer it: the one press that is
  * their next act (`primary`, the row's only press) — Drop a need that broke, Take, Review its
- * change, Mark done, Answer its Mate — and beside it in
- * the panel, the rest the rules let them: Put back, Mark done, Stop, and opening its conversation. A
- * write under way offers nothing until it lands.
+ * change, Mark done, Answer its Mate — and beside it in the panel, the rest the rules let them:
+ * Put back, Mark done, Stop. A write under way offers nothing until it lands.
  */
 export function taskVerbs(input: {
   readonly row: BoardRow;
@@ -1451,17 +1463,10 @@ export function taskVerbs(input: {
   readonly release: boolean;
   readonly done: boolean;
   readonly stop: boolean;
-  readonly conversation: boolean;
 } {
   const { row, offer, press } = input;
   if (offer === undefined || press.kind === "working")
-    return {
-      primary: null,
-      release: false,
-      done: false,
-      stop: false,
-      conversation: row.route !== null && row.lane !== "done",
-    };
+    return { primary: null, release: false, done: false, stop: false };
   const answersOnBoard = row.answer !== undefined && row.question !== null;
   const primary: TaskVerb | null =
     offer.dropNeed && row.broken.length > 0
@@ -1480,10 +1485,6 @@ export function taskVerbs(input: {
     release: offer.release,
     done: offer.done && primary !== "done",
     stop: offer.stop && row.status !== "stopping",
-    // Answer opens its conversation already where its Mate is answered there; a task that ended
-    // has nothing going on to open.
-    conversation:
-      row.route !== null && row.lane !== "done" && !(primary === "answer" && !answersOnBoard),
   };
 }
 

@@ -1,9 +1,11 @@
 /**
  * A Board task's sheet: the one sheet of its work (`WorkSheet`), drawn from the Board's row and
- * nothing more — nothing here is fetched or kept. A task nobody has taken holds its brief, Now
- * with Take (Edit and ··· beside it) and its history (P6, P9); one a Mate has holds Now — the
- * work's process block where its host knows the work's steps, else what waits on the reader and
- * its presses — then its folds: What changed (what its Mate said it did), Brief, History. A task
+ * nothing more — nothing here is fetched or kept. Under its stops, its facts in words
+ * (`TaskFacts`): who holds it, which leads to its conversation, its change, its pull request on
+ * GitHub, who put it. A task nobody has taken holds its brief, Now with Take (Edit and ··· beside
+ * it) and its history (P6, P9); one a Mate has holds Now — the work's process block where its host
+ * knows the work's steps, else what waits on the reader and its presses, and no Now where nothing
+ * does — then its folds: What changed (what its Mate said it did), Brief, History. A task
  * whose work is a Draft or a change in Mate is that change's sheet, its task's folds after the
  * change's own (`ZeropsChangeReview`'s `task`).
  *
@@ -15,19 +17,23 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import type {
   ProcessInput,
+  ProcessCrew,
   ProcessPiece,
   ProcessPress,
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX, type HqEditTaskRequest } from "@t3tools/shared/hqIntake";
-import { EllipsisIcon, SquareKanbanIcon } from "lucide-react";
+import type { MateMarkState } from "@t3tools/shared/brand";
+import { ArrowUpRightIcon, EllipsisIcon, SquareKanbanIcon } from "lucide-react";
 import { useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
 
 import { useRightPanelStore } from "~/rightPanelStore";
+import type { BoardFace } from "~/zerops/useBoardTasks";
 
+import { GitHubIcon } from "../../Icons";
 import { Badge } from "../../ui/badge";
-import { Button } from "../../ui/button";
+import { Button, InlineButton } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { EmptyState } from "../../ui/empty";
 import { Fact, Facts } from "../../ui/facts";
@@ -41,20 +47,21 @@ import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { BoardTaskQuestion } from "../board/BoardTaskRow";
-import { PutByMark, TaskLeadMark, useTaskLife } from "../board/TaskLine";
+import { PutMark, useTaskLife } from "../board/TaskLine";
+import { sheetFacts, type SheetFacts } from "../board/taskLife.logic";
 import { ProcessBlock } from "../process/ProcessBlock";
 import { ReviewSection, useReviewFold } from "../review/ZeropsReviewSurface";
 import {
   useReviewWide,
   WorkSheet,
-  WorkSheetCrew,
+  WorkSheetCrewFaces,
   WorkSheetHistory,
   WorkSheetReveal,
 } from "../review/WorkSheet";
 import { MateFace } from "../primitives";
 import { TaskBrief } from "../TaskBrief";
 import type { BoardVerbs, BoardView } from "./boardView";
-import { faceOfRow, holderName, OpenPress, TaskLead, VerbPress } from "./BoardList";
+import { faceOfRow, holderName, TaskLead, VerbPress } from "./BoardList";
 import { useTaskSheetWork } from "./useTaskSheetWork";
 import { useAppBoard } from "./ProjectAutomation";
 import type { RowPress } from "./projectAutomation.logic";
@@ -63,6 +70,7 @@ import {
   refLead,
   taskVerbs,
   type BoardNeed,
+  type BoardOrigin,
   type BoardRow,
   type BoardTaskRef,
   TAKEN_TASK_PRESSES,
@@ -119,7 +127,6 @@ export function TaskSheet({
     life,
     state: faceState,
     holder,
-    holderWords,
   } = useTaskLife(row, face, null, undefined, board.goesLive);
   const asker = holder ?? "Its Mate";
   const question = row.asks === null ? null : row.question;
@@ -140,9 +147,7 @@ export function TaskSheet({
     else verbs.onSaveWords(row.id, request);
   };
   const pressesShown =
-    press.kind !== "idle" ||
-    can.conversation ||
-    (verbs !== undefined && (primary !== null || (editable && !editing)));
+    press.kind !== "idle" || (verbs !== undefined && (primary !== null || (editable && !editing)));
   const presses = !pressesShown ? null : (
     <Presses
       board={board}
@@ -253,27 +258,14 @@ export function TaskSheet({
       onExpand={wide?.toggle}
       headingRef={headingRef}
       holders={
-        <>
-          {row.holder === null ? null : (
-            <TaskLeadMark
-              board="glyph"
-              face={face}
-              holderWords={holderWords}
-              row={{
-                lane: "progress",
-                status: "taken",
-                holder: row.holder,
-                atWork: row.atWork,
-                asks: null,
-              }}
-              size={20}
-              state={faceState}
-            />
-          )}
-          {crew === undefined ? null : <WorkSheetCrew crew={crew} />}
-          {row.change === null ? null : <ChangeChip change={row.change} />}
-          <PutByMark putBy={{ kind: "origin", origin: row.origin }} />
-        </>
+        <TaskFacts
+          crew={crew}
+          face={face}
+          facts={sheetFacts(row, { mate: face?.name ?? null, crew: crew?.name ?? null })}
+          faceState={faceState}
+          onOpen={board.onOpen}
+          origin={row.origin}
+        />
       }
       line={{
         stops: life.stops.map((stop) => stop.name),
@@ -622,15 +614,82 @@ function Part({
   );
 }
 
-/** Its number as a tag at the sheet's head, the work's one identity; its name on hover. */
-function ChangeChip({ change }: { readonly change: NonNullable<BoardRow["change"]> }) {
+/**
+ * Its facts under the stops, in words, one line that wraps where the sheet is narrow
+ * (`SheetFacts`): who holds it, its face or its crew's before the name, which opens its
+ * conversation; its change's tag; its pull request, out to GitHub; who put it, by their mark.
+ */
+function TaskFacts({
+  facts,
+  face,
+  faceState,
+  crew,
+  origin,
+  onOpen,
+}: {
+  readonly facts: SheetFacts;
+  readonly face: BoardFace | undefined;
+  readonly faceState: MateMarkState;
+  readonly crew: ProcessCrew | undefined;
+  readonly origin: BoardOrigin;
+  readonly onOpen: (route: string) => void;
+}) {
+  const { holder, pullRequest } = facts;
+  const opens = holder?.opens ?? null;
+  const holderMark =
+    holder?.kind === "crew" && crew !== undefined ? (
+      <WorkSheetCrewFaces crew={crew} />
+    ) : (
+      <MateFace shape={face?.shape} size={20} state={faceState} tint={face?.tint ?? "slate"} />
+    );
   return (
-    <Tooltip>
-      <TooltipTrigger render={<span aria-label={change.label} className="flex" />}>
-        <Badge>{change.said}</Badge>
-      </TooltipTrigger>
-      <TooltipPopup>{change.label}</TooltipPopup>
-    </Tooltip>
+    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-line leading-5">
+      {holder === null ? null : opens === null ? (
+        <span className="flex min-w-0 items-center gap-1.5 font-medium text-foreground">
+          {holderMark}
+          {holder.words}
+        </span>
+      ) : (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <InlineButton
+                onClick={(event) => {
+                  // A modified press opens it where the browser would; a plain one, in place.
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0)
+                    return;
+                  event.preventDefault();
+                  onOpen(opens);
+                }}
+                render={<a href={opens} />}
+                tone="plain"
+              />
+            }
+          >
+            <span className="me-1 flex">{holderMark}</span>
+            {holder.words}
+          </TooltipTrigger>
+          <TooltipPopup>{TAKEN_TASK_PRESSES.conversation}</TooltipPopup>
+        </Tooltip>
+      )}
+      {facts.change === null ? null : <Badge>{facts.change}</Badge>}
+      {pullRequest === null ? null : (
+        <InlineButton
+          render={<a href={pullRequest.href} rel="noreferrer" target="_blank" />}
+          tone="plain"
+        >
+          <GitHubIcon aria-hidden="true" className="me-0.5" />
+          {pullRequest.label}
+          <ArrowUpRightIcon aria-hidden="true" />
+        </InlineButton>
+      )}
+      <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+        <span className="flex size-4 shrink-0">
+          <PutMark putBy={{ kind: "origin", origin }} />
+        </span>
+        {facts.put}
+      </span>
+    </div>
   );
 }
 
@@ -685,11 +744,10 @@ function Refs({
 
 /**
  * Its presses, at its head under where it stands: the reader's next act in the primary ink where
- * the head holds it (Take, Review, Mark done, Drop the need), Edit or Tell beside it, the way to
- * its conversation once it has one, and ··· with Put back, Mark done and Stop beside a press of
- * the reader's own: alone it would be the head's ··· said twice. Stop asks for confirmation in
- * place. The question holds its own answer press. An active write or HQ refusal appears under the
- * presses.
+ * the head holds it (Take, Review, Mark done, Drop the need), Edit or Tell beside it, and ··· with
+ * Put back, Mark done and Stop beside a press of the reader's own: alone it would be the head's ···
+ * said twice. Stop asks for confirmation in place. The question holds its own answer press. An
+ * active write or HQ refusal appears under the presses.
  */
 function Presses({
   row,
@@ -732,9 +790,7 @@ function Presses({
       </div>
     );
   const own = verbs !== undefined && (primary !== null || edit !== null);
-  const conversation = can.conversation ? row.route : null;
-  if (!own && conversation === null)
-    return press.kind === "idle" ? null : <PressWords press={press} />;
+  if (!own) return press.kind === "idle" ? null : <PressWords press={press} />;
   return (
     <div className="grid min-w-0 gap-2">
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -742,16 +798,7 @@ function Presses({
           <VerbPress board={board} row={row} variant="primary" verb={primary} verbs={verbs} />
         )}
         {edit}
-        {conversation === null ? null : (
-          <OpenPress
-            href={conversation}
-            label={TAKEN_TASK_PRESSES.conversation}
-            onOpen={board.onOpen}
-            size="sm"
-            variant="secondary"
-          />
-        )}
-        {verbs !== undefined && own && quiet ? (
+        {verbs !== undefined && quiet ? (
           <Menu>
             <MenuTrigger render={<Button aria-label="More" size="icon-sm" variant="ghost" />}>
               <EllipsisIcon aria-hidden="true" />

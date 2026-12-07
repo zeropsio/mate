@@ -21,7 +21,7 @@ import {
 } from "./projectAutomation/taskBoard.logic.ts";
 import { poolMateMark } from "./projectAutomation/projectAutomation.logic.ts";
 import { boardAsksWaiting } from "./board/boardAsk.logic.ts";
-import { taskLife } from "./board/taskLife.logic.ts";
+import { sheetFacts, taskLife } from "./board/taskLife.logic.ts";
 import { taskSession } from "../../zerops/taskSession.logic.ts";
 import { taskBeside } from "./board/boardAsk.logic.ts";
 import { usageMateTasks } from "../usage/usageAutomated.logic.ts";
@@ -411,6 +411,61 @@ it("MN250: A face in the Board's head shows its automated Mate free to take the 
   for (const { mark, ...input } of cases) {
     expect(poolMateMark(input), JSON.stringify(input)).toBe(mark);
   }
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const change = task.change ?? task.changes?.at(-1) ?? null; → const change = task.pullRequest === null ? (task.change ?? task.changes?.at(-1) ?? null) : null;
+it("MN+1: A task's sheet says under its stops, in words, who holds it, opening its conversation, its change in Mate by the number its card tags, that change's pull request on GitHub as a link out, and who put it; a task that has only a pull request is linked by that alone, and one nobody took says who put it; breaks: a task GitHub mirrors names its pull request in place of its change in Mate, and its sheet is not its change's", () => {
+  const pr = { number: 386, url: "https://github.com/acme/shop/pull/386" };
+  const source = { kind: "board" as const, putBy: "u-rhea", title: "Mirrored" };
+  // Sol, a pool Mate, merged its change #20, which GitHub mirrors as PR #386; Rhea put the task.
+  const mirrored = task({
+    id: "m",
+    state: "merged",
+    source,
+    mate: { projectId: "p-sol", name: "Sol" },
+    link: `${DEFAULT_HOSTED_APP_URL}/mate/p-sol`,
+    change: { repo: "shop", number: 20 },
+    pullRequest: pr,
+  });
+  // An older task of Sol's that HQ links by its pull request alone.
+  const prOnly = task({ ...mirrored, id: "p", pullRequest: { ...pr, number: 12 }, change: null });
+  const queued = task({ id: "q", state: "queued", source });
+  const board = boardOf([mirrored, prOnly, queued], NOW, {
+    appId: "a-shop",
+    personName: (userId) => (userId === "u-rhea" ? "Rhea" : undefined),
+  });
+  const rows = new Map(
+    Object.values(board.lanes).flatMap((lane) => lane.map((row) => [row.id, row])),
+  );
+  const facts = (id: string) => {
+    const row = rows.get(id);
+    if (row === undefined) throw new Error(`Missing task ${id}`);
+    const said = sheetFacts(row, { mate: null, crew: null });
+    return {
+      work: row.change?.work ?? null,
+      holder: said.holder,
+      change: said.change,
+      pullRequest: said.pullRequest?.href ?? null,
+      put: said.put === row.origin.full && said.put.includes("Rhea"),
+    };
+  };
+  expect({ mirrored: facts("m"), prOnly: facts("p"), queued: facts("q") }).toEqual({
+    mirrored: {
+      work: { repo: "shop", number: 20 },
+      holder: { kind: "mate", words: "Sol", opens: "/mate/p-sol" },
+      change: "#20",
+      pullRequest: pr.url,
+      put: true,
+    },
+    prOnly: {
+      work: null,
+      holder: { kind: "mate", words: "Sol", opens: "/mate/p-sol" },
+      change: null,
+      pullRequest: pr.url,
+      put: true,
+    },
+    queued: { work: null, holder: null, change: null, pullRequest: null, put: true },
+  });
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return route === null ? null : `${route}${atCard}`; → return route;

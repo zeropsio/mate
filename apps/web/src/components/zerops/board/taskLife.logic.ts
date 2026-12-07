@@ -144,6 +144,54 @@ export function holderWords(holder: NamedHolder | null, name: string | null): st
 
 const capital = (said: string): string => said.charAt(0).toUpperCase() + said.slice(1);
 
+/**
+ * What a task's sheet says under its stops, in words, each fact a gap apart: who holds it, its
+ * change in Mate, that change's pull request on GitHub, and who put it.
+ */
+export interface SheetFacts {
+  /**
+   * Who holds it: its Mate by name ("Your Lark", "Rhea’s Moss", "Sol"), or the crew that builds it
+   * by the crew's; pressed, its conversation (`opens`), where it has one. `null`: nobody has it.
+   */
+  readonly holder: {
+    readonly kind: "mate" | "crew";
+    readonly words: string;
+    readonly opens: string | null;
+  } | null;
+  /** Its change in Mate, as its card tags it ("#20"); `null` where it made none. */
+  readonly change: string | null;
+  /** Its pull request on GitHub, linked out; `null` where it has none. */
+  readonly pullRequest: BoardRow["pullRequest"];
+  /** Who put it, or the source it came from, in full. */
+  readonly put: string;
+}
+
+/**
+ * A task's facts as its sheet says them (`SheetFacts`), from its row, with the name its Mate's face
+ * goes by (`mate`) and the crew that builds it (`crew`), where known.
+ */
+export function sheetFacts(
+  row: Pick<BoardRow, "holder" | "change" | "pullRequest" | "origin" | "route">,
+  names: { readonly mate: string | null; readonly crew: string | null },
+): SheetFacts {
+  const { holder } = row;
+  return {
+    holder:
+      holder === null
+        ? null
+        : names.crew === null
+          ? {
+              kind: "mate",
+              words: capital(whose(holder, names.mate) ?? "its Mate"),
+              opens: row.route,
+            }
+          : { kind: "crew", words: names.crew, opens: row.route },
+    change: row.change?.work === undefined ? null : row.change.said,
+    pullRequest: row.pullRequest,
+    put: row.origin.full,
+  };
+}
+
 /** A cost worth saying: a pool Mate's report, never "—". */
 const spentSoFar = (cost: string): string | null =>
   cost === "" || cost === "—" ? null : `${cost} spent so far`;
