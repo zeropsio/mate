@@ -410,7 +410,7 @@ function overviewMateActivity(
       {
         family: "mateAttention",
         id: projectId,
-        revision: { kind: "mate-attention", ...attention.source, live: true },
+        revision: { kind: "hq", incarnation: "fixture", revision: 1 },
         value: attention,
       },
     ]),

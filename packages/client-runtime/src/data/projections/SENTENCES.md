@@ -1,4 +1,4 @@
-next: PJ228
+next: PJ230
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -81,7 +81,7 @@ next: PJ228
 - PJ84 — A scope that read its own baseline is current while its connection is open, whatever the connection's other scopes still read; a connection that failed leaves it catching up
 - PJ87 — An arrival holds its board through its link's first three failures and then lets the link's words speak; breaks: a new Mate warming up reads as not answering, or one that never answers keeps saying it is coming.
 - PJ88 — A Mate whose computer is up and has not answered stays coming until its wait is past its cap; breaks: the seconds in which a new Mate is installed and starts read as a Mate that isn't answering.
-- PJ89 — A Mate the person leaves keeps the attention HQ relayed of it, though its own link confirmed it last; breaks: its menu row loses its last message until a reload
+- PJ89 — A Mate's attention HQ relayed stays held after the menu lets its scope go; breaks: its menu row loses its last message until a reload
 - PJ94 — A change HQ's held detail says merged is listed only as merged, never as open from a navigation row that still lists it
 - PJ95 — A parked usage refusal reads limited until its provider deadline and expired from that instant, whether HQ's overview or the Mate's session carries it
 - PJ96 — A birth offers Delete only while its person's role is read live and allows it
@@ -200,3 +200,5 @@ next: PJ228
 - PJ225 — A project's spend sums every project HQ places in it, its production, stages and Mates, and nothing while HQ has not named them; breaks: the Spend card says No spend, or part of the figure, before HQ names the project's places
 - PJ226 — The month's automated spend is said against its budget with the share of it spent, reached once the spend meets the budget, and alone where none is set; breaks: the Board's meter and Settings say the budget is not spent while HQ starts no task, or a set budget goes unnamed
 - PJ227 — A project's Overview and its Board's head say one spend of one period in the same figure, under a cent and in thousands too; breaks: the Board or Settings says $0.00 or $1234.50 where the Overview says <$0.01 or $1,234.50
+- PJ228 — A Mate's attention is of now while HQ relays it live, and the same value HQ then only stored is shown but no longer of now; breaks: the menu shows a Mate HQ lost as working or waiting now
+- PJ229 — A Mate's health is of now while HQ relays it live, and the same sample HQ then only stored is no longer of now; breaks: a strain warning speaks for a Mate HQ no longer hears

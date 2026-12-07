@@ -260,14 +260,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
               {
                 family: "mateAttention" as const,
                 id: projectId,
-                revision: {
-                  kind: "mate-attention" as const,
-                  environmentId: attention.source.environmentId,
-                  epoch: attention.source.epoch,
-                  incarnation: attention.source.incarnation,
-                  revision: attention.source.revision,
-                  live: true,
-                },
+                revision,
                 value: attention,
               },
             ]),

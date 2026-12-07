@@ -60,7 +60,7 @@ import { FAMILIES, forgottenOnRelease, scopeSpec } from "../families/index.ts";
 import { hqMateFamily } from "../families/hqMate.ts";
 import { placementsScope, type PlacementValue } from "../families/hqNavigation.ts";
 import { scopeOf, type AnyFamilySpec, type ScopeOwner } from "../families/spec.ts";
-import { factKey, linkKeys, type LinkKey, type Revision, type ScopeKey } from "../model.ts";
+import { factKey, linkKeys, type LinkKey, type ScopeKey } from "../model.ts";
 import { hqDeliveryKey } from "../operations/applied.ts";
 import { sameValue } from "../projections/equal.ts";
 import { streamOf, type DeliveryScope, type RemovalInput, type Row } from "../reducer.ts";
@@ -642,13 +642,7 @@ export function hqNavigationLink(options: {
                   family: spec.family,
                   id,
                   value: decoded,
-                  // A relayed value keeps its author's revision; HQ's own records, the scope's.
-                  revision:
-                    (
-                      spec.hq!.revisionOf as
-                        | ((value: unknown, raw: unknown) => Revision)
-                        | undefined
-                    )?.(decoded, value) ?? revision,
+                  revision,
                 } as Row);
             }
           }

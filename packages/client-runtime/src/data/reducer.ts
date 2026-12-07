@@ -199,13 +199,9 @@ export function streamOf(state: AccountState, key: StreamKey): StreamState {
 
 /**
  * Whether `incoming` may replace `current` in its owner's ordering. Revisions compare only inside
- * their own domain: a Mate's own attention revision always outranks HQ's relay of it, which never
- * replaces it back; another incarnation of an HQ scope is not ordered, so only a baseline replaces
- * it; a Mate's runs order by their epoch, a later run's value replacing an earlier run's by
- * whichever path and delivery it comes, live or stored, and never the other way round; between two
- * environments of a Mate, which have no order, only a live value replaces; an engine
- * conversation's records order by epoch, then sequence, and another environment's only through a
- * baseline; a value of another domain never replaces one. Time never decides.
+ * their own domain: another incarnation of an HQ scope is not ordered, so only a baseline replaces
+ * it; an engine conversation's records order by epoch, then sequence, and another environment's
+ * only through a baseline; a value of another domain never replaces one. Time never decides.
  */
 export function supersedes(
   current: Revision,
@@ -228,12 +224,6 @@ export function supersedes(
       return current.incarnation === incoming.incarnation
         ? incoming.revision > current.revision
         : method === "baseline";
-    case "mate-attention":
-      if (current.kind === "hq") return true;
-      if (current.kind !== "mate-attention") return false;
-      if (current.environmentId !== incoming.environmentId) return incoming.live;
-      if (current.epoch !== incoming.epoch) return incoming.epoch > current.epoch;
-      return current.incarnation === incoming.incarnation && incoming.revision > current.revision;
     case "mate-link":
       return current.kind === "mate-link" && incoming.sequence > current.sequence;
     case "mate-conversation":
@@ -306,43 +296,7 @@ function reduceRows(
   for (const row of input.rows) {
     const key = factKey(row.family, row.id);
     const current = (draft ?? state.facts).get(key);
-    if (current !== undefined && !admits(state, input, current, row)) {
-      const held = current.revision;
-      const incoming = row.revision;
-      // Equal source revisions keep their value. A direct confirmation can move its
-      // observed path; an ordered HQ path can change only that path's live metadata.
-      const sameSample =
-        current.content.kind === "value" &&
-        held.kind === "mate-attention" &&
-        incoming.kind === "mate-attention" &&
-        held.environmentId === incoming.environmentId &&
-        held.epoch === incoming.epoch &&
-        held.incarnation === incoming.incarnation &&
-        held.revision === incoming.revision;
-      const directConfirmation =
-        incoming.kind === "mate-attention" &&
-        input.via === "mate-direct" &&
-        incoming.live &&
-        current.scope !== input.scope;
-      const relayedFreshness =
-        held.kind === "mate-attention" &&
-        incoming.kind === "mate-attention" &&
-        input.via === "hq-stream" &&
-        current.via === input.via &&
-        current.scope === input.scope &&
-        held.live !== incoming.live;
-      if (!sameSample || (!directConfirmation && !relayedFreshness)) continue;
-      draft ??= new Map(state.facts);
-      draft.set(key, {
-        ...current,
-        revision: incoming,
-        via: input.via,
-        method: input.method,
-        scope: input.scope,
-      });
-      changed.add(key);
-      continue;
-    }
+    if (current !== undefined && !admits(state, input, current, row)) continue;
     const spec = familySpec(row.family);
     const merge = spec.merge as ((held: unknown, pushed: unknown) => unknown) | undefined;
     const keepUnsaid = spec.keepUnsaid as

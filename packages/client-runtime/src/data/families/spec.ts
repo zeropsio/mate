@@ -9,15 +9,7 @@
  */
 import type { HqScope } from "@t3tools/shared/hqStream";
 
-import type {
-  Authority,
-  Family,
-  FamilyValues,
-  MemberState,
-  Revision,
-  ScopeKey,
-  Source,
-} from "../model.ts";
+import type { Authority, Family, FamilyValues, MemberState, ScopeKey, Source } from "../model.ts";
 
 import type { Row } from "../reducer.ts";
 import type { ProjectionReads } from "../store.ts";
@@ -99,13 +91,6 @@ export interface HqFamilySource<Value> {
    * the scope another family demands, from the records of the same kind of scope.
    */
   readonly wireScope?: (ownerId: string) => HqScope;
-  /**
-   * The value's own revision, for a family HQ only relays (a Mate's attention): its author's
-   * ordering, which the reducer compares with the same value arriving on another path. Without
-   * it a record carries its scope's HQ revision. `raw` is the record as HQ sent it, for what HQ
-   * says of the value beside it.
-   */
-  readonly revisionOf?: (value: Value, raw: unknown) => Revision;
 }
 
 /**

@@ -45,7 +45,7 @@ import {
   type AccountOperations,
 } from "./accountOperations";
 import { hqProjectIdOf, hqWritesOf } from "./hqWrites";
-import { useMateResultsSeen, useOpenMatesAttention } from "./mateAttentionLinks";
+import { useMateResultsSeen } from "./mateAttentionLinks";
 import { useZeropsSession, type ZeropsSessionValue } from "./ZeropsSessionProvider";
 
 import { AccountDataContext, AccountStoreContext } from "./accountData";
@@ -178,8 +178,7 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
     }),
     [viewer, database, logs, observation, organization, orgId, reveal, store],
   );
-  // Each open Mate's attention straight from it, and what the person saw of its results to HQ.
-  useOpenMatesAttention(store);
+  // What the person saw of each Mate's results, to HQ.
   useMateResultsSeen(store, orgId, observation.seen);
   // The operations are built here, over the store this mount owns: no screen reaches its writer.
   const operations = useMemo(() => {

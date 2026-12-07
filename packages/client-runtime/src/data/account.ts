@@ -11,8 +11,6 @@ import * as Fiber from "effect/Fiber";
 
 import type { ZeropsUser } from "../zerops/api/account.ts";
 import { hqNavigationLink, type HqMoveOffers, type HqWire } from "./adapters/hq.ts";
-import { mateHealthLink, type MateHealthWire } from "./adapters/mateHealth.ts";
-import { mateAttentionLink, type MateAttentionWire } from "./adapters/mateAttention.ts";
 import { zeropsNavigationLink, type ZeropsWire } from "./adapters/zerops.ts";
 import { detailScopeOf, type DetailDemand } from "./demand.ts";
 import { familySpec } from "./families/index.ts";
@@ -136,45 +134,6 @@ function startHqNavigation(options: {
     rewire: link.rewire,
     stop: () => {
       link.stop();
-      Effect.runSync(supervisor.release);
-      Effect.runFork(Fiber.interrupt(fiber));
-    },
-  };
-}
-
-/**
- * An open Mate's attention, straight from it, for as long as the app holds the Mate open: its own
- * link, supervised like the others; stopping it pauses the link and keeps what it said.
- */
-export function startMateAttention(options: {
-  readonly projectId: string;
-  readonly store: AccountStore;
-  readonly wire: MateAttentionWire;
-}): Pick<RunningLink, "signal" | "stop"> {
-  const { store } = options;
-  const link = mateAttentionLink(options);
-  const supervisor = Effect.runSync(superviseLink({ ...link, store, repairSession: Effect.void }));
-  const fiber = Effect.runFork(supervisor.run);
-  return {
-    signal: (signal) => void Effect.runFork(supervisor.signal(signal)),
-    stop: () => {
-      Effect.runSync(supervisor.release);
-      Effect.runFork(Fiber.interrupt(fiber));
-    },
-  };
-}
-export function startMateHealth(options: {
-  readonly projectId: string;
-  readonly store: AccountStore;
-  readonly wire: MateHealthWire;
-}): Pick<RunningLink, "signal" | "stop"> {
-  const supervisor = Effect.runSync(
-    superviseLink({ ...mateHealthLink(options), store: options.store, repairSession: Effect.void }),
-  );
-  const fiber = Effect.runFork(supervisor.run);
-  return {
-    signal: (signal) => void Effect.runFork(supervisor.signal(signal)),
-    stop: () => {
       Effect.runSync(supervisor.release);
       Effect.runFork(Fiber.interrupt(fiber));
     },

@@ -1,6 +1,4 @@
 import { type MateHealth } from "@t3tools/contracts";
-import { hqMateHealthScope, mateHealthScope } from "../families/mateHealth.ts";
-import { linkKeys } from "../model.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import type { MateProjectKey } from "./mateAttention.ts";
@@ -11,30 +9,17 @@ export interface MateHealthRead {
 }
 
 /**
- * Health uses source ordering on both its direct subscription and independent HQ relay. HQ's relay
- * is current where HQ said the Mate is live; HQ away keeps that word (`hqLink`).
+ * A Mate's health as HQ relays it, of now while HQ says it hears it from the Mate. HQ away
+ * (`hqLink`) keeps that word: only a live HQ saying it no longer hears the Mate changes it.
  */
 export const mateHealth: Projection<MateProjectKey, MateHealthRead> = {
   name: "mateHealth",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
-  derive: (read, { orgId, projectId }) => {
-    const attention = read.fact("mateHealth", projectId);
-    const health = attention.kind === "known" ? attention.value : null;
-    const directLive =
-      attention.kind === "known" &&
-      attention.scope === mateHealthScope(projectId) &&
-      read.stream(linkKeys.mateHealth(projectId)).phase === "live" &&
-      read.stream(mateHealthScope(projectId)).phase === "live";
-    const storedLive =
-      attention.kind === "known" &&
-      attention.scope === hqMateHealthScope(orgId, projectId) &&
-      attention.revision.kind === "mate-attention" &&
-      attention.revision.live;
-    const live = directLive || storedLive;
-    return {
-      health,
-      live: health !== null && live,
-    };
+  derive: (read, { projectId }) => {
+    const relayed = read.fact("mateHealth", projectId);
+    return relayed.kind === "known"
+      ? { health: relayed.value.health, live: relayed.value.live }
+      : { health: null, live: false };
   },
   equals: sameValue,
 };

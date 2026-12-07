@@ -351,15 +351,6 @@
     "class": "justified"
   },
   {
-    "path": "packages/client-runtime/src/data/projections/mateHealth.ts",
-    "kind": "ConditionalExpression",
-    "fingerprint": "attention.kind === \"known\" ? attention.value : null",
-    "owner": "maintainers",
-    "reason": "Health attention is optional enrichment; health evidence and transport availability retain their own state.",
-    "expires": "never",
-    "class": "justified"
-  },
-  {
     "path": "packages/client-runtime/src/data/projections/mateLinks.ts",
     "kind": "ConditionalExpression",
     "fingerprint": "fact.kind === \"known\" ? fact.value : null",

@@ -1,9 +1,7 @@
 /**
- * A Mate's attention (`MateAttention`): one value per Mate, by its project,
- * ordered by its own source revision. It arrives on two paths into this one family — straight from
- * a Mate the person has open (`adapters/mateAttention.ts`, `mate-direct`), and relayed by HQ for
- * every Mate HQ places (its `attention` scope, `hq-stream`) — and the reducer keeps whichever is
- * newer by that revision: never by a clock, never by which path is live. While a Mate has said
+ * A Mate's attention (`MateAttention`): one value per Mate, by its project, as HQ relays it for
+ * every Mate HQ places (its `attention` scope, `hq-stream`). HQ's relay is its one writer, ordered
+ * by HQ's revision of that scope; the open Mate's socket says nothing of it. While a Mate has said
  * none, its family holds nothing for it.
  *
  * @module data/families/mateAttention
@@ -27,10 +25,10 @@ declare module "../model.ts" {
 export const mateAttentionFamily: FamilySpec<"mateAttention"> = {
   family: "mateAttention",
   authority: "mate",
-  // Kept through a release: a sample the Mate's own link confirmed last is the one HQ relayed too,
-  // and HQ says it again only when it changes, so forgetting it left the menu's row without words.
+  // Kept through a release: HQ says a Mate's attention again only when it changes, so forgetting
+  // it left the menu's row without words.
   scope: {
-    source: "mate",
+    source: "hq",
     suffix: "mate-attention",
     leaving: "removed",
     demand: "detail",
@@ -42,15 +40,6 @@ export const mateAttentionFamily: FamilySpec<"mateAttention"> = {
     idOf: (key) => (key === HQ_ATTENTION_HEALTH_KEY ? null : key),
     keyOf: (id) => id,
     decode: (raw) => Option.getOrNull(decodeRelayed(raw))?.attention ?? null,
-    revisionOf: ({ source }, raw) => ({
-      kind: "mate-attention",
-      environmentId: source.environmentId,
-      epoch: source.epoch,
-      incarnation: source.incarnation,
-      revision: source.revision,
-      // What HQ stored of a Mate it does not hear is no word of the run now running.
-      live: Option.getOrNull(decodeRelayed(raw))?.attentionState === "live",
-    }),
   },
 };
 
@@ -58,8 +47,4 @@ const decodeRelayed = Schema.decodeUnknownOption(HqAttentionScopeValue);
 
 /** The attention HQ relays of one Mate, under the organization's HQ link. */
 export const hqMateAttentionScope = (orgId: string, projectId: string): ScopeKey =>
-  `hq:${orgId}:${mateAttentionFamily.scope.suffix}:${projectId}`;
-
-/** The attention an open Mate sends on its own link (`linkKeys.mate(projectId)`). */
-export const mateAttentionScope = (projectId: string): ScopeKey =>
-  scopeOf(mateAttentionFamily, projectId);
+  scopeOf(mateAttentionFamily, orgId, projectId);

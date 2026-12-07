@@ -5,12 +5,11 @@
  *
  * @module data
  */
-export { observeAccount, startMateAttention, type AccountObservation } from "./account.ts";
+export { observeAccount, type AccountObservation } from "./account.ts";
 export {
   birthDeletionAcknowledgementId,
   birthDeletionOutcomes,
 } from "./projections/birthDeletion.ts";
-export { makeMateAttentionWire } from "./adapters/mateAttention.ts";
 export { makeHqWire } from "./adapters/hqWire.ts";
 export {
   hqAppMateWork,
@@ -633,9 +632,6 @@ export { mateSetupRetryCommand } from "./mateActionReads.ts";
 export { mateRecovery, type MateRecovery } from "./projections/mateRecovery.ts";
 export { mateHealthCopy, type MateHealthRead } from "./projections/mateHealth.ts";
 export { mateHealthAtom } from "./reads.ts";
-
-export { makeMateHealthWire } from "./adapters/mateHealth.ts";
-export { startMateHealth } from "./account.ts";
 
 export { type HqMateIdentity } from "./projections/hqMateIdentity.ts";
 export { shownHqMateIdentitiesAtom } from "./reads.ts";
