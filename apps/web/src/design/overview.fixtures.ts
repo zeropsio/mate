@@ -1,3 +1,4 @@
+import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { ComponentProps } from "react";
 
 import type { ZeropsProjectsPage } from "~/components/zerops/ZeropsProjectsPage";
@@ -30,12 +31,97 @@ const projects = [
   zeropsProject("wren", "Tea - Wren", ["mate"]),
   zeropsProject("finch", "Postcards - Finch", ["mate"]),
 ];
+
+/** A project's Board as HQ answered its tasks: what its card's In progress and Backlog draw. */
+function boardTasks(appId: string, tasks: ReadonlyArray<HqAppTask>): Commit {
+  const id = JSON.stringify([projectFixtureOrg, appId]);
+  return {
+    kind: "rows",
+    scope: `hq:${projectFixtureOrg}:app-tasks:${id}`,
+    generation: 0,
+    via: "hq-stream",
+    method: "read",
+    rows: [
+      { family: "hqAppTasks", id, revision: { kind: "mate-link", sequence: 1 }, value: tasks },
+    ],
+  };
+}
+
+/** Evidence that also holds each project's Board as empty: its card paints with what it reads. */
+function withEmptyBoards(evidence: FlowEvidence, appIds: ReadonlyArray<string>): FlowEvidence {
+  const { account } = evidence;
+  if (account === undefined) return evidence;
+  const boards = appIds.map((appId) => boardTasks(appId, []));
+  return { ...evidence, account: { ...account, commits: [...account.commits, ...boards] } };
+}
+
 const listed = {
   apps: [tea, postcards],
   placements: [wren, finch],
   projects,
-  commits: [projectDetail(tea.id, []), projectDetail(postcards.id, [])],
+  commits: [
+    projectDetail(tea.id, []),
+    projectDetail(postcards.id, []),
+    boardTasks(tea.id, []),
+    boardTasks(postcards.id, []),
+  ],
 } as const;
+
+/** A task of a project's Board, put on it `minutes` ago, nobody's yet. */
+function task(
+  id: string,
+  title: string,
+  minutes: number,
+  facts: Partial<HqAppTask> = {},
+): HqAppTask {
+  return {
+    id,
+    title,
+    label: "Board",
+    url: null,
+    state: "queued",
+    mate: null,
+    requestedBy: null,
+    createdAt: minutesAgo(minutes),
+    startedAt: null,
+    endedAt: null,
+    spentUsd: null,
+    workedMs: null,
+    detail: null,
+    change: null,
+    pullRequest: null,
+    link: null,
+    ...facts,
+  };
+}
+
+/** A task a person took into their Mate `minutes` ago. */
+function taken(userId: string, mateProjectId: string, minutes: number): Partial<HqAppTask> {
+  return {
+    state: "taken",
+    taker: { kind: "person", userId, mateProjectId },
+    takenAt: minutesAgo(minutes),
+    startedAt: minutesAgo(minutes),
+  };
+}
+
+// Tea: the viewer's Wren on one task, three waiting; Postcards: a colleague's Finch on one.
+const boards = {
+  ...listed,
+  commits: [
+    projectDetail(tea.id, []),
+    projectDetail(postcards.id, []),
+    boardTasks(tea.id, [
+      task("seasonal", "Add a seasonal tea list", 600, taken("studio-viewer", "wren", 40)),
+      task("brewing", "Show brewing times in °C and °F", 2_880, { position: 1 }),
+      task("newsletter", "Send a monthly newsletter", 1_440, { position: 2 }),
+      task("gift-cards", "Offer gift cards at checkout", 180, { position: 3 }),
+    ]),
+    boardTasks(postcards.id, [
+      task("by-city", "Group postcards by city", 900, taken("studio-colleague", "finch", 190)),
+    ]),
+  ],
+};
 
 function overview(
   facts: ProjectFacts,
@@ -60,7 +146,7 @@ function newTeammate(canCreateProjects: boolean): EvidenceFixture<OverviewProps>
     roleCode: "NO_ACCESS",
     canCreateProjects,
     organization: { build: "fixture", viewer: { firstSignedInAt: minutesAgo(15), founder: false } },
-    commits: [projectDetail(postcards.id, [])],
+    commits: [projectDetail(postcards.id, []), boardTasks(postcards.id, [])],
   });
 }
 
@@ -115,10 +201,15 @@ const platformOnly = [zeropsProject("office", "Office")];
 
 export const overviewFixtures = {
   default: overview(listed),
-  "waits-held": { ...wizzardHeldOverview, props: {} },
+  board: overview(boards),
+  "waits-held": {
+    ...wizzardHeldOverview,
+    evidence: withEmptyBoards(wizzardHeldOverview.evidence, ["wizzard"]),
+    props: {},
+  },
   "places-with-addresses": {
     ...overview(listed),
-    evidence: projectPageFixtures["once-full"].evidence,
+    evidence: withEmptyBoards(projectPageFixtures["once-full"].evidence, [tea.id]),
   },
   "works-cannot-create": overview({ ...listed, roleCode: "BASIC_USER" }),
   "O-kept": overview({
@@ -133,7 +224,7 @@ export const overviewFixtures = {
     apps: [postcards],
     placements: [finch],
     projects: [projects[1]!],
-    commits: [projectDetail(postcards.id, [])],
+    commits: [projectDetail(postcards.id, []), boardTasks(postcards.id, [])],
   }),
   mine: overview(listed, "?show=mine"),
   waiting: overview(listed, "?show=waiting"),

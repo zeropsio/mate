@@ -31,6 +31,7 @@ import {
 
 import { Link } from "@tanstack/react-router";
 import { useHqAppDetailHold, useHqAppDetails } from "~/zerops/useHqAppDetail";
+import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { rememberOverviewCards } from "~/zerops/overviewCardCount";
 import { usePlaceLines } from "../system/usePlaceLines";
@@ -61,6 +62,8 @@ import { placeVaultOf, type PlaceVault } from "../vault/placeVault.logic";
 import { PlaceDoors } from "../place/PlaceDoors";
 import { placeSitesOf } from "../place/placeDoors.logic";
 import { SectionAction } from "../system/SectionAction";
+import { CardBoard } from "./CardBoard";
+import { CardMoreLink } from "./CardMoreLink";
 import type {
   ComingBirthRow,
   ProjectsFlowGroup,
@@ -69,7 +72,7 @@ import type {
 } from "./ZeropsProjectsFlow";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Badge, type BadgeTone } from "~/components/ui/badge";
-import { Button, InlineButton } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Row } from "~/components/ui/row";
 import { spendProjectIds } from "./projectSpend.logic";
@@ -326,6 +329,10 @@ const DETAIL_PATIENCE_MS = 3_000;
  * `ahead`: the card is among the first row's, which are certain to be seen: it holds its detail
  * from mount, so the read starts under the overview's wait rather than at its reveal. Held once,
  * it stays held while mounted, as a seen card does: a reorder must not release it and read again.
+ *
+ * Its Board's tasks are read beside the detail and answered with it (`tasks`: `null` until HQ
+ * said them, and where the reader may not read the Board or the read failed), so its In progress
+ * and Backlog paint with the rest of the card.
  */
 function useDetailWhileSeen(groupId: string, ahead: boolean) {
   // The element the card stands as — its stand-in, then itself: watched whichever it is.
@@ -339,12 +346,16 @@ function useDetailWhileSeen(groupId: string, ahead: boolean) {
   const orgId = useAccountOrgId();
   const appIds = useMemo(() => [groupId], [groupId]);
   const read = useHqAppDetails(appIds)[groupId];
+  const held = seen || heldAhead;
+  const board = useAppTaskSource("hqAppTasks", held ? groupId : null).read.setting;
+  // Out of sight nobody waits for it: a card painted there takes its Board's rows once seen.
+  const boardSaid =
+    !held || board.state === "known" || board.state === "failed" || board.state === "withheld";
   const answered =
     painted ||
     orgId === null ||
     waitedOut ||
-    read?.read === "read" ||
-    (read?.failure ?? null) !== null;
+    ((read?.read === "read" || (read?.failure ?? null) !== null) && boardSaid);
   // Painted once, a card stays painted: letting its detail go off screen takes nothing back.
   if (answered && !painted) setPainted(true);
   useEffect(() => {
@@ -375,7 +386,7 @@ function useDetailWhileSeen(groupId: string, ahead: boolean) {
       observer.disconnect();
     };
   }, [element, root, seen]);
-  useHqAppDetailHold(seen || heldAhead ? appIds : NO_GROUPS);
+  useHqAppDetailHold(held ? appIds : NO_GROUPS);
   // When it was first answered, perhaps out of sight under the overview's wait: the row's wait
   // counts from there.
   const answeredAt = useRef<number | undefined>(undefined);
@@ -409,7 +420,7 @@ function useDetailWhileSeen(groupId: string, ahead: boolean) {
       fadeFillOver(element);
     }
   }, [shown, element]);
-  return { ref, answered: shown };
+  return { ref, answered: shown, tasks: board.state === "known" ? board.held : null };
 }
 
 const NO_GROUPS: ReadonlyArray<string> = [];
@@ -565,7 +576,7 @@ function CardMates<T>({
         ),
       )}
       {more > 0 ? (
-        <MoreLink
+        <CardMoreLink
           groupId={entry.group.groupId}
           label={`${String(more)} more Mates in ${entry.group.name}`}
           linked={moreLinked}
@@ -610,40 +621,6 @@ function CardMates<T>({
         </div>
       )}
     </section>
-  );
-}
-
-/**
- * "+ N more": the rest of a card's list, on the project's page, named for a screen reader by what
- * and where ("2 more waiting in Tea Shop"). A card holds one such link: where another already
- * opens the page, the count stands as words.
- */
-function MoreLink({
-  groupId,
-  more,
-  label,
-  linked = true,
-}: {
-  readonly groupId: string;
-  readonly more: number;
-  readonly label: string;
-  readonly linked?: boolean;
-}) {
-  // Its room stands around the words, as the rows' own over and beside it.
-  return (
-    <Text className="justify-self-start px-1.5 py-0.5" variant="description">
-      {linked ? (
-        <InlineButton
-          aria-label={label}
-          render={<Link params={{ groupId }} to="/group/$groupId/settings" />}
-          tone="muted"
-        >
-          + {more} more
-        </InlineButton>
-      ) : (
-        <>+ {more} more</>
-      )}
-    </Text>
   );
 }
 
@@ -713,7 +690,7 @@ function CardWaits({
             </div>
           ))}
           {more > 0 ? (
-            <MoreLink
+            <CardMoreLink
               groupId={groupId}
               label={`${String(more)} more waiting in ${project}`}
               more={more}
@@ -754,8 +731,8 @@ function StopReads<T>({ entry }: { readonly entry: ProjectsFlowGroup<T> }) {
 /**
  * A project's card, top to bottom: its name, which opens its page, and its ···; production and
  * each stage, one line each, which open the place — or "Not live yet", with *Put it live* at its
- * end; what waits on the viewer, lifted; and its Mates. Its changes, its history and production's
- * rarer verbs are on its pages and in its ··· (P2).
+ * end; what waits on the viewer, lifted; its Board's In progress and Backlog (`CardBoard`); and its
+ * Mates. Its changes, its history and production's rarer verbs are on its pages and in its ··· (P2).
  */
 function ProjectCard<T>({
   entry,
@@ -769,7 +746,7 @@ function ProjectCard<T>({
   readonly ahead: boolean;
 }) {
   const { group, flow } = entry;
-  const detail = useDetailWhileSeen(group.groupId, ahead);
+  const { tasks: boardTasks, ...detail } = useDetailWhileSeen(group.groupId, ahead);
   const quiet = entry.line ?? props.heldWords?.(group.groupId);
   const ready = cardReady(flow);
   const releaseDoor = props.renderReleaseVerb?.(entry);
@@ -988,6 +965,9 @@ function ProjectCard<T>({
                 waits={[releaseWait]}
               />
             ) : null}
+            {boardTasks === null ? null : (
+              <CardBoard groupId={group.groupId} project={group.name} tasks={boardTasks} />
+            )}
             <CardMates
               addWhy={addMate?.why ?? null}
               entry={entry}

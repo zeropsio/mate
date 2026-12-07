@@ -1,0 +1,136 @@
+/**
+ * A project's Board on its card on the Overview: what is under way (In progress) and what nobody
+ * has started (Backlog), each lane headed as the Board heads it and each task led as the Board leads
+ * it — the face of who has it, else Backlog's mark — with its title and how long. The Board's other
+ * lanes are the card's already: a change to review is in Needs you, what merged is Ready for
+ * production. A lane with no task draws nothing. A row opens the Board at its task, and "+ N more"
+ * the Board.
+ */
+import { taskWorkKey } from "@t3tools/shared/hqWork";
+import { Link } from "@tanstack/react-router";
+import { useState } from "react";
+
+import { Row } from "~/components/ui/row";
+import { SectionHeader } from "~/components/ui/section";
+import { cn } from "~/lib/utils";
+import type { BoardFace } from "~/zerops/useBoardTasks";
+
+import { useTaskLife } from "../board/TaskLine";
+import { TaskRowLead } from "../projectAutomation/BoardList";
+import { useBoardGlance, type BoardTasks } from "../projectAutomation/ProjectAutomation";
+import { LANES, type BoardRow } from "../projectAutomation/taskBoard.logic";
+import { CardMoreLink } from "./CardMoreLink";
+
+/** The lanes a card shows, in the Board's order, and how many of each lane's tasks stand on it. */
+const CARD_LANES = [
+  { id: "progress", rows: 3 },
+  { id: "queued", rows: 2 },
+] as const;
+
+export function CardBoard({
+  groupId,
+  project,
+  tasks,
+}: {
+  readonly groupId: string;
+  /** The project's name, for what "+ N more" says to a screen reader. */
+  readonly project: string;
+  /** HQ's tasks of the project as the card read them. */
+  readonly tasks: BoardTasks;
+}) {
+  const glance = useBoardGlance(groupId, tasks);
+  return CARD_LANES.map((lane) => (
+    <CardLane
+      faceOf={glance.faceOf}
+      groupId={groupId}
+      key={lane.id}
+      name={LANES.find((each) => each.id === lane.id)?.name ?? ""}
+      project={project}
+      rows={glance[lane.id]}
+      shown={lane.rows}
+    />
+  ));
+}
+
+function CardLane({
+  groupId,
+  project,
+  name,
+  rows,
+  shown,
+  faceOf,
+}: {
+  readonly groupId: string;
+  readonly project: string;
+  readonly name: string;
+  readonly rows: ReadonlyArray<BoardRow>;
+  readonly shown: number;
+  readonly faceOf: (projectId: string) => BoardFace | undefined;
+}) {
+  // A lane its card painted without grows in when its first task comes, top first.
+  const [paintedWith] = useState(rows.length > 0);
+  if (rows.length === 0) return null;
+  const more = rows.length - shown;
+  return (
+    <section
+      aria-label={`${name} in ${project}`}
+      className={cn("min-w-0", !paintedWith && "grid motion-safe:animate-card-arrive")}
+      data-zerops-step={`board-${name}`}
+    >
+      {/* A card's lanes stand apart by air alone, like its Mates; their label hugs the first row. */}
+      <div
+        className={cn(
+          "grid gap-0.5 pt-4 [&>[data-slot=section-header]]:-mb-0.5 [&>[data-slot=section-header]]:px-1.5",
+          !paintedWith && "min-h-0 overflow-clip [overflow-clip-margin:4px]",
+        )}
+      >
+        <SectionHeader count={rows.length} level={3} size="panel" title={name} />
+        {rows.slice(0, shown).map((row) => (
+          <CardTaskRow
+            face={row.holder === null ? undefined : faceOf(row.holder.projectId)}
+            groupId={groupId}
+            key={row.id}
+            row={row}
+          />
+        ))}
+        {more > 0 ? (
+          <CardMoreLink
+            groupId={groupId}
+            label={`${String(more)} more ${more === 1 ? "task" : "tasks"} in ${project}'s ${name}`}
+            more={more}
+            to="/group/$groupId/board"
+          />
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+/** One task as the Board leads it, its title and how long; pressed, the Board opens at it. */
+function CardTaskRow({
+  groupId,
+  row,
+  face,
+}: {
+  readonly groupId: string;
+  readonly row: BoardRow;
+  readonly face: BoardFace | undefined;
+}) {
+  const { state, holderWords } = useTaskLife(row, face, null);
+  return (
+    <Row
+      data-zerops-task={row.id}
+      lead={<TaskRowLead face={face} holderWords={holderWords} row={row} size={24} state={state} />}
+      meta={row.age === "" ? undefined : row.age}
+      pressable
+      render={
+        <Link
+          params={{ groupId }}
+          search={{ work: taskWorkKey(row.id) }}
+          to="/group/$groupId/board"
+        />
+      }
+      title={row.title}
+    />
+  );
+}

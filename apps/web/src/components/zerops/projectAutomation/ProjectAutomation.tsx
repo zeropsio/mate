@@ -47,6 +47,7 @@ import {
   useMatesWorking,
   useOpenTaskConversation,
   takenConversationsAtom,
+  type BoardFace,
 } from "~/zerops/useBoardTasks";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
@@ -95,6 +96,7 @@ import {
   spendMeter,
   taskRowPress,
   taskWordsPress,
+  type BoardRow,
 } from "./taskBoard.logic";
 
 /** Where the organization's connections are set: Settings › Automation. */
@@ -140,6 +142,54 @@ export function useAppBoard(groupId: string): {
     poolKnown: pool.length > 0 || complete,
     onOpenMate: (projectId) => {
       openMate({ projectId });
+    },
+  };
+}
+
+/**
+ * An application's Board at a glance, for its card on the Overview: what is under way (In progress)
+ * and what nobody has started (Backlog), each task the row the Board makes of it (`boardOf`), from
+ * HQ's tasks of the application as the card read them, and nothing the other lanes need: where a
+ * merged change went, the spend, the reader's offers.
+ */
+export interface BoardGlance {
+  readonly progress: ReadonlyArray<BoardRow>;
+  readonly queued: ReadonlyArray<BoardRow>;
+  /** A Mate's face by its project: a pool Mate's, or a person's own; `undefined` unknown. */
+  readonly faceOf: (projectId: string) => BoardFace | undefined;
+}
+
+/** HQ's tasks of an application, as the Board reads them (`boardOf`). */
+export type BoardTasks = Parameters<typeof boardOf>[0];
+
+export function useBoardGlance(groupId: string, tasks: BoardTasks): BoardGlance {
+  const { pool, live } = usePool(groupId);
+  const faces = useMateFaces();
+  const { user, activeOrganization } = useZeropsSession();
+  const personName = useHqPersonNames(activeOrganization?.id);
+  const nowMs = useNowMs();
+  const working = useMatesWorking(tasks, faces);
+  const viewerId = user?.id;
+  const inLine = pool.length > 0;
+  const { lanes } = useMemo(
+    () =>
+      boardOf(tasks, nowMs, {
+        appId: groupId,
+        inLine,
+        live,
+        viewerId,
+        personName,
+        mateName: (projectId) => faces.get(projectId)?.name,
+        working,
+      }),
+    [tasks, nowMs, groupId, inLine, live, viewerId, personName, faces, working],
+  );
+  return {
+    progress: lanes.progress,
+    queued: lanes.queued,
+    faceOf: (projectId) => {
+      const mate = pool.find((each) => each.projectId === projectId);
+      return mate ?? faces.get(projectId);
     },
   };
 }

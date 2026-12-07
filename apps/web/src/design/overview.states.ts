@@ -3,6 +3,7 @@ export default {
   area: "Projects",
   states: [
     { id: "default", label: "Projects and their Mates", shows: "known" },
+    { id: "board", label: "Projects with tasks in progress and in the backlog", shows: "known" },
     {
       id: "waits-held",
       label: "A change GitHub's lost connection holds, and a Mate waiting for your sign-in",

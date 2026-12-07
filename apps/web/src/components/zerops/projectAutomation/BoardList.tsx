@@ -15,6 +15,7 @@ import {
   type LiveVersion,
 } from "@t3tools/client-runtime/zerops";
 import { WORK_ASK_PRESSES, type SharedHold } from "@t3tools/client-runtime/zerops/work/workStep";
+import type { MateMarkState } from "@t3tools/shared/brand";
 import { ChevronDownIcon } from "lucide-react";
 
 import {
@@ -546,6 +547,38 @@ function stopLead(lead: RowLead, yours: boolean): ReactNode {
 }
 
 /**
+ * What leads a task's row wherever the Board's rows stand (its lanes, a project's Overview card):
+ * the face of who holds it in its menu's mood, else its stop's glyph (`stopLead`), else its own
+ * mark for how it ended (`TaskLeadMark`).
+ */
+export function TaskRowLead({
+  row,
+  face,
+  state,
+  holderWords,
+  size,
+}: {
+  readonly row: BoardRow;
+  readonly face: BoardFace | undefined;
+  readonly state: MateMarkState;
+  readonly holderWords: string | null;
+  readonly size: 20 | 24;
+}) {
+  return (
+    stopLead(rowLead(row), row.asks !== null) ?? (
+      <TaskLeadMark
+        board="glyph"
+        face={face}
+        holderWords={holderWords}
+        row={row}
+        size={size}
+        state={state}
+      />
+    )
+  );
+}
+
+/**
  * One task of the Board, in its lane, in the grammar of every row: who holds it, else its stop's
  * glyph (`rowLead`), its title, its line (`WorkLine`) with at most one word, and Take where the
  * Board offers it.
@@ -592,18 +625,7 @@ function TaskItem({
   return (
     <BoardItemRow
       end={end}
-      lead={
-        stopLead(rowLead(row), row.asks !== null) ?? (
-          <TaskLeadMark
-            board="glyph"
-            face={face}
-            holderWords={holderWords}
-            row={row}
-            size={24}
-            state={state}
-          />
-        )
-      }
+      lead={<TaskRowLead face={face} holderWords={holderWords} row={row} size={24} state={state} />}
       line={<WorkLine look={look} />}
       onOpen={
         pick === undefined
