@@ -521,3 +521,31 @@ it("ED+1: Each turn of a taken task's chapter tells the agent that task's id, fr
     tasks: [null],
   });
 });
+
+// witness: apps/server/src/engine/domain/evolve.ts | return state.chapter?.id === event.taskId ? { ...state, chapter: null } : state; → return state;
+it("ED+2: A taken task HQ stops or puts back ends its chapter: later turns name no task until a task's brief, the same task's again included, reaches the agent, and a stop of a task other than the chapter's leaves the chapter as it is; breaks: the agent names on its Draft a task that is no longer its Mate's, and HQ refuses to open the Draft", () => {
+  const chat = ConversationId.make("ana-chat");
+  const follow = (text: string): Command => ({ _tag: "Send", text });
+  const release = (taskId: string, ordinal: number): Command => ({
+    _tag: "ReleaseTaskTake",
+    taskId,
+    runId: runId(chat, ordinal),
+  });
+  const { effects } = atWork(chat, take("task-7"), [
+    turnEnded(chat, 1),
+    release("task-8", 1),
+    follow("Check the footer."),
+    ...started(chat, 2),
+    turnEnded(chat, 2),
+    release("task-7", 1),
+    follow("Tidy the readme."),
+    ...started(chat, 3),
+    turnEnded(chat, 3),
+    { ...take("task-7"), takenFromHq: true },
+    ...started(chat, 4),
+    turnEnded(chat, 4),
+    follow("Open the Draft now."),
+    ...started(chat, 5),
+  ]);
+  expect(chapterTaskIds(effects)).toEqual(["task-7", "task-7", null, "task-7", "task-7"]);
+});

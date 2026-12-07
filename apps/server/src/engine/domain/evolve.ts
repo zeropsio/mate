@@ -217,8 +217,10 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       }));
     }
     case "TaskTakeHeld":
-    case "TaskTakeReleased":
       return state;
+    case "TaskTakeReleased":
+      // HQ stopped the task or put it back: it is no longer this Mate's to name on a Draft.
+      return state.chapter?.id === event.taskId ? { ...state, chapter: null } : state;
     case "RunWaiting":
       return withRun(state, event.runId, (run) => ({
         ...run,

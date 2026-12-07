@@ -47,8 +47,8 @@ export const tellTaskStarted = (b: StepBuilder, run: RunRecord): void => {
  * The task of the run's chapter: its taken brief's, else the one whose brief last reached the agent
  * (`ConversationState.chapter`) — a person's follow-up goes on with the task taken last, as the
  * conversation draws it under that task's heading, until another task's brief reaches the agent,
- * however many turns later. None before the conversation's first Take, or in the Mate's tasks
- * conversation.
+ * however many turns later, or HQ stops that task or puts it back. None before the conversation's
+ * first Take, or in the Mate's tasks conversation.
  */
 export const chapterTask = (state: ConversationState, run: RunRecord): ChapterTask | null => {
   if (isMateTaskConversation(state.conversationId)) return null;

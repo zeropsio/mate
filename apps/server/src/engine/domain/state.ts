@@ -419,8 +419,8 @@ export interface ConversationState {
   readonly takenTasks: ReadonlyArray<string>;
   /**
    * The Board task whose chapter the conversation stands in: the task of the latest run sent with
-   * one, kept after that run leaves the state. None before the first Take and in the Mate's tasks
-   * conversation.
+   * one, kept after that run leaves the state, until HQ stops the task or puts it back. None before
+   * the first Take and in the Mate's tasks conversation.
    */
   readonly chapter: ChapterTask | null;
   /**
