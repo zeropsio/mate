@@ -8,7 +8,8 @@
  * while its directory is; Remove crew deletes it. The crewmates themselves are
  * one Mate-level file, `.mate/crew/crewmates.yaml`, beside the homes: each
  * crew's read carries it, and a crew's write merges the records it names into
- * it, so a crewmate seated in two crews is one record.
+ * it, so a crewmate seated in two crews is one record. A crewmate no crew
+ * seats any more leaves it (`prune`), after a crewmate or a crew is removed.
  *
  * Only the crew files are read or written (`crew.yaml`, `brief.md`,
  * `jobs/<handle>.md`, `crewmates.yaml`); a write is refused, with nothing
@@ -30,6 +31,7 @@ import {
   crewsDir,
   mergeCrewmates,
   parseCrewHome,
+  seatedCrewmates,
   type CrewDefinitionIssue,
   type CrewHomeFile,
   type CrewHomeParse,
@@ -74,6 +76,11 @@ export interface CrewHomeService {
   readonly load: (crew: string) => Effect.Effect<CrewHomeParse, CrewCommandError>;
   /** Deletes the crew's home; its crewmates stay in `crewmates.yaml` for the other crews. */
   readonly remove: (crew: string) => Effect.Effect<void, CrewCommandError>;
+  /**
+   * Drops from `crewmates.yaml` every crewmate no crew seats (`seatedCrewmates`), and says whom.
+   * Nothing goes while a crew's home does not parse: who sits there cannot be told.
+   */
+  readonly prune: Effect.Effect<ReadonlyArray<string>, CrewCommandError>;
 }
 
 export class CrewHome extends Context.Service<CrewHome, CrewHomeService>()(
@@ -180,7 +187,23 @@ export const make = Effect.gen(function* () {
       .remove(crewHomeDir(config.cwd, crew), { recursive: true, force: true })
       .pipe(Effect.mapError(io("remove")));
 
-  return CrewHome.of({ list, read, write, load, remove });
+  const prune: CrewHomeService["prune"] = Effect.gen(function* () {
+    const seated = new Set<string>();
+    for (const crew of yield* list) {
+      const parsed = yield* load(crew);
+      if (parsed.definition === undefined) return [];
+      for (const member of parsed.definition.members) seated.add(member.handle);
+    }
+    const current = (yield* fileAt(crewmatesPath, CREWMATES_FILE).pipe(
+      Effect.mapError(io("read")),
+    ))[0]?.content;
+    const kept = seatedCrewmates(current, seated);
+    if (kept === undefined) return [];
+    yield* writeAt(crewmatesPath, kept.text);
+    return kept.dropped;
+  });
+
+  return CrewHome.of({ list, read, write, load, remove, prune });
 });
 
 export const layer = Layer.effect(CrewHome, make);

@@ -24,7 +24,9 @@
  * seat and a job in each crew. A crew's files and `crewmates.yaml` are what
  * `zerops.crew.files.get`/`put` carry, keyed by the relative paths above
  * (`crewmates.yaml` as it is); a write of `crewmates.yaml` adds or replaces
- * the records it names and keeps the others (`mergeCrewmates`).
+ * the records it names and keeps the others (`mergeCrewmates`). A crewmate
+ * lives while a crew seats it: taken off its last crew, or with its last crew
+ * removed, its record goes (`seatedCrewmates`).
  *
  * ### crewmates.yaml
  *
@@ -964,6 +966,30 @@ export const mergeCrewmates = (current: string | undefined, incoming: string): s
   const kept = records(current).map((record) => byHandle.get(record.handle as string) ?? record);
   const added = next.filter((record) => !kept.some((old) => old.handle === record.handle));
   return stringifyYaml({ crewmates: [...kept, ...added] });
+};
+
+/**
+ * The Mate's `crewmates.yaml` with only the crewmates some crew seats (`seated`: every crew's
+ * handles), and whom it drops: a crewmate lives while a crew seats it and goes with its last seat.
+ * `undefined` where nobody goes, or where the text does not read cleanly as crewmates: nothing is
+ * dropped on a guess.
+ */
+export const seatedCrewmates = (
+  current: string | undefined,
+  seated: ReadonlySet<string>,
+): { readonly text: string; readonly dropped: ReadonlyArray<string> } | undefined => {
+  const issues: Issues = [];
+  const handles = [...parseCrewmates(current, issues).keys()];
+  if (issues.length > 0) return undefined;
+  const dropped = handles.filter((handle) => !seated.has(handle));
+  if (dropped.length === 0) return undefined;
+  const records = [...parseCrewmates(current, []).values()];
+  return {
+    text: stringifyYaml({
+      crewmates: records.filter((record) => seated.has(record.handle as string)),
+    }),
+    dropped,
+  };
 };
 
 /**

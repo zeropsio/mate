@@ -1494,6 +1494,22 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               yield* home.remove(crewId);
               yield* listCrews;
             }
+            // A crewmate no crew seats any more goes from the Mate: its name, face, agent and
+            // persona with it. One that stays would be offered for a seat forever, under a name
+            // a new crewmate may take again.
+            if (press._tag === "removeCrewmate" || press._tag === "removeCrew")
+              yield* home.prune.pipe(
+                Effect.tap((gone) =>
+                  gone.length === 0
+                    ? Effect.void
+                    : Effect.logInfo("Crewmates no crew seats left the Mate", { gone }),
+                ),
+                Effect.catch((error) =>
+                  Effect.logWarning("Could not drop the crewmates no crew seats", {
+                    detail: error.detail,
+                  }),
+                ),
+              );
             if (needsHome || press._tag === "removeCrewmate" || press._tag === "removeCrew")
               yield* listDevHosts;
             return { _tag: "done" } satisfies CrewCommandResult;
@@ -1552,23 +1568,30 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             }),
           );
 
+        // Under the Mate's home lock: a crewmate written with its seat is never pruned between the
+        // two files.
         const writeFiles: CrewEngineService["writeFiles"] = (files, principal) =>
-          Effect.gen(function* () {
-            const current = yield* home.read(crewId);
-            const written = new Set(files.files.map((file) => file.path));
-            const parse = yield* home.load(crewId);
-            const after = parseCrewHome(crewId, [
-              ...current.filter((file) => !written.has(file.path)),
-              ...files.files,
-            ]).definition;
-            if (after !== undefined) {
-              const reached = filesDoorLogins(yield* state, parse.definition, after);
-              const refusal = yield* admitAt(reached, principal);
-              if (refusal !== null) return yield* refuse("not-allowed", refusal);
-            }
-            yield* home.write(crewId, files.files);
-            yield* listCrews;
-          });
+          Semaphore.withPermits(
+            homeWrites,
+            1,
+          )(
+            Effect.gen(function* () {
+              const current = yield* home.read(crewId);
+              const written = new Set(files.files.map((file) => file.path));
+              const parse = yield* home.load(crewId);
+              const after = parseCrewHome(crewId, [
+                ...current.filter((file) => !written.has(file.path)),
+                ...files.files,
+              ]).definition;
+              if (after !== undefined) {
+                const reached = filesDoorLogins(yield* state, parse.definition, after);
+                const refusal = yield* admitAt(reached, principal);
+                if (refusal !== null) return yield* refuse("not-allowed", refusal);
+              }
+              yield* home.write(crewId, files.files);
+              yield* listCrews;
+            }),
+          );
 
         const taskPage = (input: CrewTaskPageInput): Effect.Effect<CrewTaskPage> =>
           Effect.map(state, (current) => crewTaskPage(current, input));

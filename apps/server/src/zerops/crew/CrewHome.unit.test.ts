@@ -120,3 +120,51 @@ it.effect(
       }),
     ),
 );
+
+// witness: apps/server/src/zerops/crew/CrewHome.ts |       for (const member of parsed.definition.members) seated.add(member.handle); →       for (const member of parsed.definition.members.slice(1)) seated.add(member.handle);
+it.effect(
+  "CM+1: Once a crew is removed, the Mate's crewmates file keeps only the crewmates some crew still seats and says whom it dropped; with nobody to drop it is left as it is",
+  () =>
+    withHome(
+      testTempDir("t3-crew-home-"),
+      Effect.gen(function* () {
+        const home = yield* CrewHome.CrewHome;
+        const job = (handle: string) => ({ path: `jobs/${handle}.md`, content: "Its part.\n" });
+        // Two crews: "main" seats Backend and Lark, "fix" seats Lark and Wren.
+        yield* home.write("main", [
+          { path: "crew.yaml", content: `${CREW_YAML}  - handle: lark\n    host: appdev\n` },
+          {
+            path: "crewmates.yaml",
+            content: `${CREWMATES_YAML}  - handle: lark\n    displayName: Lark\n`,
+          },
+          { path: "brief.md", content: "Build it.\n" },
+          job("backend"),
+          job("lark"),
+        ]);
+        yield* home.write("fix", [
+          {
+            path: "crew.yaml",
+            content: CREW_YAML.replace("backend", "lark") + "  - handle: wren\n    host: appdev\n",
+          },
+          {
+            path: "crewmates.yaml",
+            content:
+              "crewmates:\n  - handle: lark\n    displayName: Lark\n  - handle: wren\n    displayName: Wren\n",
+          },
+          { path: "brief.md", content: "Fix it.\n" },
+          job("lark"),
+          job("wren"),
+        ]);
+        expect(yield* home.prune).toEqual([]);
+        yield* home.remove("main");
+        expect(yield* home.prune).toEqual(["backend"]);
+        expect((yield* home.load("fix")).definition?.members.map((m) => m.displayName)).toEqual([
+          "Lark",
+          "Wren",
+        ]);
+        expect(
+          (yield* home.read("fix")).find((file) => file.path === "crewmates.yaml")?.content,
+        ).not.toContain("backend");
+      }),
+    ),
+);
