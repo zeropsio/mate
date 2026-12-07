@@ -7,6 +7,7 @@ import {
   workLogEntryIsToolLike,
 } from "../../session-logic";
 import {
+  AppWindowIcon,
   BotIcon,
   BrainIcon,
   CheckIcon,
@@ -28,8 +29,11 @@ import { AssetDownloadLink } from "~/assets/AssetDownloadLink";
 import { useAssetUrlStates } from "../../assets/assetUrls";
 import {
   normalizeCompactToolLabel,
-  capitalizePhrase,
   toolGroupAction,
+  type ToolGroupAction,
+} from "@t3tools/client-runtime/work-log/presentation";
+import {
+  capitalizePhrase,
   workEntryIsVisibleInGroup,
   type MessagesTimelineRow,
 } from "./MessagesTimeline.logic";
@@ -126,6 +130,7 @@ export const WorkGroupSection = memo(function WorkGroupSection({
 });
 
 type WorkEntryIconName =
+  | "app-window"
   | "bot"
   | "brain"
   | "check"
@@ -142,6 +147,7 @@ type WorkEntryIconName =
   | "zap";
 
 const WORK_ENTRY_ICONS: Record<WorkEntryIconName, LucideIcon> = {
+  "app-window": AppWindowIcon,
   bot: BotIcon,
   brain: BrainIcon,
   check: CheckIcon,
@@ -256,13 +262,12 @@ function buildToolCallExpandedBody(
   return blocks.length > 0 ? blocks.join("\n\n") : null;
 }
 
-const TOOL_ACTION_ICON: Record<
-  Exclude<ReturnType<typeof toolGroupAction>, "other">,
-  WorkEntryIconName
-> = {
+// "other" and "update" name no action of their own: their glyph comes from the entry's kind.
+const TOOL_ACTION_ICON: Record<Exclude<ToolGroupAction, "other" | "update">, WorkEntryIconName> = {
   read: "eye",
   edit: "square-pen",
   command: "terminal",
+  browser: "app-window",
   search: "globe",
   "code-search": "search",
 };
@@ -275,7 +280,7 @@ function workEntryIconName(workEntry: TimelineWorkEntry): WorkEntryIconName {
     return "message-circle";
   }
   const action = toolGroupAction(workEntry);
-  if (action !== "other") return TOOL_ACTION_ICON[action];
+  if (action !== "other" && action !== "update") return TOOL_ACTION_ICON[action];
 
   switch (workEntry.itemType) {
     case "mcp_tool_call":

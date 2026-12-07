@@ -28,6 +28,7 @@ import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import {
   commandDetailRepeatsCommand,
   extractCommandOutputText,
+  normalizeCompactToolLabel,
 } from "@t3tools/client-runtime/work-log/presentation";
 import {
   type CallResultPage,
@@ -1646,10 +1647,6 @@ function deriveToolLifecycleCollapseKey(entry: DerivedWorkLogEntry): string | un
     return undefined;
   }
   return [itemType, normalizedLabel, detail].join("\u001f");
-}
-
-function normalizeCompactToolLabel(value: string): string {
-  return value.replace(/\s+(?:complete|completed)\s*$/i, "").trim();
 }
 
 function toLatestProposedPlanState(proposedPlan: ProposedPlan): LatestProposedPlanState {

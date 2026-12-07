@@ -8,7 +8,7 @@
  * Pure: the row hands its jobs or its tasks' entries here, and the line draws this.
  */
 import { workEntryDisplayIndicatesToolFailure, type WorkLogEntry } from "../../session-logic";
-import { normalizeCompactToolLabel } from "./MessagesTimeline.logic";
+import { normalizeCompactToolLabel } from "@t3tools/client-runtime/work-log/presentation";
 import { taskReportWords, taskSaid, type BackgroundJob } from "~/zerops/runSteps/steps";
 
 /** "lost": its session is gone and it never reported. */

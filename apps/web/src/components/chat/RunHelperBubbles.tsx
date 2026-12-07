@@ -19,7 +19,8 @@ import { spanOf, ToneDot } from "./DetailRow";
 import { opensOnto } from "./opens.logic";
 import { usePanelDraws } from "./conversationWatch";
 import { showHelpers } from "./helperFocus";
-import { normalizeCompactToolLabel, capitalizePhrase } from "./MessagesTimeline.logic";
+import { normalizeCompactToolLabel } from "@t3tools/client-runtime/work-log/presentation";
+import { capitalizePhrase } from "./MessagesTimeline.logic";
 import { TimelineHelpersCtx, TimelineRowCtx, TimelineWorkingCtx } from "./timelineContext";
 
 /** The record at the call's place in the transcript. */
