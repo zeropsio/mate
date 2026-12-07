@@ -1,0 +1,10 @@
+export default {
+  title: "Billing settings",
+  area: "Settings",
+  states: [
+    { id: "known", label: "Balance, spending and projects", shows: "known" },
+    { id: "lasts-short", label: "A balance that runs out soon", shows: "known" },
+    { id: "reading", label: "Billing arriving", shows: "reading" },
+    { id: "refused", label: "Billing not shared with the viewer", shows: "refused" },
+  ],
+} as const;

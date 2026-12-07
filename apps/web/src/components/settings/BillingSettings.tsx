@@ -98,7 +98,35 @@ function OrganizationBillingPage({
   const billing = useAtomValue(organizationBillingAtom(orgId));
   const daily = useProjection(organizationComputeSpend, observed, READING_DAYS);
   const { addCredit } = useCreditOffers();
-  const hq = hqCreditUrl(orgId);
+  return (
+    <BillingPageView
+      addCredit={addCredit}
+      billing={billing}
+      daily={daily}
+      hq={hqCreditUrl(orgId)}
+      organizationName={organizationName}
+    />
+  );
+}
+
+/**
+ * An organization's billing page from its reads: its balance, its spending by day, its projects'
+ * cost and the way to HQ; why it holds nothing where Zerops does not share billing with the viewer.
+ */
+export function BillingPageView({
+  organizationName,
+  billing,
+  daily,
+  addCredit,
+  hq,
+}: {
+  readonly organizationName: string;
+  readonly billing: OrganizationBilling;
+  readonly daily: ComputeSpendRead;
+  readonly addCredit: boolean;
+  /** HQ's billing page for the organization. */
+  readonly hq: string;
+}): JSX.Element {
   if (billing.kind === "refused") {
     return (
       <PageNote
