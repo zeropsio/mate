@@ -7,10 +7,17 @@
  * each seat group's faces, a remove mark on each face, *Remove crew* and Done on the line. *Remove
  * crew* asks on that same line. A new crew is this editing state with *Create crew* and Cancel.
  *
+ * Not at work, a crew that waits on the reader ends its line in one ghost press: the needs-you dot,
+ * then what waits (`CrewTabNeed`), and a quiet "+N" for the rest.
+ *
  * Presentational: every press is a callback, so the host (`CrewSectionHost`) owns the commands.
  */
-import type { CrewTabLine, CrewMissingSeat } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
-import type { CrewLineUpModel } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import type {
+  CrewTabLine,
+  CrewTabNeed,
+  CrewMissingSeat,
+} from "@t3tools/client-runtime/zerops/crew/crewTabLine";
+import type { CrewLineUpModel, CrewSeatOpen } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { CREW_WORDS, crewCreateOff } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   PROCESS_PRESS_WORDS,
@@ -22,8 +29,11 @@ import type { CrewMemberKind } from "@t3tools/contracts";
 import { ChevronDownIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { cn } from "~/lib/utils";
+
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
+import { Dot } from "../../ui/dot";
 import { Failure } from "../../ui/failure";
 import { Input } from "../../ui/input";
 import { Meter } from "../../ui/meter";
@@ -73,6 +83,8 @@ export interface CrewCardPresses {
   readonly onPutBack: (() => void) | null;
   /** *Ask <Mate> to fix it*, for a copy that could not be made. */
   readonly onFix: () => void;
+  /** The press for what waits on the reader: where it is answered. */
+  readonly onNeed: (opens: CrewSeatOpen) => void;
   readonly mateName: string;
   readonly onEdit: () => void;
   readonly onDone: () => void;
@@ -196,7 +208,12 @@ function Line({
   const { busy } = presses;
   switch (line.kind) {
     case "give":
-      return <GivePress off={line.off !== null} presses={presses} />;
+      return (
+        <>
+          <GivePress off={line.off !== null} presses={presses} />
+          <NeedPress need={line.need} onNeed={presses.onNeed} />
+        </>
+      );
     case "work": {
       const work = presses.work;
       const lead = (
@@ -247,7 +264,7 @@ function Line({
           {presses.onPutBack === null ? null : (
             <Button
               aria-label={TAKEN_TASK_PRESSES.releaseName}
-              className="-me-2.5"
+              className={line.need === null ? "-me-2.5" : undefined}
               disabled={busy}
               onClick={presses.onPutBack}
               size="sm"
@@ -256,6 +273,8 @@ function Line({
               {TAKEN_TASK_PRESSES.release}
             </Button>
           )}
+          {/* "Up next" already stands at the line's end: the press follows it. */}
+          <NeedPress need={line.need} onNeed={presses.onNeed} pushed={false} />
         </>
       );
     case "setup":
@@ -265,21 +284,25 @@ function Line({
           <Text render={<span />} variant="description">
             {CREW_WORDS.settingUp}
           </Text>
+          <NeedPress need={line.need} onNeed={presses.onNeed} />
         </>
       );
     case "setup-failed": {
       const fix = PROCESS_PRESS_WORDS.askToFix(presses.mateName);
       return (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button disabled={busy} onClick={presses.onFix} size="sm" variant="secondary" />
-            }
-          >
-            {fix.label}
-          </TooltipTrigger>
-          <TooltipPopup>{fix.tip}</TooltipPopup>
-        </Tooltip>
+        <>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button disabled={busy} onClick={presses.onFix} size="sm" variant="secondary" />
+              }
+            >
+              {fix.label}
+            </TooltipTrigger>
+            <TooltipPopup>{fix.tip}</TooltipPopup>
+          </Tooltip>
+          <NeedPress need={line.need} onNeed={presses.onNeed} />
+        </>
       );
     }
     case "edit":
@@ -353,6 +376,38 @@ function CreateLine({
         {CREW_WORDS.cancel}
       </Button>
     </>
+  );
+}
+
+/**
+ * What waits on the reader, at the line's end: the needs-you dot, the first need's words in the
+ * press's own ink, and a quiet "+N" for the rest. It opens where the need is answered.
+ */
+function NeedPress({
+  need,
+  onNeed,
+  pushed = true,
+}: {
+  readonly need: CrewTabNeed | null;
+  readonly onNeed: (opens: CrewSeatOpen) => void;
+  /** It takes the line's free room before it, to stand at the end. */
+  readonly pushed?: boolean;
+}) {
+  if (need === null) return null;
+  return (
+    <Button
+      className={cn("-me-2.5 min-w-0 shrink", pushed && "ms-auto")}
+      data-crew-need=""
+      onClick={() => onNeed(need.opens)}
+      size="sm"
+      variant="ghost"
+    >
+      <Dot tone="warning" />
+      <span className="min-w-0 truncate">{need.words}</span>
+      {need.more === 0 ? null : (
+        <span className="shrink-0 text-muted-foreground tabular-nums">{`+${String(need.more)}`}</span>
+      )}
+    </Button>
   );
 }
 

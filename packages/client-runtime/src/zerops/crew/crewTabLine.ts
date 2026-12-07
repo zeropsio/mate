@@ -5,16 +5,24 @@
  * The line is one line in every state, so the card keeps its height: free, *Give it a task* (off
  * while nobody leads); at work, its task and its meter; its task waiting while another of the
  * Mate's crews works, that task, Up next; its builders' copies being made, Setting up; a copy that
- * could not be made, *Ask <Mate> to fix it*. Being edited it holds *Remove crew* (off while the crew
- * has a task) and Done; *Remove crew* asks on that same line; a new crew holds *Create crew*, off
- * until a lead and a builder sit.
+ * could not be made, *Ask <Mate> to fix it*. Not at work, a crew that waits on the reader ends that
+ * line in one press for what waits (`CrewTabNeed`). Being edited it holds *Remove crew* (off while
+ * the crew has a task) and Done; *Remove crew* asks on that same line; a new crew holds *Create
+ * crew*, off until a lead and a builder sit.
  *
  * Pure: every fact arrives from the crew's snapshot, its home and the page's own state.
  */
-import type { CrewMemberKind, Crewmate } from "@t3tools/contracts";
+import type { CrewAttention, CrewMemberKind, Crewmate } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 
-import type { CrewFaceState, CrewLineUpSeat } from "./crewLineUp.ts";
+import {
+  crewSeatOpens,
+  type CrewFaceState,
+  type CrewLineUpSeat,
+  type CrewSeatOpen,
+} from "./crewLineUp.ts";
+import { crewNeedOwner } from "./crewRunStanding.ts";
+import { crewNeedPhrase } from "./phrases.ts";
 
 /**
  * Which crew a card is: `made` (the Mate applied it), `written` (its home is on the Mate and seats
@@ -60,18 +68,31 @@ export type CrewCopies =
 /** The seats a new crew still lacks before it can be created. */
 export type CrewMissingSeat = Extract<CrewMemberKind, "lead" | "writer">;
 
+/**
+ * What of a crew not at work waits on the reader, as the press at its line's end says it: the
+ * first need in the words the menu's Needs you says it in, how many more wait, and where it is
+ * answered.
+ */
+export interface CrewTabNeed {
+  readonly words: string;
+  /** Drawn as a quiet "+N"; 0 draws nothing. */
+  readonly more: number;
+  /** The conversation, in this crew, of the crewmate the need stands on, or its page. */
+  readonly opens: CrewSeatOpen;
+}
+
 /** The card's line under its name. */
 export type CrewTabLine =
   /** Free: *Give it a task*; `off` says why it cannot be pressed (nobody leads). */
-  | { readonly kind: "give"; readonly off: "no-lead" | null }
+  | { readonly kind: "give"; readonly off: "no-lead" | null; readonly need: CrewTabNeed | null }
   /** At work: its task and its meter. */
   | { readonly kind: "work" }
   /** Its task waits while another of the Mate's crews works (`null`: untitled). */
-  | { readonly kind: "up-next"; readonly task: string | null }
+  | { readonly kind: "up-next"; readonly task: string | null; readonly need: CrewTabNeed | null }
   /** Its builders' copies are being made. */
-  | { readonly kind: "setup" }
+  | { readonly kind: "setup"; readonly need: CrewTabNeed | null }
   /** A builder's copy could not be made: the Mate is asked to fix it. */
-  | { readonly kind: "setup-failed"; readonly handle: string }
+  | { readonly kind: "setup-failed"; readonly handle: string; readonly need: CrewTabNeed | null }
   /** Being edited: *Remove crew* (off while the crew has a task) and Done. */
   | { readonly kind: "edit"; readonly removable: boolean }
   /** *Remove crew* asks: Remove, or Keep it. */
@@ -88,6 +109,34 @@ export interface CrewTabLineInput {
   /** The task given while another crew worked, `undefined` when none waits (`null`: untitled). */
   readonly upNext?: string | null | undefined;
   readonly copies: CrewCopies;
+  /** The crew's id: a crewmate's page opens in it. */
+  readonly crewId: string;
+  /** What of the crew waits on the reader, in its feed's order (its snapshot's attention). */
+  readonly needs: ReadonlyArray<Pick<CrewAttention, "kind" | "handle">>;
+  /** The standing crew: whose a need is, its name, its conversation in this crew. */
+  readonly crewmates: ReadonlyArray<
+    Pick<Crewmate, "handle" | "kind" | "displayName" | "currentThreadId">
+  >;
+}
+
+/** The press for what waits: the first need, on whom it stands (`crewNeedOwner`), and the rest. */
+function crewTabNeed(card: CrewTabLineInput): CrewTabNeed | null {
+  const [first] = card.needs;
+  if (first === undefined) return null;
+  const owner = crewNeedOwner(first, card.crewmates);
+  const crewmate = card.crewmates.find((row) => row.handle === owner);
+  if (crewmate === undefined) return null;
+  return {
+    words: crewNeedPhrase(crewmate.displayName, { kind: "row", row: first.kind }),
+    more: card.needs.length - 1,
+    opens: crewSeatOpens(
+      {
+        id: card.crewId,
+        seats: card.crewmates.map((row) => ({ handle: row.handle, chat: row.currentThreadId })),
+      },
+      crewmate.handle,
+    ),
+  };
 }
 
 export function crewTabLine(card: CrewTabLineInput): CrewTabLine {
@@ -100,11 +149,14 @@ export function crewTabLine(card: CrewTabLineInput): CrewTabLine {
   const removable = !card.atWork && card.upNext === undefined;
   if (card.mode === "removing" && removable) return { kind: "remove" };
   if (card.mode !== "shown") return { kind: "edit", removable };
+  // At work, what waits stands in the conversation's cards, and the faces wear the dot.
   if (card.atWork) return { kind: "work" };
-  if (card.upNext !== undefined) return { kind: "up-next", task: card.upNext };
-  if (card.copies.kind === "failed") return { kind: "setup-failed", handle: card.copies.handle };
-  if (card.copies.kind === "making") return { kind: "setup" };
-  return { kind: "give", off: sits("lead") ? null : "no-lead" };
+  const need = crewTabNeed(card);
+  if (card.upNext !== undefined) return { kind: "up-next", task: card.upNext, need };
+  if (card.copies.kind === "failed")
+    return { kind: "setup-failed", handle: card.copies.handle, need };
+  if (card.copies.kind === "making") return { kind: "setup", need };
+  return { kind: "give", off: sits("lead") ? null : "no-lead", need };
 }
 
 type CopyRow = Pick<Crewmate, "handle" | "kind" | "lane">;

@@ -5,7 +5,7 @@
  *
  * Pure: every fact arrives from the crew's seats and the reader.
  */
-import type { CrewMemberKind } from "@t3tools/contracts";
+import type { CrewMemberKind, ThreadId } from "@t3tools/contracts";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 
 import { CREW_WORDS, crewSeatTip } from "./phrases.ts";
@@ -148,6 +148,29 @@ export function crewLineUp(input: CrewLineUpInput): CrewLineUpModel {
     editing: input.editing,
     groups: [groups[0]!, groups[1]!, groups[2]!],
   };
+}
+
+/** Where a crewmate of a crew goes: its conversation in that crew, or its page. */
+export type CrewSeatOpen =
+  | { readonly kind: "conversation"; readonly thread: ThreadId }
+  | { readonly kind: "page"; readonly handle: string; readonly crewId: string };
+
+/**
+ * Where a crewmate of a crew goes when pressed for that crew (its face in the crews' popover, the
+ * Crew tab's press for what it needs): its conversation in that crew; one with no conversation
+ * there yet opens its page in the Crew tab instead, so no press is dead.
+ */
+export function crewSeatOpens(
+  crew: {
+    readonly id: string;
+    readonly seats: ReadonlyArray<{ readonly handle: string; readonly chat: ThreadId | null }>;
+  },
+  handle: string,
+): CrewSeatOpen {
+  const chat = crew.seats.find((seat) => seat.handle === handle)?.chat ?? null;
+  return chat === null
+    ? { kind: "page", handle, crewId: crew.id }
+    : { kind: "conversation", thread: chat };
 }
 
 /** One of a Mate's crewmates, as its cluster takes it. */

@@ -6,7 +6,6 @@ import {
   barVersion,
   mateBar,
   mateBarLineUp,
-  mateBarSeatOpens,
   mateBarSeats,
   upNextOnMate,
   workSiteOf,
@@ -15,6 +14,7 @@ import {
   type MateBarSeat,
   type MateBarTask,
 } from "./mateBar.ts";
+import { crewSeatOpens } from "./crew/crewLineUp.ts";
 import { crewAsking } from "./crew/crewRunStanding.ts";
 import { isCrewWork, type MateWorkLine } from "./mateWork.ts";
 
@@ -337,7 +337,7 @@ describe("mateBar", () => {
     });
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts |   const chat = crew.seats.find((seat) => seat.handle === handle)?.chat ?? null; →   const chat = crew.seats[0]?.chat ?? null;
+  // witness: packages/client-runtime/src/zerops/crew/crewLineUp.ts |   const chat = crew.seats.find((seat) => seat.handle === handle)?.chat ?? null; →   const chat = crew.seats[0]?.chat ?? null;
   it("ZV547: A crewmate's face in a crew's block of a Mate's crews opens its conversation in that crew, one per seat, and one with no conversation there yet opens its page in that crew; breaks: the builder's face opens the lead's conversation, the lead's face in the second crew opens its conversation in the first, or a face with no conversation is a dead press", () => {
     const crewmate = (handle: string, kind: "lead" | "writer", chat: string | null) => ({
       handle,
@@ -367,15 +367,15 @@ describe("mateBar", () => {
       }),
     );
     const [fix, docs] = bar.crew?.crews ?? [];
-    expect(fix && mateBarSeatOpens(fix, "nell")).toEqual({
+    expect(fix && crewSeatOpens(fix, "nell")).toEqual({
       kind: "conversation",
       thread: "fix-nell",
     });
-    expect(docs && mateBarSeatOpens(docs, "nell")).toEqual({
+    expect(docs && crewSeatOpens(docs, "nell")).toEqual({
       kind: "conversation",
       thread: "docs-nell",
     });
-    expect(fix && mateBarSeatOpens(fix, "theo")).toEqual({
+    expect(fix && crewSeatOpens(fix, "theo")).toEqual({
       kind: "page",
       handle: "theo",
       crewId: "Fix crew",

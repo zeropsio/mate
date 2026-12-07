@@ -2,7 +2,8 @@
  * The Crew tab's page of crews as the board draws it: Opal's crews on a guestbook app, each state
  * of `/design-crew.html` a crop of the board names (`three`, `six`, `work`, `give`, `edit`,
  * `seat-menu`, `remove`, `new-empty`, `new-filled`, `created`, `written` (a home a proposal's
- * Edit wrote, never made), `empty`, and the `states` sheet).
+ * Edit wrote, never made), `empty`, and the `states` sheet), and `waits` (crews not at work that
+ * wait on the reader).
  * Every crew is its snapshot as the Mate's feed carries it and its home as its files hold it.
  */
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
@@ -200,6 +201,37 @@ const MIRA_ASKS: CrewAttention = {
   at: at(2),
 };
 
+/** The lead's plan of a run that was stopped, still waiting on the reader: it names nobody. */
+const PLAN_WAITS: CrewAttention = {
+  id: "plan:task-heart",
+  kind: "plan",
+  handle: null,
+  taskId: null,
+  text: null,
+  paths: [],
+  host: null,
+  at: at(12),
+};
+
+/** Theo's question, left from a run that was stopped. */
+const THEO_ASKS: CrewAttention = {
+  ...MIRA_ASKS,
+  id: "question:piece-7",
+  handle: THEO.handle,
+  taskId: "piece-7",
+  text: "Should the README list every setting?",
+};
+
+/** A run that was stopped, for `task`. */
+const stopped = (task: string): Partial<CrewSnapshot> => ({
+  run: {
+    ...crewSnapshotFixture().run!,
+    state: "stopped",
+    startedAt: at(50),
+    from: { conversationId: "conversation-opal", task },
+  },
+});
+
 const GUESTBOOK = crewOf("guestbook", "Guestbook crew", [lead(INES), builds(THEO), reviews(MIRA)]);
 const DOCS = crewOf("docs", "Docs crew", [lead(INES), builds(THEO)]);
 const CHECK = crewOf("check", "Check crew", [lead(INES), builds(THEO)]);
@@ -227,6 +259,32 @@ const DOCS_UP_NEXT = crewOf("docs", "Docs crew", [lead(INES), builds(THEO)], {
   },
 });
 
+/** `waits`: Docs crew's task up next, with Theo's question and the lead's plan waiting. */
+const DOCS_UP_NEXT_WAITS = crewOf("docs", "Docs crew", [lead(INES), builds(THEO)], {
+  ...stopped("task-readme"),
+  upNext: {
+    at: at(3),
+    task: "Write the README",
+    from: { conversationId: "conversation-opal", task: "task-readme" },
+  },
+  attention: [THEO_ASKS, { ...PLAN_WAITS, id: "plan:task-readme" }],
+});
+/** `waits`: Check crew free, its run stopped, its lead's plan still waiting. */
+const CHECK_PLAN_WAITS = crewOf("check", "Check crew", [lead(INES), builds(THEO)], {
+  ...stopped("task-newest"),
+  attention: [PLAN_WAITS],
+});
+
+/** A crew of six: one lead, four builders, one reviewer. */
+const SIX = crewOf("main", "Crew", [
+  lead(NELL),
+  builds(RUI),
+  builds(KIT),
+  builds(EDDA),
+  builds(MOSS),
+  reviews(VALE),
+]);
+
 const RELEASE_SEATS = [lead(INES), builds(THEO), builds(PAX)];
 const RELEASE_SETTING_UP = crewOf("release", "Release crew", [
   lead(INES),
@@ -249,19 +307,9 @@ const THREE = [GUESTBOOK, DOCS, CHECK];
 
 export const CREW_TAB_STATES: Readonly<Record<string, CrewTabState>> = {
   three: { crews: THREE },
-  six: {
-    crews: [
-      crewOf("main", "Crew", [
-        lead(NELL),
-        builds(RUI),
-        builds(KIT),
-        builds(EDDA),
-        builds(MOSS),
-        reviews(VALE),
-      ]),
-    ],
-  },
+  six: { crews: [SIX] },
   work: { crews: [WORKING, DOCS_UP_NEXT, CHECK] },
+  waits: { crews: [WORKING, DOCS_UP_NEXT_WAITS, CHECK_PLAN_WAITS] },
   edit: { crews: THREE, opened: { editing: "guestbook" } },
   "seat-menu": {
     crews: THREE,

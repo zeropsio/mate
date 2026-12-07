@@ -377,22 +377,6 @@ export function mateBarLineUp(
   });
 }
 
-/** Where a crewmate's face in the crews' popover goes: its conversation in that crew, or its page. */
-export type MateBarSeatOpen =
-  | { readonly kind: "conversation"; readonly thread: ThreadId }
-  | { readonly kind: "page"; readonly handle: string; readonly crewId: string };
-
-/**
- * A face's press in a crew's block: that crewmate's conversation in that crew; one with no
- * conversation there yet opens its page in the Crew tab instead, so no face is a dead press.
- */
-export function mateBarSeatOpens(crew: MateBarCrew, handle: string): MateBarSeatOpen {
-  const chat = crew.seats.find((seat) => seat.handle === handle)?.chat ?? null;
-  return chat === null
-    ? { kind: "page", handle, crewId: crew.id }
-    : { kind: "conversation", thread: chat };
-}
-
 export function mateBar(input: MateBarInput): MateBar {
   const { mateProjectId, tasks, works, crews } = input;
   const crew = crews === null ? null : crewsOf(crews, input.builderWork);

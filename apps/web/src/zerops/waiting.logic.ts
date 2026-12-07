@@ -1,6 +1,6 @@
 /** Words and action targets for the web's Needs you rows. */
 import { mateStartQuestion } from "@t3tools/client-runtime/zerops";
-import { crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { crewNeedPhrase, crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { BoardWait, NeedsYouItem, NeedsYouStand } from "@t3tools/client-runtime/data";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
@@ -225,14 +225,7 @@ export function waitingPhrase(item: WaitingItem): string {
   if (item.kind === "held")
     return workNeedPhrase(item.need, `${crewPossessive(item.board.appName)} task`);
   if (item.kind === "work") return changeNeedPhrase(item, item.change.title);
-  if (item.kind === "crew") {
-    const { crewmate, need } = item.crew;
-    if (need.kind === "ready") return `Accept ${crewPossessive(crewmate.name)} work`;
-    if (need.kind === "chat" || need.row === "question") return `Answer ${crewmate.name}`;
-    return need.row === "plan"
-      ? `Accept ${crewPossessive(crewmate.name)} plan`
-      : `Help ${crewmate.name}`;
-  }
+  if (item.kind === "crew") return crewNeedPhrase(item.crew.crewmate.name, item.crew.need);
   const { name, reviewCounts } = item.mate;
   switch (item.kind) {
     case "plan":

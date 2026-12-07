@@ -5,8 +5,8 @@
  * maximized over it with `?max=1`.
  *
  * The page of crews, one state per crop of the board (`crew-tab.fixtures.ts`, Opal's crews):
- * `three`, `six`, `work`, `give`, `edit`, `seat-menu`, `remove`, `new-empty`, `new-filled`,
- * `created`, `empty`, and `states`, the sheet of a card's harder cases.
+ * `three`, `six`, `work`, `waits`, `give`, `edit`, `seat-menu`, `remove`, `new-empty`,
+ * `new-filled`, `created`, `empty`, and `states`, the sheet of a card's harder cases.
  *
  * Fen's crew on Mossgate draws the crew's chats beside the tab: `crewmate` (a builder open in place
  * of the crews; `&places=2` with two dev services), `crewmate-new` (a ghost seat's New crewmate…),
@@ -1738,6 +1738,9 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
     atWork,
     upNext: snapshot.upNext === undefined ? undefined : (snapshot.upNext.task ?? null),
     copies: crewCopies(snapshot.crewmates),
+    crewId: snapshot.crewId,
+    needs: snapshot.attention,
+    crewmates: snapshot.crewmates,
   });
   const pieces = snapshot.board.tasks;
   return (
@@ -1774,6 +1777,7 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
             : null,
           onPutBack: snapshot.upNext === undefined ? null : noop,
           onFix: noop,
+          onNeed: noop,
           onEdit: noop,
           onDone: noop,
           onRemoveCrew: noop,

@@ -694,6 +694,23 @@ export function crewBrokeWords(
 }
 
 /**
+ * What a crewmate's need asks of the reader, naming it: the menu's Needs-you line and the Crew
+ * tab's card say these. A row of the crew's Needs you by its kind (an open vocabulary), its
+ * conversation asking with no such row (`chat`), or its finished work to accept (`ready`).
+ */
+export function crewNeedPhrase(
+  name: string,
+  need:
+    | { readonly kind: "row"; readonly row: string }
+    | { readonly kind: "chat" }
+    | { readonly kind: "ready" },
+): string {
+  if (need.kind === "ready") return `Accept ${crewPossessive(name)} work`;
+  if (need.kind === "chat" || need.row === "question") return `Answer ${name}`;
+  return need.row === "plan" ? `Accept ${crewPossessive(name)} plan` : `Help ${name}`;
+}
+
+/**
  * What a crewmate needs from you, as its row's line says it — the row names
  * the crewmate and the piece, so the line says only what happened. Every line
  * is a sentence; a ready piece's is the finished work's line

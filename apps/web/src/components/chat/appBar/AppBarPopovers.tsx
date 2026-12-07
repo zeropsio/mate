@@ -377,7 +377,7 @@ export function CrewPopover({
   readonly you: CrewLineUpReader | null;
   /** In a crewmate's conversation, that crewmate. */
   readonly crewmate?: CrewPopoverCrewmate | null;
-  /** A face's press in a crew's block (`mateBarSeatOpens` says where it goes). */
+  /** A face's press in a crew's block (`crewSeatOpens` says where it goes). */
   readonly onFace: (crew: MateBarCrew, handle: string) => void;
   /** Opens the Crew tab; `undefined` where this conversation's panel shows no Crew tab. */
   readonly onCrewTab: (() => void) | undefined;

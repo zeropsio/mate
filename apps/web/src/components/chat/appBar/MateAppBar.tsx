@@ -13,12 +13,12 @@ import {
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops";
 import { crewMenuFailureWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { builderPieces } from "@t3tools/client-runtime/zerops/crew/builderWork";
+import { crewSeatOpens } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { crewAsking, crewPiecesCounted } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { workLadder } from "@t3tools/client-runtime/zerops/work/workLadder";
 import {
   MATE_BAR_WORDS,
   mateBar,
-  mateBarSeatOpens,
   mateBarSeats,
   workSiteOf,
   type MateBarCrew,
@@ -635,7 +635,7 @@ export function MateAppBar({
           openCrewView(threadRef, { kind: "crewmate", handle, crew })
       : null;
   const openFace = (crew: MateBarCrew, handle: string) => {
-    const opens = mateBarSeatOpens(crew, handle);
+    const opens = crewSeatOpens(crew, handle);
     if (opens.kind === "conversation") openThread(opens.thread);
     else openPage?.(opens.handle, opens.crewId);
   };

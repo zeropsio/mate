@@ -1,4 +1,4 @@
-import type { Crewmate } from "@t3tools/contracts";
+import { ThreadId, type Crewmate } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -20,6 +20,9 @@ const shown = (fields: Partial<CrewTabLineInput>) =>
     seats: [lead, builder],
     atWork: false,
     copies: { kind: "stand" },
+    crewId: "guestbook",
+    needs: [],
+    crewmates: [],
     ...fields,
   });
 
@@ -45,7 +48,15 @@ const copy = (handle: string, state: NonNullable<Crewmate["lane"]>["state"] | nu
 // witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |     const needed: ReadonlyArray<CrewMissingSeat> = ["lead", "writer"]; →     const needed: ReadonlyArray<CrewMissingSeat> = ["writer"];
 it("CA61: A new crew offers Create crew, off while nobody leads or nobody builds and naming each seat still empty, live once both sit; breaks: a crew with a builder and no lead is created, and its first task can never be planned", () => {
   const create = (seats: CrewTabLineInput["seats"]) =>
-    crewTabLine({ mode: "new", seats, atWork: false, copies: { kind: "stand" } });
+    crewTabLine({
+      mode: "new",
+      seats,
+      atWork: false,
+      copies: { kind: "stand" },
+      crewId: "crew2",
+      needs: [],
+      crewmates: [],
+    });
   expect([
     create([]),
     create([builder, reviewer]),
@@ -59,7 +70,7 @@ it("CA61: A new crew offers Create crew, off while nobody leads or nobody builds
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |   if (card.copies.kind === "failed") return { kind: "setup-failed", handle: card.copies.handle }; →   if (card.copies.kind === "failed") return { kind: "setup" };
+// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |     return { kind: "setup-failed", handle: card.copies.handle, need }; →     return { kind: "setup", need };
 it("CA62: A standing crew's line is its task while it works, its task up next while that waits, Ask to fix it naming the first builder whose copy failed or is gone, Setting up while a copy is still made, and otherwise Give it a task, off while nobody leads; breaks: a failed set-up spins as Setting up forever, a crew at work is offered another task, or a leaderless crew is offered a task it cannot plan", () => {
   expect([
     shown({ atWork: true, upNext: "Write the README" }),
@@ -75,12 +86,12 @@ it("CA62: A standing crew's line is its task while it works, its task up next wh
     shown({ seats: [builder, reviewer] }),
   ]).toEqual([
     { kind: "work" },
-    { kind: "up-next", task: "Write the README" },
-    { kind: "setup-failed", handle: "pax" },
-    { kind: "setup" },
-    { kind: "setup" },
-    { kind: "give", off: null },
-    { kind: "give", off: "no-lead" },
+    { kind: "up-next", task: "Write the README", need: null },
+    { kind: "setup-failed", handle: "pax", need: null },
+    { kind: "setup", need: null },
+    { kind: "setup", need: null },
+    { kind: "give", off: null, need: null },
+    { kind: "give", off: "no-lead", need: null },
   ]);
 });
 
@@ -165,4 +176,42 @@ it("CA66: A new crew the page holds is spent once the Mate makes it, and only th
     crewHeldAfter(held, new Set()),
     crewHeldAfter(null, new Set(["two"])),
   ]).toEqual([null, held, held, null]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |   const need = crewTabNeed(card); →   const need = null;
+it("CA+1: A crew's card not at work, with something of it waiting on the reader, ends its line in one press: the first need in the words the menu's Needs you says it in, naming the crewmate it stands on (the lead where it names nobody), the count of the rest, opening that crewmate's conversation in this crew or its page where it has none there yet; at work its line holds no such press; breaks: a stopped crew whose lead's plan waits says only Give it a task, and nothing leads to the plan", () => {
+  const crewmates = [
+    { handle: "ines", kind: "lead" as const, displayName: "Ines", currentThreadId: "thread-ines" },
+    { handle: "theo", kind: "writer" as const, displayName: "Theo", currentThreadId: null },
+  ].map((row) => ({
+    ...row,
+    currentThreadId: row.currentThreadId === null ? null : ThreadId.make(row.currentThreadId),
+  }));
+  const plan = { kind: "plan" as const, handle: null };
+  const question = { kind: "question" as const, handle: "theo" };
+  expect([
+    shown({ crewmates, needs: [plan] }),
+    shown({ crewmates, needs: [question, plan], upNext: "Write the README" }),
+    shown({ crewmates, needs: [plan], atWork: true }),
+  ]).toEqual([
+    {
+      kind: "give",
+      off: null,
+      need: {
+        words: "Accept Ines' plan",
+        more: 0,
+        opens: { kind: "conversation", thread: "thread-ines" },
+      },
+    },
+    {
+      kind: "up-next",
+      task: "Write the README",
+      need: {
+        words: "Answer Theo",
+        more: 1,
+        opens: { kind: "page", handle: "theo", crewId: "guestbook" },
+      },
+    },
+    { kind: "work" },
+  ]);
 });

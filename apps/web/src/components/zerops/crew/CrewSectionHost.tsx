@@ -6,7 +6,8 @@
  * A standing crew's line follows `crewTabLine`: *Give it a task* hands it a Board task
  * (`useCrewGive`); while it works, its task and its meter; while its task waits for the Mate's other
  * crew, that task, Up next, and Put back (`useTaskPutBack`); while its copies are made, Setting up;
- * a copy that could not be made, *Ask <Mate> to fix it*. Edited, its changes go in as they are
+ * a copy that could not be made, *Ask <Mate> to fix it*; not at work, what waits on the reader opens
+ * where it is answered (`crewSeatOpens`). Edited, its changes go in as they are
  * made: a renamed crew, a crewmate seated from a ghost seat's menu or taken off by its remove mark
  * is written to its home and applied.
  *
@@ -282,6 +283,9 @@ export function CrewSectionHost({
     atWork,
     upNext: snapshot?.upNext === undefined ? undefined : (snapshot.upNext.task ?? null),
     copies: crewCopies(created && snapshot !== null ? snapshot.crewmates : []),
+    crewId,
+    needs: created && snapshot !== null ? snapshot.attention : [],
+    crewmates: created && snapshot !== null ? snapshot.crewmates : [],
   });
   const hasLead = seats.some((seat) => seat.kind === "lead");
   // The Mate's crewmates, from every crew: a ghost seat offers those this crew does not seat yet.
@@ -589,6 +593,13 @@ export function CrewSectionHost({
               : null,
           onPutBack: upNextTask === undefined ? null : () => void putUpNextBack(upNextTask),
           onFix: askFix,
+          onNeed: (opens) =>
+            opens.kind === "conversation"
+              ? void navigate({
+                  to: "/$environmentId/$threadId",
+                  params: buildThreadRouteParams(scopeThreadRef(environmentId, opens.thread)),
+                })
+              : setView({ kind: "crewmate", handle: opens.handle, crew: opens.crewId }),
           onEdit: () => onMode("editing"),
           onDone: () => onMode("shown"),
           onRemoveCrew: () => onMode("removing"),
