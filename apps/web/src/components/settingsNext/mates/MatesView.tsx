@@ -1,3 +1,4 @@
+import type { MateChip, MateListLine } from "@t3tools/client-runtime/data/mateStatus";
 import { ChevronRightIcon, EllipsisIcon } from "lucide-react";
 import { Fragment, type ComponentProps, type ReactElement, type ReactNode } from "react";
 
@@ -21,12 +22,7 @@ import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 import { cn } from "~/lib/utils";
 
 import { MateLeadCardSkeleton } from "./MateLeadCard";
-import {
-  matePageHeading,
-  type MateChip,
-  type MateListLine,
-  type matePageOffers,
-} from "./mates.logic";
+import { matePageHeading, type matePageOffers } from "./mates.logic";
 
 export type MateFaceReading = Pick<ComponentProps<typeof MateFace>, "tint" | "shape" | "state">;
 

@@ -19,6 +19,12 @@ import {
 } from "@t3tools/client-runtime/zerops/candidates";
 import type { MateSignInStanding } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateStopStanding } from "@t3tools/client-runtime/zerops/mateState";
+import {
+  mateComingChip,
+  mateConnection,
+  mateStateChip,
+  type MateConnection,
+} from "@t3tools/client-runtime/data/mateStatus";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { readMateFace } from "@t3tools/shared/mateFaces";
 
@@ -47,14 +53,7 @@ import {
 import { useHqProjectPerson, usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 
-import {
-  isAutomatedMate,
-  mateConnection,
-  settingsMateRowReading,
-  mateStateChip,
-  type MateChip,
-  type MateConnection,
-} from "./mates.logic";
+import { isAutomatedMate, settingsMateRowReading } from "./mates.logic";
 
 type ConfigurationStatus = {
   readonly connection: MateConnection | undefined;
@@ -72,9 +71,7 @@ export function useComingMateReading(member: MenuMate, groupName: string | undef
     shape: shown.face?.shape,
     state: reading?.stopped ? "closed" : "waking",
   } as const;
-  const chip: MateChip = reading?.stopped
-    ? { label: "Setup stopped", tone: "danger", needsAttention: true }
-    : { label: "Being made", tone: "info" };
+  const chip = mateComingChip(reading?.stopped === true, reading?.row);
   return { name: shown.name, face, chip, line: reading?.row, birthId: birth?.id };
 }
 

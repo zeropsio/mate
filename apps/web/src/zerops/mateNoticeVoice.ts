@@ -7,7 +7,8 @@ import {
   TAKING_LONGER_LINE,
   type MateComing,
 } from "@t3tools/client-runtime/data";
-import { hqKeyWords, usageLimitWords } from "./noticeWords";
+import { usageLimitWords } from "@t3tools/client-runtime/data/mateStatus";
+import { hqKeyWords } from "./noticeWords";
 
 const UNCERTAIN_RESTART =
   "Zerops did not answer whether it took the restart. Check the Mate before trying again.";

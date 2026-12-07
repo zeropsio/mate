@@ -46,7 +46,8 @@ import {
   formatUpcomingTimestamp,
   spokenUpcomingTimestamp,
 } from "../../timestampFormat";
-import { usageLimitWords, usageLimitHistoryWords } from "../../zerops/noticeWords";
+import { usageLimitWords } from "@t3tools/client-runtime/data/mateStatus";
+import { usageLimitHistoryWords } from "../../zerops/noticeWords";
 import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";

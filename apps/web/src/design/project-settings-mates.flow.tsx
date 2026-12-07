@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 
 import { AutomatedMates } from "~/components/settingsNext/mates/AutomatedMates";
 import { MateLeadCard } from "~/components/settingsNext/mates/MateLeadCard";
-import type { MateChip } from "~/components/settingsNext/mates/mates.logic";
+import type { MateChip } from "@t3tools/client-runtime/data/mateStatus";
 import {
   MateHowItWorks,
   MateSettingsBody,

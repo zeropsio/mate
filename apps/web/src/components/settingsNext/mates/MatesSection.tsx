@@ -26,7 +26,6 @@ import {
   projectMateVersionsBehind,
   projectMates,
   settingsMateRowReading,
-  type MateChip,
 } from "./mates.logic";
 import { useComingMateReading, useSettingsMateRowReading } from "./useMateConfigurationReading";
 
@@ -74,13 +73,9 @@ function ComingMateRow({
   readonly groupName: string | undefined;
   readonly render: ReactElement;
 }) {
-  const { name, face, chip, line } = useComingMateReading(member, groupName);
+  const { name, face, chip } = useComingMateReading(member, groupName);
   const automated = isAutomatedMate(member);
-  const rowChip: MateChip =
-    chip.needsAttention === true
-      ? { ...chip, row: { text: line ?? chip.label, mark: { kind: "dot", tone: "danger" } } }
-      : { ...chip, row: { text: chip.label } };
-  const row = settingsMateRowReading(rowChip, member.visibility, undefined, automated);
+  const row = settingsMateRowReading(chip, member.visibility, undefined, automated);
   return (
     <SettingsMateRow
       name={name}

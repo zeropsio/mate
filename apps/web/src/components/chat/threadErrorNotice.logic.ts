@@ -1,5 +1,5 @@
 import { admissionRefusalWords, projectLimitError } from "@t3tools/client-runtime/data";
-import { mateFailureWords } from "../../zerops/noticeWords";
+import { mateFailureWords } from "@t3tools/client-runtime/data/mateStatus";
 
 /**
  * A failure no run of the conversation shows — a send the app refused, a Mate that cannot say its

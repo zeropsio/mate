@@ -45,7 +45,8 @@ import {
   startsAgain,
 } from "@t3tools/client-runtime/zerops/mateState";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
-import { mateProjectChangeLine, MATE_STOP_WORDS } from "./SidebarMateRow.logic";
+import { MATE_STOP_WORDS } from "@t3tools/client-runtime/data/mateStatus";
+import { mateProjectChangeLine } from "./SidebarMateRow.logic";
 
 export type ZeropsRowCandidate = ZeropsCandidate & {
   readonly connection?: EnvironmentConnectionPresentation;

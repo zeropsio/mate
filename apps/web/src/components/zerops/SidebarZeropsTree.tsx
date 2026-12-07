@@ -29,7 +29,7 @@ import {
   mateHandOverOf,
 } from "@t3tools/client-runtime/data";
 import { useAccountOrgId } from "../../zerops/ZeropsAccountData";
-import { mateStatus } from "../../zerops/mateStatus.logic";
+import { mateStatusOf } from "@t3tools/client-runtime/data/mateStatus";
 /**
  * The left menu's projects: each a heading, then its Mates, each with its
  * crew and its open changes.
@@ -3342,7 +3342,7 @@ function useMateRowState<T extends RosterCandidate>({
   // and the services that decide its container (the projection's `presence`).
   const answered =
     conversationsRead && signInStanding.kind !== "unknown" && candidate.presence !== "unknown";
-  const status = deleting || view.coming !== undefined ? null : mateStatus(activity, admission);
+  const status = deleting || view.coming !== undefined ? null : mateStatusOf(activity, admission);
   const dot =
     (status?.severity === "attention" &&
     (status.kind === "limit" ||

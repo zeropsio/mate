@@ -1,5 +1,6 @@
 import { mateSignInAttention } from "@t3tools/client-runtime/zerops/mateSignIn";
-import { mateStatus, mateStatusWords } from "~/zerops/mateStatus.logic";
+import { mateStatusOf, mateStatusWords } from "@t3tools/client-runtime/data/mateStatus";
+import { formatDayAwareTimestamp, formatUpcomingTimestamp } from "~/timestampFormat";
 /** Projects presentation joins each row's keyed owner evidence, independently of its neighbors. */
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -115,7 +116,7 @@ export function projectsRowsAtom(input: ProjectsRowsInput, viewer?: string) {
                   viewer,
                 }),
               );
-        const status = mateStatus(
+        const status = mateStatusOf(
           activityOf(item),
           signIn === undefined ? null : mateSignInAttention(signIn, name),
         );
@@ -125,7 +126,12 @@ export function projectsRowsAtom(input: ProjectsRowsInput, viewer?: string) {
         statuses.find(({ status }) => status.kind === "answer" || status.kind === "sign-in") ??
         statuses[0];
       const words =
-        attention === undefined ? undefined : mateStatusWords(attention.status, attention.name);
+        attention === undefined
+          ? undefined
+          : mateStatusWords(attention.status, attention.name, {
+              upcoming: (iso) => formatUpcomingTimestamp(iso, "locale"),
+              past: (iso) => formatDayAwareTimestamp(iso, "locale"),
+            });
       return {
         group,
         flow:

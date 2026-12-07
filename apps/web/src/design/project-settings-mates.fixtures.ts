@@ -7,7 +7,7 @@ import {
 } from "@t3tools/contracts";
 
 import type { MateServices } from "~/components/settingsNext/mates/mateSettingsBody.logic";
-import type { MateListLine } from "~/components/settingsNext/mates/mates.logic";
+import type { MateListLine } from "@t3tools/client-runtime/data/mateStatus";
 
 import { fixtureNow } from "./mount";
 

@@ -2,46 +2,7 @@ import type { TimestampFormat } from "@t3tools/contracts/settings";
 import type { MateHqKey } from "@t3tools/contracts";
 import { MATE_REFUSAL_REASK_MS } from "@t3tools/shared/mateLink";
 import { formatShortTimestamp } from "../timestampFormat";
-import { admissionRefusalWords } from "@t3tools/client-runtime/data";
-import { projectLimitError } from "@t3tools/client-runtime/data";
-
-/** A named window as a person says it: "7-day" is "weekly"; a stand-in that names none is null. */
-function windowWords(window: string | null | undefined): string | null {
-  if (window == null) return null;
-  if (/^7-day\b/i.test(window)) return window.replace(/^7-day/i, "weekly");
-  return /^\d+-(?:hour|day)\b/i.test(window) ? window : null;
-}
-
-/** Whose limit, and which: "the Claude limit", "Claude's weekly limit", "the coding agent's limit". */
-function limitName(provider: string, window: string | null | undefined): string {
-  const named = windowWords(window);
-  if (provider === "coding agent")
-    return named === null ? "the coding agent's limit" : `the coding agent's ${named} limit`;
-  return named === null ? `the ${provider} limit` : `${provider}'s ${named} limit`;
-}
-
-export function usageLimitWords(
-  provider: string,
-  reset?: string,
-  mateName = "The Mate",
-  window?: string | null,
-): string {
-  const name = limitName(provider, window);
-  return reset === undefined
-    ? `${mateName} hit ${name}.`
-    : `${mateName} hit ${name} — can continue at ${reset}.`;
-}
-
-/** Expected refusals have one voice in conversation and failure detail. */
-export function mateFailureWords(
-  error: string,
-  driver?: string | null,
-  mateName = "The Mate",
-): string {
-  const limit = projectLimitError(error);
-  if (limit !== null) return usageLimitWords(limit.provider, undefined, mateName);
-  return admissionRefusalWords(error, driver, mateName) ?? error;
-}
+import { limitName } from "@t3tools/client-runtime/data/mateStatus";
 
 /** A dated refusal is a record, never a claim about admission or work now. */
 export function usageLimitHistoryWords(

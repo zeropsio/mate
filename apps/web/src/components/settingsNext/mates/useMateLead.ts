@@ -24,7 +24,7 @@ import {
   type MateLeadLink,
   type MateVersionStanding,
 } from "./mateLead.logic";
-import type { MateConnection } from "./mates.logic";
+import type { MateConnection } from "@t3tools/client-runtime/data/mateStatus";
 
 export function useMateLead({
   projectId,

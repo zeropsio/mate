@@ -10,7 +10,7 @@
  * waits on says.
  */
 import type { PendingApproval, PendingUserInput } from "@t3tools/client-runtime/pending-requests";
-import { mateFailureWords } from "../../zerops/noticeWords";
+import { mateFailureWords } from "@t3tools/client-runtime/data/mateStatus";
 import type { ProviderApprovalDecision, ProviderRequestKind } from "@t3tools/contracts";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 

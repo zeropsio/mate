@@ -12,6 +12,7 @@ import {
 } from "react";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
+import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { HelperFace } from "./RunMarks";
 import { keyedByOccurrence } from "./keyedByOccurrence";
 import { RunShimmer } from "./RunShimmer";
@@ -29,7 +30,7 @@ import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
 import { type BrokeOff, type OutcomeModel } from "./conversation.logic";
 import { Button } from "../ui/button";
 import { Text } from "../ui/text";
-import { restartWords } from "../../zerops/restartWords";
+import { mateFailureWords, mateRestartWords } from "@t3tools/client-runtime/data/mateStatus";
 import { calmClockMs } from "./nowLineCalm.logic";
 import { useCalmLine } from "./useCalmLine";
 import { useRunEffort } from "./runResultFacts";
@@ -53,7 +54,6 @@ import { useEngineLiveNow } from "./useEngineLiveMessage";
 import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
 import { operationNowWords, stepNowWords } from "~/zerops/runSteps/nowWords";
 import { type WorkStep } from "~/zerops/runSteps/steps";
-import { mateFailureWords } from "../../zerops/noticeWords";
 
 // ---------------------------------------------------------------------------
 // The now line
@@ -322,15 +322,21 @@ export function NowLine({
     effort,
     stopping: isStopping === true,
   });
-  const interruptedWords =
+  const restarted =
     !status.live && status.interruption !== undefined
+      ? mateRestartWords(ctx.speaker.name, status.interruption, (iso) =>
+          formatDayAwareTimestamp(iso, ctx.timestampFormat),
+        )
+      : undefined;
+  const interruptedWords =
+    restarted !== undefined && status.interruption !== undefined
       ? status.interruption.continuation === "automatic"
-        ? `${restartWords(ctx.speaker.name, status.interruption, ctx.timestampFormat)} · continuation scheduled`
+        ? `${restarted} · continuation scheduled`
         : status.interruption.continuation === "requested"
-          ? `${restartWords(ctx.speaker.name, status.interruption, ctx.timestampFormat)} · continuation requested`
+          ? `${restarted} · continuation requested`
           : status.interruption.continuation === "continued"
-            ? `${restartWords(ctx.speaker.name, status.interruption, ctx.timestampFormat)} · continued automatically`
-            : `Interrupted — ${restartWords(ctx.speaker.name, status.interruption, ctx.timestampFormat)}`
+            ? `${restarted} · continued automatically`
+            : `Interrupted — ${restarted}`
       : null;
   const latest: NowLineModel =
     interruptedWords === null

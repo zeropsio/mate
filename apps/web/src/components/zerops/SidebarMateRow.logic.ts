@@ -9,10 +9,14 @@ import {
   mateUnreachableWords,
 } from "../../zerops/lastKnownMate.logic";
 import { pullRequestName, type AutomatedKeyState } from "../../zerops/automatedMate.logic";
-import { mateStatus } from "../../zerops/mateStatus.logic";
 import type { WorkState } from "@t3tools/client-runtime/zerops";
 import { taskStatusWords, type TaskStatus } from "../../zerops/taskStatus";
-import { mateFailureWords, usageLimitWords } from "../../zerops/noticeWords";
+import {
+  MATE_STOP_WORDS,
+  mateFailureWords,
+  mateStatusOf,
+  usageLimitWords,
+} from "@t3tools/client-runtime/data/mateStatus";
 /**
  * What a Mate's row in the left menu draws, read from what the row knows —
  * pure, so each rule has its table.
@@ -336,7 +340,7 @@ export function mateRowView(
     dot:
       state === "needs" ||
       state === "paused" ||
-      (state === "failed" && mateStatus(activity)?.severity === "attention")
+      (state === "failed" && mateStatusOf(activity)?.severity === "attention")
         ? ("attention" as const)
         : state === "unread"
           ? ("unread" as const)
@@ -1452,13 +1456,6 @@ export function mateHandOverLine(handOver: MateHandOver | undefined): MateRowSec
       };
   }
 }
-
-/** What a Mate's row, card and projects-screen line say of its computer's stop and start. */
-export const MATE_STOP_WORDS: Readonly<Record<MateStopStanding, string>> = {
-  stopping: "Stopping…",
-  stopped: "Stopped",
-  starting: "Starting…",
-};
 
 /** What a Mate's row and card say of its computer's stop and start, where it says anything. */
 export function mateStopLine(stop: MateStopStanding | undefined): MateRowSecond | undefined {
