@@ -128,8 +128,9 @@ export interface AppBarViewProps {
 
 /**
  * The pill's own ground: a card's, its edge a hairline, lifted as the composer is. Its padding is
- * the one gap at both ends, at every fold: its first and last parts' 40 px grounds sit in it
- * concentric with its own round ends, and no end part adds a margin of its own.
+ * the one gap at both ends, at every fold: the Mate's (or the Board's) 40 px ground and the side
+ * panel press's sit in it concentric with its round ends. Release, when it ends the pill, keeps its
+ * 32 px capsule 4 px further in, so it too stands as far from the end as from the top and bottom.
  */
 const PILL =
   "group/pill pointer-events-auto relative inline-flex h-12 flex-none items-center gap-0.5 rounded-full bg-card p-1 text-foreground shadow-composer inset-ring-1 inset-ring-foreground/12 [-webkit-app-region:no-drag]";
