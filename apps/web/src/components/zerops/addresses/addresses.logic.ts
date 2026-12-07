@@ -458,12 +458,6 @@ export function recordsFound(
   return found;
 }
 
-/** "blog.com", "blog.com and www.blog.com", "a.com, b.com and c.com". */
-export function namesWords(names: ReadonlyArray<string>): string {
-  if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-}
-
 /** The switch's destination while a change is confirmed or in flight. */
 export function zeropsSwitch(
   address: Pick<ZeropsAddress, "on" | "hosts">,

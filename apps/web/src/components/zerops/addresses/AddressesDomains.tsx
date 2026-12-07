@@ -24,13 +24,13 @@ import { Label } from "../../ui/label";
 import { Row } from "../../ui/row";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../../ui/select";
 import { Spinner } from "../../ui/spinner";
+import { namesWords } from "../../ask/ask.logic";
 import {
   atCloudflare,
   dnsProvider,
   domainFaceWords,
   domainProblem,
   domainsToAdd,
-  namesWords,
   normalizeDomain,
   recordsFound,
   recordsOf,
