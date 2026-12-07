@@ -39,9 +39,11 @@ export function useEarlierTurnsAnchor(
   rows: MessagesTimelineRow[],
   loadEarlier: { readonly onLoadEarlier: () => void } | null,
 ) {
-  // The rows in sight from the press until the hold ends: a wheel before the earlier turns arrive
-  // is the person's, and the rows it leaves in sight are the ones read.
-  const sightRef = useRef<string[] | null>(null);
+  // The rows as last drawn: the row held is judged among the rows the person saw.
+  const drawnRef = useRef(rows);
+  // The row held, from the press until the hold ends: a wheel before the earlier turns arrive is
+  // the person's, and the row is the one it leaves in sight.
+  const heldRef = useRef<string | null>(null);
   // Whether the earlier turns are still on their way.
   const awaitingRef = useRef(false);
   const [holding, setHolding] = useState(false);
@@ -49,39 +51,35 @@ export function useEarlierTurnsAnchor(
   const letGo = useCallback(() => {
     endRef.current?.();
     endRef.current = null;
-    sightRef.current = null;
+    heldRef.current = null;
     awaitingRef.current = false;
     setHolding(false);
   }, []);
-  const maintainVisibleContentPosition = useMemo(() => {
-    if (!holding) return null;
-    let asked: { rows: readonly MessagesTimelineRow[]; id: string | null } | null = null;
-    return {
-      data: true,
-      size: true,
-      // The list asks this of each row it could keep; one answer per draw.
-      shouldRestorePosition: (
-        row: MessagesTimelineRow,
-        _index: number,
-        next: readonly MessagesTimelineRow[],
-      ) => {
-        const sight = sightRef.current;
-        if (sight === null) return true;
-        if (asked?.rows !== next) asked = { rows: next, id: earlierTurnsHold(sight, next) };
-        return row.id === asked.id;
-      },
-    };
-  }, [holding]);
+  const maintainVisibleContentPosition = useMemo(
+    () =>
+      holding
+        ? {
+            data: true,
+            size: true,
+            shouldRestorePosition: (row: MessagesTimelineRow) =>
+              heldRef.current === null || row.id === heldRef.current,
+          }
+        : null,
+    [holding],
+  );
 
   const onLoadEarlier = useCallback(() => {
     const viewport = listRef.current?.getScrollableNode() as HTMLElement | undefined;
     if (viewport !== undefined) {
       endRef.current?.();
-      sightRef.current = rowsInSight(viewport);
+      const hold = () => {
+        heldRef.current = earlierTurnsHold(rowsInSight(viewport), drawnRef.current);
+      };
+      hold();
       awaitingRef.current = true;
       setHolding(true);
       const follow = () => {
-        if (awaitingRef.current) sightRef.current = rowsInSight(viewport);
+        if (awaitingRef.current) hold();
       };
       viewport.addEventListener("scroll", follow, { passive: true });
       const late = setTimeout(letGo, ARRIVES_WITHIN_MS);
@@ -94,17 +92,16 @@ export function useEarlierTurnsAnchor(
   }, [letGo, listRef, loadEarlier]);
 
   // The earlier turns landed when rows came in above the row held: the person reads where they
-  // were while what came settles, unless they move the page themselves.
-  const drawnRef = useRef(rows);
+  // were while what came settles, unless they move the page themselves. The list, a child, has
+  // placed the rows that came before this runs.
   useLayoutEffect(() => {
     const before = drawnRef.current;
     drawnRef.current = rows;
-    const sight = sightRef.current;
+    const id = heldRef.current;
     const viewport = listRef.current?.getScrollableNode() as HTMLElement | undefined;
-    if (!awaitingRef.current || sight === null || viewport === undefined) return;
-    const id = earlierTurnsHold(sight, rows);
+    if (!awaitingRef.current || id === null || viewport === undefined) return;
     const at = (list: readonly MessagesTimelineRow[]) => list.findIndex((row) => row.id === id);
-    if (id === null || at(rows) <= at(before)) return;
+    if (at(rows) <= at(before)) return;
     awaitingRef.current = false;
     endRef.current?.();
     const done = setTimeout(letGo, SETTLES_MS);

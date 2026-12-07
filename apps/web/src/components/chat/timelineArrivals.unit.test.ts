@@ -79,30 +79,25 @@ it("CS14: A line of time, a day's or a pause's, stands only before a row it date
   expect(idleSeamDrops([day("a"), waits])).toEqual([]);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (sight.slice(index + 1).every((under, step) => rows[at + 1 + step]?.id === under)) return id; →     return id;
-it("CS+1: When earlier turns land above the conversation, the row that holds the reader's place is the first row in sight that the rows in sight under it still follow: never a line of time, nor a row kept from earlier turns above the ones read, which joins its turn far above; breaks: the reader is thrown thousands of pixels, following a kept approval or a day line to where it now stands", () => {
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (at >= read && rows[at]!.kind !== "seam") return id; →     if (at >= 0 && rows[at]!.kind !== "seam") return id;
+it("CS+1: When earlier turns land above the conversation, the row that holds the reader's place is the first row in sight of the turns read, which begin at their first message: never a line of time, nor a row kept from earlier turns above them, which joins its turn far above; breaks: the reader is thrown thousands of pixels, following a kept approval or a day line to where it now stands", () => {
   const row = (id: string, kind = "message") => ({ id, kind });
-  const sight = ["seam:day:a", "approval-kept", "seam:day:b", "read-first", "read-second"];
+  const kept = row("approval-kept", "record");
+  const read = [row("read-first"), row("read-second")];
+  const sight = ["seam:day:a", "approval-kept", "seam:earlier", "seam:day:b", "read-first"];
+  expect(
+    earlierTurnsHold(sight, [row("seam:day:a", "seam"), kept, row("seam:day:b", "seam"), ...read]),
+  ).toBe("read-first");
   expect(
     earlierTurnsHold(sight, [
       row("seam:day:a", "seam"),
-      row("earlier-ask"),
-      row("approval-kept", "record"),
-      row("earlier-answer"),
+      kept,
+      row("seam:earlier", "seam"),
       row("seam:day:b", "seam"),
-      row("read-first"),
-      row("read-second"),
-      row("sent-since"),
+      ...read,
     ]),
   ).toBe("read-first");
-  expect(
-    earlierTurnsHold(sight, [
-      row("earlier-ask"),
-      row("approval-kept", "record"),
-      row("seam:day:a", "seam"),
-      row("earlier-answer"),
-      row("read-first"),
-      row("read-second"),
-    ]),
-  ).toBe("read-first");
+  expect(earlierTurnsHold(["seam:day:a", "approval-kept"], [row("seam:day:a", "seam"), kept])).toBe(
+    "approval-kept",
+  );
 });

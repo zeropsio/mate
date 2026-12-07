@@ -1676,22 +1676,25 @@ export interface StableMessagesTimelineRowsState {
 
 /**
  * The row that keeps the reader's place as earlier turns land: the first row in sight (`sight`, top
- * to bottom) that the rows in sight under it still follow, in order, among `rows`. Earlier turns
- * come in above the turns read; what moves as they come has other rows under it: a day's line,
- * keyed by its day, goes to where the day now begins (held, it threw the conversation 3,300 px
- * down, Nova, 2026-09-28), and a row kept from those turns above the ones read joins its turn.
- * Never a line of time: one that stays is drawn anew where it now stands (the conversation's first
- * stands taller), and held, the rows under it moved 28 px. Null where no row in sight still stands
- * over the rows it stood over.
+ * to bottom) of the turns read, as `rows` stand before they land. The turns read begin at their
+ * first message: what stands above it was kept from earlier turns on its own (an open ask, with
+ * or without the line where the earlier turns go) and joins its turn when they come. Never a line
+ * of time: a day's line, keyed by its day, goes to where the day begins (held, it threw the
+ * conversation 3,300 px down, Nova, 2026-09-28), and one that stays is drawn anew where it now
+ * stands (the conversation's first stands taller; held, the rows under it moved 28 px). With no
+ * message read, the first row in sight that is no line.
  */
 export function earlierTurnsHold(
   sight: ReadonlyArray<string>,
   rows: ReadonlyArray<{ readonly id: string; readonly kind: string }>,
 ): string | null {
-  for (const [index, id] of sight.entries()) {
+  const read = Math.max(
+    0,
+    rows.findIndex((row) => row.kind === "message"),
+  );
+  for (const id of sight) {
     const at = rows.findIndex((row) => row.id === id);
-    if (at === -1 || rows[at]!.kind === "seam") continue;
-    if (sight.slice(index + 1).every((under, step) => rows[at + 1 + step]?.id === under)) return id;
+    if (at >= read && rows[at]!.kind !== "seam") return id;
   }
   return null;
 }
