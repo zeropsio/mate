@@ -369,6 +369,11 @@ function previewBuildState(
   return { origin, state: previewBuildInProgress(build?.steps) };
 }
 
+/** The status word said on its own, as a title or a same-line status detail. */
+export function changeStatusWord(status: Pick<ChangeStatus, "word">): string {
+  return status.word.charAt(0).toUpperCase() + status.word.slice(1);
+}
+
 export function changeCheckingWords(status: ChangeStatus | undefined) {
   const build = status?.build;
   return build?.kind === "building" || build?.kind === "waiting" ? CHECKING_WORD : undefined;

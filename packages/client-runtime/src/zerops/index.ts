@@ -164,6 +164,7 @@ export { works } from "./work/works.ts";
 export {
   changeAcceptedWords,
   changeCheckingWords,
+  changeStatusWord,
   changeHolder,
   changeWorkStatus,
   stageWorkStatus,

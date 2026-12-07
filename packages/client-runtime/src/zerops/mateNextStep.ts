@@ -16,6 +16,7 @@ import { WORK_CARD_WORDS } from "./phaseWords.ts";
 import {
   changeNextActor,
   changePastActor,
+  changeStatusWord,
   changeWorkStatus,
   previewBuildTitle,
   unnamedStandingReader,
@@ -622,7 +623,7 @@ function standingSheetWords(
       };
     case "merge-waits-checks":
     case "merge-waits-review": {
-      const statusDetail = capital(status.word);
+      const statusDetail = changeStatusWord(status);
       return {
         title: `${label} merges when ready`,
         detail: pr(statusDetail),

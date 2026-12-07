@@ -12,6 +12,7 @@ import {
   changeStageDeployment,
   changePressWords,
   changeUsesGithub,
+  changeStatusWord,
   changeWorkStatus,
   changeReference,
   changeStandingWords,
@@ -483,13 +484,11 @@ export function changeSheetVerdict(
         title: "Merges when ready",
         body: `Waiting for ${base} to merge.`,
       });
-    case "ready-stopped": {
-      const { word } = status();
+    case "ready-stopped":
       return sheet({
-        title: word.charAt(0).toUpperCase() + word.slice(1),
+        title: changeStatusWord(status()),
         body: PREVIEW_BUILD_MAY_FINISH,
       });
-    }
     case "sending-pending":
     case "sending-behind":
     case "sending-diverged":
@@ -590,14 +589,12 @@ export function changeSheetVerdict(
         body: "It can merge once GitHub allows it.",
       });
     case "merge-waits-checks":
-    case "merge-waits-review": {
-      const { word } = status();
+    case "merge-waits-review":
       return sheet({
         title: "Merges when ready",
         body: "",
-        statusDetail: word.charAt(0).toUpperCase() + word.slice(1),
+        statusDetail: changeStatusWord(status()),
       });
-    }
     case "not-merged":
     case "not-merged-conflict":
     case "not-merged-refused":
