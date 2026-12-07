@@ -89,7 +89,8 @@ export function CrewmateJob({
   readonly definition: CrewDefinition;
   readonly save: CrewHomeRead["save"];
   readonly commands: UseCrewCommand;
-  readonly crewName: string;
+  /** The crew's name; `null` while a new crew has none yet. */
+  readonly crewName: string | null;
   /** Handles the standing crew has: a save applies their job. */
   readonly applied: ReadonlySet<string>;
   /** The crew stands: a crewmate it lacks joins at once. */

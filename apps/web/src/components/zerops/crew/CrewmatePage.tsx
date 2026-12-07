@@ -47,7 +47,8 @@ const SEATS: ReadonlyArray<CrewMemberKind> = ["lead", "writer", "reader"];
 const ANYWHERE = "*";
 
 export interface CrewmatePageProps {
-  readonly crewName: string;
+  /** The crew's name; `null` while a new crew has none yet. */
+  readonly crewName: string | null;
   readonly model: CrewmatePageModel;
   /** Its name, as typed. */
   readonly name: string;

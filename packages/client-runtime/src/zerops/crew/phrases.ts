@@ -1116,9 +1116,15 @@ export const crewAloneWord = (mateName: string): string => `${mateName} alone`;
 export const crewFixCopyAsk = (name: string, reason: string | null): string =>
   `${crewPossessive(name)} copy of the code could not be set up${reason === null ? "." : `: ${reason}`} Fix the crew's set-up so it can be made, then make it again.`;
 
-/** The crewmate's page: its head, its two pickers, its job and seat, and a new one's foot. */
+/** A crew as a crewmate's page names it: by its name, or "the crew" while a new one has none. */
+const crewNamed = (crewName: string | null): string => crewName ?? "the crew";
+
+/**
+ * The crewmate's page: its head, its two pickers, its job and seat, and a new one's foot. Its
+ * crew's name is `null` while a new crew has none yet.
+ */
 export const CREWMATE_WORDS = {
-  back: (crewName: string): string => crewName,
+  back: (crewName: string | null): string => crewName ?? CREW_WORDS.unnamed,
   backTip: "Back to the crew",
   menu: "The crewmate's menu",
   /** The face's press, and the name's. */
@@ -1126,17 +1132,18 @@ export const CREWMATE_WORDS = {
   rename: "Rename",
   openConversation: "Open conversation",
   /** Why Open conversation is off: "Pax hasn't worked in Guestbook crew yet". */
-  noConversation: (name: string, crewName: string): string =>
-    `${name} hasn't worked in ${crewName} yet`,
+  noConversation: (name: string, crewName: string | null): string =>
+    `${name} hasn't worked in ${crewNamed(crewName)} yet`,
   clear: "Clear its conversation",
-  removeFrom: (crewName: string): string => `Remove from ${crewName}`,
+  removeFrom: (crewName: string | null): string => `Remove from ${crewNamed(crewName)}`,
   seat: "Seat",
   /** Why Leads is off: "Ines leads this crew". */
   leadTaken: (name: string): string => `${name} leads this crew`,
-  jobIn: (crewName: string): string => `Job in ${crewName}`,
+  /** "Job in Guestbook crew"; in a crew with no name yet, "Job". */
+  jobIn: (crewName: string | null): string => (crewName === null ? "Job" : `Job in ${crewName}`),
   /** The job's placeholder: "What Theo does in Guestbook crew."; nameless yet, "What it does …". */
-  jobPlaceholder: (name: string | null, crewName: string): string =>
-    `What ${name ?? "it"} does in ${crewName}.`,
+  jobPlaceholder: (name: string | null, crewName: string | null): string =>
+    `What ${name ?? "it"} does in ${crewNamed(crewName)}.`,
   /** Someone new before its name is typed, where a name must stand. */
   unnamed: "New crewmate",
   worksIn: "Works in",
@@ -1148,7 +1155,7 @@ export const CREWMATE_WORDS = {
   personaNone: "None",
   personaNoneLine: "It works its own way.",
   writeOwn: "Write your own…",
-  add: (crewName: string): string => `Add to ${crewName}`,
+  add: (crewName: string | null): string => `Add to ${crewNamed(crewName)}`,
 } as const;
 
 /* ------------------------------------------------------------ no crew yet, setup */

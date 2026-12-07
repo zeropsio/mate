@@ -11,6 +11,7 @@ import {
   crewCopies,
   type CrewTabLineInput,
 } from "./crewTabLine.ts";
+import { CREWMATE_WORDS } from "./phrases.ts";
 
 const lead = { kind: "lead" as const };
 const reviewer = { kind: "reader" as const };
@@ -232,4 +233,23 @@ it("CA70: Remove crew's question names the crewmates no other of the Mate's crew
     shared: leaving([["theo"], ["mira", "pax"]]),
     allShared: leaving([["ines", "theo", "mira"]]),
   }).toEqual({ alone: ["ines", "theo", "mira"], shared: ["ines"], allShared: [] });
+});
+
+// witness: packages/client-runtime/src/zerops/crew/phrases.ts | const crewNamed = (crewName: string | null): string => crewName ?? "the crew"; → const crewNamed = (crewName: string | null): string => crewName ?? "";
+it("CA71: A crewmate's page in a new crew with no name yet says the crew where the crew's name would stand, and New crew for the way back; breaks: the page reads Job in, Add to and a bare arrow, with nothing where the name should be", () => {
+  const words = (crew: string | null) => [
+    CREWMATE_WORDS.back(crew),
+    CREWMATE_WORDS.jobIn(crew),
+    CREWMATE_WORDS.jobPlaceholder(null, crew),
+    CREWMATE_WORDS.add(crew),
+  ];
+  expect({ named: words("Guestbook crew"), unnamed: words(null) }).toEqual({
+    named: [
+      "Guestbook crew",
+      "Job in Guestbook crew",
+      "What it does in Guestbook crew.",
+      "Add to Guestbook crew",
+    ],
+    unnamed: ["New crew", "Job", "What it does in the crew.", "Add to the crew"],
+  });
 });

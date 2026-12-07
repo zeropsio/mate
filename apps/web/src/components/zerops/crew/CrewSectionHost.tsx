@@ -456,7 +456,7 @@ export function CrewSectionHost({
             applied={standing}
             commands={editorCommands}
             crewApplied={created}
-            crewName={definition.name}
+            crewName={definition.name.trim() === "" ? null : definition.name}
             definition={definition}
             devHosts={devHosts}
             crewmates={created && snapshot !== null ? snapshot.crewmates : []}
