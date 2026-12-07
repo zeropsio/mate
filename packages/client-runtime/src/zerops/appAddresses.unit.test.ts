@@ -70,7 +70,12 @@ it("ZV446: A Stage building a new merge names the version its address still serv
         name: "stage",
         tier: "stage",
         row: undefined,
-        addresses: stageRead.routes,
+        addresses: stageRead.routes.map((route) => ({
+          ...route,
+          serviceId: route.serviceId ?? route.service,
+          ownDomain: false,
+          state: "live" as const,
+        })),
         deployment: {
           state: "known",
           value: {
@@ -456,7 +461,11 @@ it("ZV423: Addresses with the same short tab label include their hostnames so pe
     places: [
       {
         ...production,
-        addresses: [...production.addresses, { service: "api", url: "https://api.sprig.example" }],
+        // In the place's order (`applicationPlaces`): its own domain first.
+        addresses: [
+          { service: "api", url: "https://api.sprig.example", ownDomain: true },
+          ...production.addresses,
+        ],
       },
     ],
     mates: [],

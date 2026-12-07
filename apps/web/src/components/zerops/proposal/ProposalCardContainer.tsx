@@ -15,7 +15,8 @@ import {
   NOT_READ_PROJECTS,
   NOT_READ_VAULT,
   PROJECT_ROUTINGS_LISTING,
-  addresses,
+  NOT_READ_ADDRESSES,
+  projectAddresses,
   vaultAtom,
   vaultRestarts,
   type VaultChange,
@@ -135,18 +136,7 @@ const UNREAD_PLACEMENTS = Atom.make<PlacementsRead>({
 const scopeAnswers = (scope: Pick<PlacementsRead, "downSince" | "unavailableReason">) =>
   scope.downSince === undefined && scope.unavailableReason === undefined;
 
-const UNREAD_ADDRESSES = Atom.make<PlaceAddresses>({
-  state: "reading",
-  domains: [],
-  zerops: [],
-  ips: { zoneHasSharedV4: false },
-  portsState: "reading",
-  ports: [],
-  webTargets: [],
-  portTargets: [],
-  readsProject: false,
-  nothingDeployed: false,
-});
+const UNREAD_ADDRESSES = Atom.make<PlaceAddresses>(NOT_READ_ADDRESSES);
 
 /**
  * The newest release ask of the conversation the cards stand in, by its proposal id: an earlier
@@ -326,7 +316,7 @@ function Proposal({
         : { orgId: home.orgId, projectId: proposal.projectId },
     [home, proposal, stage],
   );
-  const place = useProjection(addresses, domainPlace, UNREAD_ADDRESSES);
+  const place = useProjection(projectAddresses, domainPlace, UNREAD_ADDRESSES);
   // Its records and their state come with the addresses: a conversation opening waits for them.
   useTimelineRowReading(domainPlace !== null && place.state === "reading");
   useDetailDemand(

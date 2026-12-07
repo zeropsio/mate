@@ -7,7 +7,7 @@
  *
  * Pure: no React, no clock of its own.
  */
-import type { ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
+import type { PublicAddress } from "@t3tools/client-runtime/data";
 import { deployActivatedAt, type Deployment } from "@t3tools/client-runtime/zerops/flow";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
@@ -29,11 +29,8 @@ import type { ProjectsFlowGroup } from "../projects/ZeropsProjectsFlow";
 /** What an application's places need of an environment: how its services stand, where they answer. */
 export interface PlaceItem {
   readonly project: { readonly id: string; readonly status?: string | undefined };
-  readonly routes?: ReadonlyArray<ZeropsPublicRoute> | undefined;
-  /** Public-access evidence of an address publication in progress; absent while unread. */
-  readonly addressPending?: boolean | undefined;
-  /** Ports its public address would open that are not on yet; absent while its services are unread. */
-  readonly routeOffers?: ReadonlyArray<unknown> | undefined;
+  /** Its addresses by the `applicationPlaces` rule; absent while unread. */
+  readonly addresses?: ReadonlyArray<PublicAddress> | undefined;
   readonly services?:
     | {
         readonly hostnames: ReadonlyArray<string>;
@@ -81,7 +78,7 @@ export function applicationPlaceFacts<T extends PlaceItem>(input: {
       : stopServing({
           projectStatus: item.project.status,
           services: item.services?.statuses,
-          routes: item.routes ?? [],
+          routes: (item.addresses ?? []).filter(({ state }) => state === "live"),
         });
   const downOf = (serving: StopServing) => (serving.kind === "down" ? serving.services : []);
   const releases: ReleasesAnswer =
@@ -130,8 +127,12 @@ export function applicationPlaceFacts<T extends PlaceItem>(input: {
     if (since !== undefined) stageSince.set(stop.id, since);
     const serving = servingOf(item);
     down.set(stop.id, downOf(serving));
-    const pending = item?.addressPending;
-    if (pending !== undefined) addressPending.set(stop.id, pending);
+    const addresses = item?.addresses;
+    if (addresses !== undefined)
+      addressPending.set(
+        stop.id,
+        addresses.some(({ state }) => state === "pending"),
+      );
     stageChips.set(stop.id, drawnChip(stageStopChip({ stop, serving, releases })));
   }
   const productionSince = placeActivatedAt(prodDeployment, prodItem?.services?.deployedAt);

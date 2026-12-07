@@ -5,7 +5,8 @@ import { useAtomValue } from "@effect/atom-react";
  * (`ProjectPlacesRead`) behind two doors. The globe sits in the row's hover slot and ⌘-click opens
  * production; the environment tag sits among the row's tags only while a place is not calm.
  */
-import { type AppPlaceAddressRead, type ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
+import type { PublicAddress } from "@t3tools/client-runtime/data";
+import { type AppPlaceAddressRead } from "@t3tools/client-runtime/zerops";
 
 import { PROJECT_PLACES_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { GlobeIcon } from "lucide-react";
@@ -46,10 +47,10 @@ import { ProjectPlacesRead } from "./ProjectPlaces";
 
 /** One of the project's Mates, as the globe and the addresses sheet read it. */
 export interface SitesMate {
-  /** The listing's row (`ZeropsCandidatePresentation`): its routes where read. */
+  /** The listing's row (`ZeropsCandidatePresentation`): its addresses where read. */
   readonly candidate: {
     readonly project: { readonly id: string };
-    readonly routes?: ReadonlyArray<ZeropsPublicRoute>;
+    readonly addresses?: ReadonlyArray<PublicAddress>;
   };
   readonly name: string;
   /** Whose it is, where it is a colleague's (ZeropsMateOwner): "Vira · Theo's". */
@@ -123,7 +124,13 @@ export function ProjectSites(
     (menu) =>
       menu?.stops.every(({ routes, empty, git }) => routes.length === 0 || empty || git) ?? true,
   );
-  const none = noPlaceAddresses && mates.every(({ candidate }) => candidate.routes?.length === 0);
+  const none =
+    noPlaceAddresses &&
+    mates.every(
+      ({ candidate }) =>
+        candidate.addresses !== undefined &&
+        !candidate.addresses.some(({ state }) => state === "live"),
+    );
   const formatMoment = useAddressTime();
   const { addresses } = useAppPlaceAddresses(
     props.productionAddressRead ?? NO_PLACE_READ,

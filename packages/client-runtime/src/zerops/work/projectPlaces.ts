@@ -4,8 +4,8 @@
  * main, or the stop alone where no stage does, wearing the next release), any other stage under its own name, the reader's own Drafts that
  * have an address (In review, then In progress), then the other Mates' work, folded.
  *
- * Each row carries its up mark (does the place answer), its state, and its addresses in the address
- * list's order (own domains first). A row's state is one answer, by precedence: down, then a release
+ * Each row carries its up mark (does the place answer), its state, and its addresses in the
+ * place's order (own domains first, `applicationPlaces`); a place's row shows the first of them. A row's state is one answer, by precedence: down, then a release
  * that failed, then a release going out, then stopped, then nothing deployed, else calm.
  *
  * Pure: the facts come from their owners (the place line, the address list, the release offer).
@@ -137,7 +137,7 @@ export interface PlaceRow {
   readonly chip: PlaceChip | undefined;
   /** A work's title; absent on a place, and on a stopped Draft. */
   readonly title: string | undefined;
-  /** The own domain the row shows: the first address, where it is one. */
+  /** The address the row shows: its first, own domain else zerops.app host, while it is calm. */
   readonly domain: string | undefined;
   readonly addresses: ReadonlyArray<PlaceAddress>;
   /** How many addresses beyond the first. */
@@ -200,13 +200,16 @@ function upOf(state: PlaceState, up: PlaceUp): PlaceUp {
   return up;
 }
 
-/** A place that is down, stopped or holds nothing opens nothing, whatever its addresses say. */
+/**
+ * A place that is down, stopped or holds nothing opens nothing, whatever its addresses say. Its
+ * first address stands on its row only while it is calm; trouble says its word there instead.
+ */
 const addressFacts = (addresses: ReadonlyArray<PlaceAddress>, state: PlaceState) => {
   const [first, ...rest] = addresses;
   const serving = state !== "down" && state !== "stopped" && state !== "nothing";
   return {
     addresses,
-    domain: first?.ownDomain === true ? first.host : undefined,
+    domain: state === "calm" ? first?.host : undefined,
     more: rest.length,
     moreDown: rest.some(({ up }) => up === "down"),
     opens: serving ? addresses.find(({ up }) => up === "answers") : undefined,
@@ -246,11 +249,6 @@ function liveRow(production: ProductionFacts): PlaceRow {
           ? { form: "next", text: chipTag, count: 0 }
           : { form: "version", text: chipTag, muted: state === "stopped" || state === "outside" },
     ...addressFacts(production.addresses, state),
-    // Its own domain stands on the row only while it is calm; trouble says its word there instead.
-    domain:
-      state === "calm" && production.addresses[0]?.ownDomain === true
-        ? production.addresses[0].host
-        : undefined,
     release: release?.tag,
     meter:
       release?.kind === "going" && release.done !== undefined && release.of !== undefined
@@ -288,8 +286,6 @@ function stageRow(
           ? undefined
           : { form: "version", text: stage.runs, muted: true },
     ...addressFacts(stage.addresses, state),
-    // A stage shows no address on its row: its chip says what it runs.
-    domain: undefined,
     holds: offer === undefined ? [] : waiting,
     start:
       state === "stopped" && stage.projectId !== undefined

@@ -159,14 +159,24 @@ export { historyScope, runningScope } from "./families/process.ts";
 export { projectsScope, type ProjectValue } from "./families/project.ts";
 export { servicesScope } from "./families/service.ts";
 export { PROJECT_ROUTINGS_LISTING } from "./families/publicRouting.ts";
-export { publicAccess, type PublicAccess } from "./projections/publicAccess.ts";
-export { addresses, dnsAdvice, lacksOwnDomain, type DnsRecord } from "./projections/addresses.ts";
+export {
+  applicationPlaces,
+  dnsAdvice,
+  lacksOwnDomain,
+  NOT_READ_ADDRESSES,
+  projectAddresses,
+  type ApplicationPlace,
+  type ApplicationPlacesRead,
+  type DnsRecord,
+} from "./projections/applicationPlaces.ts";
 export type {
   AddressDomain,
   DirectPort,
   DomainFace,
   PlaceAddresses,
   PlaceIps,
+  PublicAddress,
+  PublicAddressState,
   ServicePortChoice,
   ZeropsAddress,
 } from "../zerops/placeAddresses.ts";
@@ -334,7 +344,9 @@ export {
   projectGoneAtom,
   projectProcessesAtom,
   projectServicesAtom,
-  projectPublicAccessAtom,
+  projectAddressesAtom,
+  applicationPlacesAtom,
+  shownApplicationPlacesAtom,
   creditForecastAtom,
   creditReadGenerationAtom,
   balanceReadGenerationAtom,

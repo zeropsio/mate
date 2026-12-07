@@ -81,7 +81,6 @@ export {
   type ZeropsProjectCreation,
 } from "./projectCreation.ts";
 export {
-  derivePublicRouteOffers,
   derivePublicRoutes,
   isPlatformSubdomain,
   type ZeropsPublicRoute,
@@ -321,7 +320,6 @@ export {
 } from "./releaseRecorded.ts";
 export {
   groupFlow,
-  placeAddresses,
   OUTSIDE_MATE,
   OUTSIDE_MATE_MEANS,
   PRODUCTION_DEPLOYING,

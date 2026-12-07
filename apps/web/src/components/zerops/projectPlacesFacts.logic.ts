@@ -5,7 +5,6 @@
  */
 import type { AppWorkRead, AppWorkRow } from "@t3tools/client-runtime/data";
 import {
-  isPlatformSubdomain,
   offered,
   rollBackTarget,
   type AppAddress,
@@ -53,7 +52,7 @@ export function projectPlacesFacts(reads: ProjectPlacesReads): ProjectPlacesInpu
     const target = flow?.environments.find(({ id }) => id === stopId)?.target;
     return target?.kind === "zerops" ? target.projectId : stopId;
   };
-  const placeAddresses = (stopId: string, failed: ReadonlyArray<string>) =>
+  const addressesOf = (stopId: string, failed: ReadonlyArray<string>) =>
     addresses
       .filter((address) => address.environmentId === stopId)
       .map((address) => placeAddress(address, failed));
@@ -101,7 +100,7 @@ export function projectPlacesFacts(reads: ProjectPlacesReads): ProjectPlacesInpu
             : undefined,
       failed,
       rollBackTo: flow?.releasesKnown === true ? rollBackTarget(flow.releases) : undefined,
-      addresses: placeAddresses(prod.stop.id, failed),
+      addresses: addressesOf(prod.stop.id, failed),
       carried:
         serves === undefined
           ? []
@@ -118,7 +117,7 @@ export function projectPlacesFacts(reads: ProjectPlacesReads): ProjectPlacesInpu
       projectId: projectOf(stop.id),
       up: chipUp(stageChips.get(stop.id)),
       runs: activeStopVersion(stop)?.label,
-      addresses: placeAddresses(stop.id, down.get(stop.id) ?? []),
+      addresses: addressesOf(stop.id, down.get(stop.id) ?? []),
     }));
 
   const next = waitingRelease(work.answer?.release);
@@ -157,7 +156,7 @@ function placeAddress(address: AppAddress, failed: ReadonlyArray<string>): Place
     url: address.url,
     host: address.host,
     service,
-    ownDomain: !isPlatformSubdomain(address.url),
+    ownDomain: address.ownDomain === true,
     up: failed.includes(service)
       ? "down"
       : address.answers === "stopped"
@@ -205,8 +204,8 @@ function workFacts(
     const stop = row?.state === "checked" ? 2 : 1;
     const draft = all.find(({ place }) => place === "draft");
     const onPreview = all.some(({ place }) => place === "preview");
-    const placeAddresses = all.map((address) => placeAddress(address, []));
-    const ups = placeAddresses.map(({ up }) => up);
+    const addressesOf = all.map((address) => placeAddress(address, []));
+    const ups = addressesOf.map(({ up }) => up);
     return [
       {
         key,
@@ -229,7 +228,7 @@ function workFacts(
                 ? "going"
                 : undefined,
         service: (draft ?? first).part,
-        addresses: placeAddresses,
+        addresses: addressesOf,
       } satisfies WorkPlaceFacts,
     ];
   });

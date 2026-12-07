@@ -10,8 +10,6 @@ import { useCallback } from "react";
 import {
   summarizeEnvironmentServices,
   type ZeropsEnvironmentServices,
-  type ZeropsPublicRoute,
-  type ZeropsRouteOffer,
 } from "@t3tools/client-runtime/zerops";
 import { normalizeOrigin } from "@t3tools/client-runtime/zerops/candidates";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
@@ -24,7 +22,8 @@ import {
 } from "@t3tools/client-runtime/zerops/projections";
 import {
   projectServicesAtom,
-  projectPublicAccessAtom,
+  projectAddressesAtom,
+  type PublicAddress,
   shownHqMateDirectoryAtom,
   isListedMateProject,
 } from "@t3tools/client-runtime/data";
@@ -45,19 +44,14 @@ import { useZeropsSession } from "./ZeropsSessionProvider";
 export interface ZeropsCandidatePresentation extends CandidateRow {
   readonly connection?: EnvironmentConnectionPresentation;
   /**
-   * Where the environment is reachable from outside, from the account's public-access
-   * projection. Absent while its services or addresses are unread, so a row can tell
-   * "unknown" from "none".
+   * Its project's addresses by the one rule (`applicationPlaces`), each live, pending or off.
+   * Absent while its services or routings are unread, so a row can tell "unknown" from "none".
    */
-  readonly routes?: ReadonlyArray<ZeropsPublicRoute>;
-  /** Whether a public address is being published; absent while publication is unread. */
-  readonly addressPending?: boolean;
-  /** Services that serve HTTP with their subdomain off (`publicRoutes.ts`). */
-  readonly routeOffers?: ReadonlyArray<ZeropsRouteOffer>;
+  readonly addresses?: ReadonlyArray<PublicAddress>;
   /**
    * What the environment holds — the developer's services and when its code
    * last landed — read off the same list. Absent while it is unread, like
-   * `routes`.
+   * `addresses`.
    */
   readonly services?: ZeropsEnvironmentServices;
 }
@@ -166,10 +160,7 @@ export const allCandidateListingAtom = Atom.make(
     const presented = presentCandidates(rows, (row): ZeropsCandidatePresentation => {
       const candidate = withZeropsConnection(row, connectedOrigins);
       const resolved = get(projectServicesAtom(candidate.project.id)).services ?? null;
-      const access = get(projectPublicAccessAtom(candidate.project.id));
-      const routes = access.routes;
-      const addressPending =
-        access.pending.length > 0 ? true : access.state === "ready" ? false : undefined;
+      const place = get(projectAddressesAtom(candidate.project.id));
       const held = resolved === null ? undefined : summarizeEnvironmentServices(resolved);
       const origin = candidate.containerOrigin ? normalizeOrigin(candidate.containerOrigin) : null;
       // The environment it is connected to speaks for its connection; else the one at its origin.
@@ -184,12 +175,12 @@ export const allCandidateListingAtom = Atom.make(
           ? held === undefined
             ? {}
             : {
-                ...(access.state === "ready" || routes.length > 0 ? { routes } : {}),
-                routeOffers: access.offers,
-                ...(addressPending === undefined ? {} : { addressPending }),
+                ...(place.state === "ready" || place.addresses.length > 0
+                  ? { addresses: place.addresses }
+                  : {}),
                 services: held,
               }
-          : { routes: [], addressPending: false, services: NO_SERVICES }),
+          : { addresses: [], services: NO_SERVICES }),
         ...(connection === undefined ? {} : { connection }),
       };
     });

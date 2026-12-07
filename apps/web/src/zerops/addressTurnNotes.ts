@@ -19,7 +19,7 @@ import { create } from "zustand";
 
 import { fnv1a32 } from "../lib/diffPresentation";
 import { readToldAddressKeys, rememberToldAddressKeys } from "./addressTurnMemory";
-import { usePlaceAddresses } from "./ownDomain";
+import { usePlaceAddresses } from "./usePlaceAddresses";
 import { useZeropsServedPlaces } from "./useZeropsChangeLandedEvents";
 
 /** What a conversation was told of one place: each address's digest, and the addresses held. */

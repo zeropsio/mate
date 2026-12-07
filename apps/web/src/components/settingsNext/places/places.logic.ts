@@ -3,7 +3,7 @@ import type {
   PlaceAddresses,
   SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
-import { offered, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import type { GroupFlowStop } from "@t3tools/client-runtime/zerops/groupFlow";
 import { environmentTitle, placeLineAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
@@ -243,49 +243,39 @@ type AddressDoor =
   | { readonly kind: "site"; readonly url: string }
   | { readonly kind: "dns"; readonly host: string };
 
-/** Use the live routing read for hosts and the version's address read for whether they answer. */
-export function placeAddressRows(
-  held: ReadonlyArray<AppAddress>,
-  read: PlaceAddresses | undefined,
-  canOpenDomains: boolean,
-) {
-  const siteDoor = (url: string): AddressDoor | undefined => {
-    const address = held.find((entry) => entry.url === url);
-    return address === undefined || offered(address) ? { kind: "site", url } : undefined;
-  };
-  const domains = (read?.domains ?? []).map((domain) => ({
-    key: domain.domainName,
-    host: domain.domainName,
-    line:
-      domain.face === "live"
-        ? [...new Set(domain.targets.map(({ serviceName }) => serviceName))].join(", ")
-        : domainFaceWords(domain.face).word,
-    door:
-      domain.face === "live"
-        ? siteDoor(domain.url)
-        : canOpenDomains && domainNeedsRecords(domain)
-          ? ({ kind: "dns", host: domain.domainName } as const)
-          : undefined,
-  }));
-  const zerops = (read?.zerops ?? []).flatMap(({ serviceName, hosts }) =>
-    hosts.map(({ host, url }) => ({ key: url, host, line: serviceName, door: siteDoor(url) })),
-  );
-  // The sheet's domains are editable. The place also lists public routes the sheet cannot change.
-  const seen = new Set([...domains, ...zerops].map(({ host }) => host));
-  const domainUrls = new Set(read?.domains.map(({ url }) => url));
-  return [
-    ...domains,
-    ...zerops,
-    ...held
-      .filter(({ host, url }) => !seen.has(host) && !domainUrls.has(url))
-      .map((address) => ({
-        key: address.key,
+/**
+ * A place's addresses as the projection says them (`applicationPlaces`), one row each: a live one
+ * opens its site, an own domain still coming says how far it is and, where its DNS records are
+ * missing, opens the addresses sheet at it.
+ */
+export function placeAddressRows(read: PlaceAddresses | undefined, canOpenDomains: boolean) {
+  const domains = new Map((read?.domains ?? []).map((domain) => [domain.url, domain]));
+  return (read?.addresses ?? [])
+    .filter(({ state }) => state !== "off")
+    .map((address) => {
+      const domain = address.ownDomain ? domains.get(address.url) : undefined;
+      const door: AddressDoor | undefined =
+        address.state === "live"
+          ? { kind: "site", url: address.url }
+          : domain !== undefined && canOpenDomains && domainNeedsRecords(domain)
+            ? { kind: "dns", host: domain.domainName }
+            : undefined;
+      return {
+        key: address.url,
         host: address.host,
-        line: address.part,
-        door: siteDoor(address.url),
-      })),
-  ];
+        line:
+          address.state === "live"
+            ? address.service
+            : domain === undefined
+              ? `${address.service} · ${PENDING_ADDRESS_WORD}`
+              : domainFaceWords(domain.face).word,
+        door,
+      };
+    });
 }
+
+/** An address routed or switched on that does not answer yet. */
+const PENDING_ADDRESS_WORD = "not answering yet";
 
 function domainNeedsRecords(domain: AddressDomain) {
   return domain.face === "dns" || domain.face === "elsewhere";

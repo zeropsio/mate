@@ -1,0 +1,433 @@
+import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
+import { expect, it } from "vite-plus/test";
+
+import { liveZerops, ORG, zeropsVersion } from "../__fixtures__/account.ts";
+import { hqAppsScope, type HqAppValue } from "../families/hqNavigation.ts";
+import { portRoutingsScope } from "../families/publicPortRouting.ts";
+import { routingsScope, type PublicRoutingValue } from "../families/publicRouting.ts";
+import { emptyAccount, type AccountState, type ScopeKey } from "../model.ts";
+import { reduceAccount, type AccountInput } from "../reducer.ts";
+import { readsOfState } from "../store.ts";
+import type { StreamEvent } from "../streamMachine.ts";
+import { applicationPlaces, dnsAdvice, projectAddresses } from "./applicationPlaces.ts";
+import type { PlaceIps } from "../../zerops/placeAddresses.ts";
+
+const V6 = "2001:db8:4a7:1d::1";
+const SHARED = "93.185.106.128";
+const ZONE = "k3f9x2.prg1-zerops.zone";
+const IPS: PlaceIps = { v6: V6, sharedV4: SHARED, zone: ZONE, zoneHasSharedV4: true };
+
+const apply = (state: AccountState, inputs: ReadonlyArray<AccountInput>) =>
+  inputs.reduce((current, input) => reduceAccount(current, input).state, state);
+const event = (key: ScopeKey, streamEvent: StreamEvent): AccountInput => ({
+  kind: "stream",
+  key,
+  now: 0,
+  event: streamEvent,
+});
+
+/** A scope's attempt baselined with these rows, and live. */
+const baselined = (
+  scope: ScopeKey,
+  rows: ReadonlyArray<{ readonly family: string; readonly id: string; readonly value: unknown }>,
+  revision: unknown = zeropsVersion(1),
+): ReadonlyArray<AccountInput> => [
+  event(scope, { kind: "demand", demanded: true }),
+  event(scope, { kind: "attempt" }),
+  event(scope, { kind: "handshake" }),
+  { kind: "baseline-begin", scope, generation: 1 },
+  {
+    kind: "baseline-commit",
+    scope,
+    generation: 1,
+    via: scope === hqAppsScope(ORG) ? "hq-stream" : "zerops-realtime",
+    members: rows.map(({ id }) => id),
+    rows: rows.map((row) => ({ ...row, revision })),
+  } as AccountInput,
+  event(scope, { kind: "baseline-committed" }),
+];
+
+const routings = (byId: Readonly<Record<string, PublicRoutingValue>>) =>
+  baselined(
+    routingsScope(ORG),
+    Object.entries(byId).map(([id, value]) => ({ family: "publicRouting", id, value })),
+  );
+
+/** A routing of one domain to one service's port, its certificate active and its DNS checked. */
+const serving = (
+  projectId: string,
+  serviceStackId: string,
+  port: number,
+  domainName: string,
+  isEditable = true,
+): PublicRoutingValue => ({
+  projectId,
+  isEditable,
+  sslEnabled: true,
+  domains: [{ domainName, dnsCheckStatus: "OK", sslStatus: "ACTIVE" }],
+  locations: [{ path: "/", port, serviceStackId }],
+});
+
+const addressesOf = (inputs: ReadonlyArray<AccountInput>, projectId: string) =>
+  projectAddresses.derive(readsOfState(apply(emptyAccount, inputs)), { orgId: ORG, projectId })
+    .addresses;
+
+// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | state: "pending", → state: "live",
+it("PJ+1: An address a serving routing reaches is live; one only routed, or only its service's switch names, is pending; breaks: a place shows an address that answers nothing as open, or one surface says live where another says not yet", () => {
+  const inputs = [
+    ...liveZerops({
+      running: [],
+      projects: [
+        { id: "p1", publicZone: "fte2334ab.prg1-zerops.zone", zeropsSubdomainHost: "3d96" },
+      ],
+      services: [
+        {
+          id: "s1",
+          projectId: "p1",
+          name: "web",
+          subdomainAccess: true,
+          ports: [{ port: 4001, scheme: "http" }],
+        },
+        {
+          id: "s2",
+          projectId: "p1",
+          name: "api",
+          subdomainAccess: true,
+          ports: [{ port: 3000, scheme: "http" }],
+        },
+      ],
+    }),
+    ...routings({
+      r1: serving("p1", "s1", 4001, "web-3d96-4001.prg1.zerops.app", false),
+      r2: {
+        projectId: "p1",
+        isEditable: true,
+        sslEnabled: true,
+        domains: [{ domainName: "api.example.com", sslStatus: "WAITING_FOR_DNS" }],
+        locations: [{ path: "/", port: 3000, serviceStackId: "s2" }],
+      },
+    }),
+  ];
+  expect(addressesOf(inputs, "p1").map(({ host, state }) => ({ host, state }))).toEqual([
+    { host: "api.example.com", state: "pending" },
+    { host: "api-3d96-3000.prg1.zerops.app", state: "pending" },
+    { host: "web-3d96-4001.prg1.zerops.app", state: "live" },
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | state: "off" }); → state: "pending" });
+it("PJ+2: A web service whose switch is off is offered, after every address that serves or is coming, at the address turning it on publishes; breaks: an offer stands as a place's address", () => {
+  const inputs = [
+    ...liveZerops({
+      running: [],
+      projects: [
+        { id: "p1", publicZone: "fte2334ab.prg1-zerops.zone", zeropsSubdomainHost: "3d97" },
+      ],
+      services: [
+        {
+          id: "s1",
+          projectId: "p1",
+          name: "admin",
+          subdomainAccess: false,
+          ports: [{ port: 8080, scheme: "http" }],
+        },
+        {
+          id: "s2",
+          projectId: "p1",
+          name: "web",
+          subdomainAccess: true,
+          ports: [{ port: 4001, scheme: "http" }],
+        },
+        { id: "s3", projectId: "p1", name: "db", ports: [{ port: 5432, scheme: "tcp" }] },
+      ],
+    }),
+    ...routings({ r1: serving("p1", "s2", 4001, "web-3d97-4001.prg1.zerops.app", false) }),
+  ];
+  expect(addressesOf(inputs, "p1").map(({ host, state }) => ({ host, state }))).toEqual([
+    { host: "web-3d97-4001.prg1.zerops.app", state: "live" },
+    { host: "admin-3d97-8080.prg1.zerops.app", state: "off" },
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | Number(right.ownDomain) - Number(left.ownDomain) || → Number(left.ownDomain) - Number(right.ownDomain) ||
+it("PJ+3: A place's own domain comes before its zerops.app addresses, whichever service sorts first; breaks: a place row shows the platform's host while it has a domain of its own", () => {
+  const inputs = [
+    ...liveZerops({
+      running: [],
+      projects: [
+        { id: "p1", publicZone: "fte2334ab.prg1-zerops.zone", zeropsSubdomainHost: "24cb" },
+      ],
+      services: [
+        {
+          id: "s1",
+          projectId: "p1",
+          name: "api",
+          subdomainAccess: true,
+          ports: [{ port: 3000, scheme: "http" }],
+        },
+        {
+          id: "s2",
+          projectId: "p1",
+          name: "web",
+          subdomainAccess: false,
+          ports: [{ port: 80, scheme: "http" }],
+        },
+      ],
+    }),
+    ...routings({
+      r1: serving("p1", "s1", 3000, "api-24cb-3000.prg1.zerops.app", false),
+      r2: serving("p1", "s2", 80, "shop.example.com"),
+    }),
+  ];
+  expect(addressesOf(inputs, "p1").map(({ host, ownDomain }) => ({ host, ownDomain }))).toEqual([
+    { host: "shop.example.com", ownDomain: true },
+    { host: "api-24cb-3000.prg1.zerops.app", ownDomain: false },
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | if ([...byUrl.values()].some((address) => address.serviceId === service.id)) continue; → if ([...byUrl.values()].some((address) => address.serviceId !== service.id)) continue;
+it("PJ24: A service its own domain reaches is never offered to the internet, though its subdomain is off", () => {
+  const inputs = [
+    ...liveZerops({
+      running: [],
+      projects: [
+        { id: "p1", publicZone: "fte2334ab.prg1-zerops.zone", zeropsSubdomainHost: "24cb" },
+      ],
+      services: [
+        {
+          id: "s1",
+          projectId: "p1",
+          name: "app",
+          subdomainAccess: false,
+          ports: [{ port: 80, scheme: "http" }],
+        },
+        { id: "s2", projectId: "p1", name: "db", ports: [{ port: 5432, scheme: "tcp" }] },
+      ],
+    }),
+    ...routings({ r1: serving("p1", "s1", 80, "shop.example.com") }),
+  ];
+  expect(addressesOf(inputs, "p1")).toEqual([
+    {
+      service: "app",
+      serviceId: "s1",
+      port: 80,
+      url: "https://shop.example.com",
+      host: "shop.example.com",
+      ownDomain: true,
+      state: "live",
+    },
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | : domainFace(routing, domain, ips) === "live", → : certificateServes(domain),
+it("PJ186: An active certificate offers a custom domain only after its DNS check passes", () => {
+  const projectId = "p1";
+  const base = liveZerops({
+    running: [],
+    projects: [{ id: projectId }],
+    services: [{ id: "s1", projectId, name: "app", ports: [{ port: 80, scheme: "http" }] }],
+  });
+  const cases = [
+    { domainName: "missing-dns.example.test", sslStatus: "ACTIVE" },
+    { domainName: "failed-dns.example.test", dnsCheckStatus: "FAILED", sslStatus: "ACTIVE" },
+    {
+      domainName: "failed-tls.example.test",
+      dnsCheckStatus: "OK",
+      sslStatus: "ACTIVE",
+      sslError: "Installation failed",
+    },
+    { domainName: "live.example.test", dnsCheckStatus: "OK", sslStatus: "BEING_RENEWED" },
+  ];
+  const inputs = [
+    ...base,
+    ...routings(
+      Object.fromEntries(
+        cases.map((domain) => [
+          domain.domainName,
+          {
+            projectId,
+            isEditable: true,
+            sslEnabled: true,
+            domains: [domain],
+            locations: [{ path: "/", port: 80, serviceStackId: "s1" }],
+          },
+        ]),
+      ),
+    ),
+  ];
+  const shown = addressesOf(inputs, projectId);
+  expect(shown.filter(({ state }) => state === "live").map(({ host }) => host)).toEqual([
+    "live.example.test",
+  ]);
+  expect(
+    shown
+      .filter(({ state }) => state === "pending")
+      .map(({ host }) => host)
+      .sort(),
+  ).toEqual(["failed-dns.example.test", "failed-tls.example.test", "missing-dns.example.test"]);
+});
+
+const environment = (
+  id: string,
+  tier: "production" | "stage",
+  name: string,
+  sources: ReadonlyArray<string>,
+  order: number,
+) => ({
+  id: HqEnvironmentId.make(id),
+  name,
+  tier,
+  target: { kind: "zerops" as const, projectId: ProjectId.make(id) },
+  jobs: [],
+  sources: [...sources],
+  order,
+  keyHeld: true,
+  keyInvalid: false,
+  birth: null,
+  release: null,
+});
+
+/**
+ * Kanboard as production read it: Stage follows main with its subdomain switched on and its
+ * routing not serving yet, production serves at its zerops.app address, and a second stage under
+ * its own name. No Mate's listing holds any of the three projects.
+ */
+const kanboard = (): ReadonlyArray<AccountInput> => {
+  const app = {
+    id: "kanboard",
+    name: "Kanboard",
+    createdAt: "2026-12-01T23:28:00Z",
+    contents: { empty: false, deletingProjectIds: [] },
+    projectIds: ["prod", "stage", "europe"],
+    environments: [
+      environment("prod", "production", "production", ["release"], 1),
+      environment("stage", "stage", "kanboard-stage", ["main"], 2),
+      environment("europe", "stage", "europe", ["europe"], 3),
+    ],
+  } satisfies HqAppValue;
+  return [
+    ...liveZerops({
+      running: [],
+      projects: [
+        { id: "prod", publicZone: "fte2334ab.prg1-zerops.zone", zeropsSubdomainHost: "3d97" },
+        { id: "stage", publicZone: "fte2334ab.prg1-zerops.zone", zeropsSubdomainHost: "3d96" },
+        { id: "europe", publicZone: "fte2334ab.prg1-zerops.zone", zeropsSubdomainHost: "3d98" },
+      ],
+      services: ["prod", "stage", "europe"].map((projectId) => ({
+        id: `${projectId}-kanboard`,
+        projectId,
+        name: "kanboard",
+        subdomainAccess: projectId !== "europe",
+        ports: [{ port: 4001, scheme: "http" }],
+      })),
+    }),
+    ...routings({
+      r1: serving("prod", "prod-kanboard", 4001, "kanboard-3d97-4001.prg1.zerops.app", false),
+    }),
+    ...baselined(portRoutingsScope(ORG), []),
+    ...baselined(hqAppsScope(ORG), [{ family: "hqApp", id: app.id, value: app }], {
+      kind: "hq",
+      incarnation: "test",
+      revision: 1,
+    }),
+  ];
+};
+
+const placesOf = (inputs: ReadonlyArray<AccountInput>) =>
+  applicationPlaces.derive(readsOfState(apply(emptyAccount, inputs)), {
+    orgId: ORG,
+    appId: "kanboard",
+  }).places;
+
+// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | addresses: place.addresses.filter((address) => address.state !== "off"), → addresses: place.addresses.filter((address) => address.state === "live"),
+it("PJ+4: Every environment HQ records is a place with its project's live and pending addresses, whether or not a listing holds its project; breaks: Stage's switched-on address is missing from the navigation", () => {
+  expect(
+    placesOf(kanboard())?.map(({ environmentId, projectId, addresses }) => ({
+      environmentId,
+      projectId,
+      hosts: addresses.map(({ host, state }) => `${host} ${state}`),
+    })),
+  ).toEqual([
+    {
+      environmentId: "prod",
+      projectId: "prod",
+      hosts: ["kanboard-3d97-4001.prg1.zerops.app live"],
+    },
+    {
+      environmentId: "stage",
+      projectId: "stage",
+      hosts: ["kanboard-3d96-4001.prg1.zerops.app pending"],
+    },
+    { environmentId: "europe", projectId: "europe", hosts: [] },
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | name: environmentTitle(environment.tier, environment.name), → name: environment.name,
+it("PJ+5: A place carries its environment's name: Production, Stage for the stage HQ named after its application, else its own name; breaks: a stage reads its HQ slug", () => {
+  expect(placesOf(kanboard())?.map(({ tier, name }) => ({ tier, name }))).toEqual([
+    { tier: "production", name: "Production" },
+    { tier: "stage", name: "Stage" },
+    { tier: "stage", name: "Europe" },
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | bothRequired: ips.ownV4 === undefined && v4 !== undefined, → bothRequired: ips.ownV4 !== undefined && v4 !== undefined,
+it("PJ25: On the shared IPv4 a domain needs both its A and its AAAA record, or one CNAME", () => {
+  expect(dnsAdvice("shop.com", IPS)).toEqual({
+    records: [
+      { type: "A", name: "shop.com", value: SHARED },
+      { type: "AAAA", name: "shop.com", value: V6 },
+    ],
+    bothRequired: true,
+    cname: { type: "CNAME", name: "shop.com", value: ZONE, ipv4: true },
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | .filter((port) => port.portRouting === true) → .filter((port) => port.portRouting !== undefined)
+it("PJ26: A domain may point only at a web port, and only a port the service may open is offered", () => {
+  const inputs = [
+    ...liveZerops({
+      running: [],
+      projects: [
+        {
+          id: "p1",
+          name: "Shop",
+          publicZone: ZONE,
+          zeropsSubdomainHost: "4c1e",
+          publicIpV6: V6,
+          publicIpV4Shared: true,
+        },
+      ],
+      services: [
+        {
+          id: "s1",
+          projectId: "p1",
+          name: "app",
+          subdomainAccess: true,
+          ports: [{ port: 3000, scheme: "http", httpRouting: true, portRouting: false }],
+        },
+        {
+          id: "s2",
+          projectId: "p1",
+          name: "db",
+          ports: [
+            { port: 5432, scheme: "postgresql", httpRouting: false, portRouting: false },
+            { port: 6432, scheme: "postgresql", httpRouting: false, portRouting: true },
+          ],
+        },
+      ],
+    }),
+    ...routings({}),
+    ...baselined(portRoutingsScope(ORG), []),
+  ];
+  const shown = projectAddresses.derive(readsOfState(apply(emptyAccount, inputs)), {
+    orgId: ORG,
+    projectId: "p1",
+  });
+  expect(shown.webTargets).toEqual([
+    { serviceId: "s1", serviceName: "app", port: 3000, protocol: "tcp" },
+  ]);
+  expect(shown.portTargets).toEqual([
+    { serviceId: "s2", serviceName: "db", port: 6432, protocol: "tcp" },
+  ]);
+});

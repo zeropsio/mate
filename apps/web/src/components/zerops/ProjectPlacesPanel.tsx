@@ -342,9 +342,7 @@ function chipOf(row: PlaceRow) {
 
 /** A row's name of its place, for its menu and its labels. */
 function placeName(row: PlaceRow): string {
-  if (row.at === "live") return PLACE_WORDS.production;
-  if (row.at === "merged") return PLACE_WORDS.stage;
-  if (row.at === "stage") return row.word;
+  if (row.at === "live" || row.at === "merged" || row.at === "stage") return row.word;
   return row.chip?.text === undefined ? PLACE_WORDS.draft : WORDS.draft(row.chip.text);
 }
 

@@ -3,38 +3,19 @@
  * no longer carries (P2) — Roll back to the release before, its history on the Production page, and
  * its addresses: *Put it on your domain* while it has none of its own, *Manage addresses* after.
  */
-import {
-  addresses as placeAddresses,
-  lacksOwnDomain,
-  PROJECT_ROUTINGS_LISTING,
-  type PlaceAddresses,
-} from "@t3tools/client-runtime/data";
+import { lacksOwnDomain } from "@t3tools/client-runtime/data";
 import type { CanonicalGroup } from "@t3tools/client-runtime/zerops";
 import { useNavigate } from "@tanstack/react-router";
-import { Atom } from "effect/reactivity";
 import { useRef } from "react";
 
 import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { useOpenReview } from "~/zerops/review";
 import { useProjectRoleOffers } from "~/zerops/usePlatformCapabilities";
-import { useAccountOrgId, useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
+import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
+import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 
 import type { ZeropsMenuEntry } from "../ZeropsProjectMenu";
 import { ZeropsProjectRenameMenu } from "../ZeropsProjectRenameMenu";
-
-/** Outside an account, or before production is named: nothing read. */
-const NOT_READ = Atom.make<PlaceAddresses>({
-  state: "reading",
-  domains: [],
-  zerops: [],
-  ips: { zoneHasSharedV4: false },
-  portsState: "reading",
-  ports: [],
-  webTargets: [],
-  portTargets: [],
-  readsProject: false,
-  nothingDeployed: false,
-});
 
 /** What production's verbs on a card's ··· need (`productionVerbs`). */
 export interface CardProductionVerbs {
@@ -62,16 +43,7 @@ export function CardGroupMenu({
   const navigate = useNavigate();
   const anchor = useRef<HTMLSpanElement>(null);
   const projectId = production?.projectId;
-  const place = useProjection(
-    placeAddresses,
-    orgId === null || projectId === undefined ? null : { orgId, projectId },
-    NOT_READ,
-  );
-  useDetailDemand(
-    "publicRouting",
-    PROJECT_ROUTINGS_LISTING,
-    place.readsProject && projectId !== undefined ? projectId : null,
-  );
+  const place = usePlaceAddresses(projectId);
   // None where the viewer's role there changes no address (`projectRoleOffers`).
   const { manageAddresses } = useProjectRoleOffers(projectId);
   const groupId = group.groupId;

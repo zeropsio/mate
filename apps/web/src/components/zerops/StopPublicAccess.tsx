@@ -1,4 +1,4 @@
-import { usePublicAccess, type PublicAccessView } from "~/zerops/usePublicAccess";
+import { usePlaceAddresses, type PlaceAddressesView } from "~/zerops/usePlaceAddresses";
 import { Button, InlineButton } from "../ui/button";
 import { Text } from "~/components/ui/text";
 
@@ -10,14 +10,14 @@ export function StopPublicAccessStatus({
   access,
   serviceId,
 }: {
-  readonly access: PublicAccessView;
+  readonly access: PlaceAddressesView;
   /** Omitted for a project summary; null while a service's identity is not known. */
   readonly serviceId?: string | null | undefined;
 }) {
-  const pending =
-    serviceId === undefined
-      ? access.pending
-      : access.pending.filter((route) => route.serviceId === serviceId);
+  const pending = access.addresses.filter(
+    (address) =>
+      address.state === "pending" && (serviceId === undefined || address.serviceId === serviceId),
+  );
   if (!access.bound || (access.state === "ready" && pending.length === 0)) return null;
   const failed = access.state === "failed";
   return (
@@ -45,24 +45,26 @@ export function StopPublicAccessStatus({
 
 /** Runtime-only stop rows have the same addresses as their complete detail page. */
 export function RuntimeStopPublicAccess({ projectId }: { readonly projectId: string }) {
-  return <StopPublicAccessLinks access={usePublicAccess(projectId)} />;
+  return <StopPublicAccessLinks access={usePlaceAddresses(projectId)} />;
 }
 
-export function StopPublicAccessLinks({ access }: { readonly access: PublicAccessView }) {
+export function StopPublicAccessLinks({ access }: { readonly access: PlaceAddressesView }) {
   if (!access.bound) return null;
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <StopPublicAccessStatus access={access} />
-      {access.routes.map((route) => (
-        <span className="flex min-w-0 text-caption" key={route.url}>
-          <InlineButton
-            className="min-w-0 shrink"
-            render={<a href={route.url} rel="noreferrer" target="_blank" />}
-          >
-            <span className="truncate">{route.host}</span>
-          </InlineButton>
-        </span>
-      ))}
+      {access.addresses
+        .filter(({ state }) => state === "live")
+        .map((route) => (
+          <span className="flex min-w-0 text-caption" key={route.url}>
+            <InlineButton
+              className="min-w-0 shrink"
+              render={<a href={route.url} rel="noreferrer" target="_blank" />}
+            >
+              <span className="truncate">{route.host}</span>
+            </InlineButton>
+          </span>
+        ))}
     </div>
   );
 }

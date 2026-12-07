@@ -1,5 +1,7 @@
 import {
   changeWorkKey,
+  type PublicAddress,
+  shownApplicationPlacesAtom,
   shownHqNavigationAtom,
   workReference,
   type NeedsYouItem,
@@ -111,7 +113,6 @@ import {
   type ZeropsEnvironmentServices,
   type CanonicalGroup,
   type ZeropsGroupPendingMember,
-  type ZeropsPublicRoute,
   type ReleaseFailure,
 } from "@t3tools/client-runtime/zerops";
 import { asksPerson } from "@t3tools/shared/threadStatus";
@@ -361,11 +362,8 @@ import type { HeadingLineInput } from "./SidebarHeadingLine.logic";
 /** What the client holds per environment, when it holds anything. */
 type RosterCandidate = CandidateRow & {
   readonly connection?: EnvironmentConnectionPresentation;
-  readonly routes?: ReadonlyArray<ZeropsPublicRoute>;
-  /** Public-access evidence of an address publication in progress; absent while unread. */
-  readonly addressPending?: boolean | undefined;
-  /** Ports its public address would open that are not on yet; absent while its services are unread. */
-  readonly routeOffers?: ReadonlyArray<unknown>;
+  /** Its project's addresses (`applicationPlaces`); absent while unread. */
+  readonly addresses?: ReadonlyArray<PublicAddress>;
   readonly services?: ZeropsEnvironmentServices;
 };
 
@@ -1205,6 +1203,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   // What each stop runs, read once per render and handed to `groupFlow`, so
   // the chip and the page never read two different answers for one project.
   const deployments = useStopDeploymentsShown();
+  const applicationPlaces = useAtomValue(shownApplicationPlacesAtom);
 
   // Until the rows below are drawn, the jump box finds nothing here.
   jumpIndex.current = EMPTY_JUMP_INDEX;
@@ -1436,6 +1435,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         flow: flow === undefined ? undefined : groupFlowReadsOf(flow),
         deployments,
         pending: group?.pending ?? [],
+        places: applicationPlaces.get(id)?.places,
       }),
     );
     // Production and its stages are the project's places: its globe opens them, with every
@@ -1467,7 +1467,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         : stopServing({
             projectStatus: item.project.status,
             services: item.services?.statuses,
-            routes: item.routes ?? [],
+            routes: (item.addresses ?? []).filter(({ state }) => state === "live"),
           });
     const downOf = (serving: StopServing) => (serving.kind === "down" ? serving.services : []);
     // Until HQ's releases are read, a place is only what the platform alone says: partial.
@@ -1548,8 +1548,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         projectStatus: item?.project.status,
         services: item?.services?.statuses,
         building: buildingOf(stopDeployments(stop.id)) !== undefined,
-        routes: item?.routes?.length ?? 0,
-        addressPending: item?.addressPending,
+        routes: stop.addresses.filter(({ state }) => state === "live").length,
+        addressPending: item?.addresses?.some(({ state }) => state === "pending"),
       };
     };
     const comingOf = (tier: "stage" | "production", stop: GroupFlowStop): StopComing | undefined =>
@@ -1736,7 +1736,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                     },
               failure: releases.kind === "answered" ? releases.failure : undefined,
               down: downOf(productionServing),
-              routes: productionItem?.routes ?? [],
+              routes: (productionStop?.addresses ?? []).filter(({ state }) => state === "live"),
               nowMs,
             });
     const stagesMenu =
@@ -1763,7 +1763,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                       },
                 chip: stageChips[index],
                 down: downOf(serving),
-                routes: stopItem(stop.id)?.routes ?? [],
+                routes: stop.addresses.filter(({ state }) => state === "live"),
               })),
               creating: projectFlow.creatingStages.map((creation) => ({
                 projectId: creation.projectId,

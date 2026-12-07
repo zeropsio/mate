@@ -1,4 +1,4 @@
-import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
+import { type PublicAddress, shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 /**
  * The overview's pieces the menu keeps: the organization's projects as HQ names them, each as the
  * overview's headline weighs it (the closed rail's line), and ⌥0, which opens the overview from
@@ -6,7 +6,7 @@ import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
  * conversation's header, the Chief page's, the rail and ⌥0.
  */
 import { useAtomValue } from "@effect/atom-react";
-import type { ZeropsEnvironmentServices, ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
+import type { ZeropsEnvironmentServices } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { useEffect, useMemo } from "react";
 
@@ -40,10 +40,10 @@ export function useMenuProjects(): ReadonlyArray<SidebarCreateProject> {
 export function overviewProjectsOf(input: {
   readonly projects: ReadonlyArray<SidebarCreateProject>;
   readonly flows: ReadonlyMap<string, ZeropsProjectFlow>;
-  /** The menu's rows: a stage's or a production's, with its services and routes as listed. */
+  /** The menu's rows: a stage's or a production's, with its services and addresses as listed. */
   readonly candidates: ReadonlyArray<
     ZeropsCandidate & {
-      readonly routes?: ReadonlyArray<ZeropsPublicRoute>;
+      readonly addresses?: ReadonlyArray<PublicAddress>;
       readonly services?: ZeropsEnvironmentServices;
     }
   >;
@@ -67,7 +67,7 @@ export function overviewProjectsOf(input: {
               : stopServing({
                   projectStatus: item.project.status,
                   services: item.services?.statuses,
-                  routes: item.routes ?? [],
+                  routes: (item.addresses ?? []).filter(({ state }) => state === "live"),
                 }).kind,
         };
       }),

@@ -146,6 +146,20 @@ it("WSA106: A failed release keeps Live answering with the version it still serv
   });
 });
 
+// witness: packages/client-runtime/src/zerops/work/projectPlaces.ts | domain: state === "calm" ? first?.host : undefined, → domain: state === "calm" && first?.ownDomain === true ? first.host : undefined,
+it("WSA+1: A calm place's row shows its first address, its own domain or else its zerops.app host, a stage's as production's; breaks: Stage's switched-on address is not on its row", () => {
+  const rows = projectPlaces(
+    input({
+      production: production({ addresses: [address("storefront-prod.zerops.app")] }),
+      stages: [stage({ addresses: [address("storefront-stage.zerops.app")] })],
+    }),
+  ).rows;
+  expect(rows.slice(0, 2).map(({ key, domain }) => [key, domain])).toEqual([
+    ["live", "storefront-prod.zerops.app"],
+    ["stage:stage", "storefront-stage.zerops.app"],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/projectPlaces.ts | holds: offer === undefined ? [] : waiting, → holds: waiting,
 it("WSA107: Merged wears the next release's tag with its count and opens the changes that wait; with nothing waiting it wears what it runs; breaks: the count of another release, or a chevron with nothing under it", () => {
   const offered = projectPlaces(input({ release: { tag: "v0.4.2", count: 3 } })).rows[1];

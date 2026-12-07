@@ -136,7 +136,7 @@ export function useAppAddresses(
         projectId,
         name,
         routes:
-          row?.routes ??
+          row?.addresses?.filter(({ state }) => state === "live") ??
           topology?.services.flatMap((service) =>
             service.group === "infrastructure"
               ? []

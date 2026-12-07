@@ -28,7 +28,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { resolveThreadRouteRef } from "~/threadRoutes";
-import { usePublicAccess } from "~/zerops/usePublicAccess";
+import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
 import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
 import { crewCommands } from "~/zerops/crew/crewCommands";
@@ -71,7 +71,8 @@ export function useCrewTry(
   );
   const projectId = mate?.projectId;
   const mateName = mate?.name;
-  const { routes } = usePublicAccess(projectId);
+  const { addresses } = usePlaceAddresses(projectId);
+  const routes = useMemo(() => addresses.filter(({ state }) => state === "live"), [addresses]);
   const inventory = useHqAppMateWork(mate?.groupId)[projectId ?? ""]?.work;
   const runCommand = useAtomCommand(crewCommands.command, { reportFailure: false });
   const thread = useParams({ strict: false, select: resolveThreadRouteRef });

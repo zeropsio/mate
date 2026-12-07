@@ -2,7 +2,7 @@
  * An environment's public face: every URL the platform serves for it.
  *
  * Derived from a project and its services; the routings of its own domains join
- * them in the data layer's `publicAccess` projection.
+ * them in the data layer's `applicationPlaces` projection, which holds the one address rule.
  * `servicePortOrigin` (containerAddress.ts) stays the single place the subdomain rule lives.
  *
  * Two kinds of service are left out on purpose. The zcp container's port is
@@ -54,24 +54,6 @@ export interface ZeropsRouteOffer {
   readonly serviceId: string;
   /** The lowest HTTP port it serves — the one enabling would publish. */
   readonly port: number;
-}
-
-export function derivePublicRouteOffers(
-  services: ReadonlyArray<ZeropsService>,
-): ReadonlyArray<ZeropsRouteOffer> {
-  const offers: Array<ZeropsRouteOffer> = [];
-  for (const service of services) {
-    if (service.isSystem === true || isZcpService(service)) continue;
-    if (service.subdomainAccess === true) continue;
-    const http = (service.ports ?? [])
-      .filter((port) => port.scheme === "http" || port.scheme === "https")
-      .map((port) => port.port)
-      .sort((left, right) => left - right);
-    const port = http[0];
-    if (port === undefined) continue;
-    offers.push({ service: service.name, serviceId: service.id, port });
-  }
-  return offers.sort((left, right) => left.service.localeCompare(right.service, "en"));
 }
 
 export function derivePublicRoutes(

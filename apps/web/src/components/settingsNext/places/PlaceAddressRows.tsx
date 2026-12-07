@@ -20,7 +20,7 @@ export function PlaceAddressRows({
   readonly onRetry?: (() => void) | undefined;
   readonly onOpenAddresses?: ((domain?: string) => void) | undefined;
 }) {
-  const rows = placeAddressRows(place.addresses, read, onOpenAddresses !== undefined);
+  const rows = placeAddressRows(read, onOpenAddresses !== undefined);
   const failed = read?.state === "failed";
   const retry =
     onRetry === undefined ? undefined : (

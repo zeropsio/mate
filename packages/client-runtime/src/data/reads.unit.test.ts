@@ -7,7 +7,7 @@ import { linkKeys } from "./model.ts";
 import { mateVariablesScope } from "./families/mateVariables.ts";
 import {
   accountReadsAtom,
-  projectPublicAccessAtom,
+  projectAddressesAtom,
   projectStandingAtom,
   readMateFlag,
   readMateFlagOnceLive,
@@ -64,7 +64,7 @@ it("ST32: A project's public access is read from its own routings while the orga
     },
     renewHeld: () => {},
   });
-  const atom = projectPublicAccessAtom("p1");
+  const atom = projectAddressesAtom("p1");
   const stop = registry.mount(atom);
   const scope = routingsScope(ORG);
   for (const event of [

@@ -12,7 +12,7 @@ import { ProjectVaultPanel, useProjectVault } from "~/components/zerops/vault/Va
 import { useAccountDataOptional, useProjection } from "~/zerops/accountData";
 import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
-import { usePlaceAddresses } from "~/zerops/ownDomain";
+import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 
 import { valuesPanelKind, vaultCount, type ValuesPanelKind } from "../values/values.logic";

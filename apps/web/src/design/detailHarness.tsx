@@ -50,6 +50,7 @@ import {
   type MovedCommits,
   type ReleaseCreationFailure,
   type ReleaseDeployFailure,
+  isPlatformSubdomain,
   type ZeropsPublicRoute,
   type ZeropsRouteOffer,
 } from "@t3tools/client-runtime/zerops";
@@ -1270,7 +1271,15 @@ function StopState({ fixture }: { readonly fixture: StopFixture }) {
     row: stop,
     nowMs: NOW,
   });
-  const routes = fixture.routes ?? [];
+  // As `applicationPlaces` lists them: served, own domains first.
+  const routes = (fixture.routes ?? [])
+    .map((route) => ({
+      ...route,
+      serviceId: route.serviceId ?? route.service,
+      ownDomain: !isPlatformSubdomain(route.host),
+      state: "live" as const,
+    }))
+    .sort((left, right) => Number(right.ownDomain) - Number(left.ownDomain));
   const release = fixture.release ?? RELEASE_NONE;
   const waiting = production ? (fixture.waiting ?? []).flatMap((entry) => entry.commits) : [];
   const history = fixture.history ?? HISTORY;

@@ -4,6 +4,7 @@ import { formatDayAwareTimestamp, formatUpcomingTimestamp } from "~/timestampFor
 /** Projects presentation joins each row's keyed owner evidence, independently of its neighbors. */
 import { useAtomValue } from "@effect/atom-react";
 import {
+  applicationPlacesAtom,
   accountReadsAtom,
   hqProjectPerson,
   projectSummary,
@@ -101,6 +102,7 @@ export function projectsRowsAtom(input: ProjectsRowsInput, viewer?: string) {
           flow: reads,
           deployments: input.deployments,
           pending: group.pending,
+          places: get(applicationPlacesAtom(group.groupId)).places,
         }),
       );
       const statuses = environments.flatMap(({ item }, index) => {

@@ -11,7 +11,8 @@
  * (`withOwnWrites`): the organization's search finds a write seconds after Zerops took it.
  */
 import {
-  addresses,
+  NOT_READ_ADDRESSES,
+  projectAddresses,
   PROJECT_ROUTINGS_LISTING,
   type PlaceAddresses,
   type Projection,
@@ -88,18 +89,7 @@ const placeFacts: Projection<PlaceKey, PlaceFacts> = {
   equals: sameValue,
 };
 
-const NOT_READ = Atom.make<PlaceAddresses>({
-  state: "reading",
-  domains: [],
-  zerops: [],
-  ips: { zoneHasSharedV4: false },
-  portsState: "reading",
-  ports: [],
-  webTargets: [],
-  portTargets: [],
-  readsProject: false,
-  nothingDeployed: false,
-});
+const NOT_READ = Atom.make<PlaceAddresses>(NOT_READ_ADDRESSES);
 const NO_FACTS = Atom.make<PlaceFacts>({ name: undefined, ipv4: { state: "reading" } });
 
 /** One place's writes, as the sheet shows them and asks for them. */
@@ -179,7 +169,7 @@ export function AddressesSheetHost() {
   const key = selection?.key ?? null;
   const { operate, administer } = useProjectCapabilities(key?.projectId);
   const again = useAccountDataOptional()?.retry;
-  const read = useProjection(addresses, key, NOT_READ);
+  const read = useProjection(projectAddresses, key, NOT_READ);
   useDetailDemand(
     "publicRouting",
     PROJECT_ROUTINGS_LISTING,

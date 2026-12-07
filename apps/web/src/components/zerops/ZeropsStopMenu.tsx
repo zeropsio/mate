@@ -1,8 +1,7 @@
 import { useAddressesSheet } from "~/zerops/addressesSheet";
-import { usePublicAccess } from "~/zerops/usePublicAccess";
+import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { StopPublicAccessStatus } from "./StopPublicAccess";
-import type { ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
 import type { StopView } from "@t3tools/client-runtime/zerops/flow";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { MoreHorizontalIcon } from "lucide-react";
@@ -34,7 +33,6 @@ import { ZeropsRouteMenuItems } from "./ZeropsPublicRoutes";
 export function ZeropsStopMenu({
   name,
   stop,
-  routes,
   projectId,
   groupId,
   onOpenStop,
@@ -43,7 +41,6 @@ export function ZeropsStopMenu({
   readonly name: string;
   /** What the stop runs, or the line that stands in for it while that is not known. */
   readonly stop: StopView;
-  readonly routes: ReadonlyArray<ZeropsPublicRoute>;
   readonly projectId: string;
   /** The application that supplies the place's name to the addresses sheet; absent outside one. */
   readonly groupId?: string | undefined;
@@ -57,9 +54,9 @@ export function ZeropsStopMenu({
     readonly onRollBack: (from: HTMLElement) => void;
   };
 }) {
-  const publicAccess = usePublicAccess(projectId);
+  const publicAccess = usePlaceAddresses(projectId);
   const orgId = useAccountOrgId();
-  routes = publicAccess.bound ? publicAccess.routes : routes;
+  const routes = publicAccess.addresses.filter(({ state }) => state === "live");
   // `v1.4.0 · 77ab0e1 · tagged by ada` — the whole of what one row abbreviates.
   const version = stop.version;
   const detail =

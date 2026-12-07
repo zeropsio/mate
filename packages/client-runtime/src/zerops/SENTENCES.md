@@ -93,7 +93,6 @@ next: ZV556
 - ZV120 — An SVG blob is shown as inert text, never as an image, and a truncated image is never rendered
 - ZV121 — The data console quotes identifiers per dialect and escapes quotes, backslashes and LIKE wildcards
 - ZV122 — A project joins an application only where HQ places it, whatever its tags
-- ZV125 — A route is offered for an unpublished HTTP service on its lowest port, never for the Mate's own door or the platform's service
 - ZV126 — A published page's wrapper loads only its own document and allows no network: inline scripts, styles and data pictures only
 - ZV127 — No theme value or bridge token can close the published page's style or script element
 - ZV128 — A Mate at or above the protocol minimum is opened whatever its GUI version; one below is refused

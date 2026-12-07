@@ -26,16 +26,13 @@ import {
 } from "./mateParts.ts";
 import { PHASE_WORDS as addressRoleTitle } from "./phaseWords.ts";
 import { displayChangeTitle, type FlowPullRequest } from "./projectFlow.ts";
-import { isPlatformSubdomain, type ZeropsPublicRoute } from "./publicRoutes.ts";
+import type { ZeropsPublicRoute } from "./publicRoutes.ts";
 import { acceptedVersionOfRun } from "./runVersion.ts";
 import type { PoolPair } from "./servicePairs.ts";
 import { previewAtAddress, type PreviewAtAddress, type YourAppRead } from "./yourAppHas.ts";
 
 export { offered };
 export { addressAt, addressAtUrl, firstAddress } from "./addressFirst.ts";
-
-const ownDomainsFirst = (left: { readonly url: string }, right: { readonly url: string }) =>
-  Number(isPlatformSubdomain(left.url)) - Number(isPlatformSubdomain(right.url));
 
 type PreviewPlacement =
   | { readonly kind: "work" }
@@ -55,6 +52,8 @@ export interface AppAddress {
   readonly projectId?: string;
   readonly mate?: { readonly projectId: string; readonly name: string };
   readonly part?: string;
+  /** A place address on the project's own domain, as `applicationPlaces` says it. */
+  readonly ownDomain?: boolean;
   readonly serviceType?: string | undefined;
   readonly change?: {
     readonly repo: string;
@@ -80,7 +79,9 @@ type AddressStop = Extract<AddressVersion, { role: "production" | "stage" }> & {
   readonly environmentId?: string;
   readonly projectId: string | undefined;
   readonly name: string | undefined;
-  readonly addresses: ReadonlyArray<GroupFlowAddress>;
+  readonly addresses: ReadonlyArray<
+    Pick<GroupFlowAddress, "service" | "url"> & Partial<Pick<GroupFlowAddress, "ownDomain">>
+  >;
   readonly versionKey: string | undefined;
 };
 
@@ -148,7 +149,10 @@ export function appPlaceStops(
             projectId: undefined,
             name: undefined,
             addresses:
-              production.address === null ? [] : [{ service: "main", url: production.address }],
+              production.address === null
+                ? []
+                : // Production outside Zerops answers at the person's own address, never `*.zerops.app`.
+                  [{ service: "main", url: production.address, ownDomain: true }],
             versionKey: undefined,
           },
         ]
@@ -529,7 +533,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
       service,
       projectId,
       routePort,
-    }: GroupFlowAddress &
+    }: Pick<GroupFlowAddress, "service" | "url"> &
       Pick<AddressSite, "routePort"> & { readonly projectId: string | undefined },
     address: Omit<AppAddress, "key" | "host" | "url" | "answers" | "line" | "serviceType">,
     version: AddressVersion,
@@ -548,7 +552,8 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
   };
   for (const kind of ["production", "stage"] as const) {
     for (const place of input.places.filter((place) => place.role === kind)) {
-      for (const source of [...place.addresses].sort(ownDomainsFirst))
+      // In the place's order, own domains first (`applicationPlaces`).
+      for (const source of place.addresses)
         add(
           { ...source, projectId: place.projectId },
           {
@@ -557,6 +562,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
             ...(place.environmentId === undefined ? {} : { environmentId: place.environmentId }),
             ...(place.projectId === undefined ? {} : { projectId: place.projectId }),
             part: source.service,
+            ownDomain: source.ownDomain === true,
             tab: placeTab(place),
             versionKey: place.versionKey,
           },

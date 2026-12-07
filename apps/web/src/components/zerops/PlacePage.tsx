@@ -11,6 +11,7 @@ import {
   hqNavigation,
   environmentById,
   NOT_READ_INVENTORY,
+  type PublicAddress,
   type VaultView,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
@@ -18,7 +19,7 @@ import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import { useProjection } from "~/zerops/accountData";
 import { useReleaseOffer, type ReleaseOffer } from "./ZeropsReleaseVerb";
-import { usePublicAccess } from "~/zerops/usePublicAccess";
+import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useProjectRoleOffers } from "~/zerops/usePlatformCapabilities";
 import { StopVaultDrawer } from "./vault/StopVault";
 import { useProjectVault } from "./vault/VaultPanelContainer";
@@ -56,7 +57,6 @@ import {
   movedCount,
   releaseTagsByCommit,
   type MovedCommits,
-  type ZeropsPublicRoute,
   type CanonicalEnvironmentRow as EnvironmentRow,
   type CompareRead,
   type FlowReleaseRow,
@@ -461,7 +461,7 @@ function ZeropsProjectStopDetailPage({
   // Who a failure here is offered to: the person's own Mate in the project, used last first.
   const [fixer] = useFixMates({ projectId, groupId });
   const askMateToFix = useAskMateToFix();
-  const publicAccess = usePublicAccess(projectId);
+  const publicAccess = usePlaceAddresses(projectId);
   const { manageAddresses } = useProjectRoleOffers(projectId);
   // Who reaches the place, for the aside's card; its names are project Settings' Access's.
   const access = usePlaceAccessPeople({
@@ -469,8 +469,9 @@ function ZeropsProjectStopDetailPage({
     kind: stop?.tier ?? "production",
     name: stop?.name,
   });
-  const routes = publicAccess.routes;
-  const offers = publicAccess.offers;
+  const { addresses } = publicAccess;
+  const routes = useMemo(() => addresses.filter(({ state }) => state === "live"), [addresses]);
+  const offers = useMemo(() => addresses.filter(({ state }) => state === "off"), [addresses]);
   const route = useEnableRoute();
   const inventory = useInventoryRead();
   const platform = useStopServices(
@@ -645,7 +646,9 @@ function ZeropsProjectStopDetailPage({
               }
         }
         offerAddressSetup={
-          stage && publicAccess.state === "ready" && publicAccess.pending.length === 0
+          stage &&
+          publicAccess.state === "ready" &&
+          !publicAccess.addresses.some(({ state }) => state === "pending")
         }
         readAgain={<StopReadAgain projectId={projectId} />}
         runningNow={runningNow}
@@ -1159,7 +1162,7 @@ export function ZeropsStopPane({
   /** A production's services whose commit cannot be told, said beside what waits. */
   readonly untold: ReadonlyArray<string>;
   /** Every public address of the stop, for its menu; each service row lists its own. */
-  readonly routes: ReadonlyArray<ZeropsPublicRoute>;
+  readonly routes: ReadonlyArray<PublicAddress>;
   /** A production's releases, newest first; empty for a stage. */
   readonly releases: ReadonlyArray<FlowReleaseRow>;
   /**
@@ -1367,7 +1370,6 @@ export function ZeropsStopPane({
               name={head.title}
               projectId={projectId}
               onOpenStop={undefined}
-              routes={routes}
               stop={view}
               {...(rollBackTo === undefined
                 ? {}

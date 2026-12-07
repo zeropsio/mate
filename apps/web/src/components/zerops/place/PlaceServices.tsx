@@ -9,19 +9,14 @@
  * Addresses card's (`PlaceAddressCard`), and a service the recipe declares and Zerops lacks stands as
  * an empty slot (`PlaceMissingService`).
  */
+import type { PublicAddress } from "@t3tools/client-runtime/data";
 import type { DeployAnswerJob } from "@t3tools/client-runtime/zerops/hq";
-import {
-  flowVerbLabel,
-  isPlatformSubdomain,
-  shortCommit,
-  type ZeropsPublicRoute,
-  type ZeropsRouteOffer,
-} from "@t3tools/client-runtime/zerops";
+import { flowVerbLabel, shortCommit, type ZeropsRouteOffer } from "@t3tools/client-runtime/zerops";
 import { NOT_PUBLIC_YET, type RunAgain } from "@t3tools/client-runtime/zerops/flow";
 import { ArrowUpRightIcon, ExternalLinkIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { usePublicAccess } from "~/zerops/usePublicAccess";
+import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { Button, InlineButton } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator } from "../../ui/menu";
@@ -392,19 +387,17 @@ export function PlaceAddressCard({
   enablingServiceId,
 }: {
   readonly projectId: string;
-  readonly routes: ReadonlyArray<ZeropsPublicRoute>;
+  readonly routes: ReadonlyArray<PublicAddress>;
   readonly offers: ReadonlyArray<ZeropsRouteOffer>;
   readonly onEnableRoute: ((serviceId: string) => void) | undefined;
   readonly enablingServiceId: string | null;
 }) {
-  const publicAccess = usePublicAccess(projectId);
+  const publicAccess = usePlaceAddresses(projectId);
   // Nothing to offer where the caller cannot act on it — a row with a button that does nothing is
   // worse than no row.
   const shownOffers = onEnableRoute === undefined ? [] : offers;
-  const ordered = [
-    ...routes.filter((route) => !isPlatformSubdomain(route.host)),
-    ...routes.filter((route) => isPlatformSubdomain(route.host)),
-  ];
+  // In the place's order, own domains first (`applicationPlaces`).
+  const ordered = routes;
   const nothing =
     (!publicAccess.bound || publicAccess.state === "ready") &&
     ordered.length === 0 &&
@@ -420,7 +413,7 @@ export function PlaceAddressCard({
         </Text>
       ) : null}
       {ordered.map((route) => {
-        const subdomain = isPlatformSubdomain(route.host);
+        const subdomain = !route.ownDomain;
         return (
           <Row
             data-zerops-place-address=""

@@ -23,12 +23,12 @@ import {
   deployedVersion,
   type CanonicalEnvironmentRow as EnvironmentRow,
   type FlowPullRequest,
-  type ZeropsPublicRoute,
+  isPlatformSubdomain,
 } from "@t3tools/client-runtime/zerops";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
 import type { SidebarProjectFlow } from "~/components/zerops/SidebarZeropsTree";
-import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
+import type { PublicAddress, ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -39,8 +39,16 @@ const sha = (seed: string) => seed.padEnd(40, "0").slice(0, 40);
 const group = (appId: string, appName: string) => ({ appId, appName });
 type PlanGroup = ReturnType<typeof group>;
 
-function routes(...hosts: ReadonlyArray<string>): ReadonlyArray<ZeropsPublicRoute> {
-  return hosts.map((host) => ({ service: "app", port: 80, host, url: `https://${host}` }));
+function routes(...hosts: ReadonlyArray<string>): ReadonlyArray<PublicAddress> {
+  return hosts.map((host) => ({
+    service: "app",
+    serviceId: "app",
+    port: 80,
+    host,
+    url: `https://${host}`,
+    ownDomain: !isPlatformSubdomain(host),
+    state: "live",
+  }));
 }
 
 /**
@@ -123,7 +131,7 @@ function stop(
     group: "unavailable",
     reason: "no Zerops Mate container in this project",
     missingContainer: true,
-    routes: routes(...options.hosts),
+    addresses: routes(...options.hosts),
     services: {
       hostnames: ["app"],
       deployedAt:

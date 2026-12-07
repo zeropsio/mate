@@ -1,5 +1,26 @@
-// Every way the internet reaches one place: the shapes `data/projections/addresses.ts` derives and the
-// addresses sheet and `servedAddresses.ts` read.
+// Every way the internet reaches one place: the shapes `data/projections/applicationPlaces.ts`
+// derives and every surface that shows a place's addresses reads.
+
+/**
+ * Where an address stands, by the one rule (`applicationPlaces.ts`): `live` where a routing serves
+ * it; `pending` where it is routed or its service's switch is on and nothing serves it yet; `off`
+ * where its service serves the web with its switch off: the address turning it on publishes.
+ */
+export type PublicAddressState = "live" | "pending" | "off";
+
+/** One address a place answers at, or will. */
+export interface PublicAddress {
+  /** The service it reaches, by hostname. */
+  readonly service: string;
+  readonly serviceId: string;
+  readonly port: number;
+  readonly url: string;
+  /** The URL without its scheme: what a row shows and what a person copies. */
+  readonly host: string;
+  /** A domain of the project's own, not the platform's `*.zerops.app` subdomain. */
+  readonly ownDomain: boolean;
+  readonly state: PublicAddressState;
+}
 
 /**
  * How far a domain is from answering, in the order a new one goes through:
@@ -113,6 +134,8 @@ export interface ServicePortChoice {
 export interface PlaceAddresses {
   /** `reading` until services, routings and the project are read; `failed` where any is refused. */
   readonly state: "ready" | "reading" | "failed";
+  /** Every address, own domains first, then by service and port. */
+  readonly addresses: ReadonlyArray<PublicAddress>;
   readonly domains: ReadonlyArray<AddressDomain>;
   readonly zerops: ReadonlyArray<ZeropsAddress>;
   readonly ips: PlaceIps;

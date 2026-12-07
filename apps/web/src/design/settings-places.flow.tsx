@@ -158,6 +158,7 @@ const addresses: PlaceAddresses = {
   state: "ready",
   domains: [],
   zerops: [],
+  addresses: [],
   ips: { sharedV4: "192.0.2.10", v6: "2001:db8::10", zoneHasSharedV4: false },
   portsState: "ready",
   ports: [],
@@ -168,6 +169,17 @@ const addresses: PlaceAddresses = {
 };
 const weather: PlaceAddresses = {
   ...addresses,
+  addresses: [
+    {
+      service: "weather",
+      serviceId: "weather",
+      port: 8080,
+      url: "https://weather-example.prg1.zerops.app",
+      host: "weather-example.prg1.zerops.app",
+      ownDomain: false,
+      state: "live",
+    },
+  ],
   zerops: [
     {
       serviceId: "weather",
@@ -197,6 +209,44 @@ const ownDomain: AddressDomain = {
 };
 const harborAddresses: PlaceAddresses = {
   ...addresses,
+  addresses: [
+    {
+      service: "web",
+      serviceId: "web",
+      port: 3000,
+      url: "https://harbor.example",
+      host: "harbor.example",
+      ownDomain: true,
+      state: "live",
+    },
+    {
+      service: "web",
+      serviceId: "web",
+      port: 3000,
+      url: "https://www.harbor.example",
+      host: "www.harbor.example",
+      ownDomain: true,
+      state: "pending",
+    },
+    {
+      service: "api",
+      serviceId: "api",
+      port: 3000,
+      url: "https://api-harbor.zerops.app",
+      host: "api-harbor.zerops.app",
+      ownDomain: false,
+      state: "live",
+    },
+    {
+      service: "web",
+      serviceId: "web",
+      port: 3000,
+      url: "https://web-harbor.zerops.app",
+      host: "web-harbor.zerops.app",
+      ownDomain: false,
+      state: "live",
+    },
+  ],
   domains: [
     ownDomain,
     {
@@ -228,6 +278,17 @@ const harborAddresses: PlaceAddresses = {
 };
 const stageAddresses: PlaceAddresses = {
   ...addresses,
+  addresses: [
+    {
+      service: "web",
+      serviceId: "web",
+      port: 3000,
+      url: "https://web-harbor-stage.zerops.app",
+      host: "web-harbor-stage.zerops.app",
+      ownDomain: false,
+      state: "live",
+    },
+  ],
   zerops: [
     {
       serviceId: "web",
@@ -246,6 +307,17 @@ const stageAddresses: PlaceAddresses = {
 };
 const euAddresses: PlaceAddresses = {
   ...addresses,
+  addresses: [
+    {
+      service: "web",
+      serviceId: "web",
+      port: 3000,
+      url: "https://web-harbor-eu.zerops.app",
+      host: "web-harbor-eu.zerops.app",
+      ownDomain: false,
+      state: "live",
+    },
+  ],
   zerops: [
     {
       serviceId: "web",

@@ -1001,16 +1001,10 @@ export function ZeropsProjectsContent({
         actions={menu?.entries ?? []}
         enablingServiceId={route.enablingServiceId}
         label={`More for ${projectNameInApp(candidate.project)}`}
-        projectId={
-          !setupOnly && (tags.role === "prod" || tags.role === "stage")
-            ? candidate.project.id
-            : undefined
-        }
-        offers={setupOnly ? undefined : candidate.routeOffers}
+        projectId={setupOnly ? undefined : candidate.project.id}
         onEnableRoute={(offer) => {
           void route.enable(candidate.project.id, offer.serviceId);
         }}
-        routes={setupOnly ? undefined : candidate.routes}
       />
     );
   };

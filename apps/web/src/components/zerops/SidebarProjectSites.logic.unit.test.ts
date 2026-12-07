@@ -4,6 +4,7 @@ import {
   mateAddressSites,
   type MateAddressFacts,
   type AppAddressesInput,
+  type GroupFlowAddress,
   type GroupFlowStop,
 } from "@t3tools/client-runtime/zerops";
 import {
@@ -61,6 +62,19 @@ function readMate(mate: MateAddressFacts) {
 }
 
 const lapsed = { step: "grants", code: "token_expired", at: AT, origin: "zerops" };
+
+/** A served `*.zerops.app`-style address as the `applicationPlaces` rule lists it. */
+function liveAddress(service: string, url: string): GroupFlowAddress {
+  return {
+    service,
+    serviceId: service,
+    port: 80,
+    url,
+    host: url.replace(/^https?:\/\//u, ""),
+    ownDomain: false,
+    state: "live",
+  };
+}
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | return standing === "going" || standing === "waiting"; → return standing === "going";
 it("MN431: A project's menu row says Setting up while HQ's frame shows its application adding a stage or a production or setting up a deploy key, open or waiting on its maker, and says nothing of it once it failed, of Put it live, or of none; breaks: a second device's menu shows no stage being added", () => {
@@ -163,7 +177,7 @@ it("MN358: A failed Stage names the active change Sites shows or the one service
     state: "failed",
     source: "main",
     version: sidebarStageActive.version,
-    addresses: [{ service: "web", url: "https://sprig-stage.example.test" }],
+    addresses: [liveAddress("web", "https://sprig-stage.example.test")],
   } as const satisfies GroupFlowStop;
   const menu = (stageStop: GroupFlowStop, changes = merged) =>
     stageMenu({
@@ -193,7 +207,7 @@ it("MN358: A failed Stage names the active change Sites shows or the one service
   expect(menu(stop, [sidebarStageChange])?.note).toBe(
     "The last deploy failed. web is still serving.",
   );
-  const second = { service: "api", url: "https://api.sprig-stage.example.test" };
+  const second = liveAddress("api", "https://api.sprig-stage.example.test");
   expect(
     menu({ ...stop, addresses: [...stop.addresses, second] }, [sidebarStageChange])?.note,
   ).toBe("The last deploy failed. The previous version is still serving.");

@@ -435,12 +435,14 @@ function overviewStop(
     presence: "known",
     group: "unavailable",
     missingContainer: true,
-    routes: hosts.map((host) => ({
+    addresses: hosts.map((host) => ({
       host,
       service: "web",
       serviceId,
       port: 80,
       url: `https://${host}`,
+      ownDomain: !host.endsWith(".zerops.app"),
+      state: "live",
     })),
     services: {
       hostnames: ["web"],
@@ -660,7 +662,7 @@ function stoppedOverview(search: SettingsSearch = {}) {
         projectFixtureWeb(eu),
       ],
       routings: stops.map((stop) =>
-        overviewAddress(stop.project.id, stop.routes?.map((route) => route.host) ?? []),
+        overviewAddress(stop.project.id, stop.addresses?.map((address) => address.host) ?? []),
       ),
       stopServices: {
         [prod]: stopServices(prod, running),

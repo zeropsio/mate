@@ -1,4 +1,4 @@
-import type { AddressDomain, PlaceAddresses } from "@t3tools/client-runtime/data";
+import type { AddressDomain, PlaceAddresses, PublicAddress } from "@t3tools/client-runtime/data";
 import type { ComponentProps } from "react";
 
 import type { AddressesSheet } from "~/components/zerops/addresses/AddressesSheet";
@@ -64,6 +64,17 @@ const certificateRefused = domain("rt-f", "fjord.test", "certificate-failed", {
   checkedAt,
 });
 
+function publicAddress(
+  serviceId: string,
+  service: string,
+  port: number,
+  host: string,
+  ownDomain: boolean,
+  state: PublicAddress["state"],
+): PublicAddress {
+  return { service, serviceId, port, url: `https://${host}`, host, ownDomain, state };
+}
+
 const appAddress = {
   serviceId: "svc-app",
   serviceName: "app",
@@ -118,6 +129,14 @@ const addresses: PlaceAddresses = {
     domain("rt-shop", "www.shop.example", "live", shopRouting),
   ],
   zerops: [appAddress, apiAddress],
+  addresses: [
+    publicAddress("svc-app", "app", 3000, "shop.example", true, "live"),
+    publicAddress("svc-app", "app", 3000, "www.shop.example", true, "live"),
+    publicAddress("svc-api", "api", 8080, "blog.example", true, "pending"),
+    publicAddress("svc-api", "api", 8080, "www.blog.example", true, "pending"),
+    publicAddress("svc-app", "app", 3000, appAddress.hosts[0]!.host, false, "live"),
+    publicAddress("svc-api", "api", 8080, apiAddress.hosts[0]!.host, false, "live"),
+  ],
   ips: {
     v6: "2001:db8:4a7:1d::1",
     sharedV4: "198.51.100.42",
@@ -139,6 +158,7 @@ const none: PlaceAddresses = {
   state: "reading",
   domains: [],
   zerops: [],
+  addresses: [],
   ips: { zoneHasSharedV4: false },
   portsState: "reading",
   ports: [],

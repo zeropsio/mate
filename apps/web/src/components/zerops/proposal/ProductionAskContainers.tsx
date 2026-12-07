@@ -27,7 +27,7 @@ import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { MateFace } from "../primitives";
 import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
-import { useProductionAddresses } from "~/zerops/useProductionAddresses";
+import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { releaseOfferView } from "./productionAsk.logic";
 import { ReleaseOfferAskCard, type ReleaseOfferChange } from "./ProductionAskCards";
 import { approveAuthority } from "./proposal.logic";
@@ -106,7 +106,9 @@ export function ReleaseOfferAsk({
   const mates = useZeropsReviewMates(groupId);
   const openReview = useOpenReview();
   const live = productionRelease(flow);
-  const address = useProductionAddresses(live?.projectId)[0]?.url;
+  const address = usePlaceAddresses(live?.projectId).addresses.find(
+    ({ state }) => state === "live",
+  )?.url;
   const offer = flow?.release;
   const view = releaseOfferView({
     params: proposal.params,

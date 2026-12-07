@@ -31,7 +31,7 @@ import { useMutedMates } from "~/zerops/mutedMates";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useProjectTopology } from "~/zerops/useProjectTopology";
-import { usePublicAccess } from "~/zerops/usePublicAccess";
+import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 import { useZeropsMateCopies } from "~/zerops/useZeropsFeeds";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
@@ -128,7 +128,7 @@ export function MateDetail({
   const copies = useZeropsMateCopies(controlsEnvironment ?? null);
   // The person's own Zerops session reads the project: what Zerops shows their role, the page shows.
   const platformAccess = useProjectCapabilities(reach.live ? projectId : undefined).read;
-  const publicAccess = usePublicAccess(platformAccess ? projectId : undefined);
+  const publicAccess = usePlaceAddresses(platformAccess ? projectId : undefined);
   const openAddresses = useAddressesSheet((state) => state.open);
   const vault = useProjectVault(platformAccess && orgId !== null ? projectId : null);
   const [panel, setPanel] = useState<MateConfigurationPanel | null>(null);
@@ -171,7 +171,7 @@ export function MateDetail({
   });
   const addressLine =
     publicAccess.state === "ready" ? (
-      `${publicAccess.routes.length || "None"} open to the web`
+      `${publicAccess.addresses.filter(({ state }) => state === "live").length || "None"} open to the web`
     ) : publicAccess.state === "failed" ? (
       <Badge dot tone="danger">
         Couldn’t read the addresses

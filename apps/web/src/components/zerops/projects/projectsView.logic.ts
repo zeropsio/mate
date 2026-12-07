@@ -16,7 +16,6 @@ import {
   firstDeployTone,
   hasMate,
   projectNameInApp,
-  placeAddresses,
   releaseContentsSummary,
   releaseInFlightReason,
   type CanonicalEnvironmentRow as EnvironmentRow,
@@ -54,7 +53,13 @@ import {
   type ZeropsAgentActivity,
 } from "@t3tools/client-runtime/data";
 import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
-import { COMING_UP_LINE, NOT_SET_UP_LINE, type MenuTreeState } from "@t3tools/client-runtime/data";
+import {
+  COMING_UP_LINE,
+  NOT_SET_UP_LINE,
+  type ApplicationPlace,
+  type MenuTreeState,
+  type PublicAddress,
+} from "@t3tools/client-runtime/data";
 
 /** The page's URL: `/zerops?group=<groupId>` opens that project's row. */
 /**
@@ -468,7 +473,7 @@ interface GroupMemberFacts {
 
 /** A group member as the group tree carries it: a candidate, with what its container serves. */
 type GroupMemberCandidate = ZeropsCandidate & {
-  readonly routes?: ReadonlyArray<ZeropsPublicRoute>;
+  readonly addresses?: ReadonlyArray<PublicAddress>;
   readonly services?: ZeropsEnvironmentServices;
 };
 
@@ -520,7 +525,7 @@ export function groupMemberFactsOf<T extends GroupMemberCandidate>(
                   : undefined,
           }
         : undefined,
-      routes: item.routes ?? [],
+      routes: (item.addresses ?? []).filter(({ state }) => state === "live"),
       hostnames: item.services?.hostnames ?? [],
       pools: item.services?.pools ?? [],
       controlPlane: item.service?.name,
@@ -621,8 +626,13 @@ export function groupFlowInputOf(input: {
   readonly deployments: ReadonlyMap<string, Shown<Deployment>> | undefined;
   /** The group's creations under way (the group tree's `pending`). */
   readonly pending: ReadonlyArray<ZeropsGroupPendingMember>;
+  /** The application's places (`applicationPlaces`); `undefined` while HQ has not told them. */
+  readonly places: ReadonlyArray<ApplicationPlace> | undefined;
 }): GroupFlowInput {
   const { flow } = input;
+  // A stop's addresses are its place's: HQ says which places exist, the projection where each answers.
+  const addressesOf = (environmentId: string | undefined) =>
+    input.places?.find((place) => place.environmentId === environmentId)?.addresses ?? [];
   const listedIds = new Set(input.members.map((member) => member.projectId));
   return {
     groupId: input.groupId,
@@ -662,7 +672,7 @@ export function groupFlowInputOf(input: {
             tier,
             row,
             deployment: input.deployments?.get(member.projectId),
-            addresses: placeAddresses(member.routes),
+            addresses: addressesOf(row?.id),
           },
         ];
       }),
@@ -680,7 +690,7 @@ export function groupFlowInputOf(input: {
             row,
             deployment:
               target.kind === "zerops" ? input.deployments?.get(target.projectId) : undefined,
-            addresses: [],
+            addresses: addressesOf(row.id),
           },
         ];
       }),

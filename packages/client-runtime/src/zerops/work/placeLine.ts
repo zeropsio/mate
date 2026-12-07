@@ -6,7 +6,6 @@ import type { AppAddress, AppPlaceVersion } from "../appAddresses.ts";
 import { OUTSIDE_MATE, type GroupFlowProduction } from "../groupFlow.ts";
 import { operationFailureWords } from "../hq/operationFailure.ts";
 import { PHASE_WORDS, PLACE_STATE_WORDS, PLACE_WORDS, WORK_PLACE_WORDS } from "../phaseWords.ts";
-import { isPlatformSubdomain } from "../publicRoutes.ts";
 import type { ReleaseFailure } from "../releaseFacts.ts";
 import type { ReleaseOutcome } from "../reviewVerdict.ts";
 import { stageLine, type StageReader, type StageStanding } from "./stageLine.ts";
@@ -247,25 +246,23 @@ type PlaceAddress = Pick<AppAddress, "url" | "part" | "answers">;
 
 /** Open the project's own domain when offered, otherwise its first address. */
 export function putLiveAddress(addresses: ReadonlyArray<{ readonly url: string }>) {
-  return addressLink(preferredAddress("production", addresses));
+  return addressLink(preferredAddress(addresses));
 }
 
+/** A place stands at its first address: `applicationPlaces` orders its own domains first. */
 function preferredAddress<Address extends { readonly url: string }>(
-  tier: "production" | "stage",
   addresses: ReadonlyArray<Address>,
 ): Address | undefined {
-  return (
-    addresses.find(({ url }) => isPlatformSubdomain(url) === (tier === "stage")) ?? addresses[0]
-  );
+  return addresses[0];
 }
 
 export function placeLineAddress<Address extends PlaceAddress>(line: {
   readonly kind: "production" | "stage";
   readonly addresses: ReadonlyArray<Address>;
 }): Address | undefined {
-  const addresses = line.addresses.filter(({ answers }) => offered({ place: line.kind, answers }));
-  const web = line.kind === "production" ? addresses.filter(({ part }) => part === "web") : [];
-  return preferredAddress(line.kind, web.length === 0 ? addresses : web);
+  return preferredAddress(
+    line.addresses.filter(({ answers }) => offered({ place: line.kind, answers })),
+  );
 }
 
 function addressLink(first: { readonly url: string } | undefined) {

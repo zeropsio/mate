@@ -45,6 +45,7 @@
  * @module groupFlow
  */
 
+import type { PublicAddress } from "./placeAddresses.ts";
 import type { EnvironmentBirth } from "@t3tools/shared/hqDeploys";
 import type { HqNavigationReleaseOffer } from "@t3tools/shared/hqStream";
 import type { RoleProjectKind } from "@t3tools/shared/zeropsRoles";
@@ -71,7 +72,6 @@ import {
 } from "./projectAttention.ts";
 import { byNewest, type FlowPullRequest } from "./projectFlow.ts";
 import { standingRow } from "./standingTable.ts";
-import { isPlatformSubdomain, type ZeropsPublicRoute } from "./publicRoutes.ts";
 import { shortCommit, type ReleaseGate } from "./release.ts";
 import { REVIEW_LABEL, REVIEW_RELEASE_LABEL } from "./reviewVerdict.ts";
 import type { MatePart } from "./mateParts.ts";
@@ -134,7 +134,7 @@ export interface GroupFlowStopInput {
     | undefined;
   /** The platform's pushed answer (`ZeropsProjectFlowValue.deployments`); `undefined` unread. */
   readonly deployment: Shown<Deployment> | undefined;
-  /** Its public addresses, one per service it serves ({@link placeAddresses}). */
+  /** Its place's addresses, live and pending, own domains first (`applicationPlaces`). */
   readonly addresses: ReadonlyArray<GroupFlowAddress>;
 }
 
@@ -213,7 +213,7 @@ export interface GroupFlowStop {
   readonly activeWhileDeploying?: Extract<Deployment, { readonly kind: "running" }>;
   /** What feeds it — `main` for a stage, `release` for a production; `undefined` undeclared. */
   readonly source: string | undefined;
-  /** Its public addresses, one per service it serves ({@link placeAddresses}). */
+  /** Its place's addresses, live and pending, own domains first (`applicationPlaces`). */
   readonly addresses: ReadonlyArray<GroupFlowAddress>;
   /** The runtime answer while the flow names nothing, or while its read failed. */
   readonly readLine?: string;
@@ -698,31 +698,5 @@ export function groupFlow(input: GroupFlowInput): GroupFlow {
   };
 }
 
-/** A place's public address, by the service it reaches. */
-export interface GroupFlowAddress {
-  readonly service: string;
-  readonly url: string;
-}
-
-/**
- * A stage's or production's doors, one per service it serves: each service's first route, as the
- * conversation's list of addresses takes it — a second port is the same page, not another door.
- * One address stood for the place, whichever service sorted first, and a production serving a
- * backend and a storefront opened the backend (the owner's question of a preview, 2026-10-11,
- * holds of every place: "preview of what? there are multiple services, backend, frontend, how do
- * you know?").
- */
-export function placeAddresses(
-  routes: ReadonlyArray<Pick<ZeropsPublicRoute, "service" | "url">>,
-): ReadonlyArray<GroupFlowAddress> {
-  // A service's own domain is its door over the platform's subdomain, which its routes list first:
-  // people reach a production at the domain its owner gave it.
-  const doorOf = new Map<string, GroupFlowAddress>();
-  for (const route of routes) {
-    const held = doorOf.get(route.service);
-    if (held !== undefined && !(isPlatformSubdomain(held.url) && !isPlatformSubdomain(route.url)))
-      continue;
-    doorOf.set(route.service, { service: route.service, url: route.url });
-  }
-  return [...doorOf.values()];
-}
+/** A place's public address (`applicationPlaces`), live or pending. */
+export type GroupFlowAddress = PublicAddress;

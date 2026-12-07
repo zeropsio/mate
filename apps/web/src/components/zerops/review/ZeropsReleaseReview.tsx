@@ -145,7 +145,7 @@ import {
   type ReleaseValueWrite,
 } from "./releaseSheet.logic";
 import { useGroupName } from "./reviewReads";
-import { useProductionAddresses } from "~/zerops/useProductionAddresses";
+import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import {
   productionBefore,
@@ -415,12 +415,14 @@ function ReleaseData({
   // Production's Zerops project, where it is one: a Git destination has no addresses here.
   const productionProject =
     production?.target.kind === "zerops" ? production.target.projectId : undefined;
-  const productionAddresses = useProductionAddresses(productionProject);
+  const productionAddresses = usePlaceAddresses(productionProject).addresses.filter(
+    ({ state }) => state === "live",
+  );
   // Stage, where what goes out ran: its site beside its result in the head.
   const stageTarget = flow.environmentInputs.find((entry) => entry.id === mainStage?.id)?.target;
-  const [stageSite] = useProductionAddresses(
+  const stageSite = usePlaceAddresses(
     stageTarget?.kind === "zerops" ? stageTarget.projectId : undefined,
-  );
+  ).addresses.find(({ state }) => state === "live");
   const mark = useProjectMarkFaces(flow.groupId);
   // Its Where row follows HQ's deploys of it: released is said with them, never before.
   const followed = useDeployAnswerFollowing(useReviewDeploys(press)).answer;
@@ -1128,7 +1130,7 @@ export interface ReleaseReviewViewProps {
   readonly production?:
     | {
         readonly at: string | undefined;
-        readonly addresses: ReadonlyArray<GroupFlowAddress>;
+        readonly addresses: ReadonlyArray<Pick<GroupFlowAddress, "service" | "url">>;
         readonly parts: ReadonlyArray<{
           readonly hostname: string;
           readonly version: string | undefined;

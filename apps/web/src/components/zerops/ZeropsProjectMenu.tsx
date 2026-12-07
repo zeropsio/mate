@@ -1,4 +1,4 @@
-import { usePublicAccess } from "~/zerops/usePublicAccess";
+import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { StopPublicAccessStatus } from "./StopPublicAccess";
 /**
  * The quiet actions on the projects screen — a Mate's, an environment's, a
@@ -6,7 +6,7 @@ import { StopPublicAccessStatus } from "./StopPublicAccess";
  * first, as a group, when the caller knows it; then the actions. What each
  * action does belongs to the caller.
  */
-import type { ZeropsPublicRoute, ZeropsRouteOffer } from "@t3tools/client-runtime/zerops";
+import type { ZeropsRouteOffer } from "@t3tools/client-runtime/zerops";
 import { EllipsisIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -39,28 +39,22 @@ export function ZeropsProjectMenu({
   label,
   projectId,
   actions,
-  routes,
-  offers,
   onEnableRoute,
   enablingServiceId,
 }: {
   /** What the trigger is for, read by assistive tech. */
   readonly label: string;
+  /** The project whose addresses the menu lists; without one it lists none. */
   readonly projectId?: string | undefined;
   readonly actions: ReadonlyArray<ZeropsMenuEntry>;
-  /**
-   * The environment's public routes. Absent means unknown, and the group is
-   * left out; an empty list is known, and the group says so.
-   */
-  readonly routes?: ReadonlyArray<ZeropsPublicRoute> | undefined;
-  /** What could be published and is not (`publicRoutes.ts`). */
-  readonly offers?: ReadonlyArray<ZeropsRouteOffer> | undefined;
   readonly onEnableRoute?: (offer: ZeropsRouteOffer) => void;
   readonly enablingServiceId?: string | null;
 }): ReactNode {
-  const publicAccess = usePublicAccess(projectId);
-  routes = publicAccess.bound ? publicAccess.routes : routes;
-  offers = publicAccess.bound ? publicAccess.offers : offers;
+  const publicAccess = usePlaceAddresses(projectId);
+  const routes = publicAccess.bound
+    ? publicAccess.addresses.filter(({ state }) => state === "live")
+    : undefined;
+  const offers = publicAccess.addresses.filter(({ state }) => state === "off");
   if (actions.length === 0 && routes === undefined && projectId === undefined) return null;
   return (
     <Menu>
@@ -73,7 +67,7 @@ export function ZeropsProjectMenu({
         (publicAccess.bound && publicAccess.state !== "ready" && routes.length === 0) ? null : (
           <ZeropsRouteMenuItems
             enablingServiceId={enablingServiceId ?? null}
-            offers={offers ?? []}
+            offers={offers}
             routes={routes}
             {...(onEnableRoute === undefined ? {} : { onEnable: onEnableRoute })}
           />

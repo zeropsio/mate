@@ -69,7 +69,7 @@ import {
   readZeropsMembership,
   type CanonicalEnvironmentRow as EnvironmentRow,
   type FlowPullRequest,
-  type ZeropsPublicRoute,
+  isPlatformSubdomain,
   zeropsAccountDisplay,
 } from "@t3tools/client-runtime/zerops";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -144,7 +144,7 @@ import { resolveInitialThreadSidebarWidth } from "~/lib/threadSidebarWidth";
 import { spokenUpcomingTimestamp } from "~/timestampFormat";
 import { slashKeyOpensJumpBox } from "~/components/zerops/jumpSlash";
 import { useSidebarJump } from "~/components/zerops/sidebarJump";
-import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
+import type { PublicAddress, ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { PROJECT_ORDER_STORAGE_KEY, ProjectOrderSchema } from "~/zerops/projectOrderPreference";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 import { harnessAppBar } from "./app-bar.fixtures";
@@ -173,12 +173,15 @@ const sha = (seed: string) => seed.padEnd(40, "0").slice(0, 40);
 
 function routes(
   ...specs: ReadonlyArray<[service: string, host: string, port?: number]>
-): ReadonlyArray<ZeropsPublicRoute> {
+): ReadonlyArray<PublicAddress> {
   return specs.map(([service, host, port = 80]) => ({
     service,
+    serviceId: service,
     port,
     host,
     url: `https://${host}`,
+    ownDomain: !isPlatformSubdomain(host),
+    state: "live",
   }));
 }
 
@@ -199,7 +202,7 @@ function candidate(
   options: {
     readonly connected?: boolean;
     readonly container?: boolean;
-    readonly routes?: ReadonlyArray<ZeropsPublicRoute>;
+    readonly routes?: ReadonlyArray<PublicAddress>;
   } = {},
 ): CandidateRow {
   const { connected = true, container = true, routes: theRoutes } = options;
@@ -226,7 +229,7 @@ function candidate(
     // Where its conversation lives: what the jump box searches.
     ...(connected && container ? { environmentId: EnvironmentId.make(`env-${id}`) } : {}),
   };
-  const withRoutes = theRoutes === undefined ? base : { ...base, routes: theRoutes };
+  const withRoutes = theRoutes === undefined ? base : { ...base, addresses: theRoutes };
   // A stop's services, as the platform reads them: up, so its chip settles.
   const read = container
     ? withRoutes
