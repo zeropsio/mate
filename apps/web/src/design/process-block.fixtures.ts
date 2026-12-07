@@ -214,22 +214,6 @@ export const processBlockStates = {
     { ...total, state: "running", questions: [feeAnswered] },
     { ...tests, state: "queued" },
   ]),
-  // A builder whose turn ended without a report: it stopped, and no check ran.
-  "piece-stopped": building([
-    {
-      ...wrap,
-      state: "failed",
-      since: at("14:36"),
-      word: "Stopped mid-way",
-      reason: "Its turn ended without a report.",
-    },
-    { ...slip, state: "running" },
-    { ...total, state: "running", questions: [feeAnswered] },
-    { ...tests, state: "queued" },
-  ]),
-  // A run of one piece: its row says where it is, Build counts nothing.
-  "one-piece": building([{ ...wrap, state: "running" }]),
-  "one-piece-accept": building([{ ...wrap, state: "review", since: at("14:34") }]),
   "p40-piece-accept": building([
     { ...wrap, state: "running" },
     { ...slip, state: "review", since: at("14:34") },
@@ -423,4 +407,24 @@ export const processBlockStates = {
     },
     reader: readerAt("16:50"),
   },
+} satisfies Record<string, ProcessBlockFixture>;
+
+/** A crew piece's row by what happened to it, and a run of one piece (`crew-pieces` flow). */
+export const crewPieceStates = {
+  // A builder whose turn ended without a report: it stopped, and no check ran.
+  "piece-stopped": building([
+    {
+      ...wrap,
+      state: "failed",
+      since: at("14:36"),
+      word: "Stopped mid-way",
+      reason: "Its turn ended without a report.",
+    },
+    { ...slip, state: "running" },
+    { ...total, state: "running", questions: [feeAnswered] },
+    { ...tests, state: "queued" },
+  ]),
+  // A run of one piece: its row says where it is, Build counts nothing.
+  "one-piece": building([{ ...wrap, state: "running" }]),
+  "one-piece-accept": building([{ ...wrap, state: "review", since: at("14:34") }]),
 } satisfies Record<string, ProcessBlockFixture>;

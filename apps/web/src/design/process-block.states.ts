@@ -23,9 +23,6 @@ const crewBuild = [
   { id: "p36-asks", label: "A piece asks a question", shows: "work:building" },
   { id: "p39-failed-check", label: "A piece's check failed", shows: "work:building" },
   { id: "p40-piece-accept", label: "A finished piece to accept", shows: "work:building" },
-  { id: "piece-stopped", label: "A builder stopped mid-way", shows: "work:building" },
-  { id: "one-piece", label: "A run of one piece builds", shows: "work:building" },
-  { id: "one-piece-accept", label: "A run of one piece to accept", shows: "work:building" },
   { id: "p44-need", label: "The work needs a vault value", shows: "work:building" },
   { id: "p45-two-asks", label: "A half-answered piece and two more", shows: "work:building" },
 ] as const;
