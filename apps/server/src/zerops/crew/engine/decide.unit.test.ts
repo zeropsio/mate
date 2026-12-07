@@ -501,6 +501,32 @@ it("CD150: A crewmate whose brief or job changed since its session opened, the l
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.home.ts | old.displayName !== member.displayName → old.displayName !== old.displayName
+it("CD+1: Applying a seated crewmate's new name and tint gives its agent the new name and shows both in the crew's snapshot, in the conversation it has; breaks: a renamed crewmate keeps its old name on its conversation, or a new tint never reaches its face", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend", { tint: "sky" })));
+  const before = w.delivered.length;
+  w.apply(home(writer("backend", { displayName: "Bea", tint: "rose" })));
+  const named = w.delivered
+    .slice(before)
+    .flatMap((entry) => (entry.command._tag === "AssignAgent" ? [entry.command.profile.name] : []));
+  const crewmate = crewSnapshotOf(w.state, {
+    crews: [],
+    nowMs: w.now,
+    epoch: 1,
+    logins: {},
+    devHosts: {},
+    memory: {},
+    context: {},
+  }).crewmates[0];
+  expect([named, crewmate?.displayName, crewmate?.tint, sessions(w, "backend")]).toEqual([
+    ["Bea"],
+    "Bea",
+    "rose",
+    0,
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.advance.ts | member.carryOn.as === null && run === undefined → member.carryOn.as === null && b.state.run === null
 it("CD9: A restart sends no turn into a run the person paused; Resume carries the task on", () => {
   const w = new CrewWorld();
