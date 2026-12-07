@@ -49,7 +49,7 @@ import { crewSavedLine } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { Separator } from "../ui/separator";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
-import { isMateStandUpAsk } from "~/zerops/mateStandUp";
+import { isMateStandUpAsk } from "@t3tools/shared/userAsk";
 import { easeRooms } from "./runRoom";
 import { TimelineRowCtx } from "./timelineContext";
 import { PauseBlock, StandUpAskLine } from "./ConversationRows";

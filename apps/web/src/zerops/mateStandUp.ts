@@ -10,8 +10,8 @@
  * The conversation draws that ask as a quiet line, not as their bubble
  * (`mateStandUpAskLine`).
  *
- * Pure: the words, and what the conversation shows while the stand-up is its
- * person's.
+ * Pure: what the conversation shows while the stand-up is its person's. The ask's
+ * words are `MATE_STAND_UP_MESSAGE` in `@t3tools/shared/userAsk`.
  */
 import {
   standUpVerdictHandsOver,
@@ -22,9 +22,6 @@ import {
 } from "@t3tools/contracts";
 
 import type { ZeropsMateIdentity } from "./mateIdentities";
-
-/** The ask, word for word (the owner, 2026-09-29). */
-export const MATE_STAND_UP_MESSAGE = "Stand up development of the project.";
 
 /** The one way back after a creation that did not go through. */
 export const MATE_STAND_UP_RETRY_LABEL = "Try again";
@@ -153,9 +150,6 @@ export function mateStandUpAskLine(
     ? `You asked ${mate.name} to stand up development of ${of}`
     : `${mate.name} was asked to stand up development of ${of}`;
 }
-
-/** Whether a message of the Mate's main conversation is the stand-up's ask: its exact words. */
-export const isMateStandUpAsk = (text: string): boolean => text.trim() === MATE_STAND_UP_MESSAGE;
 
 /**
  * zcp's failed stand-up as its Mate's person reads it, once it has ended (`standUpVerdictHandsOver`)

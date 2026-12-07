@@ -49,7 +49,7 @@ import {
   type ProjectMove,
 } from "@t3tools/client-runtime/data";
 import { MATE_DELETING_WORD } from "./ZeropsDeleteMateDialog.logic";
-import { MATE_STAND_UP_MESSAGE } from "~/zerops/mateStandUp";
+import { MATE_STAND_UP_MESSAGE } from "@t3tools/shared/userAsk";
 import { backgroundWorkWords, nowLineWords } from "../chat/runCard.logic";
 import { STOPPING_WORDS } from "~/zerops/conversationStop.logic";
 
