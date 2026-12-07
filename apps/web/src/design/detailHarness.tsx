@@ -77,6 +77,9 @@ import {
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 
 import { ZeropsStopPane } from "~/components/zerops/PlacePage";
+import { AppBarView, type BarFace } from "~/components/chat/appBar/AppBar";
+import { AppBarSeat } from "~/components/chat/appBar/MateAppBar";
+import { harnessPagePill } from "./app-bar.fixtures";
 import { ZeropsHistoryView } from "~/components/zerops/ZeropsHistoryView";
 import { changesOfRelease } from "~/components/zerops/place/placePage.logic";
 import { GitStopDetail, ProductionRemoval } from "~/components/zerops/GitStopDetail";
@@ -122,11 +125,8 @@ const ROUTES = [
 
 const NAMES = { mateNames: new Map([["p-theo", "Theo"]]) };
 
-const trail = (group: string, here: string) => [
-  { label: "Overview", onClick: () => {} },
-  { label: group, onClick: () => {} },
-  { label: here },
-];
+/** A place's trail: its pill names the project, so the trail holds no step of it. */
+const trail = (here: string) => [{ label: "Overview", onClick: () => {} }, { label: here }];
 
 const sha = (seed: string) => seed.padEnd(40, "0").slice(0, 40);
 
@@ -975,6 +975,8 @@ interface StopFixture {
   readonly tier: EnvironmentRow["tier"];
   /** The project's name; Shop unless the fixture is Tea Shop's. */
   readonly group?: string;
+  /** The project's pill over the page (`ProjectPagePill`): with the current Mate's part, or none. */
+  readonly pill?: { readonly mate: BarFace | null };
   readonly services: ReadonlyArray<EnvironmentServiceState>;
   /**
    * What the platform says the stop runs; unread unless given. Its services are listed the way
@@ -1318,7 +1320,14 @@ function StopState({ fixture }: { readonly fixture: StopFixture }) {
       addService={{ running: () => false, onAdd: () => {} }}
       deployAgain={{ running: () => false, onDeployAgain: () => {} }}
       carried={production ? fixture.carried : undefined}
-      trail={trail(group, production ? "Production" : "Stage")}
+      pill={
+        fixture.pill === undefined ? undefined : (
+          <AppBarSeat>
+            <AppBarView {...harnessPagePill({ mate: fixture.pill.mate, projectName: group })} />
+          </AppBarSeat>
+        )
+      }
+      trail={trail(production ? "Production" : "Stage")}
       enablingServiceId={null}
       groupId={group.toLowerCase()}
       stageDeploys={
@@ -1559,7 +1568,7 @@ function Harness() {
   if (ONLY !== null)
     return (
       <div className="flex h-dvh bg-background text-foreground">
-        <aside className="w-[435px] shrink-0 border-e border-border bg-sidebar" />
+        <aside className="w-[435px] shrink-0 border-e border-border bg-sidebar max-md:hidden" />
         <main className="min-w-0 flex-1 overflow-y-auto bg-background" data-slot="sidebar-inset">
           <HarnessStates />
         </main>
@@ -1638,6 +1647,37 @@ function HarnessStates() {
           }}
         />
       </State>
+
+      {(
+        [
+          [
+            "A production under the pill, no current Mate",
+            "Arriving from the project's group with no conversation opened there: the pill stands no Mate part, and the Board, the project and Release keep their places (navigation frame F, left).",
+            null,
+          ],
+          [
+            "A production under the pill, its current Mate",
+            "The Mate whose conversation the person opened last stands first on the pill, which lights no level here: each part goes there (navigation frame F, right).",
+            { name: "Dag", tint: "sky", state: "idle" },
+          ],
+        ] as const
+      ).map(([label, note, mate]) => (
+        <State key={label} label={label} note={note}>
+          <StopState
+            fixture={{
+              tier: "production",
+              group: "Tea Shop",
+              pill: { mate },
+              services: TEASHOP_LIVE,
+              routes: TEASHOP_ROUTES,
+              deployment: TEASHOP_RUNNING,
+              releases: TEASHOP_RELEASES,
+              releasedAge: "1h ago",
+              carried: carriedOf(TEASHOP_RELEASES),
+            }}
+          />
+        </State>
+      ))}
 
       <State
         label="A stop, checking what runs"
@@ -2222,7 +2262,7 @@ function HarnessStates() {
             />
           }
           title="Production"
-          trail={trail("Tea Shop", "Production")}
+          trail={trail("Production")}
         >
           <GitStopDetail environment={GIT_PRODUCTION} releases={GIT_RELEASES} repos={GIT_REPOS} />
         </DetailShell>

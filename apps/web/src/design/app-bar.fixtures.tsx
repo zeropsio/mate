@@ -404,6 +404,37 @@ export function harnessAppBar({
   };
 }
 
+/**
+ * A project's page off the chat headed as `ProjectPagePill` heads a place's or a change's: the pill
+ * on none of its levels, with the current Mate's part, or none where the project has no current
+ * Mate.
+ */
+export function harnessPagePill({
+  mate,
+  projectName,
+}: {
+  readonly mate: BarFace | null;
+  readonly projectName: string;
+}): AppBarViewProps {
+  return {
+    bar: { ...QUIET_BAR, board: 3, release: { kind: "ready", count: 1, tag: "v0.4.2" } },
+    mate,
+    here: null,
+    project: { ...SHOP, name: projectName },
+    panelOpen: false,
+    matePopover:
+      mate === null ? null : (
+        <MatePopover groups={[]} mateName={mate.name} onSettings={nothing} onStartFresh={null} />
+      ),
+    crewPopover: null,
+    panelMenu: null,
+    onBoard: nothing,
+    onProject: nothing,
+    onRelease: nothing,
+    onMate: nothing,
+  };
+}
+
 /** P50–P53: the builders' own pieces of the Parts crew, nobody leading and no run on. */
 const POT_SIZE = "Pot size on plant cards";
 const PAX_BUILDS = seat("pax", "coral", { working: true });
