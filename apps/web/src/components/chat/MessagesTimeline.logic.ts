@@ -1675,26 +1675,19 @@ export interface StableMessagesTimelineRowsState {
 }
 
 /**
- * The row a load of earlier turns keeps in place: the first row of the
- * conversation in sight, never a seam — a day's seam moves to the top of what
- * loads, and the list kept it in place while the conversation under it was
- * thrown 3,300 px down (Nova, 2026-09-28).
+ * Whether the list may hold `row` in place while the rows around it change (`drawn`: the rows it
+ * stood among). Never a seam: a day's line is keyed by its day and moves to where the day begins
+ * as its earlier turns come in, and holding it threw the conversation under it 3,300 px down
+ * (Nova, 2026-09-28). Never a row kept from earlier turns on their own above where they go
+ * (`EARLIER_SEAM_ID`): it joins its turn when those come, far above where it stood.
  */
-export function earlierTurnsAnchor(
-  rows: ReadonlyArray<{
-    readonly id: string;
-    readonly kind: string | undefined;
-    readonly top: number;
-    readonly bottom: number;
-  }>,
-  viewportTop: number,
-): { readonly id: string; readonly top: number } | null {
-  let anchor: { readonly id: string; readonly top: number } | null = null;
-  for (const row of rows) {
-    if (row.kind === "seam" || row.bottom <= viewportTop) continue;
-    if (anchor === null || row.top < anchor.top) anchor = { id: row.id, top: row.top };
-  }
-  return anchor;
+export function holdsPlace(
+  row: MessagesTimelineRow,
+  drawn: ReadonlyArray<MessagesTimelineRow>,
+): boolean {
+  if (row.kind === "seam") return false;
+  const gap = drawn.findIndex((candidate) => candidate.id === EARLIER_SEAM_ID);
+  return gap === -1 || drawn.findIndex((candidate) => candidate.id === row.id) > gap;
 }
 
 /** A helper's finish, as the helpers panel knows it: which one, and when. */
