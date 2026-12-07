@@ -29,11 +29,11 @@ import { EnvironmentId } from "@t3tools/contracts";
 
 import { collapseExpandedComposerCursor } from "~/composer-logic";
 import {
-  DraftId,
   type ComposerImageAttachment,
   useComposerDraftStore,
   useComposerThreadDraft,
 } from "~/composerDraftStore";
+import { DraftId } from "~/composerDraftId";
 import {
   ComposerPromptEditor,
   type ComposerPromptEditorHandle,

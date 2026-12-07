@@ -46,9 +46,9 @@ import {
   type ComposerImageAttachment,
   type ComposerSendIds,
   type ComposerThreadTarget,
-  type DraftId,
   type DraftThreadEnvMode,
 } from "../../composerDraftStore";
+import type { DraftId } from "../../composerDraftId";
 import {
   composerAdmits,
   tellSendOutcome,

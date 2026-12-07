@@ -109,7 +109,6 @@ import {
 import {
   composerTargetKey,
   type ComposerImageAttachment,
-  type DraftId,
   persistableImageAttachments,
   composerDraftWords,
   readComposerDraftWords,
@@ -119,6 +118,7 @@ import {
   useEffectiveComposerModelState,
   watchComposerDraftWords,
 } from "../../composerDraftStore";
+import type { DraftId } from "../../composerDraftId";
 import { usePromptStashStore } from "../../promptStashStore";
 import { ComposerStashBadge } from "./ComposerStashBadge";
 import { FULL_COMPOSER_MS, fullComposerHeight } from "./fullComposer.logic";

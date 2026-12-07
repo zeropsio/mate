@@ -16,7 +16,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 
 import { collapseExpandedComposerCursor } from "~/composer-logic";
-import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
+import { useComposerDraftStore } from "~/composerDraftStore";
+import type { DraftId } from "~/composerDraftId";
 import { releaseAttachmentUpload, retryFileUpload } from "~/lib/attachmentUploadQueue";
 import type { AttachmentUploadState } from "~/lib/attachmentUploadState";
 import {

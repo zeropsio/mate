@@ -27,10 +27,10 @@ import {
 import { collapseExpandedComposerCursor } from "~/composer-logic";
 import {
   type ComposerImageAttachment,
-  type DraftId,
   composerTargetKey,
   useComposerDraftStore,
 } from "~/composerDraftStore";
+import type { DraftId } from "~/composerDraftId";
 import {
   pictureOriginalUploadKey,
   releaseAttachmentUpload,

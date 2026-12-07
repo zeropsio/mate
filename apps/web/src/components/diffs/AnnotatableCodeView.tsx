@@ -10,7 +10,8 @@ import type { CodeViewHandle } from "@pierre/diffs/react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useCallback, useMemo, useState, type ReactNode, type Ref } from "react";
 
-import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
+import { useComposerDraftStore } from "~/composerDraftStore";
+import type { DraftId } from "~/composerDraftId";
 import { fnv1a32 } from "~/lib/diffPresentation";
 import {
   buildDiffReviewComment,

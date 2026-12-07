@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
-import { DraftId } from "~/composerDraftStore";
+import { DraftId } from "~/composerDraftId";
 import {
   advanceMatePageOpening,
   initialMatePageOpening,

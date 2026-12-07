@@ -4,7 +4,7 @@ import type { OpeningEnd } from "@t3tools/client-runtime/zerops/environments";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import type { AnyRouter } from "@tanstack/react-router";
 import { createContext, useContext } from "react";
-import type { DraftId } from "./composerDraftStore";
+import type { DraftId } from "./composerDraftId";
 
 type ThreadRouteTarget =
   | {

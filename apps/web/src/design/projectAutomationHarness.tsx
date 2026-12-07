@@ -55,7 +55,8 @@ import { Crumbs } from "~/components/zerops/system";
 import { Page } from "~/components/ui/page";
 import { boardOf, type BoardContext } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
-import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
+import { useComposerDraftStore } from "~/composerDraftStore";
+import { DraftId } from "~/composerDraftId";
 import {
   makeAccountStore,
   pictureId,

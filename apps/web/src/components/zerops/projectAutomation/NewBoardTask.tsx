@@ -21,7 +21,8 @@ import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import { PlusIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { DraftId, useComposerDraftStore, useComposerThreadDraft } from "~/composerDraftStore";
+import { useComposerDraftStore, useComposerThreadDraft } from "~/composerDraftStore";
+import { DraftId } from "~/composerDraftId";
 import { picturesBlockReason } from "~/lib/composerPictures";
 import { randomUUID } from "~/lib/utils";
 import { BRIEF_PICTURE_CHARACTERS, briefOfDraft, briefOverBy } from "~/zerops/boardBrief";

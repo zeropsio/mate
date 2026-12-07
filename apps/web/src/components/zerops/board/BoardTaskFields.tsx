@@ -12,7 +12,8 @@
 import { BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
 import { useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from "react";
 
-import { type DraftId, useComposerThreadDraft } from "~/composerDraftStore";
+import { useComposerThreadDraft } from "~/composerDraftStore";
+import type { DraftId } from "~/composerDraftId";
 import { composerAttachmentRoute } from "~/lib/composerFiles";
 import { cn } from "~/lib/utils";
 

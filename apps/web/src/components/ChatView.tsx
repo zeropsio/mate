@@ -313,8 +313,8 @@ import {
   type ComposerImageAttachment,
   type DraftThreadEnvMode,
   useComposerDraftStore,
-  type DraftId,
 } from "../composerDraftStore";
+import type { DraftId } from "../composerDraftId";
 import { createConversationSendFlights } from "../lib/conversationSendFlights";
 import { type TerminalContextDraft, type TerminalContextSelection } from "../lib/terminalContext";
 import {

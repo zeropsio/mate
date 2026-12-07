@@ -16,7 +16,7 @@ import { conversationCodeFolder } from "@t3tools/client-runtime/zerops";
 import type { ReviewDiffPreviewSource, ScopedThreadRef } from "@t3tools/contracts";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { type DraftId } from "../composerDraftStore";
+import type { DraftId } from "../composerDraftId";
 import { openDiffFile } from "../diffFileActions";
 import { selectThreadDiffPanelSelection, useDiffPanelStore } from "../diffPanelStore";
 import { useTheme } from "../hooks/useTheme";

@@ -132,7 +132,8 @@ import {
 } from "~/components/zerops/SidebarZeropsTree";
 import { Sidebar, SidebarContent, SidebarProvider, useSidebar } from "~/components/ui/sidebar";
 import { SidebarStage } from "~/components/zerops/SidebarStage";
-import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
+import { useComposerDraftStore } from "~/composerDraftStore";
+import { DraftId } from "~/composerDraftId";
 import { setLocalStorageItem } from "~/hooks/useLocalStorage";
 import { useMenuFolds } from "~/zerops/menuFolds";
 import { openAccountLifetime } from "~/zerops/accountLifetime";

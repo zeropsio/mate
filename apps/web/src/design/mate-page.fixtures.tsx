@@ -1,6 +1,6 @@
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import type { MateSignInStanding } from "@t3tools/client-runtime/zerops/mateSignIn";
-import type { DraftId } from "~/composerDraftStore";
+import type { DraftId } from "~/composerDraftId";
 import type { MatePageConversationStageProps } from "~/components/zerops/MatePageConversationStage";
 import { AgentSignInView } from "~/components/zerops/ZeropsAgentSignIn";
 import type { EvidenceFixture } from "./mount";

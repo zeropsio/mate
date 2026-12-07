@@ -42,7 +42,8 @@ import { ScrollArea } from "~/components/ui/scroll-area";
 import { Button } from "~/components/ui/button";
 import { Toggle } from "~/components/ui/toggle";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
+import { useComposerDraftStore } from "~/composerDraftStore";
+import type { DraftId } from "~/composerDraftId";
 import { buildFileReviewComment, type ReviewCommentContext } from "~/reviewCommentContext";
 import { usePrimaryEnvironmentId } from "~/state/environments";
 

@@ -11,11 +11,11 @@ import { useCallback } from "react";
 import {
   composerDraftHasUserContent,
   markPromotedDraftThreadByRef,
-  type DraftId,
   type DraftThreadEnvMode,
   type DraftThreadState,
   useComposerDraftStore,
 } from "../composerDraftStore";
+import type { DraftId } from "../composerDraftId";
 import { newDraftId, newThreadId } from "../lib/utils";
 import {
   deriveLogicalProjectKeyFromSettings,

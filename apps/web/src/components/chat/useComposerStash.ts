@@ -7,11 +7,11 @@ import { type ComposerTrigger, collapseExpandedComposerCursor } from "../../comp
 import {
   type ComposerImageAttachment,
   type ComposerThreadTarget,
-  type DraftId,
   type PersistedComposerImageAttachment,
   hydrateImagesFromPersisted,
   persistedPicture,
 } from "../../composerDraftStore";
+import type { DraftId } from "../../composerDraftId";
 import { releaseAttachmentUpload } from "../../lib/attachmentUploadQueue";
 import { stripInlineFilePlaceholders } from "../../lib/composerFiles";
 import { compressImageForStash } from "../../lib/imageCompression";

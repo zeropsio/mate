@@ -37,7 +37,7 @@ import type { DiffChoice } from "~/components/DiffPanel.logic";
 import { DiffPanelLoadingState } from "~/components/DiffPanelShell";
 import { RightPanelEmptyState, surfaceActions } from "~/components/RightPanelTabs";
 import { Button } from "~/components/ui/button";
-import { DraftId } from "~/composerDraftStore";
+import { DraftId } from "~/composerDraftId";
 import type { DiffRenderMode } from "~/diffPanelStore";
 import {
   buildFileDiffRenderKey,

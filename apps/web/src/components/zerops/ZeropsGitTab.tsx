@@ -49,7 +49,8 @@ import {
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 
-import { useComposerDraftStore, type DraftId } from "../../composerDraftStore";
+import { useComposerDraftStore } from "../../composerDraftStore";
+import type { DraftId } from "../../composerDraftId";
 import { useThreadShell } from "../../state/entities";
 import { useThreadLeases } from "../../zerops/useThreadLeases";
 import { useThreadPoolPairs } from "../../zerops/useThreadPoolPairs";

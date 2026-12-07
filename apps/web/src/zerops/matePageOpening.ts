@@ -1,5 +1,5 @@
 import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts";
-import type { DraftId } from "~/composerDraftStore";
+import type { DraftId } from "~/composerDraftId";
 import {
   mateSignInNeeded,
   type MateSignInStanding,

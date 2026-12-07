@@ -7,11 +7,11 @@ import {
   threadHasStarted,
 } from "../components/ChatView.logic";
 import {
-  DraftId,
   markPromotedDraftThreadByRef,
   useBackgroundDraftSubmissionPending,
   useComposerDraftStore,
 } from "../composerDraftStore";
+import { DraftId } from "../composerDraftId";
 import { SidebarInset } from "../components/ui/sidebar";
 import { waitForDraftHeroTransition } from "../components/chat/draftHeroTransition";
 import { useOptimisticMessages } from "../components/chat/useOptimisticMessages";

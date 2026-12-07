@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
-import type { DraftId } from "../composerDraftStore";
+import type { DraftId } from "../composerDraftId";
 import type { DiffRenderMode } from "../diffPanelStore";
 import { getDiffCollapseIconClassName, resolveFileDiffPath } from "../lib/diffRendering";
 import { cn } from "~/lib/utils";

@@ -23,7 +23,7 @@ import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import { usePlatformCapabilities } from "../../zerops/usePlatformCapabilities";
 import { useHqProjectPerson, zeropsMateOwnerOf } from "../../zerops/useZeropsMateOwners";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import type { DraftId } from "../../composerDraftStore";
+import type { DraftId } from "../../composerDraftId";
 import { useCallback, useMemo, useState } from "react";
 
 import { useHqAppDetailHold } from "../../zerops/useHqAppDetail";

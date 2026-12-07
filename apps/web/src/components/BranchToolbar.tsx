@@ -22,7 +22,8 @@ import {
 } from "react";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
-import { useComposerDraftStore, type DraftId } from "../composerDraftStore";
+import { useComposerDraftStore } from "../composerDraftStore";
+import type { DraftId } from "../composerDraftId";
 import {
   useEnvironmentAllowsWorktrees,
   useProject,
