@@ -26,7 +26,6 @@ import {
   groupFlowInputOf,
   groupMemberFactsOf,
   lastMergedCode,
-  rowMateActivitiesOf,
 } from "./projectsView.logic";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { mateConversationsReadAtom } from "~/zerops/useMenuMateReadings";
@@ -148,16 +147,8 @@ export function projectsRowsAtom(input: ProjectsRowsInput, viewer?: string) {
                   target: { kind: "mate", projectId: attention.projectId },
                 },
               },
-        activities: rowMateActivitiesOf(
-          environments.flatMap(({ item }, index) => {
-            const name = members[index]?.mate?.name;
-            return name === undefined ? [] : [{ item, name }];
-          }),
-          activityOf,
-        ),
         awaiting: awaiting.steps,
         changesAwaiting: awaiting.changes,
-        changesUnknown,
         mates: new Map(
           environments
             .filter(({ item }) => hasMate(item))

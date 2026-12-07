@@ -29,7 +29,7 @@ import { OverviewCardsStandIn } from "./OverviewStandIn";
 import { OtherContainers, OtherProjects } from "./ProjectList";
 import { ProjectCards } from "./ProjectCards";
 import type { ProjectWait } from "./projectCard.logic";
-import type { ChangesUnknown, RowMateActivity, UngroupedRow } from "./projectsView.logic";
+import type { UngroupedRow } from "./projectsView.logic";
 import { Text } from "~/components/ui/text";
 
 /** One group as the page lays it out: its flow and the carriers the slots draw. */
@@ -46,10 +46,6 @@ export interface ProjectsFlowGroup<T> {
     readonly environments: ReadonlyArray<{ readonly role: ZeropsEnvironmentRole | undefined }>;
   };
   readonly flow: GroupFlow;
-  /** Its Mates' activity, HQ's word or their sockets', as the row's line reads it (`projectRowLine`). */
-  readonly activities: ReadonlyArray<RowMateActivity>;
-  /** Why its changes are not known, where they are not: the row says so (`projectRowLine`). */
-  readonly changesUnknown?: ChangesUnknown | undefined;
   /**
    * Unread, and its read is out: its line holds a skeleton rather than a
    * claim. False for a group nobody will read (the organization's HQ not

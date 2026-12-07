@@ -1203,7 +1203,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   // What each stop runs, read once per render and handed to `groupFlow`, so
   // the chip and the page never read two different answers for one project.
   const deployments = useStopDeploymentsShown();
-  const applicationPlaces = useAtomValue(shownApplicationPlacesAtom);
+  const placesByApp = useAtomValue(shownApplicationPlacesAtom);
 
   // Until the rows below are drawn, the jump box finds nothing here.
   jumpIndex.current = EMPTY_JUMP_INDEX;
@@ -1435,7 +1435,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         flow: flow === undefined ? undefined : groupFlowReadsOf(flow),
         deployments,
         pending: group?.pending ?? [],
-        places: applicationPlaces.get(id)?.places,
+        places: placesByApp.get(id)?.places,
       }),
     );
     // Production and its stages are the project's places: its globe opens them, with every

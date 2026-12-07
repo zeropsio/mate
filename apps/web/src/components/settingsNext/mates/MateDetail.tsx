@@ -128,7 +128,7 @@ export function MateDetail({
   const copies = useZeropsMateCopies(controlsEnvironment ?? null);
   // The person's own Zerops session reads the project: what Zerops shows their role, the page shows.
   const platformAccess = useProjectCapabilities(reach.live ? projectId : undefined).read;
-  const publicAccess = usePlaceAddresses(platformAccess ? projectId : undefined);
+  const addressRead = usePlaceAddresses(platformAccess ? projectId : undefined);
   const openAddresses = useAddressesSheet((state) => state.open);
   const vault = useProjectVault(platformAccess && orgId !== null ? projectId : null);
   const [panel, setPanel] = useState<MateConfigurationPanel | null>(null);
@@ -170,9 +170,9 @@ export function MateDetail({
       matePageHeading(chip, undefined, false, recovering).primary !== undefined,
   });
   const addressLine =
-    publicAccess.state === "ready" ? (
-      `${publicAccess.addresses.filter(({ state }) => state === "live").length || "None"} open to the web`
-    ) : publicAccess.state === "failed" ? (
+    addressRead.state === "ready" ? (
+      `${addressRead.addresses.filter(({ state }) => state === "live").length || "None"} open to the web`
+    ) : addressRead.state === "failed" ? (
       <Badge dot tone="danger">
         Couldn’t read the addresses
       </Badge>

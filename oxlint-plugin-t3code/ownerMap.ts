@@ -239,15 +239,24 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "addresses and place names",
     owner: [
+      `${PROJECTIONS}/applicationPlaces.ts`,
+      `${RUNTIME}/publicRoutes.ts`,
       `${RUNTIME}/appAddresses.ts`,
       `${RUNTIME}/work/placeLine.ts`,
-      `${PROJECTIONS}/addresses.ts`,
     ],
-    answer: ["appAddresses", "placeLine", "environmentTitle", "placeLineAddress", "putLiveAddress"],
+    answer: [
+      "applicationPlaces",
+      "projectAddresses",
+      "appAddresses",
+      "placeLine",
+      "environmentTitle",
+      "placeLineAddress",
+      "putLiveAddress",
+    ],
     derive: [],
-    restricted: ["placeTitle"],
+    restricted: ["placeTitle", "derivePublicRoutes", "publicAccess", "placeAddresses"],
     inputs: {
-      reader: `${PROJECTIONS}/addresses.ts`,
+      reader: `${PROJECTIONS}/applicationPlaces.ts`,
       families: ["publicRouting", "routingProject", "publicPortRouting", "portRoutingProject"],
       fields: ["service.subdomainAccess"],
     },

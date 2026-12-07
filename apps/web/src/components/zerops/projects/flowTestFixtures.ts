@@ -106,7 +106,6 @@ function entryOf(
       pending: [],
       ...over,
     }),
-    activities: [],
     awaiting: !read,
     changesAwaiting: !read,
     mates: new Map(mates.map((mate) => [mate.project.id, mate])),

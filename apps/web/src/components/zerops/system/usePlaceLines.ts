@@ -15,13 +15,15 @@ export function usePlaceLines(
 ) {
   const formatMoment = useAddressTime();
   const readers = useMemo(() => ({ stageTitle, formatMoment }), [formatMoment]);
-  const placeAddresses = useAppPlaceAddresses(
+  const appPlaceAddresses = useAppPlaceAddresses(
     { groupFlow, flow: facts?.read, productionSince: facts?.productionSince },
     readers,
   );
   return useMemo(
     () =>
-      groupFlow === undefined ? [] : placeLines({ ...facts, flow: groupFlow, ...placeAddresses }),
-    [facts, groupFlow, placeAddresses],
+      groupFlow === undefined
+        ? []
+        : placeLines({ ...facts, flow: groupFlow, ...appPlaceAddresses }),
+    [facts, groupFlow, appPlaceAddresses],
   );
 }

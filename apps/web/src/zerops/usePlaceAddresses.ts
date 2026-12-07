@@ -4,7 +4,6 @@
  * are refused to the viewer, the surface holds that project's own listing while it is drawn.
  */
 import {
-  lacksOwnDomain,
   NOT_READ_ADDRESSES,
   PROJECT_ROUTINGS_LISTING,
   projectAddresses,
@@ -41,13 +40,4 @@ export function usePlaceAddresses(projectId: string | undefined): PlaceAddresses
   );
   const bound = account !== null && orgId !== null && projectId !== undefined;
   return { ...place, bound, again: account?.retry ?? NOTHING_TO_TRY };
-}
-
-/**
- * Whether the project is read and has no domain of its own, for the doors that offer one (the
- * globe's "Add your domain", the release review's "Put it on your domain"); `false` outside an
- * account.
- */
-export function useLacksOwnDomain(projectId: string | undefined): boolean {
-  return lacksOwnDomain(usePlaceAddresses(projectId));
 }

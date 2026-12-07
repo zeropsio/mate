@@ -392,20 +392,20 @@ export function PlaceAddressCard({
   readonly onEnableRoute: ((serviceId: string) => void) | undefined;
   readonly enablingServiceId: string | null;
 }) {
-  const publicAccess = usePlaceAddresses(projectId);
+  const addressRead = usePlaceAddresses(projectId);
   // Nothing to offer where the caller cannot act on it — a row with a button that does nothing is
   // worse than no row.
   const shownOffers = onEnableRoute === undefined ? [] : offers;
   // In the place's order, own domains first (`applicationPlaces`).
   const ordered = routes;
   const nothing =
-    (!publicAccess.bound || publicAccess.state === "ready") &&
+    (!addressRead.bound || addressRead.state === "ready") &&
     ordered.length === 0 &&
     shownOffers.length === 0;
   return (
     <Card className="min-w-0" data-zerops-surface="place-addresses" size="rows">
       <div className="empty:hidden px-3 py-1">
-        <StopPublicAccessStatus access={publicAccess} />
+        <StopPublicAccessStatus access={addressRead} />
       </div>
       {nothing ? (
         <Text className="px-3 py-2.5" render={<p />} variant="description">
@@ -448,7 +448,7 @@ export function PlaceAddressCard({
             <Text variant="description">
               {`${offer.service} answers on ${String(offer.port)}, not from outside.`}
             </Text>
-            <StopPublicAccessStatus access={publicAccess} serviceId={offer.serviceId} />
+            <StopPublicAccessStatus access={addressRead} serviceId={offer.serviceId} />
             <Button
               disabled={opening || enablingServiceId !== null}
               onClick={() => onEnableRoute?.(offer.serviceId)}

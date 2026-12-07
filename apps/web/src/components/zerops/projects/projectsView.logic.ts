@@ -9,7 +9,6 @@ import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import type { UnreadEnvironment } from "@t3tools/client-runtime/zerops/hq";
 import { mateParts, type MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 import {
-  displayChangeTitle,
   deployWord,
   firstDeployLine,
   STAGE_SETTING_UP,
@@ -17,18 +16,15 @@ import {
   hasMate,
   projectNameInApp,
   releaseContentsSummary,
-  releaseInFlightReason,
   type CanonicalEnvironmentRow as EnvironmentRow,
   type FlowPullRequest,
   type Moved,
   type GroupEnvironmentTier,
-  type GroupFlow,
   type GroupFlowComing,
   type GroupFlowInput,
   type GroupFlowPreview,
   type GroupFlowStop,
   type GroupFlowStopState,
-  type GroupNextStepKind,
   type GroupRowTone,
   type PlatformService,
   type ReleaseGate,
@@ -46,12 +42,7 @@ import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
-import {
-  activityOfNow,
-  answerAwaitedWords,
-  mateFaceFor,
-  type ZeropsAgentActivity,
-} from "@t3tools/client-runtime/data";
+import { activityOfNow, mateFaceFor, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
 import {
   COMING_UP_LINE,
@@ -174,46 +165,6 @@ export function overviewFilterTabs(input: {
   return offered.length === 0
     ? []
     : [{ show: undefined, label: "All", count: undefined }, ...offered];
-}
-
-/**
- * The steps somebody has something to do for: their rows rise, the left menu
- * dots them. A project without production owes nobody anything —
- * production is not required (the owner, 2026-09-28) — so adding one is the
- * page's offer, never a step that waits.
- */
-const AWAITING_STEPS: ReadonlySet<GroupNextStepKind> = new Set([
-  "answer-mate",
-  "fix-mate",
-  "fix-deploy",
-  "merge",
-  "unblock",
-  "release",
-]);
-
-/** Whether a next step waits on somebody — never a first task (the Mate is the way in) or none. */
-export function nextStepAwaitsSomebody(kind: GroupNextStepKind): boolean {
-  return AWAITING_STEPS.has(kind);
-}
-
-/**
- * A step's tone, the ladder the attention panel runs down: red broken, amber
- * waiting on a person, blue moving forward, nothing for a first task.
- */
-const NEXT_STEP_TONE: Record<GroupNextStepKind, ServiceStatusToneId> = {
-  "answer-mate": "attention",
-  // Stopped on an error: the failure red, as the approved menu draws it.
-  "fix-mate": "failed",
-  "fix-deploy": "failed",
-  merge: "attention",
-  unblock: "attention",
-  release: "busy",
-  "first-task": "off",
-  none: "off",
-};
-
-function nextStepTone(kind: GroupNextStepKind): ServiceStatusToneId {
-  return NEXT_STEP_TONE[kind];
 }
 
 type ContainerState = "ready" | "coming-up" | "not-answering" | "stopped" | "not-in-hq" | "other";
@@ -345,13 +296,6 @@ export function changesUnknownOf(input: {
   if (input.offers?.readRefused === true) return "unseen";
   return input.changesFailure === undefined ? undefined : "failed";
 }
-
-/** What a row says where its changes are not known. */
-const CHANGES_UNKNOWN_LINE: { readonly [U in ChangesUnknown]: string } = {
-  failed: "HQ didn’t answer",
-  // The refusal (`changes_not_seen`) in Mate's access words: Full gives a project's changes.
-  unseen: "Changes show with Full access",
-};
 
 /** The newest code change that landed — what a quiet row names. */
 export function lastMergedCode(
@@ -705,191 +649,6 @@ export function groupFlowInputOf(input: {
     unread: flow?.unreadEnvironments ?? [],
     outside: flow?.outside,
   };
-}
-
-/** A Mate's activity as a project's row reads it (`agentActivity.ts`). */
-export interface RowMateActivity {
-  readonly name: string;
-  /** It is on a turn now: its face says so, and its line says what on. */
-  readonly working: boolean;
-  readonly outcome?: string;
-  readonly state?: string;
-  /** What it is on, or was last on; absent before anybody spoke to it. */
-  readonly subject: string | undefined;
-  /** When it last did something. */
-  readonly at: string | undefined;
-}
-
-/**
- * A project row's second line: the one thing that needs the person, as a full sentence (its verb
- * at the row's end), else the latest meaningful fact — never a word for nothing.
- */
-type ProjectRowLine =
-  | {
-      readonly kind: "needs-you";
-      readonly text: string;
-      /** The change it names, by its title. */
-      readonly detail?: string;
-      readonly tone: ServiceStatusToneId;
-    }
-  /** A deploy or a release on its way. */
-  | { readonly kind: "under-way"; readonly text: string }
-  /** What a Mate is on (working), or was last on. */
-  | {
-      readonly kind: "mate";
-      readonly mate: string;
-      readonly text: string;
-      readonly at?: string;
-      readonly request?: string;
-      readonly state?: string;
-    }
-  /** A change: open, or the last that landed. */
-  | { readonly kind: "change"; readonly text: string; readonly at?: string }
-  | { readonly kind: "first-task"; readonly text: string }
-  /** Its reads are out: the line holds its place and claims nothing. */
-  | { readonly kind: "pending" }
-  /** Its changes are not known (`ChangesUnknown`): nothing about them is claimed, and it says why. */
-  | { readonly kind: "unread"; readonly text: string }
-  | { readonly kind: "none" };
-
-/** The steps a Mate's own state decides: known without the project's reads. */
-const MATE_STEPS: ReadonlySet<GroupNextStepKind> = new Set(["answer-mate", "fix-mate"]);
-
-function newer(a: string | undefined, b: string | undefined): boolean {
-  if (a === undefined) return false;
-  if (b === undefined) return true;
-  return Date.parse(a) > Date.parse(b);
-}
-
-/** A stage with a deploy on its way, as the row says it: its run, or its first deploy's word. */
-function stageUnderWay(stages: ReadonlyArray<GroupFlowStop>): string | undefined {
-  for (const stage of stages) {
-    if (stage.state === "deploying") return `Deploying ${stage.name}…`;
-    const line = stopLine(stage);
-    if (line.tone === "busy") return `${stage.name}: ${line.word}`;
-  }
-  return undefined;
-}
-
-export function projectRowLine(input: {
-  readonly flow: GroupFlow;
-  readonly lastMerged: FlowPullRequest | undefined;
-  readonly activities: ReadonlyArray<RowMateActivity>;
-  /** The project's reads answered (`flowStepsAwaiting`): its next step is known. */
-  readonly settled: boolean;
-  /** Why its changes are not known, where they are not (`changesUnknownOf`). */
-  readonly changesUnknown?: ChangesUnknown | undefined;
-}): ProjectRowLine {
-  const { flow, activities } = input;
-  const step = flow.nextStep;
-  const needsYou = (): ProjectRowLine => {
-    const target = step.target;
-    const pull =
-      target?.kind === "change"
-        ? flow.pullRequests.find(
-            (entry) =>
-              entry.pull.repository === target.repository && entry.pull.number === target.number,
-          )?.pull
-        : undefined;
-    return {
-      kind: "needs-you",
-      text: step.text,
-      ...(pull === undefined ? {} : { detail: displayChangeTitle(pull) }),
-      tone: nextStepTone(step.kind),
-    };
-  };
-  if (MATE_STEPS.has(step.kind)) return needsYou();
-  if (!input.settled) return { kind: "pending" };
-  // A failed deploy is the deploy half's to say; everything else waits on the changes HQ keeps.
-  if (input.changesUnknown !== undefined)
-    return step.kind === "fix-deploy"
-      ? needsYou()
-      : { kind: "unread", text: CHANGES_UNKNOWN_LINE[input.changesUnknown] };
-  if (nextStepAwaitsSomebody(step.kind)) return needsYou();
-
-  const { production } = flow;
-  if (production.kind === "creating") return { kind: "under-way", text: production.line };
-  if (production.kind === "releasing")
-    return { kind: "under-way", text: releaseInFlightReason(production.tag) };
-  if (production.kind === "deploying") return { kind: "under-way", text: "Deploying production…" };
-  const stage = stageUnderWay(flow.stages);
-  if (stage !== undefined) return { kind: "under-way", text: stage };
-
-  const working = activities.find((mate) => mate.working && mate.subject !== undefined);
-  if (working?.subject !== undefined)
-    return { kind: "mate", mate: working.name, text: working.subject };
-
-  const open = flow.pullRequests[0]?.pull;
-  if (open !== undefined) return { kind: "change", text: `#${String(open.number)} ${open.title}` };
-
-  const merged = input.lastMerged;
-  const lastTalk = activities
-    .filter((mate) => mate.subject !== undefined || mate.outcome !== undefined)
-    .reduce<RowMateActivity | undefined>(
-      (latest, mate) => (latest === undefined || newer(mate.at, latest.at) ? mate : latest),
-      undefined,
-    );
-  if (
-    lastTalk !== undefined &&
-    (lastTalk.subject !== undefined || lastTalk.outcome !== undefined) &&
-    (merged === undefined || newer(lastTalk.at, merged.mergedAt))
-  )
-    return {
-      kind: "mate",
-      mate: lastTalk.name,
-      text: (lastTalk.outcome ?? lastTalk.subject)!,
-      ...(lastTalk.outcome === undefined
-        ? {}
-        : {
-            ...(lastTalk.subject === undefined ? {} : { request: lastTalk.subject }),
-            ...(lastTalk.state === undefined ? {} : { state: lastTalk.state }),
-          }),
-      ...(lastTalk.at === undefined ? {} : { at: lastTalk.at }),
-    };
-  if (merged !== undefined)
-    return {
-      kind: "change",
-      text: `Merged #${String(merged.number)} ${merged.title}`,
-      ...(merged.mergedAt === undefined ? {} : { at: merged.mergedAt }),
-    };
-  if (step.kind === "first-task") return { kind: "first-task", text: step.text };
-  return { kind: "none" };
-}
-
-/**
- * The row's Mates' activity, as each one's menu row reads it (`useMateRowActivity`): HQ's word or
- * its socket's. A word at rest (`activityOfNow`) — HQ's last of a Mate it holds no live link of,
- * a kept shell gone quiet — still names its last task, and never says it works while its face
- * sleeps.
- */
-export function rowMateActivitiesOf<T>(
-  mates: ReadonlyArray<{ readonly item: T; readonly name: string }>,
-  activityOf: (item: T) => ZeropsAgentActivity | undefined,
-): ReadonlyArray<RowMateActivity> {
-  return mates.flatMap(({ item, name }) => {
-    const activity = activityOf(item);
-    if (activity === undefined) return [];
-    const now = activityOfNow(activity) !== undefined;
-    return [
-      {
-        name,
-        working: now && activity.kind === "working",
-        subject: activity.subject,
-        ...(!now || activity.kind !== "working"
-          ? activity.snippet === undefined
-            ? {}
-            : {
-                outcome: activity.snippet,
-                // At rest on another Mate's answer, the state says whose it waits for.
-                state: now
-                  ? (answerAwaitedWords(activity) ?? activity.status?.label ?? "Last reply")
-                  : "Last known reply",
-              }
-          : {}),
-        at: activity.at,
-      },
-    ];
-  });
 }
 
 /**

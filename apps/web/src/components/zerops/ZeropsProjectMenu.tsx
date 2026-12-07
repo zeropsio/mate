@@ -50,11 +50,11 @@ export function ZeropsProjectMenu({
   readonly onEnableRoute?: (offer: ZeropsRouteOffer) => void;
   readonly enablingServiceId?: string | null;
 }): ReactNode {
-  const publicAccess = usePlaceAddresses(projectId);
-  const routes = publicAccess.bound
-    ? publicAccess.addresses.filter(({ state }) => state === "live")
+  const addressRead = usePlaceAddresses(projectId);
+  const routes = addressRead.bound
+    ? addressRead.addresses.filter(({ state }) => state === "live")
     : undefined;
-  const offers = publicAccess.addresses.filter(({ state }) => state === "off");
+  const offers = addressRead.addresses.filter(({ state }) => state === "off");
   if (actions.length === 0 && routes === undefined && projectId === undefined) return null;
   return (
     <Menu>
@@ -62,9 +62,9 @@ export function ZeropsProjectMenu({
         <EllipsisIcon className="size-4" />
       </MenuTrigger>
       <MenuPopup align="end" width="fit">
-        <StopPublicAccessStatus access={publicAccess} />
+        <StopPublicAccessStatus access={addressRead} />
         {routes === undefined ||
-        (publicAccess.bound && publicAccess.state !== "ready" && routes.length === 0) ? null : (
+        (addressRead.bound && addressRead.state !== "ready" && routes.length === 0) ? null : (
           <ZeropsRouteMenuItems
             enablingServiceId={enablingServiceId ?? null}
             offers={offers}

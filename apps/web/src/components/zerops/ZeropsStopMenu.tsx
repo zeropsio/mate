@@ -54,9 +54,9 @@ export function ZeropsStopMenu({
     readonly onRollBack: (from: HTMLElement) => void;
   };
 }) {
-  const publicAccess = usePlaceAddresses(projectId);
+  const addressRead = usePlaceAddresses(projectId);
   const orgId = useAccountOrgId();
-  const routes = publicAccess.addresses.filter(({ state }) => state === "live");
+  const routes = addressRead.addresses.filter(({ state }) => state === "live");
   // `v1.4.0 · 77ab0e1 · tagged by ada` — the whole of what one row abbreviates.
   const version = stop.version;
   const detail =
@@ -118,7 +118,7 @@ export function ZeropsStopMenu({
         >
           Open in Platform
         </MenuItem>
-        <StopPublicAccessStatus access={publicAccess} />
+        <StopPublicAccessStatus access={addressRead} />
         {routes.length === 0 ? null : (
           <>
             <MenuSeparator />

@@ -461,7 +461,7 @@ function ZeropsProjectStopDetailPage({
   // Who a failure here is offered to: the person's own Mate in the project, used last first.
   const [fixer] = useFixMates({ projectId, groupId });
   const askMateToFix = useAskMateToFix();
-  const publicAccess = usePlaceAddresses(projectId);
+  const addressRead = usePlaceAddresses(projectId);
   const { manageAddresses } = useProjectRoleOffers(projectId);
   // Who reaches the place, for the aside's card; its names are project Settings' Access's.
   const access = usePlaceAccessPeople({
@@ -469,7 +469,7 @@ function ZeropsProjectStopDetailPage({
     kind: stop?.tier ?? "production",
     name: stop?.name,
   });
-  const { addresses } = publicAccess;
+  const { addresses } = addressRead;
   const routes = useMemo(() => addresses.filter(({ state }) => state === "live"), [addresses]);
   const offers = useMemo(() => addresses.filter(({ state }) => state === "off"), [addresses]);
   const route = useEnableRoute();
@@ -627,7 +627,7 @@ function ZeropsProjectStopDetailPage({
 
   return (
     <>
-      <StopPublicAccessStatus access={publicAccess} />
+      <StopPublicAccessStatus access={addressRead} />
       <ZeropsStopPane
         access={access}
         groupName={stopGroupName}
@@ -647,8 +647,8 @@ function ZeropsProjectStopDetailPage({
         }
         offerAddressSetup={
           stage &&
-          publicAccess.state === "ready" &&
-          !publicAccess.addresses.some(({ state }) => state === "pending")
+          addressRead.state === "ready" &&
+          !addressRead.addresses.some(({ state }) => state === "pending")
         }
         readAgain={<StopReadAgain projectId={projectId} />}
         runningNow={runningNow}

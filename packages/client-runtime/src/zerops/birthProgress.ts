@@ -624,16 +624,19 @@ export function birthClockRuns(progress: BirthProgress, stopped: boolean): boole
 export function deriveBirthProgress(facts: BirthFacts, nowMs: number): BirthProgress {
   const project = deriveProjectStep(facts);
   const container = deriveContainerStep(facts, project.state === "done", nowMs);
-  const publicAccess = derivePublicAccessStep(facts, container.state === "done");
+  const publicAccessStep = derivePublicAccessStep(facts, container.state === "done");
   // The steps before it finish in no fixed order, so the Mate is waited on only once all of them
   // are.
-  const mate = deriveMateStep(facts, container.state === "done" && publicAccess.state === "done");
+  const mate = deriveMateStep(
+    facts,
+    container.state === "done" && publicAccessStep.state === "done",
+  );
   const connect = deriveConnectStep(facts, mate.state === "done");
 
   const raw: BirthStep[] = [
     toStep("project", project),
     toStep("container", container),
-    toStep("public-access", publicAccess),
+    toStep("public-access", publicAccessStep),
     toStep("mate", mate),
     toStep("connect", connect),
   ];
