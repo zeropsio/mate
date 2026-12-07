@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Badge } from "~/components/ui/badge";
 import { Dot } from "~/components/ui/dot";
 import { PageHeader } from "~/components/ui/page-header";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Tab, TabLabel, TabPress, TabStrip, useTabFolded } from "~/components/ui/tab-strip";
 import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame";
 import { ProjectSitesDoor } from "~/components/zerops/place/PlaceDoors";
@@ -63,7 +64,8 @@ export function SettingsNext({
   useHqAppDetailHold([groupId]);
   const structure = useHqStructure();
   const app = structure?.apps.find(({ id }) => id === groupId);
-  const groupName = application.groupName ?? app?.name;
+  // HQ's record of the application names it, as it does the menu's group: one name, one owner.
+  const groupName = app?.name;
   const header = projectPageHeader({ app: app?.can, org: structure?.can }, application.places);
   const waits = useBoardNeedsYou(groupId);
   const accessChanges = useAccessChanges();
@@ -119,7 +121,15 @@ export function SettingsNext({
             </>
           }
           tag={header.readOnlyTag ? <Badge>You can read this project</Badge> : undefined}
-          title={groupName}
+          title={
+            structure === null ? (
+              <span className="flex h-7 items-center">
+                <Skeleton className="h-4 w-40" />
+              </span>
+            ) : (
+              groupName
+            )
+          }
           trail={<PageTrail trail={[crumb]} />}
         />
         <nav aria-label="Project tabs" className="min-w-0">
