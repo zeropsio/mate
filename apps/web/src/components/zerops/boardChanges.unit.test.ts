@@ -143,7 +143,7 @@ it("MN322: The Board marks a failed Stage deploy on its own merged change with i
   expect(lines.get(34)?.word?.tone).toBe("failed");
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |         ongoing ? null : change.next, →         change.next,
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |         ongoing ? null : (change.waitsOnAuthor ?? change.next), →         change.waitsOnAuthor ?? change.next,
 it("MN323: The Board shows the Preview underway for both Accept and a rebuild without adding who builds it", () => {
   const { inProgress, inReview } = read(boardPreviewChanges);
   for (const [lane, number] of [

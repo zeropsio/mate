@@ -39,7 +39,7 @@ const checked: WorkProcess = {
 };
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |   const line = chat || card.draft !== undefined ? at : undefined; →   const line = chat ? at : undefined;
-it("WSA143: A numbered Draft's card in a task's chapter says where it stands on its line and word, open or folded, and folded beside the press that fixes it says what holds it; breaks: a Draft that no longer builds on main reads at its chapter's foot as its number and a bare Ask Opal to fix it", () => {
+it("WSA143: A numbered change in a task's chapter has a ladder when open and a phase mark when folded. The folded row names the failure beside its recovery press", () => {
   const card = (process: WorkProcess): WorkCardInput => ({
     place: "chapter",
     title: "Sort the guestbook's entries newest first",
@@ -50,19 +50,20 @@ it("WSA143: A numbered Draft's card in a task's chapter says where it stands on 
     const folded = foldedWork(card(process), reader);
     return {
       open: workCardHead(card(process), reader).line?.word,
-      folded: folded.line?.word,
-      worded: folded.worded,
+      folded: { phase: folded.stopName, word: folded.word, tone: folded.tone },
       press: folded.end.kind === "press" ? folded.end.press.act : undefined,
     };
   };
-  const merge = said(checked);
-  expect({ broken: said(broken), checked: { ...merge, open: merge.open !== undefined } }).toEqual({
+  expect({ broken: said(broken), checked: said(checked) }).toEqual({
     broken: {
       open: "No longer builds on main",
-      folded: "No longer builds on main",
-      worded: true,
+      folded: { phase: "In review", word: "No longer builds on main", tone: "failed" },
       press: "ask-to-fix",
     },
-    checked: { open: true, folded: merge.open, worded: false, press: "merge" },
+    checked: {
+      open: "Ready to merge",
+      folded: { phase: "In review", word: undefined, tone: "attention" },
+      press: "merge",
+    },
   });
 });

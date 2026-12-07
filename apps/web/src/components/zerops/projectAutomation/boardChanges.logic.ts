@@ -114,9 +114,13 @@ export function overviewSections(input: {
       const who =
         mate?.automated === true
           ? mate.name
-          : mate?.mine === true || (author !== undefined && author === reader.userId)
-            ? "You"
-            : ((author === undefined ? undefined : reader.person(author)) ?? reader.mateName);
+          : author === undefined
+            ? mate?.mine === true
+              ? "You"
+              : reader.mateName
+            : author === reader.userId
+              ? "You"
+              : (authorName ?? "The author");
       const row: BoardChangeRow = {
         pull,
         state: workSection(step),
