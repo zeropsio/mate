@@ -520,7 +520,6 @@ function environmentAskView(
 ): VaultAskView {
   const { ask, mateName, record, vault } = source;
   const host = ask.scope.kind === "service" ? ask.scope.hostname : null;
-  const place = `${environment.name}, for ${host ?? "every app"}`;
   const restart = (ask.restart ?? []).map((service) => service.hostname);
   const restarting = restart.length === 0 ? null : namesWords(restart);
   const frame = {
@@ -538,8 +537,9 @@ function environmentAskView(
 
   if (record.state === "saved") {
     const unrestarted = record.answer?.notRestarted;
+    // Its chip already names the environment and whom the value reaches.
     const fact = [
-      `In ${place} · hidden`,
+      "Saved · hidden",
       unrestarted === undefined ? null : `${unrestarted} didn't restart`,
     ];
     const at = record.answer === null ? null : source.clock(record.answer.at);
