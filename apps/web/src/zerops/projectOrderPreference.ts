@@ -164,20 +164,20 @@ export function useProjectOrderOptions(): ProjectOrderOptions {
 }
 
 /**
- * The order the left menu last drew its projects in, by group id — what
- * choosing *Custom* from the account menu starts from, since the menu that
- * offers the choice draws no projects of its own. The tree writes it on every
- * render that changes it; nothing else does.
+ * The order the left menu last stood its projects in, by group id, those its
+ * scope leaves out among them — what choosing *Custom* from the account menu
+ * starts from, since the menu that offers the choice draws no projects of its
+ * own. The tree writes it on every render that changes it; nothing else does.
  */
-let projectsOnScreen: ReadonlyArray<string> = NO_CUSTOM_ORDER;
+let menuProjectOrder: ReadonlyArray<string> = NO_CUSTOM_ORDER;
 onAccountLifetimeClose(() => {
-  projectsOnScreen = NO_CUSTOM_ORDER;
+  menuProjectOrder = NO_CUSTOM_ORDER;
 });
 
-export function rememberProjectsOnScreen(groupIds: ReadonlyArray<string>): void {
-  projectsOnScreen = groupIds;
+export function rememberMenuProjectOrder(groupIds: ReadonlyArray<string>): void {
+  menuProjectOrder = groupIds;
 }
 
-export function readProjectsOnScreen(): ReadonlyArray<string> {
-  return projectsOnScreen;
+export function readMenuProjectOrder(): ReadonlyArray<string> {
+  return menuProjectOrder;
 }

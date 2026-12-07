@@ -44,7 +44,7 @@ import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 
 import {
   PROJECT_ORDER_CHOICES,
-  readProjectsOnScreen,
+  readMenuProjectOrder,
   useProjectOrder,
 } from "~/zerops/projectOrderPreference";
 import { MATE_SCOPE_CHOICES, useMateScope } from "~/zerops/mateScope";
@@ -344,7 +344,7 @@ export function SidebarZeropsAccountMenu({
           {/* How the list above reads — whose Mates, and in which order the
               projects — both set once and left alone, so they live here rather
               than as chrome over the list; moving one project is the project's own
-              heading and menu. *Custom* starts from the order on screen
+              heading and menu. *Custom* starts from the menu's order
               (`projectOrderPreference.ts`). */}
           <MenuSeparator />
           {/* Each a switch, as the approved prototype drew them: its label, then
@@ -377,7 +377,7 @@ export function SidebarZeropsAccountMenu({
             label="Order"
             onValueChange={(value) => {
               const choice = PROJECT_ORDER_CHOICES.find((entry) => entry.value === value);
-              if (choice !== undefined) projectOrder.choose(choice.value, readProjectsOnScreen());
+              if (choice !== undefined) projectOrder.choose(choice.value, readMenuProjectOrder());
             }}
             value={projectOrder.order}
           >

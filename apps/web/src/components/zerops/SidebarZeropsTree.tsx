@@ -230,7 +230,7 @@ import { menuComingMatesAtom, menuPersonFactsAtom } from "./SidebarRail";
 import { useMenuFolds } from "~/zerops/menuFolds";
 import {
   movedBefore,
-  rememberProjectsOnScreen,
+  rememberMenuProjectOrder,
   useProjectOrder,
 } from "~/zerops/projectOrderPreference";
 import {
@@ -1297,9 +1297,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   // the "other projects" fold: "I'd get rid of" it). The overview's cards stand in the same order.
   // A project moves for its work only where the person chose *Last activity*, and not while the
   // pointer is over the list: there the projects hold still like a project's Mates (`inPlace`).
-  // Under *Mine* a project stands only for a Mate it lists or one being made in it: one holding
-  // only colleagues' Mates, or none, is absent rather than an empty row.
-  const listedGroups = view.groups.flatMap((entry) => {
+  const listedGroups = view.groups.map((entry) => {
     const environments = entry.environments.flatMap(({ item, role }) =>
       item === undefined ? [] : [{ item, role }],
     );
@@ -1307,14 +1305,23 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       environments.filter(({ item }) => hasMate(item) && (shown?.(item) ?? true)).length +
       entry.group.pending.filter((member) => member.kind === "mate").length;
     const active = activeSettings?.groupId === entry.group.groupId;
-    return projectShownInScope(scope, { mates, active })
-      ? [{ ...entry, key: entry.group.groupId, environments }]
-      : [];
+    return {
+      ...entry,
+      key: entry.group.groupId,
+      environments,
+      stands: projectShownInScope(scope, { mates, active }),
+    };
   });
   if (!byActivity) drawnOrders.current.delete(PROJECTS_LIST);
-  const groups = byActivity ? inPlace(PROJECTS_LIST, listedGroups) : listedGroups;
+  const ordered = byActivity ? inPlace(PROJECTS_LIST, listedGroups) : listedGroups;
+  // Every project in the menu's order, those the scope leaves out among them: what a move writes
+  // as the Custom order, so a project hidden under *Mine* keeps its place for *Everyone*.
+  const projectOrderNow = ordered.map(({ group }) => group.groupId);
+  rememberMenuProjectOrder(projectOrderNow);
+  // Under *Mine* a project stands only for a Mate it lists or one being made in it: one holding
+  // only colleagues' Mates, or none, is absent rather than an empty row.
+  const groups = ordered.filter((entry) => entry.stands);
   const onScreen = groups.map(({ group }) => group.groupId);
-  rememberProjectsOnScreen(onScreen);
   const tints = assignCandidateMateTints(candidates);
   /** A Mate's face: its tint, and the shape its person picked or that tint's own. */
   const faceOf = (project: ZeropsCandidate["project"]) => {
@@ -2246,11 +2253,16 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   const ungroupedMates = ungrouped.some(({ item }) => hasMate(item) && (shown?.(item) ?? true));
 
   const drawn = new Set(onScreen);
+  /** Where a moved project now stands among the projects drawn. */
+  const announceMove = (name: string, groupId: string, next: ReadonlyArray<string>) => {
+    const drawnNext = next.filter((id) => drawn.has(id));
+    reorder.announce(movedAnnouncement(name, drawnNext.indexOf(groupId) + 1, drawnNext.length));
+  };
   const moveProject = (groupId: string, before: string | null, name: string) => {
     if (before !== null && !onScreen.includes(before)) return;
-    const next = movedBefore(onScreen, groupId, before);
+    const next = movedBefore(projectOrderNow, groupId, before);
     projectOrder.choose("custom", next);
-    reorder.announce(movedAnnouncement(name, next.indexOf(groupId) + 1, next.length));
+    announceMove(name, groupId, next);
   };
 
   // The selected Mate's row wears the band, or its group when folded.
@@ -2398,17 +2410,11 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           .zeropsProjectRow;
         if (groupId === undefined) return;
         const group = groups.find(({ group }) => group.groupId === groupId)?.group;
-        const move = projectKeyMove(event, onScreen, groupId);
+        const move = projectKeyMove(event, { drawn: onScreen, order: projectOrderNow }, groupId);
         if (group === undefined || move === undefined) return;
         event.preventDefault();
         projectOrder.choose(move.order, move.customOrder);
-        reorder.announce(
-          movedAnnouncement(
-            group.name,
-            move.customOrder.indexOf(groupId) + 1,
-            move.customOrder.length,
-          ),
-        );
+        announceMove(group.name, groupId, move.customOrder);
         // The project moves in the DOM, and a moved node can drop its focus.
         requestAnimationFrame(() => {
           focusProjectRow(groupId);

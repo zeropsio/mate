@@ -155,8 +155,9 @@ export function projectRowKey(input: {
 
 /**
  * What a key on a project's row does to the project order: Alt+Shift+↑ or ↓ moves it one place
- * among `onScreen` and makes the order *Custom*; any other key, or a move past either end, leaves
- * the order as it is. Plain ⌥↓ stays the walk to the next Mate that waits (`waitingNextKey`), on
+ * among the projects `drawn` and makes the order *Custom*, written from the whole `order`, so the
+ * projects the scope leaves out keep their places; any other key, or a move past either end,
+ * leaves the order as it is. Plain ⌥↓ stays the walk to the next Mate that waits (`waitingNextKey`), on
  * a project's row too.
  */
 export function projectKeyMove(
@@ -167,20 +168,28 @@ export function projectKeyMove(
     readonly metaKey: boolean;
     readonly shiftKey: boolean;
   },
-  onScreen: ReadonlyArray<string>,
+  projects: {
+    /** The projects the menu draws, in its order. */
+    readonly drawn: ReadonlyArray<string>;
+    /** Every project in the menu's order, the drawn ones among them. */
+    readonly order: ReadonlyArray<string>;
+  },
   groupId: string,
 ): { readonly order: "custom"; readonly customOrder: ReadonlyArray<string> } | undefined {
   if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return undefined;
-  const at = onScreen.indexOf(groupId);
+  const { drawn, order } = projects;
+  const at = drawn.indexOf(groupId);
   if (at === -1) return undefined;
-  // The neighbour it lands in front of: one place up, or one place down (`null`: last).
+  // What it lands in front of: the drawn neighbour above, or whatever follows the drawn neighbour
+  // below (`null`: last).
   let before: string | null;
   if (event.key === "ArrowUp") {
     if (at === 0) return undefined;
-    before = onScreen[at - 1] ?? null;
+    before = drawn[at - 1] ?? null;
   } else if (event.key === "ArrowDown") {
-    if (at === onScreen.length - 1) return undefined;
-    before = onScreen[at + 2] ?? null;
+    const below = drawn[at + 1];
+    if (below === undefined) return undefined;
+    before = order[order.indexOf(below) + 1] ?? null;
   } else return undefined;
-  return { order: "custom", customOrder: movedBefore(onScreen, groupId, before) };
+  return { order: "custom", customOrder: movedBefore(order, groupId, before) };
 }
