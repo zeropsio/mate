@@ -41,6 +41,7 @@ import {
   stageSummary,
   type StageRun,
 } from "./gate-log.ts";
+import { kitRenderArguments } from "./kit-render.ts";
 import { unitReplaySelection } from "./t1.ts";
 import { parseSync, Visitor } from "oxc-parser";
 import { transform as parseCss } from "lightningcss";
@@ -1142,20 +1143,19 @@ const redStopGraceMs = 2_000;
 const signalledStopGraceMs = 1_000;
 
 /**
- * These stages run alone, one after another in list order, once the concurrent stages pass:
- * - `kit render` opens the output of `build web client`;
+ * These stages run one after another in list order, once the build and other checkout checks pass:
  * - `t1` uses the gate's admitted share to measure worker CPU without its own builds and typechecks;
  * - `unit witness replay` and `witness replay` rewrite each witness's owner source file in place
- *   while its tests run, and every other stage reads that source;
+ *   while its tests run;
  * - the `related …` stages run Vitest in the packages `t1` runs it in,
  *   and Vitest writes each package's results cache (`node_modules/.vite/vitest`).
- * Every other stage reads the tree and writes only its own temporary directory or, for the two
+ * `kit render` runs alongside this sequence using the built web client and inputs read beforehand.
+ * The first phase reads the tree and writes only its own temporary directory or, for the two
  * builds, its own output (`apps/web/dist`, `apps/server/dist`; the server pack bundles sources,
  * not the web client's output; the web build rewrites its route tree only
  * when it differs from the committed one, which fails the gate anyway), so they all run at once.
  */
 const exclusiveStage = (name: string) =>
-  name === kitRenderName ||
   name === "t1" ||
   name === "unit witness replay" ||
   name === "witness replay" ||
@@ -2327,9 +2327,9 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       console.log(`reused stage: ${step.name}`);
       return [];
     });
-    // Every stage must pass. The concurrent stages start at once and run to their end unless one
-    // of `stopsTheRestWhenRed` ends red; the exclusive stages run only once all of them passed. A
-    // signal to the gate stops the stages too: each runs in its own process group, out of reach
+    // Every stage must pass. The first phase runs concurrently unless one of `stopsTheRestWhenRed`
+    // ends red. The render and the exclusive sequence start after it passes. A signal to the gate
+    // stops the stages too: each runs in its own process group, out of reach
     // of a signal sent to the gate's. Only a SIGKILL of the gate leaves them running to their end.
     const forwarded = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
     const onSignal = (signal: NodeJS.Signals) => {
@@ -2341,7 +2341,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
     try {
       const concurrent = await Promise.all(
         pending
-          .filter(({ step }) => !exclusiveStage(step.name))
+          .filter(({ step }) => step.name !== kitRenderName && !exclusiveStage(step.name))
           .map(async ({ index, step }) => {
             const code = await runStage(index, step);
             if (code !== undefined && code !== 0 && stopsTheRestWhenRed.has(step.name))
@@ -2350,10 +2350,28 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
           }),
       );
       status = interrupted || (concurrent.find((code) => code !== undefined && code !== 0) ?? 0);
-      for (const { index, step } of pending.filter(({ step }) => exclusiveStage(step.name))) {
-        if (status !== 0) break;
-        const code = await runStage(index, step);
-        status = interrupted || (code ?? 0);
+      if (status === 0) {
+        const kit = pending.find(({ step }) => step.name === kitRenderName);
+        const kitArgs = kit && (await kitRenderArguments(root, process.env.MATE_CHROME_BIN));
+        const runExclusive = async () => {
+          for (const { index, step } of pending.filter(({ step }) => exclusiveStage(step.name))) {
+            if (interrupted) return interrupted;
+            const code = await runStage(index, step);
+            if (code) return code;
+          }
+          return 0;
+        };
+        if (!interrupted) {
+          const [render, exclusive] = await Promise.all([
+            kit &&
+              kitArgs &&
+              runStage(kit.index, { ...kit.step, args: [...kit.step.args, ...kitArgs] }),
+            runExclusive(),
+          ]);
+          status = interrupted || render || exclusive;
+        } else {
+          status = interrupted;
+        }
       }
     } finally {
       for (const signal of forwarded) process.off(signal, onSignal);

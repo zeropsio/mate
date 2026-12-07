@@ -9,7 +9,6 @@ import * as NodeTimersPromises from "node:timers/promises";
 import * as NodeURL from "node:url";
 
 const dist = NodePath.resolve(import.meta.dirname, "../apps/web/dist");
-const design = NodePath.resolve(import.meta.dirname, "../apps/web/src/design");
 const mountBudgetMs = 20_000;
 const pageCount = 4;
 const mimeTypes: Readonly<Record<string, string>> = {
@@ -25,7 +24,7 @@ const mimeTypes: Readonly<Record<string, string>> = {
   ".woff2": "font/woff2",
 };
 
-async function statePaths() {
+async function statePaths(design: string) {
   const suffix = ".states.ts";
   const files = (await NodeFSP.readdir(design)).filter((name) => name.endsWith(suffix)).sort();
   const paths: string[] = [];
@@ -41,6 +40,16 @@ async function statePaths() {
   }
   if (paths.length === 0) throw new Error("No kit states were found.");
   return paths;
+}
+
+/** Read the checkout inputs before the gate lets witness replay edit the tree. */
+export async function kitRenderArguments(root: string, browserOverride: string | undefined) {
+  const browserModule = NodePath.join(root, "apps/web/test/testBrowser.ts");
+  const { resolveTestBrowser } = (await import(NodeURL.pathToFileURL(browserModule).href)) as {
+    resolveTestBrowser(override: string | undefined): Promise<string>;
+  };
+  const executable = await resolveTestBrowser(browserOverride);
+  return [executable, ...(await statePaths(NodePath.join(root, "apps/web/src/design")))];
 }
 
 function distServer() {
@@ -349,14 +358,10 @@ async function render(executable: string, origin: string, paths: string[]) {
   }
 }
 
-async function main() {
+async function main(args: readonly string[]) {
   const started = performance.now();
-  const browserModule = NodePath.resolve(import.meta.dirname, "../apps/web/test/testBrowser.ts");
-  const { resolveTestBrowser } = (await import(NodeURL.pathToFileURL(browserModule).href)) as {
-    resolveTestBrowser(override: string | undefined): Promise<string>;
-  };
-  const executable = await resolveTestBrowser(process.env.MATE_CHROME_BIN);
-  const paths = await statePaths();
+  const [executable, ...paths] = args;
+  if (executable === undefined || paths.length === 0) throw new Error("No kit render inputs");
   await NodeFSP.access(NodePath.join(dist, "design.html"));
   const server = distServer();
   try {
@@ -384,9 +389,19 @@ async function main() {
   }
 }
 
-try {
-  await main();
-} catch (error) {
-  console.error(`kit render: ${error instanceof Error ? error.message : String(error)}`);
-  process.exitCode = 1;
+if (import.meta.main) {
+  try {
+    const args = process.argv.slice(2);
+    await main(
+      args.length > 0
+        ? args
+        : await kitRenderArguments(
+            NodePath.resolve(import.meta.dirname, ".."),
+            process.env.MATE_CHROME_BIN,
+          ),
+    );
+  } catch (error) {
+    console.error(`kit render: ${error instanceof Error ? error.message : String(error)}`);
+    process.exitCode = 1;
+  }
 }
