@@ -2650,7 +2650,7 @@ const SESSIONS: ReadonlyArray<readonly [string, TaskSession]> = [
     },
   ],
   [
-    "Closed",
+    "Dropped",
     {
       ...AT,
       status: "closed",

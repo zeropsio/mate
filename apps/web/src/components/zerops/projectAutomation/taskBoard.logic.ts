@@ -190,7 +190,7 @@ export interface BoardNeed {
   /** Its title as HQ names it, else as the Board's read holds it; `null` where neither does. */
   readonly title: string | null;
   readonly state: "waiting" | "met" | "broken";
-  /** How a broken one ended, in a word ("failed", "stopped", "closed"); `null` otherwise. */
+  /** A broken need's outcome ("failed", "stopped" or "dropped"), when known. */
   readonly ended: string | null;
 }
 
@@ -246,7 +246,7 @@ export interface BoardRow {
   readonly conversationId?: string | undefined;
   /**
    * A task a person took whose brief still waits in their Mate's conversation behind the turn under
-   * way, as HQ says it (`nextOnItsMate`): taken, not started (`laneState` says Next).
+   * way, as HQ says it (`nextOnItsMate`). `laneState` calls this Up next.
    */
   readonly briefQueued: boolean;
   readonly atWork: boolean;
@@ -1420,10 +1420,7 @@ export function rowLook(input: {
   };
 }
 
-/**
- * What broke of a held task's needs, as its row and its panel say it: “Store balances” was
- * stopped, “A” failed and “B” was closed unmerged.
- */
+/** Why a held task's needs broke, as its row and sheet say it. */
 export function brokenWords(broken: ReadonlyArray<BoardNeed>): string {
   return listed(
     broken.map((need) => {

@@ -55,12 +55,6 @@ import { CodeBlock } from "~/components/ui/code-block";
 import { EmptyState } from "~/components/ui/empty";
 import { Card } from "~/components/ui/card";
 
-/**
- * In-flight states all present as Working (one steady state, per the
- * monitoring-pill design: detail belongs in the activity sub-line, and a
- * stalled/waiting/queued subagent is still the fleet doing its job, not a
- * user problem). Only settled states differentiate.
- */
 const STATUS_VISUALS: Record<RuntimeSubagent["status"], { tone: BadgeTone; label: string }> = {
   pending: { tone: "info", label: "Working" },
   running: { tone: "info", label: "Working" },

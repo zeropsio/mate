@@ -238,7 +238,7 @@ it("MN146: The Board draws Backlog, In progress, In review, Merged, Live, Done a
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   if (holder === null || row.status === "queued" || row.status === "held") →   if (holder === null || row.lane === "queued" || row.status === "held")
-it("MN148: A row leads with who holds the work now: the Mate that has a task, at work, asking or at rest, in the Backlog as further on — a pool Mate or the Mate a person took it into, never the person — and, while nobody holds it, its own mark for how it stands: queued, waiting for others, merged, live, done, failed, stopped or closed; breaks: a person's Mate's work wears the person's face, a task taken into a Mate that has not started it leads with the Backlog's mark, a lane of finished work leads with nothing or with its Mate's face, its failure cannot be told from a merge at a glance, or a task back in the queue still shows the Mate that dropped it", () => {
+it("MN148: A task row leads with its current Mate, even before that Mate starts the task. A queued task has the Backlog mark and a failed task has the failure mark in its phase. Stopped and dropped tasks share the Stopped mark", () => {
   const { lanes } = boardOf(
     [
       task({ id: "work", state: "working", mate: sol }),
@@ -700,7 +700,7 @@ it("MN235: A merged task with unknown production standing stays under Merged. Th
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |       merged: countRecent(lanes.merged, nowMs), →       merged: RECENT_SHOWN,
-it("MN237: Where an application has no production Mate delivers to — deployed outside Mate, or none — a merged task stands under Merged, never under Live; it says Merged and shows the ones that merged this week until the earlier ones are asked for; breaks: a merge that nothing will release reads as live, or sits among the failed and stopped tasks in Done", () => {
+it("MN237: When Mate has no production to release to, merged tasks stand in Merged. The Board initially shows merges from the last seven days", () => {
   const board = boardOf(
     [mergedTask("a", 1, "2026-11-26T12:00:00Z"), mergedTask("b", 2, "2026-11-10T12:00:00Z")],
     NOW,
