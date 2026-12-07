@@ -456,7 +456,6 @@ function board(
     /** Where each task's words stand in its panel: read by default. */
     readonly wordsOf?: BoardVerbs["wordsOf"];
     readonly live?: BoardContext["live"];
-    readonly held?: BoardContext["held"];
     /** Where a merged task's change stands in production; the shop's standings by default. */
     readonly released?: BoardContext["released"];
     /** Mara's role in the organization: what the rules offer her. */
@@ -492,7 +491,6 @@ function board(
           appId: "plant-shop",
           live: more.live ?? LIVE,
           released: more.released ?? standingOf(),
-          ...(more.held === undefined ? {} : { held: more.held }),
           waitingTasks:
             more.waiting ??
             new Set(

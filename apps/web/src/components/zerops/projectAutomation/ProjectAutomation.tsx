@@ -59,7 +59,7 @@ import { useBoardCrewGive, useBoardTakeCrews } from "~/zerops/crew/useBoardCrewG
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
-import { hqMateVersionsAtom, hqPlacementsAtom } from "~/state/zerops";
+import { hqPlacementsAtom } from "~/state/zerops";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useAtomValue } from "@effect/atom-react";
 
@@ -94,7 +94,6 @@ import { takeMenu, takeWriteOf } from "./takeMenu.logic";
 import {
   boardOf,
   boardRead,
-  heldOnItsChange,
   predictedBoard,
   taskRowPress,
   taskWordsPress,
@@ -415,8 +414,6 @@ function useTaskBoard(
   const released = useReleaseStanding(groupId);
   const onStage = useStageStanding(groupId);
   const limits = useOrgTaskSource("hqTaskLimits");
-  // HQ holds a Mate on its open change only where it runs a version before its change per task.
-  const versions = useAtomValue(hqMateVersionsAtom);
   const nowMs = useNowMs();
   const navigate = useNavigate();
   const viewerId = useZeropsSession().user?.id;
@@ -485,7 +482,6 @@ function useTaskBoard(
       changeLabels,
       released,
       onStage,
-      held: (projectId) => heldOnItsChange(versions[projectId]),
       viewerId,
       personName,
       mateName: (projectId) => faces.get(projectId)?.name,
@@ -518,7 +514,6 @@ function useTaskBoard(
     changeLabels,
     released,
     onStage,
-    versions,
     viewerId,
     personName,
     faces,
@@ -828,11 +823,9 @@ export function SourceDialog({
 /** A pool Mate's face in the Board's head (`poolMateMark`), its activity read live. */
 function PoolFace({
   mate,
-  held,
   onOpen,
 }: {
   readonly mate: PoolMate;
-  readonly held: boolean;
   readonly onOpen: (projectId: string) => void;
 }) {
   const activity = useAtomValue(mateActivityAtom(mate.projectId));
@@ -843,7 +836,6 @@ function PoolFace({
     task === null ? mate.automation : { ...mate.automation, task: { ...task, linkedStanding } };
   return (
     <PoolFaceView
-      held={held}
       mate={{ ...mate, automation }}
       onOpen={onOpen}
       working={activity?.kind === "working"}
@@ -855,12 +847,10 @@ function PoolFace({
 function PoolFaceView({
   mate,
   working,
-  held,
   onOpen,
 }: {
   readonly mate: PoolMate;
   readonly working: boolean;
-  readonly held: boolean;
   readonly onOpen: (projectId: string) => void;
 }) {
   return (
@@ -877,7 +867,7 @@ function PoolFaceView({
       <MateFace
         shape={mate.shape}
         size={20}
-        state={poolMateMark({ working, task: mate.automation.task, held })}
+        state={poolMateMark({ working, task: mate.automation.task })}
         tint={mate.tint}
       />
     </Button>
@@ -901,11 +891,6 @@ export function PoolLine({
   /** Which pool Mates work, supplied by the harness. */
   readonly workingOf?: ((projectId: string) => boolean) | undefined;
 }) {
-  const held = new Set(
-    (board.read.state === "known" ? board.read.board.blocked : []).map(
-      ({ projectId }) => projectId,
-    ),
-  );
   // No automated Mate works the Board: its head is its title and New task alone.
   if (pool.length === 0) return null;
   return (
@@ -913,15 +898,9 @@ export function PoolLine({
       <span className="-ms-1 flex flex-none">
         {pool.map((mate) =>
           workingOf === undefined ? (
-            <PoolFace
-              held={held.has(mate.projectId)}
-              key={mate.projectId}
-              mate={mate}
-              onOpen={onOpenMate}
-            />
+            <PoolFace key={mate.projectId} mate={mate} onOpen={onOpenMate} />
           ) : (
             <PoolFaceView
-              held={held.has(mate.projectId)}
               key={mate.projectId}
               mate={mate}
               onOpen={onOpenMate}

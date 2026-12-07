@@ -18,8 +18,8 @@ import { mateAutomatedLine, type MateAutomationLine } from "../SidebarMateRow.lo
 
 /**
  * An automated Mate's face in the Board's head, which says whether HQ would hand it the next task:
- * asking while its task waits on a person, awake while it works or is on a task, its work done
- * while HQ holds it on a change that waits for review, and idle only when it is free.
+ * asking while its task waits on a person, awake while it works or is on a task, and idle only
+ * when it is free.
  */
 export function poolMateMark(input: {
   readonly working: boolean;
@@ -27,11 +27,10 @@ export function poolMateMark(input: {
     readonly waiting?: boolean | undefined;
     readonly done?: true | undefined;
   } | null;
-  readonly held: boolean;
 }): MateMarkState {
   if (input.task?.waiting === true && !input.working) return "needs";
   if (input.working || (input.task !== null && input.task.done !== true)) return "working";
-  return input.held ? "done" : "idle";
+  return "idle";
 }
 
 /** What an automated Mate of the pool is on, as its row in the menu says it. */

@@ -436,16 +436,14 @@ it("MN153: The Board's keyboard stands on the row it was moved to last, else the
   }).toEqual({ fresh: "a", opened: "b", moved: "c", gone: "b", down: "c", top: "a", bottom: "c" });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/projectAutomation.logic.ts |   return input.held ? "done" : "idle"; →   return "idle";
-it("MN250: A face in the Board's head shows its automated Mate free to take the next task only when it is: one at work, on a task, asking, or held by HQ on a change that waits for review never reads free; breaks: the Board says a Mate is free while HQ will hand it nothing, so a queued task looks stuck for no reason", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/projectAutomation.logic.ts |   if (input.working || (input.task !== null && input.task.done !== true)) return "working"; →   if (input.working) return "working";
+it("MN250: A face in the Board's head shows its automated Mate free to take the next task only when it is: one at work, on a task, or asking never reads free; breaks: the Board says a Mate is free while HQ will hand it nothing, so a queued task looks stuck for no reason", () => {
   const cases = [
-    { working: false, task: null, held: false, mark: "idle" },
-    { working: false, task: { done: true as const }, held: false, mark: "idle" },
-    { working: false, task: null, held: true, mark: "done" },
-    { working: false, task: { done: true as const }, held: true, mark: "done" },
-    { working: false, task: {}, held: false, mark: "working" },
-    { working: true, task: null, held: false, mark: "working" },
-    { working: false, task: { waiting: true }, held: false, mark: "needs" },
+    { working: false, task: null, mark: "idle" },
+    { working: false, task: { done: true as const }, mark: "idle" },
+    { working: false, task: {}, mark: "working" },
+    { working: true, task: null, mark: "working" },
+    { working: false, task: { waiting: true }, mark: "needs" },
   ] as const;
   for (const { mark, ...input } of cases) {
     expect(poolMateMark(input), JSON.stringify(input)).toBe(mark);

@@ -33,13 +33,7 @@ import {
  */
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { changeRoutePath, type HqChange } from "@t3tools/shared/hqChanges";
-import {
-  TASK_CHANGES_SINCE,
-  nextOnItsMate,
-  type HqAppTask,
-  type HqTaskProgress,
-} from "@t3tools/shared/hqIntake";
-import { compareSemverVersions } from "@t3tools/shared/semver";
+import { nextOnItsMate, type HqAppTask, type HqTaskProgress } from "@t3tools/shared/hqIntake";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import { taskWorkKey } from "@t3tools/shared/hqWork";
@@ -315,21 +309,9 @@ export interface BoardRow {
   } | null;
 }
 
-/** A Mate HQ hands no task while the change of its last one waits for review. */
-export interface BlockedMate {
-  readonly projectId: string;
-  /** Its change in Mate, else its pull request on GitHub. */
-  readonly change: NonNullable<BoardRow["change"]>;
-}
-
 export interface Board {
   /** Each lane's rows: Queued by place, Done the latest first (the board shows the first few). */
   readonly lanes: Readonly<Record<Lane, ReadonlyArray<BoardRow>>>;
-  /**
-   * Its Mates HQ holds on their last task's open change (`heldOnItsChange`): HQ gives them no task
-   * until it is merged or closed.
-   */
-  readonly blocked: ReadonlyArray<BlockedMate>;
   /**
    * How many rows each ended lane shows until the rest are asked for: Merged and Live, the tasks
    * that merged this week (`LIVE_SHOWN_MS`); Done, its latest few (`RECENT_SHOWN`).
@@ -414,15 +396,6 @@ function changeLink(task: HqAppTask, context: BoardContext): BoardRow["change"] 
 }
 
 /**
- * Whether HQ holds a Mate on its last task's open change: only a Mate older than HQ's change per
- * task (`TASK_CHANGES_SINCE`) is, its one working copy holding that work; a newer one, or one
- * whose version nothing says, takes tasks meanwhile.
- */
-export function heldOnItsChange(version: string | undefined): boolean {
-  return version !== undefined && compareSemverVersions(version, TASK_CHANGES_SINCE) < 0;
-}
-
-/**
  * Where a live task stands, with what HQ's navigation says of it (a stop taken, a question), and a
  * merged one with where its change stands in production; merged while HQ has not answered that.
  */
@@ -452,8 +425,6 @@ export interface BoardContext {
   readonly released?: (task: HqAppTask) => ReleaseStanding | undefined;
   /** Whether every change of a merged task runs on the stage (`useStageStanding`). */
   readonly onStage?: (task: HqAppTask) => boolean;
-  /** Whether HQ holds a Mate, by its project, on its open change (`heldOnItsChange`). */
-  readonly held?: (projectId: string) => boolean;
   /** The reader's Zerops user id: a task they put or took says "you". */
   /**
    * An automated Mate takes the Board's queued tasks in their order: a queued row says its place
@@ -637,9 +608,7 @@ export function boardOf(
     done: [],
     stopped: [],
   };
-  const blocked: Array<BlockedMate> = [];
   const live = context.live ?? new Map<string, HqNavigationMateTask>();
-  const held = context.held ?? (() => false);
   const byId = new Map(tasks.map((task) => [task.id, task] as const));
   const waiters = waitersOf(tasks, byId);
   const answers = new Map(context.answers?.map((wait) => [wait.taskId, wait]));
@@ -701,11 +670,6 @@ export function boardOf(
     const age = isEndedLane(lane) ? shortAge(task.endedAt, nowMs) : time;
     const holderName = holder?.kind === "person" ? holder.mate : (holder?.name ?? null);
     const carried = context.takenConversation?.(task.id);
-    // Done with its change open: a Mate HQ holds waits for it while navigation still names it.
-    if (status === "review" && holder?.kind === "pool" && change !== null) {
-      if (held(holder.projectId) && now !== undefined)
-        blocked.push({ projectId: holder.projectId, change });
-    }
     lanes[lane].push({
       id: task.id,
       lane,
@@ -786,7 +750,6 @@ export function boardOf(
   lanes.queued.sort((a, b) => placeOf(a) - placeOf(b));
   return {
     lanes,
-    blocked,
     shown: {
       merged: countRecent(lanes.merged, nowMs),
       live: countRecent(lanes.live, nowMs),

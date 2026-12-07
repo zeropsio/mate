@@ -385,7 +385,6 @@ const readerBoard = {
           done: [doneRow],
           stopped: [],
         },
-        blocked: [],
         shown: { merged: 0, live: 0, done: 1, stopped: 0 },
       },
     },
