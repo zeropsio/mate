@@ -13,8 +13,6 @@
 import { ChevronDownIcon, GlobeIcon, KeyRound } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { cn } from "~/lib/utils";
-
 import { Button } from "../../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { ProjectPlacesPopover } from "../ProjectPlaces";
@@ -124,43 +122,6 @@ export function PlaceDoors({
       {sitesDoor}
       {vaultDoor}
     </span>
-  );
-}
-
-/**
- * The whole project's Sites, in its Settings header: the worded door a place's page has, opening the
- * project's places (`ProjectPlacesPopover`). It says **All sites**: the page has a Sites door on every
- * place and every Mate, each opening only its own (the owner, 2026-11-11: "now we have ten sites
- * button which each do something diff"). Its places are read when opened.
- */
-export function ProjectSitesDoor({
-  groupId,
-  name,
-  compactOnPhone = false,
-}: {
-  readonly groupId: string;
-  readonly name: string;
-  readonly compactOnPhone?: boolean;
-}) {
-  return (
-    <Door label={`All sites · ${name}`} look="page">
-      {(button) => (
-        <ProjectPlacesPopover
-          align="end"
-          groupId={groupId}
-          projectName={name}
-          surface="project-sites"
-          trigger={button}
-        >
-          <GlobeIcon aria-hidden="true" />
-          <span className={compactOnPhone ? "max-sm:sr-only" : undefined}>All sites</span>
-          <ChevronDownIcon
-            aria-hidden="true"
-            className={cn(MARK.page, compactOnPhone && "max-sm:hidden")}
-          />
-        </ProjectPlacesPopover>
-      )}
-    </Door>
   );
 }
 

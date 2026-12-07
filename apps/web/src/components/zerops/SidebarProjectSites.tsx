@@ -10,7 +10,7 @@ import { type AppPlaceAddressRead, type ZeropsPublicRoute } from "@t3tools/clien
 
 import { PROJECT_PLACES_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { GlobeIcon, LayoutDashboardIcon } from "lucide-react";
-import { useId, useMemo, useState, type ReactElement, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 
 import { isMacPlatform } from "~/lib/utils";
 
@@ -43,7 +43,7 @@ import {
 
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 
-import { ProjectPlacesPopover, ProjectPlacesRead } from "./ProjectPlaces";
+import { ProjectPlacesRead } from "./ProjectPlaces";
 
 /** One of the project's Mates, as the globe and the addresses sheet read it. */
 export interface SitesMate {
@@ -292,31 +292,3 @@ const SITES_TONE: Readonly<Record<SitesTone, "danger" | "warning" | "neutral" | 
   busy: "neutral",
   ok: "success",
 };
-
-/**
- * The application header's places: the project's places popover (`ProjectPlacesPopover`), opened from the
- * header's Sites door.
- */
-export function ApplicationSites({
-  sites,
-  surface,
-  trigger,
-  children,
-}: {
-  readonly sites: Pick<ProjectSitesInput, "groupId" | "projectName">;
-  readonly surface: "project-sites" | "chat-header-sites";
-  readonly trigger: ReactElement;
-  readonly children: ReactNode;
-}) {
-  return (
-    <ProjectPlacesPopover
-      align="end"
-      groupId={sites.groupId}
-      projectName={sites.projectName}
-      surface={surface}
-      trigger={trigger}
-    >
-      {children}
-    </ProjectPlacesPopover>
-  );
-}

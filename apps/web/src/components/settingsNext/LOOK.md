@@ -1,8 +1,8 @@
 # Project page looks
 
 - Open `/design-project-home.html?state=overview-wizzard` in light at 1786 × 1000 and 390 × 1000.
-  Projects leads back to the list. Wizzard has Board with a count of one, All sites and the project
-  actions. Overview is picked and all five tab names fit on both widths. At narrower widths the
+  Projects leads back to the list. Wizzard has Board with a count of one and the project actions.
+  Overview is picked and all five tab names fit on both widths. At narrower widths the
   inactive tabs fold to icons and the picked tab keeps its name.
 - `state=overview-harbor` shows “Production is down” and “Ask Juno to fix it”. Compare the three
   Places rows with the Places tab. Production shows “Down · the last deploy failed” with a red dot,

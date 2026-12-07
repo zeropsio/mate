@@ -52,10 +52,10 @@ const PROJECT_MENU = [
   { id: "delete", verb: "delete_app" },
 ] as const;
 
-export function projectPageHeader(
-  viewer: { readonly app?: HqOffers | undefined; readonly org?: HqOffers | undefined },
-  places: ReadonlyArray<Pick<PlaceLine, "dot">>,
-) {
+export function projectPageHeader(viewer: {
+  readonly app?: HqOffers | undefined;
+  readonly org?: HqOffers | undefined;
+}) {
   const menu = PROJECT_MENU.filter(({ verb }) => hqOffer(viewer.org, verb).kind === "allowed").map(
     ({ id }) => id,
   );
@@ -65,7 +65,6 @@ export function projectPageHeader(
       ["structure", "comment_change", "add_mate", "release"].every(
         (verb) => hqOffer(viewer.app, verb).kind === "refused",
       ),
-    allSites: places.some(({ dot }) => dot === "running"),
     menu,
   };
 }

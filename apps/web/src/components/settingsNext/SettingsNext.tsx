@@ -8,7 +8,6 @@ import { PageHeader } from "~/components/ui/page-header";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Tab, TabLabel, TabPress, TabStrip, useTabFolded } from "~/components/ui/tab-strip";
 import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame";
-import { ProjectSitesDoor } from "~/components/zerops/place/PlaceDoors";
 import { BoardDoor } from "~/components/zerops/projectAutomation/BoardDoor";
 import { ProjectOverview } from "~/components/zerops/ProjectPage";
 import { useAccessChanges } from "~/components/zerops/projects/ProjectPeople";
@@ -66,7 +65,7 @@ export function SettingsNext({
   const app = structure?.apps.find(({ id }) => id === groupId);
   // HQ's record of the application names it, as it does the menu's group: one name, one owner.
   const groupName = app?.name;
-  const header = projectPageHeader({ app: app?.can, org: structure?.can }, application.places);
+  const header = projectPageHeader({ app: app?.can, org: structure?.can });
   const waits = useBoardNeedsYou(groupId);
   const accessChanges = useAccessChanges();
   const requests = useReadAccessRequests(true, accessChanges.changes);
@@ -111,9 +110,6 @@ export function SettingsNext({
           actions={
             <>
               <BoardDoor compactOnPhone count={waits.length} groupId={groupId} place="page" />
-              {header.allSites && groupName !== undefined ? (
-                <ProjectSitesDoor compactOnPhone groupId={groupId} name={groupName} />
-              ) : null}
               <ZeropsProjectMenu
                 actions={header.menu.map((action) => actions[action])}
                 label="Project actions"
