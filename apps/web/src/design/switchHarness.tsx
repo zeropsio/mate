@@ -458,17 +458,40 @@ function settleKeptEntry(turn: number): TimelineEntry {
     },
   };
 }
+/**
+ * `?earlier=settle`: what a turn said before its answer. The first turn of the loaded ones is read
+ * without it, as a run read in part is, and gets it when the earlier turns come: a long row joins
+ * that turn under its first message.
+ */
+function settleRanEntry(turn: number): TimelineEntry {
+  const id = `nova-ran-${turn}`;
+  return {
+    id,
+    kind: "message",
+    createdAt: tallAt(turn, 20),
+    message: {
+      id: MessageId.make(id),
+      role: "assistant",
+      text: Array.from({ length: 12 }, (_, k) => `${k + 1}. ${TALL_LINE}`).join("\n\n"),
+      turnId: TurnId.make(`nova-turn-${turn}`),
+      createdAt: tallAt(turn, 20),
+      updatedAt: tallAt(turn, 20),
+      streaming: false,
+    },
+  };
+}
 if (SETTLE) {
   // A message row's later list items stand out of the flow for 250 ms after the row is first
   // drawn, its code for 450 ms; a row drawn again later is drawn settled.
   const style = document.createElement("style");
   document.head.append(style);
-  // `&settleMs=<a>,<b>,<c>`: when the items past the third, past the seventh and the code come.
-  const [items, more, code] = (params.get("settleMs") ?? "250,250,450").split(",").map(Number);
+  // `&settleMs=<a>,<b>,<c>`: when the items past the third, past the seventh and the code come, in
+  // ms, or `frame`: in the frame after the one that first drew the row.
+  const [items = "250", more = "250", code = "450"] = (params.get("settleMs") ?? "").split(",");
   const parts = [
-    ["li:nth-child(n + 4)", items ?? 250],
-    ["li:nth-child(n + 8)", more ?? 250],
-    ["pre", code ?? 450],
+    ["li:nth-child(n + 4)", items],
+    ["li:nth-child(n + 8)", more],
+    ["pre", code],
   ] as const;
   const unsettled = new Map<string, Set<string>>();
   const seen = new Set<string>();
@@ -484,13 +507,15 @@ if (SETTLE) {
     if (seen.has(id)) return;
     seen.add(id);
     unsettled.set(id, new Set(parts.map(([part]) => part)));
-    for (const [part, ms] of parts) {
-      setTimeout(() => {
+    for (const [part, when] of parts) {
+      const settle = () => {
         const left = unsettled.get(id);
         left?.delete(part);
         if (left?.size === 0) unsettled.delete(id);
         draw();
-      }, ms);
+      };
+      if (when === "frame") requestAnimationFrame(() => requestAnimationFrame(settle));
+      else setTimeout(settle, Number(when));
     }
   };
   new MutationObserver(() => {
@@ -1318,6 +1343,11 @@ function useHarnessThread(key: string) {
           tallTurnEntries(tallFrom(tallPages.loaded) + k),
         ).flat(),
         ...SETTLE_KEPT_TURNS.map(settleKeptEntry),
+        ...(SETTLE
+          ? Array.from({ length: TALL_TURNS - tallFrom(tallPages.loaded) - 1 }, (_, k) =>
+              settleRanEntry(tallFrom(tallPages.loaded) + 1 + k),
+            )
+          : []),
       ].toSorted((a, b) => a.createdAt.localeCompare(b.createdAt));
     }
     const all = [
