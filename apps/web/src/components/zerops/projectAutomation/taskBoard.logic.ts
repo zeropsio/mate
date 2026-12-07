@@ -5,7 +5,9 @@ import {
   type LiveVersion,
 } from "@t3tools/client-runtime/zerops";
 import {
+  heldMoveStanding,
   workCellText,
+  workPhase,
   workWordWithoutTurn,
   FAILED_WORD,
   showsWorkNumber,
@@ -21,7 +23,6 @@ import { taskWorkStep } from "@t3tools/client-runtime/zerops/work/taskWork";
 import {
   sameHold,
   sharedHold,
-  workNeedWord,
   type SharedHold,
 } from "@t3tools/client-runtime/zerops/work/workStep";
 /**
@@ -82,6 +83,7 @@ import {
   workSection,
   type SheetFacts,
   type TaskLife,
+  type WaitsOn,
 } from "../board/taskLife.logic";
 
 /** How many tasks Done shows until the rest are asked for, and Merged and Live at least; HQ answers more. */
@@ -1278,15 +1280,21 @@ export function taskStageWords(
   return null;
 }
 
-/** A row's one word beside its line, in its ink: wrong, waiting on the reader, or a press under way. */
+/** Where a row's work stands, in its ink: quiet, or a failure's. Never the act it needs. */
 export interface RowWord {
   readonly text: string;
-  readonly tone: "attention" | "failed" | "quiet";
+  readonly tone: "failed" | "quiet";
 }
 
-/** The phase mark, number and state of a Board row. */
+/** Whom a row waits on: the reader, or another person, by their face and the words that name them. */
+export type RowWaits =
+  | { readonly kind: "you" }
+  | ({ readonly kind: "person"; readonly said: string } & WaitsOn);
+
+/** The phase mark, number and state of a Board row, and at its end whom it waits on. */
 export interface RowLook {
   readonly phase: WorkStop | null;
+  readonly waits: RowWaits | null;
   readonly ink: "own" | "attention" | "failed";
   readonly number: string | null;
   readonly word: RowWord | null;
@@ -1300,6 +1308,12 @@ export interface RowLook {
 
 const capitalized = (said: string): string => said.charAt(0).toUpperCase() + said.slice(1);
 
+/** A change's standing in its Work's shortest words (`workPhase`), capitalized; `null` where it says none. */
+function standingWord(status: Pick<ChangeStatus, "word" | "summary">): string | null {
+  const phase = workPhase(status);
+  return phase === "" ? null : capitalized(phase);
+}
+
 /** Parts said one after another on a line's hover, each once, the empty ones left out. */
 const saidOnce = (parts: ReadonlyArray<string | null | undefined>): string =>
   parts
@@ -1309,10 +1323,13 @@ const saidOnce = (parts: ReadonlyArray<string | null | undefined>): string =>
 
 /**
  * A row's look (`RowLook`): a task's from its life (`taskLife`), a change's — a Draft with no task,
- * or the task it carries — from where the change stands. Its one word only where something is
- * wrong (a failure, a conflict, a refused press) or waits on a person — the reader where no press of
- * theirs on the row says it (a change in the box: what it asks), else whom, quietly — and a press
- * of theirs under way.
+ * or the task it carries — from where the change stands. Its end is never the act it needs: whom
+ * it waits on as a mark (the reader, else the person whose move it is where its lead is not
+ * already that person), then where its work stands in one quiet word — a change under way by its
+ * Work's word, where its lane's heading does not say its hold; a merged one by where Stage stands
+ * with it; a task by its card's word where it has one (`TaskLife.standing`). A change led by the
+ * person it waits on says where it stands as they read it (`heldMoveStanding`). A failure says
+ * itself in its ink wherever it stands; a press of the reader's under way, its word.
  */
 export function rowLook(input: {
   readonly item:
@@ -1321,8 +1338,6 @@ export function rowLook(input: {
         readonly life: TaskLife;
         readonly press: RowPress;
         readonly change?: BoardRow["change"] | undefined;
-        /** The row ends with a press of the reader's: it says what waits on them. */
-        readonly pressed: boolean;
       }
     | Pick<BoardChangeItem, "kind" | "change" | "task" | "work" | "stage" | "heldByLane">;
   /** Merged, its changes' Stage build in a line's words (`taskStageWords`); none: not said. */
@@ -1332,36 +1347,48 @@ export function rowLook(input: {
   const { item } = input;
   if (item.kind === "change") {
     const { change } = item;
+    const { holder } = change;
     const status = item.stage ?? change.status;
     const phase = WORK_PHASE[item.work];
     const failedTask = item.task?.status === "failed" ? item.task : null;
+    const failed = failedTask !== null || change.tone === "failed";
+    const landed = item.work === "merged" || item.work === "live" || item.work === "ended";
     const ongoing = status.kind === "building" || status.kind === "waiting";
-    // What it asks of the reader is the act it needs, in the attention ink (`workNeedWord`).
-    const asked =
-      change.button === undefined || change.need === undefined
-        ? null
-        : ({ text: workNeedWord(change.need), tone: "attention" } as const);
+    // A lead that already is the person it waits on says them once: its end draws no face, and
+    // says where the work stands as that person reads it, never words that name them again.
+    const lead = changeLead(item);
+    const ledByHolder =
+      holder.kind === "person" && lead.kind === "person" && lead.userId === holder.userId;
+    // Where it stands: a landed change only by where Stage stands with it, or its failure.
+    const standing =
+      failedTask !== null
+        ? FAILED_WORD
+        : item.heldByLane === true || (landed && item.stage === undefined && !failed)
+          ? null
+          : failed
+            ? capitalized(workWordWithoutTurn(status.word))
+            : ((ledByHolder ? heldMoveStanding(change.pull.next?.move) : undefined) ??
+              standingWord(status));
     return {
       phase,
-      ink:
-        failedTask !== null || change.tone === "failed"
-          ? "failed"
-          : change.tone === "your-turn"
-            ? "attention"
-            : "own",
+      waits:
+        holder.kind !== "person" || ledByHolder
+          ? null
+          : holder.name === "you"
+            ? { kind: "you" }
+            : {
+                kind: "person",
+                userId: holder.userId,
+                name: holder.name,
+                said: change.waitsOnAuthor ?? WORK_CARD_WORDS.waitsOn(holder.name),
+              },
+      ink: failed ? "failed" : change.tone === "your-turn" ? "attention" : "own",
       number: showsWorkNumber(phase) ? change.numberLabel : null,
       reason: failedTask?.why ?? null,
       word:
-        failedTask !== null
-          ? { text: FAILED_WORD, tone: "failed" }
-          : item.heldByLane === true
-            ? null
-            : (asked ??
-              (change.tone === "failed"
-                ? { text: capitalized(workWordWithoutTurn(status.word)), tone: "failed" }
-                : change.waitsOnAuthor !== undefined
-                  ? { text: change.waitsOnAuthor, tone: "quiet" }
-                  : null)),
+        standing === null
+          ? null
+          : { text: standing, tone: failed || status.kind === "failed" ? "failed" : "quiet" },
       crew: null,
       yours: change.button !== undefined,
       said: saidOnce([
@@ -1384,26 +1411,27 @@ export function rowLook(input: {
       : press.kind === "working"
         ? { text: press.words ?? "…", tone: "quiet" }
         : null;
-  // A wait on the reader in the attention's ink, unless a press of theirs on the row says it; a
-  // wait on someone else says whom, quietly.
-  const waitWord: RowWord | null = !life.waiting
-    ? null
-    : life.yours
-      ? item.pressed
-        ? null
-        : { text: life.words, tone: "attention" }
-      : { text: life.words, tone: "quiet" };
+  // Whom it waits on is a mark at the row's end, never words; where it stands follows it.
   const word: RowWord | null =
     pressWord ??
     (input.stage?.failed === true
       ? { text: input.stage.words, tone: "failed" }
       : life.tone === "danger"
         ? { text: life.words, tone: "failed" }
-        : life.outcome?.glyph === "stopped" || life.words === WORK_CARD_WORDS.upNext
-          ? { text: life.words, tone: "quiet" }
-          : waitWord);
+        : input.stage != null
+          ? { text: input.stage.words, tone: "quiet" }
+          : life.outcome?.glyph === "stopped"
+            ? { text: life.words, tone: "quiet" }
+            : life.standing === null
+              ? null
+              : { text: life.standing, tone: "quiet" });
   return {
     phase: life.phase,
+    waits: life.yours
+      ? { kind: "you" }
+      : life.waitsOn === null
+        ? null
+        : { kind: "person", ...life.waitsOn, said: life.words },
     ink: word?.tone === "failed" ? "failed" : life.yours ? "attention" : "own",
     number,
     word,

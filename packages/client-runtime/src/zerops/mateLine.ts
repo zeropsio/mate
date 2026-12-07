@@ -1,7 +1,7 @@
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { workReference, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import type { HqMate } from "./hq/client.ts";
-import { knownWorkState, WORK_PHASE, type WorkStop, workWordWithoutTurn } from "./phaseWords.ts";
+import { knownWorkState, WORK_PHASE, type WorkStop, workPhase } from "./phaseWords.ts";
 import { workStep, type WorkStep, type WorkStepReader, type WorkStepRow } from "./work/workStep.ts";
 
 export type MateLineStanding = Pick<WorkStep, "word" | "tone"> & {
@@ -58,7 +58,7 @@ export function currentWorkLine(
     stop: state === undefined || state === "unknown" ? null : WORK_PHASE[state],
     title,
     word,
-    phase: summary ?? workWordWithoutTurn(word),
+    phase: workPhase({ word, summary }),
     tone,
     readyDraft,
     asks: row.ask !== null,

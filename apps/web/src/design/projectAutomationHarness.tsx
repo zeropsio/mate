@@ -2072,6 +2072,77 @@ const GRAMMAR_TASKS: ReadonlyArray<HqAppTask> = [
 ];
 
 /**
+ * Where each row of the Board ends, lane by lane: two tasks in Backlog; In progress a Draft that
+ * waits on Mara, a task her Lark's crew builds, 3 of its 17 pieces in, a task Sol works on that
+ * waits on nobody, and Wren's question to Rhea, led by Wren, Rhea's face at its end; In review a
+ * change led by Rhea, whose merge it waits on, and one whose check runs; three changes merged.
+ */
+const ROW_ENDS_TASKS: ReadonlyArray<HqAppTask> = [
+  GIFT_WRAP,
+  ...QUEUE.slice(0, 1).map((each) => ({ ...each, position: 2 })),
+  { ...REPOT, progress: { state: "working", done: 3, total: 17, at: ago(4) } },
+  DATES,
+  { ...FERTILISER, ...putFrom(RHEA, "p-moss", FERTILISER.title) },
+];
+const rowEndsMerged = (
+  number: number,
+  title: string,
+  mate: string,
+  who: string,
+  hours: number,
+) => ({
+  ...grammarChange({
+    number,
+    title,
+    mate,
+    who,
+    state: "merged",
+    place: "stage",
+    kind: "arrived",
+    word: "merged · not live yet",
+    minutes: hours * HOUR,
+  }),
+  release: "waiting" as const,
+});
+const ROW_ENDS_CHANGES: BoardChangesView = {
+  ...GRAMMAR_CHANGES,
+  sections: {
+    inProgress: [CARE_TIPS],
+    inReview: [
+      grammarChange({
+        number: 63,
+        title: "Show which plants are safe for pets",
+        mate: "p-moss",
+        who: "Rhea",
+        state: "checked",
+        place: "preview",
+        kind: "open",
+        word: "ready to merge",
+        next: { who: [RHEA], move: "merge" },
+        minutes: 3 * HOUR,
+      }),
+      grammarChange({
+        number: 65,
+        title: "Sort plants by light needs",
+        mate: SOL.projectId,
+        who: "Sol",
+        state: "checked",
+        place: "preview",
+        kind: "building",
+        word: "checking",
+        next: { who: "mate", move: "wait-build" },
+        minutes: 6,
+      }),
+    ],
+    merged: [
+      rowEndsMerged(57, "Show the watering schedule on each plant", WREN.projectId, "Wren", 3),
+      rowEndsMerged(55, "Name the page Plant shop", SOL.projectId, "Sol", 20),
+      rowEndsMerged(54, "Trim spaces around a name", PIM.projectId, "Pim", 30),
+    ],
+  },
+};
+
+/**
  * A busy shop's Board as a reload meets it, its reads landing in the order production answers
  * them: HQ's changes with their Work first, the tasks' read once HQ answered for the application,
  * HQ's navigation seconds later. Every lane stands reading until the last.
@@ -2279,6 +2350,31 @@ const PAGE_STATES: ReadonlyArray<{
           live: new Map(),
           waiting: new Set([FERTILISER.id]),
         })}
+      />
+    ),
+  },
+  {
+    id: "page-row-ends",
+    title:
+      "The Board's page, where each row ends: whom it waits on, the reader by the needs-you dot, a colleague by their avatar, and where its work stands",
+    view: (
+      <BoardPageAt
+        admin={ADMIN}
+        changes={ROW_ENDS_CHANGES}
+        open={null}
+        view={board(ROW_ENDS_TASKS, "$9.12 of $50", { live: new Map() })}
+      />
+    ),
+  },
+  {
+    id: "page-row-ends-sheet",
+    title: "The Board's page, where each row ends, beside the open sheet of the task a crew builds",
+    view: (
+      <BoardPageAt
+        admin={ADMIN}
+        changes={ROW_ENDS_CHANGES}
+        open={REPOT.id}
+        view={board(ROW_ENDS_TASKS, "$9.12 of $50", { live: new Map() })}
       />
     ),
   },

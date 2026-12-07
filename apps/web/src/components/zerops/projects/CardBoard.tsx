@@ -119,7 +119,7 @@ function CardTaskRow({
   const { life, state, holderWords } = useTaskLife(row, face, null);
   const lead = rowLead(row);
   const look = rowLook({
-    item: { kind: "task", life, press: { kind: "idle" }, pressed: false, change: row.change },
+    item: { kind: "task", life, press: { kind: "idle" }, change: row.change },
     age: row.age,
   });
   const mark = lead.kind !== "glyph" && look.phase !== null;

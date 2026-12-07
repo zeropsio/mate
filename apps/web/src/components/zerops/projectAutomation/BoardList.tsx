@@ -4,8 +4,8 @@
  * the Draft it made alike: who holds it now — a Mate's face, a person's avatar — else the glyph of
  * the phase it stands in (`rowLead`, `changeHolder`), its title, change number, state, and a press
  * where the Board offers one
- * (`rowLook`). What waits on the reader says so in its word, in its stop's lane; Needs you is the
- * menu's list. The keyboard walks every row (↑ ↓ or j k): Enter opens a task's panel or a
+ * (`rowLook`). What waits on the reader ends its row in the needs-you dot, in its stop's lane; Needs
+ * you is the menu's list. The keyboard walks every row (↑ ↓ or j k): Enter opens a task's panel or a
  * change's review.
  */
 import {
@@ -14,7 +14,7 @@ import {
   flowVerbLabel,
   type LiveVersion,
 } from "@t3tools/client-runtime/zerops";
-import { WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { NEEDS_YOU_WORD, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { WORK_ASK_PRESSES, type SharedHold } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { ChevronDownIcon } from "lucide-react";
@@ -60,7 +60,13 @@ import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { StopGlyph, stopInk } from "../../ui/stops";
 import { holderWords, type NamedHolder } from "../board/taskLife.logic";
-import { CrewMeter, HolderMark, useHolderMood, useTaskLife } from "../board/TaskLine";
+import {
+  BoardPersonMark,
+  CrewMeter,
+  HolderMark,
+  useHolderMood,
+  useTaskLife,
+} from "../board/TaskLine";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { useRowMotion } from "./useRowMotion";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
@@ -142,9 +148,12 @@ export function crewPress(
  */
 const CrewRoom = createContext(false);
 
-/** The row's change number, crew count and state, with its recorded details on hover. */
+/**
+ * The row's change number, crew count, whom it waits on and where its work stands, with its
+ * recorded details on hover. Nothing here is a press.
+ */
 export function WorkStateLine({ look, mark }: { readonly look: RowLook; readonly mark: boolean }) {
-  const { word, phase, ink, number, reason } = look;
+  const { word, waits, phase, ink, number, reason } = look;
   return (
     <Tooltip>
       <TooltipTrigger render={<span className="flex min-w-0 items-center gap-2" />}>
@@ -157,13 +166,23 @@ export function WorkStateLine({ look, mark }: { readonly look: RowLook; readonly
           </span>
         )}
         <CrewMeter life={look} />
+        {/* Whom it waits on, a mark and never words: the needs-you dot, or the other person. */}
+        {waits === null ? null : waits.kind === "you" ? (
+          <span className="grid size-4 shrink-0 place-items-center">
+            <Dot aria-label={NEEDS_YOU_WORD} tone="warning" />
+          </span>
+        ) : (
+          <span aria-label={waits.said} className="flex shrink-0" role="img">
+            {/* Nobody's seat where HQ names no one. */}
+            <BoardPersonMark
+              named={waits.userId === null ? null : waits.name}
+              userId={waits.userId}
+            />
+          </span>
+        )}
         {word === null ? null : (
           <span
-            className={cn(
-              META,
-              word.tone === "attention" && "font-medium text-status-attention-text",
-              word.tone === "failed" && "shrink-0 text-status-failed-text",
-            )}
+            className={cn(META, word.tone === "failed" && "shrink-0 text-status-failed-text")}
             role={word.tone === "failed" ? "alert" : undefined}
           >
             {word.text}
@@ -594,7 +613,6 @@ function TaskItem({
       kind: "task",
       life,
       press,
-      pressed: verb !== null,
       change: row.change,
     },
     stage,

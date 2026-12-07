@@ -40,6 +40,9 @@ export function workSection(step: Pick<WorkStep, "state" | "cell" | "waits">): W
 export const endsAtMerged = (status: TaskStatus): boolean =>
   status === "merged" || status === "final";
 
+/** Whom a wait names where HQ names nobody. */
+const A_PERSON = "a person";
+
 /** A held task's words while the tasks it needs still run. */
 const WAITS_FOR_OTHERS = "Waits for other tasks";
 
@@ -108,10 +111,23 @@ export interface TaskLife {
   readonly yours: boolean;
   /** It waits on a person's answer or move, the reader's or someone else's: its words say whose. */
   readonly waiting: boolean;
+  /** Whom it waits on where that is someone other than the reader, for their face; `null`: nobody else. */
+  readonly waitsOn: WaitsOn | null;
+  /**
+   * Where its work stands in its card's own words, where it has a work its lane's name does not
+   * already say (Ready to accept, Ready to merge, Up next); `null` otherwise.
+   */
+  readonly standing: string | null;
   /** The one fact under its words, said on demand; `null`: none. */
   readonly fact: string | null;
   /** Its crew's count of pieces, where its Mate's crew told HQ one. */
   readonly crew: { readonly done: number; readonly total: number } | null;
+}
+
+/** A person a piece of work waits on, not the reader: their user id for their face, where known, and their name. */
+export interface WaitsOn {
+  readonly userId: string | null;
+  readonly name: string;
 }
 
 export interface TaskOutcome {
@@ -281,6 +297,9 @@ interface Standing {
   readonly pulse?: boolean;
   readonly yours?: boolean;
   readonly waiting?: boolean;
+  readonly waitsOn?: WaitsOn;
+  /** Its words say where its work stands, as its card says it (`TaskLife.standing`). */
+  readonly standing?: true;
 }
 
 /** Where a task the Board holds stands. */
@@ -306,11 +325,13 @@ function standingOf(
       if (row.broken.length > 0) {
         const yours = row.origin.putBy === "you";
         const broke = row.broken.map((need) => quoted(need.title));
+        const whom = { userId: row.origin.putter, name: row.origin.putBy ?? A_PERSON };
         return {
-          words: yours ? NEEDS_YOU_WORD : `Waits on ${row.origin.putBy ?? "a person"}`,
+          words: yours ? NEEDS_YOU_WORD : WORK_CARD_WORDS.waitsOn(whom.name),
           tone: yours ? "warning" : "neutral",
           yours,
           waiting: true,
+          ...(yours ? {} : { waitsOn: whom }),
           fact: `${capital(listed(broke))} ended before it`,
         };
       }
@@ -339,20 +360,23 @@ function standingOf(
       // Whom it waits on is HQ's to say (`asks`): never the reader in words where HQ does not.
       const yours = row.asks === "you";
       const putBy = row.origin.putBy;
+      const whom =
+        putBy === null || putBy === "you"
+          ? { userId: null, name: A_PERSON }
+          : { userId: row.origin.putter, name: putBy };
       return {
-        words: yours
-          ? NEEDS_YOU_WORD
-          : `Waits on ${putBy === null || putBy === "you" ? "a person" : putBy}`,
+        words: yours ? NEEDS_YOU_WORD : WORK_CARD_WORDS.waitsOn(whom.name),
         tone: yours ? "warning" : "neutral",
         yours,
         waiting: true,
+        ...(yours ? {} : { waitsOn: whom }),
         fact: row.question === null ? null : `${mate} asks: ${row.question}`,
       };
     }
     case "review":
       return row.linkedStanding === "checked"
-        ? { words: WORK_CARD_WORDS.readyToMerge, fact: change }
-        : { words: WORK_CARD_WORDS.readyToAccept, tone: "info", fact: change };
+        ? { words: WORK_CARD_WORDS.readyToMerge, fact: change, standing: true }
+        : { words: WORK_CARD_WORDS.readyToAccept, tone: "info", fact: change, standing: true };
     case "stopping":
       return { words: "Stopping", tone: "neutral", fact: null };
     case "starting":
@@ -375,9 +399,13 @@ function standingOf(
                   fact: "Its crew waits on your answer",
                 }
               : {
-                  words: `Waits on ${taker ?? "a person"}`,
+                  words: WORK_CARD_WORDS.waitsOn(taker ?? A_PERSON),
                   tone: "neutral",
                   waiting: true,
+                  waitsOn: {
+                    userId: row.holder?.kind === "person" ? row.holder.userId : null,
+                    name: taker ?? A_PERSON,
+                  },
                   fact: "Its crew waits on an answer",
                 };
           case "paused":
@@ -392,6 +420,7 @@ function standingOf(
         return {
           words: WORK_CARD_WORDS.upNext,
           tone: "neutral",
+          standing: true,
           fact: `${capital(whose(row.holder, holder) ?? mate)} starts it after what it is on`,
         };
       // A pool Mate's work is the Board's to say; a person's Mate's, its face's in the menu.
@@ -467,6 +496,8 @@ export function taskLife(input: TaskLifeInput): TaskLife {
       pulse: false,
       yours: false,
       waiting: false,
+      waitsOn: null,
+      standing: null,
       fact: null,
       crew: null,
     };
@@ -483,6 +514,8 @@ export function taskLife(input: TaskLifeInput): TaskLife {
     pulse: standing.pulse === true,
     yours: standing.yours === true,
     waiting: standing.waiting === true,
+    waitsOn: standing.waitsOn ?? null,
+    standing: standing.standing === true ? standing.words : null,
     fact: standing.fact,
     crew: crew === null ? null : crewPiecesCounted(crew.done, crew.total),
   };

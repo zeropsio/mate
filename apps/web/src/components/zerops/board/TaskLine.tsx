@@ -106,7 +106,13 @@ function SourceMark({ kind }: { readonly kind: BoardOrigin["kind"] }) {
  * A person's face, by their user id: as the member list names them, else by the name the Board
  * says (its letter); nobody's seat while neither names them.
  */
-function PersonMark({ userId, named }: { readonly userId: string; readonly named: string | null }) {
+export function BoardPersonMark({
+  userId,
+  named,
+}: {
+  readonly userId: string | null;
+  readonly named: string | null;
+}) {
   const person = usePersonFace(userId);
   if (person !== null)
     return <PersonAvatar name={person.name} picture={person.picture} size={16} />;
@@ -122,7 +128,7 @@ export function PutMark({ putBy }: { readonly putBy: TaskPutBy }) {
   return putBy.kind === "mate" ? (
     <MateFace shape={putBy.face.shape} size={16} state="idle" tint={putBy.face.tint} />
   ) : putBy.origin.putter !== null ? (
-    <PersonMark named={putBy.origin.putBy} userId={putBy.origin.putter} />
+    <BoardPersonMark named={putBy.origin.putBy} userId={putBy.origin.putter} />
   ) : (
     <SourceMark kind={putBy.origin.kind} />
   );

@@ -1,6 +1,10 @@
 import { changeWorkKey } from "@t3tools/client-runtime/data";
 import { applicationLadder, flowChange } from "@t3tools/client-runtime/zerops";
-import { STOP_WORDS, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import {
+  STOP_WORDS,
+  WORK_CARD_WORDS,
+  WORK_PHASE_WORDS,
+} from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   navigationStandingLiteral,
   overviewStandingLiterals as literals,
@@ -10,7 +14,6 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
 
-import { workNeedWord } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import { overviewSections, type BoardChangeRow } from "./projectAutomation/boardChanges.logic";
 import type { BoardView } from "./projectAutomation/boardView";
@@ -133,7 +136,7 @@ it("MN321: The Board marks the merged change whose Stage deploy went live while 
   expect(stageLines(undefined).stages.get("web#33")?.kind).toBe("arrived");
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |                 ? { text: capitalized(workWordWithoutTurn(status.word)), tone: "failed" } →                 ? null
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |             ? capitalized(workWordWithoutTurn(status.word)) →             ? null
 it("MN322: The Board marks a failed Stage deploy on its own merged change with its reported reason", () => {
   const { lines, stages } = stageLines(boardStageEvidence.environments);
   const failure = stages.get("web#34")?.build;
@@ -562,6 +565,48 @@ it("MN473: A change on the Board leads with its Mate, in the needs mood where it
   });
 });
 
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | holder.kind === "person" && lead.kind === "person" && lead.userId === holder.userId; → false;
+it("MN+1: A change on the Board ends in the needs-you dot where its move is the reader's; where its lead already is the person whose move it is, in no face and in where it stands as that person reads it, never in words that name them again; where it waits on someone its lead is not, in their face or the words that name them; in nobody's while its Mate or nobody holds it; breaks: a change that waits on the reader shows a colleague's face, or a row led by the colleague it waits on names them twice", () => {
+  const authored = read(literals.author);
+  const asking = [...authored.inProgress, ...authored.inReview].find(
+    ({ button }) => button !== undefined,
+  );
+  if (asking === undefined) throw new Error("Missing the change that asks the reader");
+  // Rhea is named to merge it; its Work says so from the reader's side.
+  const rhea = { kind: "person", userId: "u-rhea", name: "Rhea" } as const;
+  const end = (holder: BoardChangeRow["holder"]) => {
+    const { waits, word } = rowLook({
+      item: {
+        kind: "change",
+        change: {
+          ...asking,
+          holder,
+          pull: { ...asking.pull, next: { who: ["u-rhea"], move: "merge" } },
+          status: { kind: "open", word: "waits for Rhea", sentence: "" },
+        },
+        task: null,
+        work: asking.state,
+      },
+      age: "",
+    });
+    return { waits, word: word?.text ?? null };
+  };
+  expect({
+    yours: rowLook({
+      item: { kind: "change", change: asking, task: null, work: asking.state },
+      age: "",
+    }).waits,
+    ledByColleague: end(rhea),
+    mate: end({ kind: "mate" }).waits,
+    seat: end({ kind: "nobody", words: "Waits for a merger" }),
+  }).toEqual({
+    yours: { kind: "you" },
+    ledByColleague: { waits: null, word: WORK_CARD_WORDS.readyToMerge },
+    mate: null,
+    seat: { waits: null, word: "Waits for Rhea" },
+  });
+});
+
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   return holds.every((hold) => hold !== undefined && sameHold(hold, first)) ? first : undefined; →   return holds.some((hold) => hold !== undefined && sameHold(hold, first)) ? first : undefined;
 it("MN481: Where every row of a lane that waits on the reader waits for the one press that frees them all, in one repository, the lane's heading says the cause and that press once and its rows drop the word; waits that differ, or a row that waits alone, keep their own words; breaks: changes GitHub's lost connection holds each end in the same word while the cause is said nowhere, or a different wait loses its word to the heading", () => {
   const [, accepted] = literals.author;
@@ -592,22 +637,29 @@ it("MN481: Where every row of a lane that waits on the reader waits for the one 
       ),
     };
   };
-  const reconnect = workNeedWord("reconnect");
+  const worded = ({ hold, words }: ReturnType<typeof lane>) => ({
+    hold,
+    words: words.map((word) => word !== null),
+  });
   expect({
-    same: lane([
-      [41, "reconnect"],
-      [42, "reconnect"],
-      [43, "reconnect"],
-    ]),
-    mixed: lane([
-      [41, "merge"],
-      [42, "reconnect"],
-      [43, "reconnect"],
-    ]).words.toSorted(),
-    alone: lane([[41, "reconnect"]]),
+    same: worded(
+      lane([
+        [41, "reconnect"],
+        [42, "reconnect"],
+        [43, "reconnect"],
+      ]),
+    ),
+    mixed: worded(
+      lane([
+        [41, "merge"],
+        [42, "reconnect"],
+        [43, "reconnect"],
+      ]),
+    ),
+    alone: worded(lane([[41, "reconnect"]])),
   }).toEqual({
-    same: { hold: accepted.repo, words: [null, null, null] },
-    mixed: [reconnect, reconnect, workNeedWord("merge")].toSorted(),
-    alone: { hold: null, words: [reconnect] },
+    same: { hold: accepted.repo, words: [false, false, false] },
+    mixed: { hold: null, words: [true, true, true] },
+    alone: { hold: null, words: [true] },
   });
 });

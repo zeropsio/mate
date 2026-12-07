@@ -121,7 +121,7 @@ it("SNM12: A change being checked shows that phase across the Overview card, Mat
   );
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | phase: summary ?? workWordWithoutTurn(word), → phase: workWordWithoutTurn(word),
+// witness: packages/client-runtime/src/zerops/phaseWords.ts | return standing.summary ?? workWordWithoutTurn(standing.word); → return workWordWithoutTurn(standing.word);
 it("SNM13: A change ready to merge shows that phase across the Overview card, Mates row and Mate detail.", () => {
   expectMatePhase(
     { ...readyDraft, state: "checked", standing: { draft: null, change: { kind: "mergeable" } } },
@@ -130,7 +130,7 @@ it("SNM13: A change ready to merge shows that phase across the Overview card, Ma
   );
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | phase: summary ?? workWordWithoutTurn(word), → phase: row.state === "merged" ? "" : (summary ?? workWordWithoutTurn(word)),
+// witness: packages/client-runtime/src/zerops/mateLine.ts | phase: workPhase({ word, summary }), → phase: row.state === "merged" ? "" : workPhase({ word, summary }),
 it("SNM14: A merged change shows that it is in main across the Overview card, Mates row and Mate detail.", () => {
   expectMatePhase({ ...readyDraft, state: "merged", standing: null }, "in main");
 });

@@ -913,8 +913,8 @@ it("MN364: A merged task's line ends at Merged where nothing says it goes live �
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |       ? item.pressed →       ? false
-it("MN471: A Board row has a phase mark and says a failure in red with its reason or a wait in the reader's attention ink. A wait on a colleague names them quietly, and a press can carry the reader's wait word", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |     waits: life.yours →     waits: false
+it("MN471: A Board row has a phase mark and says a failure in red with its reason; it ends in whom it waits on, the needs-you dot for the reader or a colleague's face named in their words, then where its work stands quietly, never the act it needs; breaks: a row's end reads as a press, or a row blocked on a colleague reads like work under way", () => {
   const mine = { ...put, putBy: "u-mara" };
   const rows = lifeRows(
     [
@@ -926,29 +926,42 @@ it("MN471: A Board row has a phase mark and says a failure in red with its reaso
     undefined,
     [{ appId: "shop", appName: "Shop", taskId: "a", title: "Payment", at: NOW_ISO }],
   );
-  const look = (id: string, pressed: boolean) => {
+  const look = (id: string) => {
     const row = rows.find((each) => each.id === id);
     if (row === undefined) return null;
-    const { word, said, reason } = rowLook({
-      item: { kind: "task", life: lifeOf(row), press: { kind: "idle" }, pressed },
+    const { word, waits, said, reason } = rowLook({
+      item: { kind: "task", life: lifeOf(row), press: { kind: "idle" } },
       age: "4m",
     });
-    return { word, said, reason };
+    return { word, waits, said, reason };
   };
   expect({
-    asksYou: look("a", false)?.word,
-    asksYouPressed: look("a", true)?.word,
-    asksRhea: look("b", false)?.word,
-    failed: look("f", false)?.word,
-    reason: look("f", false)?.reason,
-    working: look("w", false),
+    asksYou: look("a"),
+    asksRhea: look("b"),
+    failed: look("f")?.word,
+    reason: look("f")?.reason,
+    working: look("w"),
   }).toEqual({
-    asksYou: { text: NEEDS_YOU_WORD, tone: "attention" },
-    asksYouPressed: null,
-    asksRhea: { text: "Waits on Rhea", tone: "quiet" },
+    asksYou: {
+      word: null,
+      waits: { kind: "you" },
+      reason: null,
+      said: `${STOP_WORDS[0]} · ${NEEDS_YOU_WORD} · Sol asks: Paid at checkout? · 4m`,
+    },
+    asksRhea: {
+      word: null,
+      waits: { kind: "person", userId: "u-rhea", name: "Rhea", said: "Waits on Rhea" },
+      reason: null,
+      said: `${STOP_WORDS[0]} · Waits on Rhea · Sol asks: Paid at checkout? · 4m`,
+    },
     failed: { text: "Failed", tone: "failed" },
     reason: "No catalogue file.",
-    working: { word: null, reason: null, said: `${STOP_WORDS[0]} · Sol is at work · 4m` },
+    working: {
+      word: null,
+      waits: null,
+      reason: null,
+      said: `${STOP_WORDS[0]} · Sol is at work · 4m`,
+    },
   });
 });
 

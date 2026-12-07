@@ -1,3 +1,4 @@
+import type { HqChangeNext } from "@t3tools/shared/hqChanges";
 import { HqWorkState, type HqWork } from "@t3tools/shared/hqWork";
 import * as Schema from "effect/Schema";
 
@@ -240,6 +241,22 @@ export const WORK_CARD_WORDS = {
   dropAsk: (title: string) => `Drop the work on “${title}”: discard what you changed for it.`,
 } as const;
 
+/**
+ * Where a change stands as the person whose move it is reads it, in the work card's words: its
+ * Accept or its Merge waits on them; none for any other move.
+ */
+export function heldMoveStanding(move: HqChangeNext["move"] | undefined): string | undefined {
+  switch (move) {
+    case "accept":
+    case "accept-merge":
+      return WORK_CARD_WORDS.readyToAccept;
+    case "merge":
+      return WORK_CARD_WORDS.readyToMerge;
+    default:
+      return undefined;
+  }
+}
+
 export const WORK_BATCH_WORDS = {
   accept: { press: "Accept all", completed: "accepted" },
   merge: { press: "Merge all", completed: "merged" },
@@ -379,6 +396,14 @@ export function workTurnWord(word: string, waits: boolean): string {
 /** A step's word without its turn (`workTurnWord`): where the ink already says whose turn it is. */
 export function workWordWithoutTurn(word: string): string {
   return word.endsWith(YOUR_TURN) ? word.slice(0, -YOUR_TURN.length) : word;
+}
+
+/** Where a work stands in its shortest words, as a line beside its title says it: its summary, else its word without the turn. */
+export function workPhase(standing: {
+  readonly word: string;
+  readonly summary?: string | undefined;
+}): string {
+  return standing.summary ?? workWordWithoutTurn(standing.word);
 }
 
 type CellText = {
