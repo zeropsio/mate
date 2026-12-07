@@ -118,7 +118,6 @@ import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
 import { ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
 import { ZeropsSignIns } from "./zeropsSignIns.ts";
-import { ZeropsMateChanges } from "./ZeropsMateChanges.ts";
 import { type MateOwner, ZeropsMateOwner } from "./ZeropsMateOwner.ts";
 import { mateOverviewFeed, type OverviewSources } from "./hqOverview/mateOverviewFeed.ts";
 import { readFileJson, watchFiles } from "./fileWatch.ts";
@@ -350,8 +349,6 @@ interface ZeropsHqLinkOptions {
   readonly heldSessions: Effect.Effect<ReadonlyArray<string>>;
   /** Hands on whom each state names the Mate's owner, `null` for none (`ZeropsMateOwner.named`). */
   readonly owner?: (userId: ZeropsUserId | null) => Effect.Effect<void>;
-  /** Hands on the Mate's changes each state names, `null` as the link ends (`ZeropsMateChanges`). */
-  readonly mateChanges?: (changes: LinkedMate["changes"] | null) => Effect.Effect<void>;
   /** Hands on the Mate's Git credential, or HQ's revocation of it (`ZeropsGitCredential`). */
   readonly gitCredential: (credential: string | null) => Effect.Effect<void>;
   /** Writes or removes the explicit personal Observe credential, returning its durable receipt. */
@@ -916,7 +913,6 @@ export const makeZeropsHqLink = (
               Effect.andThen(SubscriptionRef.set(state, Option.some(frame.mate))),
               Effect.andThen(options.linked?.(true) ?? Effect.void),
               Effect.andThen(options.owner?.(frame.mate.ownerUserId ?? null) ?? Effect.void),
-              Effect.andThen(options.mateChanges?.(frame.mate.changes) ?? Effect.void),
               Effect.andThen(SubscriptionRef.set(keyVerdict, undefined)),
               Effect.andThen(Ref.set(automatedHere, frame.mate.automated === true)),
               Effect.andThen(options.automation?.heard(frame.mate) ?? Effect.void),
@@ -1131,7 +1127,6 @@ export const makeZeropsHqLink = (
           const close = "close" in ran ? ran.close : undefined;
           const heard = verdictOf(close);
           yield* SubscriptionRef.set(state, Option.none());
-          yield* options.mateChanges?.(null) ?? Effect.void;
           yield* options.linked?.(false) ?? Effect.void;
           if (keyRefused(close)) yield* fenceAdmission(admitted?.admission);
           const ended = "ended" in ran ? ran.ended : undefined;
@@ -1271,7 +1266,6 @@ export const layer = (
       const observeCredential = yield* ZeropsObserveCredentialFile;
       const signIns = yield* ZeropsSignIns;
       const owner = yield* ZeropsMateOwner;
-      const mateChanges = yield* ZeropsMateChanges;
       // The engine's conversations are the chats: V1's projections (a thread left running at the
       // flip among them) are never read.
       const attention = yield* ZeropsMateAttention;
@@ -1350,7 +1344,6 @@ export const layer = (
         heldSessions: connections.heldSessions,
         // HQ's state is where the Mate learns whose it is: the one source behind `ZeropsMateOwner`.
         owner: owner.named,
-        mateChanges: mateChanges.heard,
         gitCredential: credential.write,
         observeCredential: observeCredential.write,
         signers: signIns.heard,

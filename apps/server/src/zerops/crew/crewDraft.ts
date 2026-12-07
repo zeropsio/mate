@@ -10,7 +10,7 @@
  */
 import type { CrewRunDraftKey } from "@t3tools/contracts";
 
-/** What of an open change the crew reads, from HQ's link state of this Mate. */
+/** What of an open change the crew reads, from HQ's answer for this Mate. */
 export interface MateDraftChange {
   readonly repo: string;
   readonly number: number;
@@ -20,7 +20,7 @@ export interface MateDraftChange {
   readonly branch?: string | undefined;
 }
 
-/** A Draft a run may work in, as HQ's link state has it. */
+/** A Draft a run may work in, as HQ answers it. */
 export interface OpenDraft {
   readonly repo: string;
   readonly number: number;
@@ -81,7 +81,7 @@ type PushRead =
 interface DraftReads {
   readonly start: {
     readonly draft: CrewRunDraftKey | undefined;
-    /** The Mate's changes in HQ's current link state; `null` while the Mate is not linked. */
+    /** The Mate's changes as HQ answered at the press; `null` while HQ does not answer. */
     readonly changes: ReadonlyArray<MateDraftChange> | null;
   };
   readonly place: {

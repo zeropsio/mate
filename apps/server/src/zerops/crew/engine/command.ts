@@ -101,8 +101,8 @@ interface FinishRead {
 }
 
 /**
- * For a start in a Draft and a finish: this Mate's changes in HQ's link state as it stands, `null`
- * while the Mate is not linked.
+ * For a start in a Draft and a finish: this Mate's changes as HQ answered at the press, `null`
+ * while HQ does not answer.
  */
 export type MateChangesRead = ReadonlyArray<MateDraftChange> | null;
 

@@ -412,8 +412,7 @@ const liveLayer = Layer.mergeAll(
   // The Mate's Git credential, held in memory: one instance, written by the link and read by
   // the setup's git step, so both see the same credential.
   Layer.provide(ZeropsGitCredentialModule.layer),
-  // The Mate's changes as HQ's link state has them: one instance, written by the link, read by the
-  // crew's presses.
+  // The Mate's changes, asked of HQ by the crew's presses.
   Layer.provide(ZeropsMateChangesModule.layer),
   Layer.provide(ZeropsObserveCredentialFileModule.layer),
   // Who signed each login in, as this server saw it: one store, written by the login walker
