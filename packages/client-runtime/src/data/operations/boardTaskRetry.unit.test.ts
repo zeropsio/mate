@@ -11,7 +11,7 @@ const APP = "3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b";
 
 // witness: packages/client-runtime/src/data/operations/executors/hqTaskSources.ts | return api.retryAppTask(appId, write.taskId); → return api.stopAppTask(appId, write.taskId);
 it.effect(
-  "OP+1: Let its Mate try again asks HQ's retry route of the application for that task once, and HQ's refusal of a reader who did not put it reads in the person's words; breaks: the press stops the failed task or retries another, or a colleague's refused press says only HQ's code",
+  "OP139: Let its Mate try again asks HQ's retry route of the application for that task once, and HQ's refusal of a reader who did not put it reads in the person's words; breaks: the press stops the failed task or retries another, or a colleague's refused press says only HQ's code",
   () =>
     Effect.gen(function* () {
       const retried: Array<readonly [string, string]> = [];

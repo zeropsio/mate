@@ -43,6 +43,8 @@ export interface BoardVerbs {
   readonly onTake: (taskId: string, mateProjectId: string) => void;
   readonly onRelease: (taskId: string) => void;
   readonly onDone: (taskId: string) => void;
+  /** Lets a failed standalone task's Mate try it again, on HQ's `retry` ask (`retryAppTask`). */
+  readonly onRetry: (taskId: string) => void;
   /** Drops one of a held task's needs that broke (`dropNeed`). */
   readonly onDropNeed: (taskId: string, neededId: string) => void;
   /** Where the task's words stand in its panel: read, edited in place, or told (`taskWordsPress`). */

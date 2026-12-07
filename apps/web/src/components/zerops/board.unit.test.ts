@@ -23,7 +23,7 @@ import {
   taskConversationRoute,
   taskVerbs,
 } from "./projectAutomation/taskBoard.logic.ts";
-import { poolMateMark } from "./projectAutomation/projectAutomation.logic.ts";
+import { poolMateMark, type RowPress } from "./projectAutomation/projectAutomation.logic.ts";
 import { boardAsksWaiting } from "./board/boardAsk.logic.ts";
 import { sheetFacts, taskLife } from "./board/taskLife.logic.ts";
 import { taskSession } from "../../zerops/taskSession.logic.ts";
@@ -1068,4 +1068,31 @@ it("MN474: The head of the Board says the month's spend against the budget with 
       share,
     });
   }
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | row.status === "failed" && row.need === "retry" → row.status === "failed"
+it("MN499: A failed task that made no change offers its putter Let its Mate try again in its row while HQ asks them to retry it, and the press is gone while their retry is under way or HQ keeps it pending; breaks: a failed standalone task reads Failed with no way to try again, or a retry already asked offers the press a second time", () => {
+  const offer = {
+    takeInto: [],
+    release: false,
+    done: false,
+    stop: false,
+    dropNeed: false,
+    words: "none" as const,
+  };
+  const failed = task({ id: "404", state: "failed", mate: sol, endedAt: NOW_ISO });
+  const primary = (asks: BoardContext["asks"], press: RowPress) => {
+    const { lanes } = boardOf([failed], NOW, { appId: "shop", asks });
+    const row = Object.values(lanes)
+      .flat()
+      .find((each) => each.id === failed.id);
+    if (row === undefined) throw new Error("Missing failed task");
+    return taskVerbs({ row, offer, press }).primary;
+  };
+  const asked = new Map([["t:404", { kind: "retry" as const, since: NOW_ISO }]]);
+  expect({
+    asked: primary(asked, { kind: "idle" }),
+    retrying: primary(asked, { kind: "working", words: "Asking it to try again…" }),
+    pending: primary(new Map(), { kind: "idle" }),
+  }).toEqual({ asked: "retry", retrying: null, pending: null });
 });

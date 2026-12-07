@@ -51,7 +51,7 @@ import {
 } from "~/zerops/useBoardTasks";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
-import { useBoardNeedsYou } from "~/zerops/useNeedsYou";
+import { useBoardNeedsYou, workAsksOf } from "~/zerops/useNeedsYou";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
@@ -398,6 +398,7 @@ function useTaskBoard(
       ),
     [waits],
   );
+  const asks = useMemo(() => workAsksOf(waits), [waits]);
   const { changes } = useHqAppDetail(groupId);
   const changeLabels = useMemo(
     () =>
@@ -470,6 +471,7 @@ function useTaskBoard(
       openChanges,
       answers,
       waitingTasks,
+      asks,
       changeLabels,
       released,
       onStage,
@@ -502,6 +504,7 @@ function useTaskBoard(
     openChanges,
     answers,
     waitingTasks,
+    asks,
     changeLabels,
     released,
     onStage,
@@ -571,6 +574,9 @@ function useTaskBoard(
             },
             onDone: (taskId) => {
               void writes?.done(taskId);
+            },
+            onRetry: (taskId) => {
+              void writes?.retry(taskId);
             },
 
             onDropNeed: (taskId, neededId) => {

@@ -402,6 +402,7 @@ const VERBS: BoardVerbs = {
   onTake: nothing,
   onRelease: nothing,
   onDone: nothing,
+  onRetry: nothing,
   onDropNeed: nothing,
   wordsOf: () => ({ kind: "reading" }),
   onWords: nothing,

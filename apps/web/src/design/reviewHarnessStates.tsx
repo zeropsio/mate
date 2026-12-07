@@ -3231,6 +3231,7 @@ function sheetBoard(task: HqAppTask, released?: ReleaseStanding): BoardView {
       onTake: noop,
       onRelease: noop,
       onDone: noop,
+      onRetry: noop,
       onDropNeed: noop,
       wordsOf: () => ({ kind: "reading" }),
       onWords: noop,

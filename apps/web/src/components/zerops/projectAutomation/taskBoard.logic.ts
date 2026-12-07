@@ -42,6 +42,8 @@ import {
 } from "@t3tools/shared/hqIntake";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
+import { taskWorkKey } from "@t3tools/shared/hqWork";
+import type { WORK_ASK_PRESSES } from "@t3tools/client-runtime/zerops/work/workStep";
 import type {
   BoardTaskOffer,
   BoardWait,
@@ -287,6 +289,11 @@ export interface BoardRow {
   readonly broken: ReadonlyArray<BoardNeed>;
   /** The Board's tasks that wait for this one. */
   readonly waiters: ReadonlyArray<BoardTaskRef>;
+  /**
+   * HQ's Work ask of the reader on the task itself, before any change (`retry`: let its Mate try
+   * a failed run again); absent: it asks nothing of them.
+   */
+  readonly need?: keyof typeof WORK_ASK_PRESSES | undefined;
   /** Its brief, as its Mate gets it; `null` where HQ answered none. */
   readonly brief: string | null;
   /** What its Mate said it did once it was done, for everyone; `null`: it said nothing, or not yet. */
@@ -464,6 +471,8 @@ export interface BoardContext {
   readonly viewerId?: string | undefined;
   readonly answers?: ReadonlyArray<BoardWait> | undefined;
   readonly waitingTasks?: ReadonlySet<string> | undefined;
+  /** HQ's Work asks of the reader, by Work key (`workAsksOf`): a task's is its `t:<task>` key's. */
+  readonly asks?: ReadonlyMap<string, { readonly kind: keyof typeof WORK_ASK_PRESSES }> | undefined;
   /** What every surface calls a person, by their Zerops user id. */
   readonly personName?: (userId: string) => string | undefined;
   /** A Mate the reader's list holds, by its project: its name; `undefined` where it holds none. */
@@ -682,6 +691,7 @@ export function boardOf(
       (holder?.kind === "person" ? holder.mate : holder?.name) ?? undefined,
     );
     const waits = context.waitingTasks?.has(task.id) ?? step.waits;
+    const need = context.asks?.get(taskWorkKey(task.id))?.kind;
     const work = workSection(step);
     const lane = workLane(status, work);
     const changeKeys = (
@@ -760,6 +770,7 @@ export function boardOf(
       // A task whose need broke asks nothing: it waits on its putter to drop the need or stop it.
       question: status === "waiting" ? task.detail : null,
       answer: answers.get(task.id),
+      ...(need === undefined ? {} : { need }),
       needs,
       broken,
       waiters: waiters.get(task.id) ?? [],
@@ -1503,13 +1514,14 @@ export const TAKEN_TASK_PRESSES = {
 } as const;
 
 /** A press the reader makes on a task. */
-export type TaskVerb = "drop" | "take" | "review" | "done" | "answer";
+export type TaskVerb = "drop" | "take" | "review" | "done" | "answer" | "retry";
 
 /**
  * What the reader may do with a task, as its row and its panel offer it: the one press that is
- * their next act (`primary`, the row's only press) — Drop a need that broke, Take, Review its
- * change, Mark done, Answer its Mate — and beside it in the panel, the rest the rules let them:
- * Put back, Mark done, Stop. A write under way offers nothing until it lands.
+ * their next act (`primary`) — Let its Mate try a failed run again where HQ asks the reader that,
+ * Drop a need that broke, Take, Review its change, Mark done, Answer its Mate — and beside it in
+ * the panel, the rest the rules let them: Put back, Mark done, Stop. A write under way offers
+ * nothing until it lands.
  */
 export function taskVerbs(input: {
   readonly row: BoardRow;
@@ -1527,17 +1539,19 @@ export function taskVerbs(input: {
     return { primary: null, release: false, done: false, stop: false };
   const answersOnBoard = row.answer !== undefined && row.question !== null;
   const primary: TaskVerb | null =
-    offer.dropNeed && row.broken.length > 0
-      ? "drop"
-      : offer.takeInto.length > 0
-        ? "take"
-        : row.status === "review" && row.change !== null
-          ? "review"
-          : offer.done && row.answered
-            ? "done"
-            : answersOnBoard
-              ? "answer"
-              : null;
+    row.status === "failed" && row.need === "retry"
+      ? "retry"
+      : offer.dropNeed && row.broken.length > 0
+        ? "drop"
+        : offer.takeInto.length > 0
+          ? "take"
+          : row.status === "review" && row.change !== null
+            ? "review"
+            : offer.done && row.answered
+              ? "done"
+              : answersOnBoard
+                ? "answer"
+                : null;
   return {
     primary,
     release: offer.release,
@@ -1688,6 +1702,7 @@ const UNDER_WAY: Readonly<Partial<Record<TaskSourceWrite["kind"], string>>> = {
   "task-take": "Taking it…",
   "task-release": "Releasing…",
   "task-done": "Marking it done…",
+  "task-retry": "Asking it to try again…",
 };
 
 /**

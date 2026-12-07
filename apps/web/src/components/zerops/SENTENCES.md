@@ -1,4 +1,4 @@
-next: MN499
+next: MN500
 
 - MN480 — The notice that HQ's open limit is reached stands until one of the Mate's changes merges or is dropped after it, and a change that ended before it lifts nothing; breaks: the conversation still tells the person to make room after they merged one
 - MN479 — A place's line says a fact once: a word its address's line already says is not said again as the place's status; breaks: a production something else deploys reads Production · outside Mate · Outside Mate
@@ -269,6 +269,7 @@ next: MN499
 - MN383 — The task a conversation's run works on is the one whose brief opened the latest turn that started, never a task whose brief still waits behind that turn, and none where no task came; breaks: while a second task waits up next, the first task's chapter reads Replied though its Mate still works on it
 - MN489 — A task's sheet says under its stops, in words, who holds it, opening its conversation, its change in Mate by the number its card tags, that change's pull request on GitHub as a link out, and who put it; a task that has only a pull request is linked by that alone, and one nobody took says who put it; breaks: a task GitHub mirrors names its pull request in place of its change in Mate, and its sheet is not its change's
 - MN490 — A change's sheet with no task behind it says under its stops, in words, its Mate as whose it is, its number and its pull request on GitHub as a link out, and names no person beside them; breaks: a change's pull request is reached only from its menu, or the person whose Mate made it is said to have opened it
+- MN499 — A failed task that made no change offers its putter Let its Mate try again in its row while HQ asks them to retry it, and the press is gone while their retry is under way or HQ keeps it pending; breaks: a failed standalone task reads Failed with no way to try again, or a retry already asked offers the press a second time
 - MN389 — A taken task promotes Mark done in its detail once its Mate answers. While its Mate or crew is at work on it, Mark done stays among the taker's other choices; breaks: a task its Mate is still working on offers Mark done as the reader's next move
 - MN392 — A crew run started anywhere but on a card — the Crew tab's Start, its setup's first run, the lead's plan — comes from the Mate's main conversation, which hears how it ended, and from none while the Mate has no conversation; breaks: a run started from the Crew tab ends and its report is dropped
 - MN398 — The Mate menu follows HQ's selected Work and Needs you counts its named change and Board task once each

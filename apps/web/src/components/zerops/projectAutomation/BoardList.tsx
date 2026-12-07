@@ -406,6 +406,20 @@ export function VerbPress({
         />
       );
     }
+    case "retry":
+      // The same press a change's row offers on HQ's `retry` ask (`RetryChangeTask`).
+      return (
+        <Button
+          className="max-w-40 wrap-anywhere whitespace-normal"
+          onClick={() => {
+            verbs.onRetry(row.id);
+          }}
+          size={size}
+          variant={variant}
+        >
+          {WORK_ASK_PRESSES.retry.label(holderName(row, faceOfRow(row, board)) ?? "its Mate")}
+        </Button>
+      );
     case "answer":
       // Answered on the Board: its panel, its field focused; else in its conversation.
       return row.answer !== undefined && board.onPick !== undefined ? (
@@ -524,10 +538,11 @@ function BoardItemRow({
 }
 
 /**
- * The one press a row offers: Take. Every other move of the reader's is said by the row's word and
- * pressed in the task's panel or the change's review, which the row opens.
+ * The presses a row offers: Take, and Let its Mate try again on HQ's `retry` ask, as a change's
+ * row does. Every other move of the reader's is said by the row's word and pressed in the task's
+ * panel or the change's review, which the row opens.
  */
-const ROW_VERBS: ReadonlySet<TaskVerb> = new Set(["take"]);
+const ROW_VERBS: ReadonlySet<TaskVerb> = new Set(["take", "retry"]);
 
 /** A row with no holder can place its phase mark in the lead. */
 function stopLead(lead: RowLead, look: RowLook): ReactNode {
@@ -571,7 +586,7 @@ export function TaskRowLead({
 
 /**
  * One task of the Board, in its lane, in the grammar of every row: who holds it, else its stop's
- * glyph (`rowLead`), its title, its state, and Take where the
+ * glyph (`rowLead`), its title, its state, and Take or Let its Mate try again where the
  * Board offers it.
  */
 function TaskItem({
