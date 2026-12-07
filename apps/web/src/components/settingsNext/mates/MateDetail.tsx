@@ -71,7 +71,7 @@ export function MateDetail({
     deletion,
     signIn: standing,
   } = useMateConfigurationReading(member, projectId, candidate, environmentId, organization, {
-    statusOnly: true,
+    page: true,
   });
   const { serverVersions, levels } = useZeropsContainers();
   const actions = useMateActions({ serverVersions, levels });

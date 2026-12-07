@@ -41,19 +41,27 @@ import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { useMateUpdating } from "~/zerops/useMateMoments";
 import {
   useMateAwayNow,
+  useMateHqOfflineSince,
   useMateLinkedInHq,
   useMateOfflineSince,
 } from "~/zerops/useMenuMateReadings";
 import { useHqProjectPerson, usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 
-import { isAutomatedMate, mateStateChip, type MateChip, type MateConnection } from "./mates.logic";
+import {
+  isAutomatedMate,
+  mateConnection,
+  mateStateChip,
+  type MateChip,
+  type MateConnection,
+} from "./mates.logic";
 
 type ConfigurationStatus = {
   readonly connection: MateConnection | undefined;
   readonly updating: boolean;
   readonly pauseTime: string | undefined;
-  readonly statusOnly: boolean;
+  /** The Mate's own page: its state alone, and its link as this tab sees it. */
+  readonly page: boolean;
 };
 
 export function useComingMateReading(member: MenuMate, groupName: string | undefined) {
@@ -85,7 +93,7 @@ export function useSettingsMateState(
   );
   const appId = placement?.appId;
   const current = placement?.mate?.work;
-  const showsWork = configuration?.statusOnly !== true && current != null;
+  const showsWork = configuration?.page !== true && current != null;
   const changes = useAtomValue(shownHqAppChangesAtom, (apps) =>
     appId == null || !showsWork ? undefined : apps[appId],
   );
@@ -154,7 +162,7 @@ export function useMateConfigurationReading(
   candidate: ZeropsCandidate | undefined,
   environmentId: EnvironmentId | undefined,
   organization: string | undefined,
-  { statusOnly = false }: { readonly statusOnly?: boolean } = {},
+  { page = false }: { readonly page?: boolean } = {},
 ) {
   const orgId = useAccountOrgId();
   const identity = useAtomValue(shownHqMateIdentitiesAtom, (identities) => identities[projectId]);
@@ -165,19 +173,17 @@ export function useMateConfigurationReading(
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const pauseTime =
     pausedUntil === undefined ? undefined : formatUpcomingTimestamp(pausedUntil, timestampFormat);
-  const offlineSince = useMateOfflineSince(projectId, candidate?.key);
+  const tabOfflineSince = useMateOfflineSince(projectId, candidate?.key);
+  const hqOfflineSince = useMateHqOfflineSince(projectId);
+  const offlineSince = page ? tabOfflineSince : hqOfflineSince;
   const awayNow = useMateAwayNow(offlineSince);
-  const connected = useMateLinkedInHq(projectId) || candidate?.group === "connected";
-  const connection =
-    member.visibility !== "open"
-      ? undefined
-      : offlineSince === undefined
-        ? connected
-          ? "online"
-          : "connecting"
-        : mateAwaySettling(offlineSince, awayNow)
-          ? "connecting"
-          : "not-answering";
+  const connection = mateConnection({
+    page,
+    open: member.visibility === "open",
+    connected: useMateLinkedInHq(projectId) || candidate?.group === "connected",
+    offlineSince,
+    settling: offlineSince !== undefined && mateAwaySettling(offlineSince, awayNow),
+  });
   const updating = useMateUpdating(environmentId ?? null);
   const update = useEnvironment(environmentId ?? null)?.serverConfig?.environment.update;
   const version = update?.available === true ? "v" + update.installed : undefined;
@@ -196,7 +202,7 @@ export function useMateConfigurationReading(
     connection,
     updating,
     pauseTime,
-    statusOnly,
+    page,
   });
   const owner = person?.mine ? "Yours" : person?.owner ? person.owner.called + "’s" : undefined;
   return {

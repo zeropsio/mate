@@ -138,6 +138,30 @@ export type MateChip = {
 
 export type MateConnection = "connecting" | "not-answering" | "online";
 
+/**
+ * The Mate's page reads its link as this tab sees it: "Connecting…" until linked and within an
+ * absence's grace. A list row says only an absence past its grace, from HQ's presence (the caller
+ * passes that `offlineSince` for a row), so a row never trades its Work for "Connecting…".
+ */
+export function mateConnection({
+  page,
+  open,
+  connected,
+  offlineSince,
+  settling,
+}: {
+  readonly page: boolean;
+  readonly open: boolean;
+  readonly connected: boolean;
+  readonly offlineSince: string | undefined;
+  readonly settling: boolean;
+}): MateConnection | undefined {
+  if (!open) return undefined;
+  if (offlineSince !== undefined && !settling) return "not-answering";
+  if (!page) return undefined;
+  return offlineSince === undefined && connected ? "online" : "connecting";
+}
+
 export function settingsMateRowChip(chip: MateChip, automated: boolean): MateChip | undefined {
   return !automated || chip.needsAttention === true ? chip : undefined;
 }

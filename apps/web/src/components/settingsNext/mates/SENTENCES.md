@@ -15,3 +15,4 @@ next: SNM17
 - SNM15 — A Live change keeps its proved release tag even with an older ready standing.
 - SNM16 — Settings in a Mate's chat popover opens that Mate's page on its project's Mates tab, naming it by the key the project's Mates list gives it, its birth's id while it has one; breaks: Settings from the chat opens the Mates tab with no Mate on it.
 - SNM+1 — A saved Mate settings link follows a move only when the Mate opens for that viewer in its new project.
+- SNM+2 — A Mates row says Not answering only once HQ's presence has the Mate away past its grace, and never Connecting…, which the Mate's own page says until it is linked; breaks: a running Mate not yet linked reads Connecting… on its row instead of its Work.

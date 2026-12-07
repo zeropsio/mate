@@ -237,13 +237,15 @@ export function useMateOfflineSince(
   projectId: string | null | undefined,
   key?: string,
 ): string | undefined {
-  const presence = useAtomValue(hqMatePresenceAtom(projectId ?? ""));
+  const presence = useMateHqOfflineSince(projectId);
   const lostAt = useAtomValue(mateSocketLostAtAtom(key ?? projectId ?? ""));
-  return lostAt === undefined
-    ? presence?.online === false
-      ? presence.since
-      : undefined
-    : new Date(lostAt).toISOString();
+  return lostAt === undefined ? presence : new Date(lostAt).toISOString();
+}
+
+/** Since when HQ's presence says a Mate is away, without this tab's own socket. */
+export function useMateHqOfflineSince(projectId: string | null | undefined): string | undefined {
+  const presence = useAtomValue(hqMatePresenceAtom(projectId ?? ""));
+  return presence?.online === false ? presence.since : undefined;
 }
 
 /**

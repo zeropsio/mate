@@ -32,6 +32,7 @@ import {
   matePageHeading,
   matePageOffers,
   matePageReach,
+  mateConnection,
   mateSettingsOf,
   mateSettingsTarget,
   mateStateChip,
@@ -568,4 +569,20 @@ it("SNM8: A watcher can open the Mate's conversation without being offered write
     readOnly: false,
     live: false,
   });
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | if (!page) return undefined; → if (!page && connected) return undefined;
+it("SNM+2: A Mates row says Not answering only once HQ's presence has the Mate away past its grace, and never Connecting…, which the Mate's own page says until it is linked; breaks: a running Mate not yet linked reads Connecting… on its row instead of its Work.", () => {
+  const away = "2026-12-01T10:00:00.000Z";
+  const reading = { open: true, connected: false, offlineSince: undefined, settling: false };
+  expect(mateConnection({ ...reading, page: false })).toBeUndefined();
+  expect(
+    mateConnection({ ...reading, page: false, offlineSince: away, settling: true }),
+  ).toBeUndefined();
+  expect(mateConnection({ ...reading, page: false, offlineSince: away })).toBe("not-answering");
+  expect(mateConnection({ ...reading, page: true })).toBe("connecting");
+  expect(mateConnection({ ...reading, page: true, connected: true })).toBe("online");
+  expect(mateConnection({ ...reading, page: true, offlineSince: away, settling: true })).toBe(
+    "connecting",
+  );
 });
