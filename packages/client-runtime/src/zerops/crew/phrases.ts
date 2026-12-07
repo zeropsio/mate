@@ -14,8 +14,8 @@
  *
  * Pure: no clock, no I/O; every fact arrives from the crew snapshot.
  */
-import { FAILED_WORD } from "../phaseWords.ts";
 import { AGENT_OWNERSHIP_RECOVERY_LABEL } from "../agentSignIn.ts";
+import { statusLabel } from "../statusWords.ts";
 import { crewShowsMoney, crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
 import type {
   CrewAttention,
@@ -1442,7 +1442,7 @@ export function crewMiniDoingWord(kind: MateThreadKind | null, mine: boolean): s
     case "planReady":
       return mine ? "Has a plan for you" : "Has a plan";
     case "failed":
-      return FAILED_WORD;
+      return statusLabel("failed");
     case "idle":
     case null:
       return undefined;

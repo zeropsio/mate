@@ -285,7 +285,11 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "thread status",
-    owner: [`${RUNTIME}/statusPresentation.ts`, `${SHARED}/threadStatus.ts`],
+    owner: [
+      `${RUNTIME}/statusWords.ts`,
+      `${RUNTIME}/statusPresentation.ts`,
+      `${SHARED}/threadStatus.ts`,
+    ],
     answer: ["resolveThreadStatus", "statusLabel", "awarenessPhaseStatusLabel"],
     derive: [],
     wireTypes: ["ThreadDigest"],

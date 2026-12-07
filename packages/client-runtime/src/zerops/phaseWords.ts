@@ -2,7 +2,7 @@ import { HqWorkState, type HqWork } from "@t3tools/shared/hqWork";
 import * as Schema from "effect/Schema";
 
 import { ACCEPTANCE_MODE_WORDS } from "./standingTable.ts";
-import { statusLabel } from "./statusPresentation.ts";
+import { statusLabel } from "./statusWords.ts";
 
 export const CHECKING_WORD = "Checking";
 export const WORK_ENDED_WORD = statusLabel("done");
