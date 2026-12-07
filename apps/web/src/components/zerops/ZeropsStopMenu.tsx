@@ -45,7 +45,7 @@ export function ZeropsStopMenu({
   readonly stop: StopView;
   readonly routes: ReadonlyArray<ZeropsPublicRoute>;
   readonly projectId: string;
-  /** The application whose places the addresses sheet's switch offers; absent outside one. */
+  /** The application that supplies the place's name to the addresses sheet; absent outside one. */
   readonly groupId?: string | undefined;
   readonly onOpenStop: (() => void) | undefined;
   /**

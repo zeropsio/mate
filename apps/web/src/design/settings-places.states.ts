@@ -14,7 +14,7 @@ export default {
     { id: "wizzard-vault-failed", label: "Production's Vault could not be read", shows: "running" },
     { id: "harbor-failing", label: "Production down beside two Stages", shows: "failing" },
     { id: "fresh", label: "Production is not live yet", shows: "not-deployed" },
-    { id: "harbor-dns", label: "A place opens with its domain records", shows: "failing" },
+    { id: "harbor-dns", label: "A place with a domain waiting for DNS", shows: "failing" },
     { id: "harbor-read-only", label: "A reader of a failing Production", shows: "failing" },
     { id: "git-stage", label: "Stage delivered to a Git branch", shows: "other" },
     { id: "outside", label: "Production outside Mate", shows: "outside" },

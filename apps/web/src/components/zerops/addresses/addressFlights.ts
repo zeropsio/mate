@@ -2,7 +2,7 @@
  * The addresses sheet's writes, per place: each one submitted as one of the account's operations
  * and followed to its end, our writes in flight kept by the control they hold busy, why the last
  * one of a control failed, and the writes whose answer was lost — which may have landed. Kept
- * outside the sheet, so a sheet closed, opened again or moved to another place still shows them.
+ * outside the sheet, so a sheet closed and opened again still shows them.
  */
 import type { OperationEnd, OperationProgress } from "@t3tools/client-runtime/data";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";

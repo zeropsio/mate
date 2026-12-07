@@ -3,6 +3,9 @@ export default {
   area: "Project",
   states: [
     { id: "default", label: "Addresses", shows: "ports:ready" },
+    { id: "focused-domain", label: "Addresses opens at a waiting domain", shows: "domain:dns" },
+    { id: "read-only", label: "Addresses for a reader", shows: "place:ready" },
+    { id: "mate-workspace", label: "A Mate's workspace addresses", shows: "place:ready" },
     { id: "add", label: "Adding a domain", shows: "place:ready" },
     { id: "own", label: "Own IPv4", shows: "port:live" },
     { id: "settled", label: "One live domain", shows: "domain:live" },

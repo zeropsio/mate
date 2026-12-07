@@ -63,7 +63,6 @@ import { useMateLead } from "./useMateLead";
 export function MateDetail({
   member,
   projectId,
-  groupId,
   trail,
   candidate,
   environmentId,
@@ -72,7 +71,6 @@ export function MateDetail({
 }: {
   readonly member: MenuMate;
   readonly projectId: string;
-  readonly groupId: string;
   readonly trail: ReactNode;
   readonly candidate: ZeropsCandidatePresentation | undefined;
   readonly environmentId: EnvironmentId | undefined;
@@ -314,7 +312,9 @@ export function MateDetail({
                     render={
                       <button
                         aria-haspopup="dialog"
-                        onClick={() => openAddresses({ orgId, groupId, projectId })}
+                        onClick={() =>
+                          openAddresses({ orgId, projectId, place: { kind: "mate", name } })
+                        }
                         type="button"
                       />
                     }

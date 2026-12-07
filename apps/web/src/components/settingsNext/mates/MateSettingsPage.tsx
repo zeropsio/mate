@@ -177,7 +177,6 @@ function ExistingMatePage({
     <MateDetail
       member={member}
       projectId={projectId}
-      groupId={groupId}
       trail={trail}
       candidate={candidate}
       environmentId={linkTarget({ key: candidate?.key ?? projectId, project: { id: projectId } })}

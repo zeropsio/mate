@@ -58,47 +58,36 @@ it("SNL2: Places offers each action to the role that can take it in that place's
   };
   const failedDeploy = { kind: "place", id: "production" } as const;
   type Vault = "edit" | "read" | undefined;
-  type Result = readonly [
-    fix: boolean,
-    addDomain: boolean,
-    addStage: boolean,
-    vault: Vault,
-    change: boolean,
-  ];
+  type Result = readonly [fix: boolean, addStage: boolean, vault: Vault, change: boolean];
   const cases: ReadonlyArray<{
     readonly state: SettingsPlaceState;
-    readonly domainAvailable: boolean;
     readonly owner: Result;
     readonly developer: Result;
     readonly reader: Result;
   }> = [
     {
       state: "running",
-      domainAvailable: true,
-      owner: [false, true, true, "edit", true],
-      developer: [false, false, false, "edit", false],
-      reader: [false, false, false, "read", false],
+      owner: [false, true, "edit", true],
+      developer: [false, false, "edit", false],
+      reader: [false, false, "read", false],
     },
     {
       state: "failing",
-      domainAvailable: true,
-      owner: [true, true, true, "edit", true],
-      developer: [true, false, false, "edit", false],
-      reader: [false, false, false, "read", false],
+      owner: [true, true, "edit", true],
+      developer: [true, false, "edit", false],
+      reader: [false, false, "read", false],
     },
     {
       state: "not-deployed",
-      domainAvailable: false,
-      owner: [false, false, true, "edit", true],
-      developer: [false, false, false, "edit", false],
-      reader: [false, false, false, "read", false],
+      owner: [false, true, "edit", true],
+      developer: [false, false, "edit", false],
+      reader: [false, false, "read", false],
     },
     {
       state: "outside",
-      domainAvailable: false,
-      owner: [false, false, true, undefined, true],
-      developer: [false, false, false, undefined, false],
-      reader: [false, false, false, undefined, false],
+      owner: [false, true, undefined, true],
+      developer: [false, false, undefined, false],
+      reader: [false, false, undefined, false],
     },
   ];
   const roles = [
@@ -108,7 +97,7 @@ it("SNL2: Places offers each action to the role that can take it in that place's
   ] as const;
   for (const entry of cases) {
     for (const role of roles) {
-      const [mayFix, addDomain, addStage, vault, changeDrafts] = entry[role.role];
+      const [mayFix, addStage, vault, changeDrafts] = entry[role.role];
       expect(
         placesOffers({
           structure: role.structure,
@@ -116,7 +105,6 @@ it("SNL2: Places offers each action to the role that can take it in that place's
           drafts: { rows: [], newWorkStart: "ask", switch: undefined },
           place: {
             state: entry.state,
-            domainAvailable: entry.domainAvailable,
             vault: role.vault,
             fix: "fix" in role ? role.fix : undefined,
             failedDeploy,
@@ -126,7 +114,6 @@ it("SNL2: Places offers each action to the role that can take it in that place's
       ).toEqual({
         fix: mayFix ? fix : undefined,
         failedDeploy: mayFix ? failedDeploy : undefined,
-        addDomain,
         addStage,
         vault,
         changeDrafts,
@@ -136,7 +123,7 @@ it("SNL2: Places offers each action to the role that can take it in that place's
   expect(
     placesOffers({
       structure: false,
-      place: { state: "failing", domainAvailable: true, vault: "edit", failedDeploy },
+      place: { state: "failing", vault: "edit", failedDeploy },
     }),
   ).toMatchObject({ fix: undefined, failedDeploy: undefined });
 });

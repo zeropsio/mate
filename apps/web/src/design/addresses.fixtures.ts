@@ -171,21 +171,19 @@ function fixture(
     contents: {
       key: "shop-addresses",
       body: {
+        again: ignore,
         busy: new Map(),
+        canBuyIpv4: true,
+        canWrite: true,
+        domain: undefined,
         forget: ignore,
         ipv4: offer,
         nowMs: Date.parse("2026-10-14T12:00:00Z"),
-        onPlace: ignore,
         onWrite: async () => false,
         place,
+        placeKind: "production",
         placeName: "Production",
-        places: [
-          { projectId: "p1", kind: "production", label: "Production", name: "Production" },
-          { projectId: "p2", kind: "stage", label: "Stage", name: "Stage" },
-          { projectId: "p3", kind: "mate", label: "Studio", name: "Studio", owner: "Casey" },
-        ],
         projectId: "p1",
-        projectName: "Shop",
         startAdding: false,
         trouble: new Map(),
         unsure: new Set(),
@@ -198,6 +196,17 @@ function fixture(
 
 export default {
   default: fixture(addresses),
+  "focused-domain": fixture(
+    { ...fresh, domains: [dnsCloudflare], ips: addresses.ips },
+    { domain: dnsCloudflare.domainName },
+  ),
+  "read-only": fixture(addresses, { canWrite: false, canBuyIpv4: false }),
+  "mate-workspace": fixture(fresh, {
+    placeKind: "mate",
+    placeName: "Amos",
+    projectId: "p3",
+    zeropsUrl: "https://app.zerops.io/project/p3",
+  }),
   add: fixture(addresses, { startAdding: true }),
   own: fixture({ ...addresses, ips: ownV4 }),
   settled: fixture({
@@ -252,6 +261,7 @@ export default {
   "read-refused": fixture({ ...none, state: "failed" }, { ipv4: { state: "unavailable" } }),
   "stage-no-domain": fixture(fresh, {
     projectId: "p2",
+    placeKind: "stage",
     placeName: "Stage",
     zeropsUrl: "https://app.zerops.io/project/p2",
   }),

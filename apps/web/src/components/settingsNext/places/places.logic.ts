@@ -1,3 +1,4 @@
+import type { PlaceAddresses } from "@t3tools/client-runtime/data";
 import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import type { GroupFlowStop } from "@t3tools/client-runtime/zerops/groupFlow";
@@ -205,6 +206,25 @@ export function placesDraftRead({
   return { kind: "reading" } as const;
 }
 
+export function placeAddressSummary(kind: SettingsPlaceRow["kind"], read: PlaceAddresses) {
+  if (read.state !== "ready") return undefined;
+  const off = read.zerops.filter(({ on }) => !on).length;
+  const ports = read.portsState === "ready" ? read.ports.length : 0;
+  return (
+    [
+      off === 0
+        ? undefined
+        : off === 1
+          ? "1 Zerops address is off"
+          : `${off} Zerops addresses are off`,
+      ports === 0 ? undefined : `${ports} ${ports === 1 ? "port" : "ports"} open`,
+    ]
+      .filter(Boolean)
+      .join(" · ") ||
+    (kind === "production" && read.domains.length === 0 ? "No domain of your own yet" : undefined)
+  );
+}
+
 /** Which verbs Places shows after the account, place and Vault owners have supplied their offers. */
 export function placesOffers(input: {
   readonly structure: boolean;
@@ -213,7 +233,6 @@ export function placesOffers(input: {
   readonly place?:
     | {
         readonly state: SettingsPlaceState;
-        readonly domainAvailable: boolean;
         readonly vault: ValuesPanelKind | undefined;
         readonly fix?: { readonly mate: string; readonly problem: FixProblem } | undefined;
         readonly failedDeploy?: FailedDeploy | undefined;
@@ -225,7 +244,6 @@ export function placesOffers(input: {
   return {
     fix,
     failedDeploy: fix === undefined ? undefined : place?.failedDeploy,
-    addDomain: structure && place?.domainAvailable === true && place.state !== "outside",
     addStage: structure && stageAvailable === true,
     changeDrafts:
       structure &&

@@ -1,34 +1,29 @@
 /**
  * The addresses sheet's small shared pieces: a section and the groups in it, a row, a state's
- * pill, the stages of an address's way to answering, a tile for a value that stands alone, a copy
- * button, and what went wrong under the control it belongs to.
+ * pill, the stages of an address's way to answering, and a confirm prompt.
  */
-import { CheckIcon, TriangleAlertIcon, XIcon } from "lucide-react";
-import { Children, useEffect, useRef, type ReactNode, type Ref } from "react";
+import { CheckIcon, ChevronRightIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { useEffect, useRef, type ReactNode, type Ref } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "../../ui/alert";
 import { Badge } from "../../ui/badge";
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
+import { Dot } from "../../ui/dot";
 import { Row } from "../../ui/row";
 import { Section } from "../../ui/section";
 import { Spinner } from "../../ui/spinner";
 import type { AddressWrite, FaceTone } from "./addresses.logic";
 import { RealName as KitRealName } from "~/components/ui/real-name";
 import { Text } from "~/components/ui/text";
-import { List } from "~/components/ui/list";
 
 /** What every part of the sheet reads: whose place, what is under way, and how to write. */
 export interface SheetContext {
   readonly projectId: string;
   /** The place as the person names it: "Production", a stage's name, "Fen's own project". */
   readonly placeName: string;
-  /** The application (or the place, outside one) as copy names it: "Shop". */
-  readonly projectName: string;
   /** Presses under way, by `writeKey`, with the kind of each. */
   readonly busy: ReadonlyMap<string, AddressWrite["kind"]>;
-  /** Why the last write of a key failed, by `writeKey`. */
-  readonly trouble: ReadonlyMap<string, string>;
   /** Lets go of why a key's last write failed: the person moved on from it. */
   readonly forget: (key: string) => void;
   /**
@@ -41,7 +36,8 @@ export interface SheetContext {
    * still the one shown: an answer never closes what the person opened meanwhile.
    */
   readonly settle: (asked: object) => void;
-  /** The place is still being read: nothing is sent until it is. */
+  readonly canWrite: boolean;
+  /** The place is still being read: controls wait until it has answered. */
   readonly hold: boolean;
   readonly nowMs: number;
 }
@@ -49,8 +45,7 @@ export interface SheetContext {
 /**
  * A section: its title with the one thing it lets the person add at its end edge, and one short
  * line saying what its addresses are for; then the form its action opens,
- * above its rows, where the press was; its groups in one container, a hairline between two; and
- * what belongs to no row below them.
+ * above its rows, where the press was; then its rows in one card.
  */
 export function SheetSection({
   title,
@@ -59,52 +54,34 @@ export function SheetSection({
   part,
   lead,
   children,
-  after,
-  apart = false,
 }: {
   readonly title: string;
   readonly caption?: string;
-  /** Each group is a thing of its own: a card each, instead of one container's lines. */
-  readonly apart?: boolean;
   readonly action?: ReactNode;
   readonly part: string;
   /** The form the section's action opens, right under its title. */
   readonly lead?: ReactNode;
   readonly children?: ReactNode;
-  readonly after?: ReactNode;
 }) {
-  const groups = Children.toArray(children);
   return (
-    <Section action={action} data-addresses-part={part} level={3} title={title}>
+    <Section action={action} data-addresses-part={part} level={3} size="panel" title={title}>
       {caption === undefined ? null : (
         <Text className="-mt-1.5 max-w-xl" render={<p />} variant="note">
           {caption}
         </Text>
       )}
       {lead}
-      {groups.length === 0 ? null : apart ? (
-        <div className="grid gap-2">
-          {groups.map((group, index) => (
-            // The groups are the section's own children, in their order.
-            // oxlint-disable-next-line react/no-array-index-key
-            <Card key={index} variant="flat">
-              {group}
-            </Card>
-          ))}
-        </div>
-      ) : (
-        <Card variant="flat">
-          <List>{groups}</List>
+      {children == null ? null : (
+        <Card size="rows" variant="flat">
+          {children}
         </Card>
       )}
-      {after}
     </Section>
   );
 }
 
 /**
- * What one hairline sets apart in a section: one address's row, or the rows of one domain setup
- * with what they need under them. Its rows stand together, with no line between them.
+ * One address or service with the rows and controls that belong to it.
  */
 export function SheetGroup({
   children,
@@ -127,39 +104,30 @@ export function GroupBody({ children }: { readonly children: ReactNode }) {
   return <div className="grid gap-2 px-3 pb-3">{children}</div>;
 }
 
-/** One row: what it is, with its line under where it needs one, then its state, then its more. */
-export function SheetRow({
-  name,
-  sub,
-  end,
-  more,
-  data,
+/** A host opens its site, or leads to its setup while it waits on DNS. */
+export function AddressHostRow({
+  host,
+  url,
+  line,
+  onOpen,
 }: {
-  readonly name: ReactNode;
-  readonly sub?: ReactNode;
-  readonly end?: ReactNode;
-  readonly more?: ReactNode;
-  readonly data?: string;
+  readonly host: string;
+  readonly url?: string | undefined;
+  readonly line?: ReactNode;
+  readonly onOpen?: (() => void) | undefined;
 }) {
-  return (
-    <Row
-      control={more}
-      data-addresses-row={data}
-      line={sub}
-      meta={end}
-      size="sm"
-      title={<span className="flex min-w-0 items-center gap-2">{name}</span>}
-    />
-  );
-}
-
-/** A row's facts beside its name or at its end, quieter than the name: "→ app · port 3000". */
-export function RowMeta({ children }: { readonly children: ReactNode }) {
-  return (
-    <span className="min-w-0 truncate font-normal text-muted-foreground text-caption">
-      {children}
-    </span>
-  );
+  const row = { line, size: "sm", title: host } as const;
+  if (url !== undefined) return <Row {...row} externalHref={url} />;
+  if (onOpen !== undefined)
+    return (
+      <Row
+        {...row}
+        meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
+        pressable
+        render={<button aria-haspopup="dialog" onClick={onOpen} type="button" />}
+      />
+    );
+  return <Row {...row} />;
 }
 
 /** A real thing's own name (a hostname, an address) in the mono face, in the ink around it. */
@@ -247,7 +215,7 @@ function StageBead({ state }: { readonly state: StageState }) {
     case "you":
       return (
         <span aria-hidden="true" className={`${seat} bg-status-attention-surface`}>
-          <span className="size-2 rounded-full bg-status-attention" />
+          <Dot tone="warning" />
         </span>
       );
     case "busy":
@@ -268,44 +236,10 @@ function StageBead({ state }: { readonly state: StageState }) {
     case "next":
       return (
         <span aria-hidden="true" className={seat}>
-          <span className="size-2.5 rounded-full border border-muted-foreground/45" />
+          <Dot hollow />
         </span>
       );
   }
-}
-
-/**
- * One value that stands for itself, as a tile: what it is, the value to copy, and what to know
- * of it in a few words. Tiles of one kind stand side by side.
- */
-export function Tile({
-  label,
-  value,
-  caption,
-  action,
-  data,
-}: {
-  readonly label: string;
-  readonly value: ReactNode;
-  readonly caption: ReactNode;
-  /** At the label's end: its copy, or the press it offers. */
-  readonly action?: ReactNode;
-  readonly data?: string;
-}) {
-  return (
-    <Card data-addresses-tile={data} size="sm" variant="flat">
-      <div className="flex min-h-7 min-w-0 items-center justify-between gap-2">
-        <Text variant="label">{label}</Text>
-        {action}
-      </div>
-      <div className="grid min-w-0 gap-0.5">
-        <div className="min-w-0 break-all text-foreground text-body">{value}</div>
-        <Text render={<div />} variant="note">
-          {caption}
-        </Text>
-      </div>
-    </Card>
-  );
 }
 
 /** A state's word on its tone's pill, with a spinner while work is under way. */
@@ -319,16 +253,6 @@ export function Face({ word, tone }: { readonly word: string; readonly tone: Fac
 }
 
 const FACE_TONE = { ok: "success", warn: "warning", busy: "info", fail: "danger" } as const;
-
-/** Why the last press of a control failed, under it; nothing when none did. */
-export function Trouble({ text }: { readonly text: string | undefined }) {
-  if (text === undefined) return null;
-  return (
-    <Text className="py-1.5" render={<p />} variant="error" data-addresses-trouble="" role="alert">
-      {text}
-    </Text>
-  );
-}
 
 /** A confirm's two presses, the change first; the press's own label says what it does. */
 /**

@@ -1,38 +1,37 @@
 /**
- * One place's addresses: every way the internet reaches one Zerops project — production, a stage
- * or a Mate's own — by what a person wants from it. *Your domains* and *Zerops addresses* are
- * where its pages open; *Direct connections* is for what is not a web page; *IP addresses* holds
- * the numbers behind them all. Each change is asked or filled in inline. The switch at its top
- * moves between the application's places.
- *
- * Presentational: the place as the `addresses` projection reads it, with our writes in flight
- * already shown on it (`withOwnWrites`), and one callback that writes. The container holds the
- * reads and the operations (`AddressesSheetHost`).
+ * One place's addresses: its domains, per-service Zerops links, direct connections and IPs.
+ * The account host supplies the place's evidence and owns its writes.
  */
 import type { PlaceAddresses } from "@t3tools/client-runtime/data";
-import { ChevronDownIcon, CreditCardIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, CreditCardIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { Button } from "../../ui/button";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../../ui/collapsible";
-import { Dialog, DialogPopup } from "../../ui/dialog";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
-import { Section } from "../../ui/section";
-import { Spinner } from "../../ui/spinner";
-import { ZeropsMark } from "../../ZeropsMark";
+import { Button } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
+import { CopyButton } from "~/components/ui/copy-button";
+import { Failure } from "~/components/ui/failure";
+import { Loading } from "~/components/ui/loading";
+import { Row } from "~/components/ui/row";
 import {
-  placeRunsNothing,
-  priceWords,
-  type AddressWrite,
-  type PlaceChoice,
-} from "./addresses.logic";
+  Sheet,
+  SheetFooter,
+  SheetHeader,
+  SheetPanel,
+  SheetPopup,
+  SheetTitle,
+} from "~/components/ui/sheet";
+import { Text } from "~/components/ui/text";
+import { useIsMobile } from "~/hooks/useMediaQuery";
+import type { AddressesPlaceKind } from "~/zerops/addressesSheet";
+
+import { ZeropsMark } from "../../ZeropsMark";
+import { possessive } from "../MatePanelPlaces.logic";
+import { placeRunsNothing, priceWords, type AddressWrite } from "./addresses.logic";
 import { AddressesDirect, type DirectMode } from "./AddressesDirect";
 import { AddressesDomains, type WebMode } from "./AddressesDomains";
-import { Confirm, Face, Tile, Trouble, type SheetContext } from "./AddressesSheetBits";
-import { CopyButton } from "~/components/ui/copy-button";
+import { Confirm, Face, SheetSection, type SheetContext } from "./AddressesSheetBits";
 import { AddressesZerops } from "./AddressesZerops";
-import { Loading } from "~/components/ui/loading";
-import { Text } from "~/components/ui/text";
 
 /** The project's own IPv4 as billing offers it. */
 export type OwnIpv4Offer =
@@ -50,28 +49,22 @@ export type OwnIpv4Offer =
     };
 
 interface AddressesSheetBodyProps {
-  /** The application's name, or the place's own outside one: "Shop". */
-  readonly projectName: string;
   readonly placeName: string;
+  readonly placeKind: AddressesPlaceKind | undefined;
   readonly projectId: string;
-  /** The application's places; one or none, and there is no switch. */
-  readonly places: ReadonlyArray<PlaceChoice>;
-  readonly onPlace: (projectId: string) => void;
   readonly place: PlaceAddresses;
+  readonly domain: string | undefined;
+  readonly canWrite: boolean;
+  readonly canBuyIpv4: boolean;
+  readonly again: (() => void) | undefined;
   readonly ipv4: OwnIpv4Offer;
   readonly busy: ReadonlyMap<string, AddressWrite["kind"]>;
   readonly trouble: ReadonlyMap<string, string>;
-  /** Lets go of why a key's last write failed. */
   readonly forget: (key: string) => void;
-  /** Writes whose answer was lost, by `writeKey`: they may have landed. */
   readonly unsure: ReadonlySet<string>;
-  /** Opened to add a domain: the sheet starts in its field. */
   readonly startAdding: boolean;
-  /** The place in Zerops, where what Mate cannot do here is done. */
   readonly zeropsUrl: string;
-  /** `quiet`: asked by the sheet itself, so a refusal is not said under the control. */
-  readonly onWrite: (write: AddressWrite, how?: { readonly quiet: boolean }) => Promise<boolean>;
-  readonly onClose: () => void;
+  readonly onWrite: SheetContext["onWrite"];
   readonly nowMs: number;
 }
 
@@ -79,182 +72,6 @@ type IpMode = { readonly kind: "list" } | { readonly kind: "ipv4" };
 
 /** One change asked or filled in at a time, wherever in the sheet it is. */
 type Mode = WebMode | DirectMode | IpMode;
-
-/** The retained dialog belongs to the sheet. Its keyed popup resets when the place or intent changes. */
-export function AddressesSheet({
-  contents,
-  onClose,
-  onClosed,
-  open,
-}: {
-  readonly contents: {
-    readonly key: string;
-    readonly body: Omit<AddressesSheetBodyProps, "onClose">;
-  } | null;
-  readonly onClose: () => void;
-  readonly onClosed: () => void;
-  readonly open: boolean;
-}) {
-  return (
-    <Dialog
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-      onOpenChangeComplete={(open) => {
-        if (!open) onClosed();
-      }}
-      open={open}
-    >
-      {contents === null ? null : (
-        <DialogPopup
-          aria-label={`${contents.body.projectName}'s addresses`}
-          // As tall as what it holds, up to the window, with even margins above and below.
-          className="max-h-[min(55.5rem,calc(100dvh-3rem))] max-w-[48.75rem]"
-          data-zerops-surface="addresses-sheet"
-          key={contents.key}
-          placement="center"
-          showCloseButton={false}
-        >
-          <AddressesSheetBody {...contents.body} onClose={onClose} />
-        </DialogPopup>
-      )}
-    </Dialog>
-  );
-}
-
-function AddressesSheetBody(props: AddressesSheetBodyProps) {
-  const [mode, setMode] = useState<Mode>(
-    props.startAdding ? { kind: "add-domain" } : { kind: "list" },
-  );
-  const ctx: SheetContext = {
-    projectId: props.projectId,
-    placeName: props.placeName,
-    projectName: props.projectName,
-    busy: props.busy,
-    trouble: props.trouble,
-    forget: props.forget,
-    onWrite: props.onWrite,
-    settle: (asked) => setMode((current) => (current === asked ? LIST : current)),
-    hold: props.place.state !== "ready",
-    nowMs: props.nowMs,
-  };
-  const web = isWeb(mode) ? mode : LIST;
-  const direct = isDirect(mode) ? mode : LIST;
-  // Production or a stage that runs nothing deployed and holds no address yet has none to manage:
-  // no own IPv4 to buy, no port to open (`placeRunsNothing`).
-  const kind = props.places.find((place) => place.projectId === props.projectId)?.kind;
-  const runsNothing = placeRunsNothing(props.place, kind);
-  return (
-    <div className="flex min-h-0 flex-1 flex-col" data-addresses-sheet={props.projectId}>
-      <SheetHeader {...props} />
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-1.5 pb-10">
-        {props.place.state === "failed" ? (
-          <Text className="py-6" render={<p />} variant="description">
-            You can't see {props.placeName}'s addresses.
-          </Text>
-        ) : runsNothing ? (
-          <Text className="py-6" render={<p />} variant="description">
-            Nothing runs in {props.placeName} yet.
-          </Text>
-        ) : props.place.state === "reading" && props.place.domains.length === 0 ? (
-          <Text className="flex items-center gap-2 py-6" render={<p />} variant="description">
-            <Spinner aria-hidden="true" size="sm" tone="muted" />
-            Reading {props.placeName}'s addresses…
-          </Text>
-        ) : (
-          <div className="grid gap-8">
-            {ctx.hold ? (
-              <Text className="flex items-center gap-2" render={<p />} variant="description">
-                <Spinner aria-hidden="true" size="sm" tone="muted" />
-                Still reading {props.placeName}'s addresses. Changes wait until it's read.
-              </Text>
-            ) : null}
-            <AddressesDomains
-              ctx={ctx}
-              // Production is what a domain is for; a stage or a Mate's own workspace only offers it.
-              inviting={kind === undefined || kind === "production"}
-              mode={web}
-              onOwnIpv4={
-                props.place.ips.ownV4 === undefined ? () => setMode({ kind: "ipv4" }) : undefined
-              }
-              place={props.place}
-              setMode={setMode}
-            />
-            <AddressesZerops ctx={ctx} mode={web} place={props.place} setMode={setMode} />
-            <MoreAddresses
-              // What is there, asked for or gone wrong is never folded away.
-              shown={
-                props.place.ports.length > 0 ||
-                props.place.ips.ownV4 !== undefined ||
-                isDirect(mode) ||
-                mode.kind === "ipv4" ||
-                props.busy.has("request-ipv4") ||
-                props.unsure.has("request-ipv4") ||
-                props.trouble.has("request-ipv4") ||
-                props.trouble.has("open-port") ||
-                (props.ipv4.state !== "reading" && props.ipv4.enabled === true)
-              }
-            >
-              <AddressesDirect ctx={ctx} mode={direct} place={props.place} setMode={setMode} />
-              <IpSection
-                ctx={ctx}
-                ipv4={props.ipv4}
-                mode={mode}
-                place={props.place}
-                setMode={setMode}
-                unsure={props.unsure.has("request-ipv4")}
-                zeropsUrl={props.zeropsUrl}
-              />
-            </MoreAddresses>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/**
- * What few people need of a place's addresses: its open ports and the numbers behind it all. One
- * line at the sheet's foot until asked for; in the open as soon as it holds something (a port, an
- * IPv4 of the place's own, a change under way), which is never folded away.
- */
-function MoreAddresses({
-  shown,
-  children,
-}: {
-  readonly shown: boolean;
-  readonly children: ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  if (shown) return <>{children}</>;
-  return (
-    <Collapsible onOpenChange={setOpen} open={open}>
-      {/* A press, not a title: it says what it shows or hides, on the edge the sections' titles
-          share, so the sections it opens keep their own names without saying one twice. */}
-      <CollapsibleTrigger
-        className="group flex min-h-7 w-full min-w-0 items-center gap-2 rounded-control text-left text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        data-addresses-more=""
-      >
-        <span className="shrink-0 font-medium text-body">
-          {open ? "Hide" : "Show"} direct connections and IP addresses
-        </span>
-        <ChevronDownIcon
-          aria-hidden="true"
-          className="size-4 shrink-0 transition-transform duration-150 group-data-panel-open:rotate-180"
-        />
-        {/* A phone has room for the press alone, which says it. */}
-        {open ? null : (
-          <span className="min-w-0 flex-1 truncate text-end text-caption max-sm:invisible">
-            For database tools and DNS records
-          </span>
-        )}
-      </CollapsibleTrigger>
-      <CollapsiblePanel>
-        <div className="grid gap-8 pt-6">{children}</div>
-      </CollapsiblePanel>
-    </Collapsible>
-  );
-}
 
 const LIST = { kind: "list" } as const;
 
@@ -264,56 +81,229 @@ const isWeb = (mode: Mode): mode is WebMode =>
 const isDirect = (mode: Mode): mode is DirectMode =>
   mode.kind === "open-port" || mode.kind === "change-port" || mode.kind === "close-port";
 
-function SheetHeader({
-  projectName,
+/** The keyed sheet resets when a door opens a different place or domain. */
+export function AddressesSheet({
+  contents,
+  onClose,
+  onClosed,
+  open,
+}: {
+  readonly contents: {
+    readonly key: string;
+    readonly body: AddressesSheetBodyProps;
+  } | null;
+  readonly onClose: () => void;
+  readonly onClosed: () => void;
+  readonly open: boolean;
+}) {
+  const phone = useIsMobile();
+  return (
+    <Sheet
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      onOpenChangeComplete={(open) => {
+        if (!open) onClosed();
+      }}
+      open={open}
+    >
+      {contents === null ? null : (
+        <SheetPopup
+          className="max-w-xl max-md:h-[calc(100dvh-3rem)] max-md:max-w-none"
+          data-zerops-surface="addresses-sheet"
+          key={contents.key}
+          side={phone ? "bottom" : "right"}
+        >
+          <AddressesSheetBody {...contents.body} />
+        </SheetPopup>
+      )}
+    </Sheet>
+  );
+}
+
+function AddressesSheetBody({
+  again,
+  busy,
+  canBuyIpv4,
+  canWrite,
+  domain,
+  forget,
+  ipv4,
+  nowMs,
+  onWrite,
+  place,
+  placeKind,
   placeName,
   projectId,
-  places,
-  onPlace,
-  onClose,
+  startAdding,
+  trouble,
+  unsure,
+  zeropsUrl,
 }: AddressesSheetBodyProps) {
-  const current = places.find((place) => place.projectId === projectId)?.label ?? placeName;
-  return (
-    <div className="flex shrink-0 items-center gap-2.5 py-4 ps-6 pe-4">
-      {/* A phone reads the title whole, on two lines where one cuts it. */}
-      <h2 className="truncate font-semibold text-title max-sm:line-clamp-2 max-sm:whitespace-normal">
-        {projectName}'s addresses
-      </h2>
-      {places.length > 1 ? (
-        <Menu>
-          <MenuTrigger
-            render={<Button aria-label={`Place: ${current}`} size="sm" variant="secondary" />}
-          >
-            {current}
-            <ChevronDownIcon />
-          </MenuTrigger>
-          <MenuPopup align="start">
-            {places.map((place) => (
-              <MenuItem
-                disabled={place.projectId === projectId}
-                key={place.projectId}
-                onClick={() => onPlace(place.projectId)}
-              >
-                {place.label}
-                {place.owner === undefined ? null : <Text variant="note">· {place.owner}'s</Text>}
-              </MenuItem>
-            ))}
-          </MenuPopup>
-        </Menu>
-      ) : current === projectName ? null : (
-        <Text truncate variant="description">
-          {current}
-        </Text>
-      )}
-      <span className="grow" />
-      <Button aria-label="Close" onClick={onClose} size="icon-sm" variant="ghost">
-        <XIcon />
+  const [mode, setMode] = useState<Mode>(startAdding ? { kind: "add-domain" } : LIST);
+  const title = possessive(placeName, "addresses");
+  const ctx: SheetContext = {
+    projectId,
+    placeName,
+    busy,
+    forget,
+    onWrite,
+    settle: (asked) => setMode((current) => (current === asked ? LIST : current)),
+    canWrite,
+    hold: !canWrite || place.state !== "ready",
+    nowMs,
+  };
+  const lastFailure = [...trouble.entries()].at(-1);
+  const portsFailed = place.portsState === "failed";
+  const firstRead =
+    place.state === "reading" &&
+    place.domains.length === 0 &&
+    place.zerops.length === 0 &&
+    place.ports.length === 0;
+  const readingFailed = place.state === "failed";
+  const tryAgain =
+    again === undefined ? undefined : (
+      <Button onClick={again} size="sm" variant="secondary">
+        Try again
       </Button>
+    );
+  const footer =
+    readingFailed || firstRead
+      ? undefined
+      : lastFailure !== undefined
+        ? {
+            cause: lastFailure[1],
+            action: (
+              <Button onClick={() => forget(lastFailure[0])} size="sm" variant="ghost">
+                Dismiss
+              </Button>
+            ),
+          }
+        : portsFailed
+          ? { cause: "Couldn't read open ports", action: tryAgain }
+          : undefined;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-addresses-sheet={projectId}>
+      <SheetHeader className="shrink-0">
+        <SheetTitle className="me-8">{title}</SheetTitle>
+      </SheetHeader>
+      <SheetPanel>
+        {readingFailed ? (
+          <Failure action={tryAgain} cause={`You can't see ${title}`} size="line" />
+        ) : firstRead ? (
+          <Loading count={3} label={`Reading ${title}`} shape="rows" />
+        ) : placeRunsNothing(place, placeKind) ? (
+          <Card size="rows" variant="slot">
+            <Row size="sm" title="Nothing runs here yet" />
+          </Card>
+        ) : (
+          <>
+            <AddressesDomains
+              ctx={ctx}
+              domain={domain}
+              inviting={placeKind === "production"}
+              mode={isWeb(mode) ? mode : LIST}
+              onOwnIpv4={
+                canBuyIpv4 && place.ips.ownV4 === undefined
+                  ? () => setMode({ kind: "ipv4" })
+                  : undefined
+              }
+              place={place}
+              setMode={setMode}
+            />
+            <AddressesZerops
+              ctx={ctx}
+              mode={isWeb(mode) ? mode : LIST}
+              place={place}
+              setMode={setMode}
+            />
+            <MoreAddresses
+              requested={mode.kind === "ipv4"}
+              shown={
+                place.ports.length > 0 ||
+                place.ips.ownV4 !== undefined ||
+                isDirect(mode) ||
+                busy.has("request-ipv4") ||
+                unsure.has("request-ipv4") ||
+                (ipv4.state !== "reading" && ipv4.enabled === true)
+              }
+            >
+              <AddressesDirect
+                ctx={ctx}
+                mode={isDirect(mode) ? mode : LIST}
+                place={place}
+                setMode={setMode}
+              />
+              <IpSection
+                canBuy={canBuyIpv4}
+                ctx={ctx}
+                ipv4={ipv4}
+                mode={mode}
+                place={place}
+                setMode={setMode}
+                unsure={unsure.has("request-ipv4")}
+                zeropsUrl={zeropsUrl}
+              />
+            </MoreAddresses>
+          </>
+        )}
+        {footer === undefined ? null : <div aria-hidden="true" className="h-20 sm:h-14" />}
+      </SheetPanel>
+      {footer === undefined ? null : (
+        <SheetFooter className="absolute inset-x-0 bottom-0 items-center sm:justify-between">
+          <Text role="alert" truncate variant="error">
+            {footer.cause}
+          </Text>
+          {footer.action}
+        </SheetFooter>
+      )}
     </div>
   );
 }
 
+function MoreAddresses({
+  requested,
+  shown,
+  children,
+}: {
+  readonly requested: boolean;
+  readonly shown: boolean;
+  readonly children: ReactNode;
+}) {
+  const [opened, setOpened] = useState<boolean>();
+  const open = requested || (opened ?? shown);
+  return (
+    <Collapsible onOpenChange={setOpened} open={open}>
+      <Card size="rows" variant="flat">
+        <CollapsibleTrigger
+          render={
+            <Row
+              data-addresses-more=""
+              line={open ? undefined : "For database tools and DNS records"}
+              meta={
+                <ChevronDownIcon
+                  aria-hidden="true"
+                  className={open ? "size-4 rotate-180" : "size-4"}
+                />
+              }
+              pressable
+              render={<button type="button" />}
+              size="sm"
+              title="Direct connections and IPs"
+            />
+          }
+        />
+        <CollapsiblePanel>
+          <div className="grid gap-4 px-3 pt-1 pb-3">{children}</div>
+        </CollapsiblePanel>
+      </Card>
+    </Collapsible>
+  );
+}
+
 function IpSection({
+  canBuy,
   ctx,
   place,
   ipv4,
@@ -322,6 +312,7 @@ function IpSection({
   unsure,
   zeropsUrl,
 }: {
+  readonly canBuy: boolean;
   readonly ctx: SheetContext;
   readonly place: PlaceAddresses;
   readonly ipv4: OwnIpv4Offer;
@@ -347,115 +338,92 @@ function IpSection({
     : maybe
       ? "It may be on its way: Zerops's answer was lost."
       : "For direct connections over IPv4";
-  const trouble = ctx.trouble.get("request-ipv4");
-  const confirming = asking && ips.ownV4 === undefined && !assigning && !maybe;
+  const confirming = canBuy && asking && ips.ownV4 === undefined && !assigning && !maybe;
   return (
-    <Section data-addresses-part="ip" level={3} title="IP addresses">
-      {/* The IPv6 is the long one: its tile takes the room it needs to read whole. */}
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
-        {ips.v6 === undefined ? null : (
-          <Tile
-            action={<CopyButton label={ips.v6} value={ips.v6} />}
-            caption="Yours, included"
-            data="ipv6"
-            label="IPv6"
-            value={<Text variant="code">{ips.v6}</Text>}
+    <SheetSection part="ip" title="IP addresses">
+      {[
+        { title: "IPv6", value: ips.v6 },
+        { title: "Your own IPv4", value: ips.ownV4 },
+        { title: "Shared IPv4", value: ips.sharedV4 },
+      ].map(({ title, value }) =>
+        value === undefined ? null : (
+          <Row
+            control={<CopyButton label={value} value={value} />}
+            controlStays
+            key={title}
+            line={<Text variant="code">{value}</Text>}
+            size="sm"
+            title={title}
           />
-        )}
-        {ips.ownV4 === undefined ? null : (
-          <Tile
-            action={<CopyButton label={ips.ownV4} value={ips.ownV4} />}
-            caption={own}
-            data="own-ipv4"
-            label="Your own IPv4"
-            value={<Text variant="code">{ips.ownV4}</Text>}
-          />
-        )}
-        {ips.sharedV4 === undefined ? null : (
-          <Tile
-            action={<CopyButton label={ips.sharedV4} value={ips.sharedV4} />}
-            caption={SHARED_WORDS}
-            data="shared-ipv4"
-            label="Shared IPv4"
-            value={<Text variant="code">{ips.sharedV4}</Text>}
-          />
-        )}
-        {ips.ownV4 !== undefined ? null : (
-          <Tile
-            action={
-              assigning ? (
-                <Face tone="busy" word="Assigning" />
-              ) : maybe ? (
-                <OpenInZerops url={zeropsUrl} />
-              ) : asking ? null : (
-                <Button
-                  disabled={ctx.hold}
-                  onClick={() => setMode({ kind: "ipv4" })}
-                  size="sm"
-                  variant="secondary"
-                >
-                  Get one
-                </Button>
-              )
-            }
-            caption={getOne}
-            data="get-ipv4"
-            label="Your own IPv4"
-            value={
-              assigning || maybe || price === undefined ? (
-                <span className="text-muted-foreground">Not yet</span>
-              ) : (
-                `${price} / 30 days`
-              )
-            }
-          />
-        )}
-      </div>
-      <Trouble text={trouble} />
-      {confirming ? (
-        <Confirm
-          busy={ctx.busy.has("request-ipv4")}
-          cancel="Cancel"
-          confirm={price === undefined ? "Get it" : `Get it for ${price}`}
-          disabled={price === undefined || ctx.hold}
-          icon={<CreditCardIcon />}
-          onCancel={() => setMode({ kind: "list" })}
-          onConfirm={() => {
-            void ctx.onWrite({ kind: "request-ipv4", projectId: ctx.projectId }).then((taken) => {
-              if (taken) ctx.settle(mode);
-            });
-          }}
-          title={`Get your own IPv4 for ${ctx.placeName}${every}`}
-          tone="default"
-        >
-          {ipv4.state === "reading" ? (
-            <Loading label="Its price" shape="line" />
-          ) : price === undefined ? (
-            <p>
-              Its price can't be read here. Check it in Platform before you buy.{" "}
+        ),
+      )}
+      {canBuy && ips.ownV4 === undefined ? (
+        <Row
+          control={
+            assigning ? (
+              <Face tone="busy" word="Assigning" />
+            ) : maybe ? (
               <OpenInZerops url={zeropsUrl} />
-            </p>
-          ) : (
-            <p>
-              It renews on its own every 30 days and can't be refunded. It's paid from purchased
-              credit; promo credit doesn't count. To stop renewing it, turn it off in Platform.
-            </p>
-          )}
-          <p className="text-caption">Only admins can buy it.</p>
-        </Confirm>
+            ) : (
+              <Button
+                disabled={ctx.hold || asking}
+                onClick={() => setMode({ kind: "ipv4" })}
+                size="sm"
+                variant="secondary"
+              >
+                Get your own IPv4…
+              </Button>
+            )
+          }
+          controlStays
+          line={getOne}
+          size="sm"
+          title="Your own IPv4"
+        />
       ) : null}
-      {ips.ownV4 === undefined ? null : (
-        <Text className="flex flex-wrap items-center gap-x-2" render={<p />} variant="note">
-          Your own IPv4 renews on its own; turn it off in Platform to stop it.
+      {confirming ? (
+        <div className="p-3">
+          <Confirm
+            busy={ctx.busy.has("request-ipv4")}
+            cancel="Cancel"
+            confirm={price === undefined ? "Get it" : `Get it for ${price}`}
+            disabled={price === undefined || ctx.hold}
+            icon={<CreditCardIcon />}
+            onCancel={() => setMode({ kind: "list" })}
+            onConfirm={() => {
+              void ctx.onWrite({ kind: "request-ipv4", projectId: ctx.projectId }).then((taken) => {
+                if (taken) ctx.settle(mode);
+              });
+            }}
+            title={`Get your own IPv4 for ${ctx.placeName}${every}`}
+            tone="default"
+          >
+            {ipv4.state === "reading" ? (
+              <Loading label="Its price" shape="line" />
+            ) : price === undefined ? (
+              <p>
+                Its price can't be read here. Check it in Platform before you buy.{" "}
+                <OpenInZerops url={zeropsUrl} />
+              </p>
+            ) : (
+              <p>
+                It renews on its own every 30 days and can't be refunded. It's paid from purchased
+                credit; promo credit doesn't count. To stop renewing it, turn it off in Platform.
+              </p>
+            )}
+            <p className="text-caption">Only admins can buy it.</p>
+          </Confirm>
+        </div>
+      ) : null}
+      {ips.ownV4 === undefined || !canBuy ? null : (
+        <Text className="flex flex-wrap items-center gap-x-2 px-3" render={<p />} variant="note">
+          {own}. It renews automatically every 30 days.
           <OpenInZerops url={zeropsUrl} />
         </Text>
       )}
-    </Section>
+    </SheetSection>
   );
 }
-
-/** What the region's shared IPv4 is, said of its row. */
-const SHARED_WORDS = "Shared, for websites only";
 
 const paidUntil = (validTill: string | undefined) => {
   if (validTill === undefined) return "";

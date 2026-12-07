@@ -1,4 +1,4 @@
-next: MN511
+next: MN512
 
 - MN504 — A project's places stand a Mate's open change once, at the stop HQ's Work gives it: a Draft tried on its Mate's Preview is In progress until it is checked; breaks: the menu says In review while the Mate's bar says In progress, or one change stands twice
 - MN505 — A Backlog task's Take lists under each of the reader's Mates only its crews that can be given a task now, is a plain press only for one Mate with none, and every crew it lists starts with the values its menu says, the crew that ran last's; breaks: Take offers a crew with no lead or at work, hides a free one, or a crew starts with values the menu did not say
@@ -305,3 +305,4 @@ next: MN511
 - MN500 — A task its taker still holds whose every Draft closed unmerged is its own work again, as HQ's verdict names it: its row names no Draft, its own sheet opens and Mark done is its taker's next move, while a task whose Draft is open keeps that Draft's sheet; breaks: a task whose Draft was dropped stands In progress forever behind a dropped Draft's sheet that offers no press
 - MN502 — The Board mounts the project's pill standing on the Board: with the project's current Mate where there is one, so its Mate part goes back to that Mate's conversation in one press, and without a Mate part where there is none; breaks: the Board has no way back to the Mate the person opened last, or lights the Mate instead of the Board
 - MN503 — The Board's trail is Overview, which opens, then Board, and names no project: the pill's project part is its way up; breaks: the Board offers the way to its project twice, or its trail ends at Overview
+- MN511 — Every Zerops web service has one Addresses switch and shows each of its published hosts only while the switch is on; breaks: turning off a service leaves links for its ports open in the sheet

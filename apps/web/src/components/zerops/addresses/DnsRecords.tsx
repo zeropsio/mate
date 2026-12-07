@@ -15,7 +15,6 @@ import { dnsZone, namesWords, recordHost, recordKey } from "./addresses.logic";
 import { CopyButton } from "~/components/ui/copy-button";
 import { Text } from "~/components/ui/text";
 import { Card } from "~/components/ui/card";
-import { List } from "~/components/ui/list";
 
 const NONE_FOUND: ReadonlySet<string> = new Set();
 const NO_CNAMES: ReadonlyArray<DnsRecord & { readonly ipv4: boolean }> = [];
@@ -190,7 +189,7 @@ function RecordTable({
             Copy
           </span>
         </div>
-        <List role="rowgroup">
+        <div role="rowgroup">
           {records.map((record) => {
             const there = found.has(recordKey(record));
             return (
@@ -229,7 +228,7 @@ function RecordTable({
               </div>
             );
           })}
-        </List>
+        </div>
       </div>
     </Card>
   );

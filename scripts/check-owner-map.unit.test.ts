@@ -71,7 +71,7 @@ it("GA26: A new client file that copies more than 200 normalized tokens is refus
 });
 
 // witness: scripts/check-owner-map.ts | isDesignStates && → !isDesignStates &&
-it("GA+1: Design state ids distinguish rows in the clone check so a new state can land alongside another flow", () => {
+it("GA33: Design state ids distinguish rows in the clone check so a new state can land alongside another flow", () => {
   const states = (prefix: string) => {
     const rows = Array.from(
       { length: 16 },

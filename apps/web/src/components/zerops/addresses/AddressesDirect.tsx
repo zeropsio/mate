@@ -6,18 +6,16 @@
  * anything is sent: an IPv6 port takes only IPv6 ranges, a bare address is that address alone.
  */
 import type { DirectPort, PlaceAddresses, ServicePortChoice } from "@t3tools/client-runtime/data";
-import { EllipsisIcon, PlusIcon, ShieldIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, PlusIcon, XIcon } from "lucide-react";
 import { useId, useState } from "react";
 
-import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
-import { EmptyState } from "../../ui/empty";
-import { Failure } from "../../ui/failure";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../../ui/collapsible";
 import { Input } from "../../ui/input";
 import { Loading } from "../../ui/loading";
 import { Label } from "../../ui/label";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
+import { Row } from "../../ui/row";
 import { Radio, RadioGroup } from "../../ui/radio-group";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../../ui/select";
 import { Spinner } from "../../ui/spinner";
@@ -30,14 +28,9 @@ import {
 } from "./addresses.logic";
 import {
   Confirm,
-  Face,
   GroupBody,
-  RealName,
-  RowMeta,
   SheetGroup,
-  SheetRow,
   SheetSection,
-  Trouble,
   useRevealed,
   type SheetContext,
 } from "./AddressesSheetBits";
@@ -69,28 +62,43 @@ export function AddressesDirect({
   readonly mode: DirectMode;
   readonly setMode: (mode: DirectMode) => void;
 }) {
-  const changing =
-    mode.kind === "change-port" ? place.ports.find((port) => port.id === mode.portId) : undefined;
-  const opening = mode.kind === "open-port";
-  const read = place.portsState === "ready";
+  const opening = ctx.canWrite && mode.kind === "open-port";
   return (
-    <SheetSection
-      action={
-        !read || opening || place.portTargets.length === 0 ? null : (
-          <Button
-            disabled={ctx.hold}
-            onClick={() => setMode({ kind: "open-port" })}
-            size="sm"
-            variant="secondary"
-          >
-            <PlusIcon />
-            Open a port
-          </Button>
-        )
-      }
-      caption="For database tools and other apps that connect straight to a service, not through a web address."
-      lead={
-        opening ? (
+    <SheetSection part="direct" title="Direct connections">
+      {place.portsState === "reading" ? (
+        <Loading count={1} label="Reading open ports" shape="rows" />
+      ) : null}
+      {place.ports.map((port) => (
+        <PortRow
+          ctx={ctx}
+          key={portKey(port)}
+          mode={mode}
+          place={place}
+          port={port}
+          setMode={setMode}
+        />
+      ))}
+      {ctx.canWrite && place.portsState === "ready" && place.portTargets.length > 0 ? (
+        <Row
+          control={
+            <Button
+              disabled={ctx.hold || opening}
+              onClick={() => setMode({ kind: "open-port" })}
+              size="sm"
+              variant="secondary"
+            >
+              Open a port…
+            </Button>
+          }
+          controlStays
+          size="sm"
+          title="New connection"
+        />
+      ) : place.portsState === "ready" && place.ports.length === 0 ? (
+        <Row size="sm" title="No open ports" />
+      ) : null}
+      {opening ? (
+        <GroupBody>
           <PortForm
             ctx={ctx}
             onDone={() => setMode({ kind: "list" })}
@@ -100,54 +108,8 @@ export function AddressesDirect({
             ports={place.ports}
             targets={place.portTargets}
           />
-        ) : (
-          <Trouble text={ctx.trouble.get("open-port")} />
-        )
-      }
-      part="direct"
-      title="Direct connections"
-    >
-      {place.portsState === "failed" ? (
-        <Failure cause={`You can't see ${ctx.placeName}'s open ports.`} />
-      ) : place.portsState === "reading" ? (
-        <Loading count={1} label={`${ctx.placeName}'s open ports`} shape="rows" />
-      ) : (
-        <>
-          {place.ports.map((port) =>
-            changing?.id === port.id ? (
-              <SheetGroup key={portKey(port)}>
-                <div className="p-3">
-                  <PortForm
-                    ctx={ctx}
-                    onDone={() => setMode({ kind: "list" })}
-                    onTaken={() => ctx.settle(mode)}
-                    ownV4={place.ips.ownV4 !== undefined}
-                    port={port}
-                    ports={place.ports}
-                    targets={place.portTargets}
-                  />
-                </div>
-              </SheetGroup>
-            ) : (
-              <PortRow
-                ctx={ctx}
-                // By where it opens, never its id: our own open becomes the routing in place.
-                key={portKey(port)}
-                mode={mode}
-                port={port}
-                setMode={setMode}
-              />
-            ),
-          )}
-          {place.ports.length > 0 || opening ? null : (
-            <EmptyState size="row">
-              {place.portTargets.length === 0
-                ? `None of ${ctx.placeName}'s services can open a port directly.`
-                : "No open ports. Open one to connect a database tool from your computer."}
-            </EmptyState>
-          )}
-        </>
-      )}
+        </GroupBody>
+      ) : null}
     </SheetSection>
   );
 }
@@ -156,115 +118,126 @@ function PortRow({
   ctx,
   port,
   mode,
+  place,
   setMode,
 }: {
   readonly ctx: SheetContext;
   readonly port: DirectPort;
   readonly mode: DirectMode;
+  readonly place: PlaceAddresses;
   readonly setMode: (mode: DirectMode) => void;
 }) {
-  const key = `port:${port.id}`;
-  const asking = mode.kind === "close-port" && mode.portId === port.id;
+  const [opened, setOpened] = useState(false);
   const own = port.id.startsWith("own:");
-  const face = portFaceWords(port.face);
-  const udp = port.internalProtocol === "udp" ? " · UDP" : "";
-  const trouble = ctx.trouble.get(key);
-  // A phone's row has no room for a service and where a client connects side by side: the address
-  // goes under the name, where it reads whole.
-  const phone = useMediaQuery("max-sm");
-  const where = (
-    <span className="inline-flex min-w-0 items-center gap-1.5 font-normal text-muted-foreground">
-      <span className="truncate font-mono text-caption">
-        {port.address ?? `port ${port.publicPort}`}
-      </span>
-      {port.address === undefined ? null : <CopyButton label={port.address} value={port.address} />}
-      {port.internalPort === port.publicPort && udp === "" ? null : (
-        <RowMeta>
-          {port.internalPort === port.publicPort ? "" : `→ port ${port.internalPort}`}
-          {udp}
-        </RowMeta>
-      )}
-    </span>
-  );
+  const removing = port.face === "removing";
+  const asking = ctx.canWrite && mode.kind === "close-port" && mode.portId === port.id;
+  const changing = ctx.canWrite && mode.kind === "change-port" && mode.portId === port.id;
+  const open = opened || asking || changing;
+  const busy = ctx.busy.has(`port:${port.id}`);
+  const who = firewallWords(port.firewallPolicy, port.ranges);
+  const fact = port.face === "live" ? who : portFaceWords(port.face).word;
+  const title = `${port.serviceName} · port ${port.publicPort}`;
   return (
     <SheetGroup data={`port:${port.publicPort}`}>
-      <SheetRow
-        data={`port:${port.publicPort}`}
-        end={
-          port.face === "live" ? (
-            <Text className="inline-flex items-center gap-1.5 whitespace-nowrap" variant="note">
-              <ShieldIcon aria-hidden="true" className="size-3.5" />
-              {firewallWords(port.firewallPolicy, port.ranges)}
-            </Text>
-          ) : (
-            <Face {...face} />
-          )
-        }
-        more={
-          own || port.face === "removing" ? null : (
-            <Menu>
-              <MenuTrigger
-                render={
-                  <Button
-                    aria-label={`More for port ${port.publicPort}`}
-                    size="icon-sm"
-                    variant="ghost"
-                  />
-                }
+      <Collapsible onOpenChange={setOpened} open={open}>
+        <CollapsibleTrigger
+          render={
+            <Row
+              holdLine
+              data-addresses-row={`port:${port.publicPort}`}
+              line={open && port.address !== undefined ? undefined : fact}
+              meta={
+                <ChevronDownIcon
+                  aria-hidden="true"
+                  className={open ? "size-4 rotate-180" : "size-4"}
+                />
+              }
+              pressable
+              render={<button type="button" />}
+              size="sm"
+              title={title}
+            />
+          }
+        />
+        <CollapsiblePanel>
+          {port.address === undefined ? null : (
+            <Row
+              control={<CopyButton label={port.address} value={port.address} />}
+              controlStays
+              line={
+                port.internalPort === port.publicPort && port.internalProtocol !== "udp"
+                  ? fact
+                  : `Service port ${port.internalPort} · ${port.internalProtocol.toUpperCase()} · ${fact}`
+              }
+              size="sm"
+              title={
+                <Text title={port.address} variant="code">
+                  {port.address}
+                </Text>
+              }
+            />
+          )}
+          {changing ? (
+            <GroupBody>
+              <PortForm
+                ctx={ctx}
+                onDone={() => setMode({ kind: "list" })}
+                onTaken={() => ctx.settle(mode)}
+                ownV4={place.ips.ownV4 !== undefined}
+                port={port}
+                ports={place.ports}
+                targets={place.portTargets}
+              />
+            </GroupBody>
+          ) : asking ? (
+            <GroupBody>
+              <Confirm
+                busy={busy}
+                cancel="Keep it open"
+                confirm="Close port"
+                destructive
+                disabled={ctx.hold}
+                onCancel={() => setMode({ kind: "list" })}
+                onConfirm={() => {
+                  void ctx
+                    .onWrite({
+                      kind: "close-port",
+                      projectId: ctx.projectId,
+                      portRoutingId: port.id,
+                    })
+                    .then((taken) => {
+                      if (taken) ctx.settle(mode);
+                    });
+                }}
+                title={`Close port ${port.publicPort}?`}
               >
-                <EllipsisIcon />
-              </MenuTrigger>
-              <MenuPopup align="end">
-                <MenuItem
-                  disabled={ctx.hold}
+                <p>Anything connecting through it gets nothing from now on.</p>
+              </Confirm>
+            </GroupBody>
+          ) : ctx.canWrite && !own && !removing ? (
+            <GroupBody>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  disabled={ctx.hold || busy}
                   onClick={() => setMode({ kind: "change-port", portId: port.id })}
+                  size="sm"
+                  variant="secondary"
                 >
-                  Change who can connect
-                </MenuItem>
-                <MenuItem
-                  disabled={ctx.hold}
+                  Change who connects…
+                </Button>
+                <Button
+                  disabled={ctx.hold || busy}
                   onClick={() => setMode({ kind: "close-port", portId: port.id })}
-                  variant="destructive"
+                  size="sm"
+                  variant="ghost"
                 >
-                  Close port {port.publicPort}
-                </MenuItem>
-              </MenuPopup>
-            </Menu>
-          )
-        }
-        name={
-          <>
-            <RealName>{port.serviceName}</RealName>
-            {phone ? null : where}
-          </>
-        }
-        sub={phone ? where : undefined}
-      />
-      {trouble === undefined && !asking ? null : (
-        <GroupBody>
-          <Trouble text={trouble} />
-          {asking ? (
-            <Confirm
-              busy={ctx.busy.has(key)}
-              disabled={ctx.hold}
-              cancel="Keep it open"
-              confirm={`Close port ${port.publicPort}`}
-              destructive
-              onCancel={() => setMode({ kind: "list" })}
-              onConfirm={() => {
-                void ctx
-                  .onWrite({ kind: "close-port", projectId: ctx.projectId, portRoutingId: port.id })
-                  .then((taken) => {
-                    if (taken) ctx.settle(mode);
-                  });
-              }}
-              title={`Close port ${port.publicPort}?`}
-            >
-              <p>Anything connecting through it gets nothing from now on.</p>
-            </Confirm>
+                  Close port…
+                </Button>
+              </div>
+            </GroupBody>
           ) : null}
-        </GroupBody>
-      )}
+        </CollapsiblePanel>
+      </Collapsible>
     </SheetGroup>
   );
 }
@@ -522,7 +495,6 @@ function PortForm({
           ))}
         </Text>
       )}
-      <Trouble text={ctx.trouble.get(key)} />
       <div className="flex flex-wrap items-center gap-2">
         <Button disabled={busy || ctx.hold} size="sm" type="submit">
           {busy ? <Spinner aria-hidden="true" /> : null}

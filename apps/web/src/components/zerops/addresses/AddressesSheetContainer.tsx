@@ -7,7 +7,7 @@
  *
  * Each write is one of the account's operations (`runAddressWrite`). Ours in flight, and why the
  * last of each failed, are kept per place for as long as the session runs, so a sheet closed,
- * opened again or moved to another place still shows them, and drawn on the place at once
+ * opened again still shows them, and drawn on the place at once
  * (`withOwnWrites`): the organization's search finds a write seconds after Zerops took it.
  */
 import {
@@ -17,6 +17,7 @@ import {
   type Projection,
 } from "@t3tools/client-runtime/data";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
+import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -25,10 +26,10 @@ import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
-import { useZeropsMateOwners } from "~/zerops/useZeropsMateOwners";
-import { useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
+import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
+import { useAccountDataOptional, useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 
-import { addressPlaces, withOwnWrites, type AddressWrite } from "./addresses.logic";
+import { withOwnWrites, type AddressWrite } from "./addresses.logic";
 import { AddressesSheet, type OwnIpv4Offer } from "./AddressesSheet";
 import {
   forgetTrouble,
@@ -169,41 +170,38 @@ export function AddressesSheetHost() {
   const open = target !== null;
   const selection = useMemo(() => {
     if (shown === null) return null;
-    const { orgId, projectId, intent } = shown;
-    return { key: { orgId, projectId }, popupKey: `${orgId}/${projectId}/${intent ?? ""}` };
+    const { orgId, projectId, intent, domain } = shown;
+    return {
+      key: { orgId, projectId },
+      popupKey: `${orgId}/${projectId}/${intent ?? ""}/${domain ?? ""}`,
+    };
   }, [shown]);
   const key = selection?.key ?? null;
-  const groupId = shown?.groupId;
+  const { operate, administer } = useProjectCapabilities(key?.projectId);
+  const again = useAccountDataOptional()?.retry;
   const read = useProjection(addresses, key, NOT_READ);
   useDetailDemand(
     "publicRouting",
     PROJECT_ROUTINGS_LISTING,
     open && read.readsProject ? (key?.projectId ?? null) : null,
   );
-  useDetailDemand("projectAddons", undefined, open ? (key?.orgId ?? null) : null);
+  useDetailDemand("projectAddons", undefined, open && administer ? (key?.orgId ?? null) : null);
   const facts = useProjection(placeFacts, key, NO_FACTS);
-  const application = useApplicationPlaces(groupId ?? "");
-  const ownerOf = useZeropsMateOwners();
+  const application = useApplicationPlaces(shown?.groupId ?? "");
   const nowMs = useMinuteClock(open, selection?.popupKey ?? null);
-  const places = useMemo(
-    () =>
-      addressPlaces({
-        places: application.places,
-        mates: (application.groupFlow?.mates ?? [])
-          .filter((mate) => mate.coming === undefined)
-          .map((mate) => ({
-            projectId: mate.projectId,
-            name: mate.name,
-            owner: ownerOf({ project: { id: mate.projectId } }),
-          })),
-      }),
-    [application.groupFlow, application.places, ownerOf],
-  );
   const { own, busy, trouble, unsure, write, forget } = useAddressWriter(key);
   const place = useMemo(() => withOwnWrites(read, own), [own, read]);
-  const here = places.find((each) => each.projectId === key?.projectId);
-  const placeName = here?.name ?? facts.name ?? "This project";
-  const projectName = application.groupName ?? placeName;
+  const environment = application.places.find((each) => each.projectId === key?.projectId);
+  const mate = application.groupFlow?.mates.find((each) => each.projectId === key?.projectId);
+  const placeKind = shown?.place?.kind ?? environment?.kind ?? (mate ? "mate" : undefined);
+  const placeName =
+    shown?.place?.name ??
+    (environment === undefined
+      ? undefined
+      : environmentTitle(environment.kind, environment.name)) ??
+    mate?.name ??
+    facts.name ??
+    "This project";
   return (
     <AddressesSheet
       contents={
@@ -212,22 +210,19 @@ export function AddressesSheetHost() {
           : {
               key: selection.popupKey,
               body: {
+                again,
                 busy,
+                canBuyIpv4: administer,
+                canWrite: operate,
+                domain: shown?.domain,
                 forget,
                 ipv4: facts.ipv4,
                 nowMs,
-                onPlace: (next) =>
-                  useAddressesSheet.getState().open({
-                    orgId: selection.key.orgId,
-                    projectId: next,
-                    ...(groupId === undefined ? {} : { groupId }),
-                  }),
                 onWrite: write,
                 place,
+                placeKind,
                 placeName,
-                places,
                 projectId: selection.key.projectId,
-                projectName,
                 startAdding: shown?.intent === "add-domain",
                 trouble,
                 unsure,

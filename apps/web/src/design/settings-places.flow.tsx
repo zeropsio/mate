@@ -258,7 +258,7 @@ function WeatherInformation({
       {...props}
       accessLine="Owners and Admins change it"
       addresses={weather}
-      onAddDomain={never}
+      onOpenAddresses={never}
       vault={vault}
     />
   );
@@ -276,7 +276,7 @@ function HarborInformation(props: PlaceInformationProps) {
       addresses={
         production ? harborAddresses : place.id === "stage-eu" ? euAddresses : stageAddresses
       }
-      onAddDomain={never}
+      onOpenAddresses={never}
       vault={{
         kind: props.structure ? "edit" : "read",
         line: production ? "23 values" : "18 values",

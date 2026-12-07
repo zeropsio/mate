@@ -13,11 +13,11 @@ import {
   type DomainFace,
   type PlaceAddresses,
   type PlaceIps,
+  type ZeropsAddress,
 } from "@t3tools/client-runtime/data";
 
+import type { AddressesPlaceKind } from "~/zerops/addressesSheet";
 import type { ZeropsWrite } from "~/zerops/zeropsWrite";
-
-import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 
 /** A write the sheet asks for, in the open organization. */
 export type AddressWrite = Extract<
@@ -464,17 +464,38 @@ export function namesWords(names: ReadonlyArray<string>): string {
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
-/** The live domains that lead to a service: what keeps answering when its zerops.app closes. */
+/** The switch's destination while a change is confirmed or in flight. */
+export function zeropsSwitch(
+  address: Pick<ZeropsAddress, "on" | "hosts">,
+  pending: AddressWrite["kind"] | undefined,
+  asking: boolean,
+) {
+  const turning =
+    pending === "enable-subdomain-access"
+      ? "on"
+      : pending === "disable-subdomain-access"
+        ? "off"
+        : undefined;
+  const checked = turning === "on" || (address.on && turning !== "off" && !asking);
+  return { checked, turning, hosts: checked ? address.hosts : [] };
+}
+
+/** What this switch leaves open: the service's domains and the other Zerops addresses. */
 export function keepsWorking(
-  domains: ReadonlyArray<AddressDomain>,
+  place: Pick<PlaceAddresses, "domains" | "zerops">,
   serviceId: string,
 ): ReadonlyArray<string> {
-  return domains
-    .filter(
-      (domain) =>
-        domain.face === "live" && domain.targets.some((target) => target.serviceId === serviceId),
-    )
-    .map((domain) => domain.domainName);
+  return [
+    ...place.domains
+      .filter(
+        (domain) =>
+          domain.face === "live" && domain.targets.some((target) => target.serviceId === serviceId),
+      )
+      .map((domain) => domain.domainName),
+    ...place.zerops
+      .filter((address) => address.serviceId !== serviceId && address.hosts.length > 0)
+      .map((address) => address.serviceName),
+  ];
 }
 
 const byName = (left: AddressDomain, right: AddressDomain) =>
@@ -491,7 +512,6 @@ export function withOwnWrites(
   if (own.length === 0) return place;
   let domains = [...place.domains];
   let ports = [...place.ports];
-  let zerops = [...place.zerops];
   const serviceName = (serviceId: string) =>
     [...place.webTargets, ...place.portTargets].find((each) => each.serviceId === serviceId)
       ?.serviceName ?? serviceId;
@@ -546,11 +566,6 @@ export function withOwnWrites(
           face: "opening",
         });
         break;
-      case "disable-subdomain-access":
-        zerops = zerops.map((address) =>
-          address.serviceId === write.serviceId ? { ...address, on: false, hosts: [] } : address,
-        );
-        break;
       case "change-port":
       case "close-port":
         ports = ports.map((port) =>
@@ -566,7 +581,6 @@ export function withOwnWrites(
   return {
     ...place,
     domains: domains.toSorted(byName),
-    zerops,
     ports: ports.toSorted((left, right) => left.publicPort - right.publicPort),
   };
 }
@@ -606,7 +620,6 @@ export function removeWrite(
   };
 }
 
-/** One of the application's places the sheet's switch offers. */
 /**
  * Whether a place's addresses say only "Nothing runs in <place> yet.": production or a stage with
  * nothing deployed, and nothing of its addresses to see or remove — no domain (one may be added
@@ -615,7 +628,7 @@ export function removeWrite(
  */
 export function placeRunsNothing(
   place: Pick<PlaceAddresses, "nothingDeployed" | "domains" | "ports" | "ips">,
-  kind: PlaceChoice["kind"] | undefined,
+  kind: AddressesPlaceKind | undefined,
 ): boolean {
   return (
     place.nothingDeployed &&
@@ -624,62 +637,6 @@ export function placeRunsNothing(
     place.ports.length === 0 &&
     place.ips.ownV4 === undefined
   );
-}
-
-export interface PlaceChoice {
-  readonly projectId: string;
-  /** A shared environment, or a Mate's own project. */
-  readonly kind: "production" | "stage" | "mate";
-  /**
-   * In the switch: "Production", a stage by its title ("Client demo"), a Mate by its name — a
-   * colleague's with its owner beside it ("Bram · Oren's"), never "Bram's own project".
-   */
-  readonly label: string;
-  /** In sentences: "Production", a stage's title, "Fen". */
-  readonly name: string;
-  /** Whose it is, where it is a colleague's Mate's: their first name. */
-  readonly owner?: string;
-}
-
-/**
- * The application's places, as its places read them: production, each stage, then each Mate's own
- * project in the application's order. A place still being set up has no project yet and is left
- * out; a Mate with no address yet stays, since its addresses are what the sheet adds.
- */
-export function addressPlaces(input: {
-  readonly places: ReadonlyArray<{
-    readonly projectId: string | undefined;
-    readonly kind: "production" | "stage";
-    readonly name: string;
-  }>;
-  readonly mates: ReadonlyArray<{
-    readonly projectId: string;
-    readonly name: string;
-    readonly owner: { readonly called: string; readonly isViewer: boolean } | undefined;
-  }>;
-}): ReadonlyArray<PlaceChoice> {
-  const seen = new Set<string>();
-  return [
-    ...input.places.flatMap((place): ReadonlyArray<PlaceChoice> => {
-      if (place.projectId === undefined) return [];
-      const name = environmentTitle(place.kind, place.name);
-      return [{ projectId: place.projectId, kind: place.kind, label: name, name }];
-    }),
-    ...input.mates.map((mate) => {
-      const owner = mate.owner === undefined || mate.owner.isViewer ? undefined : mate.owner.called;
-      return {
-        projectId: mate.projectId,
-        kind: "mate" as const,
-        label: mate.name,
-        name: mate.name,
-        ...(owner === undefined ? {} : { owner }),
-      };
-    }),
-  ].filter((place) => {
-    if (seen.has(place.projectId)) return false;
-    seen.add(place.projectId);
-    return true;
-  });
 }
 
 /**

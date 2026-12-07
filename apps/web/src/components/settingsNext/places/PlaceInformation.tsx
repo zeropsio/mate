@@ -6,7 +6,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Row } from "~/components/ui/row";
@@ -19,6 +19,7 @@ import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
 import type { FixProblem } from "~/zerops/fixRequest";
 import { usePlaceAddresses } from "~/zerops/ownDomain";
+import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 
 import { gitPlaceReachLine, placeReachLine } from "../access/access.logic";
 import { valuesPanelKind, vaultCount, type ValuesPanelKind } from "../values/values.logic";
@@ -73,9 +74,32 @@ function ZeropsPlaceInformation({
   projectId,
   ...props
 }: PlaceInformationProps & { readonly orgId: string; readonly projectId: string }) {
-  const { groupId, place } = props;
+  const { domain, place } = props;
   const account = useAccountDataOptional();
   const addresses = usePlaceAddresses(projectId);
+  const { read: canReadAddresses } = useProjectCapabilities(projectId);
+  const openAddresses = useCallback(
+    (domain?: string) =>
+      useAddressesSheet.getState().open({
+        orgId,
+        projectId,
+        place: { name: place.title, kind: place.kind },
+        ...(domain === undefined ? {} : { domain }),
+      }),
+    [orgId, projectId, place.title, place.kind],
+  );
+  const openedFromLink = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!domain) {
+      openedFromLink.current = undefined;
+      return;
+    }
+    if (!canReadAddresses) return;
+    const key = `${orgId}/${projectId}/${domain}`;
+    if (openedFromLink.current === key) return;
+    openedFromLink.current = key;
+    openAddresses(domain);
+  }, [canReadAddresses, domain, openAddresses, orgId, projectId]);
   const vault = useProjectVault(projectId);
   const { view: access, summary } = usePlaceAccessPeople({
     projectId,
@@ -87,12 +111,7 @@ function ZeropsPlaceInformation({
       {...props}
       accessLine={placeReachLine(access, projectId, summary)}
       addresses={addresses}
-      onAddDomain={
-        addresses.state === "ready" && addresses.webTargets.length > 0
-          ? () =>
-              useAddressesSheet.getState().open({ orgId, projectId, groupId, intent: "add-domain" })
-          : undefined
-      }
+      onOpenAddresses={canReadAddresses ? openAddresses : undefined}
       onRetryAddresses={account?.retry}
       vault={{
         kind: valuesPanelKind(vault),
@@ -112,19 +131,18 @@ function ZeropsPlaceInformation({
 
 export function PlaceInformationRows({
   place,
-  domain,
   groupId,
   structure,
   fixer,
   accessLine,
   addresses,
-  onAddDomain,
+  onOpenAddresses,
   onRetryAddresses,
   vault,
 }: PlaceInformationProps & {
   readonly accessLine?: string | undefined;
   readonly addresses?: PlaceAddresses | undefined;
-  readonly onAddDomain?: (() => void) | undefined;
+  readonly onOpenAddresses?: ((domain?: string) => void) | undefined;
   readonly onRetryAddresses?: (() => void) | undefined;
   readonly vault?: {
     readonly kind: ValuesPanelKind;
@@ -136,7 +154,6 @@ export function PlaceInformationRows({
     structure,
     place: {
       state: place.state,
-      domainAvailable: onAddDomain !== undefined,
       vault: vault?.kind,
       fix:
         fixer === undefined || place.problem === undefined
@@ -179,8 +196,7 @@ export function PlaceInformationRows({
         <>
           <Separator />
           <PlaceAddressRows
-            domain={domain}
-            onAdd={offers.addDomain ? onAddDomain : undefined}
+            onOpen={onOpenAddresses}
             onRetry={onRetryAddresses}
             place={place}
             read={addresses}

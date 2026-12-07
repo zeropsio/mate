@@ -1,27 +1,18 @@
-/**
- * The sheet's *Zerops addresses*: the free zerops.app address of each service that serves the
- * web, one row a service: its name, its address while that is on, and the switch. Turning one
- * off asks first and says what keeps working.
- */
-import type { AddressDomain, PlaceAddresses, ZeropsAddress } from "@t3tools/client-runtime/data";
-import { ArrowUpRightIcon } from "lucide-react";
+import type { PlaceAddresses, ZeropsAddress } from "@t3tools/client-runtime/data";
 
-import { InlineButton } from "../../ui/button";
-import { Spinner } from "../../ui/spinner";
-import { Switch } from "../../ui/switch";
-import { keepsWorking } from "./addresses.logic";
+import { Row } from "~/components/ui/row";
+import { Switch } from "~/components/ui/switch";
+
+import { keepsWorking, namesWords, zeropsSwitch } from "./addresses.logic";
+import type { WebMode } from "./AddressesDomains";
 import {
+  AddressHostRow,
   Confirm,
   GroupBody,
-  RealName,
   SheetGroup,
-  SheetRow,
   SheetSection,
-  Trouble,
   type SheetContext,
 } from "./AddressesSheetBits";
-import type { WebMode } from "./AddressesDomains";
-import { RealName as KitRealName } from "~/components/ui/real-name";
 
 export function AddressesZerops({
   ctx,
@@ -36,18 +27,14 @@ export function AddressesZerops({
 }) {
   if (place.zerops.length === 0) return null;
   return (
-    <SheetSection
-      caption="A free address for each service, good for trying things out. Anyone with the link can open it."
-      part="zerops"
-      title="Zerops addresses"
-    >
+    <SheetSection caption="Anyone with the link can open it" part="zerops" title="Zerops addresses">
       {place.zerops.map((address) => (
         <ZeropsRow
           address={address}
           ctx={ctx}
-          domains={place.domains}
           key={address.serviceId}
           mode={mode}
+          place={place}
           setMode={setMode}
         />
       ))}
@@ -58,152 +45,91 @@ export function AddressesZerops({
 function ZeropsRow({
   ctx,
   address,
-  domains,
+  place,
   mode,
   setMode,
 }: {
   readonly ctx: SheetContext;
   readonly address: ZeropsAddress;
-  readonly domains: ReadonlyArray<AddressDomain>;
+  readonly place: PlaceAddresses;
   readonly mode: WebMode;
   readonly setMode: (mode: WebMode) => void;
 }) {
-  const key = `zerops:${address.serviceId}`;
-  const busy = ctx.busy.has(key);
-  const closing = ctx.busy.get(key) === "disable-subdomain-access";
-  const opening = ctx.busy.get(key) === "enable-subdomain-access";
-  const asking = mode.kind === "close-zerops" && mode.serviceId === address.serviceId;
-  const keeps = keepsWorking(domains, address.serviceId);
-  const label = `${address.serviceName}'s Zerops address`;
-  const first = address.hosts[0];
-  const trouble = ctx.trouble.get(key);
-  const on = address.on && first !== undefined;
+  const { serviceId, serviceName } = address;
+  const asking = mode.kind === "close-zerops" && mode.serviceId === serviceId;
+  const pending = ctx.busy.get(`zerops:${serviceId}`);
+  const control = zeropsSwitch(address, pending, asking);
+  const label = `${serviceName}'s Zerops address`;
+  const keeps = asking ? namesWords(keepsWorking(place, serviceId)) : "";
   return (
-    <SheetGroup data={`zerops:${address.serviceName}`}>
-      <SheetRow
-        data={`zerops:${address.serviceName}`}
-        more={
-          <>
-            {busy ? <Spinner aria-hidden="true" size="xs" tone="muted" /> : null}
-            <Switch
-              aria-label={label}
-              // Asked to close, being closed or being opened: the switch already says where it goes.
-              checked={opening || (address.on && !asking && !closing)}
-              disabled={busy || ctx.hold}
-              onCheckedChange={(on) => {
-                if (!on) setMode({ kind: "close-zerops", serviceId: address.serviceId });
-                else
-                  void ctx.onWrite({
-                    kind: "enable-subdomain-access",
-                    projectId: ctx.projectId,
-                    serviceId: address.serviceId,
-                  });
-              }}
-            />
-          </>
+    <SheetGroup data={`zerops:${serviceName}`}>
+      <Row
+        holdLine
+        control={
+          <Switch
+            aria-label={label}
+            checked={control.checked}
+            disabled={ctx.hold || pending !== undefined || asking}
+            onCheckedChange={(on) => {
+              if (on) {
+                void ctx.onWrite({
+                  kind: "enable-subdomain-access",
+                  projectId: ctx.projectId,
+                  serviceId,
+                });
+              } else {
+                setMode({ kind: "close-zerops", serviceId });
+              }
+            }}
+          />
         }
-        name={
-          on && first !== undefined ? (
-            <span className="font-normal">
-              <HostLink host={first} service={address.serviceName} />
-            </span>
-          ) : (
-            <>
-              <RealName>{address.serviceName}</RealName>
-              <span className="font-normal text-muted-foreground">
-                {closing ? "Turning off" : opening ? "Turning on" : "Off"}
-              </span>
-            </>
-          )
+        controlStays
+        data-addresses-row={`zerops:${serviceName}`}
+        line={
+          control.turning === "on"
+            ? "Turning on…"
+            : control.turning === "off"
+              ? "Turning off…"
+              : undefined
         }
-        // A service that serves the web on several ports has an address for each: the others
-        // stand under the first, in the row's own line.
-        sub={
-          on && address.hosts.length > 1 ? (
-            <span className="grid gap-1.5 pt-1.5 text-foreground">
-              {address.hosts.slice(1).map((host) => (
-                <HostLink host={host} key={host.url} service={address.serviceName} />
-              ))}
-            </span>
-          ) : undefined
-        }
+        size="sm"
+        title={serviceName}
       />
-      {trouble === undefined && !asking ? null : (
-        <GroupBody>
-          <Trouble text={trouble} />
-          {asking ? (
-            <Confirm
-              busy={busy}
-              disabled={ctx.hold}
-              cancel="Keep it on"
-              confirm="Turn it off"
-              onCancel={() => setMode({ kind: "list" })}
-              onConfirm={() => {
-                void ctx
-                  .onWrite({
-                    kind: "disable-subdomain-access",
-                    projectId: ctx.projectId,
-                    serviceId: address.serviceId,
-                  })
-                  .then((taken) => {
-                    if (taken) ctx.settle(mode);
-                  });
-              }}
-              title={`Turn off ${first?.host ?? label}?`}
-            >
-              <p>
-                Anyone using it gets nothing from now on.{" "}
-                {keeps.length === 0 ? (
-                  `${address.serviceName} then answers only inside ${ctx.placeName}, until you turn it on again.`
-                ) : (
-                  <>
-                    {keeps.map((name, index) => (
-                      <span key={name}>
-                        {index === 0 ? "" : index === keeps.length - 1 ? " and " : ", "}
-                        <b className="font-medium text-foreground">{name}</b>
-                      </span>
-                    ))}{" "}
-                    {keeps.length === 1 ? "keeps" : "keep"} working.
-                  </>
-                )}
-              </p>
-            </Confirm>
-          ) : null}
-        </GroupBody>
+      {control.hosts.length === 0 ? null : (
+        <div className="ps-3">
+          {control.hosts.map(({ host, url }) => (
+            <AddressHostRow host={host} key={url} url={url} />
+          ))}
+        </div>
       )}
+      {asking && ctx.canWrite ? (
+        <GroupBody>
+          <Confirm
+            busy={pending !== undefined}
+            cancel="Keep it on"
+            confirm="Turn it off"
+            disabled={ctx.hold}
+            onCancel={() => setMode({ kind: "list" })}
+            onConfirm={() => {
+              void ctx
+                .onWrite({
+                  kind: "disable-subdomain-access",
+                  projectId: ctx.projectId,
+                  serviceId,
+                })
+                .then((taken) => {
+                  if (taken) ctx.settle(mode);
+                });
+            }}
+            title={`Turn off ${label}?`}
+          >
+            <p>
+              These Zerops links will stop working.{" "}
+              {keeps === "" ? null : `${keeps} will keep working.`}
+            </p>
+          </Confirm>
+        </GroupBody>
+      ) : null}
     </SheetGroup>
-  );
-}
-
-/**
- * A service's zerops.app address as a link, the service's own name in ink at its head, where the
- * platform puts it, and the rest quieter: the row names its service without saying it twice. On
- * a phone the address reads whole a size down.
- */
-function HostLink({
-  host,
-  service,
-}: {
-  readonly host: ZeropsAddress["hosts"][number];
-  readonly service: string;
-}) {
-  const named = host.host.startsWith(`${service}-`) || host.host.startsWith(`${service}.`);
-  return (
-    <InlineButton
-      className="min-w-0 max-w-full"
-      render={<a href={host.url} rel="noreferrer" target="_blank" />}
-      tone="plain"
-    >
-      {/* Its size is set here, around the mono face's own: every address of a service is one size. */}
-      <span className="min-w-0 truncate text-body max-sm:text-caption">
-        <KitRealName>
-          <span className="font-medium">{named ? service : host.host}</span>
-          {named ? (
-            <span className="text-muted-foreground">{host.host.slice(service.length)}</span>
-          ) : null}
-        </KitRealName>
-      </span>
-      <ArrowUpRightIcon aria-hidden="true" className="opacity-60" />
-    </InlineButton>
   );
 }
