@@ -426,9 +426,87 @@ const KEPT_OWN_TURN = params.get("earlier") === "kept";
  * newest turns, and each *Load earlier turns* brings a page more, after the server's wait — rows
  * far from the list's estimate, measured only as they draw.
  */
-const TALL = params.get("earlier") === "tall";
-const TALL_TURNS = 30;
-const TALL_PAGE = 6;
+const TALL = params.get("earlier") === "tall" || params.get("earlier") === "settle";
+/**
+ * `?earlier=settle`: as `tall`, with pages of ten turns (several thousand px each), four approvals
+ * asked in earlier turns and still open kept above the loaded turns, under *Load earlier turns*
+ * (the source says nothing of where the loaded turns begin), and answers whose lists and code
+ * settle a few hundred ms after their row is drawn, as rows with pictures and cards do: the
+ * list measures them late and far from its estimate.
+ */
+const SETTLE = params.get("earlier") === "settle";
+const TALL_TURNS = SETTLE ? 50 : 30;
+const TALL_PAGE = SETTLE ? 10 : 6;
+/** `?earlier=settle`: the earlier turns whose approvals are kept above the loaded ones. */
+const SETTLE_KEPT_TURNS = SETTLE ? [31, 33, 36, 38] : [];
+function settleKeptEntry(turn: number): TimelineEntry {
+  const id = `nova-approval-${turn}`;
+  return {
+    id,
+    kind: "work",
+    createdAt: tallAt(turn, 30),
+    entry: {
+      id,
+      createdAt: tallAt(turn, 30),
+      // Asked in a turn the Mate was woken to: its row is the same row once its turn loads.
+      turnId: TurnId.make(`nova-turn-woken-${turn}`),
+      label: "Approval requested",
+      tone: "info",
+      sourceActivityKind: "approval.requested",
+      requestKind: "command",
+      detail: `npm run db:migrate -- --step ${turn}`,
+    },
+  };
+}
+if (SETTLE) {
+  // A message row's later list items stand out of the flow for 250 ms after the row is first
+  // drawn, its code for 450 ms; a row drawn again later is drawn settled.
+  const style = document.createElement("style");
+  document.head.append(style);
+  // `&settleMs=<a>,<b>,<c>`: when the items past the third, past the seventh and the code come.
+  const [items, more, code] = (params.get("settleMs") ?? "250,250,450").split(",").map(Number);
+  const parts = [
+    ["li:nth-child(n + 4)", items ?? 250],
+    ["li:nth-child(n + 8)", more ?? 250],
+    ["pre", code ?? 450],
+  ] as const;
+  const unsettled = new Map<string, Set<string>>();
+  const seen = new Set<string>();
+  const draw = () => {
+    style.textContent = [...unsettled]
+      .flatMap(([id, parts]) =>
+        [...parts].map((part) => `[data-timeline-row-id="${CSS.escape(id)}"] ${part}`),
+      )
+      .map((selector) => `${selector} { display: none; }`)
+      .join("\n");
+  };
+  const settleLater = (id: string) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    unsettled.set(id, new Set(parts.map(([part]) => part)));
+    for (const [part, ms] of parts) {
+      setTimeout(() => {
+        const left = unsettled.get(id);
+        left?.delete(part);
+        if (left?.size === 0) unsettled.delete(id);
+        draw();
+      }, ms);
+    }
+  };
+  new MutationObserver(() => {
+    const before = unsettled.size;
+    for (const row of document.querySelectorAll<HTMLElement>(
+      '[data-timeline-row-kind="message"][data-timeline-row-id]',
+    ))
+      settleLater(row.dataset.timelineRowId ?? "");
+    if (unsettled.size !== before) draw();
+  }).observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["data-timeline-row-id"],
+  });
+}
 const tallAt = (turn: number, second = 0) => at(turn * 300, second);
 const TALL_LINE =
   "The handler reads the order, checks the stock it reserves and writes the payment intent in one transaction, so a retry after a timeout finds the same intent instead of charging twice.";
@@ -1206,7 +1284,7 @@ function useHarnessThread(key: string) {
         ? null
         : {
             loading: tallPages.loading,
-            from: tallAt(tallFrom(tallPages.loaded)),
+            ...(SETTLE ? {} : { from: tallAt(tallFrom(tallPages.loaded)) }),
             onLoadEarlier: () => {
               setTallPages((pages) => ({ ...pages, loading: true }));
               setTimeout(
@@ -1235,9 +1313,12 @@ function useHarnessThread(key: string) {
   const entries = useMemo(() => {
     if (loading) return [];
     if (TALL && thread.key === FLOW_THREAD) {
-      return Array.from({ length: TALL_TURNS - tallFrom(tallPages.loaded) }, (_, k) =>
-        tallTurnEntries(tallFrom(tallPages.loaded) + k),
-      ).flat();
+      return [
+        ...Array.from({ length: TALL_TURNS - tallFrom(tallPages.loaded) }, (_, k) =>
+          tallTurnEntries(tallFrom(tallPages.loaded) + k),
+        ).flat(),
+        ...SETTLE_KEPT_TURNS.map(settleKeptEntry),
+      ].toSorted((a, b) => a.createdAt.localeCompare(b.createdAt));
     }
     const all = [
       ...conversationOf(thread, tick, ended),
