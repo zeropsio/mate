@@ -405,7 +405,77 @@ export const PARTS_PILLS = {
   draft: { bar: DRAFT_WAITS, project: SHOP },
 } as const;
 
+/**
+ * Wren, of another application, as its pill fills when its conversation opens: its face and its
+ * project at once, then what each read answers, as `mateBar` stands it. HQ's tasks give the Board's
+ * count; the application's work the version and the release; the crews' feeds the faces, and with
+ * the Drafts the stops, which wait for every read they count.
+ */
+const WREN: BarFace = { name: "Wren", tint: "sky", shape: "gem", state: "idle" };
+const TEA = {
+  name: "Tea house",
+  faces: [
+    {
+      projectId: "p-wren",
+      name: "Wren",
+      tint: "sky",
+      shape: "gem",
+      state: "idle",
+      known: true,
+      badge: null,
+    },
+  ],
+  more: 0,
+} as const satisfies AppBarViewProps["project"];
+const WREN_OPENS: MateBar = {
+  board: null,
+  inProgress: null,
+  inReview: null,
+  queued: 0,
+  crew: null,
+  version: null,
+  release: { kind: "none" },
+};
+const WREN_TASKS: MateBar = { ...WREN_OPENS, board: 1 };
+const WREN_HQ: MateBar = {
+  ...WREN_TASKS,
+  version: "v1.2.0",
+  release: { kind: "ready", count: 2, tag: "v1.3.0" },
+};
+const WREN_WHOLE: MateBar = {
+  ...WREN_HQ,
+  inProgress: [],
+  inReview: [
+    {
+      key: "tea-house#3",
+      title: "List teas by origin",
+      note: null,
+      stop: 2,
+      waits: false,
+      word: null,
+      crew: null,
+      open: { kind: "change", repo: "tea-house", number: 3 },
+    },
+  ],
+  crew: crewsOf(
+    [
+      {
+        id: "crew-copy",
+        name: "Copy crew",
+        doing: { kind: "free" },
+        seats: [seat("ivy", "rose", { lead: true }), seat("rue", "sand")],
+      },
+    ],
+    "ivy",
+  ),
+};
+const wrenStage = (bar: MateBar) => stage(WIDE, bar, { mate: WREN, project: TEA });
+
 export const appBarFixtures = {
+  "p110-wren-opens": wrenStage(WREN_OPENS),
+  "p111-wren-tasks": wrenStage(WREN_TASKS),
+  "p112-wren-hq": wrenStage(WREN_HQ),
+  "p113-wren-whole": wrenStage(WREN_WHOLE),
   "p1-calm": stage(WIDE, QUIET_BAR),
   "p80-parts": stage(WIDE, BAR),
   "p72-mate": stage(WIDE, CALM_BAR, { open: "mate" }),

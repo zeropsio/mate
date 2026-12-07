@@ -40,5 +40,9 @@ export default {
     { id: "p66-releasing", label: "Releasing v0.4.2, its meter at 2/3" },
     { id: "p98-failed", label: "A release failed" },
     { id: "p84-panel-sheet", label: "On a phone: the side panel sheet (open at 390 wide)" },
+    { id: "p110-wren-opens", label: "Another Mate opens: its face and project, no read in yet" },
+    { id: "p111-wren-tasks", label: "Its tasks read: the Board's count" },
+    { id: "p112-wren-hq", label: "Its application's work read: the version and Release" },
+    { id: "p113-wren-whole", label: "Its crews' feeds read: the faces and the stops, whole" },
   ],
 } as const;
