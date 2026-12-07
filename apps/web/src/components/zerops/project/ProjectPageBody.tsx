@@ -14,7 +14,6 @@ import { Row } from "~/components/ui/row";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { ComingMateFace, matesOf, type FlowMateEntry } from "../projects/flowSteps";
-import { mateOpenChange } from "../projects/projectCard.logic";
 import { comingMateLine } from "../projects/projectsView.logic";
 import type {
   ComingBirthRow,
@@ -250,7 +249,6 @@ export function OverviewMateRows<T>({
           parts: [],
           press,
           quiet: true,
-          review: mateOpenChange(entry.flow, mate.mate.projectId),
         })}
       </Fragment>
     );

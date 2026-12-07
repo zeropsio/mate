@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { appWorkIsReading, workReference, type NeedsYouItem } from "@t3tools/client-runtime/data";
 import { nameUnderApp } from "@t3tools/client-runtime/zerops";
+import { READY_TO_ACCEPT_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { useMemo } from "react";
 
@@ -197,8 +198,8 @@ function ProjectOverviewRead<T>({
         kind: type,
         title:
           readyMate === undefined
-            ? "A change is ready to try"
-            : `${nameUnderApp(readyMate, application.groupName)} has a change ready to try`,
+            ? `A change is ${READY_TO_ACCEPT_WORD}`
+            : `${nameUnderApp(readyMate, application.groupName)} has a change ${READY_TO_ACCEPT_WORD}`,
         line: "Open the change to try its preview and review what changed.",
         action: (
           <OverviewStepButton

@@ -1,7 +1,7 @@
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { workReference, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import type { HqMate } from "./hq/client.ts";
-import { knownWorkState } from "./phaseWords.ts";
+import { knownWorkState, workWordWithoutTurn } from "./phaseWords.ts";
 import { workStep, type WorkStep, type WorkStepReader, type WorkStepRow } from "./work/workStep.ts";
 
 export type MateLineStanding = Pick<WorkStep, "word" | "tone"> & {
@@ -15,28 +15,30 @@ export type MateLineStanding = Pick<WorkStep, "word" | "tone"> & {
 /** The row and dot speak about the same Work key selected by HQ. */
 export function currentWorkLine(
   mate: Pick<HqMate, "work"> | null | undefined,
-  changes: ReadonlyArray<HqNavigationChange>,
+  changes: ReadonlyArray<HqNavigationChange> | undefined,
   asks: Readonly<Record<string, HqWorkAsk>> | undefined,
   {
     mateName = "Its Mate",
     person = () => undefined,
     projectId,
+    userId,
   }: {
     readonly mateName?: string;
     readonly person?: WorkStepReader["person"];
     readonly projectId?: string;
+    readonly userId?: string | undefined;
   } = {},
-): MateLineStanding | undefined {
+) {
   const work = mate?.work;
   if (work == null) return undefined;
   const { title } = work;
-  const reader = { mateName, person };
+  const reader = { mateName, person, userId };
   const ref = workReference(work.key);
   const link = ref.change;
   const change =
     link === null
       ? undefined
-      : changes.find(({ repo, number }) => repo === link.repo && number === link.number);
+      : changes?.find(({ repo, number }) => repo === link.repo && number === link.number);
   const row = {
     ...ref,
     title,
@@ -49,15 +51,17 @@ export function currentWorkLine(
     liveTag: work.liveTag ?? undefined,
     mate: projectId,
   } satisfies WorkStepRow;
-  const { word, tone } = workStep(row, {}, reader);
+  const { word, tone, summary, readyDraft } = workStep(row, {}, reader);
   return {
     ...link,
     title,
     word,
+    phase: summary ?? workWordWithoutTurn(word),
     tone,
+    readyDraft,
     asks: row.ask !== null,
     ...(tone === "failed" && work.failed.length > 0 ? { reportedFailure: true } : {}),
-  };
+  } satisfies MateLineStanding & { readonly phase: string; readonly readyDraft: true | undefined };
 }
 
 export function standingBroke(standing: Pick<MateLineStanding, "tone">): boolean {

@@ -32,7 +32,12 @@ import {
 import states from "./project-settings-mates.states";
 
 const amos: MateFaceReading = { tint: "rose", state: "idle" };
-const ready: MateChip = { label: "Ready to try", tone: "warning", press: "try" };
+const ready = {
+  label: "ready to accept",
+  tone: "warning",
+  press: "open-change",
+  change: { repo: "app", number: 20, line: "#20 Show a heart button" },
+} as const satisfies MateChip;
 const running: MateChip = { label: "Running", tone: "success" };
 const signIn: MateChip = { label: "Sign in", tone: "warning", press: "sign-in" };
 const coming: MateChip = { label: "Setting up", tone: "info" };
@@ -323,6 +328,18 @@ export default defineFlow<
     }),
     reader: show({ kind: "list", count: 1, rows: row({ ...amosRow, state: "read-only" }) }),
     "mate-page": show(detail),
+    "ready-to-merge": show({
+      ...detail,
+      chip: { change: ready.change, label: "ready to merge", tone: "warning" },
+      line: "#20 Show a heart button · Jonah’s",
+      actions: press("Open conversation"),
+    }),
+    live: show({
+      ...detail,
+      chip: { change: ready.change, label: "live in v1.2.0", tone: "neutral" },
+      line: "#20 Show a heart button · Jonah’s",
+      actions: press("Open conversation"),
+    }),
     coming: show({
       kind: "detail",
       name: "Orin",

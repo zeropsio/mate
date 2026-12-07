@@ -308,7 +308,7 @@ it("WSA20: D8 keeps a Draft blocked by its base out of the acceptance flow", () 
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("D9", → return cell("D3",
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | if (watcher || (!own && ask === undefined && writes.length === 0)) { → if (watcher || (!own && ask !== undefined && writes.length === 0)) {
 it("WSA21: D9 shows a colleague’s Ready work without offering its writes", () => {
   check(
     {

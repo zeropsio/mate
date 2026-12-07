@@ -124,7 +124,6 @@ export type MateRenderOptions = {
   | {
       readonly layout: "page-card";
       readonly press: ReactElement;
-      readonly review?: FlowPullRequest | undefined;
       /** On its project's page, what an automated Mate spent this month (`automatedMateSpent`). */
       readonly spent?: string | undefined;
     }
@@ -148,8 +147,7 @@ export interface ZeropsProjectsFlowProps<T> {
   readonly isMate: (item: T) => boolean;
   /**
    * A Mate — a `card` of its own among the containers no project holds, a `row` on its project's
-   * overview card (`MateRow`), or a `page-card` in the grid of its project's own page (`MateCard`)
-   * — with its change waiting for review (`review`) where it has one.
+   * overview card (`MateRow`), or a `page-card` in the grid of its project's own page (`MateCard`).
    */
   readonly renderMate: (item: T, options: MateRenderOptions) => ReactNode;
   /** A Mate's face, beside its name in a row. */

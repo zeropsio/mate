@@ -4,13 +4,16 @@ import {
   type MenuMate,
   type SharedBirth,
 } from "@t3tools/client-runtime/data";
+import { currentWorkLine } from "@t3tools/client-runtime/zerops";
 import { ZEROPS_AGENT_NAMES } from "@t3tools/client-runtime/zerops/agentSignIn";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateState, type MateViewerFacts } from "@t3tools/client-runtime/zerops/mateState";
 import { EnvironmentId } from "@t3tools/contracts";
 import type { HqCurrentWork } from "@t3tools/shared/hqStream";
+import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import { projectReach } from "@t3tools/shared/zeropsRoles";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
@@ -19,6 +22,7 @@ import {
   mateMenuOffers,
 } from "~/components/zerops/mateActions/mateMenu.logic";
 import { mateMoveLine } from "~/components/zerops/SidebarMateRow.logic";
+import { MateCard } from "~/components/zerops/system/MateCard";
 import { stateElement } from "~/design/mount";
 import { amosAgents, stoppedWork } from "~/design/project-settings-mates.fixtures";
 import mates from "~/design/project-settings-mates.flow";
@@ -30,26 +34,123 @@ import {
   matePageOffers,
   matePageReach,
   matePageRows,
-  mateReadyChange,
   mateStateChip,
   mateTabOffers,
   projectMates,
   settingsMateRowChip,
   settingsMateRowLine,
 } from "./mates.logic";
+import { MatesView, SettingsMateRow } from "./MatesView";
+
+const readyDraft = {
+  key: "c:app:20",
+  title: "Show a heart button",
+  state: "making",
+  standing: { draft: { kind: "ready" }, change: null },
+  liveTag: null,
+  busy: [],
+  failed: [],
+} as const satisfies HqCurrentWork;
+
+const runningMate = {
+  name: "Amos",
+  operation: undefined,
+  stop: undefined,
+  running: true,
+  working: false,
+  needsInput: false,
+  signIn: UNKNOWN_MATE_SIGN_IN,
+} as const;
+
+function expectMatePhase(
+  work: HqCurrentWork,
+  expected: string,
+  asks: Readonly<Record<string, HqWorkAsk>> = {},
+) {
+  const chip = mateStateChip({ ...runningMate, work: currentWorkLine({ work }, [], asks) });
+  const name = runningMate.name;
+  const face = { tint: "rose", state: "idle" } as const;
+  const press = createElement("a", { href: "?tab=mates&mate=amos" });
+  const oldMessage = "Draft #30 is ready: returning visitors now see Welcome back";
+  const surfaces: ReactElement[] = [
+    createElement(MateCard, {
+      name,
+      time: null,
+      face: null,
+      press,
+      chip,
+      reading: { text: oldMessage, tone: "muted", lift: undefined },
+    }),
+    createElement(SettingsMateRow, {
+      name,
+      face,
+      chip,
+      render: press,
+      line: { signIn: runningMate.signIn },
+    }),
+    createElement(MatesView, {
+      kind: "detail",
+      name,
+      face,
+      chip,
+      back: null,
+      line: chip.change?.line,
+    }),
+  ];
+  const surfaceTexts = surfaces.map((surface) =>
+    renderToStaticMarkup(surface).replace(/<[^>]+>/gu, ""),
+  );
+  for (const text of surfaceTexts) expect(text).toContain(expected);
+  return { chip, surfaceTexts, oldMessage };
+}
+
+// witness: apps/web/src/components/zerops/system/MateCard.tsx | const said = chip.change?.line ?? line ?? reading.text; → const said = line ?? reading.text;
+it("SNM11: A ready Draft names HQ's selected change across the Overview card, Mates row and Mate detail.", () => {
+  const { surfaceTexts, oldMessage } = expectMatePhase(readyDraft, "ready to accept");
+  for (const text of surfaceTexts) {
+    expect(text).toContain("#20 Show a heart button");
+    expect(text).not.toContain(oldMessage);
+  }
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | label: work.phase, → label: busy ? "Working" : work.phase,
+it("SNM12: A change being checked shows that phase across the Overview card, Mates row and Mate detail.", () => {
+  expectMatePhase(
+    { ...readyDraft, standing: { draft: { kind: "accepting", reason: "building" }, change: null } },
+    "checking",
+  );
+});
+
+// witness: packages/client-runtime/src/zerops/mateLine.ts | phase: summary ?? workWordWithoutTurn(word), → phase: workWordWithoutTurn(word),
+it("SNM13: A change ready to merge shows that phase across the Overview card, Mates row and Mate detail.", () => {
+  expectMatePhase(
+    { ...readyDraft, state: "checked", standing: { draft: null, change: { kind: "mergeable" } } },
+    "ready to merge",
+    { [readyDraft.key]: { kind: "merge", since: "2026-12-01T10:00:00.000Z" } },
+  );
+});
+
+// witness: packages/client-runtime/src/zerops/mateLine.ts | phase: summary ?? workWordWithoutTurn(word), → phase: row.state === "merged" ? "" : (summary ?? workWordWithoutTurn(word)),
+it("SNM14: A merged change shows that it is in main across the Overview card, Mates row and Mate detail.", () => {
+  expectMatePhase({ ...readyDraft, state: "merged", standing: null }, "in main");
+});
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | if (state === "live") return live(); → if (state === "live" && draft == null) return live();
+it("SNM15: A Live change keeps its proved release tag and offers no Draft review even with an older ready standing.", () => {
+  const { chip } = expectMatePhase(
+    { ...readyDraft, state: "live", liveTag: "v1.2.0" },
+    "live in v1.2.0",
+  );
+  expect(chip.press).toBeUndefined();
+});
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | target: { kind: "change", groupId, repository: change.repo, number: change.number }, → target: { kind: "change", groupId, repository: change.repo, number: change.number + 1 },
 it("SNM9: The Mate detail opens the selected Draft's change sheet and names the same change and its next actor.", () => {
-  const work = {
-    key: "c:app:20",
-    title: "Show a heart button",
-    state: "draft",
-    standing: { draft: { kind: "ready" }, change: null },
-    liveTag: null,
-    busy: [],
-    failed: [],
-  } satisfies HqCurrentWork;
-  const change = mateReadyChange(work)!;
+  const { change } = mateStateChip({
+    ...runningMate,
+    work: currentWorkLine({ work: readyDraft }, [], {}),
+  });
+  if (change === undefined) throw new Error("Expected the selected Draft");
   const reader = { mateName: "Amos", userId: "viewer", person: () => "Jonah" };
   const changes = [
     { repo: "other", number: 20, next: { move: "describe", who: "mate" } },
@@ -64,7 +165,7 @@ it("SNM9: The Mate detail opens the selected Draft's change sheet and names the 
 
   const beforeChangesArrive = mateChangeReview("orchard", change, undefined, reader);
   expect(beforeChangesArrive.target).toEqual(target);
-  expect(beforeChangesArrive.line).toContain(work.title);
+  expect(beforeChangesArrive.line).toContain(readyDraft.title);
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | group.id === groupId → group.id !== groupId
@@ -273,19 +374,13 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
   expect(matePageOffers([{ id: "restart", disabled: true }]).restart).toBeUndefined();
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | if (readyToTry) return { label: "Ready to try", tone: "warning", press: "try" }; → if (readyToTry) return { label: "Ready to try", tone: "warning" };
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | ...(work.readyDraft && { press: "open-change" }), → ...(work.readyDraft && { press: "sign-in" }),
 it("SNM4: A personal Mate's list and page share the state chip, and the page offers its matching action when reachable.", () => {
   const base = {
-    name: "Amos",
-    operation: undefined,
-    stop: undefined,
-    running: true,
-    readyToTry: true,
-    working: false,
-    needsInput: false,
-    signIn: UNKNOWN_MATE_SIGN_IN,
+    ...runningMate,
+    work: currentWorkLine({ work: readyDraft }, [], {}),
   } as const;
-  expect(mateStateChip(base).press).toBe("try");
+  expect(mateStateChip(base).press).toBe("open-change");
   expect(mateStateChip({ ...base, stop: "stopped" }).press).toBeUndefined();
   const signIn = {
     kind: "needs-sign-in",
@@ -296,14 +391,14 @@ it("SNM4: A personal Mate's list and page share the state chip, and the page off
   } as const;
   expect(mateStateChip({ ...base, signIn }).press).toBe("sign-in");
   expect(mateStateChip({ ...base, signIn: { ...signIn, canSignIn: false } }).press).toBeUndefined();
-  expect(matePageReach("watches", false, "try")).toMatchObject({
+  expect(matePageReach("watches", false, "open-change")).toMatchObject({
     openConversation: true,
-    tryWork: true,
+    reviewChange: true,
     writable: false,
   });
   expect(matePageReach("watches", false, "sign-in").signIn).toBe(false);
   expect(matePageReach("operates", false, "sign-in").signIn).toBe(true);
-  expect(matePageReach("operates", true, "try").openConversation).toBe(false);
+  expect(matePageReach("operates", true, "open-change").openConversation).toBe(false);
 });
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | kind: "move-stopped", → kind: "moving",
@@ -323,7 +418,6 @@ it("SNM5: A project move waiting for Continue shows a stopped state and its reas
       stop: undefined,
       running: true,
       signIn: UNKNOWN_MATE_SIGN_IN,
-      readyToTry: false,
       working: false,
       needsInput: false,
     });
@@ -349,7 +443,6 @@ it("SNM6: A Mate whose work stopped shows a reason in its row, and an automated 
     stop: undefined,
     running: true,
     signIn: UNKNOWN_MATE_SIGN_IN,
-    readyToTry: false,
     working: false,
     needsInput: false,
   } as const;
@@ -403,7 +496,6 @@ it("SNM7: Automated Mate rows show a state chip only when work waits or has stop
     stop: undefined,
     running: true,
     signIn: UNKNOWN_MATE_SIGN_IN,
-    readyToTry: false,
     working: false,
     needsInput: false,
   } as const;
@@ -411,7 +503,7 @@ it("SNM7: Automated Mate rows show a state chip only when work waits or has stop
     { state: {}, shown: false },
     { state: { running: false }, shown: false },
     { state: { working: true }, shown: false },
-    { state: { readyToTry: true }, shown: false },
+    { state: { work: currentWorkLine({ work: readyDraft }, [], {}) }, shown: false },
     { state: { paused: true }, shown: true },
     { state: { needsInput: true }, shown: true },
     { state: { stop: "stopped" }, shown: true },

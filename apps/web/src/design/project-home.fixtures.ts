@@ -757,7 +757,7 @@ function wizzard(search: SettingsSearch, reader = false, held = false): Evidence
       ...amosMate.mate,
       work: {
         key: workKey,
-        state: held ? "checked" : "ready",
+        state: held ? "checked" : "making",
         title: weatherDraft.title,
         standing,
         liveTag: null,

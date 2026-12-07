@@ -18,7 +18,9 @@ const titled = (...answers: ReadonlyArray<Answer>) =>
   );
 
 function selectedWorkLine(
-  changes: ReadonlyArray<Omit<Parameters<typeof currentWorkLine>[1][number], "hasHead">>,
+  changes: ReadonlyArray<
+    Omit<NonNullable<Parameters<typeof currentWorkLine>[1]>[number], "hasHead">
+  >,
   person?: (id: string) => string | undefined,
 ) {
   const change = changes[0];
@@ -70,7 +72,7 @@ it("ZV418: A change that is being rebuilt keeps a progress line in its Mate's me
   expect(answer).toMatchObject({ tone: "busy", asks: false });
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | const reader = { mateName, person }; → const reader = { mateName, person: () => undefined };
+// witness: packages/client-runtime/src/zerops/mateLine.ts | const reader = { mateName, person, userId }; → const reader = { mateName, person: () => undefined, userId };
 it("ZV296: A quiet mergeable change names the merger HQ records, and a change waiting on checks names GitHub", () => {
   const heron = menuStandingLiterals.rows.find((mate) => mate.projectId === "heron")!;
   const { userId, called } = menuStandingLiterals.person;
@@ -84,7 +86,7 @@ it("ZV296: A quiet mergeable change names the merger HQ records, and a change wa
   });
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | const reader = { mateName, person }; → const reader = { mateName, person: () => undefined };
+// witness: packages/client-runtime/src/zerops/mateLine.ts | const reader = { mateName, person, userId }; → const reader = { mateName, person: () => undefined, userId };
 it("ZV366: HQ's merger sees Checked and Review while another reader sees who can merge and gets View", () => {
   const names = new Map([
     ["dana", "Dana"],

@@ -74,7 +74,7 @@ export function MateDetail({
   readonly projectReadOnly: boolean;
   readonly automationLink: boolean;
 }) {
-  const { identity, name, face, person, owner, orgId, chip, automatedKey, deletion, readyChange } =
+  const { identity, name, face, person, owner, orgId, chip, automatedKey, deletion } =
     useMateConfigurationReading(member, projectId, candidate, environmentId, organization);
   const personName = usePersonNames(orgId ?? undefined);
   const { serverVersions, levels } = useZeropsContainers();
@@ -88,12 +88,12 @@ export function MateDetail({
   const { writable } = reach;
   const openReview = useOpenReview();
   const changes = useAtomValue(shownHqAppChangesAtom, (apps) =>
-    reach.tryWork ? apps[groupId] : undefined,
+    reach.reviewChange ? apps[groupId] : undefined,
   );
   const userId = useZeropsSessionOptional()?.user?.id;
   const review =
-    reach.tryWork && readyChange !== null
-      ? mateChangeReview(groupId, readyChange, changes, {
+    reach.reviewChange && chip.change !== undefined
+      ? mateChangeReview(groupId, chip.change, changes, {
           userId,
           person: personName,
           mateName: name,
@@ -138,7 +138,7 @@ export function MateDetail({
   const lifecycle = offers.restart ?? offers.start;
   const reason = automatedKey === undefined ? undefined : chip.reportedError;
   const line = [
-    review?.line,
+    review?.line ?? chip.change?.line,
     reason ?? chip.stoppedReason ?? chip.detail,
     owner,
     rows.readOnlyLine ? "You can read the conversation" : undefined,

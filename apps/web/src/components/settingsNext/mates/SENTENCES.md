@@ -1,4 +1,4 @@
-next: SNM11
+next: SNM16
 
 - SNM1 — Project Settings renders the Mates HQ lists for that project in HQ order, including a Mate still being created.
 - SNM3 — The tab and Mate page show only the actions offered to the viewer at that stage of the Mate's life.
@@ -9,3 +9,8 @@ next: SNM11
 - SNM8 — A Mate's settings offer write controls to its operator and show known Access facts to a reader, with one read-only line across both headers.
 - SNM9 — The Mate detail opens the selected Draft's change sheet and names the same change and its next actor.
 - SNM10 — A Mate row marks its agents as reading until their read answers and then shows the reported agents.
+- SNM11 — A ready Draft names HQ's selected change across the Overview card, Mates row and Mate detail.
+- SNM12 — A change being checked shows that phase across the Overview card, Mates row and Mate detail.
+- SNM13 — A change ready to merge shows that phase across the Overview card, Mates row and Mate detail.
+- SNM14 — A merged change shows that it is in main across the Overview card, Mates row and Mate detail.
+- SNM15 — A Live change keeps its proved release tag and offers no Draft review even with an older ready standing.

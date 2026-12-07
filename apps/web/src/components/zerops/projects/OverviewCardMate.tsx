@@ -11,18 +11,12 @@ export const OWNER_ON_ROW =
  * A Mate on its project's card, read as its row in the menu reads it: the one face (`mateFace`,
  * from the same facts — up as `mateAwake` says it, its activity, whose it is, its change's review,
  * its life), the same owner's mark (`ownerBadge`), the same line 2 (`mateRowSecond`) and the same
- * right edge — its time, or its change's *Review* in the time's place. What waits on the viewer is
+ * right edge with its time. What waits on the viewer is
  * lifted with its buttons, answered in place (`CardMateWrite`).
  */
 import { useAutomatedKey } from "~/zerops/useAutomationSettings";
-import { useMatePreview } from "~/zerops/projectFlows";
 import { useMateTaskChangeStanding } from "~/zerops/useTaskChangeStanding";
-import {
-  mateArrivingUntil,
-  matePoseOf,
-  flowStandingLine,
-  type FlowPullRequest,
-} from "@t3tools/client-runtime/zerops";
+import { mateArrivingUntil, matePoseOf } from "@t3tools/client-runtime/zerops";
 import { asksPerson } from "@t3tools/shared/threadStatus";
 import type { MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 import { mateSignInLine, mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
@@ -38,14 +32,14 @@ import {
   mateRestartOf,
   mateProjectChangeOf,
   mateHandOverOf,
-  changeWorkKey,
   workReference,
   type MateComing,
 } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { CircleAlertIcon } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 
+import { useSettingsMateState } from "~/components/settingsNext/mates/useMateConfigurationReading";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
@@ -53,7 +47,6 @@ import { formatShortTimestamp, formatUpcomingTimestamp } from "~/timestampFormat
 import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { mateFace } from "~/zerops/mateFace.logic";
-import { useOpenReview } from "~/zerops/review";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useMateFaceWatch, useMateRestartSaid } from "~/zerops/useMateMoments";
 import { useMateNeedsYou, workAsksOf } from "~/zerops/useNeedsYou";
@@ -91,7 +84,6 @@ import {
 } from "../SidebarMateRow.logic";
 import { MateDeletionWaitingWords } from "../SidebarMateDeletingLine";
 import { CardMateSlot, CardMateWrite } from "./overviewSlots";
-import { Button } from "../../ui/button";
 import { MateCard } from "../system/MateCard";
 import { MateRow, MateRowTime } from "../system/MateRow";
 import { cardMateReading, cardSecondWords, type CardMateReading } from "./projectCard.logic";
@@ -105,7 +97,6 @@ export function OverviewCardMate({
   shape,
   groupId,
   flow,
-  change: selectedChange,
   coming,
   parts,
   conversationsRead,
@@ -125,8 +116,6 @@ export function OverviewCardMate({
   readonly groupId: string | undefined;
   /** Its project's flow, whose changes say whether its own waits on the viewer's review. */
   readonly flow: import("~/zerops/projectFlows").ZeropsProjectFlow | undefined;
-  /** The change selected for its project page card. */
-  readonly change: FlowPullRequest | undefined;
   /** Still coming up, or never came, as its menu row reads it (`useMateComingOf`). */
   readonly coming?: MateComing | undefined;
   /** Its parts (`mateParts`): chips on its row. */
@@ -157,7 +146,6 @@ export function OverviewCardMate({
   const projectId = candidate.project.id;
   const waits = useMateNeedsYou(projectId);
   const changeAsks = workAsksOf(waits);
-  const previews = useMatePreview(groupId, projectId);
   // What its row in the menu reads (`useProjectMateActivity`): HQ's word, or its socket's.
   const activity: ZeropsAgentActivity | undefined = useProjectMateActivity(projectId);
   const question =
@@ -187,19 +175,9 @@ export function OverviewCardMate({
   const deletion = mateDeletionOfProject(candidate.project);
   const deleting = mateGoing(deletion);
   const pose = matePoseOf(candidate, nowMs, deleting ? "deleting" : "up");
-  const change =
-    selectedChange === undefined
-      ? undefined
-      : (flow?.pullRequests.find((pull) =>
-          changeAsks.has(changeWorkKey(pull.repository, pull.number)),
-        ) ?? selectedChange);
-  const row = change === undefined ? undefined : flowStandingLine(change, reader, { previews });
-  const says = row?.words;
   const inReview = [...changeAsks.keys()].filter(
     (key) => workReference(key).change !== null,
   ).length;
-  const reviewMine =
-    change !== undefined && changeAsks.has(changeWorkKey(change.repository, change.number));
   const reviewWaits = inReview > 0;
   const restartSaid = useMateRestartSaid(candidate.key);
   const watch = useMateFaceWatch({
@@ -325,32 +303,6 @@ export function OverviewCardMate({
   const reading: CardMateReading = quiet ? { ...said, lift: undefined } : said;
   const askMate = useAskMate();
   const askToFix = useAskMateToFix();
-  const openReview = useOpenReview();
-  const openChange = (from: HTMLElement) => {
-    if (groupId === undefined || change === undefined) return;
-    openReview(
-      { kind: "change", groupId, repository: change.repository, number: change.number },
-      { from },
-    );
-  };
-  // Its change's *Review* in the time's place (the owner, 2026-10-11: one word there was
-  // "incredibly poor indication of a new merge request"): a white button, the same whoever's Mate
-  // made it (2026-10-12). Its line says the Mate's last message, so a change never goes without
-  // its button.
-  const review = groupId === undefined || deleting || outsideHq ? undefined : row;
-  const reviewButton =
-    quiet || review?.button === undefined ? null : (
-      <Button
-        data-zerops-surface="card-mate-review"
-        onClick={(event) => {
-          openChange(event.currentTarget);
-        }}
-        size="xs"
-        variant={reviewMine ? "secondary" : "ghost"}
-      >
-        {review.button}
-      </Button>
-    );
   const write =
     reading.lift === undefined ? null : (
       <CardMateWrite
@@ -408,23 +360,16 @@ export function OverviewCardMate({
   );
   if (card) {
     return (
-      <MateCard
+      <SettingsOverviewMateCard
         actions={quiet ? null : containerActions}
-        changes={
-          view.coming !== undefined || review === undefined
-            ? undefined
-            : {
-                count: Math.max(1, inReview),
-                mine: reviewMine,
-                ...(says === undefined ? {} : { says }),
-              }
-        }
+        candidate={candidate}
         face={faceDrawn}
         line={line}
         mark={mark}
         name={name}
         press={cardPress}
         reading={{ ...reading, lift: undefined }}
+        signIn={signInStanding}
         spent={automated === undefined ? undefined : spent}
         time={stamp}
       />
@@ -441,13 +386,25 @@ export function OverviewCardMate({
         onOpen={onOpen}
         parts={parts}
         reading={reading}
-        time={reviewButton ?? stamp}
+        time={stamp}
       />
       {groupId === undefined || quiet || deleting || outsideHq ? null : (
         <OverviewStandingRows groupId={groupId} rows={standingRows} asks={changeAsks} />
       )}
     </>
   );
+}
+
+function SettingsOverviewMateCard({
+  candidate,
+  signIn,
+  ...card
+}: Omit<ComponentProps<typeof MateCard>, "chip"> & {
+  readonly candidate: CandidateRow;
+  readonly signIn: ReturnType<typeof useMateSignIn>;
+}) {
+  const { chip } = useSettingsMateState(candidate.project.id, candidate, card.name, signIn);
+  return <MateCard {...card} chip={chip} />;
 }
 
 /** Its coming up in its menu row's words (`mateBornLine`), the attention's amber where it stopped. */

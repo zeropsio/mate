@@ -15,6 +15,7 @@ export const STOP_WORDS = ["Backlog", "In progress", "In review", "Merged", "Liv
 
 /** The one name of what blocks the person: asks, and a release they pressed that failed. */
 export const NEEDS_YOU_WORD = "Needs you";
+export const READY_TO_ACCEPT_WORD = "ready to accept";
 
 /** The indicator above the composer: what its press does, and how a reader hears its count. */
 export const WAITING_CARDS_WORDS = {
@@ -376,7 +377,6 @@ const running = (word: string, explain: string): CellText => ({
   explain: explain + " You can close this.",
   tone: "busy",
 });
-const ready = "ready to accept";
 const working = "building";
 const turn = "waits its turn";
 const untaken = "not taken";
@@ -435,7 +435,7 @@ function liveLine({ address, at, tag }: CellEvidence) {
 
 const tryFirst = () =>
   quiet(
-    ready,
+    READY_TO_ACCEPT_WORD,
     "Look at it first. Accept checks this version with a clean build; you merge it after.",
   );
 
@@ -475,12 +475,12 @@ export const WORK_CELLS = {
   D3: tryFirst,
   D4: () =>
     quiet(
-      ready,
+      READY_TO_ACCEPT_WORD,
       "Look at it first. Accept and merge checks this version and merges it when it passes.",
     ),
   D5: () =>
     quiet(
-      ready,
+      READY_TO_ACCEPT_WORD,
       "Look at it first. Accept checks this version so someone who merges can put it into main.",
     ),
   D6: ({ reason }) =>
@@ -494,7 +494,7 @@ export const WORK_CELLS = {
     failed("couldn’t prepare it", because(`${mate} couldn’t prepare it`, reason)),
   D9: ({ owner, mate, reason }) =>
     quiet(
-      reason === "ready" ? ready : working,
+      reason === "ready" ? READY_TO_ACCEPT_WORD : working,
       owner === undefined ? `Work with ${mate}.` : `${owner}’s work with ${mate}.`,
     ),
   D10: ({ mate }) =>

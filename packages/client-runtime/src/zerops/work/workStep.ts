@@ -177,6 +177,7 @@ export interface WorkStepPress<Action extends WorkStepAction = WorkStepAction> {
 
 interface WorkStepDecision extends ReturnType<typeof workCellText> {
   readonly cell: WorkCellId;
+  readonly readyDraft?: true;
   readonly composer?: WorkStep["composer"];
   readonly primary?: WorkStepPress | undefined;
   readonly secondary?: WorkStepPress;
@@ -194,6 +195,7 @@ interface WorkReleaseProgress {
 
 export interface WorkStep extends Omit<ReturnType<typeof workCellText>, "tone"> {
   readonly cell: WorkCellId;
+  readonly readyDraft?: true;
   readonly state: WorkStepRow["state"];
   readonly tone: NonNullable<WorkStepDecision["tone"]> | "quiet";
   readonly primary?: WorkStepPress | undefined;
@@ -623,7 +625,11 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
       (state === "making" && ask === "review" && draft == null)
     ) {
       if (watcher || (!own && ask === undefined && writes.length === 0)) {
-        return cell("D9", { owner: row.holderOwner, reason: "ready" }, { composer: "none" });
+        return cell(
+          "D9",
+          { owner: row.holderOwner, reason: "ready" },
+          { composer: "none", readyDraft: true },
+        );
       }
       const accept = write("accept");
       const both = write("accept-merge");
@@ -636,7 +642,11 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
             : app.draftModeHint === true
               ? "D2"
               : "D3";
-      return cell(id, {}, writesWith(first, first === both ? accept : both));
+      return cell(
+        id,
+        {},
+        { ...writesWith(first, first === both ? accept : both), readyDraft: true },
+      );
     }
     if (draft?.kind === "blocked") return cell("D8", { reason: draft.reason }, writesWith());
     if (state === "making" && change == null) {

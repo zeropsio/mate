@@ -2,9 +2,8 @@
  * A Mate on its project's own page: a compact card in a grid, 64 px tall whatever the Mate says.
  * Its face stands at its left, carrying its state. Its first line is who and when (its name, when
  * it last moved) and, at the line's end, the two doors every place has, worded as on a place's
- * line: Sites and Vault (`PlaceDoors`, `look="card"`). Its second line is what it says, cut where
- * it meets a change of its that waits for review: a state's label at the line's end, under the
- * doors, never a button; an automated Mate's, after them, what it spent this month. The whole card
+ * line: Sites and Vault (`PlaceDoors`, `look="card"`). Its second line names the selected change
+ * alongside the Mate's state chip; an automated Mate's spend follows it. The whole card
  * opens the Mate's detail in Settings. Only a verb its container needs (Start) takes a line
  * under its words.
  *
@@ -16,6 +15,7 @@
 import { PlusIcon } from "lucide-react";
 import { cloneElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 
+import type { MateChip } from "~/components/settingsNext/mates/mates.logic";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -160,24 +160,10 @@ export function MateCardStandIn() {
   );
 }
 
-/** Changes of a Mate's that wait for review: how many, and whether on the viewer. */
-interface MateCardChanges {
-  readonly count: number;
-  readonly mine: boolean;
-  /** The HQ standing row's words. When absent, the card shows the review count. */
-  readonly says?: string | undefined;
-}
-
-/** How a card says its changes wait: the Board lists them. */
-function changesWaitLine(count: number): string {
-  return count === 1 ? "1 change to review" : `${count} changes to review`;
-}
-
 /**
  * Props: `MateRowProps` with a `press` in place of its conversation opener and its previews
  * behind its Sites door; `doors` (its
- * `PlaceDoors`, `look="card"`); `changes` (its changes that wait for review, where its reading
- * does not already say so); `spent` (an automated Mate's spend this month, held whole at its line's
+ * `PlaceDoors`, `look="card"`); `chip` (its Settings state); `spent` (an automated Mate's spend this month, held whole at its line's
  * end); `actions` (a verb its container needs, never an answer).
  * Its words are one line whatever they say, so no state of the Mate changes the card's height.
  */
@@ -191,15 +177,15 @@ export function MateCard({
   actions,
   mark,
   doors,
-  changes,
+  chip,
   spent,
 }: Omit<MateRowProps, "parts" | "onOpen"> & {
   readonly press: ReactElement;
   readonly doors?: ReactNode;
-  readonly changes?: MateCardChanges | undefined;
+  readonly chip: MateChip;
   readonly spent?: string | undefined;
 }) {
-  const said = line ?? reading.text;
+  const said = chip.change?.line ?? line ?? reading.text;
   return (
     <li className="grid">
       <CompactCard
@@ -219,20 +205,12 @@ export function MateCard({
         <MateLine title={typeof said === "string" ? said : undefined} tone={reading.tone}>
           {said}
         </MateLine>
-        {changes === undefined ? null : (
-          // A state's label at the line's end, under the doors: never more of what the Mate says.
-          // Whole whatever the words hold: they give way, never the change. Its 20 px stand in
-          // the line's own 18, so no state of the Mate changes the card's height.
-          <span className="-my-px ms-auto me-0.5 flex flex-none self-center ps-1.5">
-            <Badge
-              data-zerops-surface="card-mate-changes"
-              tone={changes.mine ? "warning" : "neutral"}
-            >
-              <ChangeGlyph />
-              {changes.says ?? changesWaitLine(changes.count)}
-            </Badge>
-          </span>
-        )}
+        <span className="-my-px ms-auto me-0.5 flex flex-none self-center ps-1.5">
+          <Badge data-zerops-surface="card-mate-state" tone={chip.tone}>
+            {chip.change === undefined ? null : <ChangeGlyph />}
+            {chip.label}
+          </Badge>
+        </span>
         {spent === undefined ? null : (
           <MateLine data-zerops-surface="card-mate-spent" held>
             · {spent}

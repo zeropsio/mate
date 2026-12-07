@@ -1,5 +1,5 @@
-import { workReference, type MenuGroup, type MenuMate } from "@t3tools/client-runtime/data";
-import { changeNextWords } from "@t3tools/client-runtime/zerops";
+import type { MenuGroup, MenuMate } from "@t3tools/client-runtime/data";
+import { changeNextWords, type currentWorkLine } from "@t3tools/client-runtime/zerops";
 import { mateConversationOffers } from "@t3tools/client-runtime/zerops/mateAccess";
 import {
   mateAgentSummary,
@@ -34,15 +34,15 @@ export function mateSettingsLocation(groupId: string, mate: string) {
   } as const;
 }
 
-export function mateReadyChange(work: HqCurrentWork | null | undefined) {
-  if (work?.standing?.draft?.kind !== "ready") return null;
-  const change = workReference(work.key).change;
-  return change === null ? null : { ...change, title: work.title };
+interface SettingsMateChange {
+  readonly repo: string;
+  readonly number: number;
+  readonly line: string;
 }
 
 export function mateChangeReview(
   groupId: string,
-  change: NonNullable<ReturnType<typeof mateReadyChange>>,
+  change: SettingsMateChange,
   changes:
     | ReadonlyArray<Parameters<typeof changeNextWords>[0] & { readonly number: number }>
     | undefined,
@@ -54,7 +54,7 @@ export function mateChangeReview(
   const next = named === undefined ? undefined : changeNextWords(named, reader);
   return {
     target: { kind: "change", groupId, repository: change.repo, number: change.number },
-    line: [`#${change.number} ${change.title}`, next].filter(Boolean).join(" · "),
+    line: [change.line, next].filter(Boolean).join(" · "),
   } as const;
 }
 
@@ -108,7 +108,8 @@ export function matePageOffers<Action extends OfferedAction>(
 export type MateChip = {
   readonly label: string;
   readonly tone: "neutral" | "info" | "success" | "warning" | "danger";
-  readonly press?: "try" | "sign-in";
+  readonly press?: "open-change" | "sign-in";
+  readonly change?: SettingsMateChange;
   readonly detail?: string;
   readonly needsAttention?: true;
   readonly stoppedReason?: string;
@@ -145,7 +146,7 @@ export function settingsMateRowLine(
       ? automatedFailureLine(chip.reportedError, chip.stoppedReason)
       : chip.stoppedReason;
   const beforeAgents = [
-    chip.detail,
+    chip.change?.line ?? chip.detail,
     spent,
     automatedKey === undefined || reason !== undefined ? owner : undefined,
   ]
@@ -182,7 +183,7 @@ export function matePageReach(
     writable,
     readOnly: reach.read && !reach.write,
     live: reach.live && !going,
-    tryWork: openConversation && press === "try",
+    reviewChange: openConversation && press === "open-change",
     signIn: writable && press === "sign-in",
   };
 }
@@ -250,7 +251,7 @@ export function mateStateChip({
   stop,
   running,
   signIn,
-  readyToTry,
+  work,
   working,
   needsInput,
   paused,
@@ -262,7 +263,7 @@ export function mateStateChip({
   readonly stop: MateStopStanding | undefined;
   readonly running: boolean;
   readonly signIn: MateSignInStanding;
-  readonly readyToTry: boolean;
+  readonly work?: ReturnType<typeof currentWorkLine>;
   readonly working: boolean;
   readonly needsInput: boolean;
   readonly paused?: boolean | undefined;
@@ -302,7 +303,24 @@ export function mateStateChip({
   }
   if (needsInput) return { label: "Needs you", tone: "warning", needsAttention: true };
   if (paused) return { label: "Paused", tone: "warning", needsAttention: true };
-  if (readyToTry) return { label: "Ready to try", tone: "warning", press: "try" };
+  if (
+    work !== undefined &&
+    work.phase !== "" &&
+    work.repo !== undefined &&
+    work.number !== undefined &&
+    (failedRun === undefined || work.readyDraft)
+  ) {
+    const failed = work.tone === "failed";
+    const busy = work.tone === "busy";
+    const waits = work.asks && !busy;
+    return {
+      label: work.phase,
+      tone: failed ? "danger" : busy ? "info" : waits || work.readyDraft ? "warning" : "neutral",
+      change: { repo: work.repo, number: work.number, line: `#${work.number} ${work.title}` },
+      ...(work.readyDraft && { press: "open-change" }),
+      ...((failed || waits) && { needsAttention: true }),
+    };
+  }
   if (failedRun !== undefined || (workFailures?.length ?? 0) > 0) {
     const reportedError = failedRun?.errorLine;
     const stoppedReason = reportedError
