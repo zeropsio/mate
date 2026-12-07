@@ -37,7 +37,7 @@ import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { MateFace } from "./MateFace";
-import { PersonAvatar } from "./PersonAvatar";
+import { NobodyRing, PersonAvatar } from "./PersonAvatar";
 
 export interface CrewLineUpProps {
   /** `crewLineUp`'s answer. */
@@ -122,6 +122,12 @@ const LOOK: Record<CrewLineUpSize, Look> = {
 
 /** The face's own box, to stand the remove mark on its corner whatever its room's width. */
 const FACE_BOX: Record<CrewLineUpSize, string> = { 44: "size-11", 36: "size-9", 32: "size-8" };
+
+/**
+ * A ghost seat's dashed ring: 1.5 px at every size (in the ring's 16-unit box), lighter than
+ * nobody's seat elsewhere, so an empty seat stays quieter than the faces beside it.
+ */
+const GHOST_STROKE: Record<CrewLineUpSize, number> = { 44: 0.55, 36: 0.67, 32: 0.75 };
 
 /** A face, the reader or a ghost seat that comes or goes: its width and its opacity. */
 const GLIDE =
@@ -520,7 +526,12 @@ function GhostSeat({
         )}
       />
       <span className="relative grid place-items-center text-muted-foreground">
-        <PersonAvatar nobody size={look.face} />
+        <span
+          aria-hidden="true"
+          className={cn("flex text-muted-foreground/30", FACE_BOX[look.face])}
+        >
+          <NobodyRing stroke={GHOST_STROKE[look.face]} />
+        </span>
         <PlusIcon aria-hidden="true" className={cn("absolute", look.plus)} />
       </span>
     </>

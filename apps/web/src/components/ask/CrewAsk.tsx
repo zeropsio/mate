@@ -607,9 +607,8 @@ export function CrewAskCardView({
     <Card data-crew-ask={step.kind} tone="attention" variant="wash">
       <div className="grid min-w-0 gap-4 p-4">
         <div className="grid min-w-0 gap-1">
-          <Text render={<p />} truncate variant="heading">
-            {name}
-          </Text>
+          {/* The crew's name at the Crew tab card's own head: 16/600. */}
+          <p className="truncate font-semibold text-foreground text-typed">{name}</p>
           {line === undefined ? null : (
             <Text render={<p />} variant="remark">
               {line}
