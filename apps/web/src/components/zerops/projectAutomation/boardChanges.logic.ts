@@ -19,13 +19,17 @@ import {
   type FlowPullRequest,
   type StandingReader,
   type WorkState,
+  unnamedStandingReader,
 } from "@t3tools/client-runtime/zerops";
+import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 
 export interface BoardChangeRow {
   readonly pull: FlowPullRequest;
+  /** Its Work title (`workTitleOf`), which its row is titled by. */
+  readonly title: string;
   /** The Work section HQ stands it in: the lane it stands in. */
   readonly state: WorkState;
   /** Who holds its move now (`changeHolder`): its row's lead. */
@@ -123,6 +127,7 @@ export function overviewSections(input: {
               : (authorName ?? "The author");
       const row: BoardChangeRow = {
         pull,
+        title: changeWorkTitle(pull, reader.workRows),
         state: workSection(step),
         holder: changeHolder({ next: pull.next, state: step.state }, reader, asks),
         who,
@@ -151,6 +156,7 @@ export function overviewSections(input: {
     return [
       {
         pull,
+        title: changeWorkTitle(pull, input.reader.workRows),
         state: "merged" as const,
         holder: { kind: "nobody" } as const,
         who: input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate",
@@ -164,7 +170,7 @@ export function overviewSections(input: {
             standing: pull.standing,
             work: pull.work,
           },
-          undefined,
+          { ...unnamedStandingReader, workRows: input.reader.workRows },
           { ladder: input.ladder },
         ),
         next: undefined,

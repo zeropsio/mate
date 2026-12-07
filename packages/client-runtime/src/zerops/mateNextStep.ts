@@ -25,7 +25,8 @@ import {
   type ChangeStatus,
   type StandingReader,
 } from "./changeStatus.ts";
-import { displayChangeTitle, type FlowPullRequest, type MateFlowChange } from "./projectFlow.ts";
+import { type FlowPullRequest, type MateFlowChange } from "./projectFlow.ts";
+import { changeWorkTitle } from "./work/workTitle.ts";
 import { changePressWords, type AskToMergeWords } from "./applicationLadder.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import {
@@ -261,8 +262,8 @@ export function changeStandingLine(
   const standing = change.standing;
   const title =
     status.place === "preview" && status.build !== undefined
-      ? previewBuildTitle(change)
-      : displayChangeTitle(change);
+      ? previewBuildTitle(change, reader)
+      : changeWorkTitle(change, reader.workRows);
   const github = change.pullRequest;
   const readerWords = changeStandingWords(change, row, reader);
   const words =
@@ -382,7 +383,7 @@ function standingSheetWords(
     readonly step: WorkStep;
   },
 ): StandingSheetWords {
-  const changeTitle = displayChangeTitle(change);
+  const changeTitle = changeWorkTitle(change, reader.workRows);
   const title = standingTitle(step, readerWords.draftLabel);
   const { noteKey: note, taskWords, tone, presses } = row;
   const draft = change.standing?.draft;

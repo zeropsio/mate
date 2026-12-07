@@ -51,6 +51,7 @@ import { useHqAppDetail } from "../../zerops/useHqAppDetail";
 import { useLinkedChange } from "../../zerops/useLinkedChange";
 import { useMateLook } from "../../zerops/useMateLook";
 import { useOpenMate } from "../../zerops/useOpenMate";
+import { useWorkChange } from "../../zerops/useAppWork";
 import ChatMarkdown from "../ChatMarkdown";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
 import type { AwaitedMateAnswer, MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
@@ -126,7 +127,11 @@ function NoticeMessageRow({
   readonly item: Extract<MateMessageItem, { kind: "notice" }>;
 }) {
   const change = useNoticeChange(item.about);
-  const { heading, settled } = mateNoticeLook(item, change);
+  const { heading, settled } = mateNoticeLook(
+    item,
+    change,
+    useWorkChange(item.about.appId, item.about),
+  );
   if (settled !== undefined)
     return (
       <SpeakerTurn
@@ -400,7 +405,11 @@ export function MateMessageRunLine({
 }
 
 function NoticeRunLine({ item }: { readonly item: Extract<MateMessageItem, { kind: "notice" }> }) {
-  const { heading } = mateNoticeLook(item, useNoticeChange(item.about));
+  const { heading } = mateNoticeLook(
+    item,
+    useNoticeChange(item.about),
+    useWorkChange(item.about.appId, item.about),
+  );
   return (
     <p className="min-w-0 truncate font-medium text-foreground" data-chat-kind="mate-notice">
       {heading}

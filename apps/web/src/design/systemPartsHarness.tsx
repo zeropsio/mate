@@ -396,12 +396,14 @@ function Harness() {
                   face={face("rose")}
                   line="Juno · Merged"
                   pull={MERGED}
+                  title={MERGED.title}
                 />
                 <ChangeRow
                   at={ago(27 * 60)}
                   face={face("rose")}
                   line="Juno · Merged"
                   pull={{ ...MERGED, number: 26, title: "A hidden browser for web work" }}
+                  title="A hidden browser for web work"
                 />
               </ChangeList>
             </NextRelease>
@@ -415,6 +417,7 @@ function Harness() {
                   onOpen={() => acted.push("review")}
                   open
                   pull={OPEN}
+                  title={OPEN.title}
                 />
               </ChangeList>
             </NextBlock>
@@ -432,6 +435,7 @@ function Harness() {
               onOpen={() => acted.push("review:32")}
               open
               pull={OPEN}
+              title={OPEN.title}
             />
             {/* Merged, and the stage's deploy of it failed: the one merged row that is not calm. */}
             <ChangeRow
@@ -440,6 +444,7 @@ function Harness() {
               line={changeRowLine("Juno", mergedChangeWords({ kind: "failed-on-stage" }))}
               onOpen={() => acted.push("review:34")}
               pull={{ ...MERGED, number: 34, title: "Gift wrapping at checkout" }}
+              title="Gift wrapping at checkout"
               tone="failed"
             />
             <ChangeRow
@@ -448,6 +453,7 @@ function Harness() {
               line={changeRowLine("Juno", "Merged · waits for production")}
               onOpen={() => acted.push("open:27")}
               pull={MERGED}
+              title={MERGED.title}
             />
             <ChangeRow
               at={ago(5)}
@@ -455,6 +461,7 @@ function Harness() {
               line={changeRowLine("Wren", "On stage")}
               onOpen={() => acted.push("open:30")}
               pull={{ ...MERGED, number: 30, title: "Settings as a centred window" }}
+              title="Settings as a centred window"
             />
             <ChangeRow
               at={LIVE.mergedAt}
@@ -462,6 +469,7 @@ function Harness() {
               line={changeRowLine("Juno", "Live in v0.1.3")}
               onOpen={() => acted.push("open:21")}
               pull={LIVE}
+              title={LIVE.title}
             />
             <ChangeRow
               face={face("olive")}

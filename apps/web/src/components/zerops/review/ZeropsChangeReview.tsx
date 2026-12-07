@@ -16,7 +16,6 @@ import {
   mergeNotes,
   changeLiveRelease,
   changeReadoutOfRecord,
-  displayChangeTitle,
   draftChatWorking,
   acceptedVersionOfRun,
   isVersionRun,
@@ -110,7 +109,8 @@ import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useHqPictureSource, type HqPictureSource } from "~/zerops/useProjectedHqPicture";
-import { useWorkChange } from "~/zerops/useAppWork";
+import { useAppWork, useWorkChange } from "~/zerops/useAppWork";
+import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { useReleaseFacts } from "~/zerops/useReleaseFacts";
 import { askMateThread, useAskMate } from "~/zerops/useAskMate";
 import { useZeropsChangeCommits } from "~/zerops/useZeropsChangeCommits";
@@ -299,7 +299,8 @@ function AdmittedChangeReview({
 }) {
   const { review } = detail;
   const change = work === undefined ? detail.change : { ...detail.change, work };
-  const look = changeReviewLook(change, version);
+  const look = changeReviewLook(change, version, false, work);
+  const { rows: appWorkRows } = useAppWork(change.appId);
   // Its release lines read as its card in the conversation reads them.
   const releases = useReleaseFacts(change.appId);
   const link = { appId: change.appId, repo: change.repo, number: change.number };
@@ -482,7 +483,7 @@ function AdmittedChangeReview({
         const related = changes?.find(matches) ?? listed?.find(matches);
         return related === undefined
           ? undefined
-          : { ...related, title: displayChangeTitle(related) };
+          : { ...related, title: changeWorkTitle(related, appWorkRows) };
       }}
       onAskMate={
         conversation.write &&
@@ -1213,7 +1214,12 @@ export function ChangeReviewView({
     setBaseRefusal(undefined);
     props.onPress?.(action);
   };
-  const look = changeReviewLook(change, props.selectedVersion, props.onAskMate !== undefined);
+  const look = changeReviewLook(
+    change,
+    props.selectedVersion,
+    props.onAskMate !== undefined,
+    props.workRow,
+  );
   const titleOf = (number: number) => props.relatedChange?.(number)?.title;
   const relations = mergeNotes(baseNote(change));
   const notes = baseNoteLines(relations, titleOf, look.title);

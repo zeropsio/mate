@@ -178,6 +178,7 @@ export {
   type ChangePlacement,
   type ChangeStatus,
   type StandingReader,
+  unnamedStandingReader,
 } from "./changeStatus.ts";
 export {
   changeLiveRelease,
@@ -455,7 +456,6 @@ export {
 } from "./servedAddresses.ts";
 export {
   changeKindTag,
-  displayChangeTitle,
   flowChange,
   flowAppChanges,
   flowChanges,

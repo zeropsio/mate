@@ -1867,6 +1867,7 @@ const waitingChange = (
     line: `shop #${String(number)}`,
     updatedAt: ago(40),
   },
+  title,
   state: place === "draft" ? "making" : "checked",
   holder: { kind: "person", userId: ME, name: "you" },
   who,
@@ -2005,6 +2006,7 @@ const grammarChange = (input: {
       updatedAt: ago(input.minutes),
       ...(input.next === undefined ? {} : { next: input.next }),
     },
+    title: input.title,
     state: input.state,
     holder: changeHolder(
       { next: input.next, state: input.state },

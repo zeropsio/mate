@@ -49,6 +49,8 @@ import { ChangeList, ChangeRow, ProjectLine, type ProjectLineView } from "./syst
 import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
 import { Text } from "~/components/ui/text";
+import { changeWorkTitle, type WorkTitleRows } from "@t3tools/client-runtime/zerops/work/workTitle";
+import { useAppWork } from "~/zerops/useAppWork";
 
 /** One code repository the Mate works in, as the tab draws it. */
 export interface ZeropsGitRepository {
@@ -105,6 +107,7 @@ export function ZeropsGitPanel({
   onCheckAgain,
 }: ZeropsGitPanelProps) {
   const { repositories } = model;
+  const { rows: workRows } = useAppWork(project?.groupId ?? null);
   return (
     // Its sections stand in the page's column, spaced as the page spaces its own.
     <div className="contents" data-zerops-surface="git-panel">
@@ -194,6 +197,7 @@ export function ZeropsGitPanel({
                           mateName={mateName}
                           onOpenChange={onOpenChange}
                           row={row}
+                          workRows={workRows}
                           // One verb, at the end of the repository's first row.
                           verb={
                             rowIndex === 0 ? (renderBlockAction?.(block) ?? undefined) : undefined
@@ -220,8 +224,10 @@ function WorkRow({
   mateName,
   verb,
   onOpenChange,
+  workRows,
 }: {
   readonly row: GitWorkRow;
+  readonly workRows: WorkTitleRows;
   readonly block: GitBlock;
   readonly face: ReactNode;
   readonly mateName: string | undefined;
@@ -256,6 +262,7 @@ function WorkRow({
       }
       open={row.open}
       pull={row.pull}
+      title={changeWorkTitle(row.pull, workRows)}
       tone={row.tone}
       verb={verb}
     />

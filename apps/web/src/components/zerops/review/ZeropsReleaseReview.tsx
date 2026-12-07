@@ -992,6 +992,7 @@ function useOutsideCommits({
   readonly mateNames: ReadonlyMap<string, string> | undefined;
   readonly now: number;
 }): OutsideCommits | undefined {
+  const { rows: workRows } = useAppWork(flow.groupId);
   const [asked, setAsked] = useState(false);
   const [unfolded, setUnfolded] = useState(false);
   const { flows } = useProjectFlows(
@@ -1013,6 +1014,7 @@ function useOutsideCommits({
               releaseChangeRows({
                 moved: recorded.moved,
                 marks: stageMarks({ contents: recorded.moved, stage, mainHeads }),
+                workRows,
               }),
               { mates, mateNames, now, ages: false },
             ),
@@ -1034,6 +1036,7 @@ function useOutsideCommits({
               releaseChangeRows({
                 moved: compared.contents,
                 marks: stageMarks({ contents: compared.contents, stage, mainHeads }),
+                workRows,
               }).filter((row) => row.change === undefined),
               { mates, mateNames, now, ages: false },
             ),
@@ -2043,6 +2046,7 @@ function RollbackData({
   const verbs = useFlowVerbs();
   const mateNames = useMateNames();
   const mates = useZeropsReviewMates(flow.groupId);
+  const { rows: workRows } = useAppWork(flow.groupId);
   const askMateToFix = useAskMateToFix();
   const now = useNowMs();
   const [press, setPress] = useState<ReviewPress>({ kind: "idle" });
@@ -2126,6 +2130,7 @@ function RollbackData({
           releaseChangeRows({
             moved: carriedMoved({ changes: told.changes, known: detail.changes, repositories }),
             marks: NO_MARKS,
+            workRows,
           }),
           { mates, mateNames, now, ages: true },
         ),
@@ -2139,7 +2144,7 @@ function RollbackData({
       ? moved
       : {
           state: "known",
-          rows: reviewRowsOf(releaseChangeRows({ moved: moved.moved, marks: NO_MARKS }), {
+          rows: reviewRowsOf(releaseChangeRows({ moved: moved.moved, marks: NO_MARKS, workRows }), {
             mates,
             mateNames,
             now,

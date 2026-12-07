@@ -1,4 +1,5 @@
-import { displayChangeTitle, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
+import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
+import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { ReactNode } from "react";
 
@@ -10,6 +11,7 @@ import type { HistoryChange } from "./ZeropsHistoryView";
 import { ChangeAge } from "./system/ChangeRow";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
+import { useAppWork } from "~/zerops/useAppWork";
 
 interface RecordedStageHistoryProps {
   readonly repo: GitRepoAt;
@@ -27,6 +29,7 @@ export function RecordedStageHistory({
   onOpenChange,
   children,
 }: RecordedStageHistoryProps) {
+  const { rows } = useAppWork(repo.appId);
   return (
     <div data-zerops-surface="recorded-stage-history">
       {changes === undefined ? (
@@ -41,7 +44,7 @@ export function RecordedStageHistory({
                 pressable
                 render={<button type="button" />}
                 size="sm"
-                title={displayChangeTitle(change)}
+                title={changeWorkTitle(change, rows)}
               />
             </li>
           ))}

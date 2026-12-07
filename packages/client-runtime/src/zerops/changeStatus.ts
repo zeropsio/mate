@@ -8,7 +8,7 @@ import { stopPreviewBuildPin } from "./changeAct.ts";
 import type { HqDeliveryEnvironment } from "./hq/environments.ts";
 import { changeWorkStep, MERGEABLE_CELLS, type WorkStep } from "./work/workStep.ts";
 import { CHECKING_WORD } from "./phaseWords.ts";
-import { displayChangeTitle } from "./projectFlow.ts";
+import { changeWorkTitle } from "./work/workTitle.ts";
 import { changeOnStage } from "./stageMarks.ts";
 import { standingFacts, type StandingFacts } from "./standingTable.ts";
 
@@ -394,7 +394,7 @@ export function changeWorkStatus(
   reader: StandingReader = unnamedStandingReader,
   placement: ChangePlacement = {},
 ): ChangeStatus & { readonly step: WorkStep } {
-  const title = displayChangeTitle(change);
+  const title = changeWorkTitle(change, reader.workRows);
   const facts = standingFacts(change);
   const step = changeWorkStep(change, {}, reader);
   const { word, waits: asks } = step;
@@ -429,7 +429,7 @@ export function changeWorkStatus(
         : undefined;
     const input = {
       place: "preview",
-      title: previewBuildTitle(change),
+      title: previewBuildTitle(change, reader),
       origin,
       state: build,
     } as const;
@@ -485,9 +485,12 @@ export function changeWorkStatus(
 }
 
 /** A Try builds the accepted title even when its Mate has described newer work. */
-export function previewBuildTitle(change: ChangeFacts): string {
+export function previewBuildTitle(
+  change: ChangeFacts,
+  reader: Pick<StandingReader, "workRows">,
+): string {
   const version = change.acceptedVersion;
   return change.previewBuild?.origin === "rebuild" && version !== undefined
     ? version.title
-    : displayChangeTitle(change);
+    : changeWorkTitle(change, reader.workRows);
 }

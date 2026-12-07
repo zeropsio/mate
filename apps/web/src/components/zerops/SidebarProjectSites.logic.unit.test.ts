@@ -30,6 +30,7 @@ import {
   sidebarStagePreviousChange,
 } from "../../design/sidebar-stage.fixtures.ts";
 
+import { changeWorkKey } from "@t3tools/shared/hqWork";
 import { expect, it } from "vite-plus/test";
 import { drawnChip, stageMenu, stageStopChip } from "./SidebarProductionChip.logic.ts";
 import {
@@ -38,6 +39,14 @@ import {
   productionShortcut,
   stageMergeDeploys,
 } from "./SidebarProjectSites.logic.ts";
+
+// The application's Work rows, which name the Stage's changes.
+const workRows = new Map(
+  [sidebarStageChange, sidebarStagePreviousChange].map((change) => [
+    changeWorkKey(change.repo, change.number),
+    { title: change.title, state: "merged" },
+  ]),
+);
 
 const AT = "2026-11-23T10:00:00.000Z";
 const { value: lease } = pooledDraftRead;
@@ -166,7 +175,7 @@ it("MN455: Sites shows which merged change a Stage did not take, with HQ's reaso
   expect(view?.sentence).toContain(failed.reason);
 });
 
-// witness: apps/web/src/components/zerops/SidebarProductionChip.logic.ts | const version = placeVersion(stop, { role: "stage", merged: input.merged }); → const version = placeVersion(stop, { role: "stage", merged: undefined });
+// witness: apps/web/src/components/zerops/SidebarProductionChip.logic.ts | merged: input.merged, → merged: undefined,
 it("MN358: A failed Stage names the active change Sites shows or the one service its address reaches", () => {
   const merged = [sidebarStageChange, sidebarStagePreviousChange];
   const stop = {
@@ -197,6 +206,7 @@ it("MN358: A failed Stage names the active change Sites shows or the one service
       ],
       creating: [],
       merged: changes,
+      workRows,
       nowMs: Date.parse(AT),
     }).stops[0];
   const still = `${sidebarStagePreviousChange.title} is still serving.`;

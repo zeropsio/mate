@@ -1,5 +1,7 @@
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
+import type { WorkTitleRows } from "./work/workTitle.ts";
+
 export interface StandingReader {
   readonly mateName: string;
   readonly userId?: string | undefined;
@@ -11,6 +13,8 @@ export interface StandingReader {
   ) =>
     | { readonly title: string; readonly authorUserId?: HqChange["authorUserId"] | undefined }
     | undefined;
+  /** The change's application's Work rows (appWork), by which a change is named (`workTitleOf`). */
+  readonly workRows?: WorkTitleRows | undefined;
 }
 
 export const unnamedStandingReader: StandingReader = {

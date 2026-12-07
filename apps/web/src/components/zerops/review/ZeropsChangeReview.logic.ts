@@ -281,6 +281,7 @@ export function changeSheetVerdict(
     clock: (iso: string) => CLOCK.format(new Date(iso)),
     relatedChange: (repo: string, number: number) =>
       repo === change.repo ? relatedChange?.(number) : undefined,
+    workRows: workRow === undefined ? undefined : new Map([[workRow.key, workRow]]),
   };
   const placement = { previews, ladder, environments: delivery?.environments };
   const status = changeWorkStatus({ ...change, work: workRow ?? change.work }, reader, placement);

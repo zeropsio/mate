@@ -46,16 +46,16 @@ it("MN190: A delivered conflict notice settles when HQ says its change merged or
   const { item } = repairNotice;
   const number = `#${item.about.number}`;
 
-  expect(mateNoticeLook(item, noticeChanges.conflict).settled).toBeUndefined();
+  expect(mateNoticeLook(item, noticeChanges.conflict, undefined).settled).toBeUndefined();
   for (const [change, settled] of [
     [noticeChanges.merged, "merged"],
     [noticeChanges.dropped, "closed"],
   ] as const) {
-    const named = mateNoticeLook(item, change);
+    const named = mateNoticeLook(item, change, { title: change.title, state: "merged" });
     expect(named.settled).toBe(settled);
     expect(named.heading).toContain(change.title);
     expect(named.heading).not.toContain(number);
-    expect(mateNoticeLook({ ...item, settled }, undefined).heading).toContain(number);
+    expect(mateNoticeLook({ ...item, settled }, undefined, undefined).heading).toContain(number);
   }
 });
 
@@ -65,6 +65,6 @@ it("MN319: A delivered repair notice reads failure details only from the build i
   const { item } = noticeStackLiterals.previewFailure;
   const notice = { ...item, about: { ...item.about, buildId: previewBuild.id } };
   const newer = { ...failedTryOnMain, previewBuild: { ...previewBuild, id: "another-try" } };
-  expect(mateNoticeLook(notice, failedTryOnMain).heading).toContain(previewBuild.reason);
-  expect(mateNoticeLook(notice, newer).heading).not.toContain(previewBuild.reason);
+  expect(mateNoticeLook(notice, failedTryOnMain, undefined).heading).toContain(previewBuild.reason);
+  expect(mateNoticeLook(notice, newer, undefined).heading).not.toContain(previewBuild.reason);
 });

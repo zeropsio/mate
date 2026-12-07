@@ -97,10 +97,7 @@ export function ChangeWorkCard({
   const { work, link } = change;
   // A Draft its Mate's crew worked in names the crew on its Built row.
   const crew = useCrewOfDraft(timeline?.threadRef?.environmentId ?? null, link);
-  const title = workTitleOf(
-    { repo: link.repo, title: change.title },
-    useWorkChange(link.appId, link),
-  );
+  const title = workTitleOf(link, useWorkChange(link.appId, link));
   // It stands in the chapter only as the work HQ links to the chapter's task; any other change its
   // turn left is the chat's, titled and open, whatever heading it follows.
   const chaptered = inChapter && chapter !== null && work.taskId === chapter.taskId;

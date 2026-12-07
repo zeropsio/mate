@@ -16,6 +16,7 @@
  * "belong to the previous conversations").
  */
 import { useAtomValue } from "@effect/atom-react";
+import { useAppWork } from "./useAppWork";
 import { changeDiscussion, discussionDemand } from "@t3tools/client-runtime/data";
 import {
   changeLandedEvents,
@@ -112,15 +113,17 @@ export function useZeropsChangeLandedEvents(
   const groupId = mate === undefined ? undefined : readZeropsMembership(mate.project).groupId;
   const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
   const { changes } = useAppsChanges(appIds);
+  const { rows: workRows } = useAppWork(groupId ?? null);
   return useMemo(() => {
     if (mate === undefined || groupId === undefined) return NONE;
     const events = changeLandedEvents(
       [...changes.values()].flatMap((app) => [...app.merged]),
       mate.project.id,
       groupId,
+      workRows,
     );
     return events.length === 0 ? NONE : events;
-  }, [changes, groupId, mate]);
+  }, [changes, groupId, mate, workRows]);
 }
 
 /**

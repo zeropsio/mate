@@ -259,7 +259,7 @@ it("ZV378: Stop pins a Rebuild by the build's own version, also while newer work
 });
 
 // witness: packages/client-runtime/src/zerops/draftLook.ts | body: version?.body ?? change.body, → body: change.body,
-it("ZV237: A reviewed version keeps the title and description it was accepted with after its draft moves; breaks: a version reads the unaccepted description.", () => {
+it("ZV237: A reviewed version keeps the description and head it was accepted with after its draft moves; breaks: a version reads the unaccepted description.", () => {
   const record = {
     ...change,
     ...L.newerWorkReader,
@@ -269,7 +269,6 @@ it("ZV237: A reviewed version keeps the title and description it was accepted wi
   } satisfies HqChange;
   const look = changeReviewLook(record, 1);
   expect(look).toMatchObject({
-    title: versionList[1]?.title,
     body: accepted.body,
     head: versionList[1]?.head,
     draft: false,
@@ -379,19 +378,4 @@ it("ZV313: A base repair sends its chosen instruction once to the change's Mate 
   actOnBasePress({ ...baseFirst, ...link }, standingFacts(baseFirst)!.basePresses![0]!, to);
   expect(opened).toEqual([{ ...link, number: layout.number }]);
   expect(sent).toEqual([]);
-});
-
-// witness: packages/client-runtime/src/zerops/draftLook.ts |       task: change.task, →       task: undefined,
-it("ZV543: A change's sheet is titled by the Board task HQ links it to, and by its own or its accepted version's title only without one; breaks: the sheet names the work by its Draft's title beside its card naming the task", () => {
-  const task = {
-    id: "greet",
-    title: "Greet each guest by name",
-    source: { kind: "unknown", type: "note" },
-  } as const;
-  const linked = { ...change, task, acceptedVersion: accepted, revision };
-  expect([
-    changeReviewLook(linked, undefined).title,
-    changeReviewLook(linked, 2).title,
-    changeReviewLook({ ...change, acceptedVersion: accepted }, 2).title,
-  ]).toEqual([task.title, task.title, accepted.title]);
 });

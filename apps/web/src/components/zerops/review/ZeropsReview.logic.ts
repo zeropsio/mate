@@ -11,12 +11,12 @@ import { appWorkRows, type AppWorkRead } from "@t3tools/client-runtime/data";
  */
 import {
   deployedVersion,
-  displayChangeTitle,
   type Moved,
   type ReviewPrimary,
   type ReleaseReplaces,
 } from "@t3tools/client-runtime/zerops";
 import { parseAttachmentUrl } from "@t3tools/shared/hqChanges";
+import { changeWorkTitle, type WorkTitleRows } from "@t3tools/client-runtime/zerops/work/workTitle";
 
 export type ReviewKind = "change" | "release" | "rollback" | "crew-task";
 
@@ -337,9 +337,6 @@ export function releaseOfferRows(work: AppWorkRead): ReadonlyArray<ReleaseChange
   }));
 }
 
-/** A squash commit's subject ends with the number of the change it landed: `Title (#54)`. */
-const LANDED_AS = /\s*\(#(\d+)\)\s*$/u;
-
 /**
  * What HQ compared, one row per change: a commit is the change HQ says it is — in the repository
  * it was compared in, since numbers are per repository — whose Mate wrote it and when, as its
@@ -349,6 +346,8 @@ const LANDED_AS = /\s*\(#(\d+)\)\s*$/u;
 export function releaseChangeRows(input: {
   readonly moved: ReadonlyArray<Moved>;
   readonly marks: ReadonlyMap<string, ReleaseStageMark>;
+  /** The application's Work rows (appWork), which name each change (`workTitleOf`). */
+  readonly workRows: WorkTitleRows | undefined;
 }): ReadonlyArray<ReleaseChangeRow> {
   const rows = new Map<string, ReleaseChangeRow>();
   const seen = new Set<string>();
@@ -364,7 +363,7 @@ export function releaseChangeRows(input: {
         title:
           change === null
             ? commit.subject
-            : displayChangeTitle({ repo: repository, title: change.title }).replace(LANDED_AS, ""),
+            : changeWorkTitle({ repository, number: change.number }, input.workRows),
         change: change === null ? undefined : { repository, number: change.number },
         ...(change === null ? { commit: { repository, sha: commit.sha } } : {}),
         mateProjectId: change?.mateProjectId,
@@ -476,21 +475,4 @@ export function productionBefore(input: {
           deployedVersion(service.appVersionName).label ?? (input.releasing ? replaced : undefined),
       })),
   };
-}
-
-const WEEK_MS = 6 * 24 * 60 * 60 * 1000;
-
-/** `14:10` today, `Tue` this week, `Sep 18` before: when, as short as a line wants it. */
-export function sinceWords(at: string | undefined, now: number): string | undefined {
-  if (at === undefined) return undefined;
-  const then = new Date(at);
-  if (Number.isNaN(then.getTime())) return undefined;
-  const today = new Date(now);
-  if (then.toDateString() === today.toDateString()) {
-    return `${String(then.getHours()).padStart(2, "0")}:${String(then.getMinutes()).padStart(2, "0")}`;
-  }
-  if (now - then.getTime() < WEEK_MS) {
-    return then.toLocaleDateString("en-US", { weekday: "short" });
-  }
-  return then.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }

@@ -93,9 +93,21 @@ export function useAppChanges(
               userId: user?.id,
               person,
               clock: (at) => formatShortTimestamp(at, timestampFormat),
+              workRows: work.rows,
             },
           }),
-    [address, changes, mateOf, person, placement.ladder, reading, timestampFormat, user?.id, waits],
+    [
+      address,
+      changes,
+      mateOf,
+      person,
+      placement.ladder,
+      reading,
+      timestampFormat,
+      user?.id,
+      waits,
+      work.rows,
+    ],
   );
   return { sections, stages, mateOf, goesLive: workGoesLive(placement.ladder) };
 }

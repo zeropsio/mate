@@ -28,6 +28,7 @@ import { useMemo } from "react";
 
 import { useProjectsServiceValues } from "./ZeropsAccountData";
 import { useMateCrewSnapshots } from "./crew/useCrew";
+import { useAppWork } from "./useAppWork";
 import { useHqAppDetailHold } from "./useHqAppDetail";
 import { useMatesLeases, type MateLeasesRead } from "./useMatesLeases";
 import { usePreviewStandingRead } from "./usePreviewStandingRead";
@@ -76,10 +77,12 @@ interface AddressContext {
 function usePlaceStops(
   { groupFlow, flow, productionSince }: AppPlaceAddressRead,
   stageTitle: AddressReaders["stageTitle"],
+  appId: string | null,
 ) {
+  const { rows: workRows } = useAppWork(appId);
   return useMemo(
-    () => appPlaceStops({ groupFlow, flow, productionSince }, stageTitle),
-    [groupFlow, flow, productionSince, stageTitle],
+    () => appPlaceStops({ groupFlow, flow, productionSince }, stageTitle, workRows),
+    [groupFlow, flow, productionSince, stageTitle, workRows],
   );
 }
 
@@ -87,8 +90,9 @@ function usePlaceStops(
 export function useAppPlaceAddresses(
   read: AppPlaceAddressRead,
   { stageTitle, formatMoment }: Pick<AddressReaders, "stageTitle" | "formatMoment">,
+  appId: string | null,
 ) {
-  const places = usePlaceStops(read, stageTitle);
+  const places = usePlaceStops(read, stageTitle, appId);
   const services = useProjectsServiceValues(
     places.flatMap(({ projectId }) => (projectId === undefined ? [] : [projectId])),
   );
@@ -109,7 +113,8 @@ export function useAppAddresses(
   { conversation, from: source }: AddressContext = {},
 ) {
   const { groupFlow, groupName, groupRead } = application;
-  const stops = usePlaceStops(application, stageTitle);
+  const stops = usePlaceStops(application, stageTitle, groupId ?? null);
+  const { rows: workRows } = useAppWork(groupId ?? null);
   const candidates = useHeldZeropsCandidates();
   const people = useAtomValue(shownHqPersonFactsAtom);
   const appId = groupRead === "known" ? groupId : undefined;
@@ -212,6 +217,7 @@ export function useAppAddresses(
         ...mate,
         ...(sitesReadLeases || conversation !== undefined ? observedCopies : undefined),
         activeVersions,
+        workRows,
       });
       const versionRuns = runs.get(mate.projectId);
       mateReads.set(mate.projectId, {
@@ -263,6 +269,7 @@ export function useAppAddresses(
     runVersions,
     services,
     stops,
+    workRows,
   ]);
   const read: AppAddressesRead =
     groupId === undefined

@@ -15,6 +15,7 @@ import { Loading } from "~/components/ui/loading";
 import { agoWords } from "@t3tools/shared/timeWords";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { useAccountOrgId } from "~/zerops/accountData";
+import { useAppWork } from "~/zerops/useAppWork";
 import { useNowMs } from "~/zerops/useNowMs";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 
@@ -55,12 +56,14 @@ export function ProjectHistory({
 }) {
   const personName = usePersonNames(useAccountOrgId() ?? undefined);
   const repository = flow === undefined ? undefined : groupRepository(flow.environments);
+  const { rows: workRows } = useAppWork(groupId);
   const releases = useMemo(
     () =>
       flow?.releasesKnown === true
         ? historyReleases({
             releases: flow.releases,
             merged: flow.merged,
+            workRows,
             failureOf: (release) =>
               releaseFailure(release, {
                 environmentInputs: flow.environmentInputs,
@@ -68,7 +71,7 @@ export function ProjectHistory({
               }),
           })
         : undefined,
-    [flow],
+    [flow, workRows],
   );
   return (
     <ProjectHistoryView
@@ -320,7 +323,8 @@ function HistoryChangeRow({
       face={face(pull.mateProjectId)}
       onOpen={open}
       // Its pull request on GitHub is its review's door: one row per change, nothing beside it.
-      pull={{ ...pull, title: change.title, pullRequest: undefined }}
+      pull={{ ...pull, pullRequest: undefined }}
+      title={change.title}
     />
   );
 }

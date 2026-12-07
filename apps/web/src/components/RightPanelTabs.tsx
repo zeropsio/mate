@@ -1,7 +1,9 @@
 import { useDraftChange } from "./zerops/review/reviewReads";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import type { ContextMenuItem, ResolvedKeybindingsConfig } from "@t3tools/contracts";
-import { addressAtUrl, displayChangeTitle, type AppAddress } from "@t3tools/client-runtime/zerops";
+import { addressAtUrl, type AppAddress } from "@t3tools/client-runtime/zerops";
+import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
+import { useAppWork } from "~/zerops/useAppWork";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
 import {
   Bot,
@@ -679,8 +681,9 @@ function DraftTabFace(props: {
   readonly onClose: () => void;
 }) {
   const { pull } = useDraftChange(props.surface);
+  const { rows } = useAppWork(props.surface.groupId);
   return (
-    <SurfaceTabFace {...props} title={pull === undefined ? "Draft" : displayChangeTitle(pull)} />
+    <SurfaceTabFace {...props} title={pull === undefined ? "Draft" : changeWorkTitle(pull, rows)} />
   );
 }
 

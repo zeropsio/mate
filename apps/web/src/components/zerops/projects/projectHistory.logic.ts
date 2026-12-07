@@ -1,6 +1,5 @@
 /** Recorded release membership supplies overview history; release states use the existing domain rows. */
 import {
-  displayChangeTitle,
   type CanonicalEnvironmentRow as EnvironmentRow,
   type FlowPullRequest,
   type FlowReleaseRow,
@@ -8,6 +7,7 @@ import {
   type ReleaseFailure,
 } from "@t3tools/client-runtime/zerops";
 import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
+import { changeWorkTitle, type WorkTitleRows } from "@t3tools/client-runtime/zerops/work/workTitle";
 
 /** How many releases History shows before *Show all*. */
 const HISTORY_RELEASES = 5;
@@ -66,6 +66,8 @@ export function historyReleases<R extends HistoryReleaseInput>(input: {
   /** Newest first, as the flow lists them. */
   readonly releases: ReadonlyArray<R>;
   readonly merged: ReadonlyArray<FlowPullRequest>;
+  /** The application's Work rows (appWork), which name each recorded change. */
+  readonly workRows: WorkTitleRows | undefined;
   /** How a release did not go through (`releaseFailure`); none where it did, or is on its way. */
   readonly failureOf?: ((release: R) => ReleaseFailure | undefined) | undefined;
 }): ReadonlyArray<HistoryRelease> {
@@ -100,7 +102,7 @@ export function historyReleases<R extends HistoryReleaseInput>(input: {
       recorded: release.history?.changes.map((recorded) => ({
         repository: recorded.repo,
         number: recorded.number,
-        title: changeTitle(displayChangeTitle(recorded)),
+        title: changeTitle(changeWorkTitle(recorded, input.workRows)),
         pull: changes.find(
           (change) => change.repository === recorded.repo && change.number === recorded.number,
         ),

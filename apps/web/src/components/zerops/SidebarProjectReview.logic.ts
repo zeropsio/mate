@@ -27,7 +27,6 @@ import {
   type ChangePlacement,
   type ChangeStatus,
   changeReference,
-  displayChangeTitle,
   workChangeTone,
 } from "@t3tools/client-runtime/zerops";
 import {
@@ -36,6 +35,7 @@ import {
   type WorkStep,
 } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateFlowChange } from "@t3tools/client-runtime/zerops/projectFlow";
+import { changeWorkTitle, type WorkTitleRows } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import {
@@ -208,7 +208,9 @@ export function mateStandingRows(
 }
 
 type WorkLine = HqMateWork["lines"][number];
-type WorkChange = Pick<MateFlowChange, "repo" | "title"> & { readonly branch?: string | undefined };
+type WorkChange = Pick<MateFlowChange, "repo" | "number"> & {
+  readonly branch?: string | undefined;
+};
 
 interface WorkWriter {
   readonly piece: string;
@@ -257,18 +259,27 @@ const workPhrases = {
   branch: "branch",
 } as const;
 
-/** HQ supplies the attachment. The branch title only supplies words for an unattached writer. */
+/**
+ * HQ supplies the attachment. The Work title of the change on a branch (`workTitleOf`) only
+ * supplies words for an unattached writer.
+ */
 export function mateWorkRows(
   work: HqMateWork | undefined,
   changes: ReadonlyArray<WorkChange>,
   linked: boolean,
+  workRows: WorkTitleRows | undefined,
 ): MateWorkRows {
   if (work === undefined) return noWork;
   const titles = new Map(
     changes.flatMap((change) =>
       change.branch === undefined
         ? []
-        : [[JSON.stringify([change.repo, change.branch]), displayChangeTitle(change)] as const],
+        : [
+            [
+              JSON.stringify([change.repo, change.branch]),
+              changeWorkTitle(change, workRows),
+            ] as const,
+          ],
     ),
   );
   const unattached: WorkLine[] = [];
@@ -400,6 +411,7 @@ export function useZeropsMateStanding(
       userId,
       person,
       clock,
+      workRows,
       relatedChange: (repo, number) =>
         detail?.find((change) => change.repo === repo && change.number === number) ??
         changes?.find((change) => change.repo === repo && change.number === number),
@@ -413,7 +425,12 @@ export function useZeropsMateStanding(
       const work = workRows.get(changeWorkKey(change.repo, change.number));
       return work === undefined ? change : { ...change, work };
     });
-    const work = mateWorkRows(report?.work, mateDetails ?? mateChanges, report?.linked === true);
+    const work = mateWorkRows(
+      report?.work,
+      mateDetails ?? mateChanges,
+      report?.linked === true,
+      workRows,
+    );
     const asks = workAsksOf(waits);
     return {
       rows:

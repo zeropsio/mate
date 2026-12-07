@@ -4,6 +4,7 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { ReleaseHistory } from "@t3tools/shared/hqRelease";
 import { changeWorkKey } from "@t3tools/shared/hqWork";
+import type { WorkTitleRows } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { Schema } from "effect";
 import {
   knownCopies,
@@ -211,13 +212,14 @@ it("MN249: A Merge or Drop in the transcript also settles the repair notice for 
 function menuItem(
   change: (typeof navigationStandingLiterals)[number],
   among = navigationStandingLiterals,
+  withReader: typeof reader & { readonly workRows?: WorkTitleRows } = reader,
 ) {
   return menuStandingItem({
     change,
     among,
     groupId,
     by: undefined,
-    reader,
+    reader: withReader,
   });
 }
 
@@ -369,10 +371,15 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
     revision: { head: "a".repeat(40), text: "words-1", state: "ready" },
   } satisfies HqChange;
   const detail = { ...author, ...readyDraftReader };
-  const [overview] = overviewStandingRows([change], "mate", reader);
-  const named = { ...reader, person: () => "Dana" };
+  const work = { title: change.title, state: "making" };
+  const titled = {
+    ...reader,
+    workRows: new Map([[changeWorkKey(change.repo, change.number), work]]),
+  };
+  const [overview] = overviewStandingRows([change], "mate", titled);
+  const named = { ...titled, person: () => "Dana" };
   const standing = mateStandingRows([{ ...change, authorUserId: "dana" }], named);
-  const menu = menuItem(change, [change])!;
+  const menu = menuItem(change, [change], titled)!;
   const yourApp = { preview: undefined, changes: [change], history: [detail] };
   const { sites } = mateAddressSites({
     projectId: "mate",
@@ -424,7 +431,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
       new Set(),
     ),
   ).toBe("work");
-  const look = changeReviewLook(detail, undefined);
+  const look = changeReviewLook(detail, undefined, false, work);
   expect(look).toMatchObject({ body: author.body, title: author.title, draft: true });
   expect(changeStandingWords(detail, look.row, { ...named, userId: "ada" }).ready).toContain(
     "Dana",

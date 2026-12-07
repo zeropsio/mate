@@ -38,6 +38,7 @@ import { isSlashCommand } from "@t3tools/shared/userAsk";
 import { productionProjectOf, type EnvironmentPlace } from "./groupRows.ts";
 import { changePressWords } from "./applicationLadder.ts";
 import { movedCount, type Moved } from "./releaseCompare.ts";
+import { changeWorkTitle, type WorkTitleRows } from "./work/workTitle.ts";
 
 export type FlowPullRequestKind = "code" | "recipe";
 
@@ -139,21 +140,6 @@ export interface FlowPullRequest extends ChangeStandingRecord {
  */
 export function isRecipeProposal(pull: Pick<FlowPullRequest, "kind" | "title">): boolean {
   return pull.kind === "recipe" && pull.title === RECIPE_PROPOSAL_TITLE;
-}
-
-/**
- * The title a person reads, as HQ titles the change's Work: its linked task's title, else "Setup
- * files" for the recipe repository's change (its proposal keeps zcp's title in HQ to be known by),
- * else its own. One work reads one name on the Board, in the pill, on its card and in its sheet.
- */
-export function displayChangeTitle(
-  change: (Pick<FlowPullRequest, "kind" | "title"> | Pick<HqChange, "repo" | "title">) & {
-    readonly task?: { readonly title: string } | undefined;
-  },
-): string {
-  if (change.task !== undefined) return change.task.title;
-  const setup = "kind" in change ? change.kind === "recipe" : change.repo === RECIPE_REPO;
-  return setup ? "Setup files" : change.title;
 }
 
 /** Every change in HQ is onto `main`. */
@@ -393,6 +379,7 @@ export function changeLandedEvents(
   changes: ReadonlyArray<FlowPullRequest>,
   mateProjectId: string | undefined,
   groupId: string,
+  workRows: WorkTitleRows | undefined,
 ): ReadonlyArray<ChangeLandedEvent> {
   if (mateProjectId === undefined) return [];
   const events: Array<ChangeLandedEvent> = [];
@@ -405,7 +392,7 @@ export function changeLandedEvents(
       groupId,
       repository: change.repository,
       number: change.number,
-      title: displayChangeTitle(change),
+      title: changeWorkTitle(change, workRows),
       line: change.line,
       landedAt,
     });

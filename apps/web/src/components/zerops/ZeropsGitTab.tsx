@@ -71,6 +71,7 @@ import type { RepoState } from "./gitMirror.logic";
 import { gitWorkRows, lineWork, type MateLine } from "./matePanels.logic";
 import type { MatePanelProject } from "./MatePanelPlaces";
 import { projectLine } from "./system";
+import { useAppWork } from "~/zerops/useAppWork";
 import { ZeropsGitPanel } from "./ZeropsGitPanel";
 import { ZeropsMateVerb } from "./ZeropsMateCard";
 
@@ -379,12 +380,13 @@ function KnownGitTab({
   );
   // The project's line for this Mate, with its work on disk as the beads that are no change yet.
   const line = props.line;
+  const { rows: workRows } = useAppWork(props.appId ?? null);
   const lineView = useMemo(
     () =>
       line === undefined || line.mine === undefined
         ? undefined
-        : projectLine({ ...line, work: lineWork(rows, line.mine) }),
-    [line, rows],
+        : projectLine({ ...line, work: lineWork(rows, line.mine), workRows }),
+    [line, rows, workRows],
   );
 
   /**

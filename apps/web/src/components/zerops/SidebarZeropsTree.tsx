@@ -7,6 +7,7 @@ import {
   type NeedsYouItem,
 } from "@t3tools/client-runtime/data";
 import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
+import type { WorkTitleRows } from "@t3tools/client-runtime/zerops/work/workTitle";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import { KeptGitQuestions } from "./KeptGitQuestions";
 import { menuMateKeys, shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
@@ -659,7 +660,7 @@ interface ProjectLatest {
   readonly out: () => void;
   readonly drag: (event: ReactPointerEvent<HTMLElement>) => void;
   readonly production: ((nowMs: number) => ChipMenuModel) | undefined;
-  readonly stages: ((nowMs: number) => ChipMenuModel) | undefined;
+  readonly stages: ProjectSitesInput["stages"];
   /** The project's own page. */
   readonly openPage: () => void;
 }
@@ -669,7 +670,7 @@ interface ProjectRefs {
   readonly out: () => void;
   readonly drag: (event: ReactPointerEvent<HTMLElement>) => void;
   readonly production: (nowMs: number) => ChipMenuModel;
-  readonly stages: (nowMs: number) => ChipMenuModel;
+  readonly stages: NonNullable<ProjectSitesInput["stages"]>;
   /** The project's own page. */
   readonly openPage: () => void;
 }
@@ -912,7 +913,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         latest()?.drag(event);
       },
       production: (nowMs) => latest()?.production?.(nowMs) ?? NO_PLACES,
-      stages: (nowMs) => latest()?.stages?.(nowMs) ?? NO_PLACES,
+      stages: (nowMs, workRows) => latest()?.stages?.(nowMs, workRows) ?? NO_PLACES,
       openPage: () => {
         latest()?.openPage();
       },
@@ -1742,7 +1743,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const stagesMenu =
       stages.length === 0 && projectFlow.creatingStages.length === 0
         ? undefined
-        : (nowMs: number) =>
+        : (nowMs: number, workRows: WorkTitleRows | undefined) =>
             stageMenu({
               stages: stages.map(({ name, stop, serving }, index) => ({
                 projectId: stop.id,
@@ -1770,6 +1771,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                 name: creation.name,
               })),
               merged: flow?.merged,
+              workRows,
               nowMs,
             });
     const dragOf =

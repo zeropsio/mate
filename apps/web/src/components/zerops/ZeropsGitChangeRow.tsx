@@ -1,7 +1,6 @@
 import {
   changeKindTag,
   workChangeTone,
-  displayChangeTitle,
   type GitOverviewChange,
 } from "@t3tools/client-runtime/zerops";
 import { Button } from "../ui/button";
@@ -14,11 +13,14 @@ import { useMateLook } from "~/zerops/useMateLook";
 /** The same projected change and review action in the overview and repository detail. */
 export function ZeropsGitChangeRow({
   change: { pull, line, standing },
+  title,
   project,
   repo,
   onOpen,
 }: {
   readonly change: GitOverviewChange;
+  /** The change's Work title (`workTitleOf`). */
+  readonly title: string;
   readonly project: string;
   readonly repo: string;
   readonly onOpen?: (() => void) | undefined;
@@ -27,7 +29,7 @@ export function ZeropsGitChangeRow({
   return (
     <Row
       lead={<MateFace size={32} state="idle" {...look} />}
-      title={<span data-zerops-surface="pull-request-title">{displayChangeTitle(pull)}</span>}
+      title={<span data-zerops-surface="pull-request-title">{title}</span>}
       line={
         <span className="flex items-center gap-1.5">
           <span>{line}</span>

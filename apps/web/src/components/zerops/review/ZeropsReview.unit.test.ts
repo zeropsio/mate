@@ -812,6 +812,7 @@ it("RV3: A release's rows open each change in the repository it was compared in,
       },
     ],
     marks: new Map(),
+    workRows: undefined,
   });
   expect(rows.map((row) => row.change)).toEqual([
     { repository: "web", number: 3 },

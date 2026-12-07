@@ -387,7 +387,15 @@ type TextEvidence = Omit<Parameters<typeof workCellText>[1], "mate">;
 export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepReader): WorkStep {
   const detail = row.detail;
   const evidence = detail ?? row.changeEvidence;
-  const look = detail === undefined ? undefined : changeReviewLook(detail, row.selectedVersion);
+  const look =
+    detail === undefined
+      ? undefined
+      : changeReviewLook(
+          detail,
+          row.selectedVersion,
+          false,
+          row.title === undefined ? undefined : { title: row.title, state: row.state },
+        );
   // Every word here names the Mate (its press, its fix, its work); a work a person holds names
   // that person, never its Mate.
   const mate = (row.holder?.kind === "person" ? undefined : row.holderName) ?? reader.mateName;

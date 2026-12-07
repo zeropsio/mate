@@ -25,12 +25,12 @@ import {
   sameCommit,
   SHORT_SHA_LENGTH,
 } from "./versionName.ts";
-import { workTitleOf } from "./work/workTitle.ts";
+import { changeWorkTitle, type WorkTitleRows } from "./work/workTitle.ts";
 
-/** A merged change, as HQ or the flow names it: a Stage's commit names only its merge. */
+/** A merged change, as HQ or the flow keys it: a Stage's commit names only its merge. */
 export type MergedChange =
-  | Pick<HqChange, "repo" | "title" | "mergedSha" | "mergedAt">
-  | Pick<FlowPullRequest, "kind" | "title" | "mergeCommitSha" | "mergedAt">;
+  | Pick<HqChange, "repo" | "number" | "mergedSha" | "mergedAt">
+  | Pick<FlowPullRequest, "repository" | "number" | "mergeCommitSha" | "mergedAt">;
 
 /** The version a Stage runs, with the merge that produced it where one is known. */
 export interface StageVersion {
@@ -59,7 +59,13 @@ export type PlaceVersion = (StageVersion | ProductionVersion) & {
 };
 
 export type PlaceVersionOf =
-  | { readonly role: "stage"; readonly merged?: ReadonlyArray<MergedChange> | undefined }
+  | { readonly role: "stage"; readonly merged?: undefined }
+  | {
+      readonly role: "stage";
+      readonly merged: ReadonlyArray<MergedChange> | undefined;
+      /** The application's Work rows (appWork), which name the merge it runs. */
+      readonly workRows: WorkTitleRows | undefined;
+    }
   | { readonly role: "production"; readonly since?: string | undefined };
 
 const shaOf = (change: MergedChange) =>
@@ -87,7 +93,9 @@ export function placeVersion(
       label,
       sha,
       key: sha ?? label,
-      ...(change === undefined ? {} : { title: workTitleOf(change) }),
+      ...(change === undefined || !("workRows" in of)
+        ? {}
+        : { title: changeWorkTitle(change, of.workRows) }),
       ...(change?.mergedAt == null ? {} : { at: change.mergedAt }),
     };
   }

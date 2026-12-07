@@ -103,6 +103,8 @@ import { useRunningNow } from "~/zerops/activity/useRunningNow";
 import { useOpenReview } from "~/zerops/review";
 import { useReleaseComparisons, type ComparedCommits } from "~/zerops/useReleaseComparisons";
 import { useHqAppDetail, useHqAppFailure } from "~/zerops/useHqAppDetail";
+import { useAppWork } from "~/zerops/useAppWork";
+import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
 import { Button } from "../ui/button";
@@ -384,6 +386,7 @@ function ZeropsProjectStopDetailPage({
   const recipeFailure = useHqAppFailure(groupId);
   // Whether HQ has answered the application's detail (its recipe, its releases), or said why not.
   const hqDetail = useHqAppDetail(groupId);
+  const { rows: workRows } = useAppWork(groupId);
   const hqAnswered =
     hqDetail.read === "read" ||
     hqDetail.failure !== null ||
@@ -623,6 +626,7 @@ function ZeropsProjectStopDetailPage({
       : changesOfRelease(
           waitingChanges,
           flow.releases.find((entry) => entry.tag === releasingTag),
+          workRows,
         );
 
   return (
@@ -1190,6 +1194,7 @@ export function ZeropsStopPane({
   readonly enablingServiceId?: string | null;
   readonly routeTrouble?: string | null;
 }) {
+  const { rows: workRows } = useAppWork(groupId);
   const [allReleases, setAllReleases] = useState(false);
   // The part of the vault its drawer opens at: a part's row of the aside's card; else its top.
   const [vaultPart, setVaultPart] = useState<string | undefined>(undefined);
@@ -1313,6 +1318,7 @@ export function ZeropsStopPane({
         onOpen={onOpenPull === undefined ? undefined : (from) => onOpenPull(pull, from)}
         open={open}
         pull={pull}
+        title={changeWorkTitle(pull, workRows)}
       />
     );
   });

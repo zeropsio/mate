@@ -1,4 +1,4 @@
-next: WSA154
+next: WSA155
 
 - WSA144 — A work's sheet offers What changed once, as its own section: the steps it stands, drawn from the card's, carry no What changed press, and every other press stays; breaks: the sheet shows a What changed link a few lines above its What changed section
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
@@ -137,7 +137,7 @@ next: WSA154
 - WSA137 — Where HQ offers a Draft's reader both Accept and Accept and merge, the reader's step holds both, HQ's first as its filled press and the other beside it; breaks: the other Accept stands under the step, a second press for one decision in another place
 - WSA138 — Work whose Work row names no conversation waits in its Mate's main conversation whether or not the turns holding its card are read; breaks: the indicator above the composer counts fewer than Needs you holds for the Mate while its earlier turns are not loaded
 - WSA139 — A numbered work card is headed by the work's title and its number in a task's chapter as in the chat, and folded to one row it keeps both; breaks: a card or an older chapter's row is named Change #9 beside the pill and Needs you naming it by its title
-- WSA140 — A piece of work is named by HQ's Work row, its Board task's title where HQ links one; before that row is read, by its Draft as HQ titles a change; by its number only with neither read; breaks: Needs you names a Draft by its own title beside its card, the pill and the indicator naming it by its task
+- WSA154 — A change is named by the title of its Work row from HQ; with that row unread or standing unknown, by its number and never by a title the client derives; breaks: a change whose row HQ has not sent is named "Work details unavailable"
 - WSA141 — A crew's set-up that stands names no time where a copy's time was not recorded or its copies already stood; breaks: a crew set up hours ago reads as set up now
 - WSA142 — Only HQ's offer or its naming makes the reader a checked change's merger; a guess that lands on the reader names any merger instead; breaks: the reader is drawn a Merge HQ never offered them, a press that does nothing
 - WSA143 — A numbered change in a task's chapter has a ladder when open and a phase mark when folded. The folded row names the failure beside its recovery press

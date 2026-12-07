@@ -1,3 +1,4 @@
+import { changeWorkKey } from "@t3tools/shared/hqWork";
 import { expect, it } from "vite-plus/test";
 
 import { placeVersion } from "./placeVersion.ts";
@@ -12,26 +13,30 @@ const running = (sha: string) =>
 it("ZV406: Stage names the merge it is serving even after a newer merge", () => {
   const deployed = {
     repo: "web",
-    title: "Show notes by tag",
+    number: 4,
     mergedSha: "a".repeat(40),
     mergedAt: "2026-11-28T07:15:00Z",
   };
   const next = {
     ...deployed,
-    title: "Filter results",
+    number: 5,
     mergedSha: "b".repeat(40),
     mergedAt: "2026-11-28T07:20:00Z",
   };
   const merged = [next, deployed];
-  expect(placeVersion(running("aaaaaaa"), { role: "stage", merged })).toEqual({
+  const workRows = new Map([
+    [changeWorkKey("web", 4), { title: "Show notes by tag", state: "merged" }],
+    [changeWorkKey("web", 5), { title: "Filter results", state: "merged" }],
+  ]);
+  expect(placeVersion(running("aaaaaaa"), { role: "stage", merged, workRows })).toEqual({
     role: "stage",
     label: "aaaaaaa",
     sha: "aaaaaaa",
     key: "aaaaaaa",
-    title: deployed.title,
+    title: "Show notes by tag",
     at: deployed.mergedAt,
   });
-  expect(placeVersion(running("ccccccc"), { role: "stage", merged })).toEqual({
+  expect(placeVersion(running("ccccccc"), { role: "stage", merged, workRows })).toEqual({
     role: "stage",
     label: "ccccccc",
     sha: "ccccccc",

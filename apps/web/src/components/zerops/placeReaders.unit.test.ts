@@ -54,8 +54,8 @@ const evidence = {
     { id: stageId, target: { kind: "zerops", projectId: ProjectId.make("sprig-stage") } },
   ],
   merged: [
-    { kind: "code", title: "Next merge", mergeCommitSha: incomingSha, mergedAt: at },
-    { kind: "code", title: "Show notes by tag", mergeCommitSha: activeSha, mergedAt: at },
+    { repository: "web", number: 2, mergeCommitSha: incomingSha, mergedAt: at },
+    { repository: "web", number: 1, mergeCommitSha: activeSha, mergedAt: at },
   ],
 } as const;
 
@@ -65,6 +65,7 @@ it("MN519: For one Stage still serving its previous merge while the next one bui
   const places = appPlaceStops(
     { groupFlow, flow: evidence, productionSince: undefined },
     () => "Stage",
+    undefined,
   );
   // Sites: the address line and the place's version line.
   const addresses = appAddresses({ places, mates: [], services: {}, formatMoment });

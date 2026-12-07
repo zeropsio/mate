@@ -5,6 +5,7 @@ import {
 } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { OUTSIDE_MATE } from "@t3tools/client-runtime/zerops/groupFlow";
 import { placeVersion, type MergedChange } from "@t3tools/client-runtime/zerops/placeVersion";
+import type { WorkTitleRows } from "@t3tools/client-runtime/zerops/work/workTitle";
 import type { GitDelivery } from "@t3tools/client-runtime/zerops";
 import type { HqEnvironmentTarget } from "@t3tools/shared/hqEnvironment";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
@@ -942,6 +943,8 @@ export function stageMenu(input: {
   /** Stages being created that the listing does not hold yet. */
   readonly creating: ReadonlyArray<{ readonly projectId: string; readonly name: string }>;
   readonly merged: ReadonlyArray<MergedChange> | undefined;
+  /** The application's Work rows (appWork), which name the change a Stage serves. */
+  readonly workRows: WorkTitleRows | undefined;
   readonly nowMs: number;
 }): ChipMenuModel {
   const listed = input.stages.map((stage): ChipMenuStop => {
@@ -987,7 +990,11 @@ export function stageMenu(input: {
         ...(stop.state === "empty" ? { empty: true as const } : {}),
       };
     }
-    const version = placeVersion(stop, { role: "stage", merged: input.merged });
+    const version = placeVersion(stop, {
+      role: "stage",
+      merged: input.merged,
+      workRows: input.workRows,
+    });
     const title = version?.role === "stage" ? version.title : undefined;
     const service = stop.addresses.length === 1 ? stop.addresses[0]?.service : undefined;
     const serving =

@@ -1,5 +1,5 @@
 import { isActiveChange, type HqChange } from "@t3tools/shared/hqChanges";
-import { workTitleOf } from "./work/workTitle.ts";
+import { workTitleOf, type WorkTitleRow } from "./work/workTitle.ts";
 import { standingFacts } from "./standingTable.ts";
 
 type DraftDisposition = "open" | "accepted" | "dropped" | "unread";
@@ -16,22 +16,22 @@ export function draftDisposition(change: {
   return change.acceptedVersion === undefined ? "unread" : "accepted";
 }
 
-/** The one HQ read a review draws. Its accepted text stays with its version. */
+/**
+ * The one HQ read a review draws, titled by the change's Work row (`workTitleOf`). Its accepted
+ * text stays with its version.
+ */
 export function changeReviewLook(
   change: HqChange,
   selectedVersion: number | undefined,
   mayAskMate = false,
+  row?: WorkTitleRow | undefined,
 ) {
   const draft = selectedVersion === undefined && change.revision !== undefined;
   const version = draft ? undefined : change.acceptedVersion;
   return {
     row: standingFacts(change, mayAskMate),
     open: isActiveChange(change.state) && change.pullRequest?.state !== "merged",
-    title: workTitleOf({
-      repo: change.repo,
-      title: version?.title ?? change.title,
-      task: change.task,
-    }),
+    title: workTitleOf(change, row),
     body: version?.body ?? change.body,
     head: version?.head ?? change.head,
     draft,

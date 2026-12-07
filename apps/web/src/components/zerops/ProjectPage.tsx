@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { NeedsYouItem, ReadAccessRead } from "@t3tools/client-runtime/data";
-import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { workReference } from "@t3tools/shared/hqWork";
 import { useMemo } from "react";
 
@@ -168,18 +167,8 @@ function ProjectOverviewRead<T>({
       const first = release.carried?.values().next().value;
       const row = first === undefined ? undefined : workRows.get(first);
       const change = row?.change ?? (first === undefined ? null : workReference(first).change);
-      const draft =
-        change === null
-          ? undefined
-          : flow?.merged.find(
-              ({ number, repository }) => number === change.number && repository === change.repo,
-            );
-      const title =
-        row?.state !== "unknown" && row !== undefined
-          ? row.title
-          : draft === undefined
-            ? undefined
-            : workTitleOf(draft);
+      // Named only by its Work row once read; before that the line says its number alone.
+      const title = row === undefined || row.state === "unknown" ? undefined : row.title;
       step = {
         title: `${release.tag ?? "A release"} is ready to go live`,
         line:

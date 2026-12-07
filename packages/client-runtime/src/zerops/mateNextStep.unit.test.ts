@@ -1,4 +1,5 @@
 import { expect, it } from "vite-plus/test";
+import { changeWorkKey } from "@t3tools/shared/hqWork";
 
 import { composerStartQuestion } from "./__fixtures__/mateStanding.ts";
 import { changeWorkStatus } from "./changeStatus.ts";
@@ -187,7 +188,10 @@ it("ZV227: A Draft keeps its title and standing for every reader HQ answers, wit
     if (change.standing?.draft == null) continue;
     const known = change.standing.draft.kind !== "unknown";
     const facts = { ...change, authorUserId: "dana" };
-    const author = changeStandingLine(facts, { ...reader, userId: "dana" });
+    const workRows = new Map([
+      [changeWorkKey(change.repo, change.number), { title: change.title }],
+    ]);
+    const author = changeStandingLine(facts, { ...reader, workRows, userId: "dana" });
     expect(author, change.title).toMatchObject({
       title: change.title,
       presses: change.may,
@@ -196,7 +200,7 @@ it("ZV227: A Draft keeps its title and standing for every reader HQ answers, wit
     for (const userId of ["colleague", "merger"]) {
       const colleague = changeStandingLine(
         { ...facts, may: [], asks: false, work: { ...facts.work!, ask: null } },
-        { ...reader, userId },
+        { ...reader, workRows, userId },
       );
       expect(colleague, `${userId}: ${change.title}`).toMatchObject({
         title: change.title,

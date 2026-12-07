@@ -14,9 +14,15 @@ import { useAccountOrgId, useDetailDemand, useProjection } from "./accountData";
 const EMPTY = Atom.make(EMPTY_APP_WORK);
 const NO_OFFERS = Atom.make<ReadonlyArray<readonly [string, number]>>([]);
 
+/** One application's Work, held while the caller is drawn. */
 export function useAppWork(appId: string | null) {
-  const orgId = useAccountOrgId();
   useDetailDemand("hqAppWork", undefined, appId);
+  return useHeldAppWork(appId);
+}
+
+/** One application's Work, as far as the open application's surfaces hold it; holds none. */
+export function useHeldAppWork(appId: string | null) {
+  const orgId = useAccountOrgId();
   return useProjection(appWork, orgId === null || appId === null ? null : { orgId, appId }, EMPTY);
 }
 

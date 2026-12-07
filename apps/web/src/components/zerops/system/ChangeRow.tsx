@@ -8,11 +8,7 @@
  * its bead as the line draws it, its title, then columns — what stops it, where anything does;
  * whose and when; *Review* where a review is due, else the mark of where the row leads.
  */
-import {
-  displayChangeTitle,
-  flowStandingLine,
-  type FlowPullRequest,
-} from "@t3tools/client-runtime/zerops";
+import { flowStandingLine, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
 import { ArrowUpRightIcon, ChevronRightIcon, GitMergeIcon, GitPullRequestIcon } from "lucide-react";
 import { use, useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -106,13 +102,14 @@ export function ChangeAge({
 }
 
 /** What a row is about: a change, by its pull request; or work that is no change yet, by its words. */
-type ChangeRowSubject =
-  | { readonly pull: FlowPullRequest; readonly title?: undefined }
-  | {
-      readonly pull?: undefined;
-      /** "3 files not committed yet", "Could not read this repository". */
-      readonly title: string;
-    };
+type ChangeRowSubject = {
+  readonly pull?: FlowPullRequest | undefined;
+  /**
+   * A change's Work title (`workTitleOf`); for work that is no change yet, its words: "3 files not
+   * committed yet", "Could not read this repository".
+   */
+  readonly title: string;
+};
 
 type ChangeRowProps = ChangeRowSubject & {
   /** Still open: *Review* stands at its end, where no other `verb` is given. */
@@ -158,7 +155,7 @@ type ChangeRowProps = ChangeRowSubject & {
 export function ChangeRow(props: ChangeRowProps) {
   const { pull, open = false, line, tone, at, by, face, bead, onOpen, verb } = props;
   // One title for a change on every page: GitHub's squash suffix "(#17)" is never part of it.
-  const title = changeTitle(pull === undefined ? (props.title ?? "") : displayChangeTitle(pull));
+  const title = changeTitle(props.title);
   const Icon = open ? GitPullRequestIcon : GitMergeIcon;
   const github = pull?.pullRequest;
   const page = use(PageRows);

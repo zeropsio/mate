@@ -1,5 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 
+import { useHeldAppWork } from "~/zerops/useAppWork";
+import type { WorkTitleRows } from "@t3tools/client-runtime/zerops/work/workTitle";
 /**
  * A project's places on its row (the menu by project): the project's places panel
  * (`ProjectPlacesRead`) behind two doors. The globe sits in the row's hover slot and ⌘-click opens
@@ -65,7 +67,9 @@ export interface ProjectSitesInput {
   /** Production facts already held by the menu, for the globe's direct shortcut. */
   readonly productionAddressRead?: AppPlaceAddressRead | undefined;
   /** The stages' menu model (`stageMenu`), each stage and each being created; undefined where none. */
-  readonly stages: ((nowMs: number) => ChipMenuModel) | undefined;
+  readonly stages:
+    | ((nowMs: number, workRows: WorkTitleRows | undefined) => ChipMenuModel)
+    | undefined;
   /** Every Mate of the project, in the menu's kid order (yours first, then colleagues', each by creation). */
   readonly mates: ReadonlyArray<SitesMate>;
   /** Production's and the stages' chips as drawn (`drawnChip`), for the environment tag. */
@@ -98,6 +102,8 @@ export function ProjectSites(
 ): ReactNode {
   const { projectName, production, stages, mates, line, mergeDeploys, children } = props;
   const { landing } = useHeadingLine(line);
+  // The menu holds no application's Work: a Stage names its merge by what the open one holds.
+  const { rows: workRows } = useHeldAppWork(props.groupId);
   const status = projectSitesStatus({
     prodChip: props.prodChip,
     stageChip: props.stageChip,
@@ -119,7 +125,7 @@ export function ProjectSites(
 
   // What the doors say needs no moment: addresses do not age.
   const restingProduction = production?.(0);
-  const restingStages = stages?.(0);
+  const restingStages = stages?.(0, workRows);
   const noPlaceAddresses = [restingProduction, restingStages].every(
     (menu) =>
       menu?.stops.every(({ routes, empty, git }) => routes.length === 0 || empty || git) ?? true,
@@ -135,6 +141,8 @@ export function ProjectSites(
   const { addresses } = useAppPlaceAddresses(
     props.productionAddressRead ?? NO_PLACE_READ,
     useMemo(() => ({ stageTitle: productionStageTitle, formatMoment }), [formatMoment]),
+    // Production's read names no change, so it reads no Work rows.
+    null,
   );
   const prodUrl = productionShortcut(addresses)?.url;
   const mac = typeof navigator !== "undefined" && isMacPlatform(navigator.platform);

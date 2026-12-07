@@ -8,12 +8,7 @@
  * you is the menu's list. The keyboard walks every row (↑ ↓ or j k): Enter opens a task's panel or a
  * change's review.
  */
-import {
-  changePressWords,
-  displayChangeTitle,
-  flowVerbLabel,
-  type LiveVersion,
-} from "@t3tools/client-runtime/zerops";
+import { changePressWords, flowVerbLabel, type LiveVersion } from "@t3tools/client-runtime/zerops";
 import { NEEDS_YOU_WORD, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { WORK_ASK_PRESSES, type SharedHold } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateMarkState } from "@t3tools/shared/brand";
@@ -136,19 +131,6 @@ export function faceOfRow(
 /** The name a task's Mate goes by: its face's, else what HQ named it. */
 export function holderName(row: Pick<BoardRow, "holder">, face: BoardFace | undefined) {
   return row.holder?.kind === "pool" ? (face?.name ?? row.holder.name) : (row.holder?.mate ?? null);
-}
-
-/** The way to a taken task's crew, its Mate's Crew tab, for a reader that Mate opens for; else none. */
-export function crewPress(
-  row: Pick<BoardRow, "crew">,
-  board: Pick<BoardView, "onOpenCrew">,
-): (() => void) | undefined {
-  const { crew } = row;
-  const open = board.onOpenCrew;
-  if (crew === null || !crew.opens || open === undefined) return undefined;
-  return () => {
-    open(crew.projectId);
-  };
 }
 
 /**
@@ -792,7 +774,7 @@ function ChangeItem({
       rowKey={item.key}
       state={`change:${String(pull.number)}`}
       task={task?.id}
-      title={task?.title ?? displayChangeTitle(pull)}
+      title={change.title}
     />
   );
 }

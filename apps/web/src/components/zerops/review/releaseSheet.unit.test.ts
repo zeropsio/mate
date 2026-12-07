@@ -128,6 +128,7 @@ it("RV45: One release stopped at a service's deploy names that service and HQ's 
   const [history] = historyReleases({
     releases: [release],
     merged: [],
+    workRows: undefined,
     failureOf: (row) => releaseFailure(row, reads),
   });
 
