@@ -2,8 +2,7 @@
  * A helper's own work, read off the thread: its steps — the calls the server
  * forwards tagged with it (`agentId`: its task, or its launch before its task
  * is known) — as a run of its own, the record the Mate's run card draws; what it
- * does now, in the same words a step of the Mate's says; and the map of the
- * Mate's helpers and theirs.
+ * does now, in the same words a step of the Mate's says.
  *
  * A driver that forwards no helper's calls (OpenCode, Antigravity, Grok,
  * Cursor; Claude and Codex before the server forwarded them) leaves a helper
@@ -189,54 +188,6 @@ export function helperRowLine(helper: RuntimeSubagent): string | null {
     ? helperNowWords(helper)
     : helperReportLine(helper);
   return beyondTitle(helper.title, line);
-}
-
-interface HelperMapRow {
-  readonly helper: RuntimeSubagent;
-  /** How far down the tree: 0 for a helper the Mate started. */
-  readonly depth: number;
-  /** The helpers it started, all of them, however deep. */
-  readonly descendants: number;
-}
-
-/**
- * The Mate's helpers as a tree, flattened in reading order: each helper, then
- * the helpers it started under it, in the order they were first seen. A
- * helper whose parent is not among them stands at the top.
- */
-export function helperMap(helpers: ReadonlyArray<RuntimeSubagent>): HelperMapRow[] {
-  // A parent is named by its task, or by its launch where the server did not
-  // know its task yet.
-  const byName = new Map<string, string>();
-  for (const helper of helpers) {
-    if (helper.toolUseId !== null) byName.set(helper.toolUseId, helper.id);
-  }
-  for (const helper of helpers) byName.set(helper.id, helper.id);
-  const children = new Map<string | null, RuntimeSubagent[]>();
-  for (const helper of helpers) {
-    const named = helper.spawnedBy === null ? undefined : byName.get(helper.spawnedBy);
-    const parent = named !== undefined && named !== helper.id ? named : null;
-    children.set(parent, [...(children.get(parent) ?? []), helper]);
-  }
-  const rows: HelperMapRow[] = [];
-  const seen = new Set<string>();
-  const walk = (helper: RuntimeSubagent, depth: number): number => {
-    seen.add(helper.id);
-    const at = rows.length;
-    rows.push({ helper, depth, descendants: 0 });
-    let below = 0;
-    for (const child of children.get(helper.id) ?? []) {
-      // A loop in what the driver said is cut where it closes.
-      if (!seen.has(child.id)) below += 1 + walk(child, depth + 1);
-    }
-    rows[at] = { helper, depth, descendants: below };
-    return below;
-  };
-  for (const root of children.get(null) ?? []) walk(root, 0);
-  // Helpers in a loop have no root: each loop stands at the top from its
-  // first-seen helper, never left out.
-  for (const helper of helpers) if (!seen.has(helper.id)) walk(helper, 0);
-  return rows;
 }
 
 /**

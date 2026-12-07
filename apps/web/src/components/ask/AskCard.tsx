@@ -433,6 +433,7 @@ export function AskDock(props: {
       data-ask-kind={props.kind}
       data-ask-state={props.state}
       role="group"
+      tabIndex={-1}
     >
       {/* What is asked comes before its presses, for a reader and for the Tab key; the grid sets
           the presses beside the line, and under everything once the composer is too narrow. */}

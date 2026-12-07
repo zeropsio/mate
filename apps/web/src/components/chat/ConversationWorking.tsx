@@ -56,11 +56,16 @@ import {
 import { opensOnto, standsOpen } from "./opens.logic";
 import { StatusBar, type BarTone } from "./StatusBar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import type { DockHelpersLine, DockModel } from "./conversationDock.logic";
+import {
+  helpersLineStates,
+  helpersLineTone,
+  type DockHelpersLine,
+  type DockModel,
+} from "./conversationDock.logic";
 import { ElapsedSince, type ConversationSpeaker } from "./ConversationRows";
 import { DetailRow, spanOf, ToneDot } from "./DetailRow";
 import { usePanelDraws } from "./conversationWatch";
-import { showHelper } from "./helperFocus";
+import { showHelpers } from "./helperFocus";
 import { standupBar } from "./standupBar.logic";
 import { OperationDetail } from "./RunOperationBubbles";
 import { useHoldReading } from "./runCardContext";
@@ -282,31 +287,10 @@ function HelpersLine({
 }) {
   const opens = usePanelDraws({ kind: "agents" });
   const count = `${line.count} ${line.count === 1 ? "helper" : "helpers"}`;
-  const waiting =
-    line.waiting === 0
-      ? null
-      : line.waitsOn !== null
-        ? `${line.waiting} ${line.waiting === 1 ? "waits" : "wait"} on ${line.waitsOn}`
-        : line.count === 1
-          ? "needs you"
-          : `${line.waiting} ${line.waiting === 1 ? "needs" : "need"} you`;
-  const prefix = [
-    count,
-    waiting,
-    line.failed > 0 ? `${line.failed} failed` : null,
-    line.cutOff > 0 ? `${line.cutOff} cut off` : null,
-    line.done ? "done" : null,
-  ]
-    .filter((part) => part !== null)
-    .join(" · ");
+  const prefix = [count, ...helpersLineStates(line), ...(line.done ? ["done"] : [])].join(" · ");
   const names = line.names.join(", ");
   const label = names ? `${prefix} · ${names}` : prefix;
-  const tone =
-    line.waiting > 0 && line.waitsOn === null
-      ? "attention"
-      : line.failed > 0 || line.cutOff > 0
-        ? "failed"
-        : null;
+  const tone = helpersLineTone(line);
   const title = (
     <span
       className="flex h-5 max-w-full flex-wrap overflow-hidden whitespace-pre"
@@ -364,7 +348,12 @@ function HelpersLine({
         opens
           ? () => {
               if (threadRef !== null)
-                showHelper(scopedThreadKey(threadRef), line.helperId, line.rowId);
+                showHelpers(
+                  scopedThreadKey(threadRef),
+                  line.helperId === null
+                    ? { kind: "list", rowId: line.rowId }
+                    : { kind: "helper", id: line.helperId },
+                );
               onOpenAgents();
             }
           : undefined

@@ -32,6 +32,7 @@ import { mateLimitAtom } from "@t3tools/client-runtime/data";
 import { useThreadModelSelection } from "../zerops/useThreadModelSelection";
 import type { UsageLimitSourceSnapshots } from "@t3tools/contracts";
 import { keptAgentPanelModel } from "./chat/keptAgentPanelModel";
+import { helperGroupsOf } from "./chat/helperGroups.logic";
 import { ServiceBrowserScope } from "./ServiceBrowserLink";
 import { useDraftAddresses } from "../zerops/useDraftAddresses";
 import { feedbackNotice } from "./chat/FeedbackNotice";
@@ -1767,6 +1768,10 @@ function ConversationView(props: ChatViewProps) {
       ),
     [activeThreadKey, agentSessionLive, threadActivities],
   );
+  const helperGroups = useMemo(
+    () => helperGroupsOf(agentPanelModel, workLogEntries),
+    [agentPanelModel, workLogEntries],
+  );
   const activePendingUserInput = pendingUserInputs[0] ?? null;
   const {
     pendingUserInputAnswersByRequestId,
@@ -2330,6 +2335,12 @@ function ConversationView(props: ChatViewProps) {
     readOnly: admission.readOnly,
     reason: admission.sendBlockReason,
   });
+  const helperWaitsOn =
+    watching || colleagueReadOnly !== null
+      ? admissionOwner?.isViewer === false
+        ? admissionOwner.called
+        : "a person"
+      : null;
   const readAlongRoom = nextReadAlongRoom(readAlongRoomState, {
     threadKey: routeThreadKey,
     turnId: activeLatestTurn?.turnId ?? null,
@@ -3089,6 +3100,11 @@ function ConversationView(props: ChatViewProps) {
       useRightPanelStore.getState().close(activeThreadRef);
     }
   }, [activeThreadRef]);
+  const focusHelperAsk = useCallback(() => {
+    if (shouldUseRightPanelSheet) flushSync(closePreviewPanel);
+    else if (rightPanelMaximized) flushSync(() => setMaximizedRightPanelThreadKey(null));
+    composerRef.current?.focusAsk();
+  }, [closePreviewPanel, composerRef, rightPanelMaximized, shouldUseRightPanelSheet]);
   const addTerminalSurface = useCallback(() => {
     if (!activeThreadRef || !activeThreadId || !activeProject) return;
     const cwd = terminalOpenCwd ?? activeProject.workspaceRoot;
@@ -5623,10 +5639,19 @@ function ConversationView(props: ChatViewProps) {
               case "agents":
                 return (
                   <AgentsPanel
+                    key={scopedThreadKey(threadRef)}
                     model={agentPanelModel}
+                    groups={helperGroups}
                     activities={threadActivities}
                     environmentId={threadRef.environmentId}
                     threadId={threadRef.threadId}
+                    waitingOn={helperWaitsOn}
+                    onAnswer={
+                      helperWaitsOn === null &&
+                      (activePendingApproval !== null || activePendingUserInput !== null)
+                        ? focusHelperAsk
+                        : undefined
+                    }
                   />
                 );
               case "zerops":
@@ -6015,6 +6040,8 @@ function ConversationView(props: ChatViewProps) {
                     watching,
                     arrivalOffer: stageOffer,
                     agentPanelModel,
+                    helperGroups,
+                    helperWaitsOn,
                     onOpenAgents: watching ? undefined : addAgentsSurface,
                     working: dockModel,
                     afterTurnWork: activeBackgroundLiveness,

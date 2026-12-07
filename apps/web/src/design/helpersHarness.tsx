@@ -11,7 +11,7 @@
  *
  * Fixtures only. Nothing here ships — no route imports this module.
  */
-import { StrictMode, useEffect } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   classifyTaskAgentKind,
@@ -26,13 +26,26 @@ import {
 } from "@t3tools/client-runtime/state/subagentRuntime";
 
 import { AgentsPanel } from "~/components/AgentsPanel";
-import { showHelper } from "~/components/chat/helperFocus";
+import { RightPanelPage } from "~/components/RightPanelPage";
+import { deriveDock } from "~/components/chat/conversationDock.logic";
+import { showHelpers } from "~/components/chat/helperFocus";
+import { helperGroupsOf } from "~/components/chat/helperGroups.logic";
+import { HelpersBubble } from "~/components/chat/RunHelperBubbles";
+import {
+  TimelineHelpersCtx,
+  TimelineRowCtx,
+  TimelineWorkingCtx,
+} from "~/components/chat/timelineContext";
+import { deriveWorkLogEntries } from "~/session-logic";
+import { helperFailure, helperLaunches, helperTurn, helperWait } from "./helpers.fixtures";
 import "../index.css";
 
 const NOW = Date.now();
 const ago = (seconds: number) => new Date(NOW - seconds * 1000).toISOString();
 const ENVIRONMENT = EnvironmentId.make("environment-harness");
 const THREAD = ThreadId.make("thread-harness");
+const threadRef = { environmentId: ENVIRONMENT, threadId: THREAD };
+const threadKey = scopedThreadKey(threadRef);
 
 let sequence = 0;
 function row(
@@ -247,24 +260,105 @@ const ACTIVITIES: OrchestrationThreadActivity[] = [
 const params = new URLSearchParams(location.search);
 const width = Number(params.get("width") ?? 520);
 const open = params.get("open");
+const state = params.get("state");
+const inTray = state === "record-held";
+const record = inTray || state === "record-outcome";
+const callGroup = state === "call-group";
+const waits = state === "needs-answer" || state === "waits-on-person";
+const waitingOn = state === "waits-on-person" ? "Jonah" : null;
+const activities =
+  record || callGroup || waits
+    ? [
+        ...helperLaunches,
+        ...(state === "record-outcome" ? [helperFailure] : []),
+        ...(waits ? [helperWait] : []),
+      ]
+    : ACTIVITIES;
+const model = deriveAgentPanelModel({ agents: foldSubagentActivities(activities) });
+const workLog = deriveWorkLogEntries(activities);
+const groups = helperGroupsOf(model, workLog);
+const dock = inTray
+  ? deriveDock({
+      timelineEntries: [],
+      agentPanelModel: model,
+      isWorking: true,
+      runningTurnId: helperTurn,
+      turnStartedAt: helperLaunches[0].createdAt,
+      plan: null,
+      pause: null,
+    })
+  : null;
+const ignore = () => undefined;
 
 function Harness() {
-  const model = deriveAgentPanelModel({ agents: foldSubagentActivities(ACTIVITIES) });
+  const [panelOpen, setPanelOpen] = useState(!record);
   useEffect(() => {
-    if (open !== null)
-      showHelper(scopedThreadKey({ environmentId: ENVIRONMENT, threadId: THREAD }), open);
+    if (callGroup) showHelpers(threadKey, { kind: "group", id: helperLaunches[0].id });
+    else if (waits) showHelpers(threadKey, { kind: "helper", id: "tests" });
+    else if (open !== null) showHelpers(threadKey, { kind: "helper", id: open });
   }, []);
   return (
-    <div className="flex h-screen bg-background text-foreground">
-      <div className="flex-1" />
-      <aside className="h-full border-l border-border" style={{ width }}>
-        <AgentsPanel
-          activities={ACTIVITIES}
-          environmentId={ENVIRONMENT}
-          model={model}
-          threadId={THREAD}
-        />
-      </aside>
+    <div className="relative flex h-screen bg-background text-foreground">
+      <main className="min-w-0 flex-1">
+        {record ? (
+          <div className="mx-auto max-w-3xl px-8 pt-12">
+            <TimelineHelpersCtx value={{ groups, waitingOn }}>
+              <TimelineWorkingCtx value={dock}>
+                <TimelineRowCtx
+                  value={{
+                    threadRef,
+                    routeThreadKey: threadKey,
+                    agentPanelModel: model,
+                    timestampFormat: "24-hour",
+                    markdownCwd: undefined,
+                    resolvedTheme: "light",
+                    workspaceRoot: undefined,
+                    skills: [],
+                    activeThreadEnvironmentId: ENVIRONMENT,
+                    onRunShellCommand: undefined,
+                    onImageExpand: ignore,
+                    speaker: { name: "Amos", tint: "slate" },
+                    standUpAsk: null,
+                    livePauseId: null,
+                    usagePause: null,
+                    onOpenAgents: () => setPanelOpen(true),
+                    onSteerQueuedMessage: ignore,
+                    steerQueuedMessageShortcutLabel: null,
+                    onRemoveQueuedMessage: ignore,
+                    arrivedAfter: null,
+                    syncing: false,
+                    onHoldReading: ignore,
+                  }}
+                >
+                  {workLog
+                    .filter(({ agentSpawn }) => agentSpawn !== undefined)
+                    .map((entry) => (
+                      <HelpersBubble entry={entry} key={entry.id} />
+                    ))}
+                </TimelineRowCtx>
+              </TimelineWorkingCtx>
+            </TimelineHelpersCtx>
+          </div>
+        ) : null}
+      </main>
+      {panelOpen ? (
+        <aside
+          className="absolute inset-y-0 end-0 z-10 h-full max-w-full border-l border-border bg-background sm:relative"
+          style={{ width }}
+        >
+          <RightPanelPage kind="agents" mate="Amos">
+            <AgentsPanel
+              activities={activities}
+              environmentId={ENVIRONMENT}
+              model={model}
+              groups={groups}
+              threadId={THREAD}
+              waitingOn={waitingOn}
+              onAnswer={state === "needs-answer" ? ignore : undefined}
+            />
+          </RightPanelPage>
+        </aside>
+      ) : null}
     </div>
   );
 }

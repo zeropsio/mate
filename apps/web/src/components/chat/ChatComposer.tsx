@@ -284,6 +284,7 @@ export const readComposerFileDataUrl = readOncePerFile(readFileAsDataUrl);
 export interface ChatComposerHandle {
   focusAtEnd: () => void;
   focusAt: (cursor: number) => void;
+  focusAsk: () => void;
   /** `keepOriginal`: each picture sends its untouched file beside the copy fitted for the agent. */
   /** Settles once every picture is read into the draft, so a send after it carries them. */
   addDroppedFiles: (files: File[], options?: ComposerPictureOptions) => Promise<void>;
@@ -2864,6 +2865,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       },
       focusAt: (cursor: number) => {
         composerEditorRef.current?.focusAt(cursor);
+      },
+      focusAsk: () => {
+        composerFormRef.current?.querySelector<HTMLElement>("[data-chat-composer-asks]")?.focus();
       },
       // No focus here: what lands takes the caret on the next frame, once the
       // editor has caught up. Focused now, the editor writes its text from

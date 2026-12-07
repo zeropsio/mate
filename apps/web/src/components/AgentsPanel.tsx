@@ -1,14 +1,4 @@
-/**
- * The helpers panel: a map of the Mate's helpers and theirs — each with its
- * state, its clock and what it does now — where a helper's row opens its own
- * card (`HelperCard`): its task, its run as the Mate's run card draws one,
- * and its report whole. A workflow keeps its phases.
- *
- * - Spawn order is stable; activity and completion update rows in place.
- * - A row's name and its line wrap, never cut; its clock keeps the panel's
- *   gutter. The model and the tokens stay, quiet, under it.
- * - Live clocks tick by DOM writes, not commits.
- */
+/** The conversation's helper calls, and the card of the helper the person opened. */
 import { useAtomValue } from "@effect/atom-react";
 import type {
   AgentPanelModel,
@@ -16,10 +6,7 @@ import type {
   RuntimeSubagent,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import { formatSubagentTokenCount } from "@t3tools/client-runtime/state/subagentRuntime";
-import {
-  isActiveSubagentStatus,
-  isTerminalSubagentStatus,
-} from "@t3tools/client-runtime/state/subagentRuntime";
+import { isActiveSubagentStatus } from "@t3tools/client-runtime/state/subagentRuntime";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { statusLabel } from "@t3tools/client-runtime/zerops/statusPresentation";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -30,20 +17,30 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import { elapsedWords } from "@t3tools/shared/timeWords";
-import { Bot, Check, ChevronDown, ChevronRight, Minus, X } from "lucide-react";
-import { createContext, use, useEffect, useMemo, useRef, useState } from "react";
+import { Bot, Check, ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { cn } from "~/lib/utils";
 import { MateMark } from "~/components/MateMark";
 import { MateFace } from "~/components/zerops/primitives";
-import { HelperCard, HelperClock, helperCostWords } from "~/components/chat/HelperCard";
+import { HelperCard, HelperClock } from "~/components/chat/HelperCard";
 import { answeredHelperAsk, answerHelperAsk, useHelperFocus } from "~/components/chat/helperFocus";
 import {
-  beyondTitle,
-  helperMap,
-  helperNowWords,
-  helperRowLine,
-} from "~/components/chat/helpers.logic";
+  orderHelperRows,
+  workflowMembers,
+  type HelperGroup,
+  type HelperTarget,
+} from "~/components/chat/helperGroups.logic";
+import { beyondTitle, helperNowWords, helperRowLine } from "~/components/chat/helpers.logic";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { Badge, type BadgeTone } from "~/components/ui/badge";
@@ -54,6 +51,7 @@ import { Row } from "~/components/ui/row";
 import { CodeBlock } from "~/components/ui/code-block";
 import { EmptyState } from "~/components/ui/empty";
 import { Card } from "~/components/ui/card";
+import { Text } from "~/components/ui/text";
 
 const STATUS_VISUALS: Record<RuntimeSubagent["status"], { tone: BadgeTone; label: string }> = {
   pending: { tone: "info", label: "Working" },
@@ -68,7 +66,7 @@ const STATUS_VISUALS: Record<RuntimeSubagent["status"], { tone: BadgeTone; label
   interrupted: { tone: "neutral", label: "Cut off" },
 };
 
-export function StatusDot({ status }: { status: RuntimeSubagent["status"] }) {
+function StatusDot({ status }: { status: RuntimeSubagent["status"] }) {
   const { tone, label } = STATUS_VISUALS[status];
   return <Badge aria-label={label} dot tone={tone} />;
 }
@@ -82,143 +80,75 @@ function elapsedBetween(startedAt: string, endIso: string | null): string {
   return elapsedWords(end - start, { style: "clock", notation: "units" });
 }
 
-/** Its state at a glance, where its name starts: no word says it again. */
-export function HelperMark({ status }: { status: RuntimeSubagent["status"] }) {
-  if (status === "completed") {
-    return <Check aria-hidden className="size-3.5 text-status-ok-text" strokeWidth={2.5} />;
-  }
-  if (status === "failed") {
-    return <X aria-hidden className="size-3.5 text-status-failed-text" strokeWidth={2.5} />;
-  }
-  if (status === "cancelled" || status === "interrupted") {
-    return <Minus aria-hidden className="size-3.5 text-muted-foreground" strokeWidth={2.5} />;
-  }
-  return status === "waiting" ? (
-    <Badge aria-label={NEEDS_YOU_WORD} dot tone="warning" />
-  ) : status === "idle" ? (
-    <Badge aria-label="Idle" dot tone="neutral" />
-  ) : (
-    <Badge aria-label="Working" dot tone="info" />
-  );
-}
-
-const STATE_WORDS: Record<RuntimeSubagent["status"], string> = {
+const STATE_WORDS: Record<RuntimeSubagent["status"], string | null> = {
   pending: "Starting",
-  running: "Working",
+  running: null,
   waiting: NEEDS_YOU_WORD,
   idle: "Idle",
-  completed: statusLabel("done"),
-  failed: statusLabel("failed"),
-  cancelled: "Stopped",
+  completed: null,
+  failed: STATUS_VISUALS.failed.label,
+  cancelled: STATUS_VISUALS.cancelled.label,
   interrupted: "Cut off",
 };
 
-/**
- * Its line under its name: live, what it does now; settled, its report's
- * first line, or why it failed. Waiting says so, as nothing else does.
- */
+/** Live, what the helper does now. Settled, the first line of its report. */
 function helperLine(agent: RuntimeSubagent): string | null {
-  if (agent.status === "waiting") return NEEDS_YOU_WORD;
-  // Never its name again under its name, as its row on the card (`helperRowLine`).
   if (isActiveSubagentStatus(agent.status) && helperNowWords(agent) === null) {
     return beyondTitle(agent.title, agent.prompt?.split("\n")[0] ?? null);
   }
   return helperRowLine(agent);
 }
 
-/**
- * One helper on the map: its mark, its name, its clock at the right edge;
- * what it does now (or what it came to) under its name; what it ran on and
- * cost, quiet. Pressed, its own card opens under it.
- */
 interface MapState {
-  readonly openId: string | null;
-  readonly revealedId: string | null;
-  readonly onToggle: (id: string) => void;
-  readonly onFold: () => void;
-  readonly activities: ReadonlyArray<OrchestrationThreadActivity>;
-  readonly threadRef: ScopedThreadRef | null;
+  readonly onOpen: ((id: string) => void) | null;
+  readonly waitingOn: string | null;
 }
 
-const MapCtx = createContext<MapState>({
-  openId: null,
-  revealedId: null,
-  onToggle: () => undefined,
-  onFold: () => undefined,
-  activities: [],
-  threadRef: null,
-});
+const MapCtx = createContext<MapState>({ onOpen: null, waitingOn: null });
 
-function HelperRow({ agent, depth = 0 }: { agent: RuntimeSubagent; depth?: number }) {
-  const { openId, onToggle, activities, threadRef } = use(MapCtx);
-  const open = openId === agent.id;
+function HelperRow({ agent }: { agent: RuntimeSubagent }) {
+  const { onOpen, waitingOn } = use(MapCtx);
+  const word =
+    agent.status === "waiting" && waitingOn !== null
+      ? `Waits on ${waitingOn}`
+      : STATE_WORDS[agent.status];
+  const tone =
+    agent.status === "waiting" && waitingOn === null
+      ? "warning"
+      : agent.status === "failed" || agent.status === "interrupted"
+        ? "danger"
+        : null;
   const line = helperLine(agent);
-  const cost = helperCostWords(agent);
-  const rowRef = useRef<HTMLLIElement>(null);
   return (
-    <li
-      ref={rowRef}
-      // A helper a helper started hangs 20 px in a step, on a hairline from its parent.
-      className="relative min-w-0"
-      data-helper-row={agent.id}
-      data-open={open ? "" : undefined}
-      style={{ paddingInlineStart: depth * 20 }}
-    >
-      {depth > 0 ? (
-        <span
-          aria-hidden="true"
-          className="absolute inset-y-0 w-px bg-foreground/7"
-          style={{ insetInlineStart: depth * 20 - 8 }}
-        />
-      ) : null}
+    <li className="min-w-0" data-helper-row={agent.id}>
       <Row
         size="sm"
-        pressable
-        picked={open}
+        pressable={onOpen !== null}
         render={
-          <button
-            aria-expanded={threadRef === null ? undefined : open}
-            aria-disabled={threadRef === null || undefined}
-            disabled={threadRef === null}
-            onClick={() => onToggle(agent.id)}
-            type="button"
-          />
+          onOpen === null ? undefined : <Button onClick={() => onOpen(agent.id)} variant="bare" />
         }
-        lead={<HelperMark status={agent.status} />}
-        title={
-          <>
-            {agent.title}
-            <span className="sr-only">{STATE_WORDS[agent.status]}</span>
-          </>
-        }
-        meta={open ? undefined : <HelperClock helper={agent} />}
-        lineWraps
-        line={
-          (open || line === null) && cost === null ? undefined : (
-            <>
-              {open || line === null ? null : (
-                <span
-                  className={cn(
-                    "line-clamp-2",
-                    agent.status === "failed" && "text-status-failed-text",
-                    agent.status === "waiting" && "text-status-attention-text",
-                  )}
-                >
-                  {line}
-                </span>
+        title={agent.title}
+        badges={
+          word === null ? null : (
+            <Text variant="note" className="shrink-0">
+              {tone === null ? (
+                word
+              ) : (
+                <Badge dot tone={tone}>
+                  {word}
+                </Badge>
               )}
-              {cost === null ? null : (
-                <span className="block text-2xs text-muted-foreground/75 tabular-nums">{cost}</span>
-              )}
-            </>
+            </Text>
           )
         }
+        meta={
+          <span className="flex items-center gap-2">
+            <HelperClock helper={agent} />
+            {onOpen === null ? null : <ChevronRight aria-hidden className="size-4" />}
+          </span>
+        }
+        line={line}
       />
-      {open && threadRef !== null ? (
-        <div className="pt-2 pe-2 pb-4 ps-8">
-          <HelperCard activities={activities} helper={agent} threadRef={threadRef} />
-        </div>
-      ) : null}
     </li>
   );
 }
@@ -231,10 +161,6 @@ function workflowIsLive(group: AgentPanelWorkflowGroup): boolean {
     status !== "cancelled" &&
     status !== "interrupted"
   );
-}
-
-function workflowMembers(group: AgentPanelWorkflowGroup): ReadonlyArray<RuntimeSubagent> {
-  return [...group.phases.flatMap((phase) => phase.members), ...group.unphasedMembers];
 }
 
 /**
@@ -343,9 +269,6 @@ function PhaseSection({
   defaultOpen?: boolean;
 }) {
   const [chosen, setOpen] = useState(defaultOpen || phase.state === "running");
-  const { revealedId, onFold } = use(MapCtx);
-  const holds = phase.members.some((member) => member.id === revealedId);
-  const open = chosen || holds;
   const previousState = useRef(phase.state);
 
   useEffect(() => {
@@ -356,13 +279,7 @@ function PhaseSection({
   }, [phase.state]);
 
   return (
-    <Collapsible
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && holds) onFold();
-        setOpen(next);
-      }}
-    >
+    <Collapsible open={chosen} onOpenChange={setOpen}>
       <CollapsibleTrigger
         className={cn(
           "mt-2 flex w-full items-center gap-1.5 rounded-control px-1.5 text-left text-3xs font-medium uppercase tracking-wider hover:bg-item-hover",
@@ -373,7 +290,7 @@ function PhaseSection({
               : "text-muted-foreground/70",
         )}
       >
-        {open ? (
+        {chosen ? (
           <ChevronDown aria-hidden className="size-3 shrink-0" />
         ) : (
           <ChevronRight aria-hidden className="size-3 shrink-0" />
@@ -387,7 +304,7 @@ function PhaseSection({
               ? `${phase.settledCount} done`
               : `${phase.activeCount} active · ${phase.settledCount} done`}
         </span>
-        {!open && phase.members.length > 0 ? (
+        {!chosen && phase.members.length > 0 ? (
           <span className="ml-auto flex items-center gap-0.5">
             {phase.members.map((member) => (
               <StatusDot key={member.id} status={member.status} />
@@ -395,9 +312,9 @@ function PhaseSection({
           </span>
         ) : null}
       </CollapsibleTrigger>
-      {open ? (
+      {chosen ? (
         <ul className="grid gap-0.5">
-          {phase.members.map((member) => (
+          {orderHelperRows(phase.members).map((member) => (
             <HelperRow key={member.id} agent={member} />
           ))}
         </ul>
@@ -469,7 +386,7 @@ function ExpandedWorkflowSection({
       {group.unphasedMembers.length > 0 ||
       (group.phases.length === 0 && group.unphasedMembers.length === 0) ? (
         <ul className="grid gap-0.5">
-          {group.unphasedMembers.map((member) => (
+          {orderHelperRows(group.unphasedMembers).map((member) => (
             <HelperRow key={member.id} agent={member} />
           ))}
           {group.phases.length === 0 && group.unphasedMembers.length === 0 ? (
@@ -526,34 +443,36 @@ function CollapsedWorkflowSection({
   );
 }
 
-/** A workflow's open state is presentation state, not a status derivative. */
+/** A workflow keeps its phases and script inside its call's group. */
 function WorkflowSection({
   group,
   environmentId,
   threadId,
+  focusAt,
 }: {
   group: AgentPanelWorkflowGroup;
   environmentId: EnvironmentId | null;
   threadId: ThreadId | null;
+  focusAt: number | null;
 }) {
-  const [chosen, setOpen] = useState(() => workflowIsLive(group));
-  const { revealedId, onFold } = use(MapCtx);
-  const holds =
-    revealedId !== null &&
-    (group.workflow.id === revealedId || workflowMembers(group).some((m) => m.id === revealedId));
-  const open = chosen || holds;
+  const [chosen, setChosen] = useState({
+    at: focusAt,
+    open: focusAt !== null || workflowIsLive(group),
+  });
+  if (focusAt !== null && chosen.at !== focusAt) setChosen({ at: focusAt, open: true });
+  const open = chosen.open || (focusAt !== null && chosen.at !== focusAt);
   return open ? (
     <ExpandedWorkflowSection
       group={group}
       environmentId={environmentId}
       threadId={threadId}
-      onCollapse={() => {
-        if (holds) onFold();
-        setOpen(false);
-      }}
+      onCollapse={() => setChosen({ at: focusAt, open: false })}
     />
   ) : (
-    <CollapsedWorkflowSection group={group} onExpand={() => setOpen(true)} />
+    <CollapsedWorkflowSection
+      group={group}
+      onExpand={() => setChosen({ at: focusAt, open: true })}
+    />
   );
 }
 
@@ -590,150 +509,90 @@ function MateRoot({
   );
 }
 
-/**
- * Helpers an earlier run finished, folded once newer ones work: the map
- * opens on what runs now, and keeps the rest a press away.
- */
-function splitEarlier(roots: ReadonlyArray<RuntimeSubagent>): {
-  earlier: ReadonlyArray<RuntimeSubagent>;
-  now: ReadonlyArray<RuntimeSubagent>;
-} {
-  const live = roots.filter((agent) => !isTerminalSubagentStatus(agent.status));
-  if (live.length === 0) return { earlier: [], now: roots };
-  const since = Math.min(...live.map((agent) => Date.parse(agent.startedAt ?? agent.firstSeenAt)));
-  const earlier = roots.filter(
-    (agent) =>
-      isTerminalSubagentStatus(agent.status) &&
-      agent.completedAt !== null &&
-      Date.parse(agent.completedAt) < since,
-  );
-  return earlier.length < 2
-    ? { earlier: [], now: roots }
-    : { earlier, now: roots.filter((agent) => !earlier.includes(agent)) };
-}
-
-function HelperTree({ agents }: { agents: ReadonlyArray<RuntimeSubagent> }) {
-  const rows = useMemo(() => helperMap(agents), [agents]);
-  const roots = useMemo(
-    () => rows.filter((row) => row.depth === 0).map((row) => row.helper),
-    [rows],
-  );
-  // Which earlier helpers fold is decided as the map first shows helpers, and stands while it
-  // is open: folding them as one started and unfolding them as none worked moved every row on
-  // the surface (Milo's stress run 5, CLS 0.205). What comes later goes under them; one woken
-  // again shows where it stood.
-  const [folded, setFolded] = useState<ReadonlySet<string> | null>(null);
-  if (folded === null && roots.length > 0)
-    setFolded(new Set(splitEarlier(roots).earlier.map((agent) => agent.id)));
-  const earlier = roots.filter(
-    (agent) => folded?.has(agent.id) === true && isTerminalSubagentStatus(agent.status),
-  );
-  const [chosen, setShowEarlier] = useState(false);
-  // Reveal the containing branch even if the request was for the list.
-  const { revealedId, onFold } = use(MapCtx);
-  const openRow = rows.findIndex((row) => row.helper.id === revealedId);
-  const openRoot =
-    openRow === -1 ? undefined : rows.findLast((row, index) => index <= openRow && row.depth === 0);
-  const heldEarlier = openRoot !== undefined && earlier.includes(openRoot.helper);
-  const showEarlier = chosen || heldEarlier;
-  // A row under an earlier root folds with it.
-  const hidden = new Set<string>();
-  if (!showEarlier) {
-    let hiding = false;
-    for (const row of rows) {
-      if (row.depth === 0) hiding = earlier.includes(row.helper);
-      if (hiding) hidden.add(row.helper.id);
-    }
-  }
-  return (
-    <>
-      {earlier.length > 0 ? (
-        <Button
-          variant="ghost-muted"
-          size="xs"
-          className="justify-self-start"
-          aria-expanded={showEarlier}
-          onClick={() => {
-            if (showEarlier && heldEarlier) onFold();
-            setShowEarlier(!showEarlier);
-          }}
-        >
-          {showEarlier ? (
-            <ChevronDown aria-hidden className="size-3.5" />
-          ) : (
-            <ChevronRight aria-hidden className="size-3.5" />
-          )}
-          {`${earlier.length} earlier, done`}
-        </Button>
-      ) : null}
-      <ul className="grid gap-0.5">
-        {rows.map((row) =>
-          hidden.has(row.helper.id) ? null : (
-            <HelperRow key={row.helper.id} agent={row.helper} depth={row.depth} />
-          ),
-        )}
-      </ul>
-    </>
-  );
-}
-
 const NO_ACTIVITIES: ReadonlyArray<OrchestrationThreadActivity> = [];
 
 export function AgentsPanel({
   model,
+  groups,
   activities = NO_ACTIVITIES,
   environmentId = null,
   threadId = null,
+  waitingOn = null,
+  onAnswer,
 }: {
   model: AgentPanelModel;
+  groups: ReadonlyMap<string, HelperGroup>;
   /** The thread's activities: each helper's steps are read off them. */
   activities?: ReadonlyArray<OrchestrationThreadActivity>;
   environmentId?: EnvironmentId | null;
   threadId?: ThreadId | null;
+  waitingOn?: string | null;
+  onAnswer?: (() => void) | undefined;
 }) {
-  const threadRef = useMemo<ScopedThreadRef | null>(
-    () => (environmentId !== null && threadId !== null ? { environmentId, threadId } : null),
-    [environmentId, threadId],
-  );
+  const threadRef: ScopedThreadRef | null =
+    environmentId === null || threadId === null ? null : { environmentId, threadId };
   const threadKey = threadRef === null ? null : scopedThreadKey(threadRef);
-  // What the person opened here, and when: a helper asked for from the run
-  // card since then opens instead — once: an ask a panel already opened on
-  // is the person's past, never what the next opening shows.
-  const [opened, setOpened] = useState<{ id: string | null; at: number }>(() => ({
-    id: null,
+  const [opened, setOpened] = useState<{ target: HelperTarget; at: number }>(() => ({
+    target: { kind: "list", rowId: null },
     at: answeredHelperAsk(),
   }));
   const focus = useHelperFocus(threadKey);
   const asked = focus !== null && focus.at > opened.at ? focus : null;
-  const openId = asked !== null ? asked.helperId : opened.id;
-  const revealedId = asked?.rowId ?? openId;
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const mate = useKnownMate(environmentId ?? ("" as EnvironmentId));
-  // A helper asked for from the run card comes into view.
-  useEffect(() => {
-    if (asked === null) return;
-    answerHelperAsk(asked.at);
-    const { rowId } = asked;
-    const frame = requestAnimationFrame(() => {
-      const target =
-        rowId === null
-          ? scrollRef.current
-          : scrollRef.current?.querySelector(`[data-helper-row="${CSS.escape(rowId)}"]`);
-      target?.scrollIntoView({ block: "start", behavior: "smooth" });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [asked]);
+  const target = asked?.target ?? opened.target;
+  const at = asked?.at ?? opened.at;
+  const select = useCallback((next: HelperTarget) => setOpened({ target: next, at }), [at]);
   const map = useMemo<MapState>(
     () => ({
-      openId,
-      revealedId,
-      onToggle: (id) => setOpened({ id: openId === id ? null : id, at: focus?.at ?? 0 }),
-      onFold: () => setOpened({ id: null, at: focus?.at ?? 0 }),
-      activities,
-      threadRef,
+      onOpen: threadRef === null ? null : (id) => select({ kind: "helper", id }),
+      waitingOn,
     }),
-    [openId, revealedId, focus?.at, activities, threadRef],
+    [select, threadRef, waitingOn],
   );
+
+  const groupOfCard =
+    target.kind === "helper"
+      ? [...groups.values()].find((group) => group.helpers.some(({ id }) => id === target.id))
+      : undefined;
+  const helper =
+    target.kind === "helper" ? groupOfCard?.helpers.find(({ id }) => id === target.id) : undefined;
+  const parent =
+    helper?.spawnedBy == null
+      ? undefined
+      : model.directAgents.find(
+          ({ id, toolUseId }) => helper.spawnedBy === id || helper.spawnedBy === toolUseId,
+        );
+  const helperId = helper?.id;
+  // The list at a helper's row stands at the group that holds it.
+  const groupId =
+    target.kind === "group"
+      ? (groups.get(target.id)?.helpers.length ?? 0) > 0
+        ? target.id
+        : null
+      : target.kind === "list" && target.rowId !== null
+        ? ([...groups.values()].find((group) => group.helpers.some(({ id }) => id === target.rowId))
+            ?.id ?? null)
+        : null;
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const mate = useKnownMate(environmentId ?? ("" as EnvironmentId));
+
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    if (body === null) return;
+    if (target.kind === "helper" && helperId === undefined) return;
+    if (target.kind === "group" && groupId === null) return;
+    if (asked !== null) answerHelperAsk(asked.at);
+    if (groupId !== null) {
+      const group = body.querySelector<HTMLElement>(`[data-helper-group="${CSS.escape(groupId)}"]`);
+      group?.focus({ preventScroll: true });
+      group?.scrollIntoView({ block: "start" });
+    } else if (target.kind === "helper") {
+      const title = body.querySelector<HTMLElement>("[data-helper-title]");
+      title?.focus({ preventScroll: true });
+      body.scrollIntoView({ block: "start" });
+    } else if (asked !== null) {
+      body.scrollIntoView({ block: "start" });
+    }
+  }, [asked, groupId, helperId, target.kind]);
 
   if (!model.hasAgents) {
     return (
@@ -747,23 +606,67 @@ export function AgentsPanel({
   }
 
   return (
-    <MapCtx value={map}>
-      <div className="flex h-full min-h-0 flex-col">
-        <ScrollArea className="min-h-0 flex-1">
-          <div ref={scrollRef} className="grid gap-3 px-4 pt-3.5 pb-6">
-            <MateRoot environmentId={environmentId} model={model} />
-            {model.workflows.map((group) => (
-              <WorkflowSection
-                key={group.workflow.id}
-                group={group}
-                environmentId={environmentId}
-                threadId={threadId}
+    <div className="flex h-full min-h-0 flex-col">
+      <ScrollArea className="min-h-0 flex-1">
+        <div ref={bodyRef} className="grid gap-3 px-4 pt-3.5 pb-6">
+          {helper !== undefined && groupOfCard !== undefined && threadRef !== null ? (
+            <>
+              <Button
+                className="justify-self-start"
+                size="xs"
+                variant="ghost-muted"
+                onClick={() => select({ kind: "group", id: groupOfCard.id })}
+              >
+                <ChevronLeft aria-hidden />
+                Helpers
+              </Button>
+              <HelperCard
+                key={helper.id}
+                activities={activities}
+                helper={helper}
+                startedBy={
+                  helper.spawnedBy === null
+                    ? (mate?.name ?? "the Mate")
+                    : (parent?.title ?? "another helper")
+                }
+                threadRef={threadRef}
+                waitingOn={waitingOn}
+                onAnswer={onAnswer}
               />
-            ))}
-            {model.directAgents.length > 0 ? <HelperTree agents={model.directAgents} /> : null}
-          </div>
-        </ScrollArea>
-      </div>
-    </MapCtx>
+            </>
+          ) : (
+            <MapCtx value={map}>
+              <MateRoot environmentId={environmentId} model={model} />
+              {[...groups.values()].map((group) =>
+                group.helpers.length === 0 ? null : (
+                  <section
+                    key={group.id}
+                    tabIndex={-1}
+                    aria-label={group.count === 1 ? "1 helper" : `${group.count} helpers`}
+                    className="min-w-0 rounded-card focus-visible:outline-ring"
+                    data-helper-group={group.id}
+                  >
+                    {group.workflow === undefined ? (
+                      <Card size="rows" render={<ul />}>
+                        {group.helpers.map((agent) => (
+                          <HelperRow key={agent.id} agent={agent} />
+                        ))}
+                      </Card>
+                    ) : (
+                      <WorkflowSection
+                        group={group.workflow}
+                        environmentId={environmentId}
+                        threadId={threadId}
+                        focusAt={groupId === group.id ? at : null}
+                      />
+                    )}
+                  </section>
+                ),
+              )}
+            </MapCtx>
+          )}
+        </div>
+      </ScrollArea>
+    </div>
   );
 }

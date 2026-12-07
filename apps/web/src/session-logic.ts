@@ -271,13 +271,9 @@ export interface WorkLogEntry {
   taskId?: string;
   /** Agent role (subagent_type) for labeled timeline rows. */
   agentRole?: string;
-  /**
-   * Present on agent-spawn rows: one per workflow run or per-turn batch of
-   * direct spawns. The row ("Kicked off N subagents") derives its live
-   * status and member list from the agent panel model at render time.
-   */
+  /** The helpers started by this call, in the record at its first activity. */
   agentSpawn?: {
-    /** Workflow coordinator taskId, or null for a direct-spawn batch. */
+    /** Workflow coordinator taskId, or null for a direct call. */
     workflowId: string | null;
     agentTaskIds: ReadonlyArray<string>;
   };
@@ -292,10 +288,7 @@ interface DerivedWorkLogEntry extends WorkLogEntry {
   isWorkflowCoordinator?: boolean;
   /** Shell/monitor/plan tasks: ordinary work-log rows, never spawn CTAs. */
   isBackgroundTask?: boolean;
-  /**
-   * The run that started a helper, where a turn's card holds several runs (an engine card a wake
-   * goes on in): its helpers batch per run, as V1's batch per turn.
-   */
+  /** The engine run that scopes a helper's launch call, when one conversation card holds several. */
   spawnRunId?: string;
 }
 
@@ -1388,11 +1381,7 @@ function toDerivedWorkLogEntry(activity: OrchestrationThreadActivity): DerivedWo
   return entry;
 }
 
-/**
- * Spawn-group key for a subagent lifecycle row. Workflow members and their
- * coordinator share the coordinator's group; direct spawns batch per turn.
- * One CTA row per group (A1 design): "Kicked off N subagents".
- */
+/** A workflow has one call. Direct helpers share a record only when they name the same call. */
 function agentSpawnGroupKey(entry: DerivedWorkLogEntry): string {
   const taskId = entry.taskId ?? "";
   const workflowSlot = taskId.indexOf(":wf:");
@@ -1405,15 +1394,9 @@ function agentSpawnGroupKey(entry: DerivedWorkLogEntry): string {
   if (entry.isWorkflowCoordinator) {
     return `wf:${taskId}`;
   }
-  // No turn id means no batch signal at all: fall back to one group per
-  // task. Unrelated turn-less spawns (separate fleets whose rows lost their
-  // turn) must not collapse into one immortal "direct:no-turn" CTA
-  // accumulating every agent the thread ever ran (review finding). Adapters
-  // stamp spawn turns (Codex spawnTurnId; Claude rows ride real turns), so
-  // this path is defensive.
-  // Helpers batch by the run that started them: a wake's second wave is a launch of its own.
-  if (entry.spawnRunId !== undefined) return `direct:run:${entry.spawnRunId}`;
-  return entry.turnId ? `direct:${entry.turnId}` : `direct:task:${taskId}`;
+  return entry.taskToolUseId === undefined
+    ? `direct:task:${taskId}`
+    : JSON.stringify([entry.spawnRunId ?? entry.turnId, entry.taskToolUseId]);
 }
 
 function toolLifecycleCollapseMapKey(entry: DerivedWorkLogEntry): string | undefined {
@@ -1431,11 +1414,7 @@ function collapseDerivedWorkLogEntries(
   entries: ReadonlyArray<DerivedWorkLogEntry>,
 ): DerivedWorkLogEntry[] {
   const collapsed: DerivedWorkLogEntry[] = [];
-  // Subagent rows collapse by spawn group, not adjacency: a workflow run (or
-  // a turn's batch of direct spawns) is ONE narrative event in the chat — a
-  // spawn row in the timeline — no matter how many agents it
-  // contains or how their progress rows interleave (quiet-timeline
-  // guarantee).
+  // Progress and finishes join the record at the call's original place, even when they interleave.
   const spawnRowIndex = new Map<string, number>();
   // Batch membership is decided once, at the FIRST row seen for a taskId.
   // Claude background subagents settle between turns, so their completion
@@ -1479,10 +1458,7 @@ function collapseDerivedWorkLogEntries(
           : [...(existing.agentSpawn?.agentTaskIds ?? []), taskId];
         const row: DerivedWorkLogEntry = {
           ...mergeDerivedWorkLogEntries(existing, entry),
-          // The CTA row keeps the group's ANCHOR identity, not the last
-          // agent's: beyond the id/createdAt every merge pins, turnId stays
-          // at the spawn point so the batch never drifts to a completion's
-          // synthetic turn.
+          // Keep the call anchored to its first activity, including across synthetic turn IDs.
           turnId: existing.turnId ?? null,
           ...(existing.taskId !== undefined ? { taskId: existing.taskId } : {}),
           label: existing.label,

@@ -15,6 +15,7 @@ import {
   type RuntimeSubagent,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { useCallback, useMemo, useState } from "react";
 
 import { cn } from "~/lib/utils";
@@ -36,7 +37,11 @@ import {
   type TimelineRowActivityState,
   type TimelineRowSharedState,
 } from "./timelineContext";
-import { InlineButton } from "~/components/ui/button";
+import { Badge } from "~/components/ui/badge";
+import { Button, InlineButton } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
+import { Row } from "~/components/ui/row";
+import { Text } from "~/components/ui/text";
 
 const NOOP = () => undefined;
 
@@ -81,7 +86,7 @@ export function HelperClock({ helper }: { readonly helper: RuntimeSubagent }) {
 }
 
 /** What it ran on and what it cost: kept, but quiet. */
-export function helperCostWords(helper: RuntimeSubagent): string | null {
+function helperCostWords(helper: RuntimeSubagent): string | null {
   const parts = [
     helperModelWords(helper.model, helper.effort),
     helper.usage ? `${formatSubagentTokenCount(helper.usage.totalTokens)} tokens` : null,
@@ -95,11 +100,17 @@ export function helperCostWords(helper: RuntimeSubagent): string | null {
 export function HelperCard({
   helper,
   activities,
+  startedBy,
   threadRef,
+  waitingOn,
+  onAnswer,
 }: {
   readonly helper: RuntimeSubagent;
   readonly activities: ReadonlyArray<OrchestrationThreadActivity>;
+  readonly startedBy: string;
   readonly threadRef: ScopedThreadRef;
+  readonly waitingOn: string | null;
+  readonly onAnswer: (() => void) | undefined;
 }) {
   const mate = useKnownMate(threadRef.environmentId);
   const live = isActiveSubagentStatus(helper.status);
@@ -147,8 +158,47 @@ export function HelperCard({
   const now = helperNowWords(helper);
   const leftOut = useMemo(() => helperCallsLeftOut(helper, activities), [helper, activities]);
   const report = helper.status === "failed" ? (helper.error ?? helper.result) : helper.result;
+  const cost = helperCostWords(helper);
   return (
     <div className="grid min-w-0 gap-4" data-helper-card={helper.id}>
+      <header className="grid gap-1">
+        <h2
+          className="break-words font-semibold text-title outline-none"
+          data-helper-title
+          tabIndex={-1}
+        >
+          {helper.title}
+        </h2>
+        <Text variant="note" className="flex items-center gap-2" render={<p />}>
+          <span>{`Started by ${startedBy}`}</span>
+          <HelperClock helper={helper} />
+        </Text>
+      </header>
+      {helper.status === "waiting" ? (
+        <Card variant="flat" size="rows">
+          <Row
+            size="sm"
+            controlStays
+            title={
+              waitingOn === null ? (
+                <Badge dot tone="warning">
+                  {NEEDS_YOU_WORD}
+                </Badge>
+              ) : (
+                `Waits on ${waitingOn}`
+              )
+            }
+            line="Its question is in the conversation"
+            control={
+              waitingOn === null && onAnswer !== undefined ? (
+                <Button size="sm" onClick={onAnswer}>
+                  Answer
+                </Button>
+              ) : null
+            }
+          />
+        </Card>
+      ) : null}
       {helper.prompt ? <HelperTask prompt={helper.prompt} /> : null}
       {record !== null && leftOut > 0 ? (
         <p className="text-2xs font-medium text-muted-foreground">
@@ -180,6 +230,11 @@ export function HelperCard({
           />
         </section>
       ) : null}
+      {cost === null ? null : (
+        <Text variant="note" render={<p />}>
+          {cost}
+        </Text>
+      )}
     </div>
   );
 }

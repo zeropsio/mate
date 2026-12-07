@@ -118,8 +118,6 @@ export type Opener =
       readonly steps: ReadonlyArray<string>;
       readonly current: string | null;
     }
-  /** The helpers a launch started: a row each. */
-  | { readonly control: "helpers"; readonly agents: number }
   /** A row of browser checks: each take, its picture, what it read of the page. */
   | {
       readonly control: "checks";
@@ -146,8 +144,6 @@ export function opensOnto(opener: Opener): boolean {
       return (
         opener.steps.length > 1 || (opener.steps.length === 1 && opener.steps[0] !== opener.current)
       );
-    case "helpers":
-      return opener.agents > 0;
     case "checks":
       return opener.checks > 1 || opener.shown > 0;
     case "step":

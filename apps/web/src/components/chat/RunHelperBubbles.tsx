@@ -1,9 +1,8 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
-import { type RuntimeSubagent } from "@t3tools/client-runtime/state/subagentRuntime";
-import { BotIcon, ListTodoIcon, SquareTerminalIcon } from "lucide-react";
+import { BotIcon, ChevronRight, ListTodoIcon, SquareTerminalIcon } from "lucide-react";
 import { use } from "react";
 import { cn } from "~/lib/utils";
+import { Button } from "../ui/button";
 import { Row } from "../ui/row";
 import { rises } from "./RunBubble";
 import { DidMark, type Failure, FailedMark } from "./RunMarks";
@@ -15,145 +14,84 @@ import {
   type TurnPlanEntry,
   type WorkLogEntry,
 } from "../../session-logic";
-import { helpersBubbleOf } from "./helpersBubble.logic";
-import { formatWorkDuration } from "./conversation.logic";
+import { helperGroupsOf, helperRecordLine } from "./helperGroups.logic";
+import { spanOf, ToneDot } from "./DetailRow";
 import { opensOnto } from "./opens.logic";
 import { usePanelDraws } from "./conversationWatch";
-import { showHelper } from "./helperFocus";
-import { ElapsedSince } from "./ConversationRows";
-import { helperRowLine, helperSpan } from "./helpers.logic";
+import { showHelpers } from "./helperFocus";
 import { normalizeCompactToolLabel, capitalizePhrase } from "./MessagesTimeline.logic";
-import { TimelineRowCtx } from "./timelineContext";
+import { TimelineHelpersCtx, TimelineRowCtx, TimelineWorkingCtx } from "./timelineContext";
 
-// ---------------------------------------------------------------------------
-// Helpers, tasks, its to-do list
-// ---------------------------------------------------------------------------
-
-const AGENT_STATUS_WORD: Record<RuntimeSubagent["status"], string> = {
-  pending: "Starting",
-  running: "Working",
-  waiting: NEEDS_YOU_WORD,
-  idle: "Idle",
-  completed: "Done",
-  failed: "Failed",
-  cancelled: "Stopped",
-  interrupted: "Cut off",
-};
-
-/**
- * One helper: its task in the words it was given, its state and its clock —
- * never the model or the harness's role name — and under it what it does
- * now, or what it came to. Pressed, its own card opens in the helpers panel:
- * its steps, its clock, its report whole.
- */
-function HelperRow({ agent }: { readonly agent: RuntimeSubagent }) {
-  const ctx = use(TimelineRowCtx);
-  const opensWork = usePanelDraws({ kind: "agents" });
-  const word = AGENT_STATUS_WORD[agent.status];
-  const { since, ranMs } = helperSpan(agent);
-  const line = helperRowLine(agent);
-  const said = {
-    title: (
-      <span
-        className={cn(
-          "font-normal",
-          agent.status === "failed" ? "text-status-failed-text" : "text-foreground/90",
-        )}
-      >
-        {agent.title}
-      </span>
-    ),
-    meta: (
-      <>
-        {word}
-        {since !== null ? (
-          <>
-            {" · "}
-            <ElapsedSince since={since} />
-          </>
-        ) : ranMs !== null && ranMs >= 1000 ? (
-          ` · ${formatWorkDuration(ranMs)}`
-        ) : null}
-      </>
-    ),
-    line: line === null ? undefined : <span className="line-clamp-2">{line}</span>,
-  };
-  return (
-    <li className="grid min-w-0">
-      {opensWork ? (
-        <Row
-          size="xs"
-          pressable
-          aria-label={`${agent.title}: ${word}. Open its work`}
-          onClick={() => {
-            if (ctx.threadRef !== null) showHelper(scopedThreadKey(ctx.threadRef), agent.id);
-            ctx.onOpenAgents();
-          }}
-          render={<button type="button" />}
-          {...said}
-          lineWraps
-        />
-      ) : (
-        <Row size="xs" {...said} lineWraps />
-      )}
-    </li>
-  );
-}
-
-/** Helpers it started: how many and what for; each one, its state and what it said, opened under it. */
+/** The record at the call's place in the transcript. */
 export function HelpersBubble({ entry }: { readonly entry: WorkLogEntry }) {
   const ctx = use(TimelineRowCtx);
-  const disclosure = useDisclosure();
-  const spawn = entry.agentSpawn;
-  if (!spawn) return null;
-  const { agents, summary, words, what, whatOpen, failed, ended } = helpersBubbleOf(
-    ctx.agentPanelModel,
-    spawn,
+  const dock = use(TimelineWorkingCtx);
+  const reading = use(TimelineHelpersCtx);
+  const opens = usePanelDraws({ kind: "agents" });
+  const group =
+    reading?.groups?.get(entry.id) ?? helperGroupsOf(ctx.agentPanelModel, [entry]).get(entry.id);
+  if (group === undefined) return null;
+
+  const { count, states, names, tone, clock, target } = helperRecordLine(
+    group,
+    dock?.helpers?.helperIds,
+    reading?.waitingOn ?? null,
   );
-  // Helpers not known yet: nothing to open onto.
-  const opens = opensOnto({ control: "helpers", agents: agents.length });
-  const head = (
-    <Headline column opens={opens} timeTone="muted" time={summary.live ? "Working" : ended}>
-      <span>
-        <span className="text-foreground/75">{words}</span>
-        {/* Open, the rows name the helpers: the head never says their names again. */}
-        {(disclosure.open ? whatOpen : what) ? (
-          <span className="text-muted-foreground">{` · ${disclosure.open ? whatOpen : what}`}</span>
-        ) : null}
-      </span>
-    </Headline>
-  );
+  const threadRef = ctx.threadRef;
+  const pressable = opens && threadRef !== null && target !== null;
+  const title = [count === 1 ? "1 helper" : `${count} helpers`, ...states].join(" · ");
+  const namesLine = names.join(", ");
   return (
     <CallRow
-      failure={failed ? "broken" : null}
       kind="helpers"
-      mark={failed ? <FailedMark failure="broken" /> : <DidMark icon={BotIcon} />}
+      mark={
+        tone === null ? (
+          <DidMark icon={BotIcon} />
+        ) : (
+          <span aria-hidden="true">
+            <ToneDot tone={tone} />
+          </span>
+        )
+      }
     >
-      {opens ? (
-        <DisclosureButton
-          label={`${words}. ${disclosure.open ? "Hide" : "Show"} them`}
-          onToggle={disclosure.toggle}
-          open={disclosure.open}
-        >
-          {head}
-        </DisclosureButton>
-      ) : (
-        <div>{head}</div>
-      )}
-      {opens && disclosure.open ? (
-        // Its helpers' words on the bubble's text edge: 8 px in, and their own 6.
-        <div
-          className={cn("grid gap-2 px-2 pb-2.5", rises(disclosure.made))}
-          data-chat-detail
-          data-chat-detail-rises={disclosure.made ? "" : undefined}
-        >
-          <ul className="grid gap-0.5">
-            {agents.map((agent) => (
-              <HelperRow key={agent.id} agent={agent} />
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      <Row
+        size="xs"
+        className="[&_[data-slot=row-title]]:w-full"
+        title={
+          <span className="flex min-w-0 items-center">
+            <span className="shrink-0">{title}</span>
+            {namesLine === "" ? null : (
+              <span className="@container/helper-names min-w-0 flex-1">
+                <span className="hidden truncate text-muted-foreground @min-[11ch]/helper-names:block">
+                  {/* A block's leading space collapses; this one has to stay. */}
+                  {` · ${namesLine}`}
+                </span>
+              </span>
+            )}
+          </span>
+        }
+        meta={
+          <span className="flex items-center gap-2 text-muted-foreground">
+            {clock === null ? null : (
+              <span className="tabular-nums">{spanOf(clock.startedAt, clock.endedAt)}</span>
+            )}
+            {pressable ? <ChevronRight aria-hidden className="size-4" /> : null}
+          </span>
+        }
+        pressable={pressable}
+        render={
+          pressable ? (
+            <Button
+              variant="bare"
+              aria-label={[title, namesLine].filter(Boolean).join(" · ")}
+              onClick={() => {
+                showHelpers(scopedThreadKey(threadRef), target);
+                ctx.onOpenAgents();
+              }}
+            />
+          ) : undefined
+        }
+      />
     </CallRow>
   );
 }

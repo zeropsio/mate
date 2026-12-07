@@ -5,7 +5,9 @@ import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 import { TimelineLoadEarlierHeader } from "./TimelineLoadEarlierHeader";
 import {
   TimelineChangesLeftCtx,
+  TimelineHelpersCtx,
   TimelineRowCtx,
+  type TimelineHelpersReading,
   type TimelineRowSharedState,
 } from "./timelineContext";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
@@ -24,11 +26,13 @@ interface EarlierTurns {
 /** What the list's rows read: the state they share, and apart from it the earlier turns. */
 export function TimelineProviders({
   shared,
+  helpers,
   earlier,
   changesLeft,
   children,
 }: {
   readonly shared: TimelineRowSharedState;
+  readonly helpers: TimelineHelpersReading;
   readonly earlier: EarlierTurns | null;
   readonly changesLeft: ReadonlySet<string>;
   readonly children: ReactNode;
@@ -36,7 +40,9 @@ export function TimelineProviders({
   return (
     <TimelineRowCtx value={shared}>
       <EarlierTurnsContext value={earlier}>
-        <TimelineChangesLeftCtx value={changesLeft}>{children}</TimelineChangesLeftCtx>
+        <TimelineChangesLeftCtx value={changesLeft}>
+          <TimelineHelpersCtx value={helpers}>{children}</TimelineHelpersCtx>
+        </TimelineChangesLeftCtx>
       </EarlierTurnsContext>
     </TimelineRowCtx>
   );

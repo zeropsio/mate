@@ -321,7 +321,8 @@ function backgroundGroup(tasks: ReadonlyArray<DockBackgroundTask>): DockModel["b
       };
 }
 
-function helperTitle(agent: RuntimeSubagent): string {
+/** A helper's name in every helpers line and record. */
+export function helperTitle(agent: RuntimeSubagent): string {
   const title = agent.title.trim();
   if (title.length > 0) return title.charAt(0).toUpperCase() + title.slice(1);
   return agent.role ? `A ${agent.role.replace(/[-_]/g, " ")} helper` : "A helper";
@@ -412,6 +413,39 @@ export function helpersLineOf(
     clock,
     away: awaySince !== null,
   };
+}
+
+/**
+ * What a helpers line says is not calm, in its order: who waits ("needs you",
+ * or on whom), then failed, then cut off. The tray adds "done" after them.
+ */
+export function helpersLineStates(
+  line: Pick<DockHelpersLine, "count" | "waiting" | "waitsOn" | "failed" | "cutOff">,
+): ReadonlyArray<string> {
+  const waiting =
+    line.waiting === 0
+      ? null
+      : line.waitsOn !== null
+        ? `${line.waiting} ${line.waiting === 1 ? "waits" : "wait"} on ${line.waitsOn}`
+        : line.count === 1
+          ? "needs you"
+          : `${line.waiting} ${line.waiting === 1 ? "needs" : "need"} you`;
+  return [
+    waiting,
+    line.failed > 0 ? `${line.failed} failed` : null,
+    line.cutOff > 0 ? `${line.cutOff} cut off` : null,
+  ].filter((part) => part !== null);
+}
+
+/** A helpers line's lead: amber when one needs you, red when one failed or was cut off. */
+export function helpersLineTone(
+  line: Pick<DockHelpersLine, "waiting" | "waitsOn" | "failed" | "cutOff">,
+): "attention" | "failed" | null {
+  return line.waiting > 0 && line.waitsOn === null
+    ? "attention"
+    : line.failed > 0 || line.cutOff > 0
+      ? "failed"
+      : null;
 }
 
 function afterJobs(

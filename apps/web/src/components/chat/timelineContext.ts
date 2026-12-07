@@ -24,6 +24,7 @@ import type { ConversationNotice } from "./ConversationRows";
 
 import type { ConversationSpeaker, ServerUsagePause, PauseBlock } from "./ConversationRows";
 import type { DockModel } from "./conversationDock.logic";
+import type { HelperGroup } from "./helperGroups.logic";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import type { MateMentionMatcher } from "../../zerops/mateMentions";
 import type { MatePersonaView } from "../persona/useMatePersonaAsk";
@@ -187,3 +188,11 @@ export function useChangesLeft(entries: ReadonlyArray<ZeropsTimelineEntry>): Rea
 export const TimelineRowActivityCtx = createContext<TimelineRowActivityState>(null!);
 /** What runs now, for the Mate at work: its own context, so a pipeline stepping on re-renders that row alone. */
 export const TimelineWorkingCtx = createContext<DockModel | null>(null);
+
+export interface TimelineHelpersReading {
+  readonly groups: ReadonlyMap<string, HelperGroup> | undefined;
+  readonly waitingOn: string | null;
+}
+
+/** Call groups change independently of the transcript rows that draw the rest of the run. */
+export const TimelineHelpersCtx = createContext<TimelineHelpersReading | null>(null);

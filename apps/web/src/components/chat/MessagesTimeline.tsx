@@ -138,6 +138,7 @@ import {
 } from "./timelineContext";
 import { makeTimelineRowReads, TimelineRowReadsCtx } from "./timelineRowReads";
 import type { DockModel } from "./conversationDock.logic";
+import type { HelperGroup } from "./helperGroups.logic";
 import {
   NoticeAnnouncer,
   type ConversationNotice,
@@ -182,6 +183,8 @@ interface MessagesTimelineProps {
   releasesEnded?: ReadonlyArray<ReleaseEndedEvent>;
   changesLeft?: ReadonlySet<string>;
   agentPanelModel?: AgentPanelModel;
+  helperGroups?: ReadonlyMap<string, HelperGroup>;
+  helperWaitsOn?: string | null;
   onOpenAgents?: (() => void) | undefined;
   /** What runs now in the live turn: deploys, helpers, the task list, background tasks. */
   working?: DockModel | null;
@@ -346,6 +349,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   isStopping = false,
   activeTurnStartedAt,
   agentPanelModel,
+  helperGroups,
+  helperWaitsOn,
   onOpenAgents = NOOP_OPEN_AGENTS,
   working: workingNow = null,
   afterTurnWork = null,
@@ -438,6 +443,10 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const helperFinishes = useMemo(
     () => helperFinishesOf(agentPanelModel ?? EMPTY_AGENT_PANEL_MODEL),
     [agentPanelModel],
+  );
+  const helperReading = useMemo(
+    () => ({ groups: helperGroups, waitingOn: helperWaitsOn ?? null }),
+    [helperGroups, helperWaitsOn],
   );
   // Whether something runs alongside the live run: its card is then drawn a
   // slice a row, its panel one of them.
@@ -1244,7 +1253,12 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       />
     )
   ) : (
-    <TimelineProviders changesLeft={changesLeft} earlier={earlierTurns} shared={sharedState}>
+    <TimelineProviders
+      changesLeft={changesLeft}
+      earlier={earlierTurns}
+      helpers={helperReading}
+      shared={sharedState}
+    >
       <NewestReleaseAskContext value={newestReleaseAsk}>
         <TimelineNoticesCtx value={noticesById}>
           <TimelineCrewEndsCtx value={crewEnds}>

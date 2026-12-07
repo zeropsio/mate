@@ -1,13 +1,13 @@
 /**
- * What the person asked to see in Helpers, per conversation. A press is a new
- * ask each time (`at`), so pressing the same row brings its destination back into view.
+ * The conversation and destination a Helpers press opens. Each press gets a
+ * new number so the same card or group can be brought back into view.
  */
 import { useSyncExternalStore } from "react";
+import type { HelperTarget } from "./helperGroups.logic";
 
 interface HelperFocus {
   readonly threadKey: string;
-  readonly helperId: string | null;
-  readonly rowId: string | null;
+  readonly target: HelperTarget;
   readonly at: number;
 }
 
@@ -17,9 +17,9 @@ let asks = 0;
 let answered = 0;
 const listeners = new Set<() => void>();
 
-export function showHelper(threadKey: string, helperId: string | null, rowId = helperId): void {
+export function showHelpers(threadKey: string, target: HelperTarget): void {
   asks += 1;
-  focus = { threadKey, helperId, rowId, at: asks };
+  focus = { threadKey, target, at: asks };
   for (const listener of listeners) listener();
 }
 
@@ -38,12 +38,11 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** The last helper asked for in this conversation; null when none was. */
+/** The last destination asked for in this conversation. */
 export function useHelperFocus(threadKey: string | null): HelperFocus | null {
-  const current = useSyncExternalStore(
+  return useSyncExternalStore(
     subscribe,
-    () => focus,
+    () => (focus !== null && focus.threadKey === threadKey ? focus : null),
     () => null,
   );
-  return current !== null && current.threadKey === threadKey ? current : null;
 }
