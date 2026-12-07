@@ -190,7 +190,15 @@ export function WorkStateLine({ look, mark }: { readonly look: RowLook; readonly
         )}
         {word === null ? null : (
           <span
-            className={cn(META, word.tone === "failed" && "shrink-0 text-status-failed-text")}
+            className={
+              word.tone !== "failed"
+                ? META
+                : reason === null
+                  ? // A refusal can be a sentence: alone on its line it wraps in the slot, never
+                    // runs out of it under the row's press.
+                    "line-clamp-2 min-w-0 text-line leading-4.5 wrap-anywhere text-status-failed-text"
+                  : cn(META, "shrink-0 text-status-failed-text")
+            }
             role={word.tone === "failed" ? "alert" : undefined}
           >
             {word.text}
