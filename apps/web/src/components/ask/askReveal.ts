@@ -2,10 +2,10 @@
  * The way from the indicator above the composer, or a Needs you row, to an ask's card in the
  * conversation: the press names the ask and which conversation row holds its card, the conversation
  * scrolls that row into view, brings the whole card clear of the composer's band and the way back to
- * the end, rings it and puts focus in it. A card with a place of its own (a work's sheet) that no row
- * read holds goes there; any other row in turns the conversation has not read yet is read back to, a
- * page at a time, and a card in none of its turns is said to be gone. Each card reports where it
- * stands against the view, so the indicator points the way.
+ * the end, rings it and puts focus in it. A row in turns the conversation has not read yet is read
+ * back to, a page at a time; a card in none of its turns goes to its place of its own where it has
+ * one (a work's sheet), and is otherwise said to be gone. Each card reports where it stands against
+ * the view, so the indicator points the way.
  */
 import type { CardSide } from "@t3tools/client-runtime/zerops/work/waitingCards";
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -26,8 +26,10 @@ interface AskRevealTarget {
    * its list takes the reveal, once placed. Without one, the list shown takes it.
    */
   readonly conversation?: string | undefined;
-  /** Where the card is when no row the conversation read holds it: its work's sheet. */
+  /** Where the card is when no turn of the conversation holds it: its work's sheet. */
   readonly elsewhere?: (() => void) | undefined;
+  /** The conversation is known to hold the card (its Work row names it): it is read back to. */
+  readonly known?: boolean | undefined;
 }
 
 const useReveal = create<{ readonly target: AskRevealTarget | null }>()(() => ({ target: null }));
@@ -67,8 +69,8 @@ export type RowReveal = "head" | "foot" | "jump" | "here";
 /**
  * The conversation's side: the row that holds the asked card brought in by `scrollTo` (the list's
  * own way, so it stops following its end), then the card brought whole into view, rung and focus
- * in its first control. A row the list does not hold yet is its sheet, or is read back to through its earlier
- * turns (`revealStep`). Only the list shown takes a reveal, and one naming a conversation only that
+ * in its first control. A row the list does not hold yet is read back to through its earlier turns,
+ * its sheet where none of them holds it (`revealStep`). Only the list shown takes a reveal, and one naming a conversation only that
  * conversation's once it is placed; one it holds when it stops showing ends there.
  */
 export function useAskReveal(
@@ -100,6 +102,7 @@ export function useAskReveal(
       earlier: from === null ? null : { from, loading },
       asked: mine.asked,
       elsewhere: target.elsewhere !== undefined,
+      known: target.known === true,
     });
     // A page asked for that has not come by its deadline did not come.
     const overdue = mine.asked !== null && woke >= mine.asked.at + EARLIER_PAGE_DEADLINE_MS;
@@ -119,8 +122,11 @@ export function useAskReveal(
         target.elsewhere?.();
         return;
       case "gone":
+        settle();
+        return;
       case "unread":
         settle();
+        target.elsewhere?.();
         return;
       case "read-earlier":
         mine.asked = { from: from ?? "", at: performance.now(), seenLoading: false };
@@ -236,11 +242,15 @@ function cardDrawn(rowId: string, askId: string): Promise<HTMLElement | null> {
  */
 function ringAsk(ask: HTMLElement, block: "nearest" | "end"): void {
   bringWhole(ask, prefersReducedMotion() ? "auto" : "smooth", block);
-  ask.removeAttribute("data-zerops-flash");
+  // The ring stands on what a person sees as the card: an ask's own card, or the card a sighted
+  // wrapper holds (`SightedCard`), which would paint over a ring drawn on the wrapper.
+  const held = ask.hasAttribute("data-ask-kind") ? null : ask.firstElementChild;
+  const rung = held instanceof HTMLElement ? held : ask;
+  rung.removeAttribute("data-zerops-flash");
   // Read, so a second press rings again.
-  void ask.offsetWidth;
-  ask.setAttribute("data-zerops-flash", "");
-  ask.addEventListener("animationend", () => ask.removeAttribute("data-zerops-flash"), {
+  void rung.offsetWidth;
+  rung.setAttribute("data-zerops-flash", "");
+  rung.addEventListener("animationend", () => rung.removeAttribute("data-zerops-flash"), {
     once: true,
   });
   const control = ask.querySelector<HTMLElement>(

@@ -63,6 +63,26 @@
     animation: zerops-reveal-flash 1.3s ease-out 1;
   }
 
+  /* A card rung in the conversation keeps its ring inside its own edge and in
+     its own shape: the column clips whatever stands outside its sides. */
+  @keyframes zerops-reveal-ring {
+    0%,
+    100% {
+      outline-color: transparent;
+    }
+    18%,
+    55% {
+      outline-color: color-mix(in oklab, var(--color-ring) 60%, transparent);
+    }
+  }
+
+  [data-ask-id][data-zerops-flash],
+  [data-ask-id] > [data-zerops-flash] {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+    animation: zerops-reveal-ring 1.3s ease-out 1;
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     [data-zerops-flash] :focus-visible {
       box-shadow: none !important;
@@ -70,7 +90,9 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    [data-zerops-flash] {
+    [data-zerops-flash],
+    [data-ask-id][data-zerops-flash],
+    [data-ask-id] > [data-zerops-flash] {
       animation: none;
     }
   }

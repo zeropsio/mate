@@ -7,7 +7,7 @@
 export type RevealStep =
   /** The row is there: scroll to it, ring its card and focus its first control. */
   | { readonly kind: "show"; readonly index: number }
-  /** No row read holds the card, and it has a place of its own (its work's sheet): go there. */
+  /** No turn of the conversation holds the card, and it has a place of its own (its work's sheet): go there. */
   | { readonly kind: "elsewhere" }
   /** Ask the conversation for its next earlier turns. */
   | { readonly kind: "read-earlier" }
@@ -19,10 +19,12 @@ export type RevealStep =
   | { readonly kind: "unread" };
 
 /**
- * The next step of a reveal: the row once it holds the card; else, for a card with a place of its
- * own, that place, never a read back through earlier turns; else the conversation's earlier turns,
+ * The next step of a reveal: the row once it holds the card; else the conversation's earlier turns,
  * a page at a time, each asked for once — a page that came back with the turns beginning where they
- * did before was not read; with no earlier turns left, the card is in none of them.
+ * did before was not read; with no earlier turns left the card is in none of them: a card with a
+ * place of its own goes there, any other is gone. A card the conversation is known to hold is gone
+ * to however much of the conversation is read; one with a place of its own that nothing places in
+ * the conversation goes to that place without the read.
  */
 export function revealStep(input: {
   /** The row that holds the card; -1 where none of the rows read does. */
@@ -33,12 +35,16 @@ export function revealStep(input: {
   /** The read this reveal asked for: where the read turns began then, and whether it was seen on
    * its way since; `null` before it asked. */
   readonly asked: { readonly from: string; readonly seenLoading: boolean } | null;
-  /** The card has a place of its own to go to where no row read holds it. */
+  /** The card has a place of its own to go to where no turn holds it. */
   readonly elsewhere: boolean;
+  /** The conversation is known to hold the card: it is read back to before that place is tried. */
+  readonly known: boolean;
 }): RevealStep {
   if (input.index >= 0) return { kind: "show", index: input.index };
-  if (input.elsewhere) return { kind: "elsewhere" };
-  if (input.earlier === null) return { kind: "gone" };
+  const nowhere: RevealStep = input.elsewhere ? { kind: "elsewhere" } : { kind: "gone" };
+  if (input.earlier === null) return nowhere;
+  // Its own place at once where nothing says the conversation holds it: never a read of every turn.
+  if (input.elsewhere && !input.known) return nowhere;
   if (input.earlier.loading) return { kind: "wait" };
   if (input.asked === null || input.asked.from !== input.earlier.from)
     return { kind: "read-earlier" };

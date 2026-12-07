@@ -230,9 +230,10 @@ export function ConversationWaitingIndicator({
         askId: key,
         holds: (row) => rowCardAnchors(row).includes(anchor),
         elsewhere: sheet === undefined ? undefined : () => openReview(sheet),
+        known: wait.conversations?.includes(threadId) === true,
       });
     },
-    [failed?.key, groupId, openReview, waits],
+    [failed?.key, groupId, openReview, threadId, waits],
   );
   return (
     <WaitingIndicator
