@@ -1636,6 +1636,130 @@ function LiveBoardPage() {
   );
 }
 
+/**
+ * The Board's moves, played a step at a time from the menu's stand-in, the repotting guide open in
+ * its sheet: Mark done (its press, or the step) moves it from In progress to Done 700 ms later, as
+ * HQ answers; then Sol's change goes to In review (its lane's first row), on to Merged (the lane
+ * empties), the sorting goes live (Live's first row); Reload paints what the client held, then the fresh read
+ * 700 ms later drops Live's one row and a row of In progress; Many puts 25 tasks on at once.
+ */
+const MOTION_STEPS = [
+  "Start",
+  "Mark done",
+  "To In review",
+  "In review empties",
+  "Live's first row",
+  "Fresh read lands",
+  "Many at once",
+] as const;
+const MANY: ReadonlyArray<HqAppTask> = Array.from({ length: 25 }, (_, index) =>
+  task({
+    id: String(100 + index),
+    title: `Care sheet for plant ${String(index + 1)}`,
+    state: "queued",
+    position: index + 4,
+    createdAt: ago(2),
+    link: null,
+  }),
+);
+function motionTasks(step: number): ReadonlyArray<HqAppTask> {
+  return BOARD_TASKS.flatMap((each): ReadonlyArray<HqAppTask> => {
+    if (each.id === REPOT.id && step >= 1) return [{ ...each, state: "done", endedAt: ago(0) }];
+    if (step >= 5 && (each.id === SORT.id || each.id === STALE.id)) return [];
+    if (each.id === GUIDES.id && step >= 6) return [each, ...MANY];
+    return [each];
+  });
+}
+/** Sol's change on the footer at `step`: built, ready to merge, then merged and on Stage. */
+function motionChanges(step: number): BoardChangesView {
+  const change = grammarChange({
+    number: 63,
+    title: "Tidy the footer links",
+    mate: SOL.projectId,
+    who: "Sol",
+    state: step < 2 ? "making" : step === 2 ? "checked" : "merged",
+    place: step < 2 ? "draft" : step === 2 ? "preview" : "stage",
+    kind: step < 3 ? "open" : "arrived",
+    word: step < 2 ? "building" : step === 2 ? "ready to merge" : "on Stage",
+    ...(step < 2
+      ? { next: { who: "mate", move: "wait-build" } }
+      : step === 2
+        ? { next: { who: "mergers", move: "merge" } }
+        : {}),
+    minutes: 10,
+  });
+  return {
+    ...GRAMMAR_CHANGES,
+    sections: {
+      inProgress: step < 2 ? [change] : [],
+      inReview: step === 2 ? [change] : [],
+      merged: step < 3 ? [] : [{ ...change, release: "waiting" }],
+    },
+  };
+}
+function BoardMotionPage() {
+  const [step, setStep] = useState(0);
+  // A remount paints what the client held, then the fresh read lands.
+  const [mount, setMount] = useState(0);
+  const go = (next: number) => {
+    if (next !== 5) {
+      setStep(next);
+      return;
+    }
+    setStep(4);
+    setMount((at) => at + 1);
+    setTimeout(() => {
+      setStep(5);
+    }, 700);
+  };
+  const view = board(motionTasks(step), "$9.12 of $50", {
+    live: BOARD_LIVE,
+    released: standingOf({ 38: step >= 4 ? "live" : "waiting" }),
+  });
+  const verbs = view.verbs;
+  return (
+    <BoardPageAt
+      admin={ADMIN}
+      changes={motionChanges(step)}
+      aside={
+        <ol className="m-0 grid list-none gap-1 p-6">
+          {MOTION_STEPS.map((name, index) => (
+            <li key={name}>
+              <Button
+                data-motion-step={index}
+                onClick={() => {
+                  go(index);
+                }}
+                size="sm"
+                variant={index === step ? "secondary" : "ghost"}
+              >
+                {name}
+              </Button>
+            </li>
+          ))}
+        </ol>
+      }
+      key={mount}
+      open={REPOT.id}
+      view={
+        verbs === undefined
+          ? view
+          : {
+              ...view,
+              verbs: {
+                ...verbs,
+                onDone: () => {
+                  setTimeout(() => {
+                    setStep((at) => Math.max(at, 1));
+                  }, 700);
+                },
+              },
+            }
+      }
+    />
+  );
+}
+
 /** One of the shop's open changes that asks Mara, as the Board's box reads it. */
 const waitingChange = (
   number: number,
@@ -2242,6 +2366,11 @@ const PAGE_STATES: ReadonlyArray<{
     view: <LiveBoardPage />,
   },
   {
+    id: "page-motion",
+    title: "The Board's page, its moves a step at a time: lanes, rows and the sheet",
+    view: <BoardMotionPage />,
+  },
+  {
     id: "page-stop",
     title: "The Board's page, Stop asked in the panel",
     view: (
@@ -2492,8 +2621,11 @@ function BoardPageAt({
   open,
   admin,
   changes,
+  aside,
 }: {
   readonly view: BoardView;
+  /** What stands in the menu's place: a harness's own controls. */
+  readonly aside?: ReactNode;
   readonly open: string | null;
   readonly admin?: AutomationControls | undefined;
   /** The open changes HQ answered. */
@@ -2505,7 +2637,9 @@ function BoardPageAt({
   const wide = useWorkSheetWide(selected);
   return (
     <div className="grid min-h-dvh grid-cols-[435px_minmax(0,1fr)] bg-background text-foreground max-md:grid-cols-[minmax(0,1fr)]">
-      <div aria-hidden="true" className="bg-sidebar max-md:hidden" />
+      <div aria-hidden={aside === undefined} className="bg-sidebar max-md:hidden">
+        {aside}
+      </div>
       {/* The page beside the menu, as the app's sidebar inset: where a wide sheet starts. */}
       <div className="min-w-0" data-slot="sidebar-inset">
         <Page width="full">
