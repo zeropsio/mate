@@ -556,7 +556,7 @@ export function crewRowModel(input: {
   const { row, snapshot, view, thread, attention, mateName } = input;
   const mate = row.crewmate;
   const lead = mate.kind === "lead";
-  const standingRow = crewRowStanding({
+  const rowStanding = crewRowStanding({
     mate,
     needs: attention,
     snapshot,
@@ -564,7 +564,7 @@ export function crewRowModel(input: {
     working: thread.working,
     mateName,
   });
-  const { plan, onTask, broken, pending } = standingRow;
+  const { plan, onTask, broken, pending } = rowStanding;
   const job: CrewRowLine = {
     text: crewJobSentence(mate.jobFirstLine, mate.displayName),
     tone: "muted",
@@ -580,7 +580,7 @@ export function crewRowModel(input: {
         ? job
         : { text: leadWords, tone: "ink-2" };
 
-  const needs: ReadonlyArray<CrewRowNeed> = standingRow.needs.map(
+  const needs: ReadonlyArray<CrewRowNeed> = rowStanding.needs.map(
     ({ need: entry, words, broken }) => ({
       id: entry.id,
       line: {
@@ -603,9 +603,9 @@ export function crewRowModel(input: {
   // its task stands — unless a need says it.
   const open = row.openTask;
   const needsOnOpen =
-    open !== null && standingRow.needs.some(({ need }) => need.taskId === open.id);
+    open !== null && rowStanding.needs.some(({ need }) => need.taskId === open.id);
   const standsAt = open === null || needsOnOpen ? null : crewOpenPieceWords(open, view, mateName);
-  const readying = standingRow.copy.readying;
+  const readying = rowStanding.copy.readying;
   const pendingWords = pending === undefined ? null : crewPendingOperationWord(pending, mateName);
   const line3: CrewRowLine | null =
     broken !== null
@@ -624,7 +624,7 @@ export function crewRowModel(input: {
 
   // What it does next: its queue, less what a need already names.
   const named = new Set(
-    standingRow.needs.flatMap(({ need }) => (need.taskId === null ? [] : [need.taskId])),
+    rowStanding.needs.flatMap(({ need }) => (need.taskId === null ? [] : [need.taskId])),
   );
   const next = row.queuedTasks
     .filter((task) => !named.has(task.id))
@@ -650,9 +650,9 @@ export function crewRowModel(input: {
     tint: mate.tint,
     lead,
     threadId: mate.currentThreadId,
-    pose: standingRow.face,
-    needsYou: standingRow.needsYou,
-    mark: standingRow.mark,
+    pose: rowStanding.face,
+    needsYou: rowStanding.needsYou,
+    mark: rowStanding.mark,
     slot:
       pending !== undefined && !thread.working
         ? { kind: "clock", since: pending.startedAt }

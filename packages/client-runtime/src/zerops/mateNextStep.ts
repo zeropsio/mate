@@ -59,11 +59,6 @@ interface StandingSheetWords {
   readonly namedAsk?: string;
 }
 
-interface StandingWords extends StandingSheetWords {
-  readonly summary?: string | undefined;
-  readonly state?: string | undefined;
-}
-
 type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
   readonly liveTag?: string | undefined;
 } & {
@@ -99,7 +94,7 @@ export interface ChangeStandingLine extends StandingRow {
   readonly status: ChangeStatus;
   readonly step: WorkStep;
   /** Named review instructions and the button's pinned-change context. */
-  readonly review: StandingWords | undefined;
+  readonly review: StandingSheetWords | undefined;
   readonly draftLabel: "Draft" | undefined;
   readonly words?: string | undefined;
   /** Where it stands alone, without how it came to be: a row that is the task itself says this. */
@@ -107,7 +102,7 @@ export interface ChangeStandingLine extends StandingRow {
   readonly namedAsk?: string | undefined;
   readonly detail?: string | undefined;
   readonly button?: RowButton | undefined;
-  readonly askToMerge?: StandingWords["askToMerge"];
+  readonly askToMerge?: StandingSheetWords["askToMerge"];
   readonly move?: string | undefined;
 }
 
@@ -238,7 +233,7 @@ export function canOpenNamedChange(
   return verb === "draft" ? row.draft : verb === undefined || row.presses.includes(verb);
 }
 
-function standingButton(row: StandingRow, words: StandingWords | undefined): RowButton {
+function standingButton(row: StandingRow, words: StandingSheetWords | undefined): RowButton {
   if (row.draft && row.presses.length === 0) return "View";
   if (words?.button === "Review" || words?.button === "View") return words.button;
   return row.tone === "asks" || row.presses.includes("merge") || row.presses.includes("ask")
@@ -269,7 +264,7 @@ export function changeStandingLine(
   const words =
     row.phraseKey === null
       ? undefined
-      : standingWords(change, {
+      : standingSheetWords(change, {
           reader,
           readerWords,
           github: github !== undefined && isBrowsableUrl(github.url) ? github : undefined,
@@ -351,22 +346,6 @@ export function changeNoticeWords(notice: HqChangeNotice | undefined, mateName: 
     default:
       return undefined;
   }
-}
-
-function standingSummary(word: string, row: StandingRow): string | undefined {
-  return word === "" ? undefined : [word, row.taskWords].filter(Boolean).join(" · ");
-}
-
-export function standingWords(
-  change: ChangeStandingFacts,
-  options: Parameters<typeof standingSheetWords>[1],
-): StandingWords {
-  const { status, row } = options;
-  return {
-    ...standingSheetWords(change, options),
-    summary: standingSummary(status.summary ?? status.word, row),
-    state: row.phraseKey === "mergeable" && status.word !== "" ? status.word : undefined,
-  };
 }
 
 function standingSheetWords(

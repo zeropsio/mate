@@ -21,7 +21,6 @@ import {
   previewPartPhases,
   reviewAddresses,
   stageDidNotTakeWords,
-  standingWords,
   PREVIEW_BUILD_MAY_FINISH,
   type AcceptedRunVersion,
   type AppAddress,
@@ -296,14 +295,6 @@ export function changeSheetVerdict(
   const placement = { previews, ladder, environments: delivery?.environments };
   const status = () =>
     changeWorkStatus({ ...change, work: workRow ?? change.work }, reader, placement);
-  const wordsOf = (row: NonNullable<ChangeReviewLook["row"]>) =>
-    standingWords(change, {
-      reader,
-      readerWords,
-      github: change.pullRequest,
-      row,
-      status: status(),
-    });
   const titleOf = (number: number) => relatedChange?.(number)?.title;
   const baseNumber = change.base?.number;
   const baseTitle = baseNumber === undefined ? undefined : titleOf(baseNumber);
@@ -600,11 +591,11 @@ export function changeSheetVerdict(
       });
     case "merge-waits-checks":
     case "merge-waits-review": {
-      const statusDetail = look.row === undefined ? undefined : wordsOf(look.row).statusDetail;
+      const { word } = status();
       return sheet({
         title: "Merges when ready",
         body: "",
-        ...(statusDetail === undefined ? {} : { statusDetail }),
+        statusDetail: word.charAt(0).toUpperCase() + word.slice(1),
       });
     }
     case "not-merged":

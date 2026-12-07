@@ -208,7 +208,6 @@ export {
   mateStartQuestion,
   newerWorkTitle,
   previewNotYetWords,
-  standingWords,
   startCandidateStanding,
   type ChangeStandingLine,
   type MateStartQuestion,
