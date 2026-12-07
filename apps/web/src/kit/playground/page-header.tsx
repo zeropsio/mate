@@ -41,6 +41,7 @@ export default definePlayground({
     line: { kind: "text", note: "what the page is for, or the fact it is about" },
     lead: { kind: "enum", options: LEADS, note: "a mark before the title" },
     actions: { kind: "enum", options: ACTIONS, note: "the page's own, at the title line's end" },
+    stackActionsOnPhone: { kind: "boolean", note: "actions below the title on a phone" },
   },
   initial: {
     size: "page",
@@ -51,9 +52,14 @@ export default definePlayground({
     line: "People who work on Acme Docs and its Mates",
     lead: "none",
     actions: "one",
+    stackActionsOnPhone: false,
   },
-  render: ({ size, trail, title, count, summary, line, lead, actions }) => (
-    <div className={size === "panel" ? "w-[33.75rem] border border-border pb-3" : "w-[44rem]"}>
+  render: ({ size, trail, title, count, summary, line, lead, actions, stackActionsOnPhone }) => (
+    <div
+      className={
+        size === "panel" ? "w-[33.75rem] border border-border pb-3" : "w-[44rem] max-w-full"
+      }
+    >
       <PageHeader
         actions={
           actions === "none" ? undefined : actions === "one" ? (
@@ -79,13 +85,14 @@ export default definePlayground({
         }
         line={line === "" ? undefined : line}
         size={size}
+        stackActionsOnPhone={stackActionsOnPhone}
         summary={summary === "" ? undefined : summary}
         title={title}
         trail={trail ? <KitTrail /> : undefined}
       />
     </div>
   ),
-  jsx: ({ size, trail, title, count, summary, line, lead, actions }) => {
+  jsx: ({ size, trail, title, count, summary, line, lead, actions, stackActionsOnPhone }) => {
     const leadProp = LEAD_JSX[lead];
     return jsxElement(
       "PageHeader",
@@ -97,6 +104,7 @@ export default definePlayground({
         count: count === "" ? undefined : count,
         summary: summary === "" ? undefined : summary,
         line: line === "" ? undefined : line,
+        stackActionsOnPhone: stackActionsOnPhone || undefined,
         actions:
           actions === "one"
             ? jsxCode('<Button size="sm">Invite people</Button>')

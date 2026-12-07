@@ -59,6 +59,30 @@ export default defineKitSection({
           </Specimen>
           <Specimen
             align="start"
+            label="<PageHeader stackActionsOnPhone>"
+            note="A page with several actions"
+          >
+            <div className="w-full max-w-[44rem]">
+              <PageHeader
+                actions={
+                  <>
+                    <Button size="sm" variant="secondary">
+                      Open conversation
+                    </Button>
+                    <Button size="sm" variant="secondary">
+                      Restart…
+                    </Button>
+                  </>
+                }
+                line="Running"
+                stackActionsOnPhone
+                title="A Mate"
+                trail={<KitTrail />}
+              />
+            </div>
+          </Specimen>
+          <Specimen
+            align="start"
             label="<PageHeader trail title tag summary actions>"
             note="A place's page, under its trail"
           >

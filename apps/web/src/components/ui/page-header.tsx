@@ -34,6 +34,8 @@ interface PageHeaderProps extends Omit<useRender.ComponentProps<"header">, "titl
   readonly line?: ReactNode;
   /** The page's own actions, at the end of the title's line. */
   readonly actions?: ReactNode;
+  /** Give a page's action group its own line below the title and description on phones. */
+  readonly stackActionsOnPhone?: boolean;
   /**
    * `page` heads a whole page; `panel` heads a side-panel page: a smaller title, its line kept
    * to one line, its own inset from the panel's edges.
@@ -60,13 +62,15 @@ function PageHeader({
   summary,
   line,
   actions,
+  stackActionsOnPhone = false,
   size = "page",
   ...props
 }: PageHeaderProps) {
   const panel = size === "panel";
+  const stacked = !panel && stackActionsOnPhone;
   const Title = panel ? "h2" : "h1";
   const head = (
-    <span className="flex min-w-0 items-start gap-3">
+    <span className={cn("flex min-w-0 items-start gap-3", stacked && "max-sm:flex-wrap")}>
       {given(lead) ? (
         <span className="flex shrink-0 items-center" data-slot="page-header-lead">
           {lead}
@@ -111,7 +115,11 @@ function PageHeader({
       </span>
       {given(actions) ? (
         <span
-          className={cn("flex shrink-0 items-center gap-2", panel ? "min-h-7" : "min-h-8")}
+          className={cn(
+            "flex shrink-0 items-center gap-2",
+            panel ? "min-h-7" : "min-h-8",
+            stacked && "max-sm:basis-full max-sm:flex-wrap",
+          )}
           data-slot="page-header-actions"
         >
           {actions}
