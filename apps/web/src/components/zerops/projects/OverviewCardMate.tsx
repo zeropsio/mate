@@ -406,7 +406,7 @@ export function OverviewCardMate({
       <CardMateSlot at={time.at} slot={time.slot} />
     </MateRowTime>
   );
-  if (cardPress !== undefined) {
+  if (card) {
     return (
       <MateCard
         actions={quiet ? null : containerActions}

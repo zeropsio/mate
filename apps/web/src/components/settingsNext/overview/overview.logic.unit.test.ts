@@ -17,7 +17,7 @@ import { settingsPlaceRow } from "../places/places.logic";
 import { overviewNextStep, overviewPlaceLine } from "./overview.logic";
 
 // witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | const press = <Link {...mateSettingsLocation(entry.group.groupId, key)} />; → const press = <Link {...mateSettingsLocation(entry.group.groupId, projectId ?? key)} />;
-it("SNPA+1: A Settings Overview Mate card opens that Mate's detail using its key.", () => {
+it("SNPA11: A Settings Overview Mate card opens that Mate's detail using its key.", () => {
   const html = renderToStaticMarkup(
     legacyStateElement(
       createElement(OverviewMateRows<Item>, {

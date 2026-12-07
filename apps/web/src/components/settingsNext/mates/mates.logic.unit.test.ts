@@ -35,7 +35,7 @@ import {
 } from "./mates.logic";
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | target: { kind: "change", groupId, repository: change.repo, number: change.number }, → target: { kind: "change", groupId, repository: change.repo, number: change.number + 1 },
-it("SNM+1: The Mate detail opens the selected Draft's change sheet and names the same change and its next actor.", () => {
+it("SNM9: The Mate detail opens the selected Draft's change sheet and names the same change and its next actor.", () => {
   const work = {
     key: "c:app:20",
     title: "Show a heart button",

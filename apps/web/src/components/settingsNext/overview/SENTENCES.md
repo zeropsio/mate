@@ -1,6 +1,6 @@
-next: SNPA11
+next: SNPA12
 
-- SNPA+1 — A Settings Overview Mate card opens that Mate's detail using its key.
+- SNPA11 — A Settings Overview Mate card opens that Mate's detail using its key.
 - SNPA1 — Project Overview offers the first next step in priority order only when the viewer can act on it.
 - SNPA2 — Overview shows a down place in the words and tone of its Places card head and keeps its first address.
 - SNPA3 — Overview shows a failed deploy in the words and tone of its Places card head.
