@@ -13,21 +13,9 @@
  */
 import { WORK_PHASE_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { CrewSetupSlot } from "@t3tools/client-runtime/zerops/crew/crewSetupStep";
-import {
-  CREW_BUDGET_CHOICES,
-  CREW_HOURS_CHOICES,
-  type CrewValues,
-} from "@t3tools/client-runtime/zerops/crew/crewValues";
-import {
-  CREW_WORDS,
-  crewBudgetTip,
-  crewBudgetWord,
-  crewHoursTip,
-  crewHoursWord,
-  crewRemoveNamed,
-} from "@t3tools/client-runtime/zerops/crew/phrases";
+import { CREW_WORDS, crewRemoveNamed } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewMemberKind } from "@t3tools/contracts";
-import { ChevronDownIcon, ClockIcon, DollarSignIcon, EllipsisIcon } from "lucide-react";
+import { ChevronDownIcon, EllipsisIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "../../ui/button";
@@ -39,19 +27,17 @@ import {
   MenuGroupLabel,
   MenuItem,
   MenuPopup,
-  MenuRadioGroup,
-  MenuRadioItem,
   MenuSeparator,
   MenuTrigger,
 } from "../../ui/menu";
 import { Meter } from "../../ui/meter";
 import { Spinner } from "../../ui/spinner";
 import { StopGlyph } from "../../ui/stops";
-import { Switch } from "../../ui/switch";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { TAKEN_TASK_PRESSES } from "../projectAutomation/taskBoard.logic";
 import { useCrewNarrow } from "./crewNarrow";
+import { CrewTaskLimits, type CrewValuesRow } from "./CrewTaskLimits";
 import {
   CrewSeats,
   type CrewSeat,
@@ -64,13 +50,6 @@ export interface CrewMenu {
   readonly removable: boolean;
   readonly onRename: (name: string) => void;
   readonly onRemove: () => void;
-}
-
-/** What each task holds, as the row's pickers change it; `showsMoney` where a login costs money. */
-export interface CrewValuesRow {
-  readonly values: CrewValues;
-  readonly showsMoney: boolean;
-  readonly onPick: ((values: Partial<CrewValues>) => void) | null;
 }
 
 /** Remove crew's question, standing in the slot's place until it is answered. */
@@ -171,7 +150,7 @@ export function CrewSection({
         variant="well"
       />
       <div className="flex h-7 min-w-0 items-center">
-        {values === null ? null : <ValuesRow {...values} />}
+        {values === null ? null : <CrewTaskLimits {...values} />}
       </div>
       {removal !== null ? (
         <div className="flex min-h-10 min-w-0 items-center gap-2" data-crew-slot="remove">
@@ -281,98 +260,6 @@ function CrewName({
         </Menu>
       )}
     </div>
-  );
-}
-
-/** Three quiet values on their own row: two pickers and a switch, never a button. */
-function ValuesRow({ values, showsMoney, onPick }: CrewValuesRow) {
-  return (
-    <div className="-ms-2 flex min-w-0 items-center gap-0.5">
-      {showsMoney ? (
-        <Picker
-          choices={CREW_BUDGET_CHOICES}
-          icon={<DollarSignIcon aria-hidden="true" />}
-          onPick={onPick === null ? null : (budgetUsd) => onPick({ budgetUsd })}
-          tip={crewBudgetTip}
-          value={values.budgetUsd}
-          word={crewBudgetWord}
-        />
-      ) : null}
-      <Picker
-        choices={CREW_HOURS_CHOICES}
-        icon={<ClockIcon aria-hidden="true" />}
-        onPick={onPick === null ? null : (timeLimitHours) => onPick({ timeLimitHours })}
-        tip={crewHoursTip}
-        value={values.timeLimitHours}
-        word={crewHoursWord}
-      />
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <label className="ms-2.5 inline-flex cursor-pointer items-center gap-2 text-line text-foreground" />
-          }
-        >
-          <Switch
-            checked={values.asksFirst}
-            disabled={onPick === null}
-            onCheckedChange={(asksFirst) => onPick?.({ asksFirst })}
-          />
-          {CREW_WORDS.asksFirst}
-        </TooltipTrigger>
-        <TooltipPopup>{CREW_WORDS.asksFirstTip}</TooltipPopup>
-      </Tooltip>
-    </div>
-  );
-}
-
-function Picker<V extends number | "unlimited">({
-  value,
-  choices,
-  icon,
-  word,
-  tip,
-  onPick,
-}: {
-  readonly value: V;
-  readonly choices: ReadonlyArray<V>;
-  readonly icon: ReactNode;
-  readonly word: (value: V) => string;
-  readonly tip: (value: V) => string;
-  readonly onPick: ((value: V) => void) | null;
-}) {
-  return (
-    <Menu>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <MenuTrigger
-              disabled={onPick === null}
-              render={<Button aria-label={tip(value)} size="sm" variant="ghost" />}
-            />
-          }
-        >
-          {icon}
-          <span className="tabular-nums">{word(value)}</span>
-          <ChevronDownIcon aria-hidden="true" />
-        </TooltipTrigger>
-        <TooltipPopup>{tip(value)}</TooltipPopup>
-      </Tooltip>
-      <MenuPopup align="start" width="sm">
-        <MenuRadioGroup
-          onValueChange={(picked) => {
-            const choice = choices.find((option) => String(option) === picked);
-            if (choice !== undefined) onPick?.(choice);
-          }}
-          value={String(value)}
-        >
-          {choices.map((choice) => (
-            <MenuRadioItem closeOnClick key={String(choice)} value={String(choice)}>
-              {word(choice)}
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
-      </MenuPopup>
-    </Menu>
   );
 }
 
