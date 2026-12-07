@@ -160,12 +160,12 @@ const CHIP_GLIDE = "duration-220 motion-reduce:transition-opacity";
 const STOPS_BOX =
   "ps-1 pe-4 group-data-tight/pill:ps-0.5 group-data-tight/pill:pe-2.5 group-data-tight/pill:group-data-fold-version/pill:pe-1.5";
 
-/** Between the pill's parts: a hairline. */
+/** Between the pill's parts: a hairline, until the pill has no room for it (`pillFold`'s rules). */
 function PartRule() {
   return (
     <Separator
       aria-hidden="true"
-      className="mx-1 h-5 group-data-tight/pill:mx-px"
+      className="mx-1 h-5 group-data-tight/pill:mx-px group-data-fold-rules/pill:hidden"
       orientation="vertical"
     />
   );
@@ -572,10 +572,11 @@ export function AppBarView({
                 >
                   <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-item-picked ps-1.5 pe-2 text-body font-medium text-foreground group-data-fold-mate-name/pill:pe-1.5">
                     {mateFace(20, crewmate)}
+                    {/* Its ⌄ goes with its name, as the Mate's and the project's do. */}
                     <span className="group-data-fold-mate-name/pill:hidden">{crewmate.name}</span>
                     <ChevronDownIcon
                       aria-hidden="true"
-                      className="size-3.5 text-muted-foreground"
+                      className="size-3.5 text-muted-foreground group-data-fold-mate-name/pill:hidden"
                     />
                   </span>
                 </PopoverTrigger>

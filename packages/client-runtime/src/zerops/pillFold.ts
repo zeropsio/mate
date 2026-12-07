@@ -1,8 +1,9 @@
 /**
  * What a Mate's app bar shows at a width: it gives up room in a fixed order, and only as far as it
- * must. At each step it first draws its parts closer together, then lets the next one go. Never
- * dropped: the Board's count, both stop figures, the crews' cluster (a press at every width) and
- * the Release count; the taken tasks' "+N" goes last of all.
+ * must. At each step it first draws its parts closer together, then lets the next one go. Words go
+ * first, then what only spaces the parts; never dropped: the Mate's face, the Board's count, both
+ * stop figures, the crews' cluster (a press at every width) and the Release count; the taken tasks'
+ * "+N" goes last of all.
  *
  * Pure: the bar measures itself at every step and draws this answer.
  */
@@ -27,6 +28,8 @@ export const PILL_FOLDS = [
   "figure-slots",
   /** The crews' cluster at 32: it draws at 20, its corner the needs-you dot only. */
   "cluster-small",
+  /** The hairlines between the parts: the parts touch, each on its own press. */
+  "rules",
   /** The taken tasks' "+N" beside In progress. */
   "queued",
 ] as const;

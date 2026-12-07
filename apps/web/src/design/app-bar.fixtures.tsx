@@ -364,7 +364,12 @@ const WIDE = 1351;
 const AT_1280 = 845;
 /** At 1280 with the Crew tab open beside the chat. */
 const WITH_TAB = 485;
-const PHONE = 360;
+/**
+ * On a phone the pill's column is the window less the corner the menu's opener keeps
+ * (`AppBarSeat`'s `--workspace-titlebar-content-left`: 12 + 32 + 12).
+ */
+const onPhone = (window: number) => window - 56;
+const PHONE = onPhone(360);
 
 /**
  * Another harness's conversation headed as `ChatHeader` heads a Mate's: the app bar at rest, the
@@ -714,11 +719,11 @@ export const appBarFixtures = {
   "p3-crews-free-open": stage(WIDE, CREWS_FREE_BAR, { open: "crew" }),
   "p4-reading": stage(WIDE, READING_BAR),
   "p1-loose": stage(WIDE, LOOSE_BAR, { open: "mate" }),
-  "p105-390-mate": stage(390, BAR, { open: "mate" }),
+  "p105-390-mate": stage(onPhone(390), BAR, { open: "mate" }),
   "p106-360-mate": stage(PHONE, BAR, { open: "mate" }),
-  "p107-320-mate": stage(320, BAR, { open: "mate" }),
+  "p107-320-mate": stage(onPhone(320), BAR, { open: "mate" }),
   "p108-360-crews": stage(PHONE, BAR, { open: "crew" }),
-  "p109-320-crews": stage(320, BAR, { open: "crew" }),
+  "p109-320-crews": stage(onPhone(320), BAR, { open: "crew" }),
   "p100-1280": stage(AT_1280, BAR),
   "p101-tab": stage(WITH_TAB, BAR, { panelOpen: true }),
   "p102-360": stage(PHONE, BAR, { panelOpen: true }),
@@ -726,7 +731,7 @@ export const appBarFixtures = {
     ...BAR,
     release: { kind: "releasing", tag: "v0.4.2", progress: { done: 2, total: 3 } },
   }),
-  "p84-panel-sheet": stage(374, BAR, {
+  "p84-panel-sheet": stage(onPhone(390), BAR, {
     open: "panel",
     panelSheet: (close) => <SurfaceSheetRows actions={PAGES} onPicked={close} />,
   }),
