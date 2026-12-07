@@ -5,6 +5,7 @@ import {
   crewCardKind,
   crewTabLine,
   crewCardSeats,
+  crewHeldAfter,
   crewCopies,
   type CrewTabLineInput,
 } from "./crewTabLine.ts";
@@ -153,4 +154,15 @@ it("CA+7: A crew the Mate applied is made; one the page holds as its own new cre
     crewCardKind({ made: false, held: false, seated: true }),
     crewCardKind({ made: false, held: false, seated: false }),
   ]).toEqual(["made", "held", "held", "written", "none"]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |   return held !== null && made.has(held.id) ? null : held; →   return held;
+it("CA+8: A new crew the page holds is spent once the Mate makes it, and only then: it stays the page's while it is not made, whatever other crews are made; breaks: a crew made from New crew, then removed, comes back as an unsaved New crew card that takes a second press to clear", () => {
+  const held = { id: "two" };
+  expect([
+    crewHeldAfter(held, new Set(["two"])),
+    crewHeldAfter(held, new Set(["one"])),
+    crewHeldAfter(held, new Set()),
+    crewHeldAfter(null, new Set(["two"])),
+  ]).toEqual([null, held, held, null]);
 });

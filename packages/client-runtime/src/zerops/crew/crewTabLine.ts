@@ -36,6 +36,17 @@ export function crewCardKind(crew: {
   return crew.seated ? "written" : "none";
 }
 
+/**
+ * The page's own new crew after the Mate's crews are read: spent once the Mate made it, so it is
+ * that crew's card from then on, and nothing of it comes back as a new crew when that crew goes.
+ */
+export function crewHeldAfter<Held extends { readonly id: string }>(
+  held: Held | null,
+  made: ReadonlySet<string>,
+): Held | null {
+  return held !== null && made.has(held.id) ? null : held;
+}
+
 /** What the page is doing with the card: showing it, editing it, asking to remove it, or a new crew. */
 export type CrewCardMode = "shown" | "editing" | "removing" | "new";
 

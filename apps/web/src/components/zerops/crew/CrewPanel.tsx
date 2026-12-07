@@ -30,7 +30,7 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { CrewCardMode } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
+import { crewHeldAfter, type CrewCardMode } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import type {
   CrewSnapshot,
   EnvironmentId,
@@ -236,8 +236,9 @@ export function CrewPanelBody({
   }
   const ids = crews.map((row) => row.crewId);
   const created = (row: CrewOfMate) => row.crew.status === "applied" && row.crew.view !== null;
-  const draft =
-    held !== null && !crews.some((row) => row.crewId === held.id && created(row)) ? held : null;
+  // A new crew the page held is spent once the Mate made it: removing that crew later leaves none.
+  const draft = crewHeldAfter(held, new Set(crews.filter(created).map((row) => row.crewId)));
+  if (draft !== held) setDraft(draft);
   // A Mate with no crew writes its first under the id its one feed names; another, the next free.
   const firstFree = crews.length === 1 && !created(first);
   // The draft stands as a card of its own until the Mate lists it; the first crew's is that crew's.
