@@ -116,7 +116,7 @@ export function CodeSection({
           ) : empty ? (
             <EmptyState size="row">No code repository yet.</EmptyState>
           ) : (
-            <List className="grid min-w-0" render={<ul />} rule={null}>
+            <List render={<ul />} rule={null}>
               {read.entries.map((entry) => (
                 <CodeRow
                   canConnect={canConnect}
