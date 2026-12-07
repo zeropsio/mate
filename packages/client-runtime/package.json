@@ -171,10 +171,6 @@
       "types": "./src/zerops/work/placeLine.ts",
       "default": "./src/zerops/work/placeLine.ts"
     },
-    "./zerops/work/projectPlaces": {
-      "types": "./src/zerops/work/projectPlaces.ts",
-      "default": "./src/zerops/work/projectPlaces.ts"
-    },
     "./zerops/work/stageLine": {
       "types": "./src/zerops/work/stageLine.ts",
       "default": "./src/zerops/work/stageLine.ts"

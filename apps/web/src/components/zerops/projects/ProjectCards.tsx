@@ -60,7 +60,6 @@ import { ComingMateRow } from "../system/MateRow";
 import { PlaceLine } from "../system/PlaceLine";
 import { placeVaultOf, type PlaceVault } from "../vault/placeVault.logic";
 import { PlaceDoors } from "../place/PlaceDoors";
-import { placeSitesOf } from "../place/placeDoors.logic";
 import { SectionAction } from "../system/SectionAction";
 import { CardBoard } from "./CardBoard";
 import { CardMoreLink } from "./CardMoreLink";
@@ -977,10 +976,7 @@ function ProjectCard<T>({
   );
 }
 
-/**
- * A place's line on its card, ending in its doors: its Sites where it serves at an address
- * (`placeSitesOf`), its Vault where it has one (`placeVaultOf`).
- */
+/** A place's line on its card, ending in its Vault door where it has one (`placeVaultOf`). */
 function CardPlace({
   line,
   groupId,
@@ -991,24 +987,16 @@ function CardPlace({
   readonly onVault: ((place: PlaceVault) => void) | undefined;
 }) {
   const vault = onVault === undefined ? undefined : placeVaultOf(line);
-  const sites = placeSitesOf(line, groupId);
-  // Where its Sites door is drawn the line prints no address: the door opens every one of them.
-  if (vault === undefined && sites === undefined)
-    return <PlaceLine density="compact" groupId={groupId} line={line} />;
+  if (vault === undefined) return <PlaceLine density="compact" groupId={groupId} line={line} />;
   return (
     // The line's box is the measure of its doors' words: a card's is too narrow for them.
     <div className="@container/place flex min-w-0 items-center gap-1">
       <div className="min-w-0 flex-1">
-        <PlaceLine density="compact" groupId={groupId} line={line} sites={sites !== undefined} />
+        <PlaceLine density="compact" groupId={groupId} line={line} />
       </div>
       <PlaceDoors
         name={placeLabel(line)}
-        sites={sites}
-        vault={
-          vault === undefined || onVault === undefined
-            ? undefined
-            : { onOpen: () => onVault(vault) }
-        }
+        vault={onVault === undefined ? undefined : { onOpen: () => onVault(vault) }}
       />
     </div>
   );

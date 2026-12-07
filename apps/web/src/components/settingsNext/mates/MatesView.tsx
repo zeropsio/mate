@@ -207,17 +207,15 @@ export type MatesViewProps =
       readonly add?: ReactNode;
       readonly retry?: (() => void) | undefined;
     }
-  | { readonly kind: "mate-loading"; readonly trail: ReactNode }
+  | { readonly kind: "mate-loading" }
   | {
       readonly kind: "mate-unavailable";
-      readonly trail: ReactNode;
       readonly title: string;
       readonly line?: string | undefined;
       readonly cause?: string | undefined;
     }
   | {
       readonly kind: "detail";
-      readonly trail: ReactNode;
       readonly name: string;
       readonly face: MateFaceReading;
       readonly chip: MateChip;
@@ -279,7 +277,6 @@ export function MatesView(props: MatesViewProps) {
       <div className={PAGE_TAB_BODY}>
         <PageHeader
           aria-busy="true"
-          trail={props.trail}
           stackActionsOnPhone
           lead={<Skeleton className="size-10" shape="pill" />}
           title={<Skeleton className="block h-4 w-24" />}
@@ -297,7 +294,7 @@ export function MatesView(props: MatesViewProps) {
   if (props.kind === "mate-unavailable") {
     return (
       <div className={PAGE_TAB_BODY}>
-        <PageHeader trail={props.trail} title={props.title} line={props.line} placeholder />
+        <PageHeader title={props.title} line={props.line} placeholder />
         {props.cause && <Failure size="line" cause={props.cause} />}
       </div>
     );
@@ -312,7 +309,6 @@ export function MatesView(props: MatesViewProps) {
   return (
     <div className={PAGE_TAB_BODY}>
       <PageHeader
-        trail={props.trail}
         stackActionsOnPhone
         lead={<MateFace {...props.face} size={40} />}
         title={props.name}

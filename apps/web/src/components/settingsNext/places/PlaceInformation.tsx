@@ -4,27 +4,26 @@ import {
   type SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
-import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactElement } from "react";
 
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
-import { ProjectVaultPanel, useProjectVault } from "~/components/zerops/vault/VaultPanelContainer";
+import { useProjectVault } from "~/components/zerops/vault/VaultPanelContainer";
 import { useAccountDataOptional, useProjection } from "~/zerops/accountData";
 import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
-import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 
+import { PlacePageLink } from "../SettingsSubPage";
 import { useValues } from "../values/useValues";
 import { vaultCount, type ValuesPanelKind } from "../values/values.logic";
-import { ValuesDoor, ValuesVault } from "../values/ValuesVault";
+import { ValuesRow } from "../values/ValuesVault";
 import { PlaceAddressRows } from "./PlaceAddressRows";
 import { gitRepositoryReach, type SettingsPlaceRow } from "./places.logic";
 
 export interface PlaceInformationProps {
   readonly groupId: string;
   readonly place: SettingsPlaceRow;
-  readonly domain?: string | undefined;
 }
 
 const UNREAD_ACCESS = Atom.make<SettingsAccessRead>({ projects: {}, stages: {} });
@@ -60,53 +59,28 @@ function ZeropsPlaceInformation({
   projectId,
   ...props
 }: PlaceInformationProps & { readonly orgId: string; readonly projectId: string }) {
-  const { domain, place } = props;
+  const { groupId } = props;
   const account = useAccountDataOptional();
   const addresses = usePlaceAddresses(projectId);
   const { read: canReadAddresses } = useProjectCapabilities(projectId);
-  const openAddresses = useCallback(
-    (domain?: string) =>
-      useAddressesSheet.getState().open({
-        orgId,
-        projectId,
-        place: { name: place.title, kind: place.kind },
-        ...(domain === undefined ? {} : { domain }),
-      }),
-    [orgId, projectId, place.title, place.kind],
-  );
-  const openedFromLink = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    if (!domain) {
-      openedFromLink.current = undefined;
-      return;
-    }
-    if (!canReadAddresses) return;
-    const key = `${orgId}/${projectId}/${domain}`;
-    if (openedFromLink.current === key) return;
-    openedFromLink.current = key;
-    openAddresses(domain);
-  }, [canReadAddresses, domain, openAddresses, orgId, projectId]);
   const vault = useProjectVault(projectId);
   const values = useValues({ orgId, projectId }, vault);
   return (
     <PlaceInformationRows
       {...props}
       addresses={addresses}
-      onOpenAddresses={canReadAddresses ? openAddresses : undefined}
+      addressesLink={
+        canReadAddresses
+          ? (domain) => (
+              <PlacePageLink domain={domain} groupId={groupId} place={projectId} sub="addresses" />
+            )
+          : undefined
+      }
       onRetryAddresses={account?.retry}
       vault={{
         kind: values.kind,
         line: vaultCount(vault),
-        panel: (
-          <ProjectVaultPanel
-            actor="environment"
-            body={ValuesVault}
-            offerOf={values.offerOf}
-            onReveal={values.onReveal}
-            project={{ orgId, projectId }}
-            who={{ kind: "environment", name: place.title }}
-          />
-        ),
+        link: <PlacePageLink groupId={groupId} place={projectId} sub="vault" />,
       }}
     />
   );
@@ -116,18 +90,18 @@ export function PlaceInformationRows({
   place,
   gitAccess,
   addresses,
-  onOpenAddresses,
+  addressesLink,
   onRetryAddresses,
   vault,
 }: PlaceInformationProps & {
   readonly gitAccess?: SettingsAccessRead["stages"][string];
   readonly addresses?: PlaceAddresses | undefined;
-  readonly onOpenAddresses?: ((domain?: string) => void) | undefined;
+  readonly addressesLink?: ((domain?: string) => ReactElement) | undefined;
   readonly onRetryAddresses?: (() => void) | undefined;
   readonly vault?: {
     readonly kind: ValuesPanelKind;
     readonly line: string;
-    readonly panel?: ReactNode;
+    readonly link: ReactElement;
   };
 }) {
   const git = place.git;
@@ -167,16 +141,14 @@ export function PlaceInformationRows({
       )}
       {gitPlace ? null : (
         <PlaceAddressRows
-          onOpenAddresses={onOpenAddresses}
+          addressesLink={addressesLink}
           onRetry={onRetryAddresses}
           place={place}
           read={addresses}
         />
       )}
       {vault === undefined ? null : (
-        <ValuesDoor line={vault.line} name={place.title} rowTrigger title="Vault" verb={vault.kind}>
-          {vault.panel}
-        </ValuesDoor>
+        <ValuesRow line={vault.line} render={vault.link} verb={vault.kind} />
       )}
     </>
   );

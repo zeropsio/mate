@@ -7,7 +7,7 @@ import { defaultStringifySearch, useRouter } from "@tanstack/react-router";
 import { createContext, useContext, type MouseEvent, type ReactNode } from "react";
 
 import { appBasePath } from "~/basePath";
-import type { GitSearch } from "~/routes/git";
+import type { GitSearch } from "~/components/zerops/gitBrowser/gitSearch";
 
 import { InlineButton } from "../../ui/button";
 

@@ -6,15 +6,15 @@ import { poolPairsOf } from "@t3tools/client-runtime/zerops/serviceMap";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
-import { Suspense, useState, type ReactNode } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { Suspense, type ReactElement } from "react";
 
-import { McpPanel } from "~/components/ConversationLazyPanels";
-import { PersonaSheet } from "~/components/persona/PersonaSheet";
+import { McpPanel, MatePersonaSheet } from "~/components/ConversationLazyPanels";
 import { Badge } from "~/components/ui/badge";
 import { Card } from "~/components/ui/card";
 import { Loading } from "~/components/ui/loading";
 import { Section } from "~/components/ui/section";
-import { SheetTrigger } from "~/components/ui/sheet";
+import { Text } from "~/components/ui/text";
 import { AutomatedAgentSettingsRow } from "~/components/zerops/AutomatedAgentSettingsRow";
 import { ZeropsAgentSettings } from "~/components/zerops/ZeropsAgentSettings";
 import { useMateActions } from "~/components/zerops/mateActions/useMateActions";
@@ -24,7 +24,6 @@ import { useEnvironment } from "~/state/environments";
 import { mcpServersEnvironment } from "~/state/mcpServers";
 import { serverEnvironment } from "~/state/server";
 import { useMateScreenLease } from "~/zerops/accountEnvironments";
-import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { useCrew } from "~/zerops/crew/useCrew";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { useMutedMates } from "~/zerops/mutedMates";
@@ -37,11 +36,16 @@ import { useZeropsMateCopies } from "~/zerops/useZeropsFeeds";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
 
+import { PlaceAddressesPage } from "~/components/zerops/addresses/PlaceAddressesPage";
+
+import { MatePageLink, SettingsSubPage } from "../SettingsSubPage";
+import type { MateSubPage, SettingsSearch } from "../settingsNext.logic";
 import { useValues } from "../values/useValues";
 import { vaultCount } from "../values/values.logic";
-import { ValuesSheet, ValuesVault } from "../values/ValuesVault";
+import { valuesPageLine, ValuesVault } from "../values/ValuesVault";
 import { MateLeadCard } from "./MateLeadCard";
 import {
+  MATE_SUB_PAGE_TITLES,
   MateHowItWorks,
   MateSettingsBody,
   MateWorkspace,
@@ -49,7 +53,12 @@ import {
 } from "./MateSettingsBody";
 import { enabledMateToolNames, mateServices } from "./mateSettingsBody.logic";
 import { MateSettingRow, MatesView } from "./MatesView";
-import { matePageHeading, matePageOffers, matePageReach } from "./mates.logic";
+import {
+  matePageHeading,
+  matePageOffers,
+  matePageReach,
+  mateSettingsLocation,
+} from "./mates.logic";
 import { ObserveLine } from "./ObserveCredentialControl";
 import { useMateConfigurationReading } from "./useMateConfigurationReading";
 import { useMateLead } from "./useMateLead";
@@ -57,7 +66,7 @@ import { useMateLead } from "./useMateLead";
 export function MateDetail({
   member,
   projectId,
-  trail,
+  page,
   candidate,
   environmentId,
   organization,
@@ -65,7 +74,13 @@ export function MateDetail({
 }: {
   readonly member: MenuMate;
   readonly projectId: string;
-  readonly trail: ReactNode;
+  /** Where the Mate's page stands, and which of its pages below it is open. */
+  readonly page: {
+    readonly groupId: string;
+    readonly mateKey: string;
+    readonly sub: MateSubPage | undefined;
+    readonly addresses: Pick<SettingsSearch, "domain" | "intent">;
+  };
   readonly candidate: ZeropsCandidatePresentation | undefined;
   readonly environmentId: EnvironmentId | undefined;
   readonly organization: string | undefined;
@@ -130,10 +145,12 @@ export function MateDetail({
   // The person's own Zerops session reads the project: what Zerops shows their role, the page shows.
   const platformAccess = useProjectCapabilities(reach.live ? projectId : undefined).read;
   const addressRead = usePlaceAddresses(platformAccess ? projectId : undefined);
-  const openAddresses = useAddressesSheet((state) => state.open);
   const vault = useProjectVault(platformAccess && orgId !== null ? projectId : null);
   const values = useValues(platformAccess && orgId !== null ? { orgId, projectId } : null, vault);
-  const [panel, setPanel] = useState<MateConfigurationPanel | null>(null);
+  const navigate = useNavigate();
+  const pageLink = (sub: MateSubPage) => (
+    <MatePageLink groupId={page.groupId} mate={page.mateKey} sub={sub} />
+  );
 
   const start = chip.kind === "stopped" || offers.start !== undefined;
   const lifecycle = start ? offers.start : offers.restart;
@@ -181,10 +198,74 @@ export function MateDetail({
     ) : (
       <Loading shape="line" label="Reading addresses" />
     );
+  if (page.sub !== undefined) {
+    const sub = page.sub;
+    const body =
+      sub === "persona" ? (
+        controlsEnvironment === undefined ? null : (
+          <Suspense fallback={<Loading shape="lines" label="Reading Persona" />}>
+            <MatePersonaSheet
+              automated={automatedKey !== undefined}
+              environmentId={controlsEnvironment}
+              key={controlsEnvironment}
+              mate={name}
+              onClose={() => void navigate(mateSettingsLocation(page.groupId, page.mateKey))}
+              presentation="page"
+              writable={writable}
+            />
+          </Suspense>
+        )
+      ) : sub === "tools" ? (
+        controlsEnvironment === undefined ? null : (
+          <Suspense fallback={<Loading shape="rows" label="Reading tools" />}>
+            <McpPanel
+              environmentId={controlsEnvironment}
+              key={controlsEnvironment}
+              mateName={name}
+              presentation={{ kind: "page" }}
+              writable={writable}
+            />
+          </Suspense>
+        )
+      ) : sub === "addresses" ? (
+        platformAccess && orgId !== null ? (
+          <PlaceAddressesPage
+            domain={page.addresses.domain}
+            intent={page.addresses.intent}
+            orgId={orgId}
+            place={{ kind: "mate", name }}
+            projectId={projectId}
+          />
+        ) : null
+      ) : platformAccess && orgId !== null ? (
+        <ProjectVaultPanel
+          actor="mate"
+          body={ValuesVault}
+          offerOf={values.offerOf}
+          onReveal={values.onReveal}
+          project={{ orgId, projectId }}
+          who={{ kind: "mate", name, tint: face.tint, shape: face.shape }}
+          onWritten={(change) => recordVaultWrite(projectId, change)}
+        />
+      ) : null;
+    return (
+      <SettingsSubPage
+        line={sub === "vault" ? valuesPageLine(values.kind) : undefined}
+        trail={[
+          {
+            label: name,
+            onClick: () => void navigate(mateSettingsLocation(page.groupId, page.mateKey)),
+          },
+          { label: MATE_SUB_PAGE_TITLES[sub] },
+        ]}
+      >
+        {body ?? <Text variant="meta">Not read</Text>}
+      </SettingsSubPage>
+    );
+  }
   return (
     <MatesView
       kind="detail"
-      trail={trail}
       name={name}
       face={face}
       chip={chip}
@@ -209,29 +290,6 @@ export function MateDetail({
         <>
           {actions.dialogs}
           {signIn.dialog}
-          {controlsEnvironment !== undefined && (
-            <PersonaSheet
-              automated={automatedKey !== undefined}
-              environmentId={controlsEnvironment}
-              mate={name}
-              writable={writable}
-              open={panel === "persona"}
-              onOpenChange={(open) => {
-                if (!open) setPanel(null);
-              }}
-            />
-          )}
-          {panel === "tools" && controlsEnvironment !== undefined && (
-            <Suspense fallback={null}>
-              <McpPanel
-                environmentId={controlsEnvironment}
-                key={controlsEnvironment}
-                mateName={name}
-                presentation={{ kind: "sheet", close: () => setPanel(null) }}
-                writable={writable}
-              />
-            </Suspense>
-          )}
         </>
       }
     >
@@ -267,7 +325,7 @@ export function MateDetail({
             <LiveMateHowItWorks
               environmentId={controlsEnvironment}
               connected={connected}
-              onOpen={setPanel}
+              open={pageLink}
             />
           )
         }
@@ -290,42 +348,18 @@ export function MateDetail({
                   <MateSettingRow
                     title="Addresses"
                     line={addressLine}
-                    render={
-                      <button
-                        aria-haspopup="dialog"
-                        onClick={() =>
-                          openAddresses({ orgId, projectId, place: { kind: "mate", name } })
-                        }
-                        type="button"
-                      />
-                    }
+                    render={pageLink("addresses")}
                   />
                 )
               }
               vault={
                 platformAccess &&
                 orgId !== null && (
-                  <ValuesSheet
-                    name={name}
-                    verb={values.kind}
-                    trigger={
-                      <MateSettingRow
-                        title="Vault"
-                        line={vaultCount(vault)}
-                        render={<SheetTrigger />}
-                      />
-                    }
-                  >
-                    <ProjectVaultPanel
-                      actor="mate"
-                      body={ValuesVault}
-                      offerOf={values.offerOf}
-                      onReveal={values.onReveal}
-                      project={{ orgId, projectId }}
-                      who={{ kind: "mate", name, tint: face.tint, shape: face.shape }}
-                      onWritten={(change) => recordVaultWrite(projectId, change)}
-                    />
-                  </ValuesSheet>
+                  <MateSettingRow
+                    title="Vault"
+                    line={vaultCount(vault)}
+                    render={pageLink("vault")}
+                  />
                 )
               }
             />
@@ -339,11 +373,11 @@ export function MateDetail({
 function LiveMateHowItWorks({
   environmentId,
   connected,
-  onOpen,
+  open,
 }: {
   readonly environmentId: EnvironmentId;
   readonly connected: boolean;
-  readonly onOpen: (panel: MateConfigurationPanel) => void;
+  readonly open: (page: MateConfigurationPanel) => ReactElement;
 }) {
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
   const reading = useAtomValue(mcpServersEnvironment.list({ environmentId, input: {} }));
@@ -359,7 +393,7 @@ function LiveMateHowItWorks({
             : enabledMateToolNames(servers)
       }
       connected={connected}
-      onOpen={onOpen}
+      open={open}
     />
   );
 }

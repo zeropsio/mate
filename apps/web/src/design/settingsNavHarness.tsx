@@ -25,7 +25,6 @@ import {
 import { SourceControlSettingsPanel } from "~/components/settings/SourceControlSettings";
 import { ZeropsSettings } from "~/components/settings/ZeropsSettings";
 import { ProviderUpdatePrimaryNotification } from "~/components/ProviderUpdatePrimaryNotification";
-import { AddressesSheetHost } from "~/components/zerops/addresses/AddressesSheetContainer";
 import { SettingsSidebarNav } from "~/components/settings/SettingsSidebarNav";
 import { COMMAND_PALETTE_ID } from "~/commandPaletteBus";
 import { CommandDialog, CommandDialogPopup } from "~/components/ui/command";
@@ -169,7 +168,6 @@ function HarnessPage() {
           <Panel />
         </main>
       </SidebarProvider>
-      <AddressesSheetHost />
       <ProviderUpdatePrimaryNotification />
       {JUMP === null ? null : <HarnessJump text={JUMP} />}
     </>

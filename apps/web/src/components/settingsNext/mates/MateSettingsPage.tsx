@@ -1,12 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { shownHqMenuNavigationAtom, type MenuMate } from "@t3tools/client-runtime/data";
-import type { ReactNode } from "react";
 
 import { useMateActions } from "~/components/zerops/mateActions/useMateActions";
 import { automatedMateSpent } from "~/components/zerops/project/projectPage.logic";
 import { useAutomatedSpend } from "~/components/zerops/projects/ProjectSpend";
-import { PageTrail, usePageTrail } from "~/components/zerops/system";
 import { useEnvironmentLinks } from "~/routes/-environmentTargets";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { newProjectView } from "~/zerops/newProjectBirth";
@@ -25,15 +23,20 @@ import {
   mateSettingsTarget,
 } from "./mates.logic";
 import { useComingMateReading } from "./useMateConfigurationReading";
+import type { MateSubPage, SettingsSearch } from "../settingsNext.logic";
 
 export function MateSettingsPage({
   groupId,
   mateKey,
+  sub,
+  addresses,
 }: {
   readonly groupId: string;
   readonly mateKey: string;
+  /** One of the Mate's pages below its own, drawn in the column with a trail back. */
+  readonly sub: MateSubPage | undefined;
+  readonly addresses: Pick<SettingsSearch, "domain" | "intent">;
 }) {
-  const navigate = useNavigate();
   const tree = useAtomValue(menuTreeAtom);
   const target = mateSettingsTarget(tree, groupId, mateKey);
   const projectName = useAtomValue(
@@ -41,30 +44,11 @@ export function MateSettingsPage({
     ({ structure }) => structure?.apps.find(({ id }) => id === groupId)?.name,
   );
   const organization = useZeropsSessionOptional()?.activeOrganization?.name;
-  // The project's name and its Board stand in the page's pill; the trail keeps only Overview and
-  // the Mates it came from (navigation I8).
-  const overview = usePageTrail({});
-  const trail = (
-    <PageTrail
-      trail={[
-        ...overview,
-        {
-          label: "Mates",
-          onClick: () =>
-            void navigate({
-              to: "/group/$groupId/settings",
-              params: { groupId },
-              search: { tab: "mates" },
-            }),
-        },
-      ]}
-    />
-  );
   switch (target.kind) {
     case "moved":
-      return <Navigate {...mateSettingsLocation(target.groupId, mateKey)} replace />;
+      return <Navigate {...mateSettingsLocation(target.groupId, mateKey, sub)} replace />;
     case "loading":
-      return <MatesView kind="mate-loading" trail={trail} />;
+      return <MatesView kind="mate-loading" />;
     case "unavailable":
       return (
         <MatesView
@@ -75,7 +59,6 @@ export function MateSettingsPage({
               ? "HQ refused the Mates list."
               : "HQ couldn’t read the Mates list."
           }
-          trail={trail}
         />
       );
     case "missing":
@@ -84,7 +67,6 @@ export function MateSettingsPage({
           kind="mate-unavailable"
           title="This Mate is not here"
           line="It was deleted, or moved to a project you do not reach"
-          trail={trail}
         />
       );
     case "no-access":
@@ -93,11 +75,10 @@ export function MateSettingsPage({
           kind="mate-unavailable"
           title="You have no access to this Mate"
           line={`An Owner or Admin of ${organization ?? "this organization"} can give it to you`}
-          trail={trail}
         />
       );
     case "coming":
-      return <ComingMatePage member={target.member} projectName={projectName} trail={trail} />;
+      return <ComingMatePage member={target.member} projectName={projectName} />;
     case "mate":
       return (
         <ExistingMatePage
@@ -105,7 +86,9 @@ export function MateSettingsPage({
           projectId={target.projectId}
           groupId={groupId}
           organization={organization}
-          trail={trail}
+          mateKey={mateKey}
+          sub={sub}
+          addresses={addresses}
         />
       );
   }
@@ -114,11 +97,9 @@ export function MateSettingsPage({
 function ComingMatePage({
   member,
   projectName,
-  trail,
 }: {
   readonly member: MenuMate;
   readonly projectName: string | undefined;
-  readonly trail: ReactNode;
 }) {
   const navigate = useNavigate();
   const openMate = useOpenMate();
@@ -132,7 +113,6 @@ function ComingMatePage({
       name={name}
       face={face}
       chip={chip}
-      trail={trail}
       automated={isAutomatedMate(member)}
       openConversation={() => {
         if (projectId === null) void navigate(newProjectView(member.key));
@@ -160,14 +140,18 @@ function ExistingMatePage({
   member,
   projectId,
   groupId,
-  trail,
   organization,
+  mateKey,
+  sub,
+  addresses,
 }: {
   readonly member: MenuMate;
   readonly projectId: string;
   readonly groupId: string;
-  readonly trail: ReactNode;
   readonly organization: string | undefined;
+  readonly mateKey: string;
+  readonly sub: MateSubPage | undefined;
+  readonly addresses: Pick<SettingsSearch, "domain" | "intent">;
 }) {
   const candidates = useHeldZeropsDetailCandidates();
   const candidate = candidates.find((row) => row.project.id === projectId);
@@ -177,7 +161,7 @@ function ExistingMatePage({
     <MateDetail
       member={member}
       projectId={projectId}
-      trail={trail}
+      page={{ groupId, mateKey, sub, addresses }}
       candidate={candidate}
       environmentId={linkTarget({ key: candidate?.key ?? projectId, project: { id: projectId } })}
       organization={organization}

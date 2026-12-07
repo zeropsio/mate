@@ -3,6 +3,7 @@ import type { ComponentProps } from "react";
 import { AutomatedMates } from "~/components/settingsNext/mates/AutomatedMates";
 import { MateLeadCard } from "~/components/settingsNext/mates/MateLeadCard";
 import type { MateChip } from "@t3tools/client-runtime/data/mateStatus";
+import { MatePageLink } from "~/components/settingsNext/SettingsSubPage";
 import {
   MateHowItWorks,
   MateSettingsBody,
@@ -18,19 +19,16 @@ import {
   type MatesViewProps,
 } from "~/components/settingsNext/mates/MatesView";
 import { ObserveLineBody } from "~/components/settingsNext/mates/ObserveCredentialControl";
-import { ValuesSheet, ValuesVault } from "~/components/settingsNext/values/ValuesVault";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Page } from "~/components/ui/page";
 import { Section } from "~/components/ui/section";
-import { SheetTrigger } from "~/components/ui/sheet";
 import { AgentSettingsRow } from "~/components/zerops/AgentSettingsRow";
 import { OpenCodeAgentRow } from "~/components/zerops/OpenCodeAgentKeys";
 import {
   ZeropsAgentAuthCard,
   type AgentSettingsActions,
 } from "~/components/zerops/ZeropsAgentAuthCard";
-import { Crumbs } from "~/components/zerops/system/Crumbs";
 
 import { defineFlow } from "./mount";
 import {
@@ -68,14 +66,6 @@ const agentActions: AgentSettingsActions = {
   signOut: noop,
 };
 const agentName = (id: string) => (id === agentColleague ? "Jonah" : undefined);
-const trail = (
-  <Crumbs
-    trail={[
-      { label: "Overview", onClick: noop },
-      { label: "Mates", onClick: noop },
-    ]}
-  />
-);
 const act = (id: string, label: string) => ({ id, label, onSelect: noop });
 const offers = {
   rename: act("rename-agent", "Rename Mate"),
@@ -117,24 +107,13 @@ const emptyAutomated = (
   <AutomatedMates add={noop} rows={[]} organization={automatedKey.organization} />
 );
 
-function vault(name: string, tint: MateFaceReading["tint"]) {
+function vault() {
   return (
-    <ValuesSheet
-      name={name}
-      verb="edit"
-      trigger={<MateSettingRow title="Vault" line="4 values" render={<SheetTrigger />} />}
-    >
-      <ValuesVault
-        actor="mate"
-        who={{ kind: "mate", name, tint }}
-        view={{ status: "unread", complete: false, scopes: [], notLive: [] }}
-        pending={new Map()}
-        restarting={new Set()}
-        impactOf={() => ({ restart: [], unread: false, literal: [] })}
-        onWrite={async () => ({ ok: false, code: null, message: null })}
-        onRestart={async () => {}}
-      />
-    </ValuesSheet>
+    <MateSettingRow
+      title="Vault"
+      line="4 values"
+      render={<MatePageLink groupId="harbor" mate="harbor-finch" sub="vault" />}
+    />
   );
 }
 
@@ -181,7 +160,7 @@ function Sections({
             persona="Teacher"
             tools={["GitHub", "Linear", "Sentry"]}
             connected={connected}
-            onOpen={noop}
+            open={(page) => <MatePageLink groupId="harbor" mate="harbor-finch" sub={page} />}
           />
         )
       }
@@ -194,10 +173,10 @@ function Sections({
               <MateSettingRow
                 title="Addresses"
                 line="2 open to the web"
-                render={<button aria-haspopup="dialog" type="button" />}
+                render={<MatePageLink groupId="harbor" mate="harbor-finch" sub="addresses" />}
               />
             }
-            vault={vault(name, automated ? pax.tint : amos.tint)}
+            vault={vault()}
             services={services}
             again={noop}
             access={
@@ -259,7 +238,6 @@ function body(props?: Parameters<typeof lead>[0], sections?: ComponentProps<type
 const detail = {
   kind: "detail",
   name: "Amos",
-  trail,
   face: amos,
   chip: running,
   openConversation: noop,
@@ -461,7 +439,6 @@ export default defineFlow<
     coming: show({
       kind: "detail",
       name: "Orin",
-      trail,
       face: { tint: "slate", state: "waking" },
       chip: coming,
       openConversation: noop,
@@ -479,24 +456,21 @@ export default defineFlow<
       retry: noop,
       add,
     }),
-    "mate-loading": show({ kind: "mate-loading", trail }),
+    "mate-loading": show({ kind: "mate-loading" }),
     "mate-missing": show({
       kind: "mate-unavailable",
       title: "This Mate is not here",
       line: "It was deleted, or moved to a project you do not reach",
-      trail,
     }),
     "mate-no-access": show({
       kind: "mate-unavailable",
       title: "You have no access to this Mate",
       line: "An Owner or Admin of Orchard can give it to you",
-      trail,
     }),
     "mate-unavailable": show({
       kind: "mate-unavailable",
       title: "Mate settings are unavailable",
       cause: "HQ couldn’t read the Mates list.",
-      trail,
     }),
     restarting: show({
       ...detail,

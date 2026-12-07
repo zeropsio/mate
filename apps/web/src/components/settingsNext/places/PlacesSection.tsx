@@ -34,6 +34,8 @@ import { PlaceInformation } from "./PlaceInformation";
 import { PlacesView } from "./PlacesView";
 import { placesOffers, type SettingsPlaceRow } from "./places.logic";
 import { PlacesDraftSettings } from "./PlacesDraftSettings";
+import { PlaceSubPage } from "./PlaceSubPage";
+import type { PlaceSubPage as PlaceSubPageId, SettingsSearch } from "../settingsNext.logic";
 import { useSettingsPlaceRows } from "./useSettingsPlaceRows";
 
 export function PlacesSection({
@@ -41,13 +43,16 @@ export function PlacesSection({
   groupId,
   projectName,
   place,
-  domain,
+  sub,
+  addresses,
 }: {
   readonly application: ApplicationPlaces;
   readonly groupId: string;
   readonly projectName: string | undefined;
   readonly place?: string | undefined;
-  readonly domain?: string | undefined;
+  /** One of the place's pages below Places, drawn in the column with a trail back. */
+  readonly sub?: PlaceSubPageId | undefined;
+  readonly addresses: Pick<SettingsSearch, "domain" | "intent">;
 }) {
   const { flow, groupFlow } = application;
   const [stageOpen, setStageOpen] = useState(false);
@@ -173,11 +178,21 @@ export function PlacesSection({
     };
   };
 
+  if (place !== undefined && sub !== undefined) {
+    return (
+      <PlaceSubPage
+        addresses={addresses}
+        groupId={groupId}
+        projectId={place}
+        row={rows.find(({ id }) => id === place)}
+        sub={sub}
+      />
+    );
+  }
   return (
     <>
       <PlacesView
         actions={actions}
-        domain={domain}
         draftMate={
           soleMate === undefined || mate === undefined
             ? undefined

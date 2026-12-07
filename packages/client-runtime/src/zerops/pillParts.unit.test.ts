@@ -21,14 +21,14 @@ it("ZV549: A project's pill stands its parts in one order, the Mate, the Board, 
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/pillParts.ts | press: input.here === id ? UNFOLDS[id] : "go", → press: input.here === null ? "go" : UNFOLDS[id],
-it("ZV550: The pill lights the one level the person stands on and its press unfolds what it holds, the Mate's work or the project's places and nothing on the Board, while every other level's press goes there; breaks: in a Mate's chat the project's press opens its places instead of its page, or the Board's press on the Board goes elsewhere", () => {
+// witness: packages/client-runtime/src/zerops/pillParts.ts | project: "go", → project: "unfold",
+it("ZV550: The pill lights the one level the person stands on; there the Mate's press unfolds its work, the Board's does nothing and the project's goes to its Overview, while every other level's press goes there; breaks: on the project's page its press opens a popover instead of its Overview, or the Board's press on the Board goes elsewhere", () => {
   const table: ReadonlyArray<
     readonly [PillHere, Record<"mate" | "board" | "project", readonly [boolean, string]>]
   > = [
     ["mate", { mate: [true, "unfold"], board: [false, "go"], project: [false, "go"] }],
     ["board", { mate: [false, "go"], board: [true, "none"], project: [false, "go"] }],
-    ["project", { mate: [false, "go"], board: [false, "go"], project: [true, "unfold"] }],
+    ["project", { mate: [false, "go"], board: [false, "go"], project: [true, "go"] }],
     [null, { mate: [false, "go"], board: [false, "go"], project: [false, "go"] }],
   ];
   for (const [here, expected] of table) {

@@ -31,6 +31,7 @@ import { MateSettingsPage } from "./mates/MateSettingsPage";
 import { MatesSection } from "./mates/MatesSection";
 import { PlacesSection } from "./places/PlacesSection";
 import {
+  placeSubPages,
   projectPageHeader,
   settingsTabs,
   type SettingsSearch,
@@ -68,11 +69,7 @@ export function SettingsNext({
       }
       width="page"
     >
-      {search.mate === undefined ? (
-        <ProjectSettings groupId={groupId} search={search} />
-      ) : (
-        <MateSettingsPage groupId={groupId} key={search.mate} mateKey={search.mate} />
-      )}
+      <ProjectSettings groupId={groupId} search={search} />
     </ZeropsHostedFrame>
   );
 }
@@ -173,14 +170,25 @@ function ProjectSettings({
         ) : null}
         {tab === "places" ? (
           <PlacesSection
+            addresses={{ domain: search.domain, intent: search.intent }}
             application={application}
-            domain={search.domain}
             groupId={groupId}
             place={search.place}
             projectName={groupName}
+            sub={placeSubPages.find((id) => id === search.sub)}
           />
         ) : null}
-        {tab === "mates" ? <MatesSection groupId={groupId} /> : null}
+        {tab === "mates" && search.mate === undefined ? <MatesSection groupId={groupId} /> : null}
+        {tab === "mates" && search.mate !== undefined ? (
+          // A Mate is a page of the Mates tab under the project's head (r5 §2).
+          <MateSettingsPage
+            addresses={{ domain: search.domain, intent: search.intent }}
+            groupId={groupId}
+            key={search.mate}
+            mateKey={search.mate}
+            sub={search.sub}
+          />
+        ) : null}
         {tab === "access" ? (
           <AccessSection
             accessChanges={accessChanges}

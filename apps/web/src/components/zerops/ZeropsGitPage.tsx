@@ -47,7 +47,7 @@ import { useMateNames, useProjectFlows } from "~/zerops/projectFlows";
 import { useChangeOffers } from "~/zerops/useChangeOffers";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
-import type { GitSearch } from "~/routes/git";
+import type { GitSearch } from "~/components/zerops/gitBrowser/gitSearch";
 import { ZeropsHostedFrame } from "./landing/ZeropsHostedFrame";
 import { gitPageOverview, gitPageState, type GitPageState } from "./ZeropsGitPage.logic";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";

@@ -28,7 +28,6 @@ export function PlacesView({
   read,
   places,
   place,
-  domain,
   fixer,
   drafts,
   draftMate,
@@ -40,7 +39,6 @@ export function PlacesView({
   readonly read: PlacesRead;
   readonly places: ReadonlyArray<SettingsPlaceRow>;
   readonly place?: string | undefined;
-  readonly domain?: string | undefined;
   readonly fixer?:
     | { readonly mate: string; readonly ask: (problem: FixProblem) => void }
     | undefined;
@@ -103,13 +101,7 @@ export function PlacesView({
                     row={row}
                   />
                 ) : null}
-                {row.slot || row.hidden ? null : (
-                  <Information
-                    domain={selected ? domain : undefined}
-                    groupId={groupId}
-                    place={row}
-                  />
-                )}
+                {row.slot || row.hidden ? null : <Information groupId={groupId} place={row} />}
               </Card>
             </section>
           );

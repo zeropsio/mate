@@ -1,4 +1,4 @@
-import { useAddressesSheet } from "~/zerops/addressesSheet";
+import { useOpenAddresses } from "~/components/zerops/addresses/openAddresses";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { StopPublicAccessStatus } from "./StopPublicAccess";
@@ -42,7 +42,7 @@ export function ZeropsStopMenu({
   /** What the stop runs, or the line that stands in for it while that is not known. */
   readonly stop: StopView;
   readonly projectId: string;
-  /** The application that supplies the place's name to the addresses sheet; absent outside one. */
+  /** The application whose Settings hold the place's addresses; absent outside one. */
   readonly groupId?: string | undefined;
   readonly onOpenStop: (() => void) | undefined;
   /**
@@ -55,6 +55,7 @@ export function ZeropsStopMenu({
   };
 }) {
   const addressRead = usePlaceAddresses(projectId);
+  const openAddresses = useOpenAddresses();
   const orgId = useAccountOrgId();
   const routes = addressRead.addresses.filter(({ state }) => state === "live");
   // `v1.4.0 · 77ab0e1 · tagged by ada` — the whole of what one row abbreviates.
@@ -105,9 +106,7 @@ export function ZeropsStopMenu({
         {orgId === null ? null : (
           <MenuItem
             onClick={() => {
-              useAddressesSheet
-                .getState()
-                .open({ orgId, projectId, ...(groupId === undefined ? {} : { groupId }) });
+              openAddresses({ projectId, groupId });
             }}
           >
             Manage addresses

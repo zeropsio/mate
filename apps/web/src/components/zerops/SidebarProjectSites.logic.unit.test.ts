@@ -1,9 +1,7 @@
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import {
-  appAddresses,
   mateAddressSites,
   type MateAddressFacts,
-  type AppAddressesInput,
   type GroupFlowAddress,
   type GroupFlowStop,
 } from "@t3tools/client-runtime/zerops";
@@ -12,7 +10,6 @@ import {
   knownCopies,
   pooledDraftRead,
   previewStageRead,
-  runtimeRead,
 } from "@t3tools/client-runtime/zerops/__fixtures__/addressFacts";
 import { poolPairsOf } from "@t3tools/client-runtime/zerops/serviceMap";
 import {
@@ -36,7 +33,6 @@ import { drawnChip, stageMenu, stageStopChip } from "./SidebarProductionChip.log
 import {
   applicationSetupOf,
   projectSitesStatus,
-  productionShortcut,
   stageMergeDeploys,
 } from "./SidebarProjectSites.logic.ts";
 
@@ -52,9 +48,6 @@ const AT = "2026-11-23T10:00:00.000Z";
 const { value: lease } = pooledDraftRead;
 const previewRoute = previewStageRead.route;
 const previewPairs = poolPairsOf(knownCopies({ services: previewStageRead.snapshots }));
-const production = runtimeRead.production;
-const productionRoute = production.routes[0]!;
-const productionServices = { [production.project.id]: [production.runtime] };
 const operation = (kind: string, more: Partial<HqOperation> = {}): HqOperation => ({
   id: "op-1",
   kind,
@@ -308,34 +301,6 @@ const route = (service: string, host: string) => ({
   host,
   url: `https://${host}`,
   port: 443,
-});
-
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | address.place === "production" && offered(address) → address.place === "production"
-it("MN459: The Sites globe has a direct shortcut only for a single offered Production address", () => {
-  const place = {
-    role: "production",
-    projectId: production.project.id,
-    name: undefined,
-    addresses: production.routes,
-    versionKey: undefined,
-  } as const;
-  const addresses = (
-    place: AppAddressesInput["places"][number],
-    services: AppAddressesInput["services"] = productionServices,
-  ) => appAddresses({ places: [place], mates: [], services, formatMoment: () => undefined });
-  expect(productionShortcut(addresses(place))?.url).toBe(productionRoute.url);
-  for (const status of ["STOPPED", "READY_TO_DEPLOY"]) {
-    const services = { [place.projectId]: [{ ...production.runtime, status }] };
-    expect(productionShortcut(addresses(place, services))).toBeUndefined();
-  }
-  expect(
-    productionShortcut(
-      addresses({
-        ...place,
-        addresses: [...place.addresses, route("api", "api.sprig.example")],
-      }),
-    ),
-  ).toBeUndefined();
 });
 
 const draftRepo = {

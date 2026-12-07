@@ -1,5 +1,5 @@
 /**
- * The addresses sheet's words and checks: a typed domain read the way a person means it, its www
+ * The addresses page's words and checks: a typed domain read the way a person means it, its www
  * twin, what a port's firewall may take, the platform's refusals as sentences, and our own writes
  * shown before the organization's search finds them (it lags a write by seconds).
  *
@@ -16,10 +16,12 @@ import {
   type ZeropsAddress,
 } from "@t3tools/client-runtime/data";
 
-import type { AddressesPlaceKind } from "~/zerops/addressesSheet";
 import type { ZeropsWrite } from "~/zerops/zeropsWrite";
 
-/** A write the sheet asks for, in the open organization. */
+/** Which kind of place an addresses page shows: Production, a Stage or a Mate's workspace. */
+export type AddressesPlaceKind = "production" | "stage" | "mate";
+
+/** A write the page asks for, in the open organization. */
 export type AddressWrite = Extract<
   ZeropsWrite,
   {
@@ -184,7 +186,7 @@ export function portProblem(
   return null;
 }
 
-/** The platform's refusals the sheet can meet, as a person is told them. */
+/** The platform's refusals the page can meet, as a person is told them. */
 const TROUBLE: Readonly<Record<string, string>> = {
   publicHttpRoutingInvalidDomainNameFQDN: "Enter a full domain name, like shop.com.",
   publicHttpRoutingServiceStackDoesNotSupportHttp:
@@ -199,7 +201,7 @@ const TROUBLE: Readonly<Record<string, string>> = {
 };
 
 /**
- * A refusal's sentence by its code, naming what the write named; `undefined` for a code the sheet
+ * A refusal's sentence by its code, naming what the write named; `undefined` for a code the page
  * does not know.
  */
 export function addressTrouble(code: string | undefined, write?: AddressWrite): string | undefined {
@@ -435,7 +437,7 @@ function comparableIp(address: string): string {
     .join(":");
 }
 
-/** How the sheet names one record of a table. */
+/** How the page names one record of a table. */
 export const recordKey = (record: Pick<DnsRecord, "type" | "name">) =>
   `${record.type}:${record.name}`;
 

@@ -24,7 +24,7 @@ export default definePlayground({
     showTitle: { kind: "boolean", note: "the whole value on hover; off where a tooltip has it" },
   },
   initial: {
-    value: "apps/web/src/components/zerops/addresses/AddressesSheetContainer.tsx",
+    value: "apps/web/src/components/zerops/addresses/PlaceAddressesPage.tsx",
     width: "224",
     tail: "auto",
     showTitle: true,

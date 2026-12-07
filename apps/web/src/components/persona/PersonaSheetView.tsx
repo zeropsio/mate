@@ -12,6 +12,7 @@ import { Failure } from "../ui/failure";
 import { Input } from "../ui/input";
 import { Loading } from "../ui/loading";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { PageHeader } from "../ui/page-header";
 import { Radio, RadioGroup } from "../ui/radio-group";
 import { Row } from "../ui/row";
 import {
@@ -51,6 +52,11 @@ export interface PersonaSheetViewProps extends Omit<PersonaSheetInput, "premade"
   readonly startExpanded?: string | null;
   /** The group the sheet opens scrolled to: the composer's "All …" row opens the organization's. */
   readonly startGroup?: "org" | undefined;
+  /**
+   * Where it stands: a sheet over the conversation (rule E), or a page in Settings' column under
+   * its Mate (rule A), which its trail leaves.
+   */
+  readonly presentation?: "sheet" | "page" | undefined;
   readonly onClose: () => void;
   readonly onRetryMate: () => void;
   readonly onRetryOrg: () => void;
@@ -77,9 +83,12 @@ type Press =
   | { readonly kind: "failed"; readonly message: string }
   | null;
 
-/** The sheet for one Mate, from the composer, the palette and Mate settings. */
-export function ConnectedPersonaSheet(target: ConnectedPersonaSheetProps) {
-  return <PersonaSheetView {...usePersonaSheetProps(target)} />;
+/** One Mate's persona: a sheet from the composer and the palette, a page in Mate settings. */
+export function ConnectedPersonaSheet({
+  presentation,
+  ...target
+}: ConnectedPersonaSheetProps & Pick<PersonaSheetViewProps, "presentation">) {
+  return <PersonaSheetView {...usePersonaSheetProps(target)} presentation={presentation} />;
 }
 
 export function PersonaSheetView(props: PersonaSheetViewProps) {
@@ -99,6 +108,7 @@ export function PersonaSheetView(props: PersonaSheetViewProps) {
     onClearTemplateNotice,
     templateNotice,
   } = props;
+  const page = props.presentation === "page";
   const model = personaSheet({ ...props, premade: PREMADE_PERSONA_TEMPLATES });
   const phone = useMediaQuery("max-sm");
   const formId = useId();
@@ -344,6 +354,130 @@ export function PersonaSheetView(props: PersonaSheetViewProps) {
     );
   };
 
+  const title =
+    editor === null ? model.title : editor.kind === "write" ? "Write a persona" : "Edit persona";
+  const description =
+    editor === null
+      ? model.description
+      : editor.kind === "edit" && ownActive
+        ? `${mateLeads(mate)} follows it from its next message.`
+        : undefined;
+  const panel =
+    editor !== null ? (
+      <PersonaEditorFields
+        editor={editor}
+        formId={formId}
+        onEdit={setEditor}
+        onSubmit={() => void save()}
+      />
+    ) : reading === null && offline ? (
+      <Failure
+        action={<InlineButton onClick={onRetryMate}>Try again</InlineButton>}
+        cause={notAnswering}
+        size="line"
+      />
+    ) : (
+      <RadioGroup
+        aria-label="Persona in use"
+        disabled={!canAct}
+        layout="list"
+        onValueChange={(key) => {
+          if (typeof key === "string") void choose(key);
+        }}
+        value={
+          press?.kind === "pending" && press.key !== null ? press.key : (model.activeKey ?? "")
+        }
+      >
+        <div
+          className={cn("flex flex-col gap-4", footer !== null && !page && "mb-16")}
+          ref={listRef}
+        >
+          <Card size="rows">{row(model.none)}</Card>
+          {(model.own !== null || writable) && (
+            <PersonaGroup group="written" title={`Written for ${who}`}>
+              {model.own === null ? (
+                <Row
+                  control={
+                    <Button
+                      disabled={!canAct}
+                      onClick={() => start("write")}
+                      size="sm"
+                      variant="ghost"
+                    >
+                      Write…
+                    </Button>
+                  }
+                  controlStays
+                  line={`A persona only ${who} follows`}
+                  size="sm"
+                  title="Nothing written yet"
+                />
+              ) : (
+                row(model.own)
+              )}
+            </PersonaGroup>
+          )}
+          {model.groups.map((group) => (
+            <PersonaGroup group={group.key} key={group.key} title={group.title}>
+              {reading === null && group.key !== "org" ? (
+                <Loading
+                  count={group.rows.length}
+                  label={`Reading ${group.title.toLowerCase()} personas`}
+                />
+              ) : (
+                group.rows.map(row)
+              )}
+              {group.note === "loading" && (
+                <Loading count={2} label="Reading organization templates" />
+              )}
+              {group.note === "failed" && (
+                <div className="px-3 py-2.5">
+                  <Failure
+                    action={<InlineButton onClick={onRetryOrg}>Try again</InlineButton>}
+                    cause={model.orgUnread}
+                    size="line"
+                  />
+                </div>
+              )}
+            </PersonaGroup>
+          ))}
+        </div>
+      </RadioGroup>
+    );
+  const editorFoot =
+    editor === null ? null : (
+      <>
+        {editor.kind === "write" && model.own !== null && (
+          <Text variant="description">Saving replaces “{model.own.name}”.</Text>
+        )}
+        {footer}
+        <div className="flex justify-end gap-2">
+          <Button disabled={busy} onClick={() => void returnToList()} size="sm" variant="ghost">
+            Cancel
+          </Button>
+          <Button disabled={!canAct} form={formId} size="sm" type="submit">
+            {busy && <Spinner size="xs" />}
+            {editor.kind === "write" ? "Save and use" : "Save"}
+          </Button>
+        </div>
+      </>
+    );
+
+  if (page)
+    return (
+      <div className="grid min-w-0 gap-3" data-persona-sheet="">
+        <PageHeader line={description} size="panel" title={title} />
+        {panel}
+        {editorFoot !== null ? (
+          <div className="grid min-w-0 gap-2">{editorFoot}</div>
+        ) : footer === null ? null : (
+          <div className="flex min-w-0 items-center gap-2" data-persona-foot="">
+            {footer}
+          </div>
+        )}
+      </div>
+    );
+
   return (
     <Sheet
       open
@@ -363,116 +497,12 @@ export function PersonaSheetView(props: PersonaSheetViewProps) {
         side={phone ? "bottom" : "right"}
       >
         <SheetHeader>
-          <SheetTitle>
-            {editor === null
-              ? model.title
-              : editor.kind === "write"
-                ? "Write a persona"
-                : "Edit persona"}
-          </SheetTitle>
-          {editor === null && <SheetDescription>{model.description}</SheetDescription>}
-          {editor?.kind === "edit" && ownActive && (
-            <SheetDescription>{`${mateLeads(mate)} follows it from its next message.`}</SheetDescription>
-          )}
+          <SheetTitle>{title}</SheetTitle>
+          {description === undefined ? null : <SheetDescription>{description}</SheetDescription>}
         </SheetHeader>
-        <SheetPanel>
-          {editor !== null ? (
-            <PersonaEditorFields
-              editor={editor}
-              formId={formId}
-              onEdit={setEditor}
-              onSubmit={() => void save()}
-            />
-          ) : reading === null && offline ? (
-            <Failure
-              action={<InlineButton onClick={onRetryMate}>Try again</InlineButton>}
-              cause={notAnswering}
-              size="line"
-            />
-          ) : (
-            <RadioGroup
-              aria-label="Persona in use"
-              disabled={!canAct}
-              layout="list"
-              onValueChange={(key) => {
-                if (typeof key === "string") void choose(key);
-              }}
-              value={
-                press?.kind === "pending" && press.key !== null
-                  ? press.key
-                  : (model.activeKey ?? "")
-              }
-            >
-              <div className={cn("flex flex-col gap-4", footer !== null && "mb-16")} ref={listRef}>
-                <Card size="rows">{row(model.none)}</Card>
-                {(model.own !== null || writable) && (
-                  <PersonaGroup group="written" title={`Written for ${who}`}>
-                    {model.own === null ? (
-                      <Row
-                        control={
-                          <Button
-                            disabled={!canAct}
-                            onClick={() => start("write")}
-                            size="sm"
-                            variant="ghost"
-                          >
-                            Write…
-                          </Button>
-                        }
-                        controlStays
-                        line={`A persona only ${who} follows`}
-                        size="sm"
-                        title="Nothing written yet"
-                      />
-                    ) : (
-                      row(model.own)
-                    )}
-                  </PersonaGroup>
-                )}
-                {model.groups.map((group) => (
-                  <PersonaGroup group={group.key} key={group.key} title={group.title}>
-                    {reading === null && group.key !== "org" ? (
-                      <Loading
-                        count={group.rows.length}
-                        label={`Reading ${group.title.toLowerCase()} personas`}
-                      />
-                    ) : (
-                      group.rows.map(row)
-                    )}
-                    {group.note === "loading" && (
-                      <Loading count={2} label="Reading organization templates" />
-                    )}
-                    {group.note === "failed" && (
-                      <div className="px-3 py-2.5">
-                        <Failure
-                          action={<InlineButton onClick={onRetryOrg}>Try again</InlineButton>}
-                          cause={model.orgUnread}
-                          size="line"
-                        />
-                      </div>
-                    )}
-                  </PersonaGroup>
-                ))}
-              </div>
-            </RadioGroup>
-          )}
-        </SheetPanel>
-        {editor !== null ? (
-          <SheetFooter className="sm:flex-col">
-            {editor.kind === "write" && model.own !== null && (
-              <Text variant="description">Saving replaces “{model.own.name}”.</Text>
-            )}
-            {footer}
-            <div className="flex justify-end gap-2">
-              <Button disabled={busy} onClick={() => void returnToList()} size="sm" variant="ghost">
-                Cancel
-              </Button>
-              <Button disabled={!canAct} form={formId} size="sm" type="submit">
-                {busy && <Spinner size="xs" />}
-                {editor.kind === "write" ? "Save and use" : "Save"}
-              </Button>
-            </div>
-          </SheetFooter>
+        <SheetPanel>{panel}</SheetPanel>
+        {editorFoot !== null ? (
+          <SheetFooter className="sm:flex-col">{editorFoot}</SheetFooter>
         ) : footer === null ? null : (
           <SheetFooter
             className="absolute inset-x-0 bottom-0 sm:justify-start"

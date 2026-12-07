@@ -10,10 +10,10 @@ import {
   AddressHostRow,
   Confirm,
   GroupBody,
-  SheetGroup,
-  SheetSection,
-  type SheetContext,
-} from "./AddressesSheetBits";
+  AddressesGroup,
+  AddressesSection,
+  type AddressesContext,
+} from "./AddressesBits";
 
 export function AddressesZerops({
   ctx,
@@ -21,14 +21,18 @@ export function AddressesZerops({
   mode,
   setMode,
 }: {
-  readonly ctx: SheetContext;
+  readonly ctx: AddressesContext;
   readonly place: PlaceAddresses;
   readonly mode: WebMode;
   readonly setMode: (mode: WebMode) => void;
 }) {
   if (place.zerops.length === 0) return null;
   return (
-    <SheetSection caption="Anyone with the link can open it" part="zerops" title="Zerops addresses">
+    <AddressesSection
+      caption="Anyone with the link can open it"
+      part="zerops"
+      title="Zerops addresses"
+    >
       {place.zerops.map((address) => (
         <ZeropsRow
           address={address}
@@ -39,7 +43,7 @@ export function AddressesZerops({
           setMode={setMode}
         />
       ))}
-    </SheetSection>
+    </AddressesSection>
   );
 }
 
@@ -50,7 +54,7 @@ function ZeropsRow({
   mode,
   setMode,
 }: {
-  readonly ctx: SheetContext;
+  readonly ctx: AddressesContext;
   readonly address: ZeropsAddress;
   readonly place: PlaceAddresses;
   readonly mode: WebMode;
@@ -63,7 +67,7 @@ function ZeropsRow({
   const label = `${serviceName}'s Zerops address`;
   const keeps = asking ? namesWords(keepsWorking(place, serviceId)) : "";
   return (
-    <SheetGroup data={`zerops:${serviceName}`}>
+    <AddressesGroup data={`zerops:${serviceName}`}>
       <Row
         holdLine
         control={
@@ -131,6 +135,6 @@ function ZeropsRow({
           </Confirm>
         </GroupBody>
       ) : null}
-    </SheetGroup>
+    </AddressesGroup>
   );
 }

@@ -1,5 +1,5 @@
 import { ChevronDownIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -9,11 +9,18 @@ import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
 
 import { SettingsPlatformLink } from "../SettingsPlatformLink";
+import type { MateSubPage } from "../settingsNext.logic";
 import type { MateServices } from "./mateSettingsBody.logic";
 import { MateSettingRow, MateSettingsSection } from "./MatesView";
 
-export const MATE_CONFIGURATION_PANELS = { persona: "Persona", tools: "Tools" } as const;
-export type MateConfigurationPanel = keyof typeof MATE_CONFIGURATION_PANELS;
+/** A Mate's pages below its own, as their rows and trails name them. */
+export const MATE_SUB_PAGE_TITLES = {
+  persona: "Persona",
+  tools: "Tools",
+  addresses: "Addresses",
+  vault: "Vault",
+} as const satisfies Record<MateSubPage, string>;
+export type MateConfigurationPanel = "persona" | "tools";
 
 export function MateSettingsBody({
   agents,
@@ -50,12 +57,13 @@ export function MateHowItWorks({
   persona,
   tools,
   connected,
-  onOpen,
+  open,
 }: {
   readonly persona: string | null | undefined;
   readonly tools: ReadonlyArray<string> | "failed" | undefined;
   readonly connected: boolean;
-  readonly onOpen: (panel: MateConfigurationPanel) => void;
+  /** The link to the page, which a Mate not connected has none of. */
+  readonly open: (page: MateConfigurationPanel) => ReactElement;
 }) {
   const notRead = (label: string) =>
     connected ? <Loading shape="line" label={label} /> : "Not read";
@@ -77,17 +85,9 @@ export function MateHowItWorks({
       {(["persona", "tools"] as const).map((id) => (
         <MateSettingRow
           key={id}
-          title={MATE_CONFIGURATION_PANELS[id]}
+          title={MATE_SUB_PAGE_TITLES[id]}
           line={lines[id]}
-          render={
-            <button
-              aria-disabled={!connected || undefined}
-              aria-haspopup="dialog"
-              disabled={!connected}
-              onClick={() => onOpen(id)}
-              type="button"
-            />
-          }
+          render={connected ? open(id) : undefined}
         />
       ))}
     </MateSettingsSection>

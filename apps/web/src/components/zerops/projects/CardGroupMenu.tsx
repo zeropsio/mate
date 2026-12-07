@@ -8,7 +8,7 @@ import type { CanonicalGroup } from "@t3tools/client-runtime/zerops";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef } from "react";
 
-import { useAddressesSheet } from "~/zerops/addressesSheet";
+import { useOpenAddresses } from "~/components/zerops/addresses/openAddresses";
 import { useOpenReview } from "~/zerops/review";
 import { useProjectRoleOffers } from "~/zerops/usePlatformCapabilities";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
@@ -41,6 +41,7 @@ export function CardGroupMenu({
   const orgId = useAccountOrgId();
   const openReview = useOpenReview();
   const navigate = useNavigate();
+  const openAddresses = useOpenAddresses();
   const anchor = useRef<HTMLSpanElement>(null);
   const projectId = production?.projectId;
   const place = usePlaceAddresses(projectId);
@@ -89,8 +90,7 @@ export function CardGroupMenu({
                       id: "add-domain",
                       label: "Put it on your domain",
                       onSelect: () => {
-                        useAddressesSheet.getState().open({
-                          orgId,
+                        openAddresses({
                           projectId: production.projectId,
                           groupId,
                           intent: "add-domain",
@@ -101,9 +101,7 @@ export function CardGroupMenu({
                       id: "manage-addresses",
                       label: "Manage addresses",
                       onSelect: () => {
-                        useAddressesSheet
-                          .getState()
-                          .open({ orgId, projectId: production.projectId, groupId });
+                        openAddresses({ projectId: production.projectId, groupId });
                       },
                     },
               ]),

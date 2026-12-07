@@ -17,7 +17,7 @@ import {
   type GitRepositoryFacts,
 } from "@t3tools/client-runtime/zerops";
 import { couldntRead, hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
-import type { GitSearch } from "~/routes/git";
+import type { GitSearch } from "~/components/zerops/gitBrowser/gitSearch";
 import { githubName, hostWords } from "./gitMirror.logic";
 
 /** The remote or followed repository's host and path, if HQ has named one. */

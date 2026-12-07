@@ -1,5 +1,5 @@
 /**
- * The sheet's *Your domains*: the place's own domains, each with where it leads and how far it is
+ * The page's *Your domains*: the place's own domains, each with where it leads and how far it is
  * from answering. One that is not live yet carries its way there under it, stage by stage: the
  * records to add at the person's DNS provider as that provider's form takes them, ticked off as
  * the platform finds them; the https certificate Zerops gets next; and going live. A place with
@@ -44,12 +44,12 @@ import {
   Confirm,
   GroupBody,
   Journey,
-  SheetGroup,
-  SheetSection,
+  AddressesGroup,
+  AddressesSection,
   Stage,
   useRevealed,
-  type SheetContext,
-} from "./AddressesSheetBits";
+  type AddressesContext,
+} from "./AddressesBits";
 import { DnsRecords } from "./DnsRecords";
 import { RealName } from "~/components/ui/real-name";
 import { Text } from "~/components/ui/text";
@@ -60,7 +60,7 @@ export type WebMode =
   | { readonly kind: "remove"; readonly domainName: string }
   | { readonly kind: "close-zerops"; readonly serviceId: string };
 
-/** The domains a routing holds, in the order the sheet lists them: by its first domain. */
+/** The domains a routing holds, in the order the page lists them: by its first domain. */
 function byRouting(domains: ReadonlyArray<AddressDomain>) {
   const groups = new Map<string, AddressDomain[]>();
   for (const domain of domains) {
@@ -96,7 +96,7 @@ export function AddressesDomains({
   onOwnIpv4,
   inviting,
 }: {
-  readonly ctx: SheetContext;
+  readonly ctx: AddressesContext;
   readonly domain: string | undefined;
   readonly place: PlaceAddresses;
   readonly mode: WebMode;
@@ -108,7 +108,7 @@ export function AddressesDomains({
   const serves = place.webTargets.length > 0;
   const adding = ctx.canWrite && serves && mode.kind === "add-domain";
   return (
-    <SheetSection
+    <AddressesSection
       action={
         ctx.canWrite && serves ? (
           <Button
@@ -165,7 +165,7 @@ export function AddressesDomains({
           )),
         )
       )}
-    </SheetSection>
+    </AddressesSection>
   );
 }
 
@@ -180,7 +180,7 @@ function DomainRow({
   reveal,
   setMode,
 }: {
-  readonly ctx: SheetContext;
+  readonly ctx: AddressesContext;
   readonly domain: AddressDomain;
   readonly focus: boolean;
   readonly group: ReadonlyArray<AddressDomain>;
@@ -205,7 +205,7 @@ function DomainRow({
   }, [focus, reveal]);
 
   return (
-    <SheetGroup data={domain.routingId} ref={row}>
+    <AddressesGroup data={domain.routingId} ref={row}>
       <Collapsible onOpenChange={setOpened} open={open}>
         <CollapsibleTrigger
           render={
@@ -298,11 +298,11 @@ function DomainRow({
           </GroupBody>
         </CollapsiblePanel>
       </Collapsible>
-    </SheetGroup>
+    </AddressesGroup>
   );
 }
 
-/** How long the platform's own look counts as the answer still: older, and the sheet asks again. */
+/** How long the platform's own look counts as the answer still: older, and the page asks again. */
 const CHECK_FRESH_MS = 10 * 60_000;
 
 /**
@@ -316,7 +316,7 @@ function DomainJourney({
   ips,
   onOwnIpv4,
 }: {
-  readonly ctx: SheetContext;
+  readonly ctx: AddressesContext;
   readonly domain: AddressDomain;
   readonly ips: PlaceAddresses["ips"];
   readonly onOwnIpv4: (() => void) | undefined;
@@ -367,7 +367,7 @@ function RecordsStage({
   ips,
   onOwnIpv4,
 }: {
-  readonly ctx: SheetContext;
+  readonly ctx: AddressesContext;
   readonly domains: ReadonlyArray<AddressDomain>;
   readonly ips: PlaceAddresses["ips"];
   readonly onOwnIpv4: (() => void) | undefined;
@@ -476,7 +476,13 @@ function RecordsStage({
 }
 
 /** The press that has the platform look a routing's domains up again. */
-function CheckNow({ ctx, domain }: { readonly ctx: SheetContext; readonly domain: AddressDomain }) {
+function CheckNow({
+  ctx,
+  domain,
+}: {
+  readonly ctx: AddressesContext;
+  readonly domain: AddressDomain;
+}) {
   const busy = ctx.busy.has(`check:${domain.routingId}`);
   return (
     <Button
@@ -504,7 +510,7 @@ function AddDomainForm({
   onDone,
   onTaken,
 }: {
-  readonly ctx: SheetContext;
+  readonly ctx: AddressesContext;
   /** The place's domains, our own add under way not among them. */
   readonly existing: ReadonlyArray<string>;
   readonly targets: ReadonlyArray<ServicePortChoice>;

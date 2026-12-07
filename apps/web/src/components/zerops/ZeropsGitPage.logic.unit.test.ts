@@ -1,8 +1,8 @@
 import { expect, it } from "vite-plus/test";
 import type { CodeStanding, GitRepositoryFacts } from "@t3tools/client-runtime/zerops";
 import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
-import { validateGitSearch } from "~/routes/git";
-import type { GitSearch } from "~/routes/git";
+import { validateGitSearch } from "~/components/zerops/gitBrowser/gitSearch";
+import type { GitSearch } from "~/components/zerops/gitBrowser/gitSearch";
 import { changeOffers } from "~/zerops/useChangeOffers";
 import {
   gitPageOverview,
@@ -92,7 +92,7 @@ it("MN175: Git's overview uses the tab and filter from its address and says when
   }
 });
 
-// witness: apps/web/src/routes/git.tsx | return Option.getOrElse(decodeGitSearch(search), () => ({})); → return Option.getOrElse(decodeGitSearch(search), () => ({ filter: typeof search.filter === "string" ? search.filter : "" }));
+// witness: apps/web/src/components/zerops/gitBrowser/gitSearch.ts | return Option.getOrElse(decodeGitSearch(search), () => ({})); → return Option.getOrElse(decodeGitSearch(search), () => ({ filter: typeof search.filter === "string" ? search.filter : "" }));
 it("MN176: An invalid Git tab clears the search like the other invalid Git fields, and repository search stays separate from the overview filter; breaks: an invalid tab leaves Git filtered, or a repository search becomes an overview filter", () => {
   expect(validateGitSearch({ tab: "unknown", filter: "billing" })).toEqual({});
   const state = { kind: "read", apps: [], failure: null } as const;

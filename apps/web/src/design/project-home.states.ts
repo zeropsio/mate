@@ -10,6 +10,7 @@ export default {
     { id: "places-wizzard", label: "Wizzard · Places", shows: "places" },
     { id: "mates-wizzard", label: "Wizzard · Mates", shows: "mates" },
     { id: "mate-harbor", shows: "mates", label: "Harbor shop · Finch's settings" },
+    { id: "mate-harbor-tools", shows: "mates", label: "Harbor shop · Finch's Tools page" },
     { id: "access-wizzard", label: "Wizzard · Access", shows: "access" },
     { id: "code-wizzard", label: "Wizzard · Code", shows: "code" },
   ],

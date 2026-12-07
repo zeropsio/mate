@@ -7,7 +7,7 @@ import type { GitOverviewRepository } from "@t3tools/client-runtime/zerops";
 import type { GitHome } from "@t3tools/shared/hqGitBrowse/home";
 import { lazy, Suspense, useEffect, type ComponentType } from "react";
 import { isEditableFocused } from "~/lib/editableFocus";
-import type { GitSearch } from "~/routes/git";
+import type { GitSearch } from "~/components/zerops/gitBrowser/gitSearch";
 import type { GitBrowseRequest } from "~/zerops/useGitBrowse";
 import { Loading } from "~/components/ui/loading";
 

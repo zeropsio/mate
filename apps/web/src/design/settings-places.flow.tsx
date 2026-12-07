@@ -13,9 +13,9 @@ import type {
   SettingsPlaceRow,
   SettingsPlaceState,
 } from "~/components/settingsNext/places/places.logic";
+import { PlacePageLink } from "~/components/settingsNext/SettingsSubPage";
 import { PlacesDraftSettings } from "~/components/settingsNext/places/PlacesDraftSettings";
 import { PlacesView } from "~/components/settingsNext/places/PlacesView";
-import { ValuesVault } from "~/components/settingsNext/values/ValuesVault";
 import { Button } from "~/components/ui/button";
 import { Page } from "~/components/ui/page";
 
@@ -346,7 +346,12 @@ const draftSettings = {
   },
 } satisfies Omit<ComponentProps<typeof PlacesDraftSettings>, "change">;
 
-const weatherVault = { kind: "edit", line: "1 value" } as const;
+const link = <PlacePageLink groupId="weather" place="weather-stage" sub="vault" />;
+/** The place's Addresses page, on one domain where the row names it. */
+const addressesLink = (domain?: string) => (
+  <PlacePageLink domain={domain} groupId="weather" place="weather-stage" sub="addresses" />
+);
+const weatherVault = { kind: "edit", line: "1 value", link } as const;
 const weatherAccess = {
   state: "known",
   repositories: [{ repo: "weather", access: "public", readers: [] }],
@@ -359,7 +364,12 @@ function WeatherInformation({
   readonly vault?: ComponentProps<typeof PlaceInformationRows>["vault"];
 }) {
   return (
-    <PlaceInformationRows {...props} addresses={weather} onOpenAddresses={never} vault={vault} />
+    <PlaceInformationRows
+      {...props}
+      addresses={weather}
+      addressesLink={addressesLink}
+      vault={vault}
+    />
   );
 }
 
@@ -377,10 +387,11 @@ function HarborInformation({
       addresses={
         production ? harborAddresses : place.id === "stage-eu" ? euAddresses : stageAddresses
       }
-      onOpenAddresses={never}
+      addressesLink={addressesLink}
       vault={{
         kind: reader ? "read" : "edit",
         line: production ? "23 values" : "18 values",
+        link,
       }}
     />
   );
@@ -451,7 +462,7 @@ export default defineFlow<
     "wizzard-vault-reading": {
       ...wizzard,
       information: (props) => (
-        <WeatherInformation {...props} vault={{ kind: "pending", line: "Reading values" }} />
+        <WeatherInformation {...props} vault={{ kind: "pending", line: "Reading values", link }} />
       ),
     },
     "wizzard-vault-failed": {
@@ -459,23 +470,7 @@ export default defineFlow<
       information: (props) => (
         <WeatherInformation
           {...props}
-          vault={{
-            kind: "read",
-            line: "Couldn't read values",
-            panel: (
-              <ValuesVault
-                actor="environment"
-                who={{ kind: "environment", name: "Production" }}
-                view={{ status: "failed", complete: false, scopes: [], notLive: [] }}
-                pending={new Map()}
-                restarting={new Set()}
-                impactOf={() => ({ restart: [], unread: false, literal: [] })}
-                onWrite={async () => ({ ok: false, code: null, message: null })}
-                onRestart={async () => {}}
-                onRetry={never}
-              />
-            ),
-          }}
+          vault={{ kind: "read", line: "Couldn't read values", link }}
         />
       ),
     },
@@ -505,7 +500,7 @@ export default defineFlow<
         ),
       }),
     },
-    "harbor-dns": { ...harbor, place: failed.id, domain: "www.harbor.example" },
+    "harbor-dns": { ...harbor, place: failed.id },
     "harbor-read-only": {
       ...harbor,
       fixer: undefined,

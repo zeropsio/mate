@@ -5,7 +5,7 @@ next: MN523
 - MN505 — A Backlog task's Take lists under each of the reader's Mates only its crews that can be given a task now, is a plain press only for one Mate with none, and every crew it lists starts with the values its menu says, the crew that ran last's; breaks: Take offers a crew with no lead or at work, hides a free one, or a crew starts with values the menu did not say
 - MN501 — Agent settings show a colleague's signer while giving only a writer the account replacement action, and only the selected standing sign-in becomes primary when needed.
 - MN506 — A page whose pill names its project, a place's or a change's, trails Overview and the page's own name with no step for the project, and Overview opens even while that name is unread; breaks: the trail over a place says Overview as a dead word while the place's name loads
-- MN507 — A place's page and a change's page stand the project's pill on none of its levels, so its Mate, Board and project parts each go there; breaks: a place's page lights the project part and its press opens the places popover instead of the project's page
+- MN507 — A place's page and a change's page stand the project's pill on none of its levels, so its Mate, Board and project parts each go there; breaks: a place's page lights the project part and its press stays there instead of going to the project's page
 - MN508 — A place's or a change's page with no current Mate stands the project's own pill with no Mate part, and with one stands that Mate's pill; breaks: the person's last Mate is dropped from the pill over a place, or a reader arriving by a link sees a Mate part nobody chose
 - MN509 — Alt+Shift+Up and Alt+Shift+Down move a focused project by one neighbour into the Custom order, and a move past either end changes nothing; breaks: Alt+Shift+Down leaves the project where it was
 - MN510 — ⌥↓ on a one-Mate project's row still walks to the next Mate that waits and leaves the project order as it was; breaks: ⌥↓ moves the focused project and turns the sort to Custom
@@ -262,7 +262,6 @@ next: MN523
 - MN321 — The Board marks the merged change whose Stage deploy went live while it still waits for Production; breaks: the completed Stage deploy still looks underway
 - MN322 — The Board marks a failed Stage deploy on its own merged change with its reported reason
 - MN323 — The Board shows the Preview underway for both Accept and a rebuild without adding who builds it
-- MN459 — The Sites globe has a direct shortcut only for a single offered Production address
 - MN338 — The sheet credits the selected version's recorded acceptor after a hand-over and uses You only for that person; breaks: a version is credited to the current author or an unrecorded acceptor
 - MN339 — A finished task's sheet says what its Mate said it did, in the Mate's own closing words; breaks: a task an automated Mate finished leaves everyone on the Board with nothing about what was done
 - MN341 — A merged change's line in its turn says where it runs now, on Stage or live in Production with the release it went out in, who merged it, and turns red where Stage did not take it; breaks: the conversation needs a line per step again to say the change is live, or who merged it takes a click.

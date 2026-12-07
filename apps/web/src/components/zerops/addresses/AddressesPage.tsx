@@ -1,6 +1,6 @@
 /**
  * One place's addresses: its domains, per-service Zerops links, direct connections and IPs.
- * The account host supplies the place's evidence and owns its writes.
+ * Its container (`PlaceAddressesPage`) supplies the place's evidence and owns its writes.
  */
 import type { PlaceAddresses } from "@t3tools/client-runtime/data";
 import { ChevronDownIcon, CreditCardIcon } from "lucide-react";
@@ -13,24 +13,15 @@ import { CopyButton } from "~/components/ui/copy-button";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { Row } from "~/components/ui/row";
-import {
-  Sheet,
-  SheetFooter,
-  SheetHeader,
-  SheetPanel,
-  SheetPopup,
-  SheetTitle,
-} from "~/components/ui/sheet";
 import { Text } from "~/components/ui/text";
-import { useIsMobile } from "~/hooks/useMediaQuery";
-import type { AddressesPlaceKind } from "~/zerops/addressesSheet";
+import type { AddressesPlaceKind } from "./addresses.logic";
 
 import { ZeropsMark } from "../../ZeropsMark";
 import { possessive } from "../MatePanelPlaces.logic";
 import { placeRunsNothing, priceWords, type AddressWrite } from "./addresses.logic";
 import { AddressesDirect, type DirectMode } from "./AddressesDirect";
 import { AddressesDomains, type WebMode } from "./AddressesDomains";
-import { Confirm, Face, SheetSection, type SheetContext } from "./AddressesSheetBits";
+import { Confirm, Face, AddressesSection, type AddressesContext } from "./AddressesBits";
 import { AddressesZerops } from "./AddressesZerops";
 
 /** The project's own IPv4 as billing offers it. */
@@ -48,7 +39,7 @@ export type OwnIpv4Offer =
       readonly enabled: boolean;
     };
 
-interface AddressesSheetBodyProps {
+export interface AddressesPageProps {
   readonly placeName: string;
   readonly placeKind: AddressesPlaceKind | undefined;
   readonly projectId: string;
@@ -64,13 +55,13 @@ interface AddressesSheetBodyProps {
   readonly unsure: ReadonlySet<string>;
   readonly startAdding: boolean;
   readonly zeropsUrl: string;
-  readonly onWrite: SheetContext["onWrite"];
+  readonly onWrite: AddressesContext["onWrite"];
   readonly nowMs: number;
 }
 
 type IpMode = { readonly kind: "list" } | { readonly kind: "ipv4" };
 
-/** One change asked or filled in at a time, wherever in the sheet it is. */
+/** One change asked or filled in at a time, wherever in the page it is. */
 type Mode = WebMode | DirectMode | IpMode;
 
 const LIST = { kind: "list" } as const;
@@ -81,47 +72,8 @@ const isWeb = (mode: Mode): mode is WebMode =>
 const isDirect = (mode: Mode): mode is DirectMode =>
   mode.kind === "open-port" || mode.kind === "change-port" || mode.kind === "close-port";
 
-/** The keyed sheet resets when a door opens a different place or domain. */
-export function AddressesSheet({
-  contents,
-  onClose,
-  onClosed,
-  open,
-}: {
-  readonly contents: {
-    readonly key: string;
-    readonly body: AddressesSheetBodyProps;
-  } | null;
-  readonly onClose: () => void;
-  readonly onClosed: () => void;
-  readonly open: boolean;
-}) {
-  const phone = useIsMobile();
-  return (
-    <Sheet
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-      onOpenChangeComplete={(open) => {
-        if (!open) onClosed();
-      }}
-      open={open}
-    >
-      {contents === null ? null : (
-        <SheetPopup
-          className="max-w-xl max-md:h-[calc(100dvh-3rem)] max-md:max-w-none"
-          data-zerops-surface="addresses-sheet"
-          key={contents.key}
-          side={phone ? "bottom" : "right"}
-        >
-          <AddressesSheetBody {...contents.body} />
-        </SheetPopup>
-      )}
-    </Sheet>
-  );
-}
-
-function AddressesSheetBody({
+/** One place's addresses as a page in the column (rule A); keyed by its place and domain. */
+export function AddressesPage({
   again,
   busy,
   canBuyIpv4,
@@ -139,10 +91,10 @@ function AddressesSheetBody({
   trouble,
   unsure,
   zeropsUrl,
-}: AddressesSheetBodyProps) {
+}: AddressesPageProps) {
   const [mode, setMode] = useState<Mode>(startAdding ? { kind: "add-domain" } : LIST);
   const title = possessive(placeName, "addresses");
-  const ctx: SheetContext = {
+  const ctx: AddressesContext = {
     projectId,
     placeName,
     busy,
@@ -184,79 +136,73 @@ function AddressesSheetBody({
           : undefined;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-addresses-sheet={projectId}>
-      <SheetHeader className="shrink-0">
-        <SheetTitle className="me-8">{title}</SheetTitle>
-      </SheetHeader>
-      <SheetPanel>
-        {readingFailed ? (
-          <Failure action={tryAgain} cause={`You can't see ${title}`} size="line" />
-        ) : firstRead ? (
-          <Loading count={3} label={`Reading ${title}`} shape="rows" />
-        ) : placeRunsNothing(place, placeKind) ? (
-          <Card size="rows" variant="slot">
-            <Row size="sm" title="Nothing runs here yet" />
-          </Card>
-        ) : (
-          <>
-            <AddressesDomains
+    <div className="grid min-w-0 gap-4" data-addresses-page={projectId}>
+      {readingFailed ? (
+        <Failure action={tryAgain} cause={`You can't see ${title}`} size="line" />
+      ) : firstRead ? (
+        <Loading count={3} label={`Reading ${title}`} shape="rows" />
+      ) : placeRunsNothing(place, placeKind) ? (
+        <Card size="rows" variant="slot">
+          <Row size="sm" title="Nothing runs here yet" />
+        </Card>
+      ) : (
+        <>
+          <AddressesDomains
+            ctx={ctx}
+            domain={domain}
+            inviting={placeKind === "production"}
+            mode={isWeb(mode) ? mode : LIST}
+            onOwnIpv4={
+              canBuyIpv4 && place.ips.ownV4 === undefined
+                ? () => setMode({ kind: "ipv4" })
+                : undefined
+            }
+            place={place}
+            setMode={setMode}
+          />
+          <AddressesZerops
+            ctx={ctx}
+            mode={isWeb(mode) ? mode : LIST}
+            place={place}
+            setMode={setMode}
+          />
+          <MoreAddresses
+            requested={mode.kind === "ipv4"}
+            shown={
+              place.ports.length > 0 ||
+              place.ips.ownV4 !== undefined ||
+              isDirect(mode) ||
+              busy.has("request-ipv4") ||
+              unsure.has("request-ipv4") ||
+              (ipv4.state !== "reading" && ipv4.enabled === true)
+            }
+          >
+            <AddressesDirect
               ctx={ctx}
-              domain={domain}
-              inviting={placeKind === "production"}
-              mode={isWeb(mode) ? mode : LIST}
-              onOwnIpv4={
-                canBuyIpv4 && place.ips.ownV4 === undefined
-                  ? () => setMode({ kind: "ipv4" })
-                  : undefined
-              }
+              mode={isDirect(mode) ? mode : LIST}
               place={place}
               setMode={setMode}
             />
-            <AddressesZerops
+            <IpSection
+              canBuy={canBuyIpv4}
               ctx={ctx}
-              mode={isWeb(mode) ? mode : LIST}
+              ipv4={ipv4}
+              mode={mode}
               place={place}
               setMode={setMode}
+              unsure={unsure.has("request-ipv4")}
+              zeropsUrl={zeropsUrl}
             />
-            <MoreAddresses
-              requested={mode.kind === "ipv4"}
-              shown={
-                place.ports.length > 0 ||
-                place.ips.ownV4 !== undefined ||
-                isDirect(mode) ||
-                busy.has("request-ipv4") ||
-                unsure.has("request-ipv4") ||
-                (ipv4.state !== "reading" && ipv4.enabled === true)
-              }
-            >
-              <AddressesDirect
-                ctx={ctx}
-                mode={isDirect(mode) ? mode : LIST}
-                place={place}
-                setMode={setMode}
-              />
-              <IpSection
-                canBuy={canBuyIpv4}
-                ctx={ctx}
-                ipv4={ipv4}
-                mode={mode}
-                place={place}
-                setMode={setMode}
-                unsure={unsure.has("request-ipv4")}
-                zeropsUrl={zeropsUrl}
-              />
-            </MoreAddresses>
-          </>
-        )}
-        {footer === undefined ? null : <div aria-hidden="true" className="h-20 sm:h-14" />}
-      </SheetPanel>
+          </MoreAddresses>
+        </>
+      )}
       {footer === undefined ? null : (
-        <SheetFooter className="absolute inset-x-0 bottom-0 items-center sm:justify-between">
+        <div className="flex min-w-0 items-center justify-between gap-3">
           <Text role="alert" truncate variant="error">
             {footer.cause}
           </Text>
           {footer.action}
-        </SheetFooter>
+        </div>
       )}
     </div>
   );
@@ -313,7 +259,7 @@ function IpSection({
   zeropsUrl,
 }: {
   readonly canBuy: boolean;
-  readonly ctx: SheetContext;
+  readonly ctx: AddressesContext;
   readonly place: PlaceAddresses;
   readonly ipv4: OwnIpv4Offer;
   readonly mode: Mode;
@@ -340,7 +286,7 @@ function IpSection({
       : "For direct connections over IPv4";
   const confirming = canBuy && asking && ips.ownV4 === undefined && !assigning && !maybe;
   return (
-    <SheetSection part="ip" title="IP addresses">
+    <AddressesSection part="ip" title="IP addresses">
       {[
         { title: "IPv6", value: ips.v6 },
         { title: "Your own IPv4", value: ips.ownV4 },
@@ -421,7 +367,7 @@ function IpSection({
           <OpenInZerops url={zeropsUrl} />
         </Text>
       )}
-    </SheetSection>
+    </AddressesSection>
   );
 }
 

@@ -1,12 +1,7 @@
 import type { AddressDomain, PlaceAddresses, PublicAddress } from "@t3tools/client-runtime/data";
-import type { ComponentProps } from "react";
-
-import type { AddressesSheet } from "~/components/zerops/addresses/AddressesSheet";
+import type { AddressesPageProps } from "~/components/zerops/addresses/AddressesPage";
 
 import type states from "./addresses.states";
-
-type SheetProps = ComponentProps<typeof AddressesSheet>;
-type SheetBody = NonNullable<SheetProps["contents"]>["body"];
 
 const appTarget = { serviceId: "svc-app", serviceName: "app", port: 3000, path: "/" };
 const checkedAt = "2026-10-14T11:58:00Z";
@@ -182,35 +177,27 @@ const ignore = () => {};
 
 function fixture(
   place: PlaceAddresses,
-  overrides: Partial<Omit<SheetBody, "place">> = {},
-): SheetProps {
+  overrides: Partial<Omit<AddressesPageProps, "place">> = {},
+): AddressesPageProps {
   return {
-    open: true,
-    onClose: ignore,
-    onClosed: ignore,
-    contents: {
-      key: "shop-addresses",
-      body: {
-        again: ignore,
-        busy: new Map(),
-        canBuyIpv4: true,
-        canWrite: true,
-        domain: undefined,
-        forget: ignore,
-        ipv4: offer,
-        nowMs: Date.parse("2026-10-14T12:00:00Z"),
-        onWrite: async () => false,
-        place,
-        placeKind: "production",
-        placeName: "Production",
-        projectId: "p1",
-        startAdding: false,
-        trouble: new Map(),
-        unsure: new Set(),
-        zeropsUrl: "https://app.zerops.io/project/p1",
-        ...overrides,
-      },
-    },
+    again: ignore,
+    busy: new Map(),
+    canBuyIpv4: true,
+    canWrite: true,
+    domain: undefined,
+    forget: ignore,
+    ipv4: offer,
+    nowMs: Date.parse("2026-10-14T12:00:00Z"),
+    onWrite: async () => false,
+    place,
+    placeKind: "production",
+    placeName: "Production",
+    projectId: "p1",
+    startAdding: false,
+    trouble: new Map(),
+    unsure: new Set(),
+    zeropsUrl: "https://app.zerops.io/project/p1",
+    ...overrides,
   };
 }
 
@@ -343,4 +330,4 @@ export default {
   "ipv4-refused": fixture(directPlace, { ipv4: { state: "unavailable" } }),
   "ipv4-assigning": fixture(directPlace, { ipv4: { ...offer, enabled: true } }),
   "ipv4-uncertain": fixture(directPlace, { unsure: new Set(["request-ipv4"]) }),
-} satisfies Record<(typeof states.states)[number]["id"], SheetProps>;
+} satisfies Record<(typeof states.states)[number]["id"], AddressesPageProps>;

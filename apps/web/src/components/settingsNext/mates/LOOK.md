@@ -1,6 +1,6 @@
 # Project Settings Mates
 
-- Open a Mate card from the project Overview. Its face and name head the page. The trail leads to Overview and the Mates list; the project's pill above the page names this Mate.
+- Open a Mate card from the project Overview. It opens under the project's head with Mates active. Vault, Tools, Persona and Addresses open as pages in the same column, with a trail back to the Mate; the project's pill above the page names this Mate.
 - Open `/group/<groupId>/settings?tab=mates` in light at 1440 and 390 px. At 1440 personal rows have an owner column and a version column. The owner appears for a colleague’s Mate and a version appears when HQ knows a newer version in this project. The automated card has its own monthly spend column. At 390 px the owner or spend comes last on the single line under the name. Long lines end in an ellipsis.
 - Open `/design-project-settings-mates.html?state=many-automated`. Wren is not answering, Amos has a marked change ready to merge, Juno needs the reader, and Lark waits on Jan. Finch’s version appears at 1440. Orin says Being made. Pax and Edda show $12.40 this month under the organization-key rule. Check the continuous card surfaces and the Add a Mate… and Add… actions.
 - Open `move-stopped` at desktop and 390 px. The line gives the stopped move and its reason. Open the row to `move-stopped-detail`. The reason sits under the version, with End and Continue in its end slot.
@@ -13,4 +13,4 @@
 - Compare `working`, `needs-you`, `waits-on`, `connecting`, `not-answering`, `paused`, `updating`, `restarting`, `restart-failed`, `stopped` and `sign-in-needed`. Open conversation uses the primary style when Amos needs you. The power slot keeps its width when Restart… reads Start. Sign-in remains in Agents.
 - Open `read-only` on both widths. The state line reads “Running · Jonah’s · you can read”, with Open conversation and the overflow. Open `automated` to see the bot mark and a state line without an owner.
 - Compare `reading`, `empty` and `hq-unavailable` for the list, including Try again in the failure. Compare `mate-loading` (the lead card's two rows as skeletons), `mate-missing`, `mate-no-access`, `mate-unavailable`, `coming`, `deleting` and `deletion-stopped` for the page.
-- On the live project, open the settings of a Mate whose conversation you can read. Open conversation takes you through the same address as the sidebar row. Open the Mates trail step to return to the list.
+- On the live project, open the settings of a Mate whose conversation you can read. Open conversation takes you through the same address as the sidebar row. Open the Mates tab to return to the list.

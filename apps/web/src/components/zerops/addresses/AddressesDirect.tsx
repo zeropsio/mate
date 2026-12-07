@@ -1,5 +1,5 @@
 /**
- * The sheet's *Direct connections*: the ports a place opens straight to the internet, for
+ * The page's *Direct connections*: the ports a place opens straight to the internet, for
  * connections that aren't web pages, each with the service it reaches, where a client connects
  * and who may, in plain words; *Open a port* and *Change who can connect* as one inline form,
  * closing one asking first. Who may connect is checked before
@@ -29,11 +29,11 @@ import {
 import {
   Confirm,
   GroupBody,
-  SheetGroup,
-  SheetSection,
+  AddressesGroup,
+  AddressesSection,
   useRevealed,
-  type SheetContext,
-} from "./AddressesSheetBits";
+  type AddressesContext,
+} from "./AddressesBits";
 import { CopyButton } from "~/components/ui/copy-button";
 import { Text } from "~/components/ui/text";
 
@@ -57,14 +57,14 @@ export function AddressesDirect({
   mode,
   setMode,
 }: {
-  readonly ctx: SheetContext;
+  readonly ctx: AddressesContext;
   readonly place: PlaceAddresses;
   readonly mode: DirectMode;
   readonly setMode: (mode: DirectMode) => void;
 }) {
   const opening = ctx.canWrite && mode.kind === "open-port";
   return (
-    <SheetSection part="direct" title="Direct connections">
+    <AddressesSection part="direct" title="Direct connections">
       {place.portsState === "reading" ? (
         <Loading count={1} label="Reading open ports" shape="rows" />
       ) : null}
@@ -110,7 +110,7 @@ export function AddressesDirect({
           />
         </GroupBody>
       ) : null}
-    </SheetSection>
+    </AddressesSection>
   );
 }
 
@@ -121,7 +121,7 @@ function PortRow({
   place,
   setMode,
 }: {
-  readonly ctx: SheetContext;
+  readonly ctx: AddressesContext;
   readonly port: DirectPort;
   readonly mode: DirectMode;
   readonly place: PlaceAddresses;
@@ -138,7 +138,7 @@ function PortRow({
   const fact = port.face === "live" ? who : portFaceWords(port.face).word;
   const title = `${port.serviceName} · port ${port.publicPort}`;
   return (
-    <SheetGroup data={`port:${port.publicPort}`}>
+    <AddressesGroup data={`port:${port.publicPort}`}>
       <Collapsible onOpenChange={setOpened} open={open}>
         <CollapsibleTrigger
           render={
@@ -238,7 +238,7 @@ function PortRow({
           ) : null}
         </CollapsiblePanel>
       </Collapsible>
-    </SheetGroup>
+    </AddressesGroup>
   );
 }
 
@@ -255,7 +255,7 @@ function PortForm({
   onDone,
   onTaken,
 }: {
-  readonly ctx: SheetContext;
+  readonly ctx: AddressesContext;
   readonly port: DirectPort | undefined;
   readonly ports: ReadonlyArray<DirectPort>;
   readonly targets: ReadonlyArray<ServicePortChoice>;

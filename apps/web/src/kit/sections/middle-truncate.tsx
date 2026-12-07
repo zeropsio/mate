@@ -5,7 +5,7 @@ import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
 import { specimenLabel } from "../specimenLabel";
 
 const BRANCH = "fix/cache-main-20260918-180825";
-const PATH = "apps/web/src/components/zerops/addresses/AddressesSheetContainer.tsx";
+const PATH = "apps/web/src/components/zerops/addresses/PlaceAddressesPage.tsx";
 
 function MiddleTruncateSpecimens() {
   return (

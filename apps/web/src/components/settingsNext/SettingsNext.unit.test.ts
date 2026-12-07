@@ -74,12 +74,27 @@ it("SNP5: The project page's header and trail repeat no press the pill holds: no
   expect(page).toEqual({ boardLinks: 0, steps: 1, projectStep: null });
 });
 
-// witness: apps/web/src/components/settingsNext/mates/MateSettingsPage.tsx | ...overview, → ...overview, { label: projectName ?? "" },
-it("SNP6: On a Mate's settings page the trail names no project: Overview, then Mates.", async () => {
-  const steps = await drawn("mate-harbor", (container) =>
-    [...container.querySelectorAll('[aria-label="Breadcrumb"] li:not([aria-hidden])')].map(
-      (step) => step.textContent,
-    ),
-  );
-  expect(steps).toEqual(["Overview", "Mates"]);
+// witness: apps/web/src/components/settingsNext/SettingsNext.tsx | {tab === "mates" && search.mate !== undefined ? ( → {tab === "mates" && search.mate !== undefined && search.mate === "" ? (
+it("SNP6: A Mate's page stands under the project's head with its tabs, Mates active, and its sub-pages open in that column with a trail back to the Mate.", async () => {
+  const tabs = (container: HTMLElement) => ({
+    head: container.querySelector('[data-zerops-surface="project-settings-next"] h1')?.textContent,
+    active: container.querySelector('[aria-label="Project tabs"] [data-active-tab="true"]')
+      ?.textContent,
+  });
+  const mate = await drawn("mate-harbor", (container) => ({
+    ...tabs(container),
+    finch: container
+      .querySelector('[data-zerops-surface="project-settings-next"]')
+      ?.textContent?.includes("Finch"),
+  }));
+  expect(mate).toEqual({ head: "Harbor shop", active: "Mates", finch: true });
+  const tools = await drawn("mate-harbor-tools", (container) => ({
+    ...tabs(container),
+    trail: [
+      ...container.querySelectorAll(
+        '[data-settings-sub-page] [aria-label="Breadcrumb"] li:not([aria-hidden])',
+      ),
+    ].map((step) => step.textContent),
+  }));
+  expect(tools).toEqual({ head: "Harbor shop", active: "Mates", trail: ["Finch", "Tools"] });
 });

@@ -117,9 +117,14 @@ interface McpProposalRow {
   readonly card: ReactNode;
 }
 
+/**
+ * Over a conversation (a sheet, rule E), in its right panel, or as a Mate's Tools page in
+ * Settings' column (rule A).
+ */
 type ToolsPresentation =
   | { readonly kind: "sheet"; readonly close: () => void }
-  | { readonly kind: "panel" };
+  | { readonly kind: "panel" }
+  | { readonly kind: "page" };
 
 interface ConversationTools {
   readonly threadId: ThreadId;
@@ -394,6 +399,16 @@ export function McpPanelBody(props: {
             {footer}
           </SheetFooter>
         )}
+        {signInDialog}
+      </div>
+    );
+  }
+  if (presentation.kind === "page") {
+    return (
+      <div aria-busy={state.busy} className="grid min-w-0 gap-3" data-mcp-panel>
+        <PageHeader actions={action} line={line} size="panel" title={title} />
+        {body}
+        {footer === null ? null : <div className="flex min-w-0 items-center gap-2">{footer}</div>}
         {signInDialog}
       </div>
     );

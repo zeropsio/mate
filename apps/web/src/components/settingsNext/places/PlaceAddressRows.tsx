@@ -1,5 +1,6 @@
 import type { PlaceAddresses } from "@t3tools/client-runtime/data";
 import { ChevronRightIcon } from "lucide-react";
+import type { ReactElement } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
@@ -13,18 +14,19 @@ export function PlaceAddressRows({
   place,
   read,
   onRetry,
-  onOpenAddresses,
+  addressesLink,
 }: {
   readonly place: SettingsPlaceRow;
   readonly read?: PlaceAddresses | undefined;
   readonly onRetry?: (() => void) | undefined;
-  readonly onOpenAddresses?: ((domain?: string) => void) | undefined;
+  /** The link to the place's Addresses page, on one domain's details when it names one. */
+  readonly addressesLink?: ((domain?: string) => ReactElement) | undefined;
 }) {
   const rows = placeAddressRows(
     read?.addresses ?? place.doors ?? [],
     read?.domains ?? [],
     place.answering,
-    onOpenAddresses !== undefined,
+    addressesLink !== undefined,
   );
   const failed = read?.state === "failed";
   const retry =
@@ -51,13 +53,7 @@ export function PlaceAddressRows({
                 key={key}
                 meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
                 pressable
-                render={
-                  <button
-                    aria-haspopup="dialog"
-                    onClick={() => onOpenAddresses?.(door.host)}
-                    type="button"
-                  />
-                }
+                render={addressesLink?.(door.host)}
               />
             );
           return <Row {...row} key={key} />;
@@ -82,13 +78,13 @@ export function PlaceAddressRows({
         />
       ) : read?.state === "reading" && rows.length === 0 ? (
         <Loading className="mx-3 my-2.5" count={2} label="Reading addresses" shape="rows" />
-      ) : read !== undefined && onOpenAddresses !== undefined ? (
+      ) : read !== undefined && addressesLink !== undefined ? (
         <Row
           holdLine
           line={placeAddressSummary(place.kind, read)}
           meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
           pressable
-          render={<button aria-haspopup="dialog" onClick={() => onOpenAddresses()} type="button" />}
+          render={addressesLink()}
           size="sm"
           title="Domains and ports"
         />

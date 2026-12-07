@@ -137,11 +137,13 @@ it("SNL7: A Stage's version opens that Stage in the preview window.", () => {
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | canOpenDomains && domainNeedsRecords(domain) → canOpenDomains && !domainNeedsRecords(domain)
-it("SNL8: A pending domain opens its records in the Addresses sheet, while a live domain opens its site.", () => {
+it("SNL8: A pending domain opens its records on the place's Addresses page, while a live domain opens its site.", () => {
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(stateElement(places, "harbor-failing"));
   const addresses = '[data-settings-place="production"] [data-settings-addresses]';
-  const records = [...container.querySelectorAll(`${addresses} button [data-slot="row-title"]`)];
+  const records = [
+    ...container.querySelectorAll(`${addresses} a[href*="domain="] [data-slot="row-title"]`),
+  ];
   expect(records.map((row) => row.textContent)).toContain("www.harbor.example");
   expect(container.querySelector(`${addresses} a[href="https://harbor.example"]`)).not.toBeNull();
 });

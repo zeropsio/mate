@@ -44,7 +44,6 @@ import { mateSettingsOf } from "~/components/settingsNext/mates/mates.logic";
 import { crewCopies } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { useCrewReviewer } from "~/components/zerops/crew/useCrewReader";
 import { useCrewTry } from "~/components/zerops/crew/useCrewTry";
-import { ProjectPlacesPopover } from "~/components/zerops/ProjectPlaces";
 import { useProjectMarkFaces } from "~/components/zerops/useProjectMarkFaces";
 import { useApplicationAddresses } from "~/components/zerops/system/useApplicationAddresses";
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
@@ -316,11 +315,7 @@ function barStop(line: MateStandingLine): 1 | 2 | null {
  * the live version and the release offer, and the presses to the Board, the project's page, its
  * places and the release's review.
  */
-function useProjectParts(
-  groupId: string | null,
-  projectName: string | null,
-  ownMate: string | undefined,
-) {
+function useProjectParts(groupId: string | null) {
   const navigate = useNavigate();
   const tasksRead = useAppTaskSource("hqAppTasks", groupId).read.setting;
   // No application, nothing to read: its stops count nothing.
@@ -336,24 +331,6 @@ function useProjectParts(
   const failed = useBoardWaits(groupId ?? undefined).items.some(
     (item) => item.kind === "release-failed",
   );
-  const projectPopover = useMemo(
-    () =>
-      groupId === null || projectName === null
-        ? undefined
-        : (press: ReactElement, face: ReactNode) => (
-            <ProjectPlacesPopover
-              align="center"
-              groupId={groupId}
-              ownMate={ownMate}
-              projectName={projectName}
-              surface="app-bar-project"
-              trigger={press}
-            >
-              {face}
-            </ProjectPlacesPopover>
-          ),
-    [groupId, ownMate, projectName],
-  );
   return {
     tasks,
     live: answer?.live?.tag ?? null,
@@ -365,7 +342,6 @@ function useProjectParts(
       tag: offer.inFlight ?? offer.tag ?? null,
       progress: releaseMeterOf(production?.jobs ?? [], offer.inFlight ?? null),
     },
-    projectPopover,
     onBoard: () => {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/board", params: { groupId } });
@@ -391,7 +367,7 @@ export function ProjectAppBar({
   readonly projectName: string | null;
   readonly here: PillHere;
 }) {
-  const parts = useProjectParts(groupId, projectName, undefined);
+  const parts = useProjectParts(groupId);
   const mark = useProjectMarkFaces(groupId);
   const bar = mateBar({
     mateProjectId: "",
@@ -416,7 +392,6 @@ export function ProjectAppBar({
       panelMenu={null}
       panelOpen={false}
       project={projectName === null ? null : { name: projectName, ...mark }}
-      projectPopover={parts.projectPopover}
     />
   );
 }
@@ -484,7 +459,7 @@ export function MateAppBar({
   const groupId = page.kind === "page" ? page.groupId : null;
   const projectName = page.kind === "page" ? (page.projectName ?? null) : null;
   const faceFacts = useMateFaceFacts(environmentId, mate);
-  const projectParts = useProjectParts(groupId, projectName, mate.projectId);
+  const projectParts = useProjectParts(groupId);
   const tasks = projectParts.tasks;
   const standing = useZeropsMateStanding(mate, "pill");
   const { snapshot } = useCrew(environmentId);
@@ -761,7 +736,6 @@ export function MateAppBar({
         panelOpen={sidePanel?.isOpen ?? false}
         panelShortcut={sidePanel?.shortcut}
         project={projectName === null ? null : { name: projectName, ...mark }}
-        projectPopover={projectParts.projectPopover}
       />
       {run.dialog}
     </>

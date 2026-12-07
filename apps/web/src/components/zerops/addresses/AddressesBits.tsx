@@ -1,5 +1,5 @@
 /**
- * The addresses sheet's small shared pieces: a section and the groups in it, a row, a state's
+ * The addresses page's small shared pieces: a section and the groups in it, a row, a state's
  * pill, the stages of an address's way to answering, and a confirm prompt.
  */
 import { CheckIcon, ChevronRightIcon, TriangleAlertIcon, XIcon } from "lucide-react";
@@ -17,8 +17,8 @@ import type { AddressWrite, FaceTone } from "./addresses.logic";
 import { RealName as KitRealName } from "~/components/ui/real-name";
 import { Text } from "~/components/ui/text";
 
-/** What every part of the sheet reads: whose place, what is under way, and how to write. */
-export interface SheetContext {
+/** What every part of the page reads: whose place, what is under way, and how to write. */
+export interface AddressesContext {
   readonly projectId: string;
   /** The place as the person names it: "Production", a stage's name, "Fen's own project". */
   readonly placeName: string;
@@ -28,7 +28,7 @@ export interface SheetContext {
   readonly forget: (key: string) => void;
   /**
    * Resolves `true` once Zerops took the write, `false` where it did not (the trouble says why,
-   * unless the sheet asked by itself: `quiet`).
+   * unless the page asked by itself: `quiet`).
    */
   readonly onWrite: (write: AddressWrite, how?: { readonly quiet: boolean }) => Promise<boolean>;
   /**
@@ -47,7 +47,7 @@ export interface SheetContext {
  * line saying what its addresses are for; then the form its action opens,
  * above its rows, where the press was; then its rows in one card.
  */
-export function SheetSection({
+export function AddressesSection({
   title,
   caption,
   action,
@@ -83,7 +83,7 @@ export function SheetSection({
 /**
  * One address or service with the rows and controls that belong to it.
  */
-export function SheetGroup({
+export function AddressesGroup({
   children,
   data,
   ref,
@@ -256,7 +256,7 @@ const FACE_TONE = { ok: "success", warn: "warning", busy: "info", fail: "danger"
 
 /** A confirm's two presses, the change first; the press's own label says what it does. */
 /**
- * A form or prompt opened in place, brought whole into the sheet's view as it opens: one opened
+ * A form or prompt opened in place, brought whole into the page's view as it opens: one opened
  * from the bottom row would leave its buttons below the fold.
  */
 export function useRevealed<T extends HTMLElement>() {

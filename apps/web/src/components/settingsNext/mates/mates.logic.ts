@@ -7,6 +7,8 @@ import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 import type { ZeropsMenuSeparator } from "~/components/zerops/ZeropsProjectMenu";
 import type { AddMateDoor } from "~/zerops/addMateDoor";
 
+import type { MateSubPage } from "../settingsNext.logic";
+
 /** A section keeps its application's HQ rows in HQ order, including open births. */
 export function projectMates(
   groups: ReadonlyArray<MenuGroup>,
@@ -17,11 +19,11 @@ export function projectMates(
     ?.members.filter((member) => member.kind === "mate");
 }
 
-export function mateSettingsLocation(groupId: string, mate: string) {
+export function mateSettingsLocation(groupId: string, mate: string, sub?: MateSubPage) {
   return {
     to: "/group/$groupId/settings",
     params: { groupId },
-    search: { tab: "mates", mate },
+    search: { tab: "mates", mate, ...(sub === undefined ? {} : { sub }) },
   } as const;
 }
 

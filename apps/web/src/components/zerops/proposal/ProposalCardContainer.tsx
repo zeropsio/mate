@@ -66,7 +66,7 @@ import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
-import { useAddressesSheet } from "~/zerops/addressesSheet";
+import { useOpenAddresses } from "~/components/zerops/addresses/openAddresses";
 import { NO_ACCOUNT_LINE } from "../../settings/teamSettings.logic";
 import { hqProjectsChanges } from "../projects/projectPeople.logic";
 import { useVaultWriter } from "../vault/VaultPanelContainer";
@@ -197,6 +197,7 @@ function Proposal({
   // The conversation's own project: the organization every approval acts in, and where HQ keeps
   // what was decided of it.
   const home = useZeropsEnvironmentProject(environmentId);
+  const openAddresses = useOpenAddresses();
   const person = useProjection(hqProjectPerson, home === undefined ? null : home, UNKNOWN_PERSON);
   const chief = chiefMessageTarget(person?.chief?.projectId);
   // The project HQ carries an approved effect out on, as navigation shows it there: a message's
@@ -703,7 +704,7 @@ function Proposal({
       }
       onOpenAddresses={
         proposal.kind === "domain.add" && domainPlace !== null
-          ? () => useAddressesSheet.getState().open(domainPlace)
+          ? () => openAddresses({ projectId: domainPlace.projectId })
           : undefined
       }
       access={

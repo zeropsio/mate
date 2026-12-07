@@ -1,12 +1,12 @@
 /**
- * The addresses sheet fed from the account, mounted once above every view (`AddressesSheetHost`):
- * whichever door opened it (`useAddressesSheet`), it shows that place as `projectAddresses`
- * (`applicationPlaces.ts`) reads it, holding what the projection needs that nothing else holds — the project's
- * own routings listing where the organization's are refused to the viewer, and billing's add-ons
- * for the own IPv4's price — only while it is open.
+ * The addresses page fed from the account, drawn in Settings' column under its place or Mate
+ * (`?sub=addresses`): it shows that place as `projectAddresses` (`applicationPlaces.ts`) reads it,
+ * holding what the projection needs that nothing else holds — the project's own routings listing
+ * where the organization's are refused to the viewer, and billing's add-ons for the own IPv4's
+ * price — only while it stands.
  *
  * Each write is one of the account's operations (`runAddressWrite`). Ours in flight, and why the
- * last of each failed, are kept per place for as long as the session runs, so a sheet closed,
+ * last of each failed, are kept per place for as long as the session runs, so a page left and
  * opened again still shows them, and drawn on the place at once
  * (`withOwnWrites`): the organization's search finds a write seconds after Zerops took it.
  */
@@ -25,13 +25,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useAccountOperations } from "~/zerops/accountOperations";
-import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useAccountDataOptional, useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 
-import { withOwnWrites, type AddressWrite } from "./addresses.logic";
-import { AddressesSheet, type OwnIpv4Offer } from "./AddressesSheet";
+import { withOwnWrites, type AddressesPlaceKind, type AddressWrite } from "./addresses.logic";
+import { AddressesPage, type OwnIpv4Offer } from "./AddressesPage";
 import {
   forgetTrouble,
   NO_PLACE_FLIGHTS,
@@ -92,7 +91,7 @@ const placeFacts: Projection<PlaceKey, PlaceFacts> = {
 const NOT_READ = Atom.make<PlaceAddresses>(NOT_READ_ADDRESSES);
 const NO_FACTS = Atom.make<PlaceFacts>({ name: undefined, ipv4: { state: "reading" } });
 
-/** One place's writes, as the sheet shows them and asks for them. */
+/** One place's writes, as the page shows them and asks for them. */
 function useAddressWriter(place: PlaceKey | null) {
   const operations = useAccountOperations();
   const held = useAddressFlights((state) =>
@@ -135,57 +134,55 @@ function useAddressWriter(place: PlaceKey | null) {
 /** How often "Checked 3 minutes ago" moves on. */
 const CLOCK_MS = 30_000;
 
-/** A fresh clock for each popup, moving while open and still while it leaves. */
-function useMinuteClock(running: boolean, popupKey: string | null): number {
-  const [clock, setClock] = useState(() => ({ popupKey, nowMs: Date.now() }));
-  if (clock.popupKey !== popupKey) setClock({ popupKey, nowMs: Date.now() });
+/** A fresh clock for each place and domain shown, moving while the page stands. */
+function useMinuteClock(shownKey: string): number {
+  const [clock, setClock] = useState(() => ({ shownKey, nowMs: Date.now() }));
+  if (clock.shownKey !== shownKey) setClock({ shownKey, nowMs: Date.now() });
   useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => setClock({ popupKey, nowMs: Date.now() }), CLOCK_MS);
+    const timer = setInterval(() => setClock({ shownKey, nowMs: Date.now() }), CLOCK_MS);
     return () => clearInterval(timer);
-  }, [running, popupKey]);
+  }, [shownKey]);
   return clock.nowMs;
 }
 
 /**
- * The one addresses sheet, over whatever is on screen: the place the last door opened, until the
- * person closes it. The place stays drawn while the sheet leaves, holding nothing, and goes once
- * it has left.
+ * One place's addresses as a page in the column: Production, a Stage or a Mate's workspace, opened
+ * on a domain or in the field that adds one. What the projection needs that nothing else holds is
+ * read while the page stands.
  */
-export function AddressesSheetHost() {
-  const target = useAddressesSheet((state) => state.target);
-  const close = useAddressesSheet((state) => state.close);
-  const [shown, setShown] = useState(target);
-  if (target !== null && target !== shown) setShown(target);
-  const open = target !== null;
-  const selection = useMemo(() => {
-    if (shown === null) return null;
-    const { orgId, projectId, intent, domain } = shown;
-    return {
-      key: { orgId, projectId },
-      popupKey: `${orgId}/${projectId}/${intent ?? ""}/${domain ?? ""}`,
-    };
-  }, [shown]);
-  const key = selection?.key ?? null;
-  const { operate, administer } = useProjectCapabilities(key?.projectId);
+export function PlaceAddressesPage({
+  orgId,
+  projectId,
+  groupId,
+  place: shownPlace,
+  intent,
+  domain,
+}: {
+  readonly orgId: string;
+  readonly projectId: string;
+  /** The application that supplies the place's name when the opener has only its id. */
+  readonly groupId?: string | undefined;
+  readonly place?: { readonly name: string; readonly kind: AddressesPlaceKind } | undefined;
+  readonly intent?: "add-domain" | undefined;
+  readonly domain?: string | undefined;
+}) {
+  const key = useMemo(() => ({ orgId, projectId }), [orgId, projectId]);
+  const shownKey = `${orgId}/${projectId}/${intent ?? ""}/${domain ?? ""}`;
+  const { operate, administer } = useProjectCapabilities(projectId);
   const again = useAccountDataOptional()?.retry;
   const read = useProjection(projectAddresses, key, NOT_READ);
-  useDetailDemand(
-    "publicRouting",
-    PROJECT_ROUTINGS_LISTING,
-    open && read.readsProject ? (key?.projectId ?? null) : null,
-  );
-  useDetailDemand("projectAddons", undefined, open && administer ? (key?.orgId ?? null) : null);
+  useDetailDemand("publicRouting", PROJECT_ROUTINGS_LISTING, read.readsProject ? projectId : null);
+  useDetailDemand("projectAddons", undefined, administer ? orgId : null);
   const facts = useProjection(placeFacts, key, NO_FACTS);
-  const application = useApplicationPlaces(shown?.groupId ?? "");
-  const nowMs = useMinuteClock(open, selection?.popupKey ?? null);
+  const application = useApplicationPlaces(groupId ?? "");
+  const nowMs = useMinuteClock(shownKey);
   const { own, busy, trouble, unsure, write, forget } = useAddressWriter(key);
   const place = useMemo(() => withOwnWrites(read, own), [own, read]);
-  const environment = application.places.find((each) => each.projectId === key?.projectId);
-  const mate = application.groupFlow?.mates.find((each) => each.projectId === key?.projectId);
-  const placeKind = shown?.place?.kind ?? environment?.kind ?? (mate ? "mate" : undefined);
+  const environment = application.places.find((each) => each.projectId === projectId);
+  const mate = application.groupFlow?.mates.find((each) => each.projectId === projectId);
+  const placeKind = shownPlace?.kind ?? environment?.kind ?? (mate ? "mate" : undefined);
   const placeName =
-    shown?.place?.name ??
+    shownPlace?.name ??
     (environment === undefined
       ? undefined
       : environmentTitle(environment.kind, environment.name)) ??
@@ -193,38 +190,25 @@ export function AddressesSheetHost() {
     facts.name ??
     "This project";
   return (
-    <AddressesSheet
-      contents={
-        selection === null
-          ? null
-          : {
-              key: selection.popupKey,
-              body: {
-                again,
-                busy,
-                canBuyIpv4: administer,
-                canWrite: operate,
-                domain: shown?.domain,
-                forget,
-                ipv4: facts.ipv4,
-                nowMs,
-                onWrite: write,
-                place,
-                placeKind,
-                placeName,
-                projectId: selection.key.projectId,
-                startAdding: shown?.intent === "add-domain",
-                trouble,
-                unsure,
-                zeropsUrl: zeropsProjectUrl(selection.key.projectId),
-              },
-            }
-      }
-      onClose={close}
-      onClosed={() => {
-        if (useAddressesSheet.getState().target === null) setShown(null);
-      }}
-      open={open}
+    <AddressesPage
+      again={again}
+      busy={busy}
+      canBuyIpv4={administer}
+      canWrite={operate}
+      domain={domain}
+      forget={forget}
+      ipv4={facts.ipv4}
+      key={shownKey}
+      nowMs={nowMs}
+      onWrite={write}
+      place={place}
+      placeKind={placeKind}
+      placeName={placeName}
+      projectId={projectId}
+      startAdding={intent === "add-domain"}
+      trouble={trouble}
+      unsure={unsure}
+      zeropsUrl={zeropsProjectUrl(projectId)}
     />
   );
 }

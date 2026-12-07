@@ -1,7 +1,9 @@
 import type { PlaceAddresses } from "@t3tools/client-runtime/data";
-import type { ComponentProps } from "react";
-
-import { AddressesSheet, type OwnIpv4Offer } from "~/components/zerops/addresses/AddressesSheet";
+import {
+  AddressesPage,
+  type AddressesPageProps,
+  type OwnIpv4Offer,
+} from "~/components/zerops/addresses/AddressesPage";
 
 import fixtures from "./addresses.fixtures";
 import states from "./addresses.states";
@@ -14,12 +16,8 @@ type Shown =
   | `port:${PlaceAddresses["ports"][number]["face"]}`
   | `ipv4:${OwnIpv4Offer["state"]}`;
 
-export default defineFlow<
-  (typeof states.states)[number],
-  ComponentProps<typeof AddressesSheet>,
-  Shown
->(states, {
-  view: AddressesSheet,
+export default defineFlow<(typeof states.states)[number], AddressesPageProps, Shown>(states, {
+  view: AddressesPage,
   frame: "page",
   states: fixtures,
 });

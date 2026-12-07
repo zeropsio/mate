@@ -4,8 +4,8 @@ import { expect, it } from "vite-plus/test";
 
 import { projectPageHeader, settingsSearch } from "./settingsNext.logic";
 
-// witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | if (groupId !== undefined && raw.mirror !== groupId) return tabSearch; → if (groupId !== undefined && raw.mirror === groupId) return tabSearch;
-it("SNP1: The project address defaults to Overview, keeps detail keys on their tab, and routes a matching GitHub return to Code.", () => {
+// witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | return { tab, place: raw.place, sub, ...(sub === "addresses" ? addressesKeys(raw) : {}) }; → return { tab, place: raw.place, sub, ...addressesKeys(raw) };
+it("SNP1: The project address defaults to Overview, keeps detail keys on their tab and a sub-page only under its own Mate, place or repository, and routes a matching GitHub return to Code.", () => {
   const cases = [
     [{}, {}],
     [{ tab: "overview" }, {}],
@@ -16,13 +16,43 @@ it("SNP1: The project address defaults to Overview, keeps detail keys on their t
     [{ tab: "unknown" }, {}],
     [
       { tab: "places", place: "stage", domain: "x" },
-      { tab: "places", place: "stage", domain: "x" },
+      { tab: "places", place: "stage" },
     ],
+    [
+      { tab: "places", place: "stage", sub: "addresses", domain: "x" },
+      { tab: "places", place: "stage", sub: "addresses", domain: "x" },
+    ],
+    [
+      { tab: "places", place: "stage", sub: "vault", domain: "x" },
+      { tab: "places", place: "stage", sub: "vault" },
+    ],
+    [
+      { tab: "places", place: "stage", sub: "persona" },
+      { tab: "places", place: "stage" },
+    ],
+    [{ tab: "places", sub: "vault" }, { tab: "places" }],
     [{ tab: "code", place: "stage", domain: "x" }, { tab: "code" }],
     [{ tab: "places", domain: "x" }, { tab: "places" }],
     [
       { tab: "mates", mate: "theo" },
       { tab: "mates", mate: "theo" },
+    ],
+    [
+      { tab: "mates", mate: "theo", sub: "tools", intent: "add-domain" },
+      { tab: "mates", mate: "theo", sub: "tools" },
+    ],
+    [
+      { tab: "mates", mate: "theo", sub: "addresses", intent: "add-domain" },
+      { tab: "mates", mate: "theo", sub: "addresses", intent: "add-domain" },
+    ],
+    [{ tab: "mates", sub: "vault" }, { tab: "mates" }],
+    [
+      { tab: "code", repo: "web" },
+      { tab: "code", repo: "web" },
+    ],
+    [
+      { tab: "code", repo: "web", path: "src", place: "stage" },
+      { tab: "code", repo: "web", path: "src" },
     ],
     [
       { tab: "places", place: "stage", mate: "theo" },

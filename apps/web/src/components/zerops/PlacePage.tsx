@@ -109,8 +109,7 @@ import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
 import { Button } from "../ui/button";
-import { useAddressesSheet } from "~/zerops/addressesSheet";
-import { placeLineAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
+import { useOpenAddresses } from "~/components/zerops/addresses/openAddresses";
 import { Skeleton } from "../ui/skeleton";
 import { AccessUnread } from "./projects/ProjectAccessTable";
 import { usePlaceAccessPeople } from "./projects/ProjectPeople";
@@ -395,6 +394,7 @@ function ZeropsProjectStopDetailPage({
     hqDetail.unavailableReason !== undefined;
   // The environment's vault beside its page, where the account reads its organization.
   const orgId = useAccountOrgId();
+  const openAddresses = useOpenAddresses();
   // HQ's findings on the application: navigation re-reads them on the commit that writes or
   // clears one, and says `[]` once none is left.
   const appProblems = useProjection(hqNavigation, orgId, NO_ROUTE_NAVIGATION)?.structure?.apps.find(
@@ -647,7 +647,7 @@ function ZeropsProjectStopDetailPage({
           orgId === null || !manageAddresses
             ? undefined
             : () => {
-                useAddressesSheet.getState().open({ orgId, projectId, groupId });
+                openAddresses({ projectId, groupId });
               }
         }
         offerAddressSetup={
@@ -1267,11 +1267,6 @@ export function ZeropsStopPane({
       releasing,
       failed: deployFailed,
     });
-  // The header's door to the place's addresses, where it answers at any (`PlaceDoors`).
-  const sites =
-    projectId === undefined || placeLineAddress(headerLine) === undefined
-      ? undefined
-      : { groupId, kind: production ? ("production" as const) : ("stage" as const), projectId };
   const rollBackTo = production ? rollBackTarget(releases) : undefined;
   // The verdict speaks only where no section says it: a failure, or a place that runs nothing
   // and has more to say than the header's "Not released yet" — what deploys it, or its first
@@ -1361,11 +1356,10 @@ export function ZeropsStopPane({
               Set up address
             </Button>
           ) : null}
-          {/* The place's two doors, as its line has them wherever it is named. */}
+          {/* The place's Vault door, as its line has it wherever it is named. */}
           <PlaceDoors
             look="page"
             name={placeName}
-            sites={sites}
             vault={
               vault === undefined || projectId === undefined
                 ? undefined
@@ -1393,7 +1387,7 @@ export function ZeropsStopPane({
       }
       summary={
         // An address is reached through Sites: beside that door the line prints none.
-        <PlaceLine density="header" line={headerLine} sites={sites !== undefined} />
+        <PlaceLine density="header" line={headerLine} />
       }
       title={placeName}
       titleTag={

@@ -70,49 +70,6 @@ export const PLACE_TROUBLE_WORDS = {
   buildFailed: "The clean build failed. Nothing runs on its Preview.",
 } as const;
 
-/** The project's places: its head, its rows' marks and presses, the menus. */
-export const PROJECT_PLACES_WORDS = {
-  label: (project: string) => `${project}’s places`,
-  reading: "Reading the project’s places",
-  openPage: (project: string) => `Open ${project}’s page`,
-  more: "More",
-  versions: "Versions",
-  up: {
-    answers: "It answers",
-    down: "It does not answer",
-    coming: "Coming up",
-    none: "Nothing runs there yet",
-    stopped: PLACE_STATE_WORDS.stopped,
-  },
-  open: (place: string) => `Open ${place}`,
-  draft: (number: string) => `${PLACE_WORDS.draft} ${number}`,
-  carried: "What it carried",
-  waits: "What waits for the release",
-  moreAddresses: (more: number, down: boolean) =>
-    `${more} more ${more === 1 ? "address" : "addresses"}${down ? ", one does not answer" : ""}`,
-  domainsAndAddresses: "Domains and addresses",
-  putOnDomain: "Put it on your domain",
-  start: "Start",
-  startHint: "Starts it again",
-  copy: "Copy the address",
-  copied: "Copied",
-  openInTab: "Open in a new tab",
-  openInWindow: "Open in its own window",
-  placePage: (place: string) => `${place}’s page`,
-  manageAddresses: "Manage addresses",
-  openInPlatform: "Open in Platform",
-  addressDown: (host: string) => `${host} does not answer`,
-  backTo: (tag: string) => `Roll back to ${tag}`,
-  releaseAgain: "Release again",
-  change: (title: string, by: string) => `${title}, by ${by}`,
-  startFailed: "Could not start it",
-  fixBuild: "Find out why and fix it.",
-  /** Who made a change that came through Git, not a Mate. */
-  git: "GitHub",
-  others: (names: ReadonlyArray<string>, count: number) =>
-    `${names.join(" and ")}, ${count} ${count === 1 ? "site" : "sites"}`,
-} as const;
-
 export type WorkState = HqWorkState;
 const isWorkState = Schema.is(HqWorkState);
 

@@ -1007,6 +1007,7 @@ export const projectHomeFixtures = {
   "overview-harbor": stoppedOverview(),
   // Finch's settings in a project whose current Mate is otherwise Juno, the viewer's own.
   "mate-harbor": stoppedOverview({ tab: "mates", mate: "harbor-finch" }),
+  "mate-harbor-tools": stoppedOverview({ tab: "mates", mate: "harbor-finch", sub: "tools" }),
   "overview-fresh": freshOverview(),
   "overview-reader": wizzard({}, true),
   "overview-unavailable": overviewFixture("unavailable-project", { apps: [], projects: [] }, []),

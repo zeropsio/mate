@@ -249,7 +249,7 @@ import {
   type CrewRowFacts,
   type SidebarCrewRead,
 } from "./crew/SidebarCrewMinis";
-import { ProjectSites, type ProjectSitesInput, type SitesMate } from "./SidebarProjectSites";
+import { ProjectSites, type ProjectSitesInput } from "./SidebarProjectSites";
 import { stageMergeDeploys } from "./SidebarProjectSites.logic";
 import {
   applicationChangeStandings,
@@ -680,15 +680,10 @@ interface ProjectShared {
   readonly review: ProjectReviewData | undefined;
   readonly sitesRead:
     | {
-        readonly projectName: string;
-        readonly mates: ReadonlyArray<SitesMate>;
         readonly prodChip: ProductionChip | undefined;
         readonly stageChip: ProductionChip | undefined;
         readonly line: HeadingLineInput | undefined;
         readonly mergeDeploys: ProjectSitesInput["mergeDeploys"];
-        readonly production: boolean;
-        readonly productionAddressRead: ProjectSitesInput["productionAddressRead"];
-        readonly stages: boolean;
       }
     | undefined;
   readonly sites: ProjectSitesInput | undefined;
@@ -1439,8 +1434,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         places: placesByApp.get(id)?.places,
       }),
     );
-    // Production and its stages are the project's places: its globe opens them, with every
-    // address its Mates have, and what goes wrong with them rises to its row (`ProjectSites`).
+    // Production and its stages are the project's places: what goes wrong with them rises to its
+    // row (`ProjectSites`), and its Overview lists them with their addresses.
     const targetProjectId = (id: string) => {
       const row = flow?.environments.get(id);
       return row === undefined
@@ -1459,8 +1454,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         : others.find(({ item }) => item.project.id === targetProjectId(projectId))?.item;
     const productionStop =
       "stop" in projectFlow.production ? projectFlow.production.stop : undefined;
-    const productionEnvironment =
-      productionStop === undefined ? undefined : flow?.environments.get(productionStop.id);
     const productionItem = stopItem(productionStop?.id);
     const servingOf = (item: T | undefined): StopServing =>
       item === undefined
@@ -1500,14 +1493,13 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     // Where each stop is and how its releases went is HQ's word, as last read (`hqLink`).
     const prodChip = group === undefined ? undefined : drawnChip(chipsRead.prod);
     const stageChipDrawn = group === undefined ? undefined : drawnChip(chipsRead.stage);
-    // Each stage as a place of its own says it: its dot and words in the jump box, its section in
-    // the globe's popover.
+    // Each stage as a place of its own says it: its dot and words in the jump box.
     const stageChips = stages.map(({ stop, serving }) =>
       drawnChip(stageStopChip({ stop, serving, releases })),
     );
     const projectName = groupName ?? group?.name ?? "";
     // The jump box finds each place, by its name under its project and by the project's, with the
-    // dot and words its section gives it: a find lands on the project's globe.
+    // dot and words its section gives it.
     const jumpStopsHere: ReadonlyArray<JumpStop> = [
       ...(stageChipDrawn === undefined
         ? []
@@ -1540,7 +1532,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             },
           ]),
     ];
-    // What its places are doing, as the globe's tag says it (D′): an environment coming up step by
+    // What its places are doing, as the places' tag says it (D′): an environment coming up step by
     // step, what landed, a deploy under way — from what the platform says of it (`stopComing`).
     const listedOf = (stop: GroupFlowStop): ListedStop => {
       const item = stopItem(stop.id);
@@ -1707,8 +1699,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       changeCounts,
       stops: jumpStopsHere,
     });
-    // Its places — production, its stages, and every address each of its Mates has — behind the
-    // globe; what goes wrong with them, or comes up, as the tag beside its changes (`ProjectSites`).
+    // What goes wrong with its places, or comes up, as the tag beside its changes (`ProjectSites`).
     // Deployed outside Mate, at an address somebody gave: that address is production's.
     const outsideDoors =
       projectFlow.production.kind === "outside" ? projectFlow.production.addresses : [];
@@ -1814,12 +1805,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       group === undefined
         ? undefined
         : shareEqual(held?.sitesRead, {
-            projectName,
-            mates: everyOrdered.map(({ item, name }) => ({
-              candidate: item,
-              name,
-              owner: getOwner?.(item),
-            })),
             prodChip,
             stageChip: stageChipDrawn,
             line,
@@ -1831,19 +1816,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                   ?.jobs.filter((job) => job.kind !== "push"),
               })),
             ),
-            production: production !== undefined,
-            productionAddressRead: {
-              groupFlow: { production: projectFlow.production, stages: [] },
-              flow: {
-                environments:
-                  productionEnvironment === undefined
-                    ? []
-                    : [{ id: productionEnvironment.id, target: productionEnvironment.target }],
-                merged: [],
-              },
-              productionSince: undefined,
-            },
-            stages: stagesMenu !== undefined,
           });
     const sites: ProjectSitesInput | undefined =
       sitesRead === undefined
@@ -1852,11 +1824,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           ? held.sites
           : {
               groupId: id,
-              projectName: sitesRead.projectName,
-              production: sitesRead.production ? refs.production : undefined,
-              productionAddressRead: sitesRead.productionAddressRead,
-              stages: sitesRead.stages ? refs.stages : undefined,
-              mates: sitesRead.mates,
               prodChip: sitesRead.prodChip,
               stageChip: sitesRead.stageChip,
               line: sitesRead.line,
@@ -2886,7 +2853,7 @@ function KeyedGroupRowWords<T extends RosterCandidate>(
  * yours)"): one row — its Mates' faces together, the project's name, its tags, and its lead's line
  * — whose press opens its Mates under it, and the viewer's one Mate with them where exactly one is
  * theirs; another press folds them, the conversation staying open. Folded around the open
- * conversation it wears the list's band. Its marks — the globe, the project page — end its second
+ * conversation it wears the list's band. Its mark — the project page — ends its second
  * line under the pointer, as a Mate's do.
  */
 function ProjectGroupRow<T extends RosterCandidate>({
@@ -2940,7 +2907,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
   const tagsBox = useRef<HTMLSpanElement>(null);
   useTagsRoom(rowBox, tagsBox, sites !== undefined);
   const drag = useRowDrag(onDragStart);
-  const body = (tags: ReactNode, globe: ReactNode) => (
+  const body = (tags: ReactNode) => (
     <MateUnit active={current} projectId={`group:${groupId}`}>
       <div
         className={ROW_BOX}
@@ -3034,7 +3001,6 @@ function ProjectGroupRow<T extends RosterCandidate>({
           data-row-verbs=""
           data-zerops-surface="sidebar-project-actions"
         >
-          {globe}
           <ProjectPageMark name={name} onOpen={onOpenPage} />
         </span>
       </div>
@@ -3073,7 +3039,7 @@ function ProjectBareRow({
   const tagsBox = useRef<HTMLSpanElement>(null);
   useTagsRoom(rowBox, tagsBox, sites !== undefined);
   const drag = useRowDrag(onDragStart);
-  const body = (tags: ReactNode, globe: ReactNode) => (
+  const body = (tags: ReactNode) => (
     <MateUnit active={current} projectId={`group:${groupId}`}>
       <div
         className={ROW_BOX}
@@ -3133,7 +3099,6 @@ function ProjectBareRow({
           data-row-verbs=""
           data-zerops-surface="sidebar-project-actions"
         >
-          {globe}
           <ProjectPageMark name={name} onOpen={onOpenPage} />
         </span>
       </div>
@@ -3633,7 +3598,7 @@ function MateRowView<T extends RosterCandidate>({
   const drag = useRowDrag(onDragStart);
   const crewWords = crewFacts?.words;
 
-  const body = (tags: ReactNode, globe: ReactNode) => (
+  const body = (tags: ReactNode) => (
     <div
       className={ROW_BOX}
       data-menu-row-box=""
@@ -3888,7 +3853,6 @@ function MateRowView<T extends RosterCandidate>({
         </span>
       )}
       {stop === undefined &&
-      globe === undefined &&
       settings === undefined &&
       (project === undefined || onOpenProjectPage === undefined) ? null : (
         <span
@@ -3928,7 +3892,6 @@ function MateRowView<T extends RosterCandidate>({
               </TooltipPopup>
             </Tooltip>
           )}
-          {globe}
           {settings === undefined ? null : <MateSettingsMark name={name} {...settings} />}
           {project === undefined || onOpenProjectPage === undefined ? null : (
             <ProjectPageMark name={project} onOpen={onOpenProjectPage} />
@@ -3941,18 +3904,18 @@ function MateRowView<T extends RosterCandidate>({
 }
 
 /**
- * A project's row with its project's parts: its places — the places' tag among the tags, the globe
- * among its verbs (`ProjectSites`), one popover behind both.
+ * A project's row with its project's parts: its places' tag among the tags (`ProjectSites`), a link
+ * to the project's Overview.
  * A Mate under its group's row has none of them.
  */
 function withProjectParts(
   sites: ProjectSitesInput | undefined,
-  body: (tags: ReactNode, globe: ReactNode) => ReactNode,
+  body: (tags: ReactNode) => ReactNode,
 ): ReactNode {
   return sites === undefined ? (
-    body(undefined, undefined)
+    body(undefined)
   ) : (
-    <ProjectSites {...sites}>{({ tag, globe }) => body(tag, globe)}</ProjectSites>
+    <ProjectSites {...sites}>{({ tag }) => body(tag)}</ProjectSites>
   );
 }
 

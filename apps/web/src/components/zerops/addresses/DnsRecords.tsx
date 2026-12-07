@@ -3,7 +3,7 @@
  * them: each record's type, its name the way the *Name* field takes it (`@`, `www`), and the value
  * to copy. A record the platform's last look-up already found is ticked, so what is still missing
  * shows. What a person can get wrong is said under the table, one short line each, and the other
- * ways to point a domain fold under it. The addresses sheet and an approved domain's card draw the
+ * ways to point a domain fold under it. The addresses page and an approved domain's card draw the
  * same block.
  */
 import type { DnsRecord } from "@t3tools/client-runtime/data";

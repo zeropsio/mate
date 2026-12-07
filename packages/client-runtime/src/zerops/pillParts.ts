@@ -4,8 +4,9 @@
  * project's version as the count of merged changes (Merged has no part of its own); the side panel
  * press stands last, only where a conversation offers it.
  *
- * The level the person stands on (`here`) is lit and its press unfolds what it holds: the Mate's
- * work, the project's places; the Board holds nothing more. Every other level's press goes there.
+ * The level the person stands on (`here`) is lit. There the Mate's press unfolds its work, the
+ * Board holds nothing more, and the project's press goes to its Overview, where its places stand:
+ * a popover never navigates (design system §7). Every other level's press goes there.
  * Without a current Mate the Mate's part is absent and the rest keep their order.
  *
  * Pure: the bar draws this answer.
@@ -32,7 +33,7 @@ export type PillPart = PillLevelPart | { readonly id: "release" | "panel" };
 const UNFOLDS: Readonly<Record<PillLevel, PillPress>> = {
   mate: "unfold",
   board: "none",
-  project: "unfold",
+  project: "go",
 };
 
 /** The parts' one order, whichever of them stand. */

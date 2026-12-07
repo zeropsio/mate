@@ -14,13 +14,7 @@ import {
   productionStanding,
 } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { hqOperationOf } from "@t3tools/client-runtime/data";
-import {
-  buildWords,
-  changeOnStage,
-  comingLine,
-  offered,
-  type AppAddress,
-} from "@t3tools/client-runtime/zerops";
+import { buildWords, changeOnStage, comingLine } from "@t3tools/client-runtime/zerops";
 
 import type { HqJob, HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
@@ -249,12 +243,4 @@ function sitesStatus(input: SitesStatusInput): SitesStatus | undefined {
     );
   }
   return undefined;
-}
-
-/** A modifier-click opens Production directly when the application offers exactly one address. */
-export function productionShortcut(addresses: ReadonlyArray<AppAddress>): AppAddress | undefined {
-  const production = addresses.filter(
-    (address) => address.place === "production" && offered(address),
-  );
-  return production.length === 1 ? production[0] : undefined;
 }

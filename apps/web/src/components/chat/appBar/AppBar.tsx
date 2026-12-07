@@ -109,8 +109,6 @@ export interface AppBarViewProps {
   readonly panelMenu: ReactNode | null;
   /** The same pages on a phone, as a sheet's rows; `close` shuts the sheet as one opens. */
   readonly panelSheet?: ((close: () => void) => ReactNode) | undefined;
-  /** Hangs the project's places around its press where the person stands on the project. */
-  readonly projectPopover?: ((press: ReactElement, face: ReactNode) => ReactNode) | undefined;
   /** Goes to the Board. */
   readonly onBoard: () => void;
   /** Goes to the project's page. */
@@ -371,7 +369,6 @@ export function AppBarView({
   crewPopover,
   panelMenu,
   panelSheet,
-  projectPopover,
   onBoard,
   onProject,
   onRelease,
@@ -619,7 +616,6 @@ export function AppBarView({
 
   const projectPart = (current: NonNullable<AppBarViewProps["project"]>, part: PillLevelPart) => {
     const said = MATE_BAR_WORDS.projectSaid(current.name, version);
-    const unfolds = part.press === "unfold" && projectPopover !== undefined;
     const face = (
       <span
         className={cn(
@@ -644,27 +640,8 @@ export function AppBarView({
         >
           {version === null ? null : <VersionChip coming={version.coming} version={version.tag} />}
         </Reveal>
-        {unfolds ? (
-          <ChevronDownIcon
-            aria-hidden="true"
-            className="size-3 text-muted-foreground group-data-fold-project-name/pill:hidden"
-          />
-        ) : null}
       </span>
     );
-    // Where the person stands on the project, its press unfolds its places.
-    if (unfolds) {
-      return projectPopover(
-        <Button
-          aria-current={part.here ? "page" : undefined}
-          aria-label={said}
-          className={PRESS}
-          shape="round"
-          variant="bare"
-        />,
-        face,
-      );
-    }
     return (
       <Said said={said}>
         <Button

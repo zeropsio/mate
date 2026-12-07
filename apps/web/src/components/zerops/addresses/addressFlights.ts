@@ -1,8 +1,8 @@
 /**
- * The addresses sheet's writes, per place: each one submitted as one of the account's operations
+ * The addresses page's writes, per place: each one submitted as one of the account's operations
  * and followed to its end, our writes in flight kept by the control they hold busy, why the last
  * one of a control failed, and the writes whose answer was lost — which may have landed. Kept
- * outside the sheet, so a sheet closed and opened again still shows them.
+ * outside the page, so a page left and opened again still shows them.
  */
 import type { OperationEnd, OperationProgress } from "@t3tools/client-runtime/data";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
@@ -82,7 +82,7 @@ export async function runAddressWrite(
   /** Whether the account that asked is still the one signed in. */
   isCurrent: () => boolean = () => true,
   /**
-   * The sheet asked by itself, not the person: a refusal or a failure is kept from the control,
+   * The page asked by itself, not the person: a refusal or a failure is kept from the control,
    * since nobody pressed it. A press of theirs says why as ever.
    */
   quiet = false,

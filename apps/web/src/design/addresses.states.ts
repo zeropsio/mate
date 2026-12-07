@@ -1,5 +1,5 @@
 export default {
-  title: "Addresses sheet",
+  title: "Addresses page",
   area: "Project",
   states: [
     { id: "default", label: "Addresses", shows: "ports:ready" },

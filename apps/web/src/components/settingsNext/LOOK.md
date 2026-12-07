@@ -2,7 +2,7 @@
 
 - Open `/design-project-home.html?state=overview-wizzard` in light at 1440 × 1000 and 390 × 1000.
   The pill stands above the page with Wizzard lit and carries the Board with its count of one;
-  its press unfolds the places popover, and Amos's part opens Amos's chat in one press. Overview
+  its press stays on this Overview, and Amos's part opens Amos's chat in one press. Overview
   leads back to the list. Wizzard has the project actions and no Board press. All five tabs use
   plain labels. Open #3 opens that change's Board sheet. Production starts with the Live phase
   mark and shows its version and date. The whole Amos card goes to Mate settings. Access shows

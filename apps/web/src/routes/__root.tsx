@@ -49,7 +49,6 @@ import { ZeropsOrganizationChoicePage } from "../components/zerops/ZeropsOrganiz
 import { PutLiveHost } from "../components/zerops/PutLiveHost";
 import { ZeropsNewProjectCleanup } from "../components/zerops/ZeropsNewProjectHost";
 import { ChiefSetupHost } from "../components/zerops/chief/ChiefSetupHost";
-import { AddressesSheetHost } from "../components/zerops/addresses/AddressesSheetContainer";
 import { Button } from "../components/ui/button";
 import { Failure } from "../components/ui/failure";
 import { AnchoredToastProvider, ToastProvider } from "../components/ui/toast";
@@ -356,7 +355,6 @@ function SignedInRootRouteView() {
           <ZeropsNewMateHost />
           <ZeropsNewProjectCleanup />
           <ChiefSetupHost />
-          <AddressesSheetHost />
           <PutLiveHost />
           <PipelineDialogHost />
         </CommandPalette>
