@@ -35,6 +35,7 @@ import { MateFace } from "~/components/zerops/primitives";
 import { HelperCard, HelperClock } from "~/components/chat/HelperCard";
 import { answeredHelperAsk, answerHelperAsk, useHelperFocus } from "~/components/chat/helperFocus";
 import {
+  groupHelpers,
   orderHelperRows,
   workflowMembers,
   type HelperGroup,
@@ -106,7 +107,8 @@ interface MapState {
 
 const MapCtx = createContext<MapState>({ onOpen: null, waitingOn: null });
 
-function HelperRow({ agent }: { agent: RuntimeSubagent }) {
+/** A helper's row; a helper another helper started stands one step in under it. */
+function HelperRow({ agent, depth = 0 }: { agent: RuntimeSubagent; depth?: number }) {
   const { onOpen, waitingOn } = use(MapCtx);
   const word =
     agent.status === "waiting" && waitingOn !== null
@@ -120,7 +122,11 @@ function HelperRow({ agent }: { agent: RuntimeSubagent }) {
         : null;
   const line = helperLine(agent);
   return (
-    <li className="min-w-0" data-helper-row={agent.id}>
+    <li
+      className="min-w-0"
+      data-helper-row={agent.id}
+      style={depth > 0 ? { paddingInlineStart: depth * 20 } : undefined}
+    >
       <Row
         size="sm"
         pressable={onOpen !== null}
@@ -551,10 +557,12 @@ export function AgentsPanel({
 
   const groupOfCard =
     target.kind === "helper"
-      ? [...groups.values()].find((group) => group.helpers.some(({ id }) => id === target.id))
+      ? [...groups.values()].find((group) => groupHelpers(group).some(({ id }) => id === target.id))
       : undefined;
   const helper =
-    target.kind === "helper" ? groupOfCard?.helpers.find(({ id }) => id === target.id) : undefined;
+    target.kind === "helper" && groupOfCard !== undefined
+      ? groupHelpers(groupOfCard).find(({ id }) => id === target.id)
+      : undefined;
   const parent =
     helper?.spawnedBy == null
       ? undefined
@@ -569,8 +577,9 @@ export function AgentsPanel({
         ? target.id
         : null
       : target.kind === "list" && target.rowId !== null
-        ? ([...groups.values()].find((group) => group.helpers.some(({ id }) => id === target.rowId))
-            ?.id ?? null)
+        ? ([...groups.values()].find((group) =>
+            groupHelpers(group).some(({ id }) => id === target.rowId),
+          )?.id ?? null)
         : null;
   const bodyRef = useRef<HTMLDivElement>(null);
   const mate = useKnownMate(environmentId ?? ("" as EnvironmentId));
@@ -648,8 +657,8 @@ export function AgentsPanel({
                   >
                     {group.workflow === undefined ? (
                       <Card size="rows" render={<ul />}>
-                        {group.helpers.map((agent) => (
-                          <HelperRow key={agent.id} agent={agent} />
+                        {group.rows.map((row) => (
+                          <HelperRow key={row.helper.id} agent={row.helper} depth={row.depth} />
                         ))}
                       </Card>
                     ) : (

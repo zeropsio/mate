@@ -843,7 +843,7 @@ export function findLatestProposedPlan(
  * Unattributed rows stay unless a linked agent row replaces their launch;
  * failed launches stay so the only terminal signal cannot disappear.
  */
-/** Agent (non-background) task.started rows seed spawn CTA batches. */
+/** Agent (non-background) task.started rows seed their call's helper record. */
 function isAgentTaskStartedActivity(activity: OrchestrationThreadActivity): boolean {
   const payload =
     activity.payload && typeof activity.payload === "object"
@@ -874,7 +874,7 @@ function isAgentInternalActivity(activity: OrchestrationThreadActivity): boolean
   // started 40 s later, read "Started 4 helpers" on the Mate's first wave);
   // the helpers' surface keeps it under its helper (`spawnedBy`). Bypassed
   // agent lifecycle rows pass — collapse folds every such row into its
-  // batch's single CTA row, which is how Codex children (whose rows are ALL
+  // call's one record, which is how Codex children (whose rows are ALL
   // bypassed) get an anchor at the spawn point.
   if (isTaskRow) {
     const ownedByAgent = typeof payload.agentId === "string" && payload.agentId.trim().length > 0;
@@ -945,10 +945,10 @@ export function deriveWorkLogEntries(
       }
       continue;
     }
-    // Agent task.started rows are CTA seeds: they carry the true spawn turn,
-    // which is the batch key (completions of background subagents arrive
-    // under later synthetic turns and must not start new batches). They
-    // collapse into the batch's single CTA row, never render standalone.
+    // Agent task.started rows seed the call's record: they carry the true spawn
+    // turn and call (completions of background subagents arrive under later
+    // synthetic turns and must not start new records). They collapse into the
+    // call's one record, never render standalone.
     if (activity.kind === "task.started" && !isAgentTaskStartedActivity(activity)) continue;
     if (activity.kind === "task.updated") continue;
     if (activity.kind === "tool.progress") continue;
@@ -966,7 +966,7 @@ export function deriveWorkLogEntries(
     if (isTimelineHiddenToolActivity(activity)) continue;
     const entry = toDerivedWorkLogEntry(activity);
     // Native agent launches get their visible row from task.started. Defer
-    // their active tool row so another launch cannot duplicate the batch.
+    // their active tool row so another launch cannot duplicate the call's record.
     if (
       activity.kind === "tool.updated" &&
       entry.itemType === "collab_agent_tool_call" &&
@@ -1416,11 +1416,10 @@ function collapseDerivedWorkLogEntries(
   const collapsed: DerivedWorkLogEntry[] = [];
   // Progress and finishes join the record at the call's original place, even when they interleave.
   const spawnRowIndex = new Map<string, number>();
-  // Batch membership is decided once, at the FIRST row seen for a taskId.
+  // A helper's call is decided once, at the FIRST row seen for its taskId.
   // Claude background subagents settle between turns, so their completion
-  // rows carry fresh synthetic turn ids (or none) — keying each row by its
-  // own turn splintered one batch into a stream of "Kicked off N subagents"
-  // rows (live-test finding, thread 7ac7ef05).
+  // rows carry fresh synthetic turn ids (or none); keying each row by its own
+  // turn would splinter one call's record into a record per settling helper.
   const groupKeyByTaskId = new Map<string, string>();
   const toolLifecycleRowIndex = new Map<string, number>();
   for (const entry of entries) {

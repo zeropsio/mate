@@ -2335,11 +2335,13 @@ function ConversationView(props: ChatViewProps) {
     readOnly: admission.readOnly,
     reason: admission.sendBlockReason,
   });
-  const helperWaitsOn =
+  // Who a waiting helper waits on, for every helpers line, record and card: a watcher reads
+  // the owner, or "a person" on an automated Mate.
+  const helpersWaitOn =
     watching || colleagueReadOnly !== null
-      ? admissionOwner?.isViewer === false
-        ? admissionOwner.called
-        : "a person"
+      ? automatedHere
+        ? "a person"
+        : (foreignOwnerName ?? "a person")
       : null;
   const readAlongRoom = nextReadAlongRoom(readAlongRoomState, {
     threadKey: routeThreadKey,
@@ -4453,12 +4455,6 @@ function ConversationView(props: ChatViewProps) {
   const standupsDone = useStandupsDone(runningOperations, activeThreadEnvironmentId);
   const latestTurnStartedAt = activeLatestTurn?.startedAt ?? activeLatestTurn?.requestedAt ?? null;
   const dockTurnStartedAt = (isWorking ? activeWorkStartedAt : null) ?? latestTurnStartedAt;
-  const helpersWaitOn =
-    watching || colleagueReadOnly !== null
-      ? automatedHere
-        ? "a person"
-        : (foreignOwnerName ?? "a person")
-      : null;
   const helpersAwaySince = mateAway?.since ?? null;
   // What runs while the Mate works — deploys, helpers, the task list — shown
   // in the conversation's working component, under the live line it belongs to.
@@ -5645,9 +5641,9 @@ function ConversationView(props: ChatViewProps) {
                     activities={threadActivities}
                     environmentId={threadRef.environmentId}
                     threadId={threadRef.threadId}
-                    waitingOn={helperWaitsOn}
+                    waitingOn={helpersWaitOn}
                     onAnswer={
-                      helperWaitsOn === null &&
+                      helpersWaitOn === null &&
                       (activePendingApproval !== null || activePendingUserInput !== null)
                         ? focusHelperAsk
                         : undefined
@@ -6041,7 +6037,7 @@ function ConversationView(props: ChatViewProps) {
                     arrivalOffer: stageOffer,
                     agentPanelModel,
                     helperGroups,
-                    helperWaitsOn,
+                    helpersWaitOn,
                     onOpenAgents: watching ? undefined : addAgentsSurface,
                     working: dockModel,
                     afterTurnWork: activeBackgroundLiveness,

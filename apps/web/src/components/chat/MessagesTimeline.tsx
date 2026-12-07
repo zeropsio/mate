@@ -184,7 +184,7 @@ interface MessagesTimelineProps {
   changesLeft?: ReadonlySet<string>;
   agentPanelModel?: AgentPanelModel;
   helperGroups?: ReadonlyMap<string, HelperGroup>;
-  helperWaitsOn?: string | null;
+  helpersWaitOn?: string | null;
   onOpenAgents?: (() => void) | undefined;
   /** What runs now in the live turn: deploys, helpers, the task list, background tasks. */
   working?: DockModel | null;
@@ -350,7 +350,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   activeTurnStartedAt,
   agentPanelModel,
   helperGroups,
-  helperWaitsOn,
+  helpersWaitOn,
   onOpenAgents = NOOP_OPEN_AGENTS,
   working: workingNow = null,
   afterTurnWork = null,
@@ -445,8 +445,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     [agentPanelModel],
   );
   const helperReading = useMemo(
-    () => ({ groups: helperGroups, waitingOn: helperWaitsOn ?? null }),
-    [helperGroups, helperWaitsOn],
+    () => ({ groups: helperGroups, waitingOn: helpersWaitOn ?? null }),
+    [helperGroups, helpersWaitOn],
   );
   // Whether something runs alongside the live run: its card is then drawn a
   // slice a row, its panel one of them.

@@ -24,8 +24,16 @@ export interface HelperGroup {
   readonly id: string;
   readonly at: string;
   readonly count: number;
+  /** The call's own helpers: its record counts and names these. */
   readonly helpers: ReadonlyArray<RuntimeSubagent>;
+  /** The page's rows: each helper of the call, then the helpers it started, one level deeper. */
+  readonly rows: ReadonlyArray<HelperGroupRow>;
   readonly workflow: AgentPanelWorkflowGroup | undefined;
+}
+
+export interface HelperGroupRow {
+  readonly helper: RuntimeSubagent;
+  readonly depth: number;
 }
 
 const STATUS_ORDER: ReadonlyArray<RuntimeSubagent["status"]> = [
@@ -56,48 +64,91 @@ function workflowHelpers(workflow: AgentPanelWorkflowGroup): ReadonlyArray<Runti
   return members.length > 0 ? members : [workflow.workflow];
 }
 
-/** The transcript and the page read the same call membership and identity. */
+/**
+ * The transcript and the page read the same call membership and identity. A
+ * helper started by a helper has no call of its own in the transcript: it
+ * stands under its parent, in its parent's group.
+ */
 export function helperGroupsOf(
   model: AgentPanelModel,
   workLog: ReadonlyArray<WorkLogEntry>,
 ): ReadonlyMap<string, HelperGroup> {
-  const direct = new Map(model.directAgents.map((helper) => [helper.id, helper]));
+  const roster = new Map(model.directAgents.map((helper) => [helper.id, helper]));
+  const direct = new Map(roster);
   const workflows = new Map(model.workflows.map((workflow) => [workflow.workflow.id, workflow]));
-  const groups: HelperGroup[] = [];
+  // A helper names its parent by the parent's id or by the call that started it.
+  const parentKeys = new Map<string, string>();
+  for (const helper of model.directAgents) {
+    parentKeys.set(helper.id, helper.id);
+    if (helper.toolUseId) parentKeys.set(helper.toolUseId, helper.id);
+  }
+  const parentOf = (helper: RuntimeSubagent) => {
+    const parent = helper.spawnedBy === null ? undefined : parentKeys.get(helper.spawnedBy);
+    return parent === helper.id ? undefined : parent;
+  };
+  const startedBy = new Map<string, RuntimeSubagent[]>();
+  for (const helper of model.directAgents) {
+    const parent = parentOf(helper);
+    if (parent !== undefined) startedBy.set(parent, [...(startedBy.get(parent) ?? []), helper]);
+  }
+  const placed = new Set<string>();
+  const rowsOf = (helpers: ReadonlyArray<RuntimeSubagent>, depth: number): HelperGroupRow[] =>
+    helpers.flatMap((helper) => {
+      if (placed.has(helper.id)) return [];
+      placed.add(helper.id);
+      return [
+        { helper, depth },
+        ...rowsOf(orderHelperRows(startedBy.get(helper.id) ?? []), depth + 1),
+      ];
+    });
+
+  const calls: Array<Omit<HelperGroup, "rows">> = [];
   for (const entry of workLog) {
     const spawn = entry.agentSpawn;
     if (spawn === undefined) continue;
 
     const workflow = spawn.workflowId === null ? undefined : workflows.get(spawn.workflowId);
     if (workflow !== undefined) workflows.delete(workflow.workflow.id);
+    // A helper's helper is never a call of the Mate's, even where one of its rows reached the
+    // transcript without its parent's stamp: it stands under its parent.
+    const ids = spawn.agentTaskIds.filter((id) => {
+      const helper = roster.get(id);
+      return helper === undefined || parentOf(helper) === undefined;
+    });
+    if (workflow === undefined && ids.length === 0) continue;
     const helpers =
       workflow === undefined
-        ? spawn.agentTaskIds.flatMap((id) => {
+        ? ids.flatMap((id) => {
             const helper = direct.get(id);
             if (helper === undefined) return [];
             direct.delete(id);
             return [helper];
           })
         : workflowHelpers(workflow);
-    groups.push({
+    calls.push({
       id: entry.id,
       at: entry.createdAt,
-      count: Math.max(
-        1,
-        spawn.agentTaskIds.filter((id) => id !== spawn.workflowId).length,
-        helpers.length,
-      ),
+      count: Math.max(1, ids.filter((id) => id !== spawn.workflowId).length, helpers.length),
       helpers: orderHelperRows(helpers),
       workflow,
     });
   }
-  // The roster can keep a helper whose launch is outside the retained transcript.
-  for (const helper of direct.values()) {
+  const groups: HelperGroup[] = calls.map((call) => ({
+    ...call,
+    rows: call.workflow === undefined ? rowsOf(call.helpers, 0) : [],
+  }));
+  // The roster can keep a helper whose launch is outside the retained transcript: it stands as
+  // a group of its own, with the helpers it started. Roots go first so that a helper's helper
+  // comes in under its parent; what is left (a cycle of parents) stands on its own.
+  const rest = [...direct.values()];
+  for (const helper of [...rest.filter((helper) => parentOf(helper) === undefined), ...rest]) {
+    if (placed.has(helper.id)) continue;
     groups.push({
       id: `helper:${helper.id}`,
       at: helper.firstSeenAt,
       count: 1,
       helpers: [helper],
+      rows: rowsOf([helper], 0),
       workflow: undefined,
     });
   }
@@ -108,16 +159,22 @@ export function helperGroupsOf(
       at: workflow.workflow.firstSeenAt,
       count: helpers.length,
       helpers: orderHelperRows(helpers),
+      rows: [],
       workflow,
     });
   }
   const working = (group: HelperGroup) =>
-    group.helpers.some(({ status }) => isActiveSubagentStatus(status));
+    groupHelpers(group).some(({ status }) => isActiveSubagentStatus(status));
   groups.sort(
     (left, right) =>
       Number(working(right)) - Number(working(left)) || right.at.localeCompare(left.at),
   );
   return new Map(groups.map((group) => [group.id, group]));
+}
+
+/** Every helper the page shows in a group: its rows, or a workflow's members. */
+export function groupHelpers(group: HelperGroup): ReadonlyArray<RuntimeSubagent> {
+  return group.workflow === undefined ? group.rows.map(({ helper }) => helper) : group.helpers;
 }
 
 export interface HelperRecordLine {

@@ -4,7 +4,7 @@ export const helperTurn = TurnId.make("turn-with-two-helper-calls");
 
 const task = (
   sequence: number,
-  kind: "task.started" | "task.updated" | "task.completed",
+  kind: "task.started" | "task.progress" | "task.updated" | "task.completed",
   taskId: string,
   payload: Record<string, unknown>,
   turnId = helperTurn,
@@ -43,3 +43,14 @@ export const helperFailure = task(
   { status: "failed", error: "The payments sandbox returned 403." },
   TurnId.make("late-helper-report"),
 );
+
+/** A helper "Write the tests" starts: its row is the helper's (agentId), not a call of the Mate's. */
+export const helperOfHelper = task(7, "task.started", "fixtures", {
+  title: "Seed the test fixtures",
+  agentId: "tests",
+});
+
+/** Its progress, arriving without the parent's stamp. */
+export const helperOfHelperProgress = task(9, "task.progress", "fixtures", {
+  summary: "Seeding the payments table",
+});

@@ -1,4 +1,4 @@
-next: CS22
+next: CS25
 
 - CS1 — A standalone usage command opens the usage panel while the conversation is busy; breaks: the composer silently refuses access to usage during a send.
 - CS2 — A standalone MCP command opens the MCP panel even without turn admission; breaks: the person cannot reach MCP while their Mate waits to sign in.
@@ -21,5 +21,6 @@ next: CS22
 - CS19 — A Draft another Draft holds stands on its author's card in the conversation as a waiting row that says the Draft holding it, naming nobody, with no Accept, and its head does not wait on the author; breaks: the author is drawn an Accept HQ refuses, on work that was combined into another Draft
 - CS20 — A reader HQ offers a Draft's Accept who did not author it gets the Accept on its card in the conversation, their own step with Accept as its filled press, and its head waits on them; breaks: the reader HQ asks to accept sees only a row waiting on the author
 - CS21 — The author of a Draft HQ offers Accept and merge before Accept gets one Accept on its card in the conversation, HQ's first, with Drop quiet after asking the Mate to change it; breaks: the card's one Accept is not the one HQ puts first, or a second Accept crowds the card the sheet holds both on
-- CS+1 — Two helper calls in one turn keep separate transcript records at their starts and a calm multi-helper record opens its own group; breaks: the first call absorbs the second and pressing it leads to unrelated work
-- CS+2 — A call held by the tray stands as its count and names, then reads the tray's rule where a lone exception opens its helper and several exceptions open the call's group; breaks: the transcript duplicates live attention or directs people to the wrong helper
+- CS22 — Two helper calls in one turn keep separate transcript records at their starts and a calm multi-helper record opens its own group; breaks: the first call absorbs the second and pressing it leads to unrelated work
+- CS23 — A call held by the tray stands as its count and names, then reads the tray's rule where a lone exception opens its helper and several exceptions open the call's group; breaks: the transcript duplicates live attention or directs people to the wrong helper
+- CS24 — A helper a helper started stands under its parent in the parent's call group while the call's record keeps the call's own count; breaks: a helper's helper reads as an unrelated call of its own or inflates the record
