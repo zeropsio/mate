@@ -1,4 +1,5 @@
 import { serviceDashboardUrl } from "@t3tools/client-runtime/zerops/gui";
+import type { HqOperationStanding, MateProjectChange } from "@t3tools/client-runtime/data";
 import type { MateStopStanding } from "@t3tools/client-runtime/zerops/mateState";
 import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology";
 import type { ExecutionEnvironmentDescriptor, EnvironmentId } from "@t3tools/contracts";
@@ -15,6 +16,7 @@ import { useProjectTopology } from "~/zerops/useProjectTopology";
 
 import {
   mateComputerReading,
+  matePowerFailure,
   mateUpdateOffer,
   mateUpdateRunning,
   mateVersionRow,
@@ -34,7 +36,8 @@ export function useMateLead({
   stop,
   held,
   operationStopped,
-  failure,
+  projectChange,
+  restart,
   recovery,
   recoveryReason,
   mayConnect,
@@ -50,7 +53,8 @@ export function useMateLead({
   readonly stop: MateStopStanding | undefined;
   readonly held: boolean;
   readonly operationStopped: boolean;
-  readonly failure: { readonly line: string; readonly dot: boolean } | undefined;
+  readonly projectChange: MateProjectChange | undefined;
+  readonly restart: HqOperationStanding | undefined;
   readonly recovery: ReadonlyArray<ZeropsMenuAction>;
   readonly recoveryReason: string | undefined;
   readonly mayConnect: boolean;
@@ -115,7 +119,7 @@ export function useMateLead({
     link,
     standing,
     last,
-    failure,
+    failure: matePowerFailure(projectChange, restart),
     recoveryReason,
     mayUpdate:
       canWrite && (server == null ? operates : checkPress ? checkSupported : updateSupported),

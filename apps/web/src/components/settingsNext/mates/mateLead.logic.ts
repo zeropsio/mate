@@ -1,4 +1,10 @@
-import type { MateRestartTarget, MateUpdateState } from "@t3tools/client-runtime/data";
+import {
+  operationFailureWords,
+  type HqOperationStanding,
+  type MateProjectChange,
+  type MateRestartTarget,
+  type MateUpdateState,
+} from "@t3tools/client-runtime/data";
 import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology";
 import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
 
@@ -17,6 +23,25 @@ export interface MateVersionRow extends MateVersionStanding {
   readonly title: string;
   readonly disabled?: boolean;
   readonly compact?: boolean | undefined;
+}
+
+/** A start or a restart HQ ran failed, by HQ's own words for why. */
+export interface MatePowerFailure {
+  readonly verb: "start" | "restart";
+  readonly reason: string;
+}
+
+export function matePowerFailure(
+  change: MateProjectChange | undefined,
+  restart: HqOperationStanding | undefined,
+): MatePowerFailure | undefined {
+  if (change?.kind === "mate_start" && change.standing.kind === "failed") {
+    return { verb: "start", reason: operationFailureWords(change.standing.failure) };
+  }
+  if (restart?.kind === "failed") {
+    return { verb: "restart", reason: operationFailureWords(restart.failure) };
+  }
+  return undefined;
 }
 
 export function mateUpdateOffer(answer: ExecutionEnvironmentUpdate | null | undefined) {
@@ -133,7 +158,7 @@ export function mateVersionRow({
   readonly link: MateLeadLink;
   readonly standing: MateVersionStanding;
   readonly last?: MateVersionStanding | undefined;
-  readonly failure?: { readonly line: string; readonly dot: boolean } | undefined;
+  readonly failure?: MatePowerFailure | undefined;
   readonly recoveryReason?: string | undefined;
   readonly mayUpdate: boolean;
   readonly compact?: boolean | undefined;
@@ -150,7 +175,12 @@ export function mateVersionRow({
     title,
     ...(mayUpdate ? {} : { press: undefined }),
     ...(disabled && { disabled, tone: "muted" }),
-    ...(failure && { line: failure.line, tone: "failed", dot: failure.dot }),
+    // The dot stands where the head's word carries none: "● Restart failed" has it, while a
+    // failed start leaves the head at "○ Stopped".
+    ...(failure &&
+      (failure.verb === "start"
+        ? { line: `Start failed: ${failure.reason}`, tone: "failed", dot: true }
+        : { line: failure.reason, tone: "failed", dot: false })),
   };
 }
 

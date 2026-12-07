@@ -75,6 +75,7 @@ export function MateDetail({
     connection,
     operationLine,
     projectChange,
+    restart,
     stop,
   } = useMateConfigurationReading(member, projectId, candidate, environmentId, organization, {
     page: true,
@@ -136,14 +137,6 @@ export function MateDetail({
   const recoveryReason = recovering
     ? (actions.trouble ?? operationReason ?? "The operation stopped.")
     : undefined;
-  const powerFailure =
-    projectChange?.kind === "mate_start" &&
-    projectChange.standing.kind === "failed" &&
-    operationReason
-      ? { line: operationReason.replace("Start failed · ", "Start failed: "), dot: true }
-      : operationLine?.kind === "restart-failed"
-        ? { line: operationLine.text, dot: false }
-        : undefined;
   const lead = useMateLead({
     projectId,
     connection,
@@ -159,7 +152,8 @@ export function MateDetail({
       operationLine?.kind === "handing-over" ||
       operationLine?.kind === "mate-changing",
     operationStopped: operationLine?.kind === "move-stopped" || recovering,
-    failure: powerFailure,
+    projectChange,
+    restart,
     recovery: offers.recovery,
     recoveryReason,
     mayConnect: person?.entry !== "read_only" && person?.entry !== "none",

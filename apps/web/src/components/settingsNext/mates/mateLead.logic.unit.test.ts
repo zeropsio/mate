@@ -8,6 +8,7 @@ import { MateLeadCard } from "./MateLeadCard";
 import {
   computerMeter,
   mateComputerReading,
+  matePowerFailure,
   mateVersionRow,
   mateVersionStanding,
 } from "./mateLead.logic";
@@ -80,6 +81,28 @@ it("SNM+1: Mate settings answers each update action in the version row with its 
     title: "Mate 0.16.111",
     line: "Sign in again.",
     tone: "failed",
+  });
+  const failed = {
+    kind: "failed",
+    id: "operation",
+    failure: { step: "start", code: "fixture_stop", at: "2026-12-07T10:00:00Z", origin: "hq" },
+  } as const;
+  const startFailed = matePowerFailure(
+    { kind: "mate_start", standing: failed, open: false },
+    {
+      kind: "none",
+    },
+  );
+  expect(mateVersionRow({ ...live, failure: startFailed })).toMatchObject({
+    line: "Start failed: HQ stopped it: fixture_stop",
+    dot: true,
+    disabled: true,
+  });
+  const restartFailed = matePowerFailure(undefined, failed);
+  expect(mateVersionRow({ ...live, failure: restartFailed })).toMatchObject({
+    line: "HQ stopped it: fixture_stop",
+    dot: false,
+    disabled: true,
   });
 });
 

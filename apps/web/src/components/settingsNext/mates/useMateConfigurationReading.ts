@@ -126,9 +126,10 @@ export function useSettingsMateState(
     status: candidate?.project.status,
   });
   const projectChange = mateProjectChangeOf(operation.hq.operation);
+  const restart = mateRestartOf(operation);
   const inFlight =
     mateDeletionLine(deletion) ??
-    mateRestartLine(mateRestartOf(operation)) ??
+    mateRestartLine(restart) ??
     mateProjectChangeLine(projectChange) ??
     mateHandOverLine(mateHandOverOf(operation)) ??
     mateMoveLine(projectMoveOf(operation), candidate?.project.name ?? name);
@@ -152,7 +153,15 @@ export function useSettingsMateState(
     failedRun: activityKind === "failed" ? { errorLine } : undefined,
     workFailures: current?.failed,
   });
-  return { chip, deletion, person: personFacts, operationLine: inFlight, projectChange, stop };
+  return {
+    chip,
+    deletion,
+    person: personFacts,
+    operationLine: inFlight,
+    projectChange,
+    restart,
+    stop,
+  };
 }
 
 export function useMateConfigurationReading(
