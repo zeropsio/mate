@@ -280,7 +280,7 @@ export const ComposerAccessControl = memo(function ComposerAccessControl(props: 
               render={
                 <Button
                   aria-label="Access"
-                  className="min-w-0 shrink"
+                  className="min-w-0 shrink in-data-composer-persona-controls:min-w-15 in-data-composer-persona-controls:shrink-100"
                   data-composer-shortcut="composer.mode"
                   size="sm"
                   variant="ghost-muted"
@@ -290,7 +290,7 @@ export const ComposerAccessControl = memo(function ComposerAccessControl(props: 
           }
         >
           <AccessIcon aria-hidden="true" />
-          <SelectValue>{access.label}</SelectValue>
+          <SelectValue className="min-w-0">{access.label}</SelectValue>
           <ChevronDownIcon aria-hidden="true" />
         </TooltipTrigger>
         <SelectPopup alignItemWithTrigger={false}>

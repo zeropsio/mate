@@ -79,6 +79,12 @@ const stale = { ...org, failure: "HQ stopped answering." };
 const owner = { ...unchosen, org: { ...org, mayWrite: true } };
 const saving = { ...owner, persona: custom };
 
+export const teacherPersona = {
+  name: "Teacher",
+  instructions: "Explain why you make a change as you build with the person.",
+  template: { source: "premade", id: "teacher", revision: 1 },
+} satisfies Persona;
+
 export const personaFixtures = {
   default: unchosen,
   premade: { ...unchosen, persona: reviewer },

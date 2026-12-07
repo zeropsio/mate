@@ -286,7 +286,6 @@ const PAGES = surfaceActions({
     vault: "available",
     terminal: "available",
     mcp: "available",
-    persona: "available",
     express: "hidden",
     change: "available",
     draft: "available",

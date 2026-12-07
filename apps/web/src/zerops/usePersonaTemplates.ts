@@ -34,12 +34,12 @@ export interface OrgPersonaTemplatesView {
 
 const UNREAD = Atom.make<OrgPersonaTemplates>({ state: "loading" });
 
-export function useOrgPersonaTemplates(): OrgPersonaTemplatesView {
+export function useOrgPersonaTemplates(open = true): OrgPersonaTemplatesView {
   const account = useAccountDataOptional();
   const orgId = useAccountOrgId();
   const activeOrganization = useZeropsSessionOptional()?.activeOrganization ?? null;
   const { manageOrganization } = usePlatformCapabilities(null);
-  const read = useProjection(orgPersonaTemplates, orgId, UNREAD);
+  const read = useProjection(orgPersonaTemplates, open ? orgId : null, UNREAD);
   return {
     state: read.state,
     templates: read.state === "ready" ? read.templates : [],

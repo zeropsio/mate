@@ -149,7 +149,7 @@ export function personaTemplateGroups(
   premade: readonly PremadePersonaTemplate[],
   org: OrgPersonaTemplatesInput,
   ref?: MatePersonaTemplateRef,
-): PersonaTemplateGroup[] {
+): [PersonaTemplateGroup, PersonaTemplateGroup, PersonaTemplateGroup] {
   const rowsOf = (source: PersonaTemplateSource, templates: readonly PersonaTemplate[]) =>
     templates.map((template): PersonaTemplateRow => ({
       key: `${source}:${template.id}`,

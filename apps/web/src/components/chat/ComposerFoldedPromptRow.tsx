@@ -15,6 +15,7 @@ export function ComposerFoldedPromptRow({
   onExpand,
   tasksBadge,
   stashBadge,
+  personaControl,
   sendDisabled,
   onSend,
 }: {
@@ -24,6 +25,7 @@ export function ComposerFoldedPromptRow({
   readonly onExpand: () => void;
   readonly tasksBadge: ReactNode;
   readonly stashBadge: ReactNode;
+  readonly personaControl?: ReactNode;
   readonly sendDisabled: boolean;
   readonly onSend: () => void;
 }) {
@@ -52,6 +54,7 @@ export function ComposerFoldedPromptRow({
       </Button>
       {tasksBadge}
       {stashBadge}
+      {personaControl}
       <Button
         variant="send"
         shape="round"

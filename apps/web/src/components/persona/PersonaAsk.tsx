@@ -1,11 +1,4 @@
-/**
- * How a Mate works with its person, said as a sentence whose last words are the choice: "It works
- * with you its own way." The underlined words open the ways it can work (the templates about the
- * person, each with what it means), and picking one rewrites the sentence and saves it at once;
- * what the sentence says is what the Mate holds, so there is nothing to confirm and nothing that
- * folds away. A Mate's empty conversation ends its headline with the choice (`PersonaWay`); while
- * the Mate sets its project up it is a line under its setup's ask (`PersonaAsk`).
- */
+/** The Mate's first-pass question, while its settings hold no persona. */
 import { PREMADE_PERSONA_TEMPLATES } from "@t3tools/shared/personaTemplates";
 import { UserRoundIcon } from "lucide-react";
 import { useId } from "react";
@@ -51,10 +44,8 @@ const ENDS: Readonly<Record<string, string>> = {
 
 /** The sentence's last words for what the Mate holds, or for the way just pressed. */
 export function personaWayWords(view: MatePersonaView): string {
-  const key = view.saving ?? (view.persona === null ? PERSONA_OWN_WAY : view.persona.choice);
+  const key = view.saving ?? PERSONA_OWN_WAY;
   if (key === PERSONA_OWN_WAY) return OWN_WAY_WORDS;
-  // One written by hand, or taken from the organization's templates: by its own name.
-  if (key === null) return `as ${view.persona?.name ?? ""}`;
   return ENDS[key] ?? `as ${PERSONA_CHOICES.find((choice) => choice.key === key)?.name ?? key}`;
 }
 
@@ -92,7 +83,6 @@ export function PersonaWay({
   readonly align?: "start" | "center";
 }) {
   const id = useId();
-  const held = view.persona === null ? PERSONA_OWN_WAY : (view.persona.choice ?? "");
   return (
     <>
       <Menu>
@@ -111,7 +101,7 @@ export function PersonaWay({
             onValueChange={(value) => {
               if (typeof value === "string") view.onPick(value);
             }}
-            value={view.saving ?? held}
+            value={view.saving ?? PERSONA_OWN_WAY}
           >
             <MenuRadioItem
               aria-describedby={`${id}-own`}
@@ -142,7 +132,7 @@ export function PersonaWay({
             ))}
           </MenuRadioGroup>
           <MenuSeparator />
-          <MenuItem onClick={view.onOpenPersonaPage}>Write your own…</MenuItem>
+          <MenuItem onClick={view.onOpenPersonaSheet}>Write your own…</MenuItem>
         </MenuPopup>
       </Menu>
       {view.saving === null ? null : (
@@ -169,7 +159,7 @@ export function PersonaFailure({ view }: { readonly view: MatePersonaView }) {
 
 /**
  * The sentence as the Mate's first message while it sets its project up: a line on the text edge
- * under its setup's ask, by the Mate's name, before and after it is answered.
+ * under its setup's ask, by the Mate's name, until a persona is chosen.
  */
 export function PersonaAsk(props: MatePersonaView) {
   return (

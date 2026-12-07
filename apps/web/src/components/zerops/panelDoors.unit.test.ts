@@ -37,7 +37,7 @@ const FILE: RightPanelSurface = {
   revealLine: null,
   revealRequestId: 0,
 };
-const PERSONA: RightPanelSurface = { id: "persona", kind: "persona" };
+const CREW: RightPanelSurface = { id: "crew", kind: "crew" };
 const TOOLS: RightPanelSurface = { id: "mcp", kind: "mcp" };
 
 const { value: lease } = pooledDraftRead;
@@ -74,7 +74,7 @@ const offered = (reach: typeof READ_ONLY) =>
 it("MN515: The panel offers a colleague every page their project role opens and no other, by the panel's + and the app bar's side panel press alike; breaks: a Basic-user colleague's bar ends at the project, or a Read-only colleague is offered Files", () => {
   expect(panelLaunches(READ_ONLY)).toBe(true);
   expect(panelLaunches(BASIC_USER)).toBe(true);
-  expect(offered(READ_ONLY)).toEqual(["browser", "agents", "crew", "vault", "persona"]);
+  expect(offered(READ_ONLY)).toEqual(["browser", "agents", "crew", "vault"]);
   expect(offered(BASIC_USER)).toEqual([
     "browser",
     "git",
@@ -84,19 +84,18 @@ it("MN515: The panel offers a colleague every page their project role opens and 
     "data",
     "vault",
     "terminal",
-    "persona",
   ]);
   expect(offered(OWN_MATE_REACH)).toContain("mac");
 });
 
 // witness: apps/web/src/components/zerops/panelDoors.logic.ts | surfaces[0] ?? null → null
 it("MN516: Tabs a colleague's role does not open stay stored and undrawn: the panel shows the first tab their role opens, and a Basic-user colleague is shown the terminal; breaks: a Read-only colleague's panel opens on the container's terminal, or closing it loses the Mate's person's tabs", () => {
-  const stored = state([TERMINAL, FILE, PERSONA, CHANGE], TERMINAL.id);
+  const stored = state([TERMINAL, FILE, CREW, CHANGE], TERMINAL.id);
   expect(conversationPanel(stored, BASIC_USER).panel).toEqual(
-    state([TERMINAL, FILE, PERSONA, CHANGE], TERMINAL.id),
+    state([TERMINAL, FILE, CREW, CHANGE], TERMINAL.id),
   );
-  expect(conversationPanel(stored, READ_ONLY).panel).toEqual(state([PERSONA, CHANGE], PERSONA.id));
-  expect(stored.surfaces).toEqual([TERMINAL, FILE, PERSONA, CHANGE]);
+  expect(conversationPanel(stored, READ_ONLY).panel).toEqual(state([CREW, CHANGE], CREW.id));
+  expect(stored.surfaces).toEqual([TERMINAL, FILE, CREW, CHANGE]);
 });
 
 // witness: apps/web/src/components/zerops/panelDoors.logic.ts |   draft: "work", →   draft: "read",

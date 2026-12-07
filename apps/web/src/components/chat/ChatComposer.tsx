@@ -208,6 +208,8 @@ import { isInsideComposerFloatingLayer } from "./composerFloatingLayer";
 import { syncTerminalContextsByIds, terminalContextIdListsEqual } from "./composerTerminalContexts";
 import { useWorkspaceSnapshotRefresh } from "./useWorkspaceSnapshotRefresh";
 import { ComposerFoldedPromptRow } from "./ComposerFoldedPromptRow";
+import { useComposerPersona, type ComposerPersonaInput } from "../persona/useComposerPersona";
+import { Failure } from "../ui/failure";
 import { ComposerFoldedAnswerRow } from "./ComposerFoldedAnswerRow";
 import {
   providerSupportsManualCompaction,
@@ -455,6 +457,7 @@ interface ChatComposerProps {
     | undefined;
   /** An automated Mate's: it runs on the organization's key, so no agent a person signs in. */
   automatedMate?: boolean | undefined;
+  persona?: ComposerPersonaInput | undefined;
 
   // Context window
   activeContextWindow: ContextWindowSnapshot | null;
@@ -1004,6 +1007,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [isDragOverComposer, setIsDragOverComposer] = useState(false);
   const [isComposerPrimaryActionsCompact, setIsComposerPrimaryActionsCompact] = useState(false);
   const [isComposerModelPickerOpen, setIsComposerModelPickerOpen] = useState(false);
+  const {
+    control: personaControl,
+    failure: personaFailure,
+    clearFailure: clearPersonaFailure,
+  } = useComposerPersona(routeThreadRef, props.persona);
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   // Full screen (`fullComposer.logic.ts`): grown over the conversation, or on its way back.
   // It belongs to the conversation it was opened in: another opens at its own size.
@@ -2190,6 +2198,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   const submitComposer = useCallback(
     (event?: { preventDefault: () => void }, intent: ComposerSubmissionIntent = "foreground") => {
+      clearPersonaFailure();
       // A send while a pasted image is still being read would strand that
       // image: the turn snapshot wouldn't include it, and it would surface
       // in the *next* draft instead. Only oversized images hit this — small
@@ -2240,6 +2249,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       attachmentBlockReason,
       attachmentUploadFailed,
       blurMobileComposerAfterSend,
+      clearPersonaFailure,
       isSendDisabled,
       leaveFullComposer,
       noProviderAvailable,
@@ -3168,6 +3178,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               {askTop === null ? null : (
                 <ComposerAskArrival arrives={askArrives}>{askTop}</ComposerAskArrival>
               )}
+              {isComposerCollapsedMobile && personaFailure !== null ? (
+                <Failure className="mx-3 mt-2" cause={personaFailure} role="alert" size="line" />
+              ) : null}
               {showCollapsedMobilePromptRow ? (
                 <ComposerFoldedPromptRow
                   words={collapsedPromptWords}
@@ -3176,6 +3189,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   onExpand={expandMobileComposer}
                   tasksBadge={inlineTasksBadge}
                   stashBadge={inlineStashBadge}
+                  personaControl={personaControl}
                   sendDisabled={collapsedComposerPrimaryActionDisabled}
                   onSend={submitComposer}
                 />
@@ -3307,7 +3321,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               {/* What stops the agent taking a message is the composer's own to say (S6): the
                   model control's dot names it, and this line says why sending waits. Where the
                   Mate's admission holds the send, its own notice says why, once. */}
-              {providerSendBlockReason === null ||
+              {!isComposerCollapsedMobile && personaFailure !== null ? (
+                <Failure
+                  className="mx-3 mb-2 sm:mx-4"
+                  cause={personaFailure}
+                  role="alert"
+                  size="line"
+                />
+              ) : null}
+              {personaFailure !== null ||
+              providerSendBlockReason === null ||
               zeropsSendBlockReason !== null ||
               providerInputSubmissionError !== null ||
               composerSubmissionError !== null ||
@@ -3334,7 +3357,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     showMobilePendingAnswerActions && "hidden sm:flex",
                   )}
                 >
-                  <div className="-m-1 -ms-3.5 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto p-1 ps-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  <div
+                    className="-m-1 -ms-3.5 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto p-1 ps-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    data-composer-persona-controls={personaControl === null ? undefined : ""}
+                  >
                     {crewRunsOn !== undefined ? (
                       <CrewRunsOnControl
                         label={crewRunsOn.label}
@@ -3445,6 +3471,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         onRuntimeModeChange={handleRuntimeModeChange}
                       />
                     ) : null}
+                    {personaControl}
                   </div>
 
                   {/* Right side: send / stop button */}

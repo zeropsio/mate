@@ -24,3 +24,4 @@ next: CS25
 - CS22 — Two helper calls in one turn keep separate transcript records at their starts and a calm multi-helper record opens its own group; breaks: the first call absorbs the second and pressing it leads to unrelated work
 - CS23 — A call held by the tray stands as its count and names, then reads the tray's rule where a lone exception opens its helper and several exceptions open the call's group; breaks: the transcript duplicates live attention or directs people to the wrong helper
 - CS24 — A helper a helper started stands under its parent in the parent's call group while the call's record keeps the call's own count; breaks: a helper's helper reads as an unrelated call of its own or inflates the record
+- CS+1 — The composer list keeps the Mate's saved organization persona picked while the organization's templates are unread; breaks: the list opens with no persona picked until HQ answers

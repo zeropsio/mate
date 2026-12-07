@@ -12,10 +12,6 @@ import { Failure } from "~/components/ui/failure";
 import type { EnvironmentId, MatePersona } from "@t3tools/contracts";
 import { MATE_PERSONA_INSTRUCTIONS_MAX_LENGTH } from "@t3tools/contracts";
 import { PREMADE_PERSONA_TEMPLATES } from "@t3tools/shared/personaTemplates";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -39,10 +35,9 @@ import {
 
 import { cn, randomUUID } from "~/lib/utils";
 import { serverEnvironment } from "~/state/server";
-import { useAtomCommand } from "~/state/use-atom-command";
 import { useOrgPersonaTemplates, usePersonaTemplateWriter } from "~/zerops/usePersonaTemplates";
 import { personaIcon } from "./personaIcon";
-import { RightPanelPageEdge } from "~/components/RightPanelPage";
+import { useWriteMatePersona, type PersonaWrite } from "./useWriteMatePersona";
 
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
@@ -63,7 +58,6 @@ import {
   personaEditorOpening,
   personaFromEditor,
   personaLeavesTemplate,
-  samePersona,
   savedTemplateLink,
   type MateName,
   type SavedTemplateLink,
@@ -126,16 +120,9 @@ const PERSONA_PAGE_WORDS = {
   tryAgain: "Try again",
   readAgain: "Try again",
   orgConflict: "the template changed while it was being saved.",
-  notShown: (mate: MateName) => `${mateLeads(mate)} took it but doesn't show it yet.`,
   writeFailed: "Couldn't save the persona:",
   orgSaveFailed: "Couldn't save the template:",
 } as const;
-
-/**
- * A write's outcome: `null` once the Mate shows what was written, else the sentence that tells the
- * person what happened.
- */
-type PersonaWrite = (persona: MatePersona | null) => Promise<string | null>;
 
 /** Where Save as the organization's template stands, through tying the Mate to it. */
 type OrgSaveView =
@@ -143,72 +130,23 @@ type OrgSaveView =
   | { readonly stage: "failed"; readonly message: string; readonly retry: () => void }
   | { readonly stage: "unconfirmed"; readonly message: string };
 
-/** How long a write waits for the Mate's settings to show it before saying it is not confirmed. */
-const ECHO_WAIT_MS = 10_000;
-
-/**
- * Waits for the Mate's settings to show a persona: `updateSettings` answers before its
- * `settingsUpdated` reaches this page, and the page shows only what the Mate shows.
- */
-function usePersonaEcho(shown: MatePersona | null, mate: MateName) {
-  const shownRef = useRef(shown);
-  const waiters = useRef(
-    new Set<{
-      readonly persona: MatePersona | null;
-      readonly settle: (failure: string | null) => void;
-    }>(),
-  );
-  useEffect(() => {
-    shownRef.current = shown;
-    for (const waiter of waiters.current)
-      if (samePersona(waiter.persona, shown)) waiter.settle(null);
-  }, [shown]);
-  return (persona: MatePersona | null) =>
-    new Promise<string | null>((resolve) => {
-      if (samePersona(persona, shownRef.current)) {
-        resolve(null);
-        return;
-      }
-      const waiter = {
-        persona,
-        settle: (failure: string | null) => {
-          clearTimeout(timer);
-          waiters.current.delete(waiter);
-          resolve(failure);
-        },
-      };
-      const timer = setTimeout(
-        () => waiter.settle(PERSONA_PAGE_WORDS.notShown(mate)),
-        ECHO_WAIT_MS,
-      );
-      waiters.current.add(waiter);
-    });
-}
-
 export function PersonaPanel(props: {
   readonly environmentId: EnvironmentId;
   readonly mate: MateName;
   /** Choosing and editing it are its operator's (`mateReach`): anyone else reads it. */
   readonly writable: boolean;
+  readonly initialGroup?: "org" | undefined;
 }) {
   const { environmentId, mate } = props;
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
   const org = useOrgPersonaTemplates();
   const writer = usePersonaTemplateWriter();
   const navigate = useNavigate();
-  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
-    reportFailure: false,
-    reportDefect: false,
-  });
   const persona = settings?.persona ?? null;
-  const shown = usePersonaEcho(persona, mate);
+  const writePersona = useWriteMatePersona(environmentId, mate);
   const send: PersonaWrite = async (next) => {
-    const result = await updateSettings({ environmentId, input: { patch: { persona: next } } });
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const failure = squashAtomCommandFailure(result);
-      return `${PERSONA_PAGE_WORDS.writeFailed} ${failure instanceof Error ? failure.message : "the Mate did not take it."}`;
-    }
-    return shown(next);
+    const failure = await writePersona(next);
+    return failure === null ? null : `${PERSONA_PAGE_WORDS.writeFailed} ${failure}`;
   };
   // Every write a person makes on the page; a save as a template begun before one never ties.
   const [writes, setWrites] = useState(0);
@@ -292,6 +230,7 @@ export function PersonaPanel(props: {
                   : { stage: "idle" };
   return (
     <PersonaPanelBody
+      initialGroup={props.initialGroup}
       mate={mate}
       onManageTemplates={() => void navigate({ to: "/settings/personas" })}
       onReadOrgAgain={org.retry}
@@ -334,6 +273,7 @@ type PersonaView =
 export function PersonaPanelBody(
   props: Omit<PersonaPageInput, "premade"> & {
     readonly write: PersonaWrite;
+    readonly initialGroup?: "org" | undefined;
     readonly orgSave: OrgSaveView;
     readonly onSaveAsOrg: () => void;
     readonly onReadOrgAgain: () => void;
@@ -361,6 +301,11 @@ export function PersonaPanelBody(
   // Only a switch the person made moves: the page's first paint stands still.
   const [moved, setMoved] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (model.kind === "ready" && props.initialGroup === "org") {
+      rootRef.current?.querySelector('[data-persona-group="org"]')?.scrollIntoView();
+    }
+  }, [model.kind, props.initialGroup]);
   // The tile to focus once the list is back, so the person lands where they left.
   const returnTo = useRef<string | null>(null);
 
@@ -414,11 +359,7 @@ export function PersonaPanelBody(
     return (
       <ScrollArea className="h-full">
         <div className="flex w-full max-w-3xl flex-col px-4 pt-3 pb-8" data-persona-panel>
-          <RightPanelPageEdge>
-            <span className="flex size-4 items-center justify-center">
-              <Spinner size="sm" tone="muted" />
-            </span>
-          </RightPanelPageEdge>
+          <Spinner aria-label="Reading persona" size="sm" tone="muted" />
         </div>
       </ScrollArea>
     );

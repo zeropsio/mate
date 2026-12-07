@@ -213,19 +213,6 @@ export const RIGHT_PANEL_KIND_META = {
     page: null,
     availability: (input) => (input.chief === true ? "available" : "hidden"),
   },
-  persona: {
-    launcher: {
-      label: "Persona",
-      description: "Choose how this Mate works with you.",
-      shortcut: "P",
-      unavailableHint: "Available from a conversation.",
-    },
-    page: {
-      title: "Persona",
-      line: (mate) => `How ${mate} works with you, and what it focuses on.`,
-    },
-    availability: () => "available",
-  },
   express: {
     launcher: {
       label: "Express",

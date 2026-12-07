@@ -53,7 +53,6 @@ import {
   useThreadShells,
 } from "../state/entities";
 import { useConversationToolsStore } from "../conversationToolsStore";
-import { useRightPanelStore } from "../rightPanelStore";
 import { zeropsMateAt } from "../zerops/mateIdentities";
 import { useMateReach } from "../zerops/useMateReadOnly";
 import { zeropsMatesAtom } from "../zerops/useZeropsMates";
@@ -118,6 +117,7 @@ import { useHqMatesRead } from "../zerops/useHqMatesRead";
 import { useZeropsSessionOptional } from "../zerops/ZeropsSessionProvider";
 import { candidateListingAtom } from "../zerops/useZeropsCandidates";
 import { panelDraws } from "./zerops/panelDoors.logic";
+import { openConversationPersonaSheet } from "./persona/PersonaSheet";
 import { slashKeyOpensJumpBox } from "./zerops/jumpSlash";
 import { primaryServerKeybindingsAtom, primaryServerProvidersAtom } from "../state/server";
 import { deriveProviderInstanceEntries, type ProviderInstanceEntry } from "../providerInstances";
@@ -1074,7 +1074,8 @@ export function OpenCommandPaletteDialog(props: {
     activeThread &&
     personaMate?.kind === "mate" &&
     personaMate.mate.chief !== true &&
-    panelDraws({ kind: "persona" }, reach)
+    reach.read &&
+    activeThread.crew == null
   ) {
     const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
     const mateName = personaMate.mate.name;
@@ -1090,10 +1091,10 @@ export function OpenCommandPaletteDialog(props: {
         "template",
         "talks",
       ],
-      title: `Choose ${mateName}'s persona`,
+      title: reach.operate ? `Choose ${mateName}'s persona` : `${mateName}'s persona`,
       icon: <PersonaIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
-        useRightPanelStore.getState().open(threadRef, "persona");
+        openConversationPersonaSheet({ threadKey: scopedThreadKey(threadRef) });
       },
     });
   }

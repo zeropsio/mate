@@ -8,25 +8,18 @@ import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 import { Suspense, useState, type ReactNode } from "react";
 
-import { McpPanel, PersonaPanel } from "~/components/ConversationLazyPanels";
+import { McpPanel } from "~/components/ConversationLazyPanels";
+import { PersonaSheet } from "~/components/persona/PersonaSheet";
 import { Badge } from "~/components/ui/badge";
 import { Card } from "~/components/ui/card";
 import { Loading } from "~/components/ui/loading";
 import { Section } from "~/components/ui/section";
-import {
-  Sheet,
-  SheetHeader,
-  SheetPanel,
-  SheetPopup,
-  SheetTitle,
-  SheetTrigger,
-} from "~/components/ui/sheet";
+import { SheetTrigger } from "~/components/ui/sheet";
 import { AutomatedAgentSettingsRow } from "~/components/zerops/AutomatedAgentSettingsRow";
 import { ZeropsAgentSettings } from "~/components/zerops/ZeropsAgentSettings";
 import { useMateActions } from "~/components/zerops/mateActions/useMateActions";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
 import { ProjectVaultPanel, useProjectVault } from "~/components/zerops/vault/VaultPanelContainer";
-import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { useEnvironment } from "~/state/environments";
 import { mcpServersEnvironment } from "~/state/mcpServers";
 import { serverEnvironment } from "~/state/server";
@@ -138,7 +131,6 @@ export function MateDetail({
   const publicAccess = usePublicAccess(platformAccess ? projectId : undefined);
   const openAddresses = useAddressesSheet((state) => state.open);
   const vault = useProjectVault(platformAccess && orgId !== null ? projectId : null);
-  const phone = useMediaQuery("max-sm");
   const [panel, setPanel] = useState<MateConfigurationPanel | null>(null);
 
   const start = chip.kind === "stopped" || offers.start !== undefined;
@@ -215,31 +207,18 @@ export function MateDetail({
         <>
           {actions.dialogs}
           {signIn.dialog}
-          <Sheet
-            open={panel === "persona" && controlsEnvironment !== undefined}
-            onOpenChange={(open) => {
-              if (!open) setPanel(null);
-            }}
-          >
-            <SheetPopup side={phone ? "bottom" : "right"}>
-              {panel === "persona" && controlsEnvironment !== undefined && (
-                <>
-                  <SheetHeader>
-                    <SheetTitle>{name} · Persona</SheetTitle>
-                  </SheetHeader>
-                  <SheetPanel>
-                    <Suspense fallback={<Loading shape="lines" label="Reading Persona" />}>
-                      <PersonaPanel
-                        environmentId={controlsEnvironment}
-                        mate={name}
-                        writable={writable}
-                      />
-                    </Suspense>
-                  </SheetPanel>
-                </>
-              )}
-            </SheetPopup>
-          </Sheet>
+          {controlsEnvironment !== undefined && (
+            <PersonaSheet
+              automated={automatedKey !== undefined}
+              environmentId={controlsEnvironment}
+              mate={name}
+              writable={writable}
+              open={panel === "persona"}
+              onOpenChange={(open) => {
+                if (!open) setPanel(null);
+              }}
+            />
+          )}
           {panel === "tools" && controlsEnvironment !== undefined && (
             <Suspense fallback={null}>
               <McpPanel

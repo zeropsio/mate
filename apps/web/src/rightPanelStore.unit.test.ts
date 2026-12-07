@@ -116,7 +116,6 @@ it("RP3: Unknown and malformed saved tabs are discarded while every readable tab
     git,
     { id: "crew", kind: "crew" },
     { id: "mcp", kind: "mcp" },
-    { id: "persona", kind: "persona" },
     { id: "express", kind: "express" },
     { id: "vault", kind: "vault" },
     { id: "overview", kind: "overview" },
