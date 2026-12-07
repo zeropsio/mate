@@ -70,6 +70,7 @@ import {
   taskInHand,
   taskStatusTone,
   taskStatusWords,
+  taskWorkChange,
   workedWords,
   type OpenTaskChange,
   type TaskStatus,
@@ -400,12 +401,12 @@ export const taskSheetChange = (
     : row.change?.work;
 
 /**
- * A task's work, as the Board links it: its change in Mate, else the latest change a person's Mate
- * linked to the task it took, else its pull request on GitHub where it has nothing else. A pull
- * request HQ names beside a change is that change's on GitHub (`pullRequestLink`), never its work.
+ * A task's work, as the Board links it: its change in Mate (`taskWorkChange`), else its pull
+ * request on GitHub where it has nothing else. A pull request HQ names beside a change is that
+ * change's on GitHub (`pullRequestLink`), never its work.
  */
 function changeLink(task: HqAppTask, context: BoardContext): BoardRow["change"] {
-  const change = task.change ?? task.changes?.at(-1) ?? null;
+  const change = taskWorkChange(task);
   if (change === null) {
     if (task.pullRequest === null) return null;
     const label = pullRequestName(task.pullRequest);
@@ -661,7 +662,7 @@ export function boardOf(
     const status = liveStatus(task, now, context.released);
     const linkedStanding =
       status === "review" || status === "failed"
-        ? (linkedTaskStanding(task.change ?? task.changes?.at(-1), context.openChanges) ??
+        ? (linkedTaskStanding(taskWorkChange(task) ?? undefined, context.openChanges) ??
           (task.work?.state === "checked" || task.work?.state === "making"
             ? task.work.state
             : undefined))
@@ -680,7 +681,7 @@ export function boardOf(
           inHandOf(holder.projectId) === task.id;
     const answered = answeredByItsMate({
       status,
-      change: task.change ?? task.changes?.at(-1) ?? null,
+      change: taskWorkChange(task),
       briefQueued,
       workingOnIt: atWork,
       crew: task.progress?.state,

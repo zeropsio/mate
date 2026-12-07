@@ -21,6 +21,7 @@ import {
   rowLook,
   spendMeter,
   taskConversationRoute,
+  taskSheetChange,
   taskVerbs,
 } from "./projectAutomation/taskBoard.logic.ts";
 import { poolMateMark, type RowPress } from "./projectAutomation/projectAutomation.logic.ts";
@@ -104,6 +105,35 @@ it("MN389: A taken task promotes Mark done in its detail once its Mate answers. 
     answered: { primary: "done", done: false },
     atWork: { primary: null, done: true },
     crewAtIt: { primary: null, done: true },
+  });
+});
+
+// witness: apps/web/src/zerops/taskStatus.ts |   return task.work === undefined ? listed : workReference(task.work.key).change; →   return listed;
+it("MN500: A task its taker still holds whose every Draft closed unmerged is its own work again, as HQ's verdict names it: its row names no Draft, its own sheet opens and Mark done is its taker's next move, while a task whose Draft is open keeps that Draft's sheet; breaks: a task whose Draft was dropped stands In progress forever behind a dropped Draft's sheet that offers no press", () => {
+  const offer = {
+    takeInto: [],
+    release: true,
+    done: true,
+    stop: true,
+    dropNeed: false,
+    words: "none" as const,
+  };
+  // Ivo's Fern opened Draft #7 for the task, then dropped it: HQ still lists the Draft.
+  const withDraft = { ...taken, change: { repo: "shop", number: 7 } };
+  const read = (key: string) => {
+    const record = { ...withDraft, work: { key, state: "making" as const, stands: null } };
+    const board = boardOf([record], NOW, { viewerId: ivo.userId, working: () => false });
+    const [row] = board.lanes.progress;
+    if (row === undefined) throw new Error("Missing taken task");
+    return {
+      said: row.change?.said ?? null,
+      sheet: taskSheetChange(row) ?? null,
+      primary: taskVerbs({ row, offer, press: { kind: "idle" } }).primary,
+    };
+  };
+  expect({ dropped: read("t:1"), open: read("c:shop:7") }).toEqual({
+    dropped: { said: null, sheet: null, primary: "done" },
+    open: { said: "#7", sheet: { repo: "shop", number: 7 }, primary: null },
   });
 });
 
@@ -419,7 +449,7 @@ it("MN250: A face in the Board's head shows its automated Mate free to take the 
   }
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const change = task.change ?? task.changes?.at(-1) ?? null; → const change = task.pullRequest === null ? (task.change ?? task.changes?.at(-1) ?? null) : null;
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const change = taskWorkChange(task); → const change = task.pullRequest === null ? taskWorkChange(task) : null;
 it("MN489: A task's sheet says under its stops, in words, who holds it, opening its conversation, its change in Mate by the number its card tags, that change's pull request on GitHub as a link out, and who put it; a task that has only a pull request is linked by that alone, and one nobody took says who put it; breaks: a task GitHub mirrors names its pull request in place of its change in Mate, and its sheet is not its change's", () => {
   const pr = { number: 386, url: "https://github.com/acme/shop/pull/386" };
   const source = { kind: "board" as const, putBy: "u-rhea", title: "Mirrored" };

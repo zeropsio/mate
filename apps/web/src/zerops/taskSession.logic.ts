@@ -23,6 +23,7 @@ import {
   linkedTaskStanding,
   recordStatus,
   releasedStatus,
+  taskWorkChange,
   type OpenTaskChange,
   type TaskStatus,
   answeredByItsMate,
@@ -162,7 +163,7 @@ export function taskSession(input: TaskSessionInput): TaskSession {
   const taskId = input.taskId ?? mine?.id ?? record?.id ?? null;
   const recordPr = record?.pullRequest ?? null;
   const briefQueued = record !== undefined && nextOnItsMate(record);
-  const change = record?.change ?? record?.changes?.at(-1) ?? null;
+  const change = record === undefined ? null : taskWorkChange(record);
   const linkedStanding =
     shown === "review" || shown === "failed"
       ? (linkedTaskStanding(change, input.openChanges) ?? knownWorkState(record?.work?.state))

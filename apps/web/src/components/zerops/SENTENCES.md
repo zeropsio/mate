@@ -1,4 +1,4 @@
-next: MN500
+next: MN501
 
 - MN480 — The notice that HQ's open limit is reached stands until one of the Mate's changes merges or is dropped after it, and a change that ended before it lifts nothing; breaks: the conversation still tells the person to make room after they merged one
 - MN479 — A place's line says a fact once: a word its address's line already says is not said again as the place's status; breaks: a production something else deploys reads Production · outside Mate · Outside Mate
@@ -297,3 +297,4 @@ next: MN500
 - MN496 — Someone new is added only once it has a name: Add to the crew stays off while its name is blank or only spaces; breaks: a crewmate with no name is written to the crew home
 - MN497 — A crewmate saved with another login, seat or dev service starts a fresh conversation, and one saved with only its job, name, face or persona changed carries on in its own; breaks: the Mate refuses the save of a crewmate moved to another seat
 - MN498 — A crewmate's persona is offered wherever its Mate keeps one, crewmates with none yet included, and not where the Mate reports its crewmates without one; breaks: a Mate whose crewmates have no persona yet never offers one, or an older Mate is sent a persona it refuses
+- MN500 — A task its taker still holds whose every Draft closed unmerged is its own work again, as HQ's verdict names it: its row names no Draft, its own sheet opens and Mark done is its taker's next move, while a task whose Draft is open keeps that Draft's sheet; breaks: a task whose Draft was dropped stands In progress forever behind a dropped Draft's sheet that offers no press

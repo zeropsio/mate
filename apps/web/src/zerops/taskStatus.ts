@@ -14,10 +14,24 @@ import {
 } from "@t3tools/client-runtime/zerops/work/taskWork";
 import type { HqAppTask, HqTaskProgressState } from "@t3tools/shared/hqIntake";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import { workReference } from "@t3tools/shared/hqWork";
 
 export type { TaskStatus };
 
 export type OpenTaskChange = Pick<HqNavigationChange, "repo" | "number" | "work">;
+
+/**
+ * The change that is a task's work, as HQ's verdict names it (`work.key`): its open change, else
+ * its merged one, else, once the task ended, the last it closed. A task still held whose every
+ * change closed unmerged is its own work again, and has none. An HQ that answers no verdict: the
+ * change it lists.
+ */
+export function taskWorkChange(
+  task: Pick<HqAppTask, "change" | "changes" | "work">,
+): NonNullable<HqAppTask["change"]> | null {
+  const listed = task.change ?? task.changes?.at(-1) ?? null;
+  return task.work === undefined ? listed : workReference(task.work.key).change;
+}
 
 export function linkedTaskStanding(
   link: HqAppTask["change"] | undefined,
