@@ -1413,10 +1413,22 @@ index 95465f2ab89ce41a10553f58af83618f7310e83c..c29bb180ad4d2b57a5eec822c6a4b0b3
        scrollTo(ctx, {
          forceScroll: true,
 diff --git a/react.js b/react.js
-index 914d2dafaafa001c9ab6791a0a0581659295e333..1982442192664ca71762178598562f024f05c1bc 100644
+index 914d2dafaafa001c9ab6791a0a0581659295e333..915d3788c73f9108e30384713723f23e7debf91d 100644
 --- a/react.js
 +++ b/react.js
-@@ -4690,9 +4690,13 @@
+@@ -1687,7 +1687,10 @@
+     } else if (scrollTarget !== void 0) {
+       targetId = getId(state, scrollTarget);
+     } else if (idsInView.length > 0 && state.didContainersLayout && !dataChanged) {
+-      targetId = idsInView.find((id) => indexByKey.get(id) !== void 0);
++      targetId = idsInView.find((id) => {
++        const index = indexByKey.get(id);
++        return index !== void 0 && (!shouldRestorePosition || shouldRestorePosition(state.props.data[index], index, state.props.data));
++      });
+     }
+     if (dataChanged && idsInView.length > 0 && state.didContainersLayout) {
+       for (let i = 0; i < idsInView.length; i++) {
+@@ -4690,9 +4693,13 @@
        let contentBelowAnchor = 0;
        let hasUnknownTailSize = false;
        for (let index = anchorIndex; index < data.length; index++) {
@@ -1432,7 +1444,7 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..1982442192664ca71762178598562f02
            hasUnknownTailSize = true;
          }
          if (effectiveSize !== null && effectiveSize !== void 0 && effectiveSize > 0) {
-@@ -4702,7 +4706,8 @@
+@@ -4702,7 +4709,8 @@
        contentBelowAnchor = Math.max(0, contentBelowAnchor - ctx.scrollAxisGap);
        contentBelowAnchor += (ctx.values.get("footerSize") || 0) + getStylePaddingEnd(state.props);
        isReady = !hasUnknownTailSize;
@@ -1442,7 +1454,7 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..1982442192664ca71762178598562f02
      } else if (anchorIndex >= 0) {
        isReady = false;
      }
-@@ -4722,6 +4727,12 @@
+@@ -4722,6 +4730,12 @@
        updateScroll(ctx, state.scroll, true, { markHasScrolled: false });
      }
      (_b = anchoredEndSpace == null ? void 0 : anchoredEndSpace.onReady) == null ? void 0 : _b.call(anchoredEndSpace, { anchorIndex: nextAnchorIndex, anchorKey: nextAnchorKey, size: nextSize });
@@ -1455,7 +1467,7 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..1982442192664ca71762178598562f02
    }
    return nextSize;
  }
-@@ -4922,7 +4933,9 @@
+@@ -4922,7 +4936,9 @@
    const prevSize = getItemSize(ctx, itemKey, index, itemData, void 0, void 0, void 0, resolvedItemSize);
    const rawSize = horizontal ? sizeObj.width : sizeObj.height;
    const prevSizeKnown = sizesKnown.get(itemKey);
@@ -1466,7 +1478,7 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..1982442192664ca71762178598562f02
    sizesKnown.set(itemKey, size);
    if (fixedItemSize === void 0 && size > 0) {
      itemType != null ? itemType : itemType = getItemType ? (_b = getItemType(itemData, index)) != null ? _b : "" : "";
-@@ -6446,8 +6459,8 @@
+@@ -6446,8 +6462,8 @@
                window.getComputedStyle(contentNode)[axis.paddingEndProp]
              );
              const temporaryPaddingEnd = `${(currentPaddingEnd || 0) + pad}px`;
@@ -1476,7 +1488,7 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..1982442192664ca71762178598562f02
              void contentNode.offsetHeight;
              scrollBy();
              if (resetPaddingRafRef.current !== void 0) {
-@@ -7011,7 +7024,12 @@
+@@ -7011,7 +7027,12 @@
    state.lastNativeScrollTime = Date.now();
    if (state.scrollingTo && state.scrollingTo.offset >= newScroll) {
      const maxOffset = clampScrollOffset(ctx, newScroll, state.scrollingTo);
@@ -1491,10 +1503,22 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..1982442192664ca71762178598562f02
        scrollTo(ctx, {
          forceScroll: true,
 diff --git a/react.mjs b/react.mjs
-index 95465f2ab89ce41a10553f58af83618f7310e83c..8d6de9ad3d81632d855bc0234c846a09d54cc962 100644
+index 95465f2ab89ce41a10553f58af83618f7310e83c..7205e53753260fda5ebd70d22b6689f5bdd7ef0f 100644
 --- a/react.mjs
 +++ b/react.mjs
-@@ -4669,9 +4669,13 @@
+@@ -1666,7 +1666,10 @@
+     } else if (scrollTarget !== void 0) {
+       targetId = getId(state, scrollTarget);
+     } else if (idsInView.length > 0 && state.didContainersLayout && !dataChanged) {
+-      targetId = idsInView.find((id) => indexByKey.get(id) !== void 0);
++      targetId = idsInView.find((id) => {
++        const index = indexByKey.get(id);
++        return index !== void 0 && (!shouldRestorePosition || shouldRestorePosition(state.props.data[index], index, state.props.data));
++      });
+     }
+     if (dataChanged && idsInView.length > 0 && state.didContainersLayout) {
+       for (let i = 0; i < idsInView.length; i++) {
+@@ -4669,9 +4672,13 @@
        let contentBelowAnchor = 0;
        let hasUnknownTailSize = false;
        for (let index = anchorIndex; index < data.length; index++) {
@@ -1510,7 +1534,7 @@ index 95465f2ab89ce41a10553f58af83618f7310e83c..8d6de9ad3d81632d855bc0234c846a09
            hasUnknownTailSize = true;
          }
          if (effectiveSize !== null && effectiveSize !== void 0 && effectiveSize > 0) {
-@@ -4681,7 +4685,8 @@
+@@ -4681,7 +4688,8 @@
        contentBelowAnchor = Math.max(0, contentBelowAnchor - ctx.scrollAxisGap);
        contentBelowAnchor += (ctx.values.get("footerSize") || 0) + getStylePaddingEnd(state.props);
        isReady = !hasUnknownTailSize;
@@ -1520,7 +1544,7 @@ index 95465f2ab89ce41a10553f58af83618f7310e83c..8d6de9ad3d81632d855bc0234c846a09
      } else if (anchorIndex >= 0) {
        isReady = false;
      }
-@@ -4701,6 +4706,12 @@
+@@ -4701,6 +4709,12 @@
        updateScroll(ctx, state.scroll, true, { markHasScrolled: false });
      }
      (_b = anchoredEndSpace == null ? void 0 : anchoredEndSpace.onReady) == null ? void 0 : _b.call(anchoredEndSpace, { anchorIndex: nextAnchorIndex, anchorKey: nextAnchorKey, size: nextSize });
@@ -1533,7 +1557,7 @@ index 95465f2ab89ce41a10553f58af83618f7310e83c..8d6de9ad3d81632d855bc0234c846a09
    }
    return nextSize;
  }
-@@ -4901,7 +4912,9 @@
+@@ -4901,7 +4915,9 @@
    const prevSize = getItemSize(ctx, itemKey, index, itemData, void 0, void 0, void 0, resolvedItemSize);
    const rawSize = horizontal ? sizeObj.width : sizeObj.height;
    const prevSizeKnown = sizesKnown.get(itemKey);
@@ -1544,7 +1568,7 @@ index 95465f2ab89ce41a10553f58af83618f7310e83c..8d6de9ad3d81632d855bc0234c846a09
    sizesKnown.set(itemKey, size);
    if (fixedItemSize === void 0 && size > 0) {
      itemType != null ? itemType : itemType = getItemType ? (_b = getItemType(itemData, index)) != null ? _b : "" : "";
-@@ -6425,8 +6438,8 @@
+@@ -6425,8 +6441,8 @@
                window.getComputedStyle(contentNode)[axis.paddingEndProp]
              );
              const temporaryPaddingEnd = `${(currentPaddingEnd || 0) + pad}px`;
@@ -1554,7 +1578,7 @@ index 95465f2ab89ce41a10553f58af83618f7310e83c..8d6de9ad3d81632d855bc0234c846a09
              void contentNode.offsetHeight;
              scrollBy();
              if (resetPaddingRafRef.current !== void 0) {
-@@ -6990,7 +7003,12 @@
+@@ -6990,7 +7006,12 @@
    state.lastNativeScrollTime = Date.now();
    if (state.scrollingTo && state.scrollingTo.offset >= newScroll) {
      const maxOffset = clampScrollOffset(ctx, newScroll, state.scrollingTo);
