@@ -2,6 +2,7 @@ import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
+import { StopGlyph } from "~/components/ui/stops";
 import { PersonAvatar } from "~/components/zerops/primitives";
 
 import { definePlayground, jsxCode, jsxElement } from "../kitPlayground";
@@ -19,9 +20,11 @@ const PEOPLE = [
 export default definePlayground({
   section: "section",
   name: "Section",
-  imports: 'import { Section } from "~/components/ui/section";',
+  imports:
+    'import { Section } from "~/components/ui/section";\nimport { StopGlyph } from "~/components/ui/stops";',
   controls: {
     title: { kind: "text", note: "names the rows under it" },
+    mark: { kind: "boolean", note: "a place's mark before the title" },
     count: { kind: "text", note: "how many, beside the title" },
     action: { kind: "text", note: "its one action at the line's end; empty: none" },
     actionWraps: {
@@ -38,6 +41,7 @@ export default definePlayground({
   },
   initial: {
     title: "People",
+    mark: false,
     count: "3",
     action: "Add access",
     actionWraps: false,
@@ -45,7 +49,7 @@ export default definePlayground({
     level: "2",
     size: "page",
   },
-  render: ({ title, count, action, actionWraps, line, level, size }) => (
+  render: ({ title, mark, count, action, actionWraps, line, level, size }) => (
     <div className="w-[28rem]">
       <Section
         action={
@@ -59,6 +63,7 @@ export default definePlayground({
         count={count === "" ? undefined : count}
         level={level === "3" ? 3 : 2}
         line={line === "" ? undefined : line}
+        mark={mark ? <StopGlyph label="Stage environment" stop={3} /> : undefined}
         size={size}
         title={title}
       >
@@ -75,11 +80,12 @@ export default definePlayground({
       </Section>
     </div>
   ),
-  jsx: ({ title, count, action, actionWraps, line, level, size }) =>
+  jsx: ({ title, mark, count, action, actionWraps, line, level, size }) =>
     jsxElement(
       "Section",
       {
         title,
+        mark: mark ? jsxCode('<StopGlyph label="Stage environment" stop={3} />') : undefined,
         count: count === "" ? undefined : count,
         action:
           action === ""
@@ -95,6 +101,7 @@ export default definePlayground({
   usage: {
     do: [
       "Head a group of rows with it: the heading hugs its rows, groups stand twice as far apart.",
+      "Put a place's mark in the section heading when the section names the place.",
       "Give it one action at most, a ghost Button at the line's end.",
       "Say what the section is for in its line when its title alone does not.",
       "Use level 3 inside a sheet or a panel whose page already has its h2.",

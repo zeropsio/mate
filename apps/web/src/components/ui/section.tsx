@@ -15,6 +15,8 @@ interface SectionHeaderProps extends Omit<
   useRender.ComponentProps<"header">,
   "title" | "children"
 > {
+  /** The section's own mark, before its title. */
+  readonly mark?: ReactNode;
   readonly title: ReactNode;
   /**
    * A nonzero row count or a short fact about the rows ("v0.1.3, released 7d ago"), beside the title.
@@ -55,6 +57,7 @@ function SectionHeader({
   className,
   render,
   id,
+  mark,
   title,
   count,
   action,
@@ -84,6 +87,12 @@ function SectionHeader({
       <span className={cn("min-w-0 truncate", wrapTitle)}>{title}</span>
     ) : (
       title
+    );
+  const leading =
+    mark === undefined || mark === null || mark === false ? null : (
+      <span className="flex shrink-0 items-center" data-slot="section-mark">
+        {mark}
+      </span>
     );
   // A fold's count stands as a `Badge` count after its words (a mark of its own where it is one:
   // the checks' passed mark and figure); an open label's after " · "; a group's is a badge beside
@@ -130,6 +139,7 @@ function SectionHeader({
           aria-hidden="true"
           className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/fold:rotate-90 motion-reduce:transition-none"
         />
+        {leading}
         <span className={cn("min-w-0 truncate", wrapTitle)}>{said}</span>
       </CollapsibleTrigger>
     </Heading>
@@ -139,11 +149,17 @@ function SectionHeader({
         panel
           ? "m-0 min-w-0 truncate text-body font-medium text-muted-foreground"
           : "m-0 flex min-w-0 items-center gap-2 truncate font-semibold text-[15px] text-foreground leading-5",
+        panel && leading !== null && "flex items-center gap-1.5",
         wrapTitle,
       )}
       id={id}
     >
-      {said}
+      {leading}
+      {panel && leading !== null ? (
+        <span className={cn("min-w-0 truncate", wrapTitle)}>{said}</span>
+      ) : (
+        said
+      )}
     </Heading>
   );
   const titleLine = (
@@ -189,6 +205,7 @@ function SectionHeader({
 }
 
 interface SectionProps extends Omit<useRender.ComponentProps<"section">, "title"> {
+  readonly mark?: SectionHeaderProps["mark"];
   readonly title: ReactNode;
   readonly count?: ReactNode;
   readonly action?: ReactNode;
@@ -202,6 +219,7 @@ interface SectionProps extends Omit<useRender.ComponentProps<"section">, "title"
 function Section({
   className,
   render,
+  mark,
   title,
   count,
   action,
@@ -223,6 +241,7 @@ function Section({
           count={count}
           level={level}
           line={line}
+          mark={mark}
           size={size}
           title={title}
         />

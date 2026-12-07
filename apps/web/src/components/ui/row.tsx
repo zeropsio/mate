@@ -3,13 +3,14 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
+import { ArrowUpRightIcon } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 
 /**
  * One row for every list: a leading mark (a Mate's face, a person, an icon), its title with the
- * badges after it and its meta at the end on one line, and at most one muted line under it. The
+ * badges after it, meta and a control on one line, with a muted line or a reading below it. The
  * title holds its room: badges give way first, a whole badge at a time, and the title truncates
  * only once none is left. Meta is one line and never wraps.
  *
@@ -32,9 +33,10 @@ const rowVariants = cva("group/row relative flex min-w-0 gap-3 text-left outline
       xs: "min-h-6 gap-2 rounded-control px-1.5 py-0.5",
       sm: "min-h-11 rounded-control px-3 py-2.5",
       touch: "min-h-11 rounded-control px-3 py-2",
-      md: "min-h-12 rounded-card px-2.5 py-2",
-      lg: "min-h-15.75 rounded-card px-2.5 py-2.75",
-      "lg-line": "min-h-12 rounded-card px-2.5 py-1.5",
+      md: "min-h-12 rounded-card px-2.5 py-2 [--row-line-height:--spacing(5)]",
+      lg: "min-h-15.75 rounded-card px-2.5 py-2.75 [--row-head-height:--spacing(5.5)] [--row-line-height:--spacing(5.5)]",
+      "lg-line":
+        "min-h-12 rounded-card px-2.5 py-1.5 [--row-head-height:--spacing(5.5)] [--row-line-height:--spacing(5.5)]",
       bar: "min-h-8 w-full gap-2 rounded-control pe-3.5",
     },
     /**
@@ -87,13 +89,13 @@ const LEAD_CLASS: Record<RowSize, string> = {
 };
 
 const HEAD_CLASS: Record<RowSize, string> = {
-  xs: "h-5 text-caption leading-5",
-  sm: "h-5 text-body leading-5",
-  touch: "h-5 text-body leading-5",
-  md: "h-5 text-body leading-5",
-  lg: "h-5.5 text-[15px] leading-5.25",
-  "lg-line": "h-5.5 text-[15px] leading-5.25",
-  bar: "min-h-5 text-body leading-5",
+  xs: "text-caption leading-5",
+  sm: "text-body leading-5",
+  touch: "text-body leading-5",
+  md: "text-body leading-5",
+  lg: "text-[15px] leading-5.25",
+  "lg-line": "text-[15px] leading-5.25",
+  bar: "text-body leading-5",
 };
 
 /** The badges' line height plus the 6 px room above it (`pt-1.5`) a corner mark hangs into. */
@@ -108,18 +110,18 @@ const BADGES_CLASS: Record<RowSize, string> = {
 };
 
 const LINE_CLASS: Record<RowSize, string> = {
-  xs: "text-caption leading-4",
-  sm: "text-caption leading-4",
-  touch: "text-caption leading-4",
-  md: "text-line leading-5",
-  lg: "text-body leading-5.5",
-  "lg-line": "text-body leading-5.5",
-  bar: "text-caption leading-4",
+  xs: "text-caption",
+  sm: "text-caption",
+  touch: "text-caption",
+  md: "text-line",
+  lg: "text-body",
+  "lg-line": "text-body",
+  bar: "text-caption",
 };
 
-interface RowSlotsProps
+interface RowLayoutProps
   extends
-    Omit<useRender.ComponentProps<"div">, "title" | "children">,
+    Omit<useRender.ComponentProps<"div">, "title" | "children" | "render">,
     VariantProps<typeof rowVariants> {
   readonly columns?: false;
   /** A Mate's face, a person, an icon: what the row is, at the size the row's `size` holds. */
@@ -131,13 +133,21 @@ interface RowSlotsProps
   readonly strong?: boolean;
   /** Marks after the title that give way before it does, a whole one at a time. */
   readonly badges?: ReactNode;
-  /** At the line's end: a time, a count, a state's word. One line, never wrapped. */
+  /** At the title's end: a time, a count, a state's word or a group of faces. */
   readonly meta?: ReactNode;
   /** One muted line under the title; truncated unless `lineWraps`. */
   readonly line?: ReactNode;
   /** A setting's description: its whole sentence, wrapped. */
   readonly lineWraps?: boolean;
-  /** A control at the row's end, centred on it: a switch, a select, a menu. */
+  /** A chart or meters below the title, in place of the muted line when present. */
+  readonly reading?: ReactNode;
+  /** Hold the two-line height when the line is absent, with the title vertically centred. */
+  readonly holdLine?: boolean;
+}
+
+interface RowControlProps extends RowLayoutProps, Pick<useRender.ComponentProps<"div">, "render"> {
+  readonly externalHref?: undefined;
+  /** A control on the title's line: a switch, a verb or a menu. */
   readonly control?: ReactNode;
   /**
    * A setting's row on a phone: its control stands on the title's line, and a field (a select,
@@ -145,11 +155,22 @@ interface RowSlotsProps
    */
   readonly fieldUnder?: boolean;
   /**
-   * A short control (a two-way choice) that stays on the title's line however narrow the row:
-   * the words truncate first. A person's access in a narrow picker.
+   * A short control (a switch or a two-way choice) stays on the title's line however narrow the
+   * row: the words truncate first.
    */
   readonly controlStays?: boolean;
 }
+
+interface RowExternalProps extends RowLayoutProps {
+  /** The whole row opens this address in a new tab, with an arrow in the end slot. */
+  readonly externalHref: string;
+  readonly render?: never;
+  readonly control?: never;
+  readonly fieldUnder?: never;
+  readonly controlStays?: never;
+}
+
+type RowSlotsProps = RowControlProps | RowExternalProps;
 
 function RowSlots({
   columns: _slots,
@@ -166,23 +187,32 @@ function RowSlots({
   meta,
   line,
   lineWraps = false,
+  reading,
+  holdLine = false,
+  externalHref,
   control,
   fieldUnder = false,
   controlStays = false,
   ...props
 }: RowSlotsProps) {
-  const lined = line !== undefined && line !== null && line !== false;
+  const hasReading = reading !== undefined && reading !== null && reading !== false;
+  const hasDetail = hasReading || (line !== undefined && line !== null && line !== false);
   const rowSize = size ?? "md";
-  const hasControl = control !== undefined && control !== null;
+  const external = externalHref !== undefined;
+  const hasEnd = external || (control !== undefined && control !== null && control !== false);
+  const endWraps = hasEnd && !external && !controlStays;
+  // Readings can be block content. Text-only rows can also stand in a button.
+  const Body = hasReading ? "div" : "span";
   // A bar keeps its lead column with nothing in it, so its words stand in the card's grid.
   const hasLead = (lead !== undefined && lead !== null) || rowSize === "bar";
   const defaultProps = {
     className: cn(
-      rowVariants({ size: rowSize, pressable, picked }),
+      "[--row-head-height:--spacing(5)] [--row-line-height:--spacing(4)]",
+      rowVariants({ size: rowSize, pressable: external ? true : pressable, picked }),
       // The mark stands on the title's line however many lines follow; a one-line row centres it.
-      lined || rowSize === "lg" ? "items-start" : "items-center",
+      hasDetail || (rowSize === "lg" && !holdLine) ? "items-start" : "items-center",
       // A control that leaves the words less than 12rem goes under them, at the row's end.
-      hasControl && !controlStays && "flex-wrap",
+      endWraps && "flex-wrap",
       className,
     ),
     "data-slot": "row",
@@ -199,11 +229,22 @@ function RowSlots({
             {lead}
           </span>
         ) : null}
-        <span
-          className={cn("flex min-w-0 flex-1 flex-col", hasControl && !controlStays && "basis-48")}
+        <Body
+          className={cn(
+            "flex min-w-0 flex-1 flex-col",
+            endWraps && "basis-48",
+            holdLine && "min-h-[calc(var(--row-head-height)+var(--row-line-height))]",
+            holdLine && !hasDetail && "justify-center",
+          )}
           data-slot="row-body"
         >
-          <span className={cn("flex min-w-0 items-center gap-2", HEAD_CLASS[rowSize])}>
+          <span
+            className={cn(
+              "flex min-w-0 items-center gap-2",
+              rowSize === "bar" ? "min-h-(--row-head-height)" : "h-(--row-head-height)",
+              HEAD_CLASS[rowSize],
+            )}
+          >
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
               <span
                 className={cn(
@@ -244,10 +285,14 @@ function RowSlots({
               </span>
             )}
           </span>
-          {lined ? (
+          {hasReading ? (
+            <div className="min-w-0" data-slot="row-reading">
+              {reading}
+            </div>
+          ) : hasDetail ? (
             <span
               className={cn(
-                "min-w-0 text-muted-foreground",
+                "min-w-0 text-muted-foreground leading-(--row-line-height)",
                 LINE_CLASS[rowSize],
                 lineWraps ? "max-w-xl" : "truncate",
               )}
@@ -256,17 +301,29 @@ function RowSlots({
               {line}
             </span>
           ) : null}
-        </span>
-        {hasControl ? (
+        </Body>
+        {hasEnd ? (
           <span
             className={cn(
-              "ms-auto flex shrink-0 items-center gap-2 self-center",
+              "ms-auto flex shrink-0 items-center gap-2",
+              // Keep the control's natural height for wrapping. Its centre sits on the title
+              // line while there's room beside the words.
+              hasDetail
+                ? "self-start translate-y-[calc((var(--row-head-height)-100%)/2)]"
+                : "self-center",
               fieldUnder &&
-                "max-sm:self-start max-sm:has-[[data-slot=select-trigger],[data-slot=input-control],[data-slot=number-field],input[type=range]]:basis-full max-sm:**:data-[slot=select-trigger]:min-h-9",
+                "max-sm:self-start max-sm:has-[[data-slot=select-trigger],[data-slot=input-control],[data-slot=number-field],input[type=range]]:basis-full max-sm:has-[[data-slot=select-trigger],[data-slot=input-control],[data-slot=number-field],input[type=range]]:translate-y-0 max-sm:**:data-[slot=select-trigger]:min-h-9",
             )}
             data-slot="row-control"
           >
-            {control}
+            {external ? (
+              <>
+                <ArrowUpRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+                <span className="sr-only">(opens in a new tab)</span>
+              </>
+            ) : (
+              control
+            )}
           </span>
         ) : null}
       </>
@@ -276,7 +333,7 @@ function RowSlots({
   return useRender({
     defaultTagName: "div",
     props: mergeProps<"div">(defaultProps, props),
-    render,
+    render: external ? <a href={externalHref} rel="noopener noreferrer" target="_blank" /> : render,
   });
 }
 
@@ -357,9 +414,10 @@ function RowColumns({
   });
 }
 
-// The slotted form is the last overload: it is the one `ComponentProps<typeof Row>` names.
+// The form that takes a render is last so ComponentProps<typeof Row> can be spread into it.
 function Row(props: RowColumnsProps): ReactElement;
-function Row(props: RowSlotsProps): ReactElement;
+function Row(props: RowExternalProps): ReactElement;
+function Row(props: RowControlProps): ReactElement;
 function Row(props: RowSlotsProps | RowColumnsProps): ReactElement {
   return props.columns === true ? <RowColumns {...props} /> : <RowSlots {...props} />;
 }

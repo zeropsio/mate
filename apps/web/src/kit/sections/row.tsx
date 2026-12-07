@@ -5,19 +5,115 @@ import {
   GitPullRequestIcon,
   MoreHorizontalIcon,
 } from "lucide-react";
+import { useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
+import { ChartPlot } from "~/components/ui/chart";
 import { Dot } from "~/components/ui/dot";
+import { List } from "~/components/ui/list";
 import { Row } from "~/components/ui/row";
-import { MateFace, PersonAvatar } from "~/components/zerops/primitives";
+import { Section } from "~/components/ui/section";
+import { StopGlyph } from "~/components/ui/stops";
+import { Switch } from "~/components/ui/switch";
+import { Text } from "~/components/ui/text";
+import { MateFace, PersonAvatar, PersonAvatarStack } from "~/components/zerops/primitives";
 
 import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
 
+const OWNERS = [
+  { key: "petra", name: "Petra Malá", avatarUrl: null },
+  { key: "jan", name: "Jan Svoboda", avatarUrl: null },
+  { key: "chen", name: "Chen Wei", avatarUrl: null },
+];
+const CPU_NOW = 29;
+const CPU_SAMPLES = [22, 48, 35, 64, 41, 12, CPU_NOW];
+
+function SettingsRows() {
+  const [autoDeploy, setAutoDeploy] = useState(true);
+
+  return (
+    <Section
+      className="w-full max-w-3xl"
+      mark={<StopGlyph label="Stage environment" stop={3} />}
+      title="Stage"
+    >
+      <Card size="rows" variant="flat">
+        <List render={<ul />}>
+          <li>
+            <Row
+              externalHref="https://example.com"
+              holdLine
+              line="web"
+              meta="Dec 6"
+              title="example.com"
+            />
+          </li>
+          <li>
+            <Row
+              control={
+                <Switch
+                  aria-label="Auto-deploy"
+                  checked={autoDeploy}
+                  onCheckedChange={setAutoDeploy}
+                />
+              }
+              controlStays
+              holdLine
+              line={autoDeploy ? "Deploy changes from main" : undefined}
+              title="Auto-deploy"
+            />
+          </li>
+          <li>
+            <Row
+              holdLine
+              meta={
+                <span className="flex items-center">
+                  <span className="sr-only">{OWNERS.map((person) => person.name).join(", ")}</span>
+                  <PersonAvatarStack people={OWNERS} shown={3} />
+                </span>
+              }
+              title="Owners"
+            />
+          </li>
+          <li>
+            <Row
+              reading={
+                <div className="flex max-w-44 flex-col gap-1">
+                  <ChartPlot className="h-8">
+                    {CPU_SAMPLES.map((sample) => (
+                      <span
+                        aria-hidden="true"
+                        className="min-w-0 flex-1 rounded-t-mark bg-muted-foreground/70"
+                        key={sample}
+                        style={{ height: `${String(sample)}%` }}
+                      />
+                    ))}
+                  </ChartPlot>
+                  <Text variant="meta">{CPU_NOW}% now · Last hour</Text>
+                </div>
+              }
+              title="CPU"
+            />
+          </li>
+        </List>
+      </Card>
+    </Section>
+  );
+}
+
 function RowSpecimens() {
   return (
     <Specimens>
+      <SpecimenBlock title="Settings rows">
+        <SpecimenGrid size="page">
+          <Specimen label="<Row externalHref | control | meta | reading | holdLine>">
+            <SettingsRows />
+          </Specimen>
+        </SpecimenGrid>
+      </SpecimenBlock>
       <SpecimenBlock note="24 px rows for a tree or a dense list." title="Extra small">
         <SpecimenGrid size="lg">
           <Specimen label='size="xs" pressable lead={<FolderIcon />} meta' note="A file tree">
@@ -289,7 +385,7 @@ export default defineKitSection({
   id: "row",
   title: "Row",
   purpose:
-    "One row for every list: a leading mark, its title with badges and meta on one line, at most one muted line under it. Sizes follow what it leads with, from a tree's 24 px xs to the menu's lg, and bar for the run card's line; a thumbnail lead for a picture; columns puts its cells in its list's columns. Pressable lights its own ground.",
+    "A list item with a title, optional lead, badges, meta and control. A muted line or a reading can sit below the title. Hold that height when the line can come and go.",
   group: "Chosen",
   kind: "Data",
   source: "apps/web/src/components/ui/row.tsx",
