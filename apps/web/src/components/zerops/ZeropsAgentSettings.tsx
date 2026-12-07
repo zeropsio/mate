@@ -12,7 +12,6 @@ import {
   type ZeropsAgentId,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import type { ReactNode } from "react";
 
 import { Card } from "~/components/ui/card";
 import { Section } from "~/components/ui/section";
@@ -51,7 +50,6 @@ export function ZeropsAgentSettings({
   signInDemanded = false,
   conversationAgentId,
   openAgentSignIn,
-  children,
 }: {
   readonly environmentId: EnvironmentId | null;
   readonly projectId?: string | undefined;
@@ -64,7 +62,6 @@ export function ZeropsAgentSettings({
   readonly signInDemanded?: boolean;
   readonly conversationAgentId?: ZeropsAgentId | undefined;
   readonly openAgentSignIn: AgentSettingsActions["signIn"];
-  readonly children?: ReactNode;
 }) {
   const auth = useZeropsAgentAuth(environmentId);
   // Keep the raw credential evidence here. The send gate and sign-in dialog treat an unrecorded
@@ -172,16 +169,12 @@ export function ZeropsAgentSettings({
         embedded
       >
         {openCode}
-        {children}
       </ZeropsAgentAuthCard>
     );
   } else {
     const recorded = recordedAgentRows(recordedAgentSignIns(digest), viewer, nameOf);
     const unknown = authView.unknown;
-    // React draws nothing for false, so a caller's `cond && <Row />` counts as no row.
-    const extra = children === false ? null : children;
-    if (recorded.length === 0 && unknown === null && openCode === null && extra == null)
-      return null;
+    if (recorded.length === 0 && unknown === null && openCode === null) return null;
     content = (
       <>
         {recorded.map(({ id, line }) => (
@@ -204,7 +197,6 @@ export function ZeropsAgentSettings({
             </Text>
           ))}
         {openCode}
-        {children}
       </>
     );
   }

@@ -157,12 +157,10 @@ export function MateSettingRow({
   title,
   line,
   render,
-  control,
 }: {
   readonly title: string;
   readonly line?: ReactNode;
   readonly render?: ReactElement | undefined;
-  readonly control?: ReactNode;
 }) {
   return (
     <Row
@@ -170,7 +168,6 @@ export function MateSettingRow({
       title={<Text variant="heading">{title}</Text>}
       line={line}
       lineWraps={render === undefined}
-      control={control}
       {...(render && {
         holdLine: true,
         render,
