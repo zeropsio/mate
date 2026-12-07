@@ -129,9 +129,19 @@ const keyboardOpens = (openType: string) => openType === "keyboard";
 /** A part's press around its look: the kit's bare Button, round. */
 const PRESS = "group/part flex flex-none";
 
-/** A part's look: one height, one centre line, the item's hover ground and while it is open. */
-const PART =
-  "inline-flex h-10 flex-none items-center gap-2 rounded-full px-3.5 text-body font-medium whitespace-nowrap transition-colors duration-150 ease-out-strong pointer-fine:group-hover/part:bg-item-hover group-data-popup-open/part:bg-item-hover group-data-tight/pill:gap-1.5 group-data-tight/pill:px-2.5";
+/** A part's box: one height, one centre line. */
+const PART_BOX =
+  "inline-flex h-10 flex-none items-center gap-2 rounded-full px-3.5 text-body font-medium whitespace-nowrap group-data-tight/pill:gap-1.5 group-data-tight/pill:px-2.5";
+
+/** A part's look: its box on the item's hover ground, under the pointer and while it is open. */
+const PART = `${PART_BOX} transition-colors duration-150 ease-out-strong pointer-fine:group-hover/part:bg-item-hover group-data-popup-open/part:bg-item-hover`;
+
+/**
+ * The Mate's part is two presses around its crew's, and one ground: it lights whole under either
+ * press and while its popover is open, never as two capsules side by side.
+ */
+const MATE_GROUND =
+  "relative inline-flex h-10 flex-none items-center rounded-full transition-colors duration-150 ease-out-strong pointer-fine:has-[[data-app-bar-mate-press]:hover]:bg-item-hover";
 
 /** Between the pill's parts: a hairline. */
 function PartRule() {
@@ -492,23 +502,29 @@ export function AppBarView({
     crewmate === null ? (
       <Popover onOpenChange={setMateOpen} open={mateOpen}>
         <span
-          className={cn(
-            "relative inline-flex h-10 flex-none items-center rounded-full transition-colors duration-150 ease-out-strong",
-            mateOpen && "bg-item-hover",
-          )}
+          className={cn(MATE_GROUND, mateOpen && "bg-item-hover")}
           data-app-bar-mate=""
           ref={mateSegment}
         >
           <Said said={MATE_BAR_WORDS.mateSaid(mate.name)}>
-            <PopoverTrigger render={<Button className={PRESS} shape="round" variant="bare" />}>
+            <PopoverTrigger
+              data-app-bar-mate-press=""
+              render={<Button className={PRESS} shape="round" variant="bare" />}
+            >
               <span
                 className={cn(
-                  PART,
+                  PART_BOX,
                   "gap-2.5 ps-2 pe-1 group-data-tight/pill:ps-1.5 group-data-tight/pill:pe-1 group-data-tight/pill:group-data-fold-version/pill:ps-1 group-data-tight/pill:group-data-fold-version/pill:pe-0.5",
                 )}
               >
                 {mateFaceSlot === undefined ? mateFace(24, mate) : mateFaceSlot(mateFace(24, mate))}
-                <span className="text-typed font-semibold group-data-fold-mate-name/pill:hidden">
+                <span
+                  className={cn(
+                    "text-typed font-semibold group-data-fold-mate-name/pill:hidden",
+                    // The part ends at the name where no crew and no stop follow it.
+                    bar.crew === null && !stopsShown && "me-2.5 group-data-tight/pill:me-1.5",
+                  )}
+                >
                   {mate.name}
                 </span>
               </span>
@@ -555,10 +571,13 @@ export function AppBarView({
             </Reveal>
           </span>
           <Reveal shown={stopsShown}>
-            <PopoverTrigger render={<Button className={PRESS} shape="round" variant="bare" />}>
+            <PopoverTrigger
+              data-app-bar-mate-press=""
+              render={<Button className={PRESS} shape="round" variant="bare" />}
+            >
               <span
                 className={cn(
-                  PART,
+                  PART_BOX,
                   "ps-1 pe-4 group-data-tight/pill:ps-0.5 group-data-tight/pill:pe-2.5 group-data-tight/pill:group-data-fold-version/pill:pe-1.5",
                 )}
               >
