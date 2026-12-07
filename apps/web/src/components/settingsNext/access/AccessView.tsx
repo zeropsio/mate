@@ -1,7 +1,5 @@
-import { Link } from "@tanstack/react-router";
-import { agoWords } from "@t3tools/shared/timeWords";
-import { ChevronRightIcon } from "lucide-react";
-import { useState } from "react";
+import { ChevronDownIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
 import { AccessOperationRow } from "~/components/settings/AccessOperationRow";
 import { Badge } from "~/components/ui/badge";
@@ -16,7 +14,6 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { Failure } from "~/components/ui/failure";
-import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
 import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
@@ -35,7 +32,6 @@ import { AddAccessPicker, type AccessPick } from "~/components/zerops/projects/P
 import { cellKey, ProjectGrantCell } from "~/components/zerops/projects/ProjectAccessTable";
 import type { AccessRow, CellChoice } from "~/components/zerops/projects/accessTable.logic";
 import { cn } from "~/lib/utils";
-import { useNowMs } from "~/zerops/useNowMs";
 
 import {
   addAccessKey,
@@ -47,7 +43,7 @@ import {
 type People = Extract<AccessPanel["people"], { readonly kind: "ready" }>;
 type RequestActions = Pick<
   ReturnType<typeof import("~/zerops/useReadAccessRequests").useReadAccessRequests>,
-  "busy" | "troubles" | "grant" | "decline"
+  "busy" | "troubles" | "grant" | "decline" | "retry"
 >;
 
 interface GrantActions {
@@ -59,34 +55,39 @@ interface GrantActions {
   readonly troubles: Readonly<Record<string, string>>;
 }
 
+// The two sections share their header and card tracks on wide pages. In one column, the
+// merge setting stays with the roles above it.
+const ACCESS_COLUMNS = "grid min-w-0 gap-8 @2xl:grid-cols-2 @2xl:gap-x-5 @2xl:gap-y-2";
+const ACCESS_COLUMN = "@2xl:row-span-2 @2xl:grid @2xl:grid-rows-subgrid";
+const TITLE_CONTROL = "*:data-[slot=row-control]:self-start";
+const GRANT_RULE = "Developers reach only what they are given here.";
+
 export function AccessView({
-  canInvite = false,
   facts,
-  organization,
   grantActions,
   requestActions,
+  onInvite,
   onMerging,
 }: {
-  readonly canInvite?: boolean;
   readonly facts: AccessFacts;
-  readonly organization: string | undefined;
   readonly grantActions?: GrantActions;
   readonly requestActions?: RequestActions;
+  readonly onInvite?: (() => void) | undefined;
   readonly onMerging?: () => void;
 }) {
   const panel = projectAccessPanel(facts, {
     grants: grantActions !== undefined,
     requests: requestActions !== undefined,
     merging: onMerging !== undefined,
+    invite: onInvite !== undefined,
   });
   const { people, requests } = panel;
-  const now = useNowMs(false);
   const recovery = panel.canRecover ? grantActions : undefined;
   const grantDetails =
     panel.changes.length === 0 ? null : (
-      <List aria-label="Access changes" render={<ul />}>
+      <Card aria-label="Access changes" render={<ul role="list" />} size="rows">
         {panel.changes.map(({ operation, person }) => (
-          <li className="grid gap-1 py-2" key={operation.id}>
+          <li className="grid gap-1 px-2.5 py-2" key={operation.id}>
             {person === undefined ? null : <Text variant="heading">{person.name}</Text>}
             <AccessOperationRow
               address={person?.email ?? null}
@@ -97,177 +98,215 @@ export function AccessView({
             />
           </li>
         ))}
-      </List>
+      </Card>
     );
 
   return (
     <div className={cn(PAGE_TAB_BODY, "@container")} data-part="project-access">
-      {panel.requestFailure === undefined ? null : (
-        <Failure cause={panel.requestFailure} size="line" />
-      )}
-      {requests.length === 0 ? null : (
-        <Section count={requests.length} title="Asking for access">
-          <Card size="rows" tone="attention">
-            <List render={<ul />}>
-              {requests.map(({ request, person, place, canGrant, canDecline, granting }) => {
-                const name = person?.name ?? "Someone";
-                const busy = requestActions?.busy.has(request.id) === true;
-                const trouble = requestActions?.troubles[request.id];
-                return (
-                  <li key={request.id}>
-                    <Row
-                      control={
-                        canDecline || canGrant ? (
-                          <>
-                            {canDecline && requestActions ? (
-                              <Button
-                                disabled={busy}
-                                onClick={() => requestActions.decline(request)}
-                                size="sm"
-                                variant="ghost"
-                              >
-                                Decline
-                              </Button>
-                            ) : null}
-                            {canGrant && requestActions ? (
-                              <Button
-                                disabled={busy || granting}
-                                onClick={() => requestActions.grant(request)}
-                                size="sm"
-                                variant="secondary"
-                              >
-                                Let them read
-                              </Button>
-                            ) : null}
-                          </>
-                        ) : null
-                      }
-                      lead={<PersonAvatar name={name} picture={person?.avatarUrl} size={32} />}
-                      line={
-                        <>
-                          Asks to read {place ?? "a place in this project"} ·{" "}
-                          <time dateTime={request.askedAt}>
-                            {agoWords(request.askedAt, now, { style: "compact" })}
-                          </time>
-                        </>
-                      }
-                      lineWraps
-                      size="md"
-                      title={name}
-                    />
-                    {trouble === undefined ? null : <Failure cause={trouble} size="line" />}
-                  </li>
-                );
-              })}
-            </List>
-          </Card>
+      {panel.requestFailure === undefined || requestActions === undefined ? null : (
+        <Section title="Asking for access">
+          <Failure
+            action={
+              <Button onClick={requestActions.retry} size="sm" variant="secondary">
+                Try again
+              </Button>
+            }
+            cause={panel.requestFailure}
+            size="line"
+          />
         </Section>
       )}
-
-      <Section
-        action={
-          canInvite ? (
-            <Button
-              render={<Link search={{ project: facts.appId }} to="/settings/team/invite" />}
-              size="sm"
-              variant="secondary"
-            >
-              Invite a person…
-            </Button>
-          ) : undefined
-        }
-        count={
-          people.kind !== "ready"
-            ? undefined
-            : people.invited === 0
-              ? people.count
-              : `${String(people.count)} · ${String(people.invited)} invited`
-        }
-        line={panel.readOnlyLine}
-        title="By role"
-      >
-        {people.kind === "reading" ? (
-          <Loading count={3} label="Who has access" shape="rows" />
-        ) : people.kind === "unreadable" ? (
-          <Failure cause={people.line} size="line" />
-        ) : people.roles.length === 0 ? null : (
-          <Card size="rows">
-            <List render={<ul />}>
-              {people.roles.map(({ role, title, line, joined, people: members }) => (
+      {requests.length > 0 && requestActions ? (
+        <AccessRequests actions={requestActions} requests={requests} />
+      ) : null}
+      <div className={ACCESS_COLUMNS}>
+        <Section
+          action={
+            panel.canInvite && people.kind !== "reading" ? (
+              <Button onClick={onInvite} size="sm" variant="secondary">
+                Invite a person…
+              </Button>
+            ) : null
+          }
+          actionWraps
+          className={ACCESS_COLUMN}
+          title="By role"
+        >
+          <div className="grid min-w-0 content-start gap-8">
+            {people.kind === "reading" ? (
+              <Card size="rows">
+                <Loading count={4} label="Reading people by role" />
+              </Card>
+            ) : people.kind === "unreadable" ? (
+              <Failure cause={people.line} size="line" />
+            ) : (
+              <Roles roles={people.roles} />
+            )}
+            <Card size="rows">
+              {people.kind === "reading" ? (
+                <Loading count={1} label="Reading who merges and releases" />
+              ) : (
                 <Row
-                  control={<PersonAvatarStack people={members} shown={4} />}
+                  className={TITLE_CONTROL}
+                  control={
+                    panel.merging.canChange ? (
+                      <Button onClick={onMerging} size="sm" variant="secondary">
+                        Change…
+                      </Button>
+                    ) : null
+                  }
                   controlStays
-                  key={role}
-                  line={line}
-                  lineWraps
+                  line={
+                    panel.merging.line ?? (
+                      <Skeleton aria-label="Reading merge permissions" className="h-4 w-32" />
+                    )
+                  }
+                  size="sm"
+                  title="Who merges and releases"
+                />
+              )}
+            </Card>
+          </div>
+        </Section>
+        {people.kind === "reading" ? (
+          <Section className={ACCESS_COLUMN} line={GRANT_RULE} title="By a grant">
+            <Card className="self-start" size="rows">
+              <Loading count={2} label="Reading grants" />
+            </Card>
+          </Section>
+        ) : people.kind === "ready" ? (
+          <Grants actions={grantActions} activeChanges={panel.activeChanges} people={people}>
+            {grantDetails}
+          </Grants>
+        ) : null}
+      </div>
+      {people.kind === "unreadable" ? grantDetails : null}
+    </div>
+  );
+}
+
+function AccessRequests({
+  requests,
+  actions,
+}: {
+  readonly requests: AccessPanel["requests"];
+  readonly actions: RequestActions;
+}) {
+  return (
+    <Section title="Asking for access">
+      <Card render={<ul role="list" />} size="rows">
+        {requests.map(({ request, person, place, canGrant, canDecline, granting }) => {
+          const name = person?.name ?? "Someone";
+          const busy = granting || actions.busy.has(request.id);
+          const trouble = actions.troubles[request.id];
+          return (
+            <Row
+              className="max-sm:*:data-[slot=row-control]:basis-full max-sm:*:data-[slot=row-control]:justify-end"
+              control={
+                canDecline || canGrant ? (
+                  <>
+                    {canDecline ? (
+                      <Button
+                        disabled={busy}
+                        onClick={() => actions.decline(request)}
+                        size="sm"
+                        variant="ghost"
+                      >
+                        Decline
+                      </Button>
+                    ) : null}
+                    {canGrant ? (
+                      <Button
+                        disabled={busy}
+                        onClick={() => actions.grant(request)}
+                        size="sm"
+                        variant="secondary"
+                      >
+                        Let them read
+                      </Button>
+                    ) : null}
+                  </>
+                ) : null
+              }
+              key={request.id}
+              lead={<PersonAvatar name={name} picture={person?.avatarUrl} size={32} />}
+              line={
+                trouble === undefined ? (
+                  `Asks to read ${place ?? "a place in this project"}`
+                ) : (
+                  <Failure cause={trouble} role="alert" size="line" />
+                )
+              }
+              lineWraps={trouble !== undefined}
+              render={<li />}
+              title={name}
+            />
+          );
+        })}
+      </Card>
+    </Section>
+  );
+}
+
+function Roles({ roles }: { readonly roles: People["roles"] }) {
+  const [opened, setOpened] = useState<People["roles"][number]["role"] | null>(null);
+  return (
+    <Card render={<ul role="list" />} size="rows">
+      {roles.map(({ role, title, line, people }) => (
+        <Collapsible
+          key={role}
+          onOpenChange={(open) => setOpened(open ? role : null)}
+          open={opened === role}
+          render={<li />}
+        >
+          <Row
+            line={line}
+            meta={
+              <span className="flex items-center gap-2">
+                <PersonAvatarStack people={people.slice(0, 3)} shown={3} />
+                <DisclosureMark />
+              </span>
+            }
+            pressable
+            render={<CollapsibleTrigger className="group" />}
+            size="sm"
+            title={title}
+          />
+          <CollapsiblePanel>
+            <ul className="ps-4" role="list">
+              {people.map((person) => (
+                <Row
+                  badges={
+                    person.you ? <Badge>You</Badge> : person.pending ? <Badge>Invited</Badge> : null
+                  }
+                  key={person.key}
+                  lead={<PersonAvatar name={person.name} picture={person.avatarUrl} size={20} />}
                   render={<li />}
-                  size="md"
-                  title={`${String(joined)} ${title}`}
+                  size="sm"
+                  title={person.name}
                 />
               ))}
-            </List>
-          </Card>
-        )}
-      </Section>
-
-      {people.kind === "ready" ? (
-        <Grants
-          people={people}
-          organization={organization}
-          actions={grantActions}
-          activeChanges={panel.activeChanges}
-        >
-          {grantDetails}
-        </Grants>
-      ) : (
-        grantDetails
-      )}
-
-      <Section title="Merging">
-        <Card size="rows">
-          <Row
-            control={
-              panel.merging.canChange ? (
-                <Button onClick={onMerging} size="sm" variant="secondary">
-                  Change
-                </Button>
-              ) : null
-            }
-            line={
-              panel.merging.line ?? (
-                <Skeleton aria-label="Reading merge permissions" className="h-4 w-32" />
-              )
-            }
-            lineWraps
-            size="sm"
-            title="Who merges and releases"
-          />
-        </Card>
-      </Section>
-    </div>
+            </ul>
+          </CollapsiblePanel>
+        </Collapsible>
+      ))}
+    </Card>
   );
 }
 
 function Grants({
   people,
-  organization,
   actions,
   activeChanges,
   children,
 }: {
   readonly people: People;
-  readonly organization: string | undefined;
   readonly actions: GrantActions | undefined;
   readonly activeChanges: ReadonlySet<string>;
-  readonly children: React.ReactNode;
+  readonly children: ReactNode;
 }) {
   const [adding, setAdding] = useState(false);
-  const give =
-    people.giveAccessAt === null ? null : (
-      <Button onClick={() => setAdding(true)} size="sm" variant="secondary">
-        Give access
-      </Button>
-    );
+  const give = people.additions.length > 0 && actions !== undefined;
   const grantRow = (grant: People["grants"][number]) => (
     <GrantRow
       actions={actions}
@@ -276,76 +315,61 @@ function Grants({
       key={grant.person.key}
     />
   );
-  const moreFaces = (
-    <PersonAvatarStack people={people.more.map(({ person }) => person)} shown={3} />
-  );
 
   return (
     <Section
-      action={people.giveAccessAt === "header" ? give : undefined}
+      action={
+        give ? (
+          <Button onClick={() => setAdding(true)} size="sm" variant="secondary">
+            Give access…
+          </Button>
+        ) : null
+      }
       actionWraps
-      count={people.grantCount || undefined}
-      line="Developers reach a place or a Mate here only when someone gives it to them."
+      className={ACCESS_COLUMN}
+      line={GRANT_RULE}
       title="By a grant"
     >
-      {people.empty ? (
-        <Card size="rows" variant="slot">
-          <Row
-            control={give}
-            line={`${people.developersWithoutGrants} ${people.developersWithoutGrants === 1 ? "Developer" : "Developers"} in ${organization ?? "your organization"} ${people.developersWithoutGrants === 1 ? "has" : "have"} none here`}
-            lineWraps
-            size="sm"
-            title="No grants"
-          />
-        </Card>
-      ) : people.grants.length === 0 ? null : (
-        <Card size="rows">
-          <List render={<ul />}>
+      <div className="grid min-w-0 content-start gap-2">
+        {people.empty ? (
+          <Card size="rows" variant="slot">
+            <Row size="sm" title="No grants" />
+          </Card>
+        ) : people.grants.length === 0 ? null : (
+          <Card render={<ul role="list" />} size="rows">
             {people.grants.map(grantRow)}
-            {people.more.length === 0 ? null : people.canOpenMore ? (
+            {people.more.length === 0 ? null : (
               <Collapsible render={<li />}>
                 <Row
-                  control={
-                    <>
-                      {moreFaces}
-                      <DisclosureMark />
-                    </>
-                  }
+                  meta={<DisclosureMark />}
                   pressable
-                  render={<CollapsibleTrigger className="group w-full" />}
-                  size="md"
-                  title={`${people.more.length} more`}
+                  render={<CollapsibleTrigger className="group" />}
+                  size="sm"
+                  title="All grants"
                 />
                 <CollapsiblePanel>
-                  <List edges="top" render={<ul />}>
-                    {people.more.map(grantRow)}
-                  </List>
+                  <ul role="list">{people.more.map(grantRow)}</ul>
                 </CollapsiblePanel>
               </Collapsible>
-            ) : (
-              <Row
-                control={moreFaces}
-                render={<li />}
-                size="md"
-                title={`${people.more.length} more`}
-              />
             )}
-          </List>
-        </Card>
-      )}
-      {people.partial ? (
-        <Text render={<p />} variant="remark">
-          Access is unknown for some places.
-        </Text>
-      ) : null}
-      {people.grantFailures.map(({ projectId, cause }) => (
-        <Failure cause={cause} key={projectId} size="line" />
-      ))}
-      {Object.entries(actions?.troubles ?? {}).map(([key, trouble]) => (
-        <Failure cause={trouble} key={key} size="line" />
-      ))}
-      {children}
-      {adding && actions && people.giveAccessAt !== null ? (
+          </Card>
+        )}
+        {people.partial ? (
+          <Text render={<p />} variant="remark">
+            Access is unknown for some places.
+          </Text>
+        ) : null}
+        {people.grantFailures.map(({ projectId, cause }) => (
+          <Failure cause={cause} key={projectId} size="line" />
+        ))}
+        {Object.entries(actions?.troubles ?? {})
+          .filter(([key]) => key.startsWith("add:"))
+          .map(([key, trouble]) => (
+            <Failure cause={trouble} key={key} size="line" />
+          ))}
+        {children}
+      </div>
+      {adding && give ? (
         <GiveAccessDialog
           actions={actions}
           additions={people.additions}
@@ -358,9 +382,9 @@ function Grants({
 
 function DisclosureMark() {
   return (
-    <ChevronRightIcon
+    <ChevronDownIcon
       aria-hidden="true"
-      className="size-4 text-muted-foreground group-aria-expanded:rotate-90"
+      className="size-4 text-muted-foreground group-aria-expanded:rotate-180"
     />
   );
 }
@@ -374,56 +398,84 @@ function GrantRow({
   readonly actions: GrantActions | undefined;
   readonly activeChanges: ReadonlySet<string>;
 }) {
+  const [changing, setChanging] = useState(false);
   const { person, places, line, editable } = grant;
-  const row = {
-    badges: person.you ? <Badge>You</Badge> : person.pending ? <Badge>Invited</Badge> : null,
-    lead: <PersonAvatar name={person.name} picture={person.avatarUrl} size={32} />,
-    line,
-    lineWraps: true,
-    size: "md",
-    title: person.name,
-  } as const;
-
-  if (!editable || actions === undefined) return <Row {...row} render={<li />} />;
+  const change = editable && actions !== undefined;
+  const busy = person.userId !== undefined && activeChanges.has(person.userId);
+  const trouble = places
+    .map(({ column }) => actions?.troubles[cellKey(person, column.projectId)])
+    .find((cause) => cause !== undefined);
   return (
-    <Collapsible render={<li />}>
+    <li>
       <Row
-        {...row}
-        meta={<DisclosureMark />}
-        pressable
-        render={<CollapsibleTrigger className="group w-full" />}
+        badges={person.you ? <Badge>You</Badge> : person.pending ? <Badge>Invited</Badge> : null}
+        className={TITLE_CONTROL}
+        control={
+          change ? (
+            <Button onClick={() => setChanging(true)} size="sm" variant="secondary">
+              Change…
+            </Button>
+          ) : null
+        }
+        controlStays
+        lead={<PersonAvatar name={person.name} picture={person.avatarUrl} size={32} />}
+        line={trouble === undefined ? line : <Failure cause={trouble} role="alert" size="line" />}
+        lineWraps={trouble !== undefined}
+        title={person.name}
       />
-      <CollapsiblePanel>
-        <dl className="grid gap-1 pb-2 ps-12 pe-2">
-          {places.map(({ column, level, edit }) => (
-            <div
-              className="flex min-w-0 flex-wrap items-center justify-between gap-x-2"
-              key={column.projectId}
-            >
-              <Text render={<dt />} variant="remark">
-                {column.label}
-              </Text>
-              <dd>
-                {edit === null ? (
-                  <Text variant="remark">{level}</Text>
-                ) : (
-                  <ProjectGrantCell
-                    busy={
-                      actions.saving.has(cellKey(person, column.projectId)) ||
-                      (person.userId !== undefined && activeChanges.has(person.userId))
-                    }
-                    cell={edit}
-                    column={column}
-                    onChoose={(choice) => actions.changeGrant(person, column.projectId, choice)}
-                    row={person}
-                  />
-                )}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </CollapsiblePanel>
-    </Collapsible>
+      {changing && change ? (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setChanging(false);
+          }}
+        >
+          <DialogPopup>
+            <DialogHeader>
+              <DialogTitle>Change access for {person.name}</DialogTitle>
+            </DialogHeader>
+            <DialogPanel>
+              <Card render={<ul role="list" />} size="rows">
+                {places.map(({ column, level, edit }) => {
+                  const key = cellKey(person, column.projectId);
+                  const failure = actions.troubles[key];
+                  return (
+                    <Row
+                      control={
+                        edit === null ? (
+                          <Text variant="remark">{level}</Text>
+                        ) : (
+                          <ProjectGrantCell
+                            busy={busy || actions.saving.has(key)}
+                            cell={edit}
+                            column={column}
+                            onChoose={(choice) =>
+                              actions.changeGrant(person, column.projectId, choice)
+                            }
+                            row={person}
+                          />
+                        )
+                      }
+                      controlStays
+                      key={key}
+                      line={
+                        failure === undefined ? undefined : (
+                          <Failure cause={failure} role="alert" size="line" />
+                        )
+                      }
+                      lineWraps
+                      render={<li />}
+                      size="sm"
+                      title={column.label}
+                    />
+                  );
+                })}
+              </Card>
+            </DialogPanel>
+          </DialogPopup>
+        </Dialog>
+      ) : null}
+    </li>
   );
 }
 

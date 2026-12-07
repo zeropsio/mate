@@ -155,8 +155,8 @@ export function roleOffers(
 }
 
 /**
- * Whether the viewer brings people into the organization — Invite on the team page and on a
- * project's ···: only an owner or an admin, whom Zerops lets invite. While the membership is not
+ * Whether the viewer brings people into the organization — Invite on the team page and in the
+ * project's Access tab: only an owner or an admin, whom Zerops lets invite. While the membership is not
  * read, what is drawn stays drawn, as with `roleOffers`.
  */
 export function teamOffers(

@@ -23,10 +23,8 @@ import { useHqStructure } from "~/zerops/useHqOffers";
 import { useBoardNeedsYou } from "~/zerops/useNeedsYou";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
-import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 
 import { AccessSection } from "./access/AccessSection";
-import { projectReadRequests } from "./access/access.logic";
 import { rememberSeen } from "~/components/zerops/github/githubConnect.logic";
 
 import { CodeSection } from "./code/CodeSection";
@@ -87,20 +85,10 @@ function ProjectSettings({
   const header = projectPageHeader({ app: app?.can, org: structure?.can });
   const waits = useBoardNeedsYou(groupId);
   const accessChanges = useAccessChanges();
-  const requests = useReadAccessRequests(true, accessChanges.changes);
-  const { registry } = useZeropsRegistry();
-  const projectIds = registry.groups.find((group) => group.groupId === groupId)?.projects ?? [];
-  const openAccess = projectReadRequests(
-    [
-      ...projectIds.map(({ projectId }) => projectId),
-      ...(app?.hiddenEnvironments ?? []).map(({ id }) => id),
-    ],
-    requests.read,
-  ).length;
+  const requests = useReadAccessRequests(tab === "access", accessChanges.changes);
   const repos = application.flow?.codeRepos ?? application.flow?.repos;
   const marks = projectTabMarks({
     places: application.places,
-    openAccess,
     repos,
     now: useNowMs(repos?.some(({ remote }) => remote?.expiresAt != null) ?? false),
   });
@@ -150,8 +138,7 @@ function ProjectSettings({
         <nav aria-label="Project tabs" className="min-w-0">
           <TabStrip activeId={tab} items={TAB_ITEMS}>
             {TAB_ITEMS.map(({ id, label }) => {
-              const mark =
-                id === "places" || id === "access" || id === "code" ? marks[id] : undefined;
+              const mark = id === "places" || id === "code" ? marks[id] : undefined;
               return (
                 <Tab active={id === tab} key={id} size="md" tabId={id}>
                   <TabPress
@@ -177,10 +164,6 @@ function ProjectSettings({
                         size="sm"
                         tone="danger"
                       />
-                    ) : typeof mark === "number" ? (
-                      <Badge count tone="warning" aria-label={`${mark} open access requests`}>
-                        {mark}
-                      </Badge>
                     ) : null}
                   </TabPress>
                 </Tab>

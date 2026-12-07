@@ -7,7 +7,7 @@ import access from "~/design/settings-access.flow";
 
 import { projectAccessPanel, type AccessFacts } from "./access.logic";
 
-const actions = { grants: true, requests: true, merging: true };
+const actions = { grants: true, requests: true, merging: true, invite: true };
 const harborRequests = harbor.facts.requests;
 
 function openRequests() {
@@ -25,7 +25,7 @@ it("SNX1: Project Settings exposes the recovery presses HQ offers on access chan
   expect(html.match(/>Delete<\/button>/g)).toHaveLength(1);
 });
 
-// witness: apps/web/src/components/settingsNext/access/access.logic.ts | canGrant: canOfferRequests && request.may.grant, → canGrant: canOfferRequests && !request.may.grant,
+// witness: apps/web/src/components/settingsNext/access/access.logic.ts | canGrant: request.may.grant, → canGrant: !request.may.grant,
 it("SNX2: Project Settings offers to grant a read access request exactly when HQ offers grant on that row.", () => {
   const requests = openRequests().map((request, index) => ({
     ...request,
@@ -40,7 +40,7 @@ it("SNX2: Project Settings offers to grant a read access request exactly when HQ
   ).toEqual(["request-quinn"]);
 });
 
-// witness: apps/web/src/components/settingsNext/access/access.logic.ts | canDecline: canOfferRequests && request.may.decline, → canDecline: canOfferRequests && !request.may.decline,
+// witness: apps/web/src/components/settingsNext/access/access.logic.ts | canDecline: request.may.decline, → canDecline: !request.may.decline,
 it("SNX3: Project Settings offers to decline a read access request exactly when HQ offers decline on that row.", () => {
   const requests = openRequests().map((request, index) => ({
     ...request,
@@ -106,12 +106,12 @@ it("SNX8: Access caps the grant list and offers its changes to Owners and Admins
     { roleCode: "READ_ONLY", manage: false },
   ];
   const lengths = [
-    { count: 0, shown: 0, more: 0, place: "slot" },
-    { count: 3, shown: 3, more: 0, place: "header" },
-    { count: 12, shown: 8, more: 4, place: "header" },
+    { count: 0, shown: 0, more: 0 },
+    { count: 3, shown: 3, more: 0 },
+    { count: 12, shown: 8, more: 4 },
   ];
   for (const { roleCode, manage } of scenarios) {
-    for (const { count, shown, more, place } of lengths) {
+    for (const { count, shown, more } of lengths) {
       for (const requestsOpen of [false, true]) {
         const input = harbor.facts.people;
         const stage = input.grants.stage;
@@ -133,11 +133,10 @@ it("SNX8: Access caps the grant list and offers its changes to Owners and Admins
         );
         const scenario = `${roleCode}, ${count} grants, requests ${requestsOpen ? "open" : "closed"}`;
         expect(panel.requests, scenario).toHaveLength(manage && requestsOpen ? 2 : 0);
-        expect(panel.readOnlyLine !== undefined, scenario).toBe(!manage);
         expect(panel.merging.canChange, scenario).toBe(manage);
         expect(panel.people.kind, scenario).toBe("ready");
         if (panel.people.kind !== "ready") continue;
-        expect(panel.people.giveAccessAt, scenario).toBe(manage ? place : null);
+        expect(panel.people.additions.length > 0, scenario).toBe(manage);
         expect(panel.people.empty, scenario).toBe(count === 0);
         expect(panel.people.grants, scenario).toHaveLength(shown);
         expect(panel.people.more, scenario).toHaveLength(more);
@@ -146,94 +145,53 @@ it("SNX8: Access caps the grant list and offers its changes to Owners and Admins
   }
 });
 
-// witness: apps/web/src/components/settingsNext/access/access.logic.ts | return "owners-admins"; → return role === "OWNER" ? "owners-admins" : null;
-it("SNX9: Access by role counts those who joined, in their role groups or reached by a grant, once each, and says the invited apart; breaks: the Access tab counts an invited person the project's Overview and the Team do not", () => {
-  const panel = projectAccessPanel(owner.facts, actions);
-  expect(panel.people.kind).toBe("ready");
-  if (panel.people.kind !== "ready") return;
-  expect(panel.people.roles.map(({ role, people }) => [role, people.length])).toEqual([
-    ["owners-admins", 15],
-    ["BASIC_USER", 1],
-  ]);
-  expect(panel.people.grants.map(({ person }) => person.key)).toEqual(["horejsi-prsi"]);
-  expect(panel.people.roles.map(({ role, joined }) => [role, joined])).toEqual([
-    ["owners-admins", 14],
-    ["BASIC_USER", 1],
-  ]);
-  expect([panel.people.count, panel.people.invited]).toEqual([16, 1]);
-});
-
-// witness: apps/web/src/components/settingsNext/access/access.logic.ts | readOnlyLine: canChange ? undefined : lineWithoutPresses, → readOnlyLine: mayOffer ? undefined : lineWithoutPresses,
-it("SNX10: Access explains why it has no change presses while the decision is unread or the viewer cannot change access.", () => {
-  const { facts } = owner;
-  const pendingMerging = { people: undefined, editable: undefined };
-  const readStates = [
-    { name: "read", facts, actions, give: true, merge: true },
+// witness: apps/web/src/components/settingsNext/access/access.logic.ts | requests.state === "unread" || requests.state === "reading" → requests.state === "unread"
+it("SNX+1: Access waits for the request read and people together so existing requests cannot insert a card above a drawn roster.", () => {
+  const { facts } = harbor;
+  const cases = [
     {
-      name: "unread",
-      facts: { ...facts, offers: {}, merging: pendingMerging },
-      actions,
-      give: false,
-      merge: false,
+      facts: { ...facts, requests: { state: "reading" } },
+      people: false,
+      requests: [],
     },
     {
-      name: "merging read first",
-      facts: { ...facts, offers: {} },
-      actions,
-      give: false,
-      merge: true,
+      facts: {
+        ...facts,
+        people: {
+          ...facts.people,
+          members: { known: false, status: "loading", refused: false, list: [] },
+        },
+      },
+      people: false,
+      requests: [],
     },
     {
-      name: "grants read first",
-      facts: { ...facts, merging: pendingMerging },
-      actions,
-      give: true,
-      merge: false,
-    },
-    {
-      name: "no write handlers",
       facts,
-      actions: { grants: false, requests: false, merging: false },
-      give: false,
-      merge: false,
+      people: true,
+      requests: ["request-quinn", "request-sara"],
     },
-  ];
-  const roles = [
-    { roleCode: "OWNER", manage: true },
-    { roleCode: "ADMIN", manage: true },
-    { roleCode: "BASIC_USER", manage: false },
-    { roleCode: "READ_ONLY", manage: false },
-    { roleCode: "NO_ACCESS", manage: false },
-    { roleCode: undefined, manage: false },
-  ];
-  for (const { roleCode, manage } of roles) {
-    for (const { name, facts, actions, give, merge } of readStates) {
-      const panel = projectAccessPanel(
-        {
-          ...facts,
-          people: {
-            ...facts.people,
-            viewer: { membershipId: "viewer", ...(roleCode === undefined ? {} : { roleCode }) },
-          },
-        },
-        actions,
-      );
-      const giveAccess = manage && give;
-      const changeMerging = manage && merge;
-      expect(
-        {
-          giveAccess: panel.people.kind === "ready" && panel.people.giveAccessAt !== null,
-          changeMerging: panel.merging.canChange,
-          canChange: panel.canChange,
-          hasLine: panel.readOnlyLine !== undefined,
-        },
-        `${roleCode ?? "unread role"}, ${name}`,
-      ).toEqual({
-        giveAccess,
-        changeMerging,
-        canChange: giveAccess || changeMerging,
-        hasLine: !giveAccess && !changeMerging,
-      });
-    }
+    {
+      facts: { ...facts, requests: { state: "known", requests: [] } },
+      people: true,
+      requests: [],
+    },
+    {
+      facts: {
+        ...facts,
+        people: { ...facts.people, viewer: { membershipId: "viewer", roleCode: "READ_ONLY" } },
+        requests: { state: "reading" },
+      },
+      people: true,
+      requests: [],
+    },
+  ] as const satisfies ReadonlyArray<{
+    readonly facts: AccessFacts;
+    readonly people: boolean;
+    readonly requests: ReadonlyArray<string>;
+  }>;
+  for (const scenario of cases) {
+    const panel = projectAccessPanel(scenario.facts, actions);
+    expect(panel.people.kind === "ready").toBe(scenario.people);
+    expect(panel.requests.map(({ request }) => request.id)).toEqual(scenario.requests);
   }
 });

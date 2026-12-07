@@ -23,7 +23,7 @@ export default defineFlow<(typeof states.states)[number], Props, AccessPanel["pe
       owner,
       developer,
       "harbor-requests": harbor,
-      reading: { ...owner, facts: { ...owner.facts, availability: "reading" } },
+      reading: { ...harbor, facts: { ...harbor.facts, requests: { state: "reading" } } },
       partial: {
         ...developer,
         facts: {

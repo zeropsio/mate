@@ -43,7 +43,7 @@ it("SNP1: The project address defaults to Overview, keeps detail keys on their t
 });
 
 // witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | const menu = PROJECT_MENU.filter(({ verb }) => hqOffer(viewer.org, verb).kind === "allowed").map( → const menu = PROJECT_MENU.filter(({ verb }) => hqOffer(viewer.app, verb).kind === "allowed").map(
-it("SNP2: The project header draws the viewer’s actions and read-only state, and the tab marks reflect failing places, open access requests and stopped repository sync.", () => {
+it("SNP2: The project header draws the viewer’s actions and read-only state, and the tab marks reflect failing places and stopped repository sync.", () => {
   const roles = [
     ["OWNER", false, ["rename", "delete"]],
     ["ADMIN", false, ["rename", "delete"]],
@@ -71,10 +71,9 @@ it("SNP2: The project header draws the viewer’s actions and read-only state, a
   expect(projectPageHeader({})).toEqual({ menu: [], readOnlyTag: false });
 
   const since = "2026-11-25T10:00:00.000Z";
-  const calm = { places: [{ trouble: false }], openAccess: 0, now: Date.parse(since) };
+  const calm = { places: [{ trouble: false }], now: Date.parse(since) };
   expect(projectTabMarks(calm)).toEqual({});
   expect(projectTabMarks({ ...calm, places: [{ trouble: true }] })).toEqual({ places: "danger" });
-  expect(projectTabMarks({ ...calm, openAccess: 2 })).toEqual({ access: 2 });
   const remote = {
     url: "https://github.com/example/site.git",
     repositoryId: "1",

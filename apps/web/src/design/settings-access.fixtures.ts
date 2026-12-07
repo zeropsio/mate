@@ -58,8 +58,7 @@ const offers = {
 };
 
 export const owner: Props = {
-  canInvite: true,
-  organization: "Orchard",
+  onInvite: noWrite,
   onMerging: noWrite,
   grantActions: {
     saving: new Set(),
@@ -69,7 +68,13 @@ export const owner: Props = {
     onContinue: noWrite,
     onDelete: noWrite,
   },
-  requestActions: { busy: new Set(), troubles: {}, grant: noWrite, decline: noWrite },
+  requestActions: {
+    busy: new Set(),
+    troubles: {},
+    grant: noWrite,
+    decline: noWrite,
+    retry: noWrite,
+  },
   facts: {
     appId: "wizzard",
     availability: "known",
@@ -97,7 +102,7 @@ export const owner: Props = {
 
 export const developer: Props = {
   ...owner,
-  canInvite: false,
+  onInvite: undefined,
   facts: {
     ...owner.facts,
     people: {
@@ -151,7 +156,6 @@ const sara = { ...quinn, id: "request-sara", userId: "sara", askedAt: minutesAgo
 
 export const harbor: Props = {
   ...owner,
-  organization: "Acme",
   facts: {
     ...owner.facts,
     appId: "harbor",

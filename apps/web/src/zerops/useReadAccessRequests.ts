@@ -110,6 +110,9 @@ export function useReadAccessRequests(
     busy,
     troubles,
     available,
+    retry: () => {
+      if (host !== null && key !== null) void host.again(key);
+    },
     ask: (projectId: string) => {
       if (key !== null) run(projectId, { kind: "ask-read-access", orgId: key.orgId, projectId });
     },

@@ -7,6 +7,7 @@ import {
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, useState } from "react";
 
+import { TeamInvitation } from "~/components/settings/TeamInvitePage";
 import {
   Dialog,
   DialogHeader,
@@ -30,7 +31,6 @@ import {
 } from "~/components/zerops/projects/ProjectPeople";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
-import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useHqStructure } from "~/zerops/useHqOffers";
 import { useTeamOffers } from "~/zerops/usePlatformCapabilities";
 import { useAppMergers, type AppMergers } from "~/zerops/useAppMergers";
@@ -56,15 +56,15 @@ export function AccessSection({
   readonly requests: ReturnType<typeof useReadAccessRequests>;
   readonly repos: CanonicalProjectFlow["codeRepos"];
 }) {
-  const organization = useZeropsSessionOptional()?.activeOrganization?.name;
   const merging = useAppMergers(groupId);
+  const { invite } = useTeamOffers();
+  const [inviting, setInviting] = useState(false);
   const [changingMergers, setChangingMergers] = useState(false);
   const { base, projects, hidden } = useProjectAccessFacts(groupId);
   const { changes, onContinue, onDelete, saving, start, troubles, writable } = accessChanges;
   const orgId = useAccountOrgId();
   const structure = useHqStructure();
   const app = structure?.apps.find(({ id }) => id === groupId);
-  const { invite } = useTeamOffers();
   const places = useMemo(() => [...projects, ...hidden], [hidden, projects]);
   const projectIds = useMemo(() => places.map(({ projectId }) => projectId), [places]);
   // Hold the same reads when a place is renamed or HQ publishes new job progress.
@@ -121,7 +121,6 @@ export function AccessSection({
   return (
     <>
       <AccessView
-        canInvite={app !== undefined && invite}
         facts={{
           appId: groupId,
           availability:
@@ -132,13 +131,30 @@ export function AccessSection({
           people: { ...base, projects: places },
           requests: requests.read,
         }}
-        organization={organization}
         {...(merging.save === undefined ? {} : { onMerging: () => setChangingMergers(true) })}
         {...(requests.available ? { requestActions: requests } : {})}
+        {...(invite && writable ? { onInvite: () => setInviting(true) } : {})}
         {...(writable
           ? { grantActions: { changeGrant, addAccess, onContinue, onDelete, saving, troubles } }
           : {})}
       />
+      {inviting ? (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setInviting(false);
+          }}
+        >
+          <DialogPopup>
+            <DialogHeader>
+              <DialogTitle>Invite a person</DialogTitle>
+            </DialogHeader>
+            <DialogPanel>
+              <TeamInvitation embedded from={groupId} onSent={() => setInviting(false)} />
+            </DialogPanel>
+          </DialogPopup>
+        </Dialog>
+      ) : null}
       {changingMergers ? (
         <MergeLimitDialog
           groupId={groupId}

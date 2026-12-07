@@ -74,6 +74,7 @@ function TeamInviteView({
   from,
   actions,
   onSent,
+  embedded,
   initialEmail = "",
   initialMembership,
 }: {
@@ -85,6 +86,7 @@ function TeamInviteView({
   readonly actions: TeamInviteActions;
   /** Called with the address once HQ took the invitation and a toast said so: where to go next. */
   readonly onSent: (address: string) => void;
+  readonly embedded?: boolean | undefined;
   /** The form's initial address and membership. */
   readonly initialEmail?: string;
   readonly initialMembership?: OrgMembership;
@@ -160,10 +162,12 @@ function TeamInviteView({
         void submit();
       }}
     >
-      <PageHeader
-        line="People you invite sign in with their own Zerops account."
-        title={`Invite someone to ${organizationName}`}
-      />
+      {embedded ? null : (
+        <PageHeader
+          line="People you invite sign in with their own Zerops account."
+          title={`Invite someone to ${organizationName}`}
+        />
+      )}
       <section aria-label="Who" className="grid gap-3.5">
         <div className="grid gap-1.5">
           <Label htmlFor={`${id}-email`}>E-mail</Label>
@@ -319,7 +323,7 @@ export function TeamInvitePageView({
     state.kind === "refused" ? (
       <EmptyState>Only an organization owner or admin can invite.</EmptyState>
     ) : (
-      <TeamInviteView {...state.form} />
+      <TeamInviteView {...state.form} embedded={embedded} />
     );
   return embedded ? content : <SettingsPageContainer width="wide">{content}</SettingsPageContainer>;
 }

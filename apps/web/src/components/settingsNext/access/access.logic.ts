@@ -5,7 +5,7 @@ import {
   type ReadAccessRead,
   type SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
-import { teamRoleOf, viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
+import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import type { ZeropsOrgRole } from "@t3tools/shared/zeropsRoles";
 
 import { mergingLine } from "~/components/zerops/projectMerging/projectMerging.logic";
@@ -29,22 +29,22 @@ const ROLE_ROWS = [
   {
     role: "owners-admins",
     title: "Owners and Admins",
-    line: "Changes everything here and who reaches it",
+    line: "Change everything here and who reaches it",
   },
   {
     role: "BASIC_USER",
     title: "Works on every project",
-    line: "Changes places and Mates, not access",
+    line: "Change places and Mates",
   },
   {
     role: "READ_ONLY",
     title: "Reads every project",
-    line: "Reads places and Mates here",
+    line: "Read places and Mates here",
   },
   {
     role: "mate-owner",
     title: "Mate owners",
-    line: "Reaches the Mates they own here",
+    line: "Reach the Mates they own here",
   },
 ] as const;
 
@@ -61,7 +61,7 @@ export interface AccessFacts {
 export const addAccessKey = (projectId: string) => `add:${projectId}`;
 
 /** An open request belongs to the project that holds its target place. */
-export function projectReadRequests(projectIds: ReadonlyArray<string>, read: ReadAccessRead) {
+function projectReadRequests(projectIds: ReadonlyArray<string>, read: ReadAccessRead) {
   return read.state === "known"
     ? read.requests.filter(({ projectId }) => projectIds.includes(projectId))
     : [];
@@ -123,13 +123,19 @@ function byRole(role: ZeropsOrgRole, row: AccessRow | undefined, hasPlaces: bool
 
 function accessPeople(
   table: Extract<AccessTableView, { readonly kind: "table" }>,
-  members: ProjectPeopleInput["members"]["list"],
   offers: SettingsAccessRead["projects"],
   canOfferGrants: boolean,
+  viewerUserId: string | null,
 ) {
-  const roster = new Map(members.map((member) => [member.id, member]));
   const roles = Map.groupBy(
-    [...table.rows, ...table.candidates.map((person) => ({ ...person, key: person.clientUserId }))],
+    [
+      ...table.rows,
+      ...table.candidates.map((person) => ({
+        ...person,
+        key: person.clientUserId,
+        you: person.userId === viewerUserId,
+      })),
+    ],
     (person) =>
       byRole(
         person.organizationRole,
@@ -171,40 +177,16 @@ function accessPeople(
   const empty = granted.length === 0 && !partial;
   const rolesShown = ROLE_ROWS.flatMap(({ role, title, line }) => {
     const people = roles.get(role);
-    if (people === undefined) return [];
-    return [
-      {
-        role,
-        title: role === "mate-owner" && people.length === 1 ? "Mate owner" : title,
-        line,
-        people,
-      },
-    ];
+    return people === undefined ? [] : [{ role, title, line, people }];
   });
-  const joined = (people: ReadonlyArray<{ readonly pending?: boolean }>) =>
-    people.filter(({ pending }) => pending !== true).length;
-  const everyone = [
-    ...rolesShown.flatMap((row) => row.people),
-    ...granted.map((row) => row.person),
-  ];
   return {
     kind: "ready" as const,
-    // People are those who joined; someone invited is said apart, as the organization's Team says.
-    count: joined(everyone),
-    invited: everyone.length - joined(everyone),
-    roles: rolesShown.map((row) => ({ ...row, joined: joined(row.people) })),
+    roles: rolesShown,
     grants: granted.slice(0, SHOWN_GRANTS),
     more: granted.slice(SHOWN_GRANTS),
-    grantCount: granted.length,
-    canOpenMore: canOfferGrants,
     partial,
     empty,
-    developersWithoutGrants: table.candidates.filter(
-      ({ clientUserId, pending }) =>
-        !pending && teamRoleOf(roster.get(clientUserId) ?? {}) === "developer",
-    ).length,
     additions,
-    giveAccessAt: additions.length === 0 ? null : empty ? "slot" : "header",
     grantFailures: table.columns.flatMap(({ projectId, label }) => {
       const offer = offers[projectId];
       return offer?.state === "failed" ? [{ projectId, cause: `${label} · ${offer.words}` }] : [];
@@ -215,12 +197,16 @@ function accessPeople(
 /** The tab's facts and presses, scoped to this project. HQ owns every write offer. */
 export function projectAccessPanel(
   facts: AccessFacts,
-  actions: { readonly grants: boolean; readonly requests: boolean; readonly merging: boolean },
+  actions: {
+    readonly grants: boolean;
+    readonly requests: boolean;
+    readonly merging: boolean;
+    readonly invite: boolean;
+  },
 ) {
   const { people, appId, availability, offers, changes, requests, merging } = facts;
   const viewer = viewerOffers({ activeOrganization: people.viewer ?? null });
-  const mayManage = viewer.roleKnown ? viewer.editAccess : undefined;
-  const mayOffer = mayManage === true && availability === "known";
+  const mayOffer = viewer.editAccess && availability === "known";
   const canOfferGrants = mayOffer && actions.grants;
   const canOfferRequests = mayOffer && actions.requests;
   const scope = { appId, projectIds: people.projects.map(({ projectId }) => projectId) };
@@ -235,13 +221,20 @@ export function projectAccessPanel(
       : availability === "unavailable"
         ? { kind: "unreadable", line: "This project is unavailable." }
         : accessTable({ ...people, viewer: undefined });
+  // The requests card takes space above the roles. Its first answer and the roster paint together.
+  const waitingForRequests =
+    availability === "known" &&
+    actions.requests &&
+    (!viewer.roleKnown ||
+      (canOfferRequests && (requests.state === "unread" || requests.state === "reading")));
+  const reading = table.kind === "reading" || waitingForRequests;
   const knownPeople = new Map(
     table.kind === "table"
       ? [...table.rows, ...table.candidates].map((person) => [person.userId, person])
       : [],
   );
   const requestRows =
-    mayManage === true
+    canOfferRequests && !reading
       ? projectReadRequests(scope.projectIds, requests).map((request) => ({
           request,
           person: knownPeople.get(request.userId),
@@ -249,8 +242,8 @@ export function projectAccessPanel(
             table.kind === "table"
               ? table.columns.find(({ projectId }) => request.projectId === projectId)?.label
               : undefined,
-          canGrant: canOfferRequests && request.may.grant,
-          canDecline: canOfferRequests && request.may.decline,
+          canGrant: request.may.grant,
+          canDecline: request.may.decline,
           granting: relevantChanges.some(
             ({ kind, userId, projectIds }) =>
               kind === "readAccess" &&
@@ -259,47 +252,22 @@ export function projectAccessPanel(
           ),
         }))
       : [];
-  const peopleView =
-    table.kind === "table"
-      ? accessPeople(table, people.members.list, offers, canOfferGrants)
+  const peopleView = reading
+    ? ({ kind: "reading" } as const)
+    : table.kind === "table"
+      ? accessPeople(table, offers, canOfferGrants, people.viewerUserId)
       : table;
   const canChangeMerging =
     mayOffer && actions.merging && merging.editable === true && merging.people !== undefined;
   const canRecover =
     canOfferGrants &&
     relevantChanges.some((operation) => accessOperationWithdrawal(operation) !== null);
-  const canChange =
-    canChangeMerging ||
-    canRecover ||
-    requestRows.some(({ canGrant, canDecline }) => canGrant || canDecline) ||
-    (peopleView.kind === "ready" &&
-      (peopleView.giveAccessAt !== null ||
-        peopleView.grants.some(({ editable }) => editable) ||
-        peopleView.more.some(({ editable }) => editable)));
-  const readingDecision =
-    mayManage === undefined ||
-    availability === "reading" ||
-    (canOfferGrants &&
-      (table.kind === "reading" ||
-        (table.kind === "table" &&
-          table.columns.some(({ projectId }) => {
-            const offer = offers[projectId];
-            return offer === undefined || offer.state === "reading";
-          })))) ||
-    (canOfferRequests && requests.state === "unread") ||
-    (mayOffer && actions.merging && merging.editable === undefined);
-  const lineWithoutPresses =
-    mayManage === false
-      ? "Only an Owner or Admin changes who reaches this project."
-      : readingDecision
-        ? "Reading who may change access…"
-        : "Access changes are unavailable here.";
   return {
     people: peopleView,
-    canChange,
-    readOnlyLine: canChange ? undefined : lineWithoutPresses,
+    canInvite: availability === "known" && actions.invite,
     requests: requestRows,
-    requestFailure: mayManage === true && requests.state === "failed" ? requests.words : undefined,
+    requestFailure:
+      canOfferRequests && !reading && requests.state === "failed" ? requests.words : undefined,
     changes: relevantChanges.map((operation) => ({
       operation,
       person: operation.userId === null ? undefined : knownPeople.get(operation.userId),

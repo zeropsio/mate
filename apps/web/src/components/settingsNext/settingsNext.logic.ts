@@ -71,7 +71,6 @@ export function projectPageHeader(viewer: {
 
 export function projectTabMarks(facts: {
   readonly places: ReadonlyArray<Pick<PlaceLine, "trouble">>;
-  readonly openAccess: number;
   readonly repos?: CanonicalProjectFlow["codeRepos"];
   readonly now: number;
 }) {
@@ -82,7 +81,6 @@ export function projectTabMarks(facts: {
   });
   return {
     ...(facts.places.some(({ trouble }) => trouble) ? { places: "danger" as const } : {}),
-    ...(facts.openAccess > 0 ? { access: facts.openAccess } : {}),
     ...(codeStopped ? { code: "danger" as const } : {}),
   };
 }
