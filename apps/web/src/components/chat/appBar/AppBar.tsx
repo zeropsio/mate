@@ -126,9 +126,13 @@ export interface AppBarViewProps {
   readonly mateFaceSlot?: ((face: ReactElement<MateFaceProps>) => ReactNode) | undefined;
 }
 
-/** The pill's own ground: a card's, its edge a hairline, lifted as the composer is. */
+/**
+ * The pill's own ground: a card's, its edge a hairline, lifted as the composer is. Its padding is
+ * the one gap at both ends, at every fold: its first and last parts' 40 px grounds sit in it
+ * concentric with its own round ends, and no end part adds a margin of its own.
+ */
 const PILL =
-  "group/pill pointer-events-auto relative inline-flex h-12 flex-none items-center gap-0.5 rounded-full bg-card p-1 text-foreground data-tight:data-fold-version:px-0.5 shadow-composer inset-ring-1 inset-ring-foreground/12 [-webkit-app-region:no-drag]";
+  "group/pill pointer-events-auto relative inline-flex h-12 flex-none items-center gap-0.5 rounded-full bg-card p-1 text-foreground shadow-composer inset-ring-1 inset-ring-foreground/12 [-webkit-app-region:no-drag]";
 
 /** A popup takes focus into itself only when a key opened it: a press opens it calm. */
 const keyboardOpens = (openType: string) => openType === "keyboard";
@@ -700,14 +704,15 @@ export function AppBarView({
       </Button>
     </Said>
   );
-  // The side panel's press: a menu under it, or on a phone a sheet of finger-sized rows.
+  // The side panel's press: a menu under it, or on a phone a sheet of finger-sized rows. It ends the
+  // pill, so its ground is a part's 40 px at every fold, in the pill's own end gap.
   const panelPress = (
     <Button
       aria-label={MATE_BAR_WORDS.sidePanel}
       aria-pressed={panelOpen}
       // The kit draws a pressed press from `data-pressed`: while its panel is open it stands pressed.
       data-pressed={panelOpen ? "" : undefined}
-      className="me-0.5 group-data-tight/pill:me-0 group-data-tight/pill:group-data-fold-version/pill:size-7"
+      className="size-10"
       shape="round"
       size="icon-md"
       variant="ghost-muted"
@@ -856,7 +861,9 @@ function ReleasePress({
     <Said said={said}>
       <Button
         aria-describedby={saidId}
-        className={cn(PRESS, "ms-0.5 me-1 group-data-tight/pill:ms-0 group-data-tight/pill:me-0.5")}
+        // Its 32 px capsule keeps 4 px around it at every fold, so where it ends the pill it stands
+        // as far from the pill's end as from its top and bottom.
+        className={cn(PRESS, "ms-0.5 me-1 group-data-tight/pill:ms-0")}
         onClick={(event) => onRelease?.(event.currentTarget)}
         shape="round"
         variant="bare"
