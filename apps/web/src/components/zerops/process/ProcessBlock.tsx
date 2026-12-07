@@ -273,7 +273,17 @@ function subRow(row: ProcessRow, onPress: ProcessBlockProps["onPress"]): Process
     body:
       row.body === undefined
         ? undefined
-        : { tone: row.body.tone, items: row.body.lines.map((line) => bodyItem(line, onPress)) },
+        : {
+            tone: row.body.tone,
+            head:
+              row.body.head === undefined
+                ? undefined
+                : {
+                    avatar: <Avatar person={row.body.head.person} size={24} />,
+                    title: row.body.head.title,
+                  },
+            items: row.body.lines.map((line) => bodyItem(line, onPress)),
+          },
     open: row.open,
   };
 }

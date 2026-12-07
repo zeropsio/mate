@@ -464,7 +464,12 @@ export interface ProcessRow {
   readonly need?: string | undefined;
   readonly time?: string | undefined;
   readonly body?:
-    | { readonly tone: "attention" | "failed"; readonly lines: ReadonlyArray<ProcessBodyLine> }
+    | {
+        readonly tone: "attention" | "failed";
+        readonly lines: ReadonlyArray<ProcessBodyLine>;
+        /** The box is the reader's step: their face and "You" head it, as the person's step's do. */
+        readonly head?: { readonly person: ProcessPerson; readonly title: string } | undefined;
+      }
     | undefined;
   /** The one row of its step that opens in place. */
   readonly open: boolean;
@@ -736,6 +741,7 @@ function pieceRow(
         time: waited(piece.since),
         body: {
           tone: "attention",
+          head: mine ? { person: reader.person, title: PROCESS_STEP.you } : undefined,
           lines: mine
             ? [
                 {

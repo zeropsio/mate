@@ -263,7 +263,12 @@ type ProcessSubRow = Readonly<{
   need?: string | undefined;
   time?: string | undefined;
   body?:
-    | Readonly<{ tone: "attention" | "failed"; items: ReadonlyArray<ProcessBodyItem> }>
+    | Readonly<{
+        tone: "attention" | "failed";
+        /** The box is the reader's step: headed as the person's step is, their face and "You". */
+        head?: Readonly<{ avatar: ReactNode; title: string }> | undefined;
+        items: ReadonlyArray<ProcessBodyItem>;
+      }>
     | undefined;
   /** Opens first, before the person picks another. */
   open?: boolean | undefined;
@@ -563,13 +568,34 @@ function SubRows({
                 )}
                 data-process-body={row.body.tone}
               >
-                <BodyItems items={row.body.items} />
+                {row.body.head === undefined ? (
+                  <BodyItems items={row.body.items} />
+                ) : (
+                  <div className="grid min-w-0 gap-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <PersonHead avatar={row.body.head.avatar} title={row.body.head.title} />
+                    </div>
+                    <BodyItems items={row.body.items} />
+                  </div>
+                )}
               </div>
             ) : null}
           </li>
         );
       })}
     </ol>
+  );
+}
+
+/** The person's step's head: their face and its title ("You", or what went wrong). */
+function PersonHead({ avatar, title }: { readonly avatar: ReactNode; readonly title: string }) {
+  return (
+    <>
+      <span className="flex shrink-0">{avatar}</span>
+      <Text className="min-w-0 flex-1" truncate variant="headline">
+        {title}
+      </Text>
+    </>
   );
 }
 
@@ -581,14 +607,7 @@ function PersonStep({
   readonly current: boolean;
 }) {
   const named = use(BlockNamed);
-  const head = (
-    <>
-      <span className="flex shrink-0">{item.avatar}</span>
-      <Text className="min-w-0 flex-1" truncate variant="headline">
-        {item.title}
-      </Text>
-    </>
-  );
+  const head = <PersonHead avatar={item.avatar} title={item.title} />;
   return (
     <li
       aria-current={current ? "step" : undefined}

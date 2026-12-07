@@ -213,6 +213,7 @@ export const processBlockStates = {
   ]),
   // A run of one piece: its row says where it is, Build counts nothing.
   "one-piece": building([{ ...wrap, state: "running" }]),
+  "one-piece-accept": building([{ ...wrap, state: "review", since: at("14:34") }]),
   "p40-piece-accept": building([
     { ...wrap, state: "running" },
     { ...slip, state: "review", since: at("14:34") },
