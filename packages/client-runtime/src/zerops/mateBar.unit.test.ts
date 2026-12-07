@@ -338,7 +338,7 @@ describe("mateBar", () => {
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts |       asks: asking !== null && (mood === "asks" || asking.has(crewmate.handle)), →       asks: mood === "asks" || (asking?.has(crewmate.handle) ?? false),
-  it("ZV+1: A reader who only reads along in a colleague's Mate sees none of its crewmates asking, at work or not: what its crews need waits on its owner; breaks: a watcher's pill and its crews' popover mark a colleague's crew as waiting on them, a need they cannot answer", () => {
+  it("ZV552: A reader who only reads along in a colleague's Mate sees none of its crewmates asking, at work or not: what its crews need waits on its owner; breaks: a watcher's pill and its crews' popover mark a colleague's crew as waiting on them, a need they cannot answer", () => {
     const crewmate = (handle: string, kind: "lead" | "writer") => ({
       handle,
       displayName: handle,

@@ -278,3 +278,18 @@ it("AK35: A crew run card counts the lead's own question for the person as what 
     { phase: "running", waits: asks, press: null },
   ]);
 });
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |       phase === "running" || phase === "planning" || phase === "paused" || phase === "limit"; →       phase === "running" || phase === "planning";
+it("AK42: A crew run card offers Stop in its menu while its run waits, paused or at a limit, as while it runs, and none once the run is over; breaks: a run that paused itself because a login it needs is not signed in offers only Resume, and the person cannot end it", () => {
+  const menu = (run: CrewRun) =>
+    crewRunCard(input(crewOn({ run })))?.menu.map((item) => item.label) ?? [];
+  // What a running run's menu holds is its Stop.
+  const [stop] = menu(RUN);
+  const stops = (run: CrewRun) => stop !== undefined && menu(run).includes(stop);
+  expect({
+    running: menu(RUN).length,
+    paused: stops({ ...RUN, state: "paused", reason: "person" }),
+    atLimit: stops({ ...RUN, state: "paused", reason: "budget" }),
+    over: stops({ ...RUN, state: "stopped" }),
+  }).toEqual({ running: 1, paused: true, atLimit: true, over: false });
+});

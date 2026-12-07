@@ -1,4 +1,4 @@
-next: AK42
+next: AK43
 
 - AK1 — A schedule ask proposes the schedule its fence names, its weekday and its clock as HQ counts them and its zone the Mate's or else the person's, and a fence with no brief, a cadence HQ has not, a week with no day or a time off the clock proposes none; breaks: the card offers a schedule HQ refuses, or makes one on another day or at another time than the Mate proposed
 - AK2 — A crew card says its crew is set up only once the Mate's own crew names that card as the one it was set up from; a crew set up otherwise, or one only HQ's last word names, says only that the Mate has a crew; breaks: a card nobody pressed says its crew is set up
@@ -31,3 +31,4 @@ next: AK42
 - AK39 — A press to show a work's card the conversation is known to hold goes to its card however much of the conversation is read, reading its earlier turns back to it, and to the work's sheet only where none of its turns holds the card or nothing places the card in the conversation; breaks: the same row scrolls to its card one time and opens its sheet the next, by how much of the conversation happens to be read
 - AK40 — A crew card whose proposed crew Edit put in the Crew tab offers none of its presses while that tab shows the crew, and offers them again once the tab is gone; a card put off, or a crew set up, stays as it is; breaks: Create crew is pressed on the card beside the tab where the person is still changing that crew
 - AK41 — A crew card marks as new exactly the proposed crewmates none of the Mate's crews seats; breaks: a crewmate the Mate already has reads as one it would add, or one it lacks reads as one it has
+- AK42 — A crew run card offers Stop in its menu while its run waits, paused or at a limit, as while it runs, and none once the run is over; breaks: a run that paused itself because a login it needs is not signed in offers only Resume, and the person cannot end it

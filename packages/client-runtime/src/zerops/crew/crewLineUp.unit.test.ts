@@ -98,7 +98,7 @@ it("CA60: A Mate's cluster draws each crewmate once wherever it sits, in the giv
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewLineUp.ts |   const crowded = input.editing ? seats > SEATS_AT_44 : faces > ROOM_AT_44; →   const crowded = faces > ROOM_AT_44;
-it("CA+2: Being edited, a line-up at 44 draws at 36 where its faces, the reader and its ghost seats come to more than seven, and stays at 44 at seven; shown, the same crew keeps 44; breaks: a crew of six being edited wraps its Builds group and leaves a ghost seat alone on a second line", () => {
+it("CA68: Being edited, a line-up at 44 draws at 36 where its faces, the reader and its ghost seats come to more than seven, and stays at 44 at seven; shown, the same crew keeps 44; breaks: a crew of six being edited wraps its Builds group and leaves a ghost seat alone on a second line", () => {
   const four = ["rui", "kit", "edda", "moss"].map((handle) => seat(handle, "writer"));
   const six = [seat("nell", "lead"), ...four, seat("vale", "reader")];
   const five = [seat("nell", "lead"), ...four.slice(1), seat("vale", "reader")];
@@ -111,7 +111,7 @@ it("CA+2: Being edited, a line-up at 44 draws at 36 where its faces, the reader 
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewLineUp.ts |         : person.colleague === true →         : person.colleague === false
-it("CA+3: While no crewmate reviews, the Reviews seat is the Mate's own person: the reader in their own Mate, said as You, and in a Mate the reader only reads along in, its owner by name; breaks: a colleague's crew says You review it, to a reader who cannot", () => {
+it("CA69: While no crewmate reviews, the Reviews seat is the Mate's own person: the reader in their own Mate, said as You, and in a Mate the reader only reads along in, its owner by name; breaks: a colleague's crew says You review it, to a reader who cannot", () => {
   const reviews = (you: { name: string; colleague?: boolean }) =>
     crewLineUp({ seats: [seat("ines", "lead")], you, editing: false, size: 44 }).groups[2].you
       ?.label;

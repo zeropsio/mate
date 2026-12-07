@@ -179,7 +179,7 @@ it("CA66: A new crew the page holds is spent once the Mate makes it, and only th
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |   const need = crewTabNeed(card); →   const need = null;
-it("CA+1: A crew's card not at work, with something of it waiting on the reader, ends its line in one press: the first need in the words the menu's Needs you says it in, naming the crewmate it stands on (the lead where it names nobody), the count of the rest, opening that crewmate's conversation in this crew or its page where it has none there yet; at work its line holds no such press; breaks: a stopped crew whose lead's plan waits says only Give it a task, and nothing leads to the plan", () => {
+it("CA67: A crew's card not at work, with something of it waiting on the reader, ends its line in one press: the first need in the words the menu's Needs you says it in, naming the crewmate it stands on (the lead where it names nobody), the count of the rest, opening that crewmate's conversation in this crew or its page where it has none there yet; at work its line holds no such press; breaks: a stopped crew whose lead's plan waits says only Give it a task, and nothing leads to the plan", () => {
   const crewmates = [
     { handle: "ines", kind: "lead" as const, displayName: "Ines", currentThreadId: "thread-ines" },
     { handle: "theo", kind: "writer" as const, displayName: "Theo", currentThreadId: null },

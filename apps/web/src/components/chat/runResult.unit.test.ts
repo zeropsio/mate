@@ -55,7 +55,7 @@ function draftCard(change: HqNavigationChange, authorUserId: string) {
 }
 
 // witness: apps/web/src/components/chat/runResult.logic.ts |       ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }), →       ...(change.heldBy !== undefined ? {} : { heldBy: change.heldBy }),
-it("CS+1: A Draft another Draft holds stands on its author's card in the conversation as a waiting row that says the Draft holding it, naming nobody, with no Accept, and its head does not wait on the author; breaks: the author is drawn an Accept HQ refuses, on work that was combined into another Draft", () => {
+it("CS19: A Draft another Draft holds stands on its author's card in the conversation as a waiting row that says the Draft holding it, naming nobody, with no Accept, and its head does not wait on the author; breaks: the author is drawn an Accept HQ refuses, on work that was combined into another Draft", () => {
   const [held] = baseStandingLiterals.combinedChildren;
   if (held === undefined) throw new Error("no held Draft");
   const { head, accept } = draftCard(held, "ada");
@@ -77,7 +77,7 @@ it("CS+1: A Draft another Draft holds stands on its author's card in the convers
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |   if (work.accepts.length > 0) return { kind: "reader", accepts: work.accepts }; →   if (owns && work.accepts.length > 0) return { kind: "reader", accepts: work.accepts };
-it("CS+2: A reader HQ offers a Draft's Accept who did not author it gets the Accept on its card in the conversation, their own step with Accept as its filled press, and its head waits on them; breaks: the reader HQ asks to accept sees only a row waiting on the author", () => {
+it("CS20: A reader HQ offers a Draft's Accept who did not author it gets the Accept on its card in the conversation, their own step with Accept as its filled press, and its head waits on them; breaks: the reader HQ asks to accept sees only a row waiting on the author", () => {
   const { head, accept } = draftCard(
     navigationStandingLiteral(31, "Phone menu", standingLiterals.ready),
     "sam",
@@ -91,7 +91,7 @@ it("CS+2: A reader HQ offers a Draft's Accept who did not author it gets the Acc
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts |       }).slice(0, 1), →       }).slice(1, 2),
-it("CS+3: The author of a Draft HQ offers Accept and merge before Accept gets one Accept on its card in the conversation, HQ's first, with Drop quiet after asking the Mate to change it; breaks: the card's one Accept is not the one HQ puts first, or a second Accept crowds the card the sheet holds both on", () => {
+it("CS21: The author of a Draft HQ offers Accept and merge before Accept gets one Accept on its card in the conversation, HQ's first, with Drop quiet after asking the Mate to change it; breaks: the card's one Accept is not the one HQ puts first, or a second Accept crowds the card the sheet holds both on", () => {
   const { accept } = draftCard(
     navigationStandingLiteral(32, "Phone taps", standingLiterals.readyMergeFirst),
     "ada",

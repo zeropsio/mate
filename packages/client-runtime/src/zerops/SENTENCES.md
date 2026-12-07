@@ -1,4 +1,4 @@
-next: ZV552
+next: ZV553
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -390,4 +390,4 @@ next: ZV552
 - ZV549 — A project's pill stands its parts in one order, the Mate, the Board, the project and Release, and the side panel press last only where a conversation offers it; breaks: the Board stands before the Mate, or the side panel press stands on a pill that offers none
 - ZV550 — The pill lights the one level the person stands on and its press unfolds what it holds, the Mate's work or the project's places and nothing on the Board, while every other level's press goes there; breaks: in a Mate's chat the project's press opens its places instead of its page, or the Board's press on the Board goes elsewhere
 - ZV551 — Without a current Mate the pill stands no Mate part, and the Board, the project and Release keep their order; breaks: a pill with no Mate stands an empty Mate part ahead of the Board
-- ZV+1 — A reader who only reads along in a colleague's Mate sees none of its crewmates asking, at work or not: what its crews need waits on its owner; breaks: a watcher's pill and its crews' popover mark a colleague's crew as waiting on them, a need they cannot answer
+- ZV552 — A reader who only reads along in a colleague's Mate sees none of its crewmates asking, at work or not: what its crews need waits on its owner; breaks: a watcher's pill and its crews' popover mark a colleague's crew as waiting on them, a need they cannot answer

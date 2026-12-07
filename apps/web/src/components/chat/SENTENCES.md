@@ -1,4 +1,4 @@
-next: CS19
+next: CS22
 
 - CS1 — A standalone usage command opens the usage panel while the conversation is busy; breaks: the composer silently refuses access to usage during a send.
 - CS2 — A standalone MCP command opens the MCP panel even without turn admission; breaks: the person cannot reach MCP while their Mate waits to sign in.
@@ -18,6 +18,6 @@ next: CS19
 - CS16 — The tray keeps a carried-over helper that ends at or after the turn starts, and stands as done until the turn ends; breaks: a helper drops out of the tray as soon as it finishes
 - CS17 — An open request keeps its waiting helper in the tray below the answer without background liveness; breaks: the helper is treated as cut off when the turn ends and its card is out of reach
 - CS18 — When helpers wait and fail together the tray names neither and opens their list; breaks: the press chooses a single helper when several need attention
-- CS+1 — A Draft another Draft holds stands on its author's card in the conversation as a waiting row that says the Draft holding it, naming nobody, with no Accept, and its head does not wait on the author; breaks: the author is drawn an Accept HQ refuses, on work that was combined into another Draft
-- CS+2 — A reader HQ offers a Draft's Accept who did not author it gets the Accept on its card in the conversation, their own step with Accept as its filled press, and its head waits on them; breaks: the reader HQ asks to accept sees only a row waiting on the author
-- CS+3 — The author of a Draft HQ offers Accept and merge before Accept gets one Accept on its card in the conversation, HQ's first, with Drop quiet after asking the Mate to change it; breaks: the card's one Accept is not the one HQ puts first, or a second Accept crowds the card the sheet holds both on
+- CS19 — A Draft another Draft holds stands on its author's card in the conversation as a waiting row that says the Draft holding it, naming nobody, with no Accept, and its head does not wait on the author; breaks: the author is drawn an Accept HQ refuses, on work that was combined into another Draft
+- CS20 — A reader HQ offers a Draft's Accept who did not author it gets the Accept on its card in the conversation, their own step with Accept as its filled press, and its head waits on them; breaks: the reader HQ asks to accept sees only a row waiting on the author
+- CS21 — The author of a Draft HQ offers Accept and merge before Accept gets one Accept on its card in the conversation, HQ's first, with Drop quiet after asking the Mate to change it; breaks: the card's one Accept is not the one HQ puts first, or a second Accept crowds the card the sheet holds both on

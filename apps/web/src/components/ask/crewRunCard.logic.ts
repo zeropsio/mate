@@ -448,12 +448,15 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
                 "secondary",
               )
             : null;
-    const menu: ReadonlyArray<CrewRunMenuItem> =
-      phase === "running" || phase === "planning"
-        ? stopOf(on.id)
-        : finish !== null && waits?.kind === "review"
-          ? [{ label: finish.label, action: { kind: "finish" } }]
-          : [];
+    // A run that waits can be stopped as one that runs can: paused by a person, at a limit, or
+    // because a login it needs is not signed in, Resume must never be its only way on.
+    const stoppable =
+      phase === "running" || phase === "planning" || phase === "paused" || phase === "limit";
+    const menu: ReadonlyArray<CrewRunMenuItem> = stoppable
+      ? stopOf(on.id)
+      : finish !== null && waits?.kind === "review"
+        ? [{ label: finish.label, action: { kind: "finish" } }]
+        : [];
     const say =
       waits !== null
         ? null
