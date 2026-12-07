@@ -414,6 +414,67 @@ const LANDED_MS =
   LANDED_PARAM === null ? null : LANDED_PARAM === "never" ? Infinity : Number(LANDED_PARAM);
 const FLOW_THREAD = params.get("thread") ?? "nova";
 const EARLIER = params.get("earlier") === "1";
+/**
+ * `?earlier=tall`: Nova's conversation is long answers of very uneven height (a few hundred to two
+ * thousand px, as answers with code and lists are), a day apart every few turns; it opens on its
+ * newest turns, and each *Load earlier turns* brings a page more, after the server's wait — rows
+ * far from the list's estimate, measured only as they draw.
+ */
+const TALL = params.get("earlier") === "tall";
+const TALL_TURNS = 30;
+const TALL_PAGE = 6;
+const tallAt = (turn: number, second = 0) => at(turn * 300, second);
+const TALL_LINE =
+  "The handler reads the order, checks the stock it reserves and writes the payment intent in one transaction, so a retry after a timeout finds the same intent instead of charging twice.";
+function tallTurnEntries(turn: number): TimelineEntry[] {
+  const turnId = TurnId.make(`nova-turn-${turn}`);
+  const paragraphs = 1 + ((turn * 7) % 13);
+  const code = turn % 3 === 0 ? (turn * 5) % 40 : 0;
+  const text = [
+    ...Array.from({ length: paragraphs }, (_, k) => `${k + 1}. ${TALL_LINE}`),
+    ...(code > 0
+      ? [
+          "```ts",
+          ...Array.from({ length: code }, (_, k) => `const step${k} = await read(${k});`),
+          "```",
+        ]
+      : []),
+  ].join("\n\n");
+  const ask = `nova-ask-${turn}`;
+  const answer = `nova-answer-${turn}`;
+  return [
+    {
+      id: ask,
+      kind: "message",
+      createdAt: tallAt(turn),
+      message: {
+        id: MessageId.make(ask),
+        role: "user",
+        text: ASKS[turn % ASKS.length]!,
+        turnId: null,
+        createdAt: tallAt(turn),
+        updatedAt: tallAt(turn),
+        streaming: false,
+      },
+    },
+    {
+      id: answer,
+      kind: "message",
+      createdAt: tallAt(turn, 40),
+      message: {
+        id: MessageId.make(answer),
+        role: "assistant",
+        text,
+        turnId,
+        createdAt: tallAt(turn, 40),
+        updatedAt: tallAt(turn, 40),
+        streaming: false,
+      },
+    },
+  ];
+}
+/** The first turn shown after `pages` pages of earlier turns were loaded. */
+const tallFrom = (pages: number) => Math.max(0, TALL_TURNS - TALL_PAGE * (pages + 1));
 /** Where Nova's loaded turns begin with `?earlier=1`: its tenth turn on. */
 const EARLIER_FROM = at(9 * 11);
 /** An approval Nova asked in its third turn and nobody gave, kept above the turns loaded. */
@@ -649,6 +710,15 @@ function conversationOf(thread: HarnessThread, tick: number, ended: boolean): Ti
 }
 
 function latestTurnOf(thread: HarnessThread, ended: boolean) {
+  if (TALL && thread.key === FLOW_THREAD) {
+    const last = TALL_TURNS - 1;
+    return {
+      turnId: TurnId.make(`nova-turn-${last}`),
+      state: "completed" as const,
+      startedAt: tallAt(last),
+      completedAt: tallAt(last, 40),
+    };
+  }
   const last = thread.turns - 1;
   const turnId = TurnId.make(`${thread.key}-turn-${last}`);
   if (thread.live && ended) {
@@ -1122,7 +1192,26 @@ function useHarnessThread(key: string) {
   const [earlier, setEarlier] = useState<"window" | "loading" | "all">(
     EARLIER && thread.key === FLOW_THREAD ? "window" : "all",
   );
-  const loadEarlier = useMemo(
+  // `?earlier=tall`: how many pages of earlier turns were loaded, and whether one is on its way.
+  const [tallPages, setTallPages] = useState({ loaded: 0, loading: false });
+  const tallEarlier = useMemo(
+    () =>
+      !TALL || thread.key !== FLOW_THREAD || tallFrom(tallPages.loaded) === 0
+        ? null
+        : {
+            loading: tallPages.loading,
+            from: tallAt(tallFrom(tallPages.loaded)),
+            onLoadEarlier: () => {
+              setTallPages((pages) => ({ ...pages, loading: true }));
+              setTimeout(
+                () => setTallPages((pages) => ({ loaded: pages.loaded + 1, loading: false })),
+                LATENCY_MS,
+              );
+            },
+          },
+    [tallPages, thread.key],
+  );
+  const earlierPage = useMemo(
     () =>
       earlier === "all"
         ? null
@@ -1136,8 +1225,14 @@ function useHarnessThread(key: string) {
           },
     [earlier],
   );
+  const loadEarlier = tallEarlier ?? earlierPage;
   const entries = useMemo(() => {
     if (loading) return [];
+    if (TALL && thread.key === FLOW_THREAD) {
+      return Array.from({ length: TALL_TURNS - tallFrom(tallPages.loaded) }, (_, k) =>
+        tallTurnEntries(tallFrom(tallPages.loaded) + k),
+      ).flat();
+    }
     const all = [
       ...conversationOf(thread, tick, ended),
       ...(heard.get(thread.key) ?? []),
@@ -1161,7 +1256,7 @@ function useHarnessThread(key: string) {
     if (!LANDED_MID) return [...own, novaLanding(new Date(STREAM_STARTED).toISOString())];
     const middle = Math.floor(own.length / 2);
     return [...own.slice(0, middle), novaLanding(own[middle]!.createdAt), ...own.slice(middle)];
-  }, [loading, thread, tick, ended, heard, sent, flowRead, earlier]);
+  }, [loading, thread, tick, ended, heard, sent, flowRead, earlier, tallPages.loaded]);
   return {
     thread,
     live: (thread.live === true && !ended) || sent !== null,
