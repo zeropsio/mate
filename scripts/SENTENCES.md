@@ -1,4 +1,4 @@
-next: GA38
+next: GA39
 
 - GA1 — A required CI job cannot run a command outside the landing gate's stage table
 - GA2 — A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta
@@ -30,11 +30,11 @@ next: GA38
 - GA28 — Adding allowances for new duplicate exports or clones is refused
 - GA29 — A map row pointing to a missing owner path or export is refused
 - GA30 — Lint reports browser storage bypasses outside the stored-state owner and the reviewed sites
-- GA31 — Both landing gates reserve the builder's four-core share through machine admission where the host has it, and run directly where it does not
+- GA31 — Both landing gates reserve the gate's measured five-core share through machine admission where the host has it, and run directly where it does not
 - GA32 — A rebase keeps both branches' edits to different exception rows and retains repeated findings
 - GA33 — Design state ids distinguish rows in the clone check so a new state can land alongside another flow
 - GA34 — A witness replay whose test worker dies names the witness, its case and the worker's signal; breaks: CI's replay ends red without naming a witness or why
 - GA35 — A module other than an input's reader that reads the input is refused, whatever it calls its copy; breaks: a renamed address rule in a new file or in another owner passes the gate
 - GA36 — Every fact that was computed apart in several places names its raw inputs and their one reader; breaks: a duplicated fact loses its inputs and a copy under a new name passes the gate
 - GA37 — The owner map ledger admits new exceptions only for a name its base map does not hold yet; breaks: a new copy of a guarded input buys a ledger entry and passes
-- GA+1 — A whole's part checks its items with the sentences, touched files, owner map, typecheck and T1's cases of the units its change reaches; breaks: a part runs the landing's stages or misses a unit importing its change
+- GA38 — A whole's part checks its items with the sentences, touched files, owner map, typecheck and T1's cases of the units its change reaches; breaks: a part runs the landing's stages or misses a unit importing its change

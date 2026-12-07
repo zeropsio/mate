@@ -22,7 +22,7 @@ How mate reaches users. Each step names the file that owns its detail.
   that read a file `main`'s new commits changed (every stage when a gate selection input changed),
   then fast-forward pushes, printing `LANDED <sha>`. Nothing carries the first gate's verdict but
   that commit id inside the landing's own process. On a host with `zboard` (the builder), both gate
-  runs take four cores and 4 GiB through its `zboard check` queue; elsewhere they run directly. The
+  runs take five cores and 4 GiB through its `zboard check` queue; elsewhere they run directly. The
   landing host needs `MATE_HQ_CHECKOUT` set to a mate-hq clone and `flock` (Homebrew `flock` or
   Linux util-linux). Each fetch holds an exclusive
   flock on `zboard-fetch.lock` in that repository's common Git directory through the lookup of

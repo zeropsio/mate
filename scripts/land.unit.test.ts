@@ -105,8 +105,8 @@ it("GA17: A landing refuses a pin that joins HQ main only after the landing's fe
 });
 
 // witness: scripts/land.ts |     ...(admitted ? admission : []), →     ...admission,
-it("GA31: Both landing gates reserve the builder's four-core share through machine admission where the host has it, and run directly where it does not", () => {
-  const admission = ["zboard", "check", "run", "--cores", "4", "--mem", "4", "--"];
+it("GA31: Both landing gates reserve the gate's measured five-core share through machine admission where the host has it, and run directly where it does not", () => {
+  const admission = ["zboard", "check", "run", "--cores", "5", "--mem", "4", "--"];
   const gate = process.execPath;
   for (const passed of [undefined, "verified"]) {
     expect(

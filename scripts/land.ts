@@ -756,7 +756,8 @@ export function landingGateCommand(
   passed: string | undefined,
   admitted: boolean,
 ) {
-  const admission = ["zboard", "check", "run", "--cores", "4", "--mem", "4", "--"] as const;
+  // A whole `--full` gate's process tree averages 4.4 cores over its wall; the share is rounded up.
+  const admission = ["zboard", "check", "run", "--cores", "5", "--mem", "4", "--"] as const;
   return [
     ...(admitted ? admission : []),
     ...(passed === undefined ? ["/usr/bin/nice", "-n", verifyNiceness] : []),
