@@ -124,8 +124,6 @@ export type MateRenderOptions = {
   | {
       readonly layout: "page-card";
       readonly press: ReactElement;
-      /** On its project's page, what an automated Mate spent this month (`automatedMateSpent`). */
-      readonly spent?: string | undefined;
     }
 );
 

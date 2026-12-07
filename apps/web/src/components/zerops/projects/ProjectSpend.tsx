@@ -1,8 +1,8 @@
 /**
  * A project's spend over the last 30 days, a row of its page's side column: the figure, what it is
  * a day, and a bar a day. Each day stacks compute (Zerops) under model tokens (the organization's
- * key); a bar's tooltip says the day's split. Nothing shows, and no room is kept, when either half
- * cannot be read.
+ * key); a bar's tooltip says the day's split. Settings keeps the Usage door available when the
+ * report cannot be read and offers a retry for an unavailable read.
  */
 import {
   agentUsage,
@@ -13,12 +13,15 @@ import {
   type ComputeSpendRead,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
+import { Link } from "@tanstack/react-router";
+import { ChevronRightIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { Card } from "~/components/ui/card";
+import { Button } from "~/components/ui/button";
 import { ChartReadout, ChartReadoutRow } from "~/components/ui/chart";
-import { Loading } from "~/components/ui/loading";
+import { Row } from "~/components/ui/row";
 import { Skeleton } from "~/components/ui/skeleton";
+import { Text } from "~/components/ui/text";
 import {
   Tooltip,
   TooltipCreateHandle,
@@ -26,17 +29,19 @@ import {
   TooltipTrigger,
 } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
-import { useAccountOrgId, useDetailDemand, useProjection } from "~/zerops/accountData";
+import {
+  useAccountDataOptional,
+  useAccountOrgId,
+  useDetailDemand,
+  useProjection,
+} from "~/zerops/accountData";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 
-import { SetupRow } from "../project/SetupCard";
-import { spendDaily } from "../project/projectSetup.logic";
 import {
   automatedMonthQuery,
   automatedSpendByMate,
   formatUsd,
-  moneyParts,
   spendBarPx,
   spendProjectIdsOf,
   spendPartsOf,
@@ -48,7 +53,6 @@ import {
   type SpendSeries,
   type SpendState,
 } from "./projectSpend.logic";
-import { Text } from "~/components/ui/text";
 
 const READING_COMPUTE = Atom.make<ComputeSpendRead>({ kind: "reading" });
 const READING_TOKENS = Atom.make<AgentUsageRead>({ kind: "reading" });
@@ -66,6 +70,7 @@ interface ProjectSpendInput {
 function useProjectSpend({ appId }: ProjectSpendInput): {
   readonly state: SpendState;
   readonly split: ReadonlyArray<SpendPart> | undefined;
+  readonly retry: (() => void) | undefined;
 } {
   const { registry, loading } = useZeropsRegistry();
   const placed = registry.groups.find((group) => group.groupId === appId)?.projects;
@@ -78,6 +83,7 @@ function useProjectSpend({ appId }: ProjectSpendInput): {
     [parts],
   );
   const orgId = useAccountOrgId();
+  const account = useAccountDataOptional();
   const timeZone = useMemo(() => new Intl.DateTimeFormat().resolvedOptions().timeZone, []);
   // The day the screen opened on: a new day's window comes with the next screen.
   const now = useNowMs(false);
@@ -121,23 +127,23 @@ function useProjectSpend({ appId }: ProjectSpendInput): {
         state.kind === "loaded" && parts !== undefined
           ? spendSplit(parts, production, stages, state.series)
           : undefined,
+      retry:
+        account === null ||
+        orgId === null ||
+        (compute.kind !== "unknown" && tokens.kind !== "unavailable")
+          ? undefined
+          : () => {
+              if (compute.kind === "unknown")
+                account.retryDetail({ family: "projectSpend", ownerId: orgId });
+              if (tokens.kind === "unavailable")
+                account.retryDetail({ family: "agentUsage", ownerId: owner });
+            },
     };
-  }, [orgId, compute, tokens, today, parts, production, stages]);
+  }, [account, orgId, compute, tokens, today, parts, production, stages, owner]);
 }
 
 const NO_SPEND: SpendState = { kind: "unknown" };
 const NO_PROJECTS: ReadonlyArray<never> = [];
-
-/** "$64" at the figure's size, ".30" smaller and quiet. */
-function Money({ usd }: { readonly usd: number }) {
-  const { whole, cents } = moneyParts(usd);
-  return (
-    <span className="text-title font-semibold tabular-nums tracking-tight text-foreground">
-      {whole}
-      <span className="text-emphasis font-medium text-muted-foreground">{cents}</span>
-    </span>
-  );
-}
 
 const COMPUTE_FILL = "bg-spend-compute";
 const TOKENS_FILL = "bg-spend-tokens";
@@ -160,8 +166,6 @@ const BARS = {
 } satisfies Omit<BarsGeometry, "height">;
 /** The bars at a page's height: billing's 30 days, read at a glance. */
 export const PAGE_BARS = { ...BARS, height: 88 } satisfies BarsGeometry;
-/** The same bars filling a panel: the project page's Spend, beside the setup's facts. */
-const PANEL_BARS: BarsGeometry = { ...BARS, height: null };
 
 /** Between a day's two segments. */
 const SEGMENT_GAP = 2;
@@ -256,7 +260,7 @@ export function SpendBars({
                     <span
                       className={cn(
                         "block flex-none",
-                        COMPUTE_FILL,
+                        monochrome ? "bg-muted-foreground" : COMPUTE_FILL,
                         !tokensDrawn && geometry.radius,
                       )}
                       style={{ height: computeSize }}
@@ -275,70 +279,6 @@ export function SpendBars({
         })}
       </div>
     </>
-  );
-}
-
-/** The chart's two fills, named once at the panel label's end. */
-function SpendLegend({ series }: { readonly series: SpendSeries }) {
-  const kinds = [
-    { label: "Compute", fill: COMPUTE_FILL, usd: series.computeUsd },
-    { label: "Model tokens", fill: TOKENS_FILL, usd: series.tokensUsd },
-  ].filter((kind) => kind.usd > 0);
-  return (
-    <span className="flex items-center gap-3" data-zerops-surface="project-spend-legend">
-      {kinds.map((kind) => (
-        <Text className="inline-flex items-center gap-1.5" key={kind.label} variant="meta">
-          <span aria-hidden="true" className={cn("size-1.5 rounded-full", kind.fill)} />
-          {kind.label}
-        </Text>
-      ))}
-    </span>
-  );
-}
-
-/**
- * The project page's Spend panel: the 30-day figure and what it is a day, a bar a day as tall as
- * the panel leaves — each bar's tooltip the day's split, its two fills named at the label's end —
- * and under the bars where it went. Holds its room while read; not drawn where it is unknown.
- */
-export function ProjectSpendRowView({
-  state,
-  split,
-}: {
-  readonly state: SpendState;
-  /** Where it went: production, the stages, the Mates — the same projects the figure sums. */
-  readonly split?: ReadonlyArray<SpendPart> | undefined;
-}) {
-  if (state.kind === "unknown") return null;
-  if (state.kind === "loading")
-    return (
-      <SetupRow busy label="Spend" surface="project-spend">
-        <Skeleton className="h-7 w-40" />
-        <Skeleton className="min-h-12 w-full flex-1" />
-      </SetupRow>
-    );
-  const { series } = state;
-  return (
-    <SetupRow
-      action={series.totalUsd === 0 ? undefined : <SpendLegend series={series} />}
-      label="Spend"
-      surface="project-spend"
-    >
-      {series.totalUsd === 0 ? (
-        <Text render={<p />} variant="remark">
-          No spend in the last 30 days
-        </Text>
-      ) : (
-        <>
-          <p className="flex h-7 min-w-0 flex-wrap items-baseline gap-x-2">
-            <Money usd={series.totalUsd} />
-            <Text variant="meta">{spendDaily(series.averageUsd, series.days.length)}</Text>
-          </p>
-          <SpendBars geometry={PANEL_BARS} series={series} />
-          <SpendSplit parts={split} />
-        </>
-      )}
-    </SetupRow>
   );
 }
 
@@ -367,74 +307,77 @@ export function useAutomatedSpend(
   return useMemo(() => automatedSpendByMate(read), [read]);
 }
 
-function SpendSplit({ parts }: { readonly parts: ReadonlyArray<SpendPart> | undefined }) {
-  if (parts === undefined) return null;
-  return (
-    <dl className="m-0 grid grid-cols-3 gap-x-4" data-zerops-surface="project-spend-split">
-      {parts.map((part) => (
-        <div className="grid min-w-0 gap-0.5" key={part.label}>
-          <Text render={<dt />} variant="meta">
-            {part.label}
-          </Text>
-          <dd className="m-0 text-body leading-5 tabular-nums text-foreground">
-            {formatUsd(part.usd)}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-/** The figure, its bars and where it went, as reading lines at the heights they land in. */
-function SpendStandIn() {
-  return (
-    <Loading label="Spend" shape="lines">
-      <div className="grid gap-3">
-        <span className="flex h-7 items-center">
-          <Skeleton className="h-5 w-24" surface="card" />
-        </span>
-        <Skeleton className="h-12 w-full" surface="card" />
-        <div className="grid h-9.5 grid-cols-3 gap-x-4">
-          {["production", "stages", "mates"].map((part) => (
-            <div className="grid content-center gap-2" key={part}>
-              <Skeleton className="h-2.5 w-14" surface="card" />
-              <Skeleton className="h-3 w-12" surface="card" />
-            </div>
-          ))}
-        </div>
-      </div>
-    </Loading>
-  );
-}
-
 export function ProjectOverviewSpend(input: ProjectSpendInput) {
-  const { state, split } = useProjectSpend(input);
+  const spend = useProjectSpend(input);
+  return <ProjectSpendRowView appId={input.appId} {...spend} />;
+}
+
+export function ProjectSpendRowView({
+  appId,
+  state,
+  split,
+  retry,
+}: {
+  readonly appId: string;
+  readonly state: SpendState;
+  readonly split?: ReadonlyArray<SpendPart> | undefined;
+  readonly retry?: (() => void) | undefined;
+}) {
+  const total = state.kind === "loaded" ? formatUsd(state.series.totalUsd) : undefined;
+  const series = state.kind === "loaded" && state.series.totalUsd > 0 ? state.series : undefined;
+  const failed = state.kind === "unknown" && retry !== undefined;
   return (
-    <Card className="min-w-0" size="md" data-zerops-surface="overview-spend">
-      {state.kind === "loaded" ? (
-        state.series.totalUsd === 0 ? (
-          <Text render={<p />} variant="remark">
-            No spend in the last 30 days
-          </Text>
-        ) : (
-          <>
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-              <Money usd={state.series.totalUsd} />
-              <Text variant="meta">
-                {spendDaily(state.series.averageUsd, state.series.days.length)}
-              </Text>
-            </div>
-            <SpendBars geometry={{ ...BARS, height: 48 }} monochrome series={state.series} />
-            <SpendSplit parts={split} />
-          </>
+    <Row
+      badges={<Text variant="meta">last 30 days</Text>}
+      control={
+        failed ? (
+          <Button onClick={retry} size="sm" variant="secondary">
+            Try again
+          </Button>
+        ) : undefined
+      }
+      controlStays
+      data-zerops-surface="overview-spend"
+      line={
+        state.kind === "unknown" ? (
+          "Spend is unavailable"
+        ) : state.kind === "loading" ? (
+          <span aria-busy="true" aria-label="Spend" role="status">
+            <Skeleton className="h-2.5 w-24" surface="card" />
+          </span>
+        ) : series === undefined ? (
+          "Nothing spent yet"
+        ) : undefined
+      }
+      meta={
+        failed ? undefined : (
+          <span className="inline-flex items-center gap-2">
+            {total}
+            <ChevronRightIcon aria-hidden="true" className="size-4" />
+          </span>
         )
-      ) : state.kind === "loading" ? (
-        <SpendStandIn />
-      ) : (
-        <Text render={<p />} variant="remark">
-          Spend is unavailable.
-        </Text>
-      )}
-    </Card>
+      }
+      pressable={!failed}
+      reading={
+        series === undefined ? undefined : (
+          <div className="mt-1 grid gap-2.5">
+            <SpendBars geometry={{ ...BARS, height: 35 }} monochrome series={series} />
+            {split === undefined ? null : (
+              <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+                {split.map((part) => (
+                  <Text key={part.label} variant="meta">
+                    {part.label}{" "}
+                    <span className="text-foreground tabular-nums">{formatUsd(part.usd)}</span>
+                  </Text>
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      }
+      render={failed ? undefined : <Link search={{ app: appId }} to="/usage" />}
+      size="sm"
+      title="Spend"
+    />
   );
 }

@@ -1,111 +1,102 @@
-import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
-import { createElement } from "react";
+import type { NeedsYouItem } from "@t3tools/client-runtime/data";
+import type { RepoListEntry } from "@t3tools/shared/hqChanges";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
 import { readUsagePagePreferences } from "~/components/usage/usagePagePreferences";
-import { OverviewRepoRows } from "~/components/zerops/github/GithubRepoRows";
-import { OverviewMateRows } from "~/components/zerops/project/ProjectPageBody";
+import { OverviewCodeRow } from "~/components/zerops/github/GithubRepoRows";
+import { OverviewMateRows, OverviewPlaces } from "~/components/zerops/project/ProjectPageBody";
 import { FRESH, type Item } from "~/components/zerops/projects/flowTestFixtures";
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
 import { OverviewAccessView } from "~/components/zerops/projects/ProjectPeople";
+import { ProjectOverviewSpend } from "~/components/zerops/projects/ProjectSpend";
+import { MateCard } from "~/components/zerops/system/MateCard";
 import { legacyStateElement } from "~/design/mount";
-import { synced, weather } from "~/design/project-code.fixtures";
+import { synced, tokenRefused, weather } from "~/design/project-code.fixtures";
 import { projectHomeFixtures } from "~/design/project-home.fixtures";
 import { NOW } from "~/design/time.fixtures";
 import { validateUsageSearch } from "~/routes/-usageSearch";
-import { settingsPlaceRow } from "../places/places.logic";
-import { Overview } from "./Overview";
-import { overviewNextStep, overviewPlaceLine } from "./overview.logic";
+import { settingsPlaceRow, type SettingsPlaceRow } from "../places/places.logic";
+import { OpenOverviewWork } from "./Overview";
+import { overviewNextStep } from "./overview.logic";
+
+const {
+  props: { groupId },
+  evidence,
+} = projectHomeFixtures["overview-wizzard"];
+
+function inProject(element: ReactElement) {
+  return renderToStaticMarkup(legacyStateElement(element, evidence));
+}
 
 // witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | const press = <Link {...mateSettingsLocation(entry.group.groupId, key)} />; → const press = <Link {...mateSettingsLocation(entry.group.groupId, projectId ?? key)} />;
 it("SNPA11: A Settings Overview Mate card opens that Mate's detail using its key.", () => {
-  const html = renderToStaticMarkup(
-    legacyStateElement(
-      createElement(OverviewMateRows<Item>, {
-        entry: FRESH,
-        keys: [{ key: "uma-birth", projectId: "uma-dev" }],
-        listed: true,
-        props: {
-          renderMate: (_item, options) => (options.layout === "page-card" ? options.press : null),
-        },
-      }),
-      { viewer: { user: null, activeOrganization: null } },
-    ),
+  const html = inProject(
+    createElement(OverviewMateRows<Item>, {
+      entry: FRESH,
+      keys: [{ key: "uma-birth", projectId: "uma-dev" }],
+      listed: true,
+      props: {
+        renderMate: (_item, options) =>
+          options.layout === "page-card"
+            ? createElement(MateCard, { name: "Uma", face: null, press: options.press })
+            : null,
+      },
+    }),
   );
-  expect(html).toContain('href="/group/bbb/settings?tab=mates&amp;mate=uma-birth"');
+  expect(html).toMatch(/<a\b[^>]*href="\/group\/bbb\/settings\?tab=mates&amp;mate=uma-birth"/u);
 });
 
-// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (facts.failing) return viewer.canAskFixer ? "failing" : "none"; → if (facts.failing && !facts.releaseWaiting) return viewer.canAskFixer ? "failing" : "none";
+const calm = {
+  reading: false,
+  readOnly: false,
+  failing: false,
+  canAskFixer: true,
+  release: false,
+  waits: [],
+} as const;
+const waitingTask = {
+  kind: "board",
+  appId: groupId,
+  projectId: "mate",
+  need: "answer",
+  sourceKey: "t:task-1",
+  card: { title: "Show forecast", conversations: [] },
+} as const satisfies NeedsYouItem;
+const readyChange = {
+  kind: "work",
+  appId: groupId,
+  projectId: "mate",
+  ask: { kind: "accept", since: "2026-11-25T13:02:00Z" },
+  sourceKey: "c:weather:2",
+  card: waitingTask.card,
+} as const satisfies NeedsYouItem;
+
+// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (facts.failing) return { kind: facts.canAskFixer ? "failing" : "none" } as const; → if (facts.failing && !facts.release) return { kind: facts.canAskFixer ? "failing" : "none" } as const;
 it("SNPA1: Project Overview offers the first next step in priority order only when the viewer can act on it.", () => {
-  const calm = {
-    failing: false,
-    releaseWaiting: false,
-    changeReady: false,
-    boardWaiting: 0,
-    mateCount: 1,
-    notLive: false,
-  };
-  const owner = {
-    readOnly: false,
-    canAskFixer: true,
-    addMate: { kind: "offered" },
-    canPutLive: true,
-  } as const;
-  const failing = { ...calm, failing: true, releaseWaiting: true, mateCount: 0 };
-  const fresh = { ...calm, mateCount: 0, notLive: true };
-  const cases = [
-    [failing, owner, "failing"],
-    [{ ...calm, releaseWaiting: true, changeReady: true }, owner, "release"],
-    [{ ...calm, changeReady: true, boardWaiting: 3 }, owner, "ready"],
-    [{ ...calm, boardWaiting: 2, mateCount: 0 }, owner, "board"],
-    [fresh, owner, "add"],
-    [{ ...calm, notLive: true }, owner, "not-live"],
-    [calm, owner, "none"],
-    [failing, { ...owner, readOnly: true }, "none"],
-    [failing, { ...owner, canAskFixer: false }, "none"],
-    [fresh, { ...owner, addMate: { kind: "off", why: "Ask an Admin" } }, "none"],
-    [{ ...fresh, mateCount: undefined, notLive: false }, owner, "none"],
-  ] as const;
-  for (const [facts, viewer, step] of cases) {
-    expect(overviewNextStep(facts, viewer)).toBe(step);
-  }
+  const waits = [waitingTask, readyChange];
+  expect(overviewNextStep({ ...calm, failing: true, release: true, waits }).kind).toBe("failing");
+  expect(overviewNextStep({ ...calm, failing: true, canAskFixer: false, waits }).kind).toBe("none");
+  expect(overviewNextStep({ ...calm, release: true, waits }).kind).toBe("release");
+  expect(overviewNextStep({ ...calm, waits })).toMatchObject({ kind: "ready", item: readyChange });
+  expect(overviewNextStep({ ...calm, waits: [waitingTask] })).toMatchObject({
+    kind: "waiting",
+    item: waitingTask,
+  });
+  expect(overviewNextStep({ ...calm, readOnly: true, release: true, waits }).kind).toBe("none");
+  expect(overviewNextStep(calm).kind).toBe("none");
 });
 
-// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (facts.releaseWaiting === undefined) return "reading"; → if (facts.releaseWaiting === undefined && facts.boardWaiting > 0) return "reading";
-it("SNPA9: Project Overview offers no step below the release while HQ's release read is under way, so the step it shows is not replaced as the reads land.", () => {
-  const owner = {
-    readOnly: false,
-    canAskFixer: true,
-    addMate: { kind: "offered" },
-    canPutLive: true,
-  } as const;
-  const reading = {
-    failing: false,
-    releaseWaiting: undefined,
-    changeReady: true,
-    boardWaiting: 0,
-    mateCount: 1,
-    notLive: false,
-  };
-  expect({
-    reading: overviewNextStep(reading, owner),
-    failing: overviewNextStep({ ...reading, failing: true }, owner),
-    answered: overviewNextStep({ ...reading, releaseWaiting: false }, owner),
-  }).toEqual({ reading: "reading", failing: "failing", answered: "ready" });
+// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (facts.reading) return { kind: "reading" } as const; → if (facts.reading && facts.waits.length === 0) return { kind: "reading" } as const;
+it("SNPA9: Project Overview holds its step while its reads are under way, then offers the first action with the sections.", () => {
+  const facts = { ...calm, waits: [readyChange] };
+  expect(overviewNextStep({ ...facts, reading: true }).kind).toBe("reading");
+  expect(overviewNextStep({ ...facts, reading: true, failing: true }).kind).toBe("reading");
+  expect(overviewNextStep({ ...facts, release: true }).kind).toBe("release");
+  expect(overviewNextStep(facts).kind).toBe("ready");
 });
 
-const address: AppAddress = {
-  key: "web",
-  host: "shop.example.test",
-  url: "https://shop.example.test",
-  place: "production",
-  kind: "production",
-  answers: "serves",
-  tab: "web",
-  line: [],
-  versionKey: undefined,
-};
 const running: PlaceLine = {
   kind: "production",
   name: "Production",
@@ -119,46 +110,52 @@ const failure = {
   kind: "deploy-failed",
   tag: "v2.4.0",
   at: "2026-11-25T13:02:00Z",
-  error: undefined,
+  error: "The payments service stopped during startup.",
   services: ["web"],
 } as const;
 
-// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | address: place.addresses[0] → address: place.state === "failing" ? undefined : place.addresses[0]
-it("SNPA2: Overview shows a down place in the words and tone of its Places card head and keeps its first address.", () => {
+function overviewPlaces(...places: SettingsPlaceRow[]) {
+  return inProject(
+    createElement(OverviewPlaces, {
+      groupId,
+      onPutLive: undefined,
+      places,
+      putLivePrimary: false,
+      read: "known",
+    }),
+  );
+}
+
+// witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | <Dot tone={failed ? "danger" : "warning"} /> → <Dot tone="warning" />
+it("SNPA2: Overview marks a down place as failed and opens its Places row.", () => {
   const place = settingsPlaceRow(
-    { ...running, dot: "down", trouble: true, addresses: [address] },
+    { ...running, dot: "down", trouble: true },
     {
       projectId: "platform-project",
       fix: { chip: { label: "prod", state: "down" }, failure, down: ["web"] },
     },
   );
-  expect(overviewPlaceLine(place, 4)).toEqual({
-    text: place.text,
-    tone: "danger",
-    address,
-    addressRead: false,
-    more: 3,
-  });
+  const html = overviewPlaces(place);
+  expect(html).toContain(place.text);
+  expect(html).toContain('data-slot="stop-glyph" data-stop="4"');
+  expect(html).toContain('data-slot="dot" data-tone="danger"');
+  expect(html).toContain('href="/group/wizzard/settings?tab=places&amp;place=example-production"');
 });
 
-// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | text: place.text → text: place.reason ?? place.text
-it("SNPA3: Overview shows a failed deploy in the words and tone of its Places card head.", () => {
+// witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | : place.text; → : place.reason;
+it("SNPA3: Overview shows a failed deploy in the words of its Places card head.", () => {
   const place = settingsPlaceRow(
     { ...running, dot: "failed", trouble: true },
     {
       projectId: "platform-project",
-      fix: {
-        chip: { label: "prod", state: "failed" },
-        failure: { ...failure, error: "The payments service stopped during startup." },
-        down: [],
-      },
+      fix: { chip: { label: "prod", state: "failed" }, failure, down: [] },
     },
   );
-  expect(overviewPlaceLine(place, undefined)).toMatchObject({ text: place.text, tone: "danger" });
+  expect(overviewPlaces(place)).toContain(place.text);
 });
 
-// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | tone: place.tone → tone: place.tone === "warning" ? "info" : place.tone
-it("SNPA4: Overview shows a deploying place in the words and tone of its Places card head.", () => {
+// witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | stop={production ? 4 : 3} → stop={4}
+it("SNPA4: Overview shows a deploying Stage with its Places wording and phase mark.", () => {
   const place = settingsPlaceRow(
     { ...running, kind: "stage", name: "Stage EU", dot: "releasing", words: ["building main"] },
     {
@@ -181,67 +178,51 @@ it("SNPA4: Overview shows a deploying place in the words and tone of its Places 
       },
     },
   );
-  expect(overviewPlaceLine(place, undefined)).toMatchObject({ text: place.text, tone: "warning" });
+  const html = overviewPlaces(place);
+  expect(html).toContain(place.text);
+  expect(html).toContain('data-stop="3"');
 });
 
-// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | text: place.text → text: place.state === "running" ? (place.version ?? place.text) : place.text
-it("SNPA5: Overview shows a running place in the words and tone of its Places card head.", () => {
-  const place = settingsPlaceRow(running, { projectId: "platform-project", version: "v2.3.9" });
-  expect(overviewPlaceLine(place, undefined)).toMatchObject({ text: place.text, tone: "success" });
-});
-
-// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | addressRead: place.addresses.length === 0 && addressCount === undefined, → addressRead: addressCount === undefined,
-it("SNPA10: Overview holds a place's address line while its addresses are read, and holds none once they are read or for a place that already shows one.", () => {
-  const bare = settingsPlaceRow(running, { projectId: "platform-project" });
-  const served = settingsPlaceRow(
-    { ...running, addresses: [address] },
-    {
+// witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | ? place.brought → ? place.text
+it("SNPA5: Overview names what a running Production brought beside its version and date.", () => {
+  const html = overviewPlaces(
+    settingsPlaceRow(running, {
       projectId: "platform-project",
-    },
+      version: "v2.3.9",
+      since: "Nov 25",
+      brought: "Brought the team page · the handbook",
+    }),
   );
-  expect({
-    reading: overviewPlaceLine(bare, undefined).addressRead,
-    none: overviewPlaceLine(bare, 0).addressRead,
-    shown: overviewPlaceLine(served, undefined).addressRead,
-  }).toEqual({ reading: true, none: false, shown: false });
+  expect(html).toContain("v2.3.9");
+  expect(html).toContain("Nov 25");
+  expect(html).toContain("Brought the team page · the handbook");
+  expect(html).not.toContain("Running");
 });
 
-const {
-  props: { groupId },
-  evidence,
-} = projectHomeFixtures["overview-wizzard"];
-const repoContext = { apps: null, orgName: undefined, now: NOW };
+function overviewCode(...repos: RepoListEntry[]) {
+  return inProject(createElement(OverviewCodeRow, { groupId, now: NOW, repos, read: "known" }));
+}
+
+// witness: apps/web/src/components/zerops/github/GithubRepoRows.tsx | Number(right.problem) - Number(left.problem) → Number(left.problem) - Number(right.problem)
+it("SNPA+3: The Overview Code door names a repository whose sync stopped before the healthy ones.", () => {
+  const html = overviewCode(weather, synced, tokenRefused);
+  expect(html).toContain('data-slot="dot" data-tone="danger"');
+  expect(html).toContain("harbor-api");
+  expect(html.indexOf("harbor-api")).toBeLessThan(html.indexOf("weather"));
+  expect(html.indexOf("harbor-api")).toBeLessThan(html.indexOf("harbor-web"));
+});
 
 // witness: apps/web/src/components/zerops/projects/ProjectPeople.tsx | <Link params={{ groupId }} search={{ tab: "access" }} to="/group/$groupId/settings" /> → <Link params={{ groupId }} search={{ tab: "places" }} to="/group/$groupId/settings" />
-it("SNPA12: The Overview Access card body opens the same project's Access tab.", () => {
-  const html = renderToStaticMarkup(
-    legacyStateElement(
-      createElement(OverviewAccessView, { groupId, people: [], merging: undefined }),
-      evidence,
-    ),
-  );
+it("SNPA12: The Overview Access row opens the same project's Access tab.", () => {
+  const html = inProject(createElement(OverviewAccessView, { groupId, people: [], openAccess: 0 }));
   expect(html).toMatch(/^<a\b[^>]*href="\/group\/wizzard\/settings\?tab=access"/u);
 });
 
-// witness: apps/web/src/components/settingsNext/overview/Overview.tsx | <SectionLink render={<Link search={{ app: groupId }} to="/usage" />}> → <SectionLink render={<Link to="/usage" />}>
+// witness: apps/web/src/components/zerops/projects/ProjectSpend.tsx | <Link search={{ app: appId }} to="/usage" /> → <Link to="/usage" />
 it("SNPA13: The Overview Usage link opens Usage scoped to the current project even when Limits is the saved view.", () => {
-  const html = renderToStaticMarkup(
-    legacyStateElement(
-      createElement(Overview, {
-        groupId,
-        step: undefined,
-        places: null,
-        mates: null,
-        mateCount: undefined,
-        access: null,
-        accessEditable: true,
-        spend: null,
-        code: null,
-      }),
-      evidence,
-    ),
+  expect(inProject(createElement(ProjectOverviewSpend, { appId: groupId }))).toContain(
+    'href="/usage?app=wizzard"',
   );
-  expect(html).toContain('href="/usage?app=wizzard"');
   const search = validateUsageSearch({ app: groupId });
   expect(search).toEqual({ app: groupId });
   expect(readUsagePagePreferences(search.app).metric).toBe("cost");
@@ -249,17 +230,22 @@ it("SNPA13: The Overview Usage link opens Usage scoped to the current project ev
 });
 
 // witness: apps/web/src/components/zerops/github/GithubRepoRows.tsx | search={{ tab: "code" }} → search={{ tab: "places" }}
-it("SNPA14: Each Overview repository row opens the same project's Code tab.", () => {
-  const html = renderToStaticMarkup(
-    legacyStateElement(
-      createElement(OverviewRepoRows, {
-        ...repoContext,
-        groupId,
-        repos: [weather, { ...synced, name: "forecast" }],
-        read: "known",
-      }),
-      evidence,
-    ),
-  );
-  expect(html.match(/<li><a\b[^>]*href="\/group\/wizzard\/settings\?tab=code"/gu)).toHaveLength(2);
+it("SNPA14: One Overview Code row lists the repositories and opens the same project's Code tab.", () => {
+  const html = overviewCode(weather, synced);
+  expect(html.match(/<a\b[^>]*href="\/group\/wizzard\/settings\?tab=code"/gu)).toHaveLength(1);
+  expect(html).toContain("weather");
+  expect(html).toContain("harbor-web");
+  expect(html).not.toMatch(/data-tone="(success|neutral)"/u);
+});
+
+// witness: apps/web/src/components/settingsNext/overview/Overview.tsx | search={{ work }} → search={{}}
+it("SNPA+1: An Overview step opens the named task or change sheet on its project's Board.", () => {
+  for (const wait of [waitingTask, readyChange]) {
+    const html = inProject(
+      createElement(OpenOverviewWork, { groupId, work: wait.sourceKey, children: "Open work" }),
+    );
+    expect(html).toContain(
+      `href="/group/wizzard/board?work=${encodeURIComponent(wait.sourceKey)}"`,
+    );
+  }
 });

@@ -73,11 +73,9 @@ function expectMatePhase(
   const surfaces: ReactElement[] = [
     createElement(MateCard, {
       name,
-      time: null,
       face: null,
       press,
-      chip,
-      reading: { text: oldMessage, tone: "muted", lift: undefined },
+      line: chip.row?.text,
     }),
     createElement(SettingsMateRow, {
       name,
@@ -94,16 +92,16 @@ function expectMatePhase(
   return { surfaceTexts, oldMessage };
 }
 
-// witness: apps/web/src/components/zerops/system/MateCard.tsx | const said = chip.changeLine ?? line ?? reading.text; → const said = line ?? reading.text;
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | ? `#${number} ${work.phase}` → ? work.phase
 it("SNM11: A ready Draft names HQ's selected change on the Overview card and Mates row.", () => {
   const { surfaceTexts, oldMessage } = expectMatePhase(readyDraft, "ready to accept");
-  const [overview, list] = surfaceTexts;
-  expect(overview).toContain("#20 Show a heart button");
-  expect(list).toContain("#20");
-  expect(overview).not.toContain(oldMessage);
+  for (const text of surfaceTexts) {
+    expect(text).toContain("#20");
+    expect(text).not.toContain(oldMessage);
+  }
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | label: work.phase, → label: busy ? "Working" : work.phase,
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | ? `#${number} ${work.phase}` → ? `#${number} ${busy ? "Working" : work.phase}`
 it("SNM12: A change being checked shows that phase on the Overview card and Mates row.", () => {
   expectMatePhase(
     { ...readyDraft, standing: { draft: { kind: "accepting", reason: "building" }, change: null } },

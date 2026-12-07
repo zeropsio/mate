@@ -1,17 +1,16 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import { Fragment, type ReactElement, type ReactNode } from "react";
 
 import { mateSettingsLocation } from "~/components/settingsNext/mates/mates.logic";
-import { overviewPlaceLine } from "~/components/settingsNext/overview/overview.logic";
+import { OverviewStandInRow } from "~/components/settingsNext/overview/Overview";
 import type { SettingsPlaceRow } from "~/components/settingsNext/places/places.logic";
-import { Dot } from "~/components/ui/dot";
-import { InlineButton } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { Dot } from "~/components/ui/dot";
 import { Loading } from "~/components/ui/loading";
-import { RealName } from "~/components/ui/real-name";
 import { Row } from "~/components/ui/row";
-import { Skeleton } from "~/components/ui/skeleton";
+import { StopGlyph } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { ComingMateFace, matesOf, type FlowMateEntry } from "../projects/flowSteps";
 import { comingMateLine } from "../projects/projectsView.logic";
@@ -23,154 +22,127 @@ import type {
 import { AddMateCard, ComingMateCard, MateCardStandIn, MateCards } from "../system/MateCard";
 
 export function OverviewPlaces({
-  addressCounts,
   groupId,
+  onPutLive,
   places,
+  putLivePrimary,
   read,
 }: {
-  readonly addressCounts: ReadonlyMap<string, number>;
   readonly groupId: string;
+  readonly onPutLive: (() => void) | undefined;
   readonly places: ReadonlyArray<SettingsPlaceRow>;
+  readonly putLivePrimary: boolean;
   readonly read: "reading" | "known" | "unavailable";
 }) {
-  if (read === "reading" && places.length === 0) {
-    return (
-      <Card data-zerops-surface="overview-places" size="rows">
-        <Loading label="Places" shape="rows">
-          <PlaceRowStandIn />
-        </Loading>
-      </Card>
-    );
-  }
-  if (read === "unavailable" || places.length === 0) {
-    return (
-      <Card data-zerops-surface="overview-places" size="sm" variant="slot">
-        {read === "known" ? (
-          <div className="grid gap-1">
-            <Text render={<p />} variant="label">
-              Not live yet
-            </Text>
-            <Text render={<p />} variant="remark">
-              A Mate puts the project live once there is code.
-            </Text>
-          </div>
-        ) : (
-          <Text render={<p />} variant="remark">
-            Places are unavailable.
-          </Text>
-        )}
-      </Card>
-    );
-  }
   return (
-    <Card
-      data-zerops-surface="overview-places"
-      size="rows"
-      tone={places.some((place) => place.state === "failing") ? "failed" : undefined}
-    >
-      {places.map((place) => (
-        <OverviewPlaceRow
-          addressCount={place.id === undefined ? 0 : addressCounts.get(place.id)}
-          key={place.id ?? place.kind}
-          groupId={groupId}
-          place={place}
+    <Card data-zerops-surface="overview-places" size="rows">
+      {read === "reading" ? (
+        <Loading label="Places" shape="rows">
+          <OverviewStandInRow lead />
+          <OverviewStandInRow lead />
+        </Loading>
+      ) : places.length === 0 ? (
+        <Row
+          size="sm"
+          title={read === "unavailable" ? "Places are unavailable" : "No places yet"}
         />
-      ))}
+      ) : (
+        places.map((place) => (
+          <OverviewPlaceRow
+            key={place.id ?? place.kind}
+            groupId={groupId}
+            place={place}
+            putLive={
+              place.slot && onPutLive !== undefined ? (
+                <Button
+                  onClick={onPutLive}
+                  size="sm"
+                  variant={putLivePrimary ? "primary" : "secondary"}
+                >
+                  Put it live…
+                </Button>
+              ) : undefined
+            }
+          />
+        ))
+      )}
     </Card>
   );
 }
 
 function OverviewPlaceRow({
-  addressCount,
   groupId,
   place,
+  putLive,
 }: {
-  /** `undefined` while the place's addresses are read: their line is held. */
-  readonly addressCount: number | undefined;
   readonly groupId: string;
   readonly place: SettingsPlaceRow;
+  readonly putLive: ReactNode;
 }) {
-  const { address, addressRead, more, text, tone } = overviewPlaceLine(place, addressCount);
+  const production = place.kind === "production";
+  const calm = place.state === "running";
+  const failed = place.state === "failing";
+  const line = calm
+    ? production
+      ? place.brought
+      : place.branch
+    : place.slot
+      ? undefined
+      : place.text;
+  const door = putLive === undefined;
+  const kind = place.slot ? place.text : place.versionLabel;
   return (
-    <div className="min-w-0 border-border [&+&]:border-t">
-      <Row
-        lead={<Dot tone={tone} />}
-        line={text}
-        lineWraps
-        meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
-        pressable
-        render={
+    <Row
+      badges={kind === undefined ? undefined : <Text variant="meta">{kind}</Text>}
+      control={putLive}
+      controlStays
+      lead={
+        <StopGlyph
+          label={production ? "Live" : "Merged"}
+          stop={production ? 4 : 3}
+          tone={failed ? "failed" : calm ? "own" : "muted"}
+        />
+      }
+      line={
+        line === undefined ? undefined : failed || place.tone === "warning" ? (
+          <span className="inline-flex max-w-full items-center gap-1.5">
+            <Dot tone={failed ? "danger" : "warning"} />
+            <span className="truncate">{line}</span>
+          </span>
+        ) : (
+          line
+        )
+      }
+      meta={
+        place.since === undefined && !door ? undefined : (
+          <span className="inline-flex items-center gap-2">
+            {place.since}
+            {door ? <ChevronRightIcon aria-hidden="true" className="size-4" /> : null}
+          </span>
+        )
+      }
+      pressable={door}
+      render={
+        door ? (
           <Link
             params={{ groupId }}
-            search={{
-              tab: "places",
-              ...(place.id === undefined ? {} : { place: place.id }),
-            }}
+            search={place.id === undefined ? { tab: "places" } : { tab: "places", place: place.id }}
             to="/group/$groupId/settings"
           />
-        }
-        size="sm"
-        title={place.title}
-      />
-      {addressRead ? (
-        <AddressLineStandIn />
-      ) : address === undefined ? null : (
-        <div className="-mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2 px-3 pb-2.5 ps-11">
-          <InlineButton
-            className="min-w-0 max-w-full text-caption"
-            render={<a href={address.url} rel="noreferrer" target="_blank" />}
-            tone="muted"
-          >
-            <RealName className="break-all">{address.host}</RealName>
-            <ArrowUpRightIcon aria-hidden="true" />
-          </InlineButton>
-          {more > 0 ? <Text variant="meta">+{more} more</Text> : null}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** A place's row while the project's places are read: its dot, name, line and address. */
-function PlaceRowStandIn() {
-  return (
-    <div className="min-w-0">
-      <Row
-        lead={<Skeleton className="size-2" shape="pill" surface="card" />}
-        line={
-          <span className="flex h-4 items-center">
-            <Skeleton className="h-2.5 w-40" surface="card" />
-          </span>
-        }
-        size="sm"
-        title={
-          <span className="flex h-5 items-center">
-            <Skeleton className="h-3 w-24" surface="card" />
-          </span>
-        }
-      />
-      <AddressLineStandIn />
-    </div>
-  );
-}
-
-/** A place's address line while it is read. */
-function AddressLineStandIn() {
-  return (
-    <div aria-hidden="true" className="-mt-0.5 flex h-6.5 min-w-0 items-center px-3 pb-2.5 ps-11">
-      <Skeleton className="h-2.5 w-36" surface="card" />
-    </div>
+        ) : undefined
+      }
+      size="sm"
+      title={place.title}
+    />
   );
 }
 
 export function OverviewMateCards({
-  addStep,
   children,
   count,
   onAdd,
   unavailable,
 }: {
-  readonly addStep: boolean;
   readonly children: ReactNode;
   readonly count: number | undefined;
   readonly onAdd: (() => void) | undefined;
@@ -178,41 +150,16 @@ export function OverviewMateCards({
 }) {
   if (unavailable) {
     return (
-      <Card size="sm" variant="slot">
-        <Text render={<p />} variant="remark">
-          Mates are unavailable.
-        </Text>
+      <Card size="rows">
+        <Row size="sm" title="Mates are unavailable" />
       </Card>
     );
   }
   return (
-    <>
-      {count === 0 && onAdd === undefined ? (
-        <Card size="sm" variant="slot">
-          <div className="grid gap-1">
-            <Text render={<p />} variant="label">
-              No Mates yet
-            </Text>
-            {addStep ? null : (
-              <Text render={<p />} variant="remark">
-                A Mate writes this project’s code in its own workspace.
-              </Text>
-            )}
-          </div>
-        </Card>
-      ) : null}
-      <MateCards>
-        {count === undefined ? <MateCardStandIn /> : children}
-        {onAdd === undefined ? null : (
-          <AddMateCard
-            alone={false}
-            line="Its own workspace and preview"
-            onAdd={onAdd}
-            why={null}
-          />
-        )}
-      </MateCards>
-    </>
+    <MateCards>
+      {count === undefined ? <MateCardStandIn /> : children}
+      {onAdd === undefined ? null : <AddMateCard alone={count === 0} onAdd={onAdd} />}
+    </MateCards>
   );
 }
 
@@ -268,7 +215,6 @@ function ComingMate<T>({
     <ComingMateCard
       face={<ComingMateFace coming={mate.coming} size={64} />}
       line={birth?.line ?? comingMateLine(mate.coming)}
-      menu={birth?.menu}
       name={mate.mate.name}
       press={press}
       stopped={birth?.stopped ?? false}

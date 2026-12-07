@@ -1,4 +1,8 @@
-import { stageCoversRelease, type AppWorkRead } from "@t3tools/client-runtime/data";
+import {
+  appWorkIsReading,
+  stageCoversRelease,
+  type AppWorkRead,
+} from "@t3tools/client-runtime/data";
 /**
  * One application's places and its next release, read through the same data-layer hooks the
  * overview reads every application with, for one: the Mates' listing, the inventory's groups, the
@@ -29,6 +33,7 @@ import { usePlaceLines } from "./usePlaceLines";
 
 const NO_LINES: ReadonlyMap<string, string | undefined> = new Map();
 const NO_CHIPS: ReadonlyMap<string, ProductionChip | undefined> = new Map();
+const NO_TIMES: ReadonlyMap<string, string> = new Map();
 const NO_DOWN: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
 
 export interface ApplicationPlaces {
@@ -37,11 +42,6 @@ export interface ApplicationPlaces {
   readonly groupName: string | undefined;
   /** Production first, then each stage: each a `PlaceLine`'s `line`. Empty while unread. */
   readonly places: ReadonlyArray<PlaceLine>;
-  /**
-   * Public hosts by place, including additional domains on the same service; a place the
-   * project listing has not answered for yet is absent: its addresses are still being read.
-   */
-  readonly addressCounts: ReadonlyMap<string, number>;
   /** Whether the organization's project listing has answered: what it names of Mates is read. */
   readonly listed: boolean;
   /** When Production took the version it serves. */
@@ -49,6 +49,7 @@ export interface ApplicationPlaces {
   readonly productionChip: ProductionChip | undefined;
   /** Each stage's chip, by its stop's id. */
   readonly stageChips: ReadonlyMap<string, ProductionChip | undefined>;
+  readonly stageSince: ReadonlyMap<string, string>;
   /** The services the platform marks failed, by stop id. */
   readonly down: ReadonlyMap<string, ReadonlyArray<string>>;
   /** Whether the account has the app's group, including an app with no members to draw. */
@@ -61,6 +62,7 @@ export interface ApplicationPlaces {
   /** Its flow as the overview's row holds it (its Mates, changes, places); `undefined` while unread. */
   readonly groupFlow: GroupFlow | undefined;
   readonly workRows: AppWorkRead["rows"];
+  readonly workReading: boolean;
 }
 
 /** The application's place lines, next release, flow reads and Work rows. */
@@ -93,17 +95,6 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
     ],
     [lines],
   );
-  const addressCounts = useMemo(
-    () =>
-      new Map(
-        Array.from(entry?.stops ?? []).flatMap(([id, stop]) =>
-          stop.item === undefined && !listed
-            ? []
-            : [[id, new Set(stop.item?.routes?.map(({ host }) => host)).size] as const],
-        ),
-      ),
-    [entry, listed],
-  );
   const ready = entry === undefined ? undefined : cardReady(entry.flow);
   const onStage = stageCoversRelease(read);
   const next: NextReleaseInput | null =
@@ -115,11 +106,11 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
     group: entry?.group,
     groupName: entry?.group.name,
     places,
-    addressCounts,
     listed,
     productionSince: facts?.productionSince,
     productionChip: facts?.chip,
     stageChips: facts?.stageChips ?? NO_CHIPS,
+    stageSince: facts?.stageSince ?? NO_TIMES,
     down: facts?.down ?? NO_DOWN,
     groupRead: groupKnown
       ? entry !== undefined || inventory.undrawn.includes(groupId)
@@ -133,5 +124,8 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
     flow: read,
     groupFlow: entry?.flow,
     workRows: work.rows,
+    workReading:
+      appWorkIsReading(work) ||
+      (!listed && work.answer?.release.gate === "open" && work.mayRelease === undefined),
   };
 }

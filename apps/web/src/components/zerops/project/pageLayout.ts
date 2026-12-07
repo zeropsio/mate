@@ -12,7 +12,7 @@ export const PAGE_SIDE = "grid min-w-0 grid-cols-[minmax(0,1fr)] content-start g
 export const PAGE_TAB_BODY = "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8";
 
 /** One section: its label hugging its card. */
-export const PAGE_GROUP = "grid min-w-0 gap-2";
+export const PAGE_GROUP = "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2";
 
 /** A card's quiet line of words: what is empty, what a place's note says. */
 export const PAGE_WORDS = "text-line leading-5 text-muted-foreground";

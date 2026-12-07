@@ -5,6 +5,7 @@ import {
 import { EnvironmentId, ThreadId, TurnId, type MateAttention } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import type { HqWork } from "@t3tools/shared/hqWork";
 
 import type { SettingsSearch } from "~/components/settingsNext/settingsNext.logic";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
@@ -452,17 +453,45 @@ function overviewStop(
   };
 }
 
+const noOpenRelease: HqWork = {
+  phases: { making: [], checked: [], merged: [], live: [] },
+  notStarted: [],
+  release: {
+    candidate: null,
+    carries: null,
+    gate: "closed",
+    reason: "nothing-new",
+    tag: null,
+    inFlight: null,
+    outside: null,
+  },
+  live: null,
+};
+
 function overviewFixture(
   groupId: string,
   facts: ProjectFacts,
   candidates: ReadonlyArray<ZeropsCandidatePresentation>,
   search: SettingsSearch = {},
+  work = noOpenRelease,
 ): EvidenceFixture<HomeProps> {
   const evidence = projectEvidence({
     organization: { build: "dev", viewer: { firstSignedInAt: null, founder: false } },
     ...facts,
     commits: [
       ...(facts.commits ?? []),
+      ...(facts.apps?.some(({ id }) => id === groupId)
+        ? [
+            projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-app-work:${groupId}`, [
+              {
+                family: "hqAppWork",
+                id: `${groupId}/work`,
+                revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+                value: { kind: "summary", value: work },
+              },
+            ]),
+          ]
+        : []),
       // Listings omit empty grant sets. Each project's own read says everyone it grants to.
       ...(facts.projects ?? []).flatMap((project) =>
         project.userRoles === undefined
@@ -740,7 +769,12 @@ function freshOverview() {
  * Wizzard, read by its owner, a reader, or — `held` — its owner where GitHub's lost connection holds
  * Amos's checked change and Amos waits for their sign-in.
  */
-function wizzard(search: SettingsSearch, reader = false, held = false): EvidenceFixture<HomeProps> {
+function wizzard(
+  search: SettingsSearch,
+  reader = false,
+  held = false,
+  work = noOpenRelease,
+): EvidenceFixture<HomeProps> {
   const workKey = "c:weather:3";
   const standing = held
     ? ({ draft: null, change: { kind: "blocked", reason: "GitHub disconnected" } } as const)
@@ -851,6 +885,7 @@ function wizzard(search: SettingsSearch, reader = false, held = false): Evidence
       overviewStop(production, "Production", "production", [host], "ACTIVE", appId, name),
     ],
     search,
+    work,
   );
 }
 
@@ -953,40 +988,19 @@ const SLOW = {
 
 /** Wizzard with v0.2.0 ready to release, the step that heads its Overview. */
 function wizzardReleasing(search: SettingsSearch = {}): EvidenceFixture<HomeProps> {
-  const fixture = wizzard(search);
-  const account = fixture.evidence.account;
-  if (account === undefined) return fixture;
-  const release = projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-app-work:${appId}`, [
-    {
-      family: "hqAppWork",
-      id: `${appId}/work`,
-      revision: { kind: "hq", incarnation: "fixture", revision: 1 },
-      value: {
-        kind: "summary",
-        value: {
-          phases: { making: [], checked: [], merged: ["c:weather:2"], live: [] },
-          notStarted: [],
-          release: {
-            candidate: sha,
-            carries: ["c:weather:2"],
-            gate: "open",
-            reason: null,
-            tag: "v0.2.0",
-            inFlight: null,
-            outside: null,
-          },
-          live: { tag: version.name, at: liveAt },
-        },
-      },
+  return wizzard(search, false, false, {
+    ...noOpenRelease,
+    phases: { ...noOpenRelease.phases, merged: ["c:weather:2"] },
+    release: {
+      ...noOpenRelease.release,
+      candidate: sha,
+      carries: ["c:weather:2"],
+      gate: "open",
+      reason: null,
+      tag: "v0.2.0",
     },
-  ]);
-  return {
-    ...fixture,
-    evidence: {
-      ...fixture.evidence,
-      account: { ...account, commits: [...account.commits, release] },
-    },
-  };
+    live: { tag: version.name, at: liveAt },
+  });
 }
 
 export const projectHomeFixtures = {

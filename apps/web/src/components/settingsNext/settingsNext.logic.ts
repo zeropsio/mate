@@ -1,9 +1,4 @@
-import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
 import { hqOffer, type HqOffers } from "@t3tools/shared/hqOffers";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
-
-import { repoState } from "../zerops/gitMirror.logic";
-import type { PlaceLine } from "../zerops/projects/projectCard.logic";
 
 export const settingsTabs = ["overview", "places", "mates", "access", "code"] as const;
 export type SettingsTab = (typeof settingsTabs)[number];
@@ -66,21 +61,5 @@ export function projectPageHeader(viewer: {
         (verb) => hqOffer(viewer.app, verb).kind === "refused",
       ),
     menu,
-  };
-}
-
-export function projectTabMarks(facts: {
-  readonly places: ReadonlyArray<Pick<PlaceLine, "trouble">>;
-  readonly repos?: CanonicalProjectFlow["codeRepos"];
-  readonly now: number;
-}) {
-  const codeStopped = facts.repos?.some((repo) => {
-    if (repo.name === RECIPE_REPO) return false;
-    const state = repoState(repo, { apps: null, orgName: undefined, now: facts.now });
-    return state.tone === "bad" || state.fix === "reconnect" || state.fix === "how-to-fix";
-  });
-  return {
-    ...(facts.places.some(({ trouble }) => trouble) ? { places: "danger" as const } : {}),
-    ...(codeStopped ? { code: "danger" as const } : {}),
   };
 }

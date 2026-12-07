@@ -50,6 +50,7 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import {
   isAutomatedMate,
   mateConnection,
+  settingsMateRowReading,
   mateStateChip,
   type MateChip,
   type MateConnection,
@@ -218,5 +219,27 @@ export function useMateConfigurationReading(
     automatedKey,
     connection,
     ...stateReading,
+  };
+}
+
+/** A Mate's one ranked line, the same on its Mates row and its Overview card. */
+export function useSettingsMateRowReading(
+  member: MenuMate,
+  projectId: string,
+  candidate: ZeropsCandidate | undefined,
+) {
+  const { name, face, person, chip } = useMateConfigurationReading(
+    member,
+    projectId,
+    candidate,
+    undefined,
+    undefined,
+  );
+  const automated = isAutomatedMate(member);
+  return {
+    name,
+    face,
+    automated,
+    reading: settingsMateRowReading(chip, member.visibility, person, automated),
   };
 }

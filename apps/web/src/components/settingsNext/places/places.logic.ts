@@ -41,7 +41,11 @@ export interface SettingsPlaceRow {
   readonly text: string;
   readonly reason?: string | undefined;
   readonly version?: string | undefined;
+  readonly versionLabel?: string | undefined;
+  readonly branch?: string | undefined;
+  readonly since?: string | undefined;
   readonly brought?: string | undefined;
+  readonly down?: boolean | undefined;
   readonly problem?: FixProblem | undefined;
   readonly failedDeploy?: FailedDeploy | undefined;
   readonly addresses: ReadonlyArray<AppAddress>;
@@ -79,6 +83,7 @@ export function settingsPlaceRow(
     readonly stage?: GroupFlowStop | undefined;
     readonly version?: string | undefined;
     readonly since?: string | undefined;
+    readonly overviewSince?: string | undefined;
     readonly brought?: string | undefined;
     readonly fix?: Omit<Parameters<typeof fixProblemOf>[0], "name"> | undefined;
   },
@@ -172,7 +177,11 @@ export function settingsPlaceRow(
         : [deploying ? undefined : stageBranch, deploying ? undefined : version, since, run]
             .filter(Boolean)
             .join(" · "),
+    versionLabel: withheld != null || deploying ? undefined : version,
+    branch: withheld != null ? undefined : (gitBranch ?? stageBranch),
+    since: withheld != null ? undefined : (input.overviewSince ?? since),
     brought: withheld != null ? undefined : input.brought,
+    down: fix?.chip.state === "down",
     problem,
     failedDeploy,
     addresses: withheld == null ? line.addresses : [],

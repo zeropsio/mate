@@ -1,50 +1,46 @@
-import type { AddMateDoor } from "~/zerops/addMateDoor";
+import { workReference, type NeedsYouItem } from "@t3tools/client-runtime/data";
 
-import type { SettingsPlaceRow } from "../places/places.logic";
+type WaitingRelease = Extract<NeedsYouItem, { kind: "release-failed" }>;
+type WaitingWork = Extract<NeedsYouItem, { kind: "work" | "board" }>;
 
-/** `addressCount` is `undefined` while the place's addresses are read: their line is held. */
-export function overviewPlaceLine(place: SettingsPlaceRow, addressCount: number | undefined) {
-  return {
-    text: place.text,
-    tone: place.tone,
-    address: place.addresses[0],
-    addressRead: place.addresses.length === 0 && addressCount === undefined,
-    more: Math.max(place.addresses.length - 1, (addressCount ?? 0) - 1, 0),
+function overviewWait(item: NeedsYouItem) {
+  if (item.kind === "release-failed")
+    return { kind: "failed-release" as const, item } satisfies {
+      kind: "failed-release";
+      item: WaitingRelease;
+    };
+  if (item.kind !== "work" && item.kind !== "board") return undefined;
+  const { change, task } = workReference(item.sourceKey);
+  if (change === null && task === null) return undefined;
+  return { kind: "work" as const, item, number: change?.number } satisfies {
+    kind: "work";
+    item: WaitingWork;
+    number: number | undefined;
   };
 }
 
-interface OverviewFacts {
-  /** The place owner found a problem that can be asked about. */
-  readonly failing: boolean;
-  /** Absent while HQ's release read has not answered: no step below it is offered meanwhile. */
-  readonly releaseWaiting: boolean | undefined;
-  readonly changeReady: boolean;
-  readonly boardWaiting: number;
-  /** Absent while the Mates list is still arriving. */
-  readonly mateCount: number | undefined;
-  readonly notLive: boolean;
-}
-
-interface OverviewViewer {
+export function overviewNextStep(facts: {
+  readonly reading: boolean;
   readonly readOnly: boolean;
+  readonly failing: boolean;
   readonly canAskFixer: boolean;
-  readonly addMate: AddMateDoor;
-  readonly canPutLive: boolean;
-}
+  readonly release: boolean;
+  readonly waits: ReadonlyArray<NeedsYouItem>;
+}) {
+  if (facts.reading) return { kind: "reading" } as const;
+  if (facts.readOnly) return { kind: "none" } as const;
+  if (facts.failing) return { kind: facts.canAskFixer ? "failing" : "none" } as const;
+  if (facts.release) return { kind: "release" } as const;
 
-/**
- * A higher-priority step keeps its place even when the viewer has no press for it, and one still
- * being read holds the steps below it back (`reading`), so a step once shown is not replaced as
- * the reads land.
- */
-export function overviewNextStep(facts: OverviewFacts, viewer: OverviewViewer) {
-  if (viewer.readOnly) return "none";
-  if (facts.failing) return viewer.canAskFixer ? "failing" : "none";
-  if (facts.releaseWaiting === undefined) return "reading";
-  if (facts.releaseWaiting) return "release";
-  if (facts.changeReady) return "ready";
-  if (facts.boardWaiting > 0) return "board";
-  if (facts.mateCount === 0) return viewer.addMate.kind === "offered" ? "add" : "none";
-  if (facts.notLive && viewer.canPutLive) return "not-live";
-  return "none";
+  const ready = facts.waits.find(
+    (item) =>
+      item.kind === "work" &&
+      (item.ask.kind === "accept" || item.ask.kind === "accept-merge") &&
+      workReference(item.sourceKey).change !== null,
+  );
+  const first = ready ?? facts.waits.find((item) => overviewWait(item) !== undefined);
+  const target = first === undefined ? undefined : overviewWait(first);
+  if (target === undefined) return { kind: "none" } as const;
+  if (target.kind === "failed-release") return target;
+  return { ...target, kind: ready === undefined ? "waiting" : "ready" } as const;
 }

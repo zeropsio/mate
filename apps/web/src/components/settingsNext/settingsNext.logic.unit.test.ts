@@ -1,9 +1,8 @@
-import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { applicationOffers, organizationOffers } from "@t3tools/shared/zeropsOffers";
 import type { PermissionFacts } from "@t3tools/shared/zeropsPermissions";
 import { expect, it } from "vite-plus/test";
 
-import { projectPageHeader, projectTabMarks, settingsSearch } from "./settingsNext.logic";
+import { projectPageHeader, settingsSearch } from "./settingsNext.logic";
 
 // witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | if (groupId !== undefined && raw.mirror !== groupId) return tabSearch; → if (groupId !== undefined && raw.mirror === groupId) return tabSearch;
 it("SNP1: The project address defaults to Overview, keeps detail keys on their tab, and routes a matching GitHub return to Code.", () => {
@@ -43,7 +42,7 @@ it("SNP1: The project address defaults to Overview, keeps detail keys on their t
 });
 
 // witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | const menu = PROJECT_MENU.filter(({ verb }) => hqOffer(viewer.org, verb).kind === "allowed").map( → const menu = PROJECT_MENU.filter(({ verb }) => hqOffer(viewer.app, verb).kind === "allowed").map(
-it("SNP2: The project header draws the viewer’s actions and read-only state, and the tab marks reflect failing places and stopped repository sync.", () => {
+it("SNP2: The project header draws the viewer’s actions and read-only state.", () => {
   const roles = [
     ["OWNER", false, ["rename", "delete"]],
     ["ADMIN", false, ["rename", "delete"]],
@@ -69,24 +68,4 @@ it("SNP2: The project header draws the viewer’s actions and read-only state, a
     });
   }
   expect(projectPageHeader({})).toEqual({ menu: [], readOnlyTag: false });
-
-  const since = "2026-11-25T10:00:00.000Z";
-  const calm = { places: [{ trouble: false }], now: Date.parse(since) };
-  expect(projectTabMarks(calm)).toEqual({});
-  expect(projectTabMarks({ ...calm, places: [{ trouble: true }] })).toEqual({ places: "danger" });
-  const remote = {
-    url: "https://github.com/example/site.git",
-    repositoryId: "1",
-    keptAt: since,
-    keptBy: "developer",
-    expiresAt: null,
-    invalidSince: since,
-    via: "token",
-    githubAppId: null,
-  } as const;
-  const repo = { name: "site", mainHead: null, updatedAt: since, remote } satisfies RepoListEntry;
-  expect(projectTabMarks({ ...calm, repos: [repo] })).toEqual({ code: "danger" });
-  expect(
-    projectTabMarks({ ...calm, repos: [{ ...repo, remote: { ...remote, invalidSince: null } }] }),
-  ).toEqual({});
 });

@@ -1,14 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
-import { appWorkIsReading, workReference, type NeedsYouItem } from "@t3tools/client-runtime/data";
-import { nameUnderApp } from "@t3tools/client-runtime/zerops";
-import { READY_TO_ACCEPT_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
-import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
+import type { NeedsYouItem } from "@t3tools/client-runtime/data";
+import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
+import { workReference } from "@t3tools/shared/hqWork";
 import { useMemo } from "react";
 
-import { isAutomatedMate, projectMates } from "~/components/settingsNext/mates/mates.logic";
+import { projectMates } from "~/components/settingsNext/mates/mates.logic";
 import {
+  OpenOverviewWork,
   Overview,
-  OverviewBoardButton,
   OverviewStepButton,
   type OverviewStep,
 } from "~/components/settingsNext/overview/Overview";
@@ -20,42 +19,37 @@ import { useAskMateToFix } from "~/zerops/fixRequest";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAddMate } from "~/zerops/newMate";
 import { useOpenPutLive } from "~/zerops/putLive";
-import { useOpenReview } from "~/zerops/review";
 import { useEnvironmentOffers } from "~/zerops/useAddEnvironment";
-import { useAppMergers } from "~/zerops/useAppMergers";
-import { useAppWork } from "~/zerops/useAppWork";
 import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
-import { useGitMirrorApps } from "~/zerops/useGitMirrorApps";
+import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
+import { useNeedsYou } from "~/zerops/useNeedsYou";
 import { useNowMs } from "~/zerops/useNowMs";
-import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
-import { OverviewRepoRows } from "./github/GithubRepoRows";
+import { OverviewCodeRow } from "./github/GithubRepoRows";
 import { OverviewMateCards, OverviewMateRows, OverviewPlaces } from "./project/ProjectPageBody";
-import { mergingLine } from "./projectMerging/projectMerging.logic";
 import { OverviewAccessView, useOverviewAccess } from "./projects/ProjectPeople";
 import { ProjectOverviewSpend } from "./projects/ProjectSpend";
-import { placeLabel } from "./projects/projectCard.logic";
 import type {
   ProjectPageSlot,
   ProjectsFlowGroup,
   ZeropsProjectsFlowProps,
 } from "./projects/ZeropsProjectsFlow";
-import { fixProblemOf } from "./SidebarProductionChip.logic";
-import type { useApplicationPlaces } from "./system/useApplicationPlaces";
+import type { ApplicationPlaces } from "./system/useApplicationPlaces";
 import { ZeropsProjectsContent } from "./ZeropsProjectsPage";
 
 const NO_SEARCH = {};
 const NO_MATES = [] as const;
-const MATES_SHOWN = 4;
-type Application = ReturnType<typeof useApplicationPlaces>;
+const MATE_CELLS = 6;
 
 export function ProjectOverview({
   application,
   groupId,
+  openAccess,
   readOnly,
   waits,
 }: {
-  readonly application: Application;
+  readonly application: ApplicationPlaces;
   readonly groupId: string;
+  readonly openAccess: number;
   readonly readOnly: boolean;
   readonly waits: ReadonlyArray<NeedsYouItem>;
 }) {
@@ -68,12 +62,13 @@ export function ProjectOverview({
           entry={entry}
           groupId={groupId}
           props={props}
+          openAccess={openAccess}
           readOnly={readOnly}
           waits={waits}
         />
       ),
     }),
-    [application, groupId, readOnly, waits],
+    [application, groupId, openAccess, readOnly, waits],
   );
   return <ZeropsProjectsContent project={project} search={NO_SEARCH} />;
 }
@@ -82,228 +77,204 @@ function ProjectOverviewRead<T>({
   application,
   entry,
   groupId,
+  openAccess,
   props,
   readOnly,
   waits,
 }: {
-  readonly application: Application;
+  readonly application: ApplicationPlaces;
   readonly entry: ProjectsFlowGroup<T> | undefined;
   readonly groupId: string;
+  readonly openAccess: number;
   readonly props: ZeropsProjectsFlowProps<T>;
   readonly readOnly: boolean;
   readonly waits: ReadonlyArray<NeedsYouItem>;
 }) {
-  const { flow, groupFlow, places, release } = application;
+  const { flow, groupRead, release, workReading, workRows } = application;
+  const detail = useHeldHqAppDetail(groupId);
   const { rows: placeRows } = useSettingsPlaceRows(application, groupId);
   const tree = useAtomValue(menuTreeAtom);
-  const members = useMemo(
-    () =>
-      projectMates(tree.groups, groupId) ?? (tree.undrawn.includes(groupId) ? NO_MATES : undefined),
-    [groupId, tree.groups, tree.undrawn],
-  );
-  const mates = useMemo(() => members?.filter((member) => !isAutomatedMate(member)), [members]);
-  const mateCount = mates?.length;
+  const members =
+    projectMates(tree.groups, groupId) ?? (tree.undrawn.includes(groupId) ? NO_MATES : undefined);
   const access = useOverviewAccess(groupId);
-  const work = useAppWork(groupId);
-  const merging = useAppMergers(groupId);
   const addMate = useAddMate();
   const addDoor = useAddMateDoor()(groupId);
+  const showAdd = !readOnly && addDoor.kind === "offered";
+  const { byMate } = useNeedsYou();
+  const mateCount = members?.length;
+  const matesShown = MATE_CELLS - Number(showAdd);
+  const moreMates = mateCount !== undefined && mateCount > matesShown ? mateCount : undefined;
+  const needsSomeone = (member: NonNullable<typeof members>[number]) =>
+    Number(
+      (byMate[member.projectId ?? ""]?.count ?? 0) > 0 ||
+        (member.placement?.mate?.work?.failed.length ?? 0) > 0 ||
+        member.placement?.person?.waitsOnViewer === true,
+    );
+  const mates =
+    moreMates === undefined
+      ? members
+      : members
+          ?.toSorted((left, right) => needsSomeone(right) - needsSomeone(left))
+          .slice(0, matesShown);
   const env = useEnvironmentOffers()(groupId);
   const { blocked } = useEnvironmentCreationActivity();
   const openPutLive = useOpenPutLive();
-  const openReview = useOpenReview();
-  const ready = waits.find(
-    (item) =>
-      item.kind === "work" &&
-      item.projectId !== null &&
-      (item.ask.kind === "accept" || item.ask.kind === "accept-merge") &&
-      workReference(item.sourceKey).change !== null,
-  );
-  const change = ready === undefined ? null : workReference(ready.sourceKey).change;
-  const readyMate =
-    ready?.kind === "work"
-      ? mates?.find((member) => member.projectId === ready.projectId)?.placement?.name
-      : undefined;
+  const canPutLive = !readOnly && env?.production === true && !blocked.has(groupId);
   const askFix = useAskMateToFix();
-  const fixer = useFixMates({ projectId: groupId, groupId }).find((option) =>
-    mates?.some(
+  const failing = placeRows.find(({ problem }) => problem !== undefined);
+  const problem = failing?.problem;
+  const fixer = useFixMates(
+    problem === undefined ? undefined : { projectId: groupId, groupId },
+  ).find((option) =>
+    members?.some(
       (member) =>
         member.projectId === option.mateProjectId && member.placement?.person?.entry === "operates",
     ),
   );
-  const failing = places.flatMap((line) => {
-    const id = line.projectId ?? "";
-    const chip =
-      line.kind === "production" ? application.productionChip : application.stageChips?.get(id);
-    if (chip === undefined) return [];
-    const problem = fixProblemOf({
-      chip,
-      failure: flow?.releasesKnown ? flow.releaseFailure : undefined,
-      down: application.down?.get(id) ?? [],
-      ...(line.kind === "stage" ? { name: line.name } : {}),
-    });
-    return problem === undefined ? [] : [{ chip, line, problem }];
-  })[0];
-  const type = overviewNextStep(
-    {
-      failing: failing !== undefined,
-      releaseWaiting: appWorkIsReading(work) ? undefined : release.offered && !release.releasing,
-      changeReady: change !== null,
-      boardWaiting: waits.length,
-      mateCount,
-      notLive:
-        flow?.declarationsRead === true &&
-        groupFlow?.production.kind !== "unread" &&
-        flow.outside === undefined &&
-        !flow.environments.some(({ tier }) => tier === "production") &&
-        groupFlow?.production.kind !== "creating",
-    },
-    {
-      readOnly,
-      canAskFixer: fixer !== undefined,
-      addMate: addDoor,
-      canPutLive: env?.production === true && !blocked.has(groupId),
-    },
-  );
+  const releaseReading =
+    !flow?.releasesKnown &&
+    detail.read !== "read" &&
+    detail.failure === null &&
+    detail.unavailableReason === undefined;
+  const type = overviewNextStep({
+    reading:
+      groupRead === "reading" ||
+      (groupRead === "known" &&
+        !readOnly &&
+        (workReading || releaseReading || (problem !== undefined && !application.listed))),
+    readOnly,
+    failing: problem !== undefined,
+    canAskFixer: fixer !== undefined,
+    release: release.offered && !release.releasing,
+    waits,
+  });
   let step: OverviewStep | undefined;
-  switch (type) {
+  switch (type.kind) {
     case "failing":
-      if (failing === undefined || fixer === undefined) break;
+      if (failing === undefined || problem === undefined || fixer === undefined) break;
       step = {
-        kind: type,
-        title:
-          failing.chip.state === "down"
-            ? `${placeLabel(failing.line)} is down`
-            : `${placeLabel(failing.line)}’s last deploy failed`,
-        line: `${fixer.name} investigates what failed and proposes a fix.`,
+        tone: "failed",
+        title: failing.down ? `${failing.title} is down` : `${failing.title}’s deploy failed`,
+        line: problem.error ?? failing.reason ?? problem.ask,
         action: (
-          <OverviewStepButton onClick={() => askFix(fixer.mateProjectId, failing.problem)}>
+          <OverviewStepButton onClick={() => askFix(fixer.mateProjectId, problem)}>
             Ask {fixer.name} to fix it
           </OverviewStepButton>
         ),
       };
       break;
-    case "release":
+    case "release": {
+      const first = release.carried?.values().next().value;
+      const row = first === undefined ? undefined : workRows.get(first);
+      const change = row?.change ?? (first === undefined ? null : workReference(first).change);
+      const draft =
+        change === null
+          ? undefined
+          : flow?.merged.find(
+              ({ number, repository }) => number === change.number && repository === change.repo,
+            );
+      const title =
+        row?.state !== "unknown" && row !== undefined
+          ? row.title
+          : draft === undefined
+            ? undefined
+            : workTitleOf(draft);
       step = {
-        kind: type,
-        title:
-          release.tag === undefined ? "A release is waiting" : `${release.tag} is ready to release`,
-        line: "See what would go to Production before you release.",
+        title: `${release.tag ?? "A release"} is ready to go live`,
+        line:
+          release.carries === 1 && change !== null
+            ? [`Brings #${change.number}`, title].filter(Boolean).join(" ")
+            : release.carries === undefined
+              ? undefined
+              : `Brings ${release.carries} ${release.carries === 1 ? "change" : "changes"}`,
         action: <OverviewStepButton onClick={release.onReview}>Review release</OverviewStepButton>,
       };
       break;
+    }
     case "ready":
-      if (change === null) break;
+    case "waiting": {
+      const row = workRows.get(type.item.sourceKey);
+      const name = type.number === undefined ? "A task" : `#${type.number}`;
+      const title = type.item.card?.title ?? row?.title;
+      const more =
+        type.kind === "waiting" && waits.length > 1
+          ? `${waits.length - 1} more on the Board`
+          : undefined;
       step = {
-        kind: type,
+        ...(type.kind === "waiting" ? { tone: "attention" } : {}),
         title:
-          readyMate === undefined
-            ? `A change is ${READY_TO_ACCEPT_WORD}`
-            : `${nameUnderApp(readyMate, application.groupName)} has a change ${READY_TO_ACCEPT_WORD}`,
-        line: "Open the change to try its preview and review what changed.",
+          type.kind === "ready"
+            ? `${name} is ready to try`
+            : `${type.number === undefined ? (title ?? name) : name} waits on you`,
+        line:
+          [type.number === undefined ? undefined : title, more].filter(Boolean).join(" · ") ||
+          undefined,
         action: (
-          <OverviewStepButton
-            onClick={(from) =>
-              openReview(
-                { kind: "change", groupId, repository: change.repo, number: change.number },
-                { from },
-              )
-            }
-          >
-            Try it
-          </OverviewStepButton>
+          <OpenOverviewWork groupId={groupId} work={type.item.sourceKey}>
+            Open {type.number === undefined ? "task" : name}
+          </OpenOverviewWork>
         ),
       };
       break;
-    case "board":
+    }
+    case "failed-release":
       step = {
-        kind: type,
-        title:
-          waits.length === 1
-            ? "One item on the Board needs you"
-            : `${waits.length} items on the Board need you`,
-        line: "See what is waiting for your answer.",
-        action: <OverviewBoardButton groupId={groupId} />,
-      };
-      break;
-    case "add":
-      step = {
-        kind: type,
-        title: "Add a Mate to start work here",
-        line: "It gets its own workspace and preview.",
-        action: (
-          <OverviewStepButton onClick={() => addMate(groupId)}>Add a Mate</OverviewStepButton>
-        ),
-      };
-      break;
-    case "not-live":
-      step = {
-        kind: type,
-        title: "Not live yet",
-        line: "Set up Production to give this project a live address.",
-        action: (
-          <OverviewStepButton onClick={() => openPutLive(groupId)}>Put it live</OverviewStepButton>
-        ),
+        tone: "attention",
+        title: `${type.item.tag} waits on you`,
+        line: [
+          "Release failed",
+          waits.length > 1 ? `${waits.length - 1} more on the Board` : undefined,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        action: <OverviewStepButton onClick={release.onReview}>Review release</OverviewStepButton>,
       };
       break;
   }
+  const reading = type.kind === "reading";
   const repos = flow?.codeRepos ?? flow?.repos;
-  const now = useNowMs(repos?.some(({ remote }) => remote != null) ?? false);
-  const mirror = useGitMirrorApps(
-    repos?.some(({ remote }) => remote?.via === "app" && remote.invalidSince !== null) ?? false,
-  );
-  const session = useZeropsSessionOptional();
-  const orgName = session?.activeOrganization?.name;
+  const now = useNowMs(repos?.some(({ remote }) => remote?.expiresAt != null) ?? false);
   return (
     <Overview
       access={
         <OverviewAccessView
           groupId={groupId}
-          merging={merging.people === undefined ? undefined : mergingLine(merging.people)}
+          openAccess={openAccess}
           people={access.kind === "people" ? access.people : undefined}
           status={access.kind === "unreadable" ? access.line : undefined}
         />
       }
-      accessEditable={!readOnly && viewerOffers(session).editAccess}
       code={
-        <OverviewRepoRows
-          apps={mirror.apps?.kind === "ready" ? mirror.apps : null}
-          groupId={groupId}
-          now={now}
-          orgName={orgName}
-          read={application.groupRead}
-          repos={repos}
-        />
+        <OverviewCodeRow groupId={groupId} now={now} read={application.groupRead} repos={repos} />
       }
       groupId={groupId}
-      mateCount={mateCount}
+      moreMates={reading ? undefined : moreMates}
       mates={
-        <OverviewMateCards
-          addStep={type === "add"}
-          count={mateCount}
-          onAdd={
-            !readOnly && type !== "add" && addDoor.kind === "offered"
-              ? () => addMate(groupId)
-              : undefined
-          }
-          unavailable={mateCount === undefined && application.groupRead === "unavailable"}
-        >
-          <OverviewMateRows
-            entry={entry}
-            keys={mates?.slice(0, MATES_SHOWN) ?? NO_MATES}
-            listed={application.listed}
-            props={props}
-          />
-        </OverviewMateCards>
+        mateCount === 0 && !showAdd ? null : (
+          <OverviewMateCards
+            count={mateCount}
+            onAdd={showAdd ? () => addMate(groupId) : undefined}
+            unavailable={mateCount === undefined && groupRead === "unavailable"}
+          >
+            <OverviewMateRows
+              entry={entry}
+              keys={mates ?? NO_MATES}
+              listed={application.listed}
+              props={props}
+            />
+          </OverviewMateCards>
+        )
       }
       places={
         <OverviewPlaces
-          addressCounts={application.addressCounts}
           groupId={groupId}
+          onPutLive={canPutLive ? () => openPutLive(groupId) : undefined}
           places={placeRows}
-          read={application.groupRead}
+          putLivePrimary={step === undefined && (mateCount ?? 0) > 0}
+          read={reading ? "reading" : groupRead}
         />
       }
+      reading={reading}
       spend={<ProjectOverviewSpend appId={groupId} />}
       step={step}
     />

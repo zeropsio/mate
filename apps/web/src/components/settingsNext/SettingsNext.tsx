@@ -1,12 +1,10 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { CodeIcon, GlobeIcon, HouseIcon, ShieldIcon, UsersIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
-import { Dot } from "~/components/ui/dot";
 import { PageHeader } from "~/components/ui/page-header";
 import { Skeleton } from "~/components/ui/skeleton";
-import { Tab, TabLabel, TabPress, TabStrip, useTabFolded } from "~/components/ui/tab-strip";
+import { Tab, TabPress, TabStrip } from "~/components/ui/tab-strip";
 import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame";
 import { ProjectOverview } from "~/components/zerops/ProjectPage";
 import { ProjectPagePill } from "~/components/zerops/ProjectPagePill";
@@ -21,10 +19,13 @@ import { ZeropsRenameProjectDialog } from "~/components/zerops/ZeropsRenameProje
 import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 import { useHqStructure } from "~/zerops/useHqOffers";
 import { useBoardNeedsYou } from "~/zerops/useNeedsYou";
-import { useNowMs } from "~/zerops/useNowMs";
+import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
+import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
+import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 
 import { AccessSection } from "./access/AccessSection";
+import { projectReadRequests } from "./access/access.logic";
 import { rememberSeen } from "~/components/zerops/github/githubConnect.logic";
 
 import { CodeSection } from "./code/CodeSection";
@@ -33,20 +34,19 @@ import { MatesSection } from "./mates/MatesSection";
 import { PlacesSection } from "./places/PlacesSection";
 import {
   projectPageHeader,
-  projectTabMarks,
   settingsTabs,
   type SettingsSearch,
   type SettingsTab,
 } from "./settingsNext.logic";
 
 const TABS = {
-  overview: { label: "Overview", Icon: HouseIcon },
-  places: { label: "Places", Icon: GlobeIcon },
-  mates: { label: "Mates", Icon: UsersIcon },
-  access: { label: "Access", Icon: ShieldIcon },
-  code: { label: "Code", Icon: CodeIcon },
-} satisfies Record<SettingsTab, { label: string; Icon: typeof HouseIcon }>;
-const TAB_ITEMS = settingsTabs.map((id) => ({ id, label: TABS[id].label }));
+  overview: "Overview",
+  places: "Places",
+  mates: "Mates",
+  access: "Access",
+  code: "Code",
+} satisfies Record<SettingsTab, string>;
+const TAB_ITEMS = settingsTabs.map((id) => ({ id, label: TABS[id] }));
 
 export function SettingsNext({
   groupId,
@@ -98,13 +98,24 @@ function ProjectSettings({
   const header = projectPageHeader({ app: app?.can, org: structure?.can });
   const waits = useBoardNeedsYou(groupId);
   const accessChanges = useAccessChanges();
-  const requests = useReadAccessRequests(tab === "access", accessChanges.changes);
+  const session = useZeropsSessionOptional();
+  const canDecideAccess = !header.readOnlyTag && viewerOffers(session).editAccess;
+  const requests = useReadAccessRequests(
+    tab === "access" || (tab === "overview" && canDecideAccess),
+    accessChanges.changes,
+  );
+  const { registry } = useZeropsRegistry();
+  const projectIds = registry.groups.find((group) => group.groupId === groupId)?.projects ?? [];
+  const openAccess = canDecideAccess
+    ? projectReadRequests(
+        [
+          ...projectIds.map(({ projectId }) => projectId),
+          ...(app?.hiddenEnvironments ?? []).map(({ id }) => id),
+        ],
+        requests.read,
+      ).length
+    : 0;
   const repos = application.flow?.codeRepos ?? application.flow?.repos;
-  const marks = projectTabMarks({
-    places: application.places,
-    repos,
-    now: useNowMs(repos?.some(({ remote }) => remote?.expiresAt != null) ?? false),
-  });
   const actions: Record<(typeof header.menu)[number], ZeropsMenuEntry> = {
     rename: { id: "rename", label: "Rename", onSelect: () => setRenaming(true) },
     delete: {
@@ -145,44 +156,30 @@ function ProjectSettings({
         />
         <nav aria-label="Project tabs" className="min-w-0">
           <TabStrip activeId={tab} items={TAB_ITEMS}>
-            {TAB_ITEMS.map(({ id, label }) => {
-              const mark = id === "places" || id === "code" ? marks[id] : undefined;
-              return (
-                <Tab active={id === tab} key={id} size="md" tabId={id}>
-                  <TabPress
-                    aria-current={id === tab ? "page" : undefined}
-                    render={
-                      <Link
-                        activeOptions={{ exact: true }}
-                        params={{ groupId }}
-                        search={id === "overview" ? {} : { tab: id }}
-                        to="/group/$groupId/settings"
-                      />
-                    }
-                    title={label}
-                  >
-                    <ProjectTabIcon tab={id} />
-                    <TabLabel>{label}</TabLabel>
-                    {mark === "danger" ? (
-                      <Dot
-                        aria-label={
-                          id === "places" ? "A place needs attention" : "Repository sync stopped"
-                        }
-                        role="img"
-                        size="sm"
-                        tone="danger"
-                      />
-                    ) : null}
-                  </TabPress>
-                </Tab>
-              );
-            })}
+            {TAB_ITEMS.map(({ id, label }) => (
+              <Tab active={id === tab} key={id} size="md" tabId={id}>
+                <TabPress
+                  aria-current={id === tab ? "page" : undefined}
+                  render={
+                    <Link
+                      activeOptions={{ exact: true }}
+                      params={{ groupId }}
+                      search={id === "overview" ? {} : { tab: id }}
+                      to="/group/$groupId/settings"
+                    />
+                  }
+                >
+                  {label}
+                </TabPress>
+              </Tab>
+            ))}
           </TabStrip>
         </nav>
         {tab === "overview" ? (
           <ProjectOverview
             application={application}
             groupId={groupId}
+            openAccess={openAccess}
             readOnly={header.readOnlyTag}
             waits={waits}
           />
@@ -262,10 +259,4 @@ function SettingsCodeTab({
       projectName={projectName}
     />
   );
-}
-
-function ProjectTabIcon({ tab }: { readonly tab: SettingsTab }) {
-  const folded = useTabFolded();
-  const { Icon } = TABS[tab];
-  return folded ? <Icon aria-hidden="true" size={16} /> : null;
 }

@@ -19,6 +19,7 @@
  */
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
+import { ChevronRightIcon } from "lucide-react";
 import {
   accessOperations,
   accountReadsAtom,
@@ -88,11 +89,11 @@ import {
 } from "./projectPeople.logic";
 import { accessTable, columnPeople, overviewPeople } from "./accessTable.logic";
 import { AccessUnread, PlaceAccessSummary } from "./ProjectAccessTable";
-import { Card } from "~/components/ui/card";
+import { Dot } from "~/components/ui/dot";
+import { Row } from "~/components/ui/row";
 import { InlineButton } from "../../ui/button";
 import { Skeleton } from "../../ui/skeleton";
 import { PersonAvatarStack } from "../primitives";
-import { Text } from "~/components/ui/text";
 
 /** Outside an account nothing is read: every project's grants are still to come. */
 const UNREAD_GRANTS = Atom.make<Readonly<Record<string, ProjectGrantsRead>>>({});
@@ -540,67 +541,53 @@ export function useOverviewAccess(groupId: string) {
 
 export function OverviewAccessView({
   groupId,
+  openAccess,
   people,
   status,
-  merging,
 }: {
   readonly groupId: string;
+  readonly openAccess: number;
   readonly people:
     | ReadonlyArray<{
         readonly key: string;
         readonly name: string;
         readonly avatarUrl: string | null;
-        readonly byGrant: boolean;
       }>
     | undefined;
   readonly status?: string | undefined;
-  readonly merging: string | undefined;
 }) {
-  const byGrant = people?.filter((person) => person.byGrant).length ?? 0;
+  const count = people?.length;
   return (
-    <Card
-      className="min-w-0"
+    <Row
       data-zerops-surface="overview-access"
+      line={
+        <span className="inline-flex max-w-full items-center gap-1.5">
+          {openAccess > 0 ? <Dot tone="warning" /> : null}
+          <span className="truncate">
+            {[
+              openAccess > 0 ? `${openAccess} ask to read` : undefined,
+              count === undefined ? status : `${count} ${count === 1 ? "person" : "people"}`,
+            ]
+              .filter(Boolean)
+              .join(" · ") || <Skeleton className="h-2.5 w-24" surface="card" />}
+          </span>
+        </span>
+      }
+      meta={
+        <span className="inline-flex items-center gap-2">
+          {people !== undefined && people.length > 0 ? (
+            <PersonAvatarStack people={people.slice(0, 3)} shown={3} />
+          ) : null}
+          <ChevronRightIcon aria-hidden="true" className="size-4" />
+        </span>
+      }
       pressable
       render={
         <Link params={{ groupId }} search={{ tab: "access" }} to="/group/$groupId/settings" />
       }
-      size="md"
-    >
-      {people === undefined ? (
-        status === undefined ? (
-          <Skeleton className="h-8 w-full" surface="card" />
-        ) : (
-          <Text render={<p />} variant="remark">
-            {status}
-          </Text>
-        )
-      ) : (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          {people.length > 0 ? <PersonAvatarStack people={people} shown={4} /> : null}
-          <div className="min-w-0">
-            <Text render={<p />} variant="label">
-              {people.length} {people.length === 1 ? "person" : "people"}
-            </Text>
-            <Text render={<p />} variant="meta">
-              {byGrant === 0 && people.length > 0
-                ? "All by their role"
-                : `${people.length - byGrant} by role · ${byGrant} by grant`}
-            </Text>
-          </div>
-        </div>
-      )}
-      {merging === undefined ? null : (
-        <div className="grid gap-1 border-t border-border pt-2">
-          <Text render={<p />} variant="meta">
-            Merging
-          </Text>
-          <Text render={<p />} variant="remark">
-            {merging}
-          </Text>
-        </div>
-      )}
-    </Card>
+      size="sm"
+      title="Access"
+    />
   );
 }
 

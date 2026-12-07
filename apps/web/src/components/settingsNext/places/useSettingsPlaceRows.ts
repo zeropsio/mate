@@ -92,6 +92,8 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
         ? (failure?.tag ?? flow?.productionRelease?.tag ?? chip?.version)
         : undefined,
       since: isProduction ? addressTime(failure?.at ?? application.productionSince) : undefined,
+      overviewSince:
+        stage === undefined ? undefined : addressTime(application.stageSince.get(stage.id)),
       brought: isProduction && !outside && !slot ? productionBrought : undefined,
       fix:
         chip === undefined

@@ -1,65 +1,138 @@
 import { Link } from "@tanstack/react-router";
-import {
-  ArrowRightIcon,
-  ChevronRightIcon,
-  ClipboardListIcon,
-  GitPullRequestIcon,
-  PlusIcon,
-  RocketIcon,
-} from "lucide-react";
-import { useState, type ComponentType, type ReactNode } from "react";
+import { ChevronRightIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
-import { Dot } from "~/components/ui/dot";
+import { Loading } from "~/components/ui/loading";
+import { Row } from "~/components/ui/row";
 import { SectionHeader, SectionLink } from "~/components/ui/section";
-import { Text } from "~/components/ui/text";
-import {
-  HERO,
-  HERO_ICON,
-  HERO_TEXT,
-  HERO_TITLE,
-  HERO_WHY,
-  PAGE_TAB_BODY,
-} from "~/components/zerops/project/pageLayout";
+import { Skeleton } from "~/components/ui/skeleton";
+import { PAGE_GROUP, PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
+import { MateCards, MateCardStandIn } from "~/components/zerops/system/MateCard";
 import { cn } from "~/lib/utils";
 
-import type { overviewNextStep } from "./overview.logic";
-
-export type OverviewTab = "places" | "mates" | "access" | "code";
-type StepKind = Exclude<ReturnType<typeof overviewNextStep>, "none" | "reading">;
-
-const stepIcons: Record<Exclude<StepKind, "failing">, ComponentType<{ className?: string }>> = {
-  release: RocketIcon,
-  ready: GitPullRequestIcon,
-  board: ClipboardListIcon,
-  add: PlusIcon,
-  "not-live": RocketIcon,
-};
-
 export interface OverviewStep {
-  readonly kind: StepKind;
+  readonly tone?: "attention" | "failed";
   readonly title: string;
-  readonly line: string;
+  readonly line?: string | undefined;
   readonly action: ReactNode;
 }
 
-function OverviewLink({
+export function OverviewStandInRow({ lead = false }: { readonly lead?: boolean }) {
+  return (
+    <Row
+      lead={lead ? <Skeleton className="size-4" shape="pill" surface="card" /> : undefined}
+      line={<Skeleton className="h-2.5 w-36 max-w-full" surface="card" />}
+      size="sm"
+      title={<Skeleton className="h-3 w-24" surface="card" />}
+    />
+  );
+}
+
+export function Overview({
   groupId,
-  tab,
-  view = false,
+  reading,
+  step,
+  places,
+  mates,
+  moreMates,
+  access,
+  spend,
+  code,
 }: {
   readonly groupId: string;
-  readonly tab: OverviewTab;
-  readonly view?: boolean;
+  readonly reading: boolean;
+  readonly step: OverviewStep | undefined;
+  readonly places: ReactNode;
+  readonly mates: ReactNode;
+  readonly moreMates: number | undefined;
+  readonly access: ReactNode;
+  readonly spend: ReactNode;
+  readonly code: ReactNode;
 }) {
   return (
-    <SectionLink
-      render={<Link params={{ groupId }} search={{ tab }} to="/group/$groupId/settings" />}
+    <div
+      className={cn(PAGE_TAB_BODY, "@container/overview")}
+      data-zerops-surface="project-overview"
     >
-      {view ? "View" : "Open"}
-      <ChevronRightIcon aria-hidden="true" />
-    </SectionLink>
+      {step === undefined ? null : (
+        <Card aria-label="Next step" id="overview-next" size="rows" tone={step.tone}>
+          <Row
+            className="@max-sm/overview:[&>[data-slot=row-body]]:basis-full"
+            control={step.action}
+            line={step.line}
+            lineWraps
+            size="sm"
+            strong
+            title={step.title}
+          />
+        </Card>
+      )}
+      <section aria-labelledby="overview-places" className={PAGE_GROUP}>
+        <SectionHeader id="overview-places" title="Places" />
+        {places}
+      </section>
+      {reading || mates != null ? (
+        <section aria-labelledby="overview-mates" className={PAGE_GROUP}>
+          <SectionHeader
+            action={
+              moreMates === undefined ? null : (
+                <SectionLink
+                  render={
+                    <Link
+                      params={{ groupId }}
+                      search={{ tab: "mates" }}
+                      to="/group/$groupId/settings"
+                    />
+                  }
+                >
+                  All Mates
+                  <ChevronRightIcon aria-hidden="true" />
+                </SectionLink>
+              )
+            }
+            count={moreMates}
+            id="overview-mates"
+            title="Mates"
+          />
+          {reading ? (
+            <Loading label="Mates" shape="rows">
+              <MateCards>
+                <MateCardStandIn />
+                <MateCardStandIn />
+                <MateCardStandIn />
+                <MateCardStandIn />
+              </MateCards>
+            </Loading>
+          ) : (
+            mates
+          )}
+        </section>
+      ) : null}
+      <div
+        aria-busy={reading}
+        className="relative grid min-w-0 @2xl/overview:grid-cols-2 @2xl/overview:gap-x-2.5"
+      >
+        <Card
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 @2xl/overview:col-span-1 @2xl/overview:col-start-1 @2xl/overview:row-span-2 @2xl/overview:row-start-1"
+        />
+        <Card
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 hidden @2xl/overview:col-span-1 @2xl/overview:col-start-2 @2xl/overview:row-span-2 @2xl/overview:row-start-1 @2xl/overview:flex"
+        />
+        <div className="relative px-1.5 pt-1.5 @2xl/overview:col-start-1 @2xl/overview:row-start-1">
+          {reading ? <OverviewStandInRow /> : access}
+        </div>
+        <div className="relative px-1.5 @2xl/overview:col-start-2 @2xl/overview:row-span-2 @2xl/overview:row-start-1 @2xl/overview:py-1.5">
+          {reading ? <OverviewStandInRow /> : spend}
+        </div>
+        <div className="relative px-1.5 pb-1.5 @2xl/overview:col-start-1 @2xl/overview:row-start-2">
+          {reading ? <OverviewStandInRow /> : code}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -77,132 +150,21 @@ export function OverviewStepButton({
   );
 }
 
-export function Overview({
+export function OpenOverviewWork({
+  children,
   groupId,
-  step,
-  places,
-  mates,
-  mateCount,
-  access,
-  accessEditable,
-  spend,
-  code,
+  work,
 }: {
+  readonly children: ReactNode;
   readonly groupId: string;
-  readonly step: OverviewStep | undefined;
-  readonly places: ReactNode;
-  readonly mates: ReactNode;
-  readonly mateCount: number | undefined;
-  readonly access: ReactNode;
-  readonly accessEditable: boolean;
-  readonly spend: ReactNode;
-  readonly code: ReactNode;
+  readonly work: string;
 }) {
-  // A step decided after the sections drew glides them down; one there from the first frame stands.
-  const [arrives] = useState(step === undefined);
   return (
-    <div
-      className={cn(PAGE_TAB_BODY, "@container/overview")}
-      data-zerops-surface="project-overview"
+    <Button
+      render={<Link params={{ groupId }} search={{ work }} to="/group/$groupId/board" />}
+      size="sm"
     >
-      {step === undefined ? null : <NextStep arrives={arrives} step={step} />}
-      <section aria-labelledby="overview-places" className="grid min-w-0 gap-2">
-        <SectionHeader
-          action={<OverviewLink groupId={groupId} tab="places" />}
-          id="overview-places"
-          title="Places"
-        />
-        {places}
-      </section>
-      <section aria-labelledby="overview-mates" className="grid min-w-0 gap-2">
-        <SectionHeader
-          action={<OverviewLink groupId={groupId} tab="mates" />}
-          count={mateCount}
-          id="overview-mates"
-          title="Mates"
-        />
-        {mates}
-      </section>
-      <div
-        className={cn(PAGE_TAB_BODY, "items-start @2xl/overview:grid-cols-2 @2xl/overview:gap-4")}
-      >
-        <section aria-labelledby="overview-access" className="grid min-w-0 gap-2">
-          <SectionHeader
-            action={<OverviewLink groupId={groupId} tab="access" view={!accessEditable} />}
-            id="overview-access"
-            title="Access"
-          />
-          {access}
-        </section>
-        <section aria-labelledby="overview-spend" className="grid min-w-0 gap-2">
-          <SectionHeader
-            action={
-              <SectionLink render={<Link search={{ app: groupId }} to="/usage" />}>
-                Usage
-                <ChevronRightIcon aria-hidden="true" />
-              </SectionLink>
-            }
-            id="overview-spend"
-            title="Spend"
-          />
-          {spend}
-        </section>
-      </div>
-      <section aria-labelledby="overview-code" className="grid min-w-0 gap-2">
-        <SectionHeader
-          action={<OverviewLink groupId={groupId} tab="code" />}
-          id="overview-code"
-          title="Code"
-        />
-        {code}
-      </section>
-    </div>
-  );
-}
-
-function NextStep({ arrives, step }: { readonly arrives: boolean; readonly step: OverviewStep }) {
-  const Icon = step.kind === "failing" ? null : stepIcons[step.kind];
-  return (
-    // Arriving, it opens from nothing together with the gap under it (`PAGE_TAB_BODY`'s gap-8),
-    // which it carries itself.
-    <section
-      aria-label="Next step"
-      className={cn("min-w-0", arrives && "-mb-8 grid motion-safe:animate-card-arrive")}
-      id="overview-next"
-    >
-      <div className={cn(arrives && "min-h-0 overflow-clip pb-8 [overflow-clip-margin:4px]")}>
-        <Card
-          size="none"
-          tone={Icon === null ? "failed" : undefined}
-          variant={Icon === null ? "default" : "wash"}
-        >
-          <div className={HERO}>
-            <span className={cn(HERO_ICON, Icon !== null && "text-muted-foreground")}>
-              {Icon === null ? (
-                <Dot tone="danger" />
-              ) : (
-                <Icon aria-hidden="true" className="size-5" />
-              )}
-            </span>
-            <div className={HERO_TEXT}>
-              <h3 className={HERO_TITLE}>{step.title}</h3>
-              <Text className={HERO_WHY} render={<p />} variant="description">
-                {step.line}
-              </Text>
-            </div>
-            <div className="shrink-0 max-sm:col-start-2 max-sm:justify-self-end">{step.action}</div>
-          </div>
-        </Card>
-      </div>
-    </section>
-  );
-}
-
-export function OverviewBoardButton({ groupId }: { readonly groupId: string }) {
-  return (
-    <Button render={<Link params={{ groupId }} to="/group/$groupId/board" />} size="sm">
-      Open Board
-      <ArrowRightIcon aria-hidden="true" />
+      {children}
     </Button>
   );
 }

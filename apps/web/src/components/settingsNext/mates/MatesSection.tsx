@@ -28,7 +28,7 @@ import {
   settingsMateRowReading,
   type MateChip,
 } from "./mates.logic";
-import { useComingMateReading, useMateConfigurationReading } from "./useMateConfigurationReading";
+import { useComingMateReading, useSettingsMateRowReading } from "./useMateConfigurationReading";
 
 const ExistingMateRow = memo(function ExistingMateRow({
   member,
@@ -45,15 +45,11 @@ const ExistingMateRow = memo(function ExistingMateRow({
   readonly spent: string | undefined;
   readonly version: string | undefined;
 }) {
-  const { name, face, person, chip } = useMateConfigurationReading(
+  const { name, face, automated, reading } = useSettingsMateRowReading(
     member,
     projectId,
     candidate,
-    undefined,
-    undefined,
   );
-  const automated = isAutomatedMate(member);
-  const reading = settingsMateRowReading(chip, member.visibility, person, automated);
   return (
     <SettingsMateRow
       name={name}

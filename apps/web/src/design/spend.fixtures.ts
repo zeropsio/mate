@@ -4,6 +4,8 @@ import type states from "./spend.states";
 
 type SpendProps = Parameters<typeof ProjectSpendRowView>[0];
 
+const appId = "wizzard";
+
 const unbilledDaysBeforeToday = [
   { day: "2026-09-19", computeUsd: 0, tokensUsd: 0, totalUsd: 0 },
   { day: "2026-09-20", computeUsd: 0, tokensUsd: 0, totalUsd: 0 },
@@ -38,6 +40,7 @@ const unbilledDaysBeforeToday = [
 
 export const spendFixtures = {
   default: {
+    appId,
     state: {
       kind: "loaded",
       series: {
@@ -82,8 +85,9 @@ export const spendFixtures = {
       },
     },
   },
-  loading: { state: { kind: "loading" } },
+  loading: { appId, state: { kind: "loading" } },
   "loaded-today": {
+    appId,
     state: {
       kind: "loaded",
       series: {
@@ -101,6 +105,7 @@ export const spendFixtures = {
     },
   },
   "loaded-zero": {
+    appId,
     state: {
       kind: "loaded",
       series: {
@@ -117,5 +122,5 @@ export const spendFixtures = {
       },
     },
   },
-  unknown: { state: { kind: "unknown" } },
+  unknown: { appId, state: { kind: "unknown" } },
 } satisfies Record<(typeof states.states)[number]["id"], SpendProps>;

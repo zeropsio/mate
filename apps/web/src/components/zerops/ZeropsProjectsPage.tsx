@@ -1875,7 +1875,6 @@ export function ZeropsProjectsContent({
           outsideHq={input.outsideHq === true}
           quiet={quiet === true}
           shape={shape}
-          spent={layout === "page-card" ? options.spent : undefined}
           tint={tint}
         />
       );

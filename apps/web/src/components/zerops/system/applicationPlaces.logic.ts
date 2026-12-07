@@ -120,11 +120,14 @@ export function applicationPlaceFacts<T extends PlaceItem>(input: {
     }),
   );
   const stageChips = new Map<string, ProductionChip | undefined>();
+  const stageSince = new Map<string, string>();
   const down = new Map<string, ReadonlyArray<string>>();
   const addressPending = new Map<string, boolean>();
   if (prodStop !== undefined) down.set(prodStop.id, downOf(prodServing));
   for (const stop of entry.flow.stages) {
     const item = itemOf(stop.id);
+    const since = placeActivatedAt(deploymentsOf(stop.id), item?.services?.deployedAt);
+    if (since !== undefined) stageSince.set(stop.id, since);
     const serving = servingOf(item);
     down.set(stop.id, downOf(serving));
     const pending = item?.addressPending;
@@ -139,6 +142,7 @@ export function applicationPlaceFacts<T extends PlaceItem>(input: {
     releases,
     chip,
     stageChips,
+    stageSince,
     down,
     addressPending,
     rollsBackTo,

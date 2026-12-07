@@ -14,6 +14,7 @@ export const OWNER_ON_ROW =
  * right edge with its time. What waits on the viewer is
  * lifted with its buttons, answered in place (`CardMateWrite`).
  */
+import { useAtomValue } from "@effect/atom-react";
 import { useAutomatedKey } from "~/zerops/useAutomationSettings";
 import { useMateTaskChangeStanding } from "~/zerops/useTaskChangeStanding";
 import { mateArrivingUntil, matePoseOf } from "@t3tools/client-runtime/zerops";
@@ -34,12 +35,15 @@ import {
   mateHandOverOf,
   workReference,
   type MateComing,
+  type MenuMate,
 } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { CircleAlertIcon } from "lucide-react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 
-import { useSettingsMateState } from "~/components/settingsNext/mates/useMateConfigurationReading";
+import { projectMates } from "~/components/settingsNext/mates/mates.logic";
+import { MateRowMark } from "~/components/settingsNext/mates/MatesView";
+import { useSettingsMateRowReading } from "~/components/settingsNext/mates/useMateConfigurationReading";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
@@ -47,6 +51,7 @@ import { formatShortTimestamp, formatUpcomingTimestamp } from "~/timestampFormat
 import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { mateFace } from "~/zerops/mateFace.logic";
+import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useMateFaceWatch, useMateRestartSaid } from "~/zerops/useMateMoments";
 import { useMateNeedsYou, workAsksOf } from "~/zerops/useNeedsYou";
@@ -106,7 +111,6 @@ export function OverviewCardMate({
   onOpen,
   quiet = false,
   cardPress,
-  spent,
   signInAsked,
 }: {
   readonly candidate: CandidateRow;
@@ -135,8 +139,6 @@ export function OverviewCardMate({
    * On the Settings Overview, the press that opens the Mate's detail from its card.
    */
   readonly cardPress?: ReactElement | undefined;
-  /** On its project's page, what it spent this month where it is automated: its card says it. */
-  readonly spent?: string | undefined;
   /**
    * Whether its card's Needs you asks its sign-in with its press (`signInAsked`): its line then
    * says its own last words. Absent where no such box stands over it: its own standing decides.
@@ -157,7 +159,7 @@ export function OverviewCardMate({
   // Up as its menu row reads it (`mateAwake`): its container runs, or HQ holds its link open.
   const up = candidateContainerRuns(candidate) || linkedInHq;
   const offlineSince = useMateOfflineSince(projectId, candidate.key);
-  const awayNowMs = useMateAwayNow(offlineSince);
+  const awayNowMs = useMateAwayNow(cardPress === undefined ? offlineSince : undefined);
   const nowMs = useNowMs();
   // How its deletion stands, as its menu row reads it (`mateDeletionOf`).
   const session = useZeropsSessionOptional();
@@ -341,6 +343,18 @@ export function OverviewCardMate({
       )}
     </>
   );
+  if (card) {
+    return (
+      <SettingsOverviewMateCard
+        candidate={candidate}
+        coming={view.coming}
+        face={faceDrawn}
+        groupId={groupId}
+        name={name}
+        press={cardPress}
+      />
+    );
+  }
   const line =
     // Coming up, in its menu row's words first: one state, one word on every surface.
     view.coming !== undefined ? (
@@ -358,23 +372,6 @@ export function OverviewCardMate({
       <CardMateSlot at={time.at} slot={time.slot} />
     </MateRowTime>
   );
-  if (card) {
-    return (
-      <SettingsOverviewMateCard
-        actions={quiet ? null : containerActions}
-        candidate={candidate}
-        face={faceDrawn}
-        line={line}
-        mark={mark}
-        name={name}
-        press={cardPress}
-        reading={{ ...reading, lift: undefined }}
-        signIn={signInStanding}
-        spent={automated === undefined ? undefined : spent}
-        time={stamp}
-      />
-    );
-  }
   return (
     <>
       <MateRow
@@ -397,14 +394,48 @@ export function OverviewCardMate({
 
 function SettingsOverviewMateCard({
   candidate,
-  signIn,
+  coming,
+  groupId,
   ...card
-}: Omit<ComponentProps<typeof MateCard>, "chip"> & {
+}: Omit<ComponentProps<typeof MateCard>, "line" | "coming"> & {
   readonly candidate: CandidateRow;
-  readonly signIn: ReturnType<typeof useMateSignIn>;
+  readonly coming: MateComing | undefined;
+  readonly groupId: string | undefined;
 }) {
-  const { chip } = useSettingsMateState(candidate.project.id, candidate, card.name, signIn);
-  return <MateCard {...card} chip={chip} />;
+  const projectId = candidate.project.id;
+  const member = useAtomValue(menuTreeAtom, (tree) =>
+    groupId === undefined
+      ? undefined
+      : projectMates(tree.groups, groupId)?.find((mate) => mate.projectId === projectId),
+  );
+  if (coming !== undefined) return <MateCard {...card} line={<CardComingLine coming={coming} />} />;
+  if (member === undefined) return <MateCard {...card} />;
+  return <ListedOverviewMateCard {...card} candidate={candidate} member={member} />;
+}
+
+/** The card says the Mates row's one ranked line (`useSettingsMateRowReading`). */
+function ListedOverviewMateCard({
+  candidate,
+  member,
+  ...card
+}: Omit<ComponentProps<typeof MateCard>, "line" | "coming"> & {
+  readonly candidate: CandidateRow;
+  readonly member: MenuMate;
+}) {
+  const { line } = useSettingsMateRowReading(member, candidate.project.id, candidate).reading;
+  return (
+    <MateCard
+      {...card}
+      line={
+        line === undefined ? undefined : (
+          <>
+            {"mark" in line && line.mark && <MateRowMark mark={line.mark} />}
+            <span className="truncate">{line.text}</span>
+          </>
+        )
+      }
+    />
+  );
 }
 
 /** Its coming up in its menu row's words (`mateBornLine`), the attention's amber where it stopped. */

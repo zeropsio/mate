@@ -1,85 +1,65 @@
 import { Link } from "@tanstack/react-router";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { ChevronRightIcon } from "lucide-react";
-import { codeRepositories } from "~/components/settingsNext/code/code.logic";
-import { CodeRepoStatus } from "~/components/settingsNext/code/CodeRepoStatus";
-import { Card } from "~/components/ui/card";
-import { List } from "~/components/ui/list";
-import { Loading } from "~/components/ui/loading";
-import { RealName } from "~/components/ui/real-name";
-import { Row } from "~/components/ui/row";
-import { Skeleton } from "~/components/ui/skeleton";
-import { Text } from "~/components/ui/text";
-import { repoState, type RepoStateApps } from "../gitMirror.logic";
 
-export function OverviewRepoRows({
+import { codeRepositories } from "~/components/settingsNext/code/code.logic";
+import { OverviewStandInRow } from "~/components/settingsNext/overview/Overview";
+import { Dot } from "~/components/ui/dot";
+import { Loading } from "~/components/ui/loading";
+import { Row } from "~/components/ui/row";
+import { repoState } from "../gitMirror.logic";
+
+export function OverviewCodeRow({
   groupId,
   now,
   repos,
-  apps,
-  orgName,
   read,
 }: {
   readonly groupId: string;
   readonly now: number;
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
-  readonly apps: RepoStateApps | null;
-  readonly orgName: string | undefined;
   readonly read: "reading" | "known" | "unavailable";
 }) {
   const listed = codeRepositories(read, repos);
-  if (listed.kind === "unavailable" || (listed.kind === "rows" && listed.entries.length === 0)) {
+  if (listed.kind === "reading") {
     return (
-      <Card data-zerops-surface="overview-code" size="sm" variant="slot">
-        <Text render={<p />} variant="remark">
-          {listed.kind === "unavailable"
-            ? "Repositories are unavailable."
-            : "No code yet. A Mate creates the repository with its first change."}
-        </Text>
-      </Card>
+      <Loading label="Repositories" shape="rows">
+        <OverviewStandInRow />
+      </Loading>
     );
   }
+  const sources = listed.kind === "rows" ? listed.entries : [];
+  const order = sources
+    .map((entry) => {
+      const { tone } = repoState(entry, { apps: null, orgName: undefined, now });
+      return { name: entry.name, problem: tone === "warn" || tone === "bad", tone };
+    })
+    .sort((left, right) => Number(right.problem) - Number(left.problem));
+  const names = order
+    .slice(0, 3)
+    .map(({ name, problem }) => (problem ? `${name} is out of sync` : name));
+  const more = order.length - names.length;
+  const trouble = order[0]?.problem === true ? order[0].tone : undefined;
+  const line =
+    listed.kind === "unavailable"
+      ? "Repositories are unavailable"
+      : names.length === 0
+        ? "No repository yet"
+        : `${names.join(" · ")}${more > 0 ? ` and ${more} more` : ""}`;
   return (
-    <Card size="rows" data-zerops-surface="overview-code">
-      {listed.kind === "reading" ? (
-        <Loading label="Repositories" shape="rows">
-          <Row
-            line={
-              <span className="flex h-4 items-center">
-                <Skeleton className="h-2.5 w-40" surface="card" />
-              </span>
-            }
-            size="sm"
-            title={
-              <span className="flex h-5 items-center">
-                <Skeleton className="h-3 w-24" surface="card" />
-              </span>
-            }
-          />
-        </Loading>
-      ) : (
-        <List className="grid divide-y divide-border" render={<ul />}>
-          {listed.entries.map((entry) => (
-            <li key={entry.name}>
-              <Row
-                line={<CodeRepoStatus state={repoState(entry, { apps, orgName, now })} />}
-                lineWraps
-                meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
-                pressable
-                render={
-                  <Link
-                    params={{ groupId }}
-                    search={{ tab: "code" }}
-                    to="/group/$groupId/settings"
-                  />
-                }
-                size="sm"
-                title={<RealName>{entry.name}</RealName>}
-              />
-            </li>
-          ))}
-        </List>
-      )}
-    </Card>
+    <Row
+      data-zerops-surface="overview-code"
+      line={
+        <span className="inline-flex max-w-full items-center gap-1.5">
+          {trouble === undefined ? null : <Dot tone={trouble === "bad" ? "danger" : "warning"} />}
+          <span className="truncate">{line}</span>
+        </span>
+      }
+      meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
+      pressable
+      render={<Link params={{ groupId }} search={{ tab: "code" }} to="/group/$groupId/settings" />}
+      size="sm"
+      title="Code"
+    />
   );
 }

@@ -40,7 +40,7 @@ type MateRowFacts =
     }
   | { readonly kind: "automated"; readonly spent?: string | undefined };
 
-function MateRowMark({ mark }: { readonly mark: NonNullable<MateListLine["mark"]> }) {
+export function MateRowMark({ mark }: { readonly mark: NonNullable<MateListLine["mark"]> }) {
   if (mark.kind === "dot") {
     return mark.tone === "neutral" ? <Dot hollow size="sm" /> : <Dot size="sm" tone={mark.tone} />;
   }

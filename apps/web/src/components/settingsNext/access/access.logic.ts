@@ -61,7 +61,7 @@ export interface AccessFacts {
 export const addAccessKey = (projectId: string) => `add:${projectId}`;
 
 /** An open request belongs to the project that holds its target place. */
-function projectReadRequests(projectIds: ReadonlyArray<string>, read: ReadAccessRead) {
+export function projectReadRequests(projectIds: ReadonlyArray<string>, read: ReadAccessRead) {
   return read.state === "known"
     ? read.requests.filter(({ projectId }) => projectIds.includes(projectId))
     : [];
