@@ -7,5 +7,7 @@ export default {
     { id: "p98-release-failed", label: "A release the viewer pressed that failed" },
     { id: "every-kind", label: "One of every kind that waits" },
     { id: "one-mate-newest", label: "One Mate's three Drafts, newest first" },
+    { id: "long-day", label: "A long day: four changes one press frees, twelve sign-ins folded" },
+    { id: "long-day-opened", label: "A long day, its folds open" },
   ],
 } as const;

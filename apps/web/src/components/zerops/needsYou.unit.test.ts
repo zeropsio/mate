@@ -20,7 +20,13 @@ import {
   projectFixtureOrg,
 } from "~/design/project-page.fixtures";
 import { workAsksOf } from "~/zerops/useNeedsYou";
-import { reviewWork, waitingPhrase, type WaitingMateItem } from "~/zerops/waiting.logic";
+import {
+  needsYouList,
+  reviewWork,
+  waitingPhrase,
+  type WaitingItem,
+  type WaitingMateItem,
+} from "~/zerops/waiting.logic";
 
 // witness: apps/web/src/zerops/waiting.logic.ts | const work = reviewWork(reviewCounts); → const work = reviewWork(undefined);
 it("MN445: A Mate's review wait names Drafts and accepted changes in Needs you, and treats absent counts as one change; breaks: a Draft waiting for Accept is called a change in the menu", () => {
@@ -52,6 +58,7 @@ it("MN445: A Mate's review wait names Drafts and accepted changes in Needs you, 
         // HQ's Work ask: a Draft waits for its Accept, an accepted change for its Merge.
         change: {
           groupId: "shop",
+          appName: "Shop",
           repository: "shop",
           number: 7,
           title,
@@ -152,5 +159,103 @@ describe("Navigation Work asks", () => {
       count: 1,
       items: [["t:restore", "board"]],
     });
+  });
+});
+
+/** A Mate's change waiting on the reader, in a project and repository, for one Work ask. */
+const waitingChange = (
+  key: string,
+  [groupId, repository]: readonly [string, string],
+  need: HqWorkAsk["kind"],
+): WaitingItem => ({
+  kind: "change",
+  key,
+  mate: {
+    projectId: "fen",
+    name: "Fen",
+    tint: "olive",
+    shape: "hexagon",
+    face: "needs",
+    kind: "change",
+    change: { groupId, appName: groupId, repository, number: key.length, title: key, need },
+  },
+});
+
+/** A Mate whose coding agent waits on the reader's sign-in. */
+const waitingSignIn = (key: string, need: "sign-in-again" | "first-sign-in"): WaitingItem => ({
+  kind: "sign-in",
+  key,
+  mate: {
+    projectId: key,
+    name: key,
+    tint: "slate",
+    shape: "squircle",
+    face: "needs",
+    kind: "sign-in",
+    signInNeed: need,
+  },
+});
+
+const listed = (items: ReadonlyArray<WaitingItem>) => {
+  const list = needsYouList(items);
+  return {
+    work: list.work.map((entry) =>
+      entry.kind === "one" ? entry.key : entry.items.map(({ item, row }) => [item.key, row.word]),
+    ),
+    shown: list.signIns.shown.map(({ item }) => item.key),
+    folded: list.signIns.folded.map(({ item }) => item.key),
+    count: list.count,
+  };
+};
+
+// witness: apps/web/src/zerops/waiting.logic.ts |     if (group === undefined || group.items.length < 2) { →     if (group === undefined || group.items.length < 1) {
+it("MN+1: Needs you stands the changes of one project that one press frees together as one row in the place of the first, opening to them without their own need word, and counts that press once; a change alone, a change of another project or repository, and a change another press frees keep their own rows; breaks: four changes GitHub's lost connection holds say Reconnect GitHub four times and count four", () => {
+  const stand = ["stand", "herbs"] as const;
+  expect(
+    listed([
+      waitingChange("fix", stand, "fix"),
+      waitingChange("box", stand, "reconnect"),
+      waitingChange("again", ["stand", "herbs"], "accept"),
+      waitingChange("pick", stand, "reconnect"),
+      waitingChange("shop", ["shop", "herbs"], "reconnect"),
+      waitingChange("site", ["stand", "site"], "reconnect"),
+      waitingChange("pay", stand, "reconnect"),
+    ]),
+  ).toEqual({
+    work: [
+      "fix",
+      [
+        ["box", null],
+        ["pick", null],
+        ["pay", null],
+      ],
+      "again",
+      "shop",
+      "site",
+    ],
+    shown: [],
+    folded: [],
+    count: 5,
+  });
+});
+
+// witness: apps/web/src/zerops/waiting.logic.ts |   item.kind === "sign-in" && item.mate.signInNeed === "sign-in-again"; →   item.kind === "sign-in";
+it("MN+2: Needs you stands every Mate to sign in again after the work rows, in their order, the first three shown and the rest folded, each counted as its own press, while a Mate's first sign-in keeps its place among the work rows; breaks: twelve stale sign-ins bury the work, or a Mate being set up waits folded behind them", () => {
+  expect(
+    listed([
+      waitingSignIn("ada", "sign-in-again"),
+      waitingChange("fix", ["stand", "herbs"], "fix"),
+      waitingSignIn("bram", "sign-in-again"),
+      waitingSignIn("nova", "first-sign-in"),
+      waitingSignIn("cleo", "sign-in-again"),
+      waitingSignIn("dax", "sign-in-again"),
+      waitingChange("tips", ["stand", "herbs"], "accept"),
+      waitingSignIn("eli", "sign-in-again"),
+    ]),
+  ).toEqual({
+    work: ["fix", "nova", "tips"],
+    shown: ["ada", "bram", "cleo"],
+    folded: ["dax", "eli"],
+    count: 8,
   });
 });

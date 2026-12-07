@@ -1,11 +1,17 @@
 /** Words and action targets for the web's Needs you rows. */
 import { mateStartQuestion } from "@t3tools/client-runtime/zerops";
 import { crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { BoardWait, NeedsYouStand } from "@t3tools/client-runtime/data";
+import type { BoardWait, NeedsYouItem, NeedsYouStand } from "@t3tools/client-runtime/data";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 import { NEED_WORDS, NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
-import { workNeedPhrase, workNeedWord } from "@t3tools/client-runtime/zerops/work/workStep";
+import {
+  sameHold,
+  sharedHold,
+  workNeedPhrase,
+  workNeedWord,
+  type SharedHold,
+} from "@t3tools/client-runtime/zerops/work/workStep";
 import { workLine } from "@t3tools/client-runtime/zerops/work/workLadder";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 
@@ -14,6 +20,8 @@ export type WaitingKind = "plan" | "question" | "failed" | "change" | "sign-in";
 /** A Mate's change that waits for the viewer's review: the review's own target. */
 export interface WaitingChange {
   readonly groupId: string;
+  /** Its project's name. */
+  readonly appName: string;
   readonly repository: string;
   readonly number: number;
   readonly title: string;
@@ -46,6 +54,10 @@ export interface WaitingMate {
   /** Its words for it: the question, the plan, the error, the change's title, the sign-in. */
   readonly text?: string | undefined;
   readonly startQuestion?: true;
+  /** What its sign-in needs: its first, while it is set up, or again, its agent's sign-in gone. */
+  readonly signInNeed?: Extract<NeedsYouItem, { readonly kind: "sign-in" }>["need"] | undefined;
+  /** The project it works on, where it works on one. */
+  readonly appName?: string | undefined;
   /** The Drafts and accepted changes waiting for the viewer's review. */
   readonly reviewCounts?: WaitingReviewCounts | undefined;
   /** Where its conversation is, for the list to answer it in place. */
@@ -255,34 +267,148 @@ export function waitLabel(item: WaitingMateItem): string {
   return item.kind === "change" ? needsYouRow(item).word : WAIT_LABELS[item.kind];
 }
 
+/** The change an item waits on: a change without a Mate, or a Mate's. */
+const changeOf = (item: WaitingItem): WaitingChange | undefined =>
+  item.kind === "work" ? item.change : isMateWait(item) ? item.mate.change : undefined;
+
 /** The act a change waits for, said on the work it waits for (`workNeedPhrase`). */
 export function changeNeedPhrase(item: WaitingItem, what: string): string {
-  const change =
-    item.kind === "work" ? item.change : isMateWait(item) ? item.mate.change : undefined;
-  return workNeedPhrase(change?.need ?? "accept", what);
+  return workNeedPhrase(changeOf(item)?.need ?? "accept", what);
 }
 
-/** The row's line: the first two things, and how many more wait. */
-export function waitingSummary(items: ReadonlyArray<WaitingItem>): {
-  readonly words: string;
-  readonly more: number;
-} {
-  const shown = items.slice(0, 2);
-  return { words: shown.map(waitingPhrase).join(" · "), more: items.length - shown.length };
+/** The Mates Needs you shows under their line before it folds the rest. */
+export const SIGN_INS_SHOWN = 3;
+
+/** The line over the Mates whose coding agent needs them to sign in again: their need, once. */
+export const SIGN_IN_AGAIN_LINE = "Sign in again";
+
+/**
+ * One press Needs you owes, as its row: one thing that waits, or the changes of a project one
+ * press frees together (`SharedHold`), said once and counted, opening to the changes it holds.
+ */
+export type NeedsYouEntry =
+  | ({ readonly kind: "one"; readonly key: string } & NeedsYouListRow)
+  | {
+      readonly kind: "hold";
+      readonly key: string;
+      readonly hold: SharedHold;
+      /** The project whose changes it holds. */
+      readonly appName: string;
+      /** What it holds, counted, and where: "4 changes wait · Plant shop". */
+      readonly title: string;
+      /** The press that frees them all (`workNeedWord`). */
+      readonly word: string;
+      /** The act, said on what it frees, where a line leads with it. */
+      readonly phrase: string;
+      /** The changes it holds, in the list's order, none saying its word again. */
+      readonly items: ReadonlyArray<NeedsYouListRow>;
+    };
+
+/** A thing that waits, and its row as the list draws it where it stands. */
+export interface NeedsYouListRow {
+  readonly item: WaitingItem;
+  readonly row: NeedsYouRow;
+}
+
+/**
+ * Needs you as its list draws it, from what waits in its order (`useViewerWaits`): the work rows
+ * first, in that order, where the changes one press frees together stand as one row in the place
+ * of the first; then every Mate whose coding agent needs them to sign in again, under one line
+ * that says it once, the first few shown and the rest folded. A Mate's first sign-in, while it is
+ * set up, is work in hand: it stays among the work rows.
+ */
+export interface NeedsYouList {
+  readonly work: ReadonlyArray<NeedsYouEntry>;
+  /** Each says only its Mate and its project, and its own press. */
+  readonly signIns: {
+    readonly shown: ReadonlyArray<NeedsYouListRow>;
+    readonly folded: ReadonlyArray<NeedsYouListRow>;
+  };
+  /** The presses the person owes: a row's changes freed by one press count one, each sign-in one. */
+  readonly count: number;
+}
+
+const signInAgain = (item: WaitingItem): item is WaitingMateItem =>
+  item.kind === "sign-in" && item.mate.signInNeed === "sign-in-again";
+
+/** `NeedsYouList`, from what waits in its order. */
+export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
+  // The changes of one project held alike (`sameHold`): one press frees them all.
+  const groups: Array<{
+    readonly change: WaitingChange;
+    readonly hold: SharedHold;
+    readonly items: Array<WaitingItem>;
+  }> = [];
+  const groupOf = new Map<WaitingItem, (typeof groups)[number]>();
+  for (const item of items) {
+    const change = changeOf(item);
+    const hold =
+      change?.need === undefined ? undefined : sharedHold(change.need, change.repository);
+    if (change === undefined || hold === undefined) continue;
+    const found = groups.find(
+      (group) => group.change.groupId === change.groupId && sameHold(group.hold, hold),
+    );
+    const group = found ?? { change, hold, items: [] };
+    if (found === undefined) groups.push(group);
+    group.items.push(item);
+    groupOf.set(item, group);
+  }
+  const work: Array<NeedsYouEntry> = [];
+  const placed = new Set<object>();
+  const signIns: Array<NeedsYouListRow> = [];
+  for (const item of items) {
+    if (signInAgain(item)) {
+      const row = { ...needsYouRow(item), title: item.mate.name, place: item.mate.appName };
+      signIns.push({ item, row });
+      continue;
+    }
+    const group = groupOf.get(item);
+    if (group === undefined || group.items.length < 2) {
+      work.push({ kind: "one", key: item.key, item, row: needsYouRow(item) });
+      continue;
+    }
+    if (placed.has(group)) continue;
+    placed.add(group);
+    const { hold, change } = group;
+    const counted = `${String(group.items.length)} changes`;
+    work.push({
+      kind: "hold",
+      key: JSON.stringify([change.groupId, hold.need, hold.repo]),
+      hold,
+      appName: change.appName,
+      title: `${counted} wait · ${change.appName}`,
+      word: workNeedWord(hold.need),
+      phrase: workNeedPhrase(hold.need, `${counted} of ${change.appName}`),
+      items: group.items.map((held) => ({ item: held, row: { ...needsYouRow(held), word: null } })),
+    });
+  }
+  return {
+    work,
+    signIns: { shown: signIns.slice(0, SIGN_INS_SHOWN), folded: signIns.slice(SIGN_INS_SHOWN) },
+    count: work.length + signIns.length,
+  };
 }
 
 /**
  * What a bare count of the waiting things says it counts — its accessible name, and the line its
- * tooltip carries under its name (`NEEDS_YOU_WORD`) — so a number never stands without its noun.
+ * tooltip carries under its name (`NEEDS_YOU_WORD`): the first two presses in the list's order and
+ * how many more — so a number never stands without its noun.
  */
 export function waitingCountWords(
-  items: ReadonlyArray<WaitingItem>,
+  list: NeedsYouList,
   count: number,
 ): {
   readonly label: string;
   readonly line: string;
 } {
-  const { words, more } = waitingSummary(items);
+  const first = [
+    ...list.work
+      .slice(0, 2)
+      .map((entry) => (entry.kind === "hold" ? entry.phrase : waitingPhrase(entry.item))),
+    ...list.signIns.shown.map(({ item }) => waitingPhrase(item)),
+  ].slice(0, 2);
+  const words = first.join(" · ");
+  const more = list.count - first.length;
   return {
     label: `${NEEDS_YOU_WORD}, ${String(count)}: ${words}${more > 0 ? `, ${String(more)} more` : ""}`,
     line: `${words}${more > 0 ? ` · ${String(more)} more` : ""}`,
@@ -314,8 +440,11 @@ export interface NeedsYouLine {
  */
 export interface NeedsYouRow {
   readonly title: string;
+  /** Where it is, quietly after its title: a Mate's project, where its title is the Mate. */
+  readonly place?: string | undefined;
   readonly line: NeedsYouLine | null;
-  readonly word: string;
+  /** None where the row that holds it says it for all it holds. */
+  readonly word: string | null;
   readonly opens: NeedsYouOpens;
 }
 
@@ -335,7 +464,7 @@ function crewNeedWord(need: WaitingCrewNeed): string {
 }
 
 /** A Needs-you item as its row says it (`NeedsYouRow`). */
-export function needsYouRow(item: WaitingItem): NeedsYouRow {
+export function needsYouRow(item: WaitingItem): NeedsYouRow & { readonly word: string } {
   const line = lineOf(item.stand);
   switch (item.kind) {
     case "release": {

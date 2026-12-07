@@ -1948,6 +1948,7 @@ const MATE_WITH_DRAFTS: WaitingMate = {
   reviewCounts: { drafts: 2, changes: 0 },
   change: {
     groupId: "shop",
+    appName: "Shop",
     repository: "app",
     number: 46,
     title: "Keep the basket after sign-in",
@@ -2010,6 +2011,7 @@ const WAIT_ALL: ReadonlyArray<WaitingItem> | null =
             text: "Nightly invoice export to S3",
             change: {
               groupId: "links",
+              appName: "Links",
               repository: "app",
               number: 31,
               title: "Nightly invoice export to S3",

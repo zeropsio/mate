@@ -10,6 +10,7 @@ import {
   hasMate,
   mateShapeOf,
   projectNameInApp,
+  readZeropsMembership,
 } from "@t3tools/client-runtime/zerops";
 import { crewRunStanding } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
@@ -28,6 +29,7 @@ import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { useWaitsOnViewer } from "~/zerops/useZeropsMateOwners";
 import {
+  needsYouList,
   waitingKindOf,
   waitingProjectId,
   type WaitingCrewNeed,
@@ -37,8 +39,8 @@ import {
 
 /**
  * Give each owner item its web row without changing its membership, newest first within each Mate.
- * The count is the badge's number: none until every read it sums answered (`NeedsYouRead.whole`), so
- * it never counts up while the page loads.
+ * The count is the badge's number, the presses the list owes (`needsYouList`): none until every read
+ * it sums answered (`NeedsYouRead.whole`), so it never counts up while the page loads.
  */
 export function useViewerWaits(options?: { readonly text?: boolean }): {
   readonly items: ReadonlyArray<WaitingItem>;
@@ -94,6 +96,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
             },
             activity: activityOf(candidate),
             task: project.hq?.mate?.task,
+            appName: readZeropsMembership(project).label,
           },
         ] as const;
       }),
@@ -154,7 +157,11 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
           item.need === "sign-in-again"
             ? `${name}'s coding agent needs you to sign in again.`
             : `${name} needs a sign-in to start.`;
-        return { key, kind: "sign-in", mate: { ...signIn, text } };
+        return {
+          key,
+          kind: "sign-in",
+          mate: { ...signIn, text, signInNeed: item.need, appName: view?.appName },
+        };
       }
       if (item.kind === "crew") {
         const crew = crewViews.get(item.projectId);
@@ -198,6 +205,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
         const title = workTitleOf(named ?? number, item.card);
         const change = {
           groupId: item.appId,
+          appName,
           repository: repo,
           number,
           title,
@@ -246,7 +254,8 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
         return "stand" in item && item.stand !== undefined ? { ...row, stand: item.stand } : row;
       });
   }, [apps, boardDetails, changes, crewViews, needs.items, order, viewMates]);
-  return { items, count: needs.whole ? needs.count : 0 };
+  const count = useMemo(() => needsYouList(items).count, [items]);
+  return { items, count: needs.whole ? count : 0 };
 }
 
 /** A key typed into a field is the field's: ⌥↓ moves a caret there. */

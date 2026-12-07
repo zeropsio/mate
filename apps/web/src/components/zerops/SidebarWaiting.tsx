@@ -10,7 +10,8 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { useState, type ReactElement, type ReactNode } from "react";
+import { ChevronRightIcon } from "lucide-react";
+import { useMemo, useState, type ReactElement, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { fadeFillIn } from "~/lib/loadFills";
@@ -18,14 +19,19 @@ import { useOpenReview } from "~/zerops/review";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   NEEDS_YOU_OPENS_WORDS,
-  needsYouRow,
+  needsYouList,
+  SIGN_IN_AGAIN_LINE,
   waitingCountWords,
+  type NeedsYouEntry,
   type NeedsYouLine,
+  type NeedsYouList,
+  type NeedsYouListRow,
   type WaitingItem,
 } from "~/zerops/waiting.logic";
 
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Kbd } from "../ui/kbd";
 import { LogoTile } from "../ui/logo-tile";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -112,6 +118,7 @@ export function SidebarWaitingCount({
   verbs,
   seat,
   defaultOpen = false,
+  defaultFoldsOpen = false,
 }: {
   readonly items: ReadonlyArray<WaitingItem>;
   readonly count: number;
@@ -120,8 +127,11 @@ export function SidebarWaitingCount({
   readonly seat: "head" | "rail";
   /** The list stands open from the first draw: a design state shows it open. */
   readonly defaultOpen?: boolean;
+  /** Its folds stand open from the first draw: a design state shows them open. */
+  readonly defaultFoldsOpen?: boolean;
 }) {
-  const words = waitingCountWords(items, count);
+  const list = useMemo(() => needsYouList(items), [items]);
+  const words = waitingCountWords(list, count);
   const [open, setOpen] = useState(defaultOpen);
   const [placement, setPlacement] = useState<Placement>(() =>
     seat === "rail"
@@ -189,7 +199,8 @@ export function SidebarWaitingCount({
         >
           <WaitingList
             count={count}
-            items={items}
+            defaultFoldsOpen={defaultFoldsOpen}
+            list={list}
             onClose={() => {
               setOpen(false);
             }}
@@ -201,14 +212,19 @@ export function SidebarWaitingCount({
   );
 }
 
-/** The list itself: its title and count, ⌥↓, and each thing as one row. */
+/**
+ * The list itself: its title and count, ⌥↓, and each press it owes as one row (`needsYouList`):
+ * the work, then the Mates to sign in again under their one line.
+ */
 function WaitingList({
-  items,
+  list,
   count,
   verbs,
   onClose,
+  defaultFoldsOpen,
 }: {
-  readonly items: ReadonlyArray<WaitingItem>;
+  readonly list: NeedsYouList;
+  readonly defaultFoldsOpen: boolean;
   readonly count: number;
   readonly verbs: WaitLabels;
   readonly onClose: () => void;
@@ -281,10 +297,15 @@ function WaitingList({
         />
       </div>
       <ul className={cn(BOARD_ROW.rows, ROWS)}>
-        {items.map((item) => (
-          <WaitingRow item={item} key={item.key} onOpen={open} />
-        ))}
+        {list.work.map((entry) =>
+          entry.kind === "one" ? (
+            <WaitingRow entry={entry} key={entry.key} onOpen={open} />
+          ) : (
+            <HoldRow defaultOpen={defaultFoldsOpen} entry={entry} key={entry.key} onOpen={open} />
+          ),
+        )}
       </ul>
+      <SignInsAgain defaultOpen={defaultFoldsOpen} onOpen={open} signIns={list.signIns} />
     </div>
   );
 }
@@ -295,14 +316,17 @@ const ROWS = "grid-cols-[auto_minmax(0,1fr)_0] max-sm:grid-cols-[auto_minmax(0,1
 const ONE_LINE = "col-start-2 row-start-1 flex min-w-0 items-center gap-4";
 const LINE_SLOT = "flex h-5 w-60 min-w-0 shrink-0 items-center";
 
+/** A project as a row's lead: its initial on its tile. */
+function ProjectTile({ name }: { readonly name: string }) {
+  return <LogoTile size="sm">{name.trim().charAt(0).toLocaleUpperCase()}</LogoTile>;
+}
+
 /** Who a row is about: the Mate or crewmate that asks, else its project's tile. */
 function leadOf(item: WaitingItem): ReactNode {
   const face = (tint: MateTintId, shape: MateShapeId) => (
     <MateFace shape={shape} size={24} state="needs" tint={tint} />
   );
-  const tile = (name: string) => (
-    <LogoTile size="sm">{name.trim().charAt(0).toLocaleUpperCase()}</LogoTile>
-  );
+  const tile = (name: string) => <ProjectTile name={name} />;
   switch (item.kind) {
     case "release":
       return tile(item.release.name);
@@ -320,15 +344,109 @@ function leadOf(item: WaitingItem): ReactNode {
   }
 }
 
-/** One thing that waits: a press across the row, its lead, title, line and need word. */
+/**
+ * The changes of a project one press frees together: what is held, counted, with that press's
+ * word; pressed, it opens to the changes under it, each opening its own, none saying the word again.
+ */
+function HoldRow({
+  entry,
+  onOpen,
+  defaultOpen,
+}: {
+  readonly entry: Extract<NeedsYouEntry, { readonly kind: "hold" }>;
+  readonly onOpen: (item: WaitingItem) => void;
+  readonly defaultOpen: boolean;
+}) {
+  return (
+    <li className={BOARD_ROW.row} data-waiting-key={entry.key} data-waiting-kind="hold">
+      <Collapsible className="col-span-full grid grid-cols-subgrid" defaultOpen={defaultOpen}>
+        <CollapsibleTrigger
+          render={
+            <Row
+              className="row-start-1 items-center"
+              columns
+              pressable
+              render={<button type="button" />}
+            >
+              <span aria-hidden="true" className={BOARD_ROW.lead}>
+                <ProjectTile name={entry.appName} />
+              </span>
+              <span className={ONE_LINE}>
+                <RowTitle title={entry.title}>
+                  <ChevronRightIcon
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/row:rotate-90 motion-reduce:transition-none"
+                  />
+                </RowTitle>
+                <span className={LINE_SLOT}>
+                  <WaitLine line={null} word={entry.word} />
+                </span>
+              </span>
+            </Row>
+          }
+        />
+        <CollapsiblePanel className="col-span-full">
+          <ul className={cn(BOARD_ROW.rows, ROWS, "mx-0 ps-9")}>
+            {entry.items.map((held) => (
+              <WaitingRow entry={held} key={held.item.key} onOpen={onOpen} />
+            ))}
+          </ul>
+        </CollapsiblePanel>
+      </Collapsible>
+    </li>
+  );
+}
+
+/**
+ * The Mates whose coding agent needs them to sign in again, after the work: one quiet line says
+ * the need once and counts them, the first few stand under it and the rest fold behind it. Each row
+ * says only its Mate, and its own press.
+ */
+function SignInsAgain({
+  signIns,
+  onOpen,
+  defaultOpen,
+}: {
+  readonly signIns: NeedsYouList["signIns"];
+  readonly onOpen: (item: WaitingItem) => void;
+  readonly defaultOpen: boolean;
+}) {
+  const { shown, folded } = signIns;
+  if (shown.length === 0) return null;
+  const rows = (entries: ReadonlyArray<NeedsYouListRow>) =>
+    entries.map((entry) => <WaitingRow entry={entry} key={entry.item.key} onOpen={onOpen} />);
+  return (
+    <Collapsible className="mt-4" defaultOpen={defaultOpen}>
+      <div className="px-2 pb-1">
+        <SectionHeader
+          count={shown.length + folded.length}
+          folds={folded.length > 0}
+          level={3}
+          size="panel"
+          title={SIGN_IN_AGAIN_LINE}
+        />
+      </div>
+      <ul className={cn(BOARD_ROW.rows, ROWS)}>{rows(shown)}</ul>
+      {folded.length === 0 ? null : (
+        <CollapsiblePanel>
+          <ul className={cn(BOARD_ROW.rows, ROWS, "pt-0.5")}>{rows(folded)}</ul>
+        </CollapsiblePanel>
+      )}
+    </Collapsible>
+  );
+}
+
+/**
+ * One thing that waits: a press across the row, its lead, title (and its place, quietly), line and
+ * need word, as the list says it (`NeedsYouListRow`).
+ */
 function WaitingRow({
-  item,
+  entry: { item, row },
   onOpen,
 }: {
-  readonly item: WaitingItem;
+  readonly entry: NeedsYouListRow;
   readonly onOpen: (item: WaitingItem) => void;
 }) {
-  const row = needsYouRow(item);
   return (
     <li className={BOARD_ROW.row} data-waiting-key={item.key} data-waiting-kind={item.kind}>
       <Tooltip>
@@ -347,7 +465,7 @@ function WaitingRow({
                 {leadOf(item)}
               </span>
               <span className={ONE_LINE}>
-                <span className={BOARD_ROW.title}>{row.title}</span>
+                <RowTitle place={row.place} title={row.title} />
                 <span className={LINE_SLOT}>
                   <WaitLine line={row.line} word={row.word} />
                 </span>
@@ -361,8 +479,35 @@ function WaitingRow({
   );
 }
 
+/** A row's title, and where it is after it in the quiet ink, the title cut first. */
+function RowTitle({
+  title,
+  place,
+  children,
+}: {
+  readonly title: string;
+  readonly place?: string | undefined;
+  readonly children?: ReactNode;
+}) {
+  if (place === undefined && children === undefined)
+    return <span className={BOARD_ROW.title}>{title}</span>;
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      <span className={cn(BOARD_ROW.title, "flex-initial")}>{title}</span>
+      {place === undefined ? null : <span className={BOARD_ROW.meta}>{place}</span>}
+      {children}
+    </span>
+  );
+}
+
 /** Where the work stands on its five stops, and the one act it needs, in the attention ink. */
-function WaitLine({ line, word }: { readonly line: NeedsYouLine | null; readonly word: string }) {
+function WaitLine({
+  line,
+  word,
+}: {
+  readonly line: NeedsYouLine | null;
+  readonly word: string | null;
+}) {
   return (
     <span className="flex min-w-0 items-center gap-2.5">
       {/* Five stops' room whatever its length, so every word starts on one edge. */}
@@ -377,7 +522,9 @@ function WaitLine({ line, word }: { readonly line: NeedsYouLine | null; readonly
           />
         )}
       </span>
-      <span className={cn(BOARD_ROW.meta, "font-medium text-status-attention-text")}>{word}</span>
+      {word === null ? null : (
+        <span className={cn(BOARD_ROW.meta, "font-medium text-status-attention-text")}>{word}</span>
+      )}
     </span>
   );
 }
