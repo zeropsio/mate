@@ -1,4 +1,4 @@
-next: WSA146
+next: WSA147
 
 - WSA144 — A work's sheet offers What changed once, as its own section: the steps it stands, drawn from the card's, carry no What changed press, and every other press stays; breaks: the sheet shows a What changed link a few lines above its What changed section
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
@@ -141,4 +141,4 @@ next: WSA146
 - WSA142 — Only HQ's offer or its naming makes the reader a checked change's merger; a guess that lands on the reader names any merger instead; breaks: the reader is drawn a Merge HQ never offered them, a press that does nothing
 - WSA143 — A numbered Draft's card in a task's chapter says where it stands on its line and word, open or folded, and folded beside the press that fixes it says what holds it; breaks: a Draft that no longer builds on main reads at its chapter's foot as its number and a bare Ask Opal to fix it
 - WSA145 — A crew's work card names its crew after its title while the crew plans and builds, and on its Draft; a chapter whose card is titled by the crew's name names it once; breaks: on a Mate whose three crews share one lead, the card under that lead's face says nothing of which crew is at work
-- WSA+1 — Every Work ask's need word is said by the press that answers it on the work's own step; breaks: a change GitHub's lost connection holds reads Fix on the Board, in Needs you and in the pill while its press is Reconnect GitHub…
+- WSA146 — Every Work ask's need word is said by the press that answers it on the work's own step; breaks: a change GitHub's lost connection holds reads Fix on the Board, in Needs you and in the pill while its press is Reconnect GitHub…

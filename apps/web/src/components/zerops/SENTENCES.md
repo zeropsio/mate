@@ -1,6 +1,6 @@
-next: MN480
+next: MN482
 
-- MN+1 — The notice that HQ's open limit is reached stands until one of the Mate's changes merges or is dropped after it, and a change that ended before it lifts nothing; breaks: the conversation still tells the person to make room after they merged one
+- MN480 — The notice that HQ's open limit is reached stands until one of the Mate's changes merges or is dropped after it, and a change that ended before it lifts nothing; breaks: the conversation still tells the person to make room after they merged one
 - MN479 — A place's line says a fact once: a word its address's line already says is not said again as the place's status; breaks: a production something else deploys reads Production · outside Mate · Outside Mate
 - MN474 — The head of the Board says the month's spend against the budget with the share of it spent, and the figure alone where no budget is set; breaks: the meter fills against a budget of nothing, or a set budget goes unnamed
 - MN469 — Pressing a Mate makes its menu row current while the destination's route guard is pending.
@@ -280,4 +280,4 @@ next: MN480
 - MN476 — A project's menu row says nothing of Production deploying while HQ's Put it live of the project runs, and says it otherwise; breaks: the row grows a Deploying tag while the release says itself in the pill and on the Board
 - MN477 — A crew's set-up says when the crew was created and how long each copy took, from when its making started to when it stood, as its Mate recorded them; a copy still being made, or a crew created before its Mate recorded times, has none; breaks: Crew created and Set up show no time, or a copy still being made reads as done in no time
 - MN478 — A builder's failed copy says why in its set-up: the engine's words for a copy that could not be made, and for a copy made before and gone since, that it is missing; breaks: Theo's failed copy opens an empty red box with only Ask to fix it
-- MN+2 — Where every row of a lane that waits on the reader waits for the one press that frees them all, in one repository, the lane's heading says the cause and that press once and its rows drop the word; waits that differ, or a row that waits alone, keep their own words; breaks: changes GitHub's lost connection holds each end in the same word while the cause is said nowhere, or a different wait loses its word to the heading
+- MN481 — Where every row of a lane that waits on the reader waits for the one press that frees them all, in one repository, the lane's heading says the cause and that press once and its rows drop the word; waits that differ, or a row that waits alone, keep their own words; breaks: changes GitHub's lost connection holds each end in the same word while the cause is said nowhere, or a different wait loses its word to the heading

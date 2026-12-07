@@ -227,7 +227,7 @@ it("MN293: An ask a Mate made in a turn (where its code lives, connecting a repo
 });
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   if (press === null && drafts.endedAt > Date.parse(returnedAt ?? entry.createdAt)) return null; →   if (press === null && drafts.endedAt > Infinity) return null;
-it("MN+1: The notice that HQ's open limit is reached stands until one of the Mate's changes merges or is dropped after it, and a change that ended before it lifts nothing; breaks: the conversation still tells the person to make room after they merged one", () => {
+it("MN480: The notice that HQ's open limit is reached stands until one of the Mate's changes merges or is dropped after it, and a change that ended before it lifts nothing; breaks: the conversation still tells the person to make room after they merged one", () => {
   const { timelineEntries } = limitedChangeConversation.props.timeline.timeline;
   const input = {
     isWorking: false,

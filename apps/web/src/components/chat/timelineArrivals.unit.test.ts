@@ -37,7 +37,7 @@ const order = (timelineEntries: ReadonlyArray<TimelineEntry>) =>
   }).map((row) => row.id);
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   const tail = previous.findLast((id) => !id.startsWith(NOTICE_ROW)); →   const tail = previous.at(-1);
-it("CS+2: A message sent while a notice stands at the conversation's end arrives at the end, above the notice, and never joins as history; breaks: the sent message is placed in one frame and the column jumps instead of gliding", () => {
+it("CS12: A message sent while a notice stands at the conversation's end arrives at the end, above the notice, and never joins as history; breaks: the sent message is placed in one frame and the column jumps instead of gliding", () => {
   const before = order([message("asks", "10:00"), message("answer", "10:05", "turn-1")]);
   const after = order([
     message("asks", "10:00"),

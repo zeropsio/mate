@@ -130,7 +130,7 @@ const report = (id: string, time: string, run: string): TimelineEntry => ({
 });
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |       (card?.kind === "crew-run" && receipt.run !== undefined && card.run.runId === receipt.run) →       (card?.kind === "crew-run" && receipt.run !== undefined && card.run.runId !== receipt.run)
-it("CS+1: A crew run's end report standing right under its own run's card, with nothing but dated lines between, is that card's one line, and a report with a turn between it and its run's card, or with no card of its run here, is a card of its own; breaks: a finished run says itself twice in a row, as its card and as its report", () => {
+it("CS11: A crew run's end report standing right under its own run's card, with nothing but dated lines between, is that card's one line, and a report with a turn between it and its run's card, or with no card of its run here, is a card of its own; breaks: a finished run says itself twice in a row, as its card and as its report", () => {
   const told = (timelineEntries: ReadonlyArray<TimelineEntry>, runs: boolean) =>
     deriveMessagesTimelineRows({
       isWorking: false,
