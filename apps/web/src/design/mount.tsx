@@ -124,6 +124,8 @@ export interface FlowEvidence {
     readonly commits: ReadonlyArray<StoreCommit>;
     readonly recoveryInvocations?: ReadonlyArray<RecoveryInvocation>;
     readonly usageReport?: Omit<UsageReport, "query">;
+    /** When the usage report lands after it is asked for; at once without it. */
+    readonly usageAtMs?: number;
   };
   readonly atomSeeds?: {
     readonly mates?: ZeropsMateDirectory;
@@ -148,6 +150,21 @@ export interface FlowEvidence {
   }>;
   /** The application the person pressed Add a Mate on. */
   readonly addMateTo?: string;
+  /**
+   * Reads that land after the first frame, each at its own time from the mount, as a cold load
+   * meets them. What is listed here is absent from the first frame.
+   */
+  readonly arrivals?: ReadonlyArray<FlowArrival>;
+}
+
+type StopServicesSeeds = NonNullable<NonNullable<FlowEvidence["atomSeeds"]>["stopServices"]>;
+
+/** One read landing: store commits, the Zerops listing or what the stops run. */
+export interface FlowArrival {
+  readonly atMs: number;
+  readonly commits?: ReadonlyArray<StoreCommit>;
+  readonly candidates?: Atom.Type<typeof allCandidateListingAtom>;
+  readonly stopServices?: StopServicesSeeds;
 }
 
 /** Use the conversation's projections for a transcript fixture supplied as thread evidence. */
@@ -268,6 +285,44 @@ function FixtureStopServices({
   return children;
 }
 
+const UNREAD_CANDIDATES: Atom.Type<typeof allCandidateListingAtom> = {
+  state: "unread",
+  waitingFor: null,
+};
+
+/** Lands each arrival at its time; the stops' answers join the seeds as they land. */
+function FixtureArrivals({
+  arrivals,
+  registry,
+  seeds,
+  store,
+  children,
+}: {
+  readonly arrivals: ReadonlyArray<FlowArrival>;
+  readonly registry: AtomRegistry.AtomRegistry;
+  readonly seeds: StopServicesSeeds | undefined;
+  readonly store: AccountStore;
+  readonly children: ReactElement;
+}) {
+  const [stops, setStops] = useState(seeds);
+  useEffect(() => {
+    const timers = arrivals.map((arrival) =>
+      setTimeout(() => {
+        for (const commit of arrival.commits ?? []) store.dispatch(commit);
+        // The listing is derived with no writer: the fixture's value stands in for its answer.
+        if (arrival.candidates !== undefined)
+          registry.ensureNode(allCandidateListingAtom).setInitialValue(arrival.candidates);
+        const landed = arrival.stopServices;
+        if (landed !== undefined) setStops((held) => ({ ...held, ...landed }));
+      }, arrival.atMs),
+    );
+    return () => {
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, [arrivals, registry, store]);
+  return <FixtureStopServices seeds={stops}>{children}</FixtureStopServices>;
+}
+
 const decodeUsageQuery = Schema.decodeUnknownSync(Schema.fromJsonString(UsageReportQuery));
 const noAccountOperation = async () => {
   throw new Error("The design mount has no account connection.");
@@ -300,13 +355,14 @@ export const kitExecutors: AccountOperationExecutors = {
 };
 
 function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement {
-  const { addMateTo, atomSeeds, viewer, running } = evidence;
+  const { addMateTo, arrivals = [], atomSeeds, viewer, running } = evidence;
   if (addMateTo !== undefined) useNewMateDialog.getState().ask(addMateTo);
+  const candidates =
+    atomSeeds?.candidates ??
+    (arrivals.some((arrival) => arrival.candidates !== undefined) ? UNREAD_CANDIDATES : undefined);
   const seeds = [
     ...(atomSeeds?.mates === undefined ? [] : [[zeropsMatesAtom, atomSeeds.mates] as const]),
-    ...(atomSeeds?.candidates === undefined
-      ? []
-      : [[allCandidateListingAtom, atomSeeds.candidates] as const]),
+    ...(candidates === undefined ? [] : [[allCandidateListingAtom, candidates] as const]),
     ...(atomSeeds?.appChanges === undefined
       ? []
       : [[shownHqAppChangesAtom, atomSeeds.appChanges] as const]),
@@ -327,7 +383,7 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
   const operations = accountOperations(store, registry, kitExecutors);
   let account: AccountData | null = null;
   if (evidence.account !== undefined) {
-    const { orgId, commits, recoveryInvocations, usageReport } = evidence.account;
+    const { orgId, commits, recoveryInvocations, usageReport, usageAtMs } = evidence.account;
     for (const commit of commits) store.dispatch(commit);
     if (recoveryInvocations !== undefined)
       registry.set(recoveryOwnerOf(store.data).invocations, recoveryInvocations);
@@ -344,21 +400,24 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
         if (family === "agentUsage" && usageReport !== undefined) {
           // Keep the literal report attached to the period and grouping the page asks for.
           const id = agentUsage.keyOf({ orgId, owner: ownerId });
-          store.dispatch({
-            kind: "baseline-commit",
-            scope: `hq:${orgId}:agent-usage:${ownerId}`,
-            generation: 0,
-            via: "hq-stream",
-            members: [id],
-            rows: [
-              {
-                family,
-                id,
-                value: { ...usageReport, query: decodeUsageQuery(ownerId) },
-                revision: { kind: "hq", incarnation: "fixture", revision: 1 },
-              },
-            ],
-          });
+          const land = () =>
+            store.dispatch({
+              kind: "baseline-commit",
+              scope: `hq:${orgId}:agent-usage:${ownerId}`,
+              generation: 0,
+              via: "hq-stream",
+              members: [id],
+              rows: [
+                {
+                  family,
+                  id,
+                  value: { ...usageReport, query: decodeUsageQuery(ownerId) },
+                  revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+                },
+              ],
+            });
+          if (usageAtMs === undefined) land();
+          else setTimeout(land, usageAtMs);
         }
         return ignore;
       },
@@ -407,7 +466,14 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
             <AccountOperationsContext value={operations}>
               <OpenInMatePanelContext value={ignore}>
                 <RunningNowFixture value={running === undefined ? null : (id) => running[id] ?? []}>
-                  <FixtureStopServices seeds={atomSeeds?.stopServices}>{view}</FixtureStopServices>
+                  <FixtureArrivals
+                    arrivals={arrivals}
+                    registry={registry}
+                    seeds={atomSeeds?.stopServices}
+                    store={store}
+                  >
+                    {view}
+                  </FixtureArrivals>
                 </RunningNowFixture>
               </OpenInMatePanelContext>
             </AccountOperationsContext>

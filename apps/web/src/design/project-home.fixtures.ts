@@ -859,6 +859,135 @@ export const wizzardHeldOverview = {
   route: { path: "/zerops", entry: "/zerops" },
 } as const;
 
+type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
+
+/** The reads a project's page waits on, in the order a cold load usually meets them. */
+type PageRead =
+  | "head"
+  | "places"
+  | "mates"
+  | "access"
+  | "grants"
+  | "spend"
+  | "tokens"
+  | "code"
+  | "release";
+
+/** Which read a fixture commit is, by the scope it commits. */
+function readOf(commit: Commit): PageRead | "session" {
+  const scope = "scope" in commit ? commit.scope : "";
+  const kind = scope.split(":")[2] ?? "";
+  if (kind === "organization-user") return "session";
+  if (["hq-apps", "hq-placements", "hq-births", "hq-organization"].includes(kind)) return "head";
+  if (["hq-mates", "mate-attention"].includes(kind) || scope.endsWith(":link")) return "mates";
+  if (["members", "access-offers"].includes(kind)) return "access";
+  // Each place's own read, asked once HQ names the project's places.
+  if (kind === "project") return "grants";
+  if (kind === "project-spend") return "spend";
+  if (kind === "hq-app-detail") return "code";
+  if (kind === "hq-app-work") return "release";
+  return "places";
+}
+
+/**
+ * The same page with each read landing at its own time from the first frame (the person's own
+ * membership is there from sign-in): what a cold load, or a slow one, draws on its way.
+ */
+function arriving(
+  fixture: EvidenceFixture<HomeProps>,
+  at: Readonly<Record<PageRead, number>>,
+): EvidenceFixture<HomeProps> {
+  const { account, atomSeeds } = fixture.evidence;
+  if (account === undefined) return fixture;
+  const reads = Object.groupBy(account.commits, readOf);
+  return {
+    ...fixture,
+    evidence: {
+      ...fixture.evidence,
+      account: { ...account, commits: reads.session ?? [], usageAtMs: at.tokens },
+      atomSeeds: {},
+      arrivals: (Object.keys(at) as ReadonlyArray<PageRead>).map((read) => ({
+        atMs: at[read],
+        commits: reads[read] ?? [],
+        ...(read === "places"
+          ? {
+              ...(atomSeeds?.candidates === undefined ? {} : { candidates: atomSeeds.candidates }),
+              ...(atomSeeds?.stopServices === undefined
+                ? {}
+                : { stopServices: atomSeeds.stopServices }),
+            }
+          : {}),
+      })),
+    },
+  };
+}
+
+/**
+ * A cold load as filmed: Zerops' small reads first, HQ's from 0.8 s, the organization's whole
+ * project listing (the largest read) with the release last.
+ */
+const COLD = {
+  access: 300,
+  spend: 300,
+  tokens: 800,
+  head: 1500,
+  mates: 1500,
+  code: 1500,
+  grants: 1850,
+  places: 2000,
+  release: 2000,
+};
+/** A slow load with HQ first: its navigation at 2 s, Zerops' reads at 5 s, the rest at 9 s. */
+const SLOW = {
+  head: 2000,
+  mates: 2000,
+  tokens: 2000,
+  places: 5000,
+  access: 5000,
+  grants: 5000,
+  spend: 5000,
+  code: 9000,
+  release: 9000,
+};
+
+/** Wizzard with v0.2.0 ready to release, the step that heads its Overview. */
+function wizzardReleasing(search: SettingsSearch = {}): EvidenceFixture<HomeProps> {
+  const fixture = wizzard(search);
+  const account = fixture.evidence.account;
+  if (account === undefined) return fixture;
+  const release = projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-app-work:${appId}`, [
+    {
+      family: "hqAppWork",
+      id: `${appId}/work`,
+      revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+      value: {
+        kind: "summary",
+        value: {
+          phases: { making: [], checked: [], merged: ["c:weather:2"], live: [] },
+          notStarted: [],
+          release: {
+            candidate: sha,
+            carries: ["c:weather:2"],
+            gate: "open",
+            reason: null,
+            tag: "v0.2.0",
+            inFlight: null,
+            outside: null,
+          },
+          live: { tag: version.name, at: liveAt },
+        },
+      },
+    },
+  ]);
+  return {
+    ...fixture,
+    evidence: {
+      ...fixture.evidence,
+      account: { ...account, commits: [...account.commits, release] },
+    },
+  };
+}
+
 export const projectHomeFixtures = {
   "overview-wizzard": wizzard({}),
   "overview-harbor": stoppedOverview(),
@@ -869,4 +998,12 @@ export const projectHomeFixtures = {
   "mates-wizzard": wizzard({ tab: "mates" }),
   "access-wizzard": wizzard({ tab: "access" }),
   "code-wizzard": wizzard({ tab: "code" }),
+};
+
+/** Wizzard's page as each read lands: all held at once, a cold load, a slow one. */
+export const projectLoadFixtures = {
+  held: wizzardReleasing(),
+  cold: arriving(wizzardReleasing(), COLD),
+  slow: arriving(wizzardReleasing(), SLOW),
+  "access-cold": arriving(wizzardReleasing({ tab: "access" }), COLD),
 };
