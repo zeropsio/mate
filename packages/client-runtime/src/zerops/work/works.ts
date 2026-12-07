@@ -16,6 +16,8 @@ const workChangeKey = ({ repository, number }: Pick<ChangeLink, "repository" | "
 export function works<Task extends TaskLink, Change extends ChangeLink>(input: {
   readonly tasks: ReadonlyArray<Task>;
   readonly changes: ReadonlyArray<Change>;
+  /** When a surface keeps a linked task in its own phase or outcome. */
+  readonly joins?: (task: Task, change: Change) => boolean;
 }): ReadonlyArray<Work<Task, Change>> {
   const tasksById = new Map<string, Task>();
   const tasksByChange = new Map<string, Task>();
@@ -26,8 +28,10 @@ export function works<Task extends TaskLink, Change extends ChangeLink>(input: {
   const represented = new Set<string>();
   const list: Work<Task, Change>[] = input.changes.map((change) => {
     const task = tasksById.get(change.task?.id ?? "") ?? tasksByChange.get(workChangeKey(change));
-    if (task !== undefined) represented.add(task.id);
-    return { kind: "change", change, task: task ?? null };
+    if (task === undefined || input.joins?.(task, change) === false)
+      return { kind: "change", change, task: null };
+    represented.add(task.id);
+    return { kind: "change", change, task };
   });
   for (const task of input.tasks) {
     if (!represented.has(task.id)) list.push({ kind: "task", task });

@@ -893,22 +893,17 @@ export function boardLanes(
       release: row.release,
     })),
   ].map((entry) => ({ ...entry, ...entry.row.pull }));
-  const represented = new Set<string>();
-  const joined = works({ tasks, changes }).map((work) => {
-    if (work.kind !== "change" || work.task === null) return work;
-    const { task, change } = work;
-    if (
-      task.lane === "stopped" ||
-      (task.status === "failed" &&
-        (task.lane !== change.lane ||
-          task.change?.work?.repo !== change.repository ||
-          task.change.work.number !== change.number))
-    )
-      return { ...work, task: null };
-    represented.add(task.id);
-    return work;
+  const joined = works({
+    tasks,
+    changes,
+    joins: (task, change) =>
+      task.lane !== "stopped" &&
+      (task.status !== "failed" ||
+        (task.lane === change.lane &&
+          task.change?.work?.repo === change.repository &&
+          task.change.work.number === change.number)),
   });
-  const taskItems = tasks.filter((task) => !represented.has(task.id));
+  const taskItems = joined.flatMap((work) => (work.kind === "task" ? [work.task] : []));
   const inLane = (lane: Lane) =>
     joined.flatMap((work): BoardChangeItem[] =>
       work.kind === "change" && work.change.lane === lane
