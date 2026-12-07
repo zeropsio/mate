@@ -68,7 +68,7 @@ it("MN53: Once HQ holds the application's production, a sheet not pressed here l
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts | const offers = { setUpYourself: input.setUpOffered, alreadyLive: input.outsideOffered }; → const offers = { setUpYourself: input.setUpOffered, alreadyLive: input.setUpOffered };
-it("MN+1: Put it live offers Already live elsewhere to whoever may say production is deployed outside Mate, and to nobody once production is made or its run is under way; breaks: an Owner cannot say production runs elsewhere, or a reader is offered a form HQ refuses", () => {
+it("MN513: Put it live offers Already live elsewhere to whoever may say production is deployed outside Mate, and to nobody once production is made or its run is under way; breaks: an Owner cannot say production runs elsewhere, or a reader is offered a form HQ refuses", () => {
   const open = { ...standing, zeropsProduction: true, setUpOffered: false };
   expect(putLiveSheetNow(sheet(false), { ...open, outsideOffered: true }).alreadyLive).toBe(true);
   expect(

@@ -123,7 +123,7 @@ it("SNL6: Add a Stage opens that project's Stage setup over Places and closing i
 });
 
 // witness: apps/web/src/components/settingsNext/places/PlacesView.tsx | previewWindowLocation(groupId, host) → previewWindowLocation(groupId)
-it("SNL+1: A Stage's version opens that Stage in the preview window.", () => {
+it("SNL7: A Stage's version opens that Stage in the preview window.", () => {
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(stateElement(places, "harbor-failing"));
   const link = container.querySelector(
@@ -135,7 +135,7 @@ it("SNL+1: A Stage's version opens that Stage in the preview window.", () => {
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | canOpenDomains && domainNeedsRecords(domain) → canOpenDomains && !domainNeedsRecords(domain)
-it("SNL+2: A pending domain opens its records in the Addresses sheet, while a live domain opens its site.", () => {
+it("SNL8: A pending domain opens its records in the Addresses sheet, while a live domain opens its site.", () => {
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(stateElement(places, "harbor-failing"));
   const addresses = '[data-settings-place="production"] [data-settings-addresses]';

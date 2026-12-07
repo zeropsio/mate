@@ -1,9 +1,9 @@
 /**
  * A production deployed outside Mate, on the project's page: the row that says so in the place of
  * the Going live card (`ProductionOutside`), and the short form that says it, changes its address or
- * takes it back (`OutsideProductionDialog`), opened from the section's own action
- * (`OutsideProductionForm`: *Change* over the row, or *Already live elsewhere* where Put it live is
- * not offered) or from the Put it live sheet. An Owner or Admin presses; anyone else reads the row.
+ * takes it back (`OutsideProductionDialog`), opened from the slot of Production's first row
+ * (`OutsideProductionForm`: *Change*, or *Already live elsewhere* where Put it live is not offered)
+ * or from the Put it live sheet. An Owner or Admin presses; anyone else reads the row.
  *
  * It is what somebody said, never something Mate saw: no word here says a deploy ran.
  */
@@ -40,8 +40,8 @@ export type OutsideControl = Pick<AppOutsideProduction, "editable" | "press" | "
 export const ALREADY_LIVE_ELSEWHERE = "Already live elsewhere";
 
 /**
- * The form's opener as a section's action (`children`: the action of the section's label, as
- * *Manage* is a side row's, so the card under it is the same card whoever reads it).
+ * The form's opener in the slot of Production's first row (`children`: its verb, *Change* or
+ * *Already live elsewhere*), so the card around it is the same card whoever reads it.
  */
 export function OutsideProductionForm({
   name,
