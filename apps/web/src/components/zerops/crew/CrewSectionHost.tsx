@@ -26,7 +26,7 @@ import {
   crewCopies,
   type CrewCardMode,
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
-import { crewLineUp } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import { crewLineUp, type CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import {
   crewMetered,
   crewShowsMoney,
@@ -102,7 +102,6 @@ import { crewGiveRefusalWords } from "./CrewGive.logic";
 import { CREW_ORIGIN } from "./CrewRows.logic";
 import { CrewSection } from "./CrewSection";
 import { CrewmateJob } from "./CrewmateJob";
-import type { CrewReader } from "./useCrewReader";
 
 /** No crewmate asks: a crew not made yet, or one whose feed has not answered. */
 const NOBODY_ASKS: ReadonlySet<string> = new Set();
@@ -128,7 +127,7 @@ interface CrewSectionHostProps {
     | { readonly name: string; readonly tint: MateTintId; readonly shape?: MateShapeId }
     | undefined;
   /** The person, who reviews while no crewmate does. */
-  readonly reader: CrewReader | null;
+  readonly reader: CrewLineUpReader | null;
   /** Sends a request to the Mate and answers with any refusal from the conversation. */
   readonly onAskMate: (draft: string) => Promise<string | null>;
   /** The Mate's coding agents; `undefined` while its config is not read. */

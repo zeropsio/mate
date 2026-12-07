@@ -603,7 +603,7 @@ function Panel() {
         onAskMate={async () => null}
         onSignIn={noop}
         providers={CREW_AGENTS}
-        reader={{ id: "dana", name: "Dana Novak", picture: null }}
+        reader={{ name: "Dana Novak", picture: null }}
       />
     </RightPanelTabs>
   );

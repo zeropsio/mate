@@ -31,16 +31,27 @@ export interface CrewLineUpSeat {
   readonly note?: string | undefined;
 }
 
-/** The reader, standing in Reviews while no crewmate sits there. */
+/**
+ * Who reviews while no crewmate sits in Reviews: the Mate's own person. The reader in their own
+ * Mate; in a Mate the reader only reads along in, its owner.
+ */
 export interface CrewLineUpReader {
   readonly name: string;
   readonly picture?: string | null | undefined;
+  /** The Mate is a colleague's: its owner stands there by name, never as "You". */
+  readonly colleague?: boolean | undefined;
+}
+
+/** That person as their seat says them: "You", or the colleague's name. */
+export interface CrewLineUpYou extends CrewLineUpReader {
+  readonly label: string;
+  readonly tip: string;
 }
 
 export interface CrewLineUpInput {
   /** Who sits, each in its seat; within a seat, in the crew's order. */
   readonly seats: ReadonlyArray<CrewLineUpSeat>;
-  /** The reader; `null` where they are not drawn. */
+  /** Who reviews while no crewmate does; `null` where they are not drawn. */
   readonly you: CrewLineUpReader | null;
   /** The crew is being edited: every seat group ends in a ghost seat, every face can be removed. */
   readonly editing: boolean;
@@ -77,8 +88,8 @@ export interface CrewLineUpGroup {
   /** "Leads", "Builds", "Reviews". */
   readonly caption: string;
   readonly faces: ReadonlyArray<CrewLineUpFace>;
-  /** The reader, in Reviews only, while nobody sits there. */
-  readonly you: CrewLineUpReader | null;
+  /** The Mate's person, in Reviews only, while nobody sits there. */
+  readonly you: CrewLineUpYou | null;
   /** The ghost seat that ends the group, by its label ("Add a builder"); `null`: none. */
   readonly ghost: string | null;
 }
@@ -127,7 +138,17 @@ const CORNER: Record<CrewFaceState, CrewFaceCorner | null> = {
 export function crewLineUp(input: CrewLineUpInput): CrewLineUpModel {
   const groups = KINDS.map((kind): CrewLineUpGroup => {
     const seated = input.seats.filter((seat) => seat.kind === kind);
-    const you = kind === "reader" && seated.length === 0 ? input.you : null;
+    const person = kind === "reader" && seated.length === 0 ? input.you : null;
+    const you: CrewLineUpYou | null =
+      person === null
+        ? null
+        : person.colleague === true
+          ? {
+              ...person,
+              label: person.name,
+              tip: crewSeatTip(person.name, CREW_WORDS.seats.reader, null),
+            }
+          : { ...person, label: CREW_WORDS.you, tip: CREW_WORDS.youTip };
     const empty = seated.length === 0 && you === null;
     const ghost = empty || (input.editing && kind !== "lead") ? CREW_WORDS.addSeat[kind] : null;
     return {

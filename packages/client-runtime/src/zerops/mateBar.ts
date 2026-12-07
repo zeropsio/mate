@@ -258,14 +258,15 @@ function builderPieceSeat({ task, builder }: MateBarBuilderPiece): MateBarSeat {
  * A crew's crewmates as its faces, read from that crew's own feed: each works while its run's mood
  * says so (`moods`, by handle; none while the crew is not at work), asks while something of the
  * crew waits on the reader for it (`asking`, `crewAsking`: at work or not, as the Crew tab's card
- * says it), and opens its conversation in this crew.
+ * says it), and opens its conversation in this crew. `asking` is `null` for a reader who only
+ * reads along in a colleague's Mate: what its crews need waits on its owner, so nobody asks them.
  */
 export function mateBarSeats(
   crewmates: ReadonlyArray<
     Pick<Crewmate, "handle" | "displayName" | "tint" | "kind" | "currentThreadId">
   >,
   moods: ReadonlyArray<{ readonly handle: string; readonly state: string }>,
-  asking: ReadonlySet<string>,
+  asking: ReadonlySet<string> | null,
 ): ReadonlyArray<MateBarSeat> {
   return crewmates.map((crewmate) => {
     const mood = moods.find((row) => row.handle === crewmate.handle)?.state;
@@ -275,7 +276,7 @@ export function mateBarSeats(
       tint: crewmate.tint,
       kind: crewmate.kind,
       working: mood === "working" || mood === "coming",
-      asks: mood === "asks" || asking.has(crewmate.handle),
+      asks: asking !== null && (mood === "asks" || asking.has(crewmate.handle)),
       chat: crewmate.currentThreadId,
     };
   });

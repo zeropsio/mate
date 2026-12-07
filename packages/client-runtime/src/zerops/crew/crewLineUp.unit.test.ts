@@ -109,3 +109,14 @@ it("CA+2: Being edited, a line-up at 44 draws at 36 where its faces, the reader 
     crewLineUp({ seats: six, you: YOU, editing: true, size: 32 }).size,
   ]).toEqual([36, 44, 44, 32]);
 });
+
+// witness: packages/client-runtime/src/zerops/crew/crewLineUp.ts |         : person.colleague === true →         : person.colleague === false
+it("CA+3: While no crewmate reviews, the Reviews seat is the Mate's own person: the reader in their own Mate, said as You, and in a Mate the reader only reads along in, its owner by name; breaks: a colleague's crew says You review it, to a reader who cannot", () => {
+  const reviews = (you: { name: string; colleague?: boolean }) =>
+    crewLineUp({ seats: [seat("ines", "lead")], you, editing: false, size: 44 }).groups[2].you
+      ?.label;
+  expect({
+    own: reviews({ name: "Dana" }) === reviews({ name: "Someone else" }),
+    colleague: reviews({ name: "Nell", colleague: true }),
+  }).toEqual({ own: true, colleague: "Nell" });
+});

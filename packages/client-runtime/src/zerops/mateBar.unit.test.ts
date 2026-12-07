@@ -307,7 +307,7 @@ describe("mateBar", () => {
     expect(mateBar(input({ crews: [] })).crew).toBeNull();
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts |       asks: mood === "asks" || asking.has(crewmate.handle), →       asks: mood === "asks",
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |       asks: asking !== null && (mood === "asks" || asking.has(crewmate.handle)), →       asks: asking !== null && mood === "asks",
   it("ZV548: A crewmate's face on the pill asks wherever its crew's waiting list names it, whether or not that crew is at work, and a need that names nobody stands on the crew's lead, as the Crew tab's card says it; breaks: the Crew tab marks a lead whose plan waits while the pill's cluster and its crews' popover show nobody asking, so the pill hides that a crew waits on the reader", () => {
     const crewmate = (handle: string, kind: "lead" | "writer") => ({
       handle,
@@ -333,6 +333,32 @@ describe("mateBar", () => {
       faces: [
         ["nell", "asks"],
         ["theo", null],
+      ],
+    });
+  });
+
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |       asks: asking !== null && (mood === "asks" || asking.has(crewmate.handle)), →       asks: mood === "asks" || (asking?.has(crewmate.handle) ?? false),
+  it("ZV+1: A reader who only reads along in a colleague's Mate sees none of its crewmates asking, at work or not: what its crews need waits on its owner; breaks: a watcher's pill and its crews' popover mark a colleague's crew as waiting on them, a need they cannot answer", () => {
+    const crewmate = (handle: string, kind: "lead" | "writer") => ({
+      handle,
+      displayName: handle,
+      tint: "olive" as const,
+      kind,
+      currentThreadId: null,
+    });
+    const crew = [crewmate("nell", "lead"), crewmate("theo", "writer")];
+    // The crew's run says its builder asks, and its waiting list names its lead.
+    const moods = [{ handle: "theo", state: "asks" }];
+    const asks = (asking: ReadonlySet<string> | null) =>
+      mateBarSeats(crew, moods, asking).map((seat) => [seat.handle, seat.asks]);
+    expect({ owner: asks(new Set(["nell"])), readsAlong: asks(null) }).toEqual({
+      owner: [
+        ["nell", true],
+        ["theo", true],
+      ],
+      readsAlong: [
+        ["nell", false],
+        ["theo", false],
       ],
     });
   });

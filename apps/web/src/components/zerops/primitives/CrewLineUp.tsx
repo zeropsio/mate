@@ -15,13 +15,13 @@
  * - A face, the reader or a ghost seat coming or going glides in width as it fades, so its
  *   neighbours slide; a corner's change cross-fades. With reduced motion, only opacity changes.
  */
-import { CREW_WORDS, crewSeatRemoveTip } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { crewSeatRemoveTip } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type {
   CrewFaceCorner,
   CrewLineUpModel,
   CrewLineUpFace,
   CrewLineUpGroup,
-  CrewLineUpReader,
+  CrewLineUpYou,
   CrewLineUpSize,
 } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import type { CrewMemberKind } from "@t3tools/contracts";
@@ -167,7 +167,7 @@ export function CrewLineUp({
 /** One thing standing in a group, by its key: a crewmate, the reader, or the group's ghost seat. */
 type Item =
   | { readonly key: string; readonly kind: "face"; readonly face: CrewLineUpFace }
-  | { readonly key: string; readonly kind: "you"; readonly you: CrewLineUpReader }
+  | { readonly key: string; readonly kind: "you"; readonly you: CrewLineUpYou }
   | { readonly key: string; readonly kind: "ghost"; readonly label: string };
 
 /** A crewmate's handle could be "you" or "ghost": the two keys of their own start with a space. */
@@ -485,23 +485,30 @@ function FaceCorner({
   );
 }
 
-/** The reader in Reviews: their avatar over "You". Not a press, no hover ground. */
-function YouSeat({ you, look }: { readonly you: CrewLineUpReader; readonly look: Look }) {
+/** The Mate's person in Reviews: their avatar over "You", or over a colleague's name. Not a press. */
+function YouSeat({ you, look }: { readonly you: CrewLineUpYou; readonly look: Look }) {
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <span
-            aria-label={CREW_WORDS.you}
+            aria-label={you.label}
             className={cn("relative flex flex-col items-center", look.room, look.named)}
             role="img"
           />
         }
       >
         <PersonAvatar name={you.name} picture={you.picture ?? null} size={look.face} />
-        <span className={cn("max-w-full truncate", look.name)}>{CREW_WORDS.you}</span>
+        <span
+          className={cn(
+            "line-clamp-2 max-w-full text-center text-balance wrap-anywhere",
+            look.name,
+          )}
+        >
+          {you.label}
+        </span>
       </TooltipTrigger>
-      <TooltipPopup>{CREW_WORDS.youTip}</TooltipPopup>
+      <TooltipPopup>{you.tip}</TooltipPopup>
     </Tooltip>
   );
 }

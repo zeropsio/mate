@@ -1552,7 +1552,7 @@ function Column() {
       onSignIn={noop}
       {...(TAB?.opened === undefined ? {} : { opened: TAB.opened })}
       providers={CREW_AGENTS}
-      reader={{ id: "dana", name: "Dana Novak", picture: null }}
+      reader={{ name: "Dana Novak", picture: null }}
     />
   );
 }

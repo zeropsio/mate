@@ -42,7 +42,7 @@ import {
 import { useCrewRunNow } from "~/components/ask/CrewRunCard";
 import { mateSettingsOf } from "~/components/settingsNext/mates/mates.logic";
 import { crewCopies } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
-import { useCrewReader } from "~/components/zerops/crew/useCrewReader";
+import { useCrewReviewer } from "~/components/zerops/crew/useCrewReader";
 import { useCrewTry } from "~/components/zerops/crew/useCrewTry";
 import { ProjectPlacesPopover } from "~/components/zerops/ProjectPlaces";
 import { panelLaunches } from "~/components/zerops/watcherPanel.logic";
@@ -489,7 +489,7 @@ export function MateAppBar({
   const tasks = projectParts.tasks;
   const standing = useZeropsMateStanding(mate, "pill");
   const { snapshot } = useCrew(environmentId);
-  const reader = useCrewReader();
+  const reviewer = useCrewReviewer(mate.projectId);
   const crews = useCrewsOfMate(environmentId);
   // The Mate's open Drafts and their branches, as the conversation already holds its application;
   // `undefined` until the application is read, when its Drafts and their standing are.
@@ -557,11 +557,15 @@ export function MateAppBar({
               : crewCopies(held.crewmates).kind === "stand"
                 ? { kind: "free" }
                 : { kind: "setting-up" },
-          seats: mateBarSeats(held.crewmates, roster, crewAsking(held.attention, held.crewmates)),
+          seats: mateBarSeats(
+            held.crewmates,
+            roster,
+            watching ? null : crewAsking(held.attention, held.crewmates),
+          ),
         },
       ];
     });
-  }, [card, crewAtWork, crews, runTask, snapshot?.crewId]);
+  }, [card, crewAtWork, crews, runTask, snapshot?.crewId, watching]);
   const bar = mateBar({
     mateProjectId: mate.projectId ?? "",
     tasks,
@@ -709,7 +713,7 @@ export function MateAppBar({
                 opensCrewTab && threadRef !== null ? () => openCrewTab(threadRef) : undefined
               }
               onFace={openFace}
-              you={reader === null ? null : { name: reader.name, picture: reader.picture }}
+              you={reviewer}
             />
           )
         }

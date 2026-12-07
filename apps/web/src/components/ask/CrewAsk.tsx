@@ -65,7 +65,7 @@ import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { useCrewCommand } from "~/zerops/crew/useCrewCommand";
 import { useCrewHome } from "~/zerops/crew/useCrewHome";
 import { useCrewPools } from "~/zerops/crew/useCrewPools";
-import { useCrewReader } from "../zerops/crew/useCrewReader";
+import { useCrewReader, useCrewReviewer } from "../zerops/crew/useCrewReader";
 import { useMateOpenDrafts } from "~/zerops/useMateOpenDrafts";
 import { useMateWrite } from "~/zerops/useMateWrite";
 import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
@@ -223,6 +223,7 @@ function CrewAskCard({
   const home = useCrewHome(commands);
   const access = useCrewAccess(environmentId, snapshot);
   const reader = useCrewReader();
+  const reviewer = useCrewReviewer(mate?.projectId);
   // The moment the set-up is read at: it shows no wait, so the card's first frame is enough.
   const [now] = useState(() => Date.now());
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
@@ -429,7 +430,7 @@ function CrewAskCard({
               )
         }
         step={step}
-        you={reader === null ? null : { name: reader.name, picture: reader.picture }}
+        you={reviewer}
       />
       {step.kind === "created" && run !== null ? (
         <>

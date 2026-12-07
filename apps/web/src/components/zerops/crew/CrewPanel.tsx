@@ -19,6 +19,7 @@
  * "no agent yet" screen its conversation shows, word for word — its face,
  * "Connect your AI provider" and the sign-in itself (`ZeropsMateEmptyState`).
  */
+import type { CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import type { CrewAccess, CrewLoginLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
@@ -68,7 +69,7 @@ import type { ArrivalOffer } from "~/zerops/mateArrival";
 import { ZeropsMateEmptyState } from "../ZeropsMateEmptyState";
 import { crewDevHosts } from "./CrewEditors.logic";
 import { CrewSectionHost } from "./CrewSectionHost";
-import { useCrewReader, type CrewReader } from "./useCrewReader";
+import { useCrewReviewer } from "./useCrewReader";
 import { Text } from "~/components/ui/text";
 
 /** The Crew tab beside one conversation. */
@@ -92,7 +93,9 @@ export function CrewPanel({
   const access = accessOf(crews[0]?.crew.snapshot ?? null);
   const whoLivesHere = useZeropsMate(environmentId);
   const navigate = useNavigate();
-  const reader = useCrewReader();
+  const reader = useCrewReviewer(
+    whoLivesHere.kind === "mate" ? whoLivesHere.mate.projectId : undefined,
+  );
   // An ask for the Mate goes into this chat when it is a person chat, else the main one:
   // offered only where that chat is the viewer's to run.
   const askChat = askMateThread(
@@ -169,7 +172,7 @@ interface CrewPanelBodyProps {
     | { readonly name: string; readonly tint: MateTintId; readonly shape?: MateShapeId }
     | undefined;
   /** The person, who reviews while no crewmate does; `null` while not signed in. */
-  readonly reader: CrewReader | null;
+  readonly reader: CrewLineUpReader | null;
   /** The Mate's coding agents; `undefined` while its config is not read. */
   readonly providers: ReadonlyArray<ServerProvider> | undefined;
   /** Sends a confirmed request and answers with any refusal from the conversation. */
