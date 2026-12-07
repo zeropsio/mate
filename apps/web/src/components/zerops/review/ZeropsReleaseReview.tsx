@@ -1182,7 +1182,7 @@ export function ReleaseReadingView({
       kindLabel={name ?? ""}
       mark={
         mark === undefined ? undefined : (
-          <ProjectMark faces={mark.faces} more={mark.more} name={name ?? ""} />
+          <ProjectMark faces={mark.faces} more={mark.more} name={name ?? ""} size={20} />
         )
       }
       marks={
@@ -1587,7 +1587,12 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       kindLabel={props.name ?? ""}
       mark={
         props.mark === undefined ? undefined : (
-          <ProjectMark faces={props.mark.faces} more={props.mark.more} name={props.name ?? ""} />
+          <ProjectMark
+            faces={props.mark.faces}
+            more={props.mark.more}
+            name={props.name ?? ""}
+            size={20}
+          />
         )
       }
       marks={

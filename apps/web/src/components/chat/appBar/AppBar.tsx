@@ -50,7 +50,7 @@ import { Text } from "~/components/ui/text";
 import { StopGlyph } from "~/components/ui/stops";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { MateFace, type MateFaceProps } from "~/components/zerops/primitives";
-import { ProjectCluster, type ClusterFace } from "~/components/zerops/SidebarProjectCluster";
+import { ProjectMark, type ClusterFace } from "~/components/zerops/SidebarProjectCluster";
 import type { MateFaceCue } from "~/zerops/mateMoments.logic";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
@@ -376,32 +376,6 @@ function Stop({
 }
 
 /**
- * The project's mark where its version gives way: the menu's project row's faces, at 16 px, cut
- * in the pill's ground rather than the menu's. It stands for the name, so it says it.
- */
-function ProjectMark({
-  name,
-  faces,
-  more,
-}: {
-  readonly name: string;
-  readonly faces: ReadonlyArray<ClusterFace>;
-  readonly more: number;
-}) {
-  return (
-    <span
-      aria-label={name}
-      className="relative hidden size-4 shrink-0 [--menu-ground:var(--color-card)] group-data-fold-version/pill:inline-flex"
-      role="img"
-    >
-      <span className="absolute top-0 left-0 origin-top-left scale-[calc(16/36)]">
-        <ProjectCluster faces={faces} more={more} />
-      </span>
-    </span>
-  );
-}
-
-/**
  * A version: one monospace chip, wherever a version stands. `coming` is a release's version on its
  * way: the chip wears the working mark before it.
  */
@@ -647,7 +621,14 @@ export function AppBarView({
           "gap-2 ps-3.5 pe-2.5 group-data-tight/pill:ps-2 group-data-tight/pill:pe-1.5 group-data-tight/pill:group-data-fold-version/pill:ps-1.5 group-data-tight/pill:group-data-fold-version/pill:pe-1",
         )}
       >
-        <ProjectMark faces={project.faces} more={project.more} name={project.name} />
+        {/* The project's mark where its version gives way: it stands for the name. */}
+        <ProjectMark
+          className="hidden group-data-fold-version/pill:block"
+          faces={project.faces}
+          more={project.more}
+          name={project.name}
+          size={16}
+        />
         <span className="group-data-fold-project-name/pill:hidden">{project.name}</span>
         <Reveal
           className="group-data-fold-version/pill:hidden"
