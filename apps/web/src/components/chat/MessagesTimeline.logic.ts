@@ -745,6 +745,11 @@ type MessagesTimelineRowBody =
       task: CrewCard;
       /** The lead's hand-out of a piece of its plan: the lead's own words, a turn of its own. */
       handOut?: true;
+      /**
+       * A run's end report whose run's card says how it ended (`reportsToldByRunCard`): the
+       * crew's one line, which the Mate's next turn answers; absent, the report is a card.
+       */
+      toldByRunCard?: true;
     }
   /**
    * Something said about the task after its Mate took it: its author's, never the viewer's; with
@@ -3153,6 +3158,29 @@ function placeCrewRuns(
   }
 }
 
+/**
+ * The crew's end reports a run's card already says, so the run says itself once: a report naming
+ * the card whose press started the run (that card draws it), and one standing right under its own
+ * run's card with nothing but dated lines and rules between. Apart from its run's card (turns
+ * between, or no card of its run here), a report is a card of its own.
+ */
+function reportsToldByRunCard(rows: ReadonlyArray<MessagesTimelineRow>): ReadonlySet<number> {
+  const told = new Set<number>();
+  rows.forEach((row, index) => {
+    const receipt = row.kind === "crew-card" ? row.task.typed?.runEnd : undefined;
+    if (receipt === undefined) return;
+    let over = index - 1;
+    while (over >= 0 && (rows[over]!.kind === "seam" || isCrewRule(rows[over]!))) over -= 1;
+    const card = rows[over];
+    if (
+      receipt.ask !== undefined ||
+      (card?.kind === "crew-run" && receipt.run !== undefined && card.run.runId === receipt.run)
+    )
+      told.add(index);
+  });
+  return told;
+}
+
 export function deriveMessagesTimelineRows(input: {
   readonly mate?: Pick<ZeropsMateIdentity, "name" | "projectId"> | undefined;
   /**
@@ -4772,6 +4800,7 @@ export function deriveMessagesTimelineRows(input: {
     chapters.set(index, { taskId, title: source.title });
     if (index < lastHeading) older.add(index);
   });
+  const toldByRunCard = reportsToldByRunCard(rows);
   if (cache !== undefined) forgetUnused(cache);
   return rows.map((row, index) => {
     const card = cards.get(index);
@@ -4810,6 +4839,9 @@ export function deriveMessagesTimelineRows(input: {
         ? { chapterTask: chapters.get(index)! }
         : {}),
       ...(older.has(index) && row.kind === "message" ? { olderChapter: true as const } : {}),
+      ...(row.kind === "crew-card" && toldByRunCard.has(index)
+        ? { toldByRunCard: true as const }
+        : {}),
     };
   });
 }

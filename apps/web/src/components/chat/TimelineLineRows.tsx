@@ -156,7 +156,7 @@ export function CrewCardTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
   return receipt === undefined ? (
     <CrewTaskCard card={row.task} handOut={row.handOut === true} id={row.id} />
   ) : (
-    <CrewReport receipt={receipt} />
+    <CrewReport receipt={receipt} toldByRunCard={row.toldByRunCard === true} />
   );
 }
 

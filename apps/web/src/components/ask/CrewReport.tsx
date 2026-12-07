@@ -1,10 +1,11 @@
 /**
- * The crew reports to the Mate that started its run. A report that names the card whose press
- * started the run is that card's to draw (`CrewRunCardView`): how the run ended, and where its
- * pieces are now behind its fold; in the conversation it stands as the crew's one line, the turn
- * the Mate's answer answers. A report that names no card (a run Give it a task started, or one
- * recorded before reports named their card) draws it all here, as a card of the conversation under
- * the crew's name, with Open crew run as its press: how the run ended, first, as words with a tone; then where its pieces are now (`crewReportEnd`),
+ * The crew reports to the Mate that started its run. A report its run's card already says (the
+ * card whose press started the run, or the run's own card right over it: `toldByRunCard`) is that
+ * card's to draw (`CrewRunCardView`): how the run ended, and its pieces behind its fold; in the
+ * conversation it stands as the crew's one line, the turn the Mate's answer answers. Any other
+ * report (its run's card gone, or turns between them) draws it all here, as a card of the
+ * conversation under the crew's name, with Open crew run as its press: how the run ended, first,
+ * as words with a tone; then where its pieces are now (`crewReportEnd`),
  * each group under its count — added to the Mate's code, or, for a stopped run, each place its
  * landings stand in (and what takes them on from there), still with a crewmate (a row each, its
  * face and its pieces), open with nobody on it. A piece goes by its name, its whole title on hover
@@ -100,7 +101,13 @@ export function useCrewReportFaces(
   };
 }
 
-export function CrewReport(body: CrewReportBody) {
+export function CrewReport({
+  toldByRunCard = false,
+  ...body
+}: CrewReportBody & {
+  /** Its run's card says how the run ended: the report is the crew's one line. */
+  readonly toldByRunCard?: boolean;
+}) {
   const { threadRef, activeThreadEnvironmentId, speaker } = use(TimelineRowCtx);
   const opensCrew = usePanelDraws({ kind: "crew" });
   // The crew whose run it was, where the report names it; one recorded before names none.
@@ -113,8 +120,7 @@ export function CrewReport(body: CrewReportBody) {
   );
   const name = named === null ? null : crewName;
   const opens = threadRef !== null && opensCrew ? threadRef : null;
-  // Its card says how the run ended and where its pieces are: here, the crew's turn alone.
-  if (body.receipt?.ask !== undefined)
+  if (toldByRunCard)
     return <CrewReportAnchor crewName={name} faces={faces} mateName={speaker.name} />;
   // A card of the conversation; its row spans the column, so it stands on the column's edges as
   // the crew's run card does.

@@ -87,7 +87,7 @@ import { RightPanelPage } from "~/components/RightPanelPage";
 import { RightPanelTabs } from "~/components/RightPanelTabs";
 import { CrewReportAnchor, CrewReportView } from "~/components/ask/CrewReport";
 import { CrewRunCardView } from "~/components/ask/CrewRunCard";
-import { crewRunCard } from "~/components/ask/crewRunCard.logic";
+import { crewRunCard, crewRunNow } from "~/components/ask/crewRunCard.logic";
 import { TEXT_EDGE } from "~/components/chat/runTray";
 import { crewGoalMarkdown } from "~/components/zerops/crew/CrewGoal.logic";
 import { CrewPanelBody, CrewPanelFrame } from "~/components/zerops/crew/CrewPanel";
@@ -110,6 +110,7 @@ import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
 import "../index.css";
 import { PARTS_PILLS } from "./app-bar.fixtures";
 import { CREW_AGENTS } from "./crew-logins.fixtures";
+import { CREW_RUN_CARD_STATES } from "./crew-run-card.fixtures";
 import { CrewChat, crewCardFence } from "./crewHarnessChats";
 import { emptyInventoryRegistry } from "./harnessKit";
 
@@ -1379,6 +1380,19 @@ const REPORTS: Readonly<
   },
 };
 
+/**
+ * A run Give it a task started, finished, its card in the conversation as a crew-run row draws it
+ * (the crew's current run, no card's press), and its report right under it: the crew's one line.
+ */
+const TOLD = CREW_RUN_CARD_STATES.oneEnded;
+const TOLD_FACES = (TOLD.input.crew?.crewmates ?? []).map((crewmate) => ({
+  handle: crewmate.handle,
+  displayName: crewmate.displayName,
+  tint: crewmate.tint,
+  working: false,
+  chat: null,
+}));
+
 const COLUMN = STATES[STATE] ?? (CREWS_STATE === undefined ? STATES.idle! : STATES.working!);
 const SNAPSHOT = snapshotOf(COLUMN);
 const SHELLS: ReadonlyArray<EnvironmentThreadShell> = SEATS.map((seat) =>
@@ -1674,6 +1688,38 @@ function GiveColumn({ giving, error }: (typeof GIVE_STATES)[string]) {
  * the Zerops and Crew tabs — which, maximized, takes the conversation's room.
  */
 function Harness() {
+  if (STATE === "given-told") {
+    const card = crewRunNow(TOLD.input);
+    return (
+      <div
+        className="flex min-h-screen bg-background text-foreground"
+        data-kit-state={`crew/${STATE}`}
+      >
+        <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
+        <main className="mx-auto w-full min-w-0 max-w-3xl px-6 py-10">
+          <div className="grid gap-8" data-crew-report-rows="">
+            {card === null ? null : (
+              <CrewRunCardView
+                card={card}
+                faces={TOLD_FACES}
+                onPiece={noop}
+                onMenu={noop}
+                onOpen={noop}
+                onOpenChat={noop}
+                onPress={noop}
+                title={TOLD.title}
+              />
+            )}
+            <CrewReportAnchor
+              crewName={TOLD.input.crew?.crew?.name ?? null}
+              faces={TOLD_FACES}
+              mateName="Wren"
+            />
+          </div>
+        </main>
+      </div>
+    );
+  }
   const report = REPORTS[STATE];
   if (report !== undefined) {
     return (

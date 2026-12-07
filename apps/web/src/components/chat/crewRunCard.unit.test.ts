@@ -98,3 +98,83 @@ it("CS9: A crew's run given a Board task stands as its own card at the foot of t
   const card = rows.find((row) => row.kind === "crew-run");
   expect(card === undefined ? [] : rowCardAnchors(card)).toEqual([crewRunCardId("run-t-hours")]);
 });
+
+/** The crew's end report on run `run`, as the server sends it into the conversation it reports to. */
+const report = (id: string, time: string, run: string): TimelineEntry => ({
+  id,
+  kind: "message",
+  createdAt: at(time),
+  message: {
+    id: MessageId.make(id),
+    role: "user",
+    text: "[Crew report]\nThe crew's run finished.",
+    turnId: null,
+    streaming: false,
+    createdAt: at(time),
+    updatedAt: at(time),
+    crewCard: {
+      kind: "run-end",
+      taskId: null,
+      number: null,
+      title: "Crew run",
+      why: "The crew's run finished.",
+      doneWhen: null,
+      links: [],
+      runEnd: {
+        run,
+        end: { kind: "draft", drafts: [{ host: "webdev", branch: "w", head: "h" }], holding: [] },
+        landed: ["Opening hours in the footer"],
+      },
+    },
+  },
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |       (card?.kind === "crew-run" && receipt.run !== undefined && card.run.runId === receipt.run) →       (card?.kind === "crew-run" && receipt.run !== undefined && card.run.runId !== receipt.run)
+it("CS+1: A crew run's end report standing right under its own run's card, with nothing but dated lines between, is that card's one line, and a report with a turn between it and its run's card, or with no card of its run here, is a card of its own; breaks: a finished run says itself twice in a row, as its card and as its report", () => {
+  const told = (timelineEntries: ReadonlyArray<TimelineEntry>, runs: boolean) =>
+    deriveMessagesTimelineRows({
+      isWorking: false,
+      activeTurnStartedAt: null,
+      mate: { name: "Lark", projectId: "p-lark" },
+      timelineEntries,
+      crewRuns: runs ? crewRunsIn([{ crewId: "", snapshot: crew("main", "t-hours") }], "main") : [],
+    }).flatMap((row): ReadonlyArray<string | boolean> =>
+      row.kind === "crew-card"
+        ? [row.toldByRunCard === true]
+        : row.kind === "crew-run"
+          ? ["run"]
+          : row.kind === "seam" && row.seam === "gap"
+            ? ["gap"]
+            : [],
+    );
+  const own = message("answer-early", "10:00", { turn: "turn-early" });
+  // An hour and more after the last word: a dated line stands over the report.
+  const reported = report("report", "11:30", "run-t-hours");
+  expect(told([own, reported], true)).toEqual(["run", "gap", true]);
+  expect(told([own, reported], false)).toEqual(["gap", false]);
+  expect(
+    told(
+      [
+        own,
+        // The person asks something while the crew works, and the Mate answers.
+        {
+          id: "asked",
+          kind: "message",
+          createdAt: at("10:20"),
+          message: {
+            id: MessageId.make("asked"),
+            role: "user",
+            text: "Is the footer done yet?",
+            turnId: null,
+            streaming: false,
+            createdAt: at("10:20"),
+            updatedAt: at("10:20"),
+          },
+        },
+        message("answer-asked", "10:25", { turn: "turn-asked" }),
+        reported,
+      ],
+      true,
+    ),
+  ).toEqual(["run", "gap", false]);
+});
