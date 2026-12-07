@@ -15,6 +15,7 @@
  * Pure: no clock, no I/O; every fact arrives from the crew snapshot.
  */
 import { AGENT_OWNERSHIP_RECOVERY_LABEL } from "../agentSignIn.ts";
+import { statusLabel } from "../statusWords.ts";
 import { crewShowsMoney, crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
 import type {
   CrewAttention,
@@ -1040,8 +1041,24 @@ export const crewBudgetWord = (budget: number | "unlimited"): string =>
 export const crewHoursWord = (hours: number | "unlimited"): string =>
   hours === "unlimited" ? CREW_WORDS.noLimit : `${hours} h`;
 
-/** A face in a crew's line-up: its name and its seat, "Theo · Builds". */
-export const crewSeatTip = (name: string, seat: string): string => `${name} · ${seat}`;
+/**
+ * A face in a crew's line-up: its name and its seat, then what its corner says where it says
+ * anything: "Theo · Builds", "Ines · Leads · Needs you". The corner's mark is never the only
+ * place its state is told.
+ */
+export const crewSeatTip = (
+  name: string,
+  seat: string,
+  corner: "working" | "asks" | "failed" | null,
+): string => {
+  if (corner === null) return `${name} · ${seat}`;
+  const words = {
+    working: statusLabel("working"),
+    asks: CREW_MINI_NEEDS_WORD,
+    failed: "Set-up failed",
+  };
+  return `${name} · ${seat} · ${words[corner]}`;
+};
 
 /** The remove mark on a face while its crew is edited: "Remove Theo from the crew". */
 export const crewSeatRemoveTip = (name: string): string => `Remove ${name} from the crew`;

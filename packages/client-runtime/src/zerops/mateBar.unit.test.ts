@@ -5,6 +5,7 @@ import { ThreadId } from "@t3tools/contracts";
 import {
   barVersion,
   mateBar,
+  mateBarLineUp,
   mateBarSeatOpens,
   mateBarSeats,
   upNextOnMate,
@@ -14,6 +15,7 @@ import {
   type MateBarSeat,
   type MateBarTask,
 } from "./mateBar.ts";
+import { crewAsking } from "./crew/crewRunStanding.ts";
 import { isCrewWork, type MateWorkLine } from "./mateWork.ts";
 
 const LARK = "lark-project";
@@ -305,6 +307,36 @@ describe("mateBar", () => {
     expect(mateBar(input({ crews: [] })).crew).toBeNull();
   });
 
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |       asks: mood === "asks" || asking.has(crewmate.handle), →       asks: mood === "asks",
+  it("ZV548: A crewmate's face on the pill asks wherever its crew's waiting list names it, whether or not that crew is at work, and a need that names nobody stands on the crew's lead, as the Crew tab's card says it; breaks: the Crew tab marks a lead whose plan waits while the pill's cluster and its crews' popover show nobody asking, so the pill hides that a crew waits on the reader", () => {
+    const crewmate = (handle: string, kind: "lead" | "writer") => ({
+      handle,
+      displayName: handle,
+      tint: "olive" as const,
+      kind,
+      currentThreadId: null,
+    });
+    const crew = [crewmate("nell", "lead"), crewmate("theo", "writer")];
+    // The crew is free; a plan of a run that was stopped still waits, and names nobody.
+    const seats = mateBarSeats(crew, [], crewAsking([{ handle: null }], crew));
+    const bar = mateBar(input({ crews: [crewOf("Docs crew", { kind: "free" }, seats)] }));
+    const [docs] = bar.crew?.crews ?? [];
+    expect({
+      cluster: bar.crew?.cluster.corner,
+      faces:
+        docs &&
+        mateBarLineUp(docs, null, null).groups.flatMap((group) =>
+          group.faces.map((face) => [face.handle, face.corner]),
+        ),
+    }).toEqual({
+      cluster: "asks",
+      faces: [
+        ["nell", "asks"],
+        ["theo", null],
+      ],
+    });
+  });
+
   // witness: packages/client-runtime/src/zerops/mateBar.ts |   const chat = crew.seats.find((seat) => seat.handle === handle)?.chat ?? null; →   const chat = crew.seats[0]?.chat ?? null;
   it("ZV547: A crewmate's face in a crew's block of a Mate's crews opens its conversation in that crew, one per seat, and one with no conversation there yet opens its page in that crew; breaks: the builder's face opens the lead's conversation, the lead's face in the second crew opens its conversation in the first, or a face with no conversation is a dead press", () => {
     const crewmate = (handle: string, kind: "lead" | "writer", chat: string | null) => ({
@@ -323,12 +355,13 @@ describe("mateBar", () => {
             mateBarSeats(
               [crewmate("nell", "lead", "fix-nell"), crewmate("theo", "writer", null)],
               [],
+              new Set(),
             ),
           ),
           crewOf(
             "Docs crew",
             { kind: "free" },
-            mateBarSeats([crewmate("nell", "lead", "docs-nell")], []),
+            mateBarSeats([crewmate("nell", "lead", "docs-nell")], [], new Set()),
           ),
         ],
       }),

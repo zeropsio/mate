@@ -13,7 +13,7 @@ import {
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops";
 import { crewMenuFailureWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { builderPieces } from "@t3tools/client-runtime/zerops/crew/builderWork";
-import { crewPiecesCounted } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewAsking, crewPiecesCounted } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { workLadder } from "@t3tools/client-runtime/zerops/work/workLadder";
 import {
   MATE_BAR_WORDS,
@@ -414,7 +414,7 @@ export function MateAppBar({
               : crewCopies(held.crewmates).kind === "stand"
                 ? { kind: "free" }
                 : { kind: "setting-up" },
-          seats: mateBarSeats(held.crewmates, roster),
+          seats: mateBarSeats(held.crewmates, roster, crewAsking(held.attention, held.crewmates)),
         },
       ];
     });

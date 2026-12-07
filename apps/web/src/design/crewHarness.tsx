@@ -98,7 +98,7 @@ import {
   crewCopies,
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { crewLineUp } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
-import { crewNeedsByHandle } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewAsking } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewValuesOf } from "@t3tools/client-runtime/zerops/crew/crewValues";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import { crewFilesAtom } from "~/zerops/crew/crewCommands";
@@ -1730,11 +1730,7 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
     crewmates: snapshot.crewmates,
     members: [],
     atWork,
-    asks: new Set(
-      [...crewNeedsByHandle(snapshot.attention, snapshot.crewmates).keys()].flatMap((handle) =>
-        handle === null ? [] : [handle],
-      ),
-    ),
+    asks: crewAsking(snapshot.attention, snapshot.crewmates),
   });
   const line = crewTabLine({
     mode: "shown",

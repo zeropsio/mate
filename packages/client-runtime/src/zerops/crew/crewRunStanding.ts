@@ -400,6 +400,21 @@ export function crewNeedsByHandle<Row extends { readonly handle: string | null }
   );
 }
 
+/**
+ * The crewmates something of their crew waits on the reader for (`crewNeedsByHandle`): what a
+ * face's corner says, on every surface that draws the crew.
+ */
+export function crewAsking(
+  needs: ReadonlyArray<{ readonly handle: string | null }>,
+  crew: ReadonlyArray<Pick<Crewmate, "handle" | "kind">>,
+): ReadonlySet<string> {
+  return new Set(
+    [...crewNeedsByHandle(needs, crew).keys()].filter(
+      (handle): handle is string => handle !== null,
+    ),
+  );
+}
+
 export function crewNeedOwner(
   need: { readonly handle: string | null },
   crew: ReadonlyArray<Pick<Crewmate, "handle" | "kind">>,

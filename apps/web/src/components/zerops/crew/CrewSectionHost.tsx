@@ -33,7 +33,7 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import type { CrewAccess, CrewLoginLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
-  crewNeedsByHandle,
+  crewAsking,
   crewPiecesCounted,
   crewRunActive,
   crewRunStanding,
@@ -102,6 +102,9 @@ import { CREW_ORIGIN } from "./CrewRows.logic";
 import { CrewSection } from "./CrewSection";
 import { CrewmateJob } from "./CrewmateJob";
 import type { CrewReader } from "./useCrewReader";
+
+/** No crewmate asks: a crew not made yet, or one whose feed has not answered. */
+const NOBODY_ASKS: ReadonlySet<string> = new Set();
 
 /** A new crew the page holds: nothing of it is written until *Create crew*. */
 export interface CrewHeld {
@@ -267,13 +270,10 @@ export function CrewSectionHost({
       tint: member.tint ?? tints.get(member.handle) ?? "slate",
     })),
     atWork,
-    asks: new Set(
+    asks:
       created && snapshot !== null
-        ? [...crewNeedsByHandle(snapshot.attention, snapshot.crewmates).keys()].flatMap((handle) =>
-            handle === null ? [] : [handle],
-          )
-        : [],
-    ),
+        ? crewAsking(snapshot.attention, snapshot.crewmates)
+        : NOBODY_ASKS,
   });
   const editing = !created || mode !== "shown";
   const line = crewTabLine({

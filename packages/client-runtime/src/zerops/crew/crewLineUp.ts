@@ -68,7 +68,7 @@ export interface CrewLineUpFace {
   readonly marked: boolean;
   readonly open: boolean;
   readonly note: string | undefined;
-  /** Its name and its seat. */
+  /** Its name, its seat and what its corner says. */
   readonly tip: string;
 }
 
@@ -136,7 +136,7 @@ export function crewLineUp(input: CrewLineUpInput): CrewLineUpModel {
         marked: seat.handle === input.marked,
         open: seat.handle === input.open,
         note: seat.note,
-        tip: crewSeatTip(seat.name, CREW_WORDS.seats[kind]),
+        tip: crewSeatTip(seat.name, CREW_WORDS.seats[kind], CORNER[seat.state]),
       })),
       you,
       ghost,

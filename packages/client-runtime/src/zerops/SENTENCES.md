@@ -1,4 +1,4 @@
-next: ZV548
+next: ZV549
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -386,3 +386,4 @@ next: ZV548
 - ZV543 — A change's sheet is titled by the Board task HQ links it to, and by its own or its accepted version's title only without one; breaks: the sheet names the work by its Draft's title beside its card naming the task
 - ZV547 — A crewmate's face in a crew's block of a Mate's crews opens its conversation in that crew, one per seat, and one with no conversation there yet opens its page in that crew; breaks: the builder's face opens the lead's conversation, the lead's face in the second crew opens its conversation in the first, or a face with no conversation is a dead press
 - ZV545 — A crew's own copies of the code and the branches it keeps, a finished run's leftovers included, never stand as its Mate's work not in a Draft yet, while a started task they belong to still says so; breaks: the Mate's work lists a row per crew branch and counts each as work in progress
+- ZV548 — A crewmate's face on the pill asks wherever its crew's waiting list names it, whether or not that crew is at work, and a need that names nobody stands on the crew's lead, as the Crew tab's card says it; breaks: the Crew tab marks a lead whose plan waits while the pill's cluster and its crews' popover show nobody asking, so the pill hides that a crew waits on the reader
