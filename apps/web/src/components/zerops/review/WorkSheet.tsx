@@ -25,6 +25,7 @@ import {
 import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
 
 import { Button } from "~/components/ui/button";
+import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Stops, type StopsTone } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
@@ -225,6 +226,22 @@ export interface WorkSheetProps {
 const WALK_IN =
   "data-queue-in:transition-[opacity,translate] data-queue-in:duration-200 data-queue-in:ease-out-strong data-queue-in:starting:opacity-0 motion-safe:data-[queue-in=next]:starting:translate-x-3 motion-safe:data-[queue-in=previous]:starting:-translate-x-3";
 
+/**
+ * A part of the sheet that comes and goes as its work moves (Now, a question, a press): it opens
+ * and closes in place as a clip from its top, what stands under it following, and keeps its last
+ * words while it closes. Nothing given, nothing drawn; nothing travels where motion is reduced.
+ */
+export function WorkSheetReveal({ children }: { readonly children: ReactNode }) {
+  const shown = children !== null && children !== undefined && children !== false;
+  const [kept, setKept] = useState(children);
+  if (shown && kept !== children) setKept(children);
+  return (
+    <Collapsible open={shown}>
+      <CollapsiblePanel>{shown ? children : kept}</CollapsiblePanel>
+    </Collapsible>
+  );
+}
+
 /** A head's quiet press with its one sentence. */
 function HeadPress({
   label,
@@ -358,24 +375,30 @@ export function WorkSheet({
       )}
     </header>
   );
-  const nowZone =
-    now === undefined && nowFoot === undefined ? null : (
-      <section
-        className={cn(
-          "grid min-w-0 flex-none gap-3 pb-5",
-          frame === "page" ? "pt-4.5" : "border-b border-rule px-6 pt-4.5 max-sm:px-4",
-          WALK_IN,
+  const nowZone = (
+    // Its height its own: the sheet's column never squeezes it while it opens or closes.
+    <div className="min-w-0 flex-none">
+      <WorkSheetReveal>
+        {now === undefined && nowFoot === undefined ? null : (
+          <section
+            className={cn(
+              "grid min-w-0 flex-none gap-3 pb-5",
+              frame === "page" ? "pt-4.5" : "border-b border-rule px-6 pt-4.5 max-sm:px-4",
+              WALK_IN,
+            )}
+            data-queue-in={walk?.arrived}
+            data-work-sheet-now=""
+          >
+            <Text render={<h3 />} variant="label">
+              Now
+            </Text>
+            {now}
+            {nowFoot}
+          </section>
         )}
-        data-queue-in={walk?.arrived}
-        data-work-sheet-now=""
-      >
-        <Text render={<h3 />} variant="label">
-          Now
-        </Text>
-        {now}
-        {nowFoot}
-      </section>
-    );
+      </WorkSheetReveal>
+    </div>
+  );
   const folds = (
     <div
       className={cn(

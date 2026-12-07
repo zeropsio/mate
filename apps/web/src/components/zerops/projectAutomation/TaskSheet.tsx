@@ -44,7 +44,13 @@ import { BoardTaskQuestion } from "../board/BoardTaskRow";
 import { PutByMark, TaskLeadMark, useTaskLife } from "../board/TaskLine";
 import { ProcessBlock } from "../process/ProcessBlock";
 import { ReviewSection, useReviewFold } from "../review/ZeropsReviewSurface";
-import { useReviewWide, WorkSheet, WorkSheetCrew, WorkSheetHistory } from "../review/WorkSheet";
+import {
+  useReviewWide,
+  WorkSheet,
+  WorkSheetCrew,
+  WorkSheetHistory,
+  WorkSheetReveal,
+} from "../review/WorkSheet";
 import { MateFace } from "../primitives";
 import { TaskBrief } from "../TaskBrief";
 import type { BoardVerbs, BoardView } from "./boardView";
@@ -278,10 +284,15 @@ export function TaskSheet({
       now={
         untaken ? undefined : work === undefined ? (
           waiting === null && presses === null ? undefined : (
-            <>
-              {waiting}
-              {presses}
-            </>
+            // What waits on the reader and the presses come and go each on its own, 12 px apart.
+            <div className="-mt-3 grid min-w-0">
+              <WorkSheetReveal>
+                {waiting === null ? null : <div className="pt-3">{waiting}</div>}
+              </WorkSheetReveal>
+              <WorkSheetReveal>
+                {presses === null ? null : <div className="pt-3">{presses}</div>}
+              </WorkSheetReveal>
+            </div>
           )
         ) : (
           <ProcessBlock onPress={work.onPress} process={work.process} reader={work.reader} />
