@@ -1981,7 +1981,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       };
     }
     if (kind === "bare") {
-      const empty = everyMate.length === 0;
+      // A Mate coming up under it is in it: the row neither says it has none nor offers its Delete.
+      const empty = everyMate.length === 0 && coming.length === 0;
       if (projectSelected) bandKey = `group:${id}`;
       return {
         drawn: [],
@@ -2231,9 +2232,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   const ungrouped = view.ungrouped.map((item) => ({ item, role: undefined }));
   const ungroupedMates = ungrouped.some(({ item }) => hasMate(item) && (shown?.(item) ?? true));
 
-  // The projects drawn, in order: a move by keyboard or by drag names its
-  // place by these neighbours, and the order it writes still holds the rest.
-  const drawn = new Set(groups.map(({ group }) => group.groupId));
+  const drawn = new Set(onScreen);
   const moveProject = (groupId: string, before: string | null, name: string) => {
     if (before !== null && !onScreen.includes(before)) return;
     const next = movedBefore(onScreen, groupId, before);
