@@ -11,8 +11,8 @@ const NO_STEP_WORDS = () => ({ words: "" });
  * `mate.activityAt`: when a placed Mate last did something, as its row dates it and its lists
  * order it. A free automated Mate dates from its last task's end, none where it never had one; any
  * other, and one whose task's end is undated, from its conversation's last work as HQ relays it
- * (its attention and its overview), none
- * where that conversation holds no work. Only facts HQ holds decide it, so every surface reads the
+ * (its attention and its overview), none where that conversation holds no work. Only facts HQ holds
+ * decide it, so every surface reads the
  * same moment whether or not this tab follows the Mate's own link.
  */
 export function mateMomentOf(

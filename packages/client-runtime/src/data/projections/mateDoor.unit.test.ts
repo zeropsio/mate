@@ -361,7 +361,7 @@ it("PJ262: Whom a person may address is the mentionable view; who can be offered
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/index.ts | return a === b ? 0 : a > b ? -1 : 1; → return a === b ? 0 : a > b ? 1 : -1;
-it("PJ+1: The menu orders Mates by the moment the row shows: an application's lists draw its Mates latest moment first, one that never did anything after them in HQ's order; breaks: the menu's group and its Mates tab list one application's Mates in two orders", () => {
+it("PJ263: The menu orders Mates by the moment the row shows: an application's lists draw its Mates latest moment first, one that never did anything after them in HQ's order; breaks: the menu's group and its Mates tab list one application's Mates in two orders", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   const automated = (projectId: string, endedAt: string | undefined) => ({
