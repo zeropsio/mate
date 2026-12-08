@@ -1,9 +1,4 @@
-import type {
-  AddressDomain,
-  PlaceAddresses,
-  PlaceTotals,
-  SettingsAccessRead,
-} from "@t3tools/client-runtime/data";
+import type { AddressDomain, PlaceAddresses, PlaceTotals } from "@t3tools/client-runtime/data";
 import type { PlaceSpendRead } from "@t3tools/client-runtime/data/projections/place";
 import type { ComponentProps } from "react";
 
@@ -11,7 +6,11 @@ import {
   PlaceInformationRows,
   type PlaceInformationProps,
 } from "~/components/settingsNext/places/PlaceInformation";
-import type { MateService, PlaceResources } from "@t3tools/client-runtime/data/projections/place";
+import type {
+  MateService,
+  PlaceResources,
+  StageReaders,
+} from "@t3tools/client-runtime/data/projections/place";
 import type {
   DevAddress,
   SettingsPlaceRow,
@@ -474,17 +473,14 @@ const harborStageServiceSpend = {
   ],
   outsideServicesUsd: 0,
 } satisfies PlaceSpendRead;
-const weatherAccess = {
-  state: "known",
-  repositories: [{ repo: "issues", access: "public", readers: [] }],
-} satisfies NonNullable<SettingsAccessRead["stages"][string]>;
-const weatherRepositoriesAccess = {
-  state: "known",
-  repositories: [
-    ...weatherAccess.repositories,
-    { repo: "forecast", access: "listed", readers: ["ada", "bo"] },
-  ],
-} satisfies NonNullable<SettingsAccessRead["stages"][string]>;
+const weatherReaders = {
+  failed: undefined,
+  repositories: { issues: "Anyone can read it" },
+} satisfies StageReaders;
+const weatherRepositoriesReaders = {
+  failed: undefined,
+  repositories: { ...weatherReaders.repositories, forecast: "Read by: ada, bo" },
+} satisfies StageReaders;
 
 function WeatherInformation({
   vault = weatherVault,
@@ -831,7 +827,7 @@ export default defineFlow<
         props.place.git === undefined ? (
           <WeatherInformation {...props} />
         ) : (
-          <PlaceInformationRows {...props} gitAccess={weatherAccess} />
+          <PlaceInformationRows {...props} readers={weatherReaders} />
         ),
     },
     "git-stage-repositories": {
@@ -841,7 +837,7 @@ export default defineFlow<
         props.place.git === undefined ? (
           <WeatherInformation {...props} />
         ) : (
-          <PlaceInformationRows {...props} gitAccess={weatherRepositoriesAccess} />
+          <PlaceInformationRows {...props} readers={weatherRepositoriesReaders} />
         ),
     },
     reading: {

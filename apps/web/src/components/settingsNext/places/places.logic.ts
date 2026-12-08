@@ -1,14 +1,10 @@
-import type {
-  AddressDomain,
-  PlaceAddresses,
-  PlaceDoor,
-  SettingsAccessRead,
-} from "@t3tools/client-runtime/data";
+import type { AddressDomain, PlaceAddresses, PlaceDoor } from "@t3tools/client-runtime/data";
 import type {
   PlaceAnswer,
   PlaceResources,
   PlaceSpendRead,
   ServiceMark,
+  StageReaders,
 } from "@t3tools/client-runtime/data/projections/place";
 import { offered, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -116,14 +112,14 @@ export interface GitStageDelivery {
  */
 export function gitStageDelivery(
   git: NonNullable<SettingsPlaceRow["git"]>,
-  access: SettingsAccessRead["stages"][string],
+  readers: StageReaders | undefined,
 ): GitStageDelivery {
   return {
     branch: git.branch,
     repositories: git.links.map(({ repo, repository, href }) => ({
       address: repository.replace(/^https?:\/\//u, ""),
       href,
-      reach: gitRepositoryReach(access, repo),
+      reach: readers?.failed ?? readers?.repositories[repo],
     })),
     href: git.links.length === 1 ? git.links[0]?.href : undefined,
   };
@@ -436,32 +432,6 @@ export function placeFirstAddresses(
 
 function domainNeedsRecords(domain: AddressDomain) {
   return domain.face === "dns" || domain.face === "elsewhere";
-}
-
-function gitRepositoryReach(
-  read: SettingsAccessRead["stages"][string],
-  repo: string,
-): string | undefined {
-  if (read?.state === "failed") return read.words;
-  if (read?.state !== "known") return undefined;
-  const entry = read.repositories.find((repository) => repository.repo === repo);
-  switch (entry?.access) {
-    case "public":
-      return "Anyone can read it";
-    case "listed":
-      return entry.readers.length === 1
-        ? "1 listed reader"
-        : `${entry.readers.length} listed readers`;
-    case "internal":
-      return "Internal to the Git host's organization";
-    case "too_many":
-      return "Too many readers to list";
-    case "unsupported":
-    case "unavailable":
-      return "Readers couldn't be listed";
-    case undefined:
-      return undefined;
-  }
 }
 
 /** One service as a Places list draws it, Dev's and every band's alike (`PlaceServiceList`). */

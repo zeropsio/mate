@@ -7,26 +7,13 @@ import { expect, it } from "vite-plus/test";
 import { GitStorageFigure } from "~/components/zerops/gitBrowser/GitStorageFigure";
 import { RepositoryUpkeepView } from "~/components/zerops/github/RepositoryUpkeep";
 import { stateElement } from "~/design/mount";
-import {
-  diverged,
-  gitStageAccess,
-  synced,
-  syncing,
-  tokenRefused,
-  weather,
-} from "~/design/project-code.fixtures";
+import { diverged, weather } from "~/design/project-code.fixtures";
 import projectCode from "~/design/project-code.flow";
 import { NOW } from "~/design/time.fixtures";
 
 import { repoState } from "~/components/zerops/gitMirror.logic";
 
-import {
-  codeReaders,
-  codeRepoLine,
-  codeRepositories,
-  codeRowOpens,
-  overviewCodeLine,
-} from "./code.logic";
+import { codeRepoLine, codeRepositories, codeRowOpens, overviewCodeLine } from "./code.logic";
 
 // witness: apps/web/src/components/settingsNext/code/code.logic.ts | if (groupRead === "unavailable" || detailFailed) return { kind: "unavailable" }; → if (groupRead === "unavailable") return { kind: "unavailable" };
 it("PCO2: Code distinguishes a pending repository read from a failed first read and keeps the repositories HQ already listed.", () => {
@@ -293,34 +280,6 @@ async function unmountCode(container: HTMLElement) {
   if (held?.flag) Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", held.flag);
   else Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 }
-
-// witness: apps/web/src/components/settingsNext/code/code.logic.ts | ? { kind: "public" } → ? { kind: "unlisted", reason: "internal" }
-it("PCO3: Code pairs each Git Stage repository with HQ's reader list, public visibility, or reason the list is unavailable.", () => {
-  const answers = codeReaders({
-    stage: { state: "known", ...gitStageAccess },
-    extra: {
-      state: "known",
-      repositories: [
-        { repo: synced.name, access: "unavailable", readers: [] },
-        { repo: "internal-repo", access: "internal", readers: [] },
-        { repo: "unsupported-host", access: "unsupported", readers: [] },
-        { repo: "many-readers", access: "too_many", readers: [] },
-        { repo: "without-readers", access: "listed", readers: [] },
-      ],
-    },
-    reading: { state: "reading" },
-    withheld: { state: "withheld" },
-  });
-  expect(Object.fromEntries(answers)).toEqual({
-    [synced.name]: { kind: "listed", readers: ["ada-git", "bo-git"] },
-    [syncing.name]: { kind: "public" },
-    [tokenRefused.name]: { kind: "unlisted", reason: "unavailable" },
-    "internal-repo": { kind: "unlisted", reason: "internal" },
-    "unsupported-host": { kind: "unlisted", reason: "unsupported" },
-    "many-readers": { kind: "unlisted", reason: "too_many" },
-    "without-readers": { kind: "listed", readers: [] },
-  });
-});
 
 // witness: apps/web/src/components/settingsNext/code/code.logic.ts | .map(({ name, problem, text }) => (problem ? `${name}: ${text}` : name)); → .map(({ name, problem }) => (problem ? `${name} is out of sync` : name));
 it("PCO11: A repository's standing has one wording: Overview says a repository in trouble in Code's own line; breaks: Overview calls a paused repository out of sync while Code says why it paused", () => {

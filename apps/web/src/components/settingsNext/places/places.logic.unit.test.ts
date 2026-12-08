@@ -381,7 +381,7 @@ it("SNL19: A Git Stage's band is one row of its standing and where it delivers, 
   expect(band?.querySelector("[data-place-service]")).toBeNull();
 });
 
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | reach: gitRepositoryReach(access, repo), → reach: undefined,
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | reach: readers?.failed ?? readers?.repositories[repo], → reach: undefined,
 it("SNL20: A Git Stage that delivers to several repositories says who can read each one and opens each one's branch from its address; breaks: a Stage pushed to two repositories drops their readers and links", () => {
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(stateElement(places, "git-stage-repositories"));

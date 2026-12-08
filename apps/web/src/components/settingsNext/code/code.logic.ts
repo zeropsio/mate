@@ -1,4 +1,3 @@
-import type { SettingsAccessRead } from "@t3tools/client-runtime/data";
 import type { ProjectRepositories } from "@t3tools/client-runtime/data/projections/project";
 
 import type { RepoState } from "~/components/zerops/gitMirror.logic";
@@ -20,56 +19,6 @@ export function codeRepositories<Repo = NonNullable<ProjectRepositories["shown"]
   if (repos !== undefined) return { kind: "rows", entries: repos };
   if (groupRead === "unavailable" || detailFailed) return { kind: "unavailable" };
   return { kind: "reading" };
-}
-
-type StageReads = SettingsAccessRead["stages"];
-type KnownStage = Extract<StageReads[string], { readonly state: "known" }>;
-type UnlistedReason = Exclude<KnownStage["repositories"][number]["access"], "listed" | "public">;
-
-type ReaderAnswer =
-  | { readonly kind: "listed"; readonly readers: ReadonlyArray<string> }
-  | { readonly kind: "public" }
-  | { readonly kind: "unlisted"; readonly reason: UnlistedReason };
-
-export function codeReaders(stages: StageReads): ReadonlyMap<string, ReaderAnswer> {
-  const answers = new Map<string, ReaderAnswer>();
-  for (const stage of Object.values(stages)) {
-    if (stage?.state !== "known") continue;
-    for (const { repo, access, readers } of stage.repositories) {
-      // Stages sharing a repository read the same remote. Keep an answer through a failed read.
-      if (access === "unavailable" && answers.has(repo)) continue;
-      const answer: ReaderAnswer =
-        access === "listed"
-          ? { kind: "listed", readers }
-          : access === "public"
-            ? { kind: "public" }
-            : { kind: "unlisted", reason: access };
-      answers.set(repo, answer);
-    }
-  }
-  return answers;
-}
-
-const readerReasons = {
-  internal: "Internal to the Git host's organization",
-  unsupported: "This Git host doesn’t provide a reader list to HQ",
-  unavailable: "HQ couldn’t read this repository’s access",
-  too_many: "The repository has too many readers for HQ to list here",
-} as const satisfies Record<UnlistedReason, string>;
-
-export function codeReaderLine(answer: ReaderAnswer | undefined): string | undefined {
-  switch (answer?.kind) {
-    case "listed":
-      return answer.readers.length === 0
-        ? "No readers listed"
-        : `Read by: ${answer.readers.join(", ")}`;
-    case "public":
-      return "Anyone can read it";
-    case "unlisted":
-      return readerReasons[answer.reason];
-    case undefined:
-      return undefined;
-  }
 }
 
 export function codeRepoLine(state: RepoState) {

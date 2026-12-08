@@ -1,13 +1,12 @@
 import {
+  placeReaders,
   placeSpend,
+  type PlaceReaders,
   type PlaceResources,
   type PlaceSpendRead,
+  type StageReaders,
 } from "@t3tools/client-runtime/data/projections/place";
-import {
-  settingsAccess,
-  type PlaceAddresses,
-  type SettingsAccessRead,
-} from "@t3tools/client-runtime/data";
+import type { PlaceAddresses } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, type ReactElement, type ReactNode } from "react";
 
@@ -41,7 +40,7 @@ export interface PlaceInformationProps {
   readonly standing: (delivery?: GitStageDelivery) => ReactNode;
 }
 
-const UNREAD_ACCESS = Atom.make<SettingsAccessRead>({ projects: {}, stages: {} });
+const UNREAD_READERS = Atom.make<PlaceReaders>({ stages: {}, repositories: {} });
 const READING_SPEND = Atom.make<PlaceSpendRead>({ kind: "reading" });
 
 export function PlaceInformation(props: PlaceInformationProps) {
@@ -64,10 +63,10 @@ function GitPlaceInformation({
     () => ({ orgId, appId: groupId, projectIds: [], stageIds: [stageId] }),
     [orgId, groupId, stageId],
   );
-  const read = useProjection(settingsAccess, key, UNREAD_ACCESS);
+  const read = useProjection(placeReaders, key, UNREAD_READERS);
   const host = useSettingsReadHost("access");
   useEffect(() => host?.demand(key), [host, key]);
-  return <PlaceInformationRows {...props} gitAccess={read.stages[stageId]} />;
+  return <PlaceInformationRows {...props} readers={read.stages[stageId]} />;
 }
 
 function ZeropsPlaceInformation({
@@ -115,7 +114,7 @@ function ZeropsPlaceInformation({
 export function PlaceInformationRows({
   place,
   standing,
-  gitAccess,
+  readers,
   addresses,
   addressesLink,
   onRetryAddresses,
@@ -123,7 +122,8 @@ export function PlaceInformationRows({
   resources,
   spend,
 }: PlaceInformationProps & {
-  readonly gitAccess?: SettingsAccessRead["stages"][string];
+  /** Who reads each repository a Git Stage delivers to (`placeReaders`). */
+  readonly readers?: StageReaders | undefined;
   readonly addresses?: PlaceAddresses | undefined;
   readonly addressesLink?: ((domain?: string) => ReactElement) | undefined;
   readonly onRetryAddresses?: (() => void) | undefined;
@@ -137,7 +137,7 @@ export function PlaceInformationRows({
   const services = resources === undefined ? undefined : bandServiceRows(resources, spend);
   return (
     <>
-      {standing(git === undefined ? undefined : gitStageDelivery(git, gitAccess))}
+      {standing(git === undefined ? undefined : gitStageDelivery(git, readers))}
       {git === undefined ? (
         <PlaceAddressLine
           addressesLink={addressesLink}

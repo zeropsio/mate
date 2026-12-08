@@ -17,6 +17,8 @@ import { hqAppsScope } from "../../families/hqNavigation.ts";
 import { usageOwnerOf } from "../../families/usage.ts";
 import type { DetailDemand } from "../../demand.ts";
 import type { ProjectKey } from "../processes.ts";
+import { settingsAccess } from "../settingsAccess.ts";
+import { placeReadersOf } from "./placeReaders.ts";
 import { mateServicesOf, placeResourcesOf } from "./placeServices.ts";
 import { spendOfPlace, type PlaceSpendRead, type ServiceSpend } from "./placeSpend.ts";
 
@@ -227,3 +229,36 @@ export const mateServices: Projection<PlatformAccessKey, ReadonlyArray<MateServi
  * answered in part.
  */
 export const placeSpend: Projection<ProjectKey, PlaceSpendRead> = spendOfPlace;
+
+/** One Git Stage's readers: why HQ could not read them, else each repository's line by its name. */
+export interface StageReaders {
+  readonly failed: string | undefined;
+  readonly repositories: Readonly<Record<string, string>>;
+}
+
+/** The Git Stages whose readers a surface shows, in one application. */
+export interface PlaceReadersKey {
+  readonly orgId: string;
+  readonly appId: string;
+  readonly stageIds: ReadonlyArray<string>;
+}
+
+export interface PlaceReaders {
+  /** Each Stage's readers; none while HQ's answer is read or withheld from the reader. */
+  readonly stages: Readonly<Record<string, StageReaders | undefined>>;
+  /** Each repository's line across the Stages, as Code's rows name it. */
+  readonly repositories: Readonly<Record<string, string>>;
+}
+
+/**
+ * `place.readers` · HQ's access answer for the application's Git Stages (the surface demands it
+ * through the settings read host) · who reads each repository a Git Stage delivers to, in one
+ * wording on Code and on Places.
+ */
+export const placeReaders: Projection<PlaceReadersKey, PlaceReaders> = {
+  name: "placeReaders",
+  keyOf: ({ orgId, appId, stageIds }) => JSON.stringify([orgId, appId, stageIds]),
+  derive: (read, { orgId, appId, stageIds }) =>
+    placeReadersOf(settingsAccess.derive(read, { orgId, appId, projectIds: [], stageIds }).stages),
+  equals: sameValue,
+};

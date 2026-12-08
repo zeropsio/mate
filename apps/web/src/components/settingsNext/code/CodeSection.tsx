@@ -1,8 +1,5 @@
-import {
-  settingsAccess,
-  type SettingsAccessKey,
-  type SettingsAccessRead,
-} from "@t3tools/client-runtime/data";
+import type { SettingsAccessKey } from "@t3tools/client-runtime/data";
+import { placeReaders, type PlaceReaders } from "@t3tools/client-runtime/data/projections/place";
 import {
   projectRepositories,
   type ProjectRepositories,
@@ -44,11 +41,11 @@ import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
 import type { RepositoryQuery } from "../settingsNext.logic";
 import { RepositoryPageLink } from "../SettingsSubPage";
-import { codeReaderLine, codeRowOpens, codeReaders, codeRepositories } from "./code.logic";
+import { codeRowOpens, codeRepositories } from "./code.logic";
 import { CodeRepoStatus } from "./CodeRepoStatus";
 import { SettingsRepositoryPage } from "./SettingsRepositoryPage";
 
-const UNREAD_ACCESS = Atom.make<SettingsAccessRead>({ projects: {}, stages: {} });
+const UNREAD_READERS = Atom.make<PlaceReaders>({ stages: {}, repositories: {} });
 const UNREAD_REPOSITORIES = Atom.make<ProjectRepositories>({
   all: undefined,
   shown: undefined,
@@ -97,12 +94,11 @@ export function CodeSection({
         : { orgId, appId: groupId, projectIds: [], stageIds: stageIds.split("\n") },
     [orgId, groupId, stageIds],
   );
-  const { stages } = useProjection(settingsAccess, accessKey, UNREAD_ACCESS);
+  const readers = useProjection(placeReaders, accessKey, UNREAD_READERS);
   const access = useSettingsReadHost("access");
   useEffect(() => {
     if (accessKey !== null) return access?.demand(accessKey);
   }, [access, accessKey]);
-  const readers = codeReaders(stages);
   const mirror = useGitMirrorApps(
     repos?.some((entry) => entry.remote?.via === "app" && entry.remote.invalidSince !== null) ??
       false,
@@ -196,7 +192,7 @@ export function CodeSection({
                   key={entry.name}
                   orgId={orgId}
                   ours={ours.get(entry.name)}
-                  readersLine={codeReaderLine(readers.get(entry.name))}
+                  readersLine={readers.repositories[entry.name]}
                 />
               ))}
             </List>
