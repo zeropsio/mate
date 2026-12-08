@@ -695,7 +695,7 @@ it("MN473: A change on the Board leads with its Mate, in the needs mood where it
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | holder.kind === "person" && lead.kind === "person" && lead.userId === holder.userId; → false;
-it("MN494: A change on the Board ends in the needs-you dot where its move is the reader's; where its lead already is the person whose move it is, in no face and no words, its In review lane's heading saying where it stands while it waits on its merger and nothing naming them again; where it waits on someone its lead is not, in their face or the words that name them; in nobody's while its Mate or nobody holds it; breaks: a change that waits on the reader shows a colleague's face, or a row led by the colleague it waits on names them twice or repeats its lane's name", () => {
+it("MN494: A change on the Board marks its phase glyph where HQ asks the reader for its move, and ends in no face; where its lead already is the person whose move it is, in no face and no words, its In review lane's heading saying where it stands while it waits on its merger and nothing naming them again; where it waits on someone its lead is not, in their face or the words that name them; in nobody's while its Mate or nobody holds it; breaks: a change that waits on the reader shows a colleague's face, or a row led by the colleague it waits on names them twice or repeats its lane's name", () => {
   const authored = read(literals.author);
   const asking = [...authored.inProgress, ...authored.inReview].find(
     ({ button }) => button !== undefined,
@@ -722,15 +722,17 @@ it("MN494: A change on the Board ends in the needs-you dot where its move is the
     return { waits, word: word?.text ?? null };
   };
   expect({
-    yours: rowLook({
-      item: { kind: "change", change: asking, task: null, work: asking.state },
-      age: "",
-    }).waits,
+    yours: (({ asks, waits }) => ({ asks, waits }))(
+      rowLook({
+        item: { kind: "change", change: asking, task: null, work: asking.state },
+        age: "",
+      }),
+    ),
     ledByColleague: end(rhea),
     mate: end({ kind: "mate" }).waits,
     seat: end({ kind: "nobody", words: "Waits for a merger" }),
   }).toEqual({
-    yours: { kind: "you" },
+    yours: { asks: true, waits: null },
     ledByColleague: { waits: null, word: null },
     mate: null,
     seat: { waits: null, word: "Waits for Rhea" },

@@ -1,7 +1,12 @@
 import type { MateAttentionQuestion, ZeropsUserId } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import { workReference, type HqWorkAsk, type HqWorkState } from "@t3tools/shared/hqWork";
+import {
+  changeWorkKey,
+  workReference,
+  type HqWorkAsk,
+  type HqWorkState,
+} from "@t3tools/shared/hqWork";
 import { crewTaskReviewable } from "../../../zerops/crew/crewAccess.ts";
 import { crewRunStanding } from "../../../zerops/crew/crewRunStanding.ts";
 import { mateSignInNeeded, type MateSignInStanding } from "../../../zerops/mateSignIn.ts";
@@ -255,4 +260,28 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
     };
   },
   equals: sameValue,
+};
+
+/** One change of one application, for the reader in one organization. */
+export interface ReaderChangeKey {
+  readonly orgId: string;
+  readonly appId: string;
+  readonly repo: string;
+  readonly number: number;
+}
+
+/**
+ * HQ asks the reader for this change's next step: Needs you holds its Work. It is the reader's
+ * mark on the change's phase glyph (`WaitsOnYou`).
+ */
+export const changeWaitsOnViewer: Projection<ReaderChangeKey, boolean> = {
+  name: "changeWaitsOnYou",
+  keyOf: ({ orgId, appId, repo, number }) => `${orgId}/${appId}/${repo}#${String(number)}`,
+  derive: (read, { orgId, appId, repo, number }) => {
+    const key = changeWorkKey(repo, number);
+    return needsOfViewer
+      .derive(read, orgId)
+      .items.some((item) => item.kind === "work" && item.appId === appId && item.sourceKey === key);
+  },
+  equals: (left, right) => left === right,
 };

@@ -7,6 +7,8 @@ import {
   type SVGProps,
 } from "react";
 
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops";
+
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { Dot } from "./dot";
@@ -322,7 +324,7 @@ export type StopIndex = 0 | 1 | 2 | 3 | 4;
 
 /**
  * Whose ink a stop glyph takes: its stop's own, the failed ink where the work failed, or muted where
- * it stopped. That it waits on the reader never recolours it: an attention dot or words say that.
+ * it stopped. That it waits on the reader never recolours it: the glyph's `waits` mark says that.
  */
 export type StopGlyphTone = "own" | "failed" | "muted";
 
@@ -416,23 +418,41 @@ export function stopInk(stop: StopIndex, tone: StopGlyphTone = "own"): string {
 }
 
 /**
+ * The one mark that a work's next step is the reader's (HQ's ask of them): a small amber dot on the
+ * top-end edge of the glyph it holds, cut out of `--mark-ground` like every corner dot. The glyph
+ * under it keeps its phase's ink and shape; where the work waits on someone else, or on nobody,
+ * nothing is drawn. Every surface that draws a change's phase says the wait with this mark alone.
+ */
+function WaitsOnYou({ children }: { readonly children: ReactNode }) {
+  return (
+    <span className="relative inline-flex shrink-0" data-slot="waits-on-you">
+      {children}
+      <Dot aria-label={NEEDS_YOU_WORD} corner="top-end" size="sm" tone="warning" />
+    </span>
+  );
+}
+
+/**
  * A work's lead: the glyph of the stop it stands at, in that stop's ink, or the failed ink where it
- * failed and muted where it is stopped. `label` is the stop's name from its owner; it is what a
- * screen reader says.
+ * failed and muted where it is stopped; `waits` puts the reader's mark on it (`WaitsOnYou`).
+ * `label` is the stop's name from its owner; it is what a screen reader says.
  */
 function StopGlyph({
   stop,
   label,
   tone = "own",
   size = "sm",
+  waits = false,
 }: {
   readonly stop: StopIndex;
   readonly label: string;
   readonly tone?: StopGlyphTone;
   readonly size?: "sm" | "lg";
+  /** HQ asks the reader for its next step. */
+  readonly waits?: boolean;
 }) {
   const Icon = STOP_ICONS[stop];
-  return (
+  const glyph = (
     <Icon
       aria-label={label}
       className={cn("shrink-0", size === "sm" ? "size-3.5" : "size-5", stopInk(stop, tone))}
@@ -441,6 +461,7 @@ function StopGlyph({
       role="img"
     />
   );
+  return waits ? <WaitsOnYou>{glyph}</WaitsOnYou> : glyph;
 }
 
-export { StopGlyph, Stops };
+export { StopGlyph, Stops, WaitsOnYou };

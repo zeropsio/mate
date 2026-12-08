@@ -214,7 +214,9 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
 - A phase is drawn in its one ink: In progress, In review, Merged and Live each keep one colour on every surface
   (`stopInk`, `StopGlyph` and `Stops` in `components/ui/stops.tsx`): the stop glyph, a line's lit stop and the #N
   beside them alike; no surface keeps a colour of its own for a phase. Only the failed ink stands over it; work
-  that waits on the reader keeps its phase ink, and an attention dot or its words say that it waits.
+  that waits on the reader keeps its phase ink and shape, and one mark says that it waits: `WaitsOnYou`, a small
+  amber dot on the glyph's top-end edge (`StopGlyph`'s `waits`), drawn from HQ's ask of the reader alone, never a
+  loose dot beside the row or an amber count.
 - What is wrong is said in one red ink, `status-failed-text`: a value's error, a refusal, a failed
   count, a failed step's mark. `destructive` and its foreground are a press's that deletes, stops or
   acts on Production, never the words of something wrong.

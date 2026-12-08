@@ -6,13 +6,18 @@
  */
 import type { Projection } from "../../store.ts";
 import {
+  changeWaitsOnViewer,
   needsOfViewer,
   type NeedsYouItem,
   type NeedsYouRead,
   type NeedsYouStand,
+  type ReaderChangeKey,
 } from "./needsYou.ts";
 
-export type { NeedsYouItem, NeedsYouRead, NeedsYouStand };
+export type { NeedsYouItem, NeedsYouRead, NeedsYouStand, ReaderChangeKey };
 
 /** What waits on the reader: every item, its count, and each Mate's (`viewer.asks`). */
 export const needsYou: Projection<string, NeedsYouRead> = needsOfViewer;
+
+/** HQ asks the reader for one change's next step: the waits-on-you mark on its phase glyph. */
+export const changeWaitsOnYou: Projection<ReaderChangeKey, boolean> = changeWaitsOnViewer;

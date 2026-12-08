@@ -242,6 +242,8 @@ type MateListMark =
       readonly stop: WorkStop | null;
       readonly tone: "own" | "failed";
       readonly dropped: boolean;
+      /** HQ asks the reader for its next step: its glyph wears their mark (`WaitsOnYou`). */
+      readonly waits: boolean;
     };
 
 export interface MateListLine {
@@ -373,6 +375,7 @@ function mateWorkChip(
           stop,
           tone: failed ? "failed" : "own",
           dropped: work.phase === DROPPED_WORD,
+          waits: work.asks,
         }
       : failed
         ? { kind: "dot", tone: "danger" }

@@ -145,7 +145,7 @@ export interface MateBarRow {
   readonly key: string;
   readonly title: string;
   readonly stop: BarStop;
-  /** It waits on the reader: its word and mark in the attention ink. */
+  /** HQ asks the reader for its next step: its word in the attention ink, their mark on its glyph. */
   readonly waits: boolean;
   readonly failed?: boolean | undefined;
   readonly number?: number | undefined;

@@ -210,7 +210,7 @@ export function MatePopover({
                       )}
                     </span>
                     <span className="flex min-w-0 items-center justify-end gap-2">
-                      <StopGlyph label={name} stop={row.stop} tone={tone} />
+                      <StopGlyph label={name} stop={row.stop} tone={tone} waits={row.waits} />
                       {row.number === undefined ? null : (
                         <span
                           className={cn("shrink-0 text-line tabular-nums", stopInk(row.stop, tone))}

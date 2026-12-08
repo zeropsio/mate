@@ -62,10 +62,12 @@ export {
   type ProjectReleaseRead,
 } from "./projections/project/index.ts";
 export {
+  changeWaitsOnYou,
   needsYou,
   type NeedsYouItem,
   type NeedsYouRead,
   type NeedsYouStand,
+  type ReaderChangeKey,
 } from "./projections/viewer/index.ts";
 export {
   mateAttention,

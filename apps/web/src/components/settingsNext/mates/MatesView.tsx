@@ -12,7 +12,7 @@ import { PageHeader } from "~/components/ui/page-header";
 import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
 import { Skeleton } from "~/components/ui/skeleton";
-import { stopInk } from "~/components/ui/stops";
+import { stopInk, WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { MateAutomatedMark } from "~/components/zerops/MateAutomatedMark";
 import type { ZeropsMenuAction } from "~/components/zerops/ZeropsProjectMenu";
@@ -30,7 +30,7 @@ export function MateRowMark({ mark }: { readonly mark: NonNullable<MateListLine[
   if (mark.kind === "dot") {
     return mark.tone === "neutral" ? <Dot hollow size="sm" /> : <Dot size="sm" tone={mark.tone} />;
   }
-  return (
+  const glyph = (
     <ChangeGlyph
       state={mark.dropped ? "dropped" : mark.stop === 3 || mark.stop === 4 ? "merged" : "open"}
       className={cn(
@@ -39,6 +39,7 @@ export function MateRowMark({ mark }: { readonly mark: NonNullable<MateListLine[
       )}
     />
   );
+  return mark.waits ? <WaitsOnYou>{glyph}</WaitsOnYou> : glyph;
 }
 
 /**

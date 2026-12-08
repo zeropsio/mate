@@ -11,6 +11,7 @@
  * in the builder's conversation as the piece's card (`piece`): Built by the builder, its check on
  * the builder's part, Draft opened by the Mate, then the Draft's moment.
  */
+import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
 import { changeReviewActions, reviewAddresses } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -29,6 +30,7 @@ import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { DROP_WORK } from "@t3tools/client-runtime/zerops/work/workDrop";
 import { changeUrl, type HqChangePress } from "@t3tools/shared/hqChanges";
 import { useNavigate } from "@tanstack/react-router";
+import { Atom } from "effect/reactivity";
 import { useContext, useMemo, useState } from "react";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
@@ -42,6 +44,7 @@ import { useOpenReview, type ReviewTarget } from "../../zerops/review";
 import { useAskMate } from "../../zerops/useAskMate";
 import { useCrewOfDraft } from "../../zerops/crew/useCrew";
 import { useWorkChange } from "../../zerops/useAppWork";
+import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { useStopPreviewBuild } from "../../zerops/useStopPreviewBuild";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { changeCardId } from "../ask/askReveal";
@@ -59,6 +62,8 @@ import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 import { useProjectOffers, useProjectRelease } from "~/zerops/projectDoor";
 
 type ChangeOfRow = NonNullable<ResultRow["change"]>;
+
+const NOT_WAITING = Atom.make(false);
 type ChangeTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
 
 type PressMap = Partial<Record<ProcessPress["act"], ReadonlyArray<HqChangePress>>>;
@@ -365,7 +370,15 @@ function ChatChangeCard({
   const minimised =
     own !== undefined && own.askedSince === askedSince ? own.minimised : askedSince !== undefined;
   const onMinimised = (next: boolean) => setOwn({ minimised: next, askedSince });
-  const props = { card, change, mateProjectId, reader, minimised, onMinimised };
+  // HQ asks the reader for its next step: the stop it stands at wears their mark.
+  const orgId = useAccountOrgId();
+  const { appId, repo, number } = change.link;
+  const waits = useProjection(
+    changeWaitsOnYou,
+    orgId == null ? null : { orgId, appId, repo, number },
+    NOT_WAITING,
+  );
+  const props = { card, change, mateProjectId, reader, minimised, onMinimised, waits };
   return minimised || !session ? (
     <SettledChatChangeCard {...props} />
   ) : (
@@ -380,6 +393,7 @@ interface ChatCardProps {
   readonly reader: ProcessReader;
   readonly minimised: boolean;
   readonly onMinimised: (minimised: boolean) => void;
+  readonly waits: boolean;
 }
 
 /** What the change card reads beside its moment: the application's name and what it offers next. */
@@ -415,7 +429,14 @@ function useOnOffer(appId: string) {
 }
 
 /** Its card minimised, or outside a session: it reads no review of the change, and a press opens its sheet. */
-function SettledChatChangeCard({ card, change, reader, minimised, onMinimised }: ChatCardProps) {
+function SettledChatChangeCard({
+  card,
+  change,
+  reader,
+  minimised,
+  onMinimised,
+  waits,
+}: ChatCardProps) {
   const openReview = useOpenReview();
   const target = targetOf(change);
   const facts = useChangeCardFacts(change);
@@ -433,6 +454,7 @@ function SettledChatChangeCard({ card, change, reader, minimised, onMinimised }:
       reader={reader}
       site={NO_SITE}
       title={card.title}
+      waits={waits}
     />
   );
 }
@@ -447,6 +469,7 @@ function PressingChatChangeCard({
   reader,
   minimised,
   onMinimised,
+  waits,
 }: ChatCardProps) {
   const { link } = change;
   const target = targetOf(change);
@@ -488,6 +511,7 @@ function PressingChatChangeCard({
       reader={reader}
       site={site}
       title={card.title}
+      waits={waits}
     />
   );
 }

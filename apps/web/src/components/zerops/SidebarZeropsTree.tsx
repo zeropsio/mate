@@ -3180,6 +3180,9 @@ function MateRowView<T extends RosterCandidate>({
   const dotStanding = second.dotStanding;
   const standingDot = dotStanding === undefined ? undefined : mateDot(dotStanding, unread);
   const dot = dotStanding === undefined ? conversationDot : standingDot;
+  // That HQ asks the reader for its Work's next step is the mark on its phase glyph (`WaitsOnYou`),
+  // never a dot of its own before the time; a Work with no stop to draw keeps the dot.
+  const workWaits = change?.asks === true && workStop !== null;
   const dotLabel = mateRowDotLabel({
     dot,
     standing: dotStanding,
@@ -3379,8 +3382,13 @@ function MateRowView<T extends RosterCandidate>({
             )}
             {automated ? <MateAutomatedMark /> : null}
             {workStop === null ? null : (
-              <span className="flex shrink-0 items-center gap-1">
-                <StopGlyph label={WORK_PHASE_WORDS[workStop]} stop={workStop} tone={workTone} />
+              <span className="flex shrink-0 items-center gap-1 [--mark-ground:var(--menu-ground)]">
+                <StopGlyph
+                  label={WORK_PHASE_WORDS[workStop]}
+                  stop={workStop}
+                  tone={workTone}
+                  waits={workWaits}
+                />
                 {change?.number === undefined || !showsWorkNumber(workStop) ? null : (
                   <span className={cn("text-caption tabular-nums", stopInk(workStop, workTone))}>
                     {WORK_CARD_WORDS.number(change.number)}
@@ -3418,7 +3426,7 @@ function MateRowView<T extends RosterCandidate>({
                 )}
                 data-menu-time=""
               >
-                {standingDot === undefined ? null : (
+                {standingDot === undefined || (standingDot === "attention" && workWaits) ? null : (
                   <MateDot place="before" surface="sidebar-mate-standing-dot" tone={standingDot} />
                 )}
                 <MateSlot

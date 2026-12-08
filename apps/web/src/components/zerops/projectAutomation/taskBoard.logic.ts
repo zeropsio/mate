@@ -1203,16 +1203,19 @@ export interface RowWord {
   readonly tone: "failed" | "quiet";
 }
 
-/** Whom a row waits on: the reader, or another person, by their face and the words that name them. */
-export type RowWaits =
-  | { readonly kind: "you" }
-  | ({ readonly kind: "person"; readonly said: string } & WaitsOn);
+/** Another person a row waits on, by their face and the words that name them. */
+export type RowWaits = { readonly kind: "person"; readonly said: string } & WaitsOn;
 
-/** The phase mark, number and state of a Board row, and at its end whom it waits on. */
+/**
+ * The phase mark, number and state of a Board row, the reader's mark on its phase mark where HQ
+ * asks them, and at its end the colleague it waits on.
+ */
 export interface RowLook {
   readonly phase: WorkStop | null;
+  /** HQ asks the reader for its next step (`need`): its phase mark wears their mark. */
+  readonly asks: boolean;
   readonly waits: RowWaits | null;
-  /** Its phase mark's ink: its stop's own, or a failure's; whom it waits on is `waits`' mark. */
+  /** Its phase mark's ink: its stop's own, or a failure's, never the wait's. */
   readonly ink: "own" | "failed";
   readonly number: string | null;
   readonly word: RowWord | null;
@@ -1241,9 +1244,10 @@ const saidOnce = (parts: ReadonlyArray<string | null | undefined>): string =>
 
 /**
  * A row's look (`RowLook`): a task's from its life (`taskLife`), a change's — a Draft with no task,
- * or the task it carries — from where the change stands. Its end is never the act it needs: whom
- * it waits on as a mark (the reader, else the person whose move it is where its lead is not
- * already that person), then where its work stands in one quiet word — a change under way by its
+ * or the task it carries — from where the change stands. HQ's ask of the reader (its `need`) is
+ * the reader's mark on its phase mark. Its end is never the act it needs: the colleague it waits on
+ * as a mark (where its lead is not already that person), then where its work stands in one quiet
+ * word — a change under way by its
  * Work's word, where its lane's heading does not say its hold; a merged one by where Stage stands
  * with it; a task by its card's word where it has one (`TaskLife.standing`). A change led by the
  * person it waits on says where it stands while they hold it (`heldMoveStanding`). A failure says
@@ -1257,6 +1261,8 @@ export function rowLook(input: {
         readonly life: TaskLife;
         readonly press: RowPress;
         readonly change?: BoardRow["change"] | undefined;
+        /** HQ's ask of the reader on the task's Work (`BoardRow.need`). */
+        readonly need?: BoardRow["need"];
       }
     | Pick<BoardChangeItem, "kind" | "change" | "task" | "work" | "stage" | "heldByLane">;
   /** Merged, its changes' Stage build in a line's words (`taskStageWords`); none: not said. */
@@ -1297,17 +1303,16 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
               standingWord(status));
     return {
       phase,
+      asks: change.need !== undefined,
       waits:
-        holder.kind !== "person" || ledByHolder
+        holder.kind !== "person" || ledByHolder || holder.name === "you"
           ? null
-          : holder.name === "you"
-            ? { kind: "you" }
-            : {
-                kind: "person",
-                userId: holder.userId,
-                name: holder.name,
-                said: change.waitsOnAuthor ?? WORK_CARD_WORDS.waitsOn(holder.name),
-              },
+          : {
+              kind: "person",
+              userId: holder.userId,
+              name: holder.name,
+              said: change.waitsOnAuthor ?? WORK_CARD_WORDS.waitsOn(holder.name),
+            },
       ink: failed ? "failed" : "own",
       number: showsWorkNumber(phase) ? change.numberLabel : null,
       reason: failedTask?.why ?? null,
@@ -1353,11 +1358,8 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
               : { text: life.standing, tone: "quiet" });
   return {
     phase: life.phase,
-    waits: life.yours
-      ? { kind: "you" }
-      : life.waitsOn === null
-        ? null
-        : { kind: "person", ...life.waitsOn, said: life.words },
+    asks: item.need !== undefined,
+    waits: life.waitsOn === null ? null : { kind: "person", ...life.waitsOn, said: life.words },
     ink: word?.tone === "failed" ? "failed" : "own",
     number,
     word,

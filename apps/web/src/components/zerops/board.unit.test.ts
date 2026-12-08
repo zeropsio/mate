@@ -905,8 +905,8 @@ it("MN363: On a task card or sheet, the four-stop ladder follows the Work phase.
   ]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |     waits: life.yours →     waits: false
-it("MN471: A Board row has a phase mark and says a failure in red with its reason; it ends in whom it waits on, the needs-you dot for the reader or a colleague's face named in their words, then where its work stands quietly, never the act it needs; breaks: a row's end reads as a press, or a row blocked on a colleague reads like work under way", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |     waits: life.waitsOn === null ? null : { kind: "person", ...life.waitsOn, said: life.words }, →     waits: null,
+it("MN471: A Board row has a phase mark and says a failure in red with its reason; it ends in the colleague it waits on, their face named in their words, never the reader, whose turn the mark on its phase glyph says, then where its work stands quietly, never the act it needs; breaks: a row's end reads as a press, or a row blocked on a colleague reads like work under way", () => {
   const mine = { ...put, putBy: "u-mara" };
   const rows = lifeRows(
     [
@@ -936,7 +936,7 @@ it("MN471: A Board row has a phase mark and says a failure in red with its reaso
   }).toEqual({
     asksYou: {
       word: null,
-      waits: { kind: "you" },
+      waits: null,
       reason: null,
       said: `${STOP_WORDS[0]} · ${NEEDS_YOU_WORD} · Sol asks: Paid at checkout? · 4m`,
     },

@@ -4,16 +4,12 @@
  * the Draft it made alike: who holds it now — a Mate's face, a person's avatar — else the glyph of
  * the phase it stands in (`rowLead`, `changeRowHolder`), its title, change number, state, and a press
  * where the Board offers one (`rowLook`); its words never repeat its lane's name, which its
- * heading says. What waits on the reader ends its row in the needs-you dot, in its stop's lane;
- * Needs you is the menu's list. The keyboard walks every row (↑ ↓ or j k): Enter opens a task's
- * panel or a change's review.
+ * heading says. What HQ asks the reader for wears the waits-on-you mark on its phase glyph, in its
+ * stop's lane; Needs you is the menu's list. The keyboard walks every row (↑ ↓ or j k): Enter opens
+ * a task's panel or a change's review.
  */
 import { changePressWords, flowVerbLabel, type LiveVersion } from "@t3tools/client-runtime/zerops";
-import {
-  NEEDS_YOU_WORD,
-  PLACE_STOP,
-  WORK_PHASE_WORDS,
-} from "@t3tools/client-runtime/zerops/phaseWords";
+import { PLACE_STOP, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { WORK_ASK_PRESSES, type SharedHold } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import {
@@ -144,16 +140,16 @@ export function holderName(row: Pick<BoardRow, "holder">, face: BoardFace | unde
 const CrewRoom = createContext(false);
 
 /**
- * The row's change number, crew count, whom it waits on and where its work stands, with its
- * recorded details on hover. Nothing here is a press.
+ * The row's change number, crew count, the colleague it waits on and where its work stands, with
+ * its recorded details on hover. Nothing here is a press.
  */
 export function WorkStateLine({ look, mark }: { readonly look: RowLook; readonly mark: boolean }) {
-  const { word, waits, phase, ink, number, reason } = look;
+  const { word, waits, phase, ink, number, reason, asks } = look;
   return (
     <Tooltip>
       <TooltipTrigger render={<span className="flex min-w-0 items-center gap-2" />}>
         {mark && phase !== null ? (
-          <StopGlyph label={WORK_PHASE_WORDS[phase]} stop={phase} tone={ink} />
+          <StopGlyph label={WORK_PHASE_WORDS[phase]} stop={phase} tone={ink} waits={asks} />
         ) : null}
         {number === null || phase === null ? null : (
           <span className={cn("shrink-0 text-line tabular-nums", stopInk(phase, ink))}>
@@ -161,12 +157,8 @@ export function WorkStateLine({ look, mark }: { readonly look: RowLook; readonly
           </span>
         )}
         <CrewMeter life={look} />
-        {/* Whom it waits on, a mark and never words: the needs-you dot, or the other person. */}
-        {waits === null ? null : waits.kind === "you" ? (
-          <span className="grid size-4 shrink-0 place-items-center">
-            <Dot aria-label={NEEDS_YOU_WORD} tone="warning" />
-          </span>
-        ) : (
+        {/* The colleague it waits on, a mark and never words. */}
+        {waits === null ? null : (
           <span aria-label={waits.said} className="flex shrink-0" role="img">
             {/* Nobody's seat where HQ names no one. */}
             <BoardPersonMark
@@ -591,9 +583,9 @@ const ROW_VERBS: ReadonlySet<TaskVerb> = new Set(["take", "retry"]);
 
 /** A row with no holder can place its phase mark in the lead. */
 function stopLead(lead: RowLead, look: RowLook): ReactNode {
-  const { phase, ink } = look;
+  const { phase, ink, asks } = look;
   if (lead.kind !== "glyph" || lead.glyph === "failed" || phase === null) return null;
-  return <StopGlyph label={WORK_PHASE_WORDS[phase]} stop={phase} tone={ink} />;
+  return <StopGlyph label={WORK_PHASE_WORDS[phase]} stop={phase} tone={ink} waits={asks} />;
 }
 
 /**
@@ -677,6 +669,7 @@ function TaskItem({
       life,
       press,
       change: row.change,
+      need: row.need,
     },
     stage,
     age: row.age,

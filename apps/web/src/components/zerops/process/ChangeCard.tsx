@@ -77,6 +77,8 @@ export interface ChangeCardProps {
   readonly onClose?: (() => void) | undefined;
   /** A press under way: its stop breathes and the presses wait. */
   readonly pressing?: boolean | undefined;
+  /** HQ asks the reader for its next step: the stop it stands at wears their mark. */
+  readonly waits?: boolean | undefined;
   /** The caller's clock, for a still picture of a run. */
   readonly nowMs?: number | undefined;
 }
@@ -97,12 +99,21 @@ type DrawnProps = Omit<ChangeCardProps, "process" | "reader" | "facts"> & {
   readonly model: ChangeCardModel;
 };
 
-function MinimisedCard({ model, number, title, onMinimised, onOpen }: DrawnProps) {
+function MinimisedCard({ model, number, title, onMinimised, onOpen, waits }: DrawnProps) {
   const name = model.tips[model.at]?.name ?? "";
   return (
-    <Card data-change-card="minimised" variant="default">
+    <Card
+      className="[--mark-ground:var(--color-card)]"
+      data-change-card="minimised"
+      variant="default"
+    >
       <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:px-4">
-        <StopGlyph label={name} stop={(model.at + 1) as StopIndex} tone={glyphTone(model.tone)} />
+        <StopGlyph
+          label={name}
+          stop={(model.at + 1) as StopIndex}
+          tone={glyphTone(model.tone)}
+          waits={waits === true}
+        />
         <NumberChip number={number} onOpen={onOpen} />
         <Text className="min-w-0 flex-1" truncate variant="heading">
           {title}
@@ -164,6 +175,7 @@ function OpenCard({
   onClose,
   pressing = false,
   nowMs,
+  waits = false,
 }: DrawnProps) {
   // The press hovered or long-pressed: the arrow, the band and the line say where it takes the card.
   const [hovered, setHovered] = useState<ChangeCardPress | undefined>(undefined);
@@ -171,7 +183,11 @@ function OpenCard({
   const run = model.run;
   const pictured = site.url !== undefined || site.reading === true;
   return (
-    <Card className="@container" data-change-card={model.at} variant="default">
+    <Card
+      className="@container [--mark-ground:var(--color-card)]"
+      data-change-card={model.at}
+      variant="default"
+    >
       <div className="grid min-w-0 gap-3 px-3 py-3.5 sm:px-4">
         <div className="flex min-w-0 items-start gap-2">
           <span className="flex h-6 items-center">
@@ -217,6 +233,7 @@ function OpenCard({
               tips={model.tips}
               tone={model.tone}
               toward={shown?.toward}
+              waits={waits}
             />
             {/* The state word and each press's consequence share one cell, sized for the longest:
                 a hover only cross-fades them, so the presses under it never move. */}
@@ -473,6 +490,7 @@ function PathStopMark({
   tone,
   pulse,
   band,
+  waits,
   open,
   onOpenChange,
 }: {
@@ -481,6 +499,8 @@ function PathStopMark({
   readonly tone: ChangeCardModel["tone"];
   readonly pulse: boolean;
   readonly band: BandPart | undefined;
+  /** The work waits on the reader: the stop it stands at wears their mark. */
+  readonly waits: boolean;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
@@ -515,6 +535,7 @@ function PathStopMark({
                 label={tip.name}
                 stop={(ahead ? 0 : i + 1) as StopIndex}
                 tone={i === at ? glyphTone(tone) : "muted"}
+                waits={i === at && waits}
               />
             </span>
             {ahead ? (
@@ -602,12 +623,14 @@ function Path({
   pulse,
   tips,
   toward,
+  waits,
 }: {
   readonly at: PathStop;
   readonly tone: ChangeCardModel["tone"];
   readonly pulse: boolean;
   readonly tips: ReadonlyArray<PhaseTip>;
   readonly toward?: PathStop | undefined;
+  readonly waits: boolean;
 }) {
   const [openTip, setOpenTip] = useState<PathStop | undefined>(undefined);
   const to = toward !== undefined && toward > at ? toward : undefined;
@@ -644,6 +667,7 @@ function Path({
             pulse={pulse}
             tip={tip}
             tone={tone}
+            waits={waits}
           />
         </Fragment>
       ))}

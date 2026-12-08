@@ -337,7 +337,8 @@ function Reveal({
 
 /**
  * A stop as the pill draws it: its glyph, its name, its count; empty, or before its count is read
- * (`null`), it rests muted and bare.
+ * (`null`), it rests muted and bare. Where a row of it waits on the reader, its glyph wears their
+ * mark (`StopGlyph`'s `waits`) and its count stays neutral.
  */
 function Stop({
   stop,
@@ -351,6 +352,7 @@ function Stop({
   readonly name: PillSlot;
   /** Its count, where it counts something. */
   readonly figure: PillSlot | undefined;
+  /** A row of it waits on the reader: HQ asks them (`MateBarRow.waits`). */
   readonly waits: boolean;
   /** The taken tasks waiting their turn, beside In progress. */
   readonly queued?: PillSlot | undefined;
@@ -361,11 +363,16 @@ function Stop({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 text-line whitespace-nowrap group-data-tight/pill:gap-1.25",
+        "inline-flex items-center gap-1.5 text-line whitespace-nowrap [--mark-ground:var(--color-card)] group-data-tight/pill:gap-1.25",
         waits || shown > 0 ? "font-medium text-foreground" : "text-muted-foreground",
       )}
     >
-      <StopGlyph label={name.words} stop={stop} tone={waits || shown > 0 ? "own" : "muted"} />
+      <StopGlyph
+        label={name.words}
+        stop={stop}
+        tone={waits || shown > 0 ? "own" : "muted"}
+        waits={waits}
+      />
       {/* The glyph says the name, folded or not. */}
       <span aria-hidden="true" className={folds(name)}>
         {name.words}
@@ -374,7 +381,7 @@ function Stop({
           until the pill has no room for it (`pillFold`'s figure-slots). */}
       <span className="flex min-w-6.5 justify-center group-data-fold-figure-slots/pill:min-w-0 group-data-fold-figure-slots/pill:empty:hidden">
         {figure === undefined ? null : (
-          <Badge count tone={waits ? "warning" : "neutral"}>
+          <Badge count tone="neutral">
             {figure.words}
           </Badge>
         )}

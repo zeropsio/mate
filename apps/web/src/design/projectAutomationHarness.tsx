@@ -2351,7 +2351,7 @@ const PAGE_STATES: ReadonlyArray<{
   {
     id: "page-row-ends",
     title:
-      "The Board's page, where each row ends: whom it waits on, the reader by the needs-you dot, a colleague by their avatar, and where its work stands",
+      "The Board's page, where each row ends: whom it waits on, the reader by the mark on its phase glyph, a colleague by their avatar, and where its work stands",
     view: (
       <BoardPageAt
         changes={ROW_ENDS_CHANGES}
