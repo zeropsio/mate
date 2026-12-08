@@ -44,6 +44,7 @@ const ExistingMateRow = memo(function ExistingMateRow({
       face={reading.opens ? face : { ...face, state: "idle" }}
       line={reading.line}
       owner={reading.owner}
+      automated={reading.automated}
       version={reading.opens ? version : undefined}
       render={reading.opens ? <Link {...mateSettingsLocation(groupId, member.key)} /> : undefined}
     />
@@ -60,13 +61,13 @@ function ComingMateRow({
   readonly render: ReactElement;
 }) {
   const { name, face, chip } = useComingMateReading(member, groupName);
-  const automated = isAutomatedMate(member);
-  const row = settingsMateRowReading(chip, member.visibility, undefined, automated);
+  const row = settingsMateRowReading(chip, member.visibility, undefined, isAutomatedMate(member));
   return (
     <SettingsMateRow
       name={name}
       face={face}
       line={row.line}
+      automated={row.automated}
       render={row.opens ? render : undefined}
     />
   );
@@ -121,7 +122,5 @@ export function MatesSection({ groupId }: { readonly groupId: string }) {
       />
     );
   }
-  // Automated Mates stay out of the default view (Settings r5).
-  const personal = members.filter((member) => !isAutomatedMate(member));
-  return <MatesView kind="list" rows={personal.map(row)} add={add} />;
+  return <MatesView kind="list" rows={members.map(row)} add={add} />;
 }

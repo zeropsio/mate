@@ -143,9 +143,12 @@ export function settingsMateRowReading(
 ) {
   // The page refuses only a Mate HQ lists to this viewer; an unjudged one is never closed on a guess.
   const opens = visibility !== "listed";
-  if (!opens) return { opens, line: { text: "You have no access to it" }, owner: undefined };
+  if (!opens) {
+    return { opens, automated, line: { text: "You have no access to it" }, owner: undefined };
+  }
   return {
     opens,
+    automated,
     line: chip.row,
     owner:
       !automated && owner?.mine === false && owner.owner !== null

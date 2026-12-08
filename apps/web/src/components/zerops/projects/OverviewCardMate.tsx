@@ -427,10 +427,15 @@ function ListedOverviewMateCard({
   readonly candidate: CandidateRow;
   readonly member: MenuMate;
 }) {
-  const { line } = useSettingsMateRowReading(member, candidate.project.id, candidate).reading;
+  const { line, automated } = useSettingsMateRowReading(
+    member,
+    candidate.project.id,
+    candidate,
+  ).reading;
   return (
     <MateCard
       {...card}
+      mark={automated ? <MateAutomatedMark /> : undefined}
       line={
         line === undefined ? undefined : (
           <>

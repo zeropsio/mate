@@ -46,10 +46,13 @@ export function MateCard({
   press,
   coming,
   doors,
+  mark,
 }: {
   readonly name: string;
   readonly face: ReactNode;
   readonly line?: ReactNode;
+  /** The mark after its name: an automated Mate's (`MateAutomatedMark`). */
+  readonly mark?: ReactNode;
   readonly press: ReactElement;
   readonly coming?: "working" | "stopped";
   readonly doors?: ReactNode;
@@ -81,13 +84,15 @@ export function MateCard({
           <span className="grid min-w-0 gap-0.5">
             <span
               // The doors stand over the card's end: its name stops short of them.
-              className={cn(
-                "truncate text-emphasis leading-5 font-medium text-foreground",
-                doors != null && "pe-36",
-              )}
-              data-mate-card-name=""
+              className={cn("flex min-w-0 items-center gap-1.5", doors != null && "pe-36")}
             >
-              {name}
+              <span
+                className="truncate text-emphasis leading-5 font-medium text-foreground"
+                data-mate-card-name=""
+              >
+                {name}
+              </span>
+              {mark}
             </span>
             {line == null ? null : (
               <Text className="flex min-w-0 items-center gap-1.5" truncate variant="note">

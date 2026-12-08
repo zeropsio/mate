@@ -47,11 +47,14 @@ export function SettingsMateRow({
   line,
   owner,
   version,
+  automated = false,
   render,
 }: {
   readonly name: string;
   readonly face: MateFaceReading;
   readonly line?: MateListLine | undefined;
+  /** An automated Mate carries its mark after the name, as on its Overview card. */
+  readonly automated?: boolean | undefined;
   /** Whose it is, where it is a colleague's. */
   readonly owner?: string | undefined;
   readonly version?: string | undefined;
@@ -69,13 +72,17 @@ export function SettingsMateRow({
       <span className="col-start-1 row-span-2 row-start-1 @2xl:row-span-1">
         <MateFace {...face} size={32} />
       </span>
-      <Text
-        variant="heading"
-        truncate
-        className={cn("col-start-2 row-start-1 @2xl:row-span-1", !hasLine && "row-span-2")}
+      <span
+        className={cn(
+          "col-start-2 row-start-1 flex min-w-0 items-center gap-1.5 @2xl:row-span-1",
+          !hasLine && "row-span-2",
+        )}
       >
-        {name}
-      </Text>
+        <Text variant="heading" truncate>
+          {name}
+        </Text>
+        {automated && <MateAutomatedMark />}
+      </span>
       {hasLine && (
         <Text
           variant="remark"

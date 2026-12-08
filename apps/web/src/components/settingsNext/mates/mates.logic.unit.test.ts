@@ -34,6 +34,7 @@ import { addMateDoor } from "~/zerops/addMateDoor";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 
 import {
+  isAutomatedMate,
   matePageHeading,
   matePageOffers,
   matePageReach,
@@ -674,4 +675,37 @@ it("SNM26: The same Mate state reads the same word on the left menu's row, the M
     kind: "words",
     text: card?.text,
   });
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | ?.members.filter((member) => member.kind === "mate"); → ?.members.filter((member) => member.kind === "mate" && !isAutomatedMate(member));
+it("SNM+1: The Mates tab and the Overview list the same Mates of a project, an automated Mate among them and marked automated on both; breaks: the Mates tab leaves out the automated Mate the Overview shows", () => {
+  const rw: MenuMate = {
+    kind: "mate",
+    key: "rw",
+    projectId: "rw",
+    bornAt: undefined,
+    birth: null,
+    intent: undefined,
+    placement: { mate: {}, appId: "team" },
+    visibility: "open",
+  };
+  const auto: MenuMate = {
+    ...rw,
+    key: "auto",
+    projectId: "auto",
+    placement: { mate: { automated: true }, appId: "team" },
+  };
+  const groups: ReadonlyArray<MenuGroup> = [
+    { id: "team", name: "Team", createdAt: undefined, hiddenEnvironments: [], members: [rw, auto] },
+  ];
+  const chip = mateStateChip(runningMate);
+
+  const listed = projectMates(groups, "team") ?? [];
+  expect(listed.map(({ key }) => key)).toEqual(["rw", "auto"]);
+  expect(
+    listed.map(
+      (member) =>
+        settingsMateRowReading(chip, "open", undefined, isAutomatedMate(member)).automated,
+    ),
+  ).toEqual([false, true]);
 });

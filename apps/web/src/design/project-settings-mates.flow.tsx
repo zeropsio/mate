@@ -277,6 +277,12 @@ export default defineFlow<
           owner: "Jan’s",
         }),
         row({
+          name: "Auto",
+          face: { tint: "amber", state: "idle" },
+          line: mateListLines.working,
+          automated: true,
+        }),
+        row({
           name: "Orin",
           face: { tint: "slate", state: "waking" },
           line: { text: "Being made" },
