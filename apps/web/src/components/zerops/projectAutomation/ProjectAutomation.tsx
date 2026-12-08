@@ -11,7 +11,6 @@
  */
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { appName } from "@t3tools/shared/hqGithub";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
@@ -65,7 +64,6 @@ import { useAtomValue } from "@effect/atom-react";
 
 import { Button } from "../../ui/button";
 import { Loading } from "../../ui/loading";
-import { intakeRepoChoices } from "../../settings/automatedMatesSettings.logic";
 import { appReaching } from "../../settings/automationSettings.logic";
 import { MateFace } from "../primitives";
 import { lineChangeKey } from "../system/projectLine.logic";
@@ -200,7 +198,7 @@ export interface SourcesPage {
 export function ProjectAutomation({
   groupId,
   name,
-  repos,
+  onGithub,
   board,
   changes,
   sourcesPage,
@@ -209,24 +207,26 @@ export function ProjectAutomation({
   /** The project's name; undefined while the listing has not named it. */
   readonly name: string | undefined;
   /** Its repositories, where GitHub issues come from once one mirrors there; undefined unread. */
-  readonly repos: ReadonlyArray<RepoListEntry> | undefined;
+  /** The GitHub repositories the project mirrors to, by `owner/name`: where tasks can come from. */
+  readonly onGithub: ReadonlyArray<string> | undefined;
   readonly board: BoardView;
   readonly changes?: BoardChangesView | undefined;
   readonly sourcesPage?: SourcesPage | undefined;
 }) {
   if (sourcesPage === undefined) return <ProjectAutomationView board={board} changes={changes} />;
-  return <ProjectSources groupId={groupId} name={name} page={sourcesPage} repos={repos} />;
+  return <ProjectSources groupId={groupId} name={name} page={sourcesPage} onGithub={onGithub} />;
 }
 
 function ProjectSources({
   groupId,
   name,
-  repos,
+  onGithub,
   page,
 }: {
   readonly groupId: string;
   readonly name: string | undefined;
-  readonly repos: ReadonlyArray<RepoListEntry> | undefined;
+  /** The GitHub repositories the project mirrors to, by `owner/name`: where tasks can come from. */
+  readonly onGithub: ReadonlyArray<string> | undefined;
   readonly page: SourcesPage;
 }) {
   const { automation } = viewerOffers(useZeropsSession());
@@ -252,7 +252,7 @@ function ProjectSources({
       intake={intake}
       name={name ?? "This project"}
       page={page}
-      repos={repos}
+      onGithub={onGithub}
     />
   );
 }
@@ -644,14 +644,15 @@ function useTaskBoard(
 function AdminSources({
   groupId,
   name,
-  repos,
+  onGithub,
   intake,
   page,
 }: {
   readonly page: SourcesPage;
   readonly groupId: string;
   readonly name: string;
-  readonly repos: ReadonlyArray<RepoListEntry> | undefined;
+  /** The GitHub repositories the project mirrors to, by `owner/name`: where tasks can come from. */
+  readonly onGithub: ReadonlyArray<string> | undefined;
   readonly intake: ReturnType<typeof useAppIntake>;
 }) {
   const slack = useAppTaskSource("hqAppSlack", groupId);
@@ -696,7 +697,7 @@ function AdminSources({
   const openSettings = () => {
     void navigate({ to: AUTOMATION_SETTINGS });
   };
-  const choices = intakeRepoChoices(repos);
+  const choices = onGithub ?? [];
   const form = (kind: SourceKind) => {
     const missing = connectionMissing(kind, connected);
     if (missing !== null)
@@ -722,7 +723,7 @@ function AdminSources({
               onSet={intake.set}
               onStop={intake.stop}
               read={intake.read}
-              reposRead={repos !== undefined}
+              reposRead={onGithub !== undefined}
             />
           </ul>
         );

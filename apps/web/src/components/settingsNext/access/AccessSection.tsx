@@ -1,6 +1,6 @@
+import type { ProjectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import {
   settingsAccess,
-  type CanonicalProjectFlow,
   type SettingsAccessKey,
   type SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
@@ -54,7 +54,7 @@ export function AccessSection({
   readonly accessChanges: ReturnType<typeof useAccessChanges>;
   readonly groupId: string;
   readonly requests: ReturnType<typeof useReadAccessRequests>;
-  readonly repos: CanonicalProjectFlow["codeRepos"];
+  readonly repos: ProjectRepositories["shown"];
 }) {
   const merging = useAppMergers(groupId);
   const { invite } = useTeamOffers();
@@ -167,7 +167,7 @@ function MergingChoices({
 }: {
   readonly groupId: string;
   readonly merging: AppMergers;
-  readonly repos: CanonicalProjectFlow["codeRepos"];
+  readonly repos: ProjectRepositories["shown"];
 }) {
   const rules = useRepoGovernance(groupId).of;
   return <ProjectMergingLimit merging={merging} open={openMains(repos, rules)} />;
