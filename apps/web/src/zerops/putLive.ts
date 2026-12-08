@@ -6,16 +6,12 @@
  * another account on the tab starts with no sheet open.
  */
 import { useAtomValue } from "@effect/atom-react";
-import { projectOffers } from "@t3tools/client-runtime/data";
 import { useCallback } from "react";
 import { create } from "zustand";
 
-import { useAccountOrgId, useProjection } from "./accountData";
 import { onAccountLifetimeClose } from "./accountLifetime";
 import { putLiveOf, type PutLiveStanding } from "./putLive.logic";
-import { useEnvironmentCreationActivity } from "./useEnvironmentCreation";
 import { applicationOperationAtom } from "./useEnvironmentOperation";
-import { UNREAD_PROJECT_OFFERS } from "~/zerops/projectFallback";
 
 /**
  * The sheet, asked for a project from its own doors: what is merged goes live. A change never asks
@@ -50,19 +46,4 @@ export function useOpenPutLive(): (groupId: string) => void {
 /** How a project's *Put it live* stands at HQ, for the person signed in (`putLiveOf`). */
 export function usePutLiveStanding(groupId: string): PutLiveStanding {
   return putLiveOf(useAtomValue(applicationOperationAtom(groupId)));
-}
-
-/**
- * Whether a project's page offers Put it live, on Overview and Places alike: HQ offers its
- * production (`projectOffers`) and none of its environments is being created.
- */
-export function usePutLiveOffered(groupId: string): boolean {
-  const orgId = useAccountOrgId();
-  const { putLive } = useProjection(
-    projectOffers,
-    orgId === null ? null : { orgId, appId: groupId },
-    UNREAD_PROJECT_OFFERS,
-  );
-  const { blocked } = useEnvironmentCreationActivity();
-  return putLive && !blocked.has(groupId);
 }

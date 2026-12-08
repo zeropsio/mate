@@ -83,7 +83,13 @@ export function runFixMate(
  */
 export function useFixMates(
   mate: { readonly projectId: string; readonly groupId: string | undefined } | undefined,
+  /**
+   * `operated`: only the Mates the person operates in HQ (`entry`): a project's page asks the
+   * first of them to fix a failing place, on Overview and Places alike.
+   */
+  only?: "operated",
 ): ReadonlyArray<FixMateOption> {
+  const personFacts = useAtomValue(shownHqPersonFactsAtom);
   const { listing } = useZeropsCandidates();
   const candidates = heldCandidates(listing).rows;
   const mine = useMineMates();
@@ -100,22 +106,15 @@ export function useFixMates(
         .filter((at): at is string => at !== undefined)
         .toSorted()
         .at(-1);
-    return fixMatesOf({
+    const options = fixMatesOf({
       projectId,
       groupId,
       candidates,
       isMine: (candidate) => mine?.includes(candidate.project.id),
       visitedAt,
     });
-  }, [candidates, groupId, mine, projectId, shells, visits]);
-}
-
-/**
- * The Mate a project's page asks to fix a failing place, on Overview and Places alike: the first
- * fix option whose Mate the person operates in HQ (`entry`); none while no place fails.
- */
-export function useProjectFixer(groupId: string, failing: boolean): FixMateOption | undefined {
-  const options = useFixMates(failing ? { projectId: groupId, groupId } : undefined);
-  const personFacts = useAtomValue(shownHqPersonFactsAtom);
-  return options.find((option) => personFacts[option.mateProjectId]?.entry === "operates");
+    return only === undefined
+      ? options
+      : options.filter((option) => personFacts[option.mateProjectId]?.entry === "operates");
+  }, [candidates, groupId, mine, only, personFacts, projectId, shells, visits]);
 }
