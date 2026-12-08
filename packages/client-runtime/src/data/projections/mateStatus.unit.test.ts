@@ -3,7 +3,7 @@ import { TurnId } from "@t3tools/contracts";
 
 import { currentWorkLine } from "../../zerops/mateLine.ts";
 import { UNKNOWN_MATE_SIGN_IN } from "../../zerops/mateSignIn.ts";
-import { mateStateChip, mateStoppedLine } from "./mateStatus.ts";
+import { mateStateChip, mateStoppedLine } from "./mate/mateStatus.ts";
 
 const auto = {
   name: "Auto",
@@ -15,7 +15,7 @@ const auto = {
   signIn: UNKNOWN_MATE_SIGN_IN,
 } as const;
 
-// witness: packages/client-runtime/src/data/projections/mateStatus.ts | return words === error ? "its conversation holds the error" : words; → return words;
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | return words === error ? "its conversation holds the error" : words; → return words;
 it("PJ230: A Mate whose run broke off says one line on its menu row and its card, a spent provider budget apart from other errors and never a provider's raw error; breaks: the menu shows Payment Required: … where the card says out of credit", () => {
   const spent =
     "Payment Required: You have exhausted your budget. Please add funds to continue using the API.";
@@ -30,7 +30,7 @@ it("PJ230: A Mate whose run broke off says one line on its menu row and its card
   );
 });
 
-// witness: packages/client-runtime/src/data/projections/mateStatus.ts | if (interruption != null) return mateRestartWords(mateName, interruption); → if (interruption != null && error === undefined) return mateRestartWords(mateName, interruption);
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | if (interruption != null) return mateRestartWords(mateName, interruption); → if (interruption != null && error === undefined) return mateRestartWords(mateName, interruption);
 it("PJ248: A Mate whose run a restart cut says that restart on its menu row and its card, apart from the error line the cut left and from a run that broke off with no reason told; breaks: the card says its conversation holds the error, or no reason reported, while HQ holds the restart (2026-12-08)", () => {
   const errorLine = "The Mate restarted. The run was cut and not continued.";
   const interruption = {
@@ -44,7 +44,7 @@ it("PJ248: A Mate whose run a restart cut says that restart on its menu row and 
   expect(cut).not.toBe(mateStoppedLine({ errorLine: undefined }, auto.name));
 });
 
-// witness: packages/client-runtime/src/data/projections/mateStatus.ts | if (work !== undefined && work.phase !== "" && (failedRun === undefined || work.readyDraft)) { → if (work !== undefined && work.phase !== "" && work.number !== undefined && (failedRun === undefined || work.readyDraft)) {
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | if (work !== undefined && work.phase !== "" && (failedRun === undefined || work.readyDraft)) { → if (work !== undefined && work.phase !== "" && work.number !== undefined && (failedRun === undefined || work.readyDraft)) {
 it("PJ246: A Mate whose current Work is a task names that task on its Mates row and its Overview card, as a Mate on a change names its change; breaks: a Mate HQ has making a task shows a blank card", () => {
   const work = (key: string, title: string) =>
     currentWorkLine(
@@ -61,7 +61,7 @@ it("PJ246: A Mate whose current Work is a task names that task on its Mates row 
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/mateStatus.ts | if (updateFailed === true) { → if (updateFailed === true && connection === "updating") {
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | if (updateFailed === true) { → if (updateFailed === true && connection === "updating") {
 it("PJ254: A running Mate whose last automatic update failed says Update failed and asks for attention, and a stopped one says it is stopped; breaks: a Mate HQ records a failed update reads calm", () => {
   const failed = mateStateChip({ ...auto, updateFailed: true });
   expect([failed.label, failed.needsAttention]).toEqual(["Update failed", true]);

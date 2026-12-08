@@ -18,15 +18,15 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 
-import { scopedThreadKey, scopeThreadRef } from "../../environment/scoped.ts";
-import { mateLimitAtom } from "../mateLimitReads.ts";
+import { scopedThreadKey, scopeThreadRef } from "../../../environment/scoped.ts";
+import { mateLimitAtom } from "../../mateLimitReads.ts";
 import {
   accountReadsAtom,
   hqMateOverviewAtom,
   mateAttentionAtom,
   shownAttentionProjectsAtom,
   shownHqMatesAtom,
-} from "../reads.ts";
+} from "../../reads.ts";
 import {
   restingActivity,
   rowAgentActivity,
@@ -36,8 +36,8 @@ import {
   type AgentActivityThread,
   type ZeropsAgentActivity,
 } from "./agentActivity.ts";
-import { sameValue } from "./equal.ts";
-import type { MateAttentionRead } from "./mateAttention.ts";
+import { sameValue } from "../equal.ts";
+import type { MateAttentionRead } from "../mateAttention.ts";
 
 const SEEN_ON_SCREEN = "9999-12-31T23:59:59.999Z";
 const EMPTY_ACTIVITY: ReadonlyMap<string, ZeropsAgentActivity> = new Map();

@@ -111,7 +111,7 @@ const reachOf = (entry: "operates" | "watches", role: string) => ({
   conversation: mateConversationOffers(entry),
 });
 
-// witness: packages/client-runtime/src/data/projections/mateStatus.ts | ? `#${number} ${work.phase}` → ? work.phase
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | ? `#${number} ${work.phase}` → ? work.phase
 it("SNM11: A ready Draft names HQ's selected change on the Overview card and Mates row.", () => {
   const { surfaceTexts, oldMessage } = expectMatePhase(readyDraft, "ready to accept");
   for (const text of surfaceTexts) {
@@ -120,7 +120,7 @@ it("SNM11: A ready Draft names HQ's selected change on the Overview card and Mat
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/mateStatus.ts | busy ? "info" : waits || work.readyDraft ? "warning" → busy ? "info" : work.readyDraft ? "warning"
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | busy ? "info" : waits || work.readyDraft ? "warning" → busy ? "info" : work.readyDraft ? "warning"
 it("SNM33: A Mate whose change waits on the reader to reconnect GitHub carries the waiting mark its menu row wears on its Overview heading and Mates row, whoever its agent waits on, while its change mark keeps its stop's phase ink; a reader HQ does not ask sees no waiting mark; breaks: the Overview reads a change blocked by a disconnected GitHub without the amber the menu shows", () => {
   const blocked = {
     ...readyDraft,
@@ -142,7 +142,7 @@ it("SNM33: A Mate whose change waits on the reader to reconnect GitHub carries t
   expect(mateStateMark(chip({}, true))).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/data/projections/mateStatus.ts | ? `#${number} ${work.phase}` → ? `#${number} ${busy ? "Working" : work.phase}`
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | ? `#${number} ${work.phase}` → ? `#${number} ${busy ? "Working" : work.phase}`
 it("SNM12: A change being checked shows that phase on the Overview card and Mates row.", () => {
   expectMatePhase(
     { ...readyDraft, standing: { draft: { kind: "accepting", reason: "building" }, change: null } },
@@ -380,7 +380,7 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
   expect(matePageOffers([{ id: "restart", disabled: true }]).restart?.disabled).toBe(true);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateStatus.ts | return waitsOnViewer → return !waitsOnViewer
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | return waitsOnViewer → return !waitsOnViewer
 it("SNM4: The Mate head gives the answerer's input request the conversation action and gives a colleague the named wait without that emphasis.", () => {
   const input = { ...runningMate, needsInput: true, owner: "Jonah" };
   const yours = mateStateChip({ ...input, waitsOnViewer: true });
@@ -448,7 +448,7 @@ it("SNM5: A project move waiting for Continue shows a stopped state and its reas
   expect(stopped.row?.text).toBe(menu !== undefined && "text" in menu ? menu.text : undefined);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateStatus.ts | ...(reportedError && { reportedError }), → ...(reportedError && {}),
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | ...(reportedError && { reportedError }), → ...(reportedError && {}),
 it("SNM6: A Mate whose work stopped shows a reason in its row, and an automated Mate keeps the reported model error on its page.", () => {
   const { name, errorLine } = stoppedWork;
   const base = { ...runningMate, name };
@@ -473,7 +473,7 @@ it("SNM6: A Mate whose work stopped shows a reason in its row, and an automated 
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/mateStatus.ts | if (needsInput) { → if (needsInput && !paused) {
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | if (needsInput) { → if (needsInput && !paused) {
 it("SNM19: A Mate waiting for the reader keeps that action ahead of pause, failure and change, and a colleague sees a wait without an attention mark.", () => {
   const waiting = { ...runningMate, needsInput: true, waitsOnViewer: true };
   const line = mateStateChip(waiting).row;
@@ -562,7 +562,7 @@ it("SNM27: A Mate's page gives a Basic-user colleague Start, Restart and Update,
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/mateStatus.ts | if (!page) return undefined; → if (!page && connected) return undefined;
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | if (!page) return undefined; → if (!page && connected) return undefined;
 it("SNM18: A Mates row says Not answering only once HQ's presence has the Mate away past its grace, and never Connecting… or Updating…, which the Mate's own page says from this tab's link; breaks: a Mate this tab is not yet linked to, or sees updating, reads Connecting… or Updating… on its row instead of its Work.", () => {
   const away = "2026-12-01T10:00:00.000Z";
   const reading = {
@@ -590,7 +590,7 @@ it("SNM18: A Mates row says Not answering only once HQ's presence has the Mate a
   );
 });
 
-// witness: packages/client-runtime/src/data/projections/mateStatus.ts | : WORK_STOPPED; → : "Needs attention";
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | : WORK_STOPPED; → : "Needs attention";
 it("SNM26: The same Mate state reads the same word on the left menu's row, the Mates row, the Mate's page and the projects screen's next step, for a stopped computer and for a run that broke off; breaks: one surface words the state its own way.", () => {
   const stopped = mateStateChip({ ...runningMate, stop: "stopped" });
   const menu = mateStopLine("stopped");
@@ -657,7 +657,7 @@ it("SNM29: A running Mate's Mates row says its state beside its name even when c
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateStatus.ts | if (stop !== undefined) { → if (stop !== undefined && !working) {
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | if (stop !== undefined) { → if (stop !== undefined && !working) {
 it("SNM30: A stopped Mate's Mates row says the menu's stopped words beside its name even while its last activity still says it works, and keeps its owner and recorded version under it; breaks: a stopped Mate reads Working on its Mates row.", () => {
   const stopped = mateStateChip({ ...runningMate, running: false, working: true, stop: "stopped" });
   const menu = mateStopLine("stopped");

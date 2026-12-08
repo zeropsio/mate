@@ -318,7 +318,7 @@ it("MN168: A Mate's row whose latest ask is a task's brief names the task by its
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/agentActivity.ts | ...(thread.latestUserMessagePreview?.from === "task" ? { askedByTask: true as const } : {}), → ...({}),
+// witness: packages/client-runtime/src/data/projections/mate/agentActivity.ts | ...(thread.latestUserMessagePreview?.from === "task" ? { askedByTask: true as const } : {}), → ...({}),
 it("MN169: A Mate's row read off the thread its page follows names a task's brief the same way, by its title after the Board's mark and nobody's name, and another Mate's message by that Mate alone; breaks: on the conversation's own page the row reads \"You: <task>\"", () => {
   const thread = (from: "task" | "mate" | undefined, text: string) =>
     ({

@@ -7,7 +7,7 @@ import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { mateLinkScope } from "../families/mateLink.ts";
 import { mateFeedId, mateFeedScope } from "../families/mateFeeds.ts";
 import { makeAccountStore } from "../store.ts";
-import { mateSignIn } from "./mateSignIn.ts";
+import { mateSignIn } from "./mate/mateSignIn.ts";
 
 const environmentId = EnvironmentId.make("wren-environment");
 const mate = {
@@ -21,7 +21,7 @@ const mate = {
   logins: {},
 } as const;
 
-// witness: packages/client-runtime/src/data/projections/mateSignIn.ts | signingIn, → signingIn: false,
+// witness: packages/client-runtime/src/data/projections/mate/mateSignIn.ts | signingIn, → signingIn: false,
 it("PJ212: The live login reports progress once the Mate's overview says it needs sign-in", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
@@ -133,7 +133,7 @@ it("PJ212: The live login reports progress once the Mate's overview says it need
   registry.dispose();
 });
 
-// witness: packages/client-runtime/src/data/projections/mateSignIn.ts | mine: person?.mine, → mine: person?.mine || mate?.madeBy === key.viewer,
+// witness: packages/client-runtime/src/data/projections/mate/mateSignIn.ts | mine: person?.mine, → mine: person?.mine || mate?.madeBy === key.viewer,
 it("PJ213: A Mate with no HQ owner waits on nobody even when its maker can sign in", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);

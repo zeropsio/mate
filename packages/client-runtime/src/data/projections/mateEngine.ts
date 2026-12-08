@@ -74,7 +74,7 @@ import {
   readMateMessageSent,
   type MateMessageSent,
 } from "../../zerops/model/mateMessage.ts";
-import { rowInterruption } from "./agentActivity.ts";
+import { rowInterruption } from "./mate/agentActivity.ts";
 import { placedMateName } from "./mate/mateName.ts";
 import { sameValue } from "./equal.ts";
 import { liveRunActivity } from "../liveRunActivity.ts";

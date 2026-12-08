@@ -11,8 +11,8 @@ import {
 } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 
-import { mateFaceOf, type AgentActivityThread } from "./agentActivity.ts";
-import { projectMateActivity, type MateActivityInput } from "./mateActivity.ts";
+import { mateFaceOf, type AgentActivityThread } from "./mate/agentActivity.ts";
+import { projectMateActivity, type MateActivityInput } from "./mate/mateActivity.ts";
 import { overlayEngineRow } from "./mateEngine.ts";
 
 const environmentId = EnvironmentId.make("environment");
@@ -88,7 +88,7 @@ const input: MateActivityInput = {
   liveStepWords: (step) => ({ words: step.kind }),
 };
 
-// witness: packages/client-runtime/src/data/projections/mateActivity.ts | input.followed || (engineRow === undefined && main?.id !== threadId) → (engineRow === undefined && main?.id !== threadId)
+// witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts | input.followed || (engineRow === undefined && main?.id !== threadId) → (engineRow === undefined && main?.id !== threadId)
 it("PJ201: A Mate reads the named conversation's words from its followed shell, then its engine row, then HQ's matching overview, then its held shell. A shell the page left gives way to HQ's words of that conversation.", () => {
   const held = { ...shell, latestUserMessagePreview: { text: "Review the logs" } };
   const other = { ...overview, main: { ...overview.main, id: ThreadId.make("other") } };
@@ -106,7 +106,7 @@ it("PJ201: A Mate reads the named conversation's words from its followed shell, 
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateActivity.ts | attention.working > 0 ? activityKind → attention.working > 0 || underWay(read.kind) ? activityKind
+// witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts | attention.working > 0 ? activityKind → attention.working > 0 || underWay(read.kind) ? activityKind
 it("PJ202: When newer attention says a Mate has stopped, a running shell, engine row or overview from before that revision cannot keep its face working.", () => {
   const cooled = {
     ...input,
@@ -127,7 +127,7 @@ it("PJ202: When newer attention says a Mate has stopped, a running shell, engine
   expect(projectMateActivity(input)).toMatchObject({ kind: "working", face: "working" });
 });
 
-// witness: packages/client-runtime/src/data/projections/agentActivity.ts | reviewWaits && face !== "working" ? "needs" : face → reviewWaits ? "needs" : face
+// witness: packages/client-runtime/src/data/projections/mate/agentActivity.ts | reviewWaits && face !== "working" ? "needs" : face → reviewWaits ? "needs" : face
 it("PJ203: A working Mate keeps its working face while its change waits for the reader's review.", () => {
   const activity = projectMateActivity(input);
   expect(mateFaceOf({ connected: true, activity, reviewWaits: true, mine: true })).toBe("working");

@@ -71,7 +71,7 @@ export {
   underWay,
   type MateActivityInput,
   type MateActivityView,
-} from "./projections/mateActivity.ts";
+} from "./projections/mate/mateActivity.ts";
 export {
   activityOfNow,
   agentActivitySnippet,
@@ -90,7 +90,7 @@ export {
   type AgentActivityThread,
   type ThreadStatusPill,
   type ZeropsAgentActivity,
-} from "./projections/agentActivity.ts";
+} from "./projections/mate/agentActivity.ts";
 export { changeDiscussion, type ChangeDiscussionRead } from "./projections/changeDiscussion.ts";
 export { discussionDemand } from "./families/hqDiscussion.ts";
 export {
@@ -820,5 +820,5 @@ export {
 
 export { makeRunVersionCommands } from "./operations/executors/runVersion.ts";
 
-export { mateSignIn } from "./projections/mateSignIn.ts";
+export { mateSignIn } from "./projections/mate/mateSignIn.ts";
 export { hqDetailTarget } from "./projections/hqDetailTarget.ts";

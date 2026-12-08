@@ -2,7 +2,7 @@ import type { PlacementValue } from "../../families/hqNavigation.ts";
 import type { ProjectionReads } from "../../store.ts";
 import { hqMateOverview } from "../hqMates.ts";
 import { mateAttention, type MateProjectKey } from "../mateAttention.ts";
-import { projectMateActivity } from "../mateActivity.ts";
+import { projectMateActivity } from "./mateActivity.ts";
 
 const NO_LIMIT = { kind: "none" } as const;
 const NO_STEP_WORDS = () => ({ words: "" });

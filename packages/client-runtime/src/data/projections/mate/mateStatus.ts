@@ -11,20 +11,20 @@ import type { HqCurrentWork } from "@t3tools/shared/hqStream";
 import { asksPerson } from "@t3tools/shared/threadStatus";
 
 import type { ZeropsAgentActivity } from "./agentActivity.ts";
-import { admissionRefusalWords } from "./agentAdmission.ts";
-import { projectLimitError } from "./mateLimit.ts";
-import type { AgentAdmissionAttention } from "../../zerops/agentAdmissionAttention.ts";
-import type { currentWorkLine } from "../../zerops/mateLine.ts";
-import { mateStartQuestion } from "../../zerops/mateNextStep.ts";
-import type { MateSignInStanding } from "../../zerops/mateSignIn.ts";
-import type { MateStopStanding } from "../../zerops/mateState.ts";
+import { admissionRefusalWords } from "../agentAdmission.ts";
+import { projectLimitError } from "../mateLimit.ts";
+import type { AgentAdmissionAttention } from "../../../zerops/agentAdmissionAttention.ts";
+import type { currentWorkLine } from "../../../zerops/mateLine.ts";
+import { mateStartQuestion } from "../../../zerops/mateNextStep.ts";
+import type { MateSignInStanding } from "../../../zerops/mateSignIn.ts";
+import type { MateStopStanding } from "../../../zerops/mateState.ts";
 import {
   DROPPED_WORD,
   NEEDS_YOU_WORD,
   showsWorkNumber,
   type WorkStop,
-} from "../../zerops/phaseWords.ts";
-import { statusLabel } from "../../zerops/statusWords.ts";
+} from "../../../zerops/phaseWords.ts";
+import { statusLabel } from "../../../zerops/statusWords.ts";
 
 /** How the reader's settings say a time; the surface that knows its format hands it in. */
 export interface MateStatusClock {

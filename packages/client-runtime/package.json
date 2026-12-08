@@ -401,8 +401,8 @@
       "default": "./src/data/projections/mateLimit.ts"
     },
     "./data/mateStatus": {
-      "types": "./src/data/projections/mateStatus.ts",
-      "default": "./src/data/projections/mateStatus.ts"
+      "types": "./src/data/projections/mate/mateStatus.ts",
+      "default": "./src/data/projections/mate/mateStatus.ts"
     },
     "./data/projections/mate": {
       "types": "./src/data/projections/mate/index.ts",

@@ -15,7 +15,7 @@ import { boardWaitsOf, currentWorkOf } from "./boardWaits.ts";
 import { sameValue } from "./equal.ts";
 import { hqMateOverview } from "./hqMates.ts";
 import { matesAttention } from "./mateAttention.ts";
-import { mateSignIn } from "./mateSignIn.ts";
+import { mateSignIn } from "./mate/mateSignIn.ts";
 import { zeropsViewerId } from "./zeropsPeople.ts";
 
 type CrewWait = {

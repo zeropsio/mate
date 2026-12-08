@@ -32,13 +32,13 @@ import {
 } from "@t3tools/shared/userAsk";
 import * as DateTime from "effect/DateTime";
 
-import { scopedThreadKey, scopeThreadRef } from "../../environment/scoped.ts";
-import type { EnvironmentThreadShell } from "../../state/models.ts";
-import { mateStartQuestion } from "../../zerops/mateNextStep.ts";
-import { mateAnswerWaitLine } from "../../zerops/model/mateMessage.ts";
-import { matePose, type MatePoseFacts } from "../../zerops/matePose.ts";
-import { statusLabel, statusPulses } from "../../zerops/statusPresentation.ts";
-import { projectMateLimit, type MateLimit, type MateLimitSource } from "./mateLimit.ts";
+import { scopedThreadKey, scopeThreadRef } from "../../../environment/scoped.ts";
+import type { EnvironmentThreadShell } from "../../../state/models.ts";
+import { mateStartQuestion } from "../../../zerops/mateNextStep.ts";
+import { mateAnswerWaitLine } from "../../../zerops/model/mateMessage.ts";
+import { matePose, type MatePoseFacts } from "../../../zerops/matePose.ts";
+import { statusLabel, statusPulses } from "../../../zerops/statusPresentation.ts";
+import { projectMateLimit, type MateLimit, type MateLimitSource } from "../mateLimit.ts";
 
 export interface ThreadStatusPill extends ThreadStatus {
   readonly label: string;

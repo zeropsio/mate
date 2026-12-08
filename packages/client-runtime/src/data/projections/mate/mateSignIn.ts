@@ -1,17 +1,17 @@
 import { classifyZeropsAgentAuth } from "@t3tools/shared/zeropsAgentAuth";
-import { MATE_PROJECT_LINKS } from "../families/mateLink.ts";
-import { placementsScope, type PlacementValue } from "../families/hqNavigation.ts";
-import type { Projection, ProjectionReads } from "../store.ts";
-import { loginInFlight } from "../../zerops/agentLogin.ts";
+import { MATE_PROJECT_LINKS } from "../../families/mateLink.ts";
+import { placementsScope, type PlacementValue } from "../../families/hqNavigation.ts";
+import type { Projection, ProjectionReads } from "../../store.ts";
+import { loginInFlight } from "../../../zerops/agentLogin.ts";
 import {
   mateSignInStanding,
   UNKNOWN_MATE_SIGN_IN,
   type MateSignInStanding,
-} from "../../zerops/mateSignIn.ts";
-import { sameValue } from "./equal.ts";
-import { hqMateOverview } from "./hqMates.ts";
-import { mateFeed } from "./mateFeeds.ts";
-import type { MateProjectKey } from "./mateAttention.ts";
+} from "../../../zerops/mateSignIn.ts";
+import { sameValue } from "../equal.ts";
+import { hqMateOverview } from "../hqMates.ts";
+import { mateFeed } from "../mateFeeds.ts";
+import type { MateProjectKey } from "../mateAttention.ts";
 
 function linkedEnvironment(read: ProjectionReads, { orgId, projectId }: MateProjectKey) {
   for (const id of read.index(MATE_PROJECT_LINKS, projectId)) {
