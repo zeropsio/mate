@@ -458,10 +458,7 @@ function Leads({ press, stop }: { readonly press: ChangeCardPress; readonly stop
   );
 }
 
-/**
- * How a press's move fades in and out on the path: drawn in about 200 ms, gone in about 120, at
- * once where the reader asks for less motion.
- */
+/** How a press's move fades out on the path, in about 120 ms (each piece draws in over its own 200 ms), at once where the reader asks for less motion. */
 const MOVE = "transition duration-120 ease-out motion-reduce:transition-none";
 
 /**

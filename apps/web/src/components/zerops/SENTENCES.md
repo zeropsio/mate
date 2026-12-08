@@ -1,4 +1,4 @@
-next: MN545
+next: MN546
 
 - MN544 — Production's chip says failed only where HQ says its last release ended without landing, as Overview reads it; breaks: a production whose last release landed wears an amber failed chip in the menu because a platform deploy on it failed, while Overview says nothing failed
 - MN529 — A menu row offers its project's page wherever it stands for its project (a group's head, a project with no Mate, a project's only Mate) and its Mate's settings wherever HQ lists the Mate and the reader may open it, so a project's only Mate offers both; breaks: a project's only Mate's row drops its project's page for its Mate's settings, or a Mate's row offers settings it cannot open
@@ -323,4 +323,4 @@ next: MN545
 - MN541 — A place page's title says a change is ready to merge to nobody HQ does not ask to merge it; breaks: a colleague who may not merge reads 2 changes ready to merge above work only its merger merges
 - MN542 — A place shows the version it serves, also while a build runs; breaks: Production reads the version being built as the one it serves
 - MN543 — A place says only what the platform says until HQ answered its releases, also when HQ refused the read; breaks: a refused read is drawn as an answer with no failure and no roll back
-- MN+1 — A pointer on a ready Draft's Accept moves nothing on its card: the card keeps every element, class and word it had without the pointer, while an arrow draws from In progress to In review and lights In review; breaks: the hover regroups the path or swaps the line under it for a longer one, moving Accept from under the pointer so the hover ends and starts again
+- MN545 — A pointer on a ready Draft's Accept moves nothing on its card: the card keeps every element, class and word it had without the pointer, while an arrow draws from In progress to In review and lights In review; breaks: the hover regroups the path or swaps the line under it for a longer one, moving Accept from under the pointer so the hover ends and starts again
