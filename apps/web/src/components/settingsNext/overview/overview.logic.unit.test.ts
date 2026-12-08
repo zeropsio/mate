@@ -183,6 +183,7 @@ it("SNPA4: Overview shows a deploying Stage with its Places wording and phase ma
           label: "9c1e2a4",
           taggedBy: undefined,
         },
+        served: undefined,
         addresses: [],
       },
     },
@@ -195,12 +196,23 @@ it("SNPA4: Overview shows a deploying Stage with its Places wording and phase ma
 // witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | ? place.brought → ? place.text
 it("SNPA5: Overview names what a running Production brought beside its version and date.", () => {
   const html = overviewPlaces(
-    settingsPlaceRow(running, {
-      projectId: "platform-project",
-      version: "v2.3.9",
-      since: "Nov 25",
-      brought: "Brought the team page · the handbook",
-    }),
+    settingsPlaceRow(
+      {
+        ...running,
+        addressVersion: {
+          kind: "production",
+          environmentId: undefined,
+          projectId: "example-production",
+          label: "v2.3.9",
+          line: ["Production", "v2.3.9"],
+        },
+      },
+      {
+        projectId: "platform-project",
+        since: "Nov 25",
+        brought: "Brought the team page · the handbook",
+      },
+    ),
   );
   expect(html).toContain("v2.3.9");
   expect(html).toContain("Nov 25");

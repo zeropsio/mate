@@ -31,7 +31,8 @@ import { SidebarMateAge } from "../SidebarMateAge";
 import type { MateRowSlot } from "../SidebarMateRow.logic";
 import type { FixProblem } from "~/zerops/fixRequest";
 import { fixProblemOf } from "../SidebarProductionChip.logic";
-import { applicationPlaceFacts, type PlaceItem } from "../system/applicationPlaces.logic";
+import type { PlaceItem } from "~/components/zerops/system/placeItem";
+import { applicationPlaceFacts } from "~/components/zerops/system/useApplicationPlaces";
 import type { CardProductionVerbs } from "./CardGroupMenu";
 import { CardMateLiftActions } from "./ProjectCards";
 import { ProjectHistory } from "./ProjectHistory";
@@ -53,8 +54,20 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
   const openReview = useOpenReview();
 
   /** Every place of a project as the menu's chips say it. */
-  const placesOf = (entry: ProjectsFlowGroup<T>) =>
-    applicationPlaceFacts({ entry, read: flows.get(entry.group.groupId), deployments });
+  const placesOf = (entry: ProjectsFlowGroup<T>) => {
+    const read = flows.get(entry.group.groupId);
+    return {
+      read,
+      ...applicationPlaceFacts({
+        flow: entry.flow,
+        itemOf: (stopId) => entry.stops.get(stopId)?.item,
+        environments: read?.environments,
+        deployments,
+        releases: read,
+        untold: read?.release.untold,
+      }),
+    };
+  };
 
   /** Whether the main-following Stage runs every change a release would carry, or `undefined` if unknown. */
   const stageOf = (entry: ProjectsFlowGroup<T>) =>
@@ -106,7 +119,7 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
     const { production } = entry.flow;
     if (!("stop" in production) || production.stop.git !== undefined) return undefined;
     const read = flows.get(entry.group.groupId);
-    const releases = read?.releasesKnown === true ? read.releases : [];
+    const releases = read?.releasesRead === "answered" ? read.releases : [];
     return {
       projectId: production.stop.id,
       rollBack: productionBroken(entry) ? undefined : rollBackTarget(releases),

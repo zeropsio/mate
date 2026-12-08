@@ -75,7 +75,7 @@ const stageEvidence: AppPlaceAddressRead["flow"] = {
   ],
 };
 
-// witness: packages/client-runtime/src/zerops/placeVersion.ts | const version = deploying ? stop.activeWhileDeploying?.version : stop.version; → const version = stop.version;
+// witness: packages/client-runtime/src/zerops/groupFlow.ts | served: stop.state === "deploying" ? stop.activeWhileDeploying?.version : stop.version, → served: stop.version,
 it("ZV446: A Stage building a new merge names the version its address still serves and uses its Zerops project for service evidence", () => {
   const building = groupFlow({
     groupId: "sprig",
@@ -151,6 +151,7 @@ it("ZV447: A Stage with an active commit and no matching merge says main even wi
             source: "main",
             state: "deployed",
             version: commitVersion(activeSha),
+            served: commitVersion(activeSha),
             addresses: [],
           },
         ],

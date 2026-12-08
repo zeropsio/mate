@@ -66,11 +66,10 @@ const shaOf = (change: MergedChange) =>
  * nothing runs there or nothing says what.
  */
 export function placeVersion(
-  stop: Pick<GroupFlowStop, "state" | "version" | "activeWhileDeploying">,
+  stop: Pick<GroupFlowStop, "served" | "activeWhileDeploying">,
   of: PlaceVersionOf,
 ): PlaceVersion | undefined {
-  const deploying = stop.state === "deploying";
-  const version = deploying ? stop.activeWhileDeploying?.version : stop.version;
+  const version = stop.served;
   if (version === undefined) return undefined;
   const { label, sha } = version;
   if (of.role === "stage") {

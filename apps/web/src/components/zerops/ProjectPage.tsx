@@ -43,7 +43,7 @@ import type {
   ZeropsProjectsFlowProps,
 } from "./projects/ZeropsProjectsFlow";
 import { useApplicationAddresses } from "./system/useApplicationAddresses";
-import type { ApplicationPlaces } from "./system/useApplicationPlaces";
+import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { ZeropsProjectsContent } from "./ZeropsProjectsPage";
 
 const NO_SEARCH = {};
@@ -146,11 +146,7 @@ function ProjectOverviewRead<T>({
     problem === undefined ? undefined : { projectId: groupId, groupId },
     "operated",
   );
-  const releaseReading =
-    !flow?.releasesKnown &&
-    detail.read !== "read" &&
-    detail.failure === null &&
-    detail.unavailableReason === undefined;
+  const releaseReading = (flow?.releasesRead ?? "unread") === "unread";
   const type = overviewNextStep({
     reading:
       groupRead === "reading" ||

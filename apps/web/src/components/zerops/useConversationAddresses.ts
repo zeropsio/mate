@@ -9,7 +9,7 @@ import {
   useZeropsTopology,
 } from "~/zerops/useZeropsFeeds";
 import { useApplicationAddresses } from "./system/useApplicationAddresses";
-import { useApplicationPlaces } from "./system/useApplicationPlaces";
+import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 
 /**
  * A conversation's application addresses, read from where the conversation stands: its Mate's

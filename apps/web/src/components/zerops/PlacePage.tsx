@@ -183,10 +183,10 @@ import {
   PlaceLine,
   readyOfFlow,
   RunningNow,
-  useApplicationPlaces,
   usePageTrail,
   type Crumb,
 } from "./system";
+import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import {
   DetailShell,
   NO_ROUTE_ENVIRONMENTS,
@@ -388,13 +388,8 @@ function ZeropsProjectStopDetailPage({
   readonly release: Parameters<typeof ZeropsStopPane>[0]["release"];
 }) {
   const recipeFailure = useHqAppFailure(groupId);
-  // Whether HQ has answered the application's detail (its recipe, its releases), or said why not.
-  const hqDetail = useHqAppDetail(groupId);
-  const hqAnswered =
-    hqDetail.read === "read" ||
-    hqDetail.failure !== null ||
-    hqDetail.reconnecting ||
-    hqDetail.unavailableReason !== undefined;
+  // Holds the application's detail (its recipe, its releases) its flow reads while the page shows.
+  useHqAppDetail(groupId);
   // The environment's vault beside its page, where the account reads its organization.
   const orgId = useAccountOrgId();
   const openAddresses = useOpenAddresses();
@@ -617,7 +612,7 @@ function ZeropsProjectStopDetailPage({
     ? NO_CHANGES
     : production
       ? // Until HQ answers the releases, every merged change would read as waiting.
-        flow.releasesKnown
+        flow.releasesRead === "answered"
         ? changesWaitingForRelease(flow.merged, flow.releases)
         : NO_CHANGES
       : flow.ladder.mainStages.some(({ id }) => id === stop.id)
@@ -708,8 +703,12 @@ function ZeropsProjectStopDetailPage({
         }
         nextChanges={onItsWay?.carried ?? waitingChanges}
         laterChanges={onItsWay?.later}
-        releasesRead={flow.releasesKnown ? "known" : hqAnswered ? "unanswered" : "reading"}
-        servicesRead={platform.state !== "unread" && platform.state !== "reading" && hqAnswered}
+        releasesRead={flow.releasesRead}
+        servicesRead={
+          platform.state !== "unread" &&
+          platform.state !== "reading" &&
+          flow.releasesRead !== "unread"
+        }
         faces={(mateProjectId) => {
           const mate = mates.get(mateProjectId);
           return mate === undefined ? undefined : (
@@ -1005,7 +1004,7 @@ export function ZeropsStopPane({
   nextChanges = NO_CHANGES,
   laterChanges = 0,
   releasesNotDeployed,
-  releasesRead = "known",
+  releasesRead = "answered",
   servicesRead = true,
   faces,
   mateName,
@@ -1109,10 +1108,11 @@ export function ZeropsStopPane({
   /** The releases HQ refused before anything of them deployed (`releasesNotDeployed`). */
   readonly releasesNotDeployed?: ReadonlySet<string> | undefined;
   /**
-   * Where HQ's answer of the releases stands: until it is in (`reading`) their slot holds its
-   * shape; `unanswered` where HQ said why not or is away, which the page says elsewhere.
+   * Where HQ's answer of the releases stands (`ZeropsProjectFlow.releasesRead`): until it is in
+   * (`unread`) their slot holds its shape; `refused` where HQ said why not or is away, which the
+   * page says elsewhere.
    */
-  readonly releasesRead?: "known" | "reading" | "unanswered" | undefined;
+  readonly releasesRead?: "unread" | "answered" | "refused" | undefined;
   /**
    * Whether the reads the services wait on have answered — the platform's listing and HQ's
    * detail. Until then the slot holds its cards' shape; once they have and `services` is still
@@ -1520,7 +1520,7 @@ export function ZeropsStopPane({
               </PlaceSection>
             )}
 
-            {!production || releases.length > 0 ? null : releasesRead === "reading" ? (
+            {!production || releases.length > 0 ? null : releasesRead === "unread" ? (
               // Its releases are not answered yet: a place that runs something has some, so the
               // slot holds their rows' shape; one that runs nothing says so once they are.
               runs === undefined ? null : (
@@ -1530,7 +1530,7 @@ export function ZeropsStopPane({
                   </Card>
                 </PlaceSection>
               )
-            ) : releasesRead === "unanswered" ? null : runs !== undefined ? (
+            ) : releasesRead === "refused" ? null : runs !== undefined ? (
               <PlaceSection label={<SectionHeader title="Releases" />}>
                 <Card
                   data-zerops-surface="place-releases-unrecorded"

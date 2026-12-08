@@ -2127,7 +2127,7 @@ function HarnessStates() {
             routes: ACME_ROUTES,
             declared: false,
             servicesRead: false,
-            releasesRead: "reading",
+            releasesRead: "unread",
             access: { summary: ACME_PEOPLE, view: ACME_ACCESS },
           }}
         />

@@ -58,7 +58,7 @@ import { FoldedWorkRow, WorkCard, type WorkCardMenuItem } from "../zerops/proces
 import { useChangeReviewRead } from "../zerops/review/reviewReads";
 import { useProjectName } from "../../zerops/projectDoor";
 import { useApplicationAddresses } from "../zerops/system/useApplicationAddresses";
-import { useApplicationPlaces } from "../zerops/system/useApplicationPlaces";
+import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { ChapterTaskContext } from "./chapterTask";
 import type { ResultRow } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";

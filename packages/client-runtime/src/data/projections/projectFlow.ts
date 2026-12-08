@@ -248,6 +248,14 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       live: new Map(key.review === undefined ? [] : [[appId, key.review.live]]),
       changes: changes ?? null,
       changesFailure: unavailable ? HQ_CHANGES_UNANSWERED : undefined,
+      // HQ's read of the application that failed, or ended, without its releases refused them.
+      releasesRefused:
+        detail.failure !== null ||
+        detail.unavailableReason !== undefined ||
+        detail.reconnecting ||
+        detail.read === "read"
+          ? new Set([appId])
+          : undefined,
       withheld,
     }).get(appId);
     if (flow === undefined) return undefined;

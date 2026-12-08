@@ -57,7 +57,7 @@ export function ProjectHistory({
   const repository = flow === undefined ? undefined : groupRepository(flow.environments);
   const releases = useMemo(
     () =>
-      flow?.releasesKnown === true
+      flow?.releasesRead === "answered"
         ? historyReleases({
             releases: flow.releases,
             merged: flow.merged,

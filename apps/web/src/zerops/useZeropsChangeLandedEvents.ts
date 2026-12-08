@@ -380,7 +380,7 @@ export function useAppReleaseEnded(groupId: string | undefined): ReadonlyArray<R
     (environment) => environment.tier === "production",
   );
   const events = useMemo(() => {
-    if (flow === undefined || !flow.releasesKnown) return NO_ENDS;
+    if (flow?.releasesRead !== "answered") return NO_ENDS;
     const reads = { environmentInputs: flow.environmentInputs, stalled: flow.release.stalled };
     return releaseEndedEvents({
       releases: flow.releases,

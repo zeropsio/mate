@@ -304,15 +304,10 @@ import {
   buildingOf,
   chipDot,
   chipFace,
-  drawnChip,
-  projectChips,
-  stageStopChip,
   STOP_DOT,
-  stopServing,
   type ProductionChip,
-  type ReleasesAnswer,
-  type StopServing,
 } from "./SidebarProductionChip.logic";
+import { applicationPlaceFacts } from "~/components/zerops/system/useApplicationPlaces";
 import {
   comingStopped,
   mateBornLine,
@@ -474,14 +469,16 @@ export interface SidebarProjectFlow {
   /** Production's services whose commit cannot be told: nothing is said to wait on them. */
   readonly releaseUntold?: ReadonlyArray<string> | undefined;
   /**
-   * Whether HQ answered the application's releases; absent reads as answered.
-   * Until it does, production's chip says only what the platform says.
+   * Whether HQ answered the application's releases (`ZeropsProjectFlow.releasesRead`). Until it
+   * has, production's chip says only what the platform says.
    */
-  readonly releasesKnown?: boolean | undefined;
+  readonly releasesRead: "unread" | "answered" | "refused";
   /** The application flow's release failure supplies the Production chip's failure details. */
   readonly releaseFailure?: ReleaseFailure | undefined;
-  /** HQ's roll backs, by the tag each made: the release it goes back to (`rollbacksOf`). */
-  readonly releaseRollbacks?: ReadonlyMap<string, string> | undefined;
+  /** HQ's releases, newest first: a roll back on its way is said by the release it goes back to. */
+  readonly releases?:
+    | ReadonlyArray<{ readonly tag: string; readonly rollbackOf?: string | undefined }>
+    | undefined;
   /**
    * Opens a change's own page — what it carries, what is stopping it, and the
    * verb that moves it.
@@ -1456,48 +1453,24 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         : others.find(({ item }) => item.project.id === targetProjectId(projectId))?.item;
     const productionStop =
       "stop" in projectFlow.production ? projectFlow.production.stop : undefined;
-    const productionItem = stopItem(productionStop?.id);
-    const servingOf = (item: T | undefined): StopServing =>
-      item === undefined
-        ? { kind: "unknown" }
-        : stopServing({
-            projectStatus: item.project.status,
-            services: item.services?.statuses,
-            routes: (item.addresses ?? []).filter(({ state }) => state === "live"),
-          });
-    // Until HQ's releases are read, a place is only what the platform alone says: partial.
-    const releases: ReleasesAnswer =
-      flow !== undefined && flow.releasesKnown !== false
-        ? { kind: "answered", failure: flow.releaseFailure, rollbacks: flow.releaseRollbacks }
-        : { kind: "waiting" };
+    // A place's state and line are one answer (`applicationPlaceFacts`): the menu's chips and its
+    // jump box read it as Places, Overview and the place page do.
+    const placeFacts = applicationPlaceFacts({
+      flow: projectFlow,
+      itemOf: stopItem,
+      deployments,
+      environments: flow === undefined ? undefined : [...flow.environments.values()],
+      releases: flow,
+      untold: flow?.releaseUntold ?? NO_UNTOLD,
+    });
     const stopName = (stop: GroupFlowStop) =>
       projectNameInApp(stopItem(stop.id)?.project) || stop.name;
-    const stages = projectFlow.stages.map((stop) => ({
-      name: stopName(stop),
-      stop,
-      serving: servingOf(stopItem(stop.id)),
-    }));
-    const productionServing = servingOf(productionItem);
-    const chipsRead = projectChips({
-      production: projectFlow.production,
-      building:
-        productionStop === undefined ? undefined : buildingOf(stopDeployments(productionStop.id)),
-      waiting: projectFlow.main.notLive,
-      waitingAtLeast: projectFlow.main.notLiveAtLeast,
-      changeCount: projectFlow.main.releaseSummary?.changeCount,
-      untold: flow?.releaseUntold ?? NO_UNTOLD,
-      serving: productionServing,
-      stages,
-      stagesBeingCreated: projectFlow.creatingStages.length > 0,
-      releases,
-    });
+    const stages = projectFlow.stages.map((stop) => ({ name: stopName(stop), stop }));
     // Where each stop is and how its releases went is HQ's word, as last read (`hqLink`).
-    const prodChip = group === undefined ? undefined : drawnChip(chipsRead.prod);
-    const stageChipDrawn = group === undefined ? undefined : drawnChip(chipsRead.stage);
+    const prodChip = group === undefined ? undefined : placeFacts.chip;
+    const stageChipDrawn = group === undefined ? undefined : placeFacts.stageChip;
     // Each stage as a place of its own says it: its dot and words in the jump box.
-    const stageChips = stages.map(({ stop, serving }) =>
-      drawnChip(stageStopChip({ stop, serving, releases })),
-    );
+    const stageChips = stages.map(({ stop }) => placeFacts.stageChips.get(stop.id));
     const projectName = groupName ?? group?.name ?? "";
     // The jump box finds each place, by its name under its project and by the project's, with the
     // dot and words its section gives it.

@@ -108,6 +108,9 @@ export interface ZeropsReleaseOffer {
 }
 
 /** One project's flow: its environments, what is waiting, what was released. */
+/** Whether HQ answered an application's releases: not yet, answered, or refused. */
+export type ReleasesRead = "unread" | "answered" | "refused";
+
 export interface ZeropsProjectFlow {
   readonly groupId: string;
   readonly declarations: CanonicalGroupStops["declarations"];
@@ -144,10 +147,12 @@ export interface ZeropsProjectFlow {
   /** Newest first. */
   readonly releases: ReadonlyArray<FlowReleaseRow>;
   /**
-   * Whether HQ has answered the application's releases: until then `releases` is empty for want
-   * of an answer, and production's chip says only what the platform says.
+   * Whether HQ answered the application's releases: `unread` while it is asked, `answered`, or
+   * `refused` where HQ's read of the application failed or ended without them. Until answered,
+   * `releases` is empty for want of an answer, and production's chip says only what the platform
+   * says.
    */
-  readonly releasesKnown: boolean;
+  readonly releasesRead: ReleasesRead;
   /**
    * The application's repositories with their `main`, as HQ last listed them; `undefined` until it
    * answered. What a history and a release read from.
@@ -294,6 +299,8 @@ export function joinProjectFlows(input: {
   readonly changes: ReadonlyMap<string, GroupChanges> | null;
   /** Why HQ has told nothing of them, while it does not answer. */
   readonly changesFailure: string | undefined;
+  /** The groups whose detail HQ refused or ended without their releases (`hqAppDetail.failure`). */
+  readonly releasesRefused?: ReadonlySet<string> | undefined;
   /** Why the grant withholds a project, by project id, for each project it withholds alone. */
   readonly withheld: ReadonlyMap<string, string>;
 }): ReadonlyMap<string, ZeropsProjectFlow> {
@@ -371,8 +378,15 @@ export function joinProjectFlows(input: {
     const permission = input.permissions.get(group.groupId);
     const live = input.live.get(group.groupId) ?? NOT_ASKED;
     const changesFailure = input.changesFailure;
+    const releasesRead: ReleasesRead =
+      records !== undefined
+        ? "answered"
+        : input.releasesRefused?.has(group.groupId) === true
+          ? "refused"
+          : "unread";
     const key = JSON.stringify([
       navigationOffer,
+      releasesRead,
       acceptedRelease,
       input.review,
       group.groupId,
@@ -403,7 +417,7 @@ export function joinProjectFlows(input: {
     if (flow === undefined) {
       flow = projectFlow(
         group,
-        { stops, records, changes, changesFailure },
+        { stops, records, releasesRead, changes, changesFailure },
         { repos, recipe, permission, live, navigationOffer, acceptedRelease, review: input.review },
         deploy,
         withheld,
@@ -463,6 +477,7 @@ function projectFlow(
     readonly stops: CanonicalGroupStops | undefined;
     /** Its releases as HQ records them, newest first; `undefined` until HQ answered. */
     readonly records: ReadonlyArray<Release> | undefined;
+    readonly releasesRead: ReleasesRead;
     readonly changes: GroupChanges | undefined;
     readonly changesFailure: string | undefined;
   },
@@ -589,7 +604,7 @@ function projectFlow(
     changesFailure: changes === undefined ? halves.changesFailure : undefined,
     merged: changes?.merged ?? [],
     releases: releaseRows,
-    releasesKnown: records !== undefined,
+    releasesRead: halves.releasesRead,
     repos,
     // A production the grant withholds is measured against nothing, and offers nothing.
     release:

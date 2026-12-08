@@ -11,7 +11,7 @@ import { useMemo } from "react";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { useApplicationOfProject } from "~/components/zerops/useGitEnvironmentFormInputs";
 import { useKnownMate } from "~/zerops/useZeropsMates";
-import { useApplicationPlaces } from "./system";
+import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import type { MatePanelProject } from "./MatePanelPlaces";
 
 const NO_ENVIRONMENT = "" as EnvironmentId;

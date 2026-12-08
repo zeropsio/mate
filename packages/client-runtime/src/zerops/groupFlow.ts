@@ -211,6 +211,11 @@ export interface GroupFlowStop {
   readonly state: GroupFlowStopState;
   /** What it runs or builds; `undefined` for nothing, or nothing known yet. */
   readonly version: DeployedVersion | undefined;
+  /**
+   * What it serves: its active version, also while a different one builds; `undefined` for
+   * nothing, or nothing known yet. Every place's version reads this (`placeVersion`).
+   */
+  readonly served: DeployedVersion | undefined;
   /** The active deploy while a different one builds. */
   readonly activeWhileDeploying?: Extract<Deployment, { readonly kind: "running" }>;
   /** What feeds it — `main` for a stage, `release` for a production; `undefined` undeclared. */
@@ -337,6 +342,14 @@ export const PRODUCTION_DEPLOYING = "Deploying…";
 export { STAGE_SETTING_UP } from "./stopComing.ts";
 
 function stopOf(input: GroupFlowStopInput): GroupFlowStop {
+  const stop = stopRead(input);
+  return {
+    ...stop,
+    served: stop.state === "deploying" ? stop.activeWhileDeploying?.version : stop.version,
+  };
+}
+
+function stopRead(input: GroupFlowStopInput): Omit<GroupFlowStop, "served"> {
   const { deployment, row } = input;
   if (row?.target?.kind === "git")
     return {

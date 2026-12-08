@@ -61,6 +61,7 @@ function join(input: {
   readonly permissions?: ReadonlyMap<string, ReleaseGate | undefined>;
   readonly live?: ReadonlyMap<string, ReleaseLive>;
   readonly withheld?: ReadonlyMap<string, string>;
+  readonly releasesRefused?: ReadonlySet<string>;
 }) {
   return joinProjectFlows({
     groups: GROUPS,
@@ -82,6 +83,7 @@ function join(input: {
     live: input.live ?? new Map(),
     changes: null,
     changesFailure: undefined,
+    releasesRefused: input.releasesRefused,
     withheld: input.withheld ?? NOTHING_WITHHELD,
   });
 }
@@ -377,4 +379,11 @@ it("PJ94: A change HQ's held detail says merged is listed only as merged, never 
   expect(changes?.merged.map((pull) => [pull.repository, pull.number, pull.merged])).toEqual([
     ["api", 26, true],
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | .has(group.groupId) === true → .has(group.groupId) === false
+it("PJ+1: Whether HQ answered the releases is unread, answered or refused; breaks: a read HQ refused waits forever as unread, or an unread one draws as answered with no releases", () => {
+  expect(join({}).get("g1")?.releasesRead).toBe("unread");
+  expect(join({ releasesRefused: new Set(["g1"]) }).get("g1")?.releasesRead).toBe("refused");
+  expect(join({ releases: new Map([["g1", []]]) }).get("g1")?.releasesRead).toBe("answered");
 });

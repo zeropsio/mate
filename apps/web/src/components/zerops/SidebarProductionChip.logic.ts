@@ -160,17 +160,6 @@ export type ReleasesAnswer =
     }
   | { readonly kind: "waiting" };
 
-/** HQ's roll backs among a flow's releases, by the tag each made (`ReleasesAnswer.rollbacks`). */
-export function rollbacksOf(
-  releases: ReadonlyArray<{ readonly tag: string; readonly rollbackOf?: string | undefined }>,
-): ReadonlyMap<string, string> {
-  return new Map(
-    releases.flatMap(({ tag, rollbackOf }) =>
-      rollbackOf === undefined ? [] : [[tag, rollbackOf] as const],
-    ),
-  );
-}
-
 /** What is on its way, as the chip says it: a roll back by what it goes back to. */
 function onItsWayWords(chip: ProductionChip): string | undefined {
   if (chip.next === undefined) return undefined;
@@ -238,10 +227,8 @@ function chipOf(
  */
 export function productionChip(input: {
   readonly production: GroupFlowProduction;
-  /** A deploy running on production: what served before it, and what it builds. */
-  readonly building:
-    | { readonly from: string | undefined; readonly to: string | undefined }
-    | undefined;
+  /** A deploy running on production: what it builds. */
+  readonly building: { readonly to: string | undefined } | undefined;
   /** Changes merged and not live (`GroupFlowMain.notLive`). */
   readonly waiting: number;
   /** Whether that is only how many at least (`GroupFlowMain.notLiveAtLeast`). */
@@ -259,8 +246,8 @@ export function productionChip(input: {
     return NONE;
   if (production.stop.git !== undefined)
     return { kind: "chip", chip: gitChip("prod", production.stop.git) };
-  const served =
-    input.building === undefined ? production.stop.version?.label : input.building.from;
+  // What production serves, also while a build runs: never the version being built.
+  const served = production.stop.served?.label;
   const waiting = input.waiting > 0 ? input.waiting : undefined;
   const { serving, waitingAtLeast, untold, changeCount } = input;
   const rollsBack = (next: string | undefined) =>
@@ -322,19 +309,14 @@ export function productionChip(input: {
 }
 
 /**
- * A deploy running on a stop, as the platform pushed it: what served before it
- * (`undefined` where nothing did, or nothing says) and what it builds.
+ * A deploy running on a stop, as the platform pushed it: what it builds. What serves meanwhile is
+ * the place's version (`placeVersion`).
  */
 export function buildingOf(
   deployment: Shown<Deployment> | undefined,
-): { readonly from: string | undefined; readonly to: string | undefined } | undefined {
+): { readonly to: string | undefined } | undefined {
   const building = deployBuilding(deployment);
-  if (building === undefined) return undefined;
-  const { previous, version } = building;
-  return {
-    from: previous?.kind === "running" ? previous.version.label : undefined,
-    to: version.label,
-  };
+  return building === undefined ? undefined : { to: building.version.label };
 }
 
 /** A stage's slot on the chip: a deploy's own name, else the branch it follows, else its commit. */
@@ -453,9 +435,7 @@ export function stageChip(input: {
 /** Both chips a project's heading wears, each only where the project has it. */
 export function projectChips(input: {
   readonly production: GroupFlowProduction;
-  readonly building:
-    | { readonly from: string | undefined; readonly to: string | undefined }
-    | undefined;
+  readonly building: { readonly to: string | undefined } | undefined;
   /** Changes merged and not live (`GroupFlowMain.notLive`). */
   readonly waiting: number;
   /** Whether that is only how many at least (`GroupFlowMain.notLiveAtLeast`). */

@@ -56,7 +56,6 @@ import {
   type SidebarProjectFlow,
   type SidebarZeropsTreeProps,
 } from "./zerops/SidebarZeropsTree";
-import { rollbacksOf } from "./zerops/SidebarProductionChip.logic";
 import { useMatesActivity } from "../zerops/useZeropsAgentActivity";
 import { useSidebarMateActions } from "./zerops/mateActions/useSidebarMateActions";
 import { stoppedCreationsOf } from "./zerops/SidebarZeropsTree.logic";
@@ -172,7 +171,6 @@ export default function Sidebar() {
     (groupId: string): SidebarProjectFlow | undefined => {
       const flow = zeropsProjectFlows.get(groupId);
       if (flow === undefined) return undefined;
-      const rollbacks = rollbacksOf(flow.releases);
       return {
         pullRequests: flow.pullRequests,
         changeStandings: flow.changeStandings,
@@ -193,11 +191,11 @@ export default function Sidebar() {
         mateTier: flow.mateTier,
         outside: flow.outside,
         // Until HQ answers the releases, production's chip says only what the platform says.
-        releasesKnown: flow.releasesKnown,
+        releasesRead: flow.releasesRead,
         // The release that did not go through, which turns the chip amber.
         releaseFailure: flow.releaseFailure,
-        // HQ's roll backs: production's chip says one on its way by what it goes back to.
-        releaseRollbacks: rollbacks,
+        // HQ's releases: production's chip says a roll back on its way by what it goes back to.
+        releases: flow.releases,
         // What the project menu's *Add stage* and *Put it live* are offered from.
         recipeRead: flow.recipeRead,
         recipeTiers: flow.recipeTiers,

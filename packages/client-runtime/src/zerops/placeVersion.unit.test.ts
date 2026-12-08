@@ -5,8 +5,7 @@ import { placeVersion } from "./placeVersion.ts";
 
 const running = (sha: string) =>
   ({
-    state: "deployed",
-    version: { name: undefined, commit: sha, sha, taggedBy: undefined, label: sha },
+    served: { name: undefined, commit: sha, sha, taggedBy: undefined, label: sha },
   }) as const;
 
 // witness: packages/client-runtime/src/zerops/placeVersion.ts | commit === undefined ? undefined : merged.find((entry) => sameCommit(commit, shaOf(entry))); → merged.at(0);

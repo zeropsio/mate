@@ -133,7 +133,7 @@ import { ProcessBlock } from "../process/ProcessBlock";
 import { WorkSheet } from "./WorkSheet";
 import { mirrorDivergedSince } from "../gitMirror.logic";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
-import { useApplicationPlaces } from "../system/useApplicationPlaces";
+import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useChangeReviewRead, useReviewFiles } from "./reviewReads";
 import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";

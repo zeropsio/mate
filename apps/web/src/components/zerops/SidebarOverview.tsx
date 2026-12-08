@@ -71,7 +71,7 @@ export function overviewProjectsOf(input: {
                 }).kind,
         };
       }),
-      releaseFailed: flow?.releasesKnown === true && flow.releaseFailure !== undefined,
+      releaseFailed: flow?.releasesRead === "answered" && flow.releaseFailure !== undefined,
       releasing: flow?.release.inFlight !== undefined,
     });
   });

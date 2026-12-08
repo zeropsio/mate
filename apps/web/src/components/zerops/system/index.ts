@@ -26,4 +26,3 @@ export { RunningClock, RunningLine, RunningNow } from "./RunningLine";
 export { SectionAction } from "./SectionAction";
 export { ServiceList, ServiceRow } from "./ServiceRow";
 export { serviceRunsLine } from "./ServiceRow.logic";
-export { useApplicationPlaces } from "./useApplicationPlaces";

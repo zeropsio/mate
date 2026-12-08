@@ -70,7 +70,7 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
     const stage = isProduction
       ? undefined
       : groupFlow?.stages.find(({ id }) => id === line.projectId);
-    // What runs there, as every surface writes it (`placeVersion`).
+    // What runs there, also while a build runs, as every surface writes it (`placeVersion`).
     const runs = line.addressVersion?.label;
     const since = isProduction
       ? application.productionSince
@@ -103,7 +103,6 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
           : line.stageStanding?.tier === "stage"
             ? line.stageStanding
             : undefined;
-    const version = isProduction ? (chip?.version ?? flow?.productionRelease?.tag) : undefined;
     const row = settingsPlaceRow(line, {
       projectId: withheld === null ? projectId : undefined,
       gitBranch: branch === "—" ? undefined : branch,
@@ -120,9 +119,8 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
       slot,
       standing,
       withheld,
-      version,
       since: addressTime(since),
-      brought: isProduction && !outside && !slot ? broughtWords(version) : undefined,
+      brought: isProduction && !outside && !slot ? broughtWords(runs) : undefined,
       fix:
         chip === undefined
           ? undefined

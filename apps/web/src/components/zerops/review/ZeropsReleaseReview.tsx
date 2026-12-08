@@ -389,7 +389,7 @@ function ReleaseData({
   // When releases first become known, "See why" follows the same failure as the Next Release bar.
   // "Review a new release" returns to the offer.
   const [reopened, setReopened] = useState<string | null | undefined>(undefined);
-  if (reopened === undefined && flow.releasesKnown)
+  if (reopened === undefined && flow.releasesRead === "answered")
     setReopened(
       flow.release.git !== undefined || releaseAnswer?.inFlight != null || made !== undefined
         ? null

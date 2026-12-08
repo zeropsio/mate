@@ -843,6 +843,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
         ],
       ]),
       releaseOffered: true,
+      releasesRead: "answered",
       releaseContents: changes(
         "Add a search box above the list",
         "Rename the app in the page title",
@@ -921,6 +922,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
         ],
       ]),
       releaseOffered: true,
+      releasesRead: "answered",
       // Twelve behind: the number a production reaches when nobody released
       // for a fortnight, and the list a hover cannot hold.
       releaseContents: changes(
@@ -959,6 +961,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
         ],
       ]),
       releaseOffered: false,
+      releasesRead: "answered",
       recipeRead: true,
       recipeTiers: ["stage", "production"],
     },
@@ -991,6 +994,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
         ],
       ]),
       releaseOffered: false,
+      releasesRead: "answered",
     },
   ],
   [
@@ -999,6 +1003,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
       pullRequests: [],
       environments: new Map(),
       releaseOffered: false,
+      releasesRead: "answered",
       recipeRead: true,
       recipeTiers: ["stage", "production"],
     },
@@ -1013,6 +1018,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
       ],
       environments: new Map(),
       releaseOffered: false,
+      releasesRead: "answered",
       recipeRead: true,
       recipeTiers: ["stage", "production"],
     },
@@ -1124,6 +1130,7 @@ function stageComingSet() {
             ["harbor-stage", environment({ projectId: "harbor-stage", tone: "pending" })],
           ]),
           releaseOffered: false,
+          releasesRead: "answered",
         },
       ],
     ]),
@@ -1165,6 +1172,7 @@ function releaseMarkSet() {
             ],
           ]),
           releaseOffered: true,
+          releasesRead: "answered",
           releaseCarries: 6,
           releaseSummary: { total: 6, changeCount: 6, atLeast: false },
         },
@@ -1200,7 +1208,12 @@ function rowRoomSet() {
       },
     } as CandidateRow;
   };
-  const calm = { pullRequests: [], environments: new Map(), releaseOffered: false };
+  const calm = {
+    pullRequests: [],
+    environments: new Map(),
+    releaseOffered: false,
+    releasesRead: "answered" as const,
+  };
   return {
     candidates: [
       candidate("orbit-ugo", "Ugo", orbit.mate()),
@@ -1274,7 +1287,12 @@ function crewWaitsSet() {
   const fen = "kiln-fen";
   const gus = "kiln-gus";
   const hal = "kiln-hal";
-  const base = { pullRequests: [], environments: new Map(), releaseOffered: false };
+  const base = {
+    pullRequests: [],
+    environments: new Map(),
+    releaseOffered: false,
+    releasesRead: "answered" as const,
+  };
   const draft = (mateProjectId: string, number: number, title: string) => ({
     ...navigationStandingLiteral(number, title, standingLiterals.ready),
     mateProjectId,

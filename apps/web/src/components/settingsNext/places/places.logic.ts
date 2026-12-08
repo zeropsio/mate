@@ -143,8 +143,6 @@ export function settingsPlaceRow(
       | ReadonlyArray<{ readonly repo: string; readonly url: string }>
       | undefined;
     readonly stage?: GroupFlowStop | undefined;
-    /** Production's release where its place version is unread (`placeVersion` writes the rest). */
-    readonly version?: string | undefined;
     readonly since?: string | undefined;
     readonly brought?: string | undefined;
     readonly fix?: Omit<Parameters<typeof fixProblemOf>[0], "name"> | undefined;
@@ -189,9 +187,7 @@ export function settingsPlaceRow(
   const downWithFailedDeploy = fix?.chip.state === "down" && fix.failure?.kind === "deploy-failed";
   const standingText = standing?.text ?? line.words.join(" · ");
   const version =
-    withheld != null || outside || input.slot
-      ? undefined
-      : (line.addressVersion?.label ?? input.version);
+    withheld != null || outside || input.slot ? undefined : line.addressVersion?.label;
   const problem =
     state === "failing" && fix !== undefined
       ? fixProblemOf({ ...fix, name: line.name })
