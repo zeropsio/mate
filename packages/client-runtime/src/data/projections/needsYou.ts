@@ -1,5 +1,6 @@
 import type { MateAttentionQuestion, ZeropsUserId } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { workReference, type HqWorkAsk, type HqWorkState } from "@t3tools/shared/hqWork";
 import { crewTaskReviewable } from "../../zerops/crew/crewAccess.ts";
 import { crewRunStanding } from "../../zerops/crew/crewRunStanding.ts";
@@ -189,8 +190,13 @@ export const needsYou: Projection<string, NeedsYouRead> = {
 
     // Which Mate the waiting work is with and where it stands: from its Work row while the open
     // application's surfaces hold its `app-work` (with its card; a released scope's kept rows go
-    // stale), else from the Mate whose current Work it is, as navigation says it for every one.
-    const workOf = (appId: string, key: string) => {
+    // stale), else from navigation, which says it for every application: the Mate whose current
+    // Work it is, else for a change the change's own Mate and HQ's verdict on its Work.
+    const workOf = (
+      appId: string,
+      key: string,
+      told?: Pick<HqNavigationChange, "mateProjectId" | "work">,
+    ) => {
       const rowId = appWorkRecordId(appId, `work:${key}`);
       const fact = read.stream(hqAppWorkScope(orgId, appId)).demanded
         ? read.fact("hqAppWork", rowId)
@@ -198,7 +204,8 @@ export const needsYou: Projection<string, NeedsYouRead> = {
       const row = fact?.kind === "known" && fact.value.kind === "row" ? fact.value.value : null;
       const current = currentWork.get(rowId);
       const mate = row?.mate;
-      const projectId = mate === undefined ? (current?.projectId ?? null) : mate;
+      const projectId =
+        mate === undefined ? (current?.projectId ?? told?.mateProjectId ?? null) : mate;
       if (row != null)
         return {
           projectId,
@@ -209,14 +216,14 @@ export const needsYou: Projection<string, NeedsYouRead> = {
           },
           card: { title: row.title, conversations: row.conversations },
         };
-      const state = knownWorkState(current?.work.state);
-      if (current === undefined || state === undefined) return { projectId };
+      const state = knownWorkState(current?.work.state ?? told?.work?.state);
+      if (state === undefined) return { projectId };
       return {
         projectId,
         stand: {
           state,
           number: workReference(key).change?.number,
-          ...(current.work.failed?.length ? { failed: true } : {}),
+          ...(current?.work.failed?.length ? { failed: true } : {}),
         },
       };
     };
@@ -236,7 +243,7 @@ export const needsYou: Projection<string, NeedsYouRead> = {
               );
         // A Draft another Draft holds waits on nobody: its holder's own ask tells it.
         if (told !== undefined && toldByItsHolder(told)) continue;
-        items.push({ kind: "work", appId, sourceKey, ask, ...workOf(appId, sourceKey) });
+        items.push({ kind: "work", appId, sourceKey, ask, ...workOf(appId, sourceKey, told) });
       }
 
       const board = boardWaitsOf(app, appId, viewer);

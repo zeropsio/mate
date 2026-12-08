@@ -482,3 +482,61 @@ it("PJ+1: Needs you takes a waiting Work's phase from its Mate's current Work in
   });
   expect(read().items).toEqual([fromNavigation]);
 });
+
+// witness: packages/client-runtime/src/data/projections/needsYou.ts | mate === undefined ? (current?.projectId ?? told?.mateProjectId ?? null) : mate; → mate === undefined ? (current?.projectId ?? null) : mate;
+it("PJ+3: Needs you lists a waiting change that is not its Mate's current Work with that Mate and HQ's phase from navigation's change; breaks: the change waits in the count but on no Mate's row, card or conversation unless every application's Work is held", () => {
+  const { store, read } = account();
+  const ask = { kind: "accept", since: at } as const;
+  app(store, {
+    asks: { "c:api:1": ask },
+    changes: [
+      {
+        repo: "api",
+        number: 1,
+        title: "Faster checkout",
+        mateProjectId: projectId,
+        state: "open",
+        standing: { draft: { kind: "ready" }, change: null },
+        asks: true,
+        may: ["review", "accept"],
+        hasHead: true,
+        updatedAt: at,
+        work: { key: "c:api:1", state: "checked", stands: null },
+      },
+    ],
+  });
+  baseline(store, placementsScope(orgId), [
+    {
+      family: "placement",
+      id: projectId,
+      revision,
+      value: {
+        projectId,
+        appId,
+        kind: "mate",
+        mate: {
+          face: "wren",
+          work: {
+            key: "c:api:2",
+            state: "making",
+            standing: null,
+            title: "Another draft",
+            liveTag: null,
+            busy: [],
+            failed: [],
+          },
+        },
+      },
+    },
+  ]);
+  const item = {
+    kind: "work",
+    appId,
+    projectId,
+    sourceKey: "c:api:1",
+    ask,
+    stand: { state: "checked", number: 1 },
+  };
+  expect(read().items).toEqual([item]);
+  expect(read().byMate[projectId]).toEqual({ items: [item], count: 1 });
+});
