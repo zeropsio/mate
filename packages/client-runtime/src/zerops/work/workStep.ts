@@ -275,8 +275,6 @@ export interface WorkStepApp {
   readonly name?: string | undefined;
   readonly ladder?: ApplicationLadder | undefined;
   readonly answer?: Pick<HqWork, "release" | "live"> | undefined;
-  readonly releaseAction?: "release" | "put-live" | undefined;
-  readonly mayRelease?: boolean | undefined;
   readonly releaseRun?:
     | {
         readonly tag: string;
@@ -288,7 +286,6 @@ export interface WorkStepApp {
         readonly first?: boolean | undefined;
       }
     | undefined;
-  readonly gitProductionBranch?: string | undefined;
   readonly automaticMergeWithheld?: boolean | undefined;
   readonly draftModeHint?: boolean | undefined;
   readonly disconnectedCount?: number | undefined;
@@ -458,7 +455,6 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
   const stage = stageLine(mergeOnStage, { kind: "work" });
   const domain = app.domain === undefined ? undefined : domainOffer(app.domain);
   const release = app.answer?.release;
-  const tag = release?.tag ?? undefined;
   const oldTag = app.answer?.live?.tag;
   const recovery = (failure: WorkRecovery["failure"]) =>
     !watcher && reader.canRecover === true ? workRecoveryPress(row.ask, failure, mate) : undefined;
@@ -847,14 +843,6 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
     const run = app.releaseRun;
     const settingUp = release?.inFlight == null && run?.first === true && run.step !== undefined;
     const inFlight = release?.inFlight ?? (settingUp ? run.tag : undefined);
-    const releasePress =
-      carried && !watcher && app.releaseAction === "release" && tag !== undefined
-        ? offered("release", WORK_PRESS_WORDS.release(tag), { kind: "release" })
-        : undefined;
-    const first =
-      carried && !watcher && app.releaseAction === "put-live"
-        ? offered("put-live", WORK_PRESS_WORDS.first, { kind: "put-live" })
-        : undefined;
     const opts = { menu: askMate };
     if (carried && inFlight != null) {
       const active = run?.tag === inFlight ? run : undefined;
@@ -888,8 +876,6 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
       );
     }
     if (failed.includes("release") && run?.failure !== undefined && run.mine) {
-      const retry =
-        releasePress === undefined ? [] : [{ ...releasePress, label: `Release ${tag} again…` }];
       return cell(
         failed.includes("stage") ? "M2+M14" : "M14",
         {
@@ -898,18 +884,11 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
           oldTag,
           first: run.first,
         },
-        { ...primary(recovery("release")), menu: [...retry, ...askMate] },
+        { ...primary(recovery("release")), menu: askMate },
       );
     }
     if (failed.includes("stage"))
-      return cell(
-        "M2",
-        { reason, oldTag },
-        {
-          ...primary(recovery("stage")),
-          menu: releasePress === undefined ? askMate : [releasePress, ...askMate],
-        },
-      );
+      return cell("M2", { reason, oldTag }, { ...primary(recovery("stage")), menu: askMate });
     if (failed.includes("release")) return cell("M14b", {}, { ...opts, composer: "none" });
     if (mergeOnStage?.kind === "git" && stage?.tone !== undefined) {
       const check = stage.check;
@@ -952,35 +931,6 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
       return cell("M7", {}, { ...opts, composer: "receipt" });
     }
     if (stands?.release === "pending") return cell("M6", {}, { ...opts, composer: "none" });
-    if (release?.reason === "first-setup" && carried) {
-      if (first !== undefined)
-        return cell("M8", { tag, stage }, { ...opts, primary: first, composer: fold });
-      if (app.mayRelease === false) return cell("M9", {}, { ...opts, composer: "receipt" });
-    }
-    if (carried && app.mayRelease === false && tag !== undefined)
-      return cell(
-        "M5",
-        { tag, app: app.name },
-        { composer: "receipt", menu: [offered("board", "Board", { kind: "board" }), ...askMate] },
-      );
-    if (releasePress !== undefined) {
-      const id =
-        app.gitProductionBranch !== undefined ? "M11" : stands?.stage === true ? "M3" : "M4";
-      const tryStage =
-        id === "M3" && row.stageAddress !== undefined
-          ? offered("try-stage", "Try on Stage ↗", { kind: "open", url: row.stageAddress.url })
-          : undefined;
-      return cell(
-        id,
-        { tag, stage, branch: app.gitProductionBranch },
-        {
-          ...opts,
-          primary: tryStage ?? releasePress,
-          ...(tryStage === undefined ? {} : { menu: [releasePress, ...askMate] }),
-          composer: fold,
-        },
-      );
-    }
     if (why === "no-candidate") return cell("M19", {}, { ...opts, composer: "none" });
     return cell("M15", { releaseReason: release?.reason }, { ...opts, composer: "receipt" });
   }

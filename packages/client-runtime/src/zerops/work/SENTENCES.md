@@ -42,18 +42,12 @@ next: WSA163
 - WSA40 — M1 keeps a Stage build on its work while that build is running
 - WSA41 — M1g uses Stage’s Git verdict for this work while its push is incomplete
 - WSA42 — M2 keeps Stage recovery on the merge whose build failed
-- WSA43 — M3 folds a work proved on Stage into its carried release
-- WSA44 — M4 offers release on carried work without a Stage run
-- WSA45 — M5 keeps the carried receipt readable and gives a non-releaser Board
 - WSA46 — M6 keeps the release press out while membership is pending
 - WSA47 — M7 keeps a receipt for a work outside the selected release
-- WSA48 — M8 opens the put-live sheet for work carried in the first release
-- WSA49 — M9 keeps first Production setup away from a reader without the offer
 - WSA50 — M10 points to Places when Production is managed elsewhere
-- WSA51 — M11 describes the production branch when its carried release pushes to Git
 - WSA52 — M12 keeps the release run in the initiator’s composer
 - WSA53 — M13 keeps a receipt while someone else runs a carried release
-- WSA54 — M14 leaves Release again in the menu after the reader’s release failed
+- WSA54 — M14 asks the reader whose release failed to recover it
 - WSA55 — M14b does not ask a reader to recover someone else’s release
 - WSA56 — M2+M14 uses a single recovery for both failures on the same work
 - WSA57 — M15 keeps a receipt while Git evidence holds a release closed
@@ -78,7 +72,6 @@ next: WSA163
 - WSA76 — HQ try-again shows the stopped rule while a full detail is still arriving
 - WSA77 — HQ rebuild keeps the admitted rebuild write pinned to its accepted version
 - WSA78 — HQ reconnect leaves the right to reconnect with the admitted reader
-- WSA79 — R6 names release membership only after Merge and the membership answer
 - WSA80 — An accepted run suppresses a lingering review ask while the check is busy
 - WSA82 — A work a person holds names its Mate, never that person, in the Mate's moves: a conflict offers asking the Mate to bring main in by the Mate's name; breaks: the press reads "Ask Ales to merge main into it" though it asks the Mate
 - WSA83 — Production follows the release outcome and attributes an in-flight release to its requester

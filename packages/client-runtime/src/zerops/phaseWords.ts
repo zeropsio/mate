@@ -227,8 +227,6 @@ export const WORK_PRESS_WORDS = {
   seeWhy: "See why",
   stage: "Add stage",
   review: "Review release",
-  release: (tag: string) => `Release ${tag}…`,
-  first: "Put it live…",
 } as const;
 
 /**
@@ -382,7 +380,8 @@ const turn = "waits its turn";
 const untaken = "not taken";
 const checked = "checked";
 const inMain = "in main";
-const notLive = "merged · not live yet";
+/** A merged change that no release has taken live yet. */
+export const NOT_LIVE_WORD = "merged · not live yet";
 const live = (tag?: string) => (tag === undefined ? "live" : `live in ${tag}`);
 const checking = (progress?: string) =>
   progress === undefined ? "checking" : `checking · ${progress}`;
@@ -401,7 +400,6 @@ interface CellEvidence {
   readonly title?: string | undefined;
   readonly reason?: string | undefined;
   readonly repo?: string | undefined;
-  readonly branch?: string | undefined;
   readonly count?: number | undefined;
   readonly progress?: string | undefined;
   readonly stage?:
@@ -609,28 +607,9 @@ export const WORK_CELLS = {
       because("Stage couldn’t build main with it", reason) +
         (oldTag === undefined ? " Production is untouched." : ` Production keeps ${oldTag}.`),
     ),
-  M3: ({ stage, tag }) => quiet(notLive, stage?.text ?? `In main. Release ${tag} takes it live.`),
-  M4: ({ tag }) => quiet(notLive, `In main. Release ${tag} takes it live.`),
-  M5: ({ app, tag }) =>
-    quiet(
-      notLive,
-      `In main. You can’t release${app === undefined ? " here" : ` in ${app}`}; someone who can puts ${tag} live.`,
-    ),
   M6: () => quiet(inMain, "Working out what the next release carries…"),
   M7: () => quiet(inMain, "In main. The selected release doesn’t carry it."),
-  M8: ({ tag, stage }) =>
-    quiet(
-      notLive,
-      `${stage?.link === undefined ? "" : "On Stage. "}Put it live creates Production at its own address${tag === undefined ? "." : ` and makes this part of its first version, ${tag}.`}`,
-    ),
-  M9: () =>
-    quiet(notLive, "Production isn’t set up. Someone who manages the project can put it live."),
   M10: () => quiet(inMain, "Production runs outside Mate, which has no release for this work."),
-  M11: ({ tag, branch }) =>
-    quiet(
-      notLive,
-      `Release ${tag} pushes it to ${branch}; the repository handles what happens next.`,
-    ),
   M12: ({ first, app, tag, oldTag, progress }) =>
     running(
       [first ? `putting ${app ?? "the app"} live` : `releasing ${tag}`, progress]

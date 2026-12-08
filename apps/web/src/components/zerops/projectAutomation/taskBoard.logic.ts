@@ -6,10 +6,10 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import {
   heldMoveStanding,
-  workCellText,
   workPhase,
   workWordWithoutTurn,
   FAILED_WORD,
+  NOT_LIVE_WORD,
   showsWorkNumber,
   STOPPED_WORD,
   WORK_CARD_WORDS,
@@ -1237,7 +1237,7 @@ export function taskStageWords(
     (linked.length > 0 && linked.every((status) => status?.kind === "arrived"))
   )
     return {
-      words: linked[0]?.word ?? workCellText("M3", { mate: "Its Mate" }).word,
+      words: linked[0]?.word ?? NOT_LIVE_WORD,
       failed: false,
     };
   return null;

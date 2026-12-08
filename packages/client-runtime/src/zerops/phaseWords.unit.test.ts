@@ -1,12 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import {
-  PLACE_WORDS,
-  showsWorkNumber,
-  WORK_PLACE_WORDS,
-  WORK_PRESS_WORDS,
-  type WorkStop,
-} from "./phaseWords.ts";
+import { PLACE_WORDS, showsWorkNumber, WORK_PLACE_WORDS, type WorkStop } from "./phaseWords.ts";
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | first: "Not live yet", → first: "Production",
 it("ZV510: The place words distinguish Stage at the live version from first production", () => {
@@ -18,7 +12,6 @@ it("ZV510: The place words distinguish Stage at the live version from first prod
     WORK_PLACE_WORDS.live("v2", "1 Dec, 19:44"),
     WORK_PLACE_WORDS.release("v2"),
     WORK_PLACE_WORDS.first,
-    WORK_PRESS_WORDS.first,
   ]).toEqual([
     "3 merged since v2",
     "takes the merge",
@@ -27,7 +20,6 @@ it("ZV510: The place words distinguish Stage at the live version from first prod
     "v2 · since 1 Dec, 19:44",
     "Production runs v2",
     "Not live yet",
-    "Put it live…",
   ]);
 });
 

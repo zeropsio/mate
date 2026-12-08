@@ -62,11 +62,9 @@ const release = {
 const previous = { tag: "v1.2.0", at };
 const releaseApp = {
   answer: { release, live: previous },
-  releaseAction: "release",
 } satisfies WorkStepApp;
 const setupApp = {
   answer: { release: { ...release, gate: "closed", reason: "first-setup" }, live: null },
-  releaseAction: "put-live",
 } satisfies WorkStepApp;
 const activeApp = {
   answer: {
@@ -572,7 +570,7 @@ it("WSA39: C13 offers Reconnect only on the owning reader’s ask", () => {
   check({ ...change, ask: ask("reconnect") }, { cell: "C13", primary: "reconnect", waits: true });
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("M1", → return cell("M3",
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("M1", → return cell("M6",
 it("WSA40: M1 keeps a Stage build on its work while that build is running", () => {
   check(
     { ...merged, busy: ["stage"], stage: { kind: "building", place } },
@@ -651,44 +649,6 @@ it("WSA158: A merged change whose own Work record says Stage deploys it reads M1
   expect({ cell: step.cell, tone: step.tone }).toEqual({ cell: "M1", tone: "busy" });
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | stands?.stage === true ? "M3" : "M4" → stands?.stage === false ? "M3" : "M4"
-it("WSA43: M3 folds a work proved on Stage into its carried release", () => {
-  check(
-    {
-      ...included,
-      stageAddress: address,
-      stage: {
-        kind: "ahead",
-        place,
-        count: 1,
-        liveTag: previous.tag,
-        first: false,
-        together: true,
-      },
-    },
-    { cell: "M3", primary: "try-stage", menu: ["release"], composer: "fold:candidate" },
-    releaseApp,
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | stands?.stage === true ? "M3" : "M4" → stands?.stage === true ? "M3" : "M3"
-it("WSA44: M4 offers release on carried work without a Stage run", () => {
-  check(
-    { ...included, stands: { ...carried, stage: false } },
-    { cell: "M4", primary: "release", composer: "fold:candidate" },
-    releaseApp,
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | "M5", → "M4",
-it("WSA45: M5 keeps the carried receipt readable and gives a non-releaser Board", () => {
-  check(
-    included,
-    { cell: "M5", primary: null, composer: "receipt", menu: ["board"], explains: "Postcards" },
-    { ...releaseApp, mayRelease: false, releaseAction: undefined, name: "Postcards" },
-  );
-});
-
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("M6", → return cell("M15",
 it("WSA46: M6 keeps the release press out while membership is pending", () => {
   check(
@@ -707,34 +667,11 @@ it("WSA47: M7 keeps a receipt for a work outside the selected release", () => {
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("M8", → return cell("M4",
-it("WSA48: M8 opens the put-live sheet for work carried in the first release", () => {
-  check(included, { cell: "M8", primary: "put-live", composer: "fold:candidate" }, setupApp);
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("M9", → return cell("M8",
-it("WSA49: M9 keeps first Production setup away from a reader without the offer", () => {
-  check(
-    included,
-    { cell: "M9", primary: null, composer: "receipt" },
-    { ...setupApp, mayRelease: false, releaseAction: undefined },
-  );
-});
-
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | "M10", → "M7",
 it("WSA50: M10 points to Places when Production is managed elsewhere", () => {
   check(
     { ...merged, stands: { ...outside, reason: "outside-production" } },
     { cell: "M10", primary: null, menu: ["places"], composer: "receipt" },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | app.gitProductionBranch !== undefined ? "M11" → app.gitProductionBranch === undefined ? "M11"
-it("WSA51: M11 describes the production branch when its carried release pushes to Git", () => {
-  check(
-    included,
-    { cell: "M11", primary: "release", explains: "production" },
-    { ...releaseApp, gitProductionBranch: "production" },
   );
 });
 
@@ -757,10 +694,10 @@ it("WSA53: M13 keeps a receipt while someone else runs a carried release", () =>
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | ? "M2+M14" : "M14" → ? "M2+M14" : "M2"
-it("WSA54: M14 leaves Release again in the menu after the reader’s release failed", () => {
+it("WSA54: M14 asks the reader whose release failed to recover it", () => {
   check(
     { ...included, failed: ["release"], ask: ask("fix") },
-    { cell: "M14", primary: "recover", menu: ["release"], tone: "failed" },
+    { cell: "M14", primary: "recover", tone: "failed" },
     stalledApp,
   );
 });
@@ -778,7 +715,7 @@ it("WSA55: M14b does not ask a reader to recover someone else’s release", () =
 it("WSA56: M2+M14 uses a single recovery for both failures on the same work", () => {
   check(
     { ...included, failed: ["stage", "release"], ask: ask("fix") },
-    { cell: "M2+M14", primary: "recover", menu: ["release"], tone: "failed" },
+    { cell: "M2+M14", primary: "recover", tone: "failed" },
     stalledApp,
   );
 });
@@ -803,7 +740,7 @@ it("WSA58: M16 keeps unknown Production history away from the release offer", ()
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | "M17", → "M8",
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | "M17", → "M18",
 it("WSA59: M17 does not fold work outside the first release into Put it live", () => {
   check({ ...merged, stands: outside }, { cell: "M17", primary: null, composer: "none" }, setupApp);
 });
@@ -947,18 +884,6 @@ it("WSA78: HQ reconnect leaves the right to reconnect with the admitted reader",
   check(
     { ...change, detail, ask: null },
     { cell: "C13", primary: null, waits: false, explains: "organisation owner or admin" },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | carried && !watcher && app.releaseAction === "release" → !watcher && app.releaseAction === "release"
-it("WSA79: R6 names release membership only after Merge and the membership answer", () => {
-  const before = workStep({ ...change, detail: mergeable, ask: ask("merge") }, releaseApp, reader);
-  expect(before.explain).not.toContain(release.tag);
-  check({ ...merged, stands: null }, { cell: "M15", primary: null }, releaseApp);
-  check(
-    { ...included, stands: { ...carried, stage: false } },
-    { cell: "M4", primary: "release", explains: release.tag },
-    releaseApp,
   );
 });
 
