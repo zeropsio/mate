@@ -15,9 +15,9 @@ it("ZV417: Try on today's main describes HQ T18 and T9 holding Merge until the b
   });
 });
 
-// witness: packages/client-runtime/src/zerops/applicationLadder.ts | const github = changeUsesGithub({ githubRepos, repo, mergeRoute }); → const github = changeUsesGithub({ githubRepos, repo });
+// witness: packages/client-runtime/src/zerops/applicationLadder.ts | return mergeRoute?.via === "github"; → return mergeRoute !== undefined;
 it("ZV500: Acceptance names what the recorded merge route creates and where checked work waits for a merger", () => {
-  const context = { repo: "web", githubRepos: ["web"] };
+  const context = { repo: "web", mergeRoute: { via: "github" } } as const;
   expect(changePressWords("accept", context)).toEqual({
     label: "Accept",
     sentence: "Checks this version. If it passes, it becomes a change and a PR on GitHub.",
@@ -37,6 +37,13 @@ it("ZV500: Acceptance names what the recorded merge route creates and where chec
     label: "Ask a merger to merge",
     sentence: `A merger sees it waiting under ${PHASE_WORDS.preview}.`,
   });
+});
+
+// witness: packages/client-runtime/src/zerops/applicationLadder.ts | return mergeRoute?.via === "github"; → return mergeRoute?.via !== "hq";
+it("ZV+1: The Accept and merger sentences say GitHub when HQ's merge route does, and a change HQ names no route for promises no pull request", () => {
+  expect(changePressWords("accept", { repo: "web" }).sentence).toBe(
+    "Checks this version. If it passes, it becomes a change.",
+  );
 });
 
 // witness: packages/client-runtime/src/zerops/applicationLadder.ts | const mergeEnd = mainStages.length === 0 ? "." : `; ${STAGE_AFTER_MERGE}.`; → const mergeEnd = ".";

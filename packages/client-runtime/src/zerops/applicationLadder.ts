@@ -1,4 +1,4 @@
-import type { HqChange, HqChangePress, RepoListEntry } from "@t3tools/shared/hqChanges";
+import type { HqChange, HqChangePress } from "@t3tools/shared/hqChanges";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import type { HqDraftModeValue } from "@t3tools/shared/hqModes";
 import type { GroupEnvironment } from "./groupEnvironments.ts";
@@ -13,8 +13,6 @@ export interface ApplicationLadder<Environment extends LadderEnvironment = Ladde
   /** Whether HQ holds any Stage, even one following another source. */
   readonly stageHeld: boolean | undefined;
   readonly production: "mate" | "outside" | "none" | undefined;
-  /** Repositories connected through the GitHub app, once HQ has listed them. */
-  readonly githubRepos: ReadonlyArray<string> | undefined;
 }
 
 /**
@@ -25,17 +23,15 @@ export function workGoesLive(ladder: Pick<ApplicationLadder, "production"> | und
   return ladder?.production !== "outside" && ladder?.production !== "none";
 }
 
-/** Project HQ's environment and repository facts without reading deploy progress. */
+/** Project HQ's environment facts without reading deploy progress. */
 export function applicationLadder<Environment extends LadderEnvironment>({
   environments,
   outside,
   unread = [],
-  repos,
 }: {
   readonly environments: ReadonlyArray<Environment> | undefined;
   readonly outside?: HqOutsideEnvironment | undefined;
   readonly unread?: ReadonlyArray<UnreadEnvironment> | undefined;
-  readonly repos?: ReadonlyArray<Pick<RepoListEntry, "name" | "remote">> | undefined;
 }): ApplicationLadder<Environment> {
   const stages = environments?.filter(({ tier }) => tier === "stage");
   return {
@@ -53,7 +49,6 @@ export function applicationLadder<Environment extends LadderEnvironment>({
           : environments === undefined || unread.some(({ tier }) => tier !== "stage")
             ? undefined
             : "none",
-    githubRepos: repos?.flatMap(({ name, remote }) => (remote?.via === "app" ? [name] : [])),
   };
 }
 
@@ -64,7 +59,7 @@ type DescribedPress =
   | "merge-after-preview"
   | "release";
 
-export type PressContext = Partial<Pick<ApplicationLadder, "githubRepos">> & {
+export interface PressContext {
   /** The Stage environments a merge feeds: Merge's words say Stage follows where there is one. */
   readonly mainStages?: ReadonlyArray<unknown> | undefined;
   readonly mateName?: string | undefined;
@@ -79,7 +74,7 @@ export type PressContext = Partial<Pick<ApplicationLadder, "githubRepos">> & {
   readonly gitRelease?:
     | { readonly branch: string; readonly destinations: ReadonlyArray<string> }
     | undefined;
-};
+}
 
 interface PressWords {
   readonly label: string;
@@ -98,15 +93,9 @@ const askToMergeLabel = <Name extends string>(name: Name) => `Ask ${name} to mer
 export const ASK_TO_MERGE = askToMergeLabel("a merger");
 const andList = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
-/** A change's recorded route takes precedence over its repository's current connection. */
-export function changeUsesGithub({
-  githubRepos,
-  repo,
-  mergeRoute,
-}: Pick<PressContext, "githubRepos" | "repo" | "mergeRoute">): boolean {
-  return mergeRoute === undefined
-    ? repo !== undefined && githubRepos?.includes(repo) === true
-    : mergeRoute.via === "github";
+/** Whether a change merges through a GitHub pull request: HQ's merge route says, nothing else. */
+export function changeUsesGithub({ mergeRoute }: Pick<PressContext, "mergeRoute">): boolean {
+  return mergeRoute?.via === "github";
 }
 
 /** What a press starts. Its availability still comes from HQ's standing. */
@@ -116,10 +105,8 @@ export function changePressWords(
   press: DescribedPress,
   {
     mainStages = [],
-    githubRepos,
     mateName = "Mate",
     mergerName,
-    repo,
     mergeRoute,
     tag,
     creates = [],
@@ -133,7 +120,7 @@ export function changePressWords(
     case "review":
       return { label: "Review" };
     case "accept": {
-      const github = changeUsesGithub({ githubRepos, repo, mergeRoute });
+      const github = changeUsesGithub({ mergeRoute });
       return {
         label: "Accept",
         sentence: `Checks this version. If it passes, it becomes a change${github ? " and a PR on GitHub" : ""}.`,

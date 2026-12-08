@@ -260,7 +260,6 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       environments: stops?.environments,
       outside,
       unread,
-      repos: detail.repos,
     });
     const operation = app.operation;
     const stageSetup =

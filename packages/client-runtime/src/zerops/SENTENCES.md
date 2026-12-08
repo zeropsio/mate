@@ -7,6 +7,7 @@ next: ZV577
 - ZV486 — Stop describes HQ T8 without promising to recall a build already started
 - ZV487 — HQ change and release press consequences have one client owner
 - ZV500 — Acceptance names what the recorded merge route creates and where checked work waits for a merger
+- ZV+1 — The Accept and merger sentences say GitHub when HQ's merge route does, and a change HQ names no route for promises no pull request
 - ZV418 — A change that is being rebuilt keeps a progress line in its Mate's menu
 - ZV405 — A describe call's required work build is ordinary progress. Another prerequisite or a real refusal still speaks; breaks: the conversation asks for a repair during a healthy work build
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
