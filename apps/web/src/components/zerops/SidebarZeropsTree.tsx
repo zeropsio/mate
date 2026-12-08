@@ -3187,7 +3187,7 @@ function useMateRowState<T extends RosterCandidate>({
   readonly inReview?: number | undefined;
   readonly change?: MateLineStanding | undefined;
 }) {
-  const { name } = useMateRow(candidate.project.id);
+  const { name, moment } = useMateRow(candidate.project.id);
   // Its state (`mateState`): on its way off Zerops, as HQ's navigation shows its deletion to every
   // device (`mateDeletionOf`), it says so in its last line, shows no Stop or settings mark and does
   // not open, until HQ releases it; a failed one says so there; outside HQ it says so.
@@ -3346,7 +3346,6 @@ function useMateRowState<T extends RosterCandidate>({
   });
   // Its time slot: when it last did something (`mateRow.moment`), the moment its group orders it
   // by; a free automated Mate's, when its last task ended (`mateRowTime`).
-  const { moment } = useMateRow(candidate.project.id);
   const time = mateRowTime({
     view,
     at: moment === undefined ? undefined : new Date(moment).toISOString(),

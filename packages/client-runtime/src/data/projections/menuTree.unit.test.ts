@@ -212,7 +212,7 @@ it("PJ113: A birth and the Mate born of it are one member under the birth's id, 
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateName.ts | return nameUnderApp(intent?.placement.name ?? placement?.name ?? MATE_WORD, appName); → return intent?.placement.name ?? placement?.name ?? MATE_WORD;
-it("PJ+1: A Mate HQ is still making goes by the name its birth asked for, read under its application's name; breaks: the menu, the Mates tab and the coming page name a new Mate by its project's whole name", () => {
+it("PJ277: A Mate HQ is still making goes by the name its birth asked for, read under its application's name; breaks: the menu, the Mates tab and the coming page name a new Mate by its project's whole name", () => {
   const making = birth("b-quinn", null).value as object;
   const asked = {
     ...making,
