@@ -388,6 +388,14 @@ export function placeAddressesOf(read: ProjectionReads, key: ProjectKey): PlaceA
   };
 }
 
+/** The door's `placePage`, defined beside its rule so the atom host reads it without the door. */
+export const addressesOfPlace: Projection<ProjectKey, PlaceAddresses> = {
+  name: "placePage",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  derive: placeAddressesOf,
+  equals: sameValue,
+};
+
 /**
  * A place's doors: one address per service, its first live one, else its first pending one, in
  * the projection's order. A second port or the platform's host beside an own domain is the same

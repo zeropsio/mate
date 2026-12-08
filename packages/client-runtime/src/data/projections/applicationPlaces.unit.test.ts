@@ -116,7 +116,7 @@ it("PJ234: An address a serving routing reaches is live; one only routed, or onl
 });
 
 // witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | open: addresses.filter((address) => address.state === "live"), → open: addresses.filter((address) => address.state !== "off"),
-it("PJ+2: A Mate's open addresses are counted and offered by one rule: the place's open addresses are the ones a routing serves, and a count of them is their number; breaks: a surface counts or offers an address that answers nothing as open", () => {
+it("PJ288: A Mate's open addresses are counted and offered by one rule: the place's open addresses are the ones a routing serves, and a count of them is their number; breaks: a surface counts or offers an address that answers nothing as open", () => {
   const inputs = [
     ...liveZerops({
       running: [],

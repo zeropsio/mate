@@ -19,7 +19,7 @@ import type { DetailDemand } from "../../demand.ts";
 import type { ProjectKey } from "../processes.ts";
 import type { PlaceAddresses, PlaceDoor } from "../../../zerops/placeAddresses.ts";
 import { settingsAccess } from "../settingsAccess.ts";
-import { placeAddressesOf } from "./applicationPlaces.ts";
+import { addressesOfPlace } from "./applicationPlaces.ts";
 import { placeReadersOf } from "./placeReaders.ts";
 import { mateServicesOf, placeResourcesOf } from "./placeServices.ts";
 import { spendOfPlace } from "./placeSpend.ts";
@@ -302,9 +302,4 @@ export interface ApplicationPlace {
  * it stands, the Addresses page's detail of them, the open ones (a routing serves them) that every
  * surface counts and offers, and whether a domain of its own is worth offering.
  */
-export const placePage: Projection<ProjectKey, PlaceAddresses> = {
-  name: "placePage",
-  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
-  derive: placeAddressesOf,
-  equals: sameValue,
-};
+export const placePage: Projection<ProjectKey, PlaceAddresses> = addressesOfPlace;

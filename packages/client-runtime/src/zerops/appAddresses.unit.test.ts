@@ -168,7 +168,7 @@ it("ZV447: A Stage with an active commit and no matching merge says main even wi
 });
 
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | if (stop.state === "empty") return []; → if (stop.git !== undefined || stop.state === "empty") return [];
-it("ZV+1: A Stage that delivers to a Git branch stands with the version it serves wherever the application's places stand, like any Stage; breaks: the Browser, the pill and the panel skip a Git Stage that Places lists", () => {
+it("ZV579: A Stage that delivers to a Git branch stands with the version it serves wherever the application's places stand, like any Stage; breaks: the Browser, the pill and the panel skip a Git Stage that Places lists", () => {
   const places = appPlaceStops(
     {
       groupFlow: {

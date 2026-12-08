@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { placeReadersOf } from "./place/placeReaders.ts";
 
 // witness: packages/client-runtime/src/data/projections/place/placeReaders.ts | if (repository.access === "unavailable" && repositories[repository.repo] !== undefined) → if (repository.access === "unavailable" && repositories[repository.repo] === undefined)
-it("PJ+1: Who reads a repository has one wording: Code's row and a Git Stage's row name HQ's readers, public visibility or why HQ has no list in the same words, and a Stage whose read failed says why; breaks: one Stage's failed read of a shared repository overwrites the answer another Stage read", () => {
+it("PJ287: Who reads a repository has one wording: Code's row and a Git Stage's row name HQ's readers, public visibility or why HQ has no list in the same words, and a Stage whose read failed says why; breaks: one Stage's failed read of a shared repository overwrites the answer another Stage read", () => {
   const readers = placeReadersOf({
     weather: {
       state: "known",

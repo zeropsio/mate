@@ -1,4 +1,4 @@
-next: PJ287
+next: PJ289
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -251,5 +251,5 @@ next: PJ287
 - PJ284 — A Zerops project is a Stage or the Production only as the HQ environment that targets it names it, and an application whose Production is outside Mate has no Production project; breaks: an ask on a Stage reads as one on Production, or an ask on a Mate's own project reads as one on a shared place
 - PJ285 — A place and its pages open by its Zerops project, the id every door that opens them knows, while HQ's environment id differs, and by HQ's id where it has no Zerops project; breaks: on production every place's Addresses and Vault page reads forever
 - PJ286 — A drawn stop holds the read by id of each version its services run that the active versions answered without, and, opened, its process history; breaks: a stop running a version the active versions do not list reads as waiting for as long as it is drawn
-- PJ+1 — Who reads a repository has one wording: Code's row and a Git Stage's row name HQ's readers, public visibility or why HQ has no list in the same words, and a Stage whose read failed says why; breaks: one Stage's failed read of a shared repository overwrites the answer another Stage read
-- PJ+2 — A Mate's open addresses are counted and offered by one rule: the place's open addresses are the ones a routing serves, and a count of them is their number; breaks: a surface counts or offers an address that answers nothing as open
+- PJ287 — Who reads a repository has one wording: Code's row and a Git Stage's row name HQ's readers, public visibility or why HQ has no list in the same words, and a Stage whose read failed says why; breaks: one Stage's failed read of a shared repository overwrites the answer another Stage read
+- PJ288 — A Mate's open addresses are counted and offered by one rule: the place's open addresses are the ones a routing serves, and a count of them is their number; breaks: a surface counts or offers an address that answers nothing as open
