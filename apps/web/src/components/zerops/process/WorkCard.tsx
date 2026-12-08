@@ -45,6 +45,20 @@ export const STOPS_TONE: Readonly<Record<ChapterStanding["tone"], StopsTone>> = 
   failed: "danger",
 };
 
+/**
+ * The word beside a line: a state, so a quiet line of meta under its head's title. It takes ink
+ * only where the work waits on the reader or failed.
+ */
+export const standingWordClass = (tone: ChapterStanding["tone"] | undefined): string =>
+  cn(
+    "text-line whitespace-nowrap",
+    tone === "failed"
+      ? "text-status-failed-text"
+      : tone === "attention"
+        ? "text-foreground"
+        : "text-muted-foreground",
+  );
+
 /** One entry of the card's ··· menu: Drop, and whatever else its place offers. */
 export interface WorkCardMenuItem {
   readonly label: string;
@@ -85,14 +99,7 @@ function Standing({
         stops={goesLive === false && at.stop !== 4 ? STOP_WORDS.slice(0, 3) : STOP_WORDS}
         tone={STOPS_TONE[at.tone]}
       />
-      <span
-        className={cn(
-          "text-prose whitespace-nowrap",
-          at.tone === "failed" ? "text-status-failed-text" : "text-foreground",
-        )}
-      >
-        {at.word}
-      </span>
+      <span className={standingWordClass(at.tone)}>{at.word}</span>
     </span>
   );
 }

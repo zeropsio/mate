@@ -71,7 +71,7 @@ import {
 import { cn } from "~/lib/utils";
 
 import { TEXT_EDGE, TEXT_EDGE_OUT } from "../chat/runTray";
-import { STOPS_TONE, UpNextRow } from "./process/WorkCard";
+import { standingWordClass, STOPS_TONE, UpNextRow } from "./process/WorkCard";
 import { useChangeMoment } from "../chat/runResultFacts";
 import type { UpNextTask } from "../chat/MessagesTimeline.logic";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
@@ -286,10 +286,7 @@ export function TaskHeadingEnd({
           />
         )}
         <span
-          className={cn(
-            "text-prose whitespace-nowrap",
-            standing?.tone === "failed" ? "text-status-failed-text" : "text-foreground",
-          )}
+          className={standingWordClass(standing?.tone)}
           data-zerops-surface="mate-task-status-words"
         >
           {standing?.word ?? " "}
