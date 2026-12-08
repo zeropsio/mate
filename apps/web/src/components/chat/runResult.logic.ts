@@ -586,6 +586,11 @@ function changeWork(
   const taskId = change.task?.id;
   // What stops it short of its merge, as HQ's step and Work ask say it, as the step of whose move it is.
   const hold = workHold(step, change.work?.ask, { mateName: reader.mateName, who: holder });
+  const pressContext = {
+    ...ladder,
+    repo: change.repo,
+    ...(change.mergeRoute === undefined ? {} : { mergeRoute: change.mergeRoute }),
+  };
   return {
     reader: you,
     owner,
@@ -607,12 +612,8 @@ function changeWork(
       ...(change.release === undefined ? {} : { release: change.release }),
       ...(change.live === undefined ? {} : { live: change.live }),
       ...(hold === undefined ? {} : { hold }),
-      // The card holds one Accept: the first HQ offers the reader, none where it offers none.
-      accepts: draftAccepts(presses, {
-        ...ladder,
-        repo: change.repo,
-        ...(change.mergeRoute === undefined ? {} : { mergeRoute: change.mergeRoute }),
-      }).slice(0, 1),
+      // Every Accept HQ offers the reader, in HQ's order, as its sheet reads them.
+      accepts: draftAccepts(presses, pressContext),
       ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }),
       mayDrop: presses.includes("drop"),
     },

@@ -6,6 +6,9 @@ import {
   navigationStandingLiteral,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
+import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
+import { changeCard } from "@t3tools/client-runtime/zerops/work/changeCard";
+import { changeReviewWriteOffers } from "@t3tools/client-runtime/zerops/work/changeReviewOffers";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
   changeWorkProcess,
@@ -142,20 +145,37 @@ it("CS20: A reader HQ offers a Draft's Accept who did not author it gets the Acc
   }).toMatchObject({ kind: "person", filled: [{ act: "accept-draft" }], waits: true });
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts |       }).slice(0, 1), →       }).slice(1, 2),
-it("CS21: The author of a Draft HQ offers Accept and merge before Accept gets one Accept on its card in the conversation, HQ's first, with Drop quiet after asking the Mate to change it; breaks: the card's one Accept is not the one HQ puts first, or a second Accept crowds the card the sheet holds both on", () => {
-  const { accept } = draftCard(
-    navigationStandingLiteral(32, "Phone taps", standingLiterals.readyMergeFirst),
-    "ada",
+// witness: apps/web/src/components/chat/runResult.logic.ts |       accepts: draftAccepts(presses, pressContext), →       accepts: draftAccepts(presses, pressContext).slice(0, 1),
+it("CS+1: A Draft's card in the conversation offers the reader the Accepts its sheet offers on the same HQ record, Accept and Accept and merge where HQ offers both; breaks: the card drops the Accept and merge the sheet offers, so the person must open the sheet to accept and merge in one press", () => {
+  const record = {
+    ...navigationStandingLiteral(32, "Phone taps", standingLiterals.readyAcceptFirst),
+    authorUserId: "ada",
+  };
+  const work = chatStandingRow(record, "app", reader)?.change?.work;
+  if (work === undefined) throw new Error("no work card");
+  const process = changeWorkProcess(
+    { mate: { id: "opal", name: "Opal", tint: "violet" }, owner: work.owner },
+    work.facts,
   );
-  expect(
-    accept?.kind === "person"
-      ? {
-          presses: accept.presses.map(({ act, look }) => [act, look]),
-          quiet: accept.quiet?.map(({ act }) => act),
-        }
-      : accept?.kind,
-  ).toEqual({ presses: [["accept-merge", "primary"]], quiet: ["ask-to-change", "drop"] });
+  if (process === null) throw new Error("no moment");
+  const card = changeCard(
+    process,
+    { person: work.reader, now: 0, clock: () => "15:19" },
+    { number: 32, app: "web", production: true, stage: false },
+  ).presses.flatMap(({ act }) => (act === "accept-draft" || act === "accept-merge" ? [act] : []));
+  // The sheet accepts the Draft's described revision: HQ answers it on the detail record.
+  const detail = {
+    ...changeDetailLiteral(record),
+    revision: { head: "b".repeat(40), text: "phone taps", state: "ready" as const },
+  };
+  const sheet = changeReviewWriteOffers(detail, changeReviewLook(detail, undefined), {
+    mateName: "Opal",
+    nameOf: () => undefined,
+  }).writes.flatMap(({ press }) => (press === "accept" || press === "accept-merge" ? [press] : []));
+  expect({ card, sheet }).toEqual({
+    card: ["accept-draft", "accept-merge"],
+    sheet: ["accept", "accept-merge"],
+  });
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts |   return rows.some((row) => row.change !== undefined) →   return rows.some((row) => row.change === undefined)
