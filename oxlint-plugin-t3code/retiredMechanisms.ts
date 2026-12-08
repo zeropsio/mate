@@ -222,7 +222,7 @@ export const RETIRED_MECHANISMS: ReadonlyArray<RetiredMechanism> = [
   {
     token: "answerTaskPermission",
     family: "ask acts",
-    reason: "HQ's asksYou recipient sets the answer act",
+    reason: "HQ's answer ask in asks sets the answer act",
   },
   {
     token: '"tell"',

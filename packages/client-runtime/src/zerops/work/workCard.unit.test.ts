@@ -315,7 +315,7 @@ it("WSA126: A task chapter reads its linked change's phase and words while open.
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | : { ...record, liveStop: workLiveStop(record.stop === 4 ? "live" : undefined, reach) }; → : { ...record, liveStop: workLiveStop(undefined, undefined) };
-it("WSA+1: A task's chapter heading has a Live stop wherever HQ says its work can reach Production, from its change once read and from its own record before, and keeps it at Live; breaks: an In progress task with no Draft yet draws 3 stops where its Board sheet draws 4, or a live task's heading drops the Live stop it stands at", () => {
+it("WSA161: A task's chapter heading has a Live stop wherever HQ says its work can reach Production, from its change once read and from its own record before, and keeps it at Live; breaks: an In progress task with no Draft yet draws 3 stops where its Board sheet draws 4, or a live task's heading drops the Live stop it stands at", () => {
   const record = (stop: 1 | 4): ChapterStanding => ({
     stop,
     word: stop === 1 ? "In progress" : "Live",
