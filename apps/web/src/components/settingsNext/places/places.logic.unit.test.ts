@@ -450,7 +450,7 @@ it("SNL18: Every place's band heads its 30 days' cost and each of its services e
 });
 
 // witness: apps/web/src/components/settingsNext/places/PlaceInformation.tsx | <PlaceHostResources /> → null
-it("SNL+1: A Git Stage's band is one row of its standing and where it delivers, and its resources column says its Git host runs it, not Zerops; breaks: the Git Stage stands as a repository row without its standing, or its resources column stands empty as if nothing ran it", () => {
+it("SNL19: A Git Stage's band is one row of its standing and where it delivers, and its resources column says its Git host runs it, not Zerops; breaks: the Git Stage stands as a repository row without its standing, or its resources column stands empty as if nothing ran it", () => {
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(stateElement(places, "git-stage"));
   const band = container.querySelector('[data-settings-place-band="stage"]');
@@ -463,7 +463,7 @@ it("SNL+1: A Git Stage's band is one row of its standing and where it delivers, 
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | reach: gitRepositoryReach(access, repo), → reach: undefined,
-it("SNL+2: A Git Stage that delivers to several repositories says who can read each one and opens each one's branch from its address; breaks: a Stage pushed to two repositories drops their readers and links", () => {
+it("SNL20: A Git Stage that delivers to several repositories says who can read each one and opens each one's branch from its address; breaks: a Stage pushed to two repositories drops their readers and links", () => {
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(stateElement(places, "git-stage-repositories"));
   const stage = container.querySelector('[data-settings-place-row="stage"]');

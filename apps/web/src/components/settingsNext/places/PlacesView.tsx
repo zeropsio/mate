@@ -221,7 +221,7 @@ function PlaceStandingRow({
   row,
 }: {
   readonly action: PlaceAction | undefined;
-  /** Where a Git Stage delivers, ahead of its standing's reason; its branch opens from the row. */
+  /** Where a Git Stage delivers, ahead of its standing's reason; the row opens its branch where it delivers to one repository. */
   readonly delivery: GitStageDelivery | undefined;
   readonly fixer:
     | { readonly mate: string; readonly ask: (problem: FixProblem) => void }
