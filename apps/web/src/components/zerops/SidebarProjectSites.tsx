@@ -19,6 +19,7 @@ import type { ProductionChip } from "@t3tools/client-runtime/data/projections/pl
 import {
   applicationSetupOf,
   projectSitesStatus,
+  type SitesRowChange,
   type SitesStageDeploy,
   type SitesTone,
 } from "./SidebarProjectSites.logic";
@@ -37,10 +38,12 @@ export interface ProjectSitesInput {
 /** The row places `tag` among its tags. */
 export function ProjectSites(
   props: ProjectSitesInput & {
+    /** The change its row's own Work says (`MateRow`'s line): the tag leaves that change to it. */
+    readonly rowChange?: SitesRowChange | undefined;
     readonly children: (parts: { readonly tag: ReactNode }) => ReactNode;
   },
 ): ReactNode {
-  const { line, mergeDeploys, children } = props;
+  const { line, mergeDeploys, rowChange, children } = props;
   const { landing } = useHeadingLine(line);
   const shown = projectSitesStatus({
     prodChip: props.prodChip,
@@ -48,6 +51,7 @@ export function ProjectSites(
     line,
     landing,
     mergeDeploys,
+    rowChange,
     releasing: usePutLiveStanding(props.groupId).kind === "going",
     setup: applicationSetupOf(useAtomValue(applicationOperationAtom(props.groupId))),
   });

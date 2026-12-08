@@ -137,6 +137,30 @@ it("MN455: The project row's places tag names which merged change a Stage did no
   expect(view?.sentence).toContain(failed.reason);
 });
 
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | (job.change.number !== rowChange?.number || job.change.title !== rowChange.title) → true
+it("MN549: A project's row's places tag leaves a merged change's Stage deploy to the row's own Work when that Work is the change, and still says a Stage deploy of another merged change; breaks: a project's only Mate's row says Stage didn't take its change twice, in its line and in its places tag", () => {
+  const { building, failed } = sidebarStageJobs;
+  const own = { number: sidebarStageChange.number, title: sidebarStageChange.title };
+  const other = { number: sidebarStageChange.number + 1, title: "Another change" };
+  const tagOf = (deploys: ReadonlyArray<typeof failed | typeof building>, rowChange?: typeof own) =>
+    projectSitesStatus({
+      ...stageAlreadyServing,
+      mergeDeploys: stageMergeDeploys([{ name: "QA", deploys }]),
+      rowChange,
+    })?.tone;
+  expect({
+    ownFailed: tagOf([failed], own),
+    ownBuilding: tagOf([building], own),
+    otherFailed: tagOf([failed], other),
+    noWork: tagOf([failed]),
+  }).toEqual({
+    ownFailed: undefined,
+    ownBuilding: undefined,
+    otherFailed: "amber",
+    noWork: "amber",
+  });
+});
+
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | const drafts = (yourApp?.history ?? []).filter((change) => isMateDraft(change, projectId)); → const drafts = yourApp?.history ?? [];
 it("MN114: The project's addresses keep a pool workspace address only for a Draft HQ shows; breaks: an unrelated pool address appears among them.", () => {
   const mate = {

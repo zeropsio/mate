@@ -156,8 +156,8 @@ export function mateLineOf(input: {
   /** It asks something — a question, an approval, a plan — not only that its change waits. */
   readonly asks?: boolean;
   /**
-   * The Work HQ selected for it (`currentWorkLine`): never said on the line, it marks the row's
-   * dot where it is broken or asks the reader (`mateDot`).
+   * The Work HQ selected for it (`currentWorkLine`): never said on this line; where it is broken
+   * or asks the reader (`mateDot`), it names the row in its accessible name.
    */
   readonly change?: MateLineStanding | undefined;
   /**
@@ -198,7 +198,8 @@ export function mateLineOf(input: {
     automated === undefined
       ? mateLastMessage({ ...input, restLine })
       : mateAutomatedSecond({ ...input, automated, restLine });
-  // Its Work never takes the line: where it is broken or asks the reader, the row's dot says so.
+  // Its Work never takes this line: where it is broken or asks the reader, the row's accessible
+  // name says so (`mateRowDotLabel`); the menu draws it once, in its ranked line's words.
   return change === undefined || mateDot(change, false) === undefined || line.kind === "paused"
     ? line
     : { ...line, dotStanding: change };

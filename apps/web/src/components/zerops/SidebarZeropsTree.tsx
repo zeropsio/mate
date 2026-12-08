@@ -173,7 +173,6 @@ import { Spinner } from "../ui/spinner";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateAutomatedMark } from "./MateAutomatedMark";
-import { MateDot } from "./MateDot";
 import { MateOwnerMark } from "./MateOwnerMark";
 import { mateBirthFace, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { useBuildsUnderWay } from "~/zerops/ZeropsAccountData";
@@ -221,7 +220,7 @@ import {
   type SidebarCrewRead,
 } from "./crew/SidebarCrewMinis";
 import { ProjectSites, type ProjectSitesInput } from "./SidebarProjectSites";
-import { stageMergeDeploys } from "./SidebarProjectSites.logic";
+import { stageMergeDeploys, type SitesRowChange } from "./SidebarProjectSites.logic";
 import {
   applicationChangeStandings,
   menuStandingItem,
@@ -3125,7 +3124,6 @@ function MateRowView<T extends RosterCandidate>({
   });
   const { automated } = useMateRow(candidate.project.id);
   const workStop = change?.stop ?? null;
-  const workTone = change?.tone === "failed" ? "failed" : "own";
   const warmIntent = useWarmIntent(activity?.threadKey);
   const mayOpen = !deleting && !outsideHq && !noAccess;
   const marks = rowMarks({
@@ -3145,10 +3143,11 @@ function MateRowView<T extends RosterCandidate>({
   const titleEnd = controls === 0 ? TITLE_END.none : TITLE_END.controls;
   const unread = activity?.unread === true;
   const dotStanding = second.dotStanding;
-  const standingDot = dotStanding === undefined ? undefined : mateDot(dotStanding, unread);
-  const dot = dotStanding === undefined ? conversationDot : standingDot;
-  // That HQ asks the reader for its Work's next step is the mark on its phase glyph (`WaitsOnYou`),
-  // never a dot of its own before the time; a Work with no stop to draw keeps the dot.
+  // The row's state is said once, in words, by its line (`MateSecondLine`, the Mate's one ranked
+  // line): a broken Work or run paints neither the phase glyph nor a dot before the time. Its Work
+  // still names the row in its accessible name.
+  const dot = dotStanding === undefined ? conversationDot : mateDot(dotStanding, unread);
+  // That HQ asks the reader for its Work's next step is the mark on its phase glyph (`WaitsOnYou`).
   const workWaits = change?.asks === true && workStop !== null;
   const dotLabel = mateRowDotLabel({
     dot,
@@ -3350,14 +3349,9 @@ function MateRowView<T extends RosterCandidate>({
             {automated ? <MateAutomatedMark /> : null}
             {workStop === null ? null : (
               <span className="flex shrink-0 items-center gap-1 [--mark-ground:var(--menu-ground)]">
-                <StopGlyph
-                  label={WORK_PHASE_WORDS[workStop]}
-                  stop={workStop}
-                  tone={workTone}
-                  waits={workWaits}
-                />
+                <StopGlyph label={WORK_PHASE_WORDS[workStop]} stop={workStop} waits={workWaits} />
                 {change?.number === undefined || !showsWorkNumber(workStop) ? null : (
-                  <span className={cn("text-caption tabular-nums", stopInk(workStop, workTone))}>
+                  <span className={cn("text-caption tabular-nums", stopInk(workStop))}>
                     {WORK_CARD_WORDS.number(change.number)}
                   </span>
                 )}
@@ -3393,13 +3387,10 @@ function MateRowView<T extends RosterCandidate>({
                 )}
                 data-menu-time=""
               >
-                {standingDot === undefined || (standingDot === "attention" && workWaits) ? null : (
-                  <MateDot place="before" surface="sidebar-mate-standing-dot" tone={standingDot} />
-                )}
                 <MateSlot
                   at={time.at}
                   slot={time.slot}
-                  unseen={dotStanding === undefined && view.unseen}
+                  unseen={view.unseen}
                   timestampFormat={timestampFormat}
                   tint={tint}
                 />
@@ -3505,22 +3496,30 @@ function MateRowView<T extends RosterCandidate>({
       )}
     </div>
   );
-  return withProjectParts(noAccess || outsideHq ? undefined : sites, body);
+  return withProjectParts(
+    noAccess || outsideHq ? undefined : sites,
+    body,
+    change?.number === undefined ? undefined : { number: change.number, title: change.title },
+  );
 }
 
 /**
  * A project's row with its project's parts: its places' tag among the tags (`ProjectSites`), a link
- * to the project's Overview.
+ * to the project's Overview. `rowChange`: the change the row's own Work says, which the tag leaves
+ * to it.
  * A Mate under its group's row has none of them.
  */
 function withProjectParts(
   sites: ProjectSitesInput | undefined,
   body: (tags: ReactNode) => ReactNode,
+  rowChange?: SitesRowChange,
 ): ReactNode {
   return sites === undefined ? (
     body(undefined)
   ) : (
-    <ProjectSites {...sites}>{({ tag }) => body(tag)}</ProjectSites>
+    <ProjectSites {...sites} rowChange={rowChange}>
+      {({ tag }) => body(tag)}
+    </ProjectSites>
   );
 }
 

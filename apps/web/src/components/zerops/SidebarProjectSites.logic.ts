@@ -99,19 +99,32 @@ export function stageMergeDeploys(
   );
 }
 
+/** The change a project's row says through its own Work: its number and title as HQ names them. */
+export interface SitesRowChange {
+  readonly number: number;
+  readonly title: string;
+}
+
 /**
  * One tag for all the stages, with a failure taking precedence over a deploy under way. Each merged
  * change is the one HQ names on its merge's job, at the job's `ref`: a merge HQ named no change for
- * (a push to main on GitHub) says nothing here.
+ * (a push to main on GitHub) says nothing here, nor one the row's own Work says (`rowChange`),
+ * whose line says how Stage took it.
  */
 function stageDeployStatus(
   deploys: ReadonlyArray<SitesStageDeploy> | undefined,
+  rowChange: SitesRowChange | undefined,
 ): SitesStatus | undefined {
   let busy: SitesStatus | undefined;
   for (const stage of deploys ?? []) {
     const merged = new Map<string, string>();
     for (const job of stage.jobs)
-      if (job.cause === "merge" && job.ref !== null && job.change != null)
+      if (
+        job.cause === "merge" &&
+        job.ref !== null &&
+        job.change != null &&
+        (job.change.number !== rowChange?.number || job.change.title !== rowChange.title)
+      )
         merged.set(job.ref, job.change.title);
     for (const [mergedSha, title] of merged) {
       const state = changeOnStage({ mergedSha }, [stage], "current-merge");
@@ -134,6 +147,8 @@ interface SitesStatusInput {
   /** The setup HQ runs on the application (`applicationSetupOf`). */
   readonly setup?: ApplicationSetup | undefined;
   readonly mergeDeploys?: ReadonlyArray<SitesStageDeploy> | undefined;
+  /** The change the row's own Work says: its Stage deploys are the Work's to say. */
+  readonly rowChange?: SitesRowChange | undefined;
 }
 
 /**
@@ -163,7 +178,7 @@ function sitesStatus(input: SitesStatusInput): SitesStatus | undefined {
     const fact = sentenceOf("Production didn’t come up", production.coming.reason);
     return status("amber", "Didn’t come up", fact, PRODUCTION);
   }
-  const stageDeploy = stageDeployStatus(input.mergeDeploys);
+  const stageDeploy = stageDeployStatus(input.mergeDeploys, input.rowChange);
   if (stageDeploy?.tone === "amber") return stageDeploy;
   for (const stage of stages) {
     if (stage.coming?.kind !== "failed") continue;

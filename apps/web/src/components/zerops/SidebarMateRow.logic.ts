@@ -919,7 +919,7 @@ function mateRowState(activity: ZeropsAgentActivity, face: MateMarkState): MateR
  * | nobody asked it anything                   | "Nothing asked yet"                         |
  */
 export type MateRowSecond = MateRowLine & {
-  /** Its Work where that is broken or asks the reader (`mateDot`): the row's dot. */
+  /** Its Work where that is broken or asks the reader (`mateDot`): the row's accessible name. */
   readonly dotStanding?: MateLineStanding | undefined;
 };
 
