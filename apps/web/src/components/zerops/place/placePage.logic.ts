@@ -165,9 +165,8 @@ export function stageNextTitle(open: ReadonlyArray<FlowPullRequest>, stage: stri
   const rows = open.map(flowWorkStep);
   const said = (count: number) => `${String(count)} ${count === 1 ? "change" : "changes"}`;
   const asking = rows.filter((step) => step.waits).length;
-  if (asking > 0) return `${said(asking)} waiting on you for ${stage}`;
-  const mergeable = rows.filter((step) => step.cell === "C3" || step.cell === "C5").length;
-  return mergeable > 0 ? `${said(mergeable)} ready to merge` : `${said(open.length)} open`;
+  // Ready to merge is the merger's word, and HQ asks the merger: a change no ask names is open.
+  return asking > 0 ? `${said(asking)} waiting on you for ${stage}` : `${said(open.length)} open`;
 }
 
 /**
