@@ -74,11 +74,11 @@ it("PCO5: Every Code row leads to its repository in our Git, on Changes while th
 });
 
 // witness: apps/web/src/components/settingsNext/code/CodeSection.tsx | render={<RepositoryPageLink groupId={groupId} query={opens.query} repo={entry.name} />} → render={<span />}
-it("PCO+1: The Code list draws no press outside a row: each repository row is the one press, opening its repository's page.", async () => {
+it("PCO7: The Code list draws no press outside a row: each repository row is the one press, opening its repository's page.", async () => {
   const container = await renderCode();
   try {
     const rows = [...container.querySelectorAll('[data-zerops-surface="project-code"] li')];
-    // In sync, token refused, and kept in Mate: the states that once drew a press beside the row.
+    // In sync, token refused, and kept in Mate: one row for each repository state.
     expect(rows.length).toBe(3);
     for (const row of rows) {
       const presses = [...row.querySelectorAll("a, button")];
@@ -93,7 +93,7 @@ it("PCO+1: The Code list draws no press outside a row: each repository row is th
 });
 
 // witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | return input.writes ? press("Connect to GitHub", input.onConnect) : null; → return press("Connect to GitHub", input.onConnect);
-it("PCO+2: A repository kept in Mate offers Connect to GitHub… in its page head to who may change remotes, and to nobody else.", async () => {
+it("PCO8: A repository kept in Mate offers Connect to GitHub… in its page head to who may change remotes, and to nobody else.", async () => {
   for (const writes of [true, false]) {
     const container = await renderHead(writes);
     try {
