@@ -192,7 +192,6 @@ next: MN542
 - MN225 — The full dialog names holders by title and offers Run it again only after a place is free
 - MN475 — The Mate's dot names its Work step and title when Work drives it, a provider limit says so, and a failed Mate without Work standing says Failed
 - MN462 — A Mate's menu line is its main conversation's last message — the Mate's words when it wrote last, the person's when they did — never its Work's standing, a step or a cue to the reader, and only its sign-in or its usage limit takes the line from it; breaks: a working Mate's row reads its step, or a change's title and state, instead of what was last said
-- MN441 — A combination counts as one draft in its Mate's strip, because HQ's open Work lists only the combining Draft; breaks: the strip counts five drafts for one review
 - MN442 — The Overview card calls a Draft a draft
 - MN230 — The application menu takes its Mate standings from code changes
 - MN231 — A merged task waiting for production stands in Merged, a failed task stays in its working phase, a dropped task stands in Stopped, and Done holds only work that finished successfully without a change

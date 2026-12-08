@@ -7,19 +7,11 @@ import {
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
-import { useClientSettings } from "~/hooks/useSettings";
-import { formatShortTimestamp } from "~/timestampFormat";
-import { mateOpenWork } from "@t3tools/client-runtime/data/projections/work";
-import { useAccountDataOptional, useProjection } from "~/zerops/accountData";
+import { useAccountDataOptional } from "~/zerops/accountData";
 import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
-import { useMatePreview } from "~/zerops/projectFlows";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
-import { useHqAppDetails } from "~/zerops/useHqAppDetail";
-import { useMateNeedsYou, workAsksOf } from "~/zerops/useNeedsYou";
-import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 
-import type { HqMateWork } from "@t3tools/shared/hqStream";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import {
   changePressWords,
@@ -200,74 +192,12 @@ export function mateStandingRows(
     .map(({ line }) => line);
 }
 
-interface ChangeWriters {
-  readonly crewmates: ReadonlyArray<string | undefined>;
-  readonly helpers: number;
-}
-
-export interface MateWorkRows {
-  /** Change numbers belong to their repository. */
-  readonly writersByChange: ReadonlyMap<string, ReadonlyMap<number, ChangeWriters>>;
-}
-
-const noWork: MateWorkRows = { writersByChange: new Map() };
-
-/** HQ supplies the attachment: the crewmates and helpers writing on each of the Mate's changes. */
-export function mateWorkRows(work: HqMateWork | undefined): MateWorkRows {
-  if (work === undefined) return noWork;
-  const writersByChange = new Map<string, Map<number, ChangeWriters>>();
-  for (const line of work.lines) {
-    if (line.change === undefined || line.writes === undefined) continue;
-    if (line.kind !== "crew-copy" && line.kind !== "helper") continue;
-    const repo = writersByChange.get(line.repo) ?? new Map<number, ChangeWriters>();
-    const writers = repo.get(line.change) ?? { crewmates: [], helpers: 0 };
-    const name = line.holder?.crewmate?.name;
-    repo.set(line.change, {
-      crewmates: line.kind === "crew-copy" ? [...writers.crewmates, name] : writers.crewmates,
-      helpers: writers.helpers + Number(line.kind === "helper"),
-    });
-    writersByChange.set(line.repo, repo);
-  }
-  return { writersByChange };
-}
-
-/** One open Work row HQ lists for a Mate (`mateOpenWork`), as far as the strip reads it. */
-type OpenWorkRow = { readonly change: { readonly repo: string; readonly number: number } | null };
-
 /**
- * The strip's rows: the Mate's changes HQ lists as its open Work (`open`), so a Draft another
- * Draft holds stands in none; it can describe live crew work on a Draft even when the pill has no
- * reason to show it.
+ * What the chat reads of one Mate's work from the mounted account: its application's changes
+ * (`shownHqAppChangesAtom`), whether HQ's navigation is live, and the people HQ names.
  */
-export function mateWorkStandingRows(
-  changes: ReadonlyArray<MateFlowChange>,
-  open: ReadonlyMap<string, OpenWorkRow>,
-  reader: StandingReader,
-  work: MateWorkRows,
-  previews?: ChangePlacement["previews"],
-  workAsks?: ReadonlyMap<string, HqWorkAsk>,
-): ReadonlyArray<MateStandingLine> {
-  const listed = new Set(
-    [...open.values()].flatMap(({ change }) =>
-      change === null ? [] : [`${change.repo}#${String(change.number)}`],
-    ),
-  );
-  return mateStandingRows(
-    changes.filter((change) => listed.has(`${change.repo}#${String(change.number)}`)),
-    reader,
-    ({ repo, number }) => work.writersByChange.get(repo)?.get(number)?.crewmates,
-    previews,
-    workAsks,
-  );
-}
-
-const NO_ROWS: ReadonlyArray<MateStandingLine> = [];
-const OPEN_WORK_UNREAD = Atom.make(undefined);
-
-/** The chat's strip reads one Mate's admitted rows from the mounted account. */
 export function useZeropsMateStanding(mate: ZeropsMateIdentity | undefined) {
   const session = useZeropsSessionOptional();
-  const userId = session?.user?.id;
   const account = useAccountDataOptional();
   const data = account?.data;
   const orgId = account?.orgId ?? null;
@@ -277,16 +207,6 @@ export function useZeropsMateStanding(mate: ZeropsMateIdentity | undefined) {
     mate?.chief !== true
       ? mate?.groupId
       : undefined;
-  const projectId = mate?.projectId;
-  const open = useProjection(
-    mateOpenWork,
-    orgId === null || groupId === undefined || projectId === undefined
-      ? null
-      : { orgId, appId: groupId, mateProjectId: projectId },
-    OPEN_WORK_UNREAD,
-  );
-  const waits = useMateNeedsYou(projectId);
-  const previews = useMatePreview(groupId, projectId);
   const changesAtom = useMemo(
     () =>
       Atom.make((get) => {
@@ -304,61 +224,6 @@ export function useZeropsMateStanding(mate: ZeropsMateIdentity | undefined) {
   );
   const changes = useAtomValue(changesAtom);
   const hqLive = useAtomValue(shownHqNavigationAtom, (read) => read.link.kind === "live");
-  // The strip names who writes on each Draft.
-  const report = useHqAppMateWork(groupId)[projectId ?? ""];
-  const appIds = useMemo(() => (groupId === undefined ? [] : [groupId]), [groupId]);
-  const detailRead = useHqAppDetails(appIds)[groupId ?? ""];
-  const detail = detailRead?.failure === null ? detailRead.changes : undefined;
   const person = useHqPersonNames(orgId ?? undefined);
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const mateName = mate?.name;
-  const rows = useMemo(() => {
-    if (projectId === undefined || mateName === undefined || open === undefined) return NO_ROWS;
-    const clock = (iso: string) => formatShortTimestamp(iso, timestampFormat);
-    const reader: StandingReader = {
-      mateName,
-      userId,
-      person,
-      clock,
-      relatedChange: (repo, number) =>
-        detail?.find((change) => change.repo === repo && change.number === number) ??
-        changes?.find((change) => change.repo === repo && change.number === number),
-    };
-    const mateDetails = detail?.filter((change) => change.mateProjectId === projectId);
-    const mateChanges =
-      mateDetails?.map((change) => ({ ...change, hasHead: change.head !== null })) ??
-      changes?.filter((change) => change.mateProjectId === projectId) ??
-      [];
-    const asks = workAsksOf(waits);
-    return mateWorkStandingRows(
-      mateChanges,
-      open,
-      reader,
-      mateWorkRows(report?.work),
-      previews,
-      asks,
-    );
-  }, [
-    changes,
-    detail,
-    mateName,
-    open,
-    person,
-    previews,
-    projectId,
-    report?.work,
-    timestampFormat,
-    userId,
-    waits,
-  ]);
-  return {
-    groupId,
-    orgId,
-    rows,
-    changes,
-    // The start strip needs a successful read. The standing rows can use held detail.
-    detail: detailRead?.failure === null ? detail : undefined,
-    hqLive,
-    person,
-  };
+  return { changes, hqLive, person };
 }

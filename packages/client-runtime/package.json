@@ -416,10 +416,6 @@
       "types": "./src/data/projections/project/index.ts",
       "default": "./src/data/projections/project/index.ts"
     },
-    "./data/projections/work": {
-      "types": "./src/data/projections/work/index.ts",
-      "default": "./src/data/projections/work/index.ts"
-    },
     "./data/projections/equal": {
       "types": "./src/data/projections/equal.ts",
       "default": "./src/data/projections/equal.ts"
