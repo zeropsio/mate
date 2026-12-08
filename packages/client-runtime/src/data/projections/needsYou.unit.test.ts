@@ -13,7 +13,12 @@ import { expect, it, onTestFinished } from "vite-plus/test";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
-import { hqAppFamily, hqAppsScope, type HqAppValue } from "../families/hqNavigation.ts";
+import {
+  hqAppFamily,
+  hqAppsScope,
+  placementsScope,
+  type HqAppValue,
+} from "../families/hqNavigation.ts";
 import type { ScopeKey } from "../model.ts";
 import type { Row } from "../reducer.ts";
 import { makeAccountStore, type AccountStore } from "../store.ts";
@@ -399,4 +404,81 @@ it("PJ219: A Draft another Draft holds waits only through its holder: Needs you 
     ],
   });
   expect(read().items.map(({ sourceKey }) => sourceKey)).toEqual(["c:api:1"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/needsYou.ts | const fact = read.stream(hqAppWorkScope(orgId, appId)).demanded → const fact = true
+it("PJ+1: Needs you takes a waiting Work's phase from its Mate's current Work in navigation while no open surface holds the application's Work, and from the Work row only while one does; breaks: the menu holds every application's Work to mark what waits, or marks it from a left application's stale row", () => {
+  const { store, read } = account();
+  const ask = { kind: "accept", since: at } as const;
+  const current = {
+    key: "c:api:3",
+    state: "checked",
+    standing: null,
+    title: "Faster checkout",
+    liveTag: null,
+    busy: [],
+    failed: [],
+  } as const;
+  app(store, { asks: { [current.key]: ask }, changes: [] });
+  baseline(store, placementsScope(orgId), [
+    {
+      family: "placement",
+      id: projectId,
+      revision,
+      value: { projectId, appId, kind: "mate", mate: { face: "wren", work: current } },
+    },
+  ]);
+  const fromNavigation = {
+    kind: "work",
+    appId,
+    projectId,
+    sourceKey: current.key,
+    ask,
+    stand: { state: "checked", number: 3 },
+  };
+  expect(read().items).toEqual([fromNavigation]);
+
+  // The application opened: its surfaces hold its Work, whose row says the work moved on.
+  const scope = hqAppWorkScope(orgId, appId);
+  baseline(store, scope, [
+    {
+      family: "hqAppWork",
+      id: appWorkRecordId(appId, `work:${current.key}`),
+      revision,
+      value: {
+        kind: "row",
+        value: {
+          task: null,
+          change: { repo: "api", number: 3 },
+          title: current.title,
+          state: "merged",
+          standing: null,
+          ask,
+          mine: true,
+          holder: null,
+          mate: projectId,
+          conversations: [main],
+          busy: [],
+          failed: [],
+          stands: null,
+        },
+      },
+    },
+  ]);
+  expect(read().items).toEqual([
+    {
+      ...fromNavigation,
+      stand: { state: "merged", number: 3 },
+      card: { title: current.title, conversations: [main] },
+    },
+  ]);
+
+  // Left again: the kept row is no longer read, navigation says where the work stands.
+  store.dispatch({
+    kind: "stream",
+    key: scope,
+    event: { kind: "demand", demanded: false },
+    now: 0,
+  });
+  expect(read().items).toEqual([fromNavigation]);
 });

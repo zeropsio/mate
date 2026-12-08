@@ -17,7 +17,7 @@ import { projectsScope } from "../families/project.ts";
 import type { ScopeKey } from "../model.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
-import { appWork, appWorkRows } from "./appWork.ts";
+import { appWork, appWorkRows, releaseOffers } from "./appWork.ts";
 import { hqReleaseReview } from "./hqReleaseReview.ts";
 
 const appId = "shop";
@@ -412,4 +412,70 @@ it("PJ211: Work links directly to the conversation only when HQ names one holder
   expect(rows.get(key(2))?.conversations).toEqual(["main", "follow-up"]);
   expect(rows.get(key(2))?.conversationId).toBeUndefined();
   expect(rows.get(key(3))?.conversationId).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/data/projections/appWork.ts | if (offer == null || !offer.gate.allow || offer.inFlight !== null) return []; → if (offer == null || offer.inFlight !== null) return [];
+it("PJ+2: The release offer reads navigation's offer, its count and HQ's gate, while no application's Work is held; breaks: the menu and the overview say no release is ready unless every application's Work is held, or offer one HQ's gate refuses", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  for (const input of [
+    ...liveProjects(ORG, [{ id: "stage" }, { id: "prod" }]),
+    ...membershipInputs("OWNER"),
+  ])
+    store.dispatch(input);
+  const scope = hqAppsScope(ORG);
+  const offer = {
+    head: sha,
+    suggestion: "v1.0.0",
+    summary: { subjects: ["Checkout"], changeCount: 2, total: 2, more: 0, atLeast: false },
+    gate: { allow: true },
+    inFlight: null,
+  } as const;
+  const app = (releaseOffer: HqAppValue["releaseOffer"], revision: number) => {
+    store.dispatch({ kind: "baseline-begin", scope, generation: 1 });
+    store.dispatch({
+      kind: "baseline-commit",
+      scope,
+      generation: 1,
+      via: "hq-stream",
+      members: [appId],
+      rows: [
+        {
+          family: "hqApp",
+          id: appId,
+          revision: { kind: "hq", incarnation: "test", revision },
+          value: {
+            id: appId,
+            name: "Shop",
+            createdAt: time,
+            contents: { empty: false, deletingProjectIds: [] },
+            projectIds: ["stage", "prod"],
+            environments: [
+              {
+                id: HqEnvironmentId.make("prod"),
+                name: "Production",
+                tier: "production",
+                target: { kind: "zerops", projectId: ProjectId.make("prod") },
+                jobs: [],
+                sources: ["main"],
+                order: 1,
+                keyHeld: true,
+                keyInvalid: false,
+                birth: null,
+                release: null,
+              },
+            ],
+            releaseOffer,
+          },
+        },
+      ],
+    });
+    event(store, scope, { kind: "baseline-committed" });
+    return releaseOffers.derive(readsOfState(store.state()), ORG);
+  };
+  start(store, scope);
+  expect(app(offer, 1)).toEqual([[appId, 2]]);
+  expect(app({ ...offer, gate: { allow: false, reason: "Nothing new to release." } }, 2)).toEqual(
+    [],
+  );
+  expect(readsOfState(store.state()).stream(workScope).demanded).toBe(false);
 });

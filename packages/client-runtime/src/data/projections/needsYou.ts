@@ -4,13 +4,14 @@ import { workReference, type HqWorkAsk, type HqWorkState } from "@t3tools/shared
 import { crewTaskReviewable } from "../../zerops/crew/crewAccess.ts";
 import { crewRunStanding } from "../../zerops/crew/crewRunStanding.ts";
 import { mateSignInNeeded, type MateSignInStanding } from "../../zerops/mateSignIn.ts";
+import { knownWorkState } from "../../zerops/phaseWords.ts";
 import { toldByItsHolder } from "../../zerops/work/workStep.ts";
-import { appWorkRecordId } from "../families/hqAppWork.ts";
+import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { hqMatesScope } from "../families/hqMate.ts";
 import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
 import type { ScopeKey } from "../model.ts";
 import type { Projection } from "../store.ts";
-import { boardWaitsOf } from "./boardWaits.ts";
+import { boardWaitsOf, currentWorkOf } from "./boardWaits.ts";
 import { sameValue } from "./equal.ts";
 import { hqMateOverview } from "./hqMates.ts";
 import { matesAttention } from "./mateAttention.ts";
@@ -29,7 +30,8 @@ type CrewWait = {
 );
 
 /**
- * The waiting work's phase and change number, once HQ sends the Work row.
+ * The waiting work's phase and change number, as its Work row says them: the application's
+ * `app-work` row where an open surface holds it, else its Mate's current Work in navigation.
  */
 export interface NeedsYouStand {
   readonly state: HqWorkState;
@@ -149,7 +151,7 @@ export const needsYou: Projection<string, NeedsYouRead> = {
     const items: Array<NeedsYouItem> = [];
     const viewer = zeropsViewerId(read, orgId);
     const attention = matesAttention.derive(read, orgId);
-    const selectedMates = new Map<string, string>();
+    const currentWork = currentWorkOf(read, orgId);
     const answered = (scope: ScopeKey) =>
       read.coverage(scope) !== "unknown" || read.stream(scope).phase === "refused";
     const whole =
@@ -159,10 +161,8 @@ export const needsYou: Projection<string, NeedsYouRead> = {
     for (const projectId of read.members(placementsScope(orgId)).ids) {
       const placement = read.fact("placement", projectId);
       if (placement.kind !== "known") continue;
-      const { appId, mate, person } = placement.value;
+      const { mate, person } = placement.value;
       if (mate == null) continue;
-      if (appId != null && mate.work != null)
-        selectedMates.set(appWorkRecordId(appId, `work:${mate.work.key}`), projectId);
 
       if (person?.waitsOnViewer === true) {
         const current = attention[projectId];
@@ -187,25 +187,37 @@ export const needsYou: Projection<string, NeedsYouRead> = {
         items.push({ kind: "sign-in", projectId, sourceKey: projectId, need: signIn.need });
     }
 
-    // Which Mate the waiting work is with, where it stands and its card, from its Work row once HQ
-    // sent it.
+    // Which Mate the waiting work is with and where it stands: from its Work row while the open
+    // application's surfaces hold its `app-work` (with its card; a released scope's kept rows go
+    // stale), else from the Mate whose current Work it is, as navigation says it for every one.
     const workOf = (appId: string, key: string) => {
       const rowId = appWorkRecordId(appId, `work:${key}`);
-      const fact = read.fact("hqAppWork", rowId);
-      const row = fact.kind === "known" && fact.value.kind === "row" ? fact.value.value : null;
+      const fact = read.stream(hqAppWorkScope(orgId, appId)).demanded
+        ? read.fact("hqAppWork", rowId)
+        : undefined;
+      const row = fact?.kind === "known" && fact.value.kind === "row" ? fact.value.value : null;
+      const current = currentWork.get(rowId);
       const mate = row?.mate;
+      const projectId = mate === undefined ? (current?.projectId ?? null) : mate;
+      if (row != null)
+        return {
+          projectId,
+          stand: {
+            state: row.state,
+            number: row.change?.number,
+            ...(row.failed?.length ? { failed: true } : {}),
+          },
+          card: { title: row.title, conversations: row.conversations },
+        };
+      const state = knownWorkState(current?.work.state);
+      if (current === undefined || state === undefined) return { projectId };
       return {
-        projectId: mate === undefined ? (selectedMates.get(rowId) ?? null) : mate,
-        ...(row == null
-          ? {}
-          : {
-              stand: {
-                state: row.state,
-                number: row.change?.number,
-                ...(row.failed?.length ? { failed: true } : {}),
-              },
-              card: { title: row.title, conversations: row.conversations },
-            }),
+        projectId,
+        stand: {
+          state,
+          number: workReference(key).change?.number,
+          ...(current.work.failed?.length ? { failed: true } : {}),
+        },
       };
     };
     for (const appId of read.members(hqAppsScope(orgId)).ids) {

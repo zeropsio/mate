@@ -5,9 +5,14 @@
  */
 import { changeWorkKey, workReference, type HqWorkAsk } from "@t3tools/shared/hqWork";
 
-import { appWorkRecordId } from "../families/hqAppWork.ts";
-import { hqAppsScope, type HqAppValue } from "../families/hqNavigation.ts";
-import type { Projection } from "../store.ts";
+import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
+import {
+  hqAppsScope,
+  placementsScope,
+  type HqAppValue,
+  type PlacementValue,
+} from "../families/hqNavigation.ts";
+import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { zeropsViewerId } from "./zeropsPeople.ts";
 
@@ -55,6 +60,29 @@ export type BoardAsk = BoardAskBase &
   );
 
 export const NO_BOARD_WAITS: BoardWaitsRead = { asksYou: [], heldBroken: [], items: [] };
+
+/** A Mate's current Work as navigation carries it (`project:<id>.mate.work`). */
+export type CurrentWork = NonNullable<NonNullable<PlacementValue["mate"]>["work"]>;
+
+/**
+ * Each placed Mate's current Work by its Work row's id (`appWorkRecordId`), with the Mate: HQ's
+ * selected `app-work` row as navigation carries it for every application, so what waits is named
+ * and placed without holding any application's Work.
+ */
+export function currentWorkOf(
+  read: ProjectionReads,
+  orgId: string,
+): ReadonlyMap<string, { readonly projectId: string; readonly work: CurrentWork }> {
+  const current = new Map<string, { readonly projectId: string; readonly work: CurrentWork }>();
+  for (const projectId of read.members(placementsScope(orgId)).ids) {
+    const placement = read.fact("placement", projectId);
+    if (placement.kind !== "known") continue;
+    const { appId, mate } = placement.value;
+    if (appId == null || mate?.work == null) continue;
+    current.set(appWorkRecordId(appId, `work:${mate.work.key}`), { projectId, work: mate.work });
+  }
+  return current;
+}
 
 function failedRelease(
   app: HqAppValue,
@@ -108,6 +136,7 @@ export const boardWaits: Projection<string, BoardWaitsRead> = {
     const heldBroken: Array<BoardWait> = [];
     const items: Array<BoardAsk> = [];
     const viewer = zeropsViewerId(read, orgId);
+    const current = currentWorkOf(read, orgId);
     for (const id of read.members(hqAppsScope(orgId)).ids) {
       const fact = read.fact("hqApp", id);
       if (fact.kind !== "known") continue;
@@ -133,14 +162,20 @@ export const boardWaits: Projection<string, BoardWaitsRead> = {
         ]),
       );
       const asks = app.asks ?? {};
+      // Its Work rows only while the open application's surfaces hold them: a released scope's
+      // kept rows go stale; navigation's current Work names the rest.
+      const held = read.stream(hqAppWorkScope(orgId, id)).demanded;
       for (const [key, ask] of Object.entries(asks).sort(
         ([left], [right]) => Number(right.startsWith("t:")) - Number(left.startsWith("t:")),
       )) {
         const { change, task } = workReference(key);
         const base = { key, appId: id, appName };
-        const fact = read.fact("hqAppWork", appWorkRecordId(id, `work:${key}`));
+        const rowId = appWorkRecordId(id, `work:${key}`);
+        const fact = held ? read.fact("hqAppWork", rowId) : undefined;
         const title =
-          fact.kind === "known" && fact.value.kind === "row" ? fact.value.value?.title : undefined;
+          (fact?.kind === "known" && fact.value.kind === "row"
+            ? fact.value.value?.title
+            : undefined) ?? current.get(rowId)?.work.title;
         if (change !== null) {
           const record = changes.get(key);
           items.push({
