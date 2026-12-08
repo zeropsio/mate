@@ -195,7 +195,7 @@ load it shows no project rows and says so.
   place's addresses (live, pending, off) and every surface reads it. Each address also says whether
   its service serves. `isOpen` (`packages/client-runtime/src/zerops/addressAnswers.ts`) is the one
   rule: an address is open when it is routed live and serves. Places, the place door's `open`
-  addresses (`placePage`), the Overview's Mate cards and every `appAddresses` list open, offer and
+  addresses (`placePage`), the Overview's Production address and every `appAddresses` list open, offer and
   count addresses by that rule. A custom route is live when its domain face is live; an active
   certificate still needs a passing DNS check. The address
   sheet and the places read the domain face from

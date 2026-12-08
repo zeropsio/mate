@@ -222,7 +222,7 @@ it("SNL10: A place's band names its first address with its own domains first and
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | const working = rows.find(({ door }) => door?.kind === "site"); → const working = rows[0];
-it("SNL+1: Production's working address on the Overview is the first address routed live whose service answers, never a domain waiting for its DNS records nor a live address whose service does not answer.", () => {
+it("SNL31: Production's working address on the Overview is the first address routed live whose service answers, never a domain waiting for its DNS records nor a live address whose service does not answer.", () => {
   const address = (
     host: string,
     service: string,

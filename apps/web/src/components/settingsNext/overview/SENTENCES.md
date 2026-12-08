@@ -1,4 +1,4 @@
-next: SNPA24
+next: SNPA27
 
 - SNPA1 — Project Overview offers the first next step in priority order only when the viewer can act on it.
 - SNPA9 — Project Overview holds its step while its reads are under way, then offers the first action with the sections.
@@ -11,6 +11,6 @@ next: SNPA24
 - SNPA14 — One Overview Code row lists the repositories and opens the same project's Code tab.
 - SNPA16 — An Overview step opens the named task or change sheet on its project's Board.
 - SNPA19 — The Overview's Dev line names the project's Mates and its open Drafts, says no Draft is open only once they are read, opens Places and names no cost; breaks: Dev stays blank while its Drafts are read
-- SNPA+1 — The Overview Mates door counts the project's Mates and names only those that cannot work, never one that waits for an answer; breaks: a Mate signed out counts as fine
-- SNPA+2 — The Overview Cost door says what the project cost over the last 30 days and opens Places; a cost not known says so, never $0.00
-- SNPA+3 — The Overview shows its own project's Stage or Production setup that failed, with its Dismiss, and never another project's; breaks: a project's Overview shows another project's setup card
+- SNPA24 — The Overview Mates door counts the project's Mates and names only those that cannot work, never one that waits for an answer; breaks: a Mate signed out counts as fine
+- SNPA25 — The Overview Cost door says what the project cost over the last 30 days and opens Places; a cost not known says so, never $0.00
+- SNPA26 — The Overview shows its own project's Stage or Production setup that failed, with its Dismiss, and never another project's; breaks: a project's Overview shows another project's setup card

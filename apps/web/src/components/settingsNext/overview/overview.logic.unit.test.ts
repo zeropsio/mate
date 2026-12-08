@@ -252,7 +252,7 @@ it("SNPA19: The Overview's Dev line names the project's Mates and its open Draft
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | return mateNotice({ label: "Needs sign-in", tone: "warning", cannotWork: true }); → return mateNotice({ label: "Needs sign-in", tone: "warning" });
-it("SNPA+1: The Overview Mates door counts the project's Mates and names only those that cannot work, never one that waits for an answer; breaks: a Mate signed out counts as fine", () => {
+it("SNPA24: The Overview Mates door counts the project's Mates and names only those that cannot work, never one that waits for an answer; breaks: a Mate signed out counts as fine", () => {
   const mate = {
     name: "Amos",
     operation: undefined,
@@ -280,7 +280,7 @@ it("SNPA+1: The Overview Mates door counts the project's Mates and names only th
 });
 
 // witness: apps/web/src/components/settingsNext/overview/OverviewDoors.tsx | surface="overview-cost" tab="places" → surface="overview-cost" tab="code"
-it("SNPA+2: The Overview Cost door says what the project cost over the last 30 days and opens Places; a cost not known says so, never $0.00", () => {
+it("SNPA25: The Overview Cost door says what the project cost over the last 30 days and opens Places; a cost not known says so, never $0.00", () => {
   const loaded = inProject(
     createElement(OverviewCostDoor, { groupId, line: "$12.40 last 30 days", reading: false }),
   );
@@ -294,7 +294,7 @@ it("SNPA+2: The Overview Cost door says what the project cost over the last 30 d
 });
 
 // witness: packages/client-runtime/src/data/projections/project/projectSetup.ts | const app = hqNavigation.derive(read, orgId).structure?.apps.find(({ id }) => id === appId); → const app = hqNavigation.derive(read, orgId).structure?.apps.find(({ operation }) => operation !== undefined);
-it("SNPA+3: The Overview shows its own project's Stage or Production setup that failed, with its Dismiss, and never another project's; breaks: a project's Overview shows another project's setup card", () => {
+it("SNPA26: The Overview shows its own project's Stage or Production setup that failed, with its Dismiss, and never another project's; breaks: a project's Overview shows another project's setup card", () => {
   const { evidence: setup } = projectHomeFixtures["overview-setup"];
   const cards = (groupId: string) =>
     renderToStaticMarkup(
