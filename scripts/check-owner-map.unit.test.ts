@@ -215,13 +215,18 @@ const rawFree: ReadonlyArray<FreeName> = [
   { kind: "session", module: sessionModule[0], names: ["useAccountOrgId"] },
 ];
 const toStore = "../../../../packages/client-runtime/src/data/hqAtoms.ts";
-const rawReadsOf = (files: ReadonlyArray<readonly [string, string]>, free = rawFree) => {
+const rawReadsOf = (
+  files: ReadonlyArray<readonly [string, string]>,
+  free = rawFree,
+  owners: ReadonlyArray<Pick<OwnerRow, "owner" | "answer">> = [],
+) => {
   const sources = new Map([wire, store, sessionModule, ...files]);
   return inspectRawReads(
     rawObjects,
     free,
     sources,
     makeResolver((path) => sources.has(path), new Map()),
+    owners,
   );
 };
 
@@ -311,6 +316,30 @@ export function Services() { return <p>{useAccountOrgId()}{useProjectServices().
   expect(
     rawReadsOf([], [{ kind: "verb", module: sessionModule[0], names: ["useOpenMate"] }]).problems,
   ).toHaveLength(1);
+});
+
+// witness: scripts/check-owner-map.ts | if (ownerAnswers.get(path)?.has(name) === true) return false; → if (ownerAnswers.get(path)?.has(name) === false) return false;
+it("GA+1: A declared owner's answers are no raw names and its own files are no UI files; breaks: an owner row the map declares is refused as a new raw name, or the owner's reads of its inputs count against the surfaces", () => {
+  const owner = "apps/web/src/components/mateLine.ts";
+  const files = [
+    [
+      owner,
+      `import { hqMateVersionsAtom } from "${toStore}";
+export function useMateLine() { return hqMateVersionsAtom.rows.length; }`,
+    ],
+    [
+      "apps/web/src/components/MateLine.tsx",
+      `import { useMateLine } from "./mateLine.ts";
+export function MateLine() { return <p>{useMateLine()}</p>; }`,
+    ],
+  ] as const;
+  expect([...rawReadsOf(files).counts]).toEqual([
+    ["hqMateVersionsAtom", 1],
+    ["useMateLine", 1],
+  ]);
+  expect([
+    ...rawReadsOf(files, rawFree, [{ owner: [owner], answer: ["useMateLine"] }]).counts,
+  ]).toEqual([]);
 });
 
 // witness: scripts/check-owner-map.ts | if (typeDeclarations.has(declaration.type)) continue; → if (declaration.type !== "VariableDeclaration") continue;

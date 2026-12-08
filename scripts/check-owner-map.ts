@@ -612,9 +612,16 @@ export function inspectRawReads(
   free: ReadonlyArray<FreeName>,
   sources: ReadonlyMap<string, string>,
   resolve: (from: string, request: string) => string | undefined,
+  owners: ReadonlyArray<Pick<OwnerRow, "owner" | "answer">>,
 ): RawReads {
   const problems: string[] = [];
   const doors = new Set(objects.map(({ directory }) => `${directory}/index.ts`));
+  // A declared owner reads its inputs and hands out answers: its answers are no raw names, and
+  // its own files are no UI files.
+  const ownerAnswers = new Map<string, Set<string>>();
+  for (const { owner, answer } of owners)
+    for (const path of owner)
+      ownerAnswers.set(path, new Set([...(ownerAnswers.get(path) ?? []), ...answer]));
   const freeNames = new Map<string, Set<string>>();
   for (const { module, names } of free)
     freeNames.set(module, new Set([...(freeNames.get(module) ?? []), ...names]));
@@ -737,6 +744,7 @@ export function inspectRawReads(
   };
   function isRaw({ path, name }: Origin): boolean {
     if (doors.has(path) || freeNames.get(path)?.has(name) === true) return false;
+    if (ownerAnswers.get(path)?.has(name) === true) return false;
     const facts = modules.get(path);
     if (facts === undefined) return false;
     if (source(path)) return true;
@@ -756,7 +764,7 @@ export function inspectRawReads(
       facts.jsx ||
       (path.startsWith("apps/web/src/") && !/^apps\/web\/src\/(?:zerops|state)\//u.test(path)) ||
       path.startsWith("apps/mobile/src/");
-    if (!ui) continue;
+    if (!ui || ownerAnswers.has(path)) continue;
     const locals = new Map<string, string>();
     const namespaces = new Map<string, string>();
     for (const binding of facts.imports.values()) {
@@ -1016,6 +1024,7 @@ function run(root: string, args: ReadonlyArray<string>): number {
     FREE_NAMES,
     sources,
     makeResolver((path) => sources.has(path), packageEntries(root)),
+    OWNER_MAP,
   );
   if (printWire) {
     console.log(rawReads.wireModules.join("\n"));
