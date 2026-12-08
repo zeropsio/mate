@@ -162,6 +162,10 @@ function standing(
 
 const owns = (person: ProcessPerson, reader: ProcessReader) => person.id === reader.person.id;
 
+/** Whom a step HQ names someone for waits on, by name: a person, the work's Mate, or a role's words. */
+const whoName = (who: ProcessWho, mate: ProcessMate): string =>
+  who.kind === "person" ? who.person.name : who.kind === "mate" ? mate.name : who.words;
+
 /** Where the work stands for this reader: its stop, the card's word and whether its step is theirs. */
 export function workStanding(process: WorkProcess, reader: ProcessReader): WorkStanding {
   const mine = owns(process.owner, reader);
@@ -220,9 +224,10 @@ export function workStanding(process: WorkProcess, reader: ProcessReader): WorkS
       // Merging, it stays In review until main holds it.
       if (process.merging === true)
         return standing(2, WORK_CARD_WORDS.merging, "busy", { pulse: true });
-      return mine
+      // Its word is its Merge step's: whoever merges it, not whoever authored it.
+      return whoIsReader(process.merger, reader)
         ? standing(2, WORK_CARD_WORDS.readyToMerge, "attention", { waits: true })
-        : standing(2, WORK_CARD_WORDS.waitsOn(process.owner.name), "busy");
+        : standing(2, WORK_CARD_WORDS.waitsOn(whoName(process.merger, process.mate)), "busy");
     case "merging":
       return standing(2, WORK_CARD_WORDS.merging, "busy", { pulse: true });
     case "merged":

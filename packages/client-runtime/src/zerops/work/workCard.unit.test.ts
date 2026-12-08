@@ -692,6 +692,34 @@ it("WSA142: Only HQ's offer or its naming makes the reader a checked change's me
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |       return whoIsReader(process.merger, reader) →       return mine
+it("WSA155: A checked change reads Ready to merge only for the one who merges it, and Waits on that person for its author under a merge limit, as its Merge step names them; breaks: Rhea's card says Ready to merge over a Merge step that waits on Dana", () => {
+  const word = (merge: boolean) => {
+    const people = changeWorkPeople(
+      { authorUserId: "rhea", next: merge ? null : { who: ["dana"], move: "merge" } },
+      { accept: false, merge, waits: false },
+      { mateName: "Lark", userId: "rhea", person: (id) => (id === "dana" ? "Dana" : "Rhea") },
+    );
+    const process = changeWorkProcess(
+      { mate: lark, owner: people.owner },
+      {
+        number: 9,
+        work: "checked",
+        accepted: { by: rhea, at: "2026-12-06T13:20:00Z" },
+        check: [{ name: "Preview", state: "done" }],
+        merger: people.merger,
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    const at = workStanding(process, reader(rhea));
+    return [at.word, at.waits];
+  };
+  expect([word(true), word(false)]).toEqual([
+    ["Ready to merge", true],
+    ["Waits on Dana", false],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |   const shown = options.sheet === true ? sheetSteps(named) : named; →   const shown = named;
 it("WSA144: A work's sheet offers What changed once, as its own section: the steps it stands, drawn from the card's, carry no What changed press, and every other press stays; breaks: the sheet shows a What changed link a few lines above its What changed section", () => {
   const process = changeWorkProcess(
