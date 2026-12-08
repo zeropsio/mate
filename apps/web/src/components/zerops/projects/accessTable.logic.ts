@@ -17,12 +17,8 @@ import {
 } from "@t3tools/client-runtime/zerops/projectAccess";
 import { isTokenMember } from "@t3tools/client-runtime/zerops/mateAccess";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
-import {
-  asOrgRole,
-  isMateKind,
-  projectReach,
-  type ZeropsOrgRole,
-} from "@t3tools/shared/zeropsRoles";
+import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
+import { asOrgRole, projectReach, type ZeropsOrgRole } from "@t3tools/shared/zeropsRoles";
 
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import {
@@ -193,13 +189,12 @@ export function accessTable(input: ProjectPeopleInput): AccessTableView {
     return owner == null || found === undefined ? null : memberFace(found, input.pictures);
   };
   const columns: ReadonlyArray<AccessColumn> = input.projects
-    .map(({ projectId, kind, name, hidden }, index) => {
-      const mate = isMateKind(kind);
+    .map(({ projectId, kind, mate, name, hidden }, index) => {
       const column: AccessColumn = {
         projectId,
         kind: mate ? "mate" : kind === "production" ? "production" : "stage",
         label: mate
-          ? (name ?? "Mate")
+          ? (name ?? MATE_WORD)
           : environmentTitle(kind === "production" ? "production" : "stage", name ?? ""),
         owner: mate ? ownerFace(projectId) : null,
         unread: hidden === true || input.grants[projectId]?.grants === undefined,

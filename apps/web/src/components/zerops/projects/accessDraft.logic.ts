@@ -19,6 +19,7 @@ import {
 } from "@t3tools/client-runtime/zerops/projectAccess";
 import {
   asOrgRole,
+  isMateKind,
   projectReach,
   type RoleProjectKind,
   type ZeropsOrgRole,
@@ -68,7 +69,7 @@ const roleGives = (orgRole: string | undefined, roleCode: string) =>
  */
 export function draftPrefill(input: DraftInput): ReadonlyArray<ProjectGrant> | null {
   const { app } = input;
-  const places = app.projects.filter(({ kind }) => kind !== "mate");
+  const places = app.projects.filter(({ mate }) => !mate);
   if (places.some(({ projectId }) => app.grants[projectId]?.grants === undefined)) return null;
   const judged = places.length > 0 ? places : app.projects;
   return input.members.list.flatMap((member): Array<ProjectGrant> => {
@@ -105,7 +106,7 @@ export function draftPeople(input: DraftInput): DraftPeople {
   // Someone the organization does not show its members to starts with no one but themselves.
   if (!members.known && !members.refused)
     return members.status === "failed" ? { kind: "failed" } : { kind: "reading" };
-  const places = app.projects.filter(({ kind }) => kind !== "mate");
+  const places = app.projects.filter(({ mate }) => !mate);
   const unread = (places.length > 0 ? places : app.projects).map(
     ({ projectId }) => app.grants[projectId],
   );
@@ -128,7 +129,7 @@ export function draftView(input: DraftInput): ProjectPeopleView {
       ...input.members,
       list: input.members.list.filter((member) => member !== creatorMember),
     },
-    projects: [{ projectId: DRAFT_PROJECT, kind: input.kind }],
+    projects: [{ projectId: DRAFT_PROJECT, kind: input.kind, mate: isMateKind(input.kind) }],
     grants: { [DRAFT_PROJECT]: { status: "ready", grants: input.list } },
     owners: {},
     pictures: input.pictures,

@@ -43,8 +43,8 @@ const organizationMembers = [
 ];
 
 const places = [
-  { projectId: "production", kind: "production" },
-  { projectId: "amos", kind: "mate", name: "Amos" },
+  { projectId: "production", kind: "production", mate: false },
+  { projectId: "amos", kind: "mate", mate: true, name: "Amos" },
 ] as const;
 const production: ProjectGrants = [{ clientUserId: "horejsi-prsi", roleCode: "READ_ONLY" }];
 const amos: ProjectGrants = [{ clientUserId: "horejsi-prsi", roleCode: "ADMIN" }];
@@ -163,9 +163,9 @@ export const harbor: Props = {
     people: {
       ...owner.facts.people,
       projects: [
-        { projectId: "production", kind: "production" },
-        { projectId: "stage", kind: "stage", name: "Stage" },
-        { projectId: "finch", kind: "mate", name: "Finch" },
+        { projectId: "production", kind: "production", mate: false },
+        { projectId: "stage", kind: "stage", mate: false, name: "Stage" },
+        { projectId: "finch", kind: "mate", mate: true, name: "Finch" },
       ],
       members: {
         known: true,

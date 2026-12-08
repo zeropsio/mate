@@ -1,4 +1,4 @@
-next: PJ252
+next: PJ263
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -220,14 +220,14 @@ next: PJ252
 - PJ248 — A Mate whose run a restart cut says that restart on its menu row and its card, apart from the error line the cut left and from a run that broke off with no reason told; breaks: the card says its conversation holds the error, or no reason reported, while HQ holds the restart (2026-12-08)
 - PJ250 — A project's repositories are every repository HQ holds; unread reads as unread; breaks: Delete misses the setup repository or a utility copy it removes, or a project still being read draws as one with no repositories
 - PJ251 — The shown view leaves out the setup repository and an unconnected utility copy; breaks: Code hides a utility copy a person connected to GitHub, or lists the setup files as code
-- PJ+1 — A project's Mates are HQ's list in HQ's order, a Mate still being made included, and its automated Mates are members, marked by HQ's mark or their birth's plan; breaks: an automated Mate being made reads as a person's
-- PJ+2 — A Mate whose container runs is up, whichever of HQ, Zerops or this tab says so; breaks: a Mate HQ holds linked reads stopped because Zerops still lists its container as unavailable
-- PJ+3 — A running Mate whose last automatic update failed says Update failed and asks for attention, and a stopped one says it is stopped; breaks: a Mate HQ records a failed update reads calm
-- PJ+4 — What the reader may do on a Mate is decided from HQ's entry and role, the standing the Mate's own gate reads, and nothing is decided while HQ has not said; breaks: a Basic-user colleague HQ lets watch loses the Restart Zerops gives them, or a watcher is offered the operator's verbs
-- PJ+5 — The menu and the projects page read each Mate's up from its row, so the same Mate reads the same state on every surface; breaks: a Mate HQ holds linked reads up on its Mates row and stopped in the menu
-- PJ+6 — A Mate's page reads the version its own server answers while this tab reads it, its row the one HQ last heard; breaks: a Mate just updated reads its old version on its own page until HQ hears it
-- PJ+7 — A Mate reads automated on its row by HQ's mark, so the menu, its card, its chat and Usage mark it alike; breaks: an automated Mate HQ places reads as a person's Mate that waits for a sign-in
-- PJ+8 — A Mate asks the reader to sign in again only while its container runs, a first sign-in while it still comes up, and never one that waits on someone else; breaks: Add a Mate stays held on a sign-in to a Mate whose container is away
-- PJ+9 — A Mate's row names it as its application shows it, and one HQ names nothing reads Mate, so every surface calls it the same; breaks: an unnamed Mate reads blank in Team and its configuration while the menu calls it Mate
-- PJ+10 — The mine view is unread while HQ's person facts are, and once read lists only the Mates HQ says are the reader's; breaks: the Mine scope hides or shows a Mate before HQ has said whose it is
-- PJ+11 — Whom a person may address is the mentionable view; who can be offered a task is the takers view; breaks: the composer offers an automated Mate or a colleague's Mate to mention, or the Board offers a task to a project that is not a Mate
+- PJ252 — A project's Mates are HQ's list in HQ's order, a Mate still being made included, and its automated Mates are members, marked by HQ's mark or their birth's plan; breaks: an automated Mate being made reads as a person's
+- PJ253 — A Mate whose container runs is up, whichever of HQ, Zerops or this tab says so; breaks: a Mate HQ holds linked reads stopped because Zerops still lists its container as unavailable
+- PJ254 — A running Mate whose last automatic update failed says Update failed and asks for attention, and a stopped one says it is stopped; breaks: a Mate HQ records a failed update reads calm
+- PJ255 — What the reader may do on a Mate is decided from HQ's entry and role, the standing the Mate's own gate reads, and nothing is decided while HQ has not said; breaks: a Basic-user colleague HQ lets watch loses the Restart Zerops gives them, or a watcher is offered the operator's verbs
+- PJ256 — The menu and the projects page read each Mate's up from its row, so the same Mate reads the same state on every surface; breaks: a Mate HQ holds linked reads up on its Mates row and stopped in the menu
+- PJ257 — A Mate's page reads the version its own server answers while this tab reads it, its row the one HQ last heard; breaks: a Mate just updated reads its old version on its own page until HQ hears it
+- PJ258 — A Mate reads automated on its row by HQ's mark, so the menu, its card, its chat and Usage mark it alike; breaks: an automated Mate HQ places reads as a person's Mate that waits for a sign-in
+- PJ259 — A Mate asks the reader to sign in again only while its container runs, a first sign-in while it still comes up, and never one that waits on someone else; breaks: Add a Mate stays held on a sign-in to a Mate whose container is away
+- PJ260 — A Mate's row names it as its application shows it, and one HQ names nothing reads Mate, so every surface calls it the same; breaks: an unnamed Mate reads blank in Team and its configuration while the menu calls it Mate
+- PJ261 — The mine view is unread while HQ's person facts are, and once read lists only the Mates HQ says are the reader's; breaks: the Mine scope hides or shows a Mate before HQ has said whose it is
+- PJ262 — Whom a person may address is the mentionable view; who can be offered a task is the takers view; breaks: the composer offers an automated Mate or a colleague's Mate to mention, or the Board offers a task to a project that is not a Mate

@@ -62,7 +62,7 @@ it("PJ246: A Mate whose current Work is a task names that task on its Mates row 
 });
 
 // witness: packages/client-runtime/src/data/projections/mateStatus.ts | if (updateFailed === true) { → if (updateFailed === true && connection === "updating") {
-it("PJ+3: A running Mate whose last automatic update failed says Update failed and asks for attention, and a stopped one says it is stopped; breaks: a Mate HQ records a failed update reads calm", () => {
+it("PJ254: A running Mate whose last automatic update failed says Update failed and asks for attention, and a stopped one says it is stopped; breaks: a Mate HQ records a failed update reads calm", () => {
   const failed = mateStateChip({ ...auto, updateFailed: true });
   expect([failed.label, failed.needsAttention]).toEqual(["Update failed", true]);
   expect(

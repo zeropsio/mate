@@ -17,6 +17,7 @@
  */
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
+import { accessMates, type AccessMate } from "@t3tools/client-runtime/data/projections/mate";
 import { ChevronRightIcon } from "lucide-react";
 import {
   accessOperations,
@@ -86,6 +87,7 @@ import {
   type ProjectPeopleInput,
   type ProjectPerson,
 } from "./projectPeople.logic";
+import { appAccessProjects } from "./accessView";
 import { accessTable, columnPeople, overviewPeople } from "./accessTable.logic";
 import { AccessUnread, PlaceAccessSummary } from "./ProjectAccessTable";
 import { Dot } from "~/components/ui/dot";
@@ -94,6 +96,8 @@ import { Row } from "~/components/ui/row";
 import { InlineButton } from "../../ui/button";
 import { Skeleton } from "../../ui/skeleton";
 import { PersonAvatarStack } from "../primitives";
+
+const NO_ACCESS_MATES = Atom.make<ReadonlyArray<AccessMate>>([]);
 
 /** Outside an account nothing is read: every project's grants are still to come. */
 const UNREAD_GRANTS = Atom.make<Readonly<Record<string, ProjectGrantsRead>>>({});
@@ -185,19 +189,31 @@ function useAccessReads(projects: AccessProjects) {
   return { base, clientId };
 }
 
-/** The projects of the group `groupId`, each with its own name, as HQ's structure places them. */
+/**
+ * The group `groupId`'s access view (`appAccessProjects`): its Mates as the Mate door lists them,
+ * named by their rows, then its places as HQ's structure holds them, each with its own name.
+ */
 function useGroupProjects(groupId: string | null): AccessProjects {
   const { registry } = useZeropsRegistry();
   const roster = useAtomValue(shownProjectsAtom).projects;
+  const orgId = useAccountOrgId();
+  const mates = useProjection(
+    accessMates,
+    orgId === null || groupId === null ? null : { orgId, groupId },
+    NO_ACCESS_MATES,
+  );
   return useMemo(
     () =>
-      (registry.groups.find((one) => one.groupId === groupId)?.projects ?? []).map(
-        ({ projectId, kind }) => {
-          const name = roster.find(({ id }) => id === projectId)?.name;
-          return { projectId, kind, ...(name === undefined ? {} : { name }) };
-        },
-      ),
-    [groupId, registry, roster],
+      appAccessProjects({
+        mates,
+        places: (registry.groups.find((one) => one.groupId === groupId)?.projects ?? []).map(
+          ({ projectId, kind }) => {
+            const name = roster.find(({ id }) => id === projectId)?.name;
+            return { projectId, kind, ...(name === undefined ? {} : { name }) };
+          },
+        ),
+      }),
+    [groupId, mates, registry, roster],
   );
 }
 
@@ -212,7 +228,7 @@ function useHiddenPlaces(groupId: string): AccessProjects {
     () =>
       hidden === undefined
         ? NO_HIDDEN_PLACES
-        : hidden.map(({ id, tier }) => ({ projectId: id, kind: tier, hidden: true })),
+        : hidden.map(({ id, tier }) => ({ projectId: id, kind: tier, mate: false, hidden: true })),
     [hidden],
   );
 }
@@ -679,7 +695,7 @@ export function usePlaceAccessPeople({
   readonly name?: string | undefined;
 }) {
   const projects = useMemo(
-    () => [{ projectId, kind, ...(name === undefined ? {} : { name }) }],
+    () => [{ projectId, kind, mate: false, ...(name === undefined ? {} : { name }) }],
     [kind, name, projectId],
   );
   const { base } = useAccessReads(projects);
@@ -688,22 +704,22 @@ export function usePlaceAccessPeople({
   return { view, summary };
 }
 
-/** One Zerops project's access, changed here: a Mate on its own's *Project access…*. */
+/** A Mate on its own's access, changed here: its *Project access…*. */
 export function ProjectAccess({
   projectId,
-  kind,
   name,
   heading = true,
 }: {
   readonly projectId: string;
-  readonly kind: RoleProjectKind;
   readonly name?: string;
   /** Drawn with its own heading; `false` where the host names the section. */
   readonly heading?: boolean;
 }) {
   const projects = useMemo(
-    () => [{ projectId, kind, ...(name === undefined ? {} : { name }) }],
-    [kind, name, projectId],
+    () => [
+      { projectId, kind: "mate" as const, mate: true, ...(name === undefined ? {} : { name }) },
+    ],
+    [name, projectId],
   );
   const { access, lines } = useProjectAccess(projects);
   return (
@@ -722,7 +738,7 @@ export function ProjectAccess({
 function useDraftInput(groupId: string | null, kind: RoleProjectKind) {
   const app = useGroupProjects(groupId);
   const read = useMemo(() => {
-    const places = app.filter(({ kind: one }) => one !== "mate");
+    const places = app.filter(({ mate }) => !mate);
     return places.length > 0 ? places : app;
   }, [app]);
   const { base } = useAccessReads(read);

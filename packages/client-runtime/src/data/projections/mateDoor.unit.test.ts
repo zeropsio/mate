@@ -60,7 +60,7 @@ function group(id: string, members: ReadonlyArray<MenuMate>): MenuGroup {
 }
 
 // witness: packages/client-runtime/src/data/projections/mate/projectMates.ts | automated: (member.placement?.mate?.automated ?? member.intent?.automated) === true, → automated: member.placement?.mate?.automated === true,
-it("PJ+1: A project's Mates are HQ's list in HQ's order, a Mate still being made included, and its automated Mates are members, marked by HQ's mark or their birth's plan; breaks: an automated Mate being made reads as a person's", () => {
+it("PJ252: A project's Mates are HQ's list in HQ's order, a Mate still being made included, and its automated Mates are members, marked by HQ's mark or their birth's plan; breaks: an automated Mate being made reads as a person's", () => {
   const auto: MenuMate = {
     ...theo,
     key: "auto",
@@ -100,7 +100,7 @@ it("PJ+1: A project's Mates are HQ's list in HQ's order, a Mate still being made
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateUp.ts | return (container !== undefined && candidateContainerRuns(container)) || hqLinked; → return container !== undefined ? candidateContainerRuns(container) : hqLinked;
-it("PJ+2: A Mate whose container runs is up, whichever of HQ, Zerops or this tab says so; breaks: a Mate HQ holds linked reads stopped because Zerops still lists its container as unavailable", () => {
+it("PJ253: A Mate whose container runs is up, whichever of HQ, Zerops or this tab says so; breaks: a Mate HQ holds linked reads stopped because Zerops still lists its container as unavailable", () => {
   const rows: ReadonlyArray<
     readonly [{ readonly group: ZeropsCandidateGroup } | undefined, boolean, boolean]
   > = [
@@ -117,7 +117,7 @@ it("PJ+2: A Mate whose container runs is up, whichever of HQ, Zerops or this tab
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/index.ts | doors: mateDoors(person?.entry, person?.role), → doors: mateDoors(person?.entry, undefined),
-it("PJ+4: What the reader may do on a Mate is decided from HQ's entry and role, the standing the Mate's own gate reads, and nothing is decided while HQ has not said; breaks: a Basic-user colleague HQ lets watch loses the Restart Zerops gives them, or a watcher is offered the operator's verbs", () => {
+it("PJ255: What the reader may do on a Mate is decided from HQ's entry and role, the standing the Mate's own gate reads, and nothing is decided while HQ has not said; breaks: a Basic-user colleague HQ lets watch loses the Restart Zerops gives them, or a watcher is offered the operator's verbs", () => {
   const cases = [
     ["operates", "BASIC_USER", { read: true, work: true, administer: true, operate: true }],
     ["watches", "BASIC_USER", { read: true, work: true, administer: true, operate: false }],
@@ -145,7 +145,7 @@ it("PJ+4: What the reader may do on a Mate is decided from HQ's entry and role, 
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/index.ts | [...ids].map((projectId) => [projectId, mateRow.derive(read, { orgId, projectId })]), → [...ids].map((projectId) => [projectId, { ...mateRow.derive(read, { orgId, projectId }), up: false }]),
-it("PJ+5: The menu and the projects page read each Mate's up from its row, so the same Mate reads the same state on every surface; breaks: a Mate HQ holds linked reads up on its Mates row and stopped in the menu", () => {
+it("PJ256: The menu and the projects page read each Mate's up from its row, so the same Mate reads the same state on every surface; breaks: a Mate HQ holds linked reads up on its Mates row and stopped in the menu", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   const presence = (online: boolean) =>
@@ -174,7 +174,7 @@ it("PJ+5: The menu and the projects page read each Mate's up from its row, so th
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/index.ts | if (link?.watched === true) return { version: reading.descriptor.serverVersion }; → if (link?.watched === false) return { version: reading.descriptor.serverVersion };
-it("PJ+6: A Mate's page reads the version its own server answers while this tab reads it, its row the one HQ last heard; breaks: a Mate just updated reads its old version on its own page until HQ hears it", () => {
+it("PJ257: A Mate's page reads the version its own server answers while this tab reads it, its row the one HQ last heard; breaks: a Mate just updated reads its old version on its own page until HQ hears it", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   const environmentId = EnvironmentId.make("wren-environment");
@@ -245,7 +245,7 @@ it("PJ+6: A Mate's page reads the version its own server answers while this tab 
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/index.ts | automated: placement.value.mate?.automated === true, → automated: false,
-it("PJ+7: A Mate reads automated on its row by HQ's mark, so the menu, its card, its chat and Usage mark it alike; breaks: an automated Mate HQ places reads as a person's Mate that waits for a sign-in", () => {
+it("PJ258: A Mate reads automated on its row by HQ's mark, so the menu, its card, its chat and Usage mark it alike; breaks: an automated Mate HQ places reads as a person's Mate that waits for a sign-in", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   seedHqNavigation(store, "org", {
@@ -263,7 +263,7 @@ it("PJ+7: A Mate reads automated on its row by HQ's mark, so the menu, its card,
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateSignInAsk.ts | return container?.group === "connected" || standing.need === "first-sign-in"; → return true;
-it("PJ+8: A Mate asks the reader to sign in again only while its container runs, a first sign-in while it still comes up, and never one that waits on someone else; breaks: Add a Mate stays held on a sign-in to a Mate whose container is away", () => {
+it("PJ259: A Mate asks the reader to sign in again only while its container runs, a first sign-in while it still comes up, and never one that waits on someone else; breaks: Add a Mate stays held on a sign-in to a Mate whose container is away", () => {
   const standing = (need: "first-sign-in" | "sign-in-again", waitsOnViewer = true) =>
     ({ kind: "needs-sign-in", need, canSignIn: true, waitsOnViewer, line: "Sign in" }) as const;
   const rows = [
@@ -278,7 +278,7 @@ it("PJ+8: A Mate asks the reader to sign in again only while its container runs,
 });
 
 // witness: packages/client-runtime/src/zerops/mateWord.ts | export const MATE_WORD = "Mate"; → export const MATE_WORD = "";
-it("PJ+9: A Mate's row names it as its application shows it, and one HQ names nothing reads Mate, so every surface calls it the same; breaks: an unnamed Mate reads blank in Team and its configuration while the menu calls it Mate", () => {
+it("PJ260: A Mate's row names it as its application shows it, and one HQ names nothing reads Mate, so every surface calls it the same; breaks: an unnamed Mate reads blank in Team and its configuration while the menu calls it Mate", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   seedHqNavigation(store, "org", {
@@ -306,7 +306,7 @@ it("PJ+9: A Mate's row names it as its application shows it, and one HQ names no
 const PERSON = { ownerUserId: null, waitsOnViewer: false, unseen: null } as const;
 
 // witness: packages/client-runtime/src/data/projections/mate/index.ts | if (placed.coverage === "unknown") return undefined; → if (placed.coverage === "unknown") return [];
-it("PJ+10: The mine view is unread while HQ's person facts are, and once read lists only the Mates HQ says are the reader's; breaks: the Mine scope hides or shows a Mate before HQ has said whose it is", () => {
+it("PJ261: The mine view is unread while HQ's person facts are, and once read lists only the Mates HQ says are the reader's; breaks: the Mine scope hides or shows a Mate before HQ has said whose it is", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   expect(registry.get(store.data.project(mineMates, "org"))).toBeUndefined();
@@ -324,7 +324,7 @@ it("PJ+10: The mine view is unread while HQ's person facts are, and once read li
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/index.ts | if (mateRow.derive(read, { orgId, projectId }).automated) return []; → if (false) return [];
-it("PJ+11: Whom a person may address is the mentionable view; who can be offered a task is the takers view; breaks: the composer offers an automated Mate or a colleague's Mate to mention, or the Board offers a task to a project that is not a Mate", () => {
+it("PJ262: Whom a person may address is the mentionable view; who can be offered a task is the takers view; breaks: the composer offers an automated Mate or a colleague's Mate to mention, or the Board offers a task to a project that is not a Mate", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   seedHqNavigation(store, "org", {
