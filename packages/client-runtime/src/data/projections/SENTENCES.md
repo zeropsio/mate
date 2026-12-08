@@ -1,4 +1,4 @@
-next: PJ283
+next: PJ284
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -247,4 +247,4 @@ next: PJ283
 - PJ279 — A Mate's row reads deleting while HQ's deletion of it runs or Zerops lists its project DELETING, so its menu row, its find in the jump box, its card and its Set up say it alike; breaks: a Mate HQ is deleting wears its conversation's face in the jump box and a folded group
 - PJ280 — The reader's own Chief that an application places is no member of that application's group: HQ lists it among the Mates in no application, marked, for the menu's header alone; breaks: the menu draws the Chief twice, its header and a row in its application's group
 - PJ281 — Whether HQ answered the releases is unread, answered or refused; breaks: a read HQ refused waits forever as unread, or an unread one draws as answered with no releases
-- PJ+1 — A place's services and its spend hold, while drawn, the very reads their answers come from: its project's current use and billing's read of the place; breaks: a place's meters or its service costs read as waiting for as long as it is shown
+- PJ283 — A place's services and its spend hold, while drawn, the very reads their answers come from: its project's current use and billing's read of the place; breaks: a place's meters or its service costs read as waiting for as long as it is shown
