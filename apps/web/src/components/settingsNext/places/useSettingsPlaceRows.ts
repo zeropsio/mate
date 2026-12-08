@@ -1,6 +1,6 @@
 import { zeropsProjectOf } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
-import { placeLine } from "@t3tools/client-runtime/zerops/work/placeLine";
+import { placeStandingLine } from "@t3tools/client-runtime/zerops/work/placeLine";
 import {
   placeAnswers,
   type PlaceAnswersRead,
@@ -92,7 +92,7 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
       withheld !== null
         ? undefined
         : isProduction
-          ? placeLine(
+          ? placeStandingLine(
               {
                 kind: "production",
                 addresses: line.addresses,

@@ -279,7 +279,7 @@ export function environmentTitle(tier: "production" | "stage", name?: string) {
 }
 
 /** Settings and the Board show the same place. Release readers get commit-scoped Stage facts. */
-export function placeLine(
+export function placeStandingLine(
   place: Place,
   reader: StageReader | { readonly kind: "settings"; readonly canAdd: boolean },
 ) {

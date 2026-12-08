@@ -30,7 +30,7 @@ import type { PlaceVersionLine } from "@t3tools/client-runtime/zerops/placeVersi
 import { stageStanding, type CanonicalProjectFlow } from "@t3tools/client-runtime/data";
 import {
   environmentTitle,
-  placeLine,
+  placeStandingLine,
   productionStanding,
   type ProductionStanding,
 } from "@t3tools/client-runtime/zerops/work/placeLine";
@@ -214,7 +214,7 @@ export interface PlaceLine {
   readonly projectId: string | undefined;
   readonly kind: "production" | "stage";
   /** The Stage words and their offered check, from the shared place line. */
-  readonly stageStanding?: ReturnType<typeof placeLine> | undefined;
+  readonly stageStanding?: ReturnType<typeof placeStandingLine> | undefined;
   /** What its row calls it: a stage by its own name, production "prod", as the menu's road does. */
   readonly name: string;
   readonly dot: PlaceDot;
@@ -269,7 +269,7 @@ function stagePlaceLine(
       ? chip.state
       : undefined;
   const standing = stageStanding(read, undefined, { stop, serviceState, readLine: chip?.readLine });
-  const line = placeLine(
+  const line = placeStandingLine(
     { kind: "stage", name: stop.name, addresses, standing },
     { kind: "board", canAdd: false },
   );

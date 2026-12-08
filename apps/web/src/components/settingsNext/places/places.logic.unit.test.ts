@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 
-import { placeLine, productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
+import {
+  placeStandingLine,
+  productionStanding,
+} from "@t3tools/client-runtime/zerops/work/placeLine";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -48,7 +51,10 @@ it("SNL1: Settings renders Production and Stage standing in the place owner's wo
     settingsPlaceRow(production, { projectId: "zerops-production", standing: recovering }),
   ).toMatchObject({ text: recovering.text, reason: recovering.byline });
 
-  const staged = placeLine({ kind: "stage", addresses: [], standing: { kind: "setup" } }, reader);
+  const staged = placeStandingLine(
+    { kind: "stage", addresses: [], standing: { kind: "setup" } },
+    reader,
+  );
   const stage = { ...production, kind: "stage", words: ["Not deployed yet"] } as const;
   expect(settingsPlaceRow(stage, { projectId: undefined, standing: staged }).text).toBe(
     staged?.text,

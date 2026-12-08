@@ -1,7 +1,7 @@
 import { applicationEnvironments } from "@t3tools/client-runtime/zerops";
 import { placeSpendTotals } from "@t3tools/client-runtime/data/projections/place";
 import { stageStanding } from "@t3tools/client-runtime/data";
-import { placeLine } from "@t3tools/client-runtime/zerops/work/placeLine";
+import { placeStandingLine } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { Atom } from "effect/reactivity";
 import { useMemo, type ComponentProps } from "react";
 import { Button } from "~/components/ui/button";
@@ -99,7 +99,7 @@ export function PlacesSection({
   const production = groupFlow?.production;
   const stageSetup =
     stage !== undefined && !("place" in stage) && !rows.some(({ kind }) => kind === "stage")
-      ? placeLine(
+      ? placeStandingLine(
           { kind: "stage", standing: stage, addresses: [] },
           {
             kind: "settings",

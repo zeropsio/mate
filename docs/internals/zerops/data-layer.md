@@ -313,7 +313,7 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   standing. Its Board link goes to the Production line. Production and Stage read the existing
   application place facts and Work verdicts above the Board's person filter. Production's release
   press and the menu's release mark read the available offer independently of the asks.
-- The client runtime owns the shared Places answer in `placeLine`. `stageLine` owns Stage wording
+- The client runtime owns the shared Places wording in `placeStandingLine`. `stageLine` owns Stage wording
   and `productionStanding` owns Production wording from the release outcome, requester and
   Production chip. Application flow reads the requester on the matching HQ rollout.
   Release receipts share the same words across web and the Mate's context.

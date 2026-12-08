@@ -9,7 +9,7 @@ import { canonicalGroupStopsOf } from "../groupDeploys.ts";
 import { operationFailureWords } from "../hq/operationFailure.ts";
 import {
   failedProductionRelease,
-  placeLine,
+  placeStandingLine,
   placeLineAddress,
   type ProductionStandingInput,
 } from "./placeLine.ts";
@@ -38,7 +38,7 @@ function production(
   standing: ProductionStandingInput,
   reader: typeof board | typeof settings = board,
 ) {
-  const line = placeLine({ kind: "production", standing, addresses: [] }, reader);
+  const line = placeStandingLine({ kind: "production", standing, addresses: [] }, reader);
   if (line?.tier !== "production") throw new Error("expected a Production line");
   return line;
 }
@@ -156,7 +156,7 @@ function push(
 }
 
 function stage(standing: StageStanding, reader: typeof board | typeof settings | typeof release) {
-  return placeLine({ kind: "stage", standing, addresses: [] }, reader);
+  return placeStandingLine({ kind: "stage", standing, addresses: [] }, reader);
 }
 
 const git = { kind: "git", place, branch: "staging", complete: true, coversRelease: true } as const;
@@ -250,7 +250,7 @@ it("WSA84: The Board and Settings show the same Stage facts, with actions tied t
     expect(stage(standing, settings)).toEqual(line);
   }
   expect(
-    placeLine(
+    placeStandingLine(
       { kind: "stage", standing: { kind: "none", count: 2 }, addresses: [] },
       { kind: "settings", canAdd: false },
     ),
@@ -320,7 +320,10 @@ it("WSA85: A release sees Git Stage CI only when that Stage carries every reposi
     const job = push(verdict, verdict === "running" ? "watching" : "finished");
     const covered = stageStanding(gitFlow(job, [tracker]), undefined);
     expect(covered).toMatchObject({ kind: "git", coversRelease: true });
-    const coveredLine = placeLine({ kind: "stage", standing: covered, addresses: [] }, release);
+    const coveredLine = placeStandingLine(
+      { kind: "stage", standing: covered, addresses: [] },
+      release,
+    );
     expect(coveredLine?.text).toMatch(new RegExp(verdict, "u"));
     for (const missing of [
       [tracker, { service: "storefront", commit: sha }],
@@ -328,13 +331,16 @@ it("WSA85: A release sees Git Stage CI only when that Stage carries every reposi
     ]) {
       const uncovered = stageStanding(gitFlow(job, missing), undefined);
       expect(uncovered).toMatchObject({ kind: "git", coversRelease: false });
-      const model = placeLine({ kind: "stage", standing: uncovered, addresses: [] }, release);
+      const model = placeStandingLine(
+        { kind: "stage", standing: uncovered, addresses: [] },
+        release,
+      );
       expect(model?.text).toMatch(/staging.*doesn.t carry.*release.*commits/u);
       expect(model?.text).not.toMatch(/CI (passed|running|failed)|passed CI/u);
       expect(model).not.toHaveProperty("check");
-      expect(placeLine({ kind: "stage", standing: uncovered, addresses: [] }, board)?.text).toMatch(
-        new RegExp(verdict, "u"),
-      );
+      expect(
+        placeStandingLine({ kind: "stage", standing: uncovered, addresses: [] }, board)?.text,
+      ).toMatch(new RegExp(verdict, "u"));
     }
   }
 });
@@ -365,12 +371,12 @@ it("WSA152: A place's line stands at its first serving address in the projection
   const stopped = { ...own, url: "https://stopped.example/", answers: "stopped" } as const;
   // `applicationPlaces` order: own domains first, the `web` service's before the others'.
   const addresses = [stopped, own, api, fallback];
-  const line = placeLine(
+  const line = placeStandingLine(
     { kind: "production", standing: { chip: { state: "ok", version: tag } }, addresses },
     board,
   );
   expect(line?.address).toEqual({ url: own.url, host: "storefront.example" });
-  const stageLine = placeLine(
+  const stageLine = placeStandingLine(
     { kind: "stage", standing: { kind: "same", place, tag }, addresses },
     board,
   );

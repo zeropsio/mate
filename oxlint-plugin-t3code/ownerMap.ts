@@ -270,7 +270,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: [
       "applicationPlaces",
       "appAddresses",
-      "placeLine",
+      "placeStandingLine",
       "environmentTitle",
       "placeLineAddress",
     ],
