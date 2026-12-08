@@ -50,7 +50,7 @@ function projectTopologySnapshotFromRead(
     return { view: undefined, liveness, lastReadAt: undefined, ...errors };
   const services: ReadonlyArray<ZeropsService> = topology.services;
   const processes = running;
-  const base = projectTopology(project, services, processes, undefined, usage.history);
+  const base = projectTopology(project, services, processes, usage.history);
   const rows = base.services.map((row) => {
     const used = usage.byService[row.serviceId];
     return used === undefined ? row : { ...row, usage: used };
