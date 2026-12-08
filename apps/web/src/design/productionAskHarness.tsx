@@ -118,7 +118,7 @@ function Offer(fixture: (typeof OFFERS)[number]) {
     newerAsk: fixture.newerAsk ?? false,
     decision: fixture.decision,
     decisionKnown: true,
-    address: "https://tea.example.com",
+    host: "tea.example.com",
     by: decided ? "Dana" : null,
     at: decided ? "15:05" : null,
   });

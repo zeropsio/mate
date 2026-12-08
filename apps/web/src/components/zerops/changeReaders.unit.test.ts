@@ -98,7 +98,7 @@ it("MN275: A release ask describes a previous success in the past tense and name
     newerAsk: false,
     decision: undefined,
     decisionKnown: true,
-    address: "https://app.example.com",
+    host: "app.example.com",
     by: null,
     at: null,
   };

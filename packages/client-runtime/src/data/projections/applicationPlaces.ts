@@ -502,7 +502,7 @@ function outsideDoors(address: string | null): ReadonlyArray<PlaceDoor> {
         {
           service: OUTSIDE_PART,
           url: address,
-          host: address.replace(/^https?:\/\//u, "").replace(/\/$/u, ""),
+          host: address.replace(/^https?:\/\//iu, "").replace(/\/$/u, ""),
           ownDomain: true,
           state: "live",
         },

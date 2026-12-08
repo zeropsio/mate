@@ -147,7 +147,7 @@ it("WSA106: A failed release keeps Live answering with the version it still serv
 });
 
 // witness: packages/client-runtime/src/zerops/work/projectPlaces.ts | domain: state === "calm" ? first?.host : undefined, → domain: state === "calm" && first?.ownDomain === true ? first.host : undefined,
-it("WSA+1: A calm place's row shows its first address, its own domain or else its zerops.app host, a stage's as production's; breaks: Stage's switched-on address is not on its row", () => {
+it("WSA153: A calm place's row shows its first address, its own domain or else its zerops.app host, a stage's as production's; breaks: Stage's switched-on address is not on its row", () => {
   const rows = projectPlaces(
     input({
       production: production({ addresses: [address("storefront-prod.zerops.app")] }),

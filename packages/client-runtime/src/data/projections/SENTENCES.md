@@ -1,4 +1,4 @@
-next: PJ234
+next: PJ241
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -26,13 +26,13 @@ next: PJ234
 - PJ24 — A service its own domain reaches is never offered to the internet, though its subdomain is off
 - PJ25 — On the shared IPv4 a domain needs both its A and its AAAA record, or one CNAME
 - PJ26 — A domain may point only at a web port, and only a port the service may open is offered
-- PJ+1 — An address a serving routing reaches is live; one only routed, or only its service's switch names, is pending; breaks: a place shows an address that answers nothing as open, or one surface says live where another says not yet
-- PJ+2 — A web service whose switch is off is offered, after every address that serves or is coming, at the address turning it on publishes; breaks: an offer stands as a place's address
-- PJ+3 — A place's own domain comes before its zerops.app addresses, whichever service sorts first; breaks: a place row shows the platform's host while it has a domain of its own
-- PJ+4 — Every environment HQ records is a place with its project's live and pending addresses, whether or not a listing holds its project; breaks: Stage's switched-on address is missing from the navigation
-- PJ+6 — Among a place's own domains, and among its zerops.app hosts, the `web` service's come first; breaks: Production opens its API instead of its storefront
-- PJ+7 — A place has one door per service: its first live address, else its first pending one; breaks: one service lists two doors, or a place opens an address that does not answer while another does
-- PJ+8 — A production deployed outside Mate is a place whose one door is the address its person gave, their own domain, open; none where they gave none; breaks: Settings or the navigation shows no address for it, or shows it as not answering
+- PJ234 — An address a serving routing reaches is live; one only routed, or only its service's switch names, is pending; breaks: a place shows an address that answers nothing as open, or one surface says live where another says not yet
+- PJ235 — A web service whose switch is off is offered, after every address that serves or is coming, at the address turning it on publishes; breaks: an offer stands as a place's address
+- PJ236 — A place's own domain comes before its zerops.app addresses, whichever service sorts first; breaks: a place row shows the platform's host while it has a domain of its own
+- PJ237 — Every environment HQ records is a place with its project's live and pending addresses, whether or not a listing holds its project; breaks: Stage's switched-on address is missing from the navigation
+- PJ238 — Among a place's own domains, and among its zerops.app hosts, the `web` service's come first; breaks: Production opens its API instead of its storefront
+- PJ239 — A place has one door per service: its first live address, else its first pending one; breaks: one service lists two doors, or a place opens an address that does not answer while another does
+- PJ240 — A production deployed outside Mate is a place whose one door is the address its person gave, their own domain, open, named by its host however they spelled the scheme; none where they gave none; breaks: Settings or the navigation shows no address for it, shows it as not answering, or spells one address two ways
 - PJ27 — An organization no top-up verified, holding its one free project, needs credit before another project; a verified organization needs none
 - PJ28 — A person's role on a project, where the project names one, replaces their organization role there
 - PJ29 — New project and a Chief are offered to an organization's Owner, its Admin and a member Zerops lets create projects, and to nobody else

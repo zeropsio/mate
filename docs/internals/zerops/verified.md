@@ -44,7 +44,8 @@ the dependent code are not repeated here.
 
 - **The shared IPv4 is no field of any row; a project's zone answers on it while
   `publicIpV4Shared` is on**, and only on the project's IPv6 while it is off (2026-10-14).
-  Dependency: `packages/client-runtime/src/data/projections/applicationPlaces.ts` (`dnsAdvice`).
+  Dependency: `packages/client-runtime/src/data/projections/placeDomains.ts` (`SHARED_IPV4`, `placeIps`),
+  `packages/client-runtime/src/data/projections/applicationPlaces.ts` (`dnsAdvice`).
   For a project of each kind:
 
   ```sh

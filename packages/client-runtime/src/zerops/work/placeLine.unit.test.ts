@@ -352,7 +352,7 @@ it("WSA86: Places word a structured operation failure through the operation's ow
 });
 
 // witness: packages/client-runtime/src/zerops/work/placeLine.ts | return addresses[0]; → return addresses.at(-1);
-it("WSA+2: A place's line stands at its first serving address in the projection's order, a stage's as production's; breaks: Places and the navigation show one stage at two different addresses", () => {
+it("WSA152: A place's line stands at its first serving address in the projection's order, a stage's as production's; breaks: Places and the navigation show one stage at two different addresses", () => {
   const fallback = {
     url: "https://app-1234.prg1.zerops.app",
     part: "web",

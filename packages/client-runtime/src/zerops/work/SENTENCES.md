@@ -1,4 +1,4 @@
-next: WSA152
+next: WSA154
 
 - WSA144 — A work's sheet offers What changed once, as its own section: the steps it stands, drawn from the card's, carry no What changed press, and every other press stays; breaks: the sheet shows a What changed link a few lines above its What changed section
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
@@ -85,7 +85,7 @@ next: WSA152
 - WSA84 — The Board and Settings show the same Stage facts, with actions tied to each standing
 - WSA85 — A release sees Git Stage CI only when that Stage carries every repository and commit in the release
 - WSA86 — Places word a structured operation failure through the operation's own reason
-- WSA+2 — A place's line stands at its first serving address in the projection's order, a stage's as production's; breaks: Places and the navigation show one stage at two different addresses
+- WSA152 — A place's line stands at its first serving address in the projection's order, a stage's as production's; breaks: Places and the navigation show one stage at two different addresses
 - WSA88 — Board Work retains its HQ lane and shares waiting groups across equivalent cells
 - WSA89 — Unknown Work carries no presses even when an older Ready read still has offers
 - WSA90 — Merged Work reads a Git Stage check only for its own repository and commit
@@ -103,7 +103,7 @@ next: WSA152
 - WSA104 — The project's places list Live, the stage that follows main, any other stage, then the reader's own Drafts that have an address, In review before In progress, each stop's word once, and fold the other Mates' work, by Mate; breaks: a work with no address takes a row, or another Mate's Draft stands among the reader's own
 - WSA105 — A place's row says one state, by precedence: down, then a release that failed, then a release going out, then stopped, then nothing deployed, else calm; breaks: a failed release reads Releasing, or a down Production reads calm while a release runs
 - WSA106 — A failed release keeps Live answering with the version it still serves, and a release going out shows the coming version and its steps while the old version opens; breaks: Live goes red or closed though the old version serves
-- WSA+1 — A calm place's row shows its first address, its own domain or else its zerops.app host, a stage's as production's; breaks: Stage's switched-on address is not on its row
+- WSA153 — A calm place's row shows its first address, its own domain or else its zerops.app host, a stage's as production's; breaks: Stage's switched-on address is not on its row
 - WSA107 — Merged wears the next release's tag with its count and opens the changes that wait; with nothing waiting it wears what it runs; breaks: the count of another release, or a chevron with nothing under it
 - WSA108 — Every stopped place opens nothing and offers its own start, a stopped Draft by its service, and a project whose places are all stopped reads as paused; breaks: a stopped stage offers no start or opens a site that does not run, or one running place leaves the project read as paused
 - WSA109 — A chat request is a piece of work only once its Mate changes code: In progress while it builds, left over once it stops short of a Draft, and numbered at its Draft's own moment once it opened one; breaks: talk grows a card, or work the Mate left reads as nothing

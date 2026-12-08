@@ -75,8 +75,7 @@ export interface ReleaseOfferView {
 }
 
 /** Production's live standing, followed by its public host when known. */
-function liveWords(tag: string, address: string | undefined): string {
-  const host = address?.replace(/^https?:\/\//u, "").replace(/\/$/u, "");
+function liveWords(tag: string, host: string | undefined): string {
   const { text } = productionStanding({ chip: { state: "ok", version: tag } });
   return host === undefined || host === "" ? text : `${text} · ${host}`;
 }
@@ -101,8 +100,8 @@ export function releaseOfferView(input: {
   readonly newerAsk: boolean;
   readonly decision: ProposalDecision | undefined;
   readonly decisionKnown: boolean;
-  /** Where production answers, once known. */
-  readonly address: string | undefined;
+  /** The host production answers on, once known. */
+  readonly host: string | undefined;
   readonly by: string | null;
   readonly at: string | null;
 }): ReleaseOfferView {
@@ -137,7 +136,7 @@ export function releaseOfferView(input: {
           words:
             outcome.historical === true || outcome.rollbackOf !== undefined
               ? releaseEndedWords(outcome)
-              : liveWords(went.tag, input.address),
+              : liveWords(went.tag, input.host),
           told: null,
         },
         { suggestion: went.tag },

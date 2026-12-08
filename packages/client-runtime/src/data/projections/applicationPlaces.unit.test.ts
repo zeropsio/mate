@@ -73,7 +73,7 @@ const addressesOf = (inputs: ReadonlyArray<AccountInput>, projectId: string) =>
     .addresses;
 
 // witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | state: "pending", → state: "live",
-it("PJ+1: An address a serving routing reaches is live; one only routed, or only its service's switch names, is pending; breaks: a place shows an address that answers nothing as open, or one surface says live where another says not yet", () => {
+it("PJ234: An address a serving routing reaches is live; one only routed, or only its service's switch names, is pending; breaks: a place shows an address that answers nothing as open, or one surface says live where another says not yet", () => {
   const inputs = [
     ...liveZerops({
       running: [],
@@ -116,7 +116,7 @@ it("PJ+1: An address a serving routing reaches is live; one only routed, or only
 });
 
 // witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | state: "off" }); → state: "pending" });
-it("PJ+2: A web service whose switch is off is offered, after every address that serves or is coming, at the address turning it on publishes; breaks: an offer stands as a place's address", () => {
+it("PJ235: A web service whose switch is off is offered, after every address that serves or is coming, at the address turning it on publishes; breaks: an offer stands as a place's address", () => {
   const inputs = [
     ...liveZerops({
       running: [],
@@ -150,7 +150,7 @@ it("PJ+2: A web service whose switch is off is offered, after every address that
 });
 
 // witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | Number(right.ownDomain) - Number(left.ownDomain) || → Number(left.ownDomain) - Number(right.ownDomain) ||
-it("PJ+3: A place's own domain comes before its zerops.app addresses, whichever service sorts first; breaks: a place row shows the platform's host while it has a domain of its own", () => {
+it("PJ236: A place's own domain comes before its zerops.app addresses, whichever service sorts first; breaks: a place row shows the platform's host while it has a domain of its own", () => {
   const inputs = [
     ...liveZerops({
       running: [],
@@ -186,7 +186,7 @@ it("PJ+3: A place's own domain comes before its zerops.app addresses, whichever 
 });
 
 // witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | Number(right.service === PLACE_SERVICE) - Number(left.service === PLACE_SERVICE) || → Number(left.service === PLACE_SERVICE) - Number(right.service === PLACE_SERVICE) ||
-it("PJ+6: Among a place's own domains, and among its zerops.app hosts, the `web` service's come first; breaks: Production opens its API instead of its storefront", () => {
+it("PJ238: Among a place's own domains, and among its zerops.app hosts, the `web` service's come first; breaks: Production opens its API instead of its storefront", () => {
   const inputs = [
     ...liveZerops({
       running: [],
@@ -241,7 +241,7 @@ const door = (
 });
 
 // witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | if (held === undefined || (held.state === "pending" && address.state === "live")) → if (held === undefined)
-it("PJ+7: A place has one door per service: its first live address, else its first pending one; breaks: one service lists two doors, or a place opens an address that does not answer while another does", () => {
+it("PJ239: A place has one door per service: its first live address, else its first pending one; breaks: one service lists two doors, or a place opens an address that does not answer while another does", () => {
   const table: ReadonlyArray<
     readonly [string, ReadonlyArray<PublicAddress>, ReadonlyArray<string>]
   > = [
@@ -454,7 +454,7 @@ const placesOf = (inputs: ReadonlyArray<AccountInput>) =>
   }).places;
 
 // witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | doors: placeDoors(place.addresses), → doors: placeDoors(place.addresses).filter((address) => address.state === "live"),
-it("PJ+4: Every environment HQ records is a place with its project's live and pending addresses, whether or not a listing holds its project; breaks: Stage's switched-on address is missing from the navigation", () => {
+it("PJ237: Every environment HQ records is a place with its project's live and pending addresses, whether or not a listing holds its project; breaks: Stage's switched-on address is missing from the navigation", () => {
   expect(
     placesOf(kanboard())?.map(({ environmentId, projectId, doors }) => ({
       environmentId,
@@ -477,7 +477,7 @@ it("PJ+4: Every environment HQ records is a place with its project's live and pe
 });
 
 // witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | state: "live", → state: "pending",
-it("PJ+8: A production deployed outside Mate is a place whose one door is the address its person gave, their own domain, open; none where they gave none; breaks: Settings or the navigation shows no address for it, or shows it as not answering", () => {
+it("PJ240: A production deployed outside Mate is a place whose one door is the address its person gave, their own domain, open, named by its host however they spelled the scheme; none where they gave none; breaks: Settings or the navigation shows no address for it, shows it as not answering, or spells one address two ways", () => {
   const outsideOf = (address: string | null) =>
     placesOf(kanboard({ address }))?.find(({ environmentId }) => environmentId === "outside");
   expect(outsideOf("https://board.example.com")).toEqual({
@@ -494,6 +494,7 @@ it("PJ+8: A production deployed outside Mate is a place whose one door is the ad
     ],
     readsProject: false,
   });
+  expect(outsideOf("HTTPS://board.example.com/")?.doors[0]?.host).toBe("board.example.com");
   expect(outsideOf(null)?.doors).toEqual([]);
 });
 

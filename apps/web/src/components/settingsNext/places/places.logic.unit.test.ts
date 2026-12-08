@@ -147,7 +147,7 @@ it("SNL8: A pending domain opens its records in the Addresses sheet, while a liv
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | ? answering.includes(address.service) → ? true
-it("SNL+1: A place's live address opens its site only while its service answers, as the navigation opens it; breaks: Settings opens the site of a stopped service that answers nothing", () => {
+it("SNL9: A place's live address opens its site only while its service answers, as the navigation opens it; breaks: Settings opens the site of a stopped service that answers nothing", () => {
   const door = (part: string, answers: AppAddress["answers"]): AppAddress => ({
     key: part,
     host: `${part}.example`,
