@@ -13,3 +13,4 @@ next: SNPA24
 - SNPA19 — The Overview's Dev line names the project's Mates and its open Drafts, says no Draft is open only once they are read, opens Places and names no cost; breaks: Dev stays blank while its Drafts are read
 - SNPA+1 — The Overview Mates door counts the project's Mates and names only those that cannot work, never one that waits for an answer; breaks: a Mate signed out counts as fine
 - SNPA+2 — The Overview Cost door says what the project cost over the last 30 days and opens Places; a cost not known says so, never $0.00
+- SNPA+3 — The Overview shows its own project's Stage or Production setup that failed, with its Dismiss, and never another project's; breaks: a project's Overview shows another project's setup card

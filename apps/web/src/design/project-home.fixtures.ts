@@ -3,6 +3,7 @@ import {
   newWorkStartLiteral,
 } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
 import { EnvironmentId, ThreadId, TurnId, type MateAttention } from "@t3tools/contracts";
+import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { HqWork } from "@t3tools/shared/hqWork";
@@ -775,6 +776,16 @@ function freshOverview() {
   );
 }
 
+const stageSetupFailed: HqOperation = {
+  id: "wizzard-stage-setup",
+  kind: "environment",
+  tier: "stage",
+  phase: "project_requested",
+  at: minutesAgo(4),
+  acceptedAt: minutesAgo(6),
+  failure: { step: "create", origin: "hq", code: "refused", at: minutesAgo(4) },
+};
+
 /**
  * Wizzard, read by its owner, a reader, or — `held` — its owner where GitHub's lost connection holds
  * Amos's checked change and Amos waits for their sign-in.
@@ -784,6 +795,7 @@ function wizzard(
   reader = false,
   held = false,
   work = noOpenRelease,
+  operation?: HqOperation,
 ): EvidenceFixture<HomeProps> {
   const workKey = "c:weather:3";
   const standing = held
@@ -824,6 +836,7 @@ function wizzard(
           environments: [projectFixtureEnvironment(production, "production", "Production")],
           asks: { [workKey]: { kind: held ? "reconnect" : "accept", since: liveAt } },
           changes: [navigationChange(held ? { ...weatherDraft, standing } : weatherDraft)],
+          ...(operation === undefined ? {} : { operation }),
         }),
       ],
       placements: [amosPlacement],
@@ -1020,6 +1033,8 @@ export const projectHomeFixtures = {
   "mate-harbor-tools": stoppedOverview({ tab: "mates", mate: "harbor-finch", sub: "tools" }),
   "overview-fresh": freshOverview(),
   "overview-reader": wizzard({}, true),
+  // Its Stage's setup failed: the card stands under the step, with its Dismiss.
+  "overview-setup": wizzard({}, false, false, noOpenRelease, stageSetupFailed),
   "overview-unavailable": overviewFixture("unavailable-project", { apps: [], projects: [] }, []),
   "places-wizzard": wizzard({ tab: "places" }),
   "mates-wizzard": wizzard({ tab: "mates" }),

@@ -6,6 +6,7 @@ import { expect, it } from "vite-plus/test";
 
 import { mateStateChip } from "@t3tools/client-runtime/data/mateStatus";
 import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
+import { EnvironmentSetupCards } from "~/components/zerops/EnvironmentSetupCards";
 import { OverviewCodeRow } from "~/components/zerops/github/GithubRepoRows";
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
 import { legacyStateElement } from "~/design/mount";
@@ -290,4 +291,24 @@ it("SNPA+2: The Overview Cost door says what the project cost over the last 30 d
   );
   expect(unknown).toContain("Cost is unavailable");
   expect(unknown).not.toContain("$");
+});
+
+// witness: packages/client-runtime/src/data/projections/project/projectSetup.ts | const app = hqNavigation.derive(read, orgId).structure?.apps.find(({ id }) => id === appId); → const app = hqNavigation.derive(read, orgId).structure?.apps.find(({ operation }) => operation !== undefined);
+it("SNPA+3: The Overview shows its own project's Stage or Production setup that failed, with its Dismiss, and never another project's; breaks: a project's Overview shows another project's setup card", () => {
+  const { evidence: setup } = projectHomeFixtures["overview-setup"];
+  const cards = (groupId: string) =>
+    renderToStaticMarkup(
+      legacyStateElement(
+        createElement(EnvironmentSetupCards, { groups: [{ groupId, name: groupId }] }),
+        setup,
+      ),
+    );
+  const own = cards(groupId);
+  expect(own.match(/data-zerops-creation-outcome="(\w+)"/gu)).toEqual([
+    'data-zerops-creation-outcome="failed"',
+  ]);
+  expect(
+    own.match(/<button\b[^>]*>[^<]*<\/button>/gu)?.map((press) => press.replace(/<[^>]+>/gu, "")),
+  ).toEqual(["Dismiss"]);
+  expect(cards("harbor")).toBe("");
 });

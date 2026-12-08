@@ -29,19 +29,23 @@ export function OverviewStandInRow({ lead = false }: { readonly lead?: boolean }
 }
 
 /**
- * The project's Overview: whether anything needs the viewer (the next step), where the app runs
- * (one line a place), and one door a tab (Mates, People, Code, Cost). A fact another tab owns is
- * that tab's: the Overview only says where to go for it.
+ * The project's Overview: whether anything needs the viewer (the next step, then its own Stage or
+ * Production being set up), where the app runs (one line a place), and one door a tab (Mates,
+ * People, Code, Cost). A fact another tab owns is that tab's: the Overview only says where to go
+ * for it.
  */
 export function Overview({
   groupId,
   step,
+  setups,
   places,
   doors,
   reading,
 }: {
   readonly groupId: string;
   readonly step: OverviewStep | undefined;
+  /** The project's own environment setups, running or stopped (`EnvironmentSetupCards`). */
+  readonly setups: ReactNode;
   readonly places: ReactNode;
   readonly doors: ReactNode;
   /** While set, the doors hold as stand-ins, so they arrive with the step and the places. */
@@ -65,6 +69,7 @@ export function Overview({
           />
         </Card>
       )}
+      {setups}
       <section aria-labelledby="overview-places" className={PAGE_GROUP}>
         <SectionHeader
           action={

@@ -18,8 +18,6 @@ import { useProjectsPageRows } from "./projects/projectsPageRows";
 import { useProjectsInventory } from "~/zerops/projectsInventory";
 import { hqOperationOf, NOT_READ_INVENTORY } from "@t3tools/client-runtime/data";
 import { applicationOperationsAtom } from "~/zerops/useEnvironmentOperation";
-import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
-import { writeTrouble } from "~/zerops/zeropsWrite";
 
 import { RestartMateWarning } from "./mateActions/MateVerbConfirmation";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
@@ -52,7 +50,6 @@ import { menuMateVisibilities, shownHqProjectPeopleAtom } from "@t3tools/client-
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useViewerWaits } from "~/components/zerops/useSidebarWaiting";
 import { isSignInAgain, waitingGroupId, waitingProjectId } from "~/zerops/waiting.logic";
-import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
 import { useProjectOrderOptions } from "~/zerops/projectOrderPreference";
@@ -94,7 +91,6 @@ import {
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { withheldProjectNotices, useInventoryRead } from "~/zerops/inventoryContext";
 import { useNowMs } from "~/zerops/useNowMs";
-import { useAccountOperations } from "~/zerops/accountOperations";
 import {
   activityOfNow,
   listedMateFace,
@@ -102,7 +98,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { mateAutomation } from "./SidebarMateRow.logic";
 import type { ZeropsRowPresentation } from "./ZeropsProjectRow.logic";
-import { creationStartAgain, environmentCreationNames } from "./environmentCreationCard.logic";
+import { EnvironmentSetupCards } from "./EnvironmentSetupCards";
 
 import {
   applicationEnvironments,
@@ -140,9 +136,8 @@ import {
   useMateRowActivity,
 } from "~/zerops/useMenuMateReadings";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
-import { environmentSetupStep, ZeropsEnvironmentCreation } from "./ZeropsEnvironmentCreation";
+import { environmentSetupStep } from "./ZeropsEnvironmentCreation";
 import { Failure } from "../ui/failure";
-import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 import { ZeropsProjectMenu, type ZeropsMenuEntry } from "./ZeropsProjectMenu";
 import { GitMirrorDialog } from "./GitMirrorDialog";
 import { ZeropsProjectRenameMenu } from "./ZeropsProjectRenameMenu";
@@ -205,22 +200,6 @@ import { InPhoneBar, useInPhoneBar } from "./system/PhoneBar";
 import { useMenuRows } from "~/zerops/useMenuRows";
 import { Badge } from "~/components/ui/badge";
 import { Text } from "~/components/ui/text";
-
-/** The operations a setup card shows: an environment added, or its deploy key set up. */
-const ENVIRONMENT_CARD_KINDS: ReadonlySet<string> = new Set(["environment", "deploy_key"]);
-const NO_CREATION_NAMES = Atom.make<Readonly<Record<string, string>>>({});
-
-/** Whom a stopped setup waits for, by the member list's name of them; mounted only for one. */
-function EnvironmentWaitingWords({
-  orgId,
-  userId,
-}: {
-  readonly orgId: string;
-  readonly userId: string;
-}) {
-  const name = useHqPersonNames(orgId)(userId);
-  return `Its setup stopped: waiting for ${name ?? "the person who started it"} to continue.`;
-}
 
 /**
  * A row's re-probe (DESIGN §6.2): its container is read again. The platform
@@ -710,7 +689,6 @@ export function ZeropsProjectsContent({
   const accountOrgId = useAccountOrgId();
   const placeVault = usePlaceVaultDrawer(accountOrgId, mateVaultBody);
   const { activeOrganization, organizationStatus, status, user } = useZeropsSession();
-  const operations = useAccountOperations();
   const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
   const { listing, error, refresh: refreshCandidates } = useZeropsCandidates();
   // The rows read so far; `listing` says whether they are all there are, and
@@ -1355,17 +1333,7 @@ export function ZeropsProjectsContent({
   // A Stage is added and production put live each in one step, over this page (`PlaceSheetHost`).
   const openAddStage = useOpenAddStage();
   const openPutLive = useOpenPutLive();
-  // Each application's environment operation, as HQ's navigation shows it to every device: a
-  // stage or a production added (`environment`), or its deploy key set up (`deploy_key`).
-  const environmentOperations = useMemo(
-    () =>
-      new Map(
-        [...applicationOperations].filter(([, operation]) =>
-          ENVIRONMENT_CARD_KINDS.has(operation.kind),
-        ),
-      ),
-    [applicationOperations],
-  );
+  const setupGroups = useMemo(() => groupTree.groups.map(({ group }) => group), [groupTree.groups]);
   const stageSetups = useMemo(() => {
     const stages = new Map<
       string,
@@ -1375,7 +1343,7 @@ export function ZeropsProjectsContent({
       if (tier === "stage")
         stages.set(groupId, { step: environmentSetupStep("accepted"), startedAtMs: null });
     }
-    for (const [groupId, operation] of environmentOperations) {
+    for (const [groupId, operation] of applicationOperations) {
       if (operation.tier === "stage" && hqOperationOf(operation, "environment").kind === "going") {
         stages.set(groupId, {
           step: environmentSetupStep(operation.phase),
@@ -1384,29 +1352,7 @@ export function ZeropsProjectsContent({
       }
     }
     return stages;
-  }, [environmentOperations, submitting]);
-  // A failed setup's card goes once dismissed here; its next start shows anew.
-  const [dismissedOperations, setDismissedOperations] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
-  const environmentSetups = useMemo(
-    () =>
-      groupTree.groups.flatMap(({ group }) => {
-        const operation = environmentOperations.get(group.groupId);
-        if (operation === undefined || dismissedOperations.has(operation.id)) return [];
-        const standing = hqOperationOf(operation, operation.kind);
-        return standing.kind === "none" ? [] : [{ group, operation, standing }];
-      }),
-    [dismissedOperations, environmentOperations, groupTree.groups],
-  );
-  const creationNames = useProjection(
-    environmentCreationNames,
-    environmentSetups.map(({ operation }) => operation.id),
-    NO_CREATION_NAMES,
-  );
-  const creationNowMs = useSecondsNowMs(
-    environmentSetups.some(({ standing }) => standing.kind === "going"),
-  );
+  }, [applicationOperations, submitting]);
 
   // A stage or a production whose creation lost its last writes is said on its project's row and
   // finished from its menu, when the person asks (`useEnvironmentSetup`).
@@ -2265,78 +2211,10 @@ export function ZeropsProjectsContent({
         />
       ) : null}
       {/* A running stage has its progress on the project's Stage line. */}
-      {environmentSetups.map(({ group, operation, standing }) =>
-        keptGroups.some((entry) => entry.group.groupId === group.groupId) &&
-        standing.kind === "going" &&
-        operation.kind === "environment" &&
-        operation.tier === "stage" ? null : (
-          <ZeropsEnvironmentCreation
-            key={operation.id}
-            kind={operation.kind}
-            name={
-              creationNames[operation.id] ??
-              (operation.kind === "deploy_key"
-                ? `the deploy key of ${group.name}`
-                : `an environment of ${group.name}`)
-            }
-            nowMs={creationNowMs}
-            onDismiss={() => {
-              setDismissedOperations((current) => new Set(current).add(operation.id));
-            }}
-            onStartAgain={(() => {
-              const again = creationStartAgain(operation, creationNames[operation.id]);
-              return again === undefined
-                ? undefined
-                : again === "prod"
-                  ? () => openPutLive(group.groupId)
-                  : () => openAddStage(group.groupId);
-            })()}
-            {...(standing.kind !== "waiting" || activeOrganization === null
-              ? {}
-              : {
-                  waitingFor: (
-                    <EnvironmentWaitingWords
-                      orgId={activeOrganization.id}
-                      userId={standing.continueBy}
-                    />
-                  ),
-                  ...(standing.yours
-                    ? {
-                        onContinue: () => {
-                          void operations
-                            .submit({
-                              kind: "continue-operation",
-                              orgId: activeOrganization.id,
-                              id: standing.id,
-                              appId: group.groupId,
-                            })
-                            .then(({ progress, evidence }) => {
-                              const said = writeTrouble(progress, evidence);
-                              if (said !== null) setToolError(said);
-                            });
-                        },
-                      }
-                    : {}),
-                  ...(() => {
-                    const end = endOperationIntent(standing, activeOrganization.id, group.groupId);
-                    return end === undefined
-                      ? {}
-                      : {
-                          onEnd: () => {
-                            void operations.submit(end).then(({ progress, evidence }) => {
-                              const said = writeTrouble(progress, evidence);
-                              if (said !== null) setToolError(said);
-                            });
-                          },
-                        };
-                  })(),
-                })}
-            phase={operation.phase}
-            standing={standing}
-            startedAtMs={Date.parse(operation.acceptedAt)}
-          />
-        ),
-      )}
+      <EnvironmentSetupCards
+        groups={setupGroups}
+        onStageLine={(groupId) => keptGroups.some((entry) => entry.group.groupId === groupId)}
+      />
       {trouble === null ? null : <Failure cause={trouble} role="alert" size="line" />}
     </div>
   );

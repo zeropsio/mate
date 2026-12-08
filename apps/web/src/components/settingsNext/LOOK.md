@@ -20,6 +20,8 @@
 - `state=overview-fresh` lists Dev alone with “No Mates yet”; its doors say “No Mates yet”, “No
   repository yet” and “Nothing spent yet”, with no Mate card or Add a Mate slot.
   `state=overview-reader` keeps Where it runs and the four doors. Both settle without a next step.
+- `state=overview-setup` keeps the step, then Wizzard's own failed Stage setup in one card, its
+  cause and Dismiss, then Where it runs and the four doors, at 1440 and 390 px.
 - `state=overview-unavailable` shows “Places are unavailable”, “Mates are unavailable” and
   “Repositories are unavailable” after the project read settles.
 - On `/design-project-load.html?state=slow`, the place and door skeletons hold while

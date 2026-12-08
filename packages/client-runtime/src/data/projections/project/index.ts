@@ -7,6 +7,7 @@
  */
 import type { RepoListEntry, RepoRole } from "@t3tools/shared/hqChanges";
 
+import type { HqOperation } from "../../../zerops/hq/client.ts";
 import { PLACE_WORDS } from "../../../zerops/phaseWords.ts";
 import { recipeTierServices } from "../../../zerops/recipeTier.ts";
 import { buildZeropsServiceMap, serviceScaling } from "../../../zerops/serviceMap.ts";
@@ -28,6 +29,7 @@ import {
 import { projectPlacesOf } from "./places.ts";
 import { listOfProjects, type ProjectListRead } from "./projectList.ts";
 import { offersOfProject, type ProjectOffersRead } from "./projectOffers.ts";
+import { setupOfProject } from "./projectSetup.ts";
 import {
   releaseOfProject,
   failedReleases,
@@ -43,6 +45,8 @@ export const projectList: Projection<string, ProjectListRead> = listOfProjects;
 export const projectOffers: Projection<HqAppKey, ProjectOffersRead> = offersOfProject;
 /** The application's next release as HQ offers it, and its last failed one (`project.release`). */
 export const projectRelease: Projection<HqAppKey, ProjectReleaseRead> = releaseOfProject;
+/** The application's Stage, Production or deploy key setup HQ runs, or none (`project.setup`). */
+export const projectSetup: Projection<HqAppKey, HqOperation | null> = setupOfProject;
 /** Each application whose next release HQ offers the reader, with its change count. */
 export const releaseOffers: Projection<
   string,

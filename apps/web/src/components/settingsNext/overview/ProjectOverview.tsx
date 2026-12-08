@@ -6,8 +6,10 @@ import {
 import type { NeedsYouItem, ReadAccessRead } from "@t3tools/client-runtime/data";
 import { workReference } from "@t3tools/shared/hqWork";
 import { Atom } from "effect/reactivity";
+import { useMemo } from "react";
 
 import { useSettingsPlaceRows } from "~/components/settingsNext/places/useSettingsPlaceRows";
+import { EnvironmentSetupCards } from "~/components/zerops/EnvironmentSetupCards";
 import { OverviewCodeRow } from "~/components/zerops/github/GithubRepoRows";
 import { useOverviewAccess } from "~/components/zerops/projects/ProjectPeople";
 import { useProjectSpend } from "~/components/zerops/projects/ProjectSpend";
@@ -16,7 +18,7 @@ import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useOpenPutLive } from "~/zerops/placeSheet";
-import { UNREAD_REPOSITORIES, useProjectOffers } from "~/zerops/projectDoor";
+import { UNREAD_REPOSITORIES, useProjectName, useProjectOffers } from "~/zerops/projectDoor";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useNowMs } from "~/zerops/useNowMs";
 
@@ -160,6 +162,8 @@ export function ProjectOverview({
     UNREAD_REPOSITORIES,
   );
   const now = useNowMs(repos?.some(({ remote }) => remote?.expiresAt != null) ?? false);
+  const name = useProjectName(groupId);
+  const setupGroups = useMemo(() => [{ groupId, name: name ?? "this project" }], [groupId, name]);
   return (
     <Overview
       doors={
@@ -186,6 +190,7 @@ export function ProjectOverview({
       }
       groupId={groupId}
       reading={reading}
+      setups={<EnvironmentSetupCards groups={setupGroups} />}
       places={
         <OverviewPlaces
           dev={overviewDevLine({ mates: mateCount, openDrafts: detail.openChanges?.length })}
