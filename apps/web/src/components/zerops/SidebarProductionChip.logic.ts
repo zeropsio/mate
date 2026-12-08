@@ -1,166 +1,26 @@
+/**
+ * How a place's chip is drawn: its dot, its state word and what a Mate is asked to fix. What a
+ * place's chip says is its line's (`placeLine`), in words `chipWords`; this only draws it — the
+ * menu's chips and jump box, the project's Overview and its Places, and the place page.
+ *
+ * Pure: no React, no clock, no store.
+ */
 import {
   PRODUCTION_FAILED,
   failedProductionRelease,
   productionStanding,
 } from "@t3tools/client-runtime/zerops/work/placeLine";
-/**
- * How a place's chip is drawn: its tone, its dot, its words and what a Mate is asked to fix. What
- * a place's chip says is its line's (`placeLine`); this only draws it — the menu's chips and jump
- * box, the project's Overview and its Places, and the place page.
- *
- * Pure: no React, no clock, no store.
- */
 import type {
   ChipLabel,
   ChipState,
   ProductionChip,
 } from "@t3tools/client-runtime/data/projections/place";
 import type { GroupFlowStop, ReleaseFailure } from "@t3tools/client-runtime/zerops";
-import {
-  cannotTellWhatRuns,
-  changesCountWords,
-} from "@t3tools/client-runtime/zerops/projectAttention";
 
 import type { FixProblem } from "~/zerops/fixRequest";
 
-/** What is on its way, as the chip says it: a roll back by what it goes back to. */
-function onItsWayWords(chip: ProductionChip): string | undefined {
-  if (chip.next === undefined) return undefined;
-  return productionStanding({ inFlight: chip.next, rollsBackTo: chip.rollsBackTo }).text;
-}
-
-const lowerFirst = (words: string) => `${words.charAt(0).toLowerCase()}${words.slice(1)}`;
-
 /** A stop's dot on its tag and in the jump box: a colour for a state, hollow for a stop on purpose, a spinner while moving. */
 export type ChipDot = "ok" | "attention" | "failed" | "off" | "hollow" | "spinner";
-
-/**
- * The chip's whole ground and ink: neutral while nothing is wrong or nothing
- * is known, amber while the last release or deploy did not go through and
- * the old one still serves, red while it is down (S3) — and hollow while it
- * is stopped on purpose, which is off rather than wrong.
- */
-type ChipTone = "neutral" | "off" | "dash" | "amber" | "red";
-
-/** The chip as it is drawn: its word and its tone. */
-interface ChipFace {
-  readonly tone: ChipTone;
-  /** The one word on it. */
-  readonly label: ChipLabel;
-  /** The whole state in a sentence: its accessible name. */
-  readonly words: string;
-}
-
-const TONE: Record<ChipState, ChipTone> = {
-  unverified: "neutral",
-  ok: "neutral",
-  waiting: "neutral",
-  releasing: "neutral",
-  creating: "neutral",
-  empty: "dash",
-  failed: "amber",
-  down: "red",
-  stopped: "off",
-};
-
-const TIER_WORD: Record<ChipLabel, string> = { prod: "Production", stage: "Stage" };
-
-/** What else is true of a stop down or stopped: a release on its way, else changes waiting. */
-function alongside(chip: ProductionChip): string | undefined {
-  const coming = onItsWayWords(chip);
-  if (coming !== undefined) return lowerFirst(coming);
-  if (chip.waiting !== undefined) {
-    return `${changesCountWords(chip.waiting, chip.waitingAtLeast === true, chip.changeCount)} waiting`;
-  }
-  return undefined;
-}
-
-/** One of several stages, in words: "qa is down", "qa's last deploy failed". */
-function stagePhrase({ name, state }: { readonly name: string; readonly state: ChipState }) {
-  switch (state) {
-    case "unverified":
-      return `${name}: runtime not verified`;
-    case "ok":
-    case "waiting":
-      return `${name} is healthy`;
-    case "releasing":
-      return `${name} is deploying`;
-    case "failed":
-      return `${name}'s last deploy failed`;
-    case "down":
-      return `${name} is down`;
-    case "stopped":
-      return `${name} is stopped`;
-    case "creating":
-      return `${name} is being set up`;
-    case "empty":
-      return `nothing is deployed to ${name} yet`;
-  }
-}
-
-/** Healthy, unless what a service runs cannot be told: then that, never healthy. */
-function healthyWord(chip: ProductionChip): string {
-  if (chip.untold === undefined) return "healthy";
-  const words = cannotTellWhatRuns(chip.untold);
-  return `${words.charAt(0).toLowerCase()}${words.slice(1)}`;
-}
-
-/** The whole state in a sentence, what the chip no longer draws included. */
-function chipWords(chip: ProductionChip): string {
-  if (chip.stages !== undefined && chip.stages.length > 1) {
-    return `Stages: ${chip.stages.map(stagePhrase).join(", ")}`;
-  }
-  const tier = TIER_WORD[chip.label];
-  const named = (rest: string) =>
-    chip.version === undefined ? `${tier}, ${rest}` : `${tier} ${chip.version}, ${rest}`;
-  switch (chip.state) {
-    case "unverified":
-      return named(chip.readLine ?? "runtime not verified");
-    case "ok":
-      return named(healthyWord(chip));
-    // What waits is the release's, said once on the heading's line: the place is healthy.
-    case "waiting":
-      return named(healthyWord(chip));
-    case "releasing":
-      return named(lowerFirst(onItsWayWords(chip) ?? "deploying"));
-    // The release that did not go out is the line's; production still serves the one before.
-    case "failed":
-      return named(chip.label === "prod" ? healthyWord(chip) : "the last deploy failed");
-    case "down":
-    case "stopped": {
-      const also = alongside(chip);
-      return also === undefined ? `${tier} is ${chip.state}` : `${tier} is ${chip.state}, ${also}`;
-    }
-    case "creating":
-      return `${tier} is being set up`;
-    case "empty": {
-      return `${tier}, nothing ${chip.label === "prod" ? "released" : "deployed"} yet`;
-    }
-  }
-}
-
-/**
- * The pill as D draws it: whether the place serves. A release that did not go out leaves
- * production serving the one before it, so production's pill stays neutral and the amber is the
- * release's own, on the project's environment tag (`projectSitesStatus`); a stage's failed deploy
- * keeps its amber.
- */
-export function chipFace(chip: ProductionChip): ChipFace {
-  if (chip.git !== undefined)
-    return {
-      label: chip.label,
-      tone:
-        chip.git.standing === "refused" ||
-        chip.git.standing === "partly" ||
-        chip.git.standing === "unresolved"
-          ? "amber"
-          : "neutral",
-      words: chip.git.line,
-    };
-  const tone = chip.label === "prod" && chip.state === "failed" ? "neutral" : TONE[chip.state];
-  const words = chipWords(chip);
-  return { tone, label: chip.label, words };
-}
 
 /** The words that join names: "app", "app and api", "app, api and web". */
 function joined(names: ReadonlyArray<string>): string {

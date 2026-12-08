@@ -161,6 +161,7 @@ import {
   PLAN_FLOWS,
   applicationFlowOfFixture,
   placeLineOfFixture,
+  projectSitesOfFixture,
   type FlowFixture,
   PLAN_OWNERS,
 } from "./sidebarPlanFixtures";
@@ -1944,6 +1945,13 @@ function SidebarFrame({
               }
               getPlaceLine={(groupId) =>
                 placeLineOfFixture(
+                  groupId,
+                  FIXTURES.flows.get(groupId),
+                  RELOAD_MS === null ? candidates : reloaded.rows,
+                )
+              }
+              getProjectSites={(groupId) =>
+                projectSitesOfFixture(
                   groupId,
                   FIXTURES.flows.get(groupId),
                   RELOAD_MS === null ? candidates : reloaded.rows,

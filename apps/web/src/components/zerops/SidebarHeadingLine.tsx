@@ -5,23 +5,20 @@
  */
 import { useEffect, useState } from "react";
 
-import {
-  headingLanding,
-  LANDING_MS,
-  type HeadingLanding,
-  type HeadingLineInput,
-} from "./SidebarHeadingLine.logic";
+import type { SitesLine } from "@t3tools/client-runtime/data/projections/project";
+
+import { headingLanding, LANDING_MS, type HeadingLanding } from "./SidebarHeadingLine.logic";
 
 /**
  * What this tab watched land in `input`, while it stands ({@link LANDING_MS}): its pill wears ok.
  * Read whether the project's row is open or folded, so a release that lands while folded is
  * still watched.
  */
-export function useHeadingLine(input: HeadingLineInput | undefined): {
+export function useHeadingLine(input: SitesLine | undefined): {
   readonly landing: HeadingLanding | undefined;
 } {
   const [landing, setLanding] = useState<HeadingLanding | undefined>(undefined);
-  const [before, setBefore] = useState<HeadingLineInput | undefined>(input);
+  const [before, setBefore] = useState<SitesLine | undefined>(input);
   if (before !== input) {
     setBefore(input);
     const landed = input === undefined ? undefined : headingLanding(before, input);

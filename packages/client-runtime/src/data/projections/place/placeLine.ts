@@ -30,6 +30,8 @@ import { nameUnderApp } from "../../../zerops/groups.ts";
 import type { Shown } from "../../../zerops/knowledge/known.ts";
 import { summarizeEnvironmentServices } from "../../../zerops/environmentSummary.ts";
 import type { ReleaseFailure } from "../../../zerops/releaseFacts.ts";
+import { cannotTellWhatRuns, changesCountWords } from "../../../zerops/projectAttention.ts";
+import { productionStanding } from "../../../zerops/work/placeLine.ts";
 import type { ProjectionReads } from "../../store.ts";
 import { applicationFlow, type ApplicationFlowKey } from "../applicationFlow.ts";
 import { placedInApplication } from "../hqNavigation.ts";
@@ -152,6 +154,97 @@ export type ReleasesAnswer =
       readonly rollbacks: Readonly<Record<string, string>>;
     }
   | { readonly kind: "waiting" };
+
+/** What is on its way, as a chip says it: a roll back by what it goes back to. */
+function onItsWayWords(chip: ProductionChip): string | undefined {
+  if (chip.next === undefined) return undefined;
+  return productionStanding({ inFlight: chip.next, rollsBackTo: chip.rollsBackTo }).text;
+}
+
+const lowerFirst = (words: string) => `${words.charAt(0).toLowerCase()}${words.slice(1)}`;
+
+const CHIP_TIER_WORD: Record<ProductionChip["label"], string> = {
+  prod: "Production",
+  stage: "Stage",
+};
+
+/** What else is true of a stop down or stopped: a release on its way, else changes waiting. */
+function alongside(chip: ProductionChip): string | undefined {
+  const coming = onItsWayWords(chip);
+  if (coming !== undefined) return lowerFirst(coming);
+  if (chip.waiting !== undefined) {
+    return `${changesCountWords(chip.waiting, chip.waitingAtLeast === true, chip.changeCount)} waiting`;
+  }
+  return undefined;
+}
+
+/** One of several stages, in words: "qa is down", "qa's last deploy failed". */
+function stagePhrase({ name, state }: { readonly name: string; readonly state: ChipState }) {
+  switch (state) {
+    case "unverified":
+      return `${name}: runtime not verified`;
+    case "ok":
+    case "waiting":
+      return `${name} is healthy`;
+    case "releasing":
+      return `${name} is deploying`;
+    case "failed":
+      return `${name}'s last deploy failed`;
+    case "down":
+      return `${name} is down`;
+    case "stopped":
+      return `${name} is stopped`;
+    case "creating":
+      return `${name} is being set up`;
+    case "empty":
+      return `nothing is deployed to ${name} yet`;
+  }
+}
+
+/** Healthy, unless what a service runs cannot be told: then that, never healthy. */
+function healthyWord(chip: ProductionChip): string {
+  if (chip.untold === undefined) return "healthy";
+  return lowerFirst(cannotTellWhatRuns(chip.untold));
+}
+
+/**
+ * A place's chip as one sentence, what the chip no longer draws included: its accessible name,
+ * the jump box's words and the places tag's sentence (`projectSites`). A Git delivery says its own
+ * line.
+ */
+export function chipWords(chip: ProductionChip): string {
+  if (chip.git !== undefined) return chip.git.line;
+  if (chip.stages !== undefined && chip.stages.length > 1) {
+    return `Stages: ${chip.stages.map(stagePhrase).join(", ")}`;
+  }
+  const tier = CHIP_TIER_WORD[chip.label];
+  const named = (rest: string) =>
+    chip.version === undefined ? `${tier}, ${rest}` : `${tier} ${chip.version}, ${rest}`;
+  switch (chip.state) {
+    case "unverified":
+      return named(chip.readLine ?? "runtime not verified");
+    case "ok":
+      return named(healthyWord(chip));
+    // What waits is the release's, said once on the heading's line: the place is healthy.
+    case "waiting":
+      return named(healthyWord(chip));
+    case "releasing":
+      return named(lowerFirst(onItsWayWords(chip) ?? "deploying"));
+    // The release that did not go out is the line's; production still serves the one before.
+    case "failed":
+      return named(chip.label === "prod" ? healthyWord(chip) : "the last deploy failed");
+    case "down":
+    case "stopped": {
+      const also = alongside(chip);
+      return also === undefined ? `${tier} is ${chip.state}` : `${tier} is ${chip.state}, ${also}`;
+    }
+    case "creating":
+      return `${tier} is being set up`;
+    case "empty": {
+      return `${tier}, nothing ${chip.label === "prod" ? "released" : "deployed"} yet`;
+    }
+  }
+}
 
 const NONE: ChipView = { kind: "none" };
 const UNKNOWN: ChipView = { kind: "unknown" };
@@ -671,10 +764,11 @@ function placedProjects(read: ProjectionReads, orgId: string, appId: string) {
 }
 
 /**
- * `place.state`, `place.line` · the application's flow, the platform's projects, services and
- * addresses, HQ's releases · every place of the application and its line (`applicationPlaceFacts`).
+ * An application's flow (`groupFlow` of `applicationFlow`, its Mates aside), the Zerops project
+ * each of its stops runs in, what the platform says of that project, and every place's line
+ * (`applicationPlaceFacts`): what `placeLine` answers and the places tag (`projectSites`) reads.
  */
-export function placeLineOf(read: ProjectionReads, key: ApplicationFlowKey): PlaceLineRead {
+export function applicationPlaceRead(read: ProjectionReads, key: ApplicationFlowKey) {
   const orgId = key.organization.organizationId;
   const { appId, hqAddress, viewer } = key;
   const { mateTier: _mateTier, ...input } = applicationFlow.derive(read, key);
@@ -684,12 +778,14 @@ export function placeLineOf(read: ProjectionReads, key: ApplicationFlowKey): Pla
     const stop = stops.get(stopId);
     return stop === undefined ? undefined : stopProjectId(stop);
   };
-  return applicationPlaceFacts({
-    flow: groupFlow({ ...input, groupId: appId, mates: [], pending: [] }),
-    itemOf: (stopId) => {
-      const projectId = projectOf(stopId);
-      return projectId === undefined ? undefined : platformItemOf(read, orgId, projectId);
-    },
+  const itemOf = (stopId: string) => {
+    const projectId = projectOf(stopId);
+    return projectId === undefined ? undefined : platformItemOf(read, orgId, projectId);
+  };
+  const flow = groupFlow({ ...input, groupId: appId, mates: [], pending: [] });
+  const line = applicationPlaceFacts({
+    flow,
+    itemOf,
     nameOf: (stop) => {
       const projectId = projectOf(stop.id);
       const project = projectId === undefined ? undefined : read.fact("project", projectId);
@@ -704,4 +800,13 @@ export function placeLineOf(read: ProjectionReads, key: ApplicationFlowKey): Pla
     releaseFailed: releaseOfProject.derive(read, { orgId, appId }).failed !== null,
     untold: input.release.untold,
   });
+  return { flow, projectOf, itemOf, line };
+}
+
+/**
+ * `place.state`, `place.line` · the application's flow, the platform's projects, services and
+ * addresses, HQ's releases · every place of the application and its line (`applicationPlaceFacts`).
+ */
+export function placeLineOf(read: ProjectionReads, key: ApplicationFlowKey): PlaceLineRead {
+  return applicationPlaceRead(read, key).line;
 }

@@ -10,9 +10,13 @@ import {
 import { rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
 import { useMateRow } from "~/zerops/useMateRow";
 import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
-import type { PlaceLineRead, ProductionChip } from "@t3tools/client-runtime/data/projections/place";
+import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
+import type {
+  ProjectSitesRead,
+  SitesChange,
+} from "@t3tools/client-runtime/data/projections/project";
 import { KeptGitQuestions } from "./KeptGitQuestions";
-import { menuMateKeys, shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
+import { chipWords, menuMateKeys, shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import { useCodeStandings } from "../../zerops/useCodeStandings";
 import { type AddMateDoor } from "../../zerops/addMateDoor";
 import { useNavigate } from "@tanstack/react-router";
@@ -89,18 +93,14 @@ import {
   mateEnvironmentsEmptyReason,
   rankZeropsCandidateForListing,
   selectMateEnvironments,
-  listedStopComing,
   mateDot,
   currentWorkLine,
   projectNameInApp,
-  stopServes,
   type CanonicalEnvironmentRow as EnvironmentRow,
   type MateLineStanding,
   type GroupFlow,
   type GroupEnvironmentTier,
   type GroupFlowStop,
-  type ListedStop,
-  type StopComing,
   type ZeropsEnvironmentRole,
   type ZeropsEnvironmentServices,
   type CanonicalGroup,
@@ -175,7 +175,6 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateAutomatedMark } from "./MateAutomatedMark";
 import { MateOwnerMark } from "./MateOwnerMark";
 import { mateBirthFace, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
-import { useBuildsUnderWay } from "~/zerops/ZeropsAccountData";
 import { type HqOutage } from "~/zerops/hqNavigation";
 import type { MateComing, MenuTree } from "@t3tools/client-runtime/data";
 import { useNeedsYou, useNeedsYouByMate } from "~/zerops/useNeedsYou";
@@ -220,7 +219,6 @@ import {
   type SidebarCrewRead,
 } from "./crew/SidebarCrewMinis";
 import { ProjectSites, type ProjectSitesInput } from "./SidebarProjectSites";
-import { stageMergeDeploys, type SitesRowChange } from "./SidebarProjectSites.logic";
 import {
   applicationChangeStandings,
   menuStandingItem,
@@ -267,7 +265,7 @@ import {
   unfoldScroll,
   type PendingLanding,
 } from "./SidebarProjects.logic";
-import { chipDot, chipFace, STOP_DOT } from "./SidebarProductionChip.logic";
+import { chipDot, STOP_DOT } from "./SidebarProductionChip.logic";
 import {
   comingStopped,
   mateBornLine,
@@ -303,7 +301,6 @@ import {
 } from "./JumpBox.logic";
 import { movedAnnouncement, useProjectReorder } from "./SidebarProjectReorder";
 import { groupFlowInputOf, groupMemberFactsOf } from "./projects/projectsView.logic";
-import type { HeadingLineInput } from "./SidebarHeadingLine.logic";
 
 /** What the client holds per environment, when it holds anything. */
 type RosterCandidate = CandidateRow & {
@@ -456,6 +453,11 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
    * name and whether a deploy runs on it. Absent, or `undefined` for an application, they are unread.
    */
   readonly getPlaceLine?: ((groupId: string) => PlaceLineRead | undefined) | undefined;
+  /**
+   * The application's places tag as the store answers it (`projectSites`). Absent, or `undefined`
+   * for an application, its row draws no tag.
+   */
+  readonly getProjectSites?: ((groupId: string) => ProjectSitesRead | undefined) | undefined;
   readonly className?: string;
   /**
    * The listing is known and complete, and every row's presence is read
@@ -564,14 +566,6 @@ interface ProjectRefs {
 /** What a project's rows were last handed, kept while it reads the same. */
 interface ProjectShared {
   readonly review: ProjectReviewData | undefined;
-  readonly sitesRead:
-    | {
-        readonly prodChip: ProductionChip | undefined;
-        readonly stageChip: ProductionChip | undefined;
-        readonly line: HeadingLineInput | undefined;
-        readonly mergeDeploys: ProjectSitesInput["mergeDeploys"];
-      }
-    | undefined;
   readonly sites: ProjectSitesInput | undefined;
 }
 
@@ -642,6 +636,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   getFlow,
   getApplicationFlow,
   getPlaceLine,
+  getProjectSites,
   complete,
   notice = null,
   reading = false,
@@ -755,10 +750,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   );
   // Each application's Mates in the order its lists draw them, its Mates tab's too.
   const appMateOrder = useProjection(orgMateOrder, accountOrgId, NO_MATE_ORDER);
-  // Which projects a build or deploy runs on now, as Zerops says: the headings' indicator.
-  const building = useBuildsUnderWay(
-    useMemo(() => candidates.map((candidate) => candidate.project.id), [candidates]),
-  );
   // The Platform projects' rows moving under their line, as a project's Mates under its row.
   const [platformMotion, setPlatformMotion] = useState<ProjectFoldMotion | undefined>(undefined);
   const projectFolds = useMenuFolds((state) => state.folds);
@@ -1306,7 +1297,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const mateCount = mateEntries.length + coming.length;
     if (mateCount === 0 && group === undefined) return null;
     const projectSelected = activeSettings?.groupId === id && activeSettings.mateKey === undefined;
-    const others = entries.filter(({ item }) => !hasMate(item));
     // The one derivation the projects page draws from too (`groupFlow.ts`), fed through the page's
     // own input (`groupFlowInputOf`): read once here, so what this row says of the project's
     // changes and places can never disagree with what the page says of the same project.
@@ -1327,19 +1317,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       }),
     );
     // Production and its stages are the project's places: what goes wrong with them rises to its
-    // row (`ProjectSites`), and its Overview lists them with their addresses.
-    const targetProjectId = (id: string) => {
-      const row = flow?.environments.get(id);
-      return row === undefined
-        ? others.find(({ item }) => item.project.id === id)?.item.project.id
-        : row.target.kind === "zerops"
-          ? row.target.projectId
-          : undefined;
-    };
-    const stopItem = (projectId: string | undefined) =>
-      projectId === undefined
-        ? undefined
-        : others.find(({ item }) => item.project.id === targetProjectId(projectId))?.item;
+    // row (`ProjectSites`, `projectSites`), and its Overview lists them with their addresses.
     const productionStop =
       "stop" in projectFlow.production ? projectFlow.production.stop : undefined;
     // A place's state and line are one answer (`placeLine`): the menu's chips and its jump box
@@ -1369,9 +1347,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
               line: stop.version?.label ?? "",
               dot: own === undefined ? STOP_DOT[stop.state] : chipDot(own),
               word:
-                own === undefined
-                  ? `Stage ${stop.version?.label ?? ""}`.trim()
-                  : chipFace(own).words,
+                own === undefined ? `Stage ${stop.version?.label ?? ""}`.trim() : chipWords(own),
             };
           })),
       ...(productionStop === undefined || prodChip === undefined
@@ -1384,67 +1360,10 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
               projectName,
               line: productionStop.version?.label ?? "",
               dot: chipDot(prodChip),
-              word: chipFace(prodChip).words,
+              word: chipWords(prodChip),
             },
           ]),
     ];
-    // What its places are doing, as the places' tag says it (D′): an environment coming up step by
-    // step, what landed, a deploy under way — from what the platform says of it (`stopComing`).
-    const listedOf = (stop: GroupFlowStop): ListedStop => {
-      const item = stopItem(stop.id);
-      return {
-        stop,
-        projectStatus: item?.project.status,
-        services: item?.services?.statuses,
-        building: placeOf(stop)?.building === true,
-        routes: stop.addresses.filter(({ state }) => state === "live").length,
-        addressPending: placeOf(stop)?.addressPending,
-      };
-    };
-    const comingOf = (tier: "stage" | "production", stop: GroupFlowStop): StopComing | undefined =>
-      listedStopComing(tier, listedOf(stop));
-    const PENDING: StopComing = { kind: "coming", step: "project" };
-    const line: HeadingLineInput | undefined =
-      group === undefined
-        ? undefined
-        : {
-            production:
-              projectFlow.production.kind === "absent" || projectFlow.production.kind === "outside"
-                ? undefined
-                : {
-                    projectId: productionStop?.id,
-                    chip: prodChip,
-                    git: productionStop?.git,
-                    coming:
-                      projectFlow.production.kind === "creating"
-                        ? PENDING
-                        : productionStop === undefined
-                          ? undefined
-                          : productionStop.git === undefined
-                            ? comingOf("production", productionStop)
-                            : undefined,
-                    building:
-                      productionStop !== undefined &&
-                      building.has(targetProjectId(productionStop.id) ?? ""),
-                  },
-            stages: [
-              ...stages.map(({ name, stop }) => ({
-                projectId: stop.id,
-                name,
-                git: stop.git,
-                coming: stop.git === undefined ? comingOf("stage", stop) : undefined,
-                serves: stopServes(listedOf(stop)),
-                building: building.has(targetProjectId(stop.id) ?? ""),
-              })),
-              ...projectFlow.creatingStages.map((creation) => ({
-                projectId: creation.projectId,
-                name: creation.name,
-                coming: PENDING,
-                serves: false,
-                building: false,
-              })),
-            ],
-          };
     // Its Mates in the order its open rows stand (`groupMateOrder`): as its Mates tab lists them,
     // the latest moment its row shows first (`orgMateOrder`).
     const members = everyMate.map(({ item }) => ({
@@ -1588,39 +1507,14 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             release:
               flow?.releaseOffered === true ? { count: flow.releaseCarries ?? 0 } : undefined,
           });
-    const sitesRead =
-      group === undefined
-        ? undefined
-        : shareEqual(held?.sitesRead, {
-            prodChip,
-            stageChip: stageChipDrawn,
-            line,
-            mergeDeploys: stageMergeDeploys(
-              stages.map(({ name, stop }) => ({
-                name,
-                deploys: flow?.stageEnvironments
-                  ?.find(({ id }) => id === stop.id)
-                  ?.jobs.filter((job) => job.kind !== "push"),
-              })),
-            ),
-          });
+    const sitesRead = group === undefined ? undefined : getProjectSites?.(id);
     const sites: ProjectSitesInput | undefined =
       sitesRead === undefined
         ? undefined
-        : held?.sites !== undefined && held.sitesRead === sitesRead
+        : held?.sites?.sites === sitesRead
           ? held.sites
-          : {
-              groupId: id,
-              prodChip: sitesRead.prodChip,
-              stageChip: sitesRead.stageChip,
-              line: sitesRead.line,
-              mergeDeploys: sitesRead.mergeDeploys,
-            };
-    projectShared.set(id, {
-      review,
-      sitesRead,
-      sites,
-    });
+          : { groupId: id, sites: sitesRead };
+    projectShared.set(id, { review, sites });
     // One Mate's row, as its project's (solo), under its open group (kid), or in no project.
     // The Work asks of the reader as Needs you holds them for this application.
     const workAsks = Object.fromEntries(
@@ -3512,7 +3406,7 @@ function MateRowView<T extends RosterCandidate>({
 function withProjectParts(
   sites: ProjectSitesInput | undefined,
   body: (tags: ReactNode) => ReactNode,
-  rowChange?: SitesRowChange,
+  rowChange?: SitesChange,
 ): ReactNode {
   return sites === undefined ? (
     body(undefined)

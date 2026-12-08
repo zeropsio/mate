@@ -4,7 +4,11 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { ownChiefCandidateAtom } from "~/zerops/useZeropsCandidates";
 import { useOpenAskedTask } from "../zerops/useBoardTasks";
 import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
-import { shownApplicationFlowsAtom, shownPlaceLinesAtom } from "~/zerops/applicationFlow";
+import {
+  shownApplicationFlowsAtom,
+  shownPlaceLinesAtom,
+  shownProjectSitesAtom,
+} from "~/zerops/applicationFlow";
 import { useAtomValue } from "@effect/atom-react";
 import { Building2Icon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
@@ -178,6 +182,12 @@ export default function Sidebar() {
   const zeropsPlaceLine = useCallback(
     (groupId: string) => zeropsPlaceLines.get(groupId),
     [zeropsPlaceLines],
+  );
+  // Each application's places tag on its row (`projectSites`).
+  const zeropsProjectSites = useAtomValue(shownProjectSitesAtom);
+  const zeropsSites = useCallback(
+    (groupId: string) => zeropsProjectSites.get(groupId),
+    [zeropsProjectSites],
   );
   const releaseApps = useReleaseOffers();
   const failedApps = useReleaseFailures();
@@ -628,6 +638,7 @@ export default function Sidebar() {
               getFlow={zeropsSidebarFlowWithPages}
               getApplicationFlow={zeropsApplicationFlow}
               getPlaceLine={zeropsPlaceLine}
+              getProjectSites={zeropsSites}
               getOwner={zeropsMateOwner}
               getMateActions={zeropsListedActions}
               getBirth={getBirth}

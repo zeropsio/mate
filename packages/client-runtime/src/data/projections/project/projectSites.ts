@@ -1,0 +1,359 @@
+/**
+ * `project.sites`: a project's places on its menu row, the one tag that speaks only when a place is
+ * not calm. It says one thing, the highest of: Production down; a place that did not come up; a
+ * Stage deploy or release that failed; a push that needs attention or runs; a release going out or
+ * Production deploying; a place coming up; a Stage deploy after a merge; a setup HQ runs. What this
+ * tab watched land is the tab's own (`headingLanding`) and speaks only where the tag is calm. A
+ * row whose own Work is a merged change leaves that change's Stage deploys to the Work's line.
+ *
+ * @module data/projections/project/projectSites
+ */
+import type { GitDelivery } from "../../../zerops/gitDelivery.ts";
+import type { GroupFlow, GroupFlowStop } from "../../../zerops/groupFlow.ts";
+import type { HqOperation } from "../../../zerops/hq/client.ts";
+import type { HqDeliveryEnvironment, HqJob } from "../../../zerops/hq/environments.ts";
+import { buildWords } from "../../../zerops/buildWords.ts";
+import { changeOnStage } from "../../../zerops/stageMarks.ts";
+import {
+  comingLine,
+  listedStopComing,
+  stopServes,
+  type ListedStop,
+  type StopComing,
+} from "../../../zerops/stopComing.ts";
+import {
+  PRODUCTION_FAILED,
+  PRODUCTION_RELEASING,
+  environmentTitle,
+  productionStanding,
+} from "../../../zerops/work/placeLine.ts";
+import type { ProjectionReads } from "../../store.ts";
+import type { ApplicationFlowKey } from "../applicationFlow.ts";
+import { hqNavigation } from "../hqNavigation.ts";
+import { hqOperationOf } from "../hqOperation.ts";
+import {
+  applicationPlaceRead,
+  chipWords,
+  type PlaceLineRead,
+  type PlatformItem,
+  type ProductionChip,
+} from "../place/placeLine.ts";
+import { runningWork } from "../processes.ts";
+import { projectFlow } from "../projectFlow.ts";
+import { setupOfProject } from "./projectSetup.ts";
+
+/** The tag's ink: red while Production is down, amber for trouble, busy while moving, ok once landed. */
+export type SitesTone = "red" | "amber" | "busy" | "ok";
+
+/** The places tag: its ink, its word and the whole state in a sentence (its tooltip and name). */
+export interface SitesTag {
+  readonly tone: SitesTone;
+  readonly word: string;
+  readonly sentence: string;
+}
+
+/** Each place's standing as a tab watches what lands on it (`headingLanding`). */
+export interface SitesLine {
+  /** `undefined` where the project has no Production. */
+  readonly production:
+    | {
+        readonly git: GitDelivery | undefined;
+        /** Its chip (`placeLine`); `undefined` while unread. */
+        readonly chip: ProductionChip | undefined;
+        readonly coming: StopComing | undefined;
+        /** A build or deploy of it runs now, as Zerops says (`runningWork`). */
+        readonly building: boolean;
+      }
+    | undefined;
+  readonly stages: ReadonlyArray<{
+    readonly projectId: string;
+    readonly git: GitDelivery | undefined;
+    /** How the tag names it: "Stage", or its own name where the project has several. */
+    readonly word: string;
+    readonly coming: StopComing | undefined;
+    /** It serves: a deploy ran and it has a public address (`stopServes`). */
+    readonly serves: boolean;
+  }>;
+}
+
+/** A merged change as HQ names it on its jobs and a Work names it: its number and title. */
+export interface SitesChange {
+  readonly number: number;
+  readonly title: string;
+}
+
+/** What the tag says of the places. */
+export interface SitesAnswer {
+  /** The tag every device says; `undefined` while every place is calm or the release speaks. */
+  readonly tag: SitesTag | undefined;
+  /** Nothing is to be said of the places: what this tab watched land may say itself. */
+  readonly calm: boolean;
+}
+
+export interface ProjectSitesRead extends SitesAnswer {
+  /**
+   * The answer on a row whose own Work is `change`, where it differs: that change's Stage deploys
+   * are the Work's to say (its line says how Stage took it); any other merged change still speaks.
+   */
+  readonly besideWork: ReadonlyArray<SitesAnswer & { readonly change: SitesChange }>;
+  readonly line: SitesLine;
+}
+
+/** A tag and the place it speaks of: `production`, or a Stage by its word. */
+interface PlaceTag extends SitesTag {
+  readonly section: string;
+}
+
+const PRODUCTION = "production";
+const stageKey = (word: string) => `stage:${word.toLocaleLowerCase("en")}`;
+
+const tagOf = (tone: SitesTone, word: string, sentence: string, section: string): PlaceTag => ({
+  tone,
+  word,
+  sentence,
+  section,
+});
+
+/** "fact · rest", the tag's way of saying a fact and what follows it. */
+const sentenceOf = (fact: string, rest: string | undefined) =>
+  rest === undefined || rest.length === 0 ? fact : `${fact} · ${rest}`;
+
+/** What the tag says of each setup `projectSetup` answers. */
+const SETUP_WORDS: Readonly<Partial<Record<string, string>>> = {
+  environment: "An environment is being set up",
+  deploy_key: "Its deploy key is being set up",
+};
+
+/** The Stage jobs a merged change speaks through, with each Stage's word. */
+interface StageDeploys {
+  readonly tier: "stage";
+  readonly name: string;
+  readonly jobs: ReadonlyArray<HqJob>;
+}
+
+const sameChange = (one: SitesChange, other: SitesChange | undefined) =>
+  one.number === other?.number && one.title === other.title;
+
+/** The merged changes HQ names on the Stages' merge jobs, each once. */
+function mergedChanges(deploys: ReadonlyArray<StageDeploys>): ReadonlyArray<SitesChange> {
+  const changes: SitesChange[] = [];
+  for (const { jobs } of deploys)
+    for (const { cause, change } of jobs)
+      if (cause === "merge" && change != null && !changes.some((one) => sameChange(one, change)))
+        changes.push({ number: change.number, title: change.title });
+  return changes;
+}
+
+/**
+ * One tag for all the Stages, a failure before a deploy under way. Each merged change is the one
+ * HQ names on its merge's job, at the job's `ref`: a merge HQ named no change for (a push to main
+ * on GitHub) says nothing here, nor the change a row's own Work says (`leave`).
+ */
+function stageDeployTag(
+  deploys: ReadonlyArray<StageDeploys>,
+  leave: SitesChange | undefined,
+): PlaceTag | undefined {
+  let busy: PlaceTag | undefined;
+  for (const stage of deploys) {
+    const merged = new Map<string, string>();
+    for (const job of stage.jobs)
+      if (
+        job.cause === "merge" &&
+        job.ref !== null &&
+        job.change != null &&
+        !sameChange(job.change, leave)
+      )
+        merged.set(job.ref, job.change.title);
+    for (const [mergedSha, title] of merged) {
+      const state = changeOnStage({ mergedSha }, [stage], "current-merge");
+      if (state === undefined || state.kind === "live") continue;
+      const words = buildWords({ place: "stage", title, state });
+      const section = stageKey(stage.name);
+      if (state.kind === "failed") return tagOf("amber", words.title, words.line, section);
+      busy ??= tagOf("busy", "Deploying on Stage", words.line, section);
+    }
+  }
+  return busy;
+}
+
+function placesTag(input: {
+  readonly lines: PlaceLineRead;
+  readonly line: SitesLine;
+  readonly deploys: ReadonlyArray<StageDeploys>;
+  readonly setup: HqOperation | null;
+  readonly leave: SitesChange | undefined;
+}): PlaceTag | undefined {
+  const { production, stages } = input.line;
+  const prodChip = input.lines.production;
+  const git = prodChip?.git ?? input.lines.stages?.git;
+  if (prodChip?.state === "down") return tagOf("red", "Down", chipWords(prodChip), PRODUCTION);
+  if (production?.coming?.kind === "failed") {
+    const fact = sentenceOf("Production didn’t come up", production.coming.reason);
+    return tagOf("amber", "Didn’t come up", fact, PRODUCTION);
+  }
+  const stageDeploy = stageDeployTag(input.deploys, input.leave);
+  if (stageDeploy?.tone === "amber") return stageDeploy;
+  for (const stage of stages) {
+    if (stage.coming?.kind !== "failed") continue;
+    const fact = sentenceOf(`${stage.word} didn’t come up`, stage.coming.reason);
+    return tagOf("amber", "Didn’t come up", fact, stageKey(stage.word));
+  }
+  if (prodChip?.git === undefined && prodChip?.state === "failed") {
+    const standing = productionStanding({ chip: prodChip });
+    const words =
+      prodChip.version === undefined
+        ? standing.text
+        : `${standing.text} · still runs ${prodChip.version}`;
+    return tagOf("amber", PRODUCTION_FAILED, words, PRODUCTION);
+  }
+  if (git !== undefined) {
+    const section = prodChip?.git !== undefined ? PRODUCTION : stageKey("Stage");
+    return git.blocked || git.standing === "partly" || git.standing === "refused"
+      ? tagOf("amber", "Push needs attention", git.line, section)
+      : git.standing === "pushing"
+        ? tagOf("busy", "Pushing", git.line, section)
+        : undefined;
+  }
+  if (prodChip?.state === "releasing") {
+    const standing = productionStanding({ chip: prodChip });
+    const word =
+      prodChip.next === undefined ? "Deploying" : (standing.label ?? PRODUCTION_RELEASING);
+    return tagOf("busy", word, chipWords(prodChip), PRODUCTION);
+  }
+  if (production?.building === true)
+    return tagOf("busy", "Deploying", "Production is deploying", PRODUCTION);
+  if (production?.coming?.kind === "coming") {
+    const line = comingLine("Production", production.coming);
+    return tagOf("busy", "Coming up", sentenceOf(line.fact, line.rest), PRODUCTION);
+  }
+  if (stageDeploy !== undefined) return stageDeploy;
+  for (const stage of stages) {
+    if (stage.coming?.kind !== "coming") continue;
+    const line = comingLine(stage.word, stage.coming);
+    return tagOf("busy", "Coming up", sentenceOf(line.fact, line.rest), stageKey(stage.word));
+  }
+  const { setup } = input;
+  const setupWords = setup === null ? undefined : SETUP_WORDS[setup.kind];
+  if (setup === null || setupWords === undefined) return undefined;
+  const standing = hqOperationOf(setup, setup.kind).kind;
+  return standing === "going" || standing === "waiting"
+    ? tagOf("busy", "Setting up", setupWords, stageKey("Stage"))
+    : undefined;
+}
+
+/**
+ * The places tag of one application, from its places as their lines say them: what each place is
+ * doing (coming up, serving, deploying), HQ's merge deploys on its Stages, the setup HQ runs, and
+ * whether HQ's Put it live of the project runs, which says itself in the pill and on the Board, so
+ * the tag says nothing of Production moving meanwhile.
+ */
+export function applicationSites(input: {
+  /** The application's places as its flow reads them (`groupFlow`). */
+  readonly flow: Pick<GroupFlow, "production" | "stages">;
+  /** Every place's line (`placeLine`). */
+  readonly lines: PlaceLineRead;
+  /** What the platform says of a stop's project, by the stop's id; `undefined` while unread. */
+  readonly itemOf: (stopId: string) => PlatformItem | undefined;
+  /** A build or deploy of the stop's project runs now, as Zerops says (`runningWork`). */
+  readonly buildingOf: (stopId: string) => boolean;
+  /** HQ's jobs on a Stage, its pushes among them, by its stop's id. */
+  readonly jobsOf: (stopId: string) => HqDeliveryEnvironment["jobs"] | undefined;
+  /** The setup HQ runs on the application (`projectSetup`). */
+  readonly setup: HqOperation | null;
+  /** HQ's Put it live of the project runs. */
+  readonly releasing: boolean;
+}): ProjectSitesRead {
+  const { flow, lines } = input;
+  const placeOf = (stop: GroupFlowStop) => lines.places[stop.id];
+  const listedOf = (stop: GroupFlowStop): ListedStop => {
+    const item = input.itemOf(stop.id);
+    return {
+      stop,
+      projectStatus: item?.status,
+      services: item?.services?.statuses,
+      building: placeOf(stop)?.building === true,
+      routes: stop.addresses.filter(({ state }) => state === "live").length,
+      addressPending: placeOf(stop)?.addressPending,
+    };
+  };
+  const stages = flow.stages.map((stop) => ({ stop, name: placeOf(stop)?.name ?? stop.name }));
+  const wordOf = (name: string) => (stages.length > 1 ? environmentTitle("stage", name) : "Stage");
+  const productionStop = "stop" in flow.production ? flow.production.stop : undefined;
+  const line: SitesLine = {
+    production:
+      flow.production.kind === "absent" || flow.production.kind === "outside"
+        ? undefined
+        : {
+            git: productionStop?.git,
+            chip: lines.production,
+            coming:
+              productionStop === undefined || productionStop.git !== undefined
+                ? undefined
+                : listedStopComing("production", listedOf(productionStop)),
+            building: productionStop !== undefined && input.buildingOf(productionStop.id),
+          },
+    stages: stages.map(({ stop, name }) => ({
+      projectId: stop.id,
+      git: stop.git,
+      word: wordOf(name),
+      coming: stop.git === undefined ? listedStopComing("stage", listedOf(stop)) : undefined,
+      serves: stopServes(listedOf(stop)),
+    })),
+  };
+  const deploys = stages.flatMap(({ stop, name }): ReadonlyArray<StageDeploys> => {
+    const jobs = input.jobsOf(stop.id)?.filter((job): job is HqJob => job.kind !== "push") ?? [];
+    return jobs.length === 0 ? [] : [{ tier: "stage", name, jobs }];
+  });
+  const answerOf = (leave: SitesChange | undefined): SitesAnswer => {
+    const found = placesTag({ lines, line, deploys, setup: input.setup, leave });
+    const held = input.releasing && found?.tone === "busy" && found.section === PRODUCTION;
+    return {
+      tag:
+        found === undefined || held
+          ? undefined
+          : { tone: found.tone, word: found.word, sentence: found.sentence },
+      calm: found === undefined,
+    };
+  };
+  const answer = answerOf(undefined);
+  const besideWork = mergedChanges(deploys).flatMap((change) => {
+    const beside = answerOf(change);
+    const same =
+      beside.calm === answer.calm &&
+      beside.tag?.tone === answer.tag?.tone &&
+      beside.tag?.word === answer.tag?.word &&
+      beside.tag?.sentence === answer.tag?.sentence;
+    return same ? [] : [{ ...beside, change }];
+  });
+  return { ...answer, besideWork, line };
+}
+
+/**
+ * `project.sites` · the application's places' lines, its flow and the platform's projects, the
+ * builds Zerops runs, HQ's Stage jobs and the operation HQ runs on it · the places tag.
+ */
+export function sitesOfApplication(
+  read: ProjectionReads,
+  key: ApplicationFlowKey,
+): ProjectSitesRead {
+  const orgId = key.organization.organizationId;
+  const { appId, hqAddress, viewer } = key;
+  const { flow, projectOf, itemOf, line } = applicationPlaceRead(read, key);
+  const environments =
+    projectFlow.derive(read, { orgId, appId, hqAddress, viewer })?.stageEnvironments ?? [];
+  const app = hqNavigation.derive(read, orgId).structure?.apps.find(({ id }) => id === appId);
+  return applicationSites({
+    flow,
+    lines: line,
+    itemOf,
+    buildingOf: (stopId) => {
+      const projectId = projectOf(stopId);
+      return (
+        projectId !== undefined && runningWork.derive(read, { orgId, projectId }).kind === "running"
+      );
+    },
+    jobsOf: (stopId) => environments.find(({ id }) => id === stopId)?.jobs,
+    setup: setupOfProject.derive(read, { orgId, appId }),
+    releasing: hqOperationOf(app?.operation, "put_live").kind === "going",
+  });
+}

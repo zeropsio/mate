@@ -1,256 +1,34 @@
 /**
- * A project's places on its row: the environment tag that speaks only when a place is not calm.
- *
- * The tag says one thing, the highest of: production down; an environment that did not come up;
- * a Stage deploy or release that failed; a release going out or Production deploying;
- * a Stage deploy after a merge; a place coming up; what this tab watched land, for `LANDING_MS`.
+ * What a project row's places tag draws: the tag every device says (`projectSites`), on a row
+ * whose own Work is a merged change the answer beside that Work, and where it is calm, what this
+ * tab watched land (`headingLanding`) for `LANDING_MS`.
  *
  * Pure: no clock of its own, no platform globals.
  */
-import {
-  PRODUCTION_FAILED,
-  PRODUCTION_RELEASING,
-  productionStanding,
-} from "@t3tools/client-runtime/zerops/work/placeLine";
-import { hqOperationOf } from "@t3tools/client-runtime/data";
-import { buildWords, changeOnStage, comingLine } from "@t3tools/client-runtime/zerops";
+import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
+import type {
+  ProjectSitesRead,
+  SitesChange,
+  SitesTag,
+} from "@t3tools/client-runtime/data/projections/project";
 
-import type { HqJob, HqOperation } from "@t3tools/client-runtime/zerops/hq";
+import type { HeadingLanding } from "./SidebarHeadingLine.logic";
 
-import type { ProductionChip } from "@t3tools/client-runtime/data/projections/place";
-import { chipFace, type ChipDot } from "./SidebarProductionChip.logic";
-import { stageWord, type HeadingLanding, type HeadingLineInput } from "./SidebarHeadingLine.logic";
-
-/** The tag's ink: red while production is down, amber for trouble, busy while moving, ok once landed. */
-export type SitesTone = "red" | "amber" | "busy" | "ok";
-
-export interface SitesStatus {
-  readonly tone: SitesTone;
-  /** The tag's word. */
-  readonly word: string;
-  /** The whole state in a sentence: its tooltip and its accessible name. */
-  readonly sentence: string;
-  readonly dot: ChipDot;
-  /** Which place the tag speaks of: `production`, or a Stage by its key; the release check reads it. */
-  readonly section: string;
-}
-
-const PRODUCTION = "production";
-/** A Stage's key, by its name in any case: the heading line speaks of it by its title. */
-const stageKey = (name: string) => `stage:${name.toLocaleLowerCase("en")}`;
-
-const DOT: Record<SitesTone, ChipDot> = {
-  red: "failed",
-  amber: "attention",
-  busy: "spinner",
-  ok: "ok",
-};
-
-const status = (tone: SitesTone, word: string, sentence: string, section: string): SitesStatus => ({
-  tone,
-  word,
-  sentence,
-  section,
-  dot: DOT[tone],
-});
-
-/** "fact · rest", the heading line's way of saying a fact and what follows it. */
-const sentenceOf = (fact: string, rest: string | undefined) =>
-  rest === undefined || rest.length === 0 ? fact : `${fact} · ${rest}`;
-
-/** The setups an application's operation runs that the tag says while they run. */
-const SETUP_KINDS = ["environment", "deploy_key"] as const;
-export type ApplicationSetup = (typeof SETUP_KINDS)[number];
-
-/**
- * The setup HQ's navigation shows running on the application, to every device: a stage or a
- * production being added (`environment`) or a deploy key set up or renewed (`deploy_key`), open
- * or waiting on its maker. *Put it live* says itself after the project's name.
- */
-export function applicationSetupOf(
-  operation: HqOperation | undefined,
-): ApplicationSetup | undefined {
-  return SETUP_KINDS.find((kind) => {
-    const standing = hqOperationOf(operation, kind).kind;
-    return standing === "going" || standing === "waiting";
-  });
-}
-
-const SETUP_WORDS: Readonly<Record<ApplicationSetup, string>> = {
-  environment: "An environment is being set up",
-  deploy_key: "Its deploy key is being set up",
-};
-
-export interface SitesStageDeploy {
-  readonly tier: "stage";
-  readonly name: string;
-  readonly jobs: ReadonlyArray<HqJob>;
-}
-
-/** The Stage jobs that the merge status reads, with each Stage's name. */
-export function stageMergeDeploys(
-  stages: ReadonlyArray<{
-    readonly name: string;
-    readonly deploys: ReadonlyArray<HqJob> | undefined;
-  }>,
-): ReadonlyArray<SitesStageDeploy> {
-  return stages.flatMap(({ name, deploys }) =>
-    deploys === undefined || deploys.length === 0 ? [] : [{ tier: "stage", name, jobs: deploys }],
-  );
-}
-
-/** The change a project's row says through its own Work: its number and title as HQ names them. */
-export interface SitesRowChange {
-  readonly number: number;
-  readonly title: string;
-}
-
-/**
- * One tag for all the stages, with a failure taking precedence over a deploy under way. Each merged
- * change is the one HQ names on its merge's job, at the job's `ref`: a merge HQ named no change for
- * (a push to main on GitHub) says nothing here, nor one the row's own Work says (`rowChange`),
- * whose line says how Stage took it.
- */
-function stageDeployStatus(
-  deploys: ReadonlyArray<SitesStageDeploy> | undefined,
-  rowChange: SitesRowChange | undefined,
-): SitesStatus | undefined {
-  let busy: SitesStatus | undefined;
-  for (const stage of deploys ?? []) {
-    const merged = new Map<string, string>();
-    for (const job of stage.jobs)
-      if (
-        job.cause === "merge" &&
-        job.ref !== null &&
-        job.change != null &&
-        (job.change.number !== rowChange?.number || job.change.title !== rowChange.title)
-      )
-        merged.set(job.ref, job.change.title);
-    for (const [mergedSha, title] of merged) {
-      const state = changeOnStage({ mergedSha }, [stage], "current-merge");
-      if (state === undefined || state.kind === "live") continue;
-      const words = buildWords({ place: "stage", title, state });
-      const section = stageKey(stage.name);
-      if (state.kind === "failed") return status("amber", words.title, words.line, section);
-      busy ??= status("busy", "Deploying on Stage", words.line, section);
-    }
-  }
-  return busy;
-}
-
-interface SitesStatusInput {
-  readonly prodChip: ProductionChip | undefined;
-  readonly stageChip: ProductionChip | undefined;
-  readonly line: HeadingLineInput | undefined;
-  /** What this tab watched land, while it stands (`useHeadingLine`). */
-  readonly landing: HeadingLanding | undefined;
-  /** The setup HQ runs on the application (`applicationSetupOf`). */
-  readonly setup?: ApplicationSetup | undefined;
-  readonly mergeDeploys?: ReadonlyArray<SitesStageDeploy> | undefined;
-  /** The change the row's own Work says: its Stage deploys are the Work's to say. */
-  readonly rowChange?: SitesRowChange | undefined;
-}
-
-/**
- * The environment tag, or nothing while every place is calm, and nothing for Production while
- * HQ's Put it live of the project runs: the release says itself in the pill and on the Board, and
- * the menu's row stays as it was (P66).
- */
-export function projectSitesStatus(
-  input: SitesStatusInput & { readonly releasing?: boolean | undefined },
-): SitesStatus | undefined {
-  const status = sitesStatus(input);
-  return input.releasing === true && status?.tone === "busy" && status.section === PRODUCTION
-    ? undefined
-    : status;
-}
-
-function sitesStatus(input: SitesStatusInput): SitesStatus | undefined {
-  const { prodChip, stageChip, landing } = input;
-  const git = prodChip?.git ?? stageChip?.git;
-
-  const production = input.line?.production;
-  const stages = input.line?.stages ?? [];
-  if (prodChip?.state === "down") {
-    return status("red", "Down", chipFace(prodChip).words, PRODUCTION);
-  }
-  if (production?.coming?.kind === "failed") {
-    const fact = sentenceOf("Production didn’t come up", production.coming.reason);
-    return status("amber", "Didn’t come up", fact, PRODUCTION);
-  }
-  const stageDeploy = stageDeployStatus(input.mergeDeploys, input.rowChange);
-  if (stageDeploy?.tone === "amber") return stageDeploy;
-  for (const stage of stages) {
-    if (stage.coming?.kind !== "failed") continue;
-    const fact = `${stageWord(stages, stage.name)} didn’t come up`;
-    return status(
-      "amber",
-      "Didn’t come up",
-      sentenceOf(fact, stage.coming.reason),
-      stageKey(stage.name),
-    );
-  }
-
-  if (prodChip?.git === undefined && prodChip?.state === "failed") {
-    const standing = productionStanding({ chip: prodChip });
-    const words =
-      prodChip.version === undefined
-        ? standing.text
-        : `${standing.text} · still runs ${prodChip.version}`;
-    return status("amber", PRODUCTION_FAILED, words, PRODUCTION);
-  }
-  if (git !== undefined)
-    return git.blocked || git.standing === "partly" || git.standing === "refused"
-      ? status(
-          "amber",
-          "Push needs attention",
-          git.line,
-          prodChip?.git !== undefined ? PRODUCTION : stageKey("Stage"),
-        )
-      : git.standing === "pushing"
-        ? status(
-            "busy",
-            "Pushing",
-            git.line,
-            prodChip?.git !== undefined ? PRODUCTION : stageKey("Stage"),
-          )
-        : undefined;
-  if (prodChip?.state === "releasing") {
-    const standing = productionStanding({ chip: prodChip });
-    const word =
-      prodChip.next === undefined ? "Deploying" : (standing.label ?? PRODUCTION_RELEASING);
-    return status("busy", word, chipFace(prodChip).words, PRODUCTION);
-  }
-  if (production?.building === true) {
-    return status("busy", "Deploying", "Production is deploying", PRODUCTION);
-  }
-  if (production?.coming?.kind === "coming") {
-    const line = comingLine("Production", production.coming);
-    return status("busy", "Coming up", sentenceOf(line.fact, line.rest), PRODUCTION);
-  }
-  if (stageDeploy !== undefined) return stageDeploy;
-  for (const stage of stages) {
-    if (stage.coming?.kind !== "coming") continue;
-    const line = comingLine(stageWord(stages, stage.name), stage.coming);
-    return status("busy", "Coming up", sentenceOf(line.fact, line.rest), stageKey(stage.name));
-  }
-  if (input.setup !== undefined)
-    return status("busy", "Setting up", SETUP_WORDS[input.setup], stageKey("Stage"));
-  // No line to read: the stages' chip still says one is being set up.
-  if (input.line === undefined && stageChip?.state === "creating") {
-    return status("busy", "Coming up", chipFace(stageChip).words, stageKey("Stage"));
-  }
-  if (landing?.kind === "live") {
+/** The tag to draw: the places' own beside the row's Work, else, while calm, what this tab watched land. */
+export function shownSitesTag(
+  sites: ProjectSitesRead,
+  landing: HeadingLanding | undefined,
+  rowChange: SitesChange | undefined,
+): SitesTag | undefined {
+  const answer =
+    sites.besideWork.find(
+      ({ change }) => change.number === rowChange?.number && change.title === rowChange.title,
+    ) ?? sites;
+  if (!answer.calm || landing === undefined) return answer.tag;
+  if (landing.kind === "live") {
     const { text } = productionStanding({ chip: { state: "ok", version: landing.version } });
-    return status("ok", text, `${text} · just now`, PRODUCTION);
+    return { tone: "ok", word: text, sentence: `${text} · just now` };
   }
-  if (landing?.kind === "up") {
-    return status(
-      "ok",
-      `${landing.name} is up`,
-      `${landing.name} is up · just now`,
-      stageKey(landing.name),
-    );
-  }
-  return undefined;
+  const word = `${landing.name} is up`;
+  return { tone: "ok", word, sentence: `${word} · just now` };
 }

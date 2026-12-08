@@ -38,12 +38,14 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
 import {
   applicationPlaceFacts,
+  applicationSites,
   type ApplicationFlow,
   type PublicAddress,
   UNREAD_APPLICATION_FLOW,
   type ZeropsAgentActivity,
 } from "@t3tools/client-runtime/data";
 import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
+import type { ProjectSitesRead } from "@t3tools/client-runtime/data/projections/project";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import type { SidebarProjectFlow } from "~/components/zerops/SidebarZeropsTree";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
@@ -619,14 +621,15 @@ export function applicationFlowOfFixture(
 }
 
 /**
- * The places' lines a fixture names, as the store answers them (`placeLine`): the place lines'
- * rules over the fixture's application flow, its rows' projects and its releases; nothing deploys.
+ * A fixture application's flow, what the platform says of each stop, and its places' lines as the
+ * store answers them (`placeLine`): the place lines' rules over the fixture's application flow, its
+ * rows' projects and its releases; nothing deploys.
  */
-export function placeLineOfFixture(
+function placeReadOfFixture(
   groupId: string,
   fixture: FlowFixture | undefined,
   candidates: ReadonlyArray<FixtureCandidate>,
-): PlaceLineRead {
+) {
   const { mateTier: _mateTier, ...input } = applicationFlowOfFixture(groupId, fixture, candidates);
   const projectOf = (stopId: string) => {
     const row = input.stops.find(({ id }) => id === stopId)?.row;
@@ -634,23 +637,53 @@ export function placeLineOfFixture(
       row === undefined ? stopId : row.target?.kind === "zerops" ? row.target.projectId : undefined;
     return candidates.find(({ project }) => project.id === projectId);
   };
-  return applicationPlaceFacts({
-    flow: groupFlow({ ...input, groupId, mates: [], pending: [] }),
-    itemOf: (stopId) => {
-      const candidate = projectOf(stopId);
-      return candidate === undefined
-        ? undefined
-        : {
-            status: candidate.project.status,
-            services: candidate.services,
-            addresses: candidate.addresses,
-          };
-    },
+  const itemOf = (stopId: string) => {
+    const candidate = projectOf(stopId);
+    return candidate === undefined
+      ? undefined
+      : {
+          status: candidate.project.status,
+          services: candidate.services,
+          addresses: candidate.addresses,
+        };
+  };
+  const flow = groupFlow({ ...input, groupId, mates: [], pending: [] });
+  const line = applicationPlaceFacts({
+    flow,
+    itemOf,
     nameOf: (stop) => projectNameInApp(projectOf(stop.id)?.project) || stop.name,
     deploymentOf: () => undefined,
     releases: fixture,
     releaseFailed: fixture?.releaseFailed === true,
     untold: fixture?.releaseUntold,
+  });
+  return { flow, itemOf, line };
+}
+
+/** A fixture application's places as their lines say them (`placeLine`). */
+export function placeLineOfFixture(
+  groupId: string,
+  fixture: FlowFixture | undefined,
+  candidates: ReadonlyArray<FixtureCandidate>,
+): PlaceLineRead {
+  return placeReadOfFixture(groupId, fixture, candidates).line;
+}
+
+/** A fixture application's places tag (`projectSites`): no build runs, HQ runs no operation. */
+export function projectSitesOfFixture(
+  groupId: string,
+  fixture: FlowFixture | undefined,
+  candidates: ReadonlyArray<FixtureCandidate>,
+): ProjectSitesRead {
+  const { flow, itemOf, line } = placeReadOfFixture(groupId, fixture, candidates);
+  return applicationSites({
+    flow,
+    lines: line,
+    itemOf,
+    buildingOf: () => false,
+    jobsOf: (stopId) => fixture?.stageEnvironments?.find(({ id }) => id === stopId)?.jobs,
+    setup: null,
+    releasing: false,
   });
 }
 

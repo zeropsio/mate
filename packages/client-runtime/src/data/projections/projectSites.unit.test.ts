@@ -1,0 +1,165 @@
+import { expect, it } from "vite-plus/test";
+
+import type { GroupFlowStop } from "../../zerops/groupFlow.ts";
+import type { HqOperation } from "../../zerops/hq/client.ts";
+import type { HqJob } from "../../zerops/hq/environments.ts";
+import type { PlaceLineRead } from "./place/placeLine.ts";
+import { applicationSites } from "./project/projectSites.ts";
+
+const AT = "2026-11-23T10:00:00.000Z";
+const MERGED = "2".repeat(40);
+const TITLE = "Show notes by tag";
+
+const NO_LINES: PlaceLineRead = {
+  releases: { kind: "waiting" },
+  production: undefined,
+  stages: undefined,
+  rollsBackTo: undefined,
+  places: {},
+};
+
+const stop = (id: string, name: string): GroupFlowStop => ({
+  id,
+  name,
+  state: "deployed",
+  version: undefined,
+  served: undefined,
+  source: undefined,
+  addresses: [],
+});
+
+const operation = (kind: string, more: Partial<HqOperation> = {}): HqOperation => ({
+  id: "op-1",
+  kind,
+  phase: "accepted",
+  at: AT,
+  acceptedAt: AT,
+  ...more,
+});
+
+const mergeJob = (more: Partial<HqJob>): HqJob =>
+  ({
+    id: "merge-web-2",
+    kind: "deploy",
+    service: "web",
+    sha: null,
+    state: "building",
+    cause: "merge",
+    ref: MERGED,
+    reason: null,
+    appVersionId: null,
+    processId: null,
+    requestedBy: null,
+    at: AT,
+    endedAt: null,
+    supersededBy: null,
+    change: { number: 7, title: TITLE },
+    ...more,
+  }) as HqJob;
+
+/** The places tag of an application whose places' projects are not read: only HQ's word speaks. */
+const sites = (input: {
+  readonly production?: GroupFlowStop;
+  readonly stages?: ReadonlyArray<GroupFlowStop>;
+  readonly jobs?: Readonly<Record<string, ReadonlyArray<HqJob>>>;
+  readonly building?: boolean;
+  readonly setup?: HqOperation | null;
+  readonly releasing?: boolean;
+}) =>
+  applicationSites({
+    flow: {
+      production:
+        input.production === undefined
+          ? { kind: "absent" }
+          : { kind: "live", stop: input.production, line: "" },
+      stages: input.stages ?? [],
+    },
+    lines: NO_LINES,
+    itemOf: () => undefined,
+    buildingOf: () => input.building === true,
+    jobsOf: (stopId) => input.jobs?.[stopId],
+    setup: input.setup ?? null,
+    releasing: input.releasing === true,
+  });
+
+const lapsed = { step: "grants", code: "token_expired", at: AT, origin: "zerops" };
+
+// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | standing === "going" || standing === "waiting" → standing === "going"
+it("PJ+1: A project's menu row says Setting up while HQ's frame shows its application adding a stage or a production or setting up a deploy key, open or waiting on its maker, and says nothing of it once it failed, or of none; breaks: a second device's menu shows no stage being added", () => {
+  const cases: ReadonlyArray<readonly [HqOperation | null, string | undefined]> = [
+    [operation("environment"), "An environment is being set up"],
+    [
+      operation("environment", { failure: lapsed, continueBy: "u-1" }),
+      "An environment is being set up",
+    ],
+    [operation("deploy_key", { phase: "key_requested" }), "Its deploy key is being set up"],
+    [operation("environment", { failure: { ...lapsed, code: "projectLimitReached" } }), undefined],
+    [null, undefined],
+  ];
+  for (const [setup, sentence] of cases) {
+    const { tag } = sites({ setup });
+    expect(tag?.sentence, JSON.stringify(setup)).toBe(sentence);
+    if (sentence !== undefined) expect(tag?.word).toBe("Setting up");
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | const held = input.releasing && → const held = false &&
+it("PJ+2: A project's menu row says nothing of Production deploying while HQ's Put it live of the project runs, and says it otherwise; breaks: the row grows a Deploying tag while the release says itself in the pill and on the Board", () => {
+  const deploying = { production: stop("prod", "Production"), building: true };
+  expect({
+    releasing: sites({ ...deploying, releasing: true }).tag?.word,
+    otherwise: sites(deploying).tag?.word,
+  }).toEqual({ releasing: undefined, otherwise: "Deploying" });
+});
+
+const qa = stop("qa", "QA");
+
+// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | busy ??= tagOf("busy", "Deploying on Stage", words.line, section); → if (state.kind === "waiting") busy ??= tagOf("busy", "Deploying on Stage", words.line, section);
+it("PJ+3: The project row's places tag shows Stage busy when another merged change deploys to an already serving Stage", () => {
+  for (const state of ["queued", "building"] as const) {
+    const { tag } = sites({ stages: [qa], jobs: { qa: [mergeJob({ state })] } });
+    expect(tag?.tone, state).toBe("busy");
+    expect(tag?.sentence).toContain(TITLE);
+  }
+  expect(sites({ stages: [qa], jobs: { qa: [mergeJob({ state: "live" })] } }).tag).toBeUndefined();
+  const setup = mergeJob({ cause: "env_added", change: null });
+  expect(sites({ stages: [qa], jobs: { qa: [setup] } }).tag).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | if (state.kind === "failed") return tagOf("amber", words.title, words.line, section); → if (state.kind === "failed") return tagOf("amber", words.title, words.title, section);
+it("PJ+4: The project row's places tag names which merged change a Stage did not take, with HQ's reason, while the previous version serves", () => {
+  const reason = "The build command exited with code 1.";
+  const failed = mergeJob({ state: "failed", reason, endedAt: AT });
+  // A merge HQ named no change for (main moved on GitHub) says nothing.
+  expect(sites({ stages: [qa], jobs: { qa: [{ ...failed, change: null }] } }).tag).toBeUndefined();
+  const stage = stop("stage", "Stage");
+  const { tag } = sites({
+    stages: [stage, qa],
+    jobs: { stage: [mergeJob({ state: "building" })], qa: [failed] },
+  });
+  expect(tag?.tone).toBe("amber");
+  expect(tag?.word).toContain(TITLE);
+  expect(tag?.sentence).toContain(reason);
+});
+
+// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | !sameChange(job.change, leave) → true
+it("PJ+5: A project's row's places tag leaves a merged change's Stage deploy to the row's own Work when that Work is the change, and still says a Stage deploy of another merged change; breaks: a project's only Mate's row says Stage didn't take its change twice, in its line and in its places tag", () => {
+  const failed = mergeJob({ state: "failed", reason: "exit 1", endedAt: AT });
+  const besideOf = (jobs: ReadonlyArray<HqJob>, number: number) =>
+    sites({ stages: [qa], jobs: { qa: jobs } }).besideWork.find(
+      ({ change }) => change.number === number && change.title === TITLE,
+    );
+  expect({
+    ownFailed: besideOf([failed], 7)?.tag,
+    ownFailedCalm: besideOf([failed], 7)?.calm,
+    ownBuilding: besideOf([mergeJob({ state: "building" })], 7)?.tag,
+    otherFailed: besideOf([failed], 8),
+    noWork: sites({ stages: [qa], jobs: { qa: [failed] } }).tag?.tone,
+  }).toEqual({
+    ownFailed: undefined,
+    ownFailedCalm: true,
+    ownBuilding: undefined,
+    otherFailed: undefined,
+    noWork: "amber",
+  });
+});

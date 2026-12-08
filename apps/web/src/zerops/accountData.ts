@@ -1,7 +1,6 @@
 /** Account contexts and projection consumers, independent of account assembly. */
 import { useAtomValue } from "@effect/atom-react";
 import {
-  buildsUnderWay,
   accountReadsAtom,
   demandOf,
   NOT_READ_SERVICES,
@@ -18,7 +17,7 @@ import {
   type ProjectServices,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
-import { createContext, useContext, useEffect, useMemo } from "react";
+import { createContext, useContext, useEffect } from "react";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 
 /**
@@ -108,20 +107,6 @@ export function useProjection<Key, Value>(
   return useAtomValue(
     data === undefined || key === null ? fallback : data.project(projection, key),
   );
-}
-
-const NO_BUILDS: ReadonlyArray<string> = [];
-const NOTHING_BUILDING = Atom.make(NO_BUILDS);
-
-/** The listed projects a build or deploy runs on now, as the menu's indicator reads them. */
-export function useBuildsUnderWay(projectIds: ReadonlyArray<string>): ReadonlySet<string> {
-  const orgId = useAccountOrgId();
-  const building = useProjection(
-    buildsUnderWay,
-    orgId === null ? null : { orgId, projectIds },
-    NOTHING_BUILDING,
-  );
-  return useMemo(() => new Set(building), [building]);
 }
 
 const UNREAD_SERVICES = Atom.make(NOT_READ_SERVICES);

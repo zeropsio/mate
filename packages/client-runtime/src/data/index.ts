@@ -177,7 +177,8 @@ export {
   type ApplicationPlacesRead,
 } from "./projections/place/applicationPlaces.ts";
 // The place lines' rules over a flow the caller holds: the design harness draws its fixtures by them.
-export { applicationPlaceFacts } from "./projections/place/placeLine.ts";
+export { applicationPlaceFacts, chipWords } from "./projections/place/placeLine.ts";
+export { applicationSites } from "./projections/project/projectSites.ts";
 export { dnsAdvice, NOT_READ_ADDRESSES } from "../zerops/placeAddresses.ts";
 export type {
   DnsRecord,
@@ -242,12 +243,7 @@ export {
 export { agentContext, fitContextLine } from "./projections/agentContext.ts";
 export type { ZeropsServiceDeployedVersion } from "../zerops/serviceVersion.ts";
 export { usageOwnerOf } from "./families/usage.ts";
-export {
-  buildsUnderWay,
-  projectProcesses,
-  projectsProcesses,
-  type ProjectKey,
-} from "./projections/processes.ts";
+export { projectProcesses, projectsProcesses, type ProjectKey } from "./projections/processes.ts";
 export type { ProjectProcesses } from "../zerops/projectProcesses.ts";
 export type { HistoryRead } from "../zerops/activity/historyRead.ts";
 export {

@@ -1,4 +1,3 @@
-import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { mateAddressSites, type MateAddressFacts } from "@t3tools/client-runtime/zerops";
 import {
   classicDevRead,
@@ -15,151 +14,17 @@ import {
 import type { HqPreview } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
-import { sidebarStageChange, sidebarStageJobs } from "../../design/sidebar-stage.fixtures.ts";
-
 import { expect, it } from "vite-plus/test";
-import {
-  applicationSetupOf,
-  projectSitesStatus,
-  stageMergeDeploys,
-} from "./SidebarProjectSites.logic.ts";
 
-const AT = "2026-11-23T10:00:00.000Z";
 const { value: lease } = pooledDraftRead;
 const previewRoute = previewStageRead.route;
 const previewPairs = poolPairsOf(knownCopies({ services: previewStageRead.snapshots }));
-const operation = (kind: string, more: Partial<HqOperation> = {}): HqOperation => ({
-  id: "op-1",
-  kind,
-  phase: "accepted",
-  at: AT,
-  acceptedAt: AT,
-  ...more,
-});
 function readMate(mate: MateAddressFacts) {
   return mateAddressSites({
     ...mate,
     copies: mate.copies ?? knownCopies({ leases: mate.leases ?? [] }),
   });
 }
-
-const lapsed = { step: "grants", code: "token_expired", at: AT, origin: "zerops" };
-
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | return standing === "going" || standing === "waiting"; → return standing === "going";
-it("MN431: A project's menu row says Setting up while HQ's frame shows its application adding a stage or a production or setting up a deploy key, open or waiting on its maker, and says nothing of it once it failed, of Put it live, or of none; breaks: a second device's menu shows no stage being added", () => {
-  const cases: ReadonlyArray<readonly [HqOperation | undefined, string | undefined]> = [
-    [operation("environment"), "An environment is being set up"],
-    [
-      operation("environment", { failure: lapsed, continueBy: "u-1" }),
-      "An environment is being set up",
-    ],
-    [operation("deploy_key", { phase: "key_requested" }), "Its deploy key is being set up"],
-    [operation("environment", { failure: { ...lapsed, code: "projectLimitReached" } }), undefined],
-    [operation("put_live"), undefined],
-    [operation("app_deletion"), undefined],
-    [undefined, undefined],
-  ];
-  for (const [shown, sentence] of cases) {
-    const status = projectSitesStatus({
-      prodChip: undefined,
-      stageChip: undefined,
-      line: undefined,
-      landing: undefined,
-      setup: applicationSetupOf(shown),
-    });
-    expect(status?.sentence, JSON.stringify(shown)).toBe(sentence);
-    if (sentence !== undefined) expect(status?.word).toBe("Setting up");
-  }
-});
-
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts |   return input.releasing === true && status?.tone === "busy" && status.section === PRODUCTION →   return false && status?.tone === "busy" && status.section === PRODUCTION
-it("MN476: A project's menu row says nothing of Production deploying while HQ's Put it live of the project runs, and says it otherwise; breaks: the row grows a Deploying tag while the release says itself in the pill and on the Board", () => {
-  const deploying = {
-    prodChip: undefined,
-    stageChip: undefined,
-    line: {
-      production: { projectId: "prod", chip: undefined, coming: undefined, building: true },
-      stages: [],
-    },
-    landing: undefined,
-  };
-  expect({
-    releasing: projectSitesStatus({ ...deploying, releasing: true })?.word,
-    otherwise: projectSitesStatus(deploying)?.word,
-  }).toEqual({ releasing: undefined, otherwise: "Deploying" });
-});
-
-const stageAlreadyServing = {
-  prodChip: undefined,
-  stageChip: undefined,
-  line: {
-    production: undefined,
-    stages: [{ projectId: "qa", name: "QA", coming: undefined, serves: true, building: false }],
-  },
-  landing: undefined,
-};
-
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | busy ??= status("busy", "Deploying on Stage", words.line, section); → if (state.kind === "waiting") busy ??= status("busy", "Deploying on Stage", words.line, section);
-it("MN454: The project row's places tag shows Stage busy when another merged change deploys to an already serving Stage", () => {
-  const { building } = sidebarStageJobs;
-  const queued = { ...building, state: "queued" } as const;
-  for (const job of [queued, building]) {
-    const mergeDeploys = stageMergeDeploys([{ name: "QA", deploys: [job] }]);
-    const view = projectSitesStatus({ ...stageAlreadyServing, mergeDeploys });
-    expect(view).toMatchObject({ tone: "busy", dot: "spinner", section: "stage:qa" });
-    expect(view?.sentence).toContain(sidebarStageChange.title);
-  }
-  const completed = stageMergeDeploys([{ name: "QA", deploys: [{ ...building, state: "live" }] }]);
-  expect(projectSitesStatus({ ...stageAlreadyServing, mergeDeploys: completed })).toBeUndefined();
-  const setup = stageMergeDeploys([
-    { name: "QA", deploys: [{ ...building, cause: "env_added", change: null }] },
-  ]);
-  expect(projectSitesStatus({ ...stageAlreadyServing, mergeDeploys: setup })).toBeUndefined();
-});
-
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (state.kind === "failed") return status("amber", words.title, words.line, section); → if (state.kind === "failed") return status("amber", words.title, words.title, section);
-it("MN455: The project row's places tag names which merged change a Stage did not take, with HQ's reason, while the previous version serves", () => {
-  const { building, failed } = sidebarStageJobs;
-  const mergeDeploys = stageMergeDeploys([
-    { name: "Stage", deploys: [building] },
-    { name: "QA", deploys: [failed] },
-  ]);
-  // A merge HQ named no change for (main moved on GitHub) says nothing.
-  expect(
-    projectSitesStatus({
-      ...stageAlreadyServing,
-      mergeDeploys: stageMergeDeploys([{ name: "QA", deploys: [{ ...failed, change: null }] }]),
-    }),
-  ).toBeUndefined();
-  const view = projectSitesStatus({ ...stageAlreadyServing, mergeDeploys });
-  expect(view).toMatchObject({ tone: "amber", dot: "attention", section: "stage:qa" });
-  expect(view?.word).toContain(sidebarStageChange.title);
-  expect(view?.sentence).toContain(failed.reason);
-});
-
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | (job.change.number !== rowChange?.number || job.change.title !== rowChange.title) → true
-it("MN549: A project's row's places tag leaves a merged change's Stage deploy to the row's own Work when that Work is the change, and still says a Stage deploy of another merged change; breaks: a project's only Mate's row says Stage didn't take its change twice, in its line and in its places tag", () => {
-  const { building, failed } = sidebarStageJobs;
-  const own = { number: sidebarStageChange.number, title: sidebarStageChange.title };
-  const other = { number: sidebarStageChange.number + 1, title: "Another change" };
-  const tagOf = (deploys: ReadonlyArray<typeof failed | typeof building>, rowChange?: typeof own) =>
-    projectSitesStatus({
-      ...stageAlreadyServing,
-      mergeDeploys: stageMergeDeploys([{ name: "QA", deploys }]),
-      rowChange,
-    })?.tone;
-  expect({
-    ownFailed: tagOf([failed], own),
-    ownBuilding: tagOf([building], own),
-    otherFailed: tagOf([failed], other),
-    noWork: tagOf([failed]),
-  }).toEqual({
-    ownFailed: undefined,
-    ownBuilding: undefined,
-    otherFailed: "amber",
-    noWork: "amber",
-  });
-});
 
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | const drafts = (yourApp?.history ?? []).filter((change) => isMateDraft(change, projectId)); → const drafts = yourApp?.history ?? [];
 it("MN114: The project's addresses keep a pool workspace address only for a Draft HQ shows; breaks: an unrelated pool address appears among them.", () => {

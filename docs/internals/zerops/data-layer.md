@@ -315,7 +315,11 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - The place door's `placeLine` projection is each application's one answer for its places: each
   Stage's and Production's chip, how it serves, its failed services, when it took what it runs,
   and the stages' one chip. The menu, Places, Overview and the place page read it through
-  `placeLineAtom`; the web keeps only the chip's words and dots.
+  `placeLineAtom`. `chipWords` says a chip in one sentence; the web keeps only its dots.
+- The project door's `projectSites` projection is a menu row's one places tag. It names the most
+  urgent of the places' lines, HQ's merge deploys on the Stages and HQ's setup, and holds back
+  Production moving while Put it live runs. The row reads it through `shownProjectSitesAtom`.
+  What the tab watched land speaks only while the tag is calm.
 - The client runtime owns the shared Places wording in `placeStandingLine`. `stageLine` owns Stage wording
   and `productionStanding` owns Production wording from the release outcome, requester and
   Production chip. Application flow reads the requester on the matching HQ rollout.

@@ -30,6 +30,8 @@ import { projectPlacesOf } from "./places.ts";
 import { listOfProjects, type ProjectListRead } from "./projectList.ts";
 import { offersOfProject, type ProjectOffersRead } from "./projectOffers.ts";
 import { setupOfProject } from "./projectSetup.ts";
+import { sitesOfApplication, type ProjectSitesRead } from "./projectSites.ts";
+import { applicationFlow, type ApplicationFlowKey } from "../applicationFlow.ts";
 import {
   releaseOfProject,
   failedReleases,
@@ -37,7 +39,8 @@ import {
   type ProjectReleaseRead,
 } from "./projectRelease.ts";
 
-export type { ProjectListRead, ProjectOffersRead, ProjectReleaseRead };
+export type { ProjectListRead, ProjectOffersRead, ProjectReleaseRead, ProjectSitesRead };
+export type { SitesAnswer, SitesChange, SitesLine, SitesTag, SitesTone } from "./projectSites.ts";
 
 /** Which applications the reader reaches and what each is called (`project.list`, `project.name`). */
 export const projectList: Projection<string, ProjectListRead> = listOfProjects;
@@ -312,4 +315,18 @@ export const projectServicesByPlace: Projection<HqAppKey, ServicesByPlace | unde
     });
   },
   equals: sameValue,
+};
+
+/**
+ * `project.sites` · the application's places' lines (`placeLine`), its flow and the platform's
+ * projects, the builds Zerops runs, HQ's Stage jobs and the operation HQ runs on it · the menu's
+ * one tag for the project's places, and each place's standing a tab watches land; the menu's row
+ * reads it and derives no tag of its own.
+ */
+export const projectSites: Projection<ApplicationFlowKey, ProjectSitesRead> = {
+  name: "projectSites",
+  keyOf: (key) => JSON.stringify(key),
+  derive: sitesOfApplication,
+  equals: sameValue,
+  demand: (read, key) => applicationFlow.demand?.(read, key) ?? [],
 };

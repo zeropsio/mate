@@ -1,7 +1,8 @@
 /**
- * One application's flow as `groupFlow` reads it (`applicationFlow`), and its places' lines
- * (`placeLine`), bound to the organization the mounted account shows and the HQ this build names:
- * the one answer each surface draws an application's flow and its places' chips from.
+ * One application's flow as `groupFlow` reads it (`applicationFlow`), its places' lines
+ * (`placeLine`) and its places tag (`projectSites`), bound to the organization the mounted account
+ * shows and the HQ this build names: the one answer each surface draws an application's flow, its
+ * places' chips and its menu row's places tag from.
  */
 import {
   accountReadsAtom,
@@ -12,8 +13,13 @@ import {
   type AccountReads,
   type ApplicationFlow,
   type ApplicationFlowKey,
+  type Projection,
 } from "@t3tools/client-runtime/data";
 import { placeLine, type PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
+import {
+  projectSites,
+  type ProjectSitesRead,
+} from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
 
 import { configuredHq } from "./accountHq";
@@ -29,26 +35,40 @@ const keyOf = (account: AccountReads | null, appId: string): ApplicationFlowKey 
       };
 
 /**
+ * An application's answer of `projection` in the organization the mounted account shows, `unread`
+ * with no account: what the projection names to read is held while a surface draws it.
+ */
+function applicationAtom<A>(
+  projection: Projection<ApplicationFlowKey, A>,
+  unread: A,
+  label: string,
+): (appId: string) => Atom.Atom<A> {
+  return Atom.family((appId: string) => {
+    const demand = Atom.make((get) => {
+      const account = get(accountReadsAtom);
+      const key = keyOf(account, appId);
+      if (account === null || key === null) return;
+      for (const read of get(account.data.project(demandOf(projection), key)))
+        get.onObserved(() => account.demandDetail(read));
+    });
+    return Atom.make((get): A => {
+      get(demand);
+      const account = get(accountReadsAtom);
+      const key = keyOf(account, appId);
+      return account === null || key === null ? unread : get(account.data.project(projection, key));
+    }).pipe(Atom.withLabel(`data:${label}:${appId}`));
+  });
+}
+
+/**
  * One application's flow as `groupFlow` reads it (`applicationFlow`), in the organization the
  * mounted account shows: what each of its stops names to read is held while a surface draws it.
  */
-export const applicationFlowAtom = Atom.family((appId: string) => {
-  const demand = Atom.make((get) => {
-    const account = get(accountReadsAtom);
-    const key = keyOf(account, appId);
-    if (account === null || key === null) return;
-    for (const read of get(account.data.project(demandOf(applicationFlow), key)))
-      get.onObserved(() => account.demandDetail(read));
-  });
-  return Atom.make((get): ApplicationFlow => {
-    get(demand);
-    const account = get(accountReadsAtom);
-    const key = keyOf(account, appId);
-    return account === null || key === null
-      ? UNREAD_APPLICATION_FLOW
-      : get(account.data.project(applicationFlow, key));
-  }).pipe(Atom.withLabel(`data:application-flow:${appId}`));
-});
+export const applicationFlowAtom = applicationAtom(
+  applicationFlow,
+  UNREAD_APPLICATION_FLOW,
+  "application-flow",
+);
 
 /** Every application's flow in the organization shown, by application id (`applicationFlowAtom`). */
 export const shownApplicationFlowsAtom = Atom.make(
@@ -74,23 +94,7 @@ export const UNREAD_PLACE_LINE: PlaceLineRead = {
  * One application's places as their lines say them (`placeLine`), in the organization the mounted
  * account shows: what its stops name to read is held while a surface draws them.
  */
-export const placeLineAtom = Atom.family((appId: string) => {
-  const demand = Atom.make((get) => {
-    const account = get(accountReadsAtom);
-    const key = keyOf(account, appId);
-    if (account === null || key === null) return;
-    for (const read of get(account.data.project(demandOf(placeLine), key)))
-      get.onObserved(() => account.demandDetail(read));
-  });
-  return Atom.make((get): PlaceLineRead => {
-    get(demand);
-    const account = get(accountReadsAtom);
-    const key = keyOf(account, appId);
-    return account === null || key === null
-      ? UNREAD_PLACE_LINE
-      : get(account.data.project(placeLine, key));
-  }).pipe(Atom.withLabel(`data:place-line:${appId}`));
-});
+export const placeLineAtom = applicationAtom(placeLine, UNREAD_PLACE_LINE, "place-line");
 
 /** Every application's place lines in the organization shown, by application id (`placeLineAtom`). */
 export const shownPlaceLinesAtom = Atom.make(
@@ -102,3 +106,25 @@ export const shownPlaceLinesAtom = Atom.make(
       ]),
     ),
 ).pipe(Atom.withLabel("data:shown-place-lines"));
+
+/** The places tag of an application nobody has read: calm, with no place. */
+const UNREAD_SITES: ProjectSitesRead = {
+  tag: undefined,
+  calm: true,
+  besideWork: [],
+  line: { production: undefined, stages: [] },
+};
+
+/** One application's places tag (`projectSites`), in the organization the mounted account shows. */
+const projectSitesAtom = applicationAtom(projectSites, UNREAD_SITES, "project-sites");
+
+/** Every application's places tag in the organization shown, by application id (`projectSitesAtom`). */
+export const shownProjectSitesAtom = Atom.make(
+  (get): ReadonlyMap<string, ProjectSitesRead> =>
+    new Map(
+      (get(shownHqNavigationAtom).structure?.apps ?? []).map((app) => [
+        app.id,
+        get(projectSitesAtom(app.id)),
+      ]),
+    ),
+).pipe(Atom.withLabel("data:shown-project-sites"));
