@@ -18,13 +18,13 @@ import {
 import { mateStateChip } from "@t3tools/client-runtime/data/mateStatus";
 import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateRestartSaid } from "../../zerops/mateMoments.logic.ts";
+import { mateLineOf } from "./mateFaceLine.logic.ts";
 import {
   mateAsker,
   mateRowAskLine,
   mateRowView,
   mateRowDotLabel,
   mateRowLife,
-  mateRowSecond,
   mateRowTime,
   mateAutomation,
   mateAutomatedLine,
@@ -32,7 +32,7 @@ import {
 
 const reading = { nowMs: 0, liveStepWords: (step: ThreadLiveStep) => ({ words: step.kind }) };
 
-// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (askLine !== undefined) return { kind: "ask" }; → if (askLine !== undefined && reply?.kind !== "live") return { kind: "ask" };
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (askLine !== undefined) return { kind: "ask" }; → if (askLine !== undefined && reply?.kind !== "live") return { kind: "ask" };
 it("MN462: A Mate's menu line is its main conversation's last message — the Mate's words when it wrote last, the person's when they did — never its Work's standing, a step or a cue to the reader, and only its sign-in or its usage limit takes the line from it; breaks: a working Mate's row reads its step, or a change's title and state, instead of what was last said", () => {
   const change = { title: "Colours", word: "Ready to accept", tone: "quiet", asks: true } as const;
   const row = { outsideHq: false, noContainer: false, mine: true, change } as const;
@@ -77,7 +77,7 @@ it("MN462: A Mate's menu line is its main conversation's last message — the Ma
   for (const [what, state, reply, askLine, more, line] of cases) {
     expect({
       what,
-      line: mateRowSecond({
+      line: mateLineOf({
         ...row,
         view: { state, reply, slot: { kind: "age" } },
         askLine,
@@ -90,7 +90,7 @@ it("MN462: A Mate's menu line is its main conversation's last message — the Ma
     reply: words("muted"),
     slot: { kind: "paused", until: "2026-12-04T13:00:00.000Z" },
   } as const;
-  expect(mateRowSecond({ ...row, view: paused, askLine: asked })).toEqual({
+  expect(mateLineOf({ ...row, view: paused, askLine: asked })).toEqual({
     kind: "paused",
     until: paused.slot.until,
   });
@@ -161,7 +161,7 @@ it("MN67: A Mate restarting reads restarting on its row and card for the whole r
   const step = (machine: ContainerMachine, event: ContainerEvent, ms: number) =>
     transitionContainer(machine, event, { now: at(ms), watched: true }).state;
   const second = (machine: ContainerMachine) =>
-    mateRowSecond({
+    mateLineOf({
       view: { state: "idle", reply: undefined, slot: { kind: "none" } },
       askLine: { kind: "sign-in", text: "Sign it in", waitsOnViewer: true },
       restarting: mateRestartSaid(new Map([[key, machine]]), key),

@@ -12,8 +12,6 @@ import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import { KeptGitQuestions } from "./KeptGitQuestions";
 import { menuMateKeys, shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
-import { useAutomatedKey } from "~/zerops/useAutomationSettings";
-import { useMateTaskChangeStanding } from "~/zerops/useTaskChangeStanding";
 import { useCodeStandings } from "../../zerops/useCodeStandings";
 import { type AddMateDoor } from "../../zerops/addMateDoor";
 import { useNavigate } from "@tanstack/react-router";
@@ -24,13 +22,6 @@ import { type MateScope, projectShownInScope, useMineMates } from "~/zerops/mate
 import { hqNavigationAtom } from "~/state/zerops";
 import { fadeFillOver } from "~/lib/loadFills";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
-import {
-  mateDeletionOfProject,
-  projectMoveOf,
-  mateRestartOf,
-  mateProjectChangeOf,
-  mateHandOverOf,
-} from "@t3tools/client-runtime/data";
 import { useAccountOrgId } from "../../zerops/ZeropsAccountData";
 import { useProjection } from "../../zerops/accountData";
 import {
@@ -40,7 +31,6 @@ import {
 } from "@t3tools/client-runtime/data/projections/mate";
 
 import { MateRowStateLine } from "~/components/settingsNext/mates/useMateConfigurationReading";
-import { mateStatusOf } from "@t3tools/client-runtime/data/mateStatus";
 /**
  * The left menu's projects: each a heading, then its Mates, each with its
  * crew and its open changes.
@@ -99,9 +89,7 @@ import {
   rankZeropsCandidateForListing,
   selectMateEnvironments,
   listedStopComing,
-  mateArrivingUntil,
   mateDot,
-  matePoseOf,
   currentWorkLine,
   projectNameInApp,
   stopServes,
@@ -120,7 +108,6 @@ import {
   type ZeropsGroupPendingMember,
   type ReleaseFailure,
 } from "@t3tools/client-runtime/zerops";
-import { asksPerson } from "@t3tools/shared/threadStatus";
 import { clusterFaces, groupLead, leadReading } from "@t3tools/client-runtime/zerops/groupLead";
 import { birthFaceOf } from "@t3tools/client-runtime/zerops/hq";
 import type { EnvironmentConnectionPresentation } from "@t3tools/client-runtime/connection";
@@ -128,8 +115,6 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { shownHqMateIdentitiesAtom } from "@t3tools/client-runtime/data";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
-import { mateSignInAttention, mateSignInLine } from "@t3tools/client-runtime/zerops/mateSignIn";
-import { useMateSignIn } from "~/zerops/useMateSignIn";
 import type { KnownAffordance } from "@t3tools/client-runtime/zerops/knowledge";
 import type { CandidatesNotice } from "@t3tools/client-runtime/zerops/projections";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
@@ -172,7 +157,6 @@ import { cn } from "~/lib/utils";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { changeStandingLine } from "@t3tools/client-runtime/zerops";
 import { formatShortTimestamp, formatUpcomingTimestamp } from "~/timestampFormat";
-import { useComposerDraftStore } from "~/composerDraftStore";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
 import { StoppedCreationDialog, type SharedBirthRow } from "./SidebarComingEnds";
 import type { SidebarMateActions } from "./mateActions/useSidebarMateActions";
@@ -197,19 +181,13 @@ import { mateBirthFace, type ZeropsAgentActivity } from "@t3tools/client-runtime
 import { useBuildsUnderWay } from "~/zerops/ZeropsAccountData";
 import { type HqOutage } from "~/zerops/hqNavigation";
 import type { MateComing, MenuTree } from "@t3tools/client-runtime/data";
-import { mateFace } from "~/zerops/mateFace.logic";
-import { useMateFaceWatch, useMateRestartSaid } from "~/zerops/useMateMoments";
 import { useStopDeploymentsShown } from "~/zerops/projectFlows";
 import { useNeedsYou, useNeedsYouByMate } from "~/zerops/useNeedsYou";
 import { useStopDeploymentDemand } from "~/zerops/accountForge";
 import { findInventoryProjectRef, useInventoryRead } from "~/zerops/inventoryContext";
-import { useNowMs } from "~/zerops/useNowMs";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
-import { useMateAwayNow, useMateOfflineSince } from "~/zerops/useMenuMateReadings";
 
-import { usePendingSentAsk } from "~/zerops/sentAsk";
 import { comingMember, memberKeyOf, menuComingAtom, menuTreeAtom } from "~/zerops/menuRows";
-import { hqPlacementKnownAtom } from "~/zerops/platformProjects";
 import { ListingNotice } from "./SidebarListingNotice";
 import { MateUnit } from "./SidebarMateUnit";
 import { MateSignInLine } from "./SidebarMateSignInLine";
@@ -258,8 +236,6 @@ import { Kbd } from "../ui/kbd";
 import { MateFace } from "./primitives";
 import { groupNameUnread } from "./ZeropsGroupTree.logic";
 import { STOP_ARM_MS, stopArmStep, type StopArm, type StopArmEvent } from "./SidebarStopArm.logic";
-import { useStopPress } from "~/zerops/conversationStop";
-import { withStopPress } from "~/zerops/conversationStop.logic";
 import {
   menuEmptyOffer,
   rowMarks,
@@ -306,20 +282,11 @@ import { applicationPlaceFacts } from "~/components/zerops/system/useApplication
 import {
   comingStopped,
   mateBornLine,
-  mateLifeRowView,
-  mateRowLife,
   mateRowDotLabel,
   WAITS_ON_MAKER_LINE,
   mateOwnerSeat,
-  mateRowAskLine,
   type MateDraftOf,
-  mateRowDraftQuote,
   mateRowPropsEqual,
-  mateRowReading,
-  mateRowHeldLines,
-  mateAsker,
-  mateRowSecond,
-  mateRowTime,
   mateAutomation,
   pendingBornLine,
   type MateRowAskLine,
@@ -334,6 +301,7 @@ import {
 } from "./SidebarMateRow.logic";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { useSidebarJump } from "./sidebarJump";
+import { useMateFaceLine, useMateFaceViews } from "./mateFaceLine";
 import { useSidebarReveal, type SidebarRevealTarget } from "~/zerops/sidebarReveal";
 import {
   EMPTY_JUMP_INDEX,
@@ -974,9 +942,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const still = next.instant || prefersReducedMotion();
     row.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
   });
-  // What closes a stage's coming-up and first-deploy windows: the shared minute clock, so the
-  // menu and the projects page close them together (no request of its own).
-  const minuteMs = useNowMs();
+  // Each Mate's face, as its own row wears it (`useMateFaceViews`): the cluster's and the jump box's.
+  const mateFaceOf = useMateFaceViews();
   // The projects a heading's press set unfolding or folding, until they settle:
   // a folding project keeps its rows drawn until they have folded away.
   const [folds, setFolds] = useState<ReadonlyMap<string, ProjectFoldMotion>>(() => new Map());
@@ -1348,23 +1315,25 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     }
     for (const { item } of mateEntries) {
       const name = rowName(mateFacts, item.project.id);
+      const activity = getActivity?.(item);
+      // What the box asks of its face again with what it does now (`withLiveMates`).
+      const faceAsk = {
+        candidate: item,
+        coming: getComing?.(item),
+        reviewWaits: (changeCounts.get(item.project.id) ?? 0) > 0,
+      };
       jumpMates.push(
         jumpMateOf({
           projectId: item.project.id,
           name,
           ...faceOf(item.project),
+          face: mateFaceOf({ ...faceAsk, activity }).view.face,
+          faceAsk,
           projectName: groupName,
           environmentId: item.environmentId,
           owner: getOwner?.(item),
           connected: mateFacts[item.project.id]?.up === true,
-          activity: getActivity?.(item),
-          reviewWaits: (changeCounts.get(item.project.id) ?? 0) > 0,
-          mine: waitsOnViewer(item.project.id),
-          pose: matePoseOf(
-            item,
-            minuteMs,
-            mateRowLife(mateFacts[item.project.id]?.deleting === true, getComing?.(item)),
-          ),
+          activity,
         }),
       );
     }
@@ -1770,7 +1739,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             actions={getMateActions?.(item, getActivity?.(item))}
             active={active}
             activity={keyedReadings ? undefined : getActivity?.(item)}
-            up={mateFacts[item.project.id]?.up === true}
             candidate={item}
             change={change}
             coming={getComing?.(item)}
@@ -1953,19 +1921,12 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         ];
       }
       const { item } = entry;
-      const live = getActivity?.(item);
-      const comingNow = getComing?.(item);
-      const life = mateRowLife(mateFacts[item.project.id]?.deleting === true, comingNow);
-      const read = mateRowReading({
-        name: entry.name,
-        connected: mateFacts[item.project.id]?.up === true,
-        activity: live,
+      const { view, known } = mateFaceOf({
+        candidate: item,
+        activity: getActivity?.(item),
+        coming: getComing?.(item),
         reviewWaits: reviewWaits(item),
-        mine: waitsOnViewer(item.project.id),
-        pose: matePoseOf(item, minuteMs, life),
-        free: mateAutomation(item.project.hq?.mate)?.task === null,
       });
-      const view = mateLifeRowView(read, life, comingNow);
       const owner = getOwner?.(item);
       return [
         {
@@ -1973,7 +1934,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           name: entry.name,
           ...faceOf(item.project),
           state: view.face,
-          known: live !== undefined && live.remembered !== true,
+          known,
           badge:
             owner === undefined || owner.isViewer
               ? null
@@ -2004,7 +1965,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                 candidate: leadEntry.item,
                 groupId: group?.groupId,
                 activity: keyedReadings ? undefined : getActivity?.(leadEntry.item),
-                up: mateFacts[leadEntry.item.project.id]?.up === true,
                 coming: getComing?.(leadEntry.item),
                 conversationsRead: getConversationsRead?.(leadEntry.item) === true,
                 owner: keyedReadings ? undefined : getOwner?.(leadEntry.item),
@@ -2600,7 +2560,6 @@ interface GroupLeadInput<T extends RosterCandidate> {
   /** HQ's application its group stands for. */
   readonly groupId: string | undefined;
   readonly activity: ZeropsAgentActivity | undefined;
-  readonly up: boolean;
   readonly coming: MateComing | undefined;
   readonly conversationsRead: boolean;
   readonly owner: ZeropsMateOwner | undefined;
@@ -2633,10 +2592,9 @@ function GroupRowWords<T extends RosterCandidate>({
   readonly asksMore: number;
   readonly timestampFormat: TimestampFormat;
 }) {
-  const state = useMateRowState({
+  const state = useMateFaceLine({
     candidate: lead.candidate,
     activity: lead.activity,
-    up: lead.up,
     coming: lead.coming,
     conversationsRead: lead.conversationsRead,
     owner: lead.owner,
@@ -2746,7 +2704,6 @@ function KeyedGroupRowWords<T extends RosterCandidate>(
       lead={{
         ...lead,
         activity,
-        up: lead.up,
         owner: zeropsMateOwnerOf(person?.owner, viewer),
       }}
     />
@@ -3041,9 +2998,7 @@ function typedIntoField(target: EventTarget | null): boolean {
   return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
 }
 
-import { mateHasNoContainer } from "@t3tools/client-runtime/zerops/candidates";
 import { NO_CONTAINER_LINE, NOT_IN_HQ_LINE } from "./ZeropsProjectRow.logic";
-import { mateState } from "@t3tools/client-runtime/data/mateState";
 import { sidebarMenuShown } from "./SidebarStage";
 
 /** Memoised (`mateRowPropsEqual`): only the rows whose own props changed redraw with the tree. */
@@ -3061,7 +3016,6 @@ function KeyedMateRow<T extends RosterCandidate>(props: Parameters<typeof MateRo
     <MateRowView
       {...props}
       activity={activity}
-      up={props.up}
       noAccess={person?.entry === "none"}
       owner={zeropsMateOwnerOf(person?.owner, viewer)}
     />
@@ -3070,7 +3024,7 @@ function KeyedMateRow<T extends RosterCandidate>(props: Parameters<typeof MateRo
 
 /**
  * A Mate drawn outside the list — the person's Chief, the menu's top row (`SidebarChiefRow`) — read
- * as its row in the list would read it (`useMateRowState`), and its one line drawn the same way.
+ * as its row in the list would read it (`useMateFaceLine`), and its one line drawn the same way.
  */
 export function MenuMateLine<T extends RosterCandidate>({
   candidate,
@@ -3096,11 +3050,9 @@ export function MenuMateLine<T extends RosterCandidate>({
   const activity = useProjectMateActivity(candidate.project.id);
   const person = useHqProjectPerson(candidate.project.id);
   const viewer = useZeropsSessionOptional()?.user?.id;
-  const { up } = useMateRow(candidate.project.id);
-  const { view, second, askLine, draftOf, askChanged, known } = useMateRowState({
+  const { view, second, askLine, draftOf, askChanged, known } = useMateFaceLine({
     candidate,
     activity,
-    up,
     coming,
     conversationsRead,
     owner: zeropsMateOwnerOf(person?.owner, viewer),
@@ -3128,229 +3080,6 @@ export function MenuMateLine<T extends RosterCandidate>({
   });
 }
 
-/**
- * What a Mate's row reads of its Mate — its face, its line, its slot, whose it is — from the one
- * reading of it (`mateRowReading`): its own row reads it, and so does its group's row while it
- * leads the group, so the two never say two different things of one Mate.
- */
-function useMateRowState<T extends RosterCandidate>({
-  candidate,
-  activity,
-  up,
-  coming,
-  conversationsRead,
-  owner,
-  timestampFormat,
-  reviewWaits,
-  inReview,
-  change,
-}: {
-  readonly candidate: T;
-  readonly activity: ZeropsAgentActivity | undefined;
-  readonly up: boolean;
-  readonly coming: MateComing | undefined;
-  readonly conversationsRead: boolean;
-  readonly owner: ZeropsMateOwner | undefined;
-  readonly timestampFormat: TimestampFormat;
-  readonly reviewWaits: boolean;
-  /** How many of its changes wait for review (`mateReviewCount`). */
-  readonly inReview?: number | undefined;
-  readonly change?: MateLineStanding | undefined;
-}) {
-  // Its row (`mateRow`): its name, where its computer stands in a stop and a start, whether it is
-  // on its way off Zerops, when it last did something, and whose it is.
-  const mateFacts = useMateRow(candidate.project.id);
-  const { name, stop, moment, deleting } = mateFacts;
-  // On its way off Zerops (`mateRow.deleting`) it says so in its last line, shows no Stop or
-  // settings mark and does not open, until HQ releases it; a failed deletion says so there, in the
-  // words its deletion's standing gives (`mateDeletionOf`). Outside HQ it says so (`mateState`).
-  const deletion = mateDeletionOfProject(candidate.project);
-  const placedKnown = useAtomValue(hqPlacementKnownAtom);
-  const { outsideHq } = mateState({
-    candidate,
-    level: undefined,
-    coming,
-    deletionGoing: deleting,
-    placementKnown: placedKnown,
-    viewer: null,
-  });
-  // What the row says in its state (`mateRowView`, M7): the face, the right of
-  // the name, what was asked and the third line — the face and the words from
-  // the one reading of it (`mateRowReading`): what it is on, or was last on,
-  // read through its socket, or until the socket opens what this browser
-  // remembers the row saying. A Mate still coming up says only that
-  // (`mateLifeRowView`), and one on its way off Zerops only that.
-  const hqPeople = useHqProjectPerson(candidate.project.id);
-  const nowMs = useNowMs();
-  const offlineSince = useMateOfflineSince(candidate.project.id, candidate.key);
-  const awayNowMs = useMateAwayNow(offlineSince);
-  // Waking while it comes up and arrives (`mateFaceFor`).
-  const life = mateRowLife(deleting, coming);
-  const pose = matePoseOf(candidate, nowMs, life);
-  // A Stop pressed in this tab reads as stopping at once, before the Mate's row says so.
-  const stopPress = useStopPress(activity?.threadKey);
-  // Its face's watch (`mateFace`, below), and its update restarting it, which its line says.
-  const restartSaid = useMateRestartSaid(candidate.key);
-  const watch = useMateFaceWatch({
-    environmentId: candidate.environmentId ?? null,
-    projectId: candidate.project.id,
-    arriving: mateArrivingUntil(candidate) !== undefined,
-    connected: candidate.group === "connected",
-  });
-  const read = mateRowReading({
-    name,
-    connected: up,
-    offlineSince,
-    nowMs: awayNowMs,
-    timestampFormat,
-    activity: withStopPress(activity, stopPress),
-    reviewWaits,
-    mine: hqPeople?.waitsOnViewer === true,
-    pose,
-    updating: watch.updating,
-    free: mateAutomation(candidate.project.hq?.mate)?.task === null,
-  });
-  const view = mateLifeRowView(read, life, coming);
-  const retainedReply =
-    view.reply?.kind === "words" && view.reply.lastKnown === true ? view.reply : undefined;
-  const signInStanding = useMateSignIn(candidate.project.id);
-  const seat = mateOwnerSeat(owner, hqPeople?.owned);
-  // Its sign-in holds the reader, as its standing says it (`mateSignIn`'s `asksViewer`).
-  const waitsOnViewer = signInStanding.asksViewer === true;
-  const signInLine = mateSignInLine(signInStanding, view.ask !== undefined);
-  const admission = mateSignInAttention(signInStanding, name);
-  // A Mate with no container the listing has read — none in its project, or its services not
-  // read yet — has nothing to sign in, and says nothing of it: no sign-in line, no empty seat.
-  const containerless = candidate.service === undefined;
-  // The sign-in line stands where nothing else is said of a Mate that is up: to the person who
-  // added it, that it waits on them — with the amber dot of what needs them.
-  const signIn =
-    outsideHq || deleting || view.coming !== undefined || containerless ? undefined : signInLine;
-  // "Nothing asked yet" waits until the sign-in line is an answer: its HQ facts and viewer read,
-  // and the services that decide its container (the projection's `presence`).
-  const answered =
-    conversationsRead && signInStanding.kind !== "unknown" && candidate.presence !== "unknown";
-  const status = deleting || view.coming !== undefined ? null : mateStatusOf(activity, admission);
-  const dot =
-    (status?.severity === "attention" &&
-    (status.kind === "limit" ||
-      (status.kind === "sign-in" ? waitsOnViewer : hqPeople?.waitsOnViewer === true))
-      ? "attention"
-      : view.dot) ?? (signIn !== undefined && waitsOnViewer ? "attention" : undefined);
-  // What its face's corner wears (`ownerBadge`), and whether its face is paler: not the viewer's.
-  const badge =
-    outsideHq || (containerless && seat.kind === "nobody")
-      ? null
-      : ownerBadge(seat, owner?.isViewer === true);
-  // Paler where its row says it is not the reader's (`mateRow.mine`); unread, it is not judged.
-  const notYours = mateFacts.mine === false;
-  // Its face — the one its chat's top bar wears (`mateFace`): the state its reading wears, the
-  // events it greets, its restart.
-  const face = mateFace({
-    connected: up,
-    activity,
-    reviewWaits,
-    mine: hqPeople?.waitsOnViewer === true,
-    pose,
-    restarting: watch.restarting,
-    watched: watch.watched,
-    free: mateAutomation(candidate.project.hq?.mate)?.task === null,
-  });
-  const { known } = face;
-  // What the person is about to send it, waiting in its composer: the row's second line says it,
-  // read from this browser whether or not its socket is open (`mateRowDraft`).
-  const draftOf = useMemo<MateDraftOf>(
-    () => ({
-      environmentId: candidate.environmentId,
-      threadId: activity?.threadId,
-      threadKey: activity?.threadKey,
-    }),
-    [activity?.threadId, activity?.threadKey, candidate.environmentId],
-  );
-  // The row is drawn again when a draft starts or ends. Its words, a key at a time, are its draft
-  // line's own to read (`MateDraftWords`): typing into the open Mate draws that line and no row.
-  const drafting = useComposerDraftStore(
-    (state) => mateRowDraftQuote(state, draftOf) !== undefined,
-  );
-  // What this browser just sent it, until its conversation says it (`mateRowSentAsk`).
-  const sentAsk = usePendingSentAsk(candidate.environmentId);
-  // The person's line (`mateRowAskLine`): what they asked, or are about to, or that nothing was.
-  const askLine = mateRowAskLine({
-    view,
-    signIn: signIn === undefined ? undefined : { text: signIn, waitsOnViewer: waitsOnViewer },
-    draft: undefined,
-    drafting,
-    sent:
-      sentAsk !== undefined && (activity === undefined || activity.threadId === sentAsk.threadId)
-        ? sentAsk.text
-        : undefined,
-    deleting,
-    read: answered,
-    asker: mateAsker(owner),
-  });
-  const asks = activity !== undefined && asksPerson(activity.kind);
-  // What is read of the organization's key: an automated Mate at rest may wait for it.
-  const automatedKey = useAutomatedKey();
-  const hq = candidate.project.hq;
-  const linkedStanding = useMateTaskChangeStanding(hq?.appId ?? null, hq?.mate?.task);
-  const automated = mateAutomation(hq?.mate, automatedKey, inReview, linkedStanding);
-  // The one line under the name, its last message (`mateRowSecond`).
-  const second = mateRowSecond({
-    view,
-    askLine,
-    deletion,
-    move: { standing: projectMoveOf(candidate.project), name: candidate.project.name },
-    restart: mateRestartOf(candidate.project),
-    projectChange: mateProjectChangeOf(candidate.project.hq?.operation),
-    handOver: mateHandOverOf(candidate.project),
-    restarting: restartSaid,
-    stop,
-    outsideHq,
-    noContainer: mateHasNoContainer(candidate),
-    mine: hqPeople?.waitsOnViewer,
-    startQuestion: activity?.asksFor === "start",
-    asks,
-    change: watch.updating || status?.kind === "limit" ? undefined : change,
-    automated,
-  });
-  // Its time slot: when it last did something (`mateRow.moment`), the moment its group orders it
-  // by; a free automated Mate's, when its last task ended (`mateRowTime`).
-  const time = mateRowTime({
-    view,
-    at: moment === undefined ? undefined : new Date(moment).toISOString(),
-    automated,
-  });
-  const heldLines = mateRowHeldLines({ second, read: answered });
-  // A new ask rises into the row's second line as the person sets it; the
-  // ask this browser remembered gives way to the one read without a rise.
-  const askChanged = useChangedSinceShown(view.ask, known);
-  return {
-    name,
-    deletion,
-    deleting,
-    outsideHq,
-    view,
-    retainedReply,
-    status,
-    dot,
-    badge,
-    notYours,
-    face,
-    known,
-    askLine,
-    draftOf,
-    second,
-    time,
-    heldLines,
-    askChanged,
-    /**
-     * It asks the viewer something they can answer, as HQ says it waits on them: never a colleague's
-     * Mate waiting on its person, nor one HQ has not said of yet.
-     */
-    asksViewer: asks && hqPeople?.waitsOnViewer === true,
-  };
-}
-
 /** A Mate named as its project: "Project · Mate" would say one name twice, so it says it once. */
 function sameName(project: string, mate: string): boolean {
   return project.trim().toLocaleLowerCase() === mate.trim().toLocaleLowerCase();
@@ -3362,7 +3091,6 @@ function MateRowView<T extends RosterCandidate>({
   shape,
   active,
   activity,
-  up,
   coming,
   conversationsRead = false,
   onSelect,
@@ -3393,8 +3121,6 @@ function MateRowView<T extends RosterCandidate>({
   readonly shape: MateShapeId;
   readonly active: boolean;
   readonly activity: ZeropsAgentActivity | undefined;
-  /** It is up, its face awake (`mateRow.up`): its container runs, or its link to HQ is open. */
-  readonly up: boolean;
   /** Still coming up, or never came (`mateComing`): its one line says so. */
   readonly coming?: MateComing | undefined;
   /** Its conversations are read: none there says nothing was asked (`mateRowAskLine`). */
@@ -3456,10 +3182,9 @@ function MateRowView<T extends RosterCandidate>({
     time,
     heldLines,
     askChanged,
-  } = useMateRowState({
+  } = useMateFaceLine({
     candidate,
     activity,
-    up,
     coming,
     conversationsRead,
     owner,
@@ -3862,7 +3587,7 @@ function withProjectParts(
 
 /**
  * The one line under a Mate's name: its ranked line (`mate.line`) in the words its Mates row says
- * (`MateRowStateLine`); where its state ranks none, as `mateRowSecond` chose it — at rest, its last
+ * (`MateRowStateLine`); where its state ranks none, as `mateLineOf` chose it — at rest, its last
  * message. A Mate still coming up says only that.
  */
 function MateSecondLine({
@@ -3902,7 +3627,7 @@ function MateSecondLine({
   );
 }
 
-/** The line under a Mate's name where its state ranks none, as `mateRowSecond` chose it. */
+/** The line under a Mate's name where its state ranks none, as `mateLineOf` chose it. */
 function MateLastLine({
   second,
   view,

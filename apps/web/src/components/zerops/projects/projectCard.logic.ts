@@ -553,7 +553,7 @@ export function cardMateReading(input: {
 }
 
 /**
- * The menu row's line 2 (`mateRowSecond`) in words, as a card draws it: the same words in the
+ * The menu row's line 2 (`mateLineOf`) in words, as a card draws it: the same words in the
  * same ink, so a Mate says the same in both places.
  */
 export function cardSecondWords(input: {

@@ -1,16 +1,17 @@
 import { ThreadId } from "@t3tools/contracts";
 import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
 import { expect, it } from "vite-plus/test";
+import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import {
   EMPTY_JUMP_INDEX,
   jumpGroups,
-  jumpMateOf,
   jumpWritePlan,
   type JumpMate,
   type SidebarJumpIndex,
 } from "./JumpBox.logic.ts";
+import { mateFaceView, type MateFaceCandidate } from "./mateFaceLine.logic.ts";
 
-function mate(projectId: string, name: string, owner: JumpMate["owner"], mine: boolean): JumpMate {
+function mate(projectId: string, name: string, owner: JumpMate["owner"]): JumpMate {
   return {
     projectId,
     name,
@@ -25,12 +26,11 @@ function mate(projectId: string, name: string, owner: JumpMate["owner"], mine: b
     conversation: { threadId: `thread-${projectId}`, kind: "idle" },
     owner,
     pausedUntil: undefined,
-    mine,
   };
 }
 
-const nova = mate("p-nova", "Nova", { called: "you", isViewer: true }, true);
-const noel = mate("p-noel", "Noel", { called: "Ada", isViewer: false }, false);
+const nova = mate("p-nova", "Nova", { called: "you", isViewer: true });
+const noel = mate("p-noel", "Noel", { called: "Ada", isViewer: false });
 const index: SidebarJumpIndex = {
   ...EMPTY_JUMP_INDEX,
   mates: [nova, noel],
@@ -64,36 +64,44 @@ it("MN5: The jump box finds but never offers writing to a Mate somebody else sig
   expect(itemsOf(jumpGroups(index, "new", [], othersSignedIn, false))).not.toContain("new-project");
 });
 
-// witness: apps/web/src/components/zerops/JumpBox.logic.ts | const face = life === "up" ? read : matePose(read, input.pose); → const face = read;
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | view: mateLifeRowView(read, life, facts.coming), → view: read,
 it("MN62: A Mate's find in the jump box wears the face its menu row wears for its life: one coming up, stopped or on its way off Zerops wears that life's pose over its conversation and a change waiting on its review; breaks: the viewer's Mate being deleted, with its change waiting for review, reads needs-you in the jump box while its menu row sleeps", () => {
-  const idle = { threadId: ThreadId.make("thread-nova"), kind: "idle", face: "idle" } as const;
-  const working = {
+  const activity = (kind: "idle" | "working"): ZeropsAgentActivity => ({
     threadId: ThreadId.make("thread-nova"),
-    kind: "working",
-    face: "working",
-  } as const;
+    threadKey: "env-p-nova:thread-nova",
+    kind,
+    status: null,
+    face: kind,
+    subject: undefined,
+    task: undefined,
+    at: "2026-11-21T15:24:00.000Z",
+    unread: false,
+    snippet: undefined,
+    pausedUntil: undefined,
+  });
+  const coming = { kind: "coming", line: "Setting up…" } as const;
+  const failed = { kind: "failed", line: "It did not come.", verb: "try-again" } as const;
   const rows = [
-    { life: "up", activity: idle, face: "needs" },
-    { life: "deleting", activity: idle, face: "sleep" },
-    { life: "deleting", activity: working, face: "sleep" },
-    { life: "coming", activity: idle, face: "waking" },
-    { life: "failed", activity: idle, face: "sleep" },
+    { life: "up", status: "ACTIVE", coming: undefined, kind: "idle", face: "needs" },
+    { life: "deleting", status: "DELETING", coming: undefined, kind: "idle", face: "sleep" },
+    { life: "deleting", status: "DELETING", coming: undefined, kind: "working", face: "sleep" },
+    { life: "coming", status: "ACTIVE", coming, kind: "idle", face: "waking" },
+    { life: "failed", status: "ACTIVE", coming: failed, kind: "idle", face: "sleep" },
   ] as const;
   for (const row of rows) {
-    const found = jumpMateOf({
-      projectId: "p-nova",
-      name: "Nova",
-      tint: "sky",
-      shape: MATE_SHAPE_OF_TINT.sky,
-      projectName: "Shop",
-      environmentId: "env-p-nova",
-      owner: { called: "you", isViewer: true },
-      connected: true,
-      activity: { ...row.activity, subject: undefined, snippet: undefined, pausedUntil: undefined },
+    const candidate = {
+      group: "connected",
+      project: { id: "p-nova", name: "Nova", status: row.status, hq: undefined },
+    } as unknown as MateFaceCandidate;
+    const { view } = mateFaceView({
+      row: { up: true, deleting: row.status === "DELETING", actsForViewer: true },
+      activity: activity(row.kind),
+      stopPress: null,
+      candidate,
+      nowMs: 0,
+      coming: row.coming,
       reviewWaits: true,
-      mine: true,
-      pose: { life: row.life },
     });
-    expect({ life: row.life, face: found.face }).toEqual({ life: row.life, face: row.face });
+    expect({ life: row.life, face: view.face }).toEqual({ life: row.life, face: row.face });
   }
 });

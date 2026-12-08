@@ -63,6 +63,7 @@ import {
   type JumpWriteAction,
   type SidebarJumpIndex,
 } from "./JumpBox.logic";
+import { useMateFaceViews } from "./mateFaceLine";
 import { mateDecision } from "./mateDecision.logic";
 
 /** Enter's word in the keys row, for what Enter does now. */
@@ -88,6 +89,7 @@ export function SidebarJumpBox({
   // What each Mate is doing now, as its row reads it, over what the menu
   // last drew: a phone's menu is put away while the box is open.
   const activity = useMatesActivity();
+  const faceOf = useMateFaceViews();
   const index = useMemo(
     () =>
       withLiveMates(
@@ -97,8 +99,9 @@ export function SidebarJumpBox({
           (mate.connected && mate.environmentId !== undefined
             ? activity.ofEnvironment(EnvironmentId.make(mate.environmentId))
             : undefined),
+        (ask) => faceOf(ask).view.face,
       ),
-    [activity, drawn],
+    [activity, drawn, faceOf],
   );
   // Whose Mates the viewer may not write to (D6), read as the box opens.
   const shells = useThreadShells();

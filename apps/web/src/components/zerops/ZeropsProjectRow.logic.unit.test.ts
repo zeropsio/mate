@@ -9,7 +9,7 @@ import { createDialogReplies } from "../../zerops/useDialogState.ts";
 import { Dialog } from "../ui/dialog.tsx";
 import { openBirthLeft } from "./ZeropsDeleteMateDialog.logic.ts";
 import { moveAttemptFor } from "./mateActions/moveAttempt.ts";
-import { mateRowSecond } from "./SidebarMateRow.logic.ts";
+import { mateLineOf } from "./mateFaceLine.logic.ts";
 import { moveAwaitsPlacement, movePlacementOf } from "./ZeropsMoveToGroupDialog.logic.ts";
 import { appRenameView, renameAttemptFor } from "./ZeropsRenameProjectDialog.logic.ts";
 import { ZeropsRenameForm } from "./ZeropsRenameDialog.tsx";
@@ -169,7 +169,7 @@ it("MN21: A Mate whose container has Zerops Mate off offers Enable on its line, 
   expect(deriveZeropsRowAction({ ...mateOff(running), visibility: "listed" }).kind).toBe("none");
 });
 
-// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (input.noContainer) return { kind: "no-container" }; → if (input.noContainer && input.deleting) return { kind: "no-container" };
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (input.noContainer) return { kind: "no-container" }; → if (input.noContainer && input.deleting) return { kind: "no-container" };
 it("MN22: A Mate whose project holds no container says so on its menu row in the words its card says, over anything asked of it before; breaks: its menu row reads Nothing asked yet beside a card that says it has no container (whole check, 2026-11-22)", () => {
   const containerless: ZeropsRowCandidate = {
     key: "Z_RYE",
@@ -182,7 +182,7 @@ it("MN22: A Mate whose project holds no container says so on its menu row in the
     { kind: "nothing-asked" },
     { kind: "ask", text: "Fix the oven" },
   ] as const) {
-    const second = mateRowSecond({
+    const second = mateLineOf({
       view: { state: "idle", reply: undefined, slot: { kind: "age" } },
       askLine,
       outsideHq: false,
@@ -199,7 +199,7 @@ it("MN22: A Mate whose project holds no container says so on its menu row in the
   expect(mateHasNoContainer({ group: "unavailable" })).toBe(false);
 });
 
-// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (moveLine !== undefined && !moveEnded) return moveLine; → if (moveLine !== undefined) return moveLine;
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (moveLine !== undefined && !moveEnded) return moveLine; → if (moveLine !== undefined) return moveLine;
 it("MN27: A move HQ still runs outranks its Mate's own line, and one that ended is said only at rest; breaks: a colleague's old rename replaces \"needs your answer\" on the row and card indefinitely", () => {
   const line = (state: "idle" | "needs", kind: "going" | "renamed-since") => {
     const view = { state, reply: undefined, slot: { kind: "age" } } as const;
@@ -207,7 +207,7 @@ it("MN27: A move HQ still runs outranks its Mate's own line, and one that ended 
       kind === "going"
         ? ({ kind, id: "op-1", yours: true } as const)
         : ({ kind: "renamed-since" } as const);
-    return mateRowSecond({
+    return mateLineOf({
       view,
       askLine: { kind: "ask", text: "Fix the oven" },
       move: { standing, name: "Shop - web" },
@@ -419,10 +419,10 @@ it("MN30: After HQ refuses a move because the placement changed, a press waits u
     expect({ state, waits: moveAwaitsPlacement(from, now) }).toEqual({ state, waits });
 });
 
-// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | mateRestartLine(input.restart) ?? → undefined ??
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | mateRestartLine(input.restart) ?? → undefined ??
 it("MN33: A failed Mate's restart HQ runs reads restarting on its row and card on every device, over the Mate's own line, and one that failed is said only at rest; breaks: a second device shows the failed Mate as if nothing restarts it, or an old failed restart hides what the Mate asks", () => {
-  const line = (state: "idle" | "needs", restart: Parameters<typeof mateRowSecond>[0]["restart"]) =>
-    mateRowSecond({
+  const line = (state: "idle" | "needs", restart: Parameters<typeof mateLineOf>[0]["restart"]) =>
+    mateLineOf({
       view: { state, reply: undefined, slot: { kind: "age" } },
       askLine: { kind: "ask", text: "Fix the oven" },
       restart,

@@ -24,7 +24,6 @@ import {
  */
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
-  mateDot,
   mateLineWords,
   matePose,
   type MateLineStanding,
@@ -469,7 +468,7 @@ const MATE_UPDATING_LINE = "Updating to the new version";
  * conversation it was read from still stands; a word at rest is only ever at rest.
  */
 export function mateRowReading(input: {
-  readonly name?: string;
+  readonly name?: string | undefined;
   /** Its container is connected right now. */
   readonly connected: boolean;
   readonly offlineSince?: string | undefined;
@@ -547,7 +546,7 @@ function withoutLastKnown(
 
 /**
  * The person's words — the last they sent, or the next waiting unsent in its composer — or why
- * none stand there. A row says them on its one line where they wrote last (`mateRowSecond`):
+ * none stand there. A row says them on its one line where they wrote last (`mateLineOf`):
  * otherwise the line is the Mate's answer.
  */
 export type MateRowAskLine =
@@ -996,7 +995,7 @@ export function mateRowHeldLines(input: {
 }
 
 /** What an automated Mate's line calls the task it is on (`HqNavigationMateTask`). */
-function mateTaskLine(task: {
+export function mateTaskLine(task: {
   readonly number?: number | undefined;
   readonly title: string;
 }): string {
@@ -1076,7 +1075,7 @@ function pullRequestWords(
   return !working && pullRequest.checks === "failing" ? `${pr} checks failing` : `${pr} open`;
 }
 
-/** An automated Mate's input to `mateRowSecond` (`mateAutomation`). */
+/** An automated Mate's input to `mateLineOf` (`mateAutomation`). */
 export interface MateAutomationLine {
   /**
    * The task it is on; `number` only for a GitHub issue's ("#12 …"); `waiting` while it waits for
@@ -1196,7 +1195,7 @@ export function tasksWaitingWords(waiting: number): string | undefined {
 
 /**
  * Whether a Mate is automated, and the task it is on, as its HQ record says them
- * (`HqMate.automated`, `HqMate.task`): what `mateRowSecond` reads. Absent for an ordinary Mate.
+ * (`HqMate.automated`, `HqMate.task`): what `mateLineOf` reads. Absent for an ordinary Mate.
  */
 export function mateAutomation(
   mate:
@@ -1431,166 +1430,4 @@ export function mateHandOverLine(handOver: MateHandOver | undefined): MateRowSec
 /** What a Mate's row and card say of its computer's stop and start, where it says anything. */
 export function mateStopLine(stop: MateStopStanding | undefined): MateRowSecond | undefined {
   return stop === undefined ? undefined : { kind: "stop", text: MATE_STOP_WORDS[stop] };
-}
-
-export function mateRowSecond(input: {
-  readonly view: Pick<MateRowView, "state" | "reply" | "slot" | "coming">;
-  readonly askLine: MateRowAskLine;
-  /** How its deletion stands (`mateDeletionOf`); absent: nothing deletes it. */
-  readonly deletion?: MateDeletion | undefined;
-  /** How its project's move stands, with its project's name (`mateMoveLine`); absent: none. */
-  readonly move?: { readonly standing: ProjectMove; readonly name: string } | undefined;
-  /** How HQ's restart of it stands (`mateRestartOf`); absent: none. */
-  readonly restart?: HqOperationStanding | undefined;
-  readonly projectChange?: MateProjectChange | undefined;
-  /** How HQ's hand-over of it stands (`mateHandOverOf`); absent: none. */
-  readonly handOver?: MateHandOver | undefined;
-  /** Its container is restarting (`mateRestartSaid`), whoever restarted it. */
-  readonly restarting?: boolean | undefined;
-  /** Where its computer stands in a stop and a start (`mateRow.stop`); absent: it runs. */
-  readonly stop?: MateStopStanding | undefined;
-  readonly outsideHq: boolean;
-  /**
-   * Its project holds no Mate container (`mateHasNoContainer`): nothing asked or said of it before
-   * stands over that, on its menu row or its card.
-   */
-  readonly noContainer: boolean;
-  /** The viewer's own Mate; `false` for a colleague's; `undefined` where nobody can say yet. */
-  readonly mine: boolean | undefined;
-  readonly startQuestion?: boolean;
-  /** It asks something — a question, an approval, a plan — not only that its change waits. */
-  readonly asks?: boolean;
-  /**
-   * The Work HQ selected for it (`currentWorkLine`): never said on the line, it marks the row's
-   * dot where it is broken or asks the reader (`mateDot`).
-   */
-  readonly change?: MateLineStanding | undefined;
-  /**
-   * An automated Mate, and the task HQ says it is on: at work, asking, stopped or at its limit it
-   * reads as any Mate; where it says nothing of its own, and at rest, its line is the task's
-   * (`mateAutomatedLine`) — never its brief's words, which nobody typed, nor a sign-in, which it
-   * never takes. Absent: an ordinary Mate.
-   */
-  readonly automated?: MateAutomationLine | undefined;
-}): MateRowSecond {
-  const { view, change, automated } = input;
-  if (view.coming !== undefined) return { kind: "coming" };
-  const deletionLine = mateDeletionLine(input.deletion);
-  if (deletionLine !== undefined) return deletionLine;
-  const changeLine = mateProjectChangeLine(input.projectChange);
-  if (changeLine !== undefined) return changeLine;
-  // A project shows one HQ operation at a time: its hand-over, its restart or its move.
-  const moveLine =
-    mateHandOverLine(input.handOver) ??
-    mateRestartLine(input.restart) ??
-    mateMoveLine(input.move?.standing, input.move?.name ?? "");
-  const moveEnded =
-    moveLine?.kind === "moved" ||
-    moveLine?.kind === "move-failed" ||
-    moveLine?.kind === "restart-failed" ||
-    moveLine?.kind === "handover-failed";
-  if (moveLine !== undefined && !moveEnded) return moveLine;
-  if (input.restarting === true) return { kind: "restarting", text: "Restarting…" };
-  // Stopped, nothing it last said stands for it now: its computer's state is its line.
-  const stopLine = mateStopLine(input.stop);
-  if (stopLine !== undefined) return stopLine;
-  if (input.outsideHq) return { kind: "outside" };
-  if (input.noContainer) return { kind: "no-container" };
-  // HQ keeps an ended move or restart on its project until the next start there: it is said only
-  // at rest, where the Mate has nothing more urgent of its own.
-  const restLine = moveEnded && view.state === "idle" ? moveLine : undefined;
-  const line =
-    automated === undefined
-      ? mateLastMessage({ ...input, restLine })
-      : mateAutomatedSecond({ ...input, automated, restLine });
-  // Its Work never takes the line: where it is broken or asks the reader, the row's dot says so.
-  return change === undefined || mateDot(change, false) === undefined || line.kind === "paused"
-    ? line
-    : { ...line, dotStanding: change };
-}
-
-/**
- * An ordinary Mate's line, as a messenger's list previews a chat: its main conversation's last
- * message — the Mate's own words plain, the person's led by whose they are (`mateAsker`), an unsent
- * draft led by *Draft:* — unless it cannot answer at all, when the line says that: its sign-in, or
- * its usage limit. Never its Work, a step, a status or a cue to the reader: the face, the dot and
- * Needs you say those.
- */
-function mateLastMessage(input: {
-  readonly view: Pick<MateRowView, "state" | "reply" | "slot">;
-  readonly askLine: MateRowAskLine;
-  readonly mine: boolean | undefined;
-  readonly startQuestion?: boolean | undefined;
-  readonly asks?: boolean | undefined;
-  readonly restLine: MateRowSecond | undefined;
-}): MateRowSecond {
-  const { view, askLine } = input;
-  const reply = view.reply;
-  if (askLine?.kind === "sign-in") return { kind: "sign-in" };
-  if (view.state === "paused" && view.slot.kind === "paused")
-    return { kind: "paused", until: view.slot.until };
-  // An unsent draft leads the line, but never over the question it waits on or its error.
-  if (askLine?.kind === "draft" && view.state !== "needs" && view.state !== "failed")
-    return { kind: "ask" };
-  if (input.restLine !== undefined) return input.restLine;
-  if (reply?.kind === "words") {
-    const asksReader =
-      input.mine !== false &&
-      ((view.state === "needs" && input.asks === true) ||
-        (input.startQuestion === true && view.state !== "failed"));
-    const tone =
-      reply.lastKnown === true || view.state === "failed"
-        ? reply.tone === "failed" && input.mine !== false
-          ? "failed"
-          : "muted"
-        : asksReader || view.state === "unread"
-          ? "ink"
-          : "muted";
-    return { kind: "reply", tone };
-  }
-  if (reply?.kind === "held") return { kind: "reply", tone: undefined };
-  // The person wrote last, its answer still to come: their words.
-  if (askLine !== undefined) return { kind: "ask" };
-  // A new Mate setting up says so in the person's words: nobody asked it anything.
-  return reply?.kind === "live" ? { kind: "reply", tone: undefined } : { kind: "none" };
-}
-
-/** An automated Mate's line: its own words where it says any, else its task's (`mateAutomatedLine`). */
-function mateAutomatedSecond(input: {
-  readonly view: Pick<MateRowView, "state" | "reply" | "slot">;
-  readonly askLine: MateRowAskLine;
-  readonly mine: boolean | undefined;
-  readonly startQuestion?: boolean | undefined;
-  readonly asks?: boolean | undefined;
-  readonly automated: MateAutomationLine;
-  readonly restLine: MateRowSecond | undefined;
-}): MateRowSecond {
-  const { view, automated, restLine } = input;
-  const reply = view.reply;
-  // A row says an automated Mate at work works, its clock how long.
-  const taskLine = () => mateAutomatedLine(automated, view.state, { saysWorking: true });
-  const said = (tone: "muted" | "ink" | "failed" | undefined): MateRowSecond =>
-    reply === undefined || reply.kind === "pending"
-      ? taskLine()
-      : reply.kind === "live" && automated.task != null && view.state === "working"
-        ? // An automated Mate's step follows the task it is on: its row names the work.
-          { kind: "reply", tone: undefined, task: mateTaskLine(automated.task) }
-        : { kind: "reply", tone: reply.kind === "words" ? tone : undefined };
-  if (view.state === "working") return said(undefined);
-  // A task waiting for a person's answer says so over its Mate's last words: the question is
-  // asked where the task came from, and answered there.
-  if (automated.task?.waiting === true && view.state !== "failed" && view.state !== "paused")
-    return taskLine();
-  if (reply?.kind === "words" && reply.lastKnown === true && restLine === undefined)
-    return said(reply.tone === "failed" ? "failed" : "muted");
-  if (input.startQuestion === true && view.state !== "failed")
-    return said(input.mine === false ? "muted" : "ink");
-  if (view.state === "needs" && input.asks === true) return said("ink");
-  if (view.state === "failed") {
-    const own = reply?.kind === "words" && reply.tone === "failed" && input.mine !== false;
-    return said(own ? "failed" : "muted");
-  }
-  if (view.state === "paused" && view.slot.kind === "paused")
-    return { kind: "paused", until: view.slot.until };
-  return automated.task === null && restLine !== undefined ? restLine : taskLine();
 }

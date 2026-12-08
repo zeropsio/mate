@@ -55,13 +55,12 @@ import { MateFace } from "./primitives";
 import {
   mateAutomation,
   comingWaitsOnMaker,
-  mateComingRowView,
   WAITS_ON_MAKER_LINE,
-  mateRowReading,
   ownerBadge,
   ownerMark,
   type BadgeSeat,
 } from "./SidebarMateRow.logic";
+import { useMateFaceViews } from "./mateFaceLine";
 import { ProjectCluster } from "./SidebarProjectCluster";
 import {
   comingDot,
@@ -140,6 +139,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
   const folds = useMenuFolds((state) => state.folds);
   const fold = useMenuFolds((state) => state.fold);
   const mateRows = useMateRows();
+  const mateFaceOf = useMateFaceViews();
   // What waits on the reader through each Mate (`needsYou.byMate`): it leads its project's faces.
   const needsByMate = useNeedsYouByMate();
   const mates = useMemo(() => {
@@ -155,20 +155,15 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
       const { tint, shape } = rowFace(mateRows, candidate.project.id);
       const owner = ownerOf(candidate);
       const failed = activity?.remembered !== true && activity?.kind === "failed";
-      const row = mateRows[id];
-      const mine = row?.actsForViewer === true;
       const name = rowName(mateRows, candidate.project.id);
-      // Its row's reading, as the menu's row reads it: its face, and the dot it wears.
-      const read = mateRowReading({
-        name,
-        connected: row?.up === true,
-        activity,
-        reviewWaits: waited?.kind === "change",
-        mine,
-        free: mateAutomation(candidate.project.hq?.mate)?.task === null,
-      });
       const coming = comingOf(candidate);
-      const view = coming === undefined ? read : mateComingRowView(read, coming);
+      // Its face and the dot it wears, as its menu row wears them (`useMateFaceViews`).
+      const { view, known } = mateFaceOf({
+        candidate,
+        activity,
+        coming,
+        reviewWaits: waited?.kind === "change",
+      });
       const held =
         waited?.mate.text ?? (comingWaitsOnMaker(coming) ? WAITS_ON_MAKER_LINE.words : undefined);
       const groupId = rowAppId(mateRows, id) ?? "";
@@ -179,8 +174,8 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
           projectName: projectName(groupId) ?? "",
           tint,
           shape,
-          face: read.face,
-          known: activity !== undefined && activity.remembered !== true,
+          face: view.face,
+          known,
           dot: railMateDot(view, activity?.kind === "working"),
           badge:
             owner === undefined || owner.isViewer
@@ -214,6 +209,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
     shown,
     waiting,
     mateRows,
+    mateFaceOf,
   ]);
   const tiles = useMemo(
     () =>

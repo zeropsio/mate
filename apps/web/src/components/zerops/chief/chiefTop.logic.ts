@@ -2,7 +2,7 @@
  * The Chief at the menu's top, and the Chief page its row opens where the person has none.
  *
  * The row is the Chief whatever stands: its mark, "Chief", and a second line only while it has
- * something to say — read the way the menu's Mate rows read their Mates (`mateRowSecond`), cut to
+ * something to say — read the way the menu's Mate rows read their Mates (`mateLineOf`), cut to
  * what a person acts on: it works, it asks them, it waits for their sign-in, it is coming up. A
  * Chief at rest is its name alone. While it is set up, the line is its setup's; before that there
  * is no row (`chiefTopShown`).
@@ -35,7 +35,7 @@ type ChiefRowLine =
 export function chiefRowLine(input: {
   /** `chiefSetupLine`: its offer says nothing here, the row itself is the offer. */
   readonly setup: "offer" | "running" | "stopped" | null;
-  /** Its listed Mate's reading (`mateRowSecond`), once it is listed. */
+  /** Its listed Mate's reading (`mateLineOf`), once it is listed. */
   readonly mate: { readonly state: MateRowState; readonly second: MateRowSecond } | undefined;
 }): ChiefRowLine {
   if (input.setup === "running" || input.setup === "stopped")

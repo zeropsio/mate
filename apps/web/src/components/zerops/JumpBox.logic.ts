@@ -22,15 +22,15 @@
  * Pure: no React, no clock, no store.
  */
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { matePose, type MatePoseFacts } from "@t3tools/client-runtime/zerops";
 import { maskSecrets, messageWords } from "@t3tools/shared/messagePreview";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 
-import { mateFaceOf, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
+import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 
 import type { SettingsPath } from "../settings/settingsSearch";
 import type { SidebarAccountDestination } from "./SidebarZeropsAccount.logic";
 
+import type { MateFaceAsk } from "./mateFaceLine.logic";
 import type { MateDecision } from "./mateDecision.logic";
 import type { ChipDot } from "./SidebarProductionChip.logic";
 
@@ -47,7 +47,7 @@ export interface JumpMate {
   readonly projectId: string;
   readonly name: string;
   readonly tint: MateTintId;
-  /** The shape its person picked, else its tint's own (`mateShapeOf`). */
+  /** The shape its person picked, else its tint's own (`MATE_SHAPE_OF_TINT`). */
   readonly shape: MateShapeId;
   readonly face: MateMarkState;
   /** Its project's name; nothing for a Mate no project groups. */
@@ -65,12 +65,11 @@ export interface JumpMate {
   /** When the usage limit pausing it resets; absent while it is not paused. */
   readonly pausedUntil: string | undefined;
   readonly usageLimited?: boolean | undefined;
-  /** Its own change waits for the person's review (`mateReviewWaits`): it needs them. */
-  readonly reviewWaits?: boolean;
-  /** The viewer's own Mate (HQ's `waitsOnViewer`): only then does what it waits on need them. */
-  readonly mine: boolean;
-  /** Where it is in its life, as its row reads it (`mateFaceFor`): settled where absent. */
-  readonly pose?: MatePoseFacts | undefined;
+  /**
+   * What its face was asked of its owner (`useMateFaceViews`) but what it does: the box asks again
+   * with what it does now. Absent, its face stands as drawn.
+   */
+  readonly faceAsk?: Omit<MateFaceAsk, "activity"> | undefined;
 }
 
 export interface JumpProject {
@@ -156,48 +155,31 @@ export type JumpActivity = Pick<
 >;
 
 /**
- * A Mate as the box lists it, from what its row knows: the face its row
- * wears (`mateFaceOf`, its review waiting included), and what it is on only while a word of now
- * says it — HQ's live word, or its connected container's — the row's own rule, so the two never
- * say two things. Its conversation is offered to write to only through its connected container.
+ * A Mate as the box lists it, from what its row knows: the face its row wears (`useMateFaceViews`),
+ * and what it is on only while a word of now says it — HQ's live word, or its connected
+ * container's — the row's own rule, so the two never say two things. Its conversation is offered
+ * to write to only through its connected container.
  */
 export function jumpMateOf(input: {
   readonly projectId: string;
   readonly name: string;
   readonly tint: MateTintId;
   readonly shape: MateShapeId;
+  readonly face: MateMarkState;
   readonly projectName: string | undefined;
   readonly environmentId: string | undefined;
   readonly owner: JumpMate["owner"];
   readonly connected: boolean;
-  /**
-   * Its container runs (`candidateContainerRuns`): the face wears it awake while this browser's
-   * socket to it opens, as its row does. Absent, the face follows `connected`.
-   */
-  readonly runs?: boolean | undefined;
   readonly activity: JumpActivity | undefined;
-  readonly reviewWaits?: boolean | undefined;
-  readonly mine: boolean;
-  readonly pose?: MatePoseFacts | undefined;
+  readonly faceAsk?: JumpMate["faceAsk"];
 }): JumpMate {
   const live = input.activity?.remembered === true ? undefined : input.activity;
-  const read = mateFaceOf({
-    connected: input.connected || input.runs === true,
-    activity: live,
-    reviewWaits: input.reviewWaits === true,
-    mine: input.mine,
-    pose: input.pose,
-  });
-  // A life other than up wears its pose over everything its conversation and review say, as its
-  // row does (`mateLifeRowView`); an up one is never posed again, so a free arriving Mate stays idle.
-  const life = input.pose?.life ?? "up";
-  const face = life === "up" ? read : matePose(read, input.pose);
   return {
     projectId: input.projectId,
     name: input.name,
     tint: input.tint,
     shape: input.shape,
-    face,
+    face: input.face,
     projectName: input.projectName,
     subject: live?.subject,
     snippet: live?.snippet,
@@ -210,9 +192,7 @@ export function jumpMateOf(input: {
     owner: input.owner,
     pausedUntil: live?.pausedUntil,
     usageLimited: live?.usageLimited,
-    mine: input.mine,
-    ...(input.reviewWaits === true ? { reviewWaits: true } : {}),
-    ...(input.pose === undefined ? {} : { pose: input.pose }),
+    ...(input.faceAsk === undefined ? {} : { faceAsk: input.faceAsk }),
   };
 }
 
@@ -223,11 +203,19 @@ export function jumpMateOf(input: {
  */
 export function withLiveMates(
   index: SidebarJumpIndex,
-  activityOf: (mate: JumpMate) => JumpActivity | undefined,
+  activityOf: (mate: JumpMate) => ZeropsAgentActivity | undefined,
+  faceOf: (ask: MateFaceAsk) => MateMarkState,
 ): SidebarJumpIndex {
   return {
     ...index,
-    mates: index.mates.map((mate) => jumpMateOf({ ...mate, activity: activityOf(mate) })),
+    mates: index.mates.map((mate) => {
+      const activity = activityOf(mate);
+      return jumpMateOf({
+        ...mate,
+        activity,
+        face: mate.faceAsk === undefined ? mate.face : faceOf({ ...mate.faceAsk, activity }),
+      });
+    }),
   };
 }
 

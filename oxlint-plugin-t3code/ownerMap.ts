@@ -211,6 +211,25 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`mateRow`, `orgMateRows`, `matePage`, `mateSignInAsks`, `projectMates`, `projectMatesInOrder`, `orgMateOrder`, `mateSigners` or `readerReach` from `@t3tools/client-runtime/data/projections/mate`",
   },
   {
+    concept: "Mate face and line",
+    owner: [
+      `${WEB}/components/zerops/mateFaceLine.ts`,
+      `${WEB}/components/zerops/mateFaceLine.logic.ts`,
+    ],
+    answer: [
+      "useMateFaceLine",
+      "useMateFaceViews",
+      "mateFaceView",
+      "mateLineOf",
+      "MateFaceAsk",
+      "MateFaceView",
+      "MateFaceInputs",
+      "MateFaceCandidate",
+    ],
+    derive: [],
+    read: "`useMateFaceLine` or `useMateFaceViews` from `components/zerops/mateFaceLine.ts`",
+  },
+  {
     concept: "crew run standing",
     owner: [`${RUNTIME}/crew/crewRunStanding.ts`],
     answer: ["crewRunStanding"],
