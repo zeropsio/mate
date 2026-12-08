@@ -16,7 +16,6 @@ import {
   placeKey,
   type SettingsPlaceRow,
 } from "~/components/settingsNext/places/places.logic";
-import { usePlaceResources } from "~/components/settingsNext/places/usePlaceResources";
 import { resourceLine } from "~/components/settingsNext/resources.logic";
 import { MatePageLink, PlacePageLink } from "~/components/settingsNext/SettingsSubPage";
 import { Button, InlineButton } from "~/components/ui/button";
@@ -35,6 +34,7 @@ import type {
 } from "../projects/ZeropsProjectsFlow";
 import { AddMateCard, ComingMateCard, MateCardStandIn, MateCards } from "../system/MateCard";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
+import { usePlaceResources } from "~/zerops/usePlaceResources";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 
 export function OverviewPlaces({

@@ -15,22 +15,18 @@ import { projectHomeFixtures } from "~/design/project-home.fixtures";
 import places from "~/design/settings-places.flow";
 import { useBrowserOverApp } from "~/zerops/browserOverApp";
 import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
-import type { PlaceAddresses, ProjectTopologySnapshot } from "@t3tools/client-runtime/data";
-import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
+import type { PlaceAddresses } from "@t3tools/client-runtime/data";
+import type { PlaceResources } from "@t3tools/client-runtime/data/projections/place";
 
 import {
-  devServices,
   placeFirstAddresses,
   placeOf,
   placeSubPage,
   placesDraftRead,
-  placeResources,
   bandServiceRows,
   placesOffers,
   settingsPlaceRow,
 } from "./places.logic";
-import { resourceLine } from "../resources.logic";
-import { PlaceServiceList } from "./PlaceServiceList";
 
 const reader = { kind: "settings", canAdd: false } as const;
 
@@ -302,87 +298,6 @@ it("SNL12: A place's Addresses or Vault page waits only while the places are rea
   expect(placeSubPage("known", listed, "hq-env-git-stage").kind).toBe("missing");
 });
 
-const service = (serviceId: string, hostname: string): ZeropsTopologyService => ({
-  serviceId,
-  hostname,
-  type: "nodejs@22",
-  status: "ACTIVE",
-  group: "runtimes",
-  transient: false,
-  routes: [],
-  ports: [],
-});
-const topology = (
-  services: ReadonlyArray<ZeropsTopologyService>,
-  usageRead: boolean,
-  error?: string,
-): ProjectTopologySnapshot => ({
-  view: { project: { id: "zerops-prod", name: "shop-prod" }, services, warnings: [], usageRead },
-  liveness: "live",
-  lastReadAt: undefined,
-  error,
-});
-
-// witness: apps/web/src/components/settingsNext/resources.logic.ts | used: a.used + b.used, → used: b.used,
-it("SNL13: A place with two services shows each one's CPU, RAM and Disk used over its limit, said by its meters, and the place's totals; breaks: a place card drops a service or the Overview shows one service's use as the place's", () => {
-  const api = {
-    ...service("svc-api", "api"),
-    usage: {
-      containers: 2,
-      cores: { used: 0.05, limit: 0.1 },
-      memoryGb: { used: 1.25, limit: 4 },
-      diskGb: { used: 3, limit: 10 },
-    },
-  };
-  const db = {
-    ...service("svc-db", "db"),
-    group: "data" as const,
-    usage: {
-      containers: 1,
-      cores: { used: 0.1, limit: 0.2 },
-      memoryGb: { used: 0.1, limit: 0.125 },
-      diskGb: { used: 7, limit: 20 },
-    },
-  };
-  const bucket = { ...service("svc-files", "files"), group: "infrastructure" as const };
-  const resources = placeResources(topology([api, db, bucket], true));
-  expect(resources?.kind).toBe("known");
-  if (resources?.kind !== "known") return;
-  expect(resources.services.map(({ hostname }) => hostname)).toEqual(["api", "db"]);
-  const container = document.createElement("div");
-  container.innerHTML = renderToStaticMarkup(
-    createElement(PlaceServiceList, { rows: bandServiceRows(resources, undefined) }),
-  );
-  const meters = (id: string) =>
-    [...container.querySelectorAll(`[data-place-service="${id}"] [role="meter"]`)].map((meter) =>
-      meter.getAttribute("aria-label"),
-    );
-  expect(meters("svc-api")).toEqual(["CPU 0.05 of 0.1", "RAM 1.25 of 4 GB", "Disk 3 of 10 GB"]);
-  expect(meters("svc-db")).toEqual(["CPU 0.1 of 0.2", "RAM 0.1 of 0.125 GB", "Disk 7 of 20 GB"]);
-  expect(resourceLine(resources.total)).toBe(
-    "CPU 0.15 / 0.3 · RAM 1.35 / 4.125 GB · Disk 10 / 30 GB",
-  );
-});
-
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (snapshot.error !== undefined) return undefined; → if (snapshot.error === undefined) return undefined;
-it("SNL14: A place's resources hold their room while they are read and stand absent, not as zeros, where the project is not read or its resources could not be read; breaks: a place the reader cannot read shows zero use", () => {
-  const services = [service("svc-api", "api")];
-  expect(placeResources(topology(services, false))).toMatchObject({
-    kind: "waiting",
-    services: [{ serviceId: "svc-api", hostname: "api" }],
-  });
-  expect(placeResources(topology(services, false, "Zerops refused the stats."))).toBeUndefined();
-  expect(placeResources(topology(services, true))).toBeUndefined();
-  expect(
-    placeResources({
-      view: undefined,
-      liveness: undefined,
-      lastReadAt: undefined,
-      error: undefined,
-    }),
-  ).toBeUndefined();
-});
-
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | address: repository.replace(/^https?:\/\//u, ""), → address: repo,
 it("SNL15: A Stage delivered to a Git branch reads on Places as that branch and the address it is pushed to, never as a row of the project's repository that feeds it; breaks: the Stage shows the repository's name where Overview and the pill show its branch", () => {
   const container = document.createElement("div");
@@ -495,120 +410,6 @@ it("SNL20: A Git Stage that delivers to several repositories says who can read e
   expect(new Set(readers).size).toBe(2);
 });
 
-const theosProject = (usageRead: boolean, extra: Partial<ProjectTopologySnapshot> = {}) => {
-  const running = (containers: number) => ({
-    containers,
-    cores: { used: 0.1, limit: 1 },
-    memoryGb: { used: 0.2, limit: 0.5 },
-    diskGb: { used: 0.1, limit: 1 },
-  });
-  return {
-    ...topology(
-      [
-        { ...service("svc-db", "db"), type: "postgresql@16", group: "data" },
-        {
-          ...service("svc-stage", "appstage"),
-          scaling: { containers: { min: 1, max: 10 } },
-          usage: running(1),
-        },
-        {
-          ...service("svc-zcp", "zcp"),
-          type: "zcp@1",
-          group: "infrastructure",
-          usage: running(1),
-        },
-        {
-          ...service("svc-pool", "apppool"),
-          type: "swarm@1",
-          group: "infrastructure",
-          scaling: { containers: { min: 0, max: 3 } },
-          usage: running(3),
-        },
-        { ...service("svc-api", "api"), scaling: { containers: { min: 1, max: 1 } } },
-      ],
-      usageRead,
-    ),
-    ...extra,
-  } satisfies ProjectTopologySnapshot;
-};
-
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | return listed.toSorted((left, right) => left.rank - right.rank).map(({ service }) => service); → return listed.map(({ service }) => service);
-it("SNL21: A Mate's block in Dev lists its own project's services in the application's order, its computer, its Draft pools, its Previews, then the rest, its parts named Mate computer, Draft pool and Preview, told apart by their part where it has several, the rest by hostname, each with how it scales; breaks: the Preview stands above the Mate computer, or two Previews read alike", () => {
-  const listed = devServices(theosProject(true));
-  expect(listed?.map(({ name, scaling }) => [name, scaling])).toEqual([
-    ["Mate computer", "1 container"],
-    ["Draft pool", "3 of 0\u20133"],
-    ["Preview", "1 of 1\u201310"],
-    ["db", undefined],
-    ["api", "1 container"],
-  ]);
-  const twoParts = devServices(
-    topology(
-      [
-        { ...service("svc-zcp", "zcp"), type: "zcp@1", group: "infrastructure" },
-        { ...service("svc-webpool", "webpool"), type: "swarm@1", group: "infrastructure" },
-        { ...service("svc-apipool", "apipool"), type: "swarm@1", group: "infrastructure" },
-        service("svc-webstage", "webstage"),
-        service("svc-apistage", "apistage"),
-      ],
-      true,
-    ),
-  );
-  expect(twoParts?.map(({ name }) => name)).toEqual([
-    "Mate computer",
-    "Draft pool \u00b7 web",
-    "Draft pool \u00b7 api",
-    "Preview \u00b7 web",
-    "Preview \u00b7 api",
-  ]);
-});
-
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | resources?.kind === "waiting" → resources?.kind !== "known"
-it("SNL22: A service of a Mate's project whose use was not read shows no meters, never zeros; breaks: a Mate whose project's stats were refused shows empty meters for every service", () => {
-  const refused = devServices(theosProject(false, { error: "Zerops refused the stats." }));
-  expect(refused?.map(({ usage }) => usage)).toEqual([
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-  ]);
-  const read = devServices(theosProject(true));
-  expect(
-    read?.map(({ row, usage }) => [
-      row.hostname,
-      typeof usage === "object" ? usage.containers : usage,
-    ]),
-  ).toEqual([
-    ["zcp", 1],
-    ["apppool", 3],
-    ["appstage", 1],
-    ["db", undefined],
-    ["api", undefined],
-  ]);
-  expect(devServices(theosProject(false))?.[0]?.usage).toBe("waiting");
-});
-
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (view === undefined || snapshot.servicesFailure !== undefined) return undefined; → if (view === undefined) return undefined;
-it("SNL23: A Mate whose project cannot be read lists no services in Dev; breaks: a refused project still lists the services held from an earlier read", () => {
-  expect(
-    devServices({
-      view: undefined,
-      liveness: undefined,
-      lastReadAt: undefined,
-      error: undefined,
-    }),
-  ).toBeUndefined();
-  expect(
-    devServices(
-      theosProject(true, {
-        error: "Zerops refused the services list.",
-        servicesFailure: "Zerops refused the services list.",
-      }),
-    ),
-  ).toBeUndefined();
-});
-
 // witness: apps/web/src/components/settingsNext/places/PlacesView.tsx | <Text className="whitespace-nowrap px-2" data-place-spend="" variant="meta"> → <Text className="whitespace-nowrap px-2" data-place-spend="" render={<a href="/usage" />} variant="meta">
 it("SNL24: A band's head is its mark, its name, its 30 days' cost and its one outward link; breaks: a band's head offers a second door beside its place on Zerops", () => {
   const container = document.createElement("div");
@@ -636,23 +437,30 @@ it("SNL25: A Stage's or Production's service is one row of its mark, name, scali
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | const core = read.find((service) => service.core && service.usd > 0); → const core = read.find((service) => service.core);
 it("SNL26: A place's core is a row of its band, after its services, only where it cost something; breaks: every band shows a free core, or a paid core's cost is missing from its band", () => {
-  const resources = placeResources(
-    topology(
-      [
-        {
-          ...service("svc-api", "api"),
-          usage: {
-            containers: 1,
-            cores: { used: 0.1, limit: 1 },
-            memoryGb: { used: 0.2, limit: 1 },
-            diskGb: { used: 1, limit: 5 },
-          },
+  const resources: PlaceResources = {
+    kind: "known",
+    services: [
+      {
+        serviceId: "svc-api",
+        hostname: "api",
+        mark: "runtime",
+        type: "Node.js 22",
+        scaling: "1 container",
+        usage: {
+          containers: 1,
+          cores: { used: 0.1, limit: 1 },
+          memoryGb: { used: 0.2, limit: 1 },
+          diskGb: { used: 1, limit: 5 },
         },
-      ],
-      true,
-    ),
-  );
-  if (resources === undefined) throw new Error("the resources are read");
+      },
+    ],
+    total: {
+      containers: 1,
+      cores: { used: 0.1, limit: 1 },
+      memoryGb: { used: 0.2, limit: 1 },
+      diskGb: { used: 1, limit: 5 },
+    },
+  };
   const spend = (coreUsd: number) =>
     ({
       kind: "read",
@@ -668,66 +476,5 @@ it("SNL26: A place's core is a row of its band, after its services, only where i
   expect(rows(10)).toEqual([
     ["svc-api", 1.5],
     ["svc-core", 10],
-  ]);
-});
-
-const running = (containers: number) => ({
-  containers,
-  cores: { used: 0.1, limit: 1 },
-  memoryGb: { used: 0.2, limit: 0.5 },
-  diskGb: { used: 0.1, limit: 1 },
-});
-
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | pairName(dev)), serviceMark(service)] → pairName(dev)), "runtime"]
-it("SNL27: A service of a Mate's project draws the same mark in Dev as the same kind of service in a band, and the Mate's computer and Draft pools draw what they are; breaks: a static Preview draws a server in Dev while a band draws a static service as a globe", () => {
-  const snapshot = topology(
-    [
-      { ...service("svc-zcp", "zcp"), type: "zcp@1", group: "infrastructure", usage: running(1) },
-      {
-        ...service("svc-pool", "webpool"),
-        type: "swarm@1",
-        group: "infrastructure",
-        usage: running(1),
-      },
-      { ...service("svc-stage", "webstage"), type: "alpine/static@1.0", usage: running(1) },
-      { ...service("svc-db", "db"), type: "postgresql@16", group: "data", usage: running(1) },
-    ],
-    true,
-  );
-  expect(devServices(snapshot)?.map(({ name, mark }) => [name, mark])).toEqual([
-    ["Mate computer", "computer"],
-    ["Draft pool", "pool"],
-    ["Preview", "static"],
-    ["db", "data"],
-  ]);
-  const resources = placeResources(snapshot);
-  if (resources === undefined) throw new Error("the resources are read");
-  const band = bandServiceRows(resources, undefined);
-  expect(
-    band
-      .filter(({ serviceId }) => serviceId === "svc-stage" || serviceId === "svc-db")
-      .map(({ mark }) => mark),
-  ).toEqual(["static", "data"]);
-});
-
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | service.mode === "HA" && → service.mode === "NON_HA" &&
-it("SNL28: A managed HA service reads its scaling as HA with its containers, in Dev and in a band alike; breaks: an HA database reads as a plain container count, as if one container failing took it down", () => {
-  const snapshot = topology(
-    [
-      {
-        ...service("svc-db", "db"),
-        type: "postgresql@16",
-        group: "data",
-        mode: "HA",
-        usage: running(3),
-      },
-    ],
-    true,
-  );
-  expect(devServices(snapshot)?.map(({ scaling }) => scaling)).toEqual(["HA \u00b7 3"]);
-  const resources = placeResources(snapshot);
-  if (resources === undefined) throw new Error("the resources are read");
-  expect(bandServiceRows(resources, undefined).map(({ scaling }) => scaling)).toEqual([
-    "HA \u00b7 3",
   ]);
 });

@@ -18,7 +18,9 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import { ResourceMeterCells } from "../ResourceMeters";
 import { RESOURCE_METRICS } from "../resources.logic";
-import type { BandServiceRow, ServiceLine, ServiceMark } from "./places.logic";
+import type { ServiceMark } from "@t3tools/client-runtime/data/projections/place";
+
+import type { BandServiceRow, ServiceLine } from "./places.logic";
 
 const MARK: Record<Exclude<ServiceMark, "computer">, typeof ServerIcon> = {
   pool: LayersIcon,

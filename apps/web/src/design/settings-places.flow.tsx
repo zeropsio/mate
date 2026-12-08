@@ -11,10 +11,9 @@ import {
   PlaceInformationRows,
   type PlaceInformationProps,
 } from "~/components/settingsNext/places/PlaceInformation";
+import type { MateService, PlaceResources } from "@t3tools/client-runtime/data/projections/place";
 import type {
   DevAddress,
-  DevService,
-  PlaceResources,
   SettingsPlaceRow,
   SettingsPlaceState,
 } from "~/components/settingsNext/places/places.logic";
@@ -593,56 +592,30 @@ const use = (
 const part = (
   owner: string,
   hostname: string,
-  type: string,
-  service: Pick<DevService, "name" | "kind" | "mark" | "scaling" | "usage">,
-): DevService => ({
-  row: {
-    hostname,
-    under: undefined,
-    type,
-    compute: true,
-    code: undefined,
-    platform: {
-      isControlPlane: hostname === "zcp",
-      kind: "service",
-      service: {
-        serviceId: `${owner}-${hostname}`,
-        hostname,
-        type,
-        status: "ACTIVE",
-        group: "runtimes",
-        transient: false,
-        routes: [],
-        ports: [],
-      },
-      statusLabel: "Active",
-      statusNeedsWord: false,
-      typeLabel: type,
-      dashboardUrl: `https://app.zerops.io/service-stack/${owner}-${hostname}`,
-      metrics: [],
-    },
-  },
+  service: Pick<MateService, "name" | "kind" | "mark" | "scaling" | "usage">,
+): MateService => ({
+  hostname,
   serviceId: `${owner}-${hostname}`,
   ...service,
 });
-const computer = (owner: string, usage: DevService["usage"]) =>
-  part(owner, "zcp", "zcp@1", {
+const computer = (owner: string, usage: MateService["usage"]) =>
+  part(owner, "zcp", {
     name: "Mate computer",
     kind: "zcp · Zerops Control Plane",
     mark: "computer",
     scaling: "1 container",
     usage,
   });
-const theoServices: ReadonlyArray<DevService> = [
+const theoServices: ReadonlyArray<MateService> = [
   computer("theo", use(1, [0.2, 2], [0.66, 3.5], [0.33, 2])),
-  part("theo", "apppool", "swarm@1", {
+  part("theo", "apppool", {
     name: "Draft pool",
     kind: "apppool · dev pool",
     mark: "pool",
     scaling: "3 of 0–3",
     usage: use(3, [0.11, 3], [0.17, 1.25], [0, 3]),
   }),
-  part("theo", "appstage", "bun@1.4", {
+  part("theo", "appstage", {
     name: "Preview",
     kind: "appstage · Bun 1.4",
     mark: "runtime",

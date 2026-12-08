@@ -27,22 +27,3 @@ export function resourceLine(usage: ZeropsServiceUsage): string {
     return `${label} ${meter.used} / ${meter.limit}${units}`;
   }).join(" · ");
 }
-
-const addPair = (a: ZeropsServiceUsage["cores"], b: ZeropsServiceUsage["cores"]) => ({
-  used: a.used + b.used,
-  limit: a.limit + b.limit,
-});
-
-/** What several services hold together. */
-export function resourceTotal(usages: ReadonlyArray<ZeropsServiceUsage>): ZeropsServiceUsage {
-  const none = { used: 0, limit: 0 };
-  return usages.reduce<ZeropsServiceUsage>(
-    (total, usage) => ({
-      containers: total.containers + usage.containers,
-      cores: addPair(total.cores, usage.cores),
-      memoryGb: addPair(total.memoryGb, usage.memoryGb),
-      diskGb: addPair(total.diskGb, usage.diskGb),
-    }),
-    { containers: 0, cores: none, memoryGb: none, diskGb: none },
-  );
-}
