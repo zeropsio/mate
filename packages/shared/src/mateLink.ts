@@ -29,7 +29,8 @@
  *   the latest of each kind with its `version`; the hello's `acked` names the version the Mate holds
  *   of each, and HQ sends only another one.
  * - **Down deliveries**: an automated task's `task`, `task-message` and `task-stop` carry `delivery`,
- *   which the Mate answers `delivery-ack` once it worked the frame.
+ *   which the Mate answers `delivery-ack` once it worked the frame; a `task-stop` once the crews let
+ *   go of the task, with its `task-stop-ack`.
  * - **Down**, the Mate's own state in HQ: its record, who asked for its stand-up,
  *   and its changes with their outcome (`hqChanges.ts`).
  *
@@ -614,7 +615,7 @@ const TaskStopDown = Schema.Struct({
   requeued: Schema.optionalKey(Schema.Literal(true)),
   /** The stop a person's take owes acknowledgment for. Automated stops omit it. */
   stopId: Schema.optionalKey(TaskStopId),
-  /** An automated task's: answered `delivery-ack` once worked. */
+  /** Answered `delivery-ack` once the crews let go of the task, with the `task-stop-ack`. */
   delivery: Schema.optionalKey(DeliveryId),
 });
 export type TaskStopDown = typeof TaskStopDown.Type;

@@ -1,4 +1,4 @@
-next: HL39
+next: HL40
 
 - HL29 — A relink sends only the up values HQ's acked does not hold of this run: one it holds at the last version goes in no frame, one it holds at another goes again, and the overview changed meanwhile goes as its sections; breaks: every relink sends HQ the whole Mate, or HQ misses a value it never stored
 - HL30 — After the server restarts with a new run every up value goes whole from version 1, whatever HQ holds of another run; breaks: a restarted Mate leaves HQ on the values of the run before
@@ -37,3 +37,4 @@ next: HL39
 - HL36 — A merge HQ delivers replaces state.json and is then acknowledged; breaks: zcp never learns the Mate's changes moved, or HQ takes the merge as told before zcp was woken
 - HL37 — A session HQ closes has its connections ended and the close acknowledged after, and an older HQ's close that names no delivery is ended unacknowledged; breaks: HQ tells a closed session again on every link, or a signed-out person keeps their connection
 - HL38 — A Mate that holds no word on whether it is automated asks HQ's state once its welcome came and keeps HQ's answer, and one that holds it asks nothing; breaks: an automated Mate never works its tasks, or every link asks HQ for the Mate's whole state
+- HL39 — A taken task's stop HQ sent as a delivery is answered delivery-ack only once the Mate's crews let go of the task, right after its task-stop-ack, and one a crew still holds is left owed and worked again when HQ tells it again on the next link; breaks: HQ drops the stop from its mailbox while a crew goes on working the task, and nothing tells the Mate again

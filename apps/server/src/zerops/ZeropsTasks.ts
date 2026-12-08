@@ -545,12 +545,13 @@ export interface TaskLink {
   /**
    * HQ's `task-stop` frame releases a person's take, withdraws a queued brief and has the Mate's
    * crews let go of the task (`crewsLetGo`). For an automated assignment, it stops the task with
-   * HQ's reason or drops a requeued assignment.
+   * HQ's reason or drops a requeued assignment. Whether the crews let go and the take's stop was
+   * acknowledged: only then is the frame's delivery acknowledged.
    */
   readonly stop: (
     frame: TaskStopDown,
     crewsLetGo: (taskId: string) => Effect.Effect<boolean>,
-  ) => Effect.Effect<void>;
+  ) => Effect.Effect<boolean>;
   /** The latest task's report, then each report that moved, for as long as the link runs. */
   readonly run: Effect.Effect<void>;
 }
@@ -1435,7 +1436,7 @@ export const make = Effect.gen(function* () {
           // Automated reports go out only on a move: HQ answers each report on a stopped
           // task with a stop.
           return release.pipe(
-            Effect.andThen(
+            Effect.tap(() =>
               requeued
                 ? dropTask(taskId)
                 : Effect.flatMap(

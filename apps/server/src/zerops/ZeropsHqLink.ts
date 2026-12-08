@@ -48,7 +48,8 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *   to `ZeropsAutomation`, never logged; and the tasks HQ hands an automated Mate (`task`), the
  *   follow-ups people say on them (`task-message`) and their stops (`task-stop`), worked by
  *   `ZeropsTasks`, whose reports go up as `task-state` — the latest task's first on every link —
- *   each frame HQ sent as a delivery answered `delivery-ack` once worked,
+ *   each frame HQ sent as a delivery answered `delivery-ack` once worked (a stop's once the
+ *   crews let go of the task, with its `task-stop-ack`),
  *   and only on a link of a Mate HQ said is automated. A `task` with
  *   `taken:true` goes through the person's main conversation, which tells HQ when its brief
  *   reaches the agent. A task's frame told before HQ's welcome on a link is held until it
@@ -1135,7 +1136,12 @@ export const makeZeropsHqLink = (
               : taskFrame(
                   tasks
                     .stop(frame, options.crewsLetGo ?? NOTHING_TO_LET_GO)
-                    .pipe(Effect.andThen(ackDelivery(frame.delivery))),
+                    // One not ended stays owed in HQ's mailbox and is told again on the next link.
+                    .pipe(
+                      Effect.flatMap((ended) =>
+                        ended ? ackDelivery(frame.delivery) : Effect.void,
+                      ),
+                    ),
                 );
           case "message":
             return messages === undefined

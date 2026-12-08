@@ -16,6 +16,7 @@ import {
   type MateOperator,
   type MateOverview,
   type StageHalfRuns,
+  type TaskStopAckUp,
 } from "@t3tools/shared/mateLink";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -215,8 +216,11 @@ const rig = (
     readonly overview?: () => MateOverview;
     readonly operator?: () => MateOperator;
     readonly preview?: () => StageHalfRuns;
-    /** One link's side of the tasks; none: the Mate works none. */
-    readonly tasks?: TaskLink;
+    /** One link's side of the tasks, given its sender of taken stop acknowledgments; none: the Mate works none. */
+    readonly tasks?:
+      | TaskLink
+      | ((sendStopAck: (ack: TaskStopAckUp) => Effect.Effect<void>) => TaskLink);
+    readonly crewsLetGo?: (taskId: string) => Effect.Effect<boolean>;
     readonly inventory?: Parameters<typeof makeZeropsHqLink>[0]["inventory"];
     readonly attention?: Stream.Stream<MateAttention>;
     /** The down values the Mate kept, shared across rigs that stand for one Mate's restarts. */
@@ -264,7 +268,15 @@ const rig = (
         });
       }),
       deliveryId: Effect.sync(() => deliveryIdOf(++deliveries)),
-      ...(taskLink === undefined ? {} : { tasks: { open: () => Effect.succeed(taskLink) } }),
+      ...(taskLink === undefined
+        ? {}
+        : {
+            tasks: {
+              open: (_sendReport, sendStopAck) =>
+                Effect.succeed(typeof taskLink === "function" ? taskLink(sendStopAck) : taskLink),
+            },
+          }),
+      ...(options.crewsLetGo === undefined ? {} : { crewsLetGo: options.crewsLetGo }),
       changes: Stream.fromPubSub(changes),
       ...(options.inventory === undefined ? {} : { inventory: options.inventory }),
       attention: options.attention ?? Stream.never,
@@ -1525,7 +1537,7 @@ it.effect(
           receive: () => Effect.void,
           receiveTaken: () => Effect.void,
           message: () => Effect.void,
-          stop: (frame) => Effect.sync(() => void worked.push(frame.taskId)),
+          stop: (frame) => Effect.sync(() => worked.push(frame.taskId) > 0),
           run: Effect.never,
         };
         const { sockets } = yield* rig({ tasks });
@@ -1542,6 +1554,62 @@ it.effect(
         assert.deepStrictEqual(
           { worked, acks: socket.sent.filter((frame) => frame.type === "delivery-ack") },
           { worked: ["task-1"], acks: [{ type: "delivery-ack", id: delivery }] },
+        );
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | ended ? ackDelivery(frame.delivery) : Effect.void, → ackDelivery(frame.delivery),
+it.effect(
+  "HL39: A taken task's stop HQ sent as a delivery is answered delivery-ack only once the Mate's crews let go of the task, right after its task-stop-ack, and one a crew still holds is left owed and worked again when HQ tells it again on the next link; breaks: HQ drops the stop from its mailbox while a crew goes on working the task, and nothing tells the Mate again",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const holding = { crew: true };
+        const delivery = deliveryIdOf(5);
+        const stopId = "5b1d2c3e-4f50-4a61-8b72-9c83d4e5f601";
+        const { sockets } = yield* rig({
+          tasks: (sendStopAck) => ({
+            receive: () => Effect.void,
+            receiveTaken: () => Effect.void,
+            message: () => Effect.void,
+            stop: ({ taskId, stopId }, crewsLetGo) =>
+              Effect.flatMap(crewsLetGo(taskId), (letGo) =>
+                letGo && stopId !== undefined
+                  ? Effect.as(sendStopAck({ type: "task-stop-ack", taskId, stopId }), true)
+                  : Effect.succeed(letGo),
+              ),
+            run: Effect.never,
+          }),
+          crewsLetGo: () => Effect.sync(() => !holding.crew),
+        });
+        const stop = { type: "task-stop", taskId: "board-7", reason: "Released", stopId, delivery };
+        const acks = (socket: FakeSocket) =>
+          socket.sent.filter(
+            (frame) => frame.type === "delivery-ack" || frame.type === "task-stop-ack",
+          );
+        const first = yield* opened(sockets, 0);
+        admit(first);
+        first.hear(stop);
+        yield* TestClock.adjust(Duration.zero);
+        const whileHeld = acks(first);
+
+        first.emit("close");
+        yield* TestClock.adjust(Duration.millis(30));
+        const second = yield* opened(sockets, 1);
+        admit(second);
+        holding.crew = false;
+        second.hear(stop);
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(
+          { whileHeld, afterRelink: acks(second) },
+          {
+            whileHeld: [],
+            afterRelink: [
+              { type: "task-stop-ack", taskId: "board-7", stopId },
+              { type: "delivery-ack", id: delivery },
+            ],
+          },
         );
       }),
     ),

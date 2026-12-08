@@ -281,7 +281,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (!(yield* crewsLetGo(taskId))) return; → if (false) return;
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (!(yield* crewsLetGo(taskId))) return false; → if (false) return false;
 it.effect(
   "RH20: HQ's stop of a taken task releases the conversation's take and has the Mate's crews let go of it before it is acknowledged, and a stop a crew could not record is left unacknowledged for HQ to tell again; breaks: a crew goes on working a task stopped on the Board while HQ hears the Mate let go",
   () =>
@@ -301,11 +301,13 @@ it.effect(
           acknowledged.push({ ack, holds: [...(yield* Ref.get(crewHolds))] });
         });
       const stopId = "5b1d2c3e-4f50-4a61-8b72-9c83d4e5f601";
-      yield* stop({ ...stopFrame, stopId }, sendAck, () => Effect.succeed(false));
+      const whileHeld = yield* stop({ ...stopFrame, stopId }, sendAck, () => Effect.succeed(false));
       const unrecorded = [...acknowledged];
-      yield* stop({ ...stopFrame, stopId }, sendAck, crewsLetGo);
-      expect([unrecorded, acknowledged]).toEqual([
+      const letGo = yield* stop({ ...stopFrame, stopId }, sendAck, crewsLetGo);
+      expect([whileHeld, unrecorded, letGo, acknowledged]).toEqual([
+        false,
         [],
+        true,
         [{ ack: { type: "task-stop-ack", taskId: task.id, stopId }, holds: [] }],
       ]);
     }),

@@ -274,13 +274,15 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
   /**
    * HQ's stop, or its put back, of a task: the conversation's take is released, and each of the
    * Mate's crews lets go of its hold on it (`crewsLetGo`, whether every crew recorded that); then
-   * the stop is acknowledged. A stop told again finds nothing more to end and is acknowledged again.
+   * the stop is acknowledged. Whether it ended so: the frame's delivery is acknowledged with it,
+   * and one that did not stays owed in HQ's mailbox, told again on the next link. A stop told
+   * again finds nothing more to end and is acknowledged again.
    */
   const stop = (
     { taskId, stopId }: TaskStopDown,
     sendAck: (ack: TaskStopAckUp) => Effect.Effect<void>,
     crewsLetGo: (taskId: string) => Effect.Effect<boolean>,
-  ) =>
+  ): Effect.Effect<boolean> =>
     Effect.gen(function* () {
       const held = yield* engine.taskTake(taskId);
       if (held !== undefined) {
@@ -295,20 +297,25 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
             taskId,
             reason: receipt.rejection.reason,
           });
-          return;
+          return false;
         }
       }
       // Unacknowledged, HQ tells the stop again on the next link.
-      if (!(yield* crewsLetGo(taskId))) return;
+      if (!(yield* crewsLetGo(taskId))) return false;
       // HQ can repeat the stop if the link ended before it heard the acknowledgment.
       if (stopId !== undefined) yield* sendAck({ type: "task-stop-ack", taskId, stopId });
+      return true;
     }).pipe(
       Effect.uninterruptible,
       Effect.catchTags({
         EngineStoreError: () =>
-          Effect.logWarning("Could not read the Board task's take", { taskId }),
+          Effect.logWarning("Could not read the Board task's take", { taskId }).pipe(
+            Effect.as(false),
+          ),
         DeliveryUnrecorded: () =>
-          Effect.logWarning("Could not release the Board task's take", { taskId }),
+          Effect.logWarning("Could not release the Board task's take", { taskId }).pipe(
+            Effect.as(false),
+          ),
       }),
     );
 
