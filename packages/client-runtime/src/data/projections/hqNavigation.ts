@@ -19,7 +19,6 @@ import {
   placementOffers,
   type ApplicationFacts,
 } from "@t3tools/shared/zeropsOffers";
-import { isMateKind } from "@t3tools/shared/zeropsRoles";
 
 import type { HqMate, HqStructure } from "../../zerops/hq/client.ts";
 import {
@@ -273,7 +272,7 @@ function structureOf(
       // HQ's offer takes the place of Add only where no other Mate of the application needs it.
       const setUpOffered =
         projects.some((row) => offersSetUp(row.placement)) &&
-        !projects.some((row) => isMateKind(row.kind) && !offersSetUp(row.placement));
+        !projects.some((row) => row.placement.mate != null && !offersSetUp(row.placement));
       return {
         id,
         name: app.name ?? "Unknown",

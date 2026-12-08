@@ -123,8 +123,8 @@ export function readZeropsMembership(
   const app = placed?.appId === null ? undefined : placed;
   const label = app?.appName.trim();
   return {
-    // A dev/stage is a Mate too: its project also serves as its application's stage.
-    mate: placed?.kind === "mate" || placed?.kind === "devstage",
+    // `mate.is`: HQ holds its Mate record, a dev/stage's included.
+    mate: placed?.mate != null,
     groupId: app?.appId,
     role: app === undefined ? undefined : ROLE_OF_KIND[app.kind],
     label: label === undefined || label === "" ? undefined : label,

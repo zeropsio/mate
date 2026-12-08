@@ -13,7 +13,7 @@
 import { HQ_OFFER_SET_UP_MATE, type HqOfferState, hqOffer } from "@t3tools/shared/hqOffers";
 import { type ZeropsMateFace, readMateFace } from "@t3tools/shared/mateFaces";
 import type { OverviewLogins } from "@t3tools/shared/mateLink";
-import { type RoleProjectKind, isMateKind } from "@t3tools/shared/zeropsRoles";
+import type { RoleProjectKind } from "@t3tools/shared/zeropsRoles";
 
 import type { CandidateRow } from "../projections/candidates.ts";
 import type { ZeropsProject } from "../api/project.ts";
@@ -99,7 +99,7 @@ export function placementsOf(
         appName: app.name,
         kind,
         mate: project.mate == null ? project.mate : withLogins(project.projectId, project.mate),
-        ...(isMateKind(kind) && project.name !== undefined ? { mateName: project.name } : {}),
+        ...(project.mate != null && project.name !== undefined ? { mateName: project.name } : {}),
         ...(project.operation === undefined ? {} : { operation: project.operation }),
         ...(project.offers?.includes(HQ_OFFER_SET_UP_MATE) === true
           ? { setUpOffered: true as const }
@@ -290,7 +290,7 @@ export function hqMateOffers(
     structure.ungrouped.find((entry) => entry.projectId === projectId) ??
     structure.apps
       .flatMap((app) => app.projects)
-      .find((entry) => entry.projectId === projectId && isMateKind(entry.kind));
+      .find((entry) => entry.projectId === projectId && entry.mate != null);
   if (mate === undefined) {
     return {
       held: false,

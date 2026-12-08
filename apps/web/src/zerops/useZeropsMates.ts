@@ -85,7 +85,7 @@ export const zeropsMatesAtom = Atom.make((get): ZeropsMateDirectory => {
   const listed = new Map<string, EnvironmentId | undefined>();
   const list = (projectId: string) => listed.set(projectId, relayed[projectId]);
   for (const [projectId, placement] of Object.entries(directory.mates))
-    if (placement.kind === "mate" || placement.kind === "devstage") list(projectId);
+    if (placement.mate != null) list(projectId);
   if (directory.myChief.kind === "present") list(directory.myChief.projectId);
   // HQ names the Mate; its environment is the one its overview relays. Until that reaches HQ —
   // a Mate just up, its sign-in waiting — it is the one whose own server says it lives in the

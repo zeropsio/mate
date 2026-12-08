@@ -7,13 +7,13 @@
  * platform write the platform refuses from the person's role, or an HQ write HQ refuses, is never
  * drawn: an offer that fails afterwards turns a permission into an error message.
  */
-import { isMateKind, projectReach, type ZeropsOrgRole } from "@t3tools/shared/zeropsRoles";
+import { projectReach, type ZeropsOrgRole } from "@t3tools/shared/zeropsRoles";
 import type { MateVisibility } from "./mateAccess.ts";
 import type { HqOfferState } from "@t3tools/shared/hqOffers";
 
 import type { ZeropsCandidate } from "./candidates.ts";
 import type { ContainerLevel } from "./environments/containerMachine.ts";
-import { heldOf, type HqMateOfferStates } from "./hq/placement.ts";
+import type { HqMateOfferStates } from "./hq/placement.ts";
 import { hasMate, PROJECT_GOING_STATUSES } from "./mateEnvironments.ts";
 import { readZeropsMembership } from "./groups.ts";
 
@@ -226,9 +226,7 @@ export function mateState(facts: MateFacts): MateState {
   if (outsideHq) return state("outside");
 
   const record =
-    viewer?.offers?.held === true && isMateKind(heldOf(candidate.project))
-      ? viewer.offers
-      : undefined;
+    viewer?.offers?.held === true && candidate.project.hq?.mate != null ? viewer.offers : undefined;
   const mate = hasMate(candidate);
   const remove = record?.edit.kind === "allowed" && mate;
   if (facts.arrival === "coming") return state("setup", { ...NO_VERBS, delete: remove });

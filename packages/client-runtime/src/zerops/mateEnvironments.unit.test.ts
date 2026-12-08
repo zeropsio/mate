@@ -19,7 +19,7 @@ it("ZV163: A project is a Mate only where HQ records one; breaks: a project with
       id: "recorded",
       name: "Shop - Ada",
       status: "ACTIVE",
-      hq: { appId: "shop", appName: "Shop", kind: "mate", mate: null },
+      hq: { appId: "shop", appName: "Shop", kind: "mate", mate: {} },
     },
     group: "unavailable",
     missingContainer: true,

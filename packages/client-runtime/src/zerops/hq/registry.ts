@@ -45,9 +45,8 @@ export function registryFromHq(structure: HqStructure): ZeropsRegistry {
         groupId: app.id,
         name: app.name,
         projects: [
-          ...app.projects.flatMap(({ projectId, kind }) =>
-            isRoleProjectKind(kind) &&
-            (kind === "mate" || kind === "devstage" || !targets.has(projectId))
+          ...app.projects.flatMap(({ projectId, kind, mate }) =>
+            isRoleProjectKind(kind) && (mate != null || !targets.has(projectId))
               ? [{ projectId, kind }]
               : [],
           ),

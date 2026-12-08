@@ -25,7 +25,7 @@ const RUNNING: ZeropsCandidate = {
     id: "p-rye",
     name: "bakery-rye",
     status: "ACTIVE",
-    hq: { appId: "app-bakery", appName: "Bakery", kind: "mate", mate: null },
+    hq: { appId: "app-bakery", appName: "Bakery", kind: "mate", mate: {} },
   },
   service: { id: "s-zcp", name: "zcp", status: "ACTIVE" },
 };

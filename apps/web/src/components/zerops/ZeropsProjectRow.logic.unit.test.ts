@@ -107,7 +107,7 @@ it("MN66: A stopped project's row offers Start only to a person who operates it;
     project: {
       ...running.project,
       status: "STOPPED",
-      hq: { appId: "bakery", appName: "Bakery", kind: "mate", mate: null },
+      hq: { appId: "bakery", appName: "Bakery", kind: "mate", mate: {} },
     },
     service: { id: "s-zcp", name: "zcp", status: "STOPPED" },
   };

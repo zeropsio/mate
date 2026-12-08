@@ -332,7 +332,7 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
           id: "amos",
           name: "Amos",
           status: stopped ? "STOPPED" : "ACTIVE",
-          hq: { appId: "orchard", appName: "Orchard", kind: "mate", mate: null },
+          hq: { appId: "orchard", appName: "Orchard", kind: "mate", mate: {} },
         },
         service: { id: "service", name: "zcp", status: stopped ? "STOPPED" : "ACTIVE" },
       };
