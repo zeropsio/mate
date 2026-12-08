@@ -1935,7 +1935,11 @@ function SidebarFrame({
               }}
               getFlow={(groupId) => FIXTURES.flows.get(groupId)}
               getApplicationFlow={(groupId) =>
-                applicationFlowOfFixture(FIXTURES.flows.get(groupId))
+                applicationFlowOfFixture(
+                  groupId,
+                  FIXTURES.flows.get(groupId),
+                  RELOAD_MS === null ? candidates : reloaded.rows,
+                )
               }
               getOwner={(item) => FIXTURES.owners.get(item.project.id)}
               getCrew={(item) => (FIXTURES.crews ?? CREWS).get(item.project.id)}

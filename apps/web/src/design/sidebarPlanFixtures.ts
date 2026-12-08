@@ -23,9 +23,14 @@ import {
   deployedVersion,
   type CanonicalEnvironmentRow as EnvironmentRow,
   type FlowPullRequest,
+  type GroupEnvironmentTier,
   isPlatformSubdomain,
   type Moved,
+  projectNameInApp,
+  readZeropsMembership,
   releaseContentsSummary,
+  type ZeropsEnvironmentRole,
+  type ZeropsEnvironmentServices,
 } from "@t3tools/client-runtime/zerops";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
@@ -505,24 +510,78 @@ export interface FlowFixture extends SidebarProjectFlow {
   readonly outside?: HqOutsideEnvironment | undefined;
 }
 
-/** The application's flow a fixture names: one stop per environment row, none deployed yet. */
-export function applicationFlowOfFixture(fixture: FlowFixture | undefined): ApplicationFlow {
-  if (fixture === undefined) return UNREAD_APPLICATION_FLOW;
-  const rows: ReadonlyArray<EnvironmentRow> = [...fixture.environments.values()];
+/** A design row as the menu holds it: its project, and its services where the fixture reads them. */
+type FixtureCandidate = CandidateRow & { readonly services?: ZeropsEnvironmentServices };
+
+/** One stop of the application's flow. */
+type FlowStop = ApplicationFlow["stops"][number];
+
+const STOP_TIER: Partial<Record<ZeropsEnvironmentRole, GroupEnvironmentTier>> = {
+  stage: "stage",
+  prod: "production",
+};
+
+const TIER_RANK: Readonly<Record<GroupEnvironmentTier, number>> = { stage: 0, production: 1 };
+
+/**
+ * The application's flow a fixture names, as the store answers it (`applicationFlow`): each
+ * environment row with its project's status and services, then each of the application's projects
+ * placed as a Stage or Production that no row targets, Stages first; none deployed yet.
+ */
+export function applicationFlowOfFixture(
+  groupId: string,
+  fixture: FlowFixture | undefined,
+  candidates: ReadonlyArray<FixtureCandidate>,
+): ApplicationFlow {
+  const members = candidates.filter(
+    (candidate) => readZeropsMembership(candidate.project).groupId === groupId,
+  );
+  const platformOf = (
+    projectId: string | undefined,
+  ): Pick<FlowStop, "projectStatus" | "services"> => {
+    const member = members.find((candidate) => candidate.project.id === projectId);
+    return member === undefined
+      ? {}
+      : { projectStatus: member.project.status, services: member.services?.statuses };
+  };
+  const rows: ReadonlyArray<EnvironmentRow> = [...(fixture?.environments.values() ?? [])];
+  const targetOf = (row: EnvironmentRow) =>
+    row.target.kind === "zerops" ? row.target.projectId : undefined;
+  const targeted = new Set<string>(rows.flatMap((row) => targetOf(row) ?? []));
+  const recorded: ReadonlyArray<FlowStop> = rows.map((row) => ({
+    ...platformOf(targetOf(row)),
+    id: row.id,
+    name: row.name,
+    tier: row.tier,
+    row,
+    deployment: undefined,
+    addresses: [],
+  }));
+  const placed: ReadonlyArray<FlowStop> = members.flatMap(({ project }) => {
+    const { role } = readZeropsMembership(project);
+    const tier = role === undefined ? undefined : STOP_TIER[role];
+    if (tier === undefined || targeted.has(project.id)) return [];
+    return [
+      {
+        ...platformOf(project.id),
+        id: project.id,
+        name: projectNameInApp(project),
+        tier,
+        row: undefined,
+        deployment: undefined,
+        addresses: [],
+      },
+    ];
+  });
+  const stops = [...recorded, ...placed].sort((a, b) => TIER_RANK[a.tier] - TIER_RANK[b.tier]);
+  if (fixture === undefined) return { ...UNREAD_APPLICATION_FLOW, stops };
   const summary = fixture.releaseSummary ?? releaseContentsSummary(fixture.releaseContents ?? []);
   return {
     mateTier: fixture.mateTier,
     pullRequests: fixture.pullRequests,
     merged: fixture.merged ?? [],
     mainStages: undefined,
-    stops: rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      tier: row.tier,
-      row,
-      deployment: undefined,
-      addresses: [],
-    })),
+    stops,
     release: {
       gate: fixture.releaseOffered ? { allowed: true } : { allowed: false, reason: "" },
       suggestion: fixture.releaseTag ?? "",
