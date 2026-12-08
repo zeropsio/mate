@@ -170,7 +170,7 @@ export {
   type ApplicationPlace,
   type ApplicationPlacesRead,
   type DnsRecord,
-} from "./projections/applicationPlaces.ts";
+} from "./projections/place/applicationPlaces.ts";
 export type {
   AddressDomain,
   DirectPort,

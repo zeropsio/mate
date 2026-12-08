@@ -21,7 +21,7 @@ import {
   routingsScope,
 } from "../families/publicRouting.ts";
 import type { OperationReceipt, ScopeKey } from "../model.ts";
-import { projectRoutings } from "../projections/applicationPlaces.ts";
+import { projectRoutings } from "../projections/place/applicationPlaces.ts";
 import type { ProjectionReads } from "../store.ts";
 import type { IntentOf, OperationKind, Settlement } from "./kind.ts";
 import { historyHolding, settledByProcess } from "./processEnd.ts";

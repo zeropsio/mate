@@ -317,7 +317,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "addresses and place names",
     owner: [
-      `${PROJECTIONS}/applicationPlaces.ts`,
+      `${PROJECTIONS}/place/applicationPlaces.ts`,
       `${RUNTIME}/publicRoutes.ts`,
       `${RUNTIME}/appAddresses.ts`,
       `${RUNTIME}/work/placeLine.ts`,
@@ -333,7 +333,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
     restricted: ["derivePublicRoutes"],
     inputs: {
-      reader: `${PROJECTIONS}/applicationPlaces.ts`,
+      reader: `${PROJECTIONS}/place/applicationPlaces.ts`,
       families: ["publicRouting", "routingProject", "publicPortRouting", "portRoutingProject"],
       fields: ["service.subdomainAccess"],
     },

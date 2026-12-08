@@ -9,7 +9,12 @@ import { emptyAccount, type AccountState, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
-import { applicationPlaces, dnsAdvice, placeDoors, projectAddresses } from "./applicationPlaces.ts";
+import {
+  applicationPlaces,
+  dnsAdvice,
+  placeDoors,
+  projectAddresses,
+} from "./place/applicationPlaces.ts";
 import type { PlaceIps, PublicAddress } from "../../zerops/placeAddresses.ts";
 
 const V6 = "2001:db8:4a7:1d::1";
@@ -72,7 +77,7 @@ const addressesOf = (inputs: ReadonlyArray<AccountInput>, projectId: string) =>
   projectAddresses.derive(readsOfState(apply(emptyAccount, inputs)), { orgId: ORG, projectId })
     .addresses;
 
-// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | state: "pending", → state: "live",
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | state: "pending", → state: "live",
 it("PJ234: An address a serving routing reaches is live; one only routed, or only its service's switch names, is pending; breaks: a place shows an address that answers nothing as open, or one surface says live where another says not yet", () => {
   const inputs = [
     ...liveZerops({
@@ -115,7 +120,7 @@ it("PJ234: An address a serving routing reaches is live; one only routed, or onl
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | state: "off" }); → state: "pending" });
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | state: "off" }); → state: "pending" });
 it("PJ235: A web service whose switch is off is offered, after every address that serves or is coming, at the address turning it on publishes; breaks: an offer stands as a place's address", () => {
   const inputs = [
     ...liveZerops({
@@ -149,7 +154,7 @@ it("PJ235: A web service whose switch is off is offered, after every address tha
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | Number(right.ownDomain) - Number(left.ownDomain) || → Number(left.ownDomain) - Number(right.ownDomain) ||
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | Number(right.ownDomain) - Number(left.ownDomain) || → Number(left.ownDomain) - Number(right.ownDomain) ||
 it("PJ236: A place's own domain comes before its zerops.app addresses, whichever service sorts first; breaks: a place row shows the platform's host while it has a domain of its own", () => {
   const inputs = [
     ...liveZerops({
@@ -185,7 +190,7 @@ it("PJ236: A place's own domain comes before its zerops.app addresses, whichever
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | Number(right.service === PLACE_SERVICE) - Number(left.service === PLACE_SERVICE) || → Number(left.service === PLACE_SERVICE) - Number(right.service === PLACE_SERVICE) ||
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | Number(right.service === PLACE_SERVICE) - Number(left.service === PLACE_SERVICE) || → Number(left.service === PLACE_SERVICE) - Number(right.service === PLACE_SERVICE) ||
 it("PJ238: Among a place's own domains, and among its zerops.app hosts, the `web` service's come first; breaks: Production opens its API instead of its storefront", () => {
   const inputs = [
     ...liveZerops({
@@ -240,7 +245,7 @@ const door = (
   state,
 });
 
-// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | if (held === undefined || (held.state === "pending" && address.state === "live")) → if (held === undefined)
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | if (held === undefined || (held.state === "pending" && address.state === "live")) → if (held === undefined)
 it("PJ239: A place has one door per service: its first live address, else its first pending one; breaks: one service lists two doors, or a place opens an address that does not answer while another does", () => {
   const table: ReadonlyArray<
     readonly [string, ReadonlyArray<PublicAddress>, ReadonlyArray<string>]
@@ -282,7 +287,7 @@ it("PJ239: A place has one door per service: its first live address, else its fi
     expect(placeDoors(addresses).map(({ host, state }) => `${host} ${state}`)).toEqual(doors);
 });
 
-// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | if ([...byUrl.values()].some((address) => address.serviceId === service.id)) continue; → if ([...byUrl.values()].some((address) => address.serviceId !== service.id)) continue;
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | if ([...byUrl.values()].some((address) => address.serviceId === service.id)) continue; → if ([...byUrl.values()].some((address) => address.serviceId !== service.id)) continue;
 it("PJ24: A service its own domain reaches is never offered to the internet, though its subdomain is off", () => {
   const inputs = [
     ...liveZerops({
@@ -316,7 +321,7 @@ it("PJ24: A service its own domain reaches is never offered to the internet, tho
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | : domainFace(routing, domain, ips) === "live", → : certificateServes(domain),
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | : domainFace(routing, domain, ips) === "live", → : certificateServes(domain),
 it("PJ186: An active certificate offers a custom domain only after its DNS check passes", () => {
   const projectId = "p1";
   const base = liveZerops({
@@ -453,7 +458,7 @@ const placesOf = (inputs: ReadonlyArray<AccountInput>) =>
     appId: "kanboard",
   }).places;
 
-// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | doors: placeDoors(place.addresses), → doors: placeDoors(place.addresses).filter((address) => address.state === "live"),
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | doors: placeDoors(place.addresses), → doors: placeDoors(place.addresses).filter((address) => address.state === "live"),
 it("PJ237: Every environment HQ records is a place with its project's live and pending addresses, whether or not a listing holds its project; breaks: Stage's switched-on address is missing from the navigation", () => {
   expect(
     placesOf(kanboard())?.map(({ environmentId, projectId, doors }) => ({
@@ -476,7 +481,7 @@ it("PJ237: Every environment HQ records is a place with its project's live and p
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | state: "live", → state: "pending",
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | state: "live", → state: "pending",
 it("PJ240: A production deployed outside Mate is a place whose one door is the address its person gave, their own domain, open, named by its host however they spelled the scheme; none where they gave none; breaks: Settings or the navigation shows no address for it, shows it as not answering, or spells one address two ways", () => {
   const outsideOf = (address: string | null) =>
     placesOf(kanboard({ address }))?.find(({ environmentId }) => environmentId === "outside");
@@ -498,7 +503,7 @@ it("PJ240: A production deployed outside Mate is a place whose one door is the a
   expect(outsideOf(null)?.doors).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | bothRequired: ips.ownV4 === undefined && v4 !== undefined, → bothRequired: ips.ownV4 !== undefined && v4 !== undefined,
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | bothRequired: ips.ownV4 === undefined && v4 !== undefined, → bothRequired: ips.ownV4 !== undefined && v4 !== undefined,
 it("PJ25: On the shared IPv4 a domain needs both its A and its AAAA record, or one CNAME", () => {
   expect(dnsAdvice("shop.com", IPS)).toEqual({
     records: [
@@ -510,7 +515,7 @@ it("PJ25: On the shared IPv4 a domain needs both its A and its AAAA record, or o
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | .filter((port) => port.portRouting === true) → .filter((port) => port.portRouting !== undefined)
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | .filter((port) => port.portRouting === true) → .filter((port) => port.portRouting !== undefined)
 it("PJ26: A domain may point only at a web port, and only a port the service may open is offered", () => {
   const inputs = [
     ...liveZerops({

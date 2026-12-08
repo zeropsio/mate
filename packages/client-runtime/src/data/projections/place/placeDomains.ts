@@ -1,6 +1,6 @@
-import type { ZeropsProject } from "../../zerops/api/project.ts";
-import type { DomainFace, PlaceIps } from "../../zerops/placeAddresses.ts";
-import type { PublicRoutingDomain, PublicRoutingValue } from "../families/publicRouting.ts";
+import type { ZeropsProject } from "../../../zerops/api/project.ts";
+import type { DomainFace, PlaceIps } from "../../../zerops/placeAddresses.ts";
+import type { PublicRoutingDomain, PublicRoutingValue } from "../../families/publicRouting.ts";
 
 /**
  * The shared IPv4 of each region, by the name its project zones carry: a project's zone answers on
