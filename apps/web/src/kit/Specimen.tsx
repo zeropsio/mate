@@ -1,6 +1,6 @@
-import { useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { TooltipWhole } from "~/components/ui/tooltip";
 
 import { specimenLabel } from "./specimenLabel";
 
@@ -17,29 +17,13 @@ function CaptionLine({
   readonly className: string;
   readonly code?: boolean;
 }) {
-  const line = useRef<HTMLElement>(null);
-  const [open, setOpen] = useState(false);
   return (
-    <Tooltip
-      onOpenChange={(next) => {
-        const element = line.current;
-        setOpen(next && element !== null && element.scrollWidth > element.clientWidth);
-      }}
-      open={open}
+    <TooltipWhole
+      render={code ? <code className={className} /> : <span className={className} />}
+      variant={code ? "code" : "default"}
     >
-      <TooltipTrigger
-        render={
-          code ? (
-            <code className={className} ref={line} />
-          ) : (
-            <span className={className} ref={line} />
-          )
-        }
-      >
-        {text}
-      </TooltipTrigger>
-      <TooltipPopup variant={code ? "code" : "default"}>{text}</TooltipPopup>
-    </Tooltip>
+      {text}
+    </TooltipWhole>
   );
 }
 

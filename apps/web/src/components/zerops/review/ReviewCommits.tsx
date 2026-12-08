@@ -8,7 +8,7 @@ import { historyAge, shortCommit, type ChangeReadoutCommit } from "@t3tools/clie
 import { useState } from "react";
 
 import { Skeleton } from "~/components/ui/skeleton";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { TooltipWhole } from "~/components/ui/tooltip";
 
 import type { ReadoutPart } from "~/zerops/useZeropsChangeDetail";
 
@@ -125,12 +125,7 @@ function CommitRows({
             key={commit.sha}
           >
             {/* Cut to its line, it is whole a hover away (D4). */}
-            <Tooltip>
-              <TooltipTrigger render={<span className="truncate" />}>
-                {commit.subject}
-              </TooltipTrigger>
-              <TooltipPopup>{commit.subject}</TooltipPopup>
-            </Tooltip>
+            <TooltipWhole render={<span className="truncate" />}>{commit.subject}</TooltipWhole>
             <span className="text-muted-foreground tabular-nums">{historyAge(commit.at, now)}</span>
             <code className="font-mono text-line text-muted-foreground">
               {at === undefined ? (

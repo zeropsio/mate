@@ -37,7 +37,7 @@ import {
   MenuSubTrigger,
   MenuSubPopup,
 } from "./ui/menu";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "./ui/tooltip";
 
 export type { NewProjectScriptInput, ProjectScriptActionResult };
 
@@ -323,25 +323,24 @@ export default function ProjectScriptsControl({
           </MenuPopup>
         </Menu>
       ) : (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                size="sm"
-                variant="secondary"
-                className="w-7 sm:w-6 @3xl/header-actions:w-auto!"
-                aria-label="Add action"
-                onClick={openAddDialog}
-              />
-            }
-          >
-            <PlusIcon className="size-3.5" />
-            <span className="sr-only @3xl/header-actions:not-sr-only @3xl/header-actions:ml-0.5">
-              Add action
-            </span>
-          </TooltipTrigger>
-          <TooltipPopup side="top">Add action</TooltipPopup>
-        </Tooltip>
+        <TooltipWhole
+          render={
+            <Button
+              size="sm"
+              variant="secondary"
+              className="w-7 sm:w-6 @3xl/header-actions:w-auto!"
+              aria-label="Add action"
+              onClick={openAddDialog}
+            />
+          }
+          side="top"
+          whole="Add action"
+        >
+          <PlusIcon className="size-3.5" />
+          <span className="sr-only @3xl/header-actions:not-sr-only @3xl/header-actions:ml-0.5">
+            Add action
+          </span>
+        </TooltipWhole>
       )}
 
       <ProjectScriptEditorDialog

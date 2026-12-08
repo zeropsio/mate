@@ -31,7 +31,7 @@ import { isTrailingDoubleClick } from "../Sidebar.logic";
 import { Input } from "../ui/input";
 import { Button, InlineButton } from "../ui/button";
 import { ChiefOverviewButton } from "../zerops/chief/ChiefOverviewButton";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/tooltip";
 import { toastManager } from "~/lib/toasts";
 import ProjectScriptsControl, {
   type NewProjectScriptInput,
@@ -492,41 +492,36 @@ export const ChatHeader = memo(function ChatHeader({
     !watching && renamingTitle !== null ? (
       renameInput(false)
     ) : !watching && isServerThread ? (
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <InlineButton
-              ref={titleButtonRef}
-              aria-label={`Thread actions for ${headline}`}
-              aria-haspopup="menu"
-              onClick={openMenuFromTitle}
-              onDoubleClick={handleTitleDoubleClick}
-              onBlur={cancelPendingTitleMenu}
-              className="group/thread-title min-w-0 max-w-full shrink text-left"
-              tone="plain"
-            />
-          }
-        >
-          <h2 className="min-w-0 truncate">{headline}</h2>
-          <ChevronDownIcon
-            aria-hidden
-            data-thread-title-chevron
-            className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/thread-title:opacity-100 group-focus-visible/thread-title:opacity-100"
+      <TooltipWhole
+        render={
+          <InlineButton
+            ref={titleButtonRef}
+            aria-label={`Thread actions for ${headline}`}
+            aria-haspopup="menu"
+            onClick={openMenuFromTitle}
+            onDoubleClick={handleTitleDoubleClick}
+            onBlur={cancelPendingTitleMenu}
+            className="group/thread-title min-w-0 max-w-full shrink text-left"
+            tone="plain"
           />
-        </TooltipTrigger>
-        <TooltipPopup side="top">{headline}</TooltipPopup>
-      </Tooltip>
-    ) : (
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <h2 aria-label={headline} className="min-w-0 flex-1 truncate">
-              {headline}
-            </h2>
-          }
+        }
+        side="top"
+        whole={headline}
+      >
+        <h2 className="min-w-0 truncate">{headline}</h2>
+        <ChevronDownIcon
+          aria-hidden
+          data-thread-title-chevron
+          className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/thread-title:opacity-100 group-focus-visible/thread-title:opacity-100"
         />
-        <TooltipPopup side="top">{headline}</TooltipPopup>
-      </Tooltip>
+      </TooltipWhole>
+    ) : (
+      <TooltipWhole
+        render={<h2 aria-label={headline} className="min-w-0 flex-1 truncate" />}
+        side="top"
+      >
+        {headline}
+      </TooltipWhole>
     );
   // Upstream's project actions fold into one menu on a narrow header; the
   // Mate's own controls stay where they are.

@@ -55,7 +55,7 @@ import {
 } from "./operationBar.logic";
 import { opensOnto, standsOpen } from "./opens.logic";
 import { StatusBar, type BarTone } from "./StatusBar";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { TooltipWhole } from "../ui/tooltip";
 import {
   helpersLineStates,
   helpersLineTone,
@@ -154,16 +154,14 @@ function Instrument({
   // hover, and nothing runs over the figure.
   const title = (
     <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 @md/panel:flex-nowrap">
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <span className="min-w-0 basis-full truncate text-start font-medium text-foreground @md/panel:min-w-24 @md/panel:max-w-1/2 @md/panel:shrink-0 @md/panel:basis-auto" />
-          }
-        >
-          {subject}
-        </TooltipTrigger>
-        <TooltipPopup side="top">{subject}</TooltipPopup>
-      </Tooltip>
+      <TooltipWhole
+        render={
+          <span className="min-w-0 basis-full truncate text-start font-medium text-foreground @md/panel:min-w-24 @md/panel:max-w-1/2 @md/panel:shrink-0 @md/panel:basis-auto" />
+        }
+        side="top"
+      >
+        {subject}
+      </TooltipWhole>
       <StatusBar className="w-14 shrink-0 @md/panel:w-28" segments={bar} />
       <span
         className={cn(

@@ -1,7 +1,7 @@
 import { InfoIcon, SearchIcon } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "~/components/ui/tooltip";
 
 import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
@@ -64,6 +64,23 @@ function TooltipSpecimens() {
               <TooltipTrigger render={<Button variant="secondary" />}>Hover</TooltipTrigger>
               <TooltipPopup>Sends when the limit resets at 14:00 tomorrow afternoon</TooltipPopup>
             </Tooltip>
+          </Specimen>
+        </SpecimenGrid>
+      </SpecimenBlock>
+      <SpecimenBlock
+        note="A tooltip never says a press's label again. Words cut or folded away where they stand are said whole, only while they are."
+        title="Words said whole"
+      >
+        <SpecimenGrid>
+          <Specimen label="<TooltipWhole>" note="Cut">
+            <TooltipWhole render={<span className="block w-40 truncate" />}>
+              Fix the checkout total when a coupon expires mid-session
+            </TooltipWhole>
+          </Specimen>
+          <Specimen label="<TooltipWhole>" note="Fits: opens nothing">
+            <TooltipWhole render={<span className="block w-40 truncate" />}>
+              Fix the total
+            </TooltipWhole>
           </Specimen>
         </SpecimenGrid>
       </SpecimenBlock>

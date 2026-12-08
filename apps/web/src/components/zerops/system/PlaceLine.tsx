@@ -45,6 +45,8 @@ export function PlaceLine({
   // A compact line that is not calm gives its address's room to why: "Down · app and db failed"
   // reads whole, where the address would cut both. The place's page still carries it.
   const address = density === "compact" && view.pill !== undefined ? undefined : view.address;
+  // The address press says where it leads, its host cut or folded away as it may be.
+  const opensAt = (host: string) => `Open ${view.title} at ${host}`;
   const projectId = line.projectId;
   const opens = groupId !== undefined && projectId !== undefined;
   const header = density === "header";
@@ -109,7 +111,7 @@ export function PlaceLine({
             <TooltipTrigger
               render={
                 <InlineButton
-                  aria-label={`Open ${view.title} at ${address.host}`}
+                  aria-label={opensAt(address.host)}
                   className={cn(
                     "relative z-10",
                     density === "compact" ? "@container min-w-4 grow basis-0" : "min-w-0 shrink",
@@ -125,7 +127,7 @@ export function PlaceLine({
               </span>
               <ArrowUpRightIcon aria-hidden="true" />
             </TooltipTrigger>
-            <TooltipPopup>{address.host}</TooltipPopup>
+            <TooltipPopup>{opensAt(address.host)}</TooltipPopup>
           </Tooltip>
         </>
       )}

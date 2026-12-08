@@ -35,7 +35,7 @@ import {
   resolveAssistantMessageCopyState,
   shouldPreserveAssistantLineBreaks,
 } from "./MessagesTimeline.logic";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/tooltip";
 import { deriveDisplayedUserMessageState } from "~/lib/terminalContext";
 import { cn } from "~/lib/utils";
 import { useEngineLiveMessage } from "./useEngineLiveMessage";
@@ -121,22 +121,20 @@ export function QueuedMessageTimelineRow({
               <TooltipPopup side="bottom">{state.clockLabel}</TooltipPopup>
             </Tooltip>
           ) : (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <span
-                    className={cn(
-                      "min-w-0 truncate leading-6",
-                      state.line.tone === "error" && "text-status-failed-text",
-                    )}
-                    data-queued-line={state.line.tone}
-                  />
-                }
-              >
-                {state.line.text}
-              </TooltipTrigger>
-              <TooltipPopup side="bottom">{state.line.text}</TooltipPopup>
-            </Tooltip>
+            <TooltipWhole
+              render={
+                <span
+                  className={cn(
+                    "min-w-0 truncate leading-6",
+                    state.line.tone === "error" && "text-status-failed-text",
+                  )}
+                  data-queued-line={state.line.tone}
+                />
+              }
+              side="bottom"
+            >
+              {state.line.text}
+            </TooltipWhole>
           )}
           {watching ? null : (
             <div className="ml-auto flex items-center gap-0.5">

@@ -54,7 +54,7 @@ import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Dot } from "~/components/ui/dot";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "~/components/ui/tooltip";
 import { Kbd } from "~/components/ui/kbd";
 import {
   Menu,
@@ -771,12 +771,9 @@ function SurfaceTabFace(props: {
         {props.icon}
         {pendingDot}
       </PanelTabCloseButton>
-      <Tooltip>
-        <TooltipTrigger render={<TabPress onClick={props.onActivate} />}>
-          <span className="truncate">{props.title}</span>
-        </TooltipTrigger>
-        <TooltipPopup>{props.title}</TooltipPopup>
-      </Tooltip>
+      <TooltipWhole render={<TabPress onClick={props.onActivate} />} whole={props.title}>
+        <span className="truncate">{props.title}</span>
+      </TooltipWhole>
     </>
   );
 }

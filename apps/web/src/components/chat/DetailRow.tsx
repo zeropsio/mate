@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { Row } from "../ui/row";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { TooltipWhole } from "../ui/tooltip";
 import { formatWorkDuration } from "./conversation.logic";
 import { ElapsedSince } from "./ConversationRows";
 import { Badge } from "~/components/ui/badge";
@@ -71,12 +71,12 @@ export function DetailRow({
         {title}
       </span>
       {word === undefined ? null : long === "word" ? (
-        <Tooltip>
-          <TooltipTrigger render={<span className="min-w-0 truncate text-muted-foreground" />}>
-            {word}
-          </TooltipTrigger>
-          <TooltipPopup side="bottom">{word}</TooltipPopup>
-        </Tooltip>
+        <TooltipWhole
+          render={<span className="min-w-0 truncate text-muted-foreground" />}
+          side="bottom"
+        >
+          {word}
+        </TooltipWhole>
       ) : (
         <span className="shrink-0 text-muted-foreground">{word}</span>
       )}

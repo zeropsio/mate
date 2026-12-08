@@ -35,7 +35,7 @@ import {
 } from "../ui/menu";
 import { InlineButton } from "../ui/button";
 import { Text } from "../ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/tooltip";
 import { MateMark } from "../MateMark";
 import { MateFace } from "../zerops/primitives";
 import { PersonaFailure, PersonaWay, personaWayWords } from "../persona/PersonaAsk";
@@ -218,12 +218,9 @@ export function DraftHeroHeadline({
                 : (zeropsEnvironmentNames?.get(targetProject.environmentId) ?? group.displayName);
             return (
               <MenuRadioItem key={group.projectKey} value={group.projectKey} closeOnClick>
-                <Tooltip>
-                  <TooltipTrigger render={<span className="block min-w-0 truncate" />}>
-                    {label}
-                  </TooltipTrigger>
-                  <TooltipPopup side="top">{label}</TooltipPopup>
-                </Tooltip>
+                <TooltipWhole render={<span className="block min-w-0 truncate" />} side="top">
+                  {label}
+                </TooltipWhole>
               </MenuRadioItem>
             );
           })}

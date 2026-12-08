@@ -5,6 +5,7 @@ import {
   use,
   useEffect,
   useRef,
+  useState,
   type ComponentProps,
   type ReactNode,
   type RefObject,
@@ -202,6 +203,58 @@ function TooltipPopup({
   );
 }
 
+/**
+ * Whether some words inside `element` cannot be read whole where they stand: cut at their end
+ * (`truncate`, `sr-only`) or not drawn at all (`hidden` at this width).
+ */
+function wordsOutOfSight(element: HTMLElement): boolean {
+  return [element, ...element.querySelectorAll<HTMLElement>("*")].some(
+    (part) =>
+      part.textContent !== "" &&
+      (part.getClientRects().length === 0 || part.scrollWidth > part.clientWidth + 1),
+  );
+}
+
+/**
+ * Words that may be cut or folded away where they stand, said whole in a tooltip only while they
+ * are: the one tooltip that says what its trigger shows. A tooltip that says something else is a
+ * `Tooltip`.
+ */
+function TooltipWhole({
+  render,
+  children,
+  whole = children,
+  side = "top",
+  variant = "default",
+}: {
+  /** The element that holds the words and cuts them. */
+  readonly render: TooltipPrimitive.Trigger.Props["render"];
+  readonly children: ReactNode;
+  /** The words said whole, where the trigger holds more than them (a press's chevron). */
+  readonly whole?: ReactNode;
+  readonly side?: TooltipPrimitive.Positioner.Props["side"];
+  readonly variant?: TooltipVariant;
+}) {
+  // Base UI types a trigger's element as a button; whatever it renders, it is the element measured.
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const [open, setOpen] = useState(false);
+  return (
+    <Tooltip
+      onOpenChange={(next) => {
+        setOpen(next && trigger.current !== null && wordsOutOfSight(trigger.current));
+      }}
+      open={open}
+    >
+      <TooltipTrigger ref={trigger} render={render}>
+        {children}
+      </TooltipTrigger>
+      <TooltipPopup side={side} variant={variant}>
+        {whole}
+      </TooltipPopup>
+    </Tooltip>
+  );
+}
+
 export {
   TooltipProvider,
   TooltipCreateHandle,
@@ -209,4 +262,5 @@ export {
   TooltipTrigger,
   TooltipPopup,
   TooltipScrollDismissArea,
+  TooltipWhole,
 };

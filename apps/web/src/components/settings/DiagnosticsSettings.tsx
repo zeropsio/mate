@@ -44,7 +44,7 @@ import { ChartPlot, ChartReadout, ChartReadoutRow } from "../ui/chart";
 import { Button, InlineButton } from "../ui/button";
 import { ScrollArea } from "../ui/scroll-area";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/tooltip";
 import { toastManager } from "~/lib/toasts";
 import { EmptyState } from "../ui/empty";
 import { Loading } from "../ui/loading";
@@ -447,14 +447,13 @@ function ProcessDiagnosticsTable({
                     <Text variant="code">{formatBytes(process.rssBytes)}</Text>
                   </TableCell>
                   <TableCell tone="muted">
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={<span className="block truncate">{process.command}</span>}
-                      />
-                      <TooltipPopup side="top" variant="code">
-                        {process.command}
-                      </TooltipPopup>
-                    </Tooltip>
+                    <TooltipWhole
+                      render={<span className="block truncate" />}
+                      side="top"
+                      variant="code"
+                    >
+                      {process.command}
+                    </TooltipWhole>
                   </TableCell>
                   <TableCell align="end" tone="muted">
                     <Text variant="code">{process.pid}</Text>
@@ -702,14 +701,13 @@ function ProcessResourceHistoryTable({
                     <Text variant="code">{formatBytes(process.maxRssBytes)}</Text>
                   </TableCell>
                   <TableCell tone="muted">
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={<span className="block truncate">{process.command}</span>}
-                      />
-                      <TooltipPopup side="top" variant="code">
-                        {process.command}
-                      </TooltipPopup>
-                    </Tooltip>
+                    <TooltipWhole
+                      render={<span className="block truncate" />}
+                      side="top"
+                      variant="code"
+                    >
+                      {process.command}
+                    </TooltipWhole>
                   </TableCell>
                   <TableCell align="end" tone="muted">
                     <Text variant="code">{process.pid}</Text>

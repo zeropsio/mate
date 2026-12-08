@@ -19,7 +19,7 @@ import { WrittenChanges } from "~/components/chat/FileWriteDetail";
 import { writtenAtWords, writtenFileRefusalWords } from "~/components/chat/fileWrites.logic";
 import { PanelBar } from "~/components/ui/panel-bar";
 import { Text } from "~/components/ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { TooltipWhole } from "~/components/ui/tooltip";
 import { useClientSettings } from "~/hooks/useSettings";
 import { threadFileWritesCommands } from "~/state/threadFileWritesCommands";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -77,16 +77,14 @@ export default function WrittenFilePanel({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
       <PanelBar data-surface-subheader>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <span className="min-w-0 flex-1 truncate font-mono text-caption text-foreground" />
-            }
-          >
-            {path}
-          </TooltipTrigger>
-          <TooltipPopup side="top">{path}</TooltipPopup>
-        </Tooltip>
+        <TooltipWhole
+          render={
+            <span className="min-w-0 flex-1 truncate font-mono text-caption text-foreground" />
+          }
+          side="top"
+        >
+          {path}
+        </TooltipWhole>
         {read.state === "read" ? (
           <Text className="shrink-0" data-written-at variant="note">
             {writtenAtWords(mate, formatShortTimestamp(read.file.writtenAt, timestampFormat))}

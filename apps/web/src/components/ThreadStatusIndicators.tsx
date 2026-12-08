@@ -21,7 +21,7 @@ import { threadStatusPill, type ThreadStatusPill } from "@t3tools/client-runtime
 import { THREAD_STATUS_TONE_CLASSES } from "./Sidebar.logic";
 import type { SidebarThreadSummary } from "../types";
 import { Dot } from "./ui/dot";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "./ui/tooltip";
 import { Separator } from "~/components/ui/separator";
 
 interface PrStatusIndicator {
@@ -168,21 +168,20 @@ export function synchronizeTerminalPulse(event: AnimationEvent<SVGSVGElement>) {
 function ThreadStatusLabel({ status }: { status: ThreadStatusPill }) {
   const tone = THREAD_STATUS_TONE_CLASSES[status.toneId];
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            role="img"
-            aria-label={status.label}
-            className={`inline-flex items-center gap-1 text-3xs ${tone.textClass}`}
-          />
-        }
-      >
-        <Dot pulse={status.pulse} size="sm" tone={tone.dot} />
-        <span className="hidden md:inline">{status.label}</span>
-      </TooltipTrigger>
-      <TooltipPopup side="top">{status.label}</TooltipPopup>
-    </Tooltip>
+    <TooltipWhole
+      render={
+        <span
+          role="img"
+          aria-label={status.label}
+          className={`inline-flex items-center gap-1 text-3xs ${tone.textClass}`}
+        />
+      }
+      side="top"
+      whole={status.label}
+    >
+      <Dot pulse={status.pulse} size="sm" tone={tone.dot} />
+      <span className="hidden md:inline">{status.label}</span>
+    </TooltipWhole>
   );
 }
 
