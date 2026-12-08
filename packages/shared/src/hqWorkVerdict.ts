@@ -42,6 +42,16 @@ export const HqWorkStands = Schema.Struct({
   liveIn: Schema.NullOr(Schema.String),
 });
 
+/**
+ * Whether a Work can reach Production, HQ's one answer in every state: `false` with why while the
+ * application's production lies outside Mate or Production is not delivered from its repository.
+ */
+export const HqWorkReach = Schema.Struct({
+  production: Schema.Boolean,
+  reason: Schema.optionalKey(Schema.Literals(["outside-production", "not-production"])),
+});
+export type HqWorkReach = typeof HqWorkReach.Type;
+
 /** A standing named by its Work key: for Live work, the landed release whose membership brought it. */
 export const HqWorkKeyStands = Schema.Struct({
   ...HqWorkStands.fields,
@@ -74,5 +84,6 @@ export const HqWorkVerdict = Schema.Struct({
   holder: Schema.optionalKey(HqWorkHolder),
   acceptedBy: Schema.optionalKey(Schema.String),
   askedOf: Schema.optionalKey(Schema.String),
+  reach: Schema.optionalKey(HqWorkReach),
 });
 export type HqWorkVerdict = typeof HqWorkVerdict.Type;

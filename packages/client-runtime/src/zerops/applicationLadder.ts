@@ -15,14 +15,6 @@ export interface ApplicationLadder<Environment extends LadderEnvironment = Ladde
   readonly production: "mate" | "outside" | "none" | undefined;
 }
 
-/**
- * Whether an application's work goes on from Merged to Live: not where its production is deployed
- * outside Mate or there is none. Until HQ has said, it does.
- */
-export function workGoesLive(ladder: Pick<ApplicationLadder, "production"> | undefined): boolean {
-  return ladder?.production !== "outside" && ladder?.production !== "none";
-}
-
 /** Project HQ's environment facts without reading deploy progress. */
 export function applicationLadder<Environment extends LadderEnvironment>({
   environments,

@@ -6,11 +6,18 @@ import {
   HqWorkAsk,
   HqWorkFailures,
   HqWorkHolder,
+  HqWorkReach,
   HqWorkStands,
   HqWorkState,
 } from "./hqWorkVerdict.ts";
 
-export { HqWorkAsk, HqWorkAskKind, HqWorkState, HqWorkVerdict } from "./hqWorkVerdict.ts";
+export {
+  HqWorkAsk,
+  HqWorkAskKind,
+  HqWorkReach,
+  HqWorkState,
+  HqWorkVerdict,
+} from "./hqWorkVerdict.ts";
 
 const Keys = Schema.Array(Schema.String);
 
@@ -31,6 +38,7 @@ export const HqWorkRow = Schema.Struct({
   busy: HqWorkActivity,
   failed: HqWorkFailures,
   stands: Schema.NullOr(HqWorkStands),
+  reach: Schema.optionalKey(HqWorkReach),
 });
 export type HqWorkRow = typeof HqWorkRow.Type;
 

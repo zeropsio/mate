@@ -467,8 +467,8 @@ function board(
      * their Mates ask her, the tasks she put.
      */
     readonly waiting?: ReadonlySet<string>;
-    /** Whether the shop's work goes on from Merged to Live: no production Mate delivers to. */
-    readonly goesLive?: boolean;
+    /** Whether HQ says the shop's work can reach Production (its tasks' `work.reach`): it does by default. */
+    readonly reaches?: boolean;
     /** Mara's Mates' crews, by project, as Take offers them: none by default. */
     readonly crews?: Readonly<Record<string, ReadonlyArray<TakeCrew>>>;
   } = {},
@@ -479,9 +479,13 @@ function board(
     read: {
       state: "known",
       board: boardOf(
-        tasks.map((each) =>
-          more.queued?.includes(each.id) === true ? { ...each, startedAt: null } : each,
-        ),
+        tasks.map((each) => {
+          const task =
+            more.queued?.includes(each.id) === true ? { ...each, startedAt: null } : each;
+          return task.work === undefined
+            ? task
+            : { ...task, work: { ...task.work, reach: { production: more.reaches !== false } } };
+        }),
         NOW,
         {
           appId: "plant-shop",
@@ -510,7 +514,6 @@ function board(
       ),
     },
     spend: spendOf(spend),
-    ...(more.goesLive === undefined ? {} : { goesLive: more.goesLive }),
     onReadAgain: nothing,
     onOpen: nothing,
     onOpenConversation: nothing,
@@ -2371,7 +2374,7 @@ const PAGE_STATES: ReadonlyArray<{
           live: new Map(),
           waiting: new Set([FERTILISER.id]),
           released: () => "final",
-          goesLive: false,
+          reaches: false,
         })}
       />
     ),

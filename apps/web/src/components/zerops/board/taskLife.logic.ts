@@ -39,10 +39,6 @@ export function workSection(
   return lane === "unknown" ? undefined : lane;
 }
 
-/** Merged work whose release nothing reports: its line ends at Merged, with no Live ahead of it. */
-export const endsAtMerged = (status: TaskStatus): boolean =>
-  status === "merged" || status === "final";
-
 /** Whom a wait names where HQ names nobody. */
 const A_PERSON = "a person";
 
@@ -67,6 +63,7 @@ export type TaskLifeRow = Pick<
   | "status"
   | "lane"
   | "work"
+  | "reach"
   | "holder"
   | "position"
   | "briefQueued"
@@ -97,8 +94,6 @@ export interface TaskLifeInput {
    * not list it, and nothing is known of it beyond the Board.
    */
   readonly mood: "working" | "needs" | "idle" | null;
-  /** The application's work goes on from Merged to Live (`workGoesLive`); absent: it does. */
-  readonly goesLive?: boolean | undefined;
   /** Merged, where its changes stand on Stage in a line's words (`taskStageWords`); none: not said. */
   readonly stage?: { readonly words: string; readonly failed: boolean } | null | undefined;
 }
@@ -498,7 +493,8 @@ export function taskLife(input: TaskLifeInput): TaskLife {
   if (proposal !== null || row === null) {
     const words = proposal === null ? "On the Board" : PROPOSAL_WORDS[proposal];
     return {
-      ...workLine("notStarted", input.goesLive !== false),
+      // Before the Board holds it HQ has said nothing of its reach: its line has no Live stop.
+      ...workLine("notStarted", undefined),
       phase: 0,
       outcome: null,
       words,
@@ -514,7 +510,7 @@ export function taskLife(input: TaskLifeInput): TaskLife {
   }
   const standing = standingOf(row, input.holder, input.mood, input.stage);
   const crew = row.crew;
-  const line = workLine(row.work, input.goesLive !== false && !endsAtMerged(row.status));
+  const line = workLine(row.work, row.reach);
   return {
     ...line,
     phase: WORK_PHASE[row.work],

@@ -9,7 +9,6 @@
  */
 import {
   chatDraftlessWork,
-  workGoesLive,
   type MateWorkLine,
   type ZeropsProject,
   type ZeropsService,
@@ -311,12 +310,11 @@ export function useChangeMoment(
 ): {
   readonly process: WorkProcess | null;
   readonly reader: ProcessReader;
-  readonly goesLive: boolean;
+  readonly liveStop: boolean;
 } {
   const projectId = useMateOfEnvironment(environmentId)?.projectId;
   const { project, groupId } = useMateGroup(projectId);
   const changes = useMateChanges(change === null ? undefined : groupId, project, change !== null);
-  const taskPlacement = useChangePlacement(change === null ? groupId : undefined);
   const [now] = useState(() => Date.now());
   const repository = change?.repo;
   const number = change?.number;
@@ -347,7 +345,8 @@ export function useChangeMoment(
     () => ({ person, now, clock: clock ?? ((iso) => iso) }),
     [clock, now, person],
   );
-  return { process, reader, goesLive: work?.goesLive ?? workGoesLive(taskPlacement.ladder) };
+  // Without a change HQ has said nothing of its reach: its line has no Live stop.
+  return { process, reader, liveStop: process?.liveStop === true };
 }
 
 const NO_READER: ProcessPerson = { id: "", name: "You" };

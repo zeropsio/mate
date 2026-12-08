@@ -88,10 +88,10 @@ function Lead({ lead }: { readonly lead: WorkCardLead }) {
 /** The line and the card's word: where the work stands. */
 function Standing({
   at,
-  goesLive,
+  liveStop,
 }: {
   readonly at: WorkStanding;
-  readonly goesLive?: boolean | undefined;
+  readonly liveStop?: boolean | undefined;
 }) {
   return (
     <span className="me-1.5 flex shrink-0 items-center gap-3.5">
@@ -99,7 +99,7 @@ function Standing({
         at={at.stop - 1}
         pulse={at.pulse}
         said={`${at.stopName}, ${at.word}`}
-        stops={goesLive === false && at.stop !== 4 ? STOP_WORDS.slice(0, 3) : STOP_WORDS}
+        stops={liveStop === false ? STOP_WORDS.slice(0, 3) : STOP_WORDS}
         tone={STOPS_TONE[at.tone]}
       />
       <span className={standingWordClass(at.tone)}>{at.word}</span>
@@ -323,7 +323,10 @@ export function WorkCard({
           end={
             <>
               {head.line === undefined ? null : (
-                <Standing at={head.line} goesLive={isPieceCard(card) ? undefined : card.goesLive} />
+                <Standing
+                  at={head.line}
+                  liveStop={isPieceCard(card) ? undefined : card.process.liveStop}
+                />
               )}
               <MoreMenu items={menu} />
             </>

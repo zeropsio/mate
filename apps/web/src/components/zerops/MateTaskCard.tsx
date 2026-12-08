@@ -276,11 +276,7 @@ export function TaskHeadingEnd({
             at={standing.stop - 1}
             pulse={standing.pulse}
             said={`${WORK_PHASE_WORDS[standing.stop]}, ${standing.word}`}
-            stops={
-              standing.goesLive === false && standing.stop !== 4
-                ? STOP_WORDS.slice(0, 3)
-                : STOP_WORDS
-            }
+            stops={standing.liveStop === false ? STOP_WORDS.slice(0, 3) : STOP_WORDS}
             tone={STOPS_TONE[standing.tone]}
           />
         )}
@@ -587,14 +583,14 @@ function useChapterStanding(
   session: TaskSession,
   environmentId: EnvironmentId,
 ): { readonly standing: ChapterStanding | null; readonly worked: boolean } {
-  const { process, reader, goesLive } = useChangeMoment(environmentId, session.change);
+  const { process, reader, liveStop } = useChangeMoment(environmentId, session.change);
   return useMemo(() => {
     const standing = chapterStanding(process, taskRecordStanding(session), reader);
     return {
-      standing: standing === null ? null : { ...standing, goesLive },
+      standing: standing === null ? null : { ...standing, liveStop },
       worked: process !== null,
     };
-  }, [goesLive, process, reader, session]);
+  }, [liveStop, process, reader, session]);
 }
 
 /**

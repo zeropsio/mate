@@ -32,7 +32,6 @@ import {
   type ChangeStatus,
   type ReleaseEndedEvent,
   type StandingReader,
-  workGoesLive,
 } from "@t3tools/client-runtime/zerops";
 import type { ProcessPerson } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
@@ -549,7 +548,6 @@ export interface ChangeWork {
   readonly facts: WorkChangeFacts;
   readonly reader: ProcessPerson;
   readonly owner: ProcessPerson;
-  readonly goesLive?: boolean | undefined;
   /** The Board task HQ links it to, if any: its card stands in that task's chapter alone. */
   readonly taskId?: string | undefined;
 }
@@ -611,6 +609,7 @@ function changeWork(
       builtMs,
       // A Work HQ has not said stands nowhere: no stop and no step, never a Draft in progress.
       work: work === undefined || work === "unknown" ? undefined : work,
+      ...(change.work?.reach === undefined ? {} : { reach: change.work.reach }),
       ...(accepted === undefined ? {} : { accepted }),
       ...(pullRequest === undefined ? {} : { pullRequest }),
       check: previewCheck(change.previewBuild),
@@ -676,10 +675,7 @@ export function chatStandingRow(
       title,
       status,
       link: { appId: groupId, repo: repository, number },
-      work: {
-        ...changeWork(change, line, reader, builtMs, placement?.ladder),
-        goesLive: workGoesLive(placement?.ladder),
-      },
+      work: changeWork(change, line, reader, builtMs, placement?.ladder),
     },
     words: line.words ?? null,
     version: null,

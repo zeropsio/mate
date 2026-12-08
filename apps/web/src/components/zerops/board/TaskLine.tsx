@@ -356,7 +356,6 @@ export function useTaskLife(
   face: BoardFace | undefined,
   proposal: TaskProposal | null,
   stage?: TaskLifeInput["stage"],
-  goesLive?: boolean,
 ): {
   readonly life: TaskLife;
   /** The face state of the Mate that has it, as the menu draws it (`useHolderMood`). */
@@ -373,7 +372,7 @@ export function useTaskLife(
       ? null
       : (face?.name ?? (row.holder.kind === "pool" ? row.holder.name : row.holder.mate));
   return {
-    life: taskLife({ proposal, row, holder, mood, stage, goesLive }),
+    life: taskLife({ proposal, row, holder, mood, stage }),
     state,
     holder,
     holderWords: row === null ? null : holderWords(row.holder, face?.name ?? null),

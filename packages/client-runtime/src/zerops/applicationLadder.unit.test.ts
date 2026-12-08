@@ -4,7 +4,7 @@ import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import { expect, it } from "vite-plus/test";
 
-import { applicationLadder, changePressWords, workGoesLive } from "./applicationLadder.ts";
+import { applicationLadder, changePressWords } from "./applicationLadder.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
 
 // witness: packages/client-runtime/src/zerops/applicationLadder.ts | Checks this version again on today's main; Merge waits until it passes. → Checks this version again on today's main. Merge does not need it.
@@ -111,17 +111,4 @@ it("ZV487: HQ change and release press consequences have one client owner", () =
       );
     });
   expect(copies).toEqual([]);
-});
-
-// witness: packages/client-runtime/src/zerops/applicationLadder.ts |   return ladder?.production !== "outside" && ladder?.production !== "none"; →   return ladder?.production !== "none";
-it("ZV521: An application's work goes on from Merged to Live while Mate delivers its production or HQ has not yet said, and ends at Merged where its production is deployed outside Mate or there is none; breaks: every open row draws a Live stop the Board has no lane for, or a line drops a stop at merge", () => {
-  const goesLive = (production: "mate" | "outside" | "none" | undefined) =>
-    workGoesLive({ production });
-  expect({
-    mate: goesLive("mate"),
-    unread: goesLive(undefined),
-    noLadder: workGoesLive(undefined),
-    outside: goesLive("outside"),
-    none: goesLive("none"),
-  }).toEqual({ mate: true, unread: true, noLadder: true, outside: false, none: false });
 });

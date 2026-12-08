@@ -626,8 +626,8 @@ it("MN492: Until the Board's tasks, its changes with their Work and HQ's word on
   ]);
 });
 
-// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |   const line = workLine(row.work, input.goesLive !== false && !endsAtMerged(row.status)); →   const line = workLine(row.work, !endsAtMerged(row.status));
-it("MN472: An open task's ladder has four stops when Mate releases to production and ends at Merged when it does not", () => {
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |   const line = workLine(row.work, row.reach); →   const line = workLine(row.work, { production: true });
+it("MN472: A task's line has a Live stop only where HQ says its work can reach Production, and ends at Merged where HQ says it cannot or has not said; breaks: a task in an application with no Production, or whose repository Production is not delivered from, draws a Live stop it can never reach", () => {
   const underWay: HqAppTask = {
     id: "w",
     title: "Show delivery dates",
@@ -646,14 +646,27 @@ it("MN472: An open task's ladder has four stops when Mate releases to production
     pullRequest: null,
     link: null,
   };
-  const [working] = boardOf([underWay], 0, {}).lanes.progress;
-  if (working === undefined) throw new Error("Missing the task under way");
-  const taskStops = (goesLive: boolean) =>
-    taskLife({ proposal: null, row: working, holder: null, mood: null, goesLive }).stops.map(
+  const taskStops = (reach?: { readonly production: boolean }) => {
+    const work = { key: "t:w", title: underWay.title, state: "making" as const, stands: null };
+    const [working] = boardOf(
+      [{ ...underWay, work: reach === undefined ? work : { ...work, reach } }],
+      0,
+      {},
+    ).lanes.progress;
+    if (working === undefined) throw new Error("Missing the task under way");
+    return taskLife({ proposal: null, row: working, holder: null, mood: null }).stops.map(
       ({ name }) => name,
     );
-  expect(taskStops(true)).toEqual([...STOP_WORDS]);
-  expect(taskStops(false)).toEqual(STOP_WORDS.slice(0, 3));
+  };
+  expect({
+    reaches: taskStops({ production: true }),
+    refused: taskStops({ production: false }),
+    unsaid: taskStops(),
+  }).toEqual({
+    reaches: [...STOP_WORDS],
+    refused: STOP_WORDS.slice(0, 3),
+    unsaid: STOP_WORDS.slice(0, 3),
+  });
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |           return { kind: "glyph", glyph: item.work }; →           return mate;

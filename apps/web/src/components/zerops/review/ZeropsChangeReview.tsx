@@ -27,7 +27,6 @@ import {
   type RunVersionOffer,
   type RunDialog,
   reviewChangeVersion,
-  workGoesLive,
   type ConversationReader,
   type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
@@ -1343,6 +1342,7 @@ export function ChangeReviewView({
       {
         number: change.number,
         work,
+        ...(change.work?.reach === undefined ? {} : { reach: change.work.reach }),
         builtMs: props.builtMs,
         accepted: changeAccepted(change, (id) => personOf(id, nameOf)),
         pullRequest: openedPullRequest(pr),
@@ -1408,10 +1408,7 @@ export function ChangeReviewView({
         return;
     }
   };
-  const stopAt =
-    work === undefined
-      ? { stops: [], at: -1 }
-      : workLine(work, workGoesLive(props.delivery?.ladder));
+  const stopAt = work === undefined ? { stops: [], at: -1 } : workLine(work, change.work?.reach);
   const steps = process === undefined ? [] : processSteps(process, reader).steps;
   // HQ's Work gave the reader a step this read of the change cannot press yet: read it again,
   // the step's presses waiting until it is here.

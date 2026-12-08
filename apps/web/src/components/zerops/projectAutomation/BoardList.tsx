@@ -648,7 +648,7 @@ function TaskItem({
   const { verbs } = board;
   const face = faceOfRow(row, board);
   const stage = taskStageWords(row, stages);
-  const { life, state, holderWords } = useTaskLife(row, face, null, stage, board.goesLive);
+  const { life, state, holderWords } = useTaskLife(row, face, null, stage);
   const press = verbs?.pressOf(row.id) ?? RESTS;
   const { primary } = taskVerbs({
     row,

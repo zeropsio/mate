@@ -214,6 +214,8 @@ export interface BoardRow {
   readonly lane: Lane;
   /** The Work section HQ stands it in: where its line is lit (`workLine`). */
   readonly work: WorkState;
+  /** Whether its work can reach Production, as HQ says of its Work (`task.work`): its Live stop. */
+  readonly reach?: { readonly production: boolean } | undefined;
   readonly status: TaskStatus;
   readonly linkedStanding?: WorkState | undefined;
   readonly title: string;
@@ -675,6 +677,7 @@ export function boardOf(
       id: task.id,
       lane,
       work,
+      ...(task.work?.reach === undefined ? {} : { reach: task.work.reach }),
       status,
       ...(linkedStanding === undefined ? {} : { linkedStanding }),
       title: task.title,

@@ -8,7 +8,7 @@
  * card. A change HQ reports stands at the moment its facts say (`changeWorkProcess`).
  */
 import type { HqChange, HqChangeNext, HqChangePress } from "@t3tools/shared/hqChanges";
-import type { HqWork, HqWorkAsk, HqWorkState } from "@t3tools/shared/hqWork";
+import type { HqWork, HqWorkAsk, HqWorkReach, HqWorkState } from "@t3tools/shared/hqWork";
 
 import type { PressContext } from "../applicationLadder.ts";
 import { changeNextActor, ROLE_ACTORS } from "../changeStatus.ts";
@@ -29,6 +29,7 @@ import {
   workWordWithoutTurn,
 } from "../phaseWords.ts";
 import { BUILD_PHASE_WORDS } from "../buildWords.ts";
+import { workLiveStop } from "./workLadder.ts";
 import {
   draftAcceptor,
   heldDraftWords,
@@ -62,7 +63,6 @@ export interface WorkCardInput {
   readonly title: string;
   /** The Draft's number, once its Mate opened one. */
   readonly draft?: number | undefined;
-  readonly goesLive?: boolean | undefined;
   readonly process: WorkProcess;
 }
 
@@ -255,7 +255,8 @@ export interface ChapterStanding {
   readonly tone: WorkStanding["tone"] | "quiet";
   readonly pulse: boolean;
   readonly waits: boolean;
-  readonly goesLive?: boolean | undefined;
+  /** Whether its line has a Live stop (`workLiveStop`); none where no change stands for it. */
+  readonly liveStop?: boolean | undefined;
 }
 
 /**
@@ -540,6 +541,8 @@ export interface WorkChangeFacts {
   readonly number: number;
   /** Where HQ stands its work; absent until HQ's verdict is read. */
   readonly work: HqWorkState | undefined;
+  /** Whether HQ says its work can reach Production (`reach`): its line's Live stop. */
+  readonly reach?: HqWorkReach | undefined;
   /** How long its Mate built it, where the conversation knows. */
   readonly builtMs?: number | undefined;
   /** Accepted: when, and by whom where a person did (HQ's accepted version). */
@@ -583,7 +586,11 @@ export interface WorkChangeFacts {
  * has no steps.
  */
 export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): WorkProcess | null {
-  const work = { process: "work", ...frame } as const;
+  const work = {
+    process: "work",
+    ...frame,
+    liveStop: workLiveStop(change.work, change.reach),
+  } as const;
   // Checked with no accept HQ recorded: done, by nobody named, at no time.
   const accepted = change.accepted ?? {};
   const checking = change.check.some((part) => part.state !== "done");

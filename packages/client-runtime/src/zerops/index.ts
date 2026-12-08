@@ -486,7 +486,6 @@ export {
   changePressWords,
   changeUsesGithub,
   PREVIEW_BUILD_MAY_FINISH,
-  workGoesLive,
   type ApplicationLadder,
 } from "./applicationLadder.ts";
 export {

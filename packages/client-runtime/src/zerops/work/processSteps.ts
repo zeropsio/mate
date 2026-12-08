@@ -292,6 +292,8 @@ export type WorkProcess = {
   readonly crew?: ProcessCrew | undefined;
   /** A builder's own piece on its part: Work is the builder's, then its check on the part. */
   readonly part?: ProcessPart | undefined;
+  /** Whether its line has a Live stop: HQ says it can reach Production (`workLiveStop`). */
+  readonly liveStop?: boolean | undefined;
 } & WorkMoment;
 
 /** An application's release: offered, running, failed or live. */

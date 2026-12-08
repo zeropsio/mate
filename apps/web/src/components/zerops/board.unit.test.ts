@@ -831,7 +831,7 @@ const lifeOf = (
 const stopOf = (life: ReturnType<typeof taskLife>) =>
   life.at === -1 ? "none" : (life.stops[life.at]?.name ?? "none");
 
-// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |   const line = workLine(row.work, input.goesLive !== false && !endsAtMerged(row.status)); →   const line = workLine("making", input.goesLive !== false && !endsAtMerged(row.status));
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |   const line = workLine(row.work, row.reach); →   const line = workLine("making", row.reach);
 it("MN363: On a task card or sheet, the four-stop ladder follows the Work phase. Backlog leaves it unlit, failure keeps its phase, and a finished, stopped or dropped task has an outcome instead", () => {
   const rows = lifeRows([
     task({ id: "q", state: "queued", position: 1, source: put }),
@@ -901,25 +901,6 @@ it("MN363: On a task card or sheet, the four-stop ladder follows the Work phase.
     },
     { glyph: "stopped", word: "Dropped", reason: null, at: "2026-11-27T11:00:00Z" },
   ]);
-});
-
-// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |   const line = workLine(row.work, input.goesLive !== false && !endsAtMerged(row.status)); →   const line = workLine(row.work, input.goesLive !== false);
-it("MN364: A merged task's line ends at Merged where nothing says it goes live — HQ has not answered its release, or its application has no production Mate delivers to — and keeps Live ahead of it while it waits for the next release; breaks: a task whose release nobody reports stands one stop short of Live forever", () => {
-  const merged = (released?: "waiting" | "live" | "final") => {
-    const [row] = lifeRows([task({ id: "m", state: "merged", mate: sol })], released);
-    return row === undefined ? null : lifeOf(row).stops.map(({ name }) => name);
-  };
-  expect({
-    unanswered: merged(),
-    final: merged("final"),
-    waiting: merged("waiting"),
-    live: merged("live"),
-  }).toEqual({
-    unanswered: STOP_WORDS.slice(0, 3),
-    final: STOP_WORDS.slice(0, 3),
-    waiting: [...STOP_WORDS],
-    live: [...STOP_WORDS],
-  });
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |     waits: life.yours →     waits: false

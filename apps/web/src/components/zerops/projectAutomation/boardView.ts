@@ -92,10 +92,6 @@ export interface BoardView {
    * ends is known, and the Board stands read only once it has (`boardRead`).
    */
   readonly versions?: ReadonlyArray<LiveVersion> | "reading" | undefined;
-  /**
-   * Whether the application's task sheet has a Live stop (`workGoesLive`). Absent: it does.
-   */
-  readonly goesLive?: boolean | undefined;
 }
 
 /** What an Owner or Admin does with the sources, on the Board's page. */

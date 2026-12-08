@@ -102,12 +102,7 @@ export function BoardPage({
   const detail = useHqAppDetail(groupId);
   const openReview = useOpenReview();
   const navigate = useNavigate();
-  const { sections, stages, mateOf, goesLive } = useAppChanges(
-    groupId,
-    detail,
-    waits,
-    board.faceOf,
-  );
+  const { sections, stages, mateOf } = useAppChanges(groupId, detail, waits, board.faceOf);
   const picked = work === null ? null : workReference(work);
   // The picked work's sheet, over the page: each work opens at the right edge.
   const wide = useWorkSheetWide(work);
@@ -131,7 +126,6 @@ export function BoardPage({
       const made = row === undefined ? undefined : taskSheetChange(row);
       onWork(made === undefined ? taskWorkKey(id) : changeWorkKey(made.repo, made.number));
     },
-    goesLive,
     ...(release.offered || release.releasing ? { release } : {}),
     // Until HQ's navigation says the application, its releases and where its work ends are read.
     ...(flow === undefined && !groupsRead

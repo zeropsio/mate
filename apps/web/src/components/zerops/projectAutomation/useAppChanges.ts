@@ -1,7 +1,7 @@
 import type { NeedsYouItem } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
-import { flowChange, workGoesLive } from "@t3tools/client-runtime/zerops";
+import { flowChange } from "@t3tools/client-runtime/zerops";
 import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { useProjection } from "~/zerops/accountData";
 import { NO_MATE_ROWS, rowName } from "~/zerops/mateRowFallback";
@@ -107,5 +107,5 @@ export function useAppChanges(
       workRows,
     ],
   );
-  return { sections, stages, mateOf, goesLive: workGoesLive(placement.ladder) };
+  return { sections, stages, mateOf };
 }

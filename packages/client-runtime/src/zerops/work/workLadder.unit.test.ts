@@ -332,21 +332,27 @@ it("WSA93: Work progress follows the current check, Stage and carried release wi
   expect(workLadder(earlier).now.progress).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workLadder.ts | phase === null ? [] : goesLive || state === "live" ? rungOrder : rungOrder.slice(0, 3) → goesLive || state === "live" ? rungOrder : rungOrder.slice(0, 3)
-it("WSA96: The Work ladder lights In progress, In review, Merged or Live at the phase HQ records. Backlog is unlit, a project without a Mate production release has three stops, and ended work has no ladder", () => {
+const REACHES = { production: true } as const;
+
+// witness: packages/client-runtime/src/zerops/work/workLadder.ts | phase === null ? [] : workLiveStop(state, reach) ? rungOrder : rungOrder.slice(0, 3) → workLiveStop(state, reach) ? rungOrder : rungOrder.slice(0, 3)
+it("WSA96: The Work ladder lights In progress, In review, Merged or Live at the phase HQ records. Backlog is unlit, work HQ does not say can reach Production has three stops, and ended work has no ladder", () => {
   const drawn = (line: ReturnType<typeof workLine>) => ({
     names: line.stops.map(({ name }) => name),
     lit: line.stops[line.at]?.name,
   });
   const code = [...STOP_WORDS];
   const [progress, review, merged, live] = STOP_WORDS;
-  expect(drawn(workLine("notStarted", true))).toEqual({ names: code, lit: undefined });
-  expect(drawn(workLine("making", true))).toEqual({ names: code, lit: progress });
-  expect(drawn(workLine("checked", true))).toEqual({ names: code, lit: review });
-  expect(drawn(workLine("merged", true))).toEqual({ names: code, lit: merged });
-  expect(drawn(workLine("live", true))).toEqual({ names: code, lit: live });
-  expect(drawn(workLine("merged", false))).toEqual({ names: code.slice(0, 3), lit: merged });
-  expect(drawn(workLine("ended", true))).toEqual({
+  expect(drawn(workLine("notStarted", REACHES))).toEqual({ names: code, lit: undefined });
+  expect(drawn(workLine("making", REACHES))).toEqual({ names: code, lit: progress });
+  expect(drawn(workLine("checked", REACHES))).toEqual({ names: code, lit: review });
+  expect(drawn(workLine("merged", REACHES))).toEqual({ names: code, lit: merged });
+  expect(drawn(workLine("live", undefined))).toEqual({ names: code, lit: live });
+  expect(drawn(workLine("merged", { production: false, reason: "not-production" }))).toEqual({
+    names: code.slice(0, 3),
+    lit: merged,
+  });
+  expect(drawn(workLine("merged", undefined))).toEqual({ names: code.slice(0, 3), lit: merged });
+  expect(drawn(workLine("ended", REACHES))).toEqual({
     names: [],
     lit: undefined,
   });

@@ -152,10 +152,10 @@ export function ChangeWorkCard({
         running: false,
         change: { number: link.number, process },
       });
-      return request === null ? null : { ...request, goesLive: work.goesLive };
+      return request;
     }
     if (process === null) return null;
-    return { place: "chapter", title, draft: link.number, process, goesLive: work.goesLive };
+    return { place: "chapter", title, draft: link.number, process };
   }, [chaptered, crew, link.number, mateProjectId, piece, speaker, title, work]);
   const reader = useMemo<ProcessReader>(
     () => ({
@@ -420,7 +420,7 @@ function useChangeCardFacts(change: ChangeOfRow): ChangeCardFacts {
   // HQ offers the release (`projectRelease`), else setting Production up (`projectOffers`).
   const releaseAction = releaseOffered ? "release" : putLiveOffered ? "put-live" : undefined;
   const stage = useEnvironmentOffers()(link.appId)?.stage === true;
-  const production = change.work.goesLive === true;
+  const production = change.work.facts.reach?.production === true;
   return useMemo(
     () => ({ number: link.number, app, production, release: releaseAction, stage }),
     [app, link.number, production, releaseAction, stage],

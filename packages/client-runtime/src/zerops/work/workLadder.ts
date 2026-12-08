@@ -1,6 +1,6 @@
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationJob } from "@t3tools/shared/hqStream";
-import type { HqWorkRow } from "@t3tools/shared/hqWork";
+import type { HqWorkReach, HqWorkRow } from "@t3tools/shared/hqWork";
 
 import { previewBuildParts } from "../partLook.ts";
 import {
@@ -254,13 +254,24 @@ export function workLadder(row: WorkStep, history: WorkLadderHistory = {}) {
 }
 
 /**
- * The line on a work card, lit at the recorded phase. Backlog leaves it unlit. Only work with
- * a production release has a Live stop, and ended work has an outcome instead of a line.
+ * Whether a work's line has a Live stop: only where HQ says this work can reach Production
+ * (`reach`), or it is live. Where HQ has not said, it has none.
  */
-export function workLine(state: WorkState, goesLive: boolean) {
+export function workLiveStop(
+  state: WorkState | "unknown" | undefined,
+  reach: HqWorkReach | undefined,
+): boolean {
+  return state === "live" || reach?.production === true;
+}
+
+/**
+ * The line on a work card, lit at the recorded phase. Backlog leaves it unlit. Only work HQ says
+ * can reach Production has a Live stop (`workLiveStop`), and ended work has an outcome instead of
+ * a line.
+ */
+export function workLine(state: WorkState, reach: HqWorkReach | undefined) {
   const phase = WORK_PHASE[state];
-  const ids =
-    phase === null ? [] : goesLive || state === "live" ? rungOrder : rungOrder.slice(0, 3);
+  const ids = phase === null ? [] : workLiveStop(state, reach) ? rungOrder : rungOrder.slice(0, 3);
   return {
     stops: ids.map((id) => ({ id, name: rungNames[id] })),
     at: (phase ?? 0) - 1,
