@@ -3,6 +3,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   buildsUnderWay,
   accountReadsAtom,
+  demandOf,
   NOT_READ_SERVICES,
   projectServicesAtom,
   projectsServicesAtom,
@@ -75,11 +76,13 @@ export function useAccountOrgId(): string | null {
   return useAccountDataOptional()?.orgId ?? null;
 }
 
+const NOTHING_DEMANDED = Atom.make<ReadonlyArray<DetailDemand>>([]);
+
 /**
  * What one projection derives for a key, or `fallback`'s value outside an account or without a
  * key. The store keeps one atom per projection and key, so asking again each render is free. The
  * details the projection declares it reads (`Projection.demand`) are held while the caller is
- * drawn with the key.
+ * drawn with the key, following what it names as its reads change.
  */
 export function useProjection<Key, Value>(
   projection: Projection<Key, Value>,
@@ -89,8 +92,12 @@ export function useProjection<Key, Value>(
   const account = useAccountDataOptional();
   const data = account?.data;
   const demandDetail = account?.demandDetail;
-  const demands =
-    key === null || projection.demand === undefined ? "" : JSON.stringify(projection.demand(key));
+  const demanded = useAtomValue(
+    data === undefined || key === null || projection.demand === undefined
+      ? NOTHING_DEMANDED
+      : data.project(demandOf(projection), key),
+  );
+  const demands = demanded.length === 0 ? "" : JSON.stringify(demanded);
   useEffect(() => {
     if (demandDetail === undefined || demands === "") return;
     const releases = (JSON.parse(demands) as ReadonlyArray<DetailDemand>).map(demandDetail);

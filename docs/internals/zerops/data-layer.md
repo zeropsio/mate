@@ -274,8 +274,9 @@ The object table in `oxlint-plugin-t3code/ownerMap.ts` names each object's direc
 names any surface may use: the read (`useProjection`), the session and the verbs. A door's
 `index.ts` exports only projections and interfaces, each with one doc line naming its facts, its
 question and the demand it reads from. A projection whose answer reads a detail nothing else holds
-declares that detail (`Projection.demand`), and `useProjection` holds it while its caller is drawn
-with the key, so no surface demands what a door answer reads. Every other export of a wire module,
+declares that detail (`Projection.demand`), named from what it reads now (a version it awaits by
+id), and `useProjection` holds it while its caller is drawn with the key, following it as it
+changes, so no surface demands what a door answer reads. Every other export of a wire module,
 of the account store or of a module whose imports reach either is a raw name, except an owner
 row's `answer` names. `scripts/check-owner-map.ts` counts each raw name's uses in UI files (a file
 with JSX, a web file outside `zerops/` and `state/`, a mobile file; never a file an owner row

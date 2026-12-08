@@ -43,7 +43,7 @@ export const spendOfPlace: Projection<ProjectKey, PlaceSpendRead> = {
   name: "placeSpend",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   equals: sameValue,
-  demand: ({ projectId }) => [{ family: "placeSpend", ownerId: projectId }],
+  demand: (_read, { projectId }) => [{ family: "placeSpend", ownerId: projectId }],
   derive: (read, key) => {
     const fact = read.fact("placeSpend", key.projectId);
     if (fact.kind !== "known") {

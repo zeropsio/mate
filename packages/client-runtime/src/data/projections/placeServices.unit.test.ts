@@ -2,6 +2,8 @@ import { expect, it } from "vite-plus/test";
 
 import type { ZeropsTopologyService } from "../../zerops/topology.ts";
 import { detailScopeOf } from "../demand.ts";
+import { emptyAccount } from "../model.ts";
+import { readsOfState } from "../store.ts";
 import { placeSpendScope } from "../families/placeSpend.ts";
 import { usageScope } from "../families/usage.ts";
 import type { ProjectTopologySnapshot } from "./inventoryTopology.ts";
@@ -240,15 +242,16 @@ it("PJ273: A managed HA service reads its scaling as HA with its containers, in 
   ).toEqual(["HA · 3"]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/index.ts | { family: "usage", ownerId: usageOwnerOf(orgId, projectId) }, → { family: "usage", ownerId: projectId },
+// witness: packages/client-runtime/src/data/projections/place/index.ts | [{ family: "usage", ownerId: usageOwnerOf(orgId, projectId) }]; → [{ family: "usage", ownerId: projectId }];
 it("PJ283: A place's services and its spend hold, while drawn, the very reads their answers come from: its project's current use and billing's read of the place; breaks: a place's meters or its service costs read as waiting for as long as it is shown", () => {
   const scopesOf = (demands: ReadonlyArray<Parameters<typeof detailScopeOf>[1]> | undefined) =>
     (demands ?? []).map((demand) => detailScopeOf("acme", demand));
   const key = { orgId: "acme", projectId: "zerops-prod", viewer: undefined };
+  const reads = readsOfState(emptyAccount);
   expect({
-    services: scopesOf(placeServices.demand?.(key)),
-    dev: scopesOf(mateServices.demand?.(key)),
-    spend: scopesOf(placeSpend.demand?.(key)),
+    services: scopesOf(placeServices.demand?.(reads, key)),
+    dev: scopesOf(mateServices.demand?.(reads, key)),
+    spend: scopesOf(placeSpend.demand?.(reads, key)),
   }).toEqual({
     services: [usageScope("acme", "acme/zerops-prod")],
     dev: [usageScope("acme", "acme/zerops-prod")],

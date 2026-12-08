@@ -62,10 +62,38 @@ export interface Projection<Key, Value> {
   /** The key's identity, for one atom per projection and key. */
   readonly keyOf: (key: Key) => string;
   /**
-   * The details its answer reads that nothing reads until a reader holds them: a reader holds
-   * them for as long as it draws the answer (`useProjection`). None for an answer on navigation.
+   * The details its answer reads that nothing reads until a reader holds them, named from what it
+   * reads now (a version it awaits): a reader holds them for as long as it draws the answer
+   * (`useProjection`), following them as they change. None for an answer on navigation.
    */
-  readonly demand?: (key: Key) => ReadonlyArray<DetailDemand>;
+  readonly demand?: (read: ProjectionReads, key: Key) => ReadonlyArray<DetailDemand>;
+}
+
+const sameDemands = (left: ReadonlyArray<DetailDemand>, right: ReadonlyArray<DetailDemand>) =>
+  left.length === right.length && JSON.stringify(left) === JSON.stringify(right);
+const demandProjections = new WeakMap<object, Projection<never, ReadonlyArray<DetailDemand>>>();
+const NO_DEMANDS: ReadonlyArray<DetailDemand> = [];
+
+/**
+ * A projection's demand as a projection of its own: what a holder holds now for a key,
+ * recomputed only when a read it named it from changes.
+ */
+export function demandOf<Key, Value>(
+  projection: Projection<Key, Value>,
+): Projection<Key, ReadonlyArray<DetailDemand>> {
+  const held = demandProjections.get(projection) as
+    | Projection<Key, ReadonlyArray<DetailDemand>>
+    | undefined;
+  if (held !== undefined) return held;
+  const { demand } = projection;
+  const made: Projection<Key, ReadonlyArray<DetailDemand>> = {
+    name: `${projection.name}:demand`,
+    keyOf: projection.keyOf,
+    derive: (read, key) => (demand === undefined ? NO_DEMANDS : demand(read, key)),
+    equals: sameDemands,
+  };
+  demandProjections.set(projection, made as Projection<never, ReadonlyArray<DetailDemand>>);
+  return made;
 }
 
 export interface AccountData {

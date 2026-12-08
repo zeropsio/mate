@@ -187,9 +187,10 @@ export interface MateService {
 }
 
 /** A place's current use, read while a surface draws its services. */
-const usageDemand = ({ orgId, projectId }: PlatformAccessKey): ReadonlyArray<DetailDemand> => [
-  { family: "usage", ownerId: usageOwnerOf(orgId, projectId) },
-];
+const usageDemand = (
+  _read: ProjectionReads,
+  { orgId, projectId }: PlatformAccessKey,
+): ReadonlyArray<DetailDemand> => [{ family: "usage", ownerId: usageOwnerOf(orgId, projectId) }];
 
 /**
  * `place.services`, `place.resources` · the place's Zerops project (its services, and their use

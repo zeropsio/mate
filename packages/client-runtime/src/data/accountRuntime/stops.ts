@@ -1,29 +1,24 @@
 /**
- * A stop's deployments join the account store's services, work and version projections.
- * A drawn stop reads the navigation services; an opened one holds its process history; versions absent
- * from the active listing are read by id. Closing the account releases every demand.
+ * Which stops surfaces draw now: a drawn stop reads what it runs (`stopRuns`), an opened one in
+ * detail, and the reads each names are held while it is drawn. Closing the account releases every
+ * demand.
  */
 import { Atom, type AtomRegistry } from "effect/reactivity";
 
-import { stopWork } from "../projections/stopWork.ts";
-import type { StopWork } from "../../zerops/flow/stopWork.ts";
 import { serviceRuns } from "../projections/serviceRuns.ts";
+import { readById, shownRuns, stopRuns } from "../projections/stopRuns.ts";
 import { versionSource } from "../projections/versionSource.ts";
 import type { VersionSource, ZeropsServiceDeployedVersion } from "../../zerops/serviceVersion.ts";
 import type { DetailDemand } from "../demand.ts";
-import { accountReadsAtom, projectServicesAtom, type AccountReads } from "../reads.ts";
+import { demandOf } from "../store.ts";
+import { accountReadsAtom, type AccountReads } from "../reads.ts";
 import {
   projectKeyOf,
   serviceKeyOf,
   type ProjectRef,
   type ServiceRef,
 } from "../../zerops/data/types.ts";
-import {
-  listedVersions,
-  stopServices,
-  unnamedVersions,
-  type StopService,
-} from "../../zerops/flow/deployment.ts";
+import type { StopService } from "../../zerops/flow/deployment.ts";
 import type { Known, Shown } from "../../zerops/knowledge/known.ts";
 
 export interface Stops {
@@ -58,16 +53,7 @@ interface Entry {
 }
 
 const UNREAD: Known<never> = { state: "unread", waitingFor: null };
-
-/** The store's word before an account is mounted: nothing read, nothing complete. */
-const NOT_READ: StopWork = {
-  source: { kind: "establishing" },
-  complete: false,
-  builds: [],
-  names: {},
-  lastBuilds: {},
-  active: {},
-};
+const stopDemand = demandOf(stopRuns);
 
 export function makeStops(atomRegistry: AtomRegistry.AtomRegistry): Stops {
   const entries = new Map<string, Entry>();
@@ -104,70 +90,24 @@ export function makeStops(atomRegistry: AtomRegistry.AtomRegistry): Stops {
     get: Atom.AtomContext,
     account: AccountReads | null,
     service: ServiceRef,
-  ): Shown<ZeropsServiceDeployedVersion> => {
-    if (account === null || account.orgId === null) return UNREAD;
-    const runs = get(
-      account.data.project(serviceRuns, { orgId: account.orgId, serviceId: service.serviceId }),
-    );
-    if (runs === "unread") return UNREAD;
-    if (runs === "absent")
-      return {
-        state: "failed",
-        failure: {
-          kind: "refused",
-          code: "serviceStackNotFound",
-          words: "The service is not there.",
-        },
-        atMs: 0,
-        attempt: 1,
-        retryAtMs: null,
-      };
-    return {
-      state: "known",
-      value: runs,
-      asOf: { ordinal: 0, atMs: 0 },
-      coverage: "complete",
-      freshness: { kind: "live" },
-    };
-  };
+  ): Shown<ZeropsServiceDeployedVersion> =>
+    account === null || account.orgId === null
+      ? UNREAD
+      : shownRuns(
+          get(
+            account.data.project(serviceRuns, {
+              orgId: account.orgId,
+              serviceId: service.serviceId,
+            }),
+          ),
+        );
 
   const servicesAtom = Atom.family((key: string) =>
     Atom.make((get): Shown<ReadonlyArray<StopService>> => {
       const demanded = get(demandedAtom(key));
-      if (demanded === null) return UNREAD;
-      const project = demanded.project;
-      const listing = { project, ...get(projectServicesAtom(project.projectId)) };
       const account = get(accountReadsAtom);
-      const listed = listedVersions(listing);
-      const work =
-        account === null || account.orgId === null
-          ? NOT_READ
-          : get(
-              account.data.project(stopWork, {
-                orgId: account.orgId,
-                projectId: project.projectId,
-                serviceIds: listed.map(({ serviceId }) => serviceId),
-              }),
-            );
-      return stopServices(
-        {
-          services: listing,
-          work,
-          versions: new Map(
-            listed.flatMap(({ versionId }) =>
-              versionId === null ? [] : [[versionId, sourceOf(get, account, versionId)] as const],
-            ),
-          ),
-          stated: new Map(
-            unnamedVersions(listing, work.names).map(({ service, versionId }) => [
-              versionId,
-              runsOf(get, account, service),
-            ]),
-          ),
-          detail: demanded.detail,
-        },
-        0,
-      );
+      if (demanded === null || account === null || account.orgId === null) return UNREAD;
+      return get(account.data.project(stopRuns, { orgId: account.orgId, ...demanded }));
     }),
   );
 
@@ -219,39 +159,25 @@ export function makeStops(atomRegistry: AtomRegistry.AtomRegistry): Stops {
   );
 
   /**
-   * The reads held now. Each version a demanded stop's service or an asked service runs that the
-   * active versions, though answered, do not hold, by id — and, once read, one the platform does
-   * not have, so its refusal stays to be said. And each opened stop's process history: what its
-   * earlier builds named the versions it may run again (a roll back pushes only their ids).
+   * The reads held now: what each drawn stop names (`stopRuns`' demand), and each version an
+   * asked service runs that the active versions, though answered, do not hold, by id — and, once
+   * read, one the platform does not have, so its refusal stays to be said.
    */
   const wantedReads = Atom.make((get) => {
     const account = get(accountReadsAtom);
-    const ids = new Set<string>();
-    const histories = new Set<string>();
-    const want = (versionId: string | null) => {
-      if (versionId === null) return;
-      const source = sourceOf(get, account, versionId);
-      if (source.kind === "awaited" || source.kind === "not-listed") ids.add(versionId);
-    };
+    const reads: Array<DetailDemand> = [];
+    if (account === null || account.orgId === null) return { account, reads };
+    const orgId = account.orgId;
     for (const key of get(demandedKeys).keys) {
       const demanded = get(demandedAtom(key));
-      if (demanded === null) continue;
-      if (demanded.detail) histories.add(demanded.project.projectId);
-      for (const { versionId } of listedVersions({
-        project: demanded.project,
-        ...get(projectServicesAtom(demanded.project.projectId)),
-      }))
-        want(versionId);
+      if (demanded !== null)
+        reads.push(...get(account.data.project(stopDemand, { orgId, ...demanded })));
     }
-    for (const { service } of get(heldServices).services.values()) want(unstatedOf(get, service));
-    const reads: ReadonlyArray<DetailDemand> = [
-      ...[...ids].map((ownerId) => ({ family: "version" as const, listing: "version", ownerId })),
-      ...[...histories].map((ownerId) => ({
-        family: "process" as const,
-        listing: "history",
-        ownerId,
-      })),
-    ];
+    for (const { service } of get(heldServices).services.values()) {
+      const versionId = unstatedOf(get, service);
+      if (versionId !== null && readById(sourceOf(get, account, versionId)))
+        reads.push({ family: "version", listing: "version", ownerId: versionId });
+    }
     return { account, reads };
   });
   /** Each read held, by family and owner, with its release, and the account holding them. */
