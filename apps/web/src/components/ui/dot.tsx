@@ -11,7 +11,8 @@ import { cn } from "~/lib/utils";
  * mark whose place already says what it means (a file's unsaved changes). `sm` is 6 px, for a
  * dense line and a corner; `md` is 8 px, before words. A dot that pulses marks work running now.
  * A corner dot is cut out of the ground it sits on by a 2 px ring in `--mark-ground` (the page's
- * ground unless a parent sets it), so it never melts into the icon under it.
+ * ground unless a parent sets it; a `Card` on the card ground sets its own), so it never melts
+ * into the icon under it.
  */
 const dotVariants = cva("inline-flex shrink-0 rounded-full", {
   defaultVariants: { size: "md" },

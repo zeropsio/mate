@@ -19,7 +19,9 @@ import { cn } from "~/lib/utils";
  * no ground of its own; `bed` is the well a picture stands in on a `wash` card: the page's own
  * ground showing through, lighter than the wash in a light theme and deeper in a dark one; `wash` is a card that stands out from its siblings by what it is, in a wash
  * of its tone with its hairline in it: the one next step on a surface (the default tone, the
- * primary's: what the person can act on), the Mate's own home (`ok`).
+ * primary's: what the person can act on), the Mate's own home (`ok`). A card on the card ground
+ * (`default`, `flat`, `flush`, `sheet`) is the ground a corner mark inside it is cut out of
+ * (`--mark-ground`).
  * `size` is its padding when its content is not rows that carry their own: `sm` for a card in a
  * list or a conversation, `md` for a card that stands alone on a page; `rows` is a card of rows
  * that light their own ground, 6 px around them so a lit row's corner sits inside the card's.
@@ -37,16 +39,16 @@ const cardVariants = cva("", {
   variants: {
     variant: {
       default:
-        "relative flex flex-col rounded-card border bg-card bg-clip-ground text-card-foreground shadow-xs/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-card)-1px)] before:shadow-edge",
-      flat: "relative flex flex-col rounded-card border border-[var(--zerops-flat-card-border)] bg-card text-card-foreground",
+        "relative flex flex-col rounded-card border bg-card [--mark-ground:var(--color-card)] bg-clip-ground text-card-foreground shadow-xs/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-card)-1px)] before:shadow-edge",
+      flat: "relative flex flex-col rounded-card border border-[var(--zerops-flat-card-border)] bg-card [--mark-ground:var(--color-card)] text-card-foreground",
       /** A full-width illustration in a container. A meter at its top takes the top border's place. */
       flush:
-        "relative flex flex-col overflow-hidden border-y border-[var(--zerops-flat-card-border)] bg-card text-card-foreground has-[>[data-slot=meter]]:border-t-0 @min-[720px]:rounded-sheet @min-[720px]:border-x",
+        "relative flex flex-col overflow-hidden border-y border-[var(--zerops-flat-card-border)] bg-card [--mark-ground:var(--color-card)] text-card-foreground has-[>[data-slot=meter]]:border-t-0 @min-[720px]:rounded-sheet @min-[720px]:border-x",
       inset: "relative flex flex-col rounded-control bg-foreground/4 text-card-foreground",
       well: "relative flex flex-col rounded-card bg-foreground/5 text-card-foreground",
       bed: "relative flex flex-col rounded-card bg-background/55 text-card-foreground",
       sheet:
-        "relative flex flex-col rounded-sheet border bg-card bg-clip-ground text-card-foreground shadow-xs/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-sheet)-1px)] before:shadow-edge",
+        "relative flex flex-col rounded-sheet border bg-card [--mark-ground:var(--color-card)] bg-clip-ground text-card-foreground shadow-xs/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-sheet)-1px)] before:shadow-edge",
       slot: "relative flex flex-col rounded-card border border-dashed border-border",
       wash: "relative flex flex-col rounded-card border text-card-foreground",
     },

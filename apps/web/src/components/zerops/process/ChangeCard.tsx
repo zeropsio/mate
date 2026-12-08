@@ -102,11 +102,7 @@ type DrawnProps = Omit<ChangeCardProps, "process" | "reader" | "facts"> & {
 function MinimisedCard({ model, number, title, onMinimised, onOpen, waits }: DrawnProps) {
   const name = model.tips[model.at]?.name ?? "";
   return (
-    <Card
-      className="[--mark-ground:var(--color-card)]"
-      data-change-card="minimised"
-      variant="default"
-    >
+    <Card data-change-card="minimised" variant="default">
       <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:px-4">
         <StopGlyph
           label={name}
@@ -183,11 +179,7 @@ function OpenCard({
   const run = model.run;
   const pictured = site.url !== undefined || site.reading === true;
   return (
-    <Card
-      className="@container [--mark-ground:var(--color-card)]"
-      data-change-card={model.at}
-      variant="default"
-    >
+    <Card className="@container" data-change-card={model.at} variant="default">
       <div className="grid min-w-0 gap-3 px-3 py-3.5 sm:px-4">
         <div className="flex min-w-0 items-start gap-2">
           <span className="flex h-6 items-center">
