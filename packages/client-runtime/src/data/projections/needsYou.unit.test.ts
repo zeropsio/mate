@@ -407,7 +407,7 @@ it("PJ219: A Draft another Draft holds waits only through its holder: Needs you 
 });
 
 // witness: packages/client-runtime/src/data/projections/needsYou.ts | const fact = read.stream(hqAppWorkScope(orgId, appId)).demanded → const fact = true
-it("PJ+1: Needs you takes a waiting Work's phase from its Mate's current Work in navigation while no open surface holds the application's Work, and from the Work row only while one does; breaks: the menu holds every application's Work to mark what waits, or marks it from a left application's stale row", () => {
+it("PJ231: Needs you takes a waiting Work's phase from its Mate's current Work in navigation while no open surface holds the application's Work, and from the Work row only while one does; breaks: the menu holds every application's Work to mark what waits, or marks it from a left application's stale row", () => {
   const { store, read } = account();
   const ask = { kind: "accept", since: at } as const;
   const current = {
@@ -484,7 +484,7 @@ it("PJ+1: Needs you takes a waiting Work's phase from its Mate's current Work in
 });
 
 // witness: packages/client-runtime/src/data/projections/needsYou.ts | mate === undefined ? (current?.projectId ?? told?.mateProjectId ?? null) : mate; → mate === undefined ? (current?.projectId ?? null) : mate;
-it("PJ+3: Needs you lists a waiting change that is not its Mate's current Work with that Mate and HQ's phase from navigation's change; breaks: the change waits in the count but on no Mate's row, card or conversation unless every application's Work is held", () => {
+it("PJ233: Needs you lists a waiting change that is not its Mate's current Work with that Mate and HQ's phase from navigation's change; breaks: the change waits in the count but on no Mate's row, card or conversation unless every application's Work is held", () => {
   const { store, read } = account();
   const ask = { kind: "accept", since: at } as const;
   app(store, {

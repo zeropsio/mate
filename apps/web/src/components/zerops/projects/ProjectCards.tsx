@@ -402,7 +402,7 @@ function useBoardWhileSeen(groupId: string, ahead: boolean) {
   }, [report, groupId]);
   // Shown once, a card stays shown; until the row's first fill it stands in with its neighbours.
   const [stood, setStood] = useState(false);
-  // Outside an account there is no detail to wait for, and out of sight no fill to stand with —
+  // Outside an account there is no Board to wait for, and out of sight no fill to stand with —
   // except for a first-row card, which fills with the row once it comes into sight.
   const shown =
     stood || (answered && (row === null || row.filled || orgId === null || (!seen && !heldAhead)));
@@ -740,7 +740,7 @@ function ProjectCard<T>({
   readonly ahead: boolean;
 }) {
   const { group, flow } = entry;
-  const { tasks: boardTasks, ...detail } = useBoardWhileSeen(group.groupId, ahead);
+  const { tasks: boardTasks, ...board } = useBoardWhileSeen(group.groupId, ahead);
   const quiet = entry.line ?? props.heldWords?.(group.groupId);
   const ready = cardReady(flow);
   const releaseDoor = props.renderReleaseVerb?.(entry);
@@ -822,8 +822,8 @@ function ProjectCard<T>({
     ...mateWaits.filter((wait) => wait.kind === "ask"),
     ...mateWaits.filter((wait) => wait.kind === "review"),
   ];
-  if (!detail.answered)
-    return <ProjectCardStandIn id={cardId(group.groupId)} label={group.name} ref={detail.ref} />;
+  if (!board.answered)
+    return <ProjectCardStandIn id={cardId(group.groupId)} label={group.name} ref={board.ref} />;
   return (
     // A card: the project, its places, its Mates, its changes — one light surface on the page (the
     // owner, 2026-10-12: "design wise it still needs to be light and beutiful"), what waits on you
@@ -834,7 +834,7 @@ function ProjectCard<T>({
       className={cn(ROW_CARD, focused && "motion-safe:animate-card-ring")}
       data-zerops-group={group.groupId}
       id={cardId(group.groupId)}
-      ref={detail.ref}
+      ref={board.ref}
       role="listitem"
     >
       <Card className="min-h-0 w-full" variant="sheet">
@@ -1069,7 +1069,7 @@ export function ProjectCards<T>({
   const scrolledTo = useRef<string | undefined>(undefined);
   const following = useRef(true);
   const [pulsed, setPulsed] = useState<string | undefined>(undefined);
-  // How many cards the first row shows, read once: they ask for their detail from mount.
+  // How many cards the first row shows, read once: they read their Board from mount.
   const [aheadCount] = useState(() => Math.ceil(window.innerWidth / CARD_STEP));
   useEffect(() => {
     if (focusGroup === undefined) return;

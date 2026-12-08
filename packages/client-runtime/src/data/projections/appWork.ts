@@ -179,11 +179,11 @@ function releaseStanding(read: ProjectionReads, orgId: string, app: HqAppValue) 
   return { facts, mayRelease };
 }
 
-/** The application Work release offer can be read independently of its rows. */
-export function appWorkRelease(read: ProjectionReads, orgId: string, appId: string) {
+/** The application Work's release action and the reader's permission for it, read independently of its rows. */
+function appWorkRelease(read: ProjectionReads, orgId: string, appId: string) {
   const summary = read.fact("hqAppWork", appWorkRecordId(appId, "work"));
   if (summary.kind !== "known" || summary.value.kind !== "summary") return undefined;
-  const { candidate, carries, gate, reason } = summary.value.value.release;
+  const { candidate, gate, reason } = summary.value.value.release;
   const app = read.fact("hqApp", appId);
   if (app.kind !== "known" || candidate === null) return undefined;
 
@@ -199,7 +199,7 @@ export function appWorkRelease(read: ProjectionReads, orgId: string, appId: stri
     mayRelease = viewer === undefined ? undefined : mayCreateProjects(viewer);
     if (mayRelease === true) releaseAction = "put-live";
   }
-  return { candidate, carries: carries?.length ?? 0, releaseAction, mayRelease };
+  return { releaseAction, mayRelease };
 }
 
 /**

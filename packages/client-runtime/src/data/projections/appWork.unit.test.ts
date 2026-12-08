@@ -415,7 +415,7 @@ it("PJ211: Work links directly to the conversation only when HQ names one holder
 });
 
 // witness: packages/client-runtime/src/data/projections/appWork.ts | if (offer == null || !offer.gate.allow || offer.inFlight !== null) return []; → if (offer == null || offer.inFlight !== null) return [];
-it("PJ+2: The release offer reads navigation's offer, its count and HQ's gate, while no application's Work is held; breaks: the menu and the overview say no release is ready unless every application's Work is held, or offer one HQ's gate refuses", () => {
+it("PJ232: The release offer reads navigation's offer, its count and HQ's gate, while no application's Work is held; breaks: the menu and the overview say no release is ready unless every application's Work is held, or offer one HQ's gate refuses", () => {
   const store = makeAccountStore(AtomRegistry.make());
   for (const input of [
     ...liveProjects(ORG, [{ id: "stage" }, { id: "prod" }]),
