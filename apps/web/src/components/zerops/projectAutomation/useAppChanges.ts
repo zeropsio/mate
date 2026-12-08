@@ -70,12 +70,21 @@ export function useAppChanges(
   const changes = detail.changes;
   // The Board's own read holds the application's Work (`useTaskBoard`): its rows say which build
   // of a change runs or failed.
-  const workRows = useHeldAppWork(groupId).rows;
+  const work = useHeldAppWork(groupId);
+  const workRows = work.rows;
+  // HQ's open Work: an open change it does not list (a Draft another Draft holds) is in no lane.
+  const phases = work.answer?.phases;
+  const listed = useMemo(
+    () => (phases === undefined ? undefined : new Set([...phases.making, ...phases.checked])),
+    [phases],
+  );
   const stages = useMemo(
     () => boardStagesOf(changes, placement, workRows),
     [changes, placement, workRows],
   );
-  const reading = detail.read !== "read" && detail.failure === null;
+  const reading =
+    (detail.read !== "read" && detail.failure === null) ||
+    (work.answer === undefined && !work.unavailable);
   const sections = useMemo(
     () =>
       reading
@@ -86,6 +95,7 @@ export function useAppChanges(
             ),
             workAsks: workAsksOf(waits),
             workRows,
+            listed,
             mateOf,
             ladder: placement.ladder,
             reader: {
@@ -105,6 +115,7 @@ export function useAppChanges(
       user?.id,
       waits,
       workRows,
+      listed,
     ],
   );
   return { sections, stages, mateOf };

@@ -356,7 +356,6 @@ export function ProjectAppBar({
     mateProjectId: "",
     tasks: parts.tasks,
     openWork: parts.openWork,
-    changes: [],
     builderWork: [],
     crews: [],
     live: parts.live,
@@ -514,8 +513,6 @@ export function MateAppBar({
     mateProjectId: mate.projectId ?? "",
     tasks,
     openWork: projectParts.openWork,
-    // A Draft another Draft holds stands as no row; unread while the application's Drafts are.
-    changes: groupId === null ? [] : (detail.changes ?? null),
     builderWork: pieces,
     crews: crewsInput,
     live: projectParts.live,

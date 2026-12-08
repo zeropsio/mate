@@ -192,7 +192,7 @@ next: MN542
 - MN225 — The full dialog names holders by title and offers Run it again only after a place is free
 - MN475 — The Mate's dot names its Work step and title when Work drives it, a provider limit says so, and a failed Mate without Work standing says Failed
 - MN462 — A Mate's menu line is its main conversation's last message — the Mate's words when it wrote last, the person's when they did — never its Work's standing, a step or a cue to the reader, and only its sign-in or its usage limit takes the line from it; breaks: a working Mate's row reads its step, or a change's title and state, instead of what was last said
-- MN441 — A combination counts as one draft in its Mate's standing even when HQ lists all four held drafts; breaks: the standing counts five drafts for one review
+- MN441 — A combination counts as one draft in its Mate's strip, because HQ's open Work lists only the combining Draft; breaks: the strip counts five drafts for one review
 - MN442 — The Overview card calls a Draft a draft
 - MN230 — The application menu takes its Mate standings from code changes
 - MN231 — A merged task waiting for production stands in Merged, a failed task stays in its working phase, a dropped task stands in Stopped, and Done holds only work that finished successfully without a change
@@ -244,7 +244,7 @@ next: MN542
 - MN294 — A stand-up zcp stopped before it touched anything offers no fix to its Mate, while what did not go through after it ran still does; breaks: the person is told to ask the Mate to fix a setup it just said only they can unblock
 - MN295 — A stand-up stopped because something it needs is missing offers Review of the project's open setup change where the result reads one, and no press where it reads none; breaks: the person is not led to the change the setup waits on
 - MN296 — Kept on GitHub reaches the Mate only once HQ holds the repository's main from GitHub, never the moment it is mounted; the card says the code is being brought in meanwhile; breaks: the Mate wakes to an empty repository and tells the person a person made it empty
-- MN299 — The Board hides a Draft another Draft holds, also one with an accepted version of its own and newer work on it, and merged chat work joins existing ended lanes by its recorded release position; breaks: a combined Draft reads In progress · Building on its own while its holder says it is part of it, or a chat change disappears after merge
+- MN299 — The Board's open lanes hold only the open changes HQ's Work lists, so a Draft another Draft holds stands in none, also one with an accepted version of its own and newer work on it, and merged chat work joins existing ended lanes by its recorded release position; breaks: a combined Draft reads In progress · Building on its own while its holder says it is part of it, or a chat change disappears after merge
 - MN492 — Until the Board's tasks, its changes with their Work and HQ's word on its releases have all answered, no lane holds a row or a count: while the tasks read there is no lane at all, and once they are in each lane stands with its heading and as many placeholders as it would show from what is in hand; breaks: a reloaded Board says In progress 4, Merged 3, Live 16 for seconds, then jumps to other lanes and counts
 - MN304 — Each ladder address names its place and the version that runs there
 - MN306 — The result box names HQ's merge recipient when Ask is offered and opens Review for the same change.

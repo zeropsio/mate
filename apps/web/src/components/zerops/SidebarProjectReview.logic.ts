@@ -9,7 +9,8 @@ import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatShortTimestamp } from "~/timestampFormat";
-import { useAccountDataOptional } from "~/zerops/accountData";
+import { mateOpenWork } from "@t3tools/client-runtime/data/projections/work";
+import { useAccountDataOptional, useProjection } from "~/zerops/accountData";
 import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import { useMatePreview } from "~/zerops/projectFlows";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
@@ -27,11 +28,7 @@ import {
   changeReference,
   workChangeTone,
 } from "@t3tools/client-runtime/zerops";
-import {
-  toldByItsHolder,
-  workNeedWord,
-  type WorkStep,
-} from "@t3tools/client-runtime/zerops/work/workStep";
+import { workNeedWord, type WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateFlowChange } from "@t3tools/client-runtime/zerops/projectFlow";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
@@ -136,7 +133,6 @@ export function mateStandingRows(
   workAsks?: ReadonlyMap<string, HqWorkAsk>,
 ): ReadonlyArray<MateStandingLine> {
   const lines = changes.flatMap((change) => {
-    if (toldByItsHolder(change)) return [];
     const row = changeStandingLine(change, reader, { previews });
     if (row?.workKind === undefined) return [];
     const { step, status, title, presses, review } = row;
@@ -235,16 +231,29 @@ export function mateWorkRows(work: HqMateWork | undefined): MateWorkRows {
   return { writersByChange };
 }
 
-/** The strip can describe live crew work on a Draft even when the pill has no reason to show it. */
+/** One open Work row HQ lists for a Mate (`mateOpenWork`), as far as the strip reads it. */
+type OpenWorkRow = { readonly change: { readonly repo: string; readonly number: number } | null };
+
+/**
+ * The strip's rows: the Mate's changes HQ lists as its open Work (`open`), so a Draft another
+ * Draft holds stands in none; it can describe live crew work on a Draft even when the pill has no
+ * reason to show it.
+ */
 export function mateWorkStandingRows(
   changes: ReadonlyArray<MateFlowChange>,
+  open: ReadonlyMap<string, OpenWorkRow>,
   reader: StandingReader,
   work: MateWorkRows,
   previews?: ChangePlacement["previews"],
   workAsks?: ReadonlyMap<string, HqWorkAsk>,
 ): ReadonlyArray<MateStandingLine> {
+  const listed = new Set(
+    [...open.values()].flatMap(({ change }) =>
+      change === null ? [] : [`${change.repo}#${String(change.number)}`],
+    ),
+  );
   return mateStandingRows(
-    changes,
+    changes.filter((change) => listed.has(`${change.repo}#${String(change.number)}`)),
     reader,
     ({ repo, number }) => work.writersByChange.get(repo)?.get(number)?.crewmates,
     previews,
@@ -253,6 +262,7 @@ export function mateWorkStandingRows(
 }
 
 const NO_ROWS: ReadonlyArray<MateStandingLine> = [];
+const OPEN_WORK_UNREAD = Atom.make(undefined);
 
 /** The chat's strip reads one Mate's admitted rows from the mounted account. */
 export function useZeropsMateStanding(mate: ZeropsMateIdentity | undefined) {
@@ -268,6 +278,13 @@ export function useZeropsMateStanding(mate: ZeropsMateIdentity | undefined) {
       ? mate?.groupId
       : undefined;
   const projectId = mate?.projectId;
+  const open = useProjection(
+    mateOpenWork,
+    orgId === null || groupId === undefined || projectId === undefined
+      ? null
+      : { orgId, appId: groupId, mateProjectId: projectId },
+    OPEN_WORK_UNREAD,
+  );
   const waits = useMateNeedsYou(projectId);
   const previews = useMatePreview(groupId, projectId);
   const changesAtom = useMemo(
@@ -296,7 +313,7 @@ export function useZeropsMateStanding(mate: ZeropsMateIdentity | undefined) {
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const mateName = mate?.name;
   const rows = useMemo(() => {
-    if (projectId === undefined || mateName === undefined) return NO_ROWS;
+    if (projectId === undefined || mateName === undefined || open === undefined) return NO_ROWS;
     const clock = (iso: string) => formatShortTimestamp(iso, timestampFormat);
     const reader: StandingReader = {
       mateName,
@@ -313,11 +330,19 @@ export function useZeropsMateStanding(mate: ZeropsMateIdentity | undefined) {
       changes?.filter((change) => change.mateProjectId === projectId) ??
       [];
     const asks = workAsksOf(waits);
-    return mateWorkStandingRows(mateChanges, reader, mateWorkRows(report?.work), previews, asks);
+    return mateWorkStandingRows(
+      mateChanges,
+      open,
+      reader,
+      mateWorkRows(report?.work),
+      previews,
+      asks,
+    );
   }, [
     changes,
     detail,
     mateName,
+    open,
     person,
     previews,
     projectId,

@@ -25,7 +25,7 @@ import {
 } from "./crew/crewLineUp.ts";
 import { FAILED_WORD, NEEDS_YOU_WORD } from "./phaseWords.ts";
 import { taskNotStarted } from "./work/taskWork.ts";
-import { workNeedWord, workUntoldByHolders, type WorkHolderChange } from "./work/workStep.ts";
+import { workNeedWord } from "./work/workStep.ts";
 
 /** The two stops a Mate's own work stands at on the pill: In progress (1) and In review (2). */
 export type BarStop = 1 | 2;
@@ -120,11 +120,6 @@ export interface MateBarInput {
    * and branches are never a row.
    */
   readonly openWork: ReadonlyArray<MateBarHqWork> | null;
-  /**
-   * The application's changes; `null` until read. A Draft another Draft holds stands as no row:
-   * its holder's row tells it, on the pill as on the Board.
-   */
-  readonly changes: ReadonlyArray<WorkHolderChange> | null;
   /** Its builders' own pieces on their way to a Draft and those its open Drafts carry. */
   readonly builderWork: ReadonlyArray<MateBarBuilderPiece>;
   /** The Mate's crews in the order they were made; `null` until each one's feed is read. */
@@ -398,28 +393,26 @@ export function mateBar(input: MateBarInput): MateBar {
   const runTask = mine.find((task) => runDoing?.task.id != null && task.id === runDoing.task.id);
   // The Mate's Drafts and changes are the open Work rows HQ lists as its own, at their state's stop,
   // with HQ's ask of the reader.
-  const drafted = workUntoldByHolders(input.openWork ?? [], input.changes ?? []).flatMap(
-    (work): ReadonlyArray<MateBarRow> => {
-      const stop = STOP_OF[work.state];
-      const change = work.change;
-      if (stop === undefined || change === null || work.mate !== mateProjectId) return [];
-      const failed = work.failed.length > 0;
-      const waits = work.ask !== null;
-      const row = {
-        key: keyOf(change),
-        title: work.title,
-        note: null,
-        stop,
-        number: change.number,
-        ...(failed ? { failed: true } : {}),
-        open: { kind: "change", ...change },
-      } as const;
-      const word = rowWord(work.ask === null ? null : workNeedWord(work.ask.kind), failed);
-      if (sameChange(runTask?.change, change)) return [runRow(row, waits, word)];
-      const piece = input.builderWork.find((each) => sameChange(each.draft, change));
-      return [{ ...row, waits, word, crew: piece === undefined ? null : pieceCrew(piece) }];
-    },
-  );
+  const drafted = (input.openWork ?? []).flatMap((work): ReadonlyArray<MateBarRow> => {
+    const stop = STOP_OF[work.state];
+    const change = work.change;
+    if (stop === undefined || change === null || work.mate !== mateProjectId) return [];
+    const failed = work.failed.length > 0;
+    const waits = work.ask !== null;
+    const row = {
+      key: keyOf(change),
+      title: work.title,
+      note: null,
+      stop,
+      number: change.number,
+      ...(failed ? { failed: true } : {}),
+      open: { kind: "change", ...change },
+    } as const;
+    const word = rowWord(work.ask === null ? null : workNeedWord(work.ask.kind), failed);
+    if (sameChange(runTask?.change, change)) return [runRow(row, waits, word)];
+    const piece = input.builderWork.find((each) => sameChange(each.draft, change));
+    return [{ ...row, waits, word, crew: piece === undefined ? null : pieceCrew(piece) }];
+  });
   // HQ holds a task taken into the Mate as its Work in making before it starts; it waits its turn
   // as the "+N", never as a row.
   const upNext = tasks === null ? [] : upNextOnMate(tasks, mateProjectId);
@@ -489,8 +482,7 @@ export function mateBar(input: MateBarInput): MateBar {
   );
   // The Board's Backlog, as the Board files it: nobody has taken a task HQ holds not started.
   const untaken = (tasks ?? []).filter((task) => taskNotStarted(task));
-  const whole =
-    tasks !== null && input.openWork !== null && input.changes !== null && crews !== null;
+  const whole = tasks !== null && input.openWork !== null && crews !== null;
   // The row the crew's run works leads In progress.
   const runKey = runAlone[0]?.key ?? runCarrier;
   const atStop1 = [

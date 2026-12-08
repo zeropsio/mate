@@ -479,8 +479,8 @@ it("MN210: A change with failed GitHub checks or a failed Rebuild, or one whose 
   );
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const active = (input.changes ?? []).filter((pull) => !pull.merged && !toldByItsHolder(pull)); → const active = (input.changes ?? []).filter((pull) => !pull.merged && (pull.heldBy === undefined || pull.acceptedVersion !== undefined));
-it("MN299: The Board hides a Draft another Draft holds, also one with an accepted version of its own and newer work on it, and merged chat work joins existing ended lanes by its recorded release position; breaks: a combined Draft reads In progress · Building on its own while its holder says it is part of it, or a chat change disappears after merge", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | return input.listed === undefined || input.listed.has(key) ? [{ pull, key }] : []; → return [{ pull, key }];
+it("MN299: The Board's open lanes hold only the open changes HQ's Work lists, so a Draft another Draft holds stands in none, also one with an accepted version of its own and newer work on it, and merged chat work joins existing ended lanes by its recorded release position; breaks: a combined Draft reads In progress · Building on its own while its holder says it is part of it, or a chat change disappears after merge", () => {
   const [draft, change] = literals.author;
   const mergedAt = "2026-12-01T10:00:00Z";
   const timeline = [
@@ -515,6 +515,8 @@ it("MN299: The Board hides a Draft another Draft holds, also one with an accepte
               },
             },
       ),
+      // HQ's Work lists the holder alone: the Draft it holds moves with it.
+      listed: new Set([`c:${change.repo}:${String(change.number)}`]),
       reader: { userId: "dana", person: () => undefined, clock: (at) => at },
     });
   const board = { state: "known", board: boardOf([], 0, {}) } as const;

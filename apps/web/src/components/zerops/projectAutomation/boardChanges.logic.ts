@@ -23,7 +23,6 @@ import {
   unnamedStandingReader,
 } from "@t3tools/client-runtime/zerops";
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
-import { toldByItsHolder } from "@t3tools/client-runtime/zerops/work/workStep";
 
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
@@ -93,7 +92,8 @@ export type BoardChangeMateOf = (projectId: string) =>
  * The application's changes as this reader's Board lists them, once HQ's standing of every open
  * one is read: open Drafts in `inProgress` and accepted changes in `inReview`, newest first in
  * each, the ones that ask the reader among them. A change merged or dropped is in neither, nor is
- * a Draft another Draft holds (`toldByItsHolder`): its holder's row tells it. Merged changes
+ * an open change HQ's Work does not list (`listed`): a Draft another Draft holds moves with its
+ * holder. Merged changes
  * carry their production position for the ended lanes, where their Stage or release build stands
  * by their `app-work` row (`workRows`), and HQ's ask of the reader.
  */
@@ -104,16 +104,24 @@ export function overviewSections(input: {
   readonly ladder?: ChangePlacement["ladder"];
   readonly workAsks?: ReadonlyMap<string, HqWorkAsk>;
   readonly workRows?: WorkRows;
+  /** HQ's open Work keys (`app-work` In progress and In review); none where HQ's Work is unread. */
+  readonly listed?: ReadonlySet<string> | undefined;
 }) {
-  const active = (input.changes ?? []).filter((pull) => !pull.merged && !toldByItsHolder(pull));
-  const read = active.flatMap((pull) => {
+  const active = (input.changes ?? []).flatMap((pull) => {
+    if (pull.merged) return [];
+    const key = changeWorkKey(pull.repository, pull.number);
+    return input.listed === undefined || input.listed.has(key) ? [{ pull, key }] : [];
+  });
+  const read = active.flatMap(({ pull, key }) => {
     const mate = input.mateOf?.(pull.mateProjectId);
     const reader = {
       ...input.reader,
       mateName: mate?.name ?? "Its Mate",
     };
     const line = flowStandingLine(pull, reader, { previews: mate?.previews });
-    return line === undefined || pull.standing === undefined ? [] : [{ pull, line, mate, reader }];
+    return line === undefined || pull.standing === undefined
+      ? []
+      : [{ pull, key, line, mate, reader }];
   });
   const open: BoardChangeRow[] = [];
   const drafts: BoardChangeRow[] = [];
@@ -122,13 +130,13 @@ export function overviewSections(input: {
       ({ pull: left }, { pull: right }) =>
         (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "") || right.number - left.number,
     );
-    for (const { pull, line, mate, reader } of read) {
+    for (const { pull, key, line, mate, reader } of read) {
       const { step } = line;
       // A change whose Work HQ has not said stands in no lane: it is never In progress by default.
       const state = workSection(step);
       if (state === undefined || state === "ended" || state === "merged" || state === "live")
         continue;
-      const ask = input.workAsks?.get(changeWorkKey(pull.repository, pull.number));
+      const ask = input.workAsks?.get(key);
       const asks = ask !== undefined;
       const author = pull.authorUserId ?? undefined;
       const authorName = author === undefined ? undefined : reader.person(author);

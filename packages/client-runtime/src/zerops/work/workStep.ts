@@ -1,12 +1,6 @@
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import {
-  changeWorkKey,
-  type HqWork,
-  type HqWorkAsk,
-  type HqWorkRow,
-  type HqWorkVerdict,
-} from "@t3tools/shared/hqWork";
+import type { HqWork, HqWorkAsk, HqWorkRow, HqWorkVerdict } from "@t3tools/shared/hqWork";
 
 import { changePressWords, type ApplicationLadder } from "../applicationLadder.ts";
 import { changePastActor, type StandingReader } from "../standingReader.ts";
@@ -313,35 +307,6 @@ type NamedChangeWork = Pick<HqChange, "repo" | "number"> &
     readonly liveTag?: string | undefined;
     readonly work?: (HqWorkVerdict & WorkStepRow) | undefined;
   };
-
-/**
- * A Draft another Draft holds (HQ's `heldBy`: its work was combined into that one) is told by its
- * holder: it stands as no row, wait or count of its own, wherever the Mate's work is counted or
- * listed (the pill, the Board), whether or not it has an accepted version of its own. HQ asks nobody
- * for it, so it waits on nobody.
- */
-export function toldByItsHolder(change: {
-  readonly [Field in "heldBy" | "standing"]?: HqChange[Field] | undefined;
-}): boolean {
-  return change.heldBy !== undefined && change.standing?.draft != null;
-}
-
-/** A change as far as its holder tells it (`toldByItsHolder`). */
-export type WorkHolderChange = Pick<HqChange, "repo" | "number" | "heldBy" | "standing">;
-
-/** HQ's Work rows less those of the Drafts their holder tells (`toldByItsHolder`). */
-export function workUntoldByHolders<Row extends Pick<HqWorkRow, "change">>(
-  rows: ReadonlyArray<Row>,
-  changes: ReadonlyArray<WorkHolderChange>,
-): ReadonlyArray<Row> {
-  const held = new Set(
-    changes.filter(toldByItsHolder).map((change) => changeWorkKey(change.repo, change.number)),
-  );
-  if (held.size === 0) return rows;
-  return rows.filter(
-    (row) => row.change === null || !held.has(changeWorkKey(row.change.repo, row.change.number)),
-  );
-}
 
 /** Project a named change, using its Work verdict whenever that read is present. */
 export function changeWorkStep(change: NamedChangeWork, app: WorkStepApp, reader: WorkStepReader) {

@@ -17,7 +17,6 @@ import {
   type MateBarTask,
 } from "./mateBar.ts";
 import { crewSeatOpens } from "./crew/crewLineUp.ts";
-import { standingLiterals } from "./standingLiterals.ts";
 import { crewAsking } from "./crew/crewRunStanding.ts";
 
 const LARK = "lark-project";
@@ -68,7 +67,6 @@ const input = (extra: Partial<MateBarInput>): MateBarInput => ({
   mateProjectId: LARK,
   tasks: [],
   openWork: [],
-  changes: [],
   builderWork: [],
   crews: [],
   live: "v0.4.1",
@@ -225,7 +223,7 @@ describe("mateBar", () => {
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts |     if (stop === undefined || change === null || work.mate !== mateProjectId) return []; →     if (stop === undefined || change === null) return [];
-  it("ZV578: A Mate's open work is the open Work rows HQ lists for it: its Drafts stand at their Work state's stop with HQ's ask of the reader as their word, and another Mate's Draft or a Draft another Draft holds stands nowhere on its pill; breaks: the pill counts a colleague's Mate's Draft as this Mate's, or a held Draft beside its holder, and says In review 2 while the Board's In review holds 1", () => {
+  it("ZV578: A Mate's open work is the open Work rows HQ lists for it: its Drafts stand at their Work state's stop with HQ's ask of the reader as their word, and another Mate's Draft stands nowhere on its pill; breaks: the pill counts a colleague's Mate's Draft as this Mate's and says In review 2 while the Board's In review holds 1", () => {
     const bar = mateBar(
       input({
         openWork: [
@@ -242,10 +240,6 @@ describe("mateBar", () => {
             state: "checked",
             mate: "moss-project",
           }),
-          held("hours", { change: { repo: "shop", number: 11 }, title: "Hours", state: "checked" }),
-        ],
-        changes: [
-          { repo: "shop", number: 11, heldBy: 7, standing: standingLiterals.working.standing },
         ],
       }),
     );
@@ -416,7 +410,7 @@ describe("mateBar", () => {
     });
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts | tasks !== null && input.openWork !== null && input.changes !== null && crews !== null; → true;
+  // witness: packages/client-runtime/src/zerops/mateBar.ts | const whole = tasks !== null && input.openWork !== null && crews !== null; → const whole = true;
   it("ZV541: A Mate's app bar counts its stops only once its tasks, HQ's open Work and every crew's feed are read, and its Board only once its tasks are; breaks: the pill says one number and then another while a conversation opens", () => {
     const started = task("wrap", { state: "working", taker: takenInto(LARK), startedAt: "t" });
     expect(mateBar(input({ tasks: [started], crews: null }))).toMatchObject({
