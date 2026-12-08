@@ -10,9 +10,9 @@ import { operationFailureWords } from "../hq/operationFailure.ts";
 import {
   failedProductionRelease,
   placeStandingLine,
-  placeLineAddress,
   type ProductionStandingInput,
 } from "./placeLine.ts";
+import type { AppAddress } from "../placeAddresses.ts";
 import type { StageLine, StageStanding } from "./stageLine.ts";
 import { workStep } from "./workStep.ts";
 
@@ -358,31 +358,48 @@ it("WSA86: Places word a structured operation failure through the operation's ow
   expect(line.details).toBe("Internal platform trace");
 });
 
-// witness: packages/client-runtime/src/zerops/work/placeLine.ts | return line.addresses.find(({ state, answers }) => isOpen({ place: line.kind, state, answers })); → return line.addresses.findLast(({ state, answers }) => isOpen({ place: line.kind, state, answers }));
+// witness: packages/client-runtime/src/zerops/work/placeLine.ts | const address = addressLink(firstAddress(place.addresses, { kind: "application" })); → const address = addressLink(place.addresses.findLast(({ open }) => open));
 it("WSA152: A place's line stands at its first serving address in the projection's order, a stage's as production's; breaks: Places and the navigation show one stage at two different addresses", () => {
-  const fallback = {
-    url: "https://app-1234.prg1.zerops.app",
+  const at = (url: string, place: "production" | "stage", open = true): AppAddress => ({
+    key: url,
+    host: url.replace(/^https:\/\//u, ""),
+    url,
+    place,
+    kind: place,
     part: "web",
     state: "live",
-    answers: "serves",
-  } as const;
-  const own = { ...fallback, url: "https://storefront.example/" };
-  const api = { ...own, url: "https://api.example/", part: "api" };
-  const stopped = { ...own, url: "https://stopped.example/", answers: "stopped" } as const;
+    answers: open ? "serves" : "stopped",
+    open,
+    tab: url,
+    line: [],
+    versionKey: undefined,
+  });
   // `applicationPlaces` order: own domains first, the `web` service's before the others'.
-  const addresses = [stopped, own, api, fallback];
+  const urls = [
+    "https://stopped.example/",
+    "https://storefront.example/",
+    "https://api.example/",
+    "https://app-1234.prg1.zerops.app",
+  ];
+  const addressesOf = (place: "production" | "stage") =>
+    urls.map((url, index) => at(url, place, index > 0));
   const line = placeStandingLine(
-    { kind: "production", standing: { chip: { state: "ok", version: tag } }, addresses },
+    {
+      kind: "production",
+      standing: { chip: { state: "ok", version: tag } },
+      addresses: addressesOf("production"),
+    },
     board,
   );
-  expect(line?.address).toEqual({ url: own.url, host: "storefront.example" });
+  expect(line?.address).toEqual({ url: "https://storefront.example/", host: "storefront.example" });
   const stageLine = placeStandingLine(
-    { kind: "stage", standing: { kind: "same", place, tag }, addresses },
+    { kind: "stage", standing: { kind: "same", place, tag }, addresses: addressesOf("stage") },
     board,
   );
-  expect(stageLine?.address).toEqual({ url: own.url, host: "storefront.example" });
-  expect(placeLineAddress({ kind: "production", addresses: [fallback] })?.url).toBe(fallback.url);
-  expect(placeLineAddress({ kind: "production", addresses: [] })).toBeUndefined();
+  expect(stageLine?.address).toEqual({
+    url: "https://storefront.example/",
+    host: "storefront.example",
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/work/stageLine.ts | job.service === repo && → true &&

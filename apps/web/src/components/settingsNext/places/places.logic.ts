@@ -6,10 +6,10 @@ import type {
   ServiceMark,
   StageReaders,
 } from "@t3tools/client-runtime/data/projections/place";
-import { isOpen, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+import { firstAddress, type AppAddress } from "@t3tools/client-runtime/zerops";
 import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { GroupFlowStop } from "@t3tools/client-runtime/zerops/groupFlow";
-import { environmentTitle, placeLineAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
+import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology";
 import type { StageLine } from "@t3tools/client-runtime/zerops/work/stageLine";
 import { gitTokenGuide } from "@t3tools/shared/gitTokenGuide";
@@ -226,7 +226,8 @@ export function settingsPlaceRow(
           .join(" · ") || undefined,
     version,
     since: version === undefined ? undefined : since,
-    previewUrl: state === "running" ? placeLineAddress(line)?.url : undefined,
+    previewUrl:
+      state === "running" ? firstAddress(line.addresses, { kind: "application" })?.url : undefined,
     brought: withheld != null ? undefined : input.brought,
     down: fix?.chip.state === "down",
     problem,
@@ -335,7 +336,7 @@ function placeAddressRows(
             : domainFaceWords(domain.face);
       const door: AddressDoor | undefined =
         address.state === "live"
-          ? placeServes && isOpen(address)
+          ? placeServes && address.open
             ? { kind: "site", url: address.url }
             : undefined
           : domain !== undefined && canOpenDomains && domainNeedsRecords(domain)
@@ -426,7 +427,7 @@ export function mateDevAddresses(
   mateProjectId: string,
 ): ReadonlyArray<DevAddress> {
   const own = addresses.filter(
-    (address) => address.mate?.projectId === mateProjectId && isOpen(address),
+    (address) => address.mate?.projectId === mateProjectId && address.open,
   );
   const seen = new Set<string>();
   return (["draft", "preview"] as const).flatMap((place) =>

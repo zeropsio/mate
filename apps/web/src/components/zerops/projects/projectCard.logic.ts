@@ -25,7 +25,7 @@ import {
   type RecipeReach,
 } from "@t3tools/client-runtime/zerops";
 import { UNREAD_ENVIRONMENT_LINE } from "@t3tools/client-runtime/zerops/hq";
-import type { PlaceVersionLine } from "@t3tools/client-runtime/zerops/placeVersion";
+import type { PlaceVersionLine } from "@t3tools/client-runtime/zerops";
 import { stageStanding, type CanonicalProjectFlow } from "@t3tools/client-runtime/data";
 import {
   environmentTitle,

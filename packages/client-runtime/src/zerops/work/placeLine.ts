@@ -1,9 +1,8 @@
 import type { HqEnvironmentId } from "@t3tools/contracts";
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
 
-import { isOpen } from "../addressAnswers.ts";
-import type { AppAddress } from "../appAddresses.ts";
-import type { PlaceVersionLine } from "../placeVersion.ts";
+import { firstAddress } from "../addressFirst.ts";
+import type { AppAddress } from "../placeAddresses.ts";
 import { OUTSIDE_MATE, type GroupFlowProduction } from "../groupFlow.ts";
 import { operationFailureWords } from "../hq/operationFailure.ts";
 import { PHASE_WORDS, PLACE_STATE_WORDS, PLACE_WORDS, WORK_PLACE_WORDS } from "../phaseWords.ts";
@@ -243,22 +242,12 @@ export function productionStanding(input: ProductionStandingInput): ProductionSt
   return { kind: "none", text: WORK_PLACE_WORDS.first };
 }
 
-type PlaceAddress = Pick<AppAddress, "url" | "part" | "state" | "answers">;
-
-/** A place stands at its first open address: `applicationPlaces` orders its own domains first. */
-export function placeLineAddress<Address extends PlaceAddress>(line: {
-  readonly kind: "production" | "stage";
-  readonly addresses: ReadonlyArray<Address>;
-}): Address | undefined {
-  return line.addresses.find(({ state, answers }) => isOpen({ place: line.kind, state, answers }));
-}
-
 function addressLink(first: { readonly url: string } | undefined) {
   if (first === undefined) return undefined;
   return { url: first.url, host: first.url.replace(/^[a-z]+:\/\//iu, "").replace(/\/+$/u, "") };
 }
 
-type Place = { readonly addresses: ReadonlyArray<PlaceAddress> } & (
+type Place = { readonly addresses: ReadonlyArray<AppAddress> } & (
   | {
       readonly kind: "production";
       readonly standing: ProductionStandingInput;
@@ -283,7 +272,8 @@ export function placeStandingLine(
   place: Place,
   reader: StageReader | { readonly kind: "settings"; readonly canAdd: boolean },
 ) {
-  const address = addressLink(placeLineAddress(place));
+  // A place stands at its first address, by the one rule (`firstAddress`).
+  const address = addressLink(firstAddress(place.addresses, { kind: "application" }));
   if (place.kind === "production") {
     return {
       ...productionStanding(place.standing),
@@ -317,8 +307,4 @@ export function namedAddress(address: AppAddress): AppAddress {
     tab: tab.startsWith(phase) ? PLACE_WORDS[place] + tab.slice(phase.length) : tab,
     line: placeNamedLine(line, place),
   };
-}
-
-export function namedPlaceVersion(version: PlaceVersionLine): PlaceVersionLine {
-  return { ...version, line: placeNamedLine(version.line, version.kind) };
 }

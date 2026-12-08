@@ -301,16 +301,10 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     owner: [
       `${PROJECTIONS}/place/applicationPlaces.ts`,
       `${RUNTIME}/publicRoutes.ts`,
-      `${RUNTIME}/appAddresses.ts`,
+      `${PROJECTIONS}/place/appAddresses.ts`,
       `${RUNTIME}/work/placeLine.ts`,
     ],
-    answer: [
-      "applicationPlaces",
-      "appAddresses",
-      "placeStandingLine",
-      "environmentTitle",
-      "placeLineAddress",
-    ],
+    answer: ["applicationPlaces", "appAddresses", "placeStandingLine", "environmentTitle"],
     derive: [],
     restricted: ["derivePublicRoutes"],
     inputs: {
@@ -463,7 +457,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "version labels",
     owner: [
-      `${RUNTIME}/placeVersion.ts`,
+      `${PROJECTIONS}/place/placeVersion.ts`,
       `${RUNTIME}/versionName.ts`,
       `${PROJECTIONS}/stopWork.ts`,
     ],

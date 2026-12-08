@@ -1280,6 +1280,7 @@ function StopState({ fixture }: { readonly fixture: StopFixture }) {
       ownDomain: !isPlatformSubdomain(route.host),
       state: "live" as const,
       answers: "serves" as const,
+      open: true,
     }))
     .sort((left, right) => Number(right.ownDomain) - Number(left.ownDomain));
   const release = fixture.release ?? RELEASE_NONE;

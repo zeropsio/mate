@@ -9,7 +9,7 @@
  */
 import { Failure } from "~/components/ui/failure";
 import { OUTSIDE_MATE_MEANS, PRODUCTION_OUTSIDE_MATE } from "@t3tools/client-runtime/zerops";
-import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import { ArrowUpRightIcon, GlobeIcon } from "lucide-react";
 import { useEffectEvent, useId, useLayoutEffect, useState, type ReactNode } from "react";
 

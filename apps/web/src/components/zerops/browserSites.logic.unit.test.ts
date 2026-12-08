@@ -1,8 +1,10 @@
 import { knownCopies } from "@t3tools/client-runtime/zerops/__fixtures__/addressFacts";
 import { expect, it } from "vite-plus/test";
-import { appAddresses, type AppAddressesInput } from "@t3tools/client-runtime/zerops";
-import type { AddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
-import { namedAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
+import {
+  placeAddressLines,
+  type AddressVersion,
+  type AppAddressesInput,
+} from "@t3tools/client-runtime/data";
 import { addressTime } from "./browserSites.logic";
 
 const address = {
@@ -33,7 +35,7 @@ function addressVersionLine(version: AddressVersion) {
       : version.role === "preview"
         ? [{ ...address, kind: "preview", standing: version.standing, observation: undefined }]
         : [];
-  return appAddresses({
+  return placeAddressLines({
     places,
     mates: [
       {
@@ -61,12 +63,10 @@ function addressVersionLine(version: AddressVersion) {
     ],
     services: {},
     formatMoment,
-  })
-    .map(namedAddress)[0]
-    ?.line.join(" · ");
+  }).addresses[0]?.line.join(" · ");
 }
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | answerLine(version, answers, versionLine(version, input.formatMoment)) → [address.tab]
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | answerLine(version, answers, versionLine(version, input.formatMoment)) → [address.tab]
 it("MN304: Each ladder address names its place and the version that runs there", () => {
   const at = new Date(2026, 10, 28, 8, 15).toISOString();
   const cases: ReadonlyArray<readonly [AddressVersion, string]> = [

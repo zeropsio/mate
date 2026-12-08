@@ -397,30 +397,16 @@ export {
   type ReleaseFailure,
   type ReleaseFailureReads,
 } from "./releaseFacts.ts";
-export {
-  addressAt,
-  addressAtUrl,
-  appAddresses,
-  addressGroups,
-  addressMatesInOrder,
-  addressPlaces,
-  appPlaceStops,
-  draftAddressLine,
-  firstAddress,
-  mateAddressSites,
-  isOpen,
-  readsAddressCopies,
-  reviewAddresses,
-  type AddressKind,
-  type AddressPlace,
-  type Answers,
-  type AppAddress,
-  type AppAddressesInput,
-  type AppPlaceAddressRead,
-  type MateAddressFacts,
-  type MateAddressSite,
-  type VersionsFrom,
-} from "./appAddresses.ts";
+export { addressAt, addressAtUrl, firstAddress } from "./addressFirst.ts";
+export { draftAddressLine, reviewAddresses } from "./draftAddress.ts";
+export type {
+  AddressKind,
+  AddressPlace,
+  Answers,
+  AppAddress,
+  PlaceVersionLine,
+  VersionsFrom,
+} from "./placeAddresses.ts";
 export { crewCopyAddress, crewCopyAddresses } from "./addressCopies.ts";
 export { runVersionSite, versionRunLabel, type RunVersionLabel } from "./addressRunning.ts";
 export { addressOpenTarget } from "./addressOpen.ts";

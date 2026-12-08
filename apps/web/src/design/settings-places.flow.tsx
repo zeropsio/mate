@@ -139,6 +139,7 @@ const outside: SettingsPlaceRow = {
       ownDomain: true,
       state: "live",
       answers: "unknown",
+      open: true,
     },
   ],
 };
@@ -202,6 +203,7 @@ const weather: PlaceAddresses = opened({
       ownDomain: false,
       state: "live",
       answers: "serves",
+      open: true,
     },
   ],
   zerops: [
@@ -243,6 +245,7 @@ const harborAddresses: PlaceAddresses = opened({
       ownDomain: true,
       state: "live",
       answers: "serves",
+      open: true,
     },
     {
       service: "web",
@@ -253,6 +256,7 @@ const harborAddresses: PlaceAddresses = opened({
       ownDomain: true,
       state: "pending",
       answers: "serves",
+      open: false,
     },
     {
       service: "web",
@@ -263,6 +267,7 @@ const harborAddresses: PlaceAddresses = opened({
       ownDomain: false,
       state: "live",
       answers: "serves",
+      open: true,
     },
     {
       service: "api",
@@ -273,6 +278,7 @@ const harborAddresses: PlaceAddresses = opened({
       ownDomain: false,
       state: "live",
       answers: "serves",
+      open: true,
     },
   ],
   domains: [
@@ -316,6 +322,7 @@ const stageAddresses: PlaceAddresses = opened({
       ownDomain: false,
       state: "live",
       answers: "serves",
+      open: true,
     },
   ],
   zerops: [
@@ -346,6 +353,7 @@ const euAddresses: PlaceAddresses = opened({
       ownDomain: false,
       state: "live",
       answers: "serves",
+      open: true,
     },
   ],
   zerops: [
@@ -686,6 +694,7 @@ const theoAddress = (
     ...(number === undefined ? {} : { change: { repo: "app", number } }),
     state: "live",
     answers: "serves",
+    open: true,
     tab: host,
     line: [],
     versionKey: undefined,

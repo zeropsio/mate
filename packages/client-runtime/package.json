@@ -231,10 +231,6 @@
       "types": "./src/zerops/agentSignIn.ts",
       "default": "./src/zerops/agentSignIn.ts"
     },
-    "./zerops/appAddresses": {
-      "types": "./src/zerops/appAddresses.ts",
-      "default": "./src/zerops/appAddresses.ts"
-    },
     "./zerops/activity/attribution": {
       "types": "./src/zerops/activity/attribution.ts",
       "default": "./src/zerops/activity/attribution.ts"
@@ -520,10 +516,6 @@
       "types": "./src/zerops/versionName.ts",
       "default": "./src/zerops/versionName.ts"
     },
-    "./zerops/placeVersion": {
-      "types": "./src/zerops/placeVersion.ts",
-      "default": "./src/zerops/placeVersion.ts"
-    },
     "./zerops/mateIdentity": {
       "types": "./src/zerops/mateIdentity.ts",
       "default": "./src/zerops/mateIdentity.ts"
@@ -667,6 +659,14 @@
     "./zerops/yourAppHas": {
       "types": "./src/zerops/yourAppHas.ts",
       "default": "./src/zerops/yourAppHas.ts"
+    },
+    "./zerops/addressFirst": {
+      "types": "./src/zerops/addressFirst.ts",
+      "default": "./src/zerops/addressFirst.ts"
+    },
+    "./zerops/placeAddresses": {
+      "types": "./src/zerops/placeAddresses.ts",
+      "default": "./src/zerops/placeAddresses.ts"
     },
     "./zerops/draftAddress": {
       "types": "./src/zerops/draftAddress.ts",

@@ -1,7 +1,6 @@
 import {
   addressAt,
   firstAddress,
-  isOpen,
   type AddressPlace,
   type AppAddress,
   type VersionsFrom,
@@ -40,7 +39,7 @@ export function browserVersions(
 ): ReadonlyArray<BrowserVersion> {
   const versions = new Map<string, { -readonly [K in keyof BrowserVersion]: BrowserVersion[K] }>();
   for (const address of addresses) {
-    if (!isOpen(address)) continue;
+    if (!address.open) continue;
     const key = versionKey(address);
     const version = versions.get(key);
     if (version === undefined)
@@ -92,7 +91,7 @@ export function browserView(
   if (read === "unavailable") return { kind: "unavailable" };
   const explicit = host === undefined ? undefined : addressAt(addresses, host);
   if (explicit !== undefined)
-    return isOpen(explicit)
+    return explicit.open
       ? { kind: "target", target: explicit }
       : { kind: "closed-address", message: closedAddressMessage(explicit) };
   const target = host === undefined ? firstAddress(addresses, from) : undefined;

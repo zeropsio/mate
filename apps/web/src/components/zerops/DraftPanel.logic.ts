@@ -1,4 +1,4 @@
-import { reviewAddresses, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+import { reviewAddresses, type AppAddress } from "@t3tools/client-runtime/zerops";
 import type { draftDisposition } from "@t3tools/client-runtime/zerops/draftLook";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { LinkedChangeState } from "~/zerops/useLinkedChange";

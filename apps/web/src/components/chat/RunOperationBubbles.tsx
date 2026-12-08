@@ -38,7 +38,7 @@ import {
 } from "./conversation.logic";
 import { useRunsPast } from "./useRunsPast";
 import { StatusBar } from "./StatusBar";
-import { versionNameLabel } from "@t3tools/client-runtime/zerops/placeVersion";
+import { versionNameLabel } from "@t3tools/client-runtime/zerops/versionName";
 import { ImportDetail } from "./ImportDetail";
 import { useStandupReading } from "../../zerops/activity/useStandupReading";
 import {

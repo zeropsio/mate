@@ -1,14 +1,14 @@
 import { changeWorkKey } from "@t3tools/shared/hqWork";
 import { expect, it } from "vite-plus/test";
 
-import { placeVersion } from "./placeVersion.ts";
+import { placeVersion } from "../data/projections/place/placeVersion.ts";
 
 const running = (sha: string) =>
   ({
     served: { name: undefined, commit: sha, sha, taggedBy: undefined, label: sha },
   }) as const;
 
-// witness: packages/client-runtime/src/zerops/placeVersion.ts | commit === undefined ? undefined : merged.find((entry) => sameCommit(commit, shaOf(entry))); → merged.at(0);
+// witness: packages/client-runtime/src/data/projections/place/placeVersion.ts | commit === undefined ? undefined : merged.find((entry) => sameCommit(commit, shaOf(entry))); → merged.at(0);
 it("ZV406: Stage names the merge it is serving even after a newer merge", () => {
   const deployed = {
     repo: "web",

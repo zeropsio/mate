@@ -447,6 +447,7 @@ function overviewStop(
       ownDomain: !host.endsWith(".zerops.app"),
       state: "live",
       answers: "serves",
+      open: true,
     })),
     services: {
       hostnames: ["web"],

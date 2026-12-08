@@ -1,12 +1,8 @@
 import { createContext, useContext, useCallback, type ComponentProps } from "react";
 import { ExternalLinkIcon, PanelRightIcon } from "lucide-react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import {
-  addressAtUrl,
-  isOpen,
-  type AddressPlace,
-  type AppAddress,
-} from "@t3tools/client-runtime/zerops/appAddresses";
+import { addressAtUrl } from "@t3tools/client-runtime/zerops/addressFirst";
+import type { AddressPlace, AppAddress } from "@t3tools/client-runtime/zerops/placeAddresses";
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import { useRightPanelStore } from "../rightPanelStore";
 import type { DraftAddressLink, DraftAddressResolver } from "../zerops/useDraftAddresses";
@@ -195,7 +191,7 @@ export function ServiceBrowserScope({
     (url) => {
       if (threadRef === null) return null;
       const address = addressAtUrl(addresses, url);
-      if (address === undefined || !isOpen(address)) return null;
+      if (address?.open !== true) return null;
       return () => useRightPanelStore.getState().openSite(threadRef, url);
     },
     [addresses, threadRef],

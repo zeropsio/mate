@@ -179,6 +179,19 @@ export {
 // The place lines' and places tag's rules over a flow the caller holds (the design harness draws its fixtures by them), and a chip in one sentence.
 export { applicationPlaceFacts, chipWords } from "./projections/place/placeLine.ts";
 export { applicationSites } from "./projections/project/projectSites.ts";
+// An application's address list over the Mate facts its hook holds: the Browser, the pill, the
+// panel and the Draft pane read it (`useAppAddresses`).
+export {
+  appPlaceStops,
+  mateAddressSites,
+  placeAddressLines,
+  readsAddressCopies,
+  type AddressVersion,
+  type AppAddressesInput,
+  type AppPlaceAddressRead,
+  type MateAddressFacts,
+  type MateAddressSite,
+} from "./projections/place/appAddresses.ts";
 export { dnsAdvice, NOT_READ_ADDRESSES } from "../zerops/placeAddresses.ts";
 export type {
   DnsRecord,

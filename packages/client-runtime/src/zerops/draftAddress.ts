@@ -1,8 +1,10 @@
 import { changeOfZcpAnswer, type ChangeLink, type HqChange } from "@t3tools/shared/hqChanges";
 
-import { addressAt, isOpen, type AppAddress } from "./appAddresses.ts";
+import { addressAt } from "./addressFirst.ts";
+import type { AppAddress } from "./placeAddresses.ts";
 import { readStringArray, readZeropsCardSource } from "./cards/decode.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
+import { PHASE_WORDS } from "./phaseWords.ts";
 import type { ZeropsCall } from "./model/types.ts";
 
 type HandedDraft = { readonly change: ChangeLink; readonly at: number };
@@ -90,7 +92,7 @@ export function draftAddress(input: {
           sameChange(change, { appId: input.groupId, ...currentChange }),
         )))
   ) {
-    return isOpen(address)
+    return address.open
       ? { kind: "live", address, href: input.url }
       : { kind: "unavailable", address };
   }
@@ -107,4 +109,52 @@ export function draftAddress(input: {
   )
     return { kind: "unavailable" };
   return { kind: "accepted", change: first.change, version };
+}
+
+/** A Draft's version as its address names it: its title and number. */
+export interface DraftAddressVersion {
+  readonly title?: string | undefined;
+  readonly number?: number;
+}
+
+/** A review can open only the copy or Preview that serves the work it shows. */
+export function reviewAddresses(
+  addresses: ReadonlyArray<AppAddress>,
+  change: Pick<HqChange, "mateProjectId" | "repo" | "number">,
+  look: { readonly draft: boolean; readonly version?: { readonly number: number } | undefined },
+) {
+  const matching = addresses.filter(
+    (address) =>
+      address.open &&
+      address.mate?.projectId === change.mateProjectId &&
+      address.change?.repo === change.repo &&
+      address.change.number === change.number,
+  );
+  return {
+    draft: look.draft ? matching.find(({ kind }) => kind === "draft") : undefined,
+    previews: matching.filter(({ kind, change }) => {
+      if (kind !== "preview") return false;
+      const placed = change?.preview;
+      return look.draft
+        ? placed?.kind === "work"
+        : placed?.kind === "version" && placed.number === look.version?.number;
+    }),
+  };
+}
+
+export function draftVersionParts(
+  { title, number }: DraftAddressVersion,
+  pooled: boolean,
+): ReadonlyArray<string | undefined> {
+  return [title, number === undefined ? undefined : `#${number}`, pooled ? "temporary" : undefined];
+}
+
+const hasWord = (word: string | undefined): word is string => word !== undefined && word !== "";
+
+/** A Draft's identity is also used while its pane waits for the on-demand address. */
+export function draftAddressLine(
+  version: DraftAddressVersion,
+  pooled: boolean,
+): ReadonlyArray<string> {
+  return [PHASE_WORDS.draft, ...draftVersionParts(version, pooled)].filter(hasWord);
 }

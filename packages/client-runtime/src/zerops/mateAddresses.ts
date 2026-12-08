@@ -1,7 +1,5 @@
 import { draftDisposition } from "./draftLook.ts";
-import type { ProductionVersion, StageVersion } from "./placeVersion.ts";
 import { classicCopyBranch } from "./serviceMap.ts";
-import type { PreviewAtAddress } from "./yourAppHas.ts";
 import type { ZeropsLease } from "@t3tools/contracts";
 import { normalizeGitRemoteUrl } from "@t3tools/shared/git";
 import {
@@ -11,12 +9,6 @@ import {
   type RepoListEntry,
 } from "@t3tools/shared/hqChanges";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
-
-export type AddressVersion =
-  | { readonly role: "draft"; readonly title?: string | undefined; readonly number?: number }
-  | { readonly role: "preview"; readonly standing: PreviewAtAddress }
-  | StageVersion
-  | ProductionVersion;
 
 export const isMateDraft = (change: HqChange, projectId: string): boolean =>
   change.mateProjectId === projectId &&

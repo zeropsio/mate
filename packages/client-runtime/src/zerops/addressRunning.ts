@@ -1,7 +1,7 @@
 import type { ZeropsVersionRun } from "@t3tools/contracts";
 import { DateTime } from "effect";
 
-import type { AppAddress } from "./appAddresses.ts";
+import type { AppAddress } from "./placeAddresses.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import type { AcceptedRunVersion } from "./runVersion.ts";
 
@@ -46,6 +46,7 @@ export function runVersionSite(run: ZeropsVersionRun, version?: RunVersionLabel)
         // The run publishes the addresses it serves at.
         state: "live",
         answers: "serves",
+        open: true,
         tab: `Running · ${version?.title ?? host}`,
         line,
         versionKey: run.id,

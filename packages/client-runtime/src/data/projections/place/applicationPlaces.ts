@@ -25,7 +25,7 @@
  * @module data/projections/place/applicationPlaces
  */
 import type { ZeropsProject } from "../../../zerops/api/project.ts";
-import { isOpen, serviceAnswers } from "../../../zerops/addressAnswers.ts";
+import { isOpen, serviceAnswers } from "./addressAnswers.ts";
 import { isZcpService } from "../../../zerops/candidates.ts";
 import { derivePublicRoutes, isPlatformSubdomain } from "../../../zerops/publicRoutes.ts";
 import { isRuntimeService } from "../../../zerops/topology.ts";
@@ -144,7 +144,10 @@ const reachable = (service: ServiceValue) => service.isSystem !== true && !isZcp
  */
 const PLACE_SERVICE = "web";
 
-const byOwnThenServiceThenPort = (left: PublicAddress, right: PublicAddress) =>
+const byOwnThenServiceThenPort = (
+  left: Omit<PublicAddress, "open">,
+  right: Omit<PublicAddress, "open">,
+) =>
   Number(right.ownDomain) - Number(left.ownDomain) ||
   Number(right.service === PLACE_SERVICE) - Number(left.service === PLACE_SERVICE) ||
   left.service.localeCompare(right.service, "en") ||
@@ -165,10 +168,10 @@ export function publicAddresses(
   services: ReadonlyArray<ServiceValue>,
   routings: ReadonlyArray<PublicRoutingValue>,
 ): ReadonlyArray<PublicAddress> {
-  const byUrl = new Map<string, PublicAddress>();
+  const byUrl = new Map<string, Omit<PublicAddress, "open">>();
   const byId = new Map(services.filter(reachable).map((service) => [service.id, service] as const));
   const ips = placeIps(project);
-  const put = (address: PublicAddress) => {
+  const put = (address: Omit<PublicAddress, "open">) => {
     const held = byUrl.get(address.url);
     // An address whose routing does not serve yet serves nothing, whatever else says so.
     if (held === undefined || STATE_ORDER[address.state] > STATE_ORDER[held.state])
@@ -221,11 +224,13 @@ export function publicAddresses(
         answers: serviceAnswers(service),
       });
   }
-  return [...byUrl.values()].sort(
-    (left, right) =>
-      Number(left.state === "off") - Number(right.state === "off") ||
-      byOwnThenServiceThenPort(left, right),
-  );
+  return [...byUrl.values()]
+    .sort(
+      (left, right) =>
+        Number(left.state === "off") - Number(right.state === "off") ||
+        byOwnThenServiceThenPort(left, right),
+    )
+    .map((address) => ({ ...address, open: isOpen(address) }));
 }
 
 /** Where a client connects to an open port. */
@@ -383,7 +388,7 @@ export function placeAddressesOf(read: ProjectionReads, key: ProjectKey): PlaceA
   return {
     state,
     addresses,
-    open: addresses.filter(isOpen),
+    open: addresses.filter(({ open }) => open),
     lacksOwnDomain: state === "ready" && domains.length === 0,
     domains,
     zerops: zeropsSwitches(services.services, addresses),
@@ -447,6 +452,8 @@ function outsideDoors(address: string | null): ReadonlyArray<PlaceDoor> {
           ownDomain: true,
           state: "live",
           answers: "unknown",
+          // Live on the person's word, and nothing says it does not serve (`isOpen`).
+          open: true,
         },
       ];
 }

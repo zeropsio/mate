@@ -76,6 +76,7 @@ function publicAddress(
     ownDomain,
     state,
     answers: "serves",
+    open: state === "live",
   };
 }
 

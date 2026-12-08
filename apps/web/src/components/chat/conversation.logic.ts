@@ -58,7 +58,7 @@ import {
   isSlashCommand,
   isUsageLimitResumePrompt,
 } from "@t3tools/shared/userAsk";
-import { versionNameLabel } from "@t3tools/client-runtime/zerops/placeVersion";
+import { versionNameLabel } from "@t3tools/client-runtime/zerops/versionName";
 import { lookedAt, namedToolCall } from "~/zerops/runSteps/toolCalls";
 
 export type MessageEntry = Extract<TimelineEntry, { kind: "message" }>;

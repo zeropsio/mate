@@ -18,14 +18,16 @@ function frameAt(place: AddressPlace, host: string): string {
 }
 
 function address(
-  tab: Omit<AppAddress, "state" | "answers" | "key" | "kind" | "url"> & {
+  tab: Omit<AppAddress, "state" | "answers" | "open" | "key" | "kind" | "url"> & {
     readonly state?: AppAddress["state"];
     readonly answers?: AppAddress["answers"];
   },
 ): AppAddress {
   const url = frameAt(tab.place, tab.host);
   const host = new URL(url).hostname;
-  return { state: "live", answers: "serves", ...tab, host, key: host, kind: tab.place, url };
+  // Routed live and serving unless a fixture says otherwise: only then is it open.
+  const open = (tab.state ?? "live") === "live" && (tab.answers ?? "serves") === "serves";
+  return { state: "live", answers: "serves", open, ...tab, host, key: host, kind: tab.place, url };
 }
 
 const wren = { projectId: "nextstore-wren", name: "Wren" };

@@ -183,6 +183,7 @@ function routes(
     ownDomain: !isPlatformSubdomain(host),
     state: "live",
     answers: "serves",
+    open: true,
   }));
 }
 

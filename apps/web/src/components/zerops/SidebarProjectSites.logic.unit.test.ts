@@ -1,4 +1,4 @@
-import { mateAddressSites, type MateAddressFacts } from "@t3tools/client-runtime/zerops";
+import { mateAddressSites, type MateAddressFacts } from "@t3tools/client-runtime/data";
 import {
   classicDevRead,
   knownCopies,
@@ -26,7 +26,7 @@ function readMate(mate: MateAddressFacts) {
   });
 }
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | const drafts = (yourApp?.history ?? []).filter((change) => isMateDraft(change, projectId)); → const drafts = yourApp?.history ?? [];
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | const drafts = (yourApp?.history ?? []).filter((change) => isMateDraft(change, projectId)); → const drafts = yourApp?.history ?? [];
 it("MN114: The project's addresses keep a pool workspace address only for a Draft HQ shows; breaks: an unrelated pool address appears among them.", () => {
   const mate = {
     projectId: previewStageRead.project.id,
@@ -50,7 +50,7 @@ it("MN114: The project's addresses keep a pool workspace address only for a Draf
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | const stage = part.preview; → const stage = part.pooled ? part.preview : undefined;
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | const stage = part.preview; → const stage = part.pooled ? part.preview : undefined;
 it("MN135: The project's addresses list a Mate's paired build as Preview on its own address; breaks: the Draft and Preview addresses trade roles", () => {
   const dev = classicDevRead.routes[0]!;
   const preview = { ...previewRoute, service: "webstage" };
@@ -68,7 +68,7 @@ it("MN135: The project's addresses list a Mate's paired build as Preview on its 
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | answer.part === stage.service → answer.part === part.devService
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | answer.part === stage.service → answer.part === part.devService
 it("MN185: The project's addresses show the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.", () => {
   const { sites } = readMate({
     projectId: previewStageRead.project.id,
@@ -153,7 +153,7 @@ function rows(
   return { services, preview: preview?.kind === "preview" ? preview : undefined };
 }
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | const draftUrl = url ?? reported?.[0]?.url; → const draftUrl = routes === undefined ? undefined : (url ?? reported?.[0]?.url);
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | const draftUrl = url ?? reported?.[0]?.url; → const draftUrl = routes === undefined ? undefined : (url ?? reported?.[0]?.url);
 it("MN279: The project's addresses show a running address matched to an open Draft while the platform routes are still being read", () => {
   const pendingRoutes = rows(L.version, { routes: undefined });
   expect(pendingRoutes.services).toMatchObject([{ kind: "draft", url: lease.devServers![0]!.url }]);
@@ -247,7 +247,7 @@ it("MN195: An unknown or absent Preview answer leaves an address with no standin
   ).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | previewParts: mate.yourApp?.preview, → previewParts: undefined,
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | previewParts: mate.yourApp?.preview, → previewParts: undefined,
 it("MN246: The project's addresses keep the Preview HQ names when the Mate has no local part pair yet", () => {
   const { preview } = rows(L.version, {
     hostnames: [L.version.preview.part],
@@ -262,7 +262,7 @@ it("MN246: The project's addresses keep the Preview HQ names when the Mate has n
   });
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | if (stage === undefined || routes === undefined) continue; → if (stage === undefined || routes === undefined || (part.pooled && !mate.leases?.length)) continue;
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | if (stage === undefined || routes === undefined) continue; → if (stage === undefined || routes === undefined || (part.pooled && !mate.leases?.length)) continue;
 it("MN196: The project's addresses keep the Preview when a Draft's pool lease is released", () => {
   const running = rows(L.version);
   expect(running.services.map(({ kind }) => kind).toSorted()).toEqual(["draft", "preview"]);
@@ -277,7 +277,7 @@ it("MN196: The project's addresses keep the Preview when a Draft's pool lease is
   }
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | unsaved.fileCount > 0 || unsaved.unpushedCommits > 0 → unsaved.fileCount > 0 && unsaved.unpushedCommits > 0
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | unsaved.fileCount > 0 || unsaved.unpushedCommits > 0 → unsaved.fileCount > 0 && unsaved.unpushedCommits > 0
 it("MN197: Unsaved files or unpushed commits keep the running Draft among the project's addresses; breaks: a Draft holding only unpushed commits leaves them", () => {
   for (const unsaved of [
     { fileCount: 1, unpushedCommits: 0 },

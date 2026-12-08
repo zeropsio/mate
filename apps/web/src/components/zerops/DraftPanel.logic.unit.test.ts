@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import { draftPaneHandover } from "./DraftPanel.logic.ts";
 
 // witness: apps/web/src/components/zerops/DraftPanel.logic.ts | if (disposition !== "accepted") return undefined; → if (disposition !== "dropped") return undefined;
@@ -15,6 +15,7 @@ it("MN434: An accepted Draft pane hands over to an offered Preview of its accept
     change: { repo: "appdev", number: 8, preview: { kind: "version", number: 3 } },
     state: "live",
     answers: "serves",
+    open: true,
     tab: "Preview · Wren v3",
     line: ["Preview", "Wren", "v3"],
     versionKey: undefined,
@@ -23,7 +24,7 @@ it("MN434: An accepted Draft pane hands over to an offered Preview of its accept
   const accepted = "accepted";
   expect(draftPaneHandover(accepted, [preview], change, version)?.tab).toBe("Preview · Wren v3");
   expect(
-    draftPaneHandover(accepted, [{ ...preview, answers: "empty" }], change, version),
+    draftPaneHandover(accepted, [{ ...preview, answers: "empty", open: false }], change, version),
   ).toBeUndefined();
   expect(draftPaneHandover(accepted, [preview], change, { number: 2 })).toBeUndefined();
   expect(draftPaneHandover("dropped", [preview], change, version)).toBeUndefined();

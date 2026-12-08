@@ -1,6 +1,67 @@
 // Every way the internet reaches one place: the shapes `data/projections/place/applicationPlaces.ts`
 // derives and every surface that shows a place's addresses reads.
-import type { Answers } from "./appAddresses.ts";
+import { PHASE_WORDS } from "./phaseWords.ts";
+
+/** The stop an address serves: a Mate's Draft or Preview, a Stage or the Production. */
+export type AddressPlace = keyof typeof PHASE_WORDS;
+export type AddressKind = AddressPlace | "running" | "crew";
+/** Whether an address's service serves, is unread, holds nothing or is stopped (`addressAnswers`). */
+export type Answers = "serves" | "unknown" | "empty" | "stopped";
+
+type PreviewPlacement =
+  | { readonly kind: "work" }
+  | { readonly kind: "version"; readonly number: number };
+
+/** One address of an application as the Browser, the pill, the panel and the Draft pane list it. */
+export interface AppAddress {
+  readonly key: string;
+  readonly host: string;
+  readonly url: string;
+  readonly place: AddressPlace;
+  readonly kind: AddressKind;
+  readonly environmentId?: string;
+  readonly projectId?: string;
+  readonly mate?: { readonly projectId: string; readonly name: string };
+  readonly part?: string;
+  /** A place address on the project's own domain, as `applicationPlaces` says it. */
+  readonly ownDomain?: boolean;
+  readonly serviceType?: string | undefined;
+  readonly change?: {
+    readonly repo: string;
+    readonly number: number;
+    readonly preview?: PreviewPlacement;
+  };
+  /** Where its routing stands (`applicationPlaces`). */
+  readonly state: PublicAddressState;
+  readonly answers: Answers;
+  /**
+   * Whether it is open: routed live and serving, by the place directory's one rule (`isOpen`),
+   * said once where the address is listed. Every surface opens, offers and counts by it.
+   */
+  readonly open: boolean;
+  readonly tab: string;
+  readonly line: ReadonlyArray<string>;
+  readonly versionKey: string | undefined;
+}
+
+/** One place's version line, for a place that runs a version without a public address. */
+export interface PlaceVersionLine {
+  readonly kind: "stage" | "production";
+  readonly environmentId: string | undefined;
+  readonly projectId: string | undefined;
+  readonly label: string | undefined;
+  readonly line: ReadonlyArray<string>;
+}
+
+/** Which address a list opens first: an application's, a panel's host or a conversation's. */
+export type VersionsFrom =
+  | { readonly kind: "application" }
+  | { readonly kind: "panel"; readonly host: string }
+  | {
+      readonly kind: "conversation";
+      readonly mateProjectId: string;
+      readonly draftHost?: string;
+    };
 
 /**
  * Where an address stands, by the one rule (`applicationPlaces.ts`): `live` where a routing serves
@@ -21,14 +82,16 @@ export interface PublicAddress {
   /** A domain of the project's own, not the platform's `*.zerops.app` subdomain. */
   readonly ownDomain: boolean;
   readonly state: PublicAddressState;
-  /** Whether its service serves, by the platform (`serviceAnswers`); open only `isOpen`. */
+  /** Whether its service serves, by the platform (`serviceAnswers`). */
   readonly answers: Answers;
+  /** Routed live and serving, by the place directory's one rule (`isOpen`). */
+  readonly open: boolean;
 }
 
 /** Where a place answers: what its rows show and open, whatever serves it (`applicationPlaces`). */
 export type PlaceDoor = Pick<
   PublicAddress,
-  "service" | "url" | "host" | "ownDomain" | "state" | "answers"
+  "service" | "url" | "host" | "ownDomain" | "state" | "answers" | "open"
 >;
 
 /**

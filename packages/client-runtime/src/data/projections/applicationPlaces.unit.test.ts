@@ -11,7 +11,7 @@ import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { applicationPlaces, placeAddressesOf, placeDoors } from "./place/applicationPlaces.ts";
 import { placeKind, placeAnswers, productionPlace } from "./place/index.ts";
-import { isOpen } from "../../zerops/addressAnswers.ts";
+import { isOpen } from "./place/addressAnswers.ts";
 import { dnsAdvice, type PlaceIps, type PublicAddress } from "../../zerops/placeAddresses.ts";
 
 const V6 = "2001:db8:4a7:1d::1";
@@ -116,7 +116,7 @@ it("PJ234: An address a serving routing reaches is live; one only routed, or onl
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | open: addresses.filter(isOpen), → open: addresses.filter((address) => address.state === "live"),
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | .map((address) => ({ ...address, open: isOpen(address) })); → .map((address) => ({ ...address, open: address.state === "live" }));
 it("PJ288: A Mate's open addresses are counted and offered by one rule: the place's open addresses are the ones routed live whose service serves, and a count of them is their number; breaks: a surface counts or offers an address that answers nothing as open", () => {
   const inputs = [
     ...liveZerops({
@@ -312,7 +312,7 @@ it("PJ289: An address is open when it is routed live and its service serves: eve
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/addressAnswers.ts | if (version.source === "NONE") return "unknown"; → if (version.source === "NONE") return "empty";
+// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | if (version.source === "NONE") return "unknown"; → if (version.source === "NONE") return "empty";
 it("PJ290: A project's address on a runtime started without code is open while its route is live: what serves there is a process started in it, which the platform does not report; breaks: a Mate's page, its project menu or a crew try finds no address while its Draft's dev server answers", () => {
   const inputs = [
     ...liveZerops({
@@ -352,6 +352,7 @@ const door = (
   ownDomain: !host.endsWith(".zerops.app"),
   state,
   answers: "serves",
+  open: state === "live",
 });
 
 // witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | if (held === undefined || (held.state === "pending" && address.state === "live")) → if (held === undefined)
@@ -427,6 +428,7 @@ it("PJ24: A service its own domain reaches is never offered to the internet, tho
       ownDomain: true,
       state: "live",
       answers: "empty",
+      open: false,
     },
   ]);
 });
@@ -661,6 +663,7 @@ it("PJ240: A production deployed outside Mate is a place whose one door is the a
         ownDomain: true,
         state: "live",
         answers: "unknown",
+        open: true,
       },
     ],
     readsProject: false,

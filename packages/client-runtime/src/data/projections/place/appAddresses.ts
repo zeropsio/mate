@@ -1,75 +1,62 @@
+/**
+ * An application's address list, as the Browser, the pill, the panel and the Draft pane list it:
+ * each Stage's and the Production's doors (`applicationPlaces`, the place answer `placePage`
+ * publishes), then Dev's: each Mate's Previews, running versions and Drafts, each said open by the
+ * one rule (`isOpen`) where it is listed.
+ *
+ * @module data/projections/place/appAddresses
+ */
 import type { ZeropsLease, ZeropsMateCopies, ZeropsVersionRun } from "@t3tools/contracts";
 import type { HqChange, HqPreview, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 
-import { answersOf, isOpen, knownNotServing } from "./addressAnswers.ts";
-import { runVersionSite } from "./addressRunning.ts";
-import type { ZeropsService } from "./api/service.ts";
-import type { GroupFlow, GroupFlowAddress, GroupFlowStop } from "./groupFlow.ts";
-import type { Known } from "./knowledge/known.ts";
-import { draftAtAddress, isMateDraft, type AddressVersion } from "./mateAddresses.ts";
+import { runVersionSite } from "../../../zerops/addressRunning.ts";
+import type { ZeropsService } from "../../../zerops/api/service.ts";
+import type { GroupFlow, GroupFlowAddress, GroupFlowStop } from "../../../zerops/groupFlow.ts";
+import type { Known } from "../../../zerops/knowledge/known.ts";
+import {
+  draftAddressLine,
+  draftVersionParts,
+  type DraftAddressVersion,
+} from "../../../zerops/draftAddress.ts";
+import { draftAtAddress, isMateDraft } from "../../../zerops/mateAddresses.ts";
 import {
   isBrowsableUrl,
   mateParts,
   poolWorkspaceServers,
   type MatePartEntry,
-} from "./mateParts.ts";
-import { PHASE_WORDS as addressRoleTitle } from "./phaseWords.ts";
-import type { PublicAddressState } from "./placeAddresses.ts";
-import { placeVersion, placeVersionParts, type PlaceMoment } from "./placeVersion.ts";
-import type { FlowPullRequest } from "./projectFlow.ts";
-import type { ZeropsPublicRoute } from "./publicRoutes.ts";
-import { acceptedVersionOfRun } from "./runVersion.ts";
-import type { PoolPair } from "./servicePairs.ts";
-import { changeWorkTitle } from "./work/workTitle.ts";
-import { previewAtAddress, type PreviewAtAddress, type YourAppRead } from "./yourAppHas.ts";
+} from "../../../zerops/mateParts.ts";
+import { PHASE_WORDS as addressRoleTitle } from "../../../zerops/phaseWords.ts";
+import type { AddressPlace, Answers, AppAddress } from "../../../zerops/placeAddresses.ts";
+import type { FlowPullRequest } from "../../../zerops/projectFlow.ts";
+import type { ZeropsPublicRoute } from "../../../zerops/publicRoutes.ts";
+import { acceptedVersionOfRun } from "../../../zerops/runVersion.ts";
+import type { PoolPair } from "../../../zerops/servicePairs.ts";
+import { namedAddress } from "../../../zerops/work/placeLine.ts";
+import { changeWorkTitle } from "../../../zerops/work/workTitle.ts";
+import {
+  previewAtAddress,
+  type PreviewAtAddress,
+  type YourAppRead,
+} from "../../../zerops/yourAppHas.ts";
+import { answersOf, isOpen, knownNotServing } from "./addressAnswers.ts";
+import {
+  placeVersion,
+  placeVersionLines,
+  placeVersionParts,
+  type PlaceMoment,
+  type ProductionVersion,
+  type StageVersion,
+} from "./placeVersion.ts";
 
-export { isOpen };
-export { addressAt, addressAtUrl, firstAddress } from "./addressFirst.ts";
+/** The version an address serves, by its stop. */
+export type AddressVersion =
+  | ({ readonly role: "draft" } & DraftAddressVersion)
+  | { readonly role: "preview"; readonly standing: PreviewAtAddress }
+  | StageVersion
+  | ProductionVersion;
 
-type PreviewPlacement =
-  | { readonly kind: "work" }
-  | { readonly kind: "version"; readonly number: number };
-
-export type AddressPlace = keyof typeof addressRoleTitle;
-export type AddressKind = AddressPlace | "running" | "crew";
-/** Whether an address's service serves, is unread, holds nothing or is stopped (`addressAnswers`). */
-export type Answers = "serves" | "unknown" | "empty" | "stopped";
-
-export interface AppAddress {
-  readonly key: string;
-  readonly host: string;
-  readonly url: string;
-  readonly place: AddressPlace;
-  readonly kind: AddressKind;
-  readonly environmentId?: string;
-  readonly projectId?: string;
-  readonly mate?: { readonly projectId: string; readonly name: string };
-  readonly part?: string;
-  /** A place address on the project's own domain, as `applicationPlaces` says it. */
-  readonly ownDomain?: boolean;
-  readonly serviceType?: string | undefined;
-  readonly change?: {
-    readonly repo: string;
-    readonly number: number;
-    readonly preview?: PreviewPlacement;
-  };
-  /** Where its routing stands (`applicationPlaces`); open only `isOpen`. */
-  readonly state: PublicAddressState;
-  readonly answers: Answers;
-  readonly tab: string;
-  readonly line: ReadonlyArray<string>;
-  readonly versionKey: string | undefined;
-}
-
-export type VersionsFrom =
-  | { readonly kind: "application" }
-  | { readonly kind: "panel"; readonly host: string }
-  | {
-      readonly kind: "conversation";
-      readonly mateProjectId: string;
-      readonly draftHost?: string;
-    };
+type PreviewPlacement = NonNullable<NonNullable<AppAddress["change"]>["preview"]>;
 
 type AddressStop = Extract<AddressVersion, { role: "production" | "stage" }> & {
   readonly environmentId?: string;
@@ -324,8 +311,6 @@ function previewRebuiltAt(standing: PreviewAtAddress, service: string): string |
     : undefined;
 }
 
-type DraftAddressVersion = Omit<Extract<AddressVersion, { role: "draft" }>, "role">;
-
 export interface AppAddressesInput {
   readonly places: ReadonlyArray<AddressStop>;
   readonly mates: ReadonlyArray<{
@@ -350,47 +335,7 @@ export interface AppAddressesInput {
   readonly formatMoment: PlaceMoment;
 }
 
-/** A review can open only the copy or Preview that serves the work it shows. */
-export function reviewAddresses(
-  addresses: ReadonlyArray<AppAddress>,
-  change: Pick<HqChange, "mateProjectId" | "repo" | "number">,
-  look: { readonly draft: boolean; readonly version?: { readonly number: number } | undefined },
-) {
-  const matching = addresses.filter(
-    (address) =>
-      isOpen(address) &&
-      address.mate?.projectId === change.mateProjectId &&
-      address.change?.repo === change.repo &&
-      address.change.number === change.number,
-  );
-  return {
-    draft: look.draft ? matching.find(({ kind }) => kind === "draft") : undefined,
-    previews: matching.filter(({ kind, change }) => {
-      if (kind !== "preview") return false;
-      const placed = change?.preview;
-      return look.draft
-        ? placed?.kind === "work"
-        : placed?.kind === "version" && placed.number === look.version?.number;
-    }),
-  };
-}
-
-function draftVersionParts(
-  { title, number }: DraftAddressVersion,
-  pooled: boolean,
-): ReadonlyArray<string | undefined> {
-  return [title, number === undefined ? undefined : `#${number}`, pooled ? "temporary" : undefined];
-}
-
 const hasWord = (word: string | undefined): word is string => word !== undefined && word !== "";
-
-/** A Draft's identity is also used while its pane waits for the on-demand address. */
-export function draftAddressLine(
-  version: DraftAddressVersion,
-  pooled: boolean,
-): ReadonlyArray<string> {
-  return [addressRoleTitle.draft, ...draftVersionParts(version, pooled)].filter(hasWord);
-}
 
 /** The title has a reserved position so a surface can render it separately. */
 function addressVersionParts(
@@ -492,7 +437,7 @@ export function addressMatesInOrder<Mate extends { readonly mine?: boolean | und
 export function addressGroups(addresses: ReadonlyArray<AppAddress>) {
   const rowsByPlace = new Map<AddressPlace, Array<AppAddress>>();
   for (const address of addresses) {
-    if (!isOpen(address)) continue;
+    if (!address.open) continue;
     const place = address.place;
     const rows = rowsByPlace.get(place);
     if (rows === undefined) rowsByPlace.set(place, [address]);
@@ -518,20 +463,21 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
       /** Whether it serves: a place's door says (`applicationPlaces`), a Mate's site is asked. */
       readonly answersAt: (host: string) => Answers;
     },
-    address: Omit<AppAddress, "key" | "host" | "url" | "answers" | "line" | "serviceType">,
+    address: Omit<AppAddress, "key" | "host" | "url" | "answers" | "open" | "line" | "serviceType">,
     version: AddressVersion,
   ) => {
     const host = isBrowsableUrl(url) ? new URL(url).hostname : undefined;
     if (host === undefined || byHost.has(host)) return;
     const { place } = address;
     const answers = answersAt(host);
-    if (place === "draft" && !isOpen({ place, state: address.state, answers })) return;
+    const open = isOpen({ place, state: address.state, answers });
+    if (place === "draft" && !open) return;
     const line = answerLine(version, answers, versionLine(version, input.formatMoment));
     const serviceType =
       projectId === undefined
         ? undefined
         : input.services[projectId]?.find(({ name }) => name === service)?.base;
-    byHost.set(host, { ...address, key: host, host, url, answers, line, serviceType });
+    byHost.set(host, { ...address, key: host, host, url, answers, open, line, serviceType });
   };
   for (const kind of ["production", "stage"] as const) {
     for (const place of input.places.filter((place) => place.role === kind)) {
@@ -641,4 +587,15 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
       ? { ...address, tab: `${address.tab} · ${address.host}` }
       : address,
   );
+}
+
+/**
+ * The application's address list as places name it, and each Stage's and the Production's version
+ * line (the Versions bar's places without a public address), from the same places.
+ */
+export function placeAddressLines(input: AppAddressesInput) {
+  return {
+    addresses: appAddresses(input).map(namedAddress),
+    versions: placeVersionLines(input.places, input.formatMoment),
+  };
 }

@@ -1,5 +1,4 @@
-import { isOpen } from "./addressAnswers.ts";
-import type { AppAddress, VersionsFrom } from "./appAddresses.ts";
+import type { AppAddress, VersionsFrom } from "./placeAddresses.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 
 export function addressAt(list: ReadonlyArray<AppAddress>, host: string): AppAddress | undefined {
@@ -16,7 +15,7 @@ export function firstAddress(
   list: ReadonlyArray<AppAddress>,
   from: VersionsFrom,
 ): AppAddress | undefined {
-  const openAddresses = list.filter(isOpen);
+  const openAddresses = list.filter(({ open }) => open);
   if (from.kind === "panel") return addressAt(openAddresses, from.host);
 
   if (from.kind === "conversation") {

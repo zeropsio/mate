@@ -1,8 +1,14 @@
-import type { ZeropsService } from "./api/service.ts";
-import type { AddressPlace, Answers, AppAddressesInput } from "./appAddresses.ts";
-import { isBrowsableUrl } from "./mateParts.ts";
-import type { PublicAddressState } from "./placeAddresses.ts";
-import { devServersOf, lifecycleLeases } from "./serviceMap.ts";
+/**
+ * `place.addresses`' answers: whether the service behind an address serves, and whether the address
+ * is open. The place directory says it once on each address it lists (`placePage`, `appAddresses`).
+ *
+ * @module data/projections/place/addressAnswers
+ */
+import type { ZeropsService } from "../../../zerops/api/service.ts";
+import { isBrowsableUrl } from "../../../zerops/mateParts.ts";
+import type { AddressPlace, Answers, PublicAddressState } from "../../../zerops/placeAddresses.ts";
+import { devServersOf, lifecycleLeases } from "../../../zerops/serviceMap.ts";
+import type { AppAddressesInput } from "./appAddresses.ts";
 
 export const knownNotServing = (status: string) => status === "stopped" || status === "crashed";
 

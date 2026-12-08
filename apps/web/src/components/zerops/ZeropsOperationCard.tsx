@@ -80,7 +80,7 @@ import {
 } from "./operation/PipelineStepList";
 import { OperationSubjectLine } from "./operation/OperationSubjectLine";
 import { operationSubject, type OperationSubject } from "./operation/subject";
-import { versionNameLabel } from "@t3tools/client-runtime/zerops/placeVersion";
+import { versionNameLabel } from "@t3tools/client-runtime/zerops/versionName";
 import { Card } from "../ui/card";
 import { MicroLabel, ProcessSteps, STATUS_BADGE_TONE, type ProcessStep } from "./primitives";
 import { cn } from "~/lib/utils";

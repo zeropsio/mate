@@ -8,12 +8,8 @@
  *
  * Pure: no React.
  */
-import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
-import {
-  environmentTitle,
-  placeLineAddress,
-  runsWords,
-} from "@t3tools/client-runtime/zerops/work/placeLine";
+import { firstAddress, type AppAddress } from "@t3tools/client-runtime/zerops";
+import { environmentTitle, runsWords } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { PlaceLine } from "../projects/projectCard.logic";
 import { PLACE_RUNNING_WORD } from "../SidebarProductionChip.logic";
 
@@ -39,7 +35,7 @@ interface PlaceLineView {
 /** A place's line, split into what each density draws (`PlaceLine` component). */
 export function placeLineView(line: PlaceLine): PlaceLineView {
   const title = environmentTitle(line.kind, line.name);
-  const address = placeLineAddress(line);
+  const address = firstAddress(line.addresses, { kind: "application" });
   const addressLine = (address ?? line.addresses[0])?.line ?? line.addressVersion?.line ?? [];
   // A fact the address's own line already says is not said again as the place's status: the same
   // word, or that the place runs the version the line shows.

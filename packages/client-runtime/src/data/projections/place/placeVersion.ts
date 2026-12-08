@@ -1,23 +1,19 @@
 /**
+ * `place.version`: what a Stage or the Production runs, also while a different version builds, and
+ * the words a place says it in. The place directory's address list reads it (`appAddresses`).
+ *
  * Pure: no network, no clock, no platform globals (rule R1).
  *
- * @module placeVersion
+ * @module data/projections/place/placeVersion
  */
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
-import { displayVersionName } from "./activity/pipelineReadout.ts";
-import type { GroupFlowStop } from "./groupFlow.ts";
-import { mateProjectOfBranch } from "./mateIdentity.ts";
-import { PHASE_WORDS } from "./phaseWords.ts";
-import type { FlowPullRequest } from "./projectFlow.ts";
-import {
-  parseDirtyVersionName,
-  parseVersionName,
-  resolveCommit,
-  sameCommit,
-  SHORT_SHA_LENGTH,
-} from "./versionName.ts";
-import { changeWorkTitle } from "./work/workTitle.ts";
+import type { GroupFlowStop } from "../../../zerops/groupFlow.ts";
+import type { PlaceVersionLine } from "../../../zerops/placeAddresses.ts";
+import { PLACE_WORDS } from "../../../zerops/phaseWords.ts";
+import type { FlowPullRequest } from "../../../zerops/projectFlow.ts";
+import { resolveCommit, sameCommit } from "../../../zerops/versionName.ts";
+import { changeWorkTitle } from "../../../zerops/work/workTitle.ts";
 
 /** A merged change, as HQ or the flow keys it: a Stage's commit names only its merge. */
 export type MergedChange =
@@ -114,16 +110,7 @@ export function placeVersionParts(
   return version.outside ? [undefined, "outside Mate"] : [version.label, formatMoment(version.at)];
 }
 
-/** One place's version line, for a place that runs a version without a public address. */
-export interface PlaceVersionLine {
-  readonly kind: "stage" | "production";
-  readonly environmentId: string | undefined;
-  readonly projectId: string | undefined;
-  readonly label: string | undefined;
-  readonly line: ReadonlyArray<string>;
-}
-
-/** Each place's version line, in the places' order. */
+/** Each place's version line, in the places' order, opening on the place's name. */
 export function placeVersionLines(
   places: ReadonlyArray<
     (StageVersion | ProductionVersion) & {
@@ -138,28 +125,6 @@ export function placeVersionLines(
     environmentId: place.environmentId,
     projectId: place.projectId,
     label: place.label,
-    line: [PHASE_WORDS[place.role], ...placeVersionParts(place, formatMoment)].filter(hasWord),
+    line: [PLACE_WORDS[place.role], ...placeVersionParts(place, formatMoment)].filter(hasWord),
   }));
-}
-
-/** A sha with its branch or tag — a Mate's own working branch never named. */
-function labelled(label: string | undefined, sha: string): string {
-  return label === undefined || mateProjectOfBranch(label) !== undefined ? sha : `${label} ${sha}`;
-}
-
-/**
- * A deploy's version as a person reads it, wherever a deploy names the version it shipped (its
- * card, its row in the chat, its result row): the name zcp, HQ's Core or main's broker wrote, read
- * through `parseVersionName`, as its branch or tag and short sha (`main 7e2d4c1`,
- * `v0.1.0 7e2d4c1`); a Mate's own working branch (`mate/mate-<project>`) as its sha alone; zcp's
- * push of uncommitted changes as its sha, said uncommitted. A name that spells no commit stays as
- * written; without a name, the platform's appVersion `id`.
- */
-export function versionNameLabel(name: string | undefined, id?: string): string | undefined {
-  if (name === undefined || name.trim().length === 0) return id;
-  const dirty = parseDirtyVersionName(name);
-  if (dirty !== undefined) return `${labelled(dirty.label, dirty.sha)} · uncommitted`;
-  const parsed = parseVersionName(name);
-  if (parsed === undefined) return displayVersionName(name);
-  return labelled(parsed.label, parsed.sha.slice(0, SHORT_SHA_LENGTH));
 }

@@ -170,8 +170,8 @@ load it shows no project rows and says so.
 - The Mate's display name and its application's prefix come from the same HQ placement. The
   Zerops roster owns the Platform project's name and fills a Mate's display name where HQ holds none.
 
-- The application address projection (`packages/client-runtime/src/zerops/appAddresses.ts`) owns
-  matching Mates' routes to open HQ Drafts and to Preview placements. Sites and the full-page
+- The application address projection (`packages/client-runtime/src/data/projections/place/appAddresses.ts`,
+  read through `placeAddressLines`) owns matching Mates' routes to open HQ Drafts and to Preview placements. Sites and the full-page
   preview read that list through `useApplicationAddresses`, which also supplies the conversation's
   browser panel. Drafts and crew copies enter the list only when they serve an open HQ Draft.
   A run of an accepted version stays in the list while it serves. Groups follow ladder order,
@@ -193,10 +193,12 @@ load it shows no project rows and says so.
   Standing lines, address titles and phase tracks read it.
 - `packages/client-runtime/src/data/projections/place/applicationPlaces.ts` is the one rule for every
   place's addresses (live, pending, off) and every surface reads it. Each address also says whether
-  its service serves. `isOpen` (`packages/client-runtime/src/zerops/addressAnswers.ts`) is the one
-  rule: an address is open when it is routed live and serves. Places, the place door's `open`
-  addresses (`placePage`), the Overview's Production address and every `appAddresses` list open, offer and
-  count addresses by that rule. A custom route is live when its domain face is live; an active
+  its service serves. `isOpen` (`packages/client-runtime/src/data/projections/place/addressAnswers.ts`)
+  is the one rule: an address is open when it is routed live and serves. It is applied once, where
+  an address is listed, as the address's `open`; Places, the place door's `open` addresses
+  (`placePage`), the Overview's Production address, the Browser, the pill, the panel and the Draft
+  pane open, offer and count addresses by that field. A place stands at its first open address
+  (`firstAddress`). A custom route is live when its domain face is live; an active
   certificate still needs a passing DNS check. The address
   sheet and the places read the domain face from
   `packages/client-runtime/src/data/projections/place/placeDomains.ts`.
@@ -325,7 +327,6 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   Production chip. Application flow reads the requester on the matching HQ rollout.
   Release receipts share the same words across web and the Mate's context.
   `operationFailureWords` owns structured operation failure wording.
-  `putLiveAddress` owns the Production address choice.
 - The Stage standing projection reads the main-following places from `applicationLadder`.
   Navigation's deploy and Git push jobs supply the build or CI result. A release only reads
   Git Stage CI when its repositories and commits match the Stage's pushes. The application Work

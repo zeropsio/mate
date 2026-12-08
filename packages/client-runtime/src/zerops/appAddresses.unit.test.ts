@@ -10,19 +10,18 @@ import {
   runtimeRead,
 } from "./__fixtures__/addressFacts.ts";
 import {
-  addressAt,
-  addressAtUrl,
   addressGroups,
   appAddresses,
   appPlaceStops,
-  reviewAddresses,
   type AppAddressesInput,
   type AppPlaceAddressRead,
-} from "./appAddresses.ts";
+} from "../data/projections/place/appAddresses.ts";
+import { addressAt, addressAtUrl } from "./addressFirst.ts";
+import { reviewAddresses } from "./draftAddress.ts";
 import { groupFlow } from "./groupFlow.ts";
 import { deployedVersion } from "./groupRows.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
-import { placeVersionLines } from "./placeVersion.ts";
+import { placeVersionLines } from "../data/projections/place/placeVersion.ts";
 import { runVersionLiterals as L } from "./standingLiterals.ts";
 
 const at = "2026-12-01T08:03:00.000Z";
@@ -97,6 +96,7 @@ it("ZV446: A Stage building a new merge names the version its address still serv
           ownDomain: false,
           state: "live" as const,
           answers: "serves" as const,
+          open: true,
         })),
         deployment: {
           state: "known",
@@ -142,7 +142,7 @@ it("ZV446: A Stage building a new merge names the version its address still serv
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/placeVersion.ts | return [version.title?.trim() || "main", version.label, formatMoment(version.at, "merged ")]; → return [version.title?.trim(), version.label, formatMoment(version.at, "merged ")];
+// witness: packages/client-runtime/src/data/projections/place/placeVersion.ts | return [version.title?.trim() || "main", version.label, formatMoment(version.at, "merged ")]; → return [version.title?.trim(), version.label, formatMoment(version.at, "merged ")];
 it("ZV447: A Stage with an active commit and no matching merge says main even without a public address", () => {
   const places = appPlaceStops(
     {
@@ -166,12 +166,12 @@ it("ZV447: A Stage with an active commit and no matching merge says main even wi
     () => "Stage",
   );
   expect(placeVersionLines(places, formatMoment)).toMatchObject([
-    { line: ["Merged", "main", "13d1c00"] },
+    { line: ["Stage", "main", "13d1c00"] },
   ]);
   expect(appAddresses({ places, mates: [], ...unreadServices })).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | if (stop.state === "empty") return []; → if (stop.git !== undefined || stop.state === "empty") return [];
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | if (stop.state === "empty") return []; → if (stop.git !== undefined || stop.state === "empty") return [];
 it("ZV579: A Stage that delivers to a Git branch stands with the version it serves wherever the application's places stand, like any Stage; breaks: the Browser, the pill and the panel skip a Git Stage that Places lists", () => {
   const places = appPlaceStops(
     {
@@ -214,11 +214,11 @@ it("ZV579: A Stage that delivers to a Git branch stands with the version it serv
     () => "Stage",
   );
   expect(placeVersionLines(places, formatMoment)).toMatchObject([
-    { line: ["Merged", "main", "13d1c00"] },
+    { line: ["Stage", "main", "13d1c00"] },
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | production.kind === "outside" → production.kind === "outside" && production.addresses.length > 0
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | production.kind === "outside" → production.kind === "outside" && production.addresses.length > 0
 it("ZV448: Production outside Mate keeps its line with or without a declared address", () => {
   const url = "https://outside.sprig.example";
   const door = {
@@ -228,6 +228,7 @@ it("ZV448: Production outside Mate keeps its line with or without a declared add
     ownDomain: true,
     state: "live",
     answers: "unknown",
+    open: true,
   } as const;
   for (const address of [url, null]) {
     const places = appPlaceStops(
@@ -242,7 +243,9 @@ it("ZV448: Production outside Mate keeps its line with or without a declared add
       () => "Stage",
     );
     const line = ["Live", "outside Mate"];
-    expect(placeVersionLines(places, formatMoment)).toMatchObject([{ line }]);
+    expect(placeVersionLines(places, formatMoment)).toMatchObject([
+      { line: ["Production", "outside Mate"] },
+    ]);
     expect(appAddresses({ places, mates: [], ...unreadServices })).toMatchObject(
       address === null ? [] : [{ url: address, line }],
     );
@@ -309,7 +312,7 @@ const wren: AppAddressesInput["mates"][number] = {
   deployments: new Map([[part, appVersionId!]]),
 };
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | placed.number === look.version?.number → placed.number !== look.version?.number
+// witness: packages/client-runtime/src/zerops/draftAddress.ts | placed.number === look.version?.number → placed.number !== look.version?.number
 it("ZV433: An accepted version's review opens only the Preview serving that version of its change on its Mate.", () => {
   const variant = (label: string, placement: Partial<HqPreview>) => ({
     ...preview,
@@ -343,7 +346,7 @@ it("ZV433: An accepted version's review opens only the Preview serving that vers
   expect(review.draft).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | isOpen(address) && → !isOpen(address) &&
+// witness: packages/client-runtime/src/zerops/draftAddress.ts | address.open && → !address.open &&
 it("ZV434: A first version offers its Draft site and work-built Preview only while each address is offered.", () => {
   const change = { mateProjectId: wren.projectId, repo, number: 8 };
   const addresses = appAddresses({
@@ -371,6 +374,7 @@ it("ZV434: A first version offers its Draft site and work-built Preview only whi
   const refused = addresses.map((address) => ({
     ...address,
     answers: address.kind === "draft" ? ("stopped" as const) : ("empty" as const),
+    open: false,
   }));
   expect(reviewAddresses(refused, change, { draft: true })).toEqual({
     draft: undefined,
@@ -414,7 +418,7 @@ it("ZV42: A link with credentials, outside HTTP or to an unlisted host resolves 
   expect(addressAtUrl([], productionRoute.url)).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | Number(right.mine === true) - Number(left.mine === true) → Number(left.mine === true) - Number(right.mine === true)
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | Number(right.mine === true) - Number(left.mine === true) → Number(left.mine === true) - Number(right.mine === true)
 it("ZV432: Application addresses use the phase names in ladder order with the reader's Mates first within each place.", () => {
   const otherHost = { ...preview, service: "apistage", url: "https://api.sprig.example" };
   const finch = {
@@ -494,7 +498,7 @@ it("ZV432: Application addresses use the phase names in ladder order with the re
   expect(addresses[6]?.line).toEqual([PHASE_WORDS.production, "v1.8.0", "08:03"]);
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | input.services[projectId]?.find(({ name }) => name === service)?.base → input.services[projectId]?.[0]?.base
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | input.services[projectId]?.find(({ name }) => name === service)?.base → input.services[projectId]?.[0]?.base
 it("ZV488: A Preview, Stage or Production address carries the type of the service its route names.", () => {
   const addresses = appAddresses({
     places: [production, stage],
@@ -516,7 +520,7 @@ it("ZV488: A Preview, Stage or Production address carries the type of the servic
   ).toEqual(["alpine/nginx@1.26", "alpine/static", "ubuntu/nginx@latest"]);
 });
 
-// witness: packages/client-runtime/src/zerops/addressAnswers.ts | state === "live" && (answers === "serves" → state !== "off" && (answers === "serves"
+// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | state === "live" && (answers === "serves" → state !== "off" && (answers === "serves"
 it("ZV556: A Stage or Production address whose routing does not serve yet answers nothing, however its service runs, and stays out of the open addresses; breaks: a switch just turned on opens a place at an address that answers nothing", () => {
   const services = {
     [stageRead.project.id]: [stageRead.runtime],
@@ -550,7 +554,7 @@ it("ZV420: An explicit hostname resolves only to the exact known application add
   }
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | isBrowsableUrl(url) ? new URL(url).hostname : undefined → URL.parse(url)?.hostname
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | isBrowsableUrl(url) ? new URL(url).hostname : undefined → URL.parse(url)?.hostname
 it("ZV421: Stage contributes an application address only when it has a public web address.", () => {
   for (const addresses of [[], servedDoors([{ ...stageRoute, url: `ftp://${stageRoute.host}` }])]) {
     const listed = appAddresses({
@@ -562,7 +566,7 @@ it("ZV421: Stage contributes an application address only when it has a public we
   }
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | (tabCounts.get(address.tab) ?? 0) > 1 → (tabCounts.get(address.tab) ?? 0) > 2
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | (tabCounts.get(address.tab) ?? 0) > 1 → (tabCounts.get(address.tab) ?? 0) > 2
 it("ZV423: Addresses with the same short tab label include their hostnames so people can distinguish them.", () => {
   const addresses = appAddresses({
     places: [
@@ -587,7 +591,7 @@ it("ZV423: Addresses with the same short tab label include their hostnames so pe
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | const version = acceptedVersionOfRun(run, projectId, input.runVersions ?? []); → const version = input.runVersions?.[0]?.acceptedVersion;
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | const version = acceptedVersionOfRun(run, projectId, input.runVersions ?? []); → const version = input.runVersions?.[0]?.acceptedVersion;
 it("ZV437: A running host stays open while HQ reads the accepted version and only the matching built tree supplies its name.", () => {
   const mate = { ...wren, projectId: L.change.mateProjectId, runs: [L.running] };
   const otherRepo = {

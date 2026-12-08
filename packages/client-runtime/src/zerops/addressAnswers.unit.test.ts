@@ -10,16 +10,15 @@ import {
   previewStageRead,
   runtimeRead,
 } from "./__fixtures__/addressFacts.ts";
-import { answersOf, isOpen } from "./addressAnswers.ts";
+import { answersOf, isOpen } from "../data/projections/place/addressAnswers.ts";
 import {
   appAddresses,
   mateAddressSites,
-  reviewAddresses,
+  type AddressVersion,
   type AppAddressesInput,
-} from "./appAddresses.ts";
-import { draftAddress } from "./draftAddress.ts";
+} from "../data/projections/place/appAddresses.ts";
+import { draftAddress, reviewAddresses } from "./draftAddress.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
-import type { AddressVersion } from "./mateAddresses.ts";
 import { sitesDraftLiterals, standingLiterals } from "./standingLiterals.ts";
 
 const emptyInput: AppAddressesInput = {
@@ -63,7 +62,7 @@ function runtimeAnswers(read: (runtime: Runtime) => Runtime) {
   );
 }
 
-// witness: packages/client-runtime/src/zerops/addressAnswers.ts | if (runtime === undefined) return "unknown"; → if (runtime === undefined) return "empty";
+// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | if (runtime === undefined) return "unknown"; → if (runtime === undefined) return "empty";
 it("ZV424: An address whose service has not been read is unknown.", () => {
   for (const { address } of runtimeAddresses) {
     expect(answersOf(address, emptyInput)).toBe("unknown");
@@ -76,7 +75,7 @@ it("ZV424: An address whose service has not been read is unknown.", () => {
   }
 });
 
-// witness: packages/client-runtime/src/zerops/addressAnswers.ts | return runtime.status === "ACTIVE" ? "serves" : "unknown"; → return "serves";
+// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | return runtime.status === "ACTIVE" ? "serves" : "unknown"; → return "serves";
 it("ZV456: A deployed Preview, Stage or Production runtime serves when it is active.", () => {
   expect(runtimeAnswers((runtime) => runtime)).toEqual(["serves", "serves", "serves"]);
   expect(runtimeAnswers((runtime) => ({ ...runtime, status: "STARTING" }))).toEqual([
@@ -86,7 +85,7 @@ it("ZV456: A deployed Preview, Stage or Production runtime serves when it is act
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/addressAnswers.ts | if (runtime.status === "READY_TO_DEPLOY") return "empty"; → if (runtime.status === "READY_TO_DEPLOY") return "unknown";
+// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | if (runtime.status === "READY_TO_DEPLOY") return "empty"; → if (runtime.status === "READY_TO_DEPLOY") return "unknown";
 it("ZV457: A Preview, Stage or Production runtime waiting for its first deploy is empty.", () => {
   expect(runtimeAnswers((runtime) => ({ ...runtime, status: "READY_TO_DEPLOY" }))).toEqual([
     "empty",
@@ -95,7 +94,7 @@ it("ZV457: A Preview, Stage or Production runtime waiting for its first deploy i
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/addressAnswers.ts | if (version == null) return "empty"; → if (version == null) return "unknown";
+// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | if (version == null) return "empty"; → if (version == null) return "unknown";
 it("ZV458: An active runtime with no app version is empty.", () => {
   expect(runtimeAnswers((runtime) => ({ ...runtime, activeAppVersion: null }))).toEqual([
     "empty",
@@ -109,7 +108,7 @@ it("ZV458: An active runtime with no app version is empty.", () => {
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/addressAnswers.ts | if (runtime.status === "STOPPED") return "stopped"; → if (runtime.status === "STOPPED") return "empty";
+// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | if (runtime.status === "STOPPED") return "stopped"; → if (runtime.status === "STOPPED") return "empty";
 it("ZV459: A stopped runtime reports that it is stopped regardless of its version.", () => {
   expect(runtimeAnswers((runtime) => ({ ...runtime, status: "STOPPED" }))).toEqual([
     "stopped",
@@ -141,7 +140,7 @@ function copiesInput(value: ZeropsMateCopies, projectId = classic.projectId): Ap
   };
 }
 
-// witness: packages/client-runtime/src/zerops/addressAnswers.ts | const servers = lease === undefined ? devServersOf(service, copies) : lease.devServers; → const servers = devServersOf(service, copies);
+// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | const servers = lease === undefined ? devServersOf(service, copies) : lease.devServers; → const servers = devServersOf(service, copies);
 it("ZV460: A dev address serves when its own copy reports a running server at that host.", () => {
   expect(answersOf(classic, copiesInput({ devServices: [classicCopy] }))).toBe("serves");
   const { value: lease } = pooledDraftRead;
@@ -155,7 +154,7 @@ it("ZV460: A dev address serves when its own copy reports a running server at th
   expect(answersOf(pooled, copiesInput({ leases: [lease] }, pooled.projectId))).toBe("serves");
 });
 
-// witness: packages/client-runtime/src/zerops/addressAnswers.ts | if (matching.some(({ status }) => status === "running")) return "serves"; → if (matching.some(({ status }) => status !== "starting")) return "serves";
+// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | if (matching.some(({ status }) => status === "running")) return "serves"; → if (matching.some(({ status }) => status !== "starting")) return "serves";
 it("ZV461: A dev address with a known nonserving or absent listener is empty.", () => {
   for (const devServers of [
     [],
@@ -172,7 +171,7 @@ it("ZV461: A dev address with a known nonserving or absent listener is empty.", 
   }
 });
 
-// witness: packages/client-runtime/src/zerops/addressAnswers.ts | if (servers === undefined) return "unknown"; → if (servers === undefined) return "empty";
+// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | if (servers === undefined) return "unknown"; → if (servers === undefined) return "empty";
 it("ZV462: A dev address is unknown while its listener or serving status is unreported.", () => {
   expect(answersOf(classic, emptyInput)).toBe("unknown");
   const input = copiesInput({ devServices: [classicCopy] });
@@ -205,7 +204,7 @@ it("ZV462: A dev address is unknown while its listener or serving status is unre
   }
 });
 
-// witness: packages/client-runtime/src/zerops/addressAnswers.ts | ? server.port === routePort → ? server.port === routePort && server.url !== undefined
+// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | ? server.port === routePort → ? server.port === routePort && server.url !== undefined
 it("ZV470: A Draft route to a running classic dev port is offered even without the same published host.", () => {
   const change = {
     appId: "sprig",
@@ -265,7 +264,7 @@ it("ZV470: A Draft route to a running classic dev port is offered even without t
   }
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | if (place === "draft" && !isOpen({ place, state: address.state, answers })) return; → if (place === "draft" && answers === "empty") return;
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | if (place === "draft" && !open) return; → if (place === "draft" && answers === "empty") return;
 it("ZV471: A held Draft's published address stays out of the list until its dev server serves.", () => {
   const { value: lease } = draft10Read;
   const { repo } = sitesDraftLiterals;
@@ -349,7 +348,7 @@ function firstPreview(
 const activePreview = previewStageRead.runtime;
 const emptyPreview = { ...activePreview, status: "READY_TO_DEPLOY", activeAppVersion: null };
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | kind === "birth" && answers === "serves" → kind === "birth" && answers === "unknown"
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | kind === "birth" && answers === "serves" → kind === "birth" && answers === "unknown"
 it("ZV463: The first deployed Preview is offered with a first-build line.", () => {
   const empty = firstPreview(emptyPreview);
   expect(empty.map(({ answers }) => answers)).toEqual(["empty"]);
@@ -362,7 +361,7 @@ it("ZV463: The first deployed Preview is offered with a first-build line.", () =
   expect(active[0]?.line).not.toEqual(beforeAcceptance);
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | answers === "empty" && (kind === "birth" || kind === "unknown") → answers === "empty" && kind === "birth"
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | answers === "empty" && (kind === "birth" || kind === "unknown") → answers === "empty" && kind === "birth"
 it("ZV464: An empty Preview before acceptance uses the same line whether HQ has a placement or not.", () => {
   const unplaced = { kind: "unknown" } as const;
   expect(firstPreview(emptyPreview)[0]?.line).toEqual(beforeAcceptance);
@@ -385,7 +384,7 @@ const placedPreviews = [
   ],
 ] as const satisfies ReadonlyArray<readonly [AddressVersion, ReadonlyArray<string>]>;
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | if (answers === "stopped") return [...line, "stopped"]; → if (answers === "stopped") return line;
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | if (answers === "stopped") return [...line, "stopped"]; → if (answers === "stopped") return line;
 it("ZV465: A stopped Preview keeps its placement line and adds its stopped state.", () => {
   for (const [version, line] of [[birth, beforeAcceptance], ...placedPreviews] as const) {
     const stopped = firstPreview({ ...activePreview, status: "STOPPED" }, version.standing)[0]
@@ -395,7 +394,7 @@ it("ZV465: A stopped Preview keeps its placement line and adds its stopped state
   }
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | kind === "birth" && answers === "serves" → answers === "serves"
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | kind === "birth" && answers === "serves" → answers === "serves"
 it("ZV466: A serving Preview preserves the line for its accepted, working or unpassed version.", () => {
   for (const [version, line] of placedPreviews) {
     expect(firstPreview(activePreview, version.standing)[0]?.line).toEqual(line);

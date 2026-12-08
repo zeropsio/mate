@@ -1,7 +1,7 @@
 import type { CrewHost, Crewmate } from "@t3tools/contracts";
 import type { HqMateWork } from "@t3tools/shared/hqStream";
 
-import type { Answers, AppAddress } from "./appAddresses.ts";
+import type { Answers, AppAddress } from "./placeAddresses.ts";
 import { crewTryOf } from "./crew/crewTry.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
@@ -69,6 +69,8 @@ export function crewCopyAddress(
     // Its routes are the Mate's live ones (`MateAddressFacts.routes`), or the crewmate's own app.
     state: "live",
     answers,
+    // A copy on the Mate's live routes is open while its crewmate's app serves there.
+    open: answers === "serves",
     tab: `${PHASE_WORDS.draft} · ${crewmate.displayName}`,
     line: [
       PHASE_WORDS.draft,
@@ -88,6 +90,6 @@ export function crewCopyAddresses(
 ): ReadonlyArray<AppAddress> {
   return (crew.snapshot?.crewmates ?? []).flatMap((crewmate) => {
     const address = crewCopyAddress(mate, crewmate, crew, work)?.address;
-    return address?.answers === "serves" ? [address] : [];
+    return address?.open === true ? [address] : [];
   });
 }

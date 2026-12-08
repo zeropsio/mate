@@ -16,7 +16,7 @@ import { projectHomeFixtures } from "~/design/project-home.fixtures";
 import places from "~/design/settings-places.flow";
 import { useBrowserOverApp } from "~/zerops/browserOverApp";
 import { usePlaceSheet } from "~/zerops/placeSheet";
-import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import type { PlaceAddresses } from "@t3tools/client-runtime/data";
 import type { PlaceResources } from "@t3tools/client-runtime/data/projections/place";
 
@@ -152,6 +152,7 @@ it("SNL8: A pending domain opens its records on the place's Addresses page, whil
       ownDomain: true,
       state: face === "live" ? ("live" as const) : ("pending" as const),
       answers: "serves" as const,
+      open: face === "live",
     },
     domain: { domainName: host, url: `https://${host}`, face },
   });
@@ -174,7 +175,7 @@ it("SNL8: A pending domain opens its records on the place's Addresses page, whil
   ]);
 });
 
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | ? placeServes && isOpen(address) → ? placeServes
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | ? placeServes && address.open → ? placeServes
 it("SNL9: A place's live address opens its site only while its service answers, as the navigation opens it; breaks: Settings opens the site of a stopped service that answers nothing", () => {
   const row = settingsPlaceRow(production, { projectId: "production" });
   const live = (service: string, answers: AppAddress["answers"]) => ({
@@ -186,6 +187,8 @@ it("SNL9: A place's live address opens its site only while its service answers, 
     ownDomain: true,
     state: "live" as const,
     answers,
+    // A place's live address is open while its service does not say it serves nothing (`isOpen`).
+    open: answers === "serves" || answers === "unknown",
   });
   const read = (...addresses: ReadonlyArray<ReturnType<typeof live>>) =>
     ({ state: "ready", addresses, domains: [] }) as unknown as PlaceAddresses;
@@ -243,6 +246,7 @@ it("SNL31: Production's working address on the Overview is the first address rou
     ownDomain: state === "pending",
     state,
     answers,
+    open: state === "live" && answers === "serves",
   });
   const read = (web: AppAddress["answers"]) =>
     ({

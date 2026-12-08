@@ -1,12 +1,10 @@
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
+import { appPlaceStops, placeAddressLines } from "@t3tools/client-runtime/data";
 import {
-  appAddresses,
-  appPlaceStops,
   deployedVersion,
   type GroupFlow,
   type GroupFlowStop,
 } from "@t3tools/client-runtime/zerops";
-import { placeVersionLines } from "@t3tools/client-runtime/zerops/placeVersion";
 import { expect, it } from "vite-plus/test";
 
 import { settingsPlaceRow } from "../settingsNext/places/places.logic.ts";
@@ -36,6 +34,7 @@ const stop = {
       ownDomain: false,
       state: "live",
       answers: "serves",
+      open: true,
     },
   ],
 } as const satisfies GroupFlowStop;
@@ -60,7 +59,7 @@ const evidence = {
   ],
 } as const;
 
-// witness: packages/client-runtime/src/zerops/placeVersion.ts | const version = stop.served; → const version = stop.activeWhileDeploying === undefined ? stop.served : undefined;
+// witness: packages/client-runtime/src/data/projections/place/placeVersion.ts | const version = stop.served; → const version = stop.activeWhileDeploying === undefined ? stop.served : undefined;
 it("MN519: For one Stage still serving its previous merge while the next one builds, Places, the Overview and the project's addresses write the running version's one label, and Places and the Overview say the one standing the Stage standing owner gives; breaks: one surface names the building commit or words the Stage on its own", () => {
   const running = "13d1c00";
   const places = appPlaceStops(
@@ -68,8 +67,12 @@ it("MN519: For one Stage still serving its previous merge while the next one bui
     () => "Stage",
   );
   // The project's addresses: the address line and the place's version line.
-  const addresses = appAddresses({ places, mates: [], services: {}, formatMoment });
-  const versions = placeVersionLines(places, formatMoment);
+  const { addresses, versions } = placeAddressLines({
+    places,
+    mates: [],
+    services: {},
+    formatMoment,
+  });
   expect(addresses.map(({ line }) => line[2])).toEqual([running]);
   expect(versions.map(({ label }) => label)).toEqual([running]);
   // The Overview's card line, which Places reads too.

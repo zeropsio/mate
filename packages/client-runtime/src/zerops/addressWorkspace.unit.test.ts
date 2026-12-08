@@ -6,7 +6,11 @@ import {
   pooledDraftRead,
   previewStageRead,
 } from "./__fixtures__/addressFacts.ts";
-import { appAddresses, mateAddressSites, type AppAddressesInput } from "./appAddresses.ts";
+import {
+  appAddresses,
+  mateAddressSites,
+  type AppAddressesInput,
+} from "../data/projections/place/appAddresses.ts";
 import { mateCopiesRead } from "./serviceMap.ts";
 
 type Mate = AppAddressesInput["mates"][number];
@@ -22,7 +26,7 @@ const wren: Mate = {
 const addressesOf = (mate: Mate) =>
   appAddresses({ places: [], mates: [mate], services: {}, formatMoment: () => undefined });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | kind: site.kind, → kind: site.kind === "preview" ? "draft" : site.kind,
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | kind: site.kind, → kind: site.kind === "preview" ? "draft" : site.kind,
 it("ZV425: A Mate's Preview route does not create a workspace address.", () => {
   const { project, route, snapshots } = previewStageRead;
   const copy = mateCopiesRead(knownCopies({ services: snapshots }));
@@ -42,7 +46,7 @@ it("ZV425: A Mate's Preview route does not create a workspace address.", () => {
   ).toEqual([{ kind: "preview", host: route.host }]);
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | versionKey: siteVersion(site, deployments.get(site.service)), → versionKey: site.kind === "draft" ? undefined : siteVersion(site, deployments.get(site.service)),
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | versionKey: siteVersion(site, deployments.get(site.service)), → versionKey: site.kind === "draft" ? undefined : siteVersion(site, deployments.get(site.service)),
 it("ZV453: A classic dev address on an open Draft's branch takes that Draft's identity while a pool Draft keeps its own address.", () => {
   const change = { repo: service, number: 8 };
   const title = "Add a guestbook";

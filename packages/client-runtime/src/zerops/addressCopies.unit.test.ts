@@ -4,13 +4,13 @@ import type { CrewHost, Crewmate } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { crewCopyAddress, crewCopyAddresses, type AddressCrew } from "./addressCopies.ts";
+import { addressAt } from "./addressFirst.ts";
+import { isOpen } from "../data/projections/place/addressAnswers.ts";
 import {
-  addressAt,
   appAddresses,
   mateAddressSites,
-  isOpen,
   type AppAddressesInput,
-} from "./appAddresses.ts";
+} from "../data/projections/place/appAddresses.ts";
 import { crewTryPress } from "./crew/crewTry.ts";
 import { crewSnapshotFixture } from "./crew/testing/fixtures.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";

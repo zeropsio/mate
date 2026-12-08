@@ -1,23 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
-import { shownHqPersonFactsAtom } from "@t3tools/client-runtime/data";
-import type {
-  AppAddressesInput,
-  AppPlaceAddressRead,
-  GroupFlow,
-  MateAddressFacts,
-  VersionsFrom,
-} from "@t3tools/client-runtime/zerops";
 import {
-  appAddresses,
   appPlaceStops,
-  crewCopyAddresses,
   mateAddressSites,
-  isOpen,
+  placeAddressLines,
   readsAddressCopies,
-  versionRunsOf,
-} from "@t3tools/client-runtime/zerops";
-import { placeVersionLines } from "@t3tools/client-runtime/zerops/placeVersion";
-import { namedAddress, namedPlaceVersion } from "@t3tools/client-runtime/zerops/work/placeLine";
+  shownHqPersonFactsAtom,
+  type AppAddressesInput,
+  type AppPlaceAddressRead,
+  type MateAddressFacts,
+} from "@t3tools/client-runtime/data";
+import type { GroupFlow, VersionsFrom } from "@t3tools/client-runtime/zerops";
+import { crewCopyAddresses, versionRunsOf } from "@t3tools/client-runtime/zerops";
 import { candidateContainerRuns } from "@t3tools/client-runtime/zerops/candidates";
 import {
   isPoolServiceType,
@@ -86,10 +79,7 @@ export function useAppPlaceAddresses(
     places.flatMap(({ projectId }) => (projectId === undefined ? [] : [projectId])),
   );
   return useMemo(
-    () => ({
-      addresses: appAddresses({ places, mates: [], services, formatMoment }).map(namedAddress),
-      versions: placeVersionLines(places, formatMoment).map(namedPlaceVersion),
-    }),
+    () => placeAddressLines({ places, mates: [], services, formatMoment }),
     [places, services, formatMoment],
   );
 }
@@ -230,13 +220,13 @@ export function useAppAddresses(
         ),
       };
     });
-    const addresses = appAddresses({
+    const { addresses, versions } = placeAddressLines({
       places: stops,
       mates,
       runVersions,
       services,
       formatMoment,
-    }).map(namedAddress);
+    });
     return {
       addresses,
       // What a conversation's browser shows and its panel tab names: the application's addresses,
@@ -247,7 +237,7 @@ export function useAppAddresses(
           .flatMap(({ crewCopies }) => crewCopies)
           .filter(({ host }) => !addresses.some((address) => address.host === host)),
       ],
-      placeVersions: placeVersionLines(stops, formatMoment).map(namedPlaceVersion),
+      placeVersions: versions,
     };
   }, [
     formatMoment,
@@ -280,7 +270,7 @@ export function useAppAddresses(
     if (source === undefined) return { kind: "application" };
     const { mateProjectId, conversationId } = source;
     const lines = inventory[mateProjectId]?.work.lines;
-    const own = addresses.filter((row) => row.mate?.projectId === mateProjectId && isOpen(row));
+    const own = addresses.filter((row) => row.mate?.projectId === mateProjectId && row.open);
     const draftHost = own.find(
       ({ kind, change }) =>
         kind === "draft" &&

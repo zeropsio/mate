@@ -1,9 +1,9 @@
 import { draftDisposition } from "@t3tools/client-runtime/zerops/draftLook";
 import { draftAddressLine } from "@t3tools/client-runtime/zerops";
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
-import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { reviewAddresses } from "@t3tools/client-runtime/zerops/appAddresses";
+import { reviewAddresses } from "@t3tools/client-runtime/zerops";
 import { RotateCwIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useRightPanelStore, type RightPanelSurface } from "~/rightPanelStore";

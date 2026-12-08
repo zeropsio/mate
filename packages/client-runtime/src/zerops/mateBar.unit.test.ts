@@ -430,8 +430,8 @@ describe("mateBar", () => {
     const draft = (projectId: string, answers: "serves" | "unknown") =>
       ({
         place: "draft",
-        state: "live",
-        answers,
+        // A Draft is open only on its copy's word that it serves (`isOpen`).
+        open: answers === "serves",
         mate: { projectId, name: projectId },
         change,
       }) as const;

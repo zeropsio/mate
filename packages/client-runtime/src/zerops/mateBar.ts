@@ -13,8 +13,7 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { nextOnItsMate, type HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqWorkRow } from "@t3tools/shared/hqWork";
 
-import { isOpen } from "./addressAnswers.ts";
-import type { AppAddress } from "./appAddresses.ts";
+import type { AppAddress } from "./placeAddresses.ts";
 import {
   crewCluster,
   crewLineUp,
@@ -520,9 +519,7 @@ export function mateBar(input: MateBarInput): MateBar {
  * The site a work of the Mate answers at, where one does: its Draft's (or its Preview's) address
  * that serves. What its row's open-in-panel press opens; `undefined` while none answers.
  */
-export function workSiteOf<
-  Address extends Pick<AppAddress, "place" | "state" | "answers" | "mate" | "change">,
->(
+export function workSiteOf<Address extends Pick<AppAddress, "place" | "open" | "mate" | "change">>(
   addresses: ReadonlyArray<Address>,
   mateProjectId: string,
   change: { readonly repo: string; readonly number: number },
@@ -533,7 +530,7 @@ export function workSiteOf<
       address.mate?.projectId === mateProjectId &&
       address.change?.repo === change.repo &&
       address.change.number === change.number &&
-      isOpen(address),
+      address.open,
   );
 }
 

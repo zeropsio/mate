@@ -30,6 +30,8 @@
  *
  * @module versionName
  */
+import { displayVersionName } from "./activity/pipelineReadout.ts";
+import { mateProjectOfBranch } from "./mateIdentity.ts";
 
 /** The fewest hex characters a sha is spelled with: what git and every row here show. */
 export const SHORT_SHA_LENGTH = 7;
@@ -132,4 +134,26 @@ export function resolveCommit(
     found = full;
   }
   return found;
+}
+
+/** A sha with its branch or tag — a Mate's own working branch never named. */
+function labelled(label: string | undefined, sha: string): string {
+  return label === undefined || mateProjectOfBranch(label) !== undefined ? sha : `${label} ${sha}`;
+}
+
+/**
+ * A deploy's version as a person reads it, wherever a deploy names the version it shipped (its
+ * card, its row in the chat, its result row): the name zcp, HQ's Core or main's broker wrote, read
+ * through `parseVersionName`, as its branch or tag and short sha (`main 7e2d4c1`,
+ * `v0.1.0 7e2d4c1`); a Mate's own working branch (`mate/mate-<project>`) as its sha alone; zcp's
+ * push of uncommitted changes as its sha, said uncommitted. A name that spells no commit stays as
+ * written; without a name, the platform's appVersion `id`.
+ */
+export function versionNameLabel(name: string | undefined, id?: string): string | undefined {
+  if (name === undefined || name.trim().length === 0) return id;
+  const dirty = parseDirtyVersionName(name);
+  if (dirty !== undefined) return `${labelled(dirty.label, dirty.sha)} · uncommitted`;
+  const parsed = parseVersionName(name);
+  if (parsed === undefined) return displayVersionName(name);
+  return labelled(parsed.label, parsed.sha.slice(0, SHORT_SHA_LENGTH));
 }

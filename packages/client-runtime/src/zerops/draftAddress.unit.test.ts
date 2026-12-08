@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import type { AppAddress } from "./appAddresses.ts";
+import type { AppAddress } from "./placeAddresses.ts";
 import { draftAddress, handedDraftAddresses } from "./draftAddress.ts";
 
 const host = "apppool-9abc-4001.prg1.zerops.app";
@@ -29,6 +29,7 @@ const address: AppAddress = {
   change: { repo: "web", number: 8 },
   state: "live",
   answers: "serves",
+  open: true,
   tab: "Draft #8",
   line: ["Draft", "A contact page", "#8", "temporary"],
   versionKey: undefined,
@@ -77,9 +78,10 @@ it("ZV444: An unknown host gets no Draft destination even when it resembles a re
   ).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/draftAddress.ts | return isOpen(address) → return isOpen(address) || address.answers === "empty"
+// witness: packages/client-runtime/src/zerops/draftAddress.ts | return address.open → return address.open || address.answers === "empty"
 it("ZV445: An exact address with no running version has no Open action.", () => {
-  const empty = { ...address, answers: "empty" as const };
+  // A Draft whose copy holds nothing is not open (`isOpen`).
+  const empty = { ...address, answers: "empty" as const, open: false };
   expect(draftAddress({ ...input, addresses: [empty] })).toEqual({
     kind: "unavailable",
     address: empty,

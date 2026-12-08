@@ -118,6 +118,7 @@ const OUTSIDE_DOORS = [
     ownDomain: true,
     state: "live",
     answers: "unknown",
+    open: true,
   },
 ] as const;
 const OUTSIDE_PLACES = placeLines({

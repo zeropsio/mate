@@ -1,7 +1,8 @@
 import { expect, it } from "vite-plus/test";
 
 import { firstAddress } from "./addressFirst.ts";
-import type { AddressPlace, Answers, AppAddress } from "./appAddresses.ts";
+import { isOpen } from "../data/projections/place/addressAnswers.ts";
+import type { AddressPlace, Answers, AppAddress } from "./placeAddresses.ts";
 
 function address(host: string, place: AddressPlace, answers: Answers = "serves"): AppAddress {
   return {
@@ -12,6 +13,7 @@ function address(host: string, place: AddressPlace, answers: Answers = "serves")
     kind: place,
     state: "live",
     answers,
+    open: isOpen({ place, state: "live", answers }),
     tab: host,
     line: [host],
     versionKey: undefined,
@@ -46,7 +48,10 @@ it("ZV450: Opening Versions in a conversation prefers its Draft, then its Mate's
 
   expect(firstAddress([...shared, preview, otherDraft, draft], work)?.host).toBe(draft.host);
   expect(
-    firstAddress([...shared, preview, otherDraft, { ...draft, answers: "empty" }], work)?.host,
+    firstAddress(
+      [...shared, preview, otherDraft, { ...draft, answers: "empty", open: false }],
+      work,
+    )?.host,
   ).toBe(preview.host);
   expect(
     firstAddress([...shared, preview, otherDraft], {
@@ -55,7 +60,10 @@ it("ZV450: Opening Versions in a conversation prefers its Draft, then its Mate's
     })?.host,
   ).toBe(preview.host);
   expect(
-    firstAddress([...shared, { ...preview, answers: "stopped" }, otherDraft], conversation)?.host,
+    firstAddress(
+      [...shared, { ...preview, answers: "stopped", open: false }, otherDraft],
+      conversation,
+    )?.host,
   ).toBe(production.host);
 });
 

@@ -39,6 +39,7 @@ const draft: AppAddress = {
   place: "draft",
   state: "live",
   answers: "serves",
+  open: true,
   tab: "Draft · Mika",
   line: ["Draft", "Add a guestbook"],
   versionKey: undefined,
@@ -48,6 +49,7 @@ const emptyPreview: AppAddress = {
   kind: "preview",
   place: "preview",
   answers: "empty",
+  open: false,
   tab: "Preview · Mika",
   line: ["Preview", "nothing accepted yet"],
 };

@@ -4,7 +4,6 @@ import type { HqWorkRow } from "@t3tools/shared/hqWork";
 
 import type { GroupFlowStop } from "../groupFlow.ts";
 import { WORK_PLACE_WORDS } from "../phaseWords.ts";
-import { placeVersion } from "../placeVersion.ts";
 import { sameCommit } from "../versionName.ts";
 
 type StagePlace = { readonly place: HqEnvironmentId };
@@ -350,7 +349,7 @@ export function stageLine(
         case "empty":
           return { text: "Not deployed yet" };
         case "deployed": {
-          const runs = placeVersion(stop, { role: "stage" })?.label;
+          const runs = stop.served?.label;
           return { text: runs === undefined ? "Running" : `runs ${runs}` };
         }
       }

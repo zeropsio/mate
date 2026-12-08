@@ -1,6 +1,8 @@
 import { expect, it } from "vite-plus/test";
 
-import { addressGroups, type AppAddress } from "./appAddresses.ts";
+import { isOpen } from "../data/projections/place/addressAnswers.ts";
+import { addressGroups } from "../data/projections/place/appAddresses.ts";
+import type { AppAddress } from "./placeAddresses.ts";
 
 function address(
   name: string,
@@ -17,13 +19,14 @@ function address(
     kind,
     state: "live",
     answers,
+    open: isOpen({ place, state: "live", answers }),
     tab: name,
     line: [],
     versionKey: undefined,
   };
 }
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | const place = address.place; → const place = address.kind === "preview" ? "stage" : address.place;
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | const place = address.place; → const place = address.kind === "preview" ? "stage" : address.place;
 it("ZV430: Address lists group a serving crew copy and its Draft under Draft, and a Mate's Preview apart from Stage.", () => {
   const draft = address("draft", "draft", "draft");
   const crew = address("crew", "draft", "crew");
@@ -43,7 +46,7 @@ it("ZV430: Address lists group a serving crew copy and its Draft under Draft, an
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | if (!isOpen(address)) continue; → if (address.answers === "stopped") continue;
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | if (!address.open) continue; → if (address.answers === "stopped") continue;
 it("ZV431: The address lists show a read-pending address and leave out every empty or stopped place.", () => {
   const unread = address("preview-unread", "preview", "preview", "unknown");
   const empty = address("preview-empty", "preview", "preview", "empty");
