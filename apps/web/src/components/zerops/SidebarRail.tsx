@@ -13,7 +13,6 @@
  * we should do tiles and just not do reveal").
  */
 import { useAtomValue } from "@effect/atom-react";
-import { shownHqPersonFactsAtom } from "@t3tools/client-runtime/data";
 import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { Atom } from "effect/reactivity";
@@ -39,6 +38,7 @@ import {
   type ZeropsAgentActivity,
 } from "@t3tools/client-runtime/data";
 import { useMenuFolds } from "~/zerops/menuFolds";
+import { useMineMates } from "~/zerops/mateScope";
 import { useSidebarReveal } from "~/zerops/sidebarReveal";
 import { useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
@@ -78,11 +78,6 @@ import { isMateWait, type WaitingItem, type WaitingMateItem } from "~/zerops/wai
 import { Button } from "../ui/button";
 import { Text } from "~/components/ui/text";
 
-export const menuPersonFactsAtom = Atom.make((get) =>
-  Object.fromEntries(
-    Object.entries(get(shownHqPersonFactsAtom)).map(([id, fact]) => [id, { mine: fact.mine }]),
-  ),
-).pipe(Atom.withEquality((a, b) => shareEqual(a, b) === a));
 export const menuComingMatesAtom = Atom.make<
   Readonly<Record<string, ReadonlyArray<ZeropsGroupPendingMember>>>
 >({}).pipe(Atom.withEquality((a, b) => shareEqual(a, b) === a));
@@ -138,7 +133,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
     activeProjectId,
   } = input;
   const comingByGroup = useAtomValue(menuComingMatesAtom);
-  const personFacts = useAtomValue(menuPersonFactsAtom);
+  const mine = useMineMates();
   const order = useSidebarReveal((state) => state.mateOrder);
   const folds = useMenuFolds((state) => state.folds);
   const fold = useMenuFolds((state) => state.fold);
@@ -238,7 +233,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
     () =>
       railTiles({
         mates,
-        personFacts,
+        mine,
         comingByGroup,
         birthOf,
         projectName,
@@ -246,7 +241,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
         folds,
         active: activeProjectId,
       }),
-    [activeProjectId, birthOf, comingByGroup, folds, mates, order, personFacts, projectName],
+    [activeProjectId, birthOf, comingByGroup, folds, mates, mine, order, projectName],
   );
   return { tiles, fold };
 }

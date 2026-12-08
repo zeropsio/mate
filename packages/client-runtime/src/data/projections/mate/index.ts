@@ -5,6 +5,7 @@
  *
  * @module data/projections/mate
  */
+import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { MateReach } from "@t3tools/shared/mateReach";
 
 import { nameUnderApp } from "../../../zerops/groups.ts";
@@ -18,6 +19,7 @@ import { hqMateOverview, hqMatePresence } from "../hqMates.ts";
 import type { MateProjectKey } from "../mateAttention.ts";
 import { mateLink } from "../mateLinks.ts";
 import { mateSignersOf } from "../mateSignIn.ts";
+import { hqMateIdentities } from "../hqMateIdentity.ts";
 import { hqProjectPerson } from "../hqProjectPeople.ts";
 import { menuTree, type MenuMate } from "../menuTree.ts";
 import { mateDeletionOf, mateGoing } from "../mateDeletion.ts";
@@ -164,6 +166,108 @@ export const projectMates: Projection<ProjectMatesKey, ReadonlyArray<ProjectMate
   name: "projectMates",
   keyOf: ({ orgId, groupId }) => `${orgId}/${groupId}`,
   derive: (read, { orgId, groupId }) => projectMatesOf(menuTree.derive(read, orgId), groupId),
+  equals: sameValue,
+};
+
+/**
+ * Facts: `mate.mine`. Question: which projects HQ places for the reader are theirs, by HQ's person
+ * facts? Unread (undefined) while HQ's person facts are: no surface guesses either way meanwhile.
+ * Demand: navigation.
+ */
+export const mineMates: Projection<string, ReadonlyArray<string> | undefined> = {
+  name: "mineMates",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) => {
+    const placed = read.members(placementsScope(orgId));
+    if (placed.coverage === "unknown") return undefined;
+    return placed.ids.filter((projectId) => {
+      const placement = read.fact("placement", projectId);
+      return placement.kind === "known" && placement.value.person?.mine === true;
+    });
+  },
+  equals: sameValue,
+};
+
+/** A Mate a person may name with `@`: who it is and how it looks. */
+export interface MentionableMate {
+  readonly projectId: string;
+  /** `mate.name` as HQ names it. */
+  readonly name: string;
+  /** The project it belongs to, as HQ names it. */
+  readonly project: string | undefined;
+  readonly tint: MateTintId;
+  readonly shape: MateShapeId;
+}
+
+/**
+ * Facts: `project.mates`' mentionable view. Question: whom may the reader address with `@`? Their
+ * own Mates (`mineMates`) HQ names, never an automated one, which takes its tasks from outside; by
+ * name. None while HQ's person facts are unread. Demand: navigation.
+ */
+export const mentionableMates: Projection<string, ReadonlyArray<MentionableMate>> = {
+  name: "mentionableMates",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) => {
+    const mine = mineMates.derive(read, orgId);
+    if (mine === undefined) return [];
+    const identities = hqMateIdentities.derive(read, orgId);
+    const mates = mine.flatMap((projectId): ReadonlyArray<MentionableMate> => {
+      const identity = identities[projectId];
+      if (identity === undefined || identity.name.trim() === "") return [];
+      if (mateRow.derive(read, { orgId, projectId }).automated) return [];
+      const { name, project, tint, shape } = identity;
+      return [{ projectId, name, project, tint, shape }];
+    });
+    return mates.sort(
+      (a, b) => a.name.localeCompare(b.name) || a.projectId.localeCompare(b.projectId),
+    );
+  },
+  equals: sameValue,
+};
+
+/** A Mate that can be offered an application's task. */
+export interface MateTaker {
+  readonly projectId: string;
+  /** `mate.owner`: the Zerops user HQ names its owner. */
+  readonly ownerUserId: string | undefined;
+  /** `mate.automated`, its row's mark. */
+  readonly automated: boolean;
+  /**
+   * The Board protocol its server speaks (HQ relays it in the Mate's summary): from 1 it draws a
+   * board ask's card, from 2 also a task put on the Board directly; 0 until known.
+   */
+  readonly boardProtocol: number;
+}
+
+export interface MateTakersKey {
+  readonly orgId: string;
+  /** HQ's application id. */
+  readonly appId: string;
+}
+
+/**
+ * Facts: `project.mates`' takers view. Question: which of the application's Mates can be offered a
+ * task? Every Mate HQ places in it, automated or not, as HQ places them. Demand: navigation.
+ */
+export const mateTakers: Projection<MateTakersKey, ReadonlyArray<MateTaker>> = {
+  name: "mateTakers",
+  keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
+  derive: (read, { orgId, appId }) =>
+    read.members(placementsScope(orgId)).ids.flatMap((projectId): ReadonlyArray<MateTaker> => {
+      const placement = read.fact("placement", projectId);
+      if (placement.kind !== "known" || placement.value.appId !== appId) return [];
+      if (placement.value.mate == null) return [];
+      const mate = read.fact("hqMate", projectId);
+      return [
+        {
+          projectId,
+          ownerUserId: placement.value.person?.ownerUserId ?? undefined,
+          automated: mateRow.derive(read, { orgId, projectId }).automated,
+          boardProtocol:
+            mate.kind === "known" ? (mate.value.overview.identity?.board?.protocol ?? 0) : 0,
+        },
+      ];
+    }),
   equals: sameValue,
 };
 

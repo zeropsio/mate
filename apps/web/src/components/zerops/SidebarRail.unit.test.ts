@@ -67,7 +67,7 @@ it("MN465: With the menu tree absent, the rail opens and folds a project and rem
       mates: [ada, mate("p-lee", "g-shop")],
       order: ["p-ada", "p-lee"],
       folds: useFolds.getState().folds,
-      personFacts: {},
+      mine: undefined,
       comingByGroup: {},
       birthOf: () => undefined,
       projectName: (groupId) => names[groupId],
@@ -104,7 +104,7 @@ it("MN11: The closed menu's rail draws a tile for every Mate the open menu draws
     // The open menu draws Shop (Ada, then Petra coming), then Yara's project, then Blog.
     order: ["p-ada", "p-petra", "birth-yara", "p-bo"],
     folds: { closed: new Set(), opened: new Set(["g-shop"]) },
-    personFacts: {},
+    mine: undefined,
     comingByGroup: { "g-shop": [petra], "g-q4d": [yara] },
     birthOf: () => undefined,
     projectName: (groupId) => names[groupId],
@@ -145,7 +145,7 @@ it("MN15: A folded project's rail tile shows its coming Mates among its faces an
     order: ["p-ada", "p-petra"],
     // Shop folded to its tile.
     folds: { closed: new Set(["g-shop"]), opened: new Set() },
-    personFacts: {},
+    mine: undefined,
     // Petra's creation stopped, as its birth row says.
     comingByGroup: { "g-shop": [petra] },
     birthOf: (birthId) => (birthId === petra.intent ? { attention: true } : undefined),

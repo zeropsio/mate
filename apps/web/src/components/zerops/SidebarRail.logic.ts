@@ -128,7 +128,7 @@ export type RailTile<M extends RailTileMate> =
       readonly groupId: string;
       /** Every Mate of it, in its rows' order. */
       readonly mates: ReadonlyArray<M>;
-      readonly personFacts: Parameters<typeof viewerMates>[1];
+      readonly mine: Parameters<typeof viewerMates>[1];
       /** Its Mates being created, drawn after its listed ones as the menu's rows are. */
       readonly coming: ReadonlyArray<RailComing>;
       /** The cluster's faces, listed Mates then coming ones, the lead first (`clusterFaces`). */
@@ -152,7 +152,7 @@ export function railTiles<M extends RailTileMate>(input: {
   /** Every Mate in the order the menu draws them (`sidebarReveal.ts`'s `mateOrder`). */
   readonly order: ReadonlyArray<string>;
   readonly folds: ProjectFolds;
-  readonly personFacts: Parameters<typeof viewerMates>[1];
+  readonly mine: Parameters<typeof viewerMates>[1];
   /** The members the menu draws as coming rows, by project (`menuComingMatesAtom`). */
   readonly comingByGroup: Readonly<Record<string, ReadonlyArray<ZeropsGroupPendingMember>>>;
   /** A coming Mate's birth row by its birth, as the menu reads it (`getBirth`). */
@@ -208,7 +208,7 @@ export function railTiles<M extends RailTileMate>(input: {
       {
         kind: "group",
         coming,
-        personFacts: input.personFacts,
+        mine: input.mine,
         key: first.groupId,
         groupId: first.groupId,
         mates: group,
@@ -273,7 +273,7 @@ export function railTilePress<M extends RailTileMate>(
     open: tile.open,
     mine: viewerMates(
       tile.mates,
-      tile.personFacts,
+      tile.mine,
       tile.coming.map((each) => each.member),
     ),
     current: tile.current,

@@ -4,9 +4,12 @@
  * in the account menu. A per-viewer convenience: nothing is hidden from
  * anybody but the viewer who chose it.
  */
+import { mineMates } from "@t3tools/client-runtime/data/projections/mate";
+import { Atom } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 
 import { storedValue } from "../lib/storedState";
+import { useAccountOrgId, useProjection } from "./accountData";
 
 export const MATE_SCOPE_STORAGE_KEY = "mate:zerops:mate-scope";
 export const MateScopeSchema = Schema.Literals(["everyone", "mine"]);
@@ -26,18 +29,26 @@ export function useMateScope(): readonly [MateScope, (next: MateScope) => void] 
   return mateScopePreference.useValue();
 }
 
+const MINE_UNREAD = Atom.make<ReadonlyArray<string> | undefined>(undefined);
+
+/** The Mate door's mine view in the organization shown: unread (undefined) while HQ's person facts are. */
+export function useMineMates(): ReadonlyArray<string> | undefined {
+  return useProjection(mineMates, useAccountOrgId(), MINE_UNREAD);
+}
+
 /**
- * Whether the menu lists a Mate: *Everyone* lists them all; *Mine* those HQ says are the
- * viewer's (`mine`, HQ's person facts), and any HQ says nothing of — and never hides the one whose
+ * Whether the menu lists a Mate: *Everyone* lists them all; *Mine* those of the Mate door's mine
+ * view (`mineMates`), all of them while that view is unread — and never hides the one whose
  * conversation is open.
  */
 export function shownInScope(
   scope: MateScope,
-  mine: boolean | undefined,
+  mine: ReadonlyArray<string> | undefined,
+  projectId: string,
   active: boolean,
 ): boolean {
-  if (scope === "everyone" || active) return true;
-  return mine !== false;
+  if (scope === "everyone" || active || mine === undefined) return true;
+  return mine.includes(projectId);
 }
 
 /**

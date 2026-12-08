@@ -6,8 +6,7 @@
 import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { useAtomValue } from "@effect/atom-react";
-import { currentMate, shownHqPersonFactsAtom } from "@t3tools/client-runtime/data";
+import { currentMate } from "@t3tools/client-runtime/data";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useMemo } from "react";
 
@@ -15,7 +14,7 @@ import { viewerMates } from "./SidebarProjectRow.logic";
 import { useUiStateStore } from "../../uiStateStore";
 import type { ZeropsMateIdentity } from "../../zerops/mateIdentities";
 import { useZeropsMateDirectory } from "../../zerops/useZeropsMates";
-import { useZeropsMateOwners } from "../../zerops/useZeropsMateOwners";
+import { useMineMates } from "../../zerops/mateScope";
 
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
 
@@ -42,8 +41,7 @@ export function useCurrentMate(
     NO_PROJECT_MATES,
   );
   const directory = useZeropsMateDirectory();
-  const ownerOf = useZeropsMateOwners();
-  const personFacts = useAtomValue(shownHqPersonFactsAtom);
+  const mine = useMineMates();
   const visits = useUiStateStore((state) => state.threadLastVisitedAtById);
   return useMemo(() => {
     const members = mates ?? [];
@@ -69,11 +67,11 @@ export function useCurrentMate(
       named !== undefined && listed.includes(named) ? named : undefined,
       visits,
       viewerMates(
-        listed.map((each) => ({ projectId: each, owner: ownerOf({ project: { id: each } }) })),
-        personFacts,
+        listed.map((projectId) => ({ projectId })),
+        mine,
         coming,
       ),
     );
     return projectId === undefined ? undefined : known.get(projectId);
-  }, [mates, route, directory, ownerOf, personFacts, visits]);
+  }, [mates, route, directory, mine, visits]);
 }

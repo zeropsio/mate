@@ -3,45 +3,27 @@
  * message's context tells the Mate which Mate is meant and how to reach it (`zerops_message_mate`,
  * whose `to` is a projectId), and the person's bubble draws each name as that Mate.
  */
-import { useAtomValue } from "@effect/atom-react";
 import {
-  type HqMateIdentity,
-  shownHqMateIdentitiesAtom,
-  shownHqPersonFactsAtom,
-} from "@t3tools/client-runtime/data";
+  mentionableMates,
+  type MentionableMate,
+} from "@t3tools/client-runtime/data/projections/mate";
 import { standsAsWord } from "@t3tools/shared/proseWord";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 
-import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
+import { useAccountOrgId, useProjection } from "./accountData";
 
-export type MentionableMate = Pick<
-  HqMateIdentity,
-  "projectId" | "name" | "project" | "tint" | "shape"
->;
-
-/** The person's own Mates that take a word from them: automated Mates take tasks from outside. */
-const ownMatesAtom = Atom.make((get): ReadonlyArray<MentionableMate> => {
-  const facts = get(shownHqPersonFactsAtom);
-  return Object.values(get(shownHqMateIdentitiesAtom))
-    .filter(
-      (identity) =>
-        facts[identity.projectId]?.mine === true &&
-        identity.automated !== true &&
-        identity.name.trim() !== "",
-    )
-    .map(({ projectId, name, project, tint, shape }) => ({ projectId, name, project, tint, shape }))
-    .toSorted((a, b) => a.name.localeCompare(b.name) || a.projectId.localeCompare(b.projectId));
-}).pipe(Atom.withEquality(sameValue), Atom.withLabel("zerops:mentionable-mates"));
+export type { MentionableMate };
 
 const NONE: ReadonlyArray<MentionableMate> = [];
+const NO_MATES = Atom.make(NONE);
 
 /** The person's other Mates, as a conversation of the Mate of `ownProjectId` names them; none where `offered` is false. */
 export function useMentionableMates(
   ownProjectId: string | undefined,
   offered: boolean,
 ): ReadonlyArray<MentionableMate> {
-  const mates = useAtomValue(ownMatesAtom);
+  const mates = useProjection(mentionableMates, useAccountOrgId(), NO_MATES);
   return useMemo(() => {
     if (!offered) return NONE;
     const others = mates.filter((mate) => mate.projectId !== ownProjectId);

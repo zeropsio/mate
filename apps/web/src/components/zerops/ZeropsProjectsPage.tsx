@@ -32,6 +32,7 @@ import { useMateUpgradeRecovery, type UpgradeRecovery } from "~/zerops/useMateUp
  */
 
 import { useAtomValue } from "@effect/atom-react";
+import { useMineMates } from "~/zerops/mateScope";
 import { Atom } from "effect/reactivity";
 import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import * as DateTime from "effect/DateTime";
@@ -46,11 +47,7 @@ import { PlayIcon, PlusIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { PageHeader } from "../ui/page-header";
 import { Spinner } from "../ui/spinner";
-import {
-  menuMateVisibilities,
-  shownHqPersonFactsAtom,
-  shownHqProjectPeopleAtom,
-} from "@t3tools/client-runtime/data";
+import { menuMateVisibilities, shownHqProjectPeopleAtom } from "@t3tools/client-runtime/data";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useViewerWaits } from "~/components/zerops/useSidebarWaiting";
 import { isSignInAgain, waitingGroupId, waitingProjectId } from "~/zerops/waiting.logic";
@@ -1544,7 +1541,7 @@ export function ZeropsProjectsContent({
   // release they may make — and theirs is what HQ records as theirs.
   const waiting = useViewerWaits({ text: true });
   const releaseOffers = useReleaseOffers();
-  const personFacts = useAtomValue(shownHqPersonFactsAtom);
+  const mineView = useMineMates();
   const filterFacts = useMemo(() => {
     const groupOf = new Map(
       candidates.map(
@@ -1566,13 +1563,13 @@ export function ZeropsProjectsContent({
         return groupId !== undefined &&
           hasMate(candidate) &&
           // The one rule of "the project is theirs", which a release waiting on them reads too.
-          viewerOwnsMate([{ mine: personFacts[candidate.project.id]?.mine }])
+          viewerOwnsMate([{ mine: mineView?.includes(candidate.project.id) }])
           ? [groupId]
           : [];
       }),
     );
     return { waits, mine };
-  }, [candidates, personFacts, waiting.items]);
+  }, [candidates, mineView, waiting.items]);
   // A first visit's welcome (`arrival.logic`): the projects as listed, which hold a Mate of the
   // viewer's own and which take one; decided once who started each Mate and HQ's offers are read.
   const arrivalApps = useMemo(
@@ -1593,9 +1590,7 @@ export function ZeropsProjectsContent({
       recordRead: hqOrganization !== null,
       hqUnavailable: hqStructure.refusal !== null || hqStructure.capped,
     }) &&
-    candidates.every(
-      (candidate) => !hasMate(candidate) || personFacts[candidate.project.id] !== undefined,
-    ) &&
+    (mineView !== undefined || !candidates.some(hasMate)) &&
     flowGroups.every((entry) => addMateOffer(entry.group.groupId).kind !== "unknown");
   // What waits on the viewer in each project, by kind: a Mate that asks, or a review or release.
   const waitKinds = useMemo(() => {

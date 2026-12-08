@@ -8,7 +8,15 @@ import { initialContainer, initialEnvironment } from "../../zerops/environments/
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { mateLinkScope } from "../families/mateLink.ts";
 import { makeAccountStore } from "../store.ts";
-import { matePage, mateRow, orgMateRows, readerReach } from "./mate/index.ts";
+import {
+  matePage,
+  mateRow,
+  mateTakers,
+  mentionableMates,
+  mineMates,
+  orgMateRows,
+  readerReach,
+} from "./mate/index.ts";
 import { asksViewerToSignIn } from "./mate/mateSignInAsk.ts";
 import { mateAwake } from "./mate/mateUp.ts";
 import { projectMatesOf } from "./mate/projectMates.ts";
@@ -291,6 +299,62 @@ it("PJ+9: A Mate's row names it as its application shows it, and one HQ names no
     true,
     "Mate",
     true,
+  ]);
+  registry.dispose();
+});
+
+const PERSON = { ownerUserId: null, waitsOnViewer: false, unseen: null } as const;
+
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | if (placed.coverage === "unknown") return undefined; → if (placed.coverage === "unknown") return [];
+it("PJ+10: The mine view is unread while HQ's person facts are, and once read lists only the Mates HQ says are the reader's; breaks: the Mine scope hides or shows a Mate before HQ has said whose it is", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  expect(registry.get(store.data.project(mineMates, "org"))).toBeUndefined();
+  seedHqNavigation(store, "org", {
+    structure: { apps: [], ungrouped: [{ projectId: "rw", name: "Rw", mate: { face: "" } }] },
+    person: { ...PERSON, mine: true },
+  });
+  expect(registry.get(store.data.project(mineMates, "org"))).toEqual(["rw"]);
+  seedHqNavigation(store, "org", {
+    structure: { apps: [], ungrouped: [{ projectId: "rw", name: "Rw", mate: { face: "" } }] },
+    person: { ...PERSON, mine: false },
+  });
+  expect(registry.get(store.data.project(mineMates, "org"))).toEqual([]);
+  registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | if (mateRow.derive(read, { orgId, projectId }).automated) return []; → if (false) return [];
+it("PJ+11: Whom a person may address is the mentionable view; who can be offered a task is the takers view; breaks: the composer offers an automated Mate or a colleague's Mate to mention, or the Board offers a task to a project that is not a Mate", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  seedHqNavigation(store, "org", {
+    structure: {
+      apps: [
+        {
+          id: "spn",
+          name: "SPN",
+          projects: [
+            { projectId: "rune", name: "SPN - Rune", kind: "mate", mate: { face: "" } },
+            {
+              projectId: "bot",
+              name: "SPN - Bot",
+              kind: "mate",
+              mate: { face: "", automated: true },
+            },
+            { projectId: "site", name: "SPN - Site", kind: "stage", mate: null },
+          ],
+        },
+      ],
+      ungrouped: [],
+    },
+    person: { ...PERSON, mine: true },
+  });
+  const mentionable = registry.get(store.data.project(mentionableMates, "org"));
+  expect(mentionable.map((mate) => mate.projectId)).toEqual(["rune"]);
+  const takers = registry.get(store.data.project(mateTakers, { orgId: "org", appId: "spn" }));
+  expect(takers.map((mate) => [mate.projectId, mate.automated])).toEqual([
+    ["rune", false],
+    ["bot", true],
   ]);
   registry.dispose();
 });

@@ -19,7 +19,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { codeStandingLine } from "@t3tools/client-runtime/zerops";
 import { readMenuRowsMemory, writeMenuRowsMemory } from "~/zerops/mateIdentityMemory";
 import { useHeldFor } from "~/zerops/useHeldFor";
-import { type MateScope, projectShownInScope } from "~/zerops/mateScope";
+import { type MateScope, projectShownInScope, useMineMates } from "~/zerops/mateScope";
 import { hqNavigationAtom } from "~/state/zerops";
 import { fadeFillOver } from "~/lib/loadFills";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
@@ -225,7 +225,7 @@ import { PlatformProjectRow } from "./SidebarPlatformProjectRow";
 import { useRowDrag } from "./SidebarRowDrag";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { projectFolded } from "~/zerops/collapsedProjects";
-import { menuComingMatesAtom, menuPersonFactsAtom } from "./SidebarRail";
+import { menuComingMatesAtom } from "./SidebarRail";
 import { useMenuFolds } from "~/zerops/menuFolds";
 import {
   movedBefore,
@@ -779,7 +779,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   const identities = useAtomValue(shownHqMateIdentitiesAtom);
   const accountOrgId = useAccountOrgId();
   // Whose each Mate is, as HQ says it (invariant 11).
-  const personFacts = useAtomValue(menuPersonFactsAtom);
+  const mine = useMineMates();
   // The rail counts the same pending members this draw places under each project.
   const comingByGroup: Record<string, ReadonlyArray<ZeropsGroupPendingMember>> = {};
   const lendComing = useAtomSet(menuComingMatesAtom);
@@ -1598,9 +1598,9 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       name: projectNameInApp(item.project),
       item,
     }));
-    const mine = new Set(viewerMates(members, personFacts, []));
+    const viewers = new Set(viewerMates(members, mine, []));
     const everyOrdered = groupMateOrder(
-      members.map((member) => ({ ...member, mine: mine.has(member.projectId) })),
+      members.map((member) => ({ ...member, mine: viewers.has(member.projectId) })),
     );
     const shownIds = new Set(mateEntries.map(({ item }) => item.project.id));
     const ordered = everyOrdered.filter(({ projectId }) => shownIds.has(projectId));
@@ -2055,7 +2055,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         onPress={() => {
           const press = groupRowPress({
             open,
-            mine: viewerMates(ordered, personFacts, coming),
+            mine: viewerMates(ordered, mine, coming),
             current,
           });
           toggle(press.open);

@@ -7,8 +7,7 @@
  * Mate the app is connected to is offered: the words go into its
  * conversation's composer, and one not connected has none to take them.
  */
-import { useAtomValue } from "@effect/atom-react";
-import { shownHqPersonFactsAtom } from "@t3tools/client-runtime/data";
+import { useMineMates } from "./mateScope";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { projectNameInApp, readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
@@ -85,7 +84,7 @@ export function useFixMates(
 ): ReadonlyArray<FixMateOption> {
   const { listing } = useZeropsCandidates();
   const candidates = heldCandidates(listing).rows;
-  const personFacts = useAtomValue(shownHqPersonFactsAtom);
+  const mine = useMineMates();
   const shells = useThreadShells();
   const visits = useUiStateStore((state) => state.threadLastVisitedAtById);
   const projectId = mate?.projectId;
@@ -103,8 +102,8 @@ export function useFixMates(
       projectId,
       groupId,
       candidates,
-      isMine: (candidate) => personFacts[candidate.project.id]?.mine,
+      isMine: (candidate) => mine?.includes(candidate.project.id),
       visitedAt,
     });
-  }, [candidates, groupId, personFacts, projectId, shells, visits]);
+  }, [candidates, groupId, mine, projectId, shells, visits]);
 }

@@ -78,18 +78,18 @@ export function heldOrder(
   return shown.length === next.length && shown.every((key, at) => key === next[at]) ? next : shown;
 }
 
-/** For menu ordering and presses, an unknown owner and every coming Mate count as the viewer's. */
+/**
+ * For menu ordering and presses, the viewer's Mates: those of the Mate door's mine view, every one
+ * while that view is unread, and every coming Mate.
+ */
 export function viewerMates(
-  members: ReadonlyArray<{
-    readonly projectId: string;
-    readonly owner: { readonly isViewer: boolean } | undefined;
-  }>,
-  personFacts: Readonly<Record<string, { readonly mine?: boolean | undefined }>>,
+  members: ReadonlyArray<{ readonly projectId: string }>,
+  mine: ReadonlyArray<string> | undefined,
   coming: ReadonlyArray<{ readonly projectId: string }>,
 ): ReadonlyArray<string> {
   return [
     ...members
-      .filter(({ projectId, owner }) => personFacts[projectId]?.mine ?? owner?.isViewer ?? true)
+      .filter(({ projectId }) => mine === undefined || mine.includes(projectId))
       .map(({ projectId }) => projectId),
     ...coming.map(({ projectId }) => projectId),
   ];

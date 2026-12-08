@@ -27,8 +27,8 @@ import {
 
 import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
 import { settingId } from "../families/hqTaskSources.ts";
-import type { Projection, ProjectionReads } from "../store.ts";
-import { mateRow } from "./mate/index.ts";
+import type { Projection } from "../store.ts";
+import { mateTakers } from "./mate/index.ts";
 import { sameValue } from "./equal.ts";
 import { decided, livePermissionFacts } from "./permissionFacts.ts";
 
@@ -75,17 +75,6 @@ export interface BoardOffers {
   readonly tasks: Readonly<Record<string, BoardTaskOffer>> | undefined;
 }
 
-/**
- * The Board protocol a Mate's server reads (`identity.board.protocol` its report advertises, as
- * HQ relays it in the Mate's summary): from 1 it draws a board ask's card and keeps a taken task's conversation, from 2
- * also one of a task put on the Board directly. Not known yet, none (0).
- */
-function boardProtocol(read: ProjectionReads, projectId: string): number {
-  const mate = read.fact("hqMate", projectId);
-  if (mate.kind !== "known") return 0;
-  return mate.value.overview.identity?.board?.protocol ?? 0;
-}
-
 export const boardOffers: Projection<
   { readonly orgId: string; readonly appId: string },
   BoardOffers | undefined
@@ -96,35 +85,24 @@ export const boardOffers: Projection<
     const app = read.fact("hqApp", appId);
     if (app.kind !== "known" || !read.members(hqAppsScope(orgId)).ids.includes(appId))
       return undefined;
-    const placed = read.members(placementsScope(orgId)).ids.flatMap((projectId) => {
-      const placement = read.fact("placement", projectId);
-      return placement.kind === "known" && placement.value.appId === appId
-        ? [{ projectId, placement: placement.value }]
-        : [];
-    });
-    const projectIds = app.value.projectIds ?? placed.map((row) => row.projectId);
-    const mates: ReadonlyArray<BoardMate> = placed.flatMap(({ projectId, placement }) =>
-      placement.mate == null
-        ? []
-        : [
-            {
-              projectId,
-              ownerUserId: placement.person?.ownerUserId ?? undefined,
-              automated: mateRow.derive(read, { orgId, projectId }).automated,
-              boardProtocol: boardProtocol(read, projectId),
-            },
-          ],
-    );
+    const projectIds =
+      app.value.projectIds ??
+      read.members(placementsScope(orgId)).ids.filter((projectId) => {
+        const placement = read.fact("placement", projectId);
+        return placement.kind === "known" && placement.value.appId === appId;
+      });
+    const mates = mateTakers.derive(read, { orgId, appId });
     const tasks = read.fact("hqAppTasks", settingId({ orgId, appId }));
     const known = tasks.kind === "known";
     return decided(livePermissionFacts(read, orgId), projectIds, (facts) => ({
       put: putTaskPermission(facts, projectIds).allow,
       // Its agent proposes the work and its card puts it: only a Mate whose server draws that card.
-      putFrom: projectIds.filter(
-        (projectId) =>
-          boardProtocol(read, projectId) >= 1 &&
-          putTaskPermission(facts, projectIds, projectId).allow,
-      ),
+      putFrom: mates
+        .filter(
+          (mate) =>
+            mate.boardProtocol >= 1 && putTaskPermission(facts, projectIds, mate.projectId).allow,
+        )
+        .map((mate) => mate.projectId),
       tasks: !known
         ? undefined
         : Object.fromEntries(

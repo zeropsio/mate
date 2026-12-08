@@ -3,7 +3,7 @@ import { taskWorkKey } from "@t3tools/shared/hqWork";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { ownChiefCandidateAtom } from "~/zerops/useZeropsCandidates";
 import { useOpenAskedTask } from "../zerops/useBoardTasks";
-import { shownHqListNavigationAtom, shownHqPersonFactsAtom } from "@t3tools/client-runtime/data";
+import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import { Building2Icon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
@@ -63,7 +63,7 @@ import { stoppedCreationsOf } from "./zerops/SidebarZeropsTree.logic";
 import { menuDrawsLoadingRows } from "./zerops/SidebarProjects.logic";
 import { SidebarWaitingCount } from "./zerops/SidebarWaiting";
 import { useViewerWaits, useWaitingNext } from "./zerops/useSidebarWaiting";
-import { shownInScope, useMateScope } from "../zerops/mateScope";
+import { shownInScope, useMateScope, useMineMates } from "../zerops/mateScope";
 import {
   hqPlacementKnownAtom,
   isPlatformProject,
@@ -324,7 +324,7 @@ export default function Sidebar() {
   // tree and the waiting faces read the same answer.
   const [zeropsMateScope, setZeropsMateScope] = useMateScope();
   const showEveryoneMates = useCallback(() => setZeropsMateScope("everyone"), [setZeropsMateScope]);
-  const zeropsPersonFacts = useAtomValue(shownHqPersonFactsAtom);
+  const zeropsMine = useMineMates();
   // A project only Platform holds is never one of the Mates: the tree draws it as a plain row to
   // its page there, only once the person asked for them from the line under the list.
   const [zeropsPlatformProjects, setZeropsPlatformProjects] = usePlatformProjects();
@@ -346,10 +346,11 @@ export default function Sidebar() {
       !zeropsPlatformProject(candidate) &&
       shownInScope(
         zeropsMateScope,
-        zeropsPersonFacts[candidate.project.id]?.mine,
+        zeropsMine,
+        candidate.project.id,
         candidate.project.id === activeZeropsProjectId,
       ),
-    [activeZeropsProjectId, zeropsPersonFacts, zeropsMateScope, zeropsPlatformProject],
+    [activeZeropsProjectId, zeropsMine, zeropsMateScope, zeropsPlatformProject],
   );
   // The tree's verbs, the same functions from render to render: the tree and its rows are
   // memoised, and a streaming Mate re-renders this whole menu on every shell event.

@@ -1825,7 +1825,12 @@ function SidebarFrame({
   const reloaded = useReloadedRows(candidates);
   const shown = useCallback(
     (item: CandidateRow) =>
-      shownInScope(scope, FIXTURES.owners.get(item.project.id)?.isViewer, item.project.id === open),
+      shownInScope(
+        scope,
+        FIXTURES.owners.get(item.project.id)?.isViewer === false ? [] : [item.project.id],
+        item.project.id,
+        item.project.id === open,
+      ),
     [open, scope],
   );
   const overviewOpen = open === "";
@@ -2339,7 +2344,12 @@ function RailFrame({
   const [scope] = useMateScope();
   const shown = useCallback(
     (item: CandidateRow) =>
-      shownInScope(scope, FIXTURES.owners.get(item.project.id)?.isViewer, item.project.id === open),
+      shownInScope(
+        scope,
+        FIXTURES.owners.get(item.project.id)?.isViewer === false ? [] : [item.project.id],
+        item.project.id,
+        item.project.id === open,
+      ),
     [open, scope],
   );
   const items = WAIT_ALL ?? HARNESS_WAITS;
