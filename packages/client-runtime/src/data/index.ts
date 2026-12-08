@@ -92,14 +92,7 @@ export {
   type ThreadStatusPill,
   type ZeropsAgentActivity,
 } from "./projections/agentActivity.ts";
-export {
-  mateAwake,
-  mateRow,
-  projectMates,
-  type MateRowFacts,
-  type ProjectMate,
-  type ProjectMatesKey,
-} from "./projections/mate/index.ts";
+export { mateAwake } from "./projections/mate/mateUp.ts";
 export { changeDiscussion, type ChangeDiscussionRead } from "./projections/changeDiscussion.ts";
 export { discussionDemand } from "./families/hqDiscussion.ts";
 export {
@@ -830,5 +823,5 @@ export {
 
 export { makeRunVersionCommands } from "./operations/executors/runVersion.ts";
 
-export { mateSignIn, mateSigners } from "./projections/mateSignIn.ts";
+export { mateSignIn } from "./projections/mateSignIn.ts";
 export { hqDetailTarget } from "./projections/hqDetailTarget.ts";

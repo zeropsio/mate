@@ -1,6 +1,6 @@
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
-import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data";
+import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import type { NeedsYouItem, ReadAccessRead } from "@t3tools/client-runtime/data";

@@ -14,7 +14,11 @@ export const OWNER_ON_ROW =
  * right edge with its time. What waits on the viewer is
  * lifted with its buttons, answered in place (`CardMateWrite`).
  */
-import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data";
+import {
+  mateRow,
+  projectMates,
+  type ProjectMate,
+} from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useAutomatedKey } from "~/zerops/useAutomationSettings";
@@ -24,7 +28,6 @@ import { asksPerson } from "@t3tools/shared/threadStatus";
 import type { MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 import { mateSignInLine, mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
-import { candidateContainerRuns } from "@t3tools/client-runtime/zerops/candidates";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import { mateHasNoContainer } from "@t3tools/client-runtime/zerops/candidates";
 import { mateStopStanding } from "@t3tools/client-runtime/zerops/mateState";
@@ -56,7 +59,6 @@ import { useMateFaceWatch, useMateRestartSaid } from "~/zerops/useMateMoments";
 import { useMateNeedsYou, workAsksOf } from "~/zerops/useNeedsYou";
 import {
   useMateAwayNow,
-  useMateLinkedInHq,
   useMateOfflineSince,
 } from "~/zerops/useMenuMateReadings";
 import { useNowMs, useSecondsNowMs } from "~/zerops/useNowMs";
@@ -161,9 +163,9 @@ export function OverviewCardMate({
     waits.find((wait) => wait.kind === "mate");
   const people = useHqProjectPerson(projectId);
   const mine = people?.waitsOnViewer === true;
-  const linkedInHq = useMateLinkedInHq(projectId);
-  // Up as its menu row reads it (`mateAwake`): its container runs, or HQ holds its link open.
-  const up = candidateContainerRuns(candidate) || linkedInHq;
+  const orgId = useAccountOrgId();
+  // Up as its Mates row and menu row read it (`mateRow.up`).
+  const { up } = useProjection(mateRow, orgId === null ? null : { orgId, projectId }, NO_MATE_ROW);
   const offlineSince = useMateOfflineSince(projectId, candidate.key);
   const awayNowMs = useMateAwayNow(cardPress === undefined ? offlineSince : undefined);
   const nowMs = useNowMs();
@@ -422,6 +424,7 @@ function SettingsOverviewMateCard({
   return <ListedOverviewMateCard {...card} candidate={candidate} member={member} />;
 }
 
+const NO_MATE_ROW = Atom.make({ up: false, version: undefined, updateFailed: false });
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
 
 /** The card says the Mates row's one ranked line (`useSettingsMateRowReading`). */

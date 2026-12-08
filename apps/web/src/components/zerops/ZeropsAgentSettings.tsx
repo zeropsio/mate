@@ -10,6 +10,7 @@ import {
   type CrewSnapshot,
   type EnvironmentId,
 } from "@t3tools/contracts";
+import { mateSigners } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 
 import { Card } from "~/components/ui/card";
@@ -26,7 +27,7 @@ import { useAgentLoginCancel } from "~/zerops/useAgentLoginCancel";
 import { useAgentSignOut } from "~/zerops/useAgentSignOut";
 import { useMateLogins } from "~/zerops/useMateLogins";
 import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
-import { useMateSigners } from "~/zerops/useMateSignIn";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 
 import { AgentSettingsRow } from "./AgentSettingsRow";
@@ -34,6 +35,7 @@ import { OpenCodeAgentKeys } from "./OpenCodeAgentKeys";
 import { ZeropsAgentAuthCard, type AgentSettingsActions } from "./ZeropsAgentAuthCard";
 import { recordedAgentRows } from "./ZeropsAgentAuthCard.logic";
 
+const NO_SIGNERS = Atom.make<ReturnType<typeof mateSigners.derive>>(undefined);
 const EMPTY = Atom.make(() => undefined);
 const RESET_TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
@@ -80,7 +82,14 @@ export function ZeropsAgentSettings({
     projectId === undefined ? EMPTY : hqMateOverviewAtom(projectId),
     (answer) => (snapshot === null ? answer?.logins : undefined),
   );
-  const signers = useMateSigners(projectId);
+  const signersOrgId = useAccountOrgId();
+  const signers = useProjection(
+    mateSigners,
+    signersOrgId === null || projectId === undefined
+      ? null
+      : { orgId: signersOrgId, projectId: projectId },
+    NO_SIGNERS,
+  );
   const mainId = useAtomValue(
     projectId === undefined ? EMPTY : hqMateOverviewAtom(projectId),
     (answer) => (signInDemanded ? answer?.main?.id : undefined),

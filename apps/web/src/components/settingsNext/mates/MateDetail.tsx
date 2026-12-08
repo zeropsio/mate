@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { hqMateOverviewAtom, mateGoing, type ProjectMate } from "@t3tools/client-runtime/data";
+import { hqMateOverviewAtom, mateGoing } from "@t3tools/client-runtime/data";
+import type { ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
 import { mateOutOfCredit } from "@t3tools/client-runtime/data/mateStatus";
 import { readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentId } from "@t3tools/contracts";

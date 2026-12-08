@@ -10,11 +10,8 @@ import {
   shownHqMateDirectoryAtom,
   shownHqMateIdentitiesAtom,
   shownHqMenuNavigationAtom,
-  mateAwake,
-  mateRow,
-  type MateRowFacts,
-  type ProjectMate,
 } from "@t3tools/client-runtime/data";
+import { mateRow, type MateRowFacts, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
 import { currentWorkLine } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import {
@@ -58,11 +55,7 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 
 import { settingsMateRowReading } from "./mates.logic";
 
-const NO_MATE_ROW = Atom.make<MateRowFacts>({
-  version: undefined,
-  updateFailed: false,
-  hqLinked: false,
-});
+const NO_MATE_ROW = Atom.make<MateRowFacts>({ up: false, version: undefined, updateFailed: false });
 
 /** One placed Mate's row facts from the Mate directory (`mateRow`). */
 function useMateRow(projectId: string): MateRowFacts {
@@ -72,7 +65,7 @@ function useMateRow(projectId: string): MateRowFacts {
 
 type ConfigurationStatus = {
   readonly connection: MateConnection | undefined;
-  /** Up as `mateAwake` says it: its container runs, or HQ holds a link open. */
+  /** Up as the Mate's row says it (`mateRow.up`). */
   readonly up: boolean;
   readonly updateFailed: boolean;
   readonly pauseTime: string | undefined;
@@ -199,14 +192,14 @@ export function useMateConfigurationReading(
   const tabOfflineSince = useMateOfflineSince(projectId, candidate?.key);
   const hqOfflineSince = useMateHqOfflineSince(projectId);
   const row = useMateRow(projectId);
-  const up = mateAwake(candidate, row.hqLinked);
+  const { up } = row;
   // A row says a Mate is away only while it is not up: its page says what this tab's link sees.
   const offlineSince = page ? tabOfflineSince : up ? undefined : hqOfflineSince;
   const awayNow = useMateAwayNow(offlineSince);
   const connection = mateConnection({
     page,
     open: member.visibility === "open",
-    connected: row.hqLinked || candidate?.group === "connected",
+    connected: up,
     updating: useMateUpdating(environmentId ?? null),
     offlineSince,
     settling: offlineSince !== undefined && mateAwaySettling(offlineSince, awayNow),

@@ -3,7 +3,7 @@
  * conversation reads it: the Board, the project page, a place's and a change's page. The one place
  * its inputs are gathered from what the client already holds.
  */
-import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data";
+import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useAtomValue } from "@effect/atom-react";

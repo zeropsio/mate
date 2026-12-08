@@ -1,4 +1,4 @@
-import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data";
+import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { Link } from "@tanstack/react-router";

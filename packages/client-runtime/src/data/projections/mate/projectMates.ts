@@ -1,18 +1,5 @@
-import type { Projection } from "../../store.ts";
-import { sameValue } from "../equal.ts";
-import { menuTree, type MenuMate, type MenuTree } from "../menuTree.ts";
-
-/** One of a project's Mates as HQ lists it, a Mate still being made included. */
-export interface ProjectMate extends MenuMate {
-  /** `mate.automated`: HQ's mark on a placed Mate, its birth's plan while it is being made. */
-  readonly automated: boolean;
-}
-
-export interface ProjectMatesKey {
-  readonly orgId: string;
-  /** HQ's application id. */
-  readonly groupId: string;
-}
+import type { MenuTree } from "../menuTree.ts";
+import type { ProjectMate } from "./index.ts";
 
 /**
  * `project.mates`: the application's Mates in HQ's order, each marked automated or not; none
@@ -36,10 +23,3 @@ export function projectMatesOf(
       : [],
   );
 }
-
-export const projectMates: Projection<ProjectMatesKey, ReadonlyArray<ProjectMate> | undefined> = {
-  name: "projectMates",
-  keyOf: ({ orgId, groupId }) => `${orgId}/${groupId}`,
-  derive: (read, { orgId, groupId }) => projectMatesOf(menuTree.derive(read, orgId), groupId),
-  equals: sameValue,
-};

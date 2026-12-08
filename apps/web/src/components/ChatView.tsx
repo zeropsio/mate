@@ -108,7 +108,7 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import * as Schema from "effect/Schema";
-import { AsyncResult } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { isElectron } from "../env";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { collapseExpandedComposerCursor } from "../composer-logic";
@@ -361,7 +361,9 @@ import { useMatePersona } from "./persona/useMatePersonaAsk";
 import { ConversationPersonaSheet } from "./persona/PersonaSheet";
 import type { ComposerPersonaInput } from "./persona/useComposerPersona";
 import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
-import { useMateSignIn, useMateSigners } from "~/zerops/useMateSignIn";
+import { useMateSignIn } from "~/zerops/useMateSignIn";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { mateSigners } from "@t3tools/client-runtime/data/projections/mate";
 import { useMateStandUp } from "~/zerops/useMateStandUp";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
 import { ExpandedImageDialog } from "./chat/ExpandedImageDialog";
@@ -502,6 +504,7 @@ import {
 } from "./ConversationLazyPanels";
 import { Text } from "~/components/ui/text";
 
+const NO_SIGNERS = Atom.make<ReturnType<typeof mateSigners.derive>>(undefined);
 const EMPTY_ACTIVITIES: OrchestrationThreadActivity[] = [];
 const EMPTY_PROVIDERS: ServerProvider[] = [];
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
@@ -614,7 +617,12 @@ function ConversationView(props: ChatViewProps) {
   } = props;
   const admissionProject = useEnvironmentProjectRef(environmentId);
   const admissionPeople = useHqProjectPerson(admissionProject?.projectId ?? "");
-  const admissionSigners = useMateSigners(admissionProject?.projectId);
+  const admissionSignersOrgId = useAccountOrgId();
+  const admissionSigners = useProjection(
+    mateSigners,
+    admissionSignersOrgId === null || admissionProject?.projectId === undefined ? null : { orgId: admissionSignersOrgId, projectId: admissionProject?.projectId },
+    NO_SIGNERS,
+  );
   const conversationOffers = useMateConversationOffers(environmentId, admissionPeople?.entry);
   const watching = conversationOffers.read && !conversationOffers.write;
   const reach = useMateReach(environmentId);

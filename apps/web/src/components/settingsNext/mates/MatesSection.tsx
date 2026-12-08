@@ -1,11 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
+import type { MateComing } from "@t3tools/client-runtime/data";
 import {
-  mateAwake,
+  mateRow,
   projectMates,
-  type MateComing,
   type ProjectMate,
-} from "@t3tools/client-runtime/data";
+} from "@t3tools/client-runtime/data/projections/mate";
 import { matePoseOf } from "@t3tools/client-runtime/zerops";
 import { Atom } from "effect/reactivity";
 import { memo, type ReactElement } from "react";
@@ -21,12 +21,7 @@ import { useAccountDataOptional, useAccountOrgId, useProjection } from "~/zerops
 import { useAddMateDoor } from "~/zerops/addMateDoor";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAddMate } from "~/zerops/newMate";
-import {
-  useMateAwayNow,
-  useMateComingOf,
-  useMateLinkedInHq,
-  useMateOfflineSince,
-} from "~/zerops/useMenuMateReadings";
+import { useMateAwayNow, useMateComingOf, useMateOfflineSince } from "~/zerops/useMenuMateReadings";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";
 import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
@@ -45,6 +40,8 @@ import {
 } from "./mates.logic";
 import { useComingMateReading, useSettingsMateRowReading } from "./useMateConfigurationReading";
 
+const NO_MATE_ROW = Atom.make({ up: false, version: undefined, updateFailed: false });
+
 /** When the Mate last did something: the menu row's own time (`mateRowReading`, `mateRowTime`), none while it is deleted or still coming, a free automated Mate's last task's end. */
 function MateRowTime({
   candidate,
@@ -57,7 +54,8 @@ function MateRowTime({
 }) {
   const projectId = candidate.project.id;
   const activity = useProjectMateActivity(projectId);
-  const linkedInHq = useMateLinkedInHq(projectId);
+  const orgId = useAccountOrgId();
+  const { up } = useProjection(mateRow, orgId === null ? null : { orgId, projectId }, NO_MATE_ROW);
   const offlineSince = useMateOfflineSince(projectId, candidate.key);
   const awayNowMs = useMateAwayNow(offlineSince);
   const nowMs = useNowMs();
@@ -66,7 +64,7 @@ function MateRowTime({
   const life = mateRowLife(candidate.project, coming);
   const read = mateRowReading({
     name,
-    connected: mateAwake(candidate, linkedInHq),
+    connected: up,
     offlineSince,
     nowMs: awayNowMs,
     timestampFormat,

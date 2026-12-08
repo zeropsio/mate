@@ -1,10 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Navigate, useNavigate } from "@tanstack/react-router";
-import {
-  projectMates,
-  shownHqMenuNavigationAtom,
-  type ProjectMate,
-} from "@t3tools/client-runtime/data";
+import { shownHqMenuNavigationAtom } from "@t3tools/client-runtime/data";
+import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 
 import { useMateActions } from "~/components/zerops/mateActions/useMateActions";
