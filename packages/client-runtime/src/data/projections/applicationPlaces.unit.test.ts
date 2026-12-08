@@ -454,7 +454,7 @@ const kanboard = (outside?: { readonly address: string | null }): ReadonlyArray<
 };
 
 // witness: packages/client-runtime/src/data/projections/place/index.ts | ({ target }) => target.kind === "zerops" && target.projectId === projectId, → ({ target }) => target.kind === "zerops",
-it("PJ+1: A Zerops project is a Stage or the Production only as the HQ environment that targets it names it, and an application whose Production is outside Mate has no Production project; breaks: an ask on a Stage reads as one on Production, or an ask on a Mate's own project reads as one on a shared place", () => {
+it("PJ284: A Zerops project is a Stage or the Production only as the HQ environment that targets it names it, and an application whose Production is outside Mate has no Production project; breaks: an ask on a Stage reads as one on Production, or an ask on a Mate's own project reads as one on a shared place", () => {
   const inMate = readsOfState(apply(emptyAccount, kanboard()));
   const outside = readsOfState(apply(emptyAccount, kanboard({ address: "kanboard.example.test" })));
   const kindOf = (projectId: string) => placeKind.derive(inMate, { orgId: ORG, projectId });
@@ -470,7 +470,7 @@ it("PJ+1: A Zerops project is a Stage or the Production only as the HQ environme
 });
 
 // witness: packages/client-runtime/src/data/projections/place/index.ts | key: zerops ?? environment.id, → key: environment.id,
-it("PJ+2: A place and its pages open by its Zerops project, the id every door that opens them knows, while HQ's environment id differs, and by HQ's id where it has no Zerops project; breaks: on production every place's Addresses and Vault page reads forever", () => {
+it("PJ285: A place and its pages open by its Zerops project, the id every door that opens them knows, while HQ's environment id differs, and by HQ's id where it has no Zerops project; breaks: on production every place's Addresses and Vault page reads forever", () => {
   // HQ mints its environment ids apart from the Zerops project ids (`gen_random_uuid()`).
   const app = {
     id: "shop",

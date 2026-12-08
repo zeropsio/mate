@@ -1,4 +1,4 @@
-next: PJ284
+next: PJ286
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -248,5 +248,5 @@ next: PJ284
 - PJ280 — The reader's own Chief that an application places is no member of that application's group: HQ lists it among the Mates in no application, marked, for the menu's header alone; breaks: the menu draws the Chief twice, its header and a row in its application's group
 - PJ281 — Whether HQ answered the releases is unread, answered or refused; breaks: a read HQ refused waits forever as unread, or an unread one draws as answered with no releases
 - PJ283 — A place's services and its spend hold, while drawn, the very reads their answers come from: its project's current use and billing's read of the place; breaks: a place's meters or its service costs read as waiting for as long as it is shown
-- PJ+1 — A Zerops project is a Stage or the Production only as the HQ environment that targets it names it, and an application whose Production is outside Mate has no Production project; breaks: an ask on a Stage reads as one on Production, or an ask on a Mate's own project reads as one on a shared place
-- PJ+2 — A place and its pages open by its Zerops project, the id every door that opens them knows, while HQ's environment id differs, and by HQ's id where it has no Zerops project; breaks: on production every place's Addresses and Vault page reads forever
+- PJ284 — A Zerops project is a Stage or the Production only as the HQ environment that targets it names it, and an application whose Production is outside Mate has no Production project; breaks: an ask on a Stage reads as one on Production, or an ask on a Mate's own project reads as one on a shared place
+- PJ285 — A place and its pages open by its Zerops project, the id every door that opens them knows, while HQ's environment id differs, and by HQ's id where it has no Zerops project; breaks: on production every place's Addresses and Vault page reads forever

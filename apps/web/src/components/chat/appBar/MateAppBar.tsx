@@ -148,9 +148,9 @@ export interface AppBarSidePanel {
   readonly shortcut: string | null;
 }
 
-/** A crew run that works now, or is getting ready to: its faces stand on the pill. */
 const NO_PRODUCTION = Atom.make<ProductionPlace | undefined>(undefined);
 
+/** A crew run that works now, or is getting ready to: its faces stand on the pill. */
 const AT_WORK = new Set([
   "starting",
   "late",

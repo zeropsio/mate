@@ -100,7 +100,7 @@ function zeropsEnvironments(read: ProjectionReads, orgId: string, appId: string)
 /**
  * `place.kind` of a Zerops project · HQ's environments of the organization's applications · Stage
  * or Production, as the HQ environment that targets the project names it; `null` for any other
- * project, and before HQ says. The one tier rule outside an application's flow (`groupFlow`).
+ * project, and before HQ says. With `productionPlace`, the place directory's tier answers beside an application's flow (`groupFlow`).
  */
 export const placeKind: Projection<
   { readonly orgId: string; readonly projectId: string },
