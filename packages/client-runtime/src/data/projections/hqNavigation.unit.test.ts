@@ -18,6 +18,7 @@ import type { StreamEvent } from "../streamMachine.ts";
 import { liveProjects } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { boardWaits } from "./boardWaits.ts";
+import { projectRelease } from "./project/index.ts";
 import { sameValue } from "./equal.ts";
 import { hqAppChanges, hqAppMateWork, hqNavigation, hqNavigationAnswered } from "./hqNavigation.ts";
 import { hqMateIdentities } from "./hqMateIdentity.ts";
@@ -182,7 +183,7 @@ const read = apply(demanded, [
 
 const navigation = (state: AccountState) => hqNavigation.derive(readsOfState(state), ORG);
 
-// witness: packages/client-runtime/src/data/projections/boardWaits.ts | if (release.requestedBy !== viewer) continue; → if (environment.jobs.length === 0 || release.requestedBy !== viewer) continue;
+// witness: packages/client-runtime/src/data/projections/boardWaits.ts | if (release == null || !release.planned || !release.ended || release.landed !== false) continue; → if (release == null || environment.jobs.length === 0 || !release.planned || !release.ended || release.landed !== false) continue;
 it("PJ198: A failed production release asks the requester even when it created no delivery jobs", () => {
   const withoutRequester = {
     id: "rollout",
@@ -243,6 +244,57 @@ it("PJ198: A failed production release asks the requester even when it created n
         .items.map(({ kind, appId, key }) => [kind, appId, key]),
     ).toEqual(asksReader ? [["release-failed", "shop", "release:v1.0.0"]] : []);
   }
+});
+
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | if (offer == null) return failed === null ? UNREAD : { ...UNREAD, failed }; → if (offer == null) return UNREAD;
+it("PJ+1: A failed release reads failed to everyone who sees the project, whoever pressed it and whether or not a next release is offered; breaks: the pill hides a failed release from a colleague, or once HQ offers nothing to release", () => {
+  const release = {
+    id: "rollout",
+    tag: "v1.0.0",
+    planned: true,
+    ended: true,
+    landed: false,
+    endedAt: "2026-12-03T08:00:00Z",
+    leftOut: [],
+    requestedBy: "colleague",
+  } satisfies ReleaseRollout;
+  const app = hqAppFamily.hq!.decode(
+    {
+      id: "shop",
+      name: "Shop",
+      asks: {},
+      environments: [
+        {
+          id: "prod",
+          tier: "production",
+          name: "Production",
+          target: { kind: "zerops", projectId: "prod" },
+          sources: ["release"],
+          order: 1,
+          keyHeld: true,
+          keyInvalid: false,
+          jobs: [],
+          release,
+          birth: null,
+        },
+      ],
+    },
+    "app:shop",
+  )!;
+  const state = apply(read, [
+    ...membershipInputs("BASIC_USER"),
+    {
+      kind: "delivery",
+      via: "hq-stream",
+      scopes: generations,
+      reset: false,
+      rows: [{ family: "hqApp", id: "shop", value: app, revision: { ...revision, revision: 2 } }],
+      removals: [],
+    },
+  ]);
+  expect(projectRelease.derive(readsOfState(state), { orgId: ORG, appId: "shop" }).failed).toBe(
+    "v1.0.0",
+  );
 });
 
 // witness: packages/client-runtime/src/data/projections/hqNavigation.ts | return [[id, { work, linked }]]; → return [[id, { work: value.person?.mine === true ? work : { ...work, lines: work.lines.filter((line) => line.change !== undefined) }, linked }]];

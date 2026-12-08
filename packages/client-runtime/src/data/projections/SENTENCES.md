@@ -241,3 +241,4 @@ next: PJ275
 - PJ273 — A managed HA service reads its scaling as HA with its containers, in Dev and in a band alike; breaks: an HA database reads as a plain container count, as if one container failing took it down
 - PJ264 — Services by place sets each service of the application in its order beside what Dev, each Stage and Production run of it, and a dash where a place runs none; breaks: a service Stage lacks reads as running there, or the rows lose the application's order
 - PJ265 — Services by place gives each Mate in Dev its own row reading its computer, and a place with no Zerops project a column with nothing in it; breaks: a team whose Mates run only their computers loses the table, or a Git Stage reads as running a service
+- PJ+1 — A failed release reads failed to everyone who sees the project, whoever pressed it and whether or not a next release is offered; breaks: the pill hides a failed release from a colleague, or once HQ offers nothing to release

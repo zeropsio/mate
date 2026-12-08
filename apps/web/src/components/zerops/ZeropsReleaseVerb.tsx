@@ -41,6 +41,7 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
     offered: release.offered,
     reason: release.refused ? "Release is unavailable" : undefined,
     releasing: inFlight !== undefined || pending.has(flowVerbKey({ kind: "release", groupId })),
+    failed: release.failed !== null,
     tag: release.suggestion ?? undefined,
     carries: release.known ? release.count : undefined,
     carried,
@@ -85,6 +86,8 @@ export interface ReleaseOffer {
   readonly offered: boolean;
   /** A release is on its way: its review shows how far it got. */
   readonly releasing: boolean;
+  /** Production's last release ended without landing (`projectRelease.failed`), for every reader. */
+  readonly failed: boolean;
   /** The version it would cut, where the flow suggested one. */
   readonly tag: string | undefined;
   /**

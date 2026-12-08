@@ -84,17 +84,28 @@ export function currentWorkOf(
   return current;
 }
 
-function failedRelease(
-  app: HqAppValue,
-  id: string,
-  viewer: string,
-): Extract<BoardAsk, { kind: "release-failed" }> | undefined {
+/**
+ * The application's last release to Production when it ended without landing: the one answer to
+ * "did the last release fail", whoever reads it (`projectRelease.failed`); the Board's wait is it,
+ * asked of whoever pressed it.
+ */
+export function lastReleaseFailed(app: HqAppValue) {
   for (const environment of app.environments ?? []) {
     if (environment.tier !== "production" || !("release" in environment)) continue;
     const release = environment.release;
     // Historical releases can stand ended without ever having a delivery plan.
     if (release == null || !release.planned || !release.ended || release.landed !== false) continue;
-    if (release.requestedBy !== viewer) continue;
+    return release;
+  }
+}
+
+function failedRelease(
+  app: HqAppValue,
+  id: string,
+  viewer: string,
+): Extract<BoardAsk, { kind: "release-failed" }> | undefined {
+  const release = lastReleaseFailed(app);
+  if (release !== undefined && release.requestedBy === viewer)
     return {
       kind: "release-failed",
       key: `release:${release.tag}`,
@@ -103,7 +114,6 @@ function failedRelease(
       title: "Release failed",
       tag: release.tag,
     };
-  }
 }
 
 /** The Board's own waits, independent of the application's Work asks and their display details. */

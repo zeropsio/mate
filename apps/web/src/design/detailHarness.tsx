@@ -160,6 +160,7 @@ const TAGS: ReadonlyMap<string, ReadonlyArray<string>> = new Map([[sha("3f9c1b2e
 const RELEASE_WAITING: ReleaseOffer = {
   offered: true,
   releasing: false,
+  failed: false,
   tag: "v1.5.0",
   reason: undefined,
   onReview: () => {},
@@ -169,6 +170,7 @@ const RELEASE_WAITING: ReleaseOffer = {
 const RELEASE_NONE: ReleaseOffer = {
   offered: false,
   releasing: false,
+  failed: false,
   tag: undefined,
   reason: undefined,
   onReview: () => {},
@@ -800,6 +802,7 @@ const TEASHOP_WAITING = [
 const TEASHOP_BEHIND: ReleaseOffer = {
   offered: true,
   releasing: false,
+  failed: false,
   tag: "v0.1.14",
   reason: undefined,
   onReview: () => {},

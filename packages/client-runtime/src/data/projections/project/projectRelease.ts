@@ -1,12 +1,14 @@
 /**
  * An application's next release as HQ's navigation offers it (`releaseOffer`): whether the reader
- * may release now, how many changes it carries and the release on its way. The one home of
+ * may release now, how many changes it carries, the release on its way and whether the last one
+ * failed. The one home of
  * `project.release` on the web; the menu, the pill, the Work panel and the review read it.
  *
  * @module data/projections/project/projectRelease
  */
 import { hqAppsScope } from "../../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
+import { lastReleaseFailed } from "../boardWaits.ts";
 import { sameValue } from "../equal.ts";
 
 export interface ProjectReleaseRead {
@@ -22,6 +24,8 @@ export interface ProjectReleaseRead {
   readonly inFlight: string | null;
   /** The version HQ suggests the next release cuts. */
   readonly suggestion: string | null;
+  /** The tag of Production's last release when it ended without landing, for every reader. */
+  readonly failed: string | null;
 }
 
 const UNREAD: ProjectReleaseRead = {
@@ -31,14 +35,16 @@ const UNREAD: ProjectReleaseRead = {
   count: 0,
   inFlight: null,
   suggestion: null,
+  failed: null,
 };
 
 function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
   const app = read.fact("hqApp", appId);
   // Until HQ said of the application, or while it offers no release, nothing is offered: `known` says which.
   if (app.kind !== "known") return UNREAD;
+  const failed = lastReleaseFailed(app.value)?.tag ?? null;
   const offer = app.value.releaseOffer;
-  if (offer == null) return UNREAD;
+  if (offer == null) return failed === null ? UNREAD : { ...UNREAD, failed };
   return {
     known: true,
     offered: offer.gate.allow && offer.inFlight === null,
@@ -46,11 +52,13 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     count: offer.summary.changeCount,
     inFlight: offer.inFlight,
     suggestion: offer.suggestion,
+    failed,
   };
 }
 
 /**
- * Facts `project.release` · May the reader release this application now, and what does it carry?
+ * Facts `project.release` · May the reader release this application now, what does it carry, and
+ * did the last release fail?
  * · Demand: navigation (key: the organization and the application).
  */
 export const projectRelease = {
