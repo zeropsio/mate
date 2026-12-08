@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import { applicationEnvironments } from "@t3tools/client-runtime/zerops";
 import { stageStanding } from "@t3tools/client-runtime/data";
 import { placeLine } from "@t3tools/client-runtime/zerops/work/placeLine";
@@ -17,7 +16,6 @@ import { toastManager } from "~/lib/toasts";
 import { useAccountOrgId } from "~/zerops/accountData";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
-import { menuTreeAtom } from "~/zerops/menuRows";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { useProjectInventoryEntry } from "~/zerops/projectsInventory";
 import { useOpenPutLive } from "~/zerops/putLive";
@@ -29,7 +27,6 @@ import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 
-import { projectMates } from "../mates/mates.logic";
 import { PlaceInformation } from "./PlaceInformation";
 import { PlacesView } from "./PlacesView";
 import { placeSubPage, placesOffers, type SettingsPlaceRow } from "./places.logic";
@@ -60,10 +57,6 @@ export function PlacesSection({
   const orgId = useAccountOrgId();
   const app = useAppMergers(groupId);
   const structure = app.editable === true;
-  const tree = useAtomValue(menuTreeAtom);
-  const mates = projectMates(tree.groups, groupId);
-  const soleMate = mates?.length === 1 ? mates[0] : undefined;
-  const mate = groupFlow?.mates.find(({ projectId }) => projectId === soleMate?.projectId);
   const fixer = useFixMates({ projectId: groupId, groupId })[0];
   const mayAsk = useProjectCapabilities(fixer?.mateProjectId).operate;
   const askToFix = useAskMateToFix();
@@ -193,11 +186,6 @@ export function PlacesSection({
     <>
       <PlacesView
         actions={actions}
-        draftMate={
-          soleMate === undefined || mate === undefined
-            ? undefined
-            : { key: soleMate.key, name: mate.name }
-        }
         drafts={
           <PlacesDraftSettings
             app={app}

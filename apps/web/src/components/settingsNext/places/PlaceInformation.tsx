@@ -5,7 +5,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { serviceDashboardUrl } from "@t3tools/client-runtime/zerops/gui";
 import { Atom } from "effect/reactivity";
-import { useEffect, useMemo, type ReactElement } from "react";
+import { useEffect, useMemo, type ReactElement, type ReactNode } from "react";
 
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
@@ -21,6 +21,7 @@ import { useValues } from "../values/useValues";
 import { vaultCount, type ValuesPanelKind } from "../values/values.logic";
 import { ValuesRow } from "../values/ValuesVault";
 import { PlaceAddressRows } from "./PlaceAddressRows";
+import { PlaceBandColumns } from "./PlaceBandColumns";
 import {
   gitRepositoryReach,
   placeGitRows,
@@ -32,6 +33,8 @@ import { usePlaceResources } from "./usePlaceResources";
 export interface PlaceInformationProps {
   readonly groupId: string;
   readonly place: SettingsPlaceRow;
+  /** The place's standing row (what runs there), first in its band. */
+  readonly standing: ReactNode;
 }
 
 const UNREAD_ACCESS = Atom.make<SettingsAccessRead>({ projects: {}, stages: {} });
@@ -104,6 +107,7 @@ function ZeropsPlaceInformation({
 
 export function PlaceInformationRows({
   place,
+  standing,
   gitAccess,
   addresses,
   addressesLink,
@@ -126,46 +130,49 @@ export function PlaceInformationRows({
   readonly resources?: PlaceResources | undefined;
 }) {
   const git = place.git;
-  const gitPlace = git?.kind === "target";
   return (
-    <>
-      {git === undefined
-        ? null
-        : placeGitRows(git).map(({ key, branch, label, href, reachOf }) => {
-            const row = {
-              holdLine: true,
-              line:
-                git.checkFailed === true ? (
-                  <Text variant="error">CI failed</Text>
-                ) : reachOf === undefined ? undefined : (
-                  gitRepositoryReach(gitAccess, reachOf)
+    <PlaceBandColumns
+      end={resources === undefined ? undefined : <PlaceResourceRows resources={resources} />}
+      start={
+        <>
+          {standing}
+          {git?.kind !== "target" ? (
+            <PlaceAddressRows
+              addressesLink={addressesLink}
+              onRetry={onRetryAddresses}
+              place={place}
+              read={addresses}
+            />
+          ) : (
+            placeGitRows(git).map(({ key, branch, label, href, reachOf }) => {
+              const row = {
+                holdLine: true,
+                line:
+                  git.checkFailed === true ? (
+                    <Text variant="error">CI failed</Text>
+                  ) : reachOf === undefined ? undefined : (
+                    gitRepositoryReach(gitAccess, reachOf)
+                  ),
+                size: "sm",
+                title: (
+                  <>
+                    {branch} <Text variant="remark">{label}</Text>
+                  </>
                 ),
-              size: "sm",
-              title: (
-                <>
-                  {branch} <Text variant="remark">{label}</Text>
-                </>
-              ),
-            } as const;
-            return href === undefined ? (
-              <Row key={key} {...row} />
-            ) : (
-              <Row externalHref={href} key={key} {...row} />
-            );
-          })}
-      {gitPlace ? null : (
-        <PlaceAddressRows
-          addressesLink={addressesLink}
-          onRetry={onRetryAddresses}
-          place={place}
-          read={addresses}
-        />
-      )}
-      {vault === undefined ? null : (
-        <ValuesRow line={vault.line} render={vault.link} verb={vault.kind} />
-      )}
-      {resources === undefined ? null : <PlaceResourceRows resources={resources} />}
-    </>
+              } as const;
+              return href === undefined ? (
+                <Row key={key} {...row} />
+              ) : (
+                <Row externalHref={href} key={key} {...row} />
+              );
+            })
+          )}
+          {vault === undefined ? null : (
+            <ValuesRow line={vault.line} render={vault.link} verb={vault.kind} />
+          )}
+        </>
+      }
+    />
   );
 }
 

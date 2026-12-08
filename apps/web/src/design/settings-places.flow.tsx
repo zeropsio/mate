@@ -384,6 +384,30 @@ const weatherResources = {
     diskGb: { used: 3.9, limit: 15 },
   },
 } satisfies PlaceResources;
+const harborUsage = (cores: number, memoryGb: number, diskGb: number) => ({
+  containers: 1,
+  cores: { used: cores, limit: 1 },
+  memoryGb: { used: memoryGb, limit: 0.5 },
+  diskGb: { used: diskGb, limit: 1 },
+});
+const harborResources = {
+  kind: "known",
+  services: [
+    { serviceId: "harbor-web", hostname: "web", usage: harborUsage(0.2, 0.4, 0.3) },
+    { serviceId: "harbor-api", hostname: "api", usage: harborUsage(0.1, 0.2, 0.2) },
+  ],
+  total: {
+    containers: 2,
+    cores: { used: 0.3, limit: 2 },
+    memoryGb: { used: 0.6, limit: 1 },
+    diskGb: { used: 0.5, limit: 2 },
+  },
+} satisfies PlaceResources;
+const harborStageResources = {
+  kind: "known",
+  services: [{ serviceId: "harbor-stage-web", hostname: "web", usage: harborUsage(0.04, 0.1, 0) }],
+  total: harborUsage(0.04, 0.1, 0),
+} satisfies PlaceResources;
 const weatherAccess = {
   state: "known",
   repositories: [{ repo: "issues", access: "public", readers: [] }],
@@ -421,6 +445,7 @@ function HarborInformation({
         production ? harborAddresses : place.id === "stage-eu" ? euAddresses : stageAddresses
       }
       addressesLink={addressesLink}
+      resources={production ? harborResources : harborStageResources}
       vault={{
         kind: reader ? "read" : "edit",
         line: production ? "23 values" : "18 values",

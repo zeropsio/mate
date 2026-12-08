@@ -135,7 +135,6 @@
   {"path":"apps/web/src/components/settings/useTeam.ts","kind":"input","fingerprint":"ClientUser.roleCode","owner":"role answers","reason":"Existing read of a raw input outside its reader.","expires":"never"},
   {"path":"apps/web/src/components/settings/useTeam.ts","kind":"input","fingerprint":"ClientUser.roleCode","owner":"role answers","reason":"Existing read of a raw input outside its reader.","expires":"never"},
   {"path":"apps/web/src/components/settings/useTeam.ts","kind":"input","fingerprint":"ClientUser.roleCode","owner":"role answers","reason":"Existing read of a raw input outside its reader.","expires":"never"},
-  {"path":"apps/web/src/components/settingsNext/places/PlacesView.tsx","kind":"word","fingerprint":"Stage","owner":"work state words","reason":"Existing local use of an owner’s word or signal.","expires":"never"},
   {"path":"apps/web/src/components/ui/toast.tsx","kind":"word","fingerprint":"visibilitychange","owner":"tab shown","reason":"Existing local use of an owner’s word or signal.","expires":"never"},
   {"path":"apps/web/src/components/ui/toast.tsx","kind":"word","fingerprint":"visibilitychange","owner":"tab shown","reason":"Existing local use of an owner’s word or signal.","expires":"never"},
   {"path":"apps/web/src/components/usage/usageAutomated.logic.ts","kind":"wire-type","fingerprint":"import HqAppTask","owner":"work state words","reason":"Existing app import of an HQ or Mate wire record.","expires":"never"},

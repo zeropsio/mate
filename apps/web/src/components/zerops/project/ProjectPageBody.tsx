@@ -5,7 +5,7 @@ import { Fragment, type ReactElement, type ReactNode } from "react";
 import { mateSettingsLocation } from "~/components/settingsNext/mates/mates.logic";
 import { OverviewStandInRow } from "~/components/settingsNext/overview/Overview";
 import {
-  overviewPlaceAddresses,
+  placeFirstAddresses,
   placeKey,
   type SettingsPlaceRow,
 } from "~/components/settingsNext/places/places.logic";
@@ -166,7 +166,7 @@ function OverviewPlaceDoors({
   readonly projectId: string;
 }) {
   const { read: opens } = useProjectCapabilities(projectId);
-  const { shown, more, offerDomain } = overviewPlaceAddresses(
+  const { shown, more, offerDomain } = placeFirstAddresses(
     place,
     usePlaceAddresses(opens ? projectId : undefined),
     opens,

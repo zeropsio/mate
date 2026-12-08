@@ -87,9 +87,9 @@ function gitBranchLinks(
 }
 
 /**
- * A place's Git rows, each opening its branch: a Stage built from a branch names it, with its
- * repository where it builds from several; a Stage delivered to a branch names it and the address
- * it is pushed to, never the project's repository that feeds it.
+ * A Stage delivered to a Git branch: one row per repository naming the branch and the address it
+ * is pushed to, opening the branch, never the project's repository that feeds it. A Stage built
+ * from a branch names it in its version row instead.
  */
 export function placeGitRows(git: NonNullable<SettingsPlaceRow["git"]>) {
   if (git.links.length === 0) {
@@ -98,15 +98,8 @@ export function placeGitRows(git: NonNullable<SettingsPlaceRow["git"]>) {
     ];
   }
   return git.links.map(({ repo, repository, href }) => {
-    const pushed = git.kind === "target";
     const address = repository.replace(/^https?:\/\//u, "");
-    return {
-      key: repo,
-      branch: git.branch,
-      href,
-      label: pushed ? address : git.links.length === 1 ? "branch" : repo,
-      reachOf: pushed ? repo : undefined,
-    };
+    return { key: repo, branch: git.branch, href, label: address, reachOf: repo };
   });
 }
 
@@ -234,6 +227,31 @@ export function settingsPlaceRow(
   };
 }
 
+/** The bands of Places, in the order work moves through them; another Stage is offered last of the Stages. */
+const BAND_ORDER = ["dev", "stage", "stage-slot", "production"] as const;
+
+export type PlaceBandKind = "dev" | "stage" | "production";
+
+export type PlaceBand<Row> =
+  | { readonly kind: "dev" }
+  | { readonly kind: "place"; readonly row: Row }
+  | { readonly kind: "stage-slot" };
+
+/**
+ * Places' bands: Dev, each Stage, the offer of a Stage where there is one, then Production. Each
+ * kind keeps the order its places are listed in.
+ */
+export function placeBands<Row extends { readonly kind: "stage" | "production" }>(
+  rows: ReadonlyArray<Row>,
+  stageSlot: boolean,
+): ReadonlyArray<PlaceBand<Row>> {
+  return BAND_ORDER.flatMap((band): ReadonlyArray<PlaceBand<Row>> => {
+    if (band === "dev") return [{ kind: "dev" }];
+    if (band === "stage-slot") return stageSlot ? [{ kind: "stage-slot" }] : [];
+    return rows.filter(({ kind }) => kind === band).map((row) => ({ kind: "place", row }));
+  });
+}
+
 /**
  * A place's key in a Settings URL (`place`): its Zerops project, the id every door that opens one
  * of its pages knows, or HQ's row id for a place with no Zerops project. HQ's environment id is
@@ -332,7 +350,7 @@ type AddressDoor =
  * opens its site while its service answers (`answering`), an own domain still coming says how far
  * it is and, where its DNS records are missing, opens the place's Addresses page at it.
  */
-export function placeAddressRows(
+function placeAddressRows(
   addresses: ReadonlyArray<PlaceDoor>,
   domainsRead: ReadonlyArray<AddressDomain>,
   answering: ReadonlyArray<string>,
@@ -368,16 +386,17 @@ export function placeAddressRows(
 /** An address routed or switched on that does not answer yet. */
 const PENDING_ADDRESS_WORD = "not answering yet";
 
-/** How many of a place's addresses its Overview block lists before "+n more". */
-const OVERVIEW_ADDRESSES = 2;
+/** How many of a place's addresses its Overview block and its Places band list before "+n more". */
+const FIRST_ADDRESSES = 2;
 
 /**
- * A place's block on the Overview: its first addresses (own domains first), how many more its
- * page holds, and whether to offer putting it on a domain, once its addresses are read without one.
- * The place's Addresses page is offered only where it opens to the reader (`opens`, their Zerops
- * role reads the project, as on Places).
+ * A place's addresses where a surface lists only its first ones (its Overview block, its band on
+ * Places): those first addresses (own domains first), how many more its Addresses page holds, and
+ * whether to offer putting it on a domain, once its addresses are read without one. The place's
+ * Addresses page is offered only where it opens to the reader (`opens`, their Zerops role reads
+ * the project).
  */
-export function overviewPlaceAddresses(
+export function placeFirstAddresses(
   place: SettingsPlaceRow,
   read: PlaceAddresses | undefined,
   opens: boolean,
@@ -389,8 +408,8 @@ export function overviewPlaceAddresses(
     opens,
   );
   return {
-    shown: rows.slice(0, OVERVIEW_ADDRESSES),
-    more: Math.max(0, rows.length - OVERVIEW_ADDRESSES),
+    shown: rows.slice(0, FIRST_ADDRESSES),
+    more: Math.max(0, rows.length - FIRST_ADDRESSES),
     offerDomain: opens && read?.state === "ready" && read.domains.length === 0,
   };
 }

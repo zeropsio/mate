@@ -14,3 +14,5 @@ next: SNL16
 - SNL13 — A place with two services shows each one's CPU, RAM and Disk used over its limit and the place's totals; breaks: a place card drops a service or the Overview shows one service's use as the place's
 - SNL14 — A place's resources hold their room while they are read and stand absent, not as zeros, where the project is not read or its resources could not be read; breaks: a place the reader cannot read shows zero use
 - SNL15 — A Stage delivered to a Git branch reads on Places as that branch and the address it is pushed to, never as a row of the project's repository that feeds it; breaks: the Stage shows the repository's name where Overview and the pill show its branch
+- SNL+1 — Places draws Dev first, then each Stage and the offer of another, then Production, in the order work moves; breaks: Production stands above the Stage that feeds it
+- SNL+2 — Every place's band holds what runs there, its first two addresses with the rest counted, Domains and ports and its Vault in one column, and its services' resources in the other; breaks: a band drops its resources or lists every address

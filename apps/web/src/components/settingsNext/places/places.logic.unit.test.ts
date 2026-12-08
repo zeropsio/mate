@@ -14,12 +14,12 @@ import { ProjectHome } from "~/design/project-home.flow";
 import { projectHomeFixtures } from "~/design/project-home.fixtures";
 import places from "~/design/settings-places.flow";
 import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
-import type { ProjectTopologySnapshot } from "@t3tools/client-runtime/data";
+import type { PlaceAddresses, ProjectTopologySnapshot } from "@t3tools/client-runtime/data";
 import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
 
 import {
-  overviewPlaceAddresses,
-  placeAddressRows,
+  placeFirstAddresses,
+  placeBands,
   placeOf,
   placeSubPage,
   placesDraftRead,
@@ -80,10 +80,13 @@ it("SNL2: Places offers Stage setup and Draft settings changes only to people wh
 
 // witness: apps/web/src/components/settingsNext/places/PlaceInformation.tsx | externalHref={href} → externalHref={git.links[0]?.repository ?? href}
 it("SNL3: A Git Stage opens its confirmed destination branch from its repository row.", () => {
-  const html = renderToStaticMarkup(stateElement(places, "git-stage"));
-  const [, stage] = html.split('data-settings-place-row="stage"');
-  expect(stage).toContain('href="https://github.com/example/weather/tree/weather-stage"');
-  expect(stage).not.toContain("data-settings-addresses");
+  const container = document.createElement("div");
+  container.innerHTML = renderToStaticMarkup(stateElement(places, "git-stage"));
+  const stage = container.querySelector('[data-settings-place-row="stage"]');
+  expect(
+    stage?.querySelector('a[href="https://github.com/example/weather/tree/weather-stage"]'),
+  ).not.toBeNull();
+  expect(stage?.querySelector("[data-settings-addresses]")).toBeNull();
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (settled || rows !== undefined) → if (rows !== undefined)
@@ -189,11 +192,11 @@ it("SNL9: A place's live address opens its site only while its service answers, 
     ownDomain: true,
     state: "live" as const,
   });
+  const read = { state: "ready", addresses: [live("web"), live("api")], domains: [] };
   expect(
-    placeAddressRows([live("web"), live("api")], [], row.answering, false).map(({ host, door }) => [
-      host,
-      door,
-    ]),
+    placeFirstAddresses(row, read as unknown as PlaceAddresses, false).shown.map(
+      ({ host, door }) => [host, door],
+    ),
   ).toEqual([
     ["web.example", { kind: "site", url: "https://web.example" }],
     ["api.example", undefined],
@@ -218,8 +221,8 @@ it("SNL10: A place's Overview block lists its first two addresses with its own d
       state,
       domains: own.map(({ host, url }) => ({ domainName: host, url, face: "live" })),
       addresses: [...own, ...zerops],
-    }) as unknown as Parameters<typeof overviewPlaceAddresses>[1];
-  const withDomain = overviewPlaceAddresses(
+    }) as unknown as Parameters<typeof placeFirstAddresses>[1];
+  const withDomain = placeFirstAddresses(
     place,
     read("ready", [address("shop.example", true)]),
     true,
@@ -229,11 +232,11 @@ it("SNL10: A place's Overview block lists its first two addresses with its own d
     withDomain.more,
     withDomain.offerDomain,
   ]).toEqual([["shop.example", "a.zerops.app"], 1, false]);
-  const bare = overviewPlaceAddresses(place, read("ready", []), true);
+  const bare = placeFirstAddresses(place, read("ready", []), true);
   expect([bare.shown.length, bare.more, bare.offerDomain]).toEqual([2, 0, true]);
-  expect(overviewPlaceAddresses(place, read("reading", []), true).offerDomain).toBe(false);
-  expect(overviewPlaceAddresses(place, undefined, true).offerDomain).toBe(false);
-  expect(overviewPlaceAddresses(place, read("ready", []), false).offerDomain).toBe(false);
+  expect(placeFirstAddresses(place, read("reading", []), true).offerDomain).toBe(false);
+  expect(placeFirstAddresses(place, undefined, true).offerDomain).toBe(false);
+  expect(placeFirstAddresses(place, read("ready", []), false).offerDomain).toBe(false);
 });
 
 // HQ mints its environment ids apart from the Zerops project ids (`gen_random_uuid()`).
@@ -342,11 +345,62 @@ it("SNL14: A place's resources hold their room while they are read and stand abs
   ).toBeUndefined();
 });
 
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | label: pushed ? address : git.links.length === 1 ? "branch" : repo, → label: pushed ? repo : git.links.length === 1 ? "branch" : repo,
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | return { key: repo, branch: git.branch, href, label: address, reachOf: repo }; → return { key: repo, branch: git.branch, href, label: repo, reachOf: repo };
 it("SNL15: A Stage delivered to a Git branch reads on Places as that branch and the address it is pushed to, never as a row of the project's repository that feeds it; breaks: the Stage shows the repository's name where Overview and the pill show its branch", () => {
   const html = renderToStaticMarkup(stateElement(places, "git-stage"));
   const [, stage = ""] = html.split('data-settings-place-row="stage"');
   expect(stage).toContain("weather-stage");
   expect(stage).toContain("github.com/example/weather<");
   expect(stage).not.toMatch(/>issues</u);
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | const BAND_ORDER = ["dev", "stage", "stage-slot", "production"] as const; → const BAND_ORDER = ["dev", "production", "stage", "stage-slot"] as const;
+it("SNL+1: Places draws Dev first, then each Stage and the offer of another, then Production, in the order work moves; breaks: Production stands above the Stage that feeds it", () => {
+  const listed = [
+    { kind: "production", id: "production" },
+    { kind: "stage", id: "stage" },
+    { kind: "stage", id: "stage-eu" },
+  ] as const;
+  const order = (stageSlot: boolean) =>
+    placeBands(listed, stageSlot).map((band) => (band.kind === "place" ? band.row.id : band.kind));
+  expect(order(true)).toEqual(["dev", "stage", "stage-eu", "stage-slot", "production"]);
+  expect(order(false)).toEqual(["dev", "stage", "stage-eu", "production"]);
+});
+
+// witness: apps/web/src/components/settingsNext/places/PlaceInformation.tsx | end={resources === undefined ? undefined : <PlaceResourceRows resources={resources} />} → end={undefined}
+it("SNL+2: Every place's band holds what runs there, its first two addresses with the rest counted, Domains and ports and its Vault in one column, and its services' resources in the other; breaks: a band drops its resources or lists every address", () => {
+  const container = document.createElement("div");
+  container.innerHTML = renderToStaticMarkup(stateElement(places, "harbor-failing"));
+  const band = (kind: string) => {
+    const element = container.querySelector(`[data-settings-place-band="${kind}"]`);
+    const titles = (column: string) => [
+      ...(element?.querySelectorAll(`[${column}] [data-slot="row-title"]`) ?? []),
+    ];
+    return {
+      start: titles("data-place-band-start").map((title) => title.textContent),
+      addresses: titles("data-place-band-start").filter((title) =>
+        title.closest("[data-settings-addresses]"),
+      ),
+      vault: element?.querySelector('[data-place-band-start] a[href*="sub=vault"]'),
+      end: [...(element?.querySelectorAll("[data-place-band-end] [data-place-resources]") ?? [])],
+    };
+  };
+  const production = band("production");
+  expect(production.start[0]).toBe("v2.3.9");
+  expect(production.addresses.map((title) => title.textContent)).toEqual([
+    "harbor.example",
+    "www.harbor.example",
+    "+2 more",
+    "Domains and ports",
+  ]);
+  expect(production.vault).not.toBeNull();
+  expect(production.end.map((row) => row.getAttribute("data-place-resources"))).toEqual([
+    "harbor-web",
+    "harbor-api",
+  ]);
+  const stage = band("stage");
+  expect(stage.start[0]).toBe("main · 9c1e2a4");
+  expect(stage.end.map((row) => row.getAttribute("data-place-resources"))).toEqual([
+    "harbor-stage-web",
+  ]);
 });

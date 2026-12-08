@@ -8,7 +8,7 @@ import { Loading } from "~/components/ui/loading";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
 
-import { placeAddressRows, placeAddressSummary, type SettingsPlaceRow } from "./places.logic";
+import { placeAddressSummary, placeFirstAddresses, type SettingsPlaceRow } from "./places.logic";
 
 export function PlaceAddressRows({
   place,
@@ -22,12 +22,7 @@ export function PlaceAddressRows({
   /** The link to the place's Addresses page, on one domain's details when it names one. */
   readonly addressesLink?: ((domain?: string) => ReactElement) | undefined;
 }) {
-  const rows = placeAddressRows(
-    read?.addresses ?? place.doors ?? [],
-    read?.domains ?? [],
-    place.answering,
-    addressesLink !== undefined,
-  );
+  const { shown: rows, more } = placeFirstAddresses(place, read, addressesLink !== undefined);
   const failed = read?.state === "failed";
   const retry =
     onRetry === undefined ? undefined : (
@@ -58,6 +53,17 @@ export function PlaceAddressRows({
             );
           return <Row {...row} key={key} />;
         })}
+        {more === 0 ? null : addressesLink === undefined ? (
+          <Row size="sm" title={<Text variant="meta">+{more} more</Text>} />
+        ) : (
+          <Row
+            meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
+            pressable
+            render={addressesLink()}
+            size="sm"
+            title={<Text variant="meta">+{more} more</Text>}
+          />
+        )}
       </div>
       {failed ? (
         <Row

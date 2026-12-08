@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
-import { PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
-import { useCallback, type ComponentType, type ReactNode } from "react";
+import { PHASE_WORDS, PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { ArrowUpRightIcon } from "lucide-react";
+import { Fragment, useCallback, type ComponentType, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -15,10 +15,10 @@ import { Text } from "~/components/ui/text";
 import type { FixProblem } from "~/zerops/fixRequest";
 import { previewWindowLocation } from "~/zerops/previewWindowLocation";
 
-import { mateSettingsLocation } from "../mates/mates.logic";
 import { SettingsPlatformLink } from "../SettingsPlatformLink";
+import { PlaceBandColumns } from "./PlaceBandColumns";
 import type { PlaceInformationProps } from "./PlaceInformation";
-import { placeOf, type SettingsPlaceRow } from "./places.logic";
+import { placeBands, placeOf, type PlaceBandKind, type SettingsPlaceRow } from "./places.logic";
 
 type PlacesRead = "reading" | "known" | "unavailable";
 type PlaceAction = { readonly control?: ReactNode; readonly line?: ReactNode };
@@ -30,7 +30,6 @@ export function PlacesView({
   place,
   fixer,
   drafts,
-  draftMate,
   stageSetup,
   actions,
   information: Information,
@@ -42,8 +41,8 @@ export function PlacesView({
   readonly fixer?:
     | { readonly mate: string; readonly ask: (problem: FixProblem) => void }
     | undefined;
+  /** How drafts start, at the foot of the Dev band. */
   readonly drafts: ReactNode;
-  readonly draftMate?: { readonly key: string; readonly name: string } | undefined;
   readonly stageSetup?: PlaceAction | undefined;
   readonly actions?: (place: SettingsPlaceRow) => PlaceAction | undefined;
   readonly information: ComponentType<PlaceInformationProps>;
@@ -57,120 +56,116 @@ export function PlacesView({
   const chosen = placeOf(places, place);
   const hasStage = places.some(({ kind }) => kind === "stage");
   const stageSlot = hasStage ? "Another Stage" : "No Stage";
-  return (
-    <div className="@container/places min-w-0" data-settings-places="">
-      <div className="grid min-w-0 items-start gap-x-6 gap-y-8 @2xl/places:grid-cols-2">
-        {places.map((row) => {
-          const selected = row === chosen;
-          const gitPlace = row.git?.kind === "target";
-          const repository = gitPlace && row.git?.links.length === 1 ? row.git.links[0] : undefined;
-          return (
-            <section
-              className="grid min-w-0 grid-cols-1 gap-2"
-              data-settings-place={row.id}
-              key={row.id ?? row.title}
-              ref={selected ? showSelected : undefined}
-            >
-              <SectionHeader
-                action={
-                  row.projectId !== undefined ? (
-                    <SettingsPlatformLink href={zeropsProjectUrl(row.projectId)} />
-                  ) : repository === undefined ? undefined : (
-                    <Button
-                      render={<a href={repository.repository} rel="noreferrer" target="_blank" />}
-                      size="sm"
-                      variant="ghost-muted"
-                    >
-                      Open on {repository.host} <ArrowUpRightIcon aria-hidden="true" />
-                    </Button>
-                  )
-                }
-                mark={<PlaceMark kind={row.kind} muted={row.slot} />}
-                title={row.title}
-              />
-              <Card
-                data-settings-place-row={row.kind}
-                data-settings-place-slot={row.slot ? row.kind : undefined}
-                size="rows"
-                variant={row.slot ? "slot" : "default"}
-              >
-                {!gitPlace || (row.state === "failing" && row.git?.checkFailed !== true) ? (
-                  <PlaceStandingRow
-                    action={actions?.(row)}
-                    fixer={fixer}
-                    groupId={groupId}
-                    row={row}
-                  />
-                ) : null}
-                {row.slot || row.hidden ? null : <Information groupId={groupId} place={row} />}
-              </Card>
-            </section>
-          );
-        })}
-        {stageSetup === undefined ? null : (
-          <Section mark={<PlaceMark kind="stage" muted />} title="Stage">
-            <Card data-settings-stage-slot="" size="rows" variant="slot">
-              <Row
-                control={stageSetup.control}
-                controlStays
-                holdLine
-                line={
-                  stageSetup.line ??
-                  (hasStage
-                    ? "Keep another copy"
-                    : "A copy of Production to try changes on before they go live")
-                }
+  const band = (row: SettingsPlaceRow) => {
+    const selected = row === chosen;
+    const gitPlace = row.git?.kind === "target";
+    const repository = gitPlace && row.git?.links.length === 1 ? row.git.links[0] : undefined;
+    const standing =
+      !gitPlace || (row.state === "failing" && row.git?.checkFailed !== true) ? (
+        <PlaceStandingRow action={actions?.(row)} fixer={fixer} groupId={groupId} row={row} />
+      ) : null;
+    return (
+      <section
+        className="grid min-w-0 grid-cols-1 gap-2"
+        data-settings-place={row.id}
+        data-settings-place-band={row.kind}
+        key={row.id ?? row.title}
+        ref={selected ? showSelected : undefined}
+      >
+        <SectionHeader
+          action={
+            row.projectId !== undefined ? (
+              <SettingsPlatformLink href={zeropsProjectUrl(row.projectId)} />
+            ) : repository === undefined ? undefined : (
+              <Button
+                render={<a href={repository.repository} rel="noreferrer" target="_blank" />}
                 size="sm"
-                title={stageSlot}
+                variant="ghost-muted"
+              >
+                Open on {repository.host} <ArrowUpRightIcon aria-hidden="true" />
+              </Button>
+            )
+          }
+          mark={<PlaceMark kind={row.kind} muted={row.slot} />}
+          title={row.title}
+        />
+        <Card
+          data-settings-place-row={row.kind}
+          data-settings-place-slot={row.slot ? row.kind : undefined}
+          size="rows"
+          variant={row.slot ? "slot" : "default"}
+        >
+          {row.slot || row.hidden ? (
+            <PlaceBandColumns start={standing} />
+          ) : (
+            <Information groupId={groupId} place={row} standing={standing} />
+          )}
+        </Card>
+      </section>
+    );
+  };
+  return (
+    <div className="@container/places flex min-w-0 flex-col gap-8" data-settings-places="">
+      {placeBands(places, stageSetup !== undefined).map((entry) =>
+        entry.kind === "place" ? (
+          band(entry.row)
+        ) : entry.kind === "dev" ? (
+          <section
+            className="grid min-w-0 grid-cols-1 gap-2"
+            data-settings-place-band="dev"
+            key="dev"
+          >
+            <SectionHeader mark={<PlaceMark kind="dev" />} title={PLACE_WORDS.dev} />
+            <Card data-settings-drafts="" size="rows">
+              <PlaceBandColumns start={drafts} />
+            </Card>
+          </section>
+        ) : stageSetup === undefined ? null : (
+          <Section
+            data-settings-place-band="stage"
+            key="stage-slot"
+            mark={<PlaceMark kind="stage" muted />}
+            title={PLACE_WORDS.stage}
+          >
+            <Card data-settings-stage-slot="" size="rows" variant="slot">
+              <PlaceBandColumns
+                start={
+                  <Row
+                    control={stageSetup.control}
+                    controlStays
+                    holdLine
+                    line={
+                      stageSetup.line ??
+                      (hasStage
+                        ? "Keep another copy"
+                        : "A copy of Production to try changes on before they go live")
+                    }
+                    size="sm"
+                    title={stageSlot}
+                  />
+                }
               />
             </Card>
           </Section>
-        )}
-        {read === "reading" ? <Loading count={3} label="Reading places" shape="rows" /> : null}
-        <Section title="Drafts">
-          <Card data-settings-drafts="" size="rows">
-            {drafts}
-            <Row
-              holdLine
-              line={
-                draftMate === undefined
-                  ? "On each Mate's page"
-                  : `On ${draftMate.name}${draftMate.name.endsWith("s") ? "'" : "'s"} page`
-              }
-              meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
-              pressable
-              render={
-                draftMate === undefined ? (
-                  <Link
-                    params={{ groupId }}
-                    search={{ tab: "mates" }}
-                    to="/group/$groupId/settings"
-                  />
-                ) : (
-                  <Link {...mateSettingsLocation(groupId, draftMate.key)} />
-                )
-              }
-              size="sm"
-              title="Mates' Draft and Preview addresses"
-            />
-          </Card>
-        </Section>
-      </div>
+        ),
+      )}
+      {read === "reading" ? <Loading count={3} label="Reading places" shape="rows" /> : null}
     </div>
   );
 }
 
+/** A band's mark: the stop its work stands at there, Dev's the stop of a draft in progress. */
 function PlaceMark({
   kind,
   muted,
 }: {
-  readonly kind: SettingsPlaceRow["kind"];
+  readonly kind: PlaceBandKind;
   readonly muted?: boolean | undefined;
 }) {
   return (
     <StopGlyph
-      label={PHASE_WORDS[kind]}
-      stop={kind === "production" ? 4 : 3}
+      label={PHASE_WORDS[kind === "dev" ? "draft" : kind]}
+      stop={kind === "production" ? 4 : kind === "stage" ? 3 : 1}
       tone={muted ? "muted" : "own"}
     />
   );
@@ -207,7 +202,22 @@ function PlaceStandingRow({
         : title === row.text
           ? row.reason
           : [row.text, row.reason].filter(Boolean).join(" · ");
-  const line = action?.line ?? standing;
+  const said = action?.line ?? standing;
+  // A place built from a branch names it in its line, ahead of its standing.
+  const source = row.git?.kind === "source" ? row.git : undefined;
+  const line = [
+    source === undefined ? undefined : `${source.branch} branch`,
+    source?.checkFailed === true ? <Text variant="error">CI failed</Text> : undefined,
+    said ? (
+      row.state === "failing" ? (
+        <Text variant="error">{said}</Text>
+      ) : (
+        said
+      )
+    ) : row.hidden ? (
+      row.text
+    ) : undefined,
+  ].filter((part) => part !== undefined && part !== null && part !== "");
   return (
     <Row
       control={control}
@@ -215,15 +225,14 @@ function PlaceStandingRow({
       data-settings-place-standing=""
       holdLine
       line={
-        line ? (
-          row.state === "failing" ? (
-            <Text variant="error">{line}</Text>
-          ) : (
-            line
-          )
-        ) : row.hidden ? (
-          row.text
-        ) : undefined
+        line.length === 0
+          ? undefined
+          : line.map((part, index) => (
+              <Fragment key={index}>
+                {index === 0 ? null : " · "}
+                {part}
+              </Fragment>
+            ))
       }
       lineWraps={row.state === "failing"}
       meta={
