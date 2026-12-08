@@ -9,8 +9,8 @@ export const OWNER_ON_ROW =
 
 /**
  * A Mate on its project's card, read as its row in the menu reads it (`useMateFaceLine`): the one
- * face, the same owner's mark, the same line 2 and the same right edge with its time. What waits on the viewer is
- * lifted with its buttons, answered in place (`CardMateWrite`).
+ * face, the same owner's mark, the same line 2 and the same right edge with its time. What waits
+ * on the viewer is lifted with its buttons, answered in place (`CardMateWrite`).
  */
 import {
   mateRow,
