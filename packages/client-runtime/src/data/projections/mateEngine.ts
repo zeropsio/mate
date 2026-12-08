@@ -1320,8 +1320,7 @@ export function engineThreadOf(
     const run = turnRun === null ? undefined : runById.get(turnRun);
     return run !== undefined && run.state === "ended" && run.startedAt === null;
   };
-  // Not read yet, or none: the row names the Mate as HQ does until the navigation knows its project.
-  // Its application not read yet: HQ's names until it is.
+  // Not read yet, none, or its application not read yet (`placedMateName` unsettled): the row names the Mate as HQ does until the navigation knows its project and application.
   const mateNamesOf: MateNamesOf = (projectId) => {
     const named = placedMateName(read, projectId, "");
     if (named === undefined || named.name === "" || !named.settled) return undefined;
