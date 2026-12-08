@@ -477,6 +477,13 @@ export const HqNavigationMate = Schema.Struct({
    * precision. Its row's one clock: it does not move at the hello.
    */
   bornAt: Schema.String,
+  /**
+   * The Mate's lifecycle state as HQ decides it (_Lifecycle states_): `handing_over`,
+   * `key_refused`, `update_failed`, `being_born`, `online`, `offline`, `starting` or
+   * `no_container`; absent where the reader may not operate the Mate. Read as a string so a state
+   * HQ adds later reads as none of these, never as an undecodable navigation.
+   */
+  state: Schema.optionalKey(Schema.String),
 });
 export type HqNavigationMate = typeof HqNavigationMate.Type;
 /** Bounded environment jobs, retaining the latest live job for each service too. */

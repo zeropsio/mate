@@ -1,6 +1,8 @@
-import { useAtomValue } from "@effect/atom-react";
+import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data";
+import { Atom } from "effect/reactivity";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { Link } from "@tanstack/react-router";
-import type { MenuMate, PlaceSpendRead } from "@t3tools/client-runtime/data";
+import type { PlaceSpendRead } from "@t3tools/client-runtime/data";
 import type { MateListLine } from "@t3tools/client-runtime/data/mateStatus";
 import { useCallback, useMemo, type ReactElement, type ReactNode } from "react";
 
@@ -11,7 +13,6 @@ import { MateAutomatedMark } from "~/components/zerops/MateAutomatedMark";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { useApplicationAddresses } from "~/components/zerops/system/useApplicationAddresses";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
-import { menuTreeAtom } from "~/zerops/menuRows";
 import { openSiteInPanel } from "~/zerops/openInMatePanel";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import {
@@ -20,12 +21,14 @@ import {
 } from "~/zerops/useZeropsCandidates";
 
 import type { MateFaceReading } from "../mates/MatesView";
-import { isComingMate, mateSettingsLocation, projectMates } from "../mates/mates.logic";
+import { isComingMate, mateSettingsLocation } from "../mates/mates.logic";
 import { useSettingsMateRowReading } from "../mates/useMateConfigurationReading";
 import { devMateOf, devServices, mateDevAddresses, type DevAddress } from "./places.logic";
 import { ServiceLineRow, ServiceListGrid } from "./PlaceServiceList";
 import { usePlaceServiceSpend } from "./usePlaceServiceSpend";
 import { usePlaceTopology } from "./usePlaceResources";
+
+const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
 
 /** Dev's Mates under one CPU · RAM · Disk head, in the columns every Places list shares. */
 export function DevMatesList({ children }: { readonly children: ReactNode }) {
@@ -126,7 +129,7 @@ function DevMate({
   addresses,
   chosen,
 }: {
-  readonly member: MenuMate;
+  readonly member: ProjectMate;
   readonly groupId: string;
   readonly projectId: string;
   readonly candidate: ZeropsCandidatePresentation | undefined;
@@ -186,10 +189,15 @@ export function DevMates({
   /** The Settings URL's `place`, which names a Mate's block by its own project. */
   readonly place: string | undefined;
 }) {
-  const tree = useAtomValue(menuTreeAtom);
+  const orgId = useAccountOrgId();
+  const listed = useProjection(
+    projectMates,
+    orgId === null ? null : { orgId, groupId },
+    NO_PROJECT_MATES,
+  );
   const candidates = useHeldZeropsDetailCandidates();
   const { addresses } = useApplicationAddresses(groupId, application);
-  const mates = (projectMates(tree.groups, groupId) ?? []).flatMap((member) =>
+  const mates = (listed ?? []).flatMap((member) =>
     member.projectId === null || isComingMate(member)
       ? []
       : [{ member, projectId: member.projectId }],

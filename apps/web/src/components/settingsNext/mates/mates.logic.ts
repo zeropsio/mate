@@ -19,16 +19,6 @@ import type { AddMateDoor } from "~/zerops/addMateDoor";
 
 import type { MateSubPage } from "../settingsNext.logic";
 
-/** A section keeps its application's HQ rows in HQ order, including open births. */
-export function projectMates(
-  groups: ReadonlyArray<MenuGroup>,
-  groupId: string,
-): ReadonlyArray<MenuMate> | undefined {
-  return groups
-    .find((group) => group.id === groupId)
-    ?.members.filter((member) => member.kind === "mate");
-}
-
 export function mateSettingsLocation(groupId: string, mate: string, sub?: MateSubPage) {
   return {
     to: "/group/$groupId/settings",
@@ -47,7 +37,9 @@ export function mateSettingsOf(
   groupId: string,
   projectId: string,
 ) {
-  const member = projectMates(groups, groupId)?.find((mate) => mate.projectId === projectId);
+  const member = groups
+    .find((group) => group.id === groupId)
+    ?.members.find((row) => row.kind === "mate" && row.projectId === projectId);
   return member === undefined ? null : mateSettingsLocation(groupId, member.key);
 }
 
@@ -82,11 +74,6 @@ export function mateSettingsTarget(
 /** A Mate still being born: HQ holds its birth and no Mate stands in its project yet. */
 export function isComingMate(member: MenuMate): boolean {
   return member.birth !== null && member.placement?.mate == null;
-}
-
-/** An open birth uses its plan until HQ places the Mate. */
-export function isAutomatedMate(member: MenuMate): boolean {
-  return (member.placement?.mate?.automated ?? member.intent?.automated) === true;
 }
 
 export function mateTabOffers(addDoor: AddMateDoor["kind"]) {

@@ -10,13 +10,13 @@ import {
   shownHqMateDirectoryAtom,
   shownHqMateIdentitiesAtom,
   shownHqMenuNavigationAtom,
-  type MenuMate,
+  mateAwake,
+  mateRow,
+  type MateRowFacts,
+  type ProjectMate,
 } from "@t3tools/client-runtime/data";
 import { currentWorkLine } from "@t3tools/client-runtime/zerops";
-import {
-  candidateContainerRuns,
-  type ZeropsCandidate,
-} from "@t3tools/client-runtime/zerops/candidates";
+import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import {
   mateAgentSummary,
   type MateSignInStanding,
@@ -30,6 +30,7 @@ import {
 } from "@t3tools/client-runtime/data/mateStatus";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { readMateFace } from "@t3tools/shared/mateFaces";
+import { Atom } from "effect/reactivity";
 
 import {
   mateDeletionLine,
@@ -39,9 +40,8 @@ import {
   mateRestartLine,
 } from "~/components/zerops/SidebarMateRow.logic";
 import { useClientSettings } from "~/hooks/useSettings";
-import { hqMateVersionsAtom } from "~/state/zerops";
 import { formatUpcomingTimestamp } from "~/timestampFormat";
-import { useAccountOrgId } from "~/zerops/accountData";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { mateAwaySettling } from "~/zerops/lastKnownMate.logic";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { comingMember } from "~/zerops/menuRows";
@@ -51,22 +51,36 @@ import { useMateUpdating } from "~/zerops/useMateMoments";
 import {
   useMateAwayNow,
   useMateHqOfflineSince,
-  useMateLinkedInHq,
   useMateOfflineSince,
 } from "~/zerops/useMenuMateReadings";
 import { useHqProjectPerson, usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 
-import { isAutomatedMate, settingsMateRowReading } from "./mates.logic";
+import { settingsMateRowReading } from "./mates.logic";
+
+const NO_MATE_ROW = Atom.make<MateRowFacts>({
+  version: undefined,
+  updateFailed: false,
+  hqLinked: false,
+});
+
+/** One placed Mate's row facts from the Mate directory (`mateRow`). */
+function useMateRow(projectId: string): MateRowFacts {
+  const orgId = useAccountOrgId();
+  return useProjection(mateRow, orgId === null ? null : { orgId, projectId }, NO_MATE_ROW);
+}
 
 type ConfigurationStatus = {
   readonly connection: MateConnection | undefined;
+  /** Up as `mateAwake` says it: its container runs, or HQ holds a link open. */
+  readonly up: boolean;
+  readonly updateFailed: boolean;
   readonly pauseTime: string | undefined;
   /** The Mate's own page: its state alone, and its link as this tab sees it. */
   readonly page: boolean;
 };
 
-export function useComingMateReading(member: MenuMate, groupName: string | undefined) {
+export function useComingMateReading(member: ProjectMate, groupName: string | undefined) {
   const birth = useSharedBirths().find((reading) => reading.id === member.key);
   const reading = birth === undefined ? undefined : sharedBirthPresentation(birth);
   const shown = comingMember(member, groupName);
@@ -141,9 +155,8 @@ export function useSettingsMateState(
     name,
     operation: inFlight,
     stop,
-    running:
-      configuration?.connection === "online" ||
-      (candidate !== undefined && candidateContainerRuns(candidate)),
+    updateFailed: configuration?.updateFailed === true,
+    running: configuration?.up === true,
     connection: configuration?.connection,
     pauseTime: configuration?.pauseTime,
     signIn,
@@ -168,7 +181,7 @@ export function useSettingsMateState(
 }
 
 export function useMateConfigurationReading(
-  member: MenuMate,
+  member: ProjectMate,
   projectId: string,
   candidate: ZeropsCandidate | undefined,
   environmentId: EnvironmentId | undefined,
@@ -185,18 +198,21 @@ export function useMateConfigurationReading(
     pausedUntil === undefined ? undefined : formatUpcomingTimestamp(pausedUntil, timestampFormat);
   const tabOfflineSince = useMateOfflineSince(projectId, candidate?.key);
   const hqOfflineSince = useMateHqOfflineSince(projectId);
-  const offlineSince = page ? tabOfflineSince : hqOfflineSince;
+  const row = useMateRow(projectId);
+  const up = mateAwake(candidate, row.hqLinked);
+  // A row says a Mate is away only while it is not up: its page says what this tab's link sees.
+  const offlineSince = page ? tabOfflineSince : up ? undefined : hqOfflineSince;
   const awayNow = useMateAwayNow(offlineSince);
   const connection = mateConnection({
     page,
     open: member.visibility === "open",
-    connected: useMateLinkedInHq(projectId) || candidate?.group === "connected",
+    connected: row.hqLinked || candidate?.group === "connected",
     updating: useMateUpdating(environmentId ?? null),
     offlineSince,
     settling: offlineSince !== undefined && mateAwaySettling(offlineSince, awayNow),
   });
   const signIn = useMateSignIn(projectId);
-  const automatedKey = isAutomatedMate(member) ? { organization } : undefined;
+  const automatedKey = member.automated ? { organization } : undefined;
   const name = identity?.name ?? member.placement?.name ?? "Mate";
   const placed = member.placement?.mate;
   const faceTag = placed?.face;
@@ -208,6 +224,8 @@ export function useMateConfigurationReading(
   } as const;
   const { person, ...stateReading } = useSettingsMateState(projectId, candidate, name, signIn, {
     connection,
+    up,
+    updateFailed: row.updateFailed,
     pauseTime,
     page,
   });
@@ -220,31 +238,32 @@ export function useMateConfigurationReading(
     signIn,
     automatedKey,
     connection,
+    version: row.version,
     ...stateReading,
   };
 }
 
 /**
  * A Mate's Mates row: its one ranked line, the same on its Overview card, and the facts under its
- * name — its owner, the agents signed in to it (`mateAgentSummary`) and the version HQ recorded.
+ * name — its owner, the agents signed in to it (`mateAgentSummary`) and the version HQ last heard
+ * (`mateRow`).
  */
 export function useSettingsMateRowReading(
-  member: MenuMate,
+  member: ProjectMate,
   projectId: string,
   candidate: ZeropsCandidate | undefined,
 ) {
-  const { name, face, person, chip, signIn } = useMateConfigurationReading(
+  const { name, face, person, chip, signIn, version } = useMateConfigurationReading(
     member,
     projectId,
     candidate,
     undefined,
     undefined,
   );
-  const version = useAtomValue(hqMateVersionsAtom, (versions) => versions[projectId]);
   return {
     name,
     face,
-    reading: settingsMateRowReading(chip, member.visibility, person, isAutomatedMate(member), {
+    reading: settingsMateRowReading(chip, member.visibility, person, member.automated, {
       agents: mateAgentSummary(signIn),
       version,
     }),

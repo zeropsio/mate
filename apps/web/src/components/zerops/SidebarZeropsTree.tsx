@@ -1354,7 +1354,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           projectName: groupName,
           environmentId: item.environmentId,
           owner: getOwner?.(item),
-          connected: mateAwake(item, hqMates),
+          connected: mateAwake(item, hqMates.get(item.project.id)?.presence.online === true),
           activity: getActivity?.(item),
           reviewWaits: (changeCounts.get(item.project.id) ?? 0) > 0,
           mine: waitsOnViewer(item.project.id),
@@ -1767,7 +1767,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         person,
         projectId: item.project.id,
       });
-    const mateRow = (item: T, at: "solo" | "kid" | "alone") => {
+    const drawMateRow = (item: T, at: "solo" | "kid" | "alone") => {
       const mateKey = mateKeyOf(item);
       const projectId = item.project.id;
       const active = projectId === selectedMate || (at === "solo" && projectSelected);
@@ -1789,7 +1789,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             actions={getMateActions?.(item, getActivity?.(item))}
             active={active}
             activity={keyedReadings ? undefined : getActivity?.(item)}
-            up={mateAwake(item, hqMates)}
+            up={mateAwake(item, hqMates.get(item.project.id)?.presence.online === true)}
             candidate={item}
             change={change}
             coming={getComing?.(item)}
@@ -1861,7 +1861,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             key: mateKeyOf(item),
             mate: item.project.id as string | undefined,
             place: activityPlace(item.project.id),
-            draw: () => mateRow(item, "alone"),
+            draw: () => drawMateRow(item, "alone"),
           })),
           ...coming.map((member) => ({
             key: memberKeyOf(member),
@@ -1889,7 +1889,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         render: () => (
           <RowMarksScope review={review}>
             {demand}
-            {only === undefined ? null : mateRow(only.item, "solo")}
+            {only === undefined ? null : drawMateRow(only.item, "solo")}
           </RowMarksScope>
         ),
       };
@@ -1978,7 +1978,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       const life = mateRowLife(item.project, comingNow);
       const read = mateRowReading({
         name: entry.name,
-        connected: mateAwake(item, hqMates),
+        connected: mateAwake(item, hqMates.get(item.project.id)?.presence.online === true),
         activity: live,
         reviewWaits: reviewWaits(item),
         mine: waitsOnViewer(item.project.id),
@@ -2023,7 +2023,10 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             : {
                 candidate: leadEntry.item,
                 activity: keyedReadings ? undefined : getActivity?.(leadEntry.item),
-                up: mateAwake(leadEntry.item, hqMates),
+                up: mateAwake(
+                  leadEntry.item,
+                  hqMates.get(leadEntry.item.project.id)?.presence.online === true,
+                ),
                 coming: getComing?.(leadEntry.item),
                 conversationsRead: getConversationsRead?.(leadEntry.item) === true,
                 owner: keyedReadings ? undefined : getOwner?.(leadEntry.item),
@@ -2081,7 +2084,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         .map(({ item }) => ({
           key: mateKeyOf(item),
           mate: item.project.id as string | undefined,
-          draw: () => mateRow(item, "kid"),
+          draw: () => drawMateRow(item, "kid"),
         })),
       ...coming.map((member) => ({
         key: memberKeyOf(member),
@@ -2093,7 +2096,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         .map(({ item }) => ({
           key: mateKeyOf(item),
           mate: item.project.id as string | undefined,
-          draw: () => mateRow(item, "kid"),
+          draw: () => drawMateRow(item, "kid"),
         })),
     ];
     if (!open) drawnOrders.current.delete(id);
@@ -3127,11 +3130,10 @@ export function MenuMateLine<T extends RosterCandidate>({
   const person = useHqProjectPerson(candidate.project.id);
   const viewer = useZeropsSessionOptional()?.user?.id;
   const linked = useMateLinkedInHq(candidate.project.id);
-  const hqMates = useMatesLinkedInHq();
   const { view, second, askLine, draftOf, askChanged, known } = useMateRowState({
     candidate,
     activity,
-    up: mateAwake(candidate, hqMates) || linked,
+    up: mateAwake(candidate, linked),
     coming,
     conversationsRead,
     owner: zeropsMateOwnerOf(person?.owner, viewer),

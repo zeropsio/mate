@@ -14,7 +14,9 @@ export const OWNER_ON_ROW =
  * right edge with its time. What waits on the viewer is
  * lifted with its buttons, answered in place (`CardMateWrite`).
  */
-import { useAtomValue } from "@effect/atom-react";
+import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data";
+import { Atom } from "effect/reactivity";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useAutomatedKey } from "~/zerops/useAutomationSettings";
 import { useMateTaskChangeStanding } from "~/zerops/useTaskChangeStanding";
 import { mateArrivingUntil, matePoseOf } from "@t3tools/client-runtime/zerops";
@@ -35,13 +37,11 @@ import {
   mateHandOverOf,
   workReference,
   type MateComing,
-  type MenuMate,
 } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { CircleAlertIcon } from "lucide-react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 
-import { projectMates } from "~/components/settingsNext/mates/mates.logic";
 import { MateRowMark } from "~/components/settingsNext/mates/MatesView";
 import { useSettingsMateRowReading } from "~/components/settingsNext/mates/useMateConfigurationReading";
 import { useComposerDraftStore } from "~/composerDraftStore";
@@ -51,7 +51,6 @@ import { formatShortTimestamp, formatUpcomingTimestamp } from "~/timestampFormat
 import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { mateFace } from "~/zerops/mateFace.logic";
-import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useMateFaceWatch, useMateRestartSaid } from "~/zerops/useMateMoments";
 import { useMateNeedsYou, workAsksOf } from "~/zerops/useNeedsYou";
@@ -412,15 +411,18 @@ function SettingsOverviewMateCard({
   readonly groupId: string | undefined;
 }) {
   const projectId = candidate.project.id;
-  const member = useAtomValue(menuTreeAtom, (tree) =>
-    groupId === undefined
-      ? undefined
-      : projectMates(tree.groups, groupId)?.find((mate) => mate.projectId === projectId),
-  );
+  const orgId = useAccountOrgId();
+  const member = useProjection(
+    projectMates,
+    orgId === null || groupId === undefined ? null : { orgId, groupId },
+    NO_PROJECT_MATES,
+  )?.find((mate) => mate.projectId === projectId);
   if (coming !== undefined) return <MateCard {...card} line={<CardComingLine coming={coming} />} />;
   if (member === undefined) return <MateCard {...card} />;
   return <ListedOverviewMateCard {...card} candidate={candidate} member={member} />;
 }
+
+const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
 
 /** The card says the Mates row's one ranked line (`useSettingsMateRowReading`). */
 function ListedOverviewMateCard({
@@ -429,7 +431,7 @@ function ListedOverviewMateCard({
   ...card
 }: Omit<ComponentProps<typeof MateCard>, "line" | "coming"> & {
   readonly candidate: CandidateRow;
-  readonly member: MenuMate;
+  readonly member: ProjectMate;
 }) {
   const { line, automated } = useSettingsMateRowReading(
     member,

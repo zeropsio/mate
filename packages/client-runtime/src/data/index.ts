@@ -78,7 +78,6 @@ export {
   agentActivitySnippet,
   answerAwaitedWords,
   listedMateFace,
-  mateAwake,
   mateBirthFace,
   mateFaceFor,
   mateFaceOf,
@@ -93,6 +92,14 @@ export {
   type ThreadStatusPill,
   type ZeropsAgentActivity,
 } from "./projections/agentActivity.ts";
+export {
+  mateAwake,
+  mateRow,
+  projectMates,
+  type MateRowFacts,
+  type ProjectMate,
+  type ProjectMatesKey,
+} from "./projections/mate/index.ts";
 export { changeDiscussion, type ChangeDiscussionRead } from "./projections/changeDiscussion.ts";
 export { discussionDemand } from "./families/hqDiscussion.ts";
 export {

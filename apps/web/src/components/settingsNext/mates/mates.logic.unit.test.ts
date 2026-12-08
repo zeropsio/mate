@@ -40,14 +40,12 @@ import { addMateDoor } from "~/zerops/addMateDoor";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 
 import {
-  isAutomatedMate,
   matePageHeading,
   matePageOffers,
   matePageReach,
   mateSettingsOf,
   mateSettingsTarget,
   mateTabOffers,
-  projectMates,
   settingsMateRowReading,
   settingsMateRowTime,
 } from "./mates.logic";
@@ -138,59 +136,6 @@ it("SNM14: A merged change shows that it is in main on the Overview card and Mat
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | if (state === "live") return live(); → if (state === "live" && draft == null) return live();
 it("SNM15: A Live change keeps its proved release tag even with an older ready standing.", () => {
   expectMatePhase({ ...readyDraft, state: "live", liveTag: "v1.2.0" }, "live in v1.2.0");
-});
-
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | .find((group) => group.id === groupId) → .find((group) => group.id !== groupId)
-it("SNM1: Project Settings renders the Mates HQ lists for that project in HQ order, including a Mate still being created.", () => {
-  const theo: MenuMate = {
-    kind: "mate",
-    key: "theo",
-    projectId: "theo",
-    bornAt: undefined,
-    birth: null,
-    intent: undefined,
-    placement: null,
-    visibility: "open",
-  };
-  const coming: MenuMate = {
-    ...theo,
-    key: "birth",
-    projectId: null,
-    bornAt: "2026-11-01T10:00:00.000Z",
-    birth: {
-      id: "birth",
-      face: "",
-      startedAt: "2026-11-01T10:00:00.000Z",
-      projectId: null,
-      operation: {
-        kind: "birth",
-        phase: "accepted",
-        at: "2026-11-01T10:00:00.000Z",
-        acceptedAt: "2026-11-01T10:00:00.000Z",
-      },
-      state: "running",
-      offers: [],
-    },
-    visibility: "unknown",
-  };
-  const groups: ReadonlyArray<MenuGroup> = [
-    {
-      id: "elsewhere",
-      name: undefined,
-      createdAt: undefined,
-      hiddenEnvironments: [],
-      members: [{ ...theo, key: "fern", projectId: "fern" }],
-    },
-    {
-      id: "orchard",
-      name: "Orchard",
-      createdAt: undefined,
-      hiddenEnvironments: [],
-      members: [coming, theo],
-    },
-  ];
-
-  expect(projectMates(groups, "orchard")).toEqual([coming, theo]);
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | return member === undefined ? null : mateSettingsLocation(groupId, member.key); → return member === undefined ? null : mateSettingsLocation(groupId, projectId);
@@ -654,39 +599,6 @@ it("SNM26: The same Mate state reads the same word on the left menu's row, the M
     kind: "words",
     text: card?.text,
   });
-});
-
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | ?.members.filter((member) => member.kind === "mate"); → ?.members.filter((member) => member.kind === "mate" && !isAutomatedMate(member));
-it("SNM28: The project's Mates, which the Mates tab and the Overview both list, include its automated Mate, marked automated on both; breaks: the project's Mates leave out its automated Mate, or its row carries no automated mark", () => {
-  const rw: MenuMate = {
-    kind: "mate",
-    key: "rw",
-    projectId: "rw",
-    bornAt: undefined,
-    birth: null,
-    intent: undefined,
-    placement: { mate: {}, appId: "team" },
-    visibility: "open",
-  };
-  const auto: MenuMate = {
-    ...rw,
-    key: "auto",
-    projectId: "auto",
-    placement: { mate: { automated: true }, appId: "team" },
-  };
-  const groups: ReadonlyArray<MenuGroup> = [
-    { id: "team", name: "Team", createdAt: undefined, hiddenEnvironments: [], members: [rw, auto] },
-  ];
-  const chip = mateStateChip(runningMate);
-
-  const listed = projectMates(groups, "team") ?? [];
-  expect(listed.map(({ key }) => key)).toEqual(["rw", "auto"]);
-  expect(
-    listed.map(
-      (member) =>
-        settingsMateRowReading(chip, "open", undefined, isAutomatedMate(member)).automated,
-    ),
-  ).toEqual([false, true]);
 });
 
 const colleague = { mine: false, owner: { called: "Jonah" } } as const;

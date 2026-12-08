@@ -1336,7 +1336,7 @@ export function ZeropsProjectsContent({
   const mateFace = (candidate: ZeropsCandidatePresentation): MateMarkState => {
     return listedMateFace({
       candidate,
-      hqMates,
+      hqLinked: hqMates.get(candidate.project.id)?.presence.online === true,
       activity: activityOf(candidate),
       reviewWaits:
         waitsByMate[candidate.project.id]?.items.some(

@@ -1,11 +1,17 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Navigate, useNavigate } from "@tanstack/react-router";
-import { shownHqMenuNavigationAtom, type MenuMate } from "@t3tools/client-runtime/data";
+import {
+  projectMates,
+  shownHqMenuNavigationAtom,
+  type ProjectMate,
+} from "@t3tools/client-runtime/data";
+import { Atom } from "effect/reactivity";
 
 import { useMateActions } from "~/components/zerops/mateActions/useMateActions";
 import { automatedMateSpent } from "~/components/zerops/project/projectPage.logic";
 import { useAutomatedSpend } from "~/components/zerops/projects/ProjectSpend";
 import { useEnvironmentLinks } from "~/routes/-environmentTargets";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { newProjectView } from "~/zerops/newProjectBirth";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
@@ -16,14 +22,11 @@ import { useZeropsContainers } from "~/zerops/zeropsContainers";
 import { MateDetail } from "./MateDetail";
 import { MateLeadCard } from "./MateLeadCard";
 import { MatesView } from "./MatesView";
-import {
-  isAutomatedMate,
-  matePageOffers,
-  mateSettingsLocation,
-  mateSettingsTarget,
-} from "./mates.logic";
+import { matePageOffers, mateSettingsLocation, mateSettingsTarget } from "./mates.logic";
 import { useComingMateReading } from "./useMateConfigurationReading";
 import type { MateSubPage, SettingsSearch } from "../settingsNext.logic";
+
+const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
 
 export function MateSettingsPage({
   groupId,
@@ -39,6 +42,13 @@ export function MateSettingsPage({
 }) {
   const tree = useAtomValue(menuTreeAtom);
   const target = mateSettingsTarget(tree, groupId, mateKey);
+  const orgId = useAccountOrgId();
+  // The page's Mate as the project's Mates list marks it (`projectMates`).
+  const member = useProjection(
+    projectMates,
+    orgId === null ? null : { orgId, groupId },
+    NO_PROJECT_MATES,
+  )?.find((mate) => mate.key === mateKey);
   const projectName = useAtomValue(
     shownHqMenuNavigationAtom,
     ({ structure }) => structure?.apps.find(({ id }) => id === groupId)?.name,
@@ -78,11 +88,13 @@ export function MateSettingsPage({
         />
       );
     case "coming":
-      return <ComingMatePage member={target.member} projectName={projectName} />;
+      if (member === undefined) return <MatesView kind="mate-loading" />;
+      return <ComingMatePage member={member} projectName={projectName} />;
     case "mate":
+      if (member === undefined) return <MatesView kind="mate-loading" />;
       return (
         <ExistingMatePage
-          member={target.member}
+          member={member}
           projectId={target.projectId}
           groupId={groupId}
           organization={organization}
@@ -98,7 +110,7 @@ function ComingMatePage({
   member,
   projectName,
 }: {
-  readonly member: MenuMate;
+  readonly member: ProjectMate;
   readonly projectName: string | undefined;
 }) {
   const navigate = useNavigate();
@@ -113,7 +125,7 @@ function ComingMatePage({
       name={name}
       face={face}
       chip={chip}
-      automated={isAutomatedMate(member)}
+      automated={member.automated}
       openConversation={() => {
         if (projectId === null) void navigate(newProjectView(member.key));
         else openMate({ projectId });
@@ -145,7 +157,7 @@ function ExistingMatePage({
   sub,
   addresses,
 }: {
-  readonly member: MenuMate;
+  readonly member: ProjectMate;
   readonly projectId: string;
   readonly groupId: string;
   readonly organization: string | undefined;
@@ -156,7 +168,7 @@ function ExistingMatePage({
   const candidates = useHeldZeropsDetailCandidates();
   const candidate = candidates.find((row) => row.project.id === projectId);
   const { linkTarget } = useEnvironmentLinks();
-  const spent = useAutomatedSpend(groupId, isAutomatedMate(member));
+  const spent = useAutomatedSpend(groupId, member.automated);
   return (
     <MateDetail
       member={member}
@@ -166,7 +178,7 @@ function ExistingMatePage({
       environmentId={linkTarget({ key: candidate?.key ?? projectId, project: { id: projectId } })}
       organization={organization}
       spent={
-        spent === undefined || !isAutomatedMate(member)
+        spent === undefined || !member.automated
           ? undefined
           : automatedMateSpent(spent.get(projectId) ?? 0)
       }

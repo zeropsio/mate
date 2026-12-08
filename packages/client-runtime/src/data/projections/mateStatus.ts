@@ -382,6 +382,7 @@ export function mateStateChip({
   name,
   operation,
   stop,
+  updateFailed,
   connection,
   running,
   signIn,
@@ -398,6 +399,8 @@ export function mateStateChip({
   readonly name: string;
   readonly operation: MateOperationLine | undefined;
   readonly stop: MateStopStanding | undefined;
+  /** HQ's state says its last automatic update failed (`mateRow.updateFailed`). */
+  readonly updateFailed?: boolean | undefined;
   readonly connection?: MateConnection | undefined;
   readonly running: boolean;
   readonly signIn: MateSignInStanding;
@@ -447,6 +450,9 @@ export function mateStateChip({
       tone: "neutral",
       ...(stop === "stopped" ? { kind: "stopped", needsAttention: true } : { powerDisabled: true }),
     });
+  }
+  if (updateFailed === true) {
+    return mateNotice({ label: "Update failed", tone: "danger", needsAttention: true });
   }
   if (connection === "updating") return { label: "Updating…", tone: "info", powerDisabled: true };
   if (connection === "connecting") return { label: "Connecting…", tone: "info" };

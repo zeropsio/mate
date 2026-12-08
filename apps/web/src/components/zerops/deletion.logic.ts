@@ -154,7 +154,7 @@ interface DeletionMate {
 const NO_DELETION: HqOperationStanding = { kind: "none" };
 
 /** Every Mate that works on the project: the page's own first, then its placements, then births. */
-function projectMates(
+function matesInProject(
   project: DeletionProject,
   mate:
     | { readonly projectId: string; readonly name: string; readonly services?: number | undefined }
@@ -625,7 +625,7 @@ export function deletionReview(input: {
 }) {
   const { project, mate, holdings, choice } = input;
   const rows: DeletionRow[] = [];
-  const mates = projectMates(project, mate);
+  const mates = matesInProject(project, mate);
   for (const each of mates)
     rows.push({
       kind: "mate",

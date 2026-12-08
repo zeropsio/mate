@@ -1,8 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
-import { type MateComing, type MenuMate } from "@t3tools/client-runtime/data";
+import {
+  mateAwake,
+  projectMates,
+  type MateComing,
+  type ProjectMate,
+} from "@t3tools/client-runtime/data";
 import { matePoseOf } from "@t3tools/client-runtime/zerops";
-import { candidateContainerRuns } from "@t3tools/client-runtime/zerops/candidates";
+import { Atom } from "effect/reactivity";
 import { memo, type ReactElement } from "react";
 
 import { CardMateSlot } from "~/components/zerops/projects/overviewSlots";
@@ -12,7 +17,7 @@ import {
   mateRowReading,
 } from "~/components/zerops/SidebarMateRow.logic";
 import { useClientSettings } from "~/hooks/useSettings";
-import { useAccountDataOptional } from "~/zerops/accountData";
+import { useAccountDataOptional, useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useAddMateDoor } from "~/zerops/addMateDoor";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAddMate } from "~/zerops/newMate";
@@ -32,11 +37,9 @@ import {
 
 import { AddMateButton, MatesView, SettingsMateRow } from "./MatesView";
 import {
-  isAutomatedMate,
   isComingMate,
   mateSettingsLocation,
   mateTabOffers,
-  projectMates,
   settingsMateRowReading,
   settingsMateRowTime,
 } from "./mates.logic";
@@ -63,7 +66,7 @@ function MateRowTime({
   const life = mateRowLife(candidate.project, coming);
   const read = mateRowReading({
     name,
-    connected: candidateContainerRuns(candidate) || linkedInHq,
+    connected: mateAwake(candidate, linkedInHq),
     offlineSince,
     nowMs: awayNowMs,
     timestampFormat,
@@ -88,7 +91,7 @@ const ExistingMateRow = memo(function ExistingMateRow({
   candidate,
   comingOf,
 }: {
-  readonly member: MenuMate;
+  readonly member: ProjectMate;
   readonly groupId: string;
   readonly projectId: string;
   readonly candidate: ZeropsCandidatePresentation | undefined;
@@ -117,12 +120,12 @@ function ComingMateRow({
   groupName,
   render,
 }: {
-  readonly member: MenuMate;
+  readonly member: ProjectMate;
   readonly groupName: string | undefined;
   readonly render: ReactElement;
 }) {
   const { name, face, chip } = useComingMateReading(member, groupName);
-  const row = settingsMateRowReading(chip, member.visibility, undefined, isAutomatedMate(member));
+  const row = settingsMateRowReading(chip, member.visibility, undefined, member.automated);
   return (
     <SettingsMateRow
       name={name}
@@ -135,10 +138,16 @@ function ComingMateRow({
   );
 }
 
+const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
+
 export function MatesSection({ groupId }: { readonly groupId: string }) {
   const tree = useAtomValue(menuTreeAtom);
-  const members =
-    projectMates(tree.groups, groupId) ?? (tree.undrawn.includes(groupId) ? [] : undefined);
+  const orgId = useAccountOrgId();
+  const members = useProjection(
+    projectMates,
+    orgId === null ? null : { orgId, groupId },
+    NO_PROJECT_MATES,
+  );
   const groupName = tree.groups.find((group) => group.id === groupId)?.name;
   const door = useAddMateDoor()(groupId);
   const retry = useAccountDataOptional()?.retry;
@@ -164,7 +173,7 @@ export function MatesSection({ groupId }: { readonly groupId: string }) {
   }
   if (members === undefined) return <MatesView kind="loading" add={add} />;
 
-  function row(member: MenuMate) {
+  function row(member: ProjectMate) {
     const render = <Link {...mateSettingsLocation(groupId, member.key)} />;
     if (isComingMate(member)) {
       return (

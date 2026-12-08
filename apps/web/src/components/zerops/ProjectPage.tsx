@@ -1,12 +1,12 @@
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
+import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data";
+import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { useAtomValue } from "@effect/atom-react";
 import type { NeedsYouItem, ReadAccessRead } from "@t3tools/client-runtime/data";
 import { workReference } from "@t3tools/shared/hqWork";
 import { useMemo } from "react";
 
-import { projectMates } from "~/components/settingsNext/mates/mates.logic";
 import {
   OpenOverviewWork,
   Overview,
@@ -22,7 +22,6 @@ import { useSettingsPlaceRows } from "~/components/settingsNext/places/useSettin
 import { useAddMateDoor } from "~/zerops/addMateDoor";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
-import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAddMate } from "~/zerops/newMate";
 import { useOpenPutLive } from "~/zerops/putLive";
 import { useEnvironmentOffers } from "~/zerops/useAddEnvironment";
@@ -52,6 +51,8 @@ import { ZeropsProjectsContent } from "./ZeropsProjectsPage";
 const NO_SEARCH = {};
 const NO_MATES = [] as const;
 const MATE_CELLS = 6;
+
+const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
 
 export function ProjectOverview({
   application,
@@ -112,9 +113,12 @@ function ProjectOverviewRead<T>({
     mateReads,
     read: addressesRead,
   } = useApplicationAddresses(groupId, application);
-  const tree = useAtomValue(menuTreeAtom);
-  const members =
-    projectMates(tree.groups, groupId) ?? (tree.undrawn.includes(groupId) ? NO_MATES : undefined);
+  const orgId = useAccountOrgId();
+  const members = useProjection(
+    projectMates,
+    orgId === null ? null : { orgId, groupId },
+    NO_PROJECT_MATES,
+  );
   const { people: access, openAccess } = useOverviewAccess(groupId, readRequests);
   const addMate = useAddMate();
   const addDoor = useAddMateDoor()(groupId);
@@ -242,7 +246,6 @@ function ProjectOverviewRead<T>({
   }
   const reading = type.kind === "reading";
   const spend = useProjectSpend({ appId: groupId });
-  const orgId = useAccountOrgId();
   const { shown: repos } = useProjection(
     projectRepositories,
     orgId === null ? null : { orgId, appId: groupId },

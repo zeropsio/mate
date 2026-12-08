@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { hqMateOverviewAtom, mateGoing, type MenuMate } from "@t3tools/client-runtime/data";
+import { hqMateOverviewAtom, mateGoing, type ProjectMate } from "@t3tools/client-runtime/data";
 import { mateOutOfCredit } from "@t3tools/client-runtime/data/mateStatus";
 import { readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -69,7 +69,7 @@ export function MateDetail({
   organization,
   spent,
 }: {
-  readonly member: MenuMate;
+  readonly member: ProjectMate;
   readonly projectId: string;
   /** Where the Mate's page stands, and which of its pages below it is open. */
   readonly page: {

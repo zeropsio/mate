@@ -34,7 +34,7 @@ import * as DateTime from "effect/DateTime";
 
 import { scopedThreadKey, scopeThreadRef } from "../../environment/scoped.ts";
 import type { EnvironmentThreadShell } from "../../state/models.ts";
-import { candidateContainerRuns, type ZeropsCandidate } from "../../zerops/candidates.ts";
+import { mateAwake } from "./mate/mateUp.ts";
 import { mateStartQuestion } from "../../zerops/mateNextStep.ts";
 import { mateAnswerWaitLine } from "../../zerops/model/mateMessage.ts";
 import { matePose, type MatePoseFacts } from "../../zerops/matePose.ts";
@@ -301,22 +301,6 @@ function mateFaceAwaitingReview(
   return reviewWaits && face !== "working" ? "needs" : face;
 }
 
-/**
- * Whether a Mate's face is awake before any word of what it does: its container runs
- * (`candidateContainerRuns` — this tab's socket to it, or ready while that socket is not open yet),
- * or HQ holds one of its links open. The one rule of the menu's rows and headings and the project
- * page's Mates, so a reload or an HQ outage never draws a running Mate asleep on one and awake on
- * the other.
- */
-export function mateAwake(
-  item: Pick<ZeropsCandidate, "group"> & {
-    readonly project: Pick<ZeropsCandidate["project"], "id">;
-  },
-  mates: ReadonlyMap<string, Pick<MateLiveView, "presence">> | null | undefined,
-): boolean {
-  return candidateContainerRuns(item) || mates?.get(item.project.id)?.presence.online === true;
-}
-
 /** A Mate's face as the reader's menu draws it from its activity: a remembered reading is at rest. */
 export const menuFaceOf = (
   activity: Pick<ZeropsAgentActivity, "face" | "remembered"> | undefined,
@@ -378,11 +362,11 @@ export function restingWhenFree(face: MateMarkState): MateMarkState {
 export function listedMateFace(
   input: Omit<Parameters<typeof mateFaceOf>[0], "connected"> & {
     readonly candidate: Parameters<typeof mateAwake>[0];
-    readonly hqMates: Parameters<typeof mateAwake>[1];
+    readonly hqLinked: boolean;
   },
 ): MateMarkState {
-  const { candidate, hqMates, ...facts } = input;
-  return mateFaceOf({ ...facts, connected: mateAwake(candidate, hqMates) });
+  const { candidate, hqLinked, ...facts } = input;
+  return mateFaceOf({ ...facts, connected: mateAwake(candidate, hqLinked) });
 }
 
 export function agentActivitySnippet(

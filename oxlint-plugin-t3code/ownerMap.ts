@@ -228,7 +228,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "activityMomentOf",
       "activityOfNow",
       "agentActivitySnippet",
-      "mateAwake",
       "mateFaceOf",
       "menuFaceOf",
       "rowAgentActivity",
@@ -237,6 +236,19 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
     wireTypes: ["MateLiveView"],
     read: "`projectMateActivity`, `threadAgentActivity`, `rowAgentActivity`, or `mateFaceOf` from `@t3tools/client-runtime/data`",
+  },
+  {
+    concept: "Mate",
+    owner: [
+      `${PROJECTIONS}/mate/index.ts`,
+      `${PROJECTIONS}/mate/mateUp.ts`,
+      `${PROJECTIONS}/mate/mateRow.ts`,
+      `${PROJECTIONS}/mate/projectMates.ts`,
+    ],
+    answer: ["mateAwake", "mateRow", "projectMates", "projectMatesOf"],
+    derive: [],
+    wireTypes: [],
+    read: "`mateRow`, `projectMates` or `mateAwake` from `@t3tools/client-runtime/data`",
   },
   {
     concept: "Mate status and its words",
