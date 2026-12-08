@@ -1,6 +1,7 @@
 /**
  * The Mate's work in this conversation that no Draft holds yet (`draftlessWorkCards`): a card per
- * work line HQ reports, under the turn that began it. While the Mate's turn runs it is being built;
+ * work line HQ reports, under the turn that began it. Under a taken task's heading it is that
+ * chapter's card, called by the task. While the Mate's turn runs it is being built;
  * once the Mate stops, "Ask <Mate> to open a Draft" sends the Mate that request. Drop, in the card's
  * ··· from the start and in its block once the Mate stops, writes the request to discard it into
  * the composer, unsent: no operation drops work a Draft does not hold.
@@ -36,6 +37,8 @@ export function DraftlessWorkRow({
   const askMate = useAskMate();
   const [now] = useState(() => Date.now());
   const speaker = row?.speaker;
+  // A taken task's work is called by the task, never by the first line of its brief.
+  const title = draftless.chapterTitle ?? draftless.title;
   const timestampFormat = row?.timestampFormat ?? "locale";
   const userId = session?.user?.id;
   const you = useMemo(
@@ -59,21 +62,21 @@ export function DraftlessWorkRow({
             owner: you,
             lines,
             conversationId: threadId,
-            title: draftless.title,
+            place: draftless.chapterTitle === undefined ? "chat" : "chapter",
+            title,
             running: draftless.running,
           }),
-    [draftless.running, draftless.title, lines, projectId, speaker, threadId, you],
+    [draftless.chapterTitle, draftless.running, lines, projectId, speaker, threadId, title, you],
   );
   const reader = useMemo<ProcessReader>(
     () => ({ person: you, now, clock: (iso) => formatDayAwareTimestamp(iso, timestampFormat) }),
     [now, timestampFormat, you],
   );
   if (cards.length === 0) return null;
-  const drop = () =>
-    askMate(projectId, WORK_CARD_WORDS.dropAsk(draftless.title), { send: false, threadId });
+  const drop = () => askMate(projectId, WORK_CARD_WORDS.dropAsk(title), { send: false, threadId });
   const onPress = (press: ProcessPress) => {
     if (press.act === "ask-to-open-draft")
-      askMate(projectId, WORK_CARD_WORDS.openDraftAsk(draftless.title), { threadId });
+      askMate(projectId, WORK_CARD_WORDS.openDraftAsk(title), { threadId });
     else if (press.act === "drop") drop();
   };
   const menu = [{ label: changePressWords("drop").label, onSelect: drop }];

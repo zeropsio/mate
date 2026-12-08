@@ -54,6 +54,7 @@ import {
   previewRuns,
   previewCheckSteps,
   workHold,
+  workSaid,
   workStanding,
   type WorkChangeFacts,
 } from "@t3tools/client-runtime/zerops/work/workCard";
@@ -1388,6 +1389,8 @@ export function ChangeReviewView({
         hold,
       },
     ) ?? undefined;
+  // Now is the block the Draft's card draws in its Mate's conversation, the same lines dropped.
+  const said = process === undefined ? undefined : workSaid(process, true);
   const onProcessPress = (press: ProcessPress) => {
     if (press.act === "open-draft-site") return draftPress?.();
     if (writeDisabled) return;
@@ -1730,6 +1733,7 @@ export function ChangeReviewView({
               onPress={onProcessPress}
               process={process}
               reader={reader}
+              said={said}
               sheet
               writing={writeDisabled || behind}
             />

@@ -835,6 +835,11 @@ type MessagesTimelineRowBody =
       createdAt: string;
       /** The first line of the request that began the work. */
       title: string;
+      /**
+       * The title of the task whose chapter it stands in (`rowChapters`): the work is that task's,
+       * and the card the chapter's, named by its heading.
+       */
+      chapterTitle?: string;
       /** The Mate's turn still runs: the work is being built, not left. */
       running: boolean;
     }
@@ -4738,7 +4743,11 @@ export function deriveMessagesTimelineRows(input: {
   const chapters = new Map<number, ChapterTask>();
   const older = new Set<number>();
   const lastHeading = rows.findLastIndex((row) => headedTask(row) !== null);
+  // Work with no Draft yet under a task's heading is that task's.
+  const taskWork = new Map<number, string>();
   rowChapters(rows).forEach((chapter, index) => {
+    if (chapter !== null && rows[index]!.kind === "draftless-work")
+      taskWork.set(index, chapter.task.source.title);
     if (chapter === null || !isMateProse(rows[index]!)) return;
     underTask.add(index);
     const { taskId, source } = chapter.task;
@@ -4787,6 +4796,9 @@ export function deriveMessagesTimelineRows(input: {
       ...(older.has(index) && row.kind === "message" ? { olderChapter: true as const } : {}),
       ...(row.kind === "crew-card" && toldByRunCard.has(index)
         ? { toldByRunCard: true as const }
+        : {}),
+      ...(row.kind === "draftless-work" && taskWork.has(index)
+        ? { chapterTitle: taskWork.get(index)! }
         : {}),
     };
   });

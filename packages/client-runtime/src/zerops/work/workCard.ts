@@ -68,7 +68,7 @@ export interface WorkCardInput {
 
 /**
  * A crew piece's card in its builder's own conversation: the piece by its title, its builder's
- * Build and the owner's Review (`PieceProcess`). It is one piece of a task, so it has no line.
+ * Work and the owner's Review (`PieceProcess`). It is one piece of a task, so it has no line.
  */
 export interface PieceCardInput {
   readonly title: string;
@@ -400,21 +400,22 @@ export function workCardHead(card: WorkCardInput, reader: ProcessReader): WorkCa
   const line = chat || card.draft !== undefined ? at : undefined;
   const { crew, mate } = card.process;
   const crewName = crew === undefined || crew.name === "" ? undefined : crew.name;
+  const said = workSaid(card.process, card.draft !== undefined);
   if (card.draft !== undefined)
     return {
       lead: glyphOf(at),
       title: card.title,
       tag: WORK_CARD_WORDS.number(card.draft),
       line,
-      // The head names the crew: its steps drop the crew's own line.
-      ...(crewName === undefined ? {} : { crewName, said: { kind: "crew" } }),
+      ...(crewName === undefined ? {} : { crewName }),
+      ...(said === undefined ? {} : { said }),
     };
   if (crew !== undefined)
     return {
       lead: { kind: "crew", crew },
       title: chat ? card.title : crew.name,
       line,
-      said: { kind: "crew" },
+      said,
       crewName: chat ? crewName : undefined,
     };
   const building =
@@ -427,8 +428,20 @@ export function workCardHead(card: WorkCardInput, reader: ProcessReader): WorkCa
     lead: { kind: "mate", mate: leader, state: building ? "working" : "idle" },
     title: chat ? card.title : leader.name,
     line,
-    said: { kind: "mate", id: leader.id },
+    said,
   };
+}
+
+/**
+ * Who a work's card names in its head, so its steps drop their line of it: the crew whose work it
+ * is, where the head names one; before a Draft, the Mate that leads the card (a builder's own
+ * piece: its builder). The work's sheet draws the same steps under its own head, so it reads it too.
+ */
+export function workSaid(process: WorkProcess, draft: boolean): ProcessSaid | undefined {
+  const { crew } = process;
+  if (draft) return crew === undefined || crew.name === "" ? undefined : { kind: "crew" };
+  if (crew !== undefined) return { kind: "crew" };
+  return { kind: "mate", id: (process.part?.builder ?? process.mate).id };
 }
 
 /** The head of a piece's card: its builder, working while it builds, and the piece's title. */
@@ -877,7 +890,9 @@ export interface DraftlessFacts extends WorkFrame {
   /** HQ's lines of the Mate's work (`HqMateWork["lines"]`). */
   readonly lines: ReadonlyArray<MateWorkLine> | undefined;
   readonly conversationId: string;
-  /** The request heading the turn the card stands at: its title. */
+  /** Under a chat request, or in the chapter of the taken task it is the work of. */
+  readonly place: WorkCardPlace;
+  /** The request heading the turn the card stands at, or its chapter's task: its title. */
   readonly title: string;
   /** The Mate's turn runs. */
   readonly running: boolean;
@@ -887,13 +902,14 @@ export interface DraftlessFacts extends WorkFrame {
 /**
  * The cards of a conversation's work with no Draft yet: one per unattached lease, worktree or
  * branch its chat holds (`chatDraftlessWork`), In progress while the Mate's turn runs and left
- * over, Not a Draft yet, once it stops.
+ * over, Not a Draft yet, once it stops. In a taken task's chapter it is that chapter's card, which
+ * the chapter's heading names: its own head says only who works on it.
  */
 export function draftlessWorkCards(
   facts: DraftlessFacts,
 ): ReadonlyArray<{ readonly line: MateWorkLine; readonly card: WorkCardInput }> {
   return chatDraftlessWork(facts.lines, facts.conversationId).flatMap((line) => {
     const card = chatWorkCard({ ...facts, changedCode: true });
-    return card === null ? [] : [{ line, card }];
+    return card === null ? [] : [{ line, card: { ...card, place: facts.place } }];
   });
 }

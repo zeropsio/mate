@@ -23,9 +23,11 @@ import type {
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { workSaid } from "@t3tools/client-runtime/zerops/work/workCard";
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX, type HqEditTaskRequest } from "@t3tools/shared/hqIntake";
 import { EllipsisIcon, SquareKanbanIcon } from "lucide-react";
 import {
+  useMemo,
   useState,
   type ComponentProps,
   type ComponentType,
@@ -224,6 +226,11 @@ export function TaskSheet({
   const untaken = row.holder === null;
   const process = work?.process.process === "work" ? work.process : undefined;
   const crew = process?.crew;
+  // Now is the block the work's card draws in its Mate's conversation, the same lines dropped.
+  const said = useMemo(
+    () => (process === undefined ? undefined : workSaid(process, false)),
+    [process],
+  );
   // Its crew's pieces, from the same steps its Now draws.
   const pieces = process?.at === "building" ? (process.pieces ?? []) : [];
   // What ends or hands back the work, in the head's ··· as under Now.
@@ -281,7 +288,12 @@ export function TaskSheet({
             </div>
           )
         ) : (
-          <ProcessBlock onPress={work.onPress} process={work.process} reader={work.reader} />
+          <ProcessBlock
+            onPress={work.onPress}
+            process={work.process}
+            reader={work.reader}
+            said={said}
+          />
         )
       }
       // Beside the steps, only where a press of the reader's stands: what ends the work is in ···.

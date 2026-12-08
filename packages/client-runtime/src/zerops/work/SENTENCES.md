@@ -1,4 +1,4 @@
-next: WSA156
+next: WSA157
 
 - WSA144 — A work's sheet offers What changed once, as its own section: the steps it stands, drawn from the card's, carry no What changed press, and every other press stays; breaks: the sheet shows a What changed link a few lines above its What changed section
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
@@ -141,3 +141,4 @@ next: WSA156
 - WSA150 — The reader's step on a Draft ends its quiet presses with Drop where HQ offers the reader Drop, after asking its Mate to change it, and a crew piece's step offers no Drop; breaks: the person looks among the step's answers for Drop and finds it only in the ··· menu, or is offered a Drop HQ refuses
 - WSA151 — A Draft its Mate added work to after its Accept stands at its Accept again, the earlier Accept drawn on no step; breaks: the card keeps the earlier Accept as done and a check nobody started as running, with only Stop to press
 - WSA155 — A checked change reads Ready to merge only for the one who merges it, and Waits on that person for its author under a merge limit, as its Merge step names them; breaks: Rhea's card says Ready to merge over a Merge step that waits on Dana
+- WSA156 — A taken task's work with no Draft yet is its chapter's card, headed by its Mate alone with no line of its own, where a chat request's is headed by the request with its line; breaks: a taken task's card is titled by the first line of its brief and repeats the line its chapter's heading draws

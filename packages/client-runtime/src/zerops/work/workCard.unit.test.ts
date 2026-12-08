@@ -161,11 +161,33 @@ it("WSA124: A chat's work with no Draft yet has one card per unattached lease, w
       owner: dana,
       lines,
       conversationId: "chat",
+      place: "chat",
       title: "Tidy the footer links",
       running,
     });
     expect(cards.map(({ card }) => card.process.at)).toEqual(at);
   }
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | return card === null ? [] : [{ line, card: { ...card, place: facts.place } }]; → return card === null ? [] : [{ line, card }];
+it("WSA156: A taken task's work with no Draft yet is its chapter's card, headed by its Mate alone with no line of its own, where a chat request's is headed by the request with its line; breaks: a taken task's card is titled by the first line of its brief and repeats the line its chapter's heading draws", () => {
+  const head = (place: "chat" | "chapter") => {
+    const card = draftlessWorkCards({
+      mate: lark,
+      owner: dana,
+      lines: [line({})],
+      conversationId: "chat",
+      place,
+      title: "Show opening hours",
+      running: true,
+    })[0]!.card;
+    const { title, line: stands } = workCardHead(card, reader(dana));
+    return { title, stands: stands?.word ?? null };
+  };
+  expect({ chat: head("chat"), chapter: head("chapter") }).toEqual({
+    chat: { title: "Show opening hours", stands: "In progress" },
+    chapter: { title: "Lark", stands: null },
+  });
 });
 
 /** #9 as HQ read it live: accepted, its rebuild on today's main failed, a fix asked of its author. */
