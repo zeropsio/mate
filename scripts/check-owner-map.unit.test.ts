@@ -52,6 +52,21 @@ it("GA25: A second cross-file definition of an exported client name is refused",
   expect(checkOwnerMap(inspectOwnerMap([shared], duplicates, imported), empty, empty)).toEqual([]);
 });
 
+// witness: scripts/check-owner-map.ts | if (name === "Route" && fileRoutePath.test(path)) continue; → if (name === "Route") continue;
+it("GA+1: A page's route module may export `Route`, the name the router requires of every page, while any other client file exporting it is still a duplicate; breaks: a new page needs an allowance the gate refuses, or `Route` escapes the duplicate check outside the routes", () => {
+  const route = "export const Route = createFileRoute()({});";
+  const pages = new Map([
+    ["apps/web/src/routes/_chat.group.$groupId.index.tsx", route],
+    ["apps/web/src/routes/_chat.group.$groupId.board.tsx", route],
+  ]);
+  expect(checkOwnerMap(inspectOwnerMap([], pages, []), empty, empty)).toEqual([]);
+
+  const outside = new Map(pages).set("apps/web/src/routes/-door.ts", route).set(place, route);
+  expect(checkOwnerMap(inspectOwnerMap([], outside, []), empty, empty)).toEqual([
+    `Duplicate export Route in apps/web/src/routes/-door.ts, ${place}`,
+  ]);
+});
+
 // witness: scripts/check-owner-map.ts | if (match.other === undefined) repeated.push(match); → if (match.other === undefined && match.count > 2) repeated.push(match);
 it("GA26: A new client file that copies more than 200 normalized tokens is refused", () => {
   const imports = `import { ${Array.from({ length: 90 }, (_, index) => `stage${index}`).join(", ")} } from "stages";`;

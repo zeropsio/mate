@@ -13,6 +13,9 @@ import { ownerMapBaseline } from "./gate-input-scopes.ts";
 import { ratchetBase } from "./lib/github-ratchet.ts";
 
 const sourcePath = /^(?:apps\/web\/src|packages\/[^/]+\/src)\/.+\.[cm]?[jt]sx?$/u;
+// TanStack's file router requires every route module to export its route as `Route`; files
+// starting with `-` beside them are ordinary modules the router ignores.
+const fileRoutePath = /^apps\/web\/src\/routes\/(?!-)[^/]+\.tsx?$/u;
 const cloneTokens = 150;
 const rollingBase = 16_777_619;
 
@@ -265,6 +268,7 @@ export function inspectOwnerMap(
     if (owners.has(path)) answersByPath.set(path, answers);
     if (!scanned) continue;
     for (const name of names) {
+      if (name === "Route" && fileRoutePath.test(path)) continue;
       const paths = pathsByName.get(name);
       if (paths) paths.push(path);
       else pathsByName.set(name, [path]);
