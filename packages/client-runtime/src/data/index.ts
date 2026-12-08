@@ -65,7 +65,7 @@ export {
   type NeedsYouItem,
   type NeedsYouRead,
   type NeedsYouStand,
-} from "./projections/needsYou.ts";
+} from "./projections/viewer/index.ts";
 export {
   mateAttention,
   matesAttention,
