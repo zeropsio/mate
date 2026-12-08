@@ -49,6 +49,36 @@ function ManyTabs() {
   );
 }
 
+const SETTINGS_TABS = ["Overview", "Places", "Mates", "Code", "Access", "General"] as const;
+
+/** A project's six tabs, with no icons, on a phone: the last ones but the open one wait in ⋯. */
+function TabsIntoMenu() {
+  const [active, setActive] = useState<string>("General");
+  return (
+    <div className="flex h-10 w-full max-w-[22rem] items-center rounded-control border border-border bg-background px-2">
+      <TabStrip
+        activeId={active}
+        fold="menu"
+        items={SETTINGS_TABS.map((tab) => ({ id: tab, label: tab }))}
+        onSelect={setActive}
+      >
+        {SETTINGS_TABS.map((tab) => (
+          <Tab
+            active={tab === active}
+            key={tab}
+            onClick={() => setActive(tab)}
+            render={<button type="button" />}
+            size="md"
+            tabId={tab}
+          >
+            {tab}
+          </Tab>
+        ))}
+      </TabStrip>
+    </div>
+  );
+}
+
 const VIEWS = ["Everything", "Mine", "Needs you"] as const;
 
 /** A page's own views: three, all in reach. */
@@ -83,7 +113,7 @@ export default defineKitSection({
   id: "tab-strip",
   title: "TabStrip",
   purpose:
-    "Tabs: the open one filled; past the strip's room the others fold to icons and the cut-off ones go to an N more menu, the action never scrolling away.",
+    'Tabs: the open one filled; past the strip\'s room the others fold to icons, or with fold="menu" the last ones move into a ⋯ menu, and the cut-off ones go to an N more menu, the action never scrolling away.',
   group: "Chosen",
   kind: "Navigation",
   source: "apps/web/src/components/ui/tab-strip.tsx",
@@ -105,6 +135,12 @@ export default defineKitSection({
             note="A page's views with a colored selection underline"
           >
             <PageViews />
+          </Specimen>
+          <Specimen
+            label='<TabStrip fold="menu"> · <Tab size="md">'
+            note="A project's tabs, no icons, in 22 rem with General open: the last ones move into ⋯"
+          >
+            <TabsIntoMenu />
           </Specimen>
         </SpecimenGrid>
       </SpecimenBlock>

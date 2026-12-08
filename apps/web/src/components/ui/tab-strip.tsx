@@ -77,7 +77,8 @@ function revealTab(list: HTMLElement | null, activeId: string | null) {
 
 /**
  * A row of tabs that scrolls sideways when there are more than its room holds. Once every name no
- * longer fits, the tabs other than the open one fold to their icons, their names in tooltips.
+ * longer fits, the tabs other than the open one fold to their icons, their names in tooltips, or,
+ * with `fold="menu"`, the last ones but the open one move into a ⋯ menu.
  * With `onSelect`, remaining hidden tabs are listed in a "N more" menu. The menu and action stand
  * outside the scroll. The open tab stays in view when it changes or the strip's room changes.
  */
