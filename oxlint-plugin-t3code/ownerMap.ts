@@ -264,7 +264,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "putLiveAddress",
     ],
     derive: [],
-    restricted: ["placeTitle", "derivePublicRoutes", "publicAccess", "placeAddresses"],
+    restricted: ["derivePublicRoutes"],
     inputs: {
       reader: `${PROJECTIONS}/applicationPlaces.ts`,
       families: ["publicRouting", "routingProject", "publicPortRouting", "portRoutingProject"],

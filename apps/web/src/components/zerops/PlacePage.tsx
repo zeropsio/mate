@@ -157,7 +157,7 @@ import { PlaceNextCard, PlaceNextRelease } from "./place/PlaceNext";
 import { PlaceVaultCard } from "./place/PlaceVaultCard";
 import { usePlaceServiceMap } from "./place/usePlaceServiceMap";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
-import { placeServiceTable, placeTitle } from "./place/place.logic";
+import { placeServiceTable } from "./place/place.logic";
 
 import type { CardReady, PlaceLine as PlaceLineData } from "./projects/projectCard.logic";
 import {
@@ -450,13 +450,13 @@ function ZeropsProjectStopDetailPage({
   const openReview = useOpenReview();
   const stopGroupName = useGroupName(groupId);
   const pageTitle =
-    stop === undefined ? runtimeStops[0]?.name : placeTitle(stop.name, stop.tier).title;
+    stop === undefined ? runtimeStops[0]?.name : environmentTitle(stop.tier, stop.name);
   const trail = usePageTrail({ here: pageTitle });
   const names = useHistoryNames();
   // The place's line as the overview, the project page and the menu say it.
   const places = useApplicationPlaces(groupId).places;
   // Lines carry the HQ environment, as the place's route does: never its Zerops project.
-  const placeLine =
+  const appPlace =
     stop === undefined ? undefined : places.find((entry) => entry.projectId === stop.id);
   // Who the next changes are from: each Mate's name and face, as the left menu draws them.
   const mates = useZeropsReviewMates(groupId);
@@ -691,7 +691,7 @@ function ZeropsProjectStopDetailPage({
         }
         pill={pill}
         trail={trail}
-        line={placeLine}
+        line={appPlace}
         releasing={production ? releasingTag : undefined}
         deployFailed={failedDeploys.length > 0}
         ready={production ? readyOfFlow(flow) : undefined}
@@ -1253,7 +1253,8 @@ export function ZeropsStopPane({
   // platform's own services stand in the same cards.
   const servicesWaiting =
     readServices === undefined && (!servicesRead || platformServices === undefined);
-  const head = placeTitle(stop.name, stop.tier);
+  // A stage's own name carries its tier's tag; the tier's word needs none.
+  const placeName = environmentTitle(stop.tier, stop.name);
   const live = releases.find((entry) => entry.standing === "live");
   const headerLine =
     line ??
@@ -1287,7 +1288,7 @@ export function ZeropsStopPane({
   const panel = down
     ? {
         tone: "failed" as const,
-        text: `${head.title} is down.`,
+        text: `${placeName} is down.`,
         detail: headerLine.words.slice(1).join(" · ") || undefined,
       }
     : // Renewed, until HQ says the key works and the sentence goes with the fact: never the old
@@ -1362,7 +1363,7 @@ export function ZeropsStopPane({
           {/* The place's two doors, as its line has them wherever it is named. */}
           <PlaceDoors
             look="page"
-            name={head.title}
+            name={placeName}
             sites={sites}
             vault={
               vault === undefined || projectId === undefined
@@ -1373,7 +1374,7 @@ export function ZeropsStopPane({
           {projectId === undefined ? null : (
             <ZeropsStopMenu
               groupId={groupId}
-              name={head.title}
+              name={placeName}
               projectId={projectId}
               onOpenStop={undefined}
               stop={view}
@@ -1393,8 +1394,12 @@ export function ZeropsStopPane({
         // An address is reached through Sites: beside that door the line prints none.
         <PlaceLine density="header" line={headerLine} sites={sites !== undefined} />
       }
-      title={head.title}
-      titleTag={head.tag === undefined ? undefined : <ZeropsRoleTag label={ROLE_TAG[stop.tier]} />}
+      title={placeName}
+      titleTag={
+        placeName === environmentTitle(stop.tier) ? undefined : (
+          <ZeropsRoleTag label={ROLE_TAG[stop.tier]} />
+        )
+      }
       trail={trail}
     >
       {readFailures}
@@ -1414,7 +1419,7 @@ export function ZeropsStopPane({
                   askToFix.onAsk(
                     placeFixProblem({
                       tier: stop.tier,
-                      title: head.title,
+                      title: placeName,
                       text: panel.text,
                       detail: panel.detail,
                       down,
@@ -1513,8 +1518,8 @@ export function ZeropsStopPane({
                 )}
               </PlaceSection>
             ) : (
-              <PlaceSection label={<SectionHeader title={<>Next on {head.title}</>} />}>
-                <PlaceNextCard state="stage" title={stageNextTitle(nextChanges, head.title)}>
+              <PlaceSection label={<SectionHeader title={<>Next on {placeName}</>} />}>
+                <PlaceNextCard state="stage" title={stageNextTitle(nextChanges, placeName)}>
                   {nextRows}
                 </PlaceNextCard>
               </PlaceSection>
@@ -1629,7 +1634,7 @@ export function ZeropsStopPane({
             )}
           </div>
 
-          <aside className="flex min-w-0 flex-col gap-12" aria-label={`${head.title} setup`}>
+          <aside className="flex min-w-0 flex-col gap-12" aria-label={`${placeName} setup`}>
             {/* Live state leads, only while something runs; then what is set up once, the most
                 used first: where it answers, what it is given, who reaches it, what it runs on. */}
             <div className="min-w-0">
@@ -1799,7 +1804,7 @@ export function ZeropsStopPane({
       {vault === undefined || projectId === undefined ? null : (
         <StopVaultDrawer
           body={vault.body}
-          name={head.title}
+          name={placeName}
           onOpenChange={vault.onOpenChange}
           open={vault.open}
           part={vaultPart}

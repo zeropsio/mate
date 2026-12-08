@@ -21,8 +21,9 @@ import type { GitDelivery } from "@t3tools/client-runtime/zerops";
  * Pure: no clock of its own, no platform globals.
  */
 import { comingLine, type StopComing } from "@t3tools/client-runtime/zerops";
+import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 
-import { placeTitle, type ChipState, type ProductionChip } from "./SidebarProductionChip.logic";
+import type { ChipState, ProductionChip } from "./SidebarProductionChip.logic";
 
 /** How long "is live" and "is up" stand on the line before it folds. */
 export const LANDING_MS = 4_000;
@@ -78,7 +79,7 @@ function stageWord(
   stages: HeadingLineInput["stages"],
   stage: HeadingLineInput["stages"][number],
 ): string {
-  return stages.length > 1 ? placeTitle(stage.name) : "Stage";
+  return stages.length > 1 ? environmentTitle("stage", stage.name) : "Stage";
 }
 
 /** Production's pill states that serve something a release was cut from. */
