@@ -117,9 +117,14 @@ const PROJECT_ACTIONS = [
   { id: "delete", verb: "delete_app" },
 ] as const;
 
+/**
+ * The page's own actions and its read-only mark: the reader may change nothing on the project,
+ * by the application's offers, and HQ's release gate (`projectRelease`) does not let them release.
+ */
 export function projectPageHeader(viewer: {
   readonly app?: HqOffers | undefined;
   readonly org?: HqOffers | undefined;
+  readonly mayRelease?: boolean | undefined;
 }) {
   const actions = PROJECT_ACTIONS.filter(
     ({ verb }) => hqOffer(viewer.org, verb).kind === "allowed",
@@ -127,7 +132,8 @@ export function projectPageHeader(viewer: {
   return {
     readOnlyTag:
       actions.length === 0 &&
-      ["structure", "comment_change", "add_mate", "release"].every(
+      viewer.mayRelease !== true &&
+      ["structure", "comment_change", "add_mate"].every(
         (verb) => hqOffer(viewer.app, verb).kind === "refused",
       ),
     actions,

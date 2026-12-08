@@ -14,7 +14,7 @@
  *
  * @module zeropsPermissions.vectors
  */
-import type { AttachTarget, MergeLimit, ReleaseProduction } from "./zeropsPermissions.ts";
+import type { AttachTarget, MergeLimit } from "./zeropsPermissions.ts";
 
 export const VECTOR_USER_ID = "U1";
 export const VECTOR_PROJECT_ID = "P";
@@ -61,12 +61,6 @@ export type PermissionCall =
       readonly verb: "keep_deploy_token" | "redeploy";
       readonly projectId: string;
       readonly productionMergers: MergeLimit | null;
-    }
-  | {
-      readonly fn: "releasePermission";
-      readonly projectIds: ReadonlyArray<string>;
-      readonly production: ReleaseProduction;
-      readonly mergers: MergeLimit | null;
     }
   | { readonly fn: "detachPermission"; readonly projectId: string; readonly held: string };
 
@@ -693,151 +687,6 @@ export const permissionVectors: ReadonlyArray<PermissionVector> = [
     NO_ACCESS  ACTIVE  not_app_developer not_app_developer not_app_developer not_app_developer allow             allow             allow             not_app_developer
     NO_ACCESS  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
     SUPERUSER  ACTIVE  not_app_developer not_app_developer not_app_developer not_app_developer allow             allow             allow             not_app_developer
-    SUPERUSER  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-`,
-  },
-  {
-    name: "Releasing an application with no production",
-    call: { fn: "releasePermission", projectIds: ["P"], production: null, mergers: null },
-    canCreateProjects: false,
-    grid: `
-    role       status  gone              none              NO_ACCESS         READ_ONLY         BASIC_USER        ADMIN             OWNER             SUPERUSER
-    OWNER      ACTIVE  no_production     no_production     no_production     no_production     no_production     no_production     no_production     no_production
-    OWNER      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    ADMIN      ACTIVE  no_production     no_production     no_production     no_production     no_production     no_production     no_production     no_production
-    ADMIN      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    BASIC_USER ACTIVE  no_production     no_production     no_production     no_production     no_production     no_production     no_production     no_production
-    BASIC_USER INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    READ_ONLY  ACTIVE  no_production     no_production     no_production     no_production     no_production     no_production     no_production     no_production
-    READ_ONLY  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    NO_ACCESS  ACTIVE  app_not_seen      app_not_seen      app_not_seen      no_production     no_production     no_production     no_production     app_not_seen
-    NO_ACCESS  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    SUPERUSER  ACTIVE  app_not_seen      app_not_seen      app_not_seen      no_production     no_production     no_production     no_production     app_not_seen
-    SUPERUSER  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-`,
-  },
-  {
-    name: "Releasing to a Git production",
-    call: {
-      fn: "releasePermission",
-      projectIds: ["P"],
-      production: { kind: "git" },
-      mergers: null,
-    },
-    canCreateProjects: false,
-    grid: `
-    role       status  gone              none              NO_ACCESS         READ_ONLY         BASIC_USER        ADMIN             OWNER             SUPERUSER
-    OWNER      ACTIVE  not_releaser      allow             not_releaser      not_releaser      allow             allow             allow             not_releaser
-    OWNER      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    ADMIN      ACTIVE  not_releaser      allow             not_releaser      not_releaser      allow             allow             allow             not_releaser
-    ADMIN      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    BASIC_USER ACTIVE  not_releaser      allow             not_releaser      not_releaser      allow             allow             allow             not_releaser
-    BASIC_USER INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    READ_ONLY  ACTIVE  not_releaser      not_releaser      not_releaser      not_releaser      allow             allow             allow             not_releaser
-    READ_ONLY  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    NO_ACCESS  ACTIVE  app_not_seen      app_not_seen      app_not_seen      not_releaser      allow             allow             allow             app_not_seen
-    NO_ACCESS  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    SUPERUSER  ACTIVE  app_not_seen      app_not_seen      app_not_seen      not_releaser      allow             allow             allow             app_not_seen
-    SUPERUSER  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-`,
-  },
-  {
-    name: "Releasing to a Git production where the merge limit names nobody",
-    call: {
-      fn: "releasePermission",
-      projectIds: ["P"],
-      production: { kind: "git" },
-      mergers: { people: [] },
-    },
-    canCreateProjects: false,
-    grid: `
-    role       status  gone              none              NO_ACCESS         READ_ONLY         BASIC_USER        ADMIN             OWNER             SUPERUSER
-    OWNER      ACTIVE  not_releaser      allow             not_releaser      not_releaser      allow             allow             allow             not_releaser
-    OWNER      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    ADMIN      ACTIVE  not_releaser      allow             not_releaser      not_releaser      allow             allow             allow             not_releaser
-    ADMIN      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    BASIC_USER ACTIVE  not_releaser      not_app_merger    not_releaser      not_releaser      not_app_merger    not_app_merger    not_app_merger    not_releaser
-    BASIC_USER INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    READ_ONLY  ACTIVE  not_releaser      not_releaser      not_releaser      not_releaser      not_app_merger    not_app_merger    not_app_merger    not_releaser
-    READ_ONLY  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    NO_ACCESS  ACTIVE  app_not_seen      app_not_seen      app_not_seen      not_releaser      not_app_merger    not_app_merger    not_app_merger    app_not_seen
-    NO_ACCESS  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    SUPERUSER  ACTIVE  app_not_seen      app_not_seen      app_not_seen      not_releaser      not_app_merger    not_app_merger    not_app_merger    app_not_seen
-    SUPERUSER  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-`,
-  },
-  {
-    name: "Releasing to a Zerops production",
-    call: {
-      fn: "releasePermission",
-      projectIds: [],
-      production: { kind: "zerops", projectId: "P" },
-      mergers: null,
-    },
-    canCreateProjects: false,
-    grid: `
-    role       status  gone              none              NO_ACCESS         READ_ONLY         BASIC_USER        ADMIN             OWNER             SUPERUSER
-    OWNER      ACTIVE  project_gone      allow             not_releaser      not_releaser      allow             allow             allow             not_releaser
-    OWNER      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    ADMIN      ACTIVE  project_gone      allow             not_releaser      not_releaser      allow             allow             allow             not_releaser
-    ADMIN      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    BASIC_USER ACTIVE  not_releaser      allow             not_releaser      not_releaser      allow             allow             allow             not_releaser
-    BASIC_USER INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    READ_ONLY  ACTIVE  not_releaser      not_releaser      not_releaser      not_releaser      allow             allow             allow             not_releaser
-    READ_ONLY  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    NO_ACCESS  ACTIVE  app_not_seen      app_not_seen      app_not_seen      not_releaser      allow             allow             allow             app_not_seen
-    NO_ACCESS  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    SUPERUSER  ACTIVE  app_not_seen      app_not_seen      app_not_seen      not_releaser      allow             allow             allow             app_not_seen
-    SUPERUSER  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-`,
-  },
-  {
-    name: "Releasing to a Zerops production where the merge limit names nobody",
-    call: {
-      fn: "releasePermission",
-      projectIds: [],
-      production: { kind: "zerops", projectId: "P" },
-      mergers: { people: [] },
-    },
-    canCreateProjects: false,
-    grid: `
-    role       status  gone              none              NO_ACCESS         READ_ONLY         BASIC_USER        ADMIN             OWNER             SUPERUSER
-    OWNER      ACTIVE  project_gone      allow             not_releaser      not_releaser      allow             allow             allow             not_releaser
-    OWNER      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    ADMIN      ACTIVE  project_gone      allow             not_releaser      not_releaser      allow             allow             allow             not_releaser
-    ADMIN      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    BASIC_USER ACTIVE  not_releaser      not_app_merger    not_releaser      not_releaser      not_app_merger    not_app_merger    not_app_merger    not_releaser
-    BASIC_USER INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    READ_ONLY  ACTIVE  not_releaser      not_releaser      not_releaser      not_releaser      not_app_merger    not_app_merger    not_app_merger    not_releaser
-    READ_ONLY  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    NO_ACCESS  ACTIVE  app_not_seen      app_not_seen      app_not_seen      not_releaser      not_app_merger    not_app_merger    not_app_merger    app_not_seen
-    NO_ACCESS  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    SUPERUSER  ACTIVE  app_not_seen      app_not_seen      app_not_seen      not_releaser      not_app_merger    not_app_merger    not_app_merger    app_not_seen
-    SUPERUSER  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-`,
-  },
-  {
-    name: "Releasing to a Zerops production where the merge limit names the person",
-    call: {
-      fn: "releasePermission",
-      projectIds: [],
-      production: { kind: "zerops", projectId: "P" },
-      mergers: { people: ["U1"] },
-    },
-    canCreateProjects: false,
-    grid: `
-    role       status  gone              none              NO_ACCESS         READ_ONLY         BASIC_USER        ADMIN             OWNER             SUPERUSER
-    OWNER      ACTIVE  project_gone      allow             not_releaser      not_releaser      allow             allow             allow             not_releaser
-    OWNER      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    ADMIN      ACTIVE  project_gone      allow             not_releaser      not_releaser      allow             allow             allow             not_releaser
-    ADMIN      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    BASIC_USER ACTIVE  not_releaser      allow             not_releaser      not_releaser      allow             allow             allow             not_releaser
-    BASIC_USER INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    READ_ONLY  ACTIVE  not_releaser      not_releaser      not_releaser      not_releaser      allow             allow             allow             not_releaser
-    READ_ONLY  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    NO_ACCESS  ACTIVE  app_not_seen      app_not_seen      app_not_seen      not_releaser      allow             allow             allow             app_not_seen
-    NO_ACCESS  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    SUPERUSER  ACTIVE  app_not_seen      app_not_seen      app_not_seen      not_releaser      allow             allow             allow             app_not_seen
     SUPERUSER  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
 `,
   },

@@ -1,11 +1,11 @@
 /**
- * What the reader of an application is offered (`can`, `@t3tools/shared/hqOffers`), decided from
- * their live Zerops roles: releasing its production. Drawn, never decided here; HQ decides the
- * write again at the press. Before the roles are read, none is offered.
+ * Whether the reader of an application is offered releasing its production: HQ's own answer, its
+ * navigation `releaseOffer.gate`. Drawn, never decided here; HQ decides the write again at the
+ * press. Before HQ said of it, none is offered.
  */
 import type { ReleaseGate } from "./release.ts";
 import { hqMergeOfferWords } from "./hq/refusals.ts";
-import { hqOffer, type HqOffers } from "@t3tools/shared/hqOffers";
+import { hqDecisionState, type HqDecision } from "@t3tools/shared/hqOffers";
 
 /** Who merges an application's changes where it limits that, and what each of them is called. */
 interface ReleaseMergers {
@@ -21,11 +21,11 @@ const NOBODY_NAMED: ReleaseMergers = { mergers: undefined, nameOf: () => undefin
  * limit on who merges holds — to either kind of production — says who releases there, by name.
  */
 export function releaseGateOf(
-  can: HqOffers | undefined,
+  app: { readonly releaseOffer?: { readonly gate: HqDecision } | null | undefined } | undefined,
   { mergers, nameOf }: ReleaseMergers = NOBODY_NAMED,
 ): ReleaseGate | undefined {
-  if (can === undefined) return undefined;
-  const offer = hqOffer(can, "release");
+  if (app === undefined) return undefined;
+  const offer = hqDecisionState(app.releaseOffer?.gate);
   return offer.kind === "allowed"
     ? { allowed: true }
     : {

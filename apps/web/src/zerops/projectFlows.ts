@@ -336,10 +336,7 @@ export function useCompactProjectFlows(
   const permissions = useMemo(
     () =>
       new Map(
-        (told ?? []).map((app) => [
-          app.id,
-          releaseGateOf(app.can, { mergers: app.mergers, nameOf }),
-        ]),
+        (told ?? []).map((app) => [app.id, releaseGateOf(app, { mergers: app.mergers, nameOf })]),
       ),
     [nameOf, told],
   );

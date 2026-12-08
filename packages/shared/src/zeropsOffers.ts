@@ -19,7 +19,6 @@ import {
   detachPermission,
   mateRecordPermission,
   operateMatePermission,
-  releasePermission,
   setUpMatePermission,
   structurePermission,
   type Decision,
@@ -88,7 +87,10 @@ function newEnvironmentOffer(
   return decision.allow && taken ? { allow: false, reason: "slot_taken" } : decision;
 }
 
-/** An application's verbs: its Mates, structure and remotes, release, changes and environments. */
+/**
+ * An application's verbs: its Mates, structure and remotes, changes and environments. Releasing
+ * is HQ's own answer, its navigation `releaseOffer.gate` (`projectRelease`).
+ */
 export function applicationOffers(facts: PermissionFacts, app: ApplicationFacts): HqOffers {
   const structure = structurePermission(facts);
   return {
@@ -98,7 +100,6 @@ export function applicationOffers(facts: PermissionFacts, app: ApplicationFacts)
     replace_remote_token: structure,
     update_remote_address: structure,
     disconnect_remote: structure,
-    release: releasePermission(facts, app.projectIds, app.production, app.mergers),
     read_change: changePermission(facts, "read_change", app.projectIds),
     comment_change: changePermission(facts, "comment_change", app.projectIds),
     merge_change: changePermission(facts, "merge_change", app.projectIds, app.mergers),
