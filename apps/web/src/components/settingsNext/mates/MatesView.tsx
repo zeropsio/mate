@@ -59,7 +59,7 @@ export function SettingsMateRow({
   readonly state: MateListLine;
   /** Owner · agents · version (`settingsMateRowReading`). */
   readonly meta?: string | undefined;
-  /** At its end: when it last did something, as its menu row says it; in Dev, what it cost. */
+  /** When it last did something, as its menu row says it. */
   readonly time?: ReactNode;
   /** An automated Mate carries its mark after the name, as on its Overview card. */
   readonly automated?: boolean | undefined;
@@ -121,19 +121,12 @@ export function SettingsMateRow({
   );
 }
 
-/** The columns `SettingsMateRow`s line up in: face, name and state, time, chevron. */
-export function MateRowGrid({ children }: { readonly children: ReactNode }) {
-  return (
-    <div className="grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_auto_1rem] gap-x-3 [--row-pad-x:--spacing(2.5)] [--row-pad-y:--spacing(2)]">
-      {children}
-    </div>
-  );
-}
-
 export function MateRows({ children }: { readonly children: ReactNode }) {
   return (
     <Card size="rows">
-      <MateRowGrid>{children}</MateRowGrid>
+      <div className="grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_auto_1rem] gap-x-3 [--row-pad-x:--spacing(2.5)] [--row-pad-y:--spacing(2)]">
+        {children}
+      </div>
     </Card>
   );
 }

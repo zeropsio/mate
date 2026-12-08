@@ -397,8 +397,6 @@ export interface PlaceTotals {
   readonly devUsd: number;
   /** Each Stage's and Production's Zerops project, by its id. */
   readonly byProject: Readonly<Record<string, number>>;
-  /** Each Mate's Zerops project, by its id: its part of Dev's compute, without tokens. */
-  readonly byMate: Readonly<Record<string, number>>;
 }
 
 /**
@@ -419,7 +417,6 @@ export function placeTotals(
     byProject: Object.fromEntries(
       [...parts.stages, ...parts.production].map((id) => [id, usdOf(id)]),
     ),
-    byMate: Object.fromEntries(parts.mates.map((id) => [id, usdOf(id)])),
   };
 }
 

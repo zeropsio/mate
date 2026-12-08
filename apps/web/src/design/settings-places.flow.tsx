@@ -18,8 +18,11 @@ import type {
   SettingsPlaceRow,
   SettingsPlaceState,
 } from "~/components/settingsNext/places/places.logic";
-import { SettingsMateRow } from "~/components/settingsNext/mates/MatesView";
-import { DevMateBlock } from "~/components/settingsNext/places/DevMates";
+import {
+  DevMateLine,
+  DevMatesList,
+  DevServiceLine,
+} from "~/components/settingsNext/places/DevMates";
 import { PlacePageLink } from "~/components/settingsNext/SettingsSubPage";
 import { PlacesDraftSettings } from "~/components/settingsNext/places/PlacesDraftSettings";
 import { PlacesView } from "~/components/settingsNext/places/PlacesView";
@@ -435,7 +438,6 @@ const harborStageResources = {
 const harborSpend = {
   devUsd: 6.69,
   byProject: { "platform-production": 12.4, "platform-stage": 0.45, "platform-stage-eu": 0.38 },
-  byMate: { "platform-theo": 6.69 },
 } satisfies PlaceTotals;
 const harborServiceSpend = {
   kind: "read",
@@ -550,32 +552,36 @@ const harbor = {
   ),
 };
 
-const theoUse = (containers: number, cores: number, ram: number, disk: number) => ({
+const use = (
+  containers: number,
+  [cores, coresLimit]: readonly [number, number],
+  [ram, ramLimit]: readonly [number, number],
+  [disk, diskLimit]: readonly [number, number],
+) => ({
   containers,
-  cores: { used: cores, limit: 2 },
-  memoryGb: { used: ram, limit: 3.375 },
-  diskGb: { used: disk, limit: 3 },
+  cores: { used: cores, limit: coresLimit },
+  memoryGb: { used: ram, limit: ramLimit },
+  diskGb: { used: disk, limit: diskLimit },
 });
-// Theo's own project as Zahradnictvi's Dev reads it: its computer, its Draft pool and its Preview.
-const theoService = (
+// A Mate's own project as Dev reads it (KRLS t1 and p2-team, read 8 Dec 2026): its computer, its
+// Draft pool and its Preview.
+const part = (
+  owner: string,
   hostname: string,
   type: string,
-  role: string,
-  scaling: string,
-  usage: DevService["usage"],
-  typeShort?: string,
+  service: Pick<DevService, "name" | "kind" | "mark" | "scaling" | "usage">,
 ): DevService => ({
   row: {
     hostname,
     under: undefined,
-    type: typeShort ?? type,
+    type,
     compute: true,
     code: undefined,
     platform: {
       isControlPlane: hostname === "zcp",
       kind: "service",
       service: {
-        serviceId: `theo-${hostname}`,
+        serviceId: `${owner}-${hostname}`,
         hostname,
         type,
         status: "ACTIVE",
@@ -587,33 +593,37 @@ const theoService = (
       statusLabel: "Active",
       statusNeedsWord: false,
       typeLabel: type,
-      ...(typeShort === undefined ? {} : { typeShort }),
-      dashboardUrl: `https://app.zerops.io/service-stack/theo-${hostname}`,
+      dashboardUrl: `https://app.zerops.io/service-stack/${owner}-${hostname}`,
       metrics: [],
     },
   },
-  role,
-  scaling,
-  usage,
+  serviceId: `${owner}-${hostname}`,
+  ...service,
 });
+const computer = (owner: string, usage: DevService["usage"]) =>
+  part(owner, "zcp", "zcp@1", {
+    name: "Mate computer",
+    kind: "zcp · Zerops Control Plane",
+    mark: "computer",
+    scaling: "1 container",
+    usage,
+  });
 const theoServices: ReadonlyArray<DevService> = [
-  theoService("zcp", "zcp@1", "Theo's computer", "1 container", theoUse(1, 0.18, 0.68, 2.41)),
-  theoService(
-    "apppool",
-    "swarm@1",
-    "Draft pool of app",
-    "3 of 0–3 containers",
-    { ...theoUse(3, 0.11, 0.16, 0.03), memoryGb: { used: 0.16, limit: 1.25 } },
-    "dev pool",
-  ),
-  theoService(
-    "appstage",
-    "bun@1.4",
-    "Preview of app",
-    "1 of 1–10 containers",
-    { ...theoUse(1, 0.04, 0.04, 0), memoryGb: { used: 0.04, limit: 0.5 } },
-    "Bun 1.4",
-  ),
+  computer("theo", use(1, [0.2, 2], [0.66, 3.5], [0.33, 2])),
+  part("theo", "apppool", "swarm@1", {
+    name: "Draft pool",
+    kind: "apppool · dev pool",
+    mark: "pool",
+    scaling: "3 of 0–3",
+    usage: use(3, [0.11, 3], [0.17, 1.25], [0, 3]),
+  }),
+  part("theo", "appstage", "bun@1.4", {
+    name: "Preview",
+    kind: "appstage · Bun 1.4",
+    mark: "runtime",
+    scaling: "1 of 1–10",
+    usage: use(1, [0.03, 1], [0.06, 0.5], [0, 1]),
+  }),
 ];
 const theoAddress = (
   title: string,
@@ -637,28 +647,35 @@ const theoAddress = (
     versionKey: undefined,
   },
 });
-const theo = (
-  <DevMateBlock
-    addresses={[
-      theoAddress("Draft #22", "draft", "apppool-3d28-4001.prg1.zerops.app", 22),
-      theoAddress("Preview", "preview", "appstage-3d28-3000.prg1.zerops.app"),
-    ]}
-    name="Theo"
-    row={
-      <SettingsMateRow
-        face={{ tint: "sky", state: "done" }}
-        meta="Claude Code signed in · v0.16.480"
-        name="Theo"
-        render={<a href="?state=dev-mates" />}
-        state={{
-          text: "#22 ready to accept",
-          mark: { kind: "change", stop: 2, tone: "own", dropped: false },
-        }}
-        time={<span className="text-foreground tabular-nums">$6.69</span>}
-      />
-    }
-    services={theoServices}
-  />
+const devMates = (
+  <DevMatesList>
+    <DevMateLine
+      addresses={[
+        theoAddress("Draft #22", "draft", "apppool-3d28-4001.prg1.zerops.app", 22),
+        theoAddress("Preview", "preview", "appstage-3d28-3000.prg1.zerops.app"),
+      ]}
+      automated={false}
+      face={{ tint: "sky", state: "done" }}
+      render={<a href="?state=dev-mates" />}
+      name="Theo"
+      state={{ text: "#22 ready to accept" }}
+    />
+    {theoServices.map((service, at) => (
+      <DevServiceLine key={service.serviceId} service={service} usd={[0.0113, 0.0038, 0.002][at]} />
+    ))}
+    <DevMateLine
+      addresses={[]}
+      automated
+      face={{ tint: "olive", state: "idle" }}
+      render={<a href="?state=dev-mates" />}
+      name="Auto"
+      state={{ text: "No draft open" }}
+    />
+    <DevServiceLine
+      service={computer("auto", use(1, [0.69, 2], [0.71, 5.5], [1, 2]))}
+      usd={1.6208}
+    />
+  </DevMatesList>
 );
 
 function PlacesFixture(props: ComponentProps<typeof PlacesView>) {
@@ -713,7 +730,7 @@ export default defineFlow<
       ),
     },
     "harbor-failing": harbor,
-    "dev-mates": { ...wizzard, mates: theo },
+    "dev-mates": { ...wizzard, mates: devMates },
     fresh: {
       ...example,
       places: [empty],

@@ -520,20 +520,39 @@ const theosProject = (usageRead: boolean, extra: Partial<ProjectTopologySnapshot
 };
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | return listed.toSorted((left, right) => left.rank - right.rank).map(({ service }) => service); → return listed.map(({ service }) => service);
-it("SNL+1: A Mate's block in Dev lists its own project's services in the application's order, its computer, its Draft pools, its Previews, then the rest, each with its role and how it scales; breaks: the Preview stands above the Mate's computer or a pool loses its role", () => {
-  const listed = devServices("Theo", theosProject(true));
-  expect(listed?.map(({ row, role, scaling }) => [row.hostname, role, scaling])).toEqual([
-    ["zcp", "Theo's computer", "1 container"],
-    ["apppool", "Draft pool of app", "3 of 0\u20133 containers"],
-    ["appstage", "Preview of app", "1 of 1\u201310 containers"],
-    ["db", undefined, undefined],
-    ["api", undefined, "1 container, fixed"],
+it("SNL+1: A Mate's block in Dev lists its own project's services in the application's order, its computer, its Draft pools, its Previews, then the rest, its parts named Mate computer, Draft pool and Preview, told apart by their part where it has several, the rest by hostname, each with how it scales; breaks: the Preview stands above the Mate computer, or two Previews read alike", () => {
+  const listed = devServices(theosProject(true));
+  expect(listed?.map(({ name, scaling }) => [name, scaling])).toEqual([
+    ["Mate computer", "1 container"],
+    ["Draft pool", "3 of 0\u20133"],
+    ["Preview", "1 of 1\u201310"],
+    ["db", undefined],
+    ["api", "1 container"],
+  ]);
+  const twoParts = devServices(
+    topology(
+      [
+        { ...service("svc-zcp", "zcp"), type: "zcp@1", group: "infrastructure" },
+        { ...service("svc-webpool", "webpool"), type: "swarm@1", group: "infrastructure" },
+        { ...service("svc-apipool", "apipool"), type: "swarm@1", group: "infrastructure" },
+        service("svc-webstage", "webstage"),
+        service("svc-apistage", "apistage"),
+      ],
+      true,
+    ),
+  );
+  expect(twoParts?.map(({ name }) => name)).toEqual([
+    "Mate computer",
+    "Draft pool \u00b7 web",
+    "Draft pool \u00b7 api",
+    "Preview \u00b7 web",
+    "Preview \u00b7 api",
   ]);
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | resources?.kind === "waiting" → resources?.kind !== "known"
 it("SNL+2: A service of a Mate's project whose use was not read shows no meters, never zeros; breaks: a Mate whose project's stats were refused shows empty meters for every service", () => {
-  const refused = devServices("Theo", theosProject(false, { error: "Zerops refused the stats." }));
+  const refused = devServices(theosProject(false, { error: "Zerops refused the stats." }));
   expect(refused?.map(({ usage }) => usage)).toEqual([
     undefined,
     undefined,
@@ -541,7 +560,7 @@ it("SNL+2: A service of a Mate's project whose use was not read shows no meters,
     undefined,
     undefined,
   ]);
-  const read = devServices("Theo", theosProject(true));
+  const read = devServices(theosProject(true));
   expect(
     read?.map(({ row, usage }) => [
       row.hostname,
@@ -554,13 +573,13 @@ it("SNL+2: A service of a Mate's project whose use was not read shows no meters,
     ["db", undefined],
     ["api", undefined],
   ]);
-  expect(devServices("Theo", theosProject(false))?.[0]?.usage).toBe("waiting");
+  expect(devServices(theosProject(false))?.[0]?.usage).toBe("waiting");
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (view === undefined || snapshot.servicesFailure !== undefined) return undefined; → if (view === undefined) return undefined;
 it("SNL+3: A Mate whose project cannot be read lists no services in Dev; breaks: a refused project still lists the services held from an earlier read", () => {
   expect(
-    devServices("Theo", {
+    devServices({
       view: undefined,
       liveness: undefined,
       lastReadAt: undefined,
@@ -569,7 +588,6 @@ it("SNL+3: A Mate whose project cannot be read lists no services in Dev; breaks:
   ).toBeUndefined();
   expect(
     devServices(
-      "Theo",
       theosProject(true, {
         error: "Zerops refused the services list.",
         servicesFailure: "Zerops refused the services list.",

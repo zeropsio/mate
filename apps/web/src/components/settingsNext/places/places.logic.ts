@@ -22,7 +22,6 @@ import { gitTokenGuide } from "@t3tools/shared/gitTokenGuide";
 import type { BadgeTone } from "~/components/ui/badge";
 import { domainFaceWords } from "~/components/zerops/addresses/addresses.logic";
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
-import { possessive } from "~/components/zerops/MatePanelPlaces.logic";
 import { placeServiceTable, type PlaceServiceRow } from "~/components/zerops/place/place.logic";
 import { fixProblemOf, placeStateWord } from "~/components/zerops/SidebarProductionChip.logic";
 import { placeLineView } from "~/components/zerops/system/PlaceLine.logic";
@@ -533,12 +532,22 @@ export function placeResources(snapshot: ProjectTopologySnapshot): PlaceResource
   return { kind: "known", services, total: resourceTotal(services.map(({ usage }) => usage)) };
 }
 
+/** What a service of a Mate's project is, for the mark before its name. */
+export type DevServiceMark = "computer" | "pool" | "data" | "runtime";
+
 /** One service of a Mate's own project as its block in Dev lists it. */
 export interface DevService {
   readonly row: PlaceServiceRow;
-  /** What it is to the Mate: "Theo's computer", "Draft pool of app", "Preview of app". */
-  readonly role: string | undefined;
-  /** How many containers it runs of what it may: "3 of 0–3 containers", "1 container, fixed". */
+  readonly serviceId: string;
+  /**
+   * What the row reads as: a Mate's parts by what they are ("Mate computer", "Draft pool",
+   * "Preview", with their part's name where it has several), every other service by its hostname.
+   */
+  readonly name: string;
+  /** Its hostname and type, said only where the name is pointed at: "zcp · Zerops Control Plane". */
+  readonly kind: string;
+  readonly mark: DevServiceMark;
+  /** How many containers it runs of what it may: "3 of 0–3", "1 container". */
   readonly scaling: string | undefined;
   /** Its CPU, RAM and Disk, `waiting` while they are read; none where nobody read them. */
   readonly usage: ZeropsServiceUsage | "waiting" | undefined;
@@ -550,8 +559,8 @@ const containers = (count: number) =>
 
 /**
  * How a service scales, from its autoscaling envelope (`currentAutoscaling`): the containers it
- * runs of the range it may run, "1 container, fixed" where the range does not move, its count
- * alone where the platform states no range; none before either is read.
+ * runs of the range it may run ("3 of 0–3"), its count alone where the range does not move or the
+ * platform states none; none before either is read.
  */
 export function serviceScaling(
   service: Pick<ZeropsTopologyService, "usage" | "scaling">,
@@ -559,19 +568,22 @@ export function serviceScaling(
   const range = service.scaling?.containers;
   const running = service.usage?.containers;
   if (range === undefined) return running === undefined ? undefined : containers(running);
-  if (range.min === range.max) return `${containers(running ?? range.max)}, fixed`;
-  const span = `${formatAmount(range.min)}${EN_DASH}${formatAmount(range.max)} containers`;
-  return running === undefined ? span : `${String(running)} of ${span}`;
+  if (range.min === range.max) return containers(running ?? range.max);
+  const span = `${formatAmount(range.min)}${EN_DASH}${formatAmount(range.max)}`;
+  return running === undefined ? `${span} containers` : `${String(running)} of ${span}`;
 }
+
+/** A Mate's zcp service, as d_899b1717 names it: the hostname and the type only point there. */
+const MATE_COMPUTER = "Mate computer";
+const CONTROL_PLANE = "Zerops Control Plane";
 
 /**
  * A Mate's own project's services as Dev lists them, in the application's order: the Mate's
  * computer (zcp), its Draft pools, its Previews, then every other service in the project's order,
- * each with its role, its scaling and its use (`placeResources`). None while the services are not
- * read or where Zerops refused them: an unreadable project lists nothing.
+ * each named by what it is, with its scaling and its use (`placeResources`). None while the
+ * services are not read or where Zerops refused them: an unreadable project lists nothing.
  */
 export function devServices(
-  mate: string,
   snapshot: ProjectTopologySnapshot,
 ): ReadonlyArray<DevService> | undefined {
   const view = snapshot.view;
@@ -591,23 +603,34 @@ export function devServices(
     notInZerops: [],
     mates: true,
   });
+  const previews = rows.filter(({ hostname }) => devOf.has(hostname)).length;
+  // A part of several reads with its part's name: "Preview · web", "Preview · api".
+  const partOf = (word: string, count: number, part: string) =>
+    count > 1 ? `${word} · ${part}` : word;
   const listed = rows.flatMap((row) => {
     const service = byHost.get(row.hostname);
-    if (service === undefined) return [];
+    const platform = row.platform;
+    if (service === undefined || platform === undefined) return [];
     const dev = devOf.get(row.hostname);
-    const [rank, role]: readonly [number, string | undefined] = row.platform?.isControlPlane
-      ? [0, possessive(mate, "computer")]
+    const [rank, name, mark]: readonly [number, string, DevServiceMark] = platform.isControlPlane
+      ? [0, MATE_COMPUTER, "computer"]
       : pools.includes(row.hostname)
-        ? [1, `Draft pool of ${pairName(row.hostname)}`]
+        ? [1, partOf(`${PLACE_WORDS.draft} pool`, pools.length, pairName(row.hostname)), "pool"]
         : dev !== undefined
-          ? [2, `Preview of ${pairName(dev)}`]
-          : [3, undefined];
+          ? [2, partOf(PLACE_WORDS.preview, previews, pairName(dev)), "runtime"]
+          : [3, row.hostname, service.group === "data" ? "data" : "runtime"];
+    const type = platform.isControlPlane
+      ? CONTROL_PLANE
+      : (platform.typeShort ?? platform.typeLabel);
     return [
       {
         rank,
         service: {
           row,
-          role,
+          serviceId: service.serviceId,
+          name,
+          kind: `${row.hostname} · ${type}`,
+          mark,
           scaling: serviceScaling(service),
           usage: usageOf(service.serviceId),
         },

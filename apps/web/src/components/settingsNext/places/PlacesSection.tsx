@@ -205,8 +205,8 @@ export function PlacesSection({
               }
         }
         groupId={groupId}
-        application={application}
         information={PlaceInformation}
+        mates={<DevMates application={application} groupId={groupId} />}
         place={place}
         places={rows}
         read={application.groupRead}
@@ -231,24 +231,10 @@ export function PlacesSection({
   );
 }
 
-/**
- * The bands with what each place and each Dev Mate cost: read only while the bands, not a place's
- * page, show.
- */
-function PlacesWithSpend({
-  application,
-  ...props
-}: Omit<ComponentProps<typeof PlacesView>, "spend" | "mates"> & {
-  readonly application: ApplicationPlaces;
-}) {
+/** The bands with what each place cost: read only while the bands, not a place's page, show. */
+function PlacesWithSpend(props: Omit<ComponentProps<typeof PlacesView>, "spend">) {
   const { places } = useProjectSpend({ appId: props.groupId });
-  return (
-    <PlacesView
-      {...props}
-      mates={<DevMates application={application} groupId={props.groupId} spend={places?.byMate} />}
-      spend={places}
-    />
-  );
+  return <PlacesView {...props} spend={places} />;
 }
 
 function SettingsStageSheet({

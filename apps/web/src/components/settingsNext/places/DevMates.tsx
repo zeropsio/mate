@@ -1,13 +1,20 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
-import type { MenuMate, PlaceTotals } from "@t3tools/client-runtime/data";
+import type { MenuMate, PlaceSpendRead } from "@t3tools/client-runtime/data";
+import type { MateListLine } from "@t3tools/client-runtime/data/mateStatus";
+import { serviceDashboardUrl } from "@t3tools/client-runtime/zerops/gui";
 import { formatUsd } from "@t3tools/shared/usageFormat";
-import { useMemo, type ReactNode } from "react";
+import { ArrowUpRightIcon, BoxIcon, DatabaseIcon, LayersIcon } from "lucide-react";
+import { useMemo, type ReactElement, type ReactNode } from "react";
 
+import { MateMark } from "~/components/MateMark";
+import { Button } from "~/components/ui/button";
+import { LogoTile } from "~/components/ui/logo-tile";
 import { Row } from "~/components/ui/row";
-import { Separator } from "~/components/ui/separator";
 import { Text } from "~/components/ui/text";
-import { ServiceList, ServiceRow } from "~/components/zerops/system";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { MateAutomatedMark } from "~/components/zerops/MateAutomatedMark";
+import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { useApplicationAddresses } from "~/components/zerops/system/useApplicationAddresses";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { menuTreeAtom } from "~/zerops/menuRows";
@@ -16,76 +23,203 @@ import {
   type ZeropsCandidatePresentation,
 } from "~/zerops/useZeropsCandidates";
 
-import { MateRowGrid, SettingsMateRow } from "../mates/MatesView";
+import type { MateFaceReading } from "../mates/MatesView";
 import { isComingMate, mateSettingsLocation, projectMates } from "../mates/mates.logic";
 import { useSettingsMateRowReading } from "../mates/useMateConfigurationReading";
-import { ResourceMeters, ResourceMetersWaiting } from "../ResourceMeters";
-import { devServices, mateDevAddresses, type DevAddress, type DevService } from "./places.logic";
+import { RESOURCE_METRICS } from "../resources.logic";
+import { ResourceMeterCells } from "../ResourceMeters";
+import {
+  devServices,
+  mateDevAddresses,
+  type DevAddress,
+  type DevService,
+  type DevServiceMark,
+} from "./places.logic";
+import { usePlaceServiceSpend } from "./usePlaceServiceSpend";
 import { usePlaceTopology } from "./usePlaceResources";
 
-/** A Mate's block in Dev: its row, where its work is seen, and its project's services. */
-export function DevMateBlock({
-  name,
-  row,
-  addresses,
-  services,
-}: {
-  readonly name: string;
-  /** The Mates tab's row (`SettingsMateRow`), its project's last 30 days at its end. */
-  readonly row: ReactNode;
-  readonly addresses: ReadonlyArray<DevAddress>;
-  /** None where the project is not read or Zerops refused its services. */
-  readonly services: ReadonlyArray<DevService> | undefined;
-}) {
+/**
+ * Dev's one list: a column for each Mate's face, then each part's mark, name, scaling, CPU, RAM
+ * and Disk, and cost, so meters and costs line up down the band. Where Places is narrow the
+ * scaling stands under the name.
+ */
+const DEV_COLUMNS =
+  "grid-cols-[2rem_1.375rem_minmax(0,1fr)_1.5rem_1.5rem_1.5rem_2.75rem] @2xl/places:grid-cols-[2rem_1.375rem_minmax(0,1fr)_6rem_4rem_4rem_4rem_4rem]";
+
+/** Dev's Mates under one CPU · RAM · Disk head; nothing without a Mate to list. */
+export function DevMatesList({ children }: { readonly children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col" data-settings-dev-mate={name}>
-      <MateRowGrid>{row}</MateRowGrid>
-      <div className="flex min-w-0 flex-col @2xl/places:ps-11">
-        {addresses.map(({ key, title, address }) => (
-          <Row
-            data-settings-dev-address={address.place}
-            externalHref={address.url}
-            holdLine
-            key={key}
-            line={address.host}
-            size="sm"
-            title={title}
-          />
+    <div
+      className={`grid min-w-0 gap-x-2.5 gap-y-0.5 px-1.5 pt-1.5 [--row-pad-x:--spacing(2.5)] [--row-pad-y:--spacing(1.5)] ${DEV_COLUMNS}`}
+      data-settings-dev-mates=""
+    >
+      <div
+        className="col-span-full grid grid-cols-subgrid px-(--row-pad-x)"
+        data-settings-dev-head=""
+      >
+        <span className="col-span-3 @2xl/places:col-span-4" />
+        {RESOURCE_METRICS.map(({ label }) => (
+          <Text key={label} variant="label">
+            {label}
+          </Text>
         ))}
-        {services === undefined ? null : (
-          <div className="flex min-w-0 flex-col gap-1.5 px-1.5 pt-2.5 pb-1.5">
-            <Text className="px-1" variant="label">{`Services · ${String(services.length)}`}</Text>
-            <ServiceList label={`${name}'s services`}>
-              {services.map((service) => (
-                <ServiceRow
-                  facts={[service.role, service.scaling].filter(Boolean).join(" · ") || undefined}
-                  key={service.row.hostname}
-                  meters={<DevServiceMeters service={service} />}
-                  row={service.row}
-                  usageRead
-                />
-              ))}
-            </ServiceList>
-          </div>
-        )}
+        <span />
       </div>
-      <Separator className="my-1.5" />
+      {children}
     </div>
   );
 }
 
-/** A service's CPU, RAM and Disk while they are read and once they are; nothing nobody read. */
-function DevServiceMeters({ service }: { readonly service: DevService }) {
-  if (service.usage === undefined) return null;
+/**
+ * A Mate's line in Dev, pressed to its settings: its face, name and work, then where its work is
+ * seen (its Drafts and Preview ↗). Its parts follow as `DevServiceLine`s.
+ */
+export function DevMateLine({
+  name,
+  face,
+  state,
+  automated,
+  render,
+  addresses,
+}: {
+  readonly name: string;
+  readonly face: MateFaceReading;
+  readonly state: MateListLine;
+  readonly automated: boolean;
+  /** Its settings, where the reader may open them. */
+  readonly render: ReactElement | undefined;
+  readonly addresses: ReadonlyArray<DevAddress>;
+}) {
   return (
-    <Text render={<div />} variant="meta">
-      {service.usage === "waiting" ? (
-        <ResourceMetersWaiting label={`Reading ${service.row.hostname}`} />
-      ) : (
-        <ResourceMeters live usage={service.usage} />
-      )}
-    </Text>
+    <Row
+      className="relative items-center"
+      columns
+      data-settings-dev-mate={name}
+      pressable={render !== undefined}
+    >
+      <span className="flex items-center">
+        <MateFace {...face} size={20} />
+      </span>
+      <span className="col-span-6 flex min-w-0 items-baseline gap-2 @2xl/places:col-span-7">
+        {render === undefined ? (
+          <Text className="shrink-0" variant="heading">
+            {name}
+          </Text>
+        ) : (
+          // The name's link covers the whole line; the addresses stand above it.
+          <Button className="shrink-0 after:absolute after:inset-0" render={render} variant="bare">
+            <Text render={<span />} variant="heading">
+              {name}
+            </Text>
+          </Button>
+        )}
+        {automated ? <MateAutomatedMark /> : null}
+        <Text truncate variant="meta">
+          {state.text}
+        </Text>
+        {addresses.map(({ key, title, address }) => (
+          <Button
+            className="relative z-10 shrink-0"
+            data-settings-dev-address={address.place}
+            key={key}
+            render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
+            size="xs"
+            variant="link"
+          >
+            {title}
+            <ArrowUpRightIcon aria-hidden="true" />
+          </Button>
+        ))}
+      </span>
+    </Row>
   );
+}
+
+const MARKS: Record<Exclude<DevServiceMark, "computer">, typeof BoxIcon> = {
+  pool: LayersIcon,
+  data: DatabaseIcon,
+  runtime: BoxIcon,
+};
+
+function DevServiceMarkTile({ mark }: { readonly mark: DevServiceMark }) {
+  if (mark === "computer")
+    return (
+      <LogoTile size="sm">
+        <MateMark className="size-3.5" />
+      </LogoTile>
+    );
+  const Icon = MARKS[mark];
+  return (
+    <LogoTile size="sm">
+      <Icon className="text-muted-foreground" />
+    </LogoTile>
+  );
+}
+
+/**
+ * One part of a Mate's project, opening it on Zerops: its mark, its name (its hostname and type
+ * in the name's tooltip), how it scales, its CPU, RAM and Disk meters and what it cost over the
+ * last 30 days. A part whose use nobody read has no meters, and one billing named no cost for has
+ * none: never zeros.
+ */
+export function DevServiceLine({
+  service,
+  usd,
+}: {
+  readonly service: DevService;
+  readonly usd: number | undefined;
+}) {
+  return (
+    <Row
+      className="items-center"
+      columns
+      data-settings-dev-service={service.row.hostname}
+      pressable
+      render={
+        <a
+          href={serviceDashboardUrl(service.serviceId)}
+          rel="noopener noreferrer"
+          target="_blank"
+        />
+      }
+    >
+      <span />
+      <DevServiceMarkTile mark={service.mark} />
+      <span className="flex min-w-0 flex-col">
+        <Tooltip>
+          <TooltipTrigger render={<span className="min-w-0 truncate text-body text-foreground" />}>
+            {service.name}
+          </TooltipTrigger>
+          <TooltipPopup>{service.kind}</TooltipPopup>
+        </Tooltip>
+        {service.scaling === undefined ? null : (
+          <Text className="@2xl/places:hidden" truncate variant="meta">
+            {service.scaling}
+          </Text>
+        )}
+      </span>
+      <Text className="hidden whitespace-nowrap @2xl/places:block" variant="meta">
+        {service.scaling ?? ""}
+      </Text>
+      {service.usage === undefined ? (
+        <span className="col-span-3" />
+      ) : (
+        <ResourceMeterCells usage={service.usage} />
+      )}
+      <Text className="text-end" variant="meta">
+        {usd === undefined ? null : (
+          <span className="text-foreground tabular-nums">{formatUsd(usd)}</span>
+        )}
+      </Text>
+    </Row>
+  );
+}
+
+/** What each service cost, where billing answered for the place; none where it did not. */
+function serviceCosts(spend: PlaceSpendRead): ReadonlyMap<string, number> | undefined {
+  return spend.kind === "read"
+    ? new Map(spend.services.map(({ serviceId, usd }) => [serviceId, usd]))
+    : undefined;
 }
 
 function DevMate({
@@ -94,75 +228,73 @@ function DevMate({
   projectId,
   candidate,
   addresses,
-  usd,
 }: {
   readonly member: MenuMate;
   readonly groupId: string;
   readonly projectId: string;
   readonly candidate: ZeropsCandidatePresentation | undefined;
   readonly addresses: ReturnType<typeof useApplicationAddresses>["addresses"];
-  /** Its project's last 30 days (`placeTotals`); none where it is not known. */
-  readonly usd: number | undefined;
 }) {
   const { name, face, reading } = useSettingsMateRowReading(member, projectId, candidate);
   const readable = reading.opens ? projectId : undefined;
   const snapshot = usePlaceTopology(readable);
-  const services = useMemo(() => devServices(name, snapshot), [name, snapshot]);
+  const services = useMemo(() => devServices(snapshot), [snapshot]);
+  const spend = usePlaceServiceSpend(readable);
+  const costs = useMemo(() => serviceCosts(spend), [spend]);
   const shown = useMemo(() => mateDevAddresses(addresses, projectId), [addresses, projectId]);
   return (
-    <DevMateBlock
-      addresses={shown}
-      name={name}
-      row={
-        <SettingsMateRow
-          automated={reading.automated}
-          face={reading.opens ? face : { ...face, state: "idle" }}
-          meta={reading.meta}
-          name={name}
-          render={
-            reading.opens ? <Link {...mateSettingsLocation(groupId, member.key)} /> : undefined
-          }
-          state={reading.state}
-          time={
-            usd === undefined ? undefined : (
-              <span className="text-foreground tabular-nums">{formatUsd(usd)}</span>
-            )
-          }
+    <>
+      <DevMateLine
+        addresses={shown}
+        automated={reading.automated}
+        face={reading.opens ? face : { ...face, state: "idle" }}
+        render={reading.opens ? <Link {...mateSettingsLocation(groupId, member.key)} /> : undefined}
+        name={name}
+        state={reading.state}
+      />
+      {(services ?? []).map((service) => (
+        <DevServiceLine
+          key={service.serviceId}
+          service={service}
+          usd={costs?.get(service.serviceId)}
         />
-      }
-      services={services}
-    />
+      ))}
+    </>
   );
 }
 
 /**
- * Dev's Mates, each with its row, its open Drafts and Preview, and its own project's services; a
- * Mate still coming has no project to show yet.
+ * Dev's Mates, each with its line and its own project's parts; a Mate still coming has no project
+ * to show yet.
  */
 export function DevMates({
   groupId,
   application,
-  spend,
 }: {
   readonly groupId: string;
   readonly application: ApplicationPlaces;
-  /** Each Mate's project's last 30 days (`placeTotals`' `byMate`); none until it is known. */
-  readonly spend: PlaceTotals["byMate"] | undefined;
 }) {
   const tree = useAtomValue(menuTreeAtom);
   const candidates = useHeldZeropsDetailCandidates();
   const { addresses } = useApplicationAddresses(groupId, application);
-  return (projectMates(tree.groups, groupId) ?? []).map((member) =>
-    member.projectId === null || isComingMate(member) ? null : (
-      <DevMate
-        addresses={addresses}
-        candidate={candidates.find((row) => row.project.id === member.projectId)}
-        groupId={groupId}
-        key={member.key}
-        member={member}
-        projectId={member.projectId}
-        usd={spend?.[member.projectId]}
-      />
-    ),
+  const mates = (projectMates(tree.groups, groupId) ?? []).flatMap((member) =>
+    member.projectId === null || isComingMate(member)
+      ? []
+      : [{ member, projectId: member.projectId }],
+  );
+  if (mates.length === 0) return null;
+  return (
+    <DevMatesList>
+      {mates.map(({ member, projectId }) => (
+        <DevMate
+          addresses={addresses}
+          candidate={candidates.find((row) => row.project.id === projectId)}
+          groupId={groupId}
+          key={member.key}
+          member={member}
+          projectId={projectId}
+        />
+      ))}
+    </DevMatesList>
   );
 }
