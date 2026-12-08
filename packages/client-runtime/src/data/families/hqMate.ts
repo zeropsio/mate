@@ -17,7 +17,10 @@ import { scopeOf, type FamilySpec } from "./spec.ts";
 /** A Mate's summary as its readers read it: its presence, the report sections HQ holds, its attention. */
 export interface HqMateValue {
   readonly presence: MatePresence;
-  /** The sections of the Mate's report HQ holds, each absent where the Mate sent none. */
+  /**
+   * The sections of the Mate's report HQ holds, each absent where the Mate sent none; `main` is
+   * `null` where the report holds no main conversation, the Mate's own word (`MateOverview.main`).
+   */
   readonly overview: Omit<MateLiveView, "presence">;
   readonly attention: HqMateSummary["attention"];
   readonly attentionState: HqMateSummary["attentionState"];
@@ -32,12 +35,13 @@ declare module "../model.ts" {
 const decodeSummary = Schema.decodeUnknownOption(HqMateSummary);
 
 const valueOf = (summary: HqMateSummary): HqMateValue => {
-  const { presence, identity, main, threads, conversations, crew, logins } = summary;
+  const { presence, identity, threads, conversations, crew, logins } = summary;
   return {
     presence,
     overview: {
       identity,
-      ...(main === null ? {} : { main }),
+      // No main conversation is a fact the menu says ("Nothing asked yet"), never a section unsaid.
+      main: summary.main,
       ...(threads === null ? {} : { threads }),
       ...(conversations === null ? {} : { conversations }),
       ...(crew === null ? {} : { crew }),

@@ -1069,6 +1069,44 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/families/hqMate.ts | main: summary.main, → ...(summary.main === null ? {} : { main: summary.main }),
+it.effect(
+  "AD140: A Mate's summary naming no main conversation is read as the Mate holding none, never as a section HQ has not said; breaks: the menu row of a Mate nobody asked anything stays empty until its conversation opens",
+  () =>
+    Effect.gen(function* () {
+      const { store, fixture, link, fiber } = yield* opened("v9");
+      const reset = recorded("scope-reset", "mate-hq/navigation.scope-reset");
+      const summary = {
+        identity: { environmentId: "v7", serverVersion: "v8", signIn: "not-needed" },
+        main: null,
+        threads: { list: [], omitted: 0 },
+        conversations: null,
+        crew: null,
+        logins: null,
+        presence: { online: false, since: "2026-12-08T10:00:00Z", overview: "stored" },
+        health: null,
+        healthState: "none",
+        attention: null,
+        attentionState: "none",
+      };
+      yield* fixture.send({
+        ...reset,
+        commitCursor: "41",
+        values: [...reset.values, { key: "mate:v33", value: summary }],
+      });
+      yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
+      yield* settle;
+
+      expect(readsOfState(store.state()).fact(hqMateFamily.family, "v33")).toMatchObject({
+        kind: "known",
+        value: { overview: { main: null } },
+      });
+
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/hq.ts | if (message.disposition !== "refused") wakeAttempt?.(); → if (message.disposition === "refused") wakeAttempt?.();
 it.effect(
   "AD60: A navigation whose first answer HQ fails transiently on an open socket is asked again on that socket once its retry is due, and not before",
