@@ -403,7 +403,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     owner: [`${PROJECTIONS}/appWork.ts`, `${RUNTIME}/work/workTitle.ts`],
     answer: ["appWork", "workTitleOf", "changeWorkTitle"],
     derive: [],
-    restricted: ["changeTitle"],
+    inputs: { reader: `${PROJECTIONS}/appWork.ts`, families: ["hqAppWork"] },
     read: "the Work title from HQ in appWork",
   },
   {

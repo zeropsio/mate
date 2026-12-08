@@ -15,6 +15,7 @@ import {
   type ReviewPrimary,
   type ReleaseReplaces,
 } from "@t3tools/client-runtime/zerops";
+import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { parseAttachmentUrl } from "@t3tools/shared/hqChanges";
 import { changeWorkTitle, type WorkTitleRows } from "@t3tools/client-runtime/zerops/work/workTitle";
 
@@ -304,7 +305,7 @@ export type ReleaseStageMark = "on-stage" | "deploying-on-stage" | "failed-on-st
 
 export interface ReleaseChangeRow {
   readonly key: string;
-  /** The change's title, or the commit's own words: never HQ's number for the change. */
+  /** The change's Work title, or the commit's subject without GitHub's squash `(#n)`. */
   readonly title: string;
   /** The change it landed as, whose review the row opens; none for a commit nobody reviewed. */
   readonly change: { readonly repository: string; readonly number: number } | undefined;
@@ -362,7 +363,7 @@ export function releaseChangeRows(input: {
         key,
         title:
           change === null
-            ? commit.subject
+            ? changeTitle(commit.subject)
             : changeWorkTitle({ repository, number: change.number }, input.workRows),
         change: change === null ? undefined : { repository, number: change.number },
         ...(change === null ? { commit: { repository, sha: commit.sha } } : {}),

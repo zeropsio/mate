@@ -45,7 +45,7 @@ const typedCommit = (query: string): string | null => {
 };
 
 /** A change's branch by its change's title, where the page holds that change. */
-export const changeTitle = (
+export const refChangeTitle = (
   item: Pick<GitRefItem, "change">,
   changes: ReadonlyArray<PickerChange>,
 ): string | null =>
@@ -84,7 +84,7 @@ export const pickerSections = (input: {
     ...refGroups(input.items).map((group) => ({
       name: group.name,
       rows: group.items.map((item): PickerRow => {
-        const title = changeTitle(item, input.changes);
+        const title = refChangeTitle(item, input.changes);
         const metadataPending =
           item.metadataPending === true || item.subject == null || !item.committedAt;
         return {

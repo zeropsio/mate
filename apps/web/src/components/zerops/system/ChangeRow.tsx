@@ -23,7 +23,6 @@ import { Button, InlineButton } from "../../ui/button";
 import { Row } from "../../ui/row";
 import { cn } from "~/lib/utils";
 import type { CardChange } from "../projects/projectCard.logic";
-import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { BeadMark } from "./BeadMark";
 import { ChangeLookRows, LedgerRows, PageRows, type ChangeLook } from "./pageRows";
 import { lineChangeKey, type LineBead } from "./projectLine.logic";
@@ -153,9 +152,7 @@ type ChangeRowProps = ChangeRowSubject & {
  * has no verb ends in a chevron while it is pointed at or focused.
  */
 export function ChangeRow(props: ChangeRowProps) {
-  const { pull, open = false, line, tone, at, by, face, bead, onOpen, verb } = props;
-  // One title for a change on every page: GitHub's squash suffix "(#17)" is never part of it.
-  const title = changeTitle(props.title);
+  const { title, pull, open = false, line, tone, at, by, face, bead, onOpen, verb } = props;
   const Icon = open ? GitPullRequestIcon : GitMergeIcon;
   const github = pull?.pullRequest;
   const page = use(PageRows);

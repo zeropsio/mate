@@ -16,13 +16,14 @@ import {
   type HistoryEntry,
   type Moved,
 } from "@t3tools/client-runtime/zerops";
+import { changeWorkTitle, type WorkTitleRows } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { ChevronRightIcon } from "lucide-react";
 import { InlineButton } from "~/components/ui/button";
 
+import { useAppWork } from "~/zerops/useAppWork";
 import type { ComparedCommits } from "~/zerops/useReleaseComparisons";
 
 import { GitBrowserLink, gitCommitLink, type GitRepoAt } from "./gitBrowser/GitBrowserLink";
-import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import type { HistoryChange, HistoryNames } from "./ZeropsHistoryView";
 import { ZeropsReadFailure } from "./ZeropsReadFailure";
 import { Loading } from "~/components/ui/loading";
@@ -53,6 +54,7 @@ export function ZeropsReleaseCarried({
     | undefined;
 }) {
   const repositories = Map.groupBy(changed, (read) => read.repository);
+  const { rows: workRows } = useAppWork(appId);
   return (
     <div
       className="col-span-full grid min-w-0 grid-cols-subgrid px-3.5 pt-2 pb-3"
@@ -80,6 +82,7 @@ export function ZeropsReleaseCarried({
                     }
               }
               reads={reads}
+              workRows={workRows}
             />
           ))
         )}
@@ -94,11 +97,13 @@ function Repository({
   at,
   names,
   onOpenChange,
+  workRows,
 }: {
   readonly reads: ReadonlyArray<Moved>;
   readonly at: GitRepoAt;
   readonly names: HistoryNames;
   readonly onOpenChange: ((change: HistoryChange, from: HTMLElement) => void) | undefined;
+  readonly workRows: WorkTitleRows;
 }) {
   const first = reads[0];
   // Services of a shared repository can have different baselines and overlapping commits.
@@ -125,7 +130,14 @@ function Repository({
       </span>
       <ul className="m-0 flex min-w-0 list-none flex-col gap-2 p-0">
         {entries.map((entry) => (
-          <Change at={at} entry={entry} key={entry.sha} names={names} onOpenChange={onOpenChange} />
+          <Change
+            at={at}
+            entry={entry}
+            key={entry.sha}
+            names={names}
+            onOpenChange={onOpenChange}
+            workRows={workRows}
+          />
         ))}
       </ul>
       {earlier === undefined ? null : (
@@ -142,16 +154,20 @@ function Change({
   at,
   names,
   onOpenChange,
+  workRows,
 }: {
   readonly entry: HistoryEntry;
   readonly at: GitRepoAt;
   readonly names: HistoryNames;
   readonly onOpenChange: ((change: HistoryChange, from: HTMLElement) => void) | undefined;
+  readonly workRows: WorkTitleRows;
 }) {
   const { change } = entry;
-  // A change by its title, as on every page: GitHub's "(#17)" is no part of it. A commit no
-  // change landed keeps its subject as written.
-  const title = change === null ? entry.subject : changeTitle(entry.subject);
+  // A change by its Work row, as on every page; a commit no change landed keeps its subject.
+  const title =
+    change === null
+      ? entry.subject
+      : changeWorkTitle({ repository: at.repo, number: change.number }, workRows);
   // Who, and nothing of when: the clock is left out, so the line says no age.
   const who = historyLine(entry, undefined, names);
   return (

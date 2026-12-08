@@ -26,7 +26,6 @@ import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { MateFace } from "../primitives";
-import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { releaseOfferView } from "./productionAsk.logic";
 import { ReleaseOfferAskCard, type ReleaseOfferChange } from "./ProductionAskCards";
@@ -153,7 +152,7 @@ export function ReleaseOfferAsk({
     const mate = row.mateProjectId === undefined ? undefined : mates.get(row.mateProjectId);
     return {
       key: row.key,
-      title: changeTitle(row.title),
+      title: row.title,
       ...(mate === undefined
         ? {}
         : { face: <MateFace shape={mate.shape} size={16} state="idle" tint={mate.tint} /> }),

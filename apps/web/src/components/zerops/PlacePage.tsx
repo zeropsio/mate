@@ -66,6 +66,7 @@ import {
   sameCommit,
   rollBackTarget,
 } from "@t3tools/client-runtime/zerops";
+import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import {
   DEPLOYS_ASIDE,
   earlierReleasesLabel,
@@ -1327,7 +1328,7 @@ export function ZeropsStopPane({
   const subjectRows =
     changeRows.length === 0
       ? waitingCommits?.map((commit, index) => (
-          <ChangeRow key={commit.sha ?? index} title={commit.subject} />
+          <ChangeRow key={commit.sha ?? index} title={changeTitle(commit.subject)} />
         ))
       : undefined;
   const nextRows =

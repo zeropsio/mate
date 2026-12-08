@@ -18,7 +18,7 @@ import { useGitBrowseReads } from "~/zerops/useGitBrowse";
 import { GitNoCommit, GitReadStopped } from "./GitAtCommit";
 import type { GitRepoAt } from "./GitBrowserLink";
 import type { GitBrowseSearch, GitRepoPageProps } from "./GitBrowseView";
-import { changeTitle, type PickerChange } from "./GitRefPicker.logic";
+import { refChangeTitle, type PickerChange } from "./GitRefPicker.logic";
 import { GitWhen } from "./GitWhen";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
@@ -77,7 +77,7 @@ export function CommitRow({
   readonly changes: ReadonlyArray<PickerChange>;
 }) {
   const change = item.change;
-  const title = changeTitle(item, changes);
+  const title = refChangeTitle(item, changes);
   return (
     <div className="flex min-w-0 items-center gap-3 border-b border-rule px-4 py-2">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">

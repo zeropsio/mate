@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import { releaseTitle } from "@t3tools/client-runtime/zerops";
 
-// witness: packages/client-runtime/src/zerops/releaseCarried.ts | changes.length === 1 ? changeTitle(changes[0].title) : `${changes.length} changes` → changeTitle(changes[0].title)
+// witness: packages/client-runtime/src/zerops/releaseCarried.ts | changes.length === 1 ? changes[0].title : `${changes.length} changes` → changes[0].title
 it("MN271: A production release that carries several changes names their count, and a retry of the same set points to the release it retries", () => {
   const first = { repo: "api", number: 1, title: "Add a status page" };
   const second = { repo: "api", number: 2, title: "Replace the application" };

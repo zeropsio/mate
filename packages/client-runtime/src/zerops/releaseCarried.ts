@@ -11,7 +11,6 @@
  */
 
 import type { FlowReleaseRow } from "./release.ts";
-import { changeTitle } from "./projectFlow.ts";
 import { historyLine } from "./groupHistory.ts";
 import { shortCommit } from "./release.ts";
 import { movedCount, type Moved } from "./releaseCompare.ts";
@@ -141,6 +140,6 @@ export function releaseTitle(
       of: before.tag,
       text: `Same changes as ${before.tag}, released again`,
     };
-  const title = changes.length === 1 ? changeTitle(changes[0].title) : `${changes.length} changes`;
+  const title = changes.length === 1 ? changes[0].title : `${changes.length} changes`;
   return { kind: "change", text: title };
 }

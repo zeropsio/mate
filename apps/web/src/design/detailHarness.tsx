@@ -555,8 +555,8 @@ const ACME_REFUSED_RELEASES: ReadonlyArray<FlowRelease> = [
           number: 31 - index,
           title:
             index === 0
-              ? "Keep sign-ins in the database (#17)"
-              : "Remember who is signed in across restarts (#16)",
+              ? "Keep sign-ins in the database"
+              : "Remember who is signed in across restarts",
         },
       ],
       commitCount: 1,
@@ -656,7 +656,7 @@ const RELAY_ROUTES = [
 /** Three changes merged since v0.1.13, waiting for a release that goes live. */
 const MERGED_THREE = [
   {
-    ...change(31, "Keep sign-ins in the database (#17)", "p-juno", 0.3, true),
+    ...change(31, "Keep sign-ins in the database", "p-juno", 0.3, true),
     pullRequest: {
       number: 17,
       url: "https://github.com/acme/storefront/pull/17",
@@ -664,7 +664,7 @@ const MERGED_THREE = [
     },
   },
   {
-    ...change(30, "Remember who is signed in across restarts (#16)", "p-juno", 2, true),
+    ...change(30, "Remember who is signed in across restarts", "p-juno", 2, true),
     pullRequest: {
       number: 16,
       url: "https://github.com/acme/storefront/pull/16",
@@ -698,7 +698,7 @@ const ACME_RELEASING: ReadonlyArray<FlowRelease> = [
     history: {
       ranges: [],
       changes: [
-        { repo: "appdev", number: 30, title: "Remember who is signed in across restarts (#16)" },
+        { repo: "appdev", number: 30, title: "Remember who is signed in across restarts" },
         { repo: "appdev", number: 29, title: "Show the delivery estimate on the product page" },
       ],
       commitCount: 2,

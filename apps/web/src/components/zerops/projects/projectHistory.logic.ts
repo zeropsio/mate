@@ -6,7 +6,6 @@ import {
   releaseFailureLine,
   type ReleaseFailure,
 } from "@t3tools/client-runtime/zerops";
-import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { changeWorkTitle, type WorkTitleRows } from "@t3tools/client-runtime/zerops/work/workTitle";
 
 /** How many releases History shows before *Show all*. */
@@ -16,11 +15,11 @@ const HISTORY_RELEASES = 5;
 export type HistoryReleaseInput = Pick<FlowReleaseRow, "tag" | "taggedAt"> &
   Partial<Pick<FlowReleaseRow, "verdict" | "rollbackOf" | "standing" | "history" | "by">>;
 
-/** A change a release recorded putting live: its recorded title, and its row where it is read. */
+/** A change a release recorded putting live: its Work title, and its row where it is read. */
 export interface HistoryChange {
   readonly repository: string;
   readonly number: number;
-  /** Its title as the release recorded it, without GitHub's trailing `(#n)`. */
+  /** Its Work row's title (`changeWorkTitle`). */
   readonly title: string;
   /** The change as the project's merged changes read it: its Mate and when it landed. */
   readonly pull: FlowPullRequest | undefined;
@@ -102,7 +101,7 @@ export function historyReleases<R extends HistoryReleaseInput>(input: {
       recorded: release.history?.changes.map((recorded) => ({
         repository: recorded.repo,
         number: recorded.number,
-        title: changeTitle(changeWorkTitle(recorded, input.workRows)),
+        title: changeWorkTitle(recorded, input.workRows),
         pull: changes.find(
           (change) => change.repository === recorded.repo && change.number === recorded.number,
         ),

@@ -178,7 +178,6 @@ import { useDeployAnswerFollowing } from "~/zerops/activity/useDeployAnswerFollo
 import { Button, InlineButton } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
 import { GitBrowserLink, gitCodeLink } from "../gitBrowser/GitBrowserLink";
-import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { Text } from "~/components/ui/text";
 
 type ReleaseTarget = Extract<ReviewTarget, { readonly kind: "release" | "rollback" }>;
@@ -330,8 +329,6 @@ function reviewRowsOf(
         : reviewAge(row.mergedAt, names.now)?.toLowerCase();
     return {
       ...row,
-      // GitHub's `(#n)`, every one a squash stacked on it, is no part of its title.
-      title: changeTitle(row.title),
       ...(mate === undefined ? {} : { face: { tint: mate.tint, shape: mate.shape } }),
       ...(mateName === undefined ? {} : { mate: mateName }),
       sub: [mateName, age === undefined ? undefined : `merged ${age}`]
