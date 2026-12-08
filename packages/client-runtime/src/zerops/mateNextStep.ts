@@ -307,11 +307,11 @@ export function changeStandingLine(
   };
 }
 
-/** The ink used for Work standing on compact change rows. */
+/** The ink used for Work standing on compact change rows: failed or waiting on the reader, amber. */
 export function workChangeTone(step: WorkStep | undefined): ServiceStatusToneId {
   if (step === undefined) return "off";
   const tone = workRungTone(step);
-  if (tone === "failed") return "attention";
+  if (tone === "failed" || tone === "your-turn") return "attention";
   if (tone === "busy") return "busy";
   if (step.state === "merged" || step.state === "live") return "ok";
   return "off";

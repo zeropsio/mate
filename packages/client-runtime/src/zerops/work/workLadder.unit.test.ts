@@ -4,7 +4,15 @@ import { expect, it } from "vite-plus/test";
 
 import { acceptingPreviewBuild } from "../__fixtures__/acceptingPreviewBuild.ts";
 import { STOP_WORDS, WORK_CELLS, workCellText, type WorkCellId } from "../phaseWords.ts";
-import { workLadder, workLine, workProgress, type WorkLadderHistory } from "./workLadder.ts";
+import { currentWorkLine, mateDot } from "../mateLine.ts";
+import { workChangeTone } from "../mateNextStep.ts";
+import {
+  workLadder,
+  workLine,
+  workProgress,
+  workRungTone,
+  type WorkLadderHistory,
+} from "./workLadder.ts";
 import { workStep, type WorkStep } from "./workStep.ts";
 
 const reader = { mateName: "Wren", person: () => undefined };
@@ -131,7 +139,6 @@ it("WSA91: Work has four rungs. Backlog stands before them, ended Work has no la
     [step("D3", true), "your-turn"],
     [step("C1"), "busy"],
     [step("C8", true), "failed"],
-    [step("C13"), "failed"],
     [step("M14b"), "failed"],
     [step("M2+M14", true), "failed"],
     [step("L1"), "quiet"],
@@ -144,6 +151,41 @@ it("WSA91: Work has four rungs. Backlog stands before them, ended Work has no la
     expect(ladder.now.tone).toBe(tone);
     expect(ladder.rungs.find(({ state }) => state === "current")?.tone).toBe(tone);
   }
+});
+
+// witness: packages/client-runtime/src/zerops/work/workLadder.ts | if (row.cell === "C8" || row.cell === "M14b") return "failed"; → if (row.cell === "C8" || row.cell === "C13" || row.cell === "M14b") return "failed";
+it("WSA160: A change a disconnected GitHub blocks waits on the reader HQ asks to reconnect on the menu, the pill, the Board and compact change rows alike, and on nobody else, never failed; breaks: the Board paints it red while the menu and the pill say it waits on you", () => {
+  const key = "c:web:25";
+  const standing = {
+    draft: null,
+    change: { kind: "blocked", reason: "GitHub disconnected" },
+  } as const;
+  const reconnect = { kind: "reconnect", since: at } as const;
+  const title = "Refresh app search";
+  const nav = { key, title, state: "checked", standing, liveTag: null, busy: [], failed: [] };
+  const row = {
+    change: { repo: "web", number: 25 },
+    mine: true,
+    mate: "wren",
+    title,
+    state: "checked",
+    standing,
+  } as const;
+
+  const asked = workStep({ ...row, ask: reconnect }, {}, reader);
+  expect(asked).toMatchObject({ cell: "C13", waits: true });
+  expect(asked.tone).not.toBe("failed");
+  expect(workRungTone(asked)).toBe("your-turn");
+  expect(workChangeTone(asked)).toBe("attention");
+  expect(mateDot(currentWorkLine({ work: nav }, [], { [key]: reconnect }), false)).toBe(
+    "attention",
+  );
+
+  const unasked = workStep({ ...row, ask: null }, {}, reader);
+  expect(unasked).toMatchObject({ cell: "C13", waits: false });
+  expect(workRungTone(unasked)).toBe("quiet");
+  expect(workChangeTone(unasked)).toBe("off");
+  expect(mateDot(currentWorkLine({ work: nav }, [], {}), false)).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/work/workLadder.ts | return at == null ? { text } : { text, at }; → return at == null ? { text } : { text };

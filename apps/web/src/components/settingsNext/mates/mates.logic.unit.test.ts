@@ -13,6 +13,7 @@ import { mateState, type MateViewerFacts } from "@t3tools/client-runtime/zerops/
 import {
   mateConnection,
   mateStateChip,
+  mateStateMark,
   mateStatusOf,
   mateStatusWords,
 } from "@t3tools/client-runtime/data/mateStatus";
@@ -117,6 +118,28 @@ it("SNM11: A ready Draft names HQ's selected change on the Overview card and Mat
     expect(text).toContain("#20");
     expect(text).not.toContain(oldMessage);
   }
+});
+
+// witness: packages/client-runtime/src/data/projections/mateStatus.ts | busy ? "info" : waits || work.readyDraft ? "warning" → busy ? "info" : work.readyDraft ? "warning"
+it("SNM33: A Mate whose change waits on the reader to reconnect GitHub carries the waiting mark its menu row wears on its Overview heading and Mates row, whoever its agent waits on, while its change mark keeps its stop's phase ink; a reader HQ does not ask sees no waiting mark; breaks: the Overview reads a change blocked by a disconnected GitHub without the amber the menu shows", () => {
+  const blocked = {
+    ...readyDraft,
+    state: "checked",
+    standing: { draft: null, change: { kind: "blocked", reason: "GitHub disconnected" } },
+  } as const satisfies HqCurrentWork;
+  const reconnect = {
+    [blocked.key]: { kind: "reconnect", since: "2026-12-08T10:00:00.000Z" },
+  } as const;
+  const chip = (asks: Readonly<Record<string, HqWorkAsk>>, waitsOnViewer: boolean) =>
+    mateStateChip({
+      ...runningMate,
+      waitsOnViewer,
+      work: currentWorkLine({ work: blocked }, [], asks),
+    });
+  const asked = chip(reconnect, false);
+  expect(mateStateMark(asked)).toBe("warning");
+  expect(asked.row?.mark).toMatchObject({ kind: "change", tone: "own" });
+  expect(mateStateMark(chip({}, true))).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/data/projections/mateStatus.ts | ? `#${number} ${work.phase}` → ? `#${number} ${busy ? "Working" : work.phase}`

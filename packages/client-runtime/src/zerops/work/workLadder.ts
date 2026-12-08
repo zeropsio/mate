@@ -211,12 +211,16 @@ export function workProgress(row: WorkStep, evidence: WorkProgressEvidence = {})
 type WorkRungState = "passed" | "failed" | "current" | "future";
 export type WorkRungTone = WorkStep["tone"] | "your-turn" | "unknown";
 
-/** The signal for Work's current position, also used in compact change summaries. */
+/**
+ * The signal for Work's current position, also used in compact change summaries. A change GitHub's
+ * lost connection blocks (C13) failed nothing: it waits on whoever HQ asks to reconnect, as the
+ * menu and the pill read the same step.
+ */
 export function workRungTone(row: WorkStep): WorkRungTone {
   if (row.cell === "unknown" || row.cell === "L3" || row.cell === "M10" || row.cell === "M16")
     return "unknown";
   if (row.tone !== "quiet") return row.tone;
-  if (row.cell === "C8" || row.cell === "C13" || row.cell === "M14b") return "failed";
+  if (row.cell === "C8" || row.cell === "M14b") return "failed";
   return row.waits ? "your-turn" : "quiet";
 }
 
