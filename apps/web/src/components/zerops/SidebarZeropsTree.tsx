@@ -1463,8 +1463,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       releases: flow,
       untold: flow?.releaseUntold ?? NO_UNTOLD,
     });
-    const stopName = (stop: GroupFlowStop) =>
-      projectNameInApp(stopItem(stop.id)?.project) || stop.name;
+    const stopName = placeFacts.nameOf;
     const stages = projectFlow.stages.map((stop) => ({ name: stopName(stop), stop }));
     // Where each stop is and how its releases went is HQ's word, as last read (`hqLink`).
     const prodChip = group === undefined ? undefined : placeFacts.chip;

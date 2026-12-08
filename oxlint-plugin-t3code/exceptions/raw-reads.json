@@ -428,7 +428,7 @@
   "GroupFlowInput": 5,
   "GroupFlowProduction": 3,
   "GroupFlowReads": 3,
-  "GroupFlowStop": 10,
+  "GroupFlowStop": 9,
   "GroupRowTone": 6,
   "HISTORY_CUT_KIND": 1,
   "HQ_AWAY_BUDGET_MS": 1,

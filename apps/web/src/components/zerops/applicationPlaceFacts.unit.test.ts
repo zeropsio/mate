@@ -30,7 +30,7 @@ const facts = (releasesRead: "unread" | "answered" | "refused") =>
       main: { head: undefined, hasCode: undefined, notLive: 0, notLiveAtLeast: false },
     },
     itemOf: () => ({
-      project: { id: "p-prod", status: "ACTIVE" },
+      project: { id: "p-prod", name: "p-prod", status: "ACTIVE" },
       services: { statuses: [{ hostname: "app", status: "ACTIVE", runtime: true }] },
     }),
     environments: undefined,

@@ -13,7 +13,7 @@ import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { CanonicalGroup, GroupFlow } from "@t3tools/client-runtime/zerops";
 import { useMemo } from "react";
 
-import type { ReleaseFailure } from "@t3tools/client-runtime/zerops";
+import { projectNameInApp, type ReleaseFailure } from "@t3tools/client-runtime/zerops";
 import { deployActivatedAt, type Deployment } from "@t3tools/client-runtime/zerops/flow";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 
@@ -247,8 +247,10 @@ export function applicationPlaceFacts<T extends PlaceItem>(input: {
   const prodItem = prodStop === undefined ? undefined : itemOf(prodStop.id);
   const prodDeployment = prodStop === undefined ? undefined : deploymentsOf(prodStop.id);
   const prodServing = servingOf(prodItem);
+  const nameOf = (stop: { readonly id: string; readonly name: string }) =>
+    projectNameInApp(itemOf(stop.id)?.project) || stop.name;
   const stages = flow.stages.map((stop) => ({
-    name: stop.name,
+    name: nameOf(stop),
     stop,
     serving: servingOf(itemOf(stop.id)),
   }));
@@ -287,6 +289,11 @@ export function applicationPlaceFacts<T extends PlaceItem>(input: {
   // The release on its way, where it is a roll back: production's line says what it goes back to.
   const rollsBackTo = chip?.rollsBackTo;
   return {
+    /**
+     * A place's name as every surface writes it: its project's name under the application (a
+     * devstage's Mate name), else the name HQ's environment row carries.
+     */
+    nameOf,
     releases,
     chip,
     /** The stages' one chip: each stage named, in the worst state any of them is in. */
