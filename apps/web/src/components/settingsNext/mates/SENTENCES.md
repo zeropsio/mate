@@ -1,4 +1,4 @@
-next: SNM28
+next: SNM29
 
 - SNM1 — Project Settings renders the Mates HQ lists for that project in HQ order, including a Mate still being created.
 - SNM3 — The tab and Mate page show only the actions offered to the viewer at that stage of the Mate's life.
@@ -23,4 +23,4 @@ next: SNM28
 - SNM25 — The Tools summary names enabled tools the Mate's person added, excluding built-in, repository and disabled tools.
 - SNM26 — The same Mate state reads the same word on the left menu's row, the Mates row, the Mate's page and the projects screen's next step, for a stopped computer and for a run that broke off; breaks: one surface words the state its own way.
 - SNM27 — A Mate's page gives a Basic-user colleague Start, Restart and Update, which Zerops gives them, and a Read-only colleague neither; both read its rows and neither is offered the operator's verbs; breaks: a Basic-user colleague is left without the Restart Zerops gives them, or a Read-only colleague is offered Update
-- SNM+1 — The project's Mates, which the Mates tab and the Overview both list, include its automated Mate, marked automated on both; breaks: the project's Mates leave out its automated Mate, or its row carries no automated mark
+- SNM28 — The project's Mates, which the Mates tab and the Overview both list, include its automated Mate, marked automated on both; breaks: the project's Mates leave out its automated Mate, or its row carries no automated mark

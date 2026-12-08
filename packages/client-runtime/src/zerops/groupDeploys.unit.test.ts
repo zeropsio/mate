@@ -63,7 +63,7 @@ it("ZV188: A release's creation HQ refused is told apart from one Zerops failed 
 });
 
 // witness: packages/client-runtime/src/zerops/groupDeploys.ts | (!utilities.has(repo.name) || repo.remote != null || repo.follows !== undefined), → (utilities.size === 0 || repo.remote != null || repo.follows !== undefined),
-it("ZV+1: The project's repositories are every repository HQ holds, one no runtime builds from included, except the recipe's own and a utility's copy, which a person's GitHub connection lists again; breaks: the Code tab hides a repository the Delete page deletes with the project", () => {
+it("ZV572: The project's repositories are every repository HQ holds, one no runtime builds from included, except the recipe's own and a utility's copy, which a person's GitHub connection lists again; breaks: the Code tab hides a repository the Delete page deletes with the project", () => {
   const sha = "a".repeat(40);
   const stage = {
     state: "present",

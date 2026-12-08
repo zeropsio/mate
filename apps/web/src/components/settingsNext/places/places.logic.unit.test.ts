@@ -343,7 +343,7 @@ it("SNL14: A place's resources hold their room while they are read and stand abs
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | label: pushed ? address : git.links.length === 1 ? "branch" : repo, → label: pushed ? repo : git.links.length === 1 ? "branch" : repo,
-it("SNL+1: A Stage delivered to a Git branch reads on Places as that branch and the address it is pushed to, never as a row of the project's repository that feeds it; breaks: the Stage shows the repository's name where Overview and the pill show its branch", () => {
+it("SNL15: A Stage delivered to a Git branch reads on Places as that branch and the address it is pushed to, never as a row of the project's repository that feeds it; breaks: the Stage shows the repository's name where Overview and the pill show its branch", () => {
   const html = renderToStaticMarkup(stateElement(places, "git-stage"));
   const [, stage = ""] = html.split('data-settings-place-row="stage"');
   expect(stage).toContain("weather-stage");

@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { tabsIntoMenu } from "./tabStrip.logic.ts";
 
 // witness: apps/web/src/components/ui/tabStrip.logic.ts | if (tab === undefined || tab.id === activeId) continue; → if (tab === undefined) continue;
-it("UI+1: A tab strip that folds into its ⋯ menu moves its last tabs there, never the open one, until the rest fit beside the press, and moves none while every tab fits; breaks: on a phone the strip cuts a tab's name or folds away the open tab", () => {
+it("UI3: A tab strip that folds into its ⋯ menu moves its last tabs there, never the open one, until the rest fit beside the press, and moves none while every tab fits; breaks: on a phone the strip cuts a tab's name or folds away the open tab", () => {
   const tabs = [
     { id: "overview", width: 80 },
     { id: "places", width: 64 },

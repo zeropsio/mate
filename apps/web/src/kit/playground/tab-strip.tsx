@@ -35,7 +35,7 @@ const FOLDS = variantsOf<NonNullable<ComponentProps<typeof TabStrip>["fold"]>>({
   icons: true,
   menu: true,
 });
-/** The strip's room, in rem: past what its names fit, the other tabs fold to their icons. */
+/** The strip's room, in rem: past what its names fit, the other tabs fold to their icons, or with fold="menu" the last ones move into ⋯. */
 const WIDTHS = {
   "20": "flex h-10 w-80 items-center border border-border bg-background px-2",
   "30": "flex h-10 w-[30rem] items-center border border-border bg-background px-2",

@@ -1,4 +1,4 @@
-next: MN528
+next: MN529
 
 - MN525 — A menu row draws one mark, a ⚙: a project's head opens the project's page, a Mate's row opens its Mate's page under that head wherever HQ lists it among the project's Mates, a project's only Mate's row opens the project's page only where HQ lists it not, and an unlisted Mate in no project has none; breaks: a project's only Mate's ⚙ opens the project's page instead of the Mate's, or a row draws a ⚙ and a project page mark side by side
 - MN526 — A menu row's title line ends at rest with its time and no mark, under the mouse or the keyboard's focus with its ⚙ in the time's place on that line, on touch with the time and the ⚙ after it even while a keyboard moves the focus there, and a row with no control keeps its time; breaks: on a phone the ⚙ covers the time, on a tablet with a keyboard the focus blanks the time before its ⚙, or the ⚙ stands on a line of its own under the time
@@ -312,4 +312,4 @@ next: MN528
 - MN517 — A press on a Draft opens the Draft's preview for a Basic-user colleague and its address for a Read-only one, whose role starts nothing in the container; breaks: a Read-only colleague's press starts the preview the Mate refuses
 - MN519 — For one Stage still serving its previous merge while the next one builds, Places, the Overview and the project's addresses write the running version's one label, and Places and the Overview say the one standing the Stage standing owner gives; breaks: one surface names the building commit or words the Stage on its own
 - MN523 — The Board's address opens its Task sources page in `?sub=sources` and one source's form in `&source=<kind>`, a kind it does not know leaving the list, and no work's sheet stands over either; breaks: a pasted form address opens the Board's lanes, or an unknown kind opens an empty form
-- MN+1 — The Delete page lists the project's repositories as the Code tab lists them, and its setup files apart; breaks: Delete lists a utility's copy the Code tab never shows, or loses the setup files
+- MN528 — The Delete page lists the project's repositories as the Code tab lists them, and its setup files apart; breaks: Delete lists a utility's copy the Code tab never shows, or loses the setup files
