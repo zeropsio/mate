@@ -3032,7 +3032,7 @@ function ConversationView(props: ChatViewProps) {
   const {
     addresses: appAddresses,
     changes: addressChanges,
-    crewCopies,
+    browserAddresses,
     read: appAddressesRead,
     from: appAddressesFrom,
   } = useConversationAddresses(activeThreadRef);
@@ -5912,7 +5912,7 @@ function ConversationView(props: ChatViewProps) {
 
     const tabs = (
       <RightPanelTabs
-        addresses={appAddresses}
+        addresses={browserAddresses}
         mode={shouldUseRightPanelSheet ? "sheet" : "inline"}
         {...(shouldUseRightPanelSheet
           ? {}
@@ -5982,8 +5982,7 @@ function ConversationView(props: ChatViewProps) {
           threadRef={threadRef}
           surfaces={rightPanelState.surfaces}
           activeSurfaceId={activeRightPanelSurface?.id ?? null}
-          addresses={appAddresses}
-          crewCopies={crewCopies}
+          addresses={browserAddresses}
           read={appAddressesRead}
           from={appAddressesFrom}
           groupId={viewGroupId}

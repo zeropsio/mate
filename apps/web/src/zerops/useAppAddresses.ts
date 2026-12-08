@@ -201,7 +201,7 @@ export function useAppAddresses(
     ...mateFacts.map(({ mate }) => mate.projectId),
     ...stops.flatMap(({ projectId }) => (projectId === undefined ? [] : [projectId])),
   ]);
-  const { addresses, mateReads, placeVersions, crewCopies } = useMemo(() => {
+  const { addresses, mateReads, placeVersions, browserAddresses } = useMemo(() => {
     const mateReads = new Map<string, AppMateAddressRead>();
     const mates = mateFacts.map(({ mate, sitesReadLeases }) => {
       const observedCopies =
@@ -248,11 +248,23 @@ export function useAppAddresses(
         ),
       };
     });
+    const addresses = appAddresses({
+      places: stops,
+      mates,
+      runVersions,
+      services,
+      formatMoment,
+    }).map(namedAddress);
     return {
-      addresses: appAddresses({ places: stops, mates, runVersions, services, formatMoment }).map(
-        namedAddress,
-      ),
-      crewCopies: mates.flatMap(({ crewCopies }) => crewCopies),
+      addresses,
+      // What a conversation's browser shows and its panel tab names: the application's addresses,
+      // then the crew's copies at hosts not already among them.
+      browserAddresses: [
+        ...addresses,
+        ...mates
+          .flatMap(({ crewCopies }) => crewCopies)
+          .filter(({ host }) => !addresses.some((address) => address.host === host)),
+      ],
       placeVersions: placeVersionLines(stops, formatMoment).map(namedPlaceVersion),
       mateReads,
     };
@@ -313,7 +325,7 @@ export function useAppAddresses(
     read,
     from,
     changes: standing.history,
-    crewCopies,
+    browserAddresses,
     placeVersions,
     mateReads,
     runVersions,

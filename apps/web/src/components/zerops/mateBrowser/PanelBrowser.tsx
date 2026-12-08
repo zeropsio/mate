@@ -1,6 +1,5 @@
 import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/zerops";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { useMemo } from "react";
 
 import { useRightPanelStore, type RightPanelSurface } from "~/rightPanelStore";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
@@ -15,7 +14,6 @@ export function PanelBrowser({
   surfaces,
   activeSurfaceId,
   addresses,
-  crewCopies = [],
   read,
   from,
   groupId,
@@ -23,25 +21,18 @@ export function PanelBrowser({
   readonly threadRef: ScopedThreadRef;
   readonly surfaces: readonly RightPanelSurface[];
   readonly activeSurfaceId: string | null;
+  /** What it shows: the application's addresses and the crew's copies (`useAppAddresses`). */
   readonly addresses: ReadonlyArray<AppAddress>;
-  readonly crewCopies?: ReadonlyArray<AppAddress>;
   readonly read: AppAddressesRead;
   readonly from: VersionsFrom;
   readonly groupId: string | undefined;
 }) {
   const surface = surfaces.find((each) => each.kind === "browser");
-  const listed = useMemo(
-    () => [
-      ...addresses,
-      ...crewCopies.filter(({ host }) => !addresses.some((address) => address.host === host)),
-    ],
-    [addresses, crewCopies],
-  );
   if (surface?.kind !== "browser") return null;
   return (
     <div className={surface.id === activeSurfaceId ? "h-full min-h-0" : "hidden"}>
       <MateBrowser
-        addresses={listed}
+        addresses={addresses}
         from={from}
         groupId={groupId}
         onShow={(url) => useRightPanelStore.getState().openSite(threadRef, url)}
