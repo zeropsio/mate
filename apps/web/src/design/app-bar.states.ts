@@ -6,8 +6,9 @@ export default {
     { id: "p1-calm", label: "Nothing in flight: no stops" },
     { id: "p114-both-stops", label: "Work at both stops, In progress waiting on the reader" },
     {
-      id: "p1-loose",
-      label: "A started task with unpublished work, and work no task claims, in the Mate's popover",
+      id: "p1-asked-task",
+      label:
+        "A failed task HQ holds in progress, asking the reader to try again, in the Mate's popover",
     },
     { id: "p2-empty", label: "The Mate's popover with no work" },
     { id: "p3-crews-free", label: "Three crews, none at work: their faces at rest" },

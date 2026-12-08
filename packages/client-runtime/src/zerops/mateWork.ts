@@ -1,4 +1,3 @@
-import { isCrewBranch } from "@t3tools/shared/crewBranches";
 import type { HqMateWork } from "@t3tools/shared/hqStream";
 
 export type MateWorkLine = HqMateWork["lines"][number];
@@ -9,20 +8,6 @@ export function isUnattachedWork(line: WorkLine): boolean {
   return (
     line.change === undefined &&
     (line.unsaved > 0 || line.unpushed > 0 || line.writes !== undefined)
-  );
-}
-
-/**
- * A crew's own copy of the code, or a branch it keeps for one: a crewmate's or a helper's copy, a
- * tree leased for a crewmate, and what a finished run left under the crew's branch names. It is the
- * crew's work, told by the crew, never a work of its Mate's.
- */
-export function isCrewWork(line: WorkLine): boolean {
-  return (
-    line.kind === "crew-copy" ||
-    line.kind === "helper" ||
-    line.holder?.crewmate !== undefined ||
-    isCrewBranch(line.branch)
   );
 }
 

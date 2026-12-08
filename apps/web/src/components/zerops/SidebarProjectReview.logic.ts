@@ -19,7 +19,6 @@ import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 
 import type { HqMateWork } from "@t3tools/shared/hqStream";
-import { isCrewWork, isUnattachedWork } from "@t3tools/client-runtime/zerops";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import {
   changePressWords,
@@ -34,7 +33,6 @@ import {
   type WorkStep,
 } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateFlowChange } from "@t3tools/client-runtime/zerops/projectFlow";
-import { changeWorkTitle, type WorkTitleRow } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import {
@@ -206,84 +204,23 @@ export function mateStandingRows(
     .map(({ line }) => line);
 }
 
-type WorkLine = HqMateWork["lines"][number];
-type WorkChange = Pick<MateFlowChange, "repo" | "number"> & {
-  /** HQ's Work verdict, on the change's detail record only. */
-  readonly work?: WorkTitleRow | undefined;
-  readonly branch?: string | undefined;
-};
-
-interface WorkWriter {
-  readonly piece: string;
-  readonly name?: string | undefined;
-}
-
-interface MateWorkRow {
-  readonly key: string;
-  readonly branch: string;
-  readonly kind: WorkLine["kind"];
-  readonly phraseKey: "workspace" | "crew-copy" | "helper" | "branch";
-  readonly unsaved: number;
-  readonly unpushed: number;
-  readonly writer?: WorkWriter | undefined;
-  /** The Board task whose work it holds, as the Mate's inventory names it. */
-  readonly taskId?: string | undefined;
-  /** A crew's own copy or branch (`isCrewWork`). */
-  readonly crew?: true | undefined;
-}
-
 interface ChangeWriters {
   readonly crewmates: ReadonlyArray<string | undefined>;
   readonly helpers: number;
 }
 
 export interface MateWorkRows {
-  readonly notDraftYet: ReadonlyArray<MateWorkRow>;
   /** Change numbers belong to their repository. */
   readonly writersByChange: ReadonlyMap<string, ReadonlyMap<number, ChangeWriters>>;
-  readonly beads: number;
-  readonly lastSeen: string | null;
 }
 
-const noWork: MateWorkRows = {
-  notDraftYet: [],
-  writersByChange: new Map(),
-  beads: 0,
-  lastSeen: null,
-};
+const noWork: MateWorkRows = { writersByChange: new Map() };
 
-const workPhrases = {
-  lease: "workspace",
-  worktree: "workspace",
-  "crew-copy": "crew-copy",
-  helper: "helper",
-  branch: "branch",
-} as const;
-
-/**
- * HQ supplies the attachment. The Work title on the record of the change on a branch only
- * supplies words for an unattached writer.
- */
-export function mateWorkRows(
-  work: HqMateWork | undefined,
-  changes: ReadonlyArray<WorkChange>,
-  linked: boolean,
-): MateWorkRows {
+/** HQ supplies the attachment: the crewmates and helpers writing on each of the Mate's changes. */
+export function mateWorkRows(work: HqMateWork | undefined): MateWorkRows {
   if (work === undefined) return noWork;
-  const titles = new Map(
-    changes.flatMap((change) =>
-      change.branch === undefined
-        ? []
-        : [[JSON.stringify([change.repo, change.branch]), changeWorkTitle(change)] as const],
-    ),
-  );
-  const unattached: WorkLine[] = [];
   const writersByChange = new Map<string, Map<number, ChangeWriters>>();
   for (const line of work.lines) {
-    if (isUnattachedWork(line)) {
-      unattached.push(line);
-      continue;
-    }
     if (line.change === undefined || line.writes === undefined) continue;
     if (line.kind !== "crew-copy" && line.kind !== "helper") continue;
     const repo = writersByChange.get(line.repo) ?? new Map<number, ChangeWriters>();
@@ -295,43 +232,7 @@ export function mateWorkRows(
     });
     writersByChange.set(line.repo, repo);
   }
-  const notDraftYet = unattached
-    .sort(
-      (left, right) =>
-        Number(right.writes !== undefined) - Number(left.writes !== undefined) ||
-        right.unsaved - left.unsaved ||
-        left.branch.localeCompare(right.branch, "en") ||
-        left.repo.localeCompare(right.repo, "en") ||
-        left.host.localeCompare(right.host, "en"),
-    )
-    .map((line): MateWorkRow => {
-      const { repo, host, branch, kind, unsaved, unpushed, writes } = line;
-      const taskId = line.holder?.taskId;
-      return {
-        key: JSON.stringify([repo, host, branch]),
-        branch,
-        kind,
-        phraseKey: workPhrases[kind],
-        unsaved,
-        unpushed,
-        ...(taskId === undefined ? {} : { taskId }),
-        ...(isCrewWork(line) ? { crew: true as const } : {}),
-        ...(writes !== undefined
-          ? {
-              writer: {
-                piece: titles.get(JSON.stringify([repo, writes])) ?? writes,
-                name: line.holder?.crewmate?.name,
-              },
-            }
-          : {}),
-      };
-    });
-  return {
-    notDraftYet,
-    writersByChange,
-    beads: notDraftYet.length,
-    lastSeen: linked ? null : work.at,
-  };
+  return { writersByChange };
 }
 
 /** The strip can describe live crew work on a Draft even when the pill has no reason to show it. */
@@ -389,16 +290,16 @@ export function useZeropsMateStanding(
   );
   const changes = useAtomValue(changesAtom);
   const hqLive = useAtomValue(shownHqNavigationAtom, (read) => read.link.kind === "live");
-  const report = useHqAppMateWork(groupId)[projectId ?? ""];
+  // The strip names who writes on each Draft; the pill reads none of the Mate's copies.
+  const report = useHqAppMateWork(surface === "pill" ? undefined : groupId)[projectId ?? ""];
   const appIds = useMemo(() => (groupId === undefined ? [] : [groupId]), [groupId]);
   const detailRead = useHqAppDetails(appIds)[groupId ?? ""];
   const detail = detailRead?.failure === null ? detailRead.changes : undefined;
   const person = useHqPersonNames(orgId ?? undefined);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const mateName = mate?.name;
-  const { rows, inventory } = useMemo(() => {
-    if (projectId === undefined || mateName === undefined)
-      return { rows: NO_ROWS, inventory: undefined };
+  const rows = useMemo(() => {
+    if (projectId === undefined || mateName === undefined) return NO_ROWS;
     const clock = (iso: string) => formatShortTimestamp(iso, timestampFormat);
     const reader: StandingReader = {
       mateName,
@@ -414,22 +315,10 @@ export function useZeropsMateStanding(
       mateDetails?.map((change) => ({ ...change, hasHead: change.head !== null })) ??
       changes?.filter((change) => change.mateProjectId === projectId) ??
       [];
-    const work = mateWorkRows(report?.work, mateDetails ?? mateChanges, report?.linked === true);
     const asks = workAsksOf(waits);
-    return {
-      rows:
-        surface === "pill"
-          ? mateStandingRows(mateChanges, reader, undefined, previews, asks)
-          : mateWorkStandingRows(mateChanges, reader, work, previews, asks),
-      inventory:
-        surface === "pill" && work.notDraftYet.length > 0
-          ? {
-              rows: work.notDraftYet,
-              mateName,
-              lastSeen: work.lastSeen === null ? null : clock(work.lastSeen),
-            }
-          : undefined,
-    };
+    return surface === "pill"
+      ? mateStandingRows(mateChanges, reader, undefined, previews, asks)
+      : mateWorkStandingRows(mateChanges, reader, mateWorkRows(report?.work), previews, asks);
   }, [
     changes,
     detail,
@@ -438,7 +327,6 @@ export function useZeropsMateStanding(
     previews,
     projectId,
     report?.work,
-    report?.linked,
     surface,
     timestampFormat,
     userId,
@@ -448,7 +336,6 @@ export function useZeropsMateStanding(
     groupId,
     orgId,
     rows,
-    inventory,
     changes,
     // The start strip needs a successful read. The standing rows can use held detail.
     detail: detailRead?.failure === null ? detail : undefined,

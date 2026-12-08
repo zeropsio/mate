@@ -10,6 +10,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { appWorkActiveRows, appWorkIsReading } from "@t3tools/client-runtime/data";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops";
 import { crewMenuFailureWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { builderPieces } from "@t3tools/client-runtime/zerops/crew/builderWork";
@@ -80,7 +81,6 @@ import { useMateReach, useMateWatching } from "~/zerops/useMateReadOnly";
 import { useOpenReview } from "~/zerops/review";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useOpenAddress } from "~/zerops/openInMatePanel";
-import { useRightPanelStore } from "~/rightPanelStore";
 import { useAppTaskSource, useBoardWaits } from "~/zerops/useTaskSourceSettings";
 
 import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
@@ -161,7 +161,6 @@ const AT_WORK = new Set([
 
 const NO_TASKS: never[] = [];
 const NO_DRAFTS: never[] = [];
-const NO_LOOSE_WORK: never[] = [];
 
 /** The Mate's face, where a conversation's opening hands its own face over. */
 const openingSlot = (face: ReactElement<MateFaceProps>) => (
@@ -310,7 +309,15 @@ function useProjectParts(groupId: string | null) {
   const tasksRead = useAppTaskSource("hqAppTasks", groupId).read.setting;
   // No application, nothing to read: its stops count nothing.
   const tasks = groupId === null ? NO_TASKS : tasksRead.state === "known" ? tasksRead.held : null;
-  const answer = useAppWork(groupId).answer;
+  const work = useAppWork(groupId);
+  const answer = work.answer;
+  // HQ's open Work of the application, once read: In progress and In review.
+  const openWork = useMemo(() => {
+    if (groupId === null) return NO_TASKS;
+    if (appWorkIsReading(work)) return null;
+    const { making, checked } = appWorkActiveRows(work);
+    return [...making, ...checked];
+  }, [groupId, work]);
   const offer = useReleaseOffer(groupId ?? "");
   const environments = useAppsEnvironments(
     useMemo(() => (groupId === null ? [] : [groupId]), [groupId]),
@@ -323,6 +330,7 @@ function useProjectParts(groupId: string | null) {
   );
   return {
     tasks,
+    openWork,
     live: answer?.live?.tag ?? null,
     release: {
       offered: offer.offered,
@@ -363,7 +371,7 @@ export function ProjectAppBar({
     mateProjectId: "",
     tasks: parts.tasks,
     works: [],
-    looseWork: NO_LOOSE_WORK,
+    openWork: parts.openWork,
     builderWork: [],
     crews: [],
     live: parts.live,
@@ -539,13 +547,7 @@ export function MateAppBar({
             need: line.asks ? (line.need ?? NEEDS_YOU_WORD) : null,
             failed: line.step.tone === "failed",
           })),
-    looseWork:
-      standing.inventory?.rows.map((row) => ({
-        key: row.key,
-        branch: row.branch,
-        taskId: row.taskId,
-        crew: row.crew,
-      })) ?? NO_LOOSE_WORK,
+    openWork: projectParts.openWork,
     builderWork: pieces,
     crews: crewsInput,
     live: projectParts.live,
@@ -624,9 +626,6 @@ export function MateAppBar({
         return;
       case "task":
         if (groupId !== null) openTask({ taskId: open.taskId, appId: groupId });
-        return;
-      case "code":
-        if (threadRef !== null) useRightPanelStore.getState().open(threadRef, "git");
         return;
     }
   };

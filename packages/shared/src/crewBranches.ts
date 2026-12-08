@@ -5,7 +5,3 @@
  */
 export const CREW_LANE_BRANCH_PREFIX = "crew/";
 export const CREW_LEASE_BRANCH_PREFIX = "crewtree/";
-
-/** Whether `branch` is one a crew keeps for itself. */
-export const isCrewBranch = (branch: string): boolean =>
-  branch.startsWith(CREW_LANE_BRANCH_PREFIX) || branch.startsWith(CREW_LEASE_BRANCH_PREFIX);

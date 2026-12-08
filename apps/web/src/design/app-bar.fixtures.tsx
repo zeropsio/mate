@@ -228,31 +228,22 @@ const CREWS_FREE_BAR: MateBar = {
 const READING_BAR: MateBar = { ...QUIET_BAR, board: null, inProgress: null, inReview: null };
 
 /**
- * P1: a started task whose work sits unpublished on the Mate's own branch (one row), and work on a
- * branch no task claims, named in words with its branch quiet.
+ * P1: a task HQ holds in progress for the Mate with no Draft yet, failed, asking the reader to let
+ * the Mate try again; the Mate's leftover branches stand nowhere.
  */
-const LOOSE_BAR: MateBar = {
+const ASKED_TASK_BAR: MateBar = {
   ...QUIET_BAR,
   inProgress: [
     {
-      key: "task:task-pots",
-      title: "Add pot sizes to plant cards",
+      key: "task:task-404",
+      title: "Add a 404 page",
       note: null,
       stop: 1,
-      waits: false,
-      word: "Not a Draft yet",
+      waits: true,
+      failed: true,
+      word: "Try again",
       crew: null,
-      open: { kind: "task", taskId: "task-pots" },
-    },
-    {
-      key: "loose:fix-cart-total",
-      title: "Work not in a Draft yet",
-      note: "fix-cart-total",
-      stop: 1,
-      waits: false,
-      word: "Not a Draft yet",
-      crew: null,
-      open: { kind: "code" },
+      open: { kind: "task", taskId: "task-404" },
     },
   ],
 };
@@ -769,7 +760,7 @@ export const appBarFixtures = {
   "p3-crews": stage(WIDE, BAR, { open: "crew" }),
   "p3-crews-free-open": stage(WIDE, CREWS_FREE_BAR, { open: "crew" }),
   "p4-reading": stage(WIDE, READING_BAR),
-  "p1-loose": stage(WIDE, LOOSE_BAR, { open: "mate" }),
+  "p1-asked-task": stage(WIDE, ASKED_TASK_BAR, { open: "mate" }),
   "p105-390-mate": stage(onPhone(390), BAR, { open: "mate" }),
   "p106-360-mate": stage(PHONE, BAR, { open: "mate" }),
   "p107-320-mate": stage(onPhone(320), BAR, { open: "mate" }),
