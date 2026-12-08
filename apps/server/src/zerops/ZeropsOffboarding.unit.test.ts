@@ -36,7 +36,6 @@ it.effect(
     Effect.gen(function* () {
       const owner = yield* Ref.make(EVA);
       const signIns = yield* memorySignInStore();
-      yield* signIns.heard({});
       const signedOut = yield* Ref.make<ReadonlyArray<SignOutTarget>>([]);
       const logins = [
         login("claudeAgent", "authorized", { default: true }),
@@ -72,7 +71,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/zeropsSignIns.ts | Effect.flatMap(decodeOwner), → Effect.as(undefined),
 it.effect(
-  "RH5: An owner change while the Mate is stopped signs out an inherited personal login once HQ names the new owner and supplies its signers after boot",
+  "RH5: An owner change while the Mate is stopped signs out an inherited personal login on the first check after boot, by the signers the Mate recorded before it stopped",
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -95,14 +94,13 @@ it.effect(
       });
 
       const before = yield* boot;
+      yield* before.signIns.save("owned", { by: JAN });
       expect(yield* before.service.checkNow).toBe(0);
       yield* Ref.set(owner, null);
       expect(yield* before.service.checkNow).toBe(0);
       yield* Ref.set(owner, JAN);
 
       const after = yield* boot;
-      expect(yield* after.service.checkNow).toBe(0);
-      yield* after.signIns.heard({ owned: JAN });
       expect(yield* after.service.checkNow).toBe(1);
       expect(yield* Ref.get(signedOut)).toEqual([{ loginId: "terminal" }]);
       expect(yield* after.service.checkNow).toBe(0);

@@ -1,22 +1,15 @@
 /**
- * Who signed each login in last, as this server knows it: the one record of whose a login is.
+ * Who signed each login in last, as this server saw it: the one record of whose a login is.
  *
  * The turn gate (`ZeropsProjectSigners`), the logins' rows and the Mate's overview to its HQ all
- * go by it. Two writers: the person this server watched sign a login in — the subject of the door
- * session that started it — and HQ, which keeps each login's last signer the Mate reported
- * (`lastSignedInBy`) and sends the map on the link (`signers`) once per link, after its first state.
- * That is how whose a login is outlives a restart, or a container that boots with nothing: the
- * server keeps no file of who may act. Until that map is heard once in this process (`mapHeard`), a
- * login without a signer is not known to be nobody's: the gate waits for it before saying so.
+ * go by it. One writer: the person this server watched sign a login in — the subject of the door
+ * session that started it. The record outlives a restart in the server's state directory
+ * (`sign-ins.json`, `{ [key]: { by, at, cleared? } }`), each sign-in kept with when it happened by
+ * this server's clock (`at`). HQ keeps no map the Mate reads back: a login whose signer this
+ * server never recorded is nobody's (d_da24f008), and its person signs it in again here.
  *
- * A sign-in watched here is kept with when it happened, by this server's clock (`signedAt`), in the
- * server's state directory (`sign-ins.json`, `{ [key]: { by, at } }`), because HQ's map names no
- * time and the Mate restarts on every update. The time is reported only while the login's signer is
- * the one that file names; a signer HQ's map fills in for another person has none. The Mate reports
- * that time to HQ (`lastSignedInAt`): a new one is a sign-in, which moves the Mate's owner in HQ.
- *
- * When the credential goes, its entry becomes display history and never authorizes a turn. A
- * personal credential with no signer counts as signed out once HQ's map has arrived.
+ * When the credential goes, its entry becomes display history (`cleared`) and never authorizes a
+ * turn.
  *
  * @module zeropsSignIns
  */
@@ -35,6 +28,7 @@ import * as Stream from "effect/Stream";
 
 import { writeFileStringAtomically } from "../atomicWrite.ts";
 import { ServerConfig } from "../config.ts";
+import { readKept } from "./keptFile.ts";
 
 /** One login's latest signer. */
 export interface SignInRecord {
@@ -50,26 +44,15 @@ export interface SignInStore {
   readonly load: Effect.Effect<SignInRecords>;
   /** The last recorded signer, including logins whose credentials are gone. */
   readonly lastSigners: Effect.Effect<Readonly<Record<string, ZeropsUserId>>>;
-  /**
-   * When the last recorded signer signed each login in (ISO 8601), for the sign-ins this server
-   * watched, before a restart too; a login whose signer another sign-in than the watched one
-   * named has none.
-   */
+  /** When the last recorded signer signed each login in (ISO 8601), before a restart too. */
   readonly signedAt: Effect.Effect<Readonly<Record<string, string>>>;
   /** Records that `record.by` signed the login `key` in now, stamped with this server's clock. */
   readonly save: (key: string, record: SignInRecord) => Effect.Effect<void>;
   readonly clear: (key: string) => Effect.Effect<void>;
-  /** Fill logins without a signer from HQ's `signers` frame; the map is heard from then on. */
-  readonly heard: (signers: Readonly<Record<string, ZeropsUserId>>) => Effect.Effect<void>;
-  /** Whether HQ's map was heard since this process started: before it, no signer says nothing. */
-  readonly mapHeard: Effect.Effect<boolean>;
   /** The last named owner whose hand-over this server handled. Used only for sign-out. */
   readonly offboardedOwner: Effect.Effect<ZeropsUserId | undefined>;
   readonly rememberOffboardedOwner: (owner: ZeropsUserId) => Effect.Effect<void>;
-  /**
-   * Fires after each save, clear or map that moved a record, and after the first map: whose a
-   * login is may have moved.
-   */
+  /** Fires after each save or clear that moved a record: whose a login is may have moved. */
   readonly changes: Stream.Stream<void>;
 }
 
@@ -80,35 +63,34 @@ const lastSignersOf = (records: SignInRecords): Readonly<Record<string, ZeropsUs
   Object.fromEntries(Object.entries(records).map(([key, record]) => [key, record.by]));
 
 /**
- * Fill gaps in `current` from HQ's map. Existing records, including logout history, stay in place.
- * `undefined` when nothing moves.
+ * A sign-in watched here: who signed the login in, when (ISO 8601) by this server's clock, and
+ * whether its credential went since.
  */
-const applySigners = (
-  current: SignInRecords,
-  signers: Readonly<Record<string, ZeropsUserId>>,
-): SignInRecords | undefined => {
-  const moved: Record<string, SignInRecord> = {};
-  for (const [key, by] of Object.entries(signers)) {
-    if (current[key] !== undefined) continue;
-    moved[key] = { by };
-  }
-  return Object.keys(moved).length === 0 ? undefined : { ...current, ...moved };
-};
+const SignIn = Schema.Struct({
+  by: ZeropsUserId,
+  at: Schema.String,
+  cleared: Schema.optionalKey(Schema.Literal(true)),
+});
+const SignIns = Schema.Record(Schema.String, SignIn);
+type SignIns = typeof SignIns.Type;
+const decodeSignIns = Schema.decodeUnknownOption(Schema.fromJsonString(SignIns));
+const encodeSignIns = Schema.encodeEffect(Schema.fromJsonString(SignIns));
 
-/** A sign-in watched here: who signed the login in, and when (ISO 8601), by this server's clock. */
-const SignedAt = Schema.Struct({ by: ZeropsUserId, at: Schema.String });
-const SignedAtMap = Schema.Record(Schema.String, SignedAt);
-type SignedAtMap = typeof SignedAtMap.Type;
-const decodeSignedAt = Schema.decodeUnknownEffect(Schema.fromJsonString(SignedAtMap));
-const encodeSignedAt = Schema.encodeEffect(Schema.fromJsonString(SignedAtMap));
+const recordsOf = (kept: SignIns): SignInRecords =>
+  Object.fromEntries(
+    Object.entries(kept).map(([key, { by, cleared }]) => [
+      key,
+      cleared === true ? { by, credentialCleared: true as const } : { by },
+    ]),
+  );
 
-/** Where the watched sign-ins' times outlive the process. */
-export interface SignedAtKeep {
-  readonly read: Effect.Effect<SignedAtMap>;
-  readonly write: (all: SignedAtMap) => Effect.Effect<void>;
+/** Where the record outlives the process. */
+export interface SignInsKeep {
+  readonly read: Effect.Effect<SignIns>;
+  readonly write: (all: SignIns) => Effect.Effect<void>;
 }
 
-const keptNowhere: SignedAtKeep = { read: Effect.succeed({}), write: () => Effect.void };
+const keptNowhere: SignInsKeep = { read: Effect.succeed({}), write: () => Effect.void };
 
 interface OffboardedOwnerKeep {
   readonly read: Effect.Effect<ZeropsUserId | undefined>;
@@ -153,103 +135,93 @@ const offboardedOwnerFile = (at: string) =>
   });
 
 /**
- * The times as one JSON file at `at`, replaced whole in one rename. A missing file is no sign-in
- * yet; an unreadable one or a failed write is logged and leaves the times this process holds.
+ * The record as one JSON file at `at`, replaced whole in one rename. A missing file is no sign-in
+ * yet; an unreadable one or a failed write is logged and leaves the record this process holds.
  */
-export const signedAtFile = (at: string) =>
+export const signInsFile = (at: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     return {
-      read: fs.readFileString(at).pipe(
-        Effect.flatMap(decodeSignedAt),
-        Effect.catch((error) =>
-          error._tag === "PlatformError" && error.reason._tag === "NotFound"
-            ? Effect.succeed({})
-            : Effect.logWarning("zerops sign-ins: times unreadable", { reason: error._tag }).pipe(
-                Effect.as({}),
-              ),
-        ),
+      read: readKept(at, decodeSignIns).pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.flatMap((kept) => {
+          switch (kept.kind) {
+            case "read":
+              return Effect.succeed(kept.value);
+            case "absent":
+              return Effect.succeed({});
+            case "unreadable":
+              return Effect.logWarning("zerops sign-ins: record unreadable", {
+                reason: kept.reason,
+              }).pipe(Effect.as({}));
+          }
+        }),
       ),
       write: (all) =>
-        encodeSignedAt(all).pipe(
+        encodeSignIns(all).pipe(
           Effect.flatMap((contents) =>
             writeFileStringAtomically({ filePath: at, contents, replaceSymlink: true }),
           ),
           Effect.provideService(FileSystem.FileSystem, fs),
           Effect.provideService(Path.Path, path),
           Effect.catch((error) =>
-            Effect.logWarning("zerops sign-ins: times not kept", { reason: error._tag }),
+            Effect.logWarning("zerops sign-ins: record not kept", { reason: error._tag }),
           ),
           Effect.uninterruptible,
         ),
-    } satisfies SignedAtKeep;
+    } satisfies SignInsKeep;
   });
 
-/**
- * The store, starting from `initial`: empty in a running server, until HQ's map or a sign-in. The
- * times of the sign-ins it watched start from and go to `keep`.
- */
+/** The store over `keep`: what it kept before, then each sign-in and clear, kept in order. */
 export const memorySignInStore = (
-  initial: SignInRecords = {},
-  keep: SignedAtKeep = keptNowhere,
+  keep: SignInsKeep = keptNowhere,
   ownerKeep: OffboardedOwnerKeep = ownerNotKept,
 ) =>
   Effect.gen(function* () {
-    const records = yield* Ref.make(initial);
-    const mapHeard = yield* Ref.make(false);
-    const signedAt = yield* Ref.make<SignedAtMap>(yield* keep.read);
+    const kept = yield* Ref.make<SignIns>(yield* keep.read);
     const offboardedOwner = yield* Ref.make(yield* ownerKeep.read);
     // One write at a time, in the order the sign-ins were kept.
-    const stamps = yield* Semaphore.make(1);
+    const writes = yield* Semaphore.make(1);
     const moved = yield* PubSub.unbounded<void>();
     const told = PubSub.publish(moved, undefined);
+    const records = Ref.get(kept).pipe(Effect.map(recordsOf));
+    /** Applies `change` to the record and keeps it; whether it moved anything. */
+    const update = (change: (current: SignIns) => SignIns | undefined) =>
+      writes.withPermits(1)(
+        Effect.gen(function* () {
+          const next = change(yield* Ref.get(kept));
+          if (next === undefined) return false;
+          yield* keep.write(next);
+          yield* Ref.set(kept, next);
+          return true;
+        }),
+      );
     return {
-      load: Ref.get(records).pipe(Effect.map(activeRecords)),
-      lastSigners: Ref.get(records).pipe(Effect.map(lastSignersOf)),
-      signedAt: Effect.all([Ref.get(records), Ref.get(signedAt)]).pipe(
-        Effect.map(([current, stamped]) =>
-          Object.fromEntries(
-            Object.entries(stamped)
-              .filter(([key, { by }]) => current[key]?.by === by)
-              .map(([key, { at }]) => [key, at]),
-          ),
+      load: Effect.map(records, activeRecords),
+      lastSigners: Effect.map(records, lastSignersOf),
+      signedAt: Ref.get(kept).pipe(
+        Effect.map((current) =>
+          Object.fromEntries(Object.entries(current).map(([key, { at }]) => [key, at])),
         ),
       ),
       save: (key, record) =>
-        stamps
-          .withPermits(1)(
-            DateTime.now.pipe(
-              Effect.flatMap((now) =>
-                Ref.updateAndGet(signedAt, (current) => ({
-                  ...current,
-                  [key]: { by: record.by, at: DateTime.formatIso(now) },
-                })),
-              ),
-              Effect.flatMap(keep.write),
-            ),
-          )
-          .pipe(
-            Effect.andThen(Ref.update(records, (current) => ({ ...current, [key]: record }))),
-            Effect.andThen(told),
+        DateTime.now.pipe(
+          Effect.flatMap((now) =>
+            update((current) => ({
+              ...current,
+              [key]: { by: record.by, at: DateTime.formatIso(now) },
+            })),
           ),
+          Effect.andThen(told),
+        ),
       clear: (key) =>
-        Ref.modify(records, (current) => {
-          const record = current[key];
-          return record === undefined || record.credentialCleared
-            ? [false, current]
-            : [true, { ...current, [key]: { ...record, credentialCleared: true as const } }];
+        update((current) => {
+          const entry = current[key];
+          return entry === undefined || entry.cleared === true
+            ? undefined
+            : { ...current, [key]: { ...entry, cleared: true as const } };
         }).pipe(Effect.flatMap((cleared) => (cleared ? told : Effect.void))),
-      heard: (signers) =>
-        Effect.gen(function* () {
-          const changed = yield* Ref.modify(records, (current) => {
-            const next = applySigners(current, signers);
-            return next === undefined ? [false, current] : [true, next];
-          });
-          const heardBefore = yield* Ref.getAndSet(mapHeard, true);
-          if (changed || !heardBefore) yield* told;
-        }),
-      mapHeard: Ref.get(mapHeard),
       offboardedOwner: Ref.get(offboardedOwner),
       rememberOffboardedOwner: (owner) =>
         ownerKeep.write(owner).pipe(Effect.andThen(Ref.set(offboardedOwner, owner))),
@@ -258,8 +230,8 @@ export const memorySignInStore = (
   });
 
 /**
- * The one store of a running server: the login walker and HQ's link write it, and the gate, the
- * logins' rows and the Mate's overview read it.
+ * The one store of a running server: the login walker writes it, and the gate, the logins' rows
+ * and the Mate's overview read it.
  */
 export class ZeropsSignIns extends Context.Service<ZeropsSignIns, SignInStore>()(
   "t3/zerops/zeropsSignIns",
@@ -269,8 +241,7 @@ export const signInStoreAt = (stateDir: string) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
     return yield* memorySignInStore(
-      {},
-      yield* signedAtFile(path.join(stateDir, "sign-ins.json")),
+      yield* signInsFile(path.join(stateDir, "sign-ins.json")),
       yield* offboardedOwnerFile(path.join(stateDir, "sign-ins-owner.json")),
     );
   });

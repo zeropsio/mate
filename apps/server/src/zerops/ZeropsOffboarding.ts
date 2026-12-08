@@ -98,7 +98,7 @@ export const make = (options: {
   readonly signers: Effect.Effect<ProjectSigners>;
   /** Whom HQ names the Mate's owner (`ZeropsMateOwner.owner`). */
   readonly owner: Effect.Effect<MateOwner>;
-  readonly signIns: Pick<SignInStore, "offboardedOwner" | "rememberOffboardedOwner" | "mapHeard">;
+  readonly signIns: Pick<SignInStore, "offboardedOwner" | "rememberOffboardedOwner">;
   /** Every default and additional login as it stands now. */
   readonly logins: Effect.Effect<ReadonlyArray<ZeropsLogin>>;
   readonly signOut: ZeropsSignOut["Service"]["signOut"];
@@ -113,13 +113,7 @@ export const make = (options: {
         const heard = yield* takeHeard;
         const owner = yield* options.owner;
         const previous = yield* options.signIns.offboardedOwner;
-        // HQ's first state is followed by its signer map. Give the new owner's sign-ins
-        // a chance to be recognized before ending the previous owner's.
-        const handOver =
-          typeof owner === "string" &&
-          previous !== undefined &&
-          previous !== owner &&
-          (yield* options.signIns.mapHeard);
+        const handOver = typeof owner === "string" && previous !== undefined && previous !== owner;
         const signers = yield* options.signers;
         const targets = new Map<string, SignOutTarget>();
         if (handOver) {

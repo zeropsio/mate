@@ -176,10 +176,9 @@ const hello = (key: string) => ({
   heldSessionIds: [],
 });
 
-/** HQ admits the key: its first state on the link, then the signers it kept (none). */
+/** HQ admits the key: its first state on the link. */
 const admit = (socket: FakeSocket) => {
   socket.hear({ type: "state", mate: { ...STATE, repos: [] }, admission: ADMISSION });
-  socket.hear({ type: "signers", signers: {} });
 };
 
 /** A link over a fake HQ, a socket per connect, the project's key `zk-1` unless a test takes it. */
@@ -334,9 +333,6 @@ it.effect(
         const { sockets, observations } = yield* inventoryRig();
         const first = yield* opened(sockets, 0);
         first.hear({ type: "state", mate: STATE, admission: ADMISSION });
-        yield* TestClock.adjust(Duration.zero);
-        expect(first.sent).toEqual([hello("zk-1")]);
-        first.hear({ type: "signers", signers: {} });
         yield* TestClock.adjust(Duration.zero);
         expect(first.sent.map(({ type }) => type)).toEqual(["hello", "overview", "inventory"]);
         expect(inventories(first)).toEqual([inventoryFrame(REPORT_AT, true)]);

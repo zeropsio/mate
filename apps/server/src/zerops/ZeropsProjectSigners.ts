@@ -10,11 +10,10 @@
  * turn is about to spend, and refuse the ones that are not theirs (D6).
  *
  * The record is what this server saw: the person whose door session started
- * the sign-in that succeeded here (`ZeropsAgentLogin`), and what HQ holds as
- * each login's last signer, sent on the link (`zeropsSignIns`) — how it
- * outlives a restart. No project member writes it by API, and neither does the
- * app. Forging it needs access to this container or to HQ's link, and the
- * container already holds the login's credential.
+ * the sign-in that succeeded here (`ZeropsAgentLogin`), kept in the server's
+ * state directory (`zeropsSignIns`) — how it outlives a restart. No project
+ * member writes it by API, and neither does the app. Forging it needs access to
+ * this container, which already holds the login's credential.
  *
  * Said out loud, because it matters: this is a guardrail, not a lock. Everyone
  * who can open a Mate can also write in it and open a terminal as the agent's
@@ -44,11 +43,9 @@ import type {
 import {
   loginTurnRefusal,
   classifyZeropsAgentAuth,
-  mateLoginState,
   type TurnRefusal,
   type ZeropsAgentAuthFields,
 } from "@t3tools/shared/zeropsAgentAuth";
-import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -78,21 +75,6 @@ const signersOf = (records: SignInRecords): ProjectSigners =>
  */
 export const SIGN_IN_CHECK_WAIT = Duration.seconds(30);
 
-/**
- * How long a turn waits for HQ's map of signers when the login it would spend has none on record
- * and no map was heard since this process started: a restarted server knows nobody's sign-in until
- * the link's first map (`zeropsSignIns`), which follows HQ's first state at once, and a run it
- * continues is asked about before that (Dov, 2026-11-13: refused 400 ms after its link opened).
- */
-export const SIGNERS_WAIT = Duration.seconds(10);
-
-/**
- * What the gate answers a turn it does not admit: {@link TurnRefusal}, or that HQ's map was not
- * heard within {@link SIGNERS_WAIT}, so whose the login is cannot be said yet. That one is no
- * verdict on the login or the person: whoever asked asks again.
- */
-export type GateRefusal = TurnRefusal | { readonly kind: "signers-unheard" };
-
 /** A login as it stands now, and when it may have changed (`ZeropsAgentLogin`'s pair). */
 export interface CurrentLogin {
   readonly latest: Effect.Effect<ZeropsAgentLoginState | undefined>;
@@ -102,16 +84,15 @@ export interface CurrentLogin {
 export class ZeropsProjectSigners extends Context.Service<
   ZeropsProjectSigners,
   {
-    /** Whose each login is, by this server's sign-ins and HQ's map (`zeropsSignIns`). */
+    /** Whose each login is, by this server's sign-ins (`zeropsSignIns`). */
     readonly signers: Effect.Effect<ProjectSigners>;
-    /** Fires after each sign-in record is written, cleared or moved by HQ: `signers` may have moved. */
+    /** Fires after each sign-in record is written or cleared: `signers` may have moved. */
     readonly changes: Stream.Stream<void>;
     /**
-     * {@link turnRefusal} for this session on `agentId`, against who this server saw sign it in.
-     * A login with no signer is nobody's only once HQ's map was heard: before that the turn waits
-     * up to {@link SIGNERS_WAIT} for it. While a code is being checked on it whose outcome decides
-     * this turn, the turn waits up to {@link SIGN_IN_CHECK_WAIT} for the check to settle, then
-     * goes by the sign-in it left.
+     * {@link turnRefusal} for this session on `agentId`, against who this server saw sign it in;
+     * a login with no signer is nobody's. While a code is being checked on it whose outcome
+     * decides this turn, the turn waits up to {@link SIGN_IN_CHECK_WAIT} for the check to settle,
+     * then goes by the sign-in it left.
      */
     readonly turnRefusal: (input: {
       readonly agentId: ZeropsAgentId;
@@ -122,7 +103,7 @@ export class ZeropsProjectSigners extends Context.Service<
       readonly login?: ZeropsAgentLoginState | undefined;
       /** That login as it stands now, read again at each change while the turn waits on it. */
       readonly currentLogin?: CurrentLogin | undefined;
-    }) => Effect.Effect<GateRefusal | undefined>;
+    }) => Effect.Effect<TurnRefusal | undefined>;
     /** {@link loginTurnRefusal} for this session on the login keyed `key`, as `turnRefusal`. */
     readonly loginRefusal: (input: {
       readonly key: string;
@@ -134,7 +115,7 @@ export class ZeropsProjectSigners extends Context.Service<
       readonly login?: ZeropsAgentLoginState | undefined;
       /** That login as it stands now, read again at each change while the turn waits on it. */
       readonly currentLogin?: CurrentLogin | undefined;
-    }) => Effect.Effect<GateRefusal | undefined>;
+    }) => Effect.Effect<TurnRefusal | undefined>;
   }
 >()("t3/zerops/ZeropsProjectSigners") {}
 
@@ -152,9 +133,6 @@ export const make = Effect.gen(function* () {
    * the turn waits for the check to settle, re-reading the login and the signer at each change of
    * either, up to {@link SIGN_IN_CHECK_WAIT}. A check still deciding then refuses. A login at
    * its menu, its page or its code prompt has written nothing, and holds no turn.
-   *
-   * Before any of it, a login that would be refused as nobody's while HQ's map is still unheard
-   * waits for that map, or for a sign-in here that names its signer, up to {@link SIGNERS_WAIT}.
    */
   const gateSignedIn = (
     key: string,
@@ -184,32 +162,7 @@ export const make = Effect.gen(function* () {
         loginTurnRefusal({ state, token, signer, person });
       let login = input.login;
       let signer = (yield* signers)[key];
-      // The mark is read first: once it is set, the map's signers are already in the store.
-      const awaitsMap = Effect.gen(function* () {
-        const heard = yield* signIns.mapHeard;
-        signer = (yield* signers)[key];
-        return !heard && signedIn && mateLoginState(state, token, signer) === "not-authorized";
-      });
-      if (yield* awaitsMap) {
-        const askedAt = yield* Clock.currentTimeMillis;
-        yield* Effect.scoped(
-          Effect.gen(function* () {
-            // Subscribed before the look, so no change after it goes unheard.
-            const moved = yield* subscribeChanges([signIns.changes]);
-            while (yield* awaitsMap) yield* moved;
-          }),
-        ).pipe(Effect.timeoutOrElse({ duration: SIGNERS_WAIT, orElse: () => Effect.void }));
-        const unheard = yield* awaitsMap;
-        yield* Effect.logInfo("zerops sign-ins: a turn waited for HQ's signers", {
-          login: key,
-          settled: !unheard,
-          waitedMs: (yield* Clock.currentTimeMillis) - askedAt,
-        });
-        if (unheard) return { kind: "signers-unheard" } satisfies GateRefusal;
-        // A sign-in may have started on this login meanwhile: the code check below goes by it.
-        if (input.currentLogin !== undefined) login = yield* input.currentLogin.latest;
-      }
-      const refusal: GateRefusal | undefined = base(signer);
+      const refusal: TurnRefusal | undefined = base(signer);
       if (!signedIn || !decides(login, signer)) return refusal;
       const look = Effect.gen(function* () {
         if (input.currentLogin !== undefined) login = yield* input.currentLogin.latest;

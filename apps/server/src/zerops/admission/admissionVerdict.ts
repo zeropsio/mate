@@ -12,11 +12,10 @@ import {
   zeropsAgentUnavailableReason,
   zeropsLoginUnavailableReason,
 } from "@t3tools/client-runtime/zerops/agentLogin";
-import { zeropsLoginTitle } from "@t3tools/shared/zeropsAgentAuth";
+import { type TurnRefusal, zeropsLoginTitle } from "@t3tools/shared/zeropsAgentAuth";
 
 import { AUTOMATED_MATE_SIGNS_NOBODY_IN } from "../ZeropsAutomation.ts";
 import type { MateLogin } from "../ZeropsLogins.ts";
-import type { GateRefusal } from "../ZeropsProjectSigners.ts";
 import type { SignerStanding } from "../ZeropsSignerStanding.ts";
 import type { TurnPrincipal } from "../ZeropsTurnAdmission.ts";
 
@@ -33,7 +32,7 @@ export type AdmissionTarget =
   | {
       readonly kind: "login";
       readonly login: Pick<MateLogin, "id" | "agent" | "kind" | "label">;
-      readonly refusal: GateRefusal | undefined;
+      readonly refusal: TurnRefusal | undefined;
       /** Its sign-in is in progress for the turn's person ({@link signInInProgress}). */
       readonly signingIn: boolean;
     }
@@ -42,7 +41,7 @@ export type AdmissionTarget =
       readonly kind: "agent";
       readonly agentId: ZeropsAgentId;
       readonly token: boolean;
-      readonly refusal: GateRefusal | undefined;
+      readonly refusal: TurnRefusal | undefined;
       /** As a login's. */
       readonly signingIn: boolean;
     };
@@ -165,14 +164,6 @@ const ACCESS_UNCONFIRMED =
   "Could not confirm that the person this turn runs for still has access to this project. Try again in a moment.";
 
 /**
- * A turn on a login with no signer on record, asked before HQ's map of signers was heard in this
- * process (`ZeropsProjectSigners`, `SIGNERS_WAIT`): whose the login is cannot be said yet, so the
- * engine asks again, as for {@link ACCESS_UNCONFIRMED}.
- */
-const SIGNERS_UNHEARD =
-  "Zerops Mate has not heard from HQ yet who signed this agent in, so it cannot tell whose turn this is. Try again in a moment.";
-
-/**
  * A run for another Mate's message on a login its owner did not sign in here (a project token, an
  * agent Mate signs nobody in to): such a message spends only its owner's own sign-in, and waits.
  */
@@ -180,10 +171,8 @@ const MATE_MESSAGE_NEEDS_OWNER =
   "Another Mate's message runs only on an agent its owner signed in here.";
 
 /** The sentence a refused turn reports. */
-export function turnRefusalMessage(agentId: ZeropsAgentId, refusal: GateRefusal): string {
+export function turnRefusalMessage(agentId: ZeropsAgentId, refusal: TurnRefusal): string {
   switch (refusal.kind) {
-    case "signers-unheard":
-      return SIGNERS_UNHEARD;
     case "not-signed-in":
       return zeropsAgentUnavailableReason(agentId, refusal.auth);
     case "someone-else":
@@ -194,12 +183,10 @@ export function turnRefusalMessage(agentId: ZeropsAgentId, refusal: GateRefusal)
 /** The sentence a refused turn on a login beyond the defaults reports. */
 export function loginRefusalMessage(
   login: Pick<MateLogin, "agent" | "kind" | "label">,
-  refusal: GateRefusal,
+  refusal: TurnRefusal,
 ): string {
   const title = zeropsLoginTitle(login);
   switch (refusal.kind) {
-    case "signers-unheard":
-      return SIGNERS_UNHEARD;
     case "not-signed-in":
       return zeropsLoginUnavailableReason({ ...login, default: false }, refusal.auth);
     case "someone-else":
@@ -207,17 +194,9 @@ export function loginRefusalMessage(
   }
 }
 
-/**
- * The login a refusal is about and why, as clients and the engine's run ends carry it; none for a
- * refusal that is no verdict on a login (`signers-unheard`).
- */
-const admissionRefusalOf = (
-  loginId: string,
-  refusal: GateRefusal,
-): AgentAdmissionRefusal | undefined => {
+/** The login a refusal is about and why, as clients and the engine's run ends carry it. */
+const admissionRefusalOf = (loginId: string, refusal: TurnRefusal): AgentAdmissionRefusal => {
   switch (refusal.kind) {
-    case "signers-unheard":
-      return undefined;
     case "someone-else":
       return { loginId, reason: "not-permitted" };
     case "not-signed-in":
@@ -288,8 +267,6 @@ function turnVerdict({
 
   if ((target.kind === "login" || target.kind === "agent") && target.refusal !== undefined) {
     const { refusal } = target;
-    if (refusal.kind === "signers-unheard")
-      return { _tag: "Undetermined", message: SIGNERS_UNHEARD };
     const agentAdmission = admissionRefusalOf(
       target.kind === "login" ? target.login.id : target.agentId,
       refusal,
@@ -301,7 +278,7 @@ function turnVerdict({
         target.kind === "login"
           ? loginRefusalMessage(target.login, refusal)
           : turnRefusalMessage(target.agentId, refusal),
-      ...(agentAdmission ? { agentAdmission } : {}),
+      agentAdmission,
     };
   }
   return { _tag: "Admit" };

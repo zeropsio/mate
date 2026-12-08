@@ -540,7 +540,7 @@ export type TaskStopDown = typeof TaskStopDown.Type;
 
 /**
  * A message from another Mate of the same person (`MateMessage`): sent once when it is sent, and
- * again on each later link, after `state` and `signers`, until the Mate says `message-taken`.
+ * again on each later link, after `state`, until the Mate says `message-taken`.
  */
 const MessageDown = Schema.Struct({ type: Schema.Literal("message"), message: MateMessage });
 
@@ -691,7 +691,7 @@ export const KeyLinkUp = Schema.Union([
   /**
    * The run the message started ended, or the Mate will not work it (`declined`). An ask's carries
    * the run's last answer, at most `MATE_MESSAGE_ANSWER_MAX` characters and "…"; an answer's none.
-   * Told again on each new link, once `signers` was applied, until HQ's `message-ack`.
+   * Told again on each new link, from its first state, until HQ's `message-ack`.
    */
   Schema.Struct({
     type: Schema.Literal("message-ended"),
@@ -753,14 +753,6 @@ export const KeyLinkDown = Schema.Union([
     type: Schema.Literal("observe-credential"),
     id: Schema.String,
     credential: Schema.NullOr(Schema.String),
-  }),
-  /**
-   * Who HQ holds as each login's last signer (login → Zerops user id), sent once per link, right
-   * after its first state, empty when HQ keeps none; no credential.
-   */
-  Schema.Struct({
-    type: Schema.Literal("signers"),
-    signers: Schema.Record(Schema.String, ZeropsUserId),
   }),
   TakenTaskDown,
   TaskDown,

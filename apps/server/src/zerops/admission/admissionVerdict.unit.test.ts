@@ -105,16 +105,6 @@ it("TA3: A login whose sign-in must be renewed or reconnected is refused as expi
   }
 });
 
-// witness: apps/server/src/zerops/admission/admissionVerdict.ts | return { _tag: "Undetermined", message: SIGNERS_UNHEARD }; → return { _tag: "Refuse", kind: "not-signed-in", message: SIGNERS_UNHEARD };
-it("TA4: While HQ's map of signers is unheard, a turn on a login with no signer on record is undetermined, never refused, and names no login", () => {
-  const verdict = admissionVerdict({
-    ...janTurn,
-    target: { ...signedAgent, refusal: { kind: "signers-unheard" } },
-  });
-  expect(verdict._tag).toBe("Undetermined");
-  expect(verdict).not.toHaveProperty("agentAdmission");
-});
-
 // witness: apps/server/src/zerops/admission/admissionVerdict.ts | case "left": →
 it("TA5: A crew turn on a login its starter signed runs only while HQ says the starter may run turns here: lost access refuses, and HQ's silence is undetermined", () => {
   const turn = { ...janTurn, principal: crew };
@@ -232,7 +222,6 @@ const refused = [{ kind: "someone-else" }, { kind: "not-signed-in", auth: "not-a
   (refusal) => ({ ...signedAgent, refusal }) as AdmissionFacts["target"],
 );
 const signingIn = refused.map((target) => ({ ...target, signingIn: true }) as typeof target);
-const unheard = { ...signedAgent, refusal: { kind: "signers-unheard" } } as const;
 const unlisted = { kind: "unlisted-agent" } as const;
 const notLive = { kind: "none", listed: true } as const;
 const removed = { kind: "none", listed: false } as const;
@@ -261,7 +250,7 @@ const each = (targets: ReadonlyArray<unknown>, answer: string) => targets.map(()
 it("TA18: Another Mate's message runs only on a login its owner signed in here; on a project token, OpenCode, another member's login, one not signed in or one nobody can answer for yet it waits, for a sign-in to move or for a conversation's missing instance to appear; breaks: a peer spends a sign-in its owner never gave it", () => {
   for (const message of [peer, { ...peer, kind: "answer" } as const, undefined]) {
     expect(answers(message, own)).toEqual(each(own, "run"));
-    for (const target of [...project, ...refused, ...signingIn, unheard, unlisted])
+    for (const target of [...project, ...refused, ...signingIn, unlisted])
       expect(answers(message, [target])).toEqual(["wait for sign-in"]);
     for (const target of [notLive, removed])
       expect(answers(message, [target])).toEqual(["wait for provider"]);
@@ -271,7 +260,7 @@ it("TA18: Another Mate's message runs only on a login its owner signed in here; 
 // witness: apps/server/src/zerops/admission/admissionVerdict.ts | conflict: { own: "run", project: "run" → conflict: { own: "run", project: "wait"
 it("TA19: HQ's conflict notice runs on a login its owner signed in here, on a project token and on OpenCode, and waits on any other; breaks: the Mate takes the Ask and waits for a personal sign-in its agent does not use", () => {
   for (const target of [...own, ...project]) expect(answers(conflict, [target])).toEqual(["run"]);
-  for (const target of [...refused, ...signingIn, unheard, unlisted])
+  for (const target of [...refused, ...signingIn, unlisted])
     expect(answers(conflict, [target])).toEqual(["wait for sign-in"]);
   for (const target of [notLive, removed])
     expect(answers(conflict, [target])).toEqual(["wait for provider"]);
@@ -291,7 +280,7 @@ it("TA20: HQ's notice of a failed Preview build or failed checks runs on a login
     expect(answers(message, project)).toEqual(each(project, "run"));
     expect(answers(message, refused)).toEqual(each(refused, "end no-agent"));
     expect(answers(message, signingIn)).toEqual(each(signingIn, "wait for sign-in"));
-    for (const target of [unheard, unlisted])
+    for (const target of [unlisted])
       expect(answers(message, [target])).toEqual(["wait for sign-in"]);
   }
 });
@@ -345,7 +334,7 @@ it("TA22: A check notice held at a usage limit ends usage-limit at once, a wake 
   }
 });
 
-// witness: apps/server/src/zerops/admission/admissionVerdict.ts | return { _tag: "Admit" }; → return target.kind === "unlisted-agent" ? { _tag: "Undetermined", message: SIGNERS_UNHEARD } : { _tag: "Admit" };
+// witness: apps/server/src/zerops/admission/admissionVerdict.ts | return { _tag: "Admit" }; → return target.kind === "unlisted-agent" ? { _tag: "Undetermined", message: ACCESS_UNCONFIRMED } : { _tag: "Admit" };
 it("TA10: A turn whose instance resolves to no agent, or to an agent the auth feed does not list, passes unjudged", () => {
   for (const target of [{ kind: "none" }, { kind: "unlisted-agent" }] as const) {
     expect(admissionVerdict({ ...janTurn, target })._tag).toBe("Admit");

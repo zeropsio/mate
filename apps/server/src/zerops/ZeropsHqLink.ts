@@ -15,8 +15,7 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *   the server was started with (`ZeropsEnvironment.hqOrigin`). While the container holds no key,
  *   nothing is dialled and the link waits as after a failed one.
  * - **Up:** once HQ answered the hello with its first state, the Mate's overview
- *   (`zeropsHqOverview.ts`), held until the signers HQ kept, sent right after that state, are
- *   applied: the whole of it first on every link, then only the sections that
+ *   (`zeropsHqOverview.ts`): the whole of it first on every link, then only the sections that
  *   changed, at most once per `MATE_OVERVIEW_EVERY_MS`, looked at again when something it is made
  *   of moves — a domain event, the crew's snapshot, a login, the update line — and never on a
  *   timer; beside it the Mate's attention (`ZeropsMateAttention`), whole on every link and again at
@@ -40,7 +39,7 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *   messages the person's other Mates send (`message`), held the same way, are worked by
  *   `ZeropsMateMessages`, which answers `message-taken` once it kept one, and whose ends go up
  *   as `message-ended`, every one HQ has not acknowledged (`message-ack`) told again on each
- *   link once its signers are applied. The
+ *   link from its first state. The
  *   operator's command (`command`) is run aside (`zeropsLinkCommand.ts`) and its `command-result`
  *   goes up the link stated when it ends, or nowhere. An older
  *   HQ's `access` frame is read past like any frame this build cannot decode, and a ticket that
@@ -355,8 +354,6 @@ interface ZeropsHqLinkOptions {
   readonly gitCredential: (credential: string | null) => Effect.Effect<void>;
   /** Writes or removes the explicit personal Observe credential, returning its durable receipt. */
   readonly observeCredential?: (credential: string | null) => Effect.Effect<boolean>;
-  /** Applies HQ's map of each login's last signer (`signers`) to whose a login is (`ZeropsSignIns.heard`). */
-  readonly signers?: (signers: Readonly<Record<string, ZeropsUserId>>) => Effect.Effect<void>;
   /** The fingerprint of the Git credential held now, read afresh for every dial; HQ keeps a live one it names. */
   readonly gitFingerprint: Effect.Effect<Option.Option<string>>;
   /** The fingerprint of the Observe credential held now, read afresh for every dial; HQ mints none while it names a live one. */
@@ -667,8 +664,7 @@ export const makeZeropsHqLink = (
 
     /**
      * One link, opened with the project's key in its first frame, then relayed in the scope's
-     * lifetime until it closes: the overview up once HQ answered and the signers it kept are
-     * applied, pongs and HQ's frames down. Fails with why when there is no key or public origin,
+     * lifetime until it closes: the overview up once HQ answered, pongs and HQ's frames down. Fails with why when there is no key or public origin,
      * or the socket never opened.
      */
     const openLink = Effect.fnUntraced(function* (handshake: HandshakeSignals) {
@@ -814,9 +810,6 @@ export const makeZeropsHqLink = (
       // HQ counts nothing the Mate says before it admitted the key with its first state.
       const onceAnswered = <A, E>(effect: Effect.Effect<A, E>) =>
         Deferred.await(answered).pipe(Effect.andThen(effect));
-      // HQ seeds the sign-in store with the signers it kept right after its first state, and takes
-      // the overview's signers as the truth: none goes out before that seed is applied.
-      const seeded = yield* Deferred.make<void>();
       const overviewSent = yield* Deferred.make<void>();
       const inventory =
         reportInventory === undefined
@@ -920,10 +913,6 @@ export const makeZeropsHqLink = (
           case "observe-credential":
             return (options.observeCredential?.(frame.credential) ?? Effect.succeed(false)).pipe(
               Effect.flatMap((ok) => send({ type: "observe-credential-ack", id: frame.id, ok })),
-            );
-          case "signers":
-            return (options.signers?.(frame.signers) ?? Effect.void).pipe(
-              Effect.andThen(Deferred.succeed(seeded, undefined)),
             );
           case "provider-keys":
             return options.automation?.keysHeard(frame.keys, frame.model) ?? Effect.void;
@@ -1047,17 +1036,15 @@ export const makeZeropsHqLink = (
           Effect.raceFirst(Effect.raceFirst(relay, silence), Deferred.await(ending)),
           Effect.all(
             [
-              onceAnswered(Deferred.await(seeded).pipe(Effect.andThen(overviews))),
+              onceAnswered(overviews),
               heard,
               onceAnswered(attention),
               onceAnswered(health),
               inventory,
               ...(usage ? [onceAnswered(usage.run)] : []),
               reporting,
-              // Ends HQ has not acknowledged, once the signers it kept are applied.
-              ...(messages === undefined
-                ? []
-                : [onceAnswered(Deferred.await(seeded).pipe(Effect.andThen(messages.run)))]),
+              // Ends HQ has not acknowledged, from its first state.
+              ...(messages === undefined ? [] : [onceAnswered(messages.run)]),
               keyRefusals,
               carrying,
               // The update drain asks this link's HQ from its first state until it ends.
@@ -1348,7 +1335,6 @@ export const layer = (
         owner: owner.named,
         gitCredential: credential.write,
         observeCredential: observeCredential.write,
-        signers: signIns.heard,
         ...(mateState === undefined ? {} : { mateState }),
         gitFingerprint: credential.fingerprint,
         observeFingerprint: observeCredential.fingerprint,
