@@ -724,7 +724,7 @@ it("SNL27: A service of a Mate's project draws the same mark in Dev as the same 
   ).toEqual(["static", "data"]);
 });
 
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | service.mode === "HA" && → service.mode === "NON_HA" &&
+// witness: packages/client-runtime/src/zerops/serviceMap.ts | if (service.mode === "HA" && → if (service.mode === "NON_HA" &&
 it("SNL28: A managed HA service reads its scaling as HA with its containers, in Dev and in a band alike; breaks: an HA database reads as a plain container count, as if one container failing took it down", () => {
   const snapshot = topology(
     [

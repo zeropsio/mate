@@ -34,6 +34,7 @@ import { PlacesView } from "./PlacesView";
 import { placeSubPage, placesOffers, type SettingsPlaceRow } from "./places.logic";
 import { PlacesDraftSettings } from "./PlacesDraftSettings";
 import { PlaceSubPage } from "./PlaceSubPage";
+import { ServicesByPlaceRead } from "./ServicesByPlace";
 import type { PlaceSubPageId, SettingsSearch } from "../settingsNext.logic";
 import { useSettingsPlaceRows } from "./useSettingsPlaceRows";
 
@@ -231,10 +232,21 @@ export function PlacesSection({
   );
 }
 
-/** The bands with what each place cost: read only while the bands, not a place's page, show. */
-function PlacesWithSpend(props: Omit<ComponentProps<typeof PlacesView>, "spend">) {
+/**
+ * The bands and Services by place with what each place cost: read only while the bands, not a
+ * place's page, show.
+ */
+function PlacesWithSpend(
+  props: Omit<ComponentProps<typeof PlacesView>, "spend" | "servicesByPlace">,
+) {
   const { places } = useProjectSpend({ appId: props.groupId });
-  return <PlacesView {...props} spend={places} />;
+  return (
+    <PlacesView
+      {...props}
+      servicesByPlace={<ServicesByPlaceRead groupId={props.groupId} spend={places} />}
+      spend={places}
+    />
+  );
 }
 
 function SettingsStageSheet({

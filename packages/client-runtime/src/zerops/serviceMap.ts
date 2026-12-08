@@ -250,6 +250,29 @@ const CPU_MODE_WORDS: Record<string, string> = { SHARED: "Shared", DEDICATED: "D
 const withCpuMode = (mode: string | undefined) =>
   mode === undefined ? {} : { cpuMode: CPU_MODE_WORDS[mode] ?? mode };
 
+/** A Mate's zcp service, as d_899b1717 names it: the hostname and the type only point there. */
+export const MATE_COMPUTER = "Mate computer";
+
+const containers = (count: number) =>
+  `${String(count)} ${count === 1 ? "container" : "containers"}`;
+
+/**
+ * How a service scales, from its autoscaling envelope (`currentAutoscaling`): the containers it
+ * runs of the range it may run ("3 of 0–3"), a managed HA service's count ("HA · 3"), its count
+ * alone where the range does not move or the platform states none; none before either is read.
+ */
+export function serviceScaling(
+  service: Pick<ZeropsTopologyService, "usage" | "scaling" | "mode">,
+): string | undefined {
+  const range = service.scaling?.containers;
+  const running = service.usage?.containers;
+  if (service.mode === "HA" && running !== undefined) return `HA \u00b7 ${String(running)}`;
+  if (range === undefined) return running === undefined ? undefined : containers(running);
+  if (range.min === range.max) return containers(running ?? range.max);
+  const span = `${formatAmount(range.min)}${EN_DASH}${formatAmount(range.max)}`;
+  return running === undefined ? `${span} containers` : `${String(running)} of ${span}`;
+}
+
 /**
  * The name line's word for what a service is: the platform's name and the
  * major version — `Node.js 22`, `PostgreSQL 16`, `Valkey 7.2` — or the bare

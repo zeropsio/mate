@@ -42,6 +42,7 @@ export function PlacesView({
   actions,
   spend,
   information: Information,
+  servicesByPlace,
 }: {
   readonly groupId: string;
   readonly read: PlacesRead;
@@ -59,6 +60,8 @@ export function PlacesView({
   /** What each place cost over the last 30 days (`placeTotals`); none where it is not known. */
   readonly spend?: PlaceTotals | undefined;
   readonly information: ComponentType<PlaceInformationProps>;
+  /** Services by place, above the bands. */
+  readonly servicesByPlace?: ReactNode;
 }) {
   const showSelected = useCallback((element: HTMLElement | null) => {
     element?.scrollIntoView({ block: "nearest" });
@@ -130,6 +133,7 @@ export function PlacesView({
   };
   return (
     <div className="@container/places flex min-w-0 flex-col gap-8" data-settings-places="">
+      {servicesByPlace}
       {placeBands(places, stageSetup !== undefined).map((entry) =>
         entry.kind === "place" ? (
           band(entry.row)
