@@ -133,6 +133,49 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/adapters/hq.ts | appChanges(appId) !== undefined || → true ||
+it.effect(
+  "AD142: A change's record asked before its application's change list arrived is read once: the list's arrival does not send the read again; breaks: each opening of a Mate with an open change asks HQ for that change twice",
+  () =>
+    Effect.gen(function* () {
+      const orgId = "org";
+      const answer = yield* Schema.decodeUnknownEffect(ChangeMetadataResponse)({
+        change: DRAFT_CHANGE,
+        review: {
+          mergeBase: null,
+          files: [],
+          filesTruncated: false,
+          conflictPaths: [],
+          commits: [],
+          commitsTruncated: false,
+        },
+      });
+      const sent: Array<string> = [];
+      const owner = changeReadOwner({ link: CHANGE_LINK });
+      const { store, fixture, link } = yield* opened(orgId, {
+        metadata: (request) =>
+          Effect.sync(() => {
+            sent.push(changeReadOwner(request));
+            return answer;
+          }),
+      });
+      const release = link.demandDetail({ family: "hqChangeMetadata", ownerId: owner });
+      yield* settle;
+      yield* fixture.send(scopeReady(NAVIGATION));
+      yield* settle;
+      yield* fixture.send(draftFrame([DRAFT_CHANGE]));
+      yield* fixture.send(scopeReady(APPLICATION_DETAIL));
+      yield* settle;
+      expect(hqChangeMetadata.derive(readsOfState(store.state()), { orgId, owner })).toMatchObject({
+        kind: "read",
+        detail: { change: { head: DRAFT_CHANGE.head } },
+      });
+      expect(sent).toEqual([owner]);
+      release();
+      link.stop();
+    }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/hq.ts | phase === "baselining" && scopeSpec(scope).family === "hqChangeMetadata" → phase === "baselining" && scopeSpec(scope).family === "hqChangeCommits"
 it.effect(
   "AD99: An open change read follows a second Accept even when an earlier read is in flight; breaks: the review never shows version two or offers Merge",

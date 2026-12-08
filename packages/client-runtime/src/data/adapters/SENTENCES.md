@@ -1,4 +1,4 @@
-next: AD141
+next: AD143
 
 - AD128 — An inventory reread refreshes projects and services once on their open receiver and keeps demanded details live
 - AD129 — A project's membership pushes list a birth and let its owner's deletion end an unopened arrival, even before its first row is read
@@ -126,4 +126,5 @@ next: AD141
 - AD134 — An Accept becomes applied after all its HQ deliveries arrive, in either HTTP and stream order, with only the metadata read owned by the change stream
 - AD135 — A failed render sends one HQ report per page for its surface and first 200 characters of the error's first line. Repeated renders of the same failure would flood operator History
 - AD136 — An application's tasks stay held when the last screen reading them lets them go: a screen that reads them again draws them at once while HQ answers afresh, and that answer replaces them in place
-- AD+1 — An application's Board demanded again at the Board revision its held read was sent at is not read again, and is read again once the revision moves; breaks: each opening of a Mate, its pill handed from the stand-in to the conversation, reads the whole Board two or three times
+- AD141 — An application's Board demanded again at the Board revision its held read was sent at is not read again, and is read again once the revision moves; breaks: each opening of a Mate, its pill handed from the stand-in to the conversation, reads the whole Board two or three times
+- AD142 — A change's record asked before its application's change list arrived is read once: the list's arrival does not send the read again; breaks: each opening of a Mate with an open change asks HQ for that change twice

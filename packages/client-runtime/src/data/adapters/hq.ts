@@ -406,6 +406,8 @@ export function hqNavigationLink(options: {
       const matches = (change: HqChange) => change.repo === repo && change.number === number;
       const next = after?.find(matches);
       if (sameValue(before?.find(matches), next)) continue;
+      // A read still under way as the list first arrives was sent after it (`changesListed`).
+      if (before === undefined && streamOf(store.state(), scope).phase === "baselining") continue;
 
       // HQ can replace a visible Draft with an Accepted version or omit it when access ends.
       // Discard the old private detail in the same publication as that change.
@@ -916,6 +918,24 @@ export function hqNavigationLink(options: {
       wakeAttempt = wake;
       const readChange = <A>(read: () => Effect.Effect<A, StreamFault>) =>
         Effect.suspend(() => Effect.andThen(Deferred.await(changeReadiness), read));
+      /**
+       * A change's record is sent for once its application's change list is held (HQ sends it
+       * with every application detail), or once that detail is refused: a read is never older
+       * than the list `followChanges` compares the change against.
+       */
+      const changesListed = (appId: string) =>
+        Effect.callback<void>((resume) => {
+          const listed = () =>
+            appChanges(appId) !== undefined ||
+            streamOf(store.state(), hqAppDetailScope(orgId, appId)).phase === "refused";
+          if (listed()) return resume(Effect.void);
+          const stop = store.subscribe(() => {
+            if (!listed()) return;
+            stop();
+            resume(Effect.void);
+          });
+          return Effect.sync(stop);
+        });
       const pictures = yield* makeHqPictureReads({
         refresh,
         releaseReview: (request) =>
@@ -925,13 +945,15 @@ export function hqNavigationLink(options: {
             message: "HQ cannot review production operations yet.",
           }),
         metadata: (request) =>
-          readChange(
-            () =>
+          readChange(() =>
+            Effect.andThen(
+              changesListed(request.link.appId),
               wire.metadata?.(request) ??
-              Effect.fail({
-                outcome: "definitive-refusal",
-                message: "HQ cannot read change metadata.",
-              }),
+                Effect.fail<StreamFault>({
+                  outcome: "definitive-refusal",
+                  message: "HQ cannot read change metadata.",
+                }),
+            ),
           ),
         commits: (request) =>
           readChange(
