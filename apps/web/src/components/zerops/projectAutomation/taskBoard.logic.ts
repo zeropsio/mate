@@ -60,12 +60,10 @@ import {
   endedWords,
   releasedStatus,
   taskInHand,
-  taskStatusTone,
   taskStatusWords,
   taskWorkChange,
   workedWords,
   type TaskStatus,
-  type TaskTone,
 } from "~/zerops/taskStatus";
 import { recordStatus } from "@t3tools/client-runtime/zerops/work/taskWork";
 
@@ -115,10 +113,6 @@ export const LANES: ReadonlyArray<{ readonly id: Lane; readonly name: string }> 
 /** A lane of ended tasks, which shows its latest few until the rest are asked for (`Board.shown`). */
 export const isEndedLane = (lane: Lane): boolean =>
   lane === "merged" || lane === "live" || lane === "done" || lane === "stopped";
-
-const LANE_NAME = Object.fromEntries(LANES.map((lane) => [lane.id, lane.name])) as Readonly<
-  Record<Lane, string>
->;
 
 /** The lane a status stands in: its stop's, whether or not it waits on the reader. */
 export function laneOf(status: TaskStatus, standing?: WorkState): Lane {
@@ -243,7 +237,7 @@ export interface BoardRow {
   readonly conversationId?: string | undefined;
   /**
    * A task a person took whose brief still waits in their Mate's conversation behind the turn under
-   * way, as HQ says it (`nextOnItsMate`). `laneState` calls this Up next.
+   * way, as HQ says it (`nextOnItsMate`). Its row says Up next.
    */
   readonly briefQueued: boolean;
   readonly atWork: boolean;
@@ -1159,40 +1153,6 @@ export function changeLead(item: Pick<BoardChangeItem, "change" | "work">): RowL
           return mate;
       }
   }
-}
-
-/** What each lane's word means, as the surfaces that head a task draw it beside its dot. */
-const LANE_TONE: Readonly<Record<Exclude<Lane, "done" | "stopped">, TaskTone>> = {
-  progress: "working",
-  review: "review",
-  queued: "quiet",
-  merged: "finished",
-  live: "finished",
-};
-
-/**
- * Where a task stands, as every surface that heads it says it — its panel on the Board, its card
- * and bar in its conversation: the name of the lane the Board stands it in, in that lane's tone,
- * so a task under Ready to merge says Ready to merge wherever it is drawn, whoever has it (who does
- * is a fact of its own), and one whose change merged says where it stands: Live where a production
- * runs it, else Merged. Done and Stopped show the task's outcome. A stop under way says Stopping. A
- * task taken while its Mate was on another, its brief still queued behind that turn
- * (`briefQueued`), says Up next, quietly: the Board stands it In progress, but its Mate has not
- * started it. A task that waits on the reader says so in the attention's tone, whichever lane it
- * stands in.
- */
-export function laneState(
-  lane: Lane,
-  status: TaskStatus,
-  briefQueued: boolean,
-  standing?: WorkState,
-): { readonly words: string; readonly tone: TaskTone } {
-  if (status === "failed") return { words: FAILED_WORD, tone: "failed" };
-  if (lane === "done" || lane === "stopped" || status === "stopping" || status === "review")
-    return { words: taskStatusWords(status, standing), tone: taskStatusTone(status) };
-  if (taskWorkStep(status, standing).waits) return { words: WORK_GROUP_WORDS.waits, tone: "needs" };
-  if (lane === "progress" && briefQueued) return { words: WORK_CARD_WORDS.upNext, tone: "quiet" };
-  return { words: LANE_NAME[lane], tone: LANE_TONE[lane] };
 }
 
 /**

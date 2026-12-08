@@ -4,6 +4,7 @@ import {
   WORK_CARD_WORDS,
   WORK_PHASE_WORDS,
 } from "@t3tools/client-runtime/zerops/phaseWords";
+import { chapterStanding, type ChapterRecord } from "@t3tools/client-runtime/zerops/work/workCard";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { EventId, type OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
@@ -15,8 +16,6 @@ import {
   boardOf,
   type BoardContext,
   LANES,
-  laneOf,
-  laneState,
   rowLead,
   rowLook,
   taskConversationRoute,
@@ -34,6 +33,12 @@ import { usageMateTasks } from "../usage/usageAutomated.logic.ts";
 import { boardHead } from "./projectAutomation/boardHead.logic.ts";
 
 const NOW = Date.parse("2026-11-27T12:00:00Z");
+
+/** What a task's chapter says of it, in its word and ink (`chapterStanding`); `null`: nothing. */
+const said = (record: ChapterRecord) => {
+  const standing = chapterStanding(record);
+  return standing === null ? null : { word: standing.word, tone: standing.tone };
+};
 const NOW_ISO = "2026-11-27T12:00:00Z";
 
 const task = (patch: Partial<HqAppTask> & Pick<HqAppTask, "id" | "state">): HqAppTask => ({
@@ -544,9 +549,10 @@ it("MN160: A task a person took while their Mate was on another says Up next, qu
   // Ivo took task 1 into his Fern's main conversation; its brief waits behind Fern's turn.
   const started = (startedAt: string | null) => ({ ...taken, startedAt });
   const onBoard = (startedAt: string | null) =>
-    boardOf([started(startedAt)], NOW, {}).lanes.progress.map((row) =>
-      laneState(row.lane, row.status, row.briefQueued),
-    );
+    boardOf([started(startedAt)], NOW, {}).lanes.progress.map((row) => ({
+      lane: row.lane,
+      briefQueued: row.briefQueued,
+    }));
   const onCard = (startedAt: string | null) => {
     const session = taskSession({
       source: put,
@@ -557,24 +563,22 @@ it("MN160: A task a person took while their Mate was on another says Up next, qu
       released: undefined,
       canStop: false,
     });
-    return session.status === null
-      ? null
-      : laneState(laneOf(session.status), session.status, session.briefQueued === true);
+    return said(session);
   };
   expect({
     waiting: onBoard(null),
     reached: onBoard("2026-11-27T10:01:00Z"),
     cardWaiting: onCard(null),
     cardReached: onCard("2026-11-27T10:01:00Z"),
-    review: laneState("review", "review", true, "checked"),
-    merged: laneState("merged", "merged", true),
+    review: said({ status: "review", linkedStanding: "checked", briefQueued: true }),
+    merged: said({ status: "merged", briefQueued: true }),
   }).toEqual({
-    waiting: [{ words: "Up next", tone: "quiet" }],
-    reached: [{ words: LANES.find((lane) => lane.id === "progress")?.name, tone: "working" }],
-    cardWaiting: { words: "Up next", tone: "quiet" },
-    cardReached: { words: LANES.find((lane) => lane.id === "progress")?.name, tone: "working" },
-    review: laneState("review", "review", false, "checked"),
-    merged: { words: "Merged", tone: "finished" },
+    waiting: [{ lane: "progress", briefQueued: true }],
+    reached: [{ lane: "progress", briefQueued: false }],
+    cardWaiting: { word: "Up next", tone: "quiet" },
+    cardReached: { word: LANES.find((lane) => lane.id === "progress")?.name, tone: "busy" },
+    review: said({ status: "review", linkedStanding: "checked" }),
+    merged: { word: "Merged", tone: "ok" },
   });
 });
 
@@ -596,13 +600,13 @@ it("MN231: A merged task waiting for production stands in Merged, a failed task 
     progress: ids(lanes.progress),
     stopped: ids(lanes.stopped),
     done: ids(lanes.done),
-    said: laneState(laneOf("unreleased"), "unreleased", false),
+    said: said({ status: "unreleased" }),
   }).toEqual({
     merged: ["m"],
     progress: ["f", "w"],
     stopped: ["c"],
     done: [],
-    said: { words: "Merged", tone: "finished" },
+    said: { word: "Merged", tone: "ok" },
   });
 });
 
@@ -634,13 +638,13 @@ it("MN234: A task whose change runs in production stands under Live, between Mer
     merged: board.lanes.merged.map((row) => row.id),
     live: board.lanes.live.map((row) => row.id),
     shown: board.shown.live,
-    said: laneState("live", "live", false),
+    said: said({ status: "live" }),
   }).toEqual({
     after: ["merged", "live", "done", "stopped"],
     merged: ["d"],
     live: ["a", "b", "c"],
     shown: 2,
-    said: { words: "Live", tone: "finished" },
+    said: { word: "Live", tone: "ok" },
   });
 });
 
@@ -701,10 +705,10 @@ it("MN235: A merged task with unknown production standing stays under Merged. Th
   });
   expect({
     merged: lanes.merged.map((row) => row.id),
-    said: lanes.merged.map((row) => laneState(row.lane, row.status, false))[0],
+    said: lanes.merged.map((row) => said({ status: row.status }))[0],
   }).toEqual({
     merged: ["m"],
-    said: { words: "Merged", tone: "finished" },
+    said: { word: "Merged", tone: "ok" },
   });
 });
 
@@ -719,12 +723,12 @@ it("MN237: When Mate has no production to release to, merged tasks stand in Merg
     merged: board.lanes.merged.map((row) => row.id),
     elsewhere: [board.lanes.live.length, board.lanes.done.length],
     shown: board.shown.merged,
-    said: laneState("merged", "final", false),
+    said: said({ status: "final" }),
   }).toEqual({
     merged: ["a", "b"],
     elsewhere: [0, 0],
     shown: 1,
-    said: { words: "Merged", tone: "finished" },
+    said: { word: "Merged", tone: "ok" },
   });
 });
 
@@ -741,9 +745,7 @@ it("MN236: A merged task says the same word in its conversation's chapter and on
       released,
       canStop: false,
     });
-    return session.status === null
-      ? null
-      : laneState(laneOf(session.status), session.status, false).words;
+    return said(session)?.word ?? null;
   };
   const usage = (released: "live" | "waiting" | "merged") =>
     usageMateTasks({

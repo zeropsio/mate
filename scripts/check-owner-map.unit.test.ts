@@ -274,7 +274,7 @@ export function MateCard({ mate }: { mate: MateRow }) { return <p>{mate.id}</p>;
 });
 
 // witness: scripts/check-owner-map.ts | if (key === "typeAnnotation") return false; → if (key === "typeAnnotation") return true;
-it("GA+1: A top-level binding's type annotation names the types it holds, never bindings it declares, so a plain type another binding's annotation names stays plain; breaks: a type turns raw the moment a raw value's annotation names it, and every surface that draws it is refused as a new raw read", () => {
+it("GA49: A top-level binding's type annotation names the types it holds, never bindings it declares, so a plain type another binding's annotation names stays plain; breaks: a type turns raw the moment a raw value's annotation names it, and every surface that draws it is refused as a new raw read", () => {
   const stop = "packages/client-runtime/src/zerops/stop.ts";
   const card = "apps/web/src/components/StopCard.tsx";
   const reads = rawReadsOf([

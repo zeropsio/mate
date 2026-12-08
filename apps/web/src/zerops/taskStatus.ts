@@ -45,31 +45,6 @@ export function taskStatusWords(
   return taskWorkWord(taskWorkStep(status, standing, mateName));
 }
 
-/** What a status's dot means: its Mate at work, a person needed, a change to look at, a failure, or quiet. */
-export type TaskTone = "working" | "needs" | "review" | "finished" | "failed" | "quiet";
-
-const TASK_STATUS_TONE: Readonly<Record<TaskStatus, TaskTone>> = {
-  held: "quiet",
-  queued: "quiet",
-  taken: "working",
-  starting: "quiet",
-  working: "working",
-  waiting: "needs",
-  stopping: "quiet",
-  review: "review",
-  merged: "finished",
-  unreleased: "finished",
-  live: "finished",
-  final: "finished",
-  closed: "quiet",
-  done: "finished",
-  failed: "failed",
-  stopped: "quiet",
-};
-
-/** What a status's dot means, which its surface draws in its own tone. */
-export const taskStatusTone = (status: TaskStatus): TaskTone => TASK_STATUS_TONE[status];
-
 /** A task not over yet: HQ can stop it, and it is on the board's At work or Queued. */
 export const isLiveStatus = (status: TaskStatus): boolean =>
   status === "held" ||

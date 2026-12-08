@@ -5,7 +5,6 @@ import { expect, it } from "vite-plus/test";
 
 import { chapterTaskKey } from "~/zerops/automatedMate.logic";
 import { taskSession } from "~/zerops/taskSession.logic";
-import { laneOf, laneState } from "./projectAutomation/taskBoard.logic";
 import { taskAskHeads, taskChapterPress } from "./taskChapter.logic.ts";
 
 // witness: apps/web/src/components/zerops/taskChapter.logic.ts | return session.answered === true && canMarkDone ? { kind: "done" } : null; → return session.answered === true ? { kind: "done" } : null;
@@ -65,11 +64,10 @@ it("MN382: A task a person took says it is being worked on in its chapter's head
       released: undefined,
       canStop: false,
     });
-    const { status, briefQueued } = session;
-    if (status === null) return null;
+    if (session.status === null) return null;
     return session.answered === true
       ? { answered: true, press: taskChapterPress(session, true) }
-      : { answered: false, tone: laneState(laneOf(status), status, briefQueued === true).tone };
+      : { answered: false, said: chapterStanding(session)?.word };
   };
   expect({
     workingSecondNewest: heading(true, "task-second"),
@@ -77,8 +75,8 @@ it("MN382: A task a person took says it is being worked on in its chapter's head
     endedSecondNewest: heading(false, "task-second"),
     endedItNewest: heading(false, TAKEN.id),
   }).toEqual({
-    workingSecondNewest: { answered: false, tone: "working" },
-    workingItNewest: { answered: false, tone: "working" },
+    workingSecondNewest: { answered: false, said: "In progress" },
+    workingItNewest: { answered: false, said: "In progress" },
     endedSecondNewest: { answered: true, press: { kind: "done" } },
     endedItNewest: { answered: true, press: { kind: "done" } },
   });

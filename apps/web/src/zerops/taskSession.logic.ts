@@ -67,7 +67,7 @@ export interface TaskSession {
   readonly pullRequest: HqPullRequest | null;
   /**
    * A task the person took whose brief still waits behind the turn under way, as HQ's record says
-   * (`nextOnItsMate`): it says Up next (`laneState`). Absent: not.
+   * (`nextOnItsMate`): its chapter says Up next (`chapterStanding`). Absent: not.
    */
   readonly briefQueued?: true;
   /**
