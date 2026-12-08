@@ -43,14 +43,14 @@ export const sidebarStageChange = {
 } satisfies HqChange;
 
 const previousAt = "2026-11-25T09:00:00.000Z";
-export const sidebarStagePreviousChange = {
+const sidebarStagePreviousChange = {
   ...sidebarStageChange,
   number: sidebarStageChange.number - 1,
   title: "Sort notes by date",
   mergedSha: previous,
   mergedAt: previousAt,
 } satisfies HqChange;
-export const sidebarStageActive = {
+const sidebarStageActive = {
   kind: "running",
   version: stageVersion(previous),
   activatedAt: previousAt,

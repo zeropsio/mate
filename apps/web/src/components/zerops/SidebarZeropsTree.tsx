@@ -7,7 +7,6 @@ import {
   type NeedsYouItem,
 } from "@t3tools/client-runtime/data";
 import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
-import type { WorkTitleRows } from "@t3tools/client-runtime/zerops/work/workTitle";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import { KeptGitQuestions } from "./KeptGitQuestions";
 import { menuMateKeys, shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
@@ -298,14 +297,10 @@ import {
   chipDot,
   chipFace,
   drawnChip,
-  outsideProductionMenu,
-  productionMenu,
   projectChips,
-  stageMenu,
   stageStopChip,
   STOP_DOT,
   stopServing,
-  type ChipMenuModel,
   type ProductionChip,
   type ReleasesAnswer,
   type StopServing,
@@ -640,8 +635,6 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
  */
 /** Without a door the empty place offers no New project. */
 const NO_DOOR: AddMateDoor = { kind: "none" };
-/** A place's menu where the project has lost the place since its row was drawn. */
-const NO_PLACES: ChipMenuModel = { stops: [] };
 
 /**
  * One project as the menu plans it before drawing: the Mates it draws as rows, top to bottom (for
@@ -659,8 +652,6 @@ interface ProjectPlan {
 interface ProjectLatest {
   readonly out: () => void;
   readonly drag: (event: ReactPointerEvent<HTMLElement>) => void;
-  readonly production: ((nowMs: number) => ChipMenuModel) | undefined;
-  readonly stages: ProjectSitesInput["stages"];
   /** The project's own page. */
   readonly openPage: () => void;
 }
@@ -669,8 +660,6 @@ interface ProjectLatest {
 interface ProjectRefs {
   readonly out: () => void;
   readonly drag: (event: ReactPointerEvent<HTMLElement>) => void;
-  readonly production: (nowMs: number) => ChipMenuModel;
-  readonly stages: NonNullable<ProjectSitesInput["stages"]>;
   /** The project's own page. */
   readonly openPage: () => void;
 }
@@ -907,8 +896,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       drag: (event) => {
         latest()?.drag(event);
       },
-      production: (nowMs) => latest()?.production?.(nowMs) ?? NO_PLACES,
-      stages: (nowMs, workRows) => latest()?.stages?.(nowMs, workRows) ?? NO_PLACES,
       openPage: () => {
         latest()?.openPage();
       },
@@ -1463,7 +1450,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             services: item.services?.statuses,
             routes: (item.addresses ?? []).filter(({ state }) => state === "live"),
           });
-    const downOf = (serving: StopServing) => (serving.kind === "down" ? serving.services : []);
     // Until HQ's releases are read, a place is only what the platform alone says: partial.
     const releases: ReleasesAnswer =
       flow !== undefined && flow.releasesKnown !== false
@@ -1699,72 +1685,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       changeCounts,
       stops: jumpStopsHere,
     });
-    // What goes wrong with its places, or comes up, as the tag beside its changes (`ProjectSites`).
-    // Deployed outside Mate, at an address somebody gave: that address is production's.
-    const outsideDoors =
-      projectFlow.production.kind === "outside" ? projectFlow.production.addresses : [];
-    const production =
-      prodChip === undefined
-        ? outsideDoors.length === 0
-          ? undefined
-          : () => outsideProductionMenu(outsideDoors)
-        : (nowMs: number) =>
-            productionMenu({
-              chip: prodChip,
-              projectId: productionItem?.project.id,
-              environmentId: productionStop?.id,
-              git:
-                productionStop?.git === undefined
-                  ? undefined
-                  : {
-                      delivery: productionStop.git,
-                      environment: (() => {
-                        const row = flow?.environments.get(productionStop.id);
-                        return row?.target.kind === "git"
-                          ? { target: row.target, tier: row.tier }
-                          : undefined;
-                      })(),
-                      repos: flow?.repos,
-                    },
-              failure: releases.kind === "answered" ? releases.failure : undefined,
-              down: downOf(productionServing),
-              routes: (productionStop?.addresses ?? []).filter(({ state }) => state === "live"),
-              nowMs,
-            });
-    const stagesMenu =
-      stages.length === 0 && projectFlow.creatingStages.length === 0
-        ? undefined
-        : (nowMs: number, workRows: WorkTitleRows | undefined) =>
-            stageMenu({
-              stages: stages.map(({ name, stop, serving }, index) => ({
-                projectId: stop.id,
-                name,
-                stop,
-                git:
-                  stop.git === undefined
-                    ? undefined
-                    : {
-                        delivery: stop.git,
-                        environment: (() => {
-                          const row = flow?.environments.get(stop.id);
-                          return row?.target.kind === "git"
-                            ? { target: row.target, tier: row.tier }
-                            : undefined;
-                        })(),
-                        repos: flow?.repos,
-                      },
-                chip: stageChips[index],
-                down: downOf(serving),
-                routes: stop.addresses.filter(({ state }) => state === "live"),
-              })),
-              creating: projectFlow.creatingStages.map((creation) => ({
-                projectId: creation.projectId,
-                name: creation.name,
-              })),
-              merged: flow?.merged,
-              workRows,
-              nowMs,
-            });
     const dragOf =
       group === undefined || projectOrder.order !== "custom"
         ? undefined
@@ -1784,8 +1704,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       drag: (event) => {
         dragOf?.(event);
       },
-      production,
-      stages: stagesMenu,
       openPage: () => {
         (onOpenGroup === undefined ? onBrowseProjects : () => onOpenGroup(id))();
       },

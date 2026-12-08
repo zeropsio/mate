@@ -1,10 +1,5 @@
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
-import {
-  mateAddressSites,
-  type MateAddressFacts,
-  type GroupFlowAddress,
-  type GroupFlowStop,
-} from "@t3tools/client-runtime/zerops";
+import { mateAddressSites, type MateAddressFacts } from "@t3tools/client-runtime/zerops";
 import {
   classicDevRead,
   knownCopies,
@@ -20,29 +15,14 @@ import {
 import type { HqPreview } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
-import {
-  sidebarStageActive,
-  sidebarStageChange,
-  sidebarStageJobs,
-  sidebarStagePreviousChange,
-} from "../../design/sidebar-stage.fixtures.ts";
+import { sidebarStageChange, sidebarStageJobs } from "../../design/sidebar-stage.fixtures.ts";
 
-import { changeWorkKey } from "@t3tools/shared/hqWork";
 import { expect, it } from "vite-plus/test";
-import { drawnChip, stageMenu, stageStopChip } from "./SidebarProductionChip.logic.ts";
 import {
   applicationSetupOf,
   projectSitesStatus,
   stageMergeDeploys,
 } from "./SidebarProjectSites.logic.ts";
-
-// The application's Work rows, which name the Stage's changes.
-const workRows = new Map(
-  [sidebarStageChange, sidebarStagePreviousChange].map((change) => [
-    changeWorkKey(change.repo, change.number),
-    { title: change.title, state: "merged" },
-  ]),
-);
 
 const AT = "2026-11-23T10:00:00.000Z";
 const { value: lease } = pooledDraftRead;
@@ -64,17 +44,6 @@ function readMate(mate: MateAddressFacts) {
 }
 
 const lapsed = { step: "grants", code: "token_expired", at: AT, origin: "zerops" };
-
-/** A served `*.zerops.app`-style address as the `applicationPlaces` rule lists it. */
-function liveAddress(service: string, url: string): GroupFlowAddress {
-  return {
-    service,
-    url,
-    host: url.replace(/^https?:\/\//u, ""),
-    ownDomain: false,
-    state: "live",
-  };
-}
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | return standing === "going" || standing === "waiting"; → return standing === "going";
 it("MN431: A project's menu row says Setting up while HQ's frame shows its application adding a stage or a production or setting up a deploy key, open or waiting on its maker, and says nothing of it once it failed, of Put it live, or of none; breaks: a second device's menu shows no stage being added", () => {
@@ -166,52 +135,6 @@ it("MN455: Sites shows which merged change a Stage did not take, with HQ's reaso
   expect(view).toMatchObject({ tone: "amber", dot: "attention", section: "stage:qa" });
   expect(view?.word).toContain(sidebarStageChange.title);
   expect(view?.sentence).toContain(failed.reason);
-});
-
-// witness: apps/web/src/components/zerops/SidebarProductionChip.logic.ts | merged: input.merged, → merged: undefined,
-it("MN358: A failed Stage names the active change Sites shows or the one service its address reaches", () => {
-  const merged = [sidebarStageChange, sidebarStagePreviousChange];
-  const stop = {
-    id: "sprig-stage",
-    name: "Stage",
-    state: "failed",
-    source: "main",
-    version: sidebarStageActive.version,
-    addresses: [liveAddress("web", "https://sprig-stage.example.test")],
-  } as const satisfies GroupFlowStop;
-  const menu = (stageStop: GroupFlowStop, changes = merged) =>
-    stageMenu({
-      stages: [
-        {
-          projectId: stageStop.id,
-          name: stageStop.name,
-          stop: stageStop,
-          chip: drawnChip(
-            stageStopChip({
-              stop: stageStop,
-              serving: { kind: "serving" },
-              releases: { kind: "answered", failure: undefined },
-            }),
-          ),
-          down: [],
-          routes: [],
-        },
-      ],
-      creating: [],
-      merged: changes,
-      workRows,
-      nowMs: Date.parse(AT),
-    }).stops[0];
-  const still = `${sidebarStagePreviousChange.title} is still serving.`;
-  expect(menu(stop)?.note).toBe(`The last deploy failed. ${still}`);
-  expect(menu(stop)?.fix?.ask).toContain(still);
-  expect(menu(stop, [sidebarStageChange])?.note).toBe(
-    "The last deploy failed. web is still serving.",
-  );
-  const second = liveAddress("api", "https://api.sprig-stage.example.test");
-  expect(
-    menu({ ...stop, addresses: [...stop.addresses, second] }, [sidebarStageChange])?.note,
-  ).toBe("The last deploy failed. The previous version is still serving.");
 });
 
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | const drafts = (yourApp?.history ?? []).filter((change) => isMateDraft(change, projectId)); → const drafts = yourApp?.history ?? [];

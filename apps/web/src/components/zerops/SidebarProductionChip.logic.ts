@@ -3,15 +3,10 @@ import {
   failedProductionRelease,
   productionStanding,
 } from "@t3tools/client-runtime/zerops/work/placeLine";
-import { OUTSIDE_MATE } from "@t3tools/client-runtime/zerops/groupFlow";
-import { placeVersion, type MergedChange } from "@t3tools/client-runtime/zerops/placeVersion";
-import type { WorkTitleRows } from "@t3tools/client-runtime/zerops/work/workTitle";
 import type { GitDelivery } from "@t3tools/client-runtime/zerops";
-import type { HqEnvironmentTarget } from "@t3tools/shared/hqEnvironment";
-import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 /**
  * A project's production and its stages as two chips on its heading — one
- * for production, one for the stage or stages — and each chip's menu.
+ * for production, one for the stage or stages.
  *
  * What a person needs of them, by moment: always, at a glance, that there is
  * one; when one is in trouble, at once and loudest, even with the project
@@ -21,10 +16,9 @@ import type { RepoListEntry } from "@t3tools/shared/hqChanges";
  * through and the old one still serves, red while it is down (S3), hollow
  * while it is stopped on purpose (the owner, 2026-09-29: "the whole tag
  * should get like reddish when something is wrong.. so you'd have two badges
- * one for prod, one for stage(s)"). Its menu holds the rest: the state in
- * words and the version, the note that says what went wrong, the fix to ask a
- * Mate for (S6), the links, what waits for a release, and the way to Zerops —
- * for each stage, on the stages' chip.
+ * one for prod, one for stage(s)"). The rest — the version, what went
+ * wrong, the fix to ask a Mate for (S6), the addresses — stands on the
+ * project's Overview and its Places.
  *
  * Every fact comes from what the menu already reads — `groupFlow`'s stops, the
  * platform's services, HQ's releases — and a chip is drawn only once what
@@ -34,7 +28,6 @@ import type { RepoListEntry } from "@t3tools/shared/hqChanges";
  * Pure: no React, no clock, no store.
  */
 import type {
-  GroupFlowAddress,
   GroupFlowProduction,
   ReleaseFailure,
   GroupFlowStop,
@@ -43,7 +36,6 @@ import {
   cannotTellWhatRuns,
   changesCountWords,
 } from "@t3tools/client-runtime/zerops/projectAttention";
-import { firstDeployLine } from "@t3tools/client-runtime/zerops/stopComing";
 
 import { deployBuilding, type Deployment } from "@t3tools/client-runtime/zerops/flow";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
@@ -360,7 +352,7 @@ interface StageInput {
 
 /**
  * One stage, as a chip of its own would say it — what the stages' chip is
- * made of, and what its menu says of each: down or stopped at once, from the
+ * made of, and what the jump box says of each: down or stopped at once, from the
  * platform; unknown while its last deploy or how it serves is unread; then
  * where its last deploy stands.
  */
@@ -493,7 +485,7 @@ export function drawnChip(view: ChipView): ProductionChip | undefined {
   return view.kind === "unknown" ? view.partial : undefined;
 }
 
-/** A stop's dot in the chip's menu and the jump box: a colour for a state, hollow for a stop on purpose, a spinner while moving. */
+/** A stop's dot on its tag and in the jump box: a colour for a state, hollow for a stop on purpose, a spinner while moving. */
 export type ChipDot = "ok" | "attention" | "failed" | "off" | "hollow" | "spinner";
 
 /**
@@ -504,7 +496,7 @@ export type ChipDot = "ok" | "attention" | "failed" | "off" | "hollow" | "spinne
  */
 type ChipTone = "neutral" | "off" | "dash" | "amber" | "red";
 
-/** The chip as it is drawn: its word, and its tone — its menu says the rest. */
+/** The chip as it is drawn: its word and its tone. */
 interface ChipFace {
   readonly tone: ChipTone;
   /** The one word on it. */
@@ -624,61 +616,10 @@ export function chipFace(chip: ProductionChip): ChipFace {
   return { tone, label: chip.label, words };
 }
 
-/** "40 min ago", "3 h ago": how long ago, as the chip's menu says a deploy's age. */
-export function deployedAgo(at: string, nowMs: number): string | undefined {
-  const then = Date.parse(at);
-  if (Number.isNaN(then)) return undefined;
-  const minutes = Math.floor((nowMs - then) / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${String(minutes)} min ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 48) return `${String(hours)} h ago`;
-  return `${String(Math.floor(hours / 24))} days ago`;
-}
-
 /** The words that join names: "app", "app and api", "app, api and web". */
 function joined(names: ReadonlyArray<string>): string {
   if (names.length <= 1) return names[0] ?? "";
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
-}
-
-/**
- * One stop in a chip's menu, a group of its own: its row — its name, what it
- * runs and where it stands in words — then what went wrong, the fix while it
- * is broken (S6), and its public links, each led by its service.
- */
-export interface ChipMenuStop {
-  readonly git?: {
-    readonly delivery: GitDelivery;
-    readonly environment?:
-      | {
-          readonly target: Extract<HqEnvironmentTarget, { readonly kind: "git" }>;
-          readonly tier: "stage" | "production";
-        }
-      | undefined;
-    readonly repos?: ReadonlyArray<RepoListEntry> | undefined;
-  };
-  readonly environmentId?: string | undefined;
-  /** Its Zerops project, for its page and *Open in Zerops*; none while it is being set up. */
-  readonly projectId: string | undefined;
-  readonly name: string;
-  readonly version: string | undefined;
-  readonly outside?: true;
-  readonly dot: ChipDot;
-  readonly word: string;
-  readonly tone: "muted" | "amber" | "red";
-  /** What went wrong, when something did. */
-  readonly note: string | undefined;
-  /** What "Ask <your Mate> to fix it" writes, while it is broken. */
-  readonly fix: FixProblem | undefined;
-  readonly routes: ReadonlyArray<GroupFlowAddress>;
-  /** Nothing is deployed there yet: its word says so, and it is one quiet row. */
-  readonly empty?: true;
-}
-
-export interface ChipMenuModel {
-  /** Production alone on production's menu; each stage on the stages'. */
-  readonly stops: ReadonlyArray<ChipMenuStop>;
 }
 
 const MAIN_DOT: Record<ChipState, ChipDot> = {
@@ -693,7 +634,7 @@ const MAIN_DOT: Record<ChipState, ChipDot> = {
   empty: "off",
 };
 
-/** A stop's dot, by the state its chip says: in its menu's row and in the jump box. */
+/** A stop's dot, by the state its chip says: on its tag and in the jump box. */
 export function chipDot(chip: ProductionChip): ChipDot {
   if (chip.git !== undefined)
     return chip.git.standing === "pushing"
@@ -706,21 +647,9 @@ export function chipDot(chip: ProductionChip): ChipDot {
   return MAIN_DOT[chip.state];
 }
 
-const MENU_TONE: Record<ChipState, ChipMenuStop["tone"]> = {
-  unverified: "muted",
-  ok: "muted",
-  waiting: "muted",
-  releasing: "muted",
-  creating: "muted",
-  empty: "muted",
-  stopped: "muted",
-  failed: "amber",
-  down: "red",
-};
-
 /**
  * A place's state in one word — production's or a stage's — said the same on every surface that
- * states it: the overview's card, the project's page and its column, Sites. The live audit
+ * states it: the overview's card, the project's page and its column, the project row's places tag. The live audit
  * (2026-10-28) read one running production as Running, Healthy and Deployed, and one empty one as
  * Not added, Not released yet and Nothing deployed yet. Short, so no column truncates it.
  */
@@ -749,22 +678,6 @@ export function placeStateWord(label: ChipLabel, state: ChipState): string {
 /** A place that runs what was deployed there, nothing wrong: the one word for it. */
 export const PLACE_RUNNING_WORD = "Running";
 
-function mainWord(chip: ProductionChip): string {
-  switch (chip.state) {
-    case "unverified":
-      return chip.readLine ?? placeStateWord(chip.label, chip.state);
-    case "ok":
-    case "waiting":
-      return chip.untold === undefined
-        ? placeStateWord(chip.label, chip.state)
-        : cannotTellWhatRuns(chip.untold);
-    case "releasing":
-      return onItsWayWords(chip) ?? placeStateWord(chip.label, chip.state);
-    default:
-      return placeStateWord(chip.label, chip.state);
-  }
-}
-
 /** A listed stop's dot, by where its last deploy stands. */
 export const STOP_DOT: Record<GroupFlowStop["state"], ChipDot> = {
   deployed: "ok",
@@ -773,252 +686,6 @@ export const STOP_DOT: Record<GroupFlowStop["state"], ChipDot> = {
   empty: "off",
   checking: "off",
 };
-
-/** A stage being set up, in the stages' menu: created and not listed yet, or its import running. */
-const STAGE_SETTING_UP_WORD = "Setting up…";
-
-/**
- * A listed stop's word. `confirmed`: its chip read what runs there; until then — its serving answer
- * unread, or a stage project the viewer cannot read — only the deploy is known, never that it runs.
- */
-function stopWord(stop: GroupFlowStop, confirmed: boolean): string {
-  switch (stop.state) {
-    case "deployed":
-      return confirmed ? PLACE_RUNNING_WORD : "Deployed";
-    case "deploying":
-      return placeStateWord("stage", "releasing");
-    case "failed":
-      return placeStateWord("stage", "failed");
-    case "empty":
-      // A first deploy asked for says where it stands, as the stage's cell does.
-      return firstDeployLine(stop.firstDeploy) ?? placeStateWord("stage", "empty");
-    case "checking":
-      return stop.readLine ?? "Checking what runs here…";
-  }
-}
-
-/** The shared release failure and details, with the menu's relative time. */
-function failureSentence(failure: ReleaseFailure, nowMs: number): string {
-  const standing = productionStanding(failedProductionRelease(failure));
-  const ago = failure.at === undefined ? undefined : deployedAgo(failure.at, nowMs);
-  const when = ago === undefined ? "" : ` ${ago}`;
-  const detail = standing.details ?? standing.reason;
-  const why = detail === undefined ? "" : `: ${detail.replace(/\.$/u, "")}`;
-  return `${standing.text}${when}${why}.`;
-}
-
-/**
- * What went wrong, in sentences — every one that is true: production down or
- * stopped says as well that its last release failed, or that one is on its
- * way. `serving` names production's release or the service still running on a stage.
- */
-function troubleNote(input: {
-  readonly chip: ProductionChip;
-  readonly failure: ReleaseFailure | undefined;
-  readonly down: ReadonlyArray<string>;
-  readonly serving: string | undefined;
-  readonly nowMs: number;
-}): string | undefined {
-  const { chip, failure, serving } = input;
-  const production = chip.label === "prod";
-  const failed =
-    production && failure !== undefined ? failureSentence(failure, input.nowMs) : undefined;
-  const onItsWay = onItsWayWords(chip);
-  const coming = onItsWay === undefined ? undefined : `${onItsWay}.`;
-  if (chip.state === "down" || chip.state === "stopped") {
-    const down =
-      chip.state === "down"
-        ? `Down: ${input.down.length === 0 ? "its services" : joined(input.down)} failed on the platform.${
-            production && serving !== undefined ? ` ${serving} was the last release.` : ""
-          }`
-        : undefined;
-    const said = [down, failed, coming].filter((part) => part !== undefined);
-    return said.length === 0 ? undefined : said.join(" ");
-  }
-  if (chip.state !== "failed") return undefined;
-  const still =
-    serving === undefined ? " Nothing is serving yet." : ` ${serving} is still serving.`;
-  return failed === undefined ? `The last deploy failed.${still}` : `${failed}${still}`;
-}
-
-/** Production's menu: production's row, what went wrong and the fix, its links. What waits is the heading line's (D′). */
-export function productionMenu(input: {
-  readonly chip: ProductionChip;
-  /** Production's Zerops project; none while it is being set up. */
-  readonly projectId: string | undefined;
-  readonly failure: ReleaseFailure | undefined;
-  /** The services the platform marks failed, while down. */
-  readonly down: ReadonlyArray<string>;
-  readonly routes: ReadonlyArray<GroupFlowAddress>;
-  readonly nowMs: number;
-  readonly environmentId?: string | undefined;
-  readonly git?: ChipMenuStop["git"];
-}): ChipMenuModel {
-  const { chip } = input;
-  if (chip.git !== undefined)
-    return {
-      stops: [
-        {
-          name: "production",
-          projectId: undefined,
-          environmentId: input.environmentId,
-          git: input.git ?? { delivery: chip.git },
-          version: chip.git.version,
-          dot: chipDot(chip),
-          word: chip.git.line,
-          tone: chipFace(chip).tone === "amber" ? "amber" : "muted",
-          note: chip.git.release.reason,
-          fix: undefined,
-          routes: [],
-        },
-      ],
-    };
-  return {
-    stops: [
-      {
-        projectId: input.projectId,
-        name: "production",
-        version: chip.version,
-        dot: chipDot(chip),
-        word: mainWord(chip),
-        tone: MENU_TONE[chip.state],
-        note: troubleNote({ ...input, serving: chip.version }),
-        fix: fixProblemOf(input),
-        routes: input.routes,
-        ...(chip.state === "empty" ? { empty: true as const } : {}),
-      },
-    ],
-  };
-}
-
-/**
- * Production's menu where it is deployed outside Mate, at an address somebody gave: production's
- * row saying it is outside Mate, and its place's door its one link (`applicationPlaces`). No state,
- * version or Zerops project: nobody here read one, and nothing of it is managed here.
- */
-export function outsideProductionMenu(doors: ReadonlyArray<GroupFlowAddress>): ChipMenuModel {
-  return {
-    stops: [
-      {
-        projectId: undefined,
-        name: "production",
-        version: undefined,
-        outside: true,
-        dot: "off",
-        word: OUTSIDE_MATE,
-        tone: "muted",
-        note: undefined,
-        fix: undefined,
-        routes: doors,
-      },
-    ],
-  };
-}
-
-/**
- * The stages' menu: each stage as production's menu says production — its
- * row with what it runs and when it was deployed, what went wrong and the
- * fix, its links. What waits to go to production is the heading line's (D′).
- */
-export function stageMenu(input: {
-  readonly stages: ReadonlyArray<{
-    readonly projectId: string;
-    /** Its name under the heading. */
-    readonly name: string;
-    readonly stop: GroupFlowStop;
-    readonly git?: ChipMenuStop["git"];
-    /** As a chip of its own says it (`stageStopChip`); `undefined` while unread. */
-    readonly chip: ProductionChip | undefined;
-    /** The services the platform marks failed, while down. */
-    readonly down: ReadonlyArray<string>;
-    readonly routes: ReadonlyArray<GroupFlowAddress>;
-  }>;
-  /** Stages being created that the listing does not hold yet. */
-  readonly creating: ReadonlyArray<{ readonly projectId: string; readonly name: string }>;
-  readonly merged: ReadonlyArray<MergedChange> | undefined;
-  /** The application's Work rows (appWork), which name the change a Stage serves. */
-  readonly workRows: WorkTitleRows | undefined;
-  readonly nowMs: number;
-}): ChipMenuModel {
-  const listed = input.stages.map((stage): ChipMenuStop => {
-    const { chip, stop } = stage;
-    if (stop.git !== undefined)
-      return {
-        name: stage.name,
-        projectId: undefined,
-        environmentId: stage.projectId,
-        git: stage.git ?? { delivery: stop.git },
-        version: stop.git.version,
-        dot: chipDot(gitChip("stage", stop.git)),
-        word: stop.git.line,
-        tone: stop.git.blocked ? "amber" : "muted",
-        note: stop.git.release.reason,
-        fix: undefined,
-        routes: [],
-      };
-    const base = {
-      projectId: stage.projectId,
-      name: stage.name,
-      version: undefined,
-      routes: stage.routes,
-    };
-    // Its own import still runs: said as the stages being created are, whatever runs there.
-    if (stop.firstDeploy?.kind === "setting-up")
-      return {
-        ...base,
-        dot: "spinner",
-        word: STAGE_SETTING_UP_WORD,
-        tone: "muted",
-        note: undefined,
-        fix: undefined,
-      };
-    if (chip === undefined) {
-      return {
-        ...base,
-        dot: STOP_DOT[stop.state],
-        word: stopWord(stop, false),
-        tone: "muted",
-        note: undefined,
-        fix: undefined,
-        ...(stop.state === "empty" ? { empty: true as const } : {}),
-      };
-    }
-    const version = placeVersion(stop, {
-      role: "stage",
-      merged: input.merged,
-      workRows: input.workRows,
-    });
-    const title = version?.role === "stage" ? version.title : undefined;
-    const service = stop.addresses.length === 1 ? stop.addresses[0]?.service : undefined;
-    const serving =
-      version === undefined ? undefined : (title ?? service ?? "The previous version");
-    const problem = { chip, failure: undefined, down: stage.down, serving };
-    return {
-      ...base,
-      dot: chipDot(chip),
-      word:
-        chip.state === "ok" || (chip.state === "empty" && stop.state === "empty")
-          ? stopWord(stop, true)
-          : mainWord(chip),
-      tone: MENU_TONE[chip.state],
-      note: troubleNote({ ...problem, nowMs: input.nowMs }),
-      fix: fixProblemOf({ ...problem, name: stage.name }),
-      ...(chip.state === "empty" ? { empty: true as const } : {}),
-    };
-  });
-  const coming = input.creating.map((stage): ChipMenuStop => ({
-    projectId: undefined,
-    name: stage.name,
-    version: undefined,
-    dot: "spinner",
-    word: STAGE_SETTING_UP_WORD,
-    tone: "muted",
-    note: undefined,
-    fix: undefined,
-    routes: [],
-  }));
-  return { stops: [...listed, ...coming] };
-}
 
 /**
  * What "Ask <your Mate> to fix it" writes into the Mate's composer (S6):

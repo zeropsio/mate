@@ -19,7 +19,6 @@ next: MN523
 - MN366 — A task says its Mate is at work, its stop breathing, only while that is known: a person's Mate while the reader's menu draws it working, a pool Mate while the Board says it works; a person's Mate at rest, or one the menu does not list, says only who has it; breaks: a task reads as under way while its Mate sits idle, or a Mate nobody can see is guessed busy
 - MN367 — A task's crew is counted on its line only where its Mate told HQ how many pieces it has: none without a word, none for a crew with no piece yet; breaks: a task shows an empty 0/0 meter, or a meter for a crew nobody reported
 - MN357 — Failed handovers without an active refusal stay visible in the conversation's work
-- MN358 — A failed Stage names the active change Sites shows or the one service its address reaches
 - MN359 — A named project is plain text in the draft headline when New project is refused
 - MN360 — Start again returns a definitely refused Chief setup to its initial offer
 - MN361 — A definitely refused New project form can return to Create without sending a request
