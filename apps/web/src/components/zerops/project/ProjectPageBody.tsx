@@ -12,7 +12,6 @@ import { mateSettingsLocation } from "~/components/settingsNext/mates/mates.logi
 import { OverviewStandInRow } from "~/components/settingsNext/overview/Overview";
 import type { mateCardAddresses } from "~/components/settingsNext/overview/overview.logic";
 import {
-  placeBands,
   placeFirstAddresses,
   placeKey,
   type SettingsPlaceRow,
@@ -69,17 +68,16 @@ export function OverviewPlaces({
         // An unreadable project says so alone: nothing of it, Dev included, is known.
         <Row size="sm" title="Places are unavailable" />
       ) : (
-        // In the order work moves through them, as Places draws its bands (`placeBands`).
-        placeBands(places, false).map((band) =>
-          band.kind === "dev" ? (
-            <OverviewDevRow groupId={groupId} key="dev" line={dev} usd={spend?.devUsd} />
-          ) : band.kind === "place" ? (
-            <Fragment key={band.row.id ?? band.row.kind}>
+        // Dev, then the places in the project's one order (`projectPlaces`), as Places draws its bands.
+        <>
+          <OverviewDevRow groupId={groupId} line={dev} usd={spend?.devUsd} />
+          {places.map((row) => (
+            <Fragment key={row.id ?? row.kind}>
               <OverviewPlaceRow
                 groupId={groupId}
-                place={band.row}
+                place={row}
                 putLive={
-                  band.row.slot && onPutLive !== undefined ? (
+                  row.slot && onPutLive !== undefined ? (
                     <Button
                       onClick={onPutLive}
                       size="sm"
@@ -90,17 +88,17 @@ export function OverviewPlaces({
                   ) : undefined
                 }
               />
-              {band.row.slot || band.row.projectId === undefined ? null : (
+              {row.slot || row.projectId === undefined ? null : (
                 <OverviewPlaceDoors
                   groupId={groupId}
-                  place={band.row}
-                  projectId={band.row.projectId}
-                  usd={spend?.byProject[band.row.projectId]}
+                  place={row}
+                  projectId={row.projectId}
+                  usd={spend?.byProject[row.projectId]}
                 />
               )}
             </Fragment>
-          ) : null,
-        )
+          ))}
+        </>
       )}
     </Card>
   );

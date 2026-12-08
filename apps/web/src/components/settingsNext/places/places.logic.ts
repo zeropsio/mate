@@ -264,30 +264,8 @@ export function settingsPlaceRow(
   };
 }
 
-/** The bands of Places, in the order work moves through them; another Stage is offered last of the Stages. */
-const BAND_ORDER = ["dev", "stage", "stage-slot", "production"] as const;
-
+/** What a band of Places is drawn for: its mark. */
 export type PlaceBandKind = "dev" | "stage" | "production";
-
-export type PlaceBand<Row> =
-  | { readonly kind: "dev" }
-  | { readonly kind: "place"; readonly row: Row }
-  | { readonly kind: "stage-slot" };
-
-/**
- * Places' bands: Dev, each Stage, the offer of a Stage where there is one, then Production. Each
- * kind keeps the order its places are listed in.
- */
-export function placeBands<Row extends { readonly kind: "stage" | "production" }>(
-  rows: ReadonlyArray<Row>,
-  stageSlot: boolean,
-): ReadonlyArray<PlaceBand<Row>> {
-  return BAND_ORDER.flatMap((band): ReadonlyArray<PlaceBand<Row>> => {
-    if (band === "dev") return [{ kind: "dev" }];
-    if (band === "stage-slot") return stageSlot ? [{ kind: "stage-slot" }] : [];
-    return rows.filter(({ kind }) => kind === band).map((row) => ({ kind: "place", row }));
-  });
-}
 
 /**
  * A place's key in a Settings URL (`place`): its Zerops project, the id every door that opens one

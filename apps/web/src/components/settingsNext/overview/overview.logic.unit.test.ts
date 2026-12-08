@@ -370,24 +370,7 @@ it("SNPA22: A Settings Overview Mate card opens each Preview part's first addres
   ]);
 });
 
-// witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | placeBands(places, false).map((band) => → [{ kind: "dev" as const }, ...places.map((row) => ({ kind: "place" as const, row }))].map((band) =>
-it("SNPA18: Overview lists its places in the order work moves through them: Dev, then each Stage, then Production; breaks: Production stands above the Stage that feeds it", () => {
-  const production = settingsPlaceRow(running, {
-    projectId: "production-project",
-    version: "v2.3.9",
-  });
-  const stage = settingsPlaceRow(
-    { ...running, kind: "stage", name: "Stage EU" },
-    { projectId: "stage-project" },
-  );
-  const html = overviewPlacesWith({ dev: "1 Mate" }, production, stage);
-  const dev = html.indexOf('data-overview-place="dev"');
-  expect(dev).toBeGreaterThan(-1);
-  expect(dev).toBeLessThan(html.indexOf("Stage EU"));
-  expect(html.indexOf("Stage EU")).toBeLessThan(html.indexOf("v2.3.9"));
-});
-
-// witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | <OverviewDevRow groupId={groupId} key="dev" line={dev} usd={spend?.devUsd} /> → <OverviewDevRow groupId={groupId} key="dev" line={dev} usd={spend?.devUsd ?? 0} />
+// witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | <OverviewDevRow groupId={groupId} line={dev} usd={spend?.devUsd} /> → <OverviewDevRow groupId={groupId} line={dev} usd={spend?.devUsd ?? 0} />
 it("SNPA19: The Overview's Dev row names the project's Mates and its open Drafts, says what Dev cost over the last 30 days and opens Places; a cost not known stands absent, never as zero; breaks: a viewer without billing reads $0.00 for Dev", () => {
   expect(overviewDevLine({ mates: undefined, openDrafts: 1 })).toBeUndefined();
   expect(overviewDevLine({ mates: 1, openDrafts: undefined })).toBe("1 Mate");

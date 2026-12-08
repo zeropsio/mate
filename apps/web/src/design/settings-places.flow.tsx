@@ -553,7 +553,7 @@ const stageSetup = {
 const wizzard = { ...example, places: [production], information: WeatherInformation, stageSetup };
 const harbor = {
   ...example,
-  places: [failed, stage, stageEu],
+  places: [stage, stageEu, failed],
   information: HarborInformation,
   spend: harborSpend,
   fixer: { mate: "Juno", ask: never },
@@ -791,7 +791,7 @@ export default defineFlow<
     },
     "git-stage": {
       ...example,
-      places: [production, gitStage],
+      places: [gitStage, production],
       information: (props) =>
         props.place.git === undefined ? (
           <WeatherInformation {...props} />
@@ -801,7 +801,7 @@ export default defineFlow<
     },
     "git-stage-repositories": {
       ...example,
-      places: [production, gitStageRepositories],
+      places: [gitStageRepositories, production],
       information: (props) =>
         props.place.git === undefined ? (
           <WeatherInformation {...props} />

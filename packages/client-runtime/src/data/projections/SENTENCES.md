@@ -231,3 +231,4 @@ next: PJ264
 - PJ261 — The mine view is unread while HQ's person facts are, and once read lists only the Mates HQ says are the reader's; breaks: the Mine scope hides or shows a Mate before HQ has said whose it is
 - PJ262 — Whom a person may address is the mentionable view; who can be offered a task is the takers view; breaks: the composer offers an automated Mate or a colleague's Mate to mention, or the Board offers a task to a project that is not a Mate
 - PJ263 — The menu orders Mates by the moment the row shows: an application's lists draw its Mates latest moment first, one that never did anything after them in HQ's order; breaks: the menu's group and its Mates tab list one application's Mates in two orders
+- PJ+1 — A project's places are Dev, then each Stage in HQ's declared order, then Production, whatever order HQ lists them in; breaks: Production or a later Stage stands above the Stage that feeds it

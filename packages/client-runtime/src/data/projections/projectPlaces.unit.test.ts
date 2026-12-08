@@ -1,0 +1,79 @@
+import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
+import { AtomRegistry } from "effect/reactivity";
+import { expect, it } from "vite-plus/test";
+
+import { ORG } from "../__fixtures__/account.ts";
+import { hqAppsScope, type HqAppValue } from "../families/hqNavigation.ts";
+import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
+import type { StreamEvent } from "../streamMachine.ts";
+import { projectPlaces } from "./project/index.ts";
+
+const appId = "shop";
+const scope = hqAppsScope(ORG);
+const event = (store: AccountStore, streamEvent: StreamEvent) =>
+  store.dispatch({ kind: "stream", key: scope, now: 0, event: streamEvent });
+
+const environment = (id: string, tier: "stage" | "production", order: number) => ({
+  id: HqEnvironmentId.make(id),
+  name: id,
+  tier,
+  target: { kind: "zerops" as const, projectId: ProjectId.make(id) },
+  jobs: [],
+  sources: ["main"],
+  order,
+  keyHeld: true,
+  keyInvalid: false,
+  birth: null,
+  release: null,
+});
+
+function placesOf(environments: NonNullable<HqAppValue["environments"]> | "untold") {
+  const store = makeAccountStore(AtomRegistry.make());
+  event(store, { kind: "demand", demanded: true });
+  event(store, { kind: "attempt" });
+  event(store, { kind: "handshake" });
+  if (environments !== "untold") {
+    const app = {
+      id: appId,
+      name: "Shop",
+      createdAt: "2026-12-08T08:00:00Z",
+      contents: { empty: false, deletingProjectIds: [] },
+      projectIds: [],
+      environments,
+    } satisfies HqAppValue;
+    store.dispatch({
+      kind: "baseline-commit",
+      scope,
+      generation: 1,
+      via: "hq-stream",
+      members: [appId],
+      rows: [
+        {
+          family: "hqApp",
+          id: appId,
+          revision: { kind: "hq", incarnation: "test", revision: 1 },
+          value: app,
+        },
+      ],
+    });
+    event(store, { kind: "baseline-committed" });
+  }
+  return projectPlaces.derive(readsOfState(store.state()), { orgId: ORG, appId });
+}
+
+// witness: packages/client-runtime/src/data/projections/project/places.ts | const delivered = [...environments].sort((left, right) => left.order - right.order); → const delivered = [...environments];
+it("PJ+1: A project's places are Dev, then each Stage in HQ's declared order, then Production, whatever order HQ lists them in; breaks: Production or a later Stage stands above the Stage that feeds it", () => {
+  const { read, places } = placesOf([
+    environment("live", "production", 3),
+    environment("demo", "stage", 2),
+    environment("qa", "stage", 1),
+  ]);
+  expect(read).toBe("answered");
+  expect(places.map((place) => (place.kind === "dev" ? "dev" : place.environmentId))).toEqual([
+    "dev",
+    "qa",
+    "demo",
+    "live",
+  ]);
+  expect(placesOf("untold")).toEqual({ read: "unread", places: [] });
+});

@@ -14,6 +14,23 @@ import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import type { HqAppKey } from "../hqAppDetail.ts";
 import { scopeFreshness } from "../freshness.ts";
+import { projectPlacesOf } from "./places.ts";
+
+/** One place of a project: Dev, a Stage or the Production, each named as HQ names it. */
+export type ProjectPlace =
+  | { readonly kind: "dev" }
+  | {
+      readonly kind: "stage" | "production";
+      /** HQ's environment id: the key every surface finds the place's line by. */
+      readonly environmentId: string;
+      readonly name: string;
+    };
+
+export interface ProjectPlacesRead {
+  /** Whether HQ has told the application's environments; an unread project lists no place. */
+  readonly read: "unread" | "answered";
+  readonly places: ReadonlyArray<ProjectPlace>;
+}
 
 /**
  * What a repository is to its project: the recipe's own setup files (`setup`), a copy of a
@@ -144,3 +161,27 @@ export const projectRepositories: Projection<HqAppKey, ProjectRepositories> = {
   },
   equals: sameValue,
 };
+
+/**
+ * `project.places` · navigation (HQ's environments of the application) · which places the project
+ * has, in the one order work moves through them: Dev, then each Stage in HQ's order, then
+ * Production (an outside production included). Unread until HQ has told the environments.
+ */
+export const projectPlaces: Projection<HqAppKey, ProjectPlacesRead> = {
+  name: "projectPlaces",
+  keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
+  derive: projectPlacesOf,
+  equals: (left, right) =>
+    left.read === right.read &&
+    left.places.length === right.places.length &&
+    left.places.every((place, index) => samePlace(place, right.places[index])),
+};
+
+function samePlace(
+  left: ProjectPlacesRead["places"][number],
+  right: ProjectPlacesRead["places"][number] | undefined,
+) {
+  if (right === undefined || left.kind !== right.kind) return false;
+  if (left.kind === "dev" || right.kind === "dev") return true;
+  return left.environmentId === right.environmentId && left.name === right.name;
+}

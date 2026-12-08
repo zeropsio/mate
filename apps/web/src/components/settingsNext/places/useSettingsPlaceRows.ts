@@ -13,11 +13,12 @@ import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useEnvironmentSetup } from "~/zerops/useEnvironmentSetup";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
+import { usePlacesInOrder } from "~/zerops/usePlacesInOrder";
 
 import { placePlaceholder, settingsPlaceRow } from "./places.logic";
 
 const reader = { kind: "settings", canAdd: false } as const;
-
+const rowId = (row: { readonly id: string | undefined }) => row.id;
 export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: string) {
   const { flow, groupFlow, productionChip, stageChips, down } = application;
   const orgId = useAccountOrgId();
@@ -154,6 +155,5 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
         : [placePlaceholder(projectId, tier, "Setup isn't finished")],
     ),
   );
-  rows.sort((a, b) => Number(a.kind === "stage") - Number(b.kind === "stage"));
-  return { rows, hiddenById, repairs, finishing };
+  return { rows: usePlacesInOrder(groupId, rows, rowId), hiddenById, repairs, finishing };
 }

@@ -21,7 +21,6 @@ import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topol
 import {
   devServices,
   placeFirstAddresses,
-  placeBands,
   placeOf,
   placeSubPage,
   placesDraftRead,
@@ -394,19 +393,6 @@ it("SNL15: A Stage delivered to a Git branch reads on Places as that branch and 
   expect(line).toContain("weather-stage");
   expect(line).toContain("github.com/example/weather");
   expect(line).not.toMatch(/\bissues\b/u);
-});
-
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | const BAND_ORDER = ["dev", "stage", "stage-slot", "production"] as const; → const BAND_ORDER = ["dev", "production", "stage", "stage-slot"] as const;
-it("SNL16: Places draws Dev first, then each Stage and the offer of another, then Production, in the order work moves; breaks: Production stands above the Stage that feeds it", () => {
-  const listed = [
-    { kind: "production", id: "production" },
-    { kind: "stage", id: "stage" },
-    { kind: "stage", id: "stage-eu" },
-  ] as const;
-  const order = (stageSlot: boolean) =>
-    placeBands(listed, stageSlot).map((band) => (band.kind === "place" ? band.row.id : band.kind));
-  expect(order(true)).toEqual(["dev", "stage", "stage-eu", "stage-slot", "production"]);
-  expect(order(false)).toEqual(["dev", "stage", "stage-eu", "production"]);
 });
 
 // witness: apps/web/src/components/settingsNext/places/PlaceAddressLine.tsx | const count = shown.length + more; → const count = shown.length;
