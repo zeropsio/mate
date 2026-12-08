@@ -1,4 +1,4 @@
-next: ZV576
+next: ZV577
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -400,4 +400,4 @@ next: ZV576
 - ZV572 — The project's repositories are every repository HQ holds, one no runtime builds from included, except the recipe's own and a utility's copy, which a person's GitHub connection lists again; breaks: the Code tab hides a repository the Delete page deletes with the project
 - ZV574 — An open change navigation lists keeps the Work verdict of the application's detail; breaks: the Code tab names it Change #4 while Overview names its Work
 - ZV575 — A Mate's app bar lists at In progress only the work HQ holds as that Mate's: a task HQ holds in progress with no Draft yet stands with HQ's ask of the reader as its word, failed or not and whatever the task's own state, while another Mate's task stands nowhere; breaks: the pill drops a failed task HQ keeps in progress with a retry asked of the reader, or counts another Mate's work as its own
-- ZV+1 — A change keeps its number from its first push through In review, Merged and Live, and a Backlog task or an ended one has none; breaks: a live change's row drops its #N, so the person loses which change went from Draft to production
+- ZV576 — A change keeps its number from its first push through In review, Merged and Live, and a Backlog task or an ended one has none; breaks: a live change's row drops its #N, so the person loses which change went from Draft to production

@@ -282,13 +282,12 @@ function ReleaseRow({
   };
   return (
     <li
-      // What is live is found without reading a pill: the one row with a surface at rest; an
-      // opened row stays lit.
-      className="group/release col-span-full grid min-w-0 grid-cols-subgrid rounded-control border border-transparent data-release-open:not-data-zerops-release-live:bg-item-hover data-zerops-release-live:border-status-ok/25 data-zerops-release-live:bg-status-ok-surface/50"
+      // What is live is found without reading a pill: its version stands in Live's ink. An opened
+      // row stays lit.
+      className="group/release col-span-full grid min-w-0 grid-cols-subgrid rounded-control data-release-open:bg-item-hover"
       data-release-open={open ? "" : undefined}
       data-zerops-environment-row="true"
       data-zerops-release={release.tag}
-      data-zerops-release-live={live || undefined}
     >
       <div
         className={cn(

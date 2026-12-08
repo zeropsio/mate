@@ -39,7 +39,7 @@ it("ZV571: The place words name Dev, the Mates' own projects, apart from Draft, 
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | export const showsWorkNumber = (phase: WorkStop | null): boolean => phase !== null && phase !== 0; → export const showsWorkNumber = (phase: WorkStop | null): boolean => phase !== null && phase !== 0 && phase !== 4;
-it("ZV+1: A change keeps its number from its first push through In review, Merged and Live, and a Backlog task or an ended one has none; breaks: a live change's row drops its #N, so the person loses which change went from Draft to production", () => {
+it("ZV576: A change keeps its number from its first push through In review, Merged and Live, and a Backlog task or an ended one has none; breaks: a live change's row drops its #N, so the person loses which change went from Draft to production", () => {
   const stops: ReadonlyArray<WorkStop | null> = [0, 1, 2, 3, 4, null];
   expect(stops.map(showsWorkNumber)).toEqual([false, true, true, true, true, false]);
 });
