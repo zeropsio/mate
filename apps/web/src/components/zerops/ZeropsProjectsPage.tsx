@@ -34,7 +34,7 @@ import { useMateUpgradeRecovery, type UpgradeRecovery } from "~/zerops/useMateUp
 import { useAtomValue } from "@effect/atom-react";
 import { useMineMates } from "~/zerops/mateScope";
 import { Atom } from "effect/reactivity";
-import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
+import { orgMateRows, orgProjectMates } from "@t3tools/client-runtime/data/projections/mate";
 import * as DateTime from "effect/DateTime";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { EnvironmentId } from "@t3tools/contracts";
@@ -703,6 +703,7 @@ export function useZeropsProjectConnection(): {
 
 const NO_ROWS: ReadonlyArray<never> = [];
 const NO_MATE_ROWS = Atom.make<ReturnType<typeof orgMateRows.derive>>({});
+const APP_MATES_UNREAD = Atom.make<ReturnType<typeof orgProjectMates.derive>>(undefined);
 
 /**
  * The overview's body: every project's card, or — on a project's own page (`project`) — that one
@@ -829,6 +830,7 @@ export function ZeropsProjectsContent({
   );
   // Which Mates are up, as each one's menu row says (`mateRow.up`, `listedMateFace`).
   const mateFacts = useProjection(orgMateRows, accountOrgId, NO_MATE_ROWS);
+  const appMates = useProjection(orgProjectMates, accountOrgId, APP_MATES_UNREAD);
   // Whether a Mate's conversations are read: one with none says nothing was asked yet.
   const conversationsRead = useMateConversationsRead();
   // Whether each project row opens for this person, as the tree carries HQ's `person.entry`. A
@@ -2033,6 +2035,10 @@ export function ZeropsProjectsContent({
         ? []
         : projectDeleteActions({
             group: canonicalGroup,
+            withoutMate:
+              appMates?.[group.groupId] === undefined
+                ? undefined
+                : appMates[group.groupId]!.length === 0,
             offer: orgOffer("delete_app").kind,
             openDeletion: () => {
               void navigate({

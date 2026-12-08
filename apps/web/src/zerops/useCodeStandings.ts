@@ -10,6 +10,7 @@ import {
   type CodeStanding,
   type CodeStandingOffers,
 } from "@t3tools/client-runtime/zerops";
+import { orgProjectMates, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 import { useCallback } from "react";
 import { useAccountOrgId, useProjection } from "./accountData";
@@ -17,6 +18,9 @@ import { useAddMateDoor } from "./addMateDoor";
 import { useHqStructure, useOrgOffers } from "./useHqOffers";
 
 const NO_QUESTIONS = Atom.make<ReadonlyArray<KeptGitQuestionView>>([]);
+const APP_MATES_UNREAD = Atom.make<
+  Readonly<Record<string, ReadonlyArray<ProjectMate>>> | undefined
+>(undefined);
 
 export interface CodeStandingView {
   readonly standing: CodeStanding;
@@ -30,6 +34,7 @@ export function useCodeStandings(): (appId: string) => CodeStandingView {
   const structure = useHqStructure();
   const orgId = useAccountOrgId();
   const questions = useProjection(hqKeptGitQuestions, orgId, NO_QUESTIONS);
+  const appMates = useProjection(orgProjectMates, orgId, APP_MATES_UNREAD);
   const orgOffers = useOrgOffers();
   const addMateDoor = useAddMateDoor();
   return useCallback(
@@ -37,8 +42,9 @@ export function useCodeStandings(): (appId: string) => CodeStandingView {
       const app = structure?.apps.find(({ id }) => id === appId);
       const deletion = hqOperationOf(app?.operation, "app_deletion");
       const births = app?.births?.length ?? 0;
+      const mates = appMates?.[appId];
       const standing =
-        app === undefined
+        app === undefined || mates === undefined
           ? { kind: "unread" as const }
           : codeStanding({
               placed:
@@ -46,9 +52,7 @@ export function useCodeStandings(): (appId: string) => CodeStandingView {
                 births +
                 (app.environments?.length ?? 0) +
                 (app.hiddenEnvironments?.length ?? 0),
-              mates:
-                app.projects.filter(({ kind }) => kind === "mate" || kind === "devstage").length +
-                births,
+              mates: mates.length,
               contents: app.contents,
               asked: questions.some(({ question }) => question.appId === appId),
               deletion: deletion.kind,
@@ -65,6 +69,6 @@ export function useCodeStandings(): (appId: string) => CodeStandingView {
         ...(deletion.kind === "failed" ? { stopped: operationFailureWords(deletion.failure) } : {}),
       };
     },
-    [structure, questions, orgOffers, addMateDoor],
+    [structure, questions, appMates, orgOffers, addMateDoor],
   );
 }

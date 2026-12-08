@@ -6,13 +6,15 @@ import type { ZeropsMenuEntry } from "../ZeropsProjectMenu";
 import { projectDeleteOnOverview } from "./emptyApps.logic";
 
 export function projectDeleteActions(input: {
-  readonly group: Pick<CanonicalGroup, "groupId" | "name" | "pending" | "environments">;
+  readonly group: Pick<CanonicalGroup, "groupId" | "name">;
+  /** It holds no Mate, listed or coming, by the Mate door (`orgProjectMates`); undefined while unread. */
+  readonly withoutMate: boolean | undefined;
   /** HQ's word on `delete_app`: drawn unless refused, pressable once allowed. */
   readonly offer: HqOfferState["kind"];
   readonly openDeletion: () => void;
 }): ReadonlyArray<ZeropsMenuEntry> {
   const { group } = input;
-  const offered = projectDeleteOnOverview(group, input.offer);
+  const offered = projectDeleteOnOverview(input.withoutMate, input.offer);
   if (offered === undefined) return [];
   return [
     {

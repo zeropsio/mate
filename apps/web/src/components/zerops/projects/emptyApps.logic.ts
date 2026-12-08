@@ -5,7 +5,7 @@ import type { HqOfferState } from "@t3tools/shared/hqOffers";
 
 import type { HqNavigationView } from "~/state/zerops";
 
-import { groupWithoutMate, projectDeleteOffered } from "@t3tools/client-runtime/zerops";
+import { projectDeleteOffered } from "@t3tools/client-runtime/zerops";
 
 /** HQ's applications needing a row without a listed project, including unfinished deletion. */
 export function emptyApplications(
@@ -33,13 +33,18 @@ export function groupIsEmpty(
   return group.environments.length === 0 && group.pending.length === 0;
 }
 
-/** Overview draws the menu's Delete while HQ's offer is still unknown, but cannot press it. */
+/**
+ * Overview draws the menu's Delete on a project without a Mate, listed or coming, by the Mate
+ * door's `project.mates` (`withoutMate`, undefined while unread); while HQ's offer is still
+ * unknown it draws it but cannot press it.
+ */
 export function projectDeleteOnOverview(
-  group: Parameters<typeof groupWithoutMate>[0],
+  withoutMate: boolean | undefined,
   offer: HqOfferState["kind"],
 ): "pressable" | "waits" | undefined {
   if (
-    !projectDeleteOffered({ withoutMate: groupWithoutMate(group), mayDelete: offer !== "refused" })
+    withoutMate === undefined ||
+    !projectDeleteOffered({ withoutMate, mayDelete: offer !== "refused" })
   )
     return undefined;
   return offer === "allowed" ? "pressable" : "waits";

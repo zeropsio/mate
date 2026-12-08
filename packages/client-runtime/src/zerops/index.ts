@@ -106,7 +106,6 @@ export {
 } from "./groupTree.ts";
 export { rankZeropsCandidateForListing } from "./listingOrder.ts";
 export {
-  groupWithoutMate,
   hasMate,
   mateEnvironmentsEmptyReason,
   PROJECT_GOING_STATUSES,

@@ -168,6 +168,28 @@ export const projectMates: Projection<ProjectMatesKey, ReadonlyArray<ProjectMate
 };
 
 /**
+ * Facts: `project.mates` for every application HQ lists. Question: which Mates does each
+ * application have, by its id? An application HQ lists but draws no group for has none; unread
+ * (undefined) while HQ's list is. Demand: navigation.
+ */
+export const orgProjectMates: Projection<
+  string,
+  Readonly<Record<string, ReadonlyArray<ProjectMate>>> | undefined
+> = {
+  name: "orgProjectMates",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) => {
+    const tree = menuTree.derive(read, orgId);
+    if (tree.state !== "known") return undefined;
+    return Object.fromEntries([
+      ...tree.groups.map((group) => [group.id, projectMatesOf(tree, group.id) ?? []] as const),
+      ...tree.undrawn.map((groupId) => [groupId, []] as const),
+    ]);
+  },
+  equals: sameValue,
+};
+
+/**
  * Facts: `mate.mine`. Question: which projects HQ places for the reader are theirs, by HQ's person
  * facts? Unread (undefined) while HQ's person facts are: no surface guesses either way meanwhile.
  * Demand: navigation.

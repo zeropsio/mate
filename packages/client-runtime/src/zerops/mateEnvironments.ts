@@ -57,17 +57,6 @@ export function projectDeleteOffered(input: {
   return input.withoutMate && input.mayDelete;
 }
 
-/** Whether a group holds no Mate, listed or coming: a dev place is a Mate's. */
-export function groupWithoutMate(group: {
-  readonly environments: ReadonlyArray<{ readonly role: string | undefined }>;
-  readonly pending: ReadonlyArray<{ readonly kind: string }>;
-}): boolean {
-  return (
-    !group.environments.some(({ role }) => role === "dev" || role === "devstage") &&
-    !group.pending.some(({ kind }) => kind === "mate")
-  );
-}
-
 /**
  * One per project that has a Mate, best container first.
  *
