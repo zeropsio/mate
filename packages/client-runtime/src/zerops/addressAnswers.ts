@@ -74,7 +74,7 @@ export function serviceAnswers(
  * An address is open when it is routed live and serves: the one rule every surface opens,
  * offers and counts an address by. A place's address whose service is not read yet counts as
  * serving; a Draft's serves only on its copy's word. An address with no `place` is a project's
- * own, judged by the platform as a place's is (`projectAddresses`).
+ * own, judged by the platform as a place's is (`placeAddressesOf`).
  */
 export function isOpen({
   place,
