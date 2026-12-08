@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { PlaceTotals } from "@t3tools/client-runtime/data";
 import type { Answers } from "@t3tools/client-runtime/zerops/appAddresses";
 import { NOTHING_DEPLOYED } from "@t3tools/client-runtime/zerops/flow";
+import { NO_ADDRESS } from "@t3tools/client-runtime/zerops/mateParts";
 import { PHASE_WORDS, PLACE_WORDS, STOPPED_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { ChevronRightIcon } from "lucide-react";
@@ -496,9 +497,9 @@ function MateCardAddressLines({
           <AddressLine
             host={host}
             href={href}
-            key={`preview:${host}`}
+            key={`preview:${part ?? host ?? ""}`}
             label={part === undefined ? PLACE_WORDS.preview : `${PLACE_WORDS.preview} · ${part}`}
-            words={ANSWER_WORDS[answers]}
+            words={answers === undefined ? NO_ADDRESS : ANSWER_WORDS[answers]}
           />
         ))
       )}

@@ -67,9 +67,10 @@ export type MateCardAddress =
       readonly place: "preview";
       /** Its part, where the Mate has more than one Preview. */
       readonly part: string | undefined;
-      readonly host: string;
+      /** None where its service has no public route. */
+      readonly host: string | undefined;
       readonly href: string | undefined;
-      readonly answers: Answers;
+      readonly answers: Answers | undefined;
     };
 
 /**
@@ -91,9 +92,9 @@ export function overviewDevLine(facts: {
 /**
  * A Mate card's addresses on the Overview, as Sites and the Versions bar read them
  * (`appAddresses`, its sites from `mateParts`): each open Draft once, by its change, opening its
- * site while it answers; then each Preview part once, by its first address. Empty `drafts` means
- * no Draft is open, empty `previews` no Preview yet; `undefined` while the Mate's routes are
- * unread, so no card claims either before it knows.
+ * site while it answers; then each Preview part once, by its first address, or with none where its
+ * service has no public route. Empty `drafts` means no Draft is open, empty `previews` no Preview
+ * yet; `undefined` while the Mate's routes are unread, so no card claims either before it knows.
  */
 export function mateCardAddresses(
   addresses: ReadonlyArray<AppAddress>,
@@ -132,20 +133,24 @@ export function mateCardAddresses(
         href: undefined,
       });
   }
-  const previews = new Map<string, AppAddress>();
+  const previews = new Map<string, AppAddress | undefined>();
   for (const address of own) {
     const part = address.part ?? address.host;
     if (address.kind === "preview" && !previews.has(part)) previews.set(part, address);
   }
+  // A Preview whose service has no public route is still the Mate's Preview, with no address.
+  for (const site of read.sites)
+    if (site.kind === "preview" && site.url === undefined && !previews.has(site.service))
+      previews.set(site.service, undefined);
   const several = previews.size > 1;
   return {
     drafts: [...drafts.values()],
-    previews: [...previews.values()].map((shown) => ({
+    previews: [...previews].map(([part, shown]) => ({
       place: "preview",
-      part: several ? shown.part : undefined,
-      host: shown.host,
-      href: offered(shown) ? shown.url : undefined,
-      answers: shown.answers,
+      part: several ? part : undefined,
+      host: shown?.host,
+      href: shown !== undefined && offered(shown) ? shown.url : undefined,
+      answers: shown?.answers,
     })),
   };
 }

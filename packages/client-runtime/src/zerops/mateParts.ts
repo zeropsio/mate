@@ -160,8 +160,8 @@ export function isBrowsableUrl(value: string): boolean {
   }
 }
 
-/** What a part's side with no address says in its tooltip, where it has no public route. */
-const NO_ADDRESS = "No web address.";
+/** What a part's side with no address says, where it has no public route. */
+export const NO_ADDRESS = "No web address.";
 
 /** `poolWorkspaceLink`'s reason as a person reads it; any server that is not running is "Not running.". */
 const PLAIN_WHY: Readonly<Record<string, string>> = {

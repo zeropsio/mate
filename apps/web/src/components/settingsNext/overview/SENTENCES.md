@@ -17,3 +17,4 @@ next: SNPA20
 - SNPA+1 — A Settings Overview Mate card opens its open Draft's site only while it answers, and names a Draft that does not answer as open.
 - SNPA+2 — A Settings Overview Mate card with no Draft open says so and keeps its Preview, and claims neither while its routes are unread.
 - SNPA+3 — A Settings Overview Mate card opens each Preview part's first address while it answers and names a stopped one without opening it.
+- SNPA+4 — A Settings Overview Mate card names a Preview whose service has no public route as its Preview with no address, not as no Preview yet.

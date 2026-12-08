@@ -306,7 +306,7 @@ it("SNPA+2: A Settings Overview Mate card with no Draft open says so and keeps i
   expect(mateCardAddresses([preview], undefined, "amos")).toBeUndefined();
 });
 
-// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | href: offered(shown) ? shown.url : undefined, → href: shown.url,
+// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | href: shown !== undefined && offered(shown) ? shown.url : undefined, → href: shown?.url,
 it("SNPA+3: A Settings Overview Mate card opens each Preview part's first address while it answers and names a stopped one without opening it.", () => {
   const stopped = address("preview", "stopped", "apistage.example", { part: "apistage" });
   const second = address("preview", "serves", "apistage-2.example", { part: "apistage" });
@@ -367,4 +367,18 @@ it("SNPA19: The Overview's Dev row names the project's Mates and its open Drafts
   const unknown = overviewPlacesWith({ dev });
   expect(unknown).toContain(dev);
   expect(unknown).not.toContain("$");
+});
+
+// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (site.kind === "preview" && site.url === undefined && !previews.has(site.service)) → if (site.kind === "preview" && site.url !== undefined && !previews.has(site.service))
+it("SNPA+4: A Settings Overview Mate card names a Preview whose service has no public route as its Preview with no address, not as no Preview yet.", () => {
+  const routeless = {
+    kind: "preview",
+    key: "preview:appstage",
+    service: "appstage",
+    url: undefined,
+  } as unknown as Site;
+  const lines = mateCardAddresses([], { routesRead: true, sites: [routeless] }, "amos");
+  expect(lines?.previews).toEqual([
+    { place: "preview", part: undefined, host: undefined, href: undefined, answers: undefined },
+  ]);
 });
