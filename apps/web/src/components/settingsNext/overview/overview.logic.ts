@@ -1,9 +1,5 @@
 import { workReference, type NeedsYouItem } from "@t3tools/client-runtime/data";
-import {
-  offered,
-  type Answers,
-  type AppAddress,
-} from "@t3tools/client-runtime/zerops/appAddresses";
+import { isOpen, type Answers, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 
@@ -64,7 +60,7 @@ export type MateCardAddress =
       readonly repoShown: string | undefined;
       /** None where no web address reaches it. */
       readonly host: string | undefined;
-      /** Its site, only while it answers (`offered`). */
+      /** Its site, only while it is open (`isOpen`). */
       readonly href: string | undefined;
     }
   | {
@@ -133,7 +129,7 @@ export function mateCardAddresses(
       number,
       repoShown: repos.size > 1 ? repo : undefined,
       host: address?.host ?? (site?.url === undefined ? undefined : new URL(site.url).hostname),
-      href: address !== undefined && offered(address) ? address.url : undefined,
+      href: address !== undefined && isOpen(address) ? address.url : undefined,
     } as const;
   });
   const previews = new Map<string, AppAddress | undefined>();
@@ -152,7 +148,7 @@ export function mateCardAddresses(
       place: "preview",
       part: several ? part : undefined,
       host: shown?.host,
-      href: shown !== undefined && offered(shown) ? shown.url : undefined,
+      href: shown !== undefined && isOpen(shown) ? shown.url : undefined,
       answers: shown?.answers,
     })),
   };

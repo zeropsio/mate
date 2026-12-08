@@ -192,8 +192,11 @@ load it shows no project rows and says so.
   The Board's release count follows the selection's carried keys.
   Standing lines, address titles and phase tracks read it.
 - `packages/client-runtime/src/data/projections/place/applicationPlaces.ts` is the one rule for every
-  place's addresses (live, pending, off) and every surface reads it. A custom route is live when
-  its domain face is live; an active certificate still needs a passing DNS check. The address
+  place's addresses (live, pending, off) and every surface reads it. Each address also says whether
+  its service serves. `isOpen` (`packages/client-runtime/src/zerops/addressAnswers.ts`) is the one
+  rule: an address is open when it is routed live and serves. Every surface opens, offers and
+  counts addresses by that rule. A custom route is live when its domain face is live; an active
+  certificate still needs a passing DNS check. The address
   sheet and the places read the domain face from
   `packages/client-runtime/src/data/projections/place/placeDomains.ts`.
 - The full-page preview's `at` search parameter selects by hostname in the address projection.

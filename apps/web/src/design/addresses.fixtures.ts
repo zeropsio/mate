@@ -67,7 +67,16 @@ function publicAddress(
   ownDomain: boolean,
   state: PublicAddress["state"],
 ): PublicAddress {
-  return { service, serviceId, port, url: `https://${host}`, host, ownDomain, state };
+  return {
+    service,
+    serviceId,
+    port,
+    url: `https://${host}`,
+    host,
+    ownDomain,
+    state,
+    answers: "serves",
+  };
 }
 
 const appAddress = {

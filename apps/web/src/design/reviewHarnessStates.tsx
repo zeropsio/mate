@@ -948,6 +948,7 @@ export function ChangeKitState({
                   ? {}
                   : { preview: { kind: "version", number: observation.version } }),
             },
+            state: "live",
             answers: "serves",
             tab: "Preview · Wren",
             line: ["Preview", title],
@@ -964,6 +965,7 @@ export function ChangeKitState({
       kind: "draft",
       mate,
       change: { repo: value.change.repo, number: value.change.number },
+      state: "live",
       answers: "serves",
       tab: `Draft #${value.change.number}`,
       line: ["Draft", title, `#${value.change.number}`, "temporary"],

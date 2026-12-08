@@ -13,6 +13,7 @@ it("MN434: An accepted Draft pane hands over to an offered Preview of its accept
     kind: "preview",
     mate: { projectId: "wren", name: "Wren" },
     change: { repo: "appdev", number: 8, preview: { kind: "version", number: 3 } },
+    state: "live",
     answers: "serves",
     tab: "Preview · Wren v3",
     line: ["Preview", "Wren", "v3"],

@@ -182,6 +182,7 @@ function routes(
     url: `https://${host}`,
     ownDomain: !isPlatformSubdomain(host),
     state: "live",
+    answers: "serves",
   }));
 }
 

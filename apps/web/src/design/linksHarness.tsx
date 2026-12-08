@@ -37,6 +37,7 @@ const draft: AppAddress = {
   url: `https://${host}`,
   kind: "draft",
   place: "draft",
+  state: "live",
   answers: "serves",
   tab: "Draft · Mika",
   line: ["Draft", "Add a guestbook"],

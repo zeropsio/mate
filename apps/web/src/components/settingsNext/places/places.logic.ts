@@ -6,7 +6,7 @@ import type {
   ServiceMark,
   StageReaders,
 } from "@t3tools/client-runtime/data/projections/place";
-import { offered, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+import { isOpen, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { GroupFlowStop } from "@t3tools/client-runtime/zerops/groupFlow";
 import { environmentTitle, placeLineAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
@@ -52,11 +52,6 @@ export interface SettingsPlaceRow {
   readonly brought?: string | undefined;
   readonly down?: boolean | undefined;
   readonly problem?: FixProblem | undefined;
-  /**
-   * The services whose door answers (`offered`), as the navigation opens them: none while the
-   * place is down or hidden. Only their live addresses open the site.
-   */
-  readonly answering: ReadonlyArray<string>;
   /**
    * Where a place with no Zerops project answers (production outside Mate): its doors
    * (`applicationPlaces`). A Zerops place lists its project's addresses instead.
@@ -235,12 +230,6 @@ export function settingsPlaceRow(
     brought: withheld != null ? undefined : input.brought,
     down: fix?.chip.state === "down",
     problem,
-    answering:
-      withheld != null || fix?.chip.state === "down"
-        ? []
-        : line.addresses.flatMap((address) =>
-            offered(address) && address.part !== undefined ? [address.part] : [],
-          ),
     hidden: withheld != null,
     ...(input.doors === undefined ? {} : { doors: input.doors }),
     ...(git === undefined ? {} : { git }),
@@ -314,7 +303,6 @@ export function placePlaceholder(
     state: "other",
     tone: "warning",
     text,
-    answering: [],
     hidden,
   };
 }
@@ -324,14 +312,14 @@ type AddressDoor =
   | { readonly kind: "dns"; readonly host: string };
 
 /**
- * A place's addresses as the projection says them (`applicationPlaces`), one row each: a live one
- * opens its site while its service answers (`answering`), an own domain still coming says how far
- * it is and, where its DNS records are missing, opens the place's Addresses page at it.
+ * A place's addresses as the projection says them (`applicationPlaces`), one row each: an open one
+ * (`isOpen`) opens its site while the place is neither down nor hidden, an own domain still coming
+ * says how far it is and, where its DNS records are missing, opens the place's Addresses page at it.
  */
 function placeAddressRows(
   addresses: ReadonlyArray<PlaceDoor>,
   domainsRead: ReadonlyArray<AddressDomain>,
-  answering: ReadonlyArray<string>,
+  placeServes: boolean,
   canOpenDomains: boolean,
 ) {
   const domains = new Map(domainsRead.map((domain) => [domain.url, domain]));
@@ -347,7 +335,7 @@ function placeAddressRows(
             : domainFaceWords(domain.face);
       const door: AddressDoor | undefined =
         address.state === "live"
-          ? answering.includes(address.service)
+          ? placeServes && isOpen(address)
             ? { kind: "site", url: address.url }
             : undefined
           : domain !== undefined && canOpenDomains && domainNeedsRecords(domain)
@@ -395,7 +383,7 @@ export function placeFirstAddresses(
   const rows = placeAddressRows(
     read?.addresses ?? place.doors ?? [],
     read?.domains ?? [],
-    place.answering,
+    place.down !== true && place.hidden !== true,
     opens,
   );
   return {
@@ -438,7 +426,7 @@ export function mateDevAddresses(
   mateProjectId: string,
 ): ReadonlyArray<DevAddress> {
   const own = addresses.filter(
-    (address) => address.mate?.projectId === mateProjectId && offered(address),
+    (address) => address.mate?.projectId === mateProjectId && isOpen(address),
   );
   const seen = new Set<string>();
   return (["draft", "preview"] as const).flatMap((place) =>

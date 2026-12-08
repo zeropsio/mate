@@ -13,7 +13,7 @@ import {
   appPlaceStops,
   crewCopyAddresses,
   mateAddressSites,
-  offered,
+  isOpen,
   readsAddressCopies,
   versionRunsOf,
 } from "@t3tools/client-runtime/zerops";
@@ -299,7 +299,7 @@ export function useAppAddresses(
     if (source === undefined) return { kind: "application" };
     const { mateProjectId, conversationId } = source;
     const lines = inventory[mateProjectId]?.work.lines;
-    const own = addresses.filter((row) => row.mate?.projectId === mateProjectId && offered(row));
+    const own = addresses.filter((row) => row.mate?.projectId === mateProjectId && isOpen(row));
     const draftHost = own.find(
       ({ kind, change }) =>
         kind === "draft" &&

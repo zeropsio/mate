@@ -451,7 +451,6 @@ export function overviewMateDoors({
  */
 const ANSWER_WORDS: Record<Answers, string | undefined> = {
   serves: "Running",
-  pending: "Not answering yet",
   empty: NOTHING_DEPLOYED,
   stopped: STOPPED_WORD,
   unknown: undefined,

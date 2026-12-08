@@ -10,7 +10,7 @@ import {
   previewStageRead,
   runtimeRead,
 } from "./__fixtures__/addressFacts.ts";
-import { answersOf, offered } from "./addressAnswers.ts";
+import { answersOf, isOpen } from "./addressAnswers.ts";
 import {
   appAddresses,
   mateAddressSites,
@@ -267,7 +267,7 @@ it("ZV470: A Draft route to a running classic dev port is offered even without t
   }
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | if (place === "draft" && !offered({ place, answers })) return; → if (place === "draft" && answers === "empty") return;
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | if (place === "draft" && !isOpen({ place, state: address.state, answers })) return; → if (place === "draft" && answers === "empty") return;
 it("ZV471: A held Draft's published address stays out of the list until its dev server serves.", () => {
   const { value: lease } = draft10Read;
   const { repo } = sitesDraftLiterals;
@@ -355,9 +355,9 @@ const emptyPreview = { ...activePreview, status: "READY_TO_DEPLOY", activeAppVer
 it("ZV463: The first deployed Preview is offered with a first-build line.", () => {
   const empty = firstPreview(emptyPreview);
   expect(empty.map(({ answers }) => answers)).toEqual(["empty"]);
-  expect(empty.filter(offered)).toHaveLength(0);
+  expect(empty.filter(isOpen)).toHaveLength(0);
 
-  const active = firstPreview(activePreview).filter(offered);
+  const active = firstPreview(activePreview).filter(isOpen);
   expect(active.map(({ answers }) => answers)).toEqual(["serves"]);
   expect(active[0]?.line).toHaveLength(beforeAcceptance.length);
   expect(active[0]?.line[0]).toBe(addressOnly[0]);

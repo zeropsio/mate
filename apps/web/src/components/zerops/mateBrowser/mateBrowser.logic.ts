@@ -1,7 +1,7 @@
 import {
   addressAt,
   firstAddress,
-  offered,
+  isOpen,
   type AddressPlace,
   type AppAddress,
   type VersionsFrom,
@@ -34,13 +34,13 @@ const versionLabel = ({ tab, host }: AppAddress) => {
   return tab.endsWith(suffix) ? tab.slice(0, -suffix.length) : tab;
 };
 
-/** The offered addresses as versions, in the addresses' own order (the ladder's, the reader's Mates first). */
+/** The open addresses as versions, in the addresses' own order (the ladder's, the reader's Mates first). */
 export function browserVersions(
   addresses: ReadonlyArray<AppAddress>,
 ): ReadonlyArray<BrowserVersion> {
   const versions = new Map<string, { -readonly [K in keyof BrowserVersion]: BrowserVersion[K] }>();
   for (const address of addresses) {
-    if (!offered(address)) continue;
+    if (!isOpen(address)) continue;
     const key = versionKey(address);
     const version = versions.get(key);
     if (version === undefined)
@@ -70,7 +70,7 @@ export type BrowserView =
 
 function closedAddressMessage(address: AppAddress): string {
   if (address.answers === "stopped") return `${address.tab} is stopped.`;
-  if (address.answers === "pending") return `${address.host} isn’t answering yet.`;
+  if (address.state !== "live") return `${address.host} isn’t answering yet.`;
   if (address.kind === "preview" && address.mate !== undefined) {
     const detail = address.line.slice(1).join(" · ");
     const subject = `Nothing runs on ${address.mate.name}'s Preview yet`;
@@ -92,7 +92,7 @@ export function browserView(
   if (read === "unavailable") return { kind: "unavailable" };
   const explicit = host === undefined ? undefined : addressAt(addresses, host);
   if (explicit !== undefined)
-    return offered(explicit)
+    return isOpen(explicit)
       ? { kind: "target", target: explicit }
       : { kind: "closed-address", message: closedAddressMessage(explicit) };
   const target = host === undefined ? firstAddress(addresses, from) : undefined;

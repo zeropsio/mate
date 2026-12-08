@@ -3,7 +3,7 @@ import { ExternalLinkIcon, PanelRightIcon } from "lucide-react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
   addressAtUrl,
-  offered,
+  isOpen,
   type AddressPlace,
   type AppAddress,
 } from "@t3tools/client-runtime/zerops/appAddresses";
@@ -195,7 +195,7 @@ export function ServiceBrowserScope({
     (url) => {
       if (threadRef === null) return null;
       const address = addressAtUrl(addresses, url);
-      if (address === undefined || !offered(address)) return null;
+      if (address === undefined || !isOpen(address)) return null;
       return () => useRightPanelStore.getState().openSite(threadRef, url);
     },
     [addresses, threadRef],

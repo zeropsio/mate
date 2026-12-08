@@ -18,13 +18,14 @@ function frameAt(place: AddressPlace, host: string): string {
 }
 
 function address(
-  tab: Omit<AppAddress, "answers" | "key" | "kind" | "url"> & {
+  tab: Omit<AppAddress, "state" | "answers" | "key" | "kind" | "url"> & {
+    readonly state?: AppAddress["state"];
     readonly answers?: AppAddress["answers"];
   },
 ): AppAddress {
   const url = frameAt(tab.place, tab.host);
   const host = new URL(url).hostname;
-  return { answers: "serves", ...tab, host, key: host, kind: tab.place, url };
+  return { state: "live", answers: "serves", ...tab, host, key: host, kind: tab.place, url };
 }
 
 const wren = { projectId: "nextstore-wren", name: "Wren" };

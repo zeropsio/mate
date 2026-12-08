@@ -117,6 +117,7 @@ const OUTSIDE_DOORS = [
     host: "ledger.tea-shop.example",
     ownDomain: true,
     state: "live",
+    answers: "unknown",
   },
 ] as const;
 const OUTSIDE_PLACES = placeLines({

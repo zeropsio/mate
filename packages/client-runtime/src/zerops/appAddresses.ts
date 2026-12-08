@@ -2,7 +2,7 @@ import type { ZeropsLease, ZeropsMateCopies, ZeropsVersionRun } from "@t3tools/c
 import type { HqChange, HqPreview, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 
-import { answersOf, knownNotServing, offered } from "./addressAnswers.ts";
+import { answersOf, isOpen, knownNotServing } from "./addressAnswers.ts";
 import { runVersionSite } from "./addressRunning.ts";
 import type { ZeropsService } from "./api/service.ts";
 import type { GroupFlow, GroupFlowAddress, GroupFlowStop } from "./groupFlow.ts";
@@ -15,6 +15,7 @@ import {
   type MatePartEntry,
 } from "./mateParts.ts";
 import { PHASE_WORDS as addressRoleTitle } from "./phaseWords.ts";
+import type { PublicAddressState } from "./placeAddresses.ts";
 import { placeVersion, placeVersionParts, type PlaceMoment } from "./placeVersion.ts";
 import type { FlowPullRequest } from "./projectFlow.ts";
 import type { ZeropsPublicRoute } from "./publicRoutes.ts";
@@ -23,7 +24,7 @@ import type { PoolPair } from "./servicePairs.ts";
 import { changeWorkTitle } from "./work/workTitle.ts";
 import { previewAtAddress, type PreviewAtAddress, type YourAppRead } from "./yourAppHas.ts";
 
-export { offered };
+export { isOpen };
 export { addressAt, addressAtUrl, firstAddress } from "./addressFirst.ts";
 
 type PreviewPlacement =
@@ -32,11 +33,8 @@ type PreviewPlacement =
 
 export type AddressPlace = keyof typeof addressRoleTitle;
 export type AddressKind = AddressPlace | "running" | "crew";
-/**
- * Whether an address answers: its service serves, is unread, holds nothing or is stopped, or its
- * routing does not serve yet (`pending`, `applicationPlaces`), whatever its service does.
- */
-export type Answers = "serves" | "unknown" | "empty" | "stopped" | "pending";
+/** Whether an address's service serves, is unread, holds nothing or is stopped (`addressAnswers`). */
+export type Answers = "serves" | "unknown" | "empty" | "stopped";
 
 export interface AppAddress {
   readonly key: string;
@@ -56,6 +54,8 @@ export interface AppAddress {
     readonly number: number;
     readonly preview?: PreviewPlacement;
   };
+  /** Where its routing stands (`applicationPlaces`); open only `isOpen`. */
+  readonly state: PublicAddressState;
   readonly answers: Answers;
   readonly tab: string;
   readonly line: ReadonlyArray<string>;
@@ -76,8 +76,8 @@ type AddressStop = Extract<AddressVersion, { role: "production" | "stage" }> & {
   readonly projectId: string | undefined;
   readonly name: string | undefined;
   readonly addresses: ReadonlyArray<
-    Pick<GroupFlowAddress, "service" | "url"> &
-      Partial<Pick<GroupFlowAddress, "ownDomain" | "state">>
+    Pick<GroupFlowAddress, "service" | "url" | "state" | "answers"> &
+      Partial<Pick<GroupFlowAddress, "ownDomain">>
   >;
   readonly versionKey: string | undefined;
 };
@@ -184,6 +184,7 @@ type ActiveVersion = NonNullable<Parameters<typeof previewAtAddress>[0]["activeV
 
 export interface MateAddressFacts {
   readonly projectId: string;
+  /** Its live public routes: the only ones its sites stand on (`appAddresses`). */
   readonly routes: ReadonlyArray<ZeropsPublicRoute> | undefined;
   readonly hostnames: ReadonlyArray<string> | undefined;
   readonly controlPlane: string | undefined;
@@ -357,7 +358,7 @@ export function reviewAddresses(
 ) {
   const matching = addresses.filter(
     (address) =>
-      offered(address) &&
+      isOpen(address) &&
       address.mate?.projectId === change.mateProjectId &&
       address.change?.repo === change.repo &&
       address.change.number === change.number,
@@ -491,7 +492,7 @@ export function addressMatesInOrder<Mate extends { readonly mine?: boolean | und
 export function addressGroups(addresses: ReadonlyArray<AppAddress>) {
   const rowsByPlace = new Map<AddressPlace, Array<AppAddress>>();
   for (const address of addresses) {
-    if (!offered(address)) continue;
+    if (!isOpen(address)) continue;
     const place = address.place;
     const rows = rowsByPlace.get(place);
     if (rows === undefined) rowsByPlace.set(place, [address]);
@@ -511,21 +512,20 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
       url,
       service,
       projectId,
-      routePort,
-      state,
-    }: Pick<GroupFlowAddress, "service" | "url"> &
-      Partial<Pick<GroupFlowAddress, "state">> &
-      Pick<AddressSite, "routePort"> & { readonly projectId: string | undefined },
+      answersAt,
+    }: Pick<GroupFlowAddress, "service" | "url"> & {
+      readonly projectId: string | undefined;
+      /** Whether it serves: a place's door says (`applicationPlaces`), a Mate's site is asked. */
+      readonly answersAt: (host: string) => Answers;
+    },
     address: Omit<AppAddress, "key" | "host" | "url" | "answers" | "line" | "serviceType">,
     version: AddressVersion,
   ) => {
     const host = isBrowsableUrl(url) ? new URL(url).hostname : undefined;
     if (host === undefined || byHost.has(host)) return;
     const { place } = address;
-    const served = answersOf({ place, projectId, service, host, routePort }, input);
-    // A routing that does not serve yet answers nothing, however its service runs.
-    const answers = state === "pending" && offered({ place, answers: served }) ? "pending" : served;
-    if (place === "draft" && !offered({ place, answers })) return;
+    const answers = answersAt(host);
+    if (place === "draft" && !isOpen({ place, state: address.state, answers })) return;
     const line = answerLine(version, answers, versionLine(version, input.formatMoment));
     const serviceType =
       projectId === undefined
@@ -538,10 +538,11 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
       // In the place's order, own domains first (`applicationPlaces`).
       for (const source of place.addresses)
         add(
-          { ...source, projectId: place.projectId },
+          { ...source, projectId: place.projectId, answersAt: () => source.answers },
           {
             place: kind,
             kind,
+            state: source.state,
             ...(place.environmentId === undefined ? {} : { environmentId: place.environmentId }),
             ...(place.projectId === undefined ? {} : { projectId: place.projectId }),
             part: source.service,
@@ -576,11 +577,20 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
             : preview?.kind === "version" && preview.version !== undefined
               ? { kind: "version", number: preview.version }
               : undefined;
+        const { service, routePort } = site;
         add(
-          { url: site.url, service: site.service, projectId, routePort: site.routePort },
+          {
+            url: site.url,
+            service,
+            projectId,
+            answersAt: (host) =>
+              answersOf({ place: kind, projectId, service, host, routePort }, input),
+          },
           {
             place: kind,
             kind: site.kind,
+            // A Mate's sites stand on its live routes only (`MateAddressFacts.routes`).
+            state: "live",
             mate: { projectId, name },
             part: site.service,
             ...(change?.number === undefined

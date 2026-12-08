@@ -408,7 +408,7 @@ export {
   draftAddressLine,
   firstAddress,
   mateAddressSites,
-  offered,
+  isOpen,
   readsAddressCopies,
   reviewAddresses,
   type AddressKind,

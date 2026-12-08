@@ -11,6 +11,7 @@ import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { applicationPlaces, placeAddressesOf, placeDoors } from "./place/applicationPlaces.ts";
 import { placeKind, placeAnswers, productionPlace } from "./place/index.ts";
+import { isOpen } from "../../zerops/addressAnswers.ts";
 import { dnsAdvice, type PlaceIps, type PublicAddress } from "../../zerops/placeAddresses.ts";
 
 const V6 = "2001:db8:4a7:1d::1";
@@ -115,8 +116,8 @@ it("PJ234: An address a serving routing reaches is live; one only routed, or onl
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | open: addresses.filter((address) => address.state === "live"), → open: addresses.filter((address) => address.state !== "off"),
-it("PJ288: A Mate's open addresses are counted and offered by one rule: the place's open addresses are the ones a routing serves, and a count of them is their number; breaks: a surface counts or offers an address that answers nothing as open", () => {
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | open: addresses.filter(isOpen), → open: addresses.filter((address) => address.state === "live"),
+it("PJ288: A Mate's open addresses are counted and offered by one rule: the place's open addresses are the ones routed live whose service serves, and a count of them is their number; breaks: a surface counts or offers an address that answers nothing as open", () => {
   const inputs = [
     ...liveZerops({
       running: [],
@@ -130,27 +131,41 @@ it("PJ288: A Mate's open addresses are counted and offered by one rule: the plac
           name: "web",
           subdomainAccess: true,
           ports: [{ port: 4001, scheme: "http" }],
+          activeAppVersion: { id: "v1", source: "GIT" },
         },
         {
           id: "s2",
           projectId: "p1",
           name: "api",
+          status: "STOPPED",
           subdomainAccess: true,
           ports: [{ port: 3000, scheme: "http" }],
+          activeAppVersion: { id: "v1", source: "GIT" },
+        },
+        {
+          id: "s3",
+          projectId: "p1",
+          name: "docs",
+          subdomainAccess: true,
+          ports: [{ port: 8080, scheme: "http" }],
+          activeAppVersion: { id: "v1", source: "GIT" },
         },
       ],
     }),
-    ...routings({ r1: serving("p1", "s1", 4001, "web-3d98-4001.prg1.zerops.app", false) }),
+    ...routings({
+      r1: serving("p1", "s1", 4001, "web-3d98-4001.prg1.zerops.app", false),
+      r2: serving("p1", "s2", 3000, "api-3d98-3000.prg1.zerops.app", false),
+    }),
   ];
   const place = placeAddressesOf(readsOfState(apply(emptyAccount, inputs)), {
     orgId: ORG,
     projectId: "p1",
   });
-  expect(place.addresses.map(({ state }) => state).sort()).toEqual(["live", "pending"]);
+  expect(place.addresses.map(({ state }) => state).sort()).toEqual(["live", "live", "pending"]);
   expect(place.open.map(({ host }) => host)).toEqual(["web-3d98-4001.prg1.zerops.app"]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | state: "off" }); → state: "pending" });
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | state: "off", → state: "pending",
 it("PJ235: A web service whose switch is off is offered, after every address that serves or is coming, at the address turning it on publishes; breaks: an offer stands as a place's address", () => {
   const inputs = [
     ...liveZerops({
@@ -260,6 +275,43 @@ it("PJ238: Among a place's own domains, and among its zerops.app hosts, the `web
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | const answers = serviceAnswers(service); → const answers = "serves";
+it("PJ+1: An address is open when it is routed live and its service serves: every address of a place says both; breaks: Places, the Mate page's open count or the Overview opens a site whose service is stopped or holds nothing", () => {
+  const deployed = { id: "v1", source: "GIT" };
+  const inputs = [
+    ...liveZerops({
+      running: [],
+      projects: [{ id: "p1", publicZone: ZONE, zeropsSubdomainHost: "3d96" }],
+      services: [
+        { id: "s1", projectId: "p1", name: "web", activeAppVersion: deployed },
+        { id: "s2", projectId: "p1", name: "api", status: "STOPPED", activeAppVersion: deployed },
+        { id: "s3", projectId: "p1", name: "docs", activeAppVersion: null },
+        { id: "s4", projectId: "p1", name: "shop", activeAppVersion: deployed },
+      ],
+    }),
+    ...routings({
+      r1: serving("p1", "s1", 80, "web.example.com"),
+      r2: serving("p1", "s2", 80, "api.example.com"),
+      r3: serving("p1", "s3", 80, "docs.example.com"),
+      r4: {
+        projectId: "p1",
+        isEditable: true,
+        sslEnabled: true,
+        domains: [{ domainName: "shop.example.com", sslStatus: "WAITING_FOR_DNS" }],
+        locations: [{ path: "/", port: 80, serviceStackId: "s4" }],
+      },
+    }),
+  ];
+  expect(
+    addressesOf(inputs, "p1").map((address) => [address.host, address.state, isOpen(address)]),
+  ).toEqual([
+    ["web.example.com", "live", true],
+    ["api.example.com", "live", false],
+    ["docs.example.com", "live", false],
+    ["shop.example.com", "pending", false],
+  ]);
+});
+
 const door = (
   serviceId: string,
   host: string,
@@ -273,6 +325,7 @@ const door = (
   host,
   ownDomain: !host.endsWith(".zerops.app"),
   state,
+  answers: "serves",
 });
 
 // witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | if (held === undefined || (held.state === "pending" && address.state === "live")) → if (held === undefined)
@@ -347,6 +400,7 @@ it("PJ24: A service its own domain reaches is never offered to the internet, tho
       host: "shop.example.com",
       ownDomain: true,
       state: "live",
+      answers: "empty",
     },
   ]);
 });
@@ -580,6 +634,7 @@ it("PJ240: A production deployed outside Mate is a place whose one door is the a
         host: "board.example.com",
         ownDomain: true,
         state: "live",
+        answers: "unknown",
       },
     ],
     readsProject: false,

@@ -35,6 +35,7 @@ const stop = {
       host: "web-sprig-stage.example.test",
       ownDomain: false,
       state: "live",
+      answers: "serves",
     },
   ],
 } as const satisfies GroupFlowStop;

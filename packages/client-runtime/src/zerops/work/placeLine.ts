@@ -1,7 +1,7 @@
 import type { HqEnvironmentId } from "@t3tools/contracts";
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
 
-import { offered } from "../addressAnswers.ts";
+import { isOpen } from "../addressAnswers.ts";
 import type { AppAddress } from "../appAddresses.ts";
 import type { PlaceVersionLine } from "../placeVersion.ts";
 import { OUTSIDE_MATE, type GroupFlowProduction } from "../groupFlow.ts";
@@ -243,14 +243,14 @@ export function productionStanding(input: ProductionStandingInput): ProductionSt
   return { kind: "none", text: WORK_PLACE_WORDS.first };
 }
 
-type PlaceAddress = Pick<AppAddress, "url" | "part" | "answers">;
+type PlaceAddress = Pick<AppAddress, "url" | "part" | "state" | "answers">;
 
-/** A place stands at its first offered address: `applicationPlaces` orders its own domains first. */
+/** A place stands at its first open address: `applicationPlaces` orders its own domains first. */
 export function placeLineAddress<Address extends PlaceAddress>(line: {
   readonly kind: "production" | "stage";
   readonly addresses: ReadonlyArray<Address>;
 }): Address | undefined {
-  return line.addresses.find(({ answers }) => offered({ place: line.kind, answers }));
+  return line.addresses.find(({ state, answers }) => isOpen({ place: line.kind, state, answers }));
 }
 
 function addressLink(first: { readonly url: string } | undefined) {

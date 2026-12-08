@@ -40,7 +40,6 @@ const production: SettingsPlaceRow = {
   since: "23:37",
   previewUrl: "https://weather-example.prg1.zerops.app",
   brought: "Brought an almanac theme · Build the weather dashboard · Set up the pooled parts",
-  answering: ["weather", "web", "api"],
 };
 const failed: SettingsPlaceRow = {
   ...production,
@@ -132,7 +131,6 @@ const outside: SettingsPlaceRow = {
   previewUrl: undefined,
   brought: undefined,
   // Its one door, as `applicationPlaces` gives an outside production the address somebody gave.
-  answering: ["main"],
   doors: [
     {
       service: "main",
@@ -140,6 +138,7 @@ const outside: SettingsPlaceRow = {
       host: "external.example",
       ownDomain: true,
       state: "live",
+      answers: "serves",
     },
   ],
 };
@@ -202,6 +201,7 @@ const weather: PlaceAddresses = opened({
       host: "weather-example.prg1.zerops.app",
       ownDomain: false,
       state: "live",
+      answers: "serves",
     },
   ],
   zerops: [
@@ -242,6 +242,7 @@ const harborAddresses: PlaceAddresses = opened({
       host: "harbor.example",
       ownDomain: true,
       state: "live",
+      answers: "serves",
     },
     {
       service: "web",
@@ -251,6 +252,7 @@ const harborAddresses: PlaceAddresses = opened({
       host: "www.harbor.example",
       ownDomain: true,
       state: "pending",
+      answers: "serves",
     },
     {
       service: "web",
@@ -260,6 +262,7 @@ const harborAddresses: PlaceAddresses = opened({
       host: "web-harbor.zerops.app",
       ownDomain: false,
       state: "live",
+      answers: "serves",
     },
     {
       service: "api",
@@ -269,6 +272,7 @@ const harborAddresses: PlaceAddresses = opened({
       host: "api-harbor.zerops.app",
       ownDomain: false,
       state: "live",
+      answers: "serves",
     },
   ],
   domains: [
@@ -311,6 +315,7 @@ const stageAddresses: PlaceAddresses = opened({
       host: "web-harbor-stage.zerops.app",
       ownDomain: false,
       state: "live",
+      answers: "serves",
     },
   ],
   zerops: [
@@ -340,6 +345,7 @@ const euAddresses: PlaceAddresses = opened({
       host: "web-harbor-eu.zerops.app",
       ownDomain: false,
       state: "live",
+      answers: "serves",
     },
   ],
   zerops: [
@@ -677,6 +683,7 @@ const theoAddress = (
     kind: place,
     mate: { projectId: "theo-project", name: "Theo" },
     ...(number === undefined ? {} : { change: { repo: "app", number } }),
+    state: "live",
     answers: "serves",
     tab: host,
     line: [],

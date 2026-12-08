@@ -15,6 +15,7 @@ function address(
     url: `https://${host}`,
     place,
     kind,
+    state: "live",
     answers,
     tab: name,
     line: [],
@@ -42,7 +43,7 @@ it("ZV430: Address lists group a serving crew copy and its Draft under Draft, an
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | if (!offered(address)) continue; → if (address.answers === "stopped") continue;
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | if (!isOpen(address)) continue; → if (address.answers === "stopped") continue;
 it("ZV431: The address lists show a read-pending address and leave out every empty or stopped place.", () => {
   const unread = address("preview-unread", "preview", "preview", "unknown");
   const empty = address("preview-empty", "preview", "preview", "empty");

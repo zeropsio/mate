@@ -66,6 +66,8 @@ export function crewCopyAddress(
     kind: "crew",
     mate,
     ...(change === undefined ? {} : { change }),
+    // Its routes are the Mate's live ones (`MateAddressFacts.routes`), or the crewmate's own app.
+    state: "live",
     answers,
     tab: `${PHASE_WORDS.draft} · ${crewmate.displayName}`,
     line: [

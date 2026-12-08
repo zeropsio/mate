@@ -5,7 +5,12 @@ import type { AddressVersion } from "@t3tools/client-runtime/zerops/mateAddresse
 import { namedAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { addressTime } from "./browserSites.logic";
 
-const address = { url: "https://web.example.com", service: "web" };
+const address = {
+  url: "https://web.example.com",
+  service: "web",
+  state: "live",
+  answers: "unknown",
+} as const;
 // The reader's clock on the day the versions below ran.
 const formatMoment = addressTime("24-hour", new Date(2026, 10, 28, 12).getTime());
 

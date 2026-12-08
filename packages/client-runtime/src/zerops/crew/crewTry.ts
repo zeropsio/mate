@@ -14,7 +14,7 @@
  * Pure: no clock, no I/O.
  */
 import type { CrewHost, Crewmate } from "@t3tools/contracts";
-import { offered } from "../addressAnswers.ts";
+import { isOpen } from "../addressAnswers.ts";
 import type { AppAddress } from "../appAddresses.ts";
 
 /** Where a crewmate's work stands for trying. */
@@ -83,7 +83,7 @@ export function crewTryPress(
   switch (state.kind) {
     case "running":
     case "shown":
-      return address !== undefined && offered(address) ? { kind: "open", address } : null;
+      return address !== undefined && isOpen(address) ? { kind: "open", address } : null;
     case "stopped":
       return { kind: "run" };
     case "showing":

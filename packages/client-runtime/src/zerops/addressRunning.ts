@@ -43,6 +43,8 @@ export function runVersionSite(run: ZeropsVersionRun, version?: RunVersionLabel)
         place: "draft",
         kind: "running",
         part: alias,
+        // The run publishes the addresses it serves at.
+        state: "live",
         answers: "serves",
         tab: `Running · ${version?.title ?? host}`,
         line,

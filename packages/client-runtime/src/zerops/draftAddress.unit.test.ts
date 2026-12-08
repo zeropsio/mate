@@ -27,6 +27,7 @@ const address: AppAddress = {
   kind: "draft",
   place: "draft",
   change: { repo: "web", number: 8 },
+  state: "live",
   answers: "serves",
   tab: "Draft #8",
   line: ["Draft", "A contact page", "#8", "temporary"],
@@ -76,7 +77,7 @@ it("ZV444: An unknown host gets no Draft destination even when it resembles a re
   ).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/draftAddress.ts | return offered(address) → return offered(address) || address.answers === "empty"
+// witness: packages/client-runtime/src/zerops/draftAddress.ts | return isOpen(address) → return isOpen(address) || address.answers === "empty"
 it("ZV445: An exact address with no running version has no Open action.", () => {
   const empty = { ...address, answers: "empty" as const };
   expect(draftAddress({ ...input, addresses: [empty] })).toEqual({

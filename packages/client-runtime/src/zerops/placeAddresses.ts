@@ -1,5 +1,6 @@
 // Every way the internet reaches one place: the shapes `data/projections/place/applicationPlaces.ts`
 // derives and every surface that shows a place's addresses reads.
+import type { Answers } from "./appAddresses.ts";
 
 /**
  * Where an address stands, by the one rule (`applicationPlaces.ts`): `live` where a routing serves
@@ -20,10 +21,15 @@ export interface PublicAddress {
   /** A domain of the project's own, not the platform's `*.zerops.app` subdomain. */
   readonly ownDomain: boolean;
   readonly state: PublicAddressState;
+  /** Whether its service serves, by the platform (`serviceAnswers`); open only `isOpen`. */
+  readonly answers: Answers;
 }
 
 /** Where a place answers: what its rows show and open, whatever serves it (`applicationPlaces`). */
-export type PlaceDoor = Pick<PublicAddress, "service" | "url" | "host" | "ownDomain" | "state">;
+export type PlaceDoor = Pick<
+  PublicAddress,
+  "service" | "url" | "host" | "ownDomain" | "state" | "answers"
+>;
 
 /**
  * How far a domain is from answering, in the order a new one goes through:

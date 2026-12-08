@@ -352,11 +352,12 @@ it("WSA86: Places word a structured operation failure through the operation's ow
   expect(line.details).toBe("Internal platform trace");
 });
 
-// witness: packages/client-runtime/src/zerops/work/placeLine.ts | return line.addresses.find(({ answers }) => offered({ place: line.kind, answers })); → return line.addresses.findLast(({ answers }) => offered({ place: line.kind, answers }));
+// witness: packages/client-runtime/src/zerops/work/placeLine.ts | return line.addresses.find(({ state, answers }) => isOpen({ place: line.kind, state, answers })); → return line.addresses.findLast(({ state, answers }) => isOpen({ place: line.kind, state, answers }));
 it("WSA152: A place's line stands at its first serving address in the projection's order, a stage's as production's; breaks: Places and the navigation show one stage at two different addresses", () => {
   const fallback = {
     url: "https://app-1234.prg1.zerops.app",
     part: "web",
+    state: "live",
     answers: "serves",
   } as const;
   const own = { ...fallback, url: "https://storefront.example/" };

@@ -8,7 +8,7 @@ import {
   addressAt,
   appAddresses,
   mateAddressSites,
-  offered,
+  isOpen,
   type AppAddressesInput,
 } from "./appAddresses.ts";
 import { crewTryPress } from "./crew/crewTry.ts";
@@ -107,7 +107,11 @@ it("ZV438: Retained unattached work stays in the work pill while the address lis
   const places = (["stage", "production"] as const).map((role) => ({
     role,
     projectId: runtimeRead[role].project.id,
-    addresses: runtimeRead[role].routes,
+    addresses: runtimeRead[role].routes.map((route) => ({
+      ...route,
+      state: "live" as const,
+      answers: "serves" as const,
+    })),
     name: undefined,
     versionKey: undefined,
   }));
@@ -183,7 +187,7 @@ it("ZV440: A stopped crew app can be started but its recorded address cannot be 
   const stopped = { ...writer, app: { state: "stopped", port: 3001, url: null } } as const;
   const copy = crewCopyAddress(identity, stopped, crew, undefined);
   expect(copy?.address?.answers).toBe("empty");
-  expect(copy?.address && offered(copy.address)).toBe(false);
+  expect(copy?.address && isOpen(copy.address)).toBe(false);
   expect(copy && crewTryPress(copy.tries, false, copy.address)).toEqual({ kind: "run" });
 });
 

@@ -1,6 +1,6 @@
 import { changeOfZcpAnswer, type ChangeLink, type HqChange } from "@t3tools/shared/hqChanges";
 
-import { addressAt, offered, type AppAddress } from "./appAddresses.ts";
+import { addressAt, isOpen, type AppAddress } from "./appAddresses.ts";
 import { readStringArray, readZeropsCardSource } from "./cards/decode.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import type { ZeropsCall } from "./model/types.ts";
@@ -90,7 +90,7 @@ export function draftAddress(input: {
           sameChange(change, { appId: input.groupId, ...currentChange }),
         )))
   ) {
-    return offered(address)
+    return isOpen(address)
       ? { kind: "live", address, href: input.url }
       : { kind: "unavailable", address };
   }

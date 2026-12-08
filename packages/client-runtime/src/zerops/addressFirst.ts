@@ -1,4 +1,4 @@
-import { offered } from "./addressAnswers.ts";
+import { isOpen } from "./addressAnswers.ts";
 import type { AppAddress, VersionsFrom } from "./appAddresses.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 
@@ -16,22 +16,22 @@ export function firstAddress(
   list: ReadonlyArray<AppAddress>,
   from: VersionsFrom,
 ): AppAddress | undefined {
-  const offeredAddresses = list.filter(offered);
-  if (from.kind === "panel") return addressAt(offeredAddresses, from.host);
+  const openAddresses = list.filter(isOpen);
+  if (from.kind === "panel") return addressAt(openAddresses, from.host);
 
   if (from.kind === "conversation") {
     const { draftHost, mateProjectId } = from;
-    const draft = draftHost === undefined ? undefined : addressAt(offeredAddresses, draftHost);
+    const draft = draftHost === undefined ? undefined : addressAt(openAddresses, draftHost);
     if (draft?.kind === "draft") return draft;
-    const preview = offeredAddresses.find(
+    const preview = openAddresses.find(
       (address) => address.kind === "preview" && address.mate?.projectId === mateProjectId,
     );
     if (preview !== undefined) return preview;
   }
 
   return (
-    offeredAddresses.find((address) => address.place === "stage") ??
-    offeredAddresses.find((address) => address.place === "production") ??
-    offeredAddresses[0]
+    openAddresses.find((address) => address.place === "stage") ??
+    openAddresses.find((address) => address.place === "production") ??
+    openAddresses[0]
   );
 }

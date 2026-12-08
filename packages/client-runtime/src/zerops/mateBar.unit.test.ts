@@ -428,7 +428,13 @@ describe("mateBar", () => {
   it("ZV529: A work's row on a Mate's app bar opens its own Draft's site, and only once it answers; breaks: the press opens another Mate's Draft of the same change, or a site that does not answer yet", () => {
     const change = { repo: "acme/shop", number: 11 };
     const draft = (projectId: string, answers: "serves" | "unknown") =>
-      ({ place: "draft", answers, mate: { projectId, name: projectId }, change }) as const;
+      ({
+        place: "draft",
+        state: "live",
+        answers,
+        mate: { projectId, name: projectId },
+        change,
+      }) as const;
     expect(workSiteOf([draft("moss", "serves")], LARK, change)).toBeUndefined();
     expect(workSiteOf([draft(LARK, "unknown")], LARK, change)).toBeUndefined();
     const site = draft(LARK, "serves");

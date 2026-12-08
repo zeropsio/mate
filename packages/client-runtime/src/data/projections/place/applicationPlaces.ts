@@ -9,9 +9,12 @@
  * - `pending`: routed, or its service's switch is on, and nothing serves it yet;
  * - `off`: its service serves the web with the switch off; the address turning it on publishes.
  *
+ * Each address says too whether its service serves (`serviceAnswers`).
+ *
  * `placeAddressesOf` (the door's `placePage`) is one project's whole read, the Addresses page's
  * detail included (its own domains and how far each is from answering, the switches, the IPs, the
- * open ports), and its `open` addresses: the live ones, which every surface counts and offers;
+ * open ports), and its `open` addresses: the ones routed live whose service serves (`isOpen`),
+ * which every surface counts and offers;
  * `applicationPlaces` is the application's places, each with its doors: one address per service
  * it serves, or the person's own address where production is deployed outside Mate. Never a read
  * of their own.
@@ -22,6 +25,7 @@
  * @module data/projections/place/applicationPlaces
  */
 import type { ZeropsProject } from "../../../zerops/api/project.ts";
+import { isOpen, serviceAnswers } from "../../../zerops/addressAnswers.ts";
 import { isZcpService } from "../../../zerops/candidates.ts";
 import { derivePublicRoutes, isPlatformSubdomain } from "../../../zerops/publicRoutes.ts";
 import { isRuntimeService } from "../../../zerops/topology.ts";
@@ -175,6 +179,7 @@ export function publicAddresses(
     for (const location of routing.locations) {
       const service = byId.get(location.serviceStackId);
       if (service === undefined) continue;
+      const answers = serviceAnswers(service);
       for (const { domainName } of routing.domains) {
         const url = `${routing.sslEnabled ? "https" : "http"}://${domainName}${location.path === "/" ? "" : location.path}`;
         put({
@@ -185,6 +190,7 @@ export function publicAddresses(
           host: url.replace(/^https?:\/\//u, ""),
           ownDomain: !isPlatformSubdomain(domainName),
           state,
+          answers,
         });
       }
     }
@@ -198,6 +204,7 @@ export function publicAddresses(
             serviceId: service.id,
             ownDomain: false,
             state: "pending",
+            answers: serviceAnswers(service),
           });
       continue;
     }
@@ -206,7 +213,13 @@ export function publicAddresses(
     if ([...byUrl.values()].some((address) => address.serviceId === service.id)) continue;
     const [first] = derivePublicRoutes(project, [{ ...service, subdomainAccess: true }]);
     if (first !== undefined)
-      byUrl.set(first.url, { ...first, serviceId: service.id, ownDomain: false, state: "off" });
+      byUrl.set(first.url, {
+        ...first,
+        serviceId: service.id,
+        ownDomain: false,
+        state: "off",
+        answers: serviceAnswers(service),
+      });
   }
   return [...byUrl.values()].sort(
     (left, right) =>
@@ -370,7 +383,7 @@ export function placeAddressesOf(read: ProjectionReads, key: ProjectKey): PlaceA
   return {
     state,
     addresses,
-    open: addresses.filter((address) => address.state === "live"),
+    open: addresses.filter(isOpen),
     lacksOwnDomain: state === "ready" && domains.length === 0,
     domains,
     zerops: zeropsSwitches(services.services, addresses),
@@ -421,7 +434,7 @@ const OUTSIDE_PART = "main";
 /**
  * Production deployed outside Mate answers at the address the person gave HQ, a domain of their
  * own, never a `*.zerops.app` host. Their word is the one source of it: Mate reads nothing that
- * says otherwise, so it stands live.
+ * says otherwise, so it stands live, and whether it serves is unread.
  */
 function outsideDoors(address: string | null): ReadonlyArray<PlaceDoor> {
   return address === null
@@ -433,6 +446,7 @@ function outsideDoors(address: string | null): ReadonlyArray<PlaceDoor> {
           host: address.replace(/^https?:\/\//iu, "").replace(/\/$/u, ""),
           ownDomain: true,
           state: "live",
+          answers: "unknown",
         },
       ];
 }

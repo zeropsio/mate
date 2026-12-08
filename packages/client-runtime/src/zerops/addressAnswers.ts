@@ -1,5 +1,7 @@
-import type { AddressPlace, Answers, AppAddress, AppAddressesInput } from "./appAddresses.ts";
+import type { ZeropsService } from "./api/service.ts";
+import type { AddressPlace, Answers, AppAddressesInput } from "./appAddresses.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
+import type { PublicAddressState } from "./placeAddresses.ts";
 import { devServersOf, lifecycleLeases } from "./serviceMap.ts";
 
 export const knownNotServing = (status: string) => status === "stopped" || status === "crashed";
@@ -53,7 +55,13 @@ export function answersOf(
       : "empty";
   }
 
-  const runtime = services[projectId]?.find(({ name }) => name === service);
+  return serviceAnswers(services[projectId]?.find(({ name }) => name === service));
+}
+
+/** Whether a service serves, by the platform's word on it: the one rule for every place's address. */
+export function serviceAnswers(
+  runtime: Pick<ZeropsService, "status" | "activeAppVersion"> | undefined,
+): Answers {
   if (runtime === undefined) return "unknown";
   if (runtime.status === "STOPPED") return "stopped";
   if (runtime.status === "READY_TO_DEPLOY") return "empty";
@@ -62,6 +70,20 @@ export function answersOf(
   return runtime.status === "ACTIVE" ? "serves" : "unknown";
 }
 
-export function offered({ place, answers }: Pick<AppAddress, "place" | "answers">): boolean {
-  return answers === "serves" || (place !== "draft" && answers === "unknown");
+/**
+ * An address is open when it is routed live and serves: the one rule every surface opens,
+ * offers and counts an address by. A place's address whose service is not read yet counts as
+ * serving; a Draft's serves only on its copy's word. An address with no `place` is a project's
+ * own, judged by the platform as a place's is (`projectAddresses`).
+ */
+export function isOpen({
+  place,
+  state,
+  answers,
+}: {
+  readonly place?: AddressPlace;
+  readonly state: PublicAddressState;
+  readonly answers: Answers;
+}): boolean {
+  return state === "live" && (answers === "serves" || (place !== "draft" && answers === "unknown"));
 }

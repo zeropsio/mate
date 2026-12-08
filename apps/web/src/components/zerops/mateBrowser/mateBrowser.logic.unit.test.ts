@@ -27,6 +27,7 @@ const production: AppAddress = {
   place: "production",
   kind: "production",
   environmentId: "sprig-production",
+  state: "live",
   answers: "unknown",
   tab: "Live v1.8.0",
   line: ["Live", "v1.8.0"],
@@ -39,6 +40,7 @@ const stage: AppAddress = {
   place: "stage",
   kind: "stage",
   environmentId: "sprig-stage",
+  state: "live",
   answers: "unknown",
   tab: "Merged · stage.sprig.example",
   line: ["Merged", "Add a guestbook"],
@@ -65,7 +67,7 @@ it("MB1: The browser refuses an explicit host outside the application's known ad
   });
 });
 
-// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return offered(explicit) → return explicit.answers !== "stopped"
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return isOpen(explicit) → return explicit.answers !== "stopped"
 it("MB2: An explicit address of a known empty Preview shows why nothing runs there and opens no frame.", () => {
   const preview: AppAddress = {
     key: "mika.sprig.example",
@@ -74,6 +76,7 @@ it("MB2: An explicit address of a known empty Preview shows why nothing runs the
     place: "preview",
     kind: "preview",
     mate: { projectId: "sprig-mika", name: "Mika" },
+    state: "live",
     answers: "empty",
     tab: "In review · Mika",
     line: ["In review", "nothing accepted yet"],

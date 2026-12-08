@@ -48,6 +48,7 @@ function routes(...hosts: ReadonlyArray<string>): ReadonlyArray<PublicAddress> {
     url: `https://${host}`,
     ownDomain: !isPlatformSubdomain(host),
     state: "live",
+    answers: "serves",
   }));
 }
 

@@ -32,6 +32,9 @@ const unreadServices = { services: {}, formatMoment };
 const { stage: stageRead, production: productionRead } = runtimeRead;
 const stageRoute = stageRead.routes[0]!;
 const productionRoute = productionRead.routes[0]!;
+/** A place's doors over its recorded routes: routed live, its service running its deploy. */
+const servedDoors = (routes: ReadonlyArray<{ readonly service: string; readonly url: string }>) =>
+  routes.map((route) => ({ ...route, state: "live" as const, answers: "serves" as const }));
 
 const activeSha = "13d1c00000000000000000000000000000000000";
 const incomingSha = "e112af0000000000000000000000000000000000";
@@ -93,6 +96,7 @@ it("ZV446: A Stage building a new merge names the version its address still serv
           serviceId: route.serviceId ?? route.service,
           ownDomain: false,
           state: "live" as const,
+          answers: "serves" as const,
         })),
         deployment: {
           state: "known",
@@ -223,6 +227,7 @@ it("ZV448: Production outside Mate keeps its line with or without a declared add
     host: "outside.sprig.example",
     ownDomain: true,
     state: "live",
+    answers: "unknown",
   } as const;
   for (const address of [url, null]) {
     const places = appPlaceStops(
@@ -248,7 +253,7 @@ const production = {
   role: "production",
   projectId: productionRead.project.id,
   name: undefined,
-  addresses: productionRead.routes,
+  addresses: servedDoors(productionRead.routes),
   label: "v1.8.0",
   at,
   versionKey: "v1.8.0",
@@ -257,7 +262,7 @@ const stage = {
   role: "stage",
   projectId: stageRead.project.id,
   name: undefined,
-  addresses: stageRead.routes,
+  addresses: servedDoors(stageRead.routes),
   title: "Add a guestbook",
   at,
   versionKey: "0ca11ab",
@@ -338,7 +343,7 @@ it("ZV433: An accepted version's review opens only the Preview serving that vers
   expect(review.draft).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | offered(address) && → !offered(address) &&
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | isOpen(address) && → !isOpen(address) &&
 it("ZV434: A first version offers its Draft site and work-built Preview only while each address is offered.", () => {
   const change = { mateProjectId: wren.projectId, repo, number: 8 };
   const addresses = appAddresses({
@@ -511,7 +516,7 @@ it("ZV488: A Preview, Stage or Production address carries the type of the servic
   ).toEqual(["alpine/nginx@1.26", "alpine/static", "ubuntu/nginx@latest"]);
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | const answers = state === "pending" && offered({ place, answers: served }) ? "pending" : served; → const answers = served;
+// witness: packages/client-runtime/src/zerops/addressAnswers.ts | state === "live" && (answers === "serves" → state !== "off" && (answers === "serves"
 it("ZV556: A Stage or Production address whose routing does not serve yet answers nothing, however its service runs, and stays out of the open addresses; breaks: a switch just turned on opens a place at an address that answers nothing", () => {
   const services = {
     [stageRead.project.id]: [stageRead.runtime],
@@ -529,9 +534,9 @@ it("ZV556: A Stage or Production address whose routing does not serve yet answer
     services,
     formatMoment,
   });
-  expect(addresses.map(({ place, answers }) => [place, answers])).toEqual([
-    ["stage", "pending"],
-    ["production", "serves"],
+  expect(addresses.map(({ place, state, answers }) => [place, state, answers])).toEqual([
+    ["stage", "pending", "serves"],
+    ["production", "live", "serves"],
   ]);
   expect(addressGroups(addresses).map(({ title }) => title)).toEqual([PHASE_WORDS.production]);
 });
@@ -547,7 +552,7 @@ it("ZV420: An explicit hostname resolves only to the exact known application add
 
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | isBrowsableUrl(url) ? new URL(url).hostname : undefined → URL.parse(url)?.hostname
 it("ZV421: Stage contributes an application address only when it has a public web address.", () => {
-  for (const addresses of [[], [{ ...stageRoute, url: `ftp://${stageRoute.host}` }]]) {
+  for (const addresses of [[], servedDoors([{ ...stageRoute, url: `ftp://${stageRoute.host}` }])]) {
     const listed = appAddresses({
       places: [{ ...stage, addresses }, production],
       mates: [wren],
@@ -565,7 +570,10 @@ it("ZV423: Addresses with the same short tab label include their hostnames so pe
         ...production,
         // In the place's order (`applicationPlaces`): its own domain first.
         addresses: [
-          { service: "api", url: "https://api.sprig.example", ownDomain: true },
+          ...servedDoors([{ service: "api", url: "https://api.sprig.example" }]).map((door) => ({
+            ...door,
+            ownDomain: true,
+          })),
           ...production.addresses,
         ],
       },

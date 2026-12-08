@@ -279,6 +279,7 @@ const address = (kind: string, answers: string, host: string, extra: object = {}
   ({
     kind,
     place: kind,
+    state: "live",
     answers,
     host,
     url: `https://${host}`,
@@ -356,7 +357,7 @@ it("SNPA21: A Settings Overview Mate card says no Draft is open only when the Ma
   expect(mateCardAddresses([preview], undefined, "amos")).toBeUndefined();
 });
 
-// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | href: shown !== undefined && offered(shown) ? shown.url : undefined, → href: shown?.url,
+// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | href: shown !== undefined && isOpen(shown) ? shown.url : undefined, → href: shown?.url,
 it("SNPA22: A Settings Overview Mate card opens each Preview part's first address while it answers and names a stopped one without opening it.", () => {
   const stopped = address("preview", "stopped", "apistage.example", { part: "apistage" });
   const second = address("preview", "serves", "apistage-2.example", { part: "apistage" });

@@ -10,6 +10,7 @@ function address(host: string, place: AddressPlace, answers: Answers = "serves")
     url: `https://${host}`,
     place,
     kind: place,
+    state: "live",
     answers,
     tab: host,
     line: [host],
@@ -17,7 +18,7 @@ function address(host: string, place: AddressPlace, answers: Answers = "serves")
   };
 }
 
-// witness: packages/client-runtime/src/zerops/addressFirst.ts | if (from.kind === "panel") return addressAt(offeredAddresses, from.host); → if (from.kind === "panel") return offeredAddresses[0];
+// witness: packages/client-runtime/src/zerops/addressFirst.ts | if (from.kind === "panel") return addressAt(openAddresses, from.host); → if (from.kind === "panel") return openAddresses[0];
 it("ZV449: Opening Versions from the side panel opens only the offered address shown there.", () => {
   const production = address("sprig.example", "production");
   const panel = address("dev.sprig.example", "draft");
@@ -58,7 +59,7 @@ it("ZV450: Opening Versions in a conversation prefers its Draft, then its Mate's
   ).toBe(production.host);
 });
 
-// witness: packages/client-runtime/src/zerops/addressFirst.ts | offeredAddresses.find((address) => address.place === "stage") ?? → offeredAddresses.find((address) => address.place === "production") ??
+// witness: packages/client-runtime/src/zerops/addressFirst.ts | openAddresses.find((address) => address.place === "stage") ?? → openAddresses.find((address) => address.place === "production") ??
 it("ZV451: Opening Versions for an application prefers offered Stage, then Production, then the first offered address in bar order.", () => {
   const from = { kind: "application" } as const;
   const production = address("sprig.example", "production", "unknown");
@@ -71,7 +72,7 @@ it("ZV451: Opening Versions for an application prefers offered Stage, then Produ
   expect(firstAddress([preview, draft], from)?.host).toBe(preview.host);
 });
 
-// witness: packages/client-runtime/src/zerops/addressFirst.ts | offeredAddresses[0] → list[0]
+// witness: packages/client-runtime/src/zerops/addressFirst.ts | openAddresses[0] → list[0]
 it("ZV452: Opening Versions selects no address when nothing is offered.", () => {
   const from = { kind: "application" } as const;
   const empty = address("empty.sprig.example", "stage", "empty");

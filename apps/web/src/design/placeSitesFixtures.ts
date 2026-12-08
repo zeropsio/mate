@@ -12,8 +12,24 @@ import { addressTime } from "~/components/zerops/browserSites.logic";
 /** Harness pages read moments on the default clock. */
 const harnessTime = addressTime(DEFAULT_CLIENT_SETTINGS.timestampFormat);
 
-export function harnessPlaceVersion(place: AppAddressesInput["places"][number]) {
-  const places = [place];
+type HarnessPlace = AppAddressesInput["places"][number];
+type HarnessDoor = Omit<HarnessPlace["addresses"][number], "state" | "answers">;
+type Unrouted<Place> = Place extends HarnessPlace
+  ? Omit<Place, "addresses"> & { readonly addresses: ReadonlyArray<HarnessDoor> }
+  : never;
+
+/** A harness place routed live at its addresses, its services unread (`applicationPlaces`). */
+export function harnessPlaceVersion(place: Unrouted<HarnessPlace>) {
+  const places: ReadonlyArray<HarnessPlace> = [
+    {
+      ...place,
+      addresses: place.addresses.map((address) => ({
+        ...address,
+        state: "live" as const,
+        answers: "unknown" as const,
+      })),
+    } as HarnessPlace,
+  ];
   return {
     addresses: appAddresses({ places, mates: [], services: {}, formatMoment: harnessTime }).map(
       namedAddress,

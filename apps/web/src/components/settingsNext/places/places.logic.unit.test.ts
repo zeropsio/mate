@@ -149,6 +149,7 @@ it("SNL8: A pending domain opens its records on the place's Addresses page, whil
       host,
       ownDomain: true,
       state: face === "live" ? ("live" as const) : ("pending" as const),
+      answers: "serves" as const,
     },
     domain: { domainName: host, url: `https://${host}`, face },
   });
@@ -159,33 +160,17 @@ it("SNL8: A pending domain opens its records on the place's Addresses page, whil
     addresses: [live.address, pending.address],
     domains: [live.domain, pending.domain],
   } as unknown as PlaceAddresses;
-  const row = { ...settingsPlaceRow(production, { projectId: "production" }), answering: ["web"] };
+  const row = settingsPlaceRow(production, { projectId: "production" });
   expect(placeFirstAddresses(row, read, true).shown.map(({ door }) => door)).toEqual([
     { kind: "site", url: "https://shop.example" },
     { kind: "dns", host: "www.shop.example" },
   ]);
 });
 
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | ? answering.includes(address.service) → ? true
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | ? placeServes && isOpen(address) → ? placeServes
 it("SNL9: A place's live address opens its site only while its service answers, as the navigation opens it; breaks: Settings opens the site of a stopped service that answers nothing", () => {
-  const door = (part: string, answers: AppAddress["answers"]): AppAddress => ({
-    key: part,
-    host: `${part}.example`,
-    url: `https://${part}.example`,
-    place: "production",
-    kind: "production",
-    part,
-    answers,
-    tab: "Production",
-    line: [],
-    versionKey: undefined,
-  });
-  const row = settingsPlaceRow(
-    { ...production, addresses: [door("web", "serves"), door("api", "stopped")] },
-    { projectId: "production" },
-  );
-  expect(row.answering).toEqual(["web"]);
-  const live = (service: string) => ({
+  const row = settingsPlaceRow(production, { projectId: "production" });
+  const live = (service: string, answers: AppAddress["answers"]) => ({
     service,
     serviceId: service,
     port: 80,
@@ -193,8 +178,13 @@ it("SNL9: A place's live address opens its site only while its service answers, 
     host: `${service}.example`,
     ownDomain: true,
     state: "live" as const,
+    answers,
   });
-  const read = { state: "ready", addresses: [live("web"), live("api")], domains: [] };
+  const read = {
+    state: "ready",
+    addresses: [live("web", "serves"), live("api", "stopped")],
+    domains: [],
+  };
   expect(
     placeFirstAddresses(row, read as unknown as PlaceAddresses, false).shown.map(
       ({ host, door }) => [host, door],
