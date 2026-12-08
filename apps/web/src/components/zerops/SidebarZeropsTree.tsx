@@ -3635,7 +3635,8 @@ function MateSecondLine({
           )}
           data-zerops-surface="sidebar-mate-state"
         >
-          {line.text}
+          {/* The title's chip names its change by `#N`: the line says only where it stands. */}
+          {line.unnumbered ?? line.text}
         </span>
       )}
     />

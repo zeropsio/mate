@@ -246,6 +246,11 @@ type MateListMark =
 
 export interface MateListLine {
   readonly text: string;
+  /**
+   * The line on a row whose title names its change by number already (the menu's `#N` beside the
+   * name): the same standing without the number. Absent where `text` names no change number.
+   */
+  readonly unnumbered?: string;
   readonly mark?: MateListMark;
 }
 
@@ -348,14 +353,22 @@ function mateWorkChip(
   const waits = work.asks && !busy;
   const { stop, number } = work;
   const phase = work.phase.charAt(0).toUpperCase() + work.phase.slice(1);
-  const text =
-    stop === 1 && work.tone === "quiet" && !work.readyDraft && !waits
-      ? `Working on ${number === undefined ? work.title : `#${number}`}`
-      : number === undefined
-        ? `${phase} · ${work.title}`
-        : showsWorkNumber(stop)
-          ? `#${number} ${work.phase}`
-          : phase;
+  const workingOn = stop === 1 && work.tone === "quiet" && !work.readyDraft && !waits;
+  const text = workingOn
+    ? `Working on ${number === undefined ? work.title : `#${number}`}`
+    : number === undefined
+      ? `${phase} · ${work.title}`
+      : showsWorkNumber(stop)
+        ? `#${number} ${work.phase}`
+        : phase;
+  // Where the row's title says `#N` (`showsWorkNumber`), its line says the rest: what it works on
+  // by title, else its phase.
+  const unnumbered =
+    number === undefined || !showsWorkNumber(stop)
+      ? undefined
+      : workingOn
+        ? `Working on ${work.title}`
+        : phase;
   const mark: MateListMark | undefined =
     number !== undefined
       ? {
@@ -372,7 +385,11 @@ function mateWorkChip(
   return {
     label: work.phase,
     tone: failed ? "danger" : busy ? "info" : waits || work.readyDraft ? "warning" : "neutral",
-    row: { text, ...(mark !== undefined && { mark }) },
+    row: {
+      text,
+      ...(unnumbered !== undefined && { unnumbered }),
+      ...(mark !== undefined && { mark }),
+    },
     ...((failed || waits) && { needsAttention: true }),
   };
 }
