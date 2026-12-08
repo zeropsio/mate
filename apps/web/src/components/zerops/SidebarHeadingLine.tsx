@@ -7,21 +7,17 @@ import { useEffect, useState } from "react";
 
 import {
   headingLanding,
-  headingLine,
   LANDING_MS,
   type HeadingLanding,
-  type HeadingLine,
   type HeadingLineInput,
 } from "./SidebarHeadingLine.logic";
 
 /**
- * The line for `input`, with what this tab watched land standing on it for {@link LANDING_MS}.
+ * What this tab watched land in `input`, while it stands ({@link LANDING_MS}): its pill wears ok.
  * Read whether the project's row is open or folded, so a release that lands while folded is
  * still watched.
  */
 export function useHeadingLine(input: HeadingLineInput | undefined): {
-  readonly line: HeadingLine | undefined;
-  /** What this tab watched land, while it stands: its pill wears ok. */
   readonly landing: HeadingLanding | undefined;
 } {
   const [landing, setLanding] = useState<HeadingLanding | undefined>(undefined);
@@ -40,5 +36,5 @@ export function useHeadingLine(input: HeadingLineInput | undefined): {
       clearTimeout(timer);
     };
   }, [landing]);
-  return { line: input === undefined ? undefined : headingLine(input, landing), landing };
+  return { landing };
 }
