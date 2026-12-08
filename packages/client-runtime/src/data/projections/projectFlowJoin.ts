@@ -107,10 +107,10 @@ export interface ZeropsReleaseOffer {
   readonly repositories: ReadonlyMap<string, string> | undefined;
 }
 
-/** One project's flow: its environments, what is waiting, what was released. */
 /** Whether HQ answered an application's releases: not yet, answered, or refused. */
 export type ReleasesRead = "unread" | "answered" | "refused";
 
+/** One project's flow: its environments, what is waiting, what was released. */
 export interface ZeropsProjectFlow {
   readonly groupId: string;
   readonly declarations: CanonicalGroupStops["declarations"];
