@@ -1,4 +1,4 @@
-next: PJ278
+next: PJ280
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -243,5 +243,5 @@ next: PJ278
 - PJ275 — The Mates in no application are those HQ lists there, but the reader's own Chief HQ marks among them, which the menu's header draws; breaks: the own Chief is listed beside the header, or the menu draws a Mate HQ does not list
 - PJ276 — A failed release reads failed to everyone who sees the project, whoever pressed it and whether or not a next release is offered; breaks: the pill hides a failed release from a colleague, or once HQ offers nothing to release
 - PJ277 — A Mate HQ is still making goes by the name its birth asked for, read under its application's name; breaks: the menu, the Mates tab and the coming page name a new Mate by its project's whole name
-- PJ+1 — A Mate's row says its computer starts again only where its container ran before, and stopped where Zerops stopped its project, so its card, menu row and Add a Mate say it alike; breaks: a Mate starting again after a stop reads Coming up on its card beside a menu row that says Starting…
-- PJ+2 — A Mate's row reads deleting while HQ's deletion of it runs or Zerops lists its project DELETING, so its menu row, its find in the jump box, its card and its Set up say it alike; breaks: a Mate HQ is deleting wears its conversation's face in the jump box and a folded group
+- PJ278 — A Mate's row says its computer starts again only where its container ran before, and stopped where Zerops stopped its project, so its card, menu row and Add a Mate say it alike; breaks: a Mate starting again after a stop reads Coming up on its card beside a menu row that says Starting…
+- PJ279 — A Mate's row reads deleting while HQ's deletion of it runs or Zerops lists its project DELETING, so its menu row, its find in the jump box, its card and its Set up say it alike; breaks: a Mate HQ is deleting wears its conversation's face in the jump box and a folded group

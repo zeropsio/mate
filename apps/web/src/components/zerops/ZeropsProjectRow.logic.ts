@@ -73,7 +73,7 @@ export interface ZeropsRowInput {
   readonly plainEvidence?: PlainProjectEvidence | undefined;
   /** HQ's current placement holds no record of it and no birth or press brings it up (`mateState`). */
   readonly outsideHq?: boolean;
-  /** On its way off Zerops (`mateState`): nothing is offered on it. */
+  /** On its way off Zerops, as its row says it (`mateRow.deleting`): nothing is offered on it. */
   readonly deleting?: boolean;
   /** Where its computer stands in a stop and a start, as its row says it (`mateRow.stop`). */
   readonly stop?: MateStopStanding | undefined;

@@ -356,7 +356,7 @@ it("PJ263: The menu orders Mates by the moment the row shows: an application's l
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/index.ts | const stop = mateStopStanding(container ?? {}); → const stop = mateStopStanding({ project: container?.project });
-it("PJ+1: A Mate's row says its computer starts again only where its container ran before, and stopped where Zerops stopped its project, so its card, menu row and Add a Mate say it alike; breaks: a Mate starting again after a stop reads Coming up on its card beside a menu row that says Starting…", () => {
+it("PJ278: A Mate's row says its computer starts again only where its container ran before, and stopped where Zerops stopped its project, so its card, menu row and Add a Mate say it alike; breaks: a Mate starting again after a stop reads Coming up on its card beside a menu row that says Starting…", () => {
   const stop = (
     project: string,
     service: { readonly status: string; readonly activeAppVersion: { id: string } | null },
@@ -380,7 +380,7 @@ it("PJ+1: A Mate's row says its computer starts again only where its container r
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/index.ts | deleting: deleting(placement.value.operation ?? undefined), → deleting: deleting(),
-it("PJ+2: A Mate's row reads deleting while HQ's deletion of it runs or Zerops lists its project DELETING, so its menu row, its find in the jump box, its card and its Set up say it alike; breaks: a Mate HQ is deleting wears its conversation's face in the jump box and a folded group", () => {
+it("PJ279: A Mate's row reads deleting while HQ's deletion of it runs or Zerops lists its project DELETING, so its menu row, its find in the jump box, its card and its Set up say it alike; breaks: a Mate HQ is deleting wears its conversation's face in the jump box and a folded group", () => {
   const at = "2026-11-23T10:00:00.000Z";
   const deleting = (status: string, hqDeletes: boolean) => {
     const registry = AtomRegistry.make();
