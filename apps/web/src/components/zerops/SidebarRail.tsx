@@ -15,20 +15,23 @@
 import { useAtomValue } from "@effect/atom-react";
 import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { NO_MATE_ROWS, rowTint } from "~/zerops/mateRowFallback";
+import { NO_MATE_ROWS, rowFace, rowName } from "~/zerops/mateRowFallback";
 import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { Atom } from "effect/reactivity";
 import {
   selectMateEnvironments,
   type ZeropsGroupPendingMember,
-  mateShapeOf,
-  projectNameInApp,
   readZeropsMembership,
 } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import type { MateComing } from "@t3tools/client-runtime/data";
-import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import {
+  MATE_SHAPE_OF_TINT,
+  type MateMarkState,
+  type MateShapeId,
+  type MateTintId,
+} from "@t3tools/shared/brand";
 import { leadReading } from "@t3tools/client-runtime/zerops/groupLead";
 import { LayoutGridIcon, PanelRightCloseIcon } from "lucide-react";
 import { useMemo, type ComponentProps, type ReactNode } from "react";
@@ -168,11 +171,11 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
       const id = candidate.project.id;
       const activity = activityOf(candidate);
       const waited = waits.get(id);
-      const tint = rowTint(mateRows, candidate.project.id);
+      const { tint, shape } = rowFace(mateRows, candidate.project.id);
       const owner = ownerOf(candidate);
       const failed = activity?.remembered !== true && activity?.kind === "failed";
       const mine = waitsOnViewer(id);
-      const name = projectNameInApp(candidate.project);
+      const name = rowName(mateRows, candidate.project.id);
       // Its row's reading, as the menu's row reads it: its face, and the dot it wears.
       const read = mateRowReading({
         name,
@@ -192,7 +195,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
           name,
           projectName: projectName(readZeropsMembership(candidate.project).groupId ?? "") ?? "",
           tint,
-          shape: mateShapeOf(candidate.project, tint),
+          shape,
           face: read.face,
           known: activity !== undefined && activity.remembered !== true,
           dot: railMateDot(view, activity?.kind === "working"),
@@ -445,7 +448,7 @@ function RailComingFace({
     <span className="relative grid size-9 place-items-center">
       <MateFace
         className={kid ? "size-7" : "size-9"}
-        shape={member.face?.shape ?? mateShapeOf(undefined, tint)}
+        shape={member.face?.shape ?? MATE_SHAPE_OF_TINT[tint]}
         size={kid ? 24 : 32}
         state={mateBirthFace(stopped)}
         tint={tint}
@@ -583,7 +586,7 @@ function RailTileView({
                 projectId: member.projectId,
                 name: member.name,
                 tint,
-                shape: member.face?.shape ?? mateShapeOf(undefined, tint),
+                shape: member.face?.shape ?? MATE_SHAPE_OF_TINT[tint],
                 state: mateBirthFace(stopped),
                 known: true,
                 badge: null,

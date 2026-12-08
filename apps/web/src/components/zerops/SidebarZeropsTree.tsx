@@ -7,7 +7,7 @@ import {
   workReference,
   type NeedsYouItem,
 } from "@t3tools/client-runtime/data";
-import { NO_MATE_ROW, rowTint } from "~/zerops/mateRowFallback";
+import { NO_MATE_ROW, rowFace, rowName } from "~/zerops/mateRowFallback";
 import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import { KeptGitQuestions } from "./KeptGitQuestions";
@@ -94,7 +94,6 @@ import {
   inActivityOrder,
   hasMate,
   mateEnvironmentsEmptyReason,
-  mateShapeOf,
   rankZeropsCandidateForListing,
   readZeropsMembership,
   selectMateEnvironments,
@@ -137,7 +136,12 @@ import { useMateSignIn } from "~/zerops/useMateSignIn";
 import type { KnownAffordance } from "@t3tools/client-runtime/zerops/knowledge";
 import type { CandidatesNotice } from "@t3tools/client-runtime/zerops/projections";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import {
+  MATE_SHAPE_OF_TINT,
+  type MateMarkState,
+  type MateShapeId,
+  type MateTintId,
+} from "@t3tools/shared/brand";
 import {
   BellOffIcon,
   BoxIcon,
@@ -1317,8 +1321,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     // Before HQ records it: the face picked at its Add, as its open birth keeps it.
     const picked = birthFaceOf(structureView.structure, project.id);
     if (picked !== undefined) return picked;
-    const tint = rowTint(mateFacts, project.id);
-    return { tint, shape: mateShapeOf(project, tint) };
+    return rowFace(mateFacts, project.id);
   };
 
   // What the jump box finds, gathered as each project is read (`indexSection`):
@@ -1343,7 +1346,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       jumpProjects.push({ groupId: id, name: group.name, mates: mateEntries.length });
     }
     for (const { item } of mateEntries) {
-      const name = projectNameInApp(item.project);
+      const name = rowName(mateFacts, item.project.id);
       jumpMates.push(
         jumpMateOf({
           projectId: item.project.id,
@@ -1585,7 +1588,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const members = everyMate.map(({ item }) => ({
       projectId: item.project.id,
       owner: getOwner?.(item),
-      name: projectNameInApp(item.project),
+      name: rowName(mateFacts, item.project.id),
       item,
     }));
     const everyOrdered = groupMateOrder(
@@ -1662,7 +1665,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       const wait = changeWaits.get(changeWorkKey(change.repo, change.number));
       const projectId = wait === undefined ? change.mateProjectId : wait.projectId;
       const mate = projectId == null ? undefined : shownMates.get(projectId);
-      const by = mate === undefined ? undefined : { name: projectNameInApp(mate.project) };
+      const by = mate === undefined ? undefined : { name: rowName(mateFacts, mate.project.id) };
       const item = menuStandingItem({
         change,
         among: changes,
@@ -1760,7 +1763,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const workAsks = navigationApps?.find((app) => app.id === id)?.asks;
     const standingOf = (item: T) =>
       currentWorkLine(item.project.hq?.mate, changesByMate.get(item.project.id) ?? [], workAsks, {
-        mateName: projectNameInApp(item.project),
+        mateName: rowName(mateFacts, item.project.id),
         person,
         projectId: item.project.id,
       });
@@ -1962,7 +1965,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             projectId,
             name: member.name,
             tint,
-            shape: member.face?.shape ?? mateShapeOf(undefined, tint),
+            shape: member.face?.shape ?? MATE_SHAPE_OF_TINT[tint],
             state: mateBirthFace(birthNeedsAttention(member)),
             known: true,
             badge: null,
@@ -3422,7 +3425,7 @@ function MateRowView<T extends RosterCandidate>({
 }: {
   readonly candidate: T;
   readonly tint: MateTintId;
-  /** The shape its person picked, else its tint's own (`mateShapeOf`). */
+  /** The shape its person picked, else its tint's own (`MATE_SHAPE_OF_TINT`). */
   readonly shape: MateShapeId;
   readonly active: boolean;
   readonly activity: ZeropsAgentActivity | undefined;
@@ -4525,7 +4528,7 @@ function ComingMateRow({
           <span className={cn("relative flex", kid ? FACE_CUT_KID : FACE_CUT, FACE_PALE)}>
             <MateFace
               className={kid ? "size-7" : "size-9"}
-              shape={coming.face?.shape ?? mateShapeOf(undefined, tint)}
+              shape={coming.face?.shape ?? MATE_SHAPE_OF_TINT[tint]}
               size={kid ? 24 : 32}
               state={mateBirthFace(stopped !== undefined || comingStopped(coming, shared))}
               tint={tint}

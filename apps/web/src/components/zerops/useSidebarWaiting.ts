@@ -7,14 +7,8 @@ import {
 } from "@t3tools/client-runtime/data";
 import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { NO_MATE_ROWS, rowTint } from "~/zerops/mateRowFallback";
-import {
-  hasMate,
-  mateShapeOf,
-  projectNameInApp,
-  readZeropsMembership,
-  recordedMateFace,
-} from "@t3tools/client-runtime/zerops";
+import { NO_MATE_ROWS, rowFace, rowName } from "~/zerops/mateRowFallback";
+import { hasMate, readZeropsMembership, recordedMateFace } from "@t3tools/client-runtime/zerops";
 import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
 import { crewRunStanding } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
@@ -88,15 +82,15 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
     return new Map(
       mates.map((candidate) => {
         const { project, environmentId } = candidate;
-        const tint = rowTint(mateRows, project.id);
+        const { tint, shape } = rowFace(mateRows, project.id);
         return [
           project.id,
           {
             place: {
               projectId: project.id,
-              name: projectNameInApp(project),
+              name: rowName(mateRows, project.id),
               tint,
-              shape: mateShapeOf(project, tint),
+              shape,
               environmentId,
             },
             activity: activityOf(candidate),
@@ -106,7 +100,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
         ] as const;
       }),
     );
-  }, [mates, activityOf]);
+  }, [mates, mateRows, activityOf]);
   const items = useMemo(() => {
     const appById = new Map(apps?.map((app) => [app.id, app]));
     const taskTitles = new Map(

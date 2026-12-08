@@ -10,12 +10,12 @@
  * An Owner or Admin sets up task sources. Other readers see the GitHub source.
  */
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
-import { NO_MATE_ROWS, rowTint } from "~/zerops/mateRowFallback";
+import { NO_MATE_ROWS, rowFace, rowName } from "~/zerops/mateRowFallback";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { appName } from "@t3tools/shared/hqGithub";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
-import { changeStandingLine, mateShapeOf, projectNameInApp } from "@t3tools/client-runtime/zerops";
+import { changeStandingLine } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import {
   monthSpend,
@@ -288,15 +288,17 @@ function usePool(groupId: string): {
     );
     return candidates
       .filter((candidate) => ids.has(candidate.project.id))
-      .sort((a, b) => projectNameInApp(a.project).localeCompare(projectNameInApp(b.project)));
-  }, [candidates, members]);
+      .sort((a, b) =>
+        rowName(mateRows, a.project.id).localeCompare(rowName(mateRows, b.project.id)),
+      );
+  }, [candidates, members, mateRows]);
   const pool = automated.map((candidate) => {
-    const tint = rowTint(mateRows, candidate.project.id);
+    const { tint, shape } = rowFace(mateRows, candidate.project.id);
     return {
       projectId: candidate.project.id,
-      name: projectNameInApp(candidate.project),
+      name: rowName(mateRows, candidate.project.id),
       tint,
-      shape: mateShapeOf(candidate.project, tint),
+      shape,
       automation: mateAutomation(candidate.project.hq?.mate, key) ?? { task: null },
     };
   });

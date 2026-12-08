@@ -2,14 +2,10 @@
  * The project's mark: its Mates' faces as the menu's project row wears them, read where the menu
  * is not drawn (the app bar's project part, the release sheet's head).
  */
-import {
-  mateShapeOf,
-  projectNameInApp,
-  readZeropsMembership,
-} from "@t3tools/client-runtime/zerops";
+import { readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { NO_MATE_ROWS, rowTint } from "~/zerops/mateRowFallback";
+import { NO_MATE_ROWS, rowFace, rowName } from "~/zerops/mateRowFallback";
 import { clusterFaces, groupLead, leadReading } from "@t3tools/client-runtime/zerops/groupLead";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
@@ -86,16 +82,14 @@ export function useProjectMarkFaces(
     const row = members.find((member) => member.project.id === projectId);
     const reading = readings.find((each) => each.projectId === projectId);
     if (row === undefined || reading === undefined) return [];
-    const tint = rowTint(mateRows, row.project.id);
+    const face = rowFace(mateRows, row.project.id);
     const mine = own !== undefined && projectId === own.projectId;
     return [
       {
         projectId,
-        name: projectNameInApp(row.project),
-        tint: mine ? own.face.tint : tint,
-        shape: mine
-          ? (own.face.shape ?? mateShapeOf(row.project, tint))
-          : mateShapeOf(row.project, tint),
+        name: rowName(mateRows, row.project.id),
+        tint: mine ? own.face.tint : face.tint,
+        shape: mine ? (own.face.shape ?? face.shape) : face.shape,
         state: mine
           ? own.face.state
           : reading.asksViewer

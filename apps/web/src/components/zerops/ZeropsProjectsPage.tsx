@@ -1,6 +1,6 @@
 import { useNeedsYou } from "~/zerops/useNeedsYou";
 import { useReleaseOffers } from "~/zerops/useAppWork";
-import { rowTint } from "~/zerops/mateRowFallback";
+import { rowFace, rowName, rowTint } from "~/zerops/mateRowFallback";
 import { ownerAtAdd } from "@t3tools/client-runtime/zerops/projectAccess";
 import { makeOrganizationRef } from "@t3tools/client-runtime/zerops/data";
 import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
@@ -111,7 +111,6 @@ import { creationStartAgain, environmentCreationNames } from "./environmentCreat
 
 import {
   applicationEnvironments,
-  mateShapeOf,
   deployWord,
   hasMate,
   projectNameInApp,
@@ -1034,7 +1033,7 @@ export function ZeropsProjectsContent({
               <>
                 <span className="min-w-0 truncate" data-zerops-surface="mate-subject">
                   <RestartMateWarning
-                    name={projectNameInApp(candidate.project)}
+                    name={rowName(mateFacts, candidate.project.id)}
                     projectId={candidate.project.id}
                   />
                 </span>
@@ -1509,15 +1508,8 @@ export function ZeropsProjectsContent({
     flows: groupDeploys,
     deployments,
     mateFace: (candidate) => {
-      const tint = rowTint(mateFacts, candidate.project.id);
-      return (
-        <MateFace
-          shape={mateShapeOf(candidate.project, tint)}
-          size={20}
-          state={mateFace(candidate)}
-          tint={tint}
-        />
-      );
+      const { tint, shape } = rowFace(mateFacts, candidate.project.id);
+      return <MateFace shape={shape} size={20} state={mateFace(candidate)} tint={tint} />;
     },
   });
   // The person's Chief is the organization's, not a project: no card of its own.
@@ -1828,9 +1820,8 @@ export function ZeropsProjectsContent({
           Remove
         </Button>
       ) : undefined;
-    const name = projectNameInApp(candidate.project);
-    const tint = rowTint(mateFacts, candidate.project.id);
-    const shape = mateShapeOf(candidate.project, tint);
+    const name = rowName(mateFacts, candidate.project.id);
+    const { tint, shape } = rowFace(mateFacts, candidate.project.id);
     const line = renderMateLine(candidate, presentation, action, live, busy);
 
     // On its project's card: read as its menu row reads it — one face, one line 2, one time.
@@ -2186,15 +2177,8 @@ export function ZeropsProjectsContent({
           rowTint(mateFacts, candidate.project.id)
         }
         renderMateFace={(candidate: ZeropsCandidatePresentation, size) => {
-          const tint = rowTint(mateFacts, candidate.project.id);
-          return (
-            <MateFace
-              shape={mateShapeOf(candidate.project, tint)}
-              size={size}
-              state={mateFace(candidate)}
-              tint={tint}
-            />
-          );
+          const { tint, shape } = rowFace(mateFacts, candidate.project.id);
+          return <MateFace shape={shape} size={size} state={mateFace(candidate)} tint={tint} />;
         }}
         cardPlaces={(entry) => {
           // HQ's Put it live, releasing: production's line says it once, counting from its step.
@@ -2261,7 +2245,7 @@ export function ZeropsProjectsContent({
           const { production } = entry.flow;
           const projectId = "stop" in production ? production.stop.id : undefined;
           return {
-            fixer: fixer === undefined ? undefined : projectNameInApp(fixer.project),
+            fixer: fixer === undefined ? undefined : rowName(mateFacts, fixer.project.id),
             onVerb: () => {
               if (fixer !== undefined) {
                 askToFix(
