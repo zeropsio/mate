@@ -40,14 +40,14 @@ import { useContext, useMemo, useState } from "react";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useHqAddress } from "../../zerops/projectFlows";
-import { useOpenPutLive } from "../../zerops/putLive";
+import { useOpenPutLive, usePutLiveOffered } from "../../zerops/putLive";
 import { useAddEnvironment, useEnvironmentOffers } from "../../zerops/useAddEnvironment";
 import { useChangeReviewPress } from "../../zerops/changeActs";
 import { openSiteInPanel } from "../../zerops/openInMatePanel";
 import { useOpenReview, type ReviewTarget } from "../../zerops/review";
 import { useAskMate } from "../../zerops/useAskMate";
 import { useCrewOfDraft } from "../../zerops/crew/useCrew";
-import { useAppWork, useWorkChange } from "../../zerops/useAppWork";
+import { useWorkChange } from "../../zerops/useAppWork";
 import { useStopPreviewBuild } from "../../zerops/useStopPreviewBuild";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { changeCardId } from "../ask/askReveal";
@@ -56,6 +56,7 @@ import { githubConnectLocation } from "../zerops/gitMirror.logic";
 import { ChangeCard } from "../zerops/process/ChangeCard";
 import { FoldedWorkRow, WorkCard, type WorkCardMenuItem } from "../zerops/process/WorkCard";
 import { useChangeReviewRead } from "../zerops/review/reviewReads";
+import { useReleaseOffer } from "../zerops/ZeropsReleaseVerb";
 import { useProjectName } from "../../zerops/projectDoor";
 import { useApplicationAddresses } from "../zerops/system/useApplicationAddresses";
 import { useApplicationPlaces } from "../zerops/system/useApplicationPlaces";
@@ -414,7 +415,10 @@ interface ChatCardProps {
 function useChangeCardFacts(change: ChangeOfRow): ChangeCardFacts {
   const { link } = change;
   const app = useProjectName(link.appId) ?? link.repo;
-  const releaseAction = useAppWork(link.appId).releaseAction;
+  const releaseOffered = useReleaseOffer(link.appId).offered;
+  const putLiveOffered = usePutLiveOffered(link.appId);
+  // HQ offers the release (`projectRelease`), else setting Production up (`projectOffers`).
+  const releaseAction = releaseOffered ? "release" : putLiveOffered ? "put-live" : undefined;
   const stage = useEnvironmentOffers()(link.appId)?.stage === true;
   const production = change.work.goesLive === true;
   return useMemo(
