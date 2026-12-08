@@ -21,11 +21,12 @@ import {
 } from "~/components/ui/sheet";
 import { Text } from "~/components/ui/text";
 import { VaultPanelBody, type VaultPanelBodyProps } from "~/components/zerops/vault/VaultPanel";
+import { VaultManagedRow } from "~/components/zerops/vault/VaultRow";
 import { vaultName } from "~/components/zerops/vault/vault.logic";
 import { showOf, usedByWords } from "~/components/zerops/vault/vaultGroups.logic";
 import { useIsMobile } from "~/hooks/useMediaQuery";
 
-import { valuesPanel, type ValuesPanel, type ValuesPanelKind } from "./values.logic";
+import { valuesPanel, valuesPresses, type ValuesPanel, type ValuesPanelKind } from "./values.logic";
 
 export function ValuesDoor({
   name,
@@ -133,7 +134,7 @@ export function ValuesVault(props: VaultPanelBodyProps) {
 }
 
 function ValuesReadOnly({ values }: { readonly values: Extract<ValuesPanel, { kind: "read" }> }) {
-  const { view, who, onRetry } = values;
+  const { view, who, onRetry, offerOf, onReveal } = values.panel;
   const mateName = who.kind === "mate" ? who.name : null;
   const scopes = view.scopes.filter((scope) => scope.values.length > 0);
   return (
@@ -157,11 +158,12 @@ function ValuesReadOnly({ values }: { readonly values: Extract<ValuesPanel, { ki
           <Card variant="flat">
             <List>
               {scope.values.map((value) => (
-                <Row
+                <VaultManagedRow
                   key={value.id}
-                  meta={<ValueSummary mateName={mateName} scope={scope} value={value} />}
-                  size="sm"
-                  title={<Text variant="code">{value.key}</Text>}
+                  onReveal={valuesPresses(offerOf, value).reveal ? onReveal : undefined}
+                  scope={scope}
+                  summary={<ValueSummary mateName={mateName} scope={scope} value={value} />}
+                  value={value}
                 />
               ))}
             </List>

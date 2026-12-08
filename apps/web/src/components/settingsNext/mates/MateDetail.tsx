@@ -37,7 +37,8 @@ import { useZeropsMateCopies } from "~/zerops/useZeropsFeeds";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
 
-import { valuesPanelKind, vaultCount } from "../values/values.logic";
+import { useValues } from "../values/useValues";
+import { vaultCount } from "../values/values.logic";
 import { ValuesSheet, ValuesVault } from "../values/ValuesVault";
 import { MateLeadCard } from "./MateLeadCard";
 import {
@@ -131,6 +132,7 @@ export function MateDetail({
   const addressRead = usePlaceAddresses(platformAccess ? projectId : undefined);
   const openAddresses = useAddressesSheet((state) => state.open);
   const vault = useProjectVault(platformAccess && orgId !== null ? projectId : null);
+  const values = useValues(platformAccess && orgId !== null ? { orgId, projectId } : null, vault);
   const [panel, setPanel] = useState<MateConfigurationPanel | null>(null);
 
   const start = chip.kind === "stopped" || offers.start !== undefined;
@@ -305,7 +307,7 @@ export function MateDetail({
                 orgId !== null && (
                   <ValuesSheet
                     name={name}
-                    verb={valuesPanelKind(vault)}
+                    verb={values.kind}
                     trigger={
                       <MateSettingRow
                         title="Vault"
@@ -317,6 +319,8 @@ export function MateDetail({
                     <ProjectVaultPanel
                       actor="mate"
                       body={ValuesVault}
+                      offerOf={values.offerOf}
+                      onReveal={values.onReveal}
                       project={{ orgId, projectId }}
                       who={{ kind: "mate", name, tint: face.tint, shape: face.shape }}
                       onWritten={(change) => recordVaultWrite(projectId, change)}

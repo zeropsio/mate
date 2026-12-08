@@ -148,6 +148,8 @@ export function ProjectVaultPanel({
   actor,
   onWritten,
   renderDeployConfig,
+  offerOf,
+  onReveal,
   body: Body = VaultPanelBody,
 }: {
   /** `undefined` until known: a write that guessed the project would land on somebody else's. */
@@ -157,12 +159,16 @@ export function ProjectVaultPanel({
   readonly onWritten?: (change: VaultChange) => void;
   readonly renderDeployConfig?: VaultPanelBodyProps["renderDeployConfig"];
   readonly body?: ComponentType<VaultPanelBodyProps>;
+  /** What the viewer is offered on each place and row, where a surface draws only that. */
+  readonly offerOf?: VaultPanelBodyProps["offerOf"];
+  /** Shows a secret its own way; the account's Zerops reveal where absent. */
+  readonly onReveal?: VaultPanelBodyProps["onReveal"];
 }) {
   const projectId = project?.projectId ?? null;
   const shown = useProjectVault(projectId);
   const { run, write: writeVault } = useVaultWriter(project, shown);
   const account = useAccountDataOptional();
-  const reveal = account?.reveal;
+  const reveal = onReveal ?? account?.reveal?.reveal;
   const retryDetail = account?.retryDetail;
   // Try again asks each read the vault is made of again; a read that is fine reads once more.
   const onRetry = useCallback(() => {
@@ -264,7 +270,8 @@ export function ProjectVaultPanel({
       view={shown}
       who={who}
       {...(renderDeployConfig === undefined ? {} : { renderDeployConfig })}
-      {...(reveal === undefined ? {} : { onReveal: reveal.reveal })}
+      {...(reveal === undefined ? {} : { onReveal: reveal })}
+      {...(offerOf === undefined ? {} : { offerOf })}
     />
   );
 }

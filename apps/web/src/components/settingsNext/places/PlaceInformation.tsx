@@ -15,7 +15,8 @@ import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 
-import { valuesPanelKind, vaultCount, type ValuesPanelKind } from "../values/values.logic";
+import { useValues } from "../values/useValues";
+import { vaultCount, type ValuesPanelKind } from "../values/values.logic";
 import { ValuesDoor, ValuesVault } from "../values/ValuesVault";
 import { PlaceAddressRows } from "./PlaceAddressRows";
 import { gitRepositoryReach, type SettingsPlaceRow } from "./places.logic";
@@ -86,6 +87,7 @@ function ZeropsPlaceInformation({
     openAddresses(domain);
   }, [canReadAddresses, domain, openAddresses, orgId, projectId]);
   const vault = useProjectVault(projectId);
+  const values = useValues({ orgId, projectId }, vault);
   return (
     <PlaceInformationRows
       {...props}
@@ -93,12 +95,14 @@ function ZeropsPlaceInformation({
       onOpenAddresses={canReadAddresses ? openAddresses : undefined}
       onRetryAddresses={account?.retry}
       vault={{
-        kind: valuesPanelKind(vault),
+        kind: values.kind,
         line: vaultCount(vault),
         panel: (
           <ProjectVaultPanel
             actor="environment"
             body={ValuesVault}
+            offerOf={values.offerOf}
+            onReveal={values.onReveal}
             project={{ orgId, projectId }}
             who={{ kind: "environment", name: place.title }}
           />

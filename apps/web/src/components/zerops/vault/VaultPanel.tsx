@@ -65,6 +65,7 @@ import {
   VAULT_ROW_BODY_CLASS,
   VAULT_ROW_CLASS,
   VAULT_ROW_WORDS_CLASS,
+  VaultManagedRow,
   VaultManagedRows,
   VaultRow,
   type VaultRowActivity,
@@ -83,6 +84,12 @@ export type VaultPending =
 export type VaultWriteOutcome =
   | { readonly ok: true }
   | { readonly ok: false; readonly code: string | null; readonly message: string | null };
+
+/** What the viewer is offered on a place or a row: writing it, and showing its hidden value. */
+export interface VaultOffer {
+  readonly edit: boolean;
+  readonly reveal: boolean;
+}
 
 export interface VaultPanelBodyProps {
   readonly view: VaultView;
@@ -115,6 +122,11 @@ export interface VaultPanelBodyProps {
   readonly renderDeployConfig?: (hostname: string) => ReactNode;
   /** Decrypts a secret for the person who asks to see it; no Show without it. */
   readonly onReveal?: (scope: VaultScopeRef, id: string) => Promise<VaultRevealed>;
+  /**
+   * What the viewer is offered on each place and row, by its id: a row opens its editor and shows
+   * Show only where offered. Every press where absent.
+   */
+  readonly offerOf?: (id: string) => VaultOffer;
   /** The closed row's summary, for a surface that keeps values masked while listing them. */
   readonly renderValueSummary?: (scope: VaultScope, value: VaultValue) => ReactNode;
   /** The clock relative times are read against; now when absent. */
@@ -480,8 +492,22 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
     );
   }
 
+  /** A row's Show where it is offered; every row's without offers. */
+  const revealOf = (value: VaultValue) =>
+    props.offerOf === undefined || props.offerOf(value.id).reveal ? props.onReveal : undefined;
+
   const rowOf = (entry: VaultEntry) => {
     const rowKey = vaultRowKey(entry.scope.id, entry.value.id);
+    if (props.offerOf !== undefined && !props.offerOf(entry.value.id).edit)
+      return (
+        <VaultManagedRow
+          key={rowKey}
+          onReveal={revealOf(entry.value)}
+          scope={entry.scope}
+          summary={props.renderValueSummary?.(entry.scope, entry.value)}
+          value={entry.value}
+        />
+      );
     return (
       <VaultRow
         activity={activityOf(entry.scope, entry.value.key)}
@@ -493,7 +519,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
         mateName={mateName}
         nowMs={nowMs}
         onRestart={(serviceId) => restart(serviceId)}
-        onReveal={props.onReveal}
+        onReveal={revealOf(entry.value)}
         onToggle={() => setOpenRow((current) => (current === rowKey ? null : rowKey))}
         onWrite={(change) => {
           void write(entry.scope, change).then((ok) => {
@@ -714,7 +740,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
                             <Separator />
                             <List>
                               <VaultManagedRows
-                                onReveal={props.onReveal}
+                                revealOf={revealOf}
                                 renderValueSummary={props.renderValueSummary}
                                 scope={scope}
                               />

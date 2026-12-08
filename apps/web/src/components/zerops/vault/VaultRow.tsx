@@ -568,11 +568,14 @@ function RowBody(props: VaultRowProps) {
 /** A service Zerops runs for the environment (a database): its values, read only. */
 export function VaultManagedRows({
   scope,
-  onReveal,
+  revealOf,
   renderValueSummary,
 }: {
   readonly scope: VaultScope;
-  readonly onReveal?: ((scope: VaultScopeRef, id: string) => Promise<VaultRevealed>) | undefined;
+  /** Decrypts a secret of this row for the person who asks; absent where nothing can. */
+  readonly revealOf: (
+    value: VaultValue,
+  ) => ((scope: VaultScopeRef, id: string) => Promise<VaultRevealed>) | undefined;
   readonly renderValueSummary?: ((scope: VaultScope, value: VaultValue) => ReactNode) | undefined;
 }) {
   return (
@@ -580,7 +583,7 @@ export function VaultManagedRows({
       {scope.values.map((value) => (
         <VaultManagedRow
           key={value.id}
-          onReveal={onReveal}
+          onReveal={revealOf(value)}
           scope={scope}
           summary={renderValueSummary?.(scope, value)}
           value={value}
@@ -590,7 +593,8 @@ export function VaultManagedRows({
   );
 }
 
-function VaultManagedRow({
+/** A value shown read only: its key, its value or summary, and Show where it can be decrypted. */
+export function VaultManagedRow({
   scope,
   value,
   onReveal,
@@ -629,7 +633,7 @@ function VaultManagedRow({
         <span className="min-w-0 truncate" data-vault-shown={shown === null ? undefined : ""}>
           {shown ?? summary ?? (hidden ? <VaultDots /> : value.value)}
         </span>
-        {summary === undefined && hidden && (onReveal !== undefined || !value.sensitive) ? (
+        {(value.sensitive ? onReveal !== undefined : summary === undefined && hidden) ? (
           <Tip tip={shown === null ? "Show it to you" : "Hide"}>
             <Button
               aria-label={shown === null ? "Show" : "Hide"}

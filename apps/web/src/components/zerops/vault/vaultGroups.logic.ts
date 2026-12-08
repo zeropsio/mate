@@ -3,7 +3,12 @@
  * Stripe, Email, Addresses…), each under a label in words ("From name" for `SMTP_FROM_NAME`),
  * and what needs the person — values not set, secrets anyone can read — drawn on top.
  */
-import type { VaultScope, VaultValue, VaultView } from "@t3tools/client-runtime/data";
+import {
+  REVEAL_UNRECORDABLE,
+  type VaultScope,
+  type VaultValue,
+  type VaultView,
+} from "@t3tools/client-runtime/data";
 import {
   MANAGED_WORDS,
   RUNTIME_WORDS,
@@ -565,9 +570,14 @@ export function serviceWords(scope: VaultScope): {
 /** The refusal a session not in sudo mode gets: the person can confirm it's them in Zerops. */
 export const SUDO_REFUSAL = "notInSudoMode";
 
-/** Why Zerops would not show a secret, in words: its refusal's code, else that it could not. */
+/**
+ * Why a secret was not shown, in words: Zerops' refusal's code or HQ's refusal to record the
+ * reveal, else that it could not.
+ */
 export function revealRefusalWords(code: string | null): string {
   switch (code) {
+    case REVEAL_UNRECORDABLE:
+      return "HQ won't record a reveal by you here, so it stays hidden.";
     case SUDO_REFUSAL:
       return "Zerops wants you to confirm it's you before it shows a secret.";
     case "notAuthorized":
