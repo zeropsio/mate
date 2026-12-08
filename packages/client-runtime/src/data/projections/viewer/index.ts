@@ -4,4 +4,15 @@
  *
  * @module data/projections/viewer
  */
-export { needsYou, type NeedsYouItem, type NeedsYouRead, type NeedsYouStand } from "./needsYou.ts";
+import type { Projection } from "../../store.ts";
+import {
+  needsOfViewer,
+  type NeedsYouItem,
+  type NeedsYouRead,
+  type NeedsYouStand,
+} from "./needsYou.ts";
+
+export type { NeedsYouItem, NeedsYouRead, NeedsYouStand };
+
+/** What waits on the reader: every item, its count, and each Mate's (`viewer.asks`). */
+export const needsYou: Projection<string, NeedsYouRead> = needsOfViewer;

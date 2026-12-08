@@ -6,6 +6,7 @@ import type { ProjectRepositories } from "@t3tools/client-runtime/data/projectio
 import { Atom } from "effect/reactivity";
 
 import { useAccountOrgId, useProjection } from "./accountData";
+import { UNREAD_PROJECT_LIST } from "~/zerops/projectFallback";
 
 export const UNREAD_REPOSITORIES = Atom.make<ProjectRepositories>({
   all: undefined,
@@ -13,15 +14,13 @@ export const UNREAD_REPOSITORIES = Atom.make<ProjectRepositories>({
   onGithub: undefined,
 });
 
-const UNREAD_PROJECTS = Atom.make(projectList.unread);
-
 /** The project's name as HQ holds it (`projectList`); `undefined` until HQ said it. */
 export function useProjectName(groupId: string | null | undefined): string | undefined {
-  const { names } = useProjection(projectList, useAccountOrgId(), UNREAD_PROJECTS);
+  const { names } = useProjection(projectList, useAccountOrgId(), UNREAD_PROJECT_LIST);
   return groupId == null ? undefined : names[groupId];
 }
 
 /** Every project's name by its id, as HQ holds them (`projectList`). */
 export function useProjectNamesById(): Readonly<Record<string, string>> {
-  return useProjection(projectList, useAccountOrgId(), UNREAD_PROJECTS).names;
+  return useProjection(projectList, useAccountOrgId(), UNREAD_PROJECT_LIST).names;
 }

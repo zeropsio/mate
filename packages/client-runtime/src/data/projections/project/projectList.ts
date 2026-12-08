@@ -17,13 +17,11 @@ export interface ProjectListRead {
   readonly names: Readonly<Record<string, string>>;
 }
 
-const UNREAD: ProjectListRead = { known: false, projects: [], names: {} };
-
 /**
  * Facts `project.list`, `project.name` · Which applications does the reader reach, and what is
  * each called? · Demand: navigation (key: the organization).
  */
-export const projectList = {
+export const listOfProjects = {
   name: "projectList",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
@@ -42,5 +40,4 @@ export const projectList = {
   },
   equals: sameValue,
   /** What a surface draws before an account or an organization is in view. */
-  unread: UNREAD,
-} satisfies Projection<string, ProjectListRead> & { readonly unread: ProjectListRead };
+} satisfies Projection<string, ProjectListRead>;

@@ -61,22 +61,19 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
  * did the last release fail?
  * · Demand: navigation (key: the organization and the application).
  */
-export const projectRelease = {
+export const releaseOfProject = {
   name: "projectRelease",
   keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
   derive: (read, { appId }) => releaseOf(read, appId),
   equals: sameValue,
   /** What a surface draws before an account or an organization is in view. */
-  unread: UNREAD,
-} satisfies Projection<{ readonly orgId: string; readonly appId: string }, ProjectReleaseRead> & {
-  readonly unread: ProjectReleaseRead;
-};
+} satisfies Projection<{ readonly orgId: string; readonly appId: string }, ProjectReleaseRead>;
 
 /**
  * View: the organization's applications whose next release the reader may make now, each with
  * its count — offers, never waits on them. Demand: navigation (key: the organization).
  */
-export const releaseOffers: Projection<string, ReadonlyArray<readonly [string, number]>> = {
+export const offeredReleases: Projection<string, ReadonlyArray<readonly [string, number]>> = {
   name: "releaseOffers",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) =>

@@ -7,7 +7,6 @@
  */
 import { useAtomValue } from "@effect/atom-react";
 import { projectOffers } from "@t3tools/client-runtime/data";
-import { Atom } from "effect/reactivity";
 import { useCallback } from "react";
 import { create } from "zustand";
 
@@ -16,6 +15,7 @@ import { onAccountLifetimeClose } from "./accountLifetime";
 import { putLiveOf, type PutLiveStanding } from "./putLive.logic";
 import { useEnvironmentCreationActivity } from "./useEnvironmentCreation";
 import { applicationOperationAtom } from "./useEnvironmentOperation";
+import { UNREAD_PROJECT_OFFERS } from "~/zerops/projectFallback";
 
 /**
  * The sheet, asked for a project from its own doors: what is merged goes live. A change never asks
@@ -52,8 +52,6 @@ export function usePutLiveStanding(groupId: string): PutLiveStanding {
   return putLiveOf(useAtomValue(applicationOperationAtom(groupId)));
 }
 
-const NO_OFFERS = Atom.make(projectOffers.unread);
-
 /**
  * Whether a project's page offers Put it live, on Overview and Places alike: HQ offers its
  * production (`projectOffers`) and none of its environments is being created.
@@ -63,7 +61,7 @@ export function usePutLiveOffered(groupId: string): boolean {
   const { putLive } = useProjection(
     projectOffers,
     orgId === null ? null : { orgId, appId: groupId },
-    NO_OFFERS,
+    UNREAD_PROJECT_OFFERS,
   );
   const { blocked } = useEnvironmentCreationActivity();
   return putLive && !blocked.has(groupId);

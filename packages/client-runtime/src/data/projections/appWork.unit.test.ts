@@ -21,7 +21,7 @@ import type { ScopeKey } from "../model.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { appWork, appWorkRows, namedWork } from "./appWork.ts";
-import { releaseOffers } from "./project/projectRelease.ts";
+import { releaseOffers } from "./project/index.ts";
 import { hqReleaseReview } from "./hqReleaseReview.ts";
 
 const appId = "shop";

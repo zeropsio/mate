@@ -40,8 +40,8 @@ import type { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 
 import { addAccessKey } from "./access.logic";
 import { AccessView } from "./AccessView";
+import { UNREAD_PROJECT_OFFERS } from "~/zerops/projectFallback";
 
-const NO_OFFERS = Atom.make(projectOffers.unread);
 const UNREAD_ACCESS = Atom.make<SettingsAccessRead>({
   projects: {},
   stages: {},
@@ -67,7 +67,7 @@ export function AccessSection({
   const { editAccess } = useProjection(
     projectOffers,
     orgId === null ? null : { orgId, appId: groupId },
-    NO_OFFERS,
+    UNREAD_PROJECT_OFFERS,
   );
   const structure = useHqStructure();
   const app = structure?.apps.find(({ id }) => id === groupId);

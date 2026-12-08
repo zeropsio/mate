@@ -144,7 +144,7 @@ function crewWaits(
 }
 
 /** The current viewer's waits in one organization, indexed by the keys the owners publish. */
-export const needsYou: Projection<string, NeedsYouRead> = {
+export const needsOfViewer: Projection<string, NeedsYouRead> = {
   name: "needsYou",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
