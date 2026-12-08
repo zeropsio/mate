@@ -181,17 +181,20 @@ function useClamped(element: HTMLElement | null): boolean {
 
 /**
  * A card's title as its head stands it: on up to two balanced lines, then an ellipsis with the
- * whole title on hover; `#N` after its last word, and the crew whose work it is after that, whole,
+ * whole title on hover; `#N` after its last word in its phase ink, and the crew whose work it is after that, whole,
  * in the quiet ink, going to the next line as a word does. A press over it opens the work's sheet.
  */
 function HeadTitle({
   title,
   tag,
+  tagInk,
   crewName,
   onOpen,
 }: {
   readonly title: string;
   readonly tag?: string | undefined;
+  /** Its number's ink: the phase ink its stop glyph wears (`stopInk`). */
+  readonly tagInk?: string | undefined;
   readonly crewName?: string | undefined;
   readonly onOpen?: (() => void) | undefined;
 }) {
@@ -211,7 +214,9 @@ function HeadTitle({
       {tag === undefined ? null : (
         <>
           {" "}
-          <Badge>{tag}</Badge>
+          <Badge>
+            <span className={tagInk}>{tag}</span>
+          </Badge>
         </>
       )}
       {crewName === undefined ? null : (
@@ -321,7 +326,15 @@ export function WorkCard({
           }
           lead={<Lead lead={head.lead} />}
           title={
-            <HeadTitle crewName={head.crewName} onOpen={onOpen} tag={head.tag} title={head.title} />
+            <HeadTitle
+              crewName={head.crewName}
+              onOpen={onOpen}
+              tag={head.tag}
+              tagInk={
+                head.lead.kind === "glyph" ? stopInk(head.lead.stop, head.lead.tone) : undefined
+              }
+              title={head.title}
+            />
           }
         />
         <ProcessBlock

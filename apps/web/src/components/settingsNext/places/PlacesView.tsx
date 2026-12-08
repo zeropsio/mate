@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { PlaceTotals } from "@t3tools/client-runtime/data";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
-import { PHASE_WORDS, PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { PHASE_WORDS, PLACE_STOP, PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { ArrowUpRightIcon } from "lucide-react";
 import { Fragment, useCallback, type ComponentType, type ReactNode } from "react";
@@ -198,12 +198,9 @@ function PlaceMark({
   readonly kind: PlaceBandKind;
   readonly muted?: boolean | undefined;
 }) {
+  const place = kind === "dev" ? "draft" : kind;
   return (
-    <StopGlyph
-      label={PHASE_WORDS[kind === "dev" ? "draft" : kind]}
-      stop={kind === "production" ? 4 : kind === "stage" ? 3 : 1}
-      tone={muted ? "muted" : "own"}
-    />
+    <StopGlyph label={PHASE_WORDS[place]} stop={PLACE_STOP[place]} tone={muted ? "muted" : "own"} />
   );
 }
 

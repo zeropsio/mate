@@ -17,9 +17,11 @@ export const STOP_WORDS = ["In progress", "In review", "Merged", "Live"] as cons
 export const WORK_PHASE_WORDS = [BACKLOG_WORD, ...STOP_WORDS] as const;
 export type WorkStop = 0 | 1 | 2 | 3 | 4;
 
-/** Grouped rows show the change number once pushed, through its merge. */
-export const showsWorkNumber = (phase: WorkStop | null): boolean =>
-  phase === 1 || phase === 2 || phase === 3;
+/**
+ * A change keeps its number from its first push through In review, Merged and Live, wherever one
+ * change is named; Backlog and an ended task have none. Production names its release instead.
+ */
+export const showsWorkNumber = (phase: WorkStop | null): boolean => phase !== null && phase !== 0;
 
 /** The one name of what blocks the person: asks, and a release they pressed that failed. */
 export const NEEDS_YOU_WORD = "Needs you";
@@ -31,12 +33,20 @@ export const WAITING_CARDS_WORDS = {
   said: (count: number) => `${NEEDS_YOU_WORD}: ${String(count)}`,
 } as const;
 
-/** The stop a place's work stands at. */
+/** The stop a place's work stands at, the one place-to-stop rule every surface reads. */
+export const PLACE_STOP = {
+  draft: 1,
+  preview: 2,
+  stage: 3,
+  production: 4,
+} as const satisfies Record<string, WorkStop>;
+
+/** The stop a place's work stands at, in words. */
 export const PHASE_WORDS = {
-  draft: STOP_WORDS[0],
-  preview: STOP_WORDS[1],
-  stage: STOP_WORDS[2],
-  production: STOP_WORDS[3],
+  draft: WORK_PHASE_WORDS[PLACE_STOP.draft],
+  preview: WORK_PHASE_WORDS[PLACE_STOP.preview],
+  stage: WORK_PHASE_WORDS[PLACE_STOP.stage],
+  production: WORK_PHASE_WORDS[PLACE_STOP.production],
 } as const;
 
 /**

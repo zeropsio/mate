@@ -64,7 +64,18 @@ The task and change words (Task, Change, the Board lanes, Done, Stopped, Failed,
 defined in `zeropsio/mate-hq:docs/architecture/vocabulary.md`; the web's display strings live in
 [`phaseWords.ts`](../../../packages/client-runtime/src/zerops/phaseWords.ts). A change's ladder
 has four stops, **In progress · In review · Merged · Live** (`STOP_WORDS`), and ends at **Merged**
-when the application has no Production; **Backlog** is a Board lane, never a ladder stop.
+when the application has no Production; **Backlog** is a Board lane, never a ladder stop. A
+place's work stands at one stop (`PLACE_STOP`): Draft at In progress, Preview at In review, Stage
+at Merged, Production at Live.
+
+- A change keeps its number (**#N**) from its first Draft through In review, Merged and Live,
+  wherever one change is named: a row, a sheet, a card, a menu mark, a browser header. Backlog and
+  a task without a change have none. Production runs a release, not one change: it names the
+  release by its version and lists the #N of the changes it carries. The one rule is
+  `showsWorkNumber`, and the one format `WORK_CARD_WORDS.number`, in `phaseWords.ts`.
+- Each of the four stops has one colour, its phase ink, from one owner, `stopInk` in the web's
+  `components/ui/stops.tsx`: the stop glyph and the #N beside it wear it on every surface that
+  shows a phase. Only the failed ink and the reader's attention ink stand over it.
 
 The shared runtime terms — project, thread, turn and provider — live in the
 [internal glossary](../glossary.md). User-facing words live in the [design guide](design-system.md).

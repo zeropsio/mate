@@ -76,6 +76,8 @@ One word for each thing:
 - **In progress**, **In review**, **Merged**, **Live** — the four ladder stops, in that order; **Backlog** is a
   lane, not a stop (d_5f85dd16). HQ's Work states keep their concept names. Their one owner is `STOP_WORDS` in
   client-runtime's `zerops/phaseWords.ts`.
+- **#N** — a change's number, from its first Draft through Live wherever one change is named (`showsWorkNumber`);
+  Production names its release's version and lists the #N it carries ([primer](primer.md#task-and-change-vocabulary)).
 - **Needs you** — the one name of what blocks the person: asks, and a release they pressed that failed. An offer
   (a ready release, a merge another merger may do) is never in it.
 - **Accept** is the one yes, for a plan, a piece and a Draft; **Ask {maker} to change it** the one not-yet;
@@ -209,6 +211,9 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   `description`, a `remark`, a `note`, a `meta` fact, an `error`, a `code` literal. The variant
   fixes the step, the ink and the weight; a kit piece that draws its own words (a row, a section
   label, a page header, an empty place, a field, a failure) keeps them.
+- A phase is drawn in its one ink: In progress, In review, Merged and Live each keep one colour on every surface
+  (`stopInk` and `StopGlyph` in `components/ui/stops.tsx`), the stop glyph and its #N alike; no surface keeps a
+  colour of its own for a phase. The failed ink and the reader's attention ink stand over it.
 - What is wrong is said in one red ink, `status-failed-text`: a value's error, a refusal, a failed
   count, a failed step's mark. `destructive` and its foreground are a press's that deletes, stops or
   acts on Production, never the words of something wrong.
