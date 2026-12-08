@@ -67,6 +67,21 @@ export function rowGear(
 /** How a row is pointed at: at rest, under the mouse, by the keyboard's focus, or on touch. */
 export type RowPointer = "rest" | "hover" | "focus" | "touch";
 
+/** The device a row is shown on: one whose pointer hovers (a mouse, a trackpad), or a touch screen. */
+export type RowDevice = "mouse" | "touch";
+
+/** What points at a row on its device: nothing, the pointer over it, or the keyboard's focus in it. */
+export type RowGesture = "rest" | "hover" | "focus";
+
+/**
+ * Which pointer state a row is in: on a touch screen always touch, even while a keyboard beside it
+ * moves the focus, since its controls already stand after the time; on a hovering pointer, what
+ * points at it.
+ */
+export function rowPointer(device: RowDevice, gesture: RowGesture): RowPointer {
+  return device === "touch" ? "touch" : gesture;
+}
+
 /**
  * What the end of a row's title line shows: its time at rest; its controls (the ⚙, and Stop
  * while it runs) in the time's place under the mouse or the keyboard's focus; on touch, where

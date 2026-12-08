@@ -266,12 +266,14 @@ import { withStopPress } from "~/zerops/conversationStop.logic";
 import {
   menuEmptyOffer,
   rowGear,
+  rowPointer,
   rowTagsBefore,
   rowTitleEnd,
   sidebarMateKey,
   type MenuEmptyOffer,
+  type RowDevice,
   type RowGear,
-  type RowPointer,
+  type RowGesture,
   type StoppedCreation,
 } from "./SidebarZeropsTree.logic";
 import {
@@ -4060,11 +4062,12 @@ const END_ROOM: Record<ReturnType<typeof rowTagsBefore>, string> = {
   "time-and-controls": "calc(var(--menu-time-w,0px) + var(--menu-verbs-room))",
 };
 
+/** `ROW_BOX` gives a hovering pointer's rest, hover and focus their rooms, and touch one room. */
 const END_ROOMS = {
-  "--menu-end-rest": END_ROOM[rowTagsBefore("rest")],
-  "--menu-end-hover": END_ROOM[rowTagsBefore("hover")],
-  "--menu-end-focus": END_ROOM[rowTagsBefore("focus")],
-  "--menu-end-touch": END_ROOM[rowTagsBefore("touch")],
+  "--menu-end-rest": END_ROOM[rowTagsBefore(rowPointer("mouse", "rest"))],
+  "--menu-end-hover": END_ROOM[rowTagsBefore(rowPointer("mouse", "hover"))],
+  "--menu-end-focus": END_ROOM[rowTagsBefore(rowPointer("mouse", "focus"))],
+  "--menu-end-touch": END_ROOM[rowTagsBefore(rowPointer("touch", "rest"))],
 };
 
 /**
@@ -4094,27 +4097,31 @@ const ROW_VERBS =
   "absolute top-2 end-2.5 z-2 h-7 items-center bg-(--menu-ground,var(--color-sidebar)) before:pointer-events-none before:absolute before:inset-y-0 before:end-full before:w-4 before:bg-linear-to-l before:from-(--menu-ground,var(--color-sidebar)) before:to-transparent rtl:before:bg-linear-to-r pointer-coarse:gap-2 pointer-coarse:before:hidden";
 
 /**
- * The end of a row's title line as `rowTitleEnd` says, for its time and its controls: the time
- * steps aside for the controls under the mouse or the keyboard's focus, and on touch makes room for
- * them after it.
+ * The end of a row's title line as `rowTitleEnd` says for each device and gesture (`rowPointer`),
+ * for its time and its controls: on a hovering pointer the time steps aside for the controls under
+ * it or the keyboard's focus; on touch it makes room for them after it, and a keyboard's focus there
+ * swaps nothing.
  */
 function titleEndClasses(controls: boolean): { readonly time: string; readonly verbs: string } {
-  const at = (pointer: RowPointer) => rowTitleEnd(controls, pointer);
+  const at = (device: RowDevice, gesture: RowGesture) =>
+    rowTitleEnd(controls, rowPointer(device, gesture));
   return {
     time: cn(
       "transition-opacity motion-reduce:transition-none",
-      at("hover") === "controls" && "group-hover/sidebar-row:opacity-0",
-      at("focus") === "controls" &&
-        "group-has-[:focus-visible]/sidebar-row:opacity-0 group-has-[[data-popup-open]]/sidebar-row:opacity-0",
-      at("touch") === "time-then-controls" && "pointer-coarse:me-(--menu-verbs-room)",
+      at("mouse", "hover") === "controls" && "group-hover/sidebar-row:opacity-0",
+      at("mouse", "focus") === "controls" &&
+        "pointer-fine:group-has-[:focus-visible]/sidebar-row:opacity-0 pointer-fine:group-has-[[data-popup-open]]/sidebar-row:opacity-0",
+      at("touch", "focus") === "controls" &&
+        "pointer-coarse:group-has-[:focus-visible]/sidebar-row:opacity-0 pointer-coarse:group-has-[[data-popup-open]]/sidebar-row:opacity-0",
+      at("touch", "rest") === "time-then-controls" && "pointer-coarse:me-(--menu-verbs-room)",
     ),
     verbs: cn(
       ROW_VERBS,
-      at("rest") === "time" ? "hidden" : "flex",
-      at("hover") === "controls" && "group-hover/sidebar-row:flex",
-      at("focus") === "controls" &&
+      at("mouse", "rest") === "time" ? "hidden" : "flex",
+      at("mouse", "hover") === "controls" && "group-hover/sidebar-row:flex",
+      at("mouse", "focus") === "controls" &&
         "group-has-[:focus-visible]/sidebar-row:flex has-[[data-popup-open]]:flex",
-      at("touch") !== "time" && "pointer-coarse:flex",
+      at("touch", "rest") !== "time" && "pointer-coarse:flex",
     ),
   };
 }
