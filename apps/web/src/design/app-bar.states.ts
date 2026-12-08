@@ -26,6 +26,8 @@ export default {
     { id: "p119-theo", label: "Theo's conversation: his chip in the cluster's place" },
     { id: "p120-theo-crews", label: "Theo's chip, pressed: Theo marked, his own presses" },
     { id: "p121-one-crew", label: "Opal with one crew: the bar as wide as with three" },
+    { id: "p125-one-crewmate", label: "Opal's crews hold one crewmate: its face alone" },
+    { id: "p126-two-crewmates", label: "Opal's crews hold two crewmates: the pair" },
     { id: "p122-figure-12", label: "In progress 12: the bar as wide as with 1" },
     { id: "p123-no-release", label: "Opal with nothing to release" },
     { id: "p124-no-mate", label: "No current Mate, on the project's page: nothing shifts" },

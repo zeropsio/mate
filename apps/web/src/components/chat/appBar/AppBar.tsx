@@ -578,6 +578,7 @@ export function AppBarView({
                     <FaceCluster
                       className="group-data-fold-cluster-small/pill:hidden"
                       corner={crews.cluster.corner}
+                      emptySeat={crews.cluster.emptySeat}
                       faces={crews.cluster.faces}
                       ground="card"
                       size={32}
@@ -585,6 +586,7 @@ export function AppBarView({
                     <FaceCluster
                       className="hidden group-data-fold-cluster-small/pill:block"
                       corner={crews.cluster.corner === "asks" ? "asks" : null}
+                      emptySeat={crews.cluster.emptySeat}
                       faces={crews.cluster.faces}
                       ground="card"
                       size={20}

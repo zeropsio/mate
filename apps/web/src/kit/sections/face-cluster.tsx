@@ -36,7 +36,13 @@ function Crewmates({
   const cluster = crewCluster(crewmates(who, state));
   return (
     <span className="flex items-center gap-1">
-      <FaceCluster corner={cluster.corner} faces={cluster.faces} ground="card" size={size} />
+      <FaceCluster
+        corner={cluster.corner}
+        emptySeat={cluster.emptySeat}
+        faces={cluster.faces}
+        ground="card"
+        size={size}
+      />
       {cluster.more === 0 ? null : (
         <span className="text-caption font-medium text-muted-foreground tabular-nums">{`+${String(cluster.more)}`}</span>
       )}
@@ -48,10 +54,16 @@ function FaceClusterSpecimens() {
   return (
     <Specimens>
       <SpecimenBlock
-        note="Two on the diagonal, three as a triangle, the first on top; past three, the count beside it."
+        note="One with its crew's empty seat beside it, two on the diagonal, three as a triangle, the first on top; past three, the count beside it."
         title="Faces"
       >
         <SpecimenGrid>
+          <Specimen
+            label={specimenLabel({ faces: 1, size: 32 })}
+            note="One crewmate: an empty seat"
+          >
+            <Crewmates who={["theo"]} />
+          </Specimen>
           <Specimen label={specimenLabel({ faces: 2, size: 32 })}>
             <Crewmates who={["ines", "theo"]} />
           </Specimen>

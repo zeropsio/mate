@@ -577,7 +577,12 @@ export function CrewAskCardView({
       <Card data-crew-ask={step.kind} variant="flat">
         <div className="flex min-w-0 items-center gap-3 px-4 py-3">
           {cluster.faces.length === 0 ? null : (
-            <FaceCluster faces={cluster.faces} ground="card" size={20} />
+            <FaceCluster
+              emptySeat={cluster.emptySeat}
+              faces={cluster.faces}
+              ground="card"
+              size={20}
+            />
           )}
           <Text render={<p />} truncate variant="heading">
             {name}

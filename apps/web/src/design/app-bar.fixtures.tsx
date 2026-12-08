@@ -136,6 +136,7 @@ const crewsOf = (crews: ReadonlyArray<MateBarCrewInput>): MateBar["crew"] => {
             : "idle",
       })),
       more: Math.max(0, seats.length - 3),
+      emptySeat: seats.length === 1,
       corner: everyone.some((each) => each.asks)
         ? "asks"
         : everyone.some((each) => each.working) || crews.some((c) => c.doing.kind === "at-work")
@@ -698,6 +699,14 @@ export const appBarFixtures = {
   "p119-theo": theoStage(false),
   "p120-theo-crews": theoStage(true),
   "p121-one-crew": opalStage({ ...OPAL_BAR, crew: crewsOf(opalCrews().slice(0, 1)) }),
+  "p125-one-crewmate": opalStage({
+    ...OPAL_BAR,
+    crew: crewsOf([{ id: "crew", name: "Crew", doing: { kind: "free" }, seats: [THEO] }]),
+  }),
+  "p126-two-crewmates": opalStage({
+    ...OPAL_BAR,
+    crew: crewsOf([{ id: "crew", name: "Crew", doing: { kind: "free" }, seats: [INES, THEO] }]),
+  }),
   "p122-figure-12": opalStage({
     ...OPAL_BAR,
     inProgress: Array.from({ length: 12 }, (_, index) => ({

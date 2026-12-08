@@ -5,6 +5,10 @@
  * mark, and a Mate's crewmates (the pill at 32, the menu's Mate row and the record row at 20) all
  * draw it; a smaller one is the same drawing scaled, so every size is one arrangement.
  *
+ * A cluster of one crewmate (`emptySeat`) stands its face where the first of two would, and nobody's
+ * dashed ring, the line-up's ghost seat, where the second would: a crew of one is a crew with a
+ * seat to fill, never a second Mate beside the first.
+ *
  * The faces stand in the order given; they are drawn in their keys' order, so when the order
  * changes each travels to its new place rather than being drawn anew. Its one corner, outside the
  * faces (the box's upper end corner), says the state of what it stands for: the kit's spinner, or
@@ -19,6 +23,7 @@ import { cn } from "~/lib/utils";
 import { Dot } from "../../ui/dot";
 import { Spinner } from "../../ui/spinner";
 import { MateFace } from "./MateFace";
+import { NobodyRing } from "./PersonAvatar";
 
 /** One face in a cluster. */
 export interface FaceClusterFace {
@@ -65,6 +70,7 @@ export function FaceCluster({
   faces,
   size = 36,
   corner = null,
+  emptySeat = false,
   ground = "menu",
   greets = false,
   label,
@@ -76,6 +82,8 @@ export function FaceCluster({
   readonly faces: ReadonlyArray<FaceClusterFace>;
   readonly size?: FaceClusterSize;
   readonly corner?: FaceClusterCorner | null;
+  /** One face and an empty seat beside it (`CrewCluster.emptySeat`). */
+  readonly emptySeat?: boolean;
   readonly ground?: FaceClusterGround;
   /** Its faces greet the changes of pose they watch (`MateFace`'s `greets`). */
   readonly greets?: boolean;
@@ -99,6 +107,11 @@ export function FaceCluster({
   } as CSSProperties;
   const box = (
     <span className="relative block size-9">
+      {emptySeat && count === 1 ? (
+        <span className={EMPTY_SEAT}>
+          <NobodyRing stroke={EMPTY_SEAT_STROKE} />
+        </span>
+      ) : null}
       {drawn.map((face) => (
         <span className={clusterPlace(count, place.get(face.key) ?? 0)} key={face.key}>
           <MateFace
@@ -167,6 +180,13 @@ const PLACES: Readonly<Record<number, ReadonlyArray<string>>> = {
     `${CLUSTER_FACE} z-1 size-5.25 translate-3.75`,
   ],
 };
+
+/**
+ * The empty seat: where the second of two stands, behind the face, in the ghost seat's ink (the
+ * menu's own on the menu), its line about the line-up's 1.5 px at the pill's 32.
+ */
+const EMPTY_SEAT = `${CLUSTER_FACE} z-1 size-6 translate-3 text-muted-foreground/30 in-data-[sidebar=sidebar]:text-sidebar-muted-foreground/30`;
+const EMPTY_SEAT_STROKE = 1.1;
 
 function clusterPlace(count: number, at: number): string {
   return PLACES[count]?.[at] ?? `${CLUSTER_FACE} size-6`;

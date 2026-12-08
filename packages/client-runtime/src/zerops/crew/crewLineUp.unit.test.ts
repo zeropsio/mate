@@ -120,3 +120,12 @@ it("CA69: While no crewmate reviews, the Reviews seat is the Mate's own person: 
     colleague: reviews({ name: "Nell", colleague: true }),
   }).toEqual({ own: true, colleague: "Nell" });
 });
+
+// witness: packages/client-runtime/src/zerops/crew/crewLineUp.ts |     emptySeat: once.size === 1, →     emptySeat: false,
+it("CA74: A Mate's cluster says a seat stands empty while its crews hold one crewmate, and never while they hold more; breaks: a crew of one draws its crewmate's face alone beside the Mate's, read as a second Mate", () => {
+  const crewmate = (handle: string) => ({ handle, tint: "sky" as const, state: "idle" as const });
+  expect([
+    crewCluster([crewmate("theo"), crewmate("theo")]).emptySeat,
+    crewCluster([crewmate("ines"), crewmate("theo")]).emptySeat,
+  ]).toEqual([true, false]);
+});

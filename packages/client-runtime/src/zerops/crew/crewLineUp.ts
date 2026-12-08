@@ -228,6 +228,11 @@ export interface CrewCluster {
   readonly faces: ReadonlyArray<CrewClusterFace>;
   /** How many more crewmates it stands for, drawn beside it as "+N"; 0 draws nothing. */
   readonly more: number;
+  /**
+   * Its crews hold one crewmate. A crew is made with a lead and a builder, so one of its seats
+   * stands empty: drawn as nobody's ring beside the face, where a second crewmate would stand.
+   */
+  readonly emptySeat: boolean;
   readonly corner: CrewClusterCorner | null;
 }
 
@@ -267,6 +272,7 @@ export function crewCluster(
       state: MOOD[crewmate.state],
     })),
     more: Math.max(0, once.size - CLUSTER_ROOM),
+    emptySeat: once.size === 1,
     corner: crews.asks || any("asks") ? "asks" : crews.working || any("working") ? "working" : null,
   };
 }
