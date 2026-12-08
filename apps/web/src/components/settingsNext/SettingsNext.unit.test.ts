@@ -32,7 +32,7 @@ async function drawn<T>(state: string, read: (page: HTMLElement) => T): Promise<
   }
 }
 
-/** The pill's Mate part's name and the part lit as where the person stands. */
+/** The pill's Mate part's name and the part lit as where the person stands, by its accessible name. */
 function pill(page: HTMLElement) {
   const bar = page.querySelector<HTMLElement>("[data-app-bar]");
   return {
@@ -46,7 +46,7 @@ it("SNP3: The project page stands the project's pill over its tabs, the project 
   for (const state of ["overview-wizzard", "mates-wizzard", "code-wizzard"]) {
     expect(await drawn(state, pill)).toEqual({
       mate: expect.stringContaining("Amos"),
-      here: "Wizzard",
+      here: expect.stringContaining("Wizzard"),
     });
   }
 });
@@ -58,7 +58,7 @@ it("SNP4: On a Mate's settings page the pill names that Mate, not the project's 
   expect(overview.mate).toContain("Juno");
   expect(finch.mate).toContain("Finch");
   expect(finch.mate).not.toContain("Juno");
-  expect(finch.here).toBe("Harbor shop");
+  expect(finch.here).toContain("Harbor shop");
 });
 
 // witness: apps/web/src/components/settingsNext/SettingsNext.tsx | <nav aria-label="Project tabs" className="min-w-0"> → <h1>{groupName}</h1><nav aria-label="Project tabs" className="min-w-0">
@@ -95,7 +95,11 @@ it("SNP6: A Mate's page stands under the project's pill and tabs, Mates active, 
       .querySelector('[data-zerops-surface="project-settings-next"]')
       ?.textContent?.includes("Finch"),
   }));
-  expect(mate).toEqual({ head: "Harbor shop", active: "Mates", finch: true });
+  expect(mate).toEqual({
+    head: expect.stringContaining("Harbor shop"),
+    active: "Mates",
+    finch: true,
+  });
   const tools = await drawn("mate-harbor-tools", (container) => ({
     ...tabs(container),
     trail: [
@@ -104,7 +108,11 @@ it("SNP6: A Mate's page stands under the project's pill and tabs, Mates active, 
       ),
     ].map((step) => step.textContent),
   }));
-  expect(tools).toEqual({ head: "Harbor shop", active: "Mates", trail: ["Finch", "Tools"] });
+  expect(tools).toEqual({
+    head: expect.stringContaining("Harbor shop"),
+    active: "Mates",
+    trail: ["Finch", "Tools"],
+  });
 });
 
 /** General's tab as drawn: where it stands in the row, the name it shows and its presses. */

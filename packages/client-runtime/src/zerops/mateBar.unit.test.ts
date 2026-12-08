@@ -4,6 +4,7 @@ import { ThreadId } from "@t3tools/contracts";
 
 import {
   barVersion,
+  MATE_BAR_WORDS,
   mateBar,
   mateBarLineUp,
   mateBarSeats,
@@ -452,4 +453,24 @@ describe("mateBar", () => {
     ).toEqual({ tag: "v0.4.1", coming: false });
     expect(barVersion({ version: null, release: { kind: "none" } })).toBeNull();
   });
+});
+
+// witness: packages/client-runtime/src/zerops/mateBar.ts |       ? `${projectName} settings` →       ? projectName
+it('ZV+1: The pill\'s project press says it opens the project\'s settings, named with the project and with or without the version production runs, never only the project\'s name it shows; breaks: the press "Watchlist" says "Watchlist" on hover and never where it leads', () => {
+  for (const version of [null, { tag: "v12", coming: false }, { tag: "v13", coming: true }]) {
+    const said = MATE_BAR_WORDS.projectSaid("Watchlist", version);
+    expect(said).not.toBe("Watchlist");
+    expect(said).toContain("Watchlist");
+    expect(said).toMatch(/settings/u);
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/mateBar.ts |     `Board: all tasks of this project${count === 0 →     `Board${count === 0
+it('ZV+2: The pill\'s Board press says it opens the project\'s Board of all its tasks, with or without tasks nobody has taken, never only the word Board it shows; breaks: the press "Board" says "Board" on hover and never what it opens', () => {
+  for (const count of [0, 3]) {
+    const said = MATE_BAR_WORDS.boardSaid(count);
+    expect(said).not.toBe(MATE_BAR_WORDS.board);
+    expect(said).toContain(MATE_BAR_WORDS.board);
+    expect(said).toMatch(/all tasks/u);
+  }
 });

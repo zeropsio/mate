@@ -585,8 +585,9 @@ const plural = (count: number, one: string, many: string) =>
 /** The app bar's own words; the stops' names are `WORK_PHASE_WORDS`'. */
 export const MATE_BAR_WORDS = {
   board: "Board",
+  /** Where Board's press leads, past its word: the project's tasks, and how many nobody has taken. */
   boardSaid: (count: number) =>
-    count === 0 ? "Board" : `Board: ${plural(count, "task", "tasks")} nobody has taken`,
+    `Board: all tasks of this project${count === 0 ? "" : `, ${String(count)} nobody has taken`}`,
   mateSaid: (mateName: string) => `${mateName}'s work`,
   stopSaid: (stop: string, count: number, queued: number) =>
     count === 0 && queued === 0
@@ -600,15 +601,19 @@ export const MATE_BAR_WORDS = {
   crews: (mateName: string) => `${mateName}'s crews`,
   /** The crews' popover's foot: the Crew tab itself. */
   crewTab: "Crew tab",
+  /**
+   * Where the project's press leads, its settings, named with the project as the press folds its
+   * name away; then the version production runs.
+   */
   projectSaid: (
     projectName: string,
     version: { readonly tag: string; readonly coming: boolean } | null,
   ) =>
     version === null
-      ? projectName
+      ? `${projectName} settings`
       : version.coming
-        ? `${projectName}, releasing ${version.tag}`
-        : `${projectName}, ${version.tag} is live`,
+        ? `${projectName} settings, releasing ${version.tag}`
+        : `${projectName} settings, ${version.tag} is live`,
   release: "Release",
   releaseSaid: (tag: string | null, count: number) =>
     `Puts ${tag ?? "the next version"} on production: ${plural(count, "merged change", "merged changes")}.`,
