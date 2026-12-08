@@ -533,6 +533,14 @@ export const HqNavigationJob = Schema.Struct({
   supersededBy: Schema.NullOr(Schema.String),
   /** A delta's: the services it creates, by hostname. Absent for a deploy. */
   services: Schema.optionalKey(Schema.Array(Schema.String)),
+  /**
+   * A merge's job: the change whose merge it deploys, read in the same snapshot. `null` for every
+   * other cause and where HQ holds no change merged at `ref` (a push to main on GitHub); absent on
+   * a direct-delivery job, and read as `null`.
+   */
+  change: Schema.optionalKey(
+    Schema.NullOr(Schema.Struct({ number: HqChange.from.fields.number, title: Schema.String })),
+  ),
 });
 export type HqNavigationJob = typeof HqNavigationJob.Type;
 /** Direct-delivery readers opt into the push state contract; old Zerops readers are unchanged. */

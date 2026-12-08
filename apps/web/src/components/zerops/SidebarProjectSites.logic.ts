@@ -18,13 +18,11 @@ import {
   buildWords,
   changeOnStage,
   comingLine,
-  displayChangeTitle,
   offered,
   type AppAddress,
 } from "@t3tools/client-runtime/zerops";
 
 import type { HqJob, HqOperation } from "@t3tools/client-runtime/zerops/hq";
-import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import {
   chipFace,
@@ -116,17 +114,24 @@ export function stageMergeDeploys(
   );
 }
 
-/** One tag for all the stages, with a failure taking precedence over a deploy under way. */
+/**
+ * One tag for all the stages, with a failure taking precedence over a deploy under way. Each merged
+ * change is the one HQ names on its merge's job, at the job's `ref`: a merge HQ named no change for
+ * (a push to main on GitHub) says nothing here.
+ */
 function stageDeployStatus(
   deploys: ReadonlyArray<SitesStageDeploy> | undefined,
-  changes: ReadonlyArray<HqChange> | undefined,
 ): SitesStatus | undefined {
   let busy: SitesStatus | undefined;
   for (const stage of deploys ?? []) {
-    for (const change of changes ?? []) {
-      const state = changeOnStage(change, [stage], "current-merge");
+    const merged = new Map<string, string>();
+    for (const job of stage.jobs)
+      if (job.cause === "merge" && job.ref !== null && job.change != null)
+        merged.set(job.ref, job.change.title);
+    for (const [mergedSha, title] of merged) {
+      const state = changeOnStage({ mergedSha }, [stage], "current-merge");
       if (state === undefined || state.kind === "live") continue;
-      const words = buildWords({ place: "stage", title: displayChangeTitle(change), state });
+      const words = buildWords({ place: "stage", title, state });
       const section = stageKey(stage.name);
       if (state.kind === "failed") return status("amber", words.title, words.line, section);
       busy ??= status("busy", "Deploying on Stage", words.line, section);
@@ -144,7 +149,6 @@ interface SitesStatusInput {
   /** The setup HQ runs on the application (`applicationSetupOf`). */
   readonly setup?: ApplicationSetup | undefined;
   readonly mergeDeploys?: ReadonlyArray<SitesStageDeploy> | undefined;
-  readonly changes?: ReadonlyArray<HqChange> | undefined;
 }
 
 /**
@@ -174,7 +178,7 @@ function sitesStatus(input: SitesStatusInput): SitesStatus | undefined {
     const fact = sentenceOf("Production didn’t come up", production.coming.reason);
     return status("amber", "Didn’t come up", fact, PRODUCTION);
   }
-  const stageDeploy = stageDeployStatus(input.mergeDeploys, input.changes);
+  const stageDeploy = stageDeployStatus(input.mergeDeploys);
   if (stageDeploy?.tone === "amber") return stageDeploy;
   for (const stage of stages) {
     if (stage.coming?.kind !== "failed") continue;

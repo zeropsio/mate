@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 
-import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
 /**
  * A project's places on its row (the menu by project): the project's places panel
  * (`ProjectPlacesRead`) behind two doors. The globe sits in the row's hover slot and ⌘-click opens
@@ -73,10 +72,7 @@ export interface ProjectSitesInput {
   readonly stageChip: ProductionChip | undefined;
   /** The heading line's input (`HeadingLineInput`): what comes up, lands, deploys. */
   readonly line: HeadingLineInput | undefined;
-  /**
-   * The Stage jobs that can speak for a merged change on the project row, named from the detail the
-   * open application's surfaces hold: the menu holds no application's detail.
-   */
+  /** The Stage jobs that can speak for a merged change on the project row, each naming its change. */
   readonly mergeDeploys?: ReadonlyArray<SitesStageDeploy> | undefined;
 }
 
@@ -101,14 +97,12 @@ export function ProjectSites(
 ): ReactNode {
   const { projectName, production, stages, mates, line, mergeDeploys, children } = props;
   const { landing } = useHeadingLine(line);
-  const { changes } = useHeldHqAppDetail(mergeDeploys?.length ? props.groupId : null);
   const status = projectSitesStatus({
     prodChip: props.prodChip,
     stageChip: props.stageChip,
     line,
     landing,
     mergeDeploys,
-    changes,
     releasing: usePutLiveStanding(props.groupId).kind === "going",
     setup: applicationSetupOf(useAtomValue(applicationOperationAtom(props.groupId))),
   });

@@ -119,22 +119,19 @@ const stageAlreadyServing = {
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | busy ??= status("busy", "Deploying on Stage", words.line, section); → if (state.kind === "waiting") busy ??= status("busy", "Deploying on Stage", words.line, section);
 it("MN454: Sites shows a busy Stage tag when another merged change deploys to an already serving Stage", () => {
   const { building } = sidebarStageJobs;
-  const changes = [sidebarStageChange];
   const queued = { ...building, state: "queued" } as const;
   for (const job of [queued, building]) {
     const mergeDeploys = stageMergeDeploys([{ name: "QA", deploys: [job] }]);
-    const view = projectSitesStatus({ ...stageAlreadyServing, mergeDeploys, changes });
+    const view = projectSitesStatus({ ...stageAlreadyServing, mergeDeploys });
     expect(view).toMatchObject({ tone: "busy", dot: "spinner", section: "stage:qa" });
     expect(view?.sentence).toContain(sidebarStageChange.title);
   }
   const completed = stageMergeDeploys([{ name: "QA", deploys: [{ ...building, state: "live" }] }]);
-  expect(
-    projectSitesStatus({ ...stageAlreadyServing, mergeDeploys: completed, changes }),
-  ).toBeUndefined();
-  const setup = stageMergeDeploys([{ name: "QA", deploys: [{ ...building, cause: "env_added" }] }]);
-  expect(
-    projectSitesStatus({ ...stageAlreadyServing, mergeDeploys: setup, changes }),
-  ).toBeUndefined();
+  expect(projectSitesStatus({ ...stageAlreadyServing, mergeDeploys: completed })).toBeUndefined();
+  const setup = stageMergeDeploys([
+    { name: "QA", deploys: [{ ...building, cause: "env_added", change: null }] },
+  ]);
+  expect(projectSitesStatus({ ...stageAlreadyServing, mergeDeploys: setup })).toBeUndefined();
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (state.kind === "failed") return status("amber", words.title, words.line, section); → if (state.kind === "failed") return status("amber", words.title, words.title, section);
@@ -144,9 +141,14 @@ it("MN455: Sites shows which merged change a Stage did not take, with HQ's reaso
     { name: "Stage", deploys: [building] },
     { name: "QA", deploys: [failed] },
   ]);
-  const input = { ...stageAlreadyServing, mergeDeploys, changes: [sidebarStageChange] };
-  expect(projectSitesStatus({ ...input, changes: undefined })).toBeUndefined();
-  const view = projectSitesStatus(input);
+  // A merge HQ named no change for (main moved on GitHub) says nothing.
+  expect(
+    projectSitesStatus({
+      ...stageAlreadyServing,
+      mergeDeploys: stageMergeDeploys([{ name: "QA", deploys: [{ ...failed, change: null }] }]),
+    }),
+  ).toBeUndefined();
+  const view = projectSitesStatus({ ...stageAlreadyServing, mergeDeploys });
   expect(view).toMatchObject({ tone: "amber", dot: "attention", section: "stage:qa" });
   expect(view?.word).toContain(sidebarStageChange.title);
   expect(view?.sentence).toContain(failed.reason);

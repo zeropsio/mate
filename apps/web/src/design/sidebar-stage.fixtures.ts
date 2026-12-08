@@ -75,6 +75,7 @@ const mergeJob = {
   at,
   endedAt: null,
   supersededBy: null,
+  change: { number: sidebarStageChange.number, title: sidebarStageChange.title },
 } satisfies Omit<HqNavigationJob, "state">;
 
 export const sidebarStageJobs = {
@@ -92,6 +93,7 @@ export const sidebarStageJobs = {
     sha: previous,
     ref: previous,
     appVersionId: "previous-web",
+    change: { number: sidebarStagePreviousChange.number, title: sidebarStagePreviousChange.title },
     at: previousAt,
     endedAt: previousAt,
   },
