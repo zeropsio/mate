@@ -756,24 +756,3 @@ export function cardChanges(input: {
     });
   return [...open, ...merged].slice(0, input.limit);
 }
-
-/**
- * The changes the release production runs brought: the app's own, merged after the one before it
- * was made. The group's setup (its import files) is no change a release ships.
- */
-export function broughtBy(
-  merged: ReadonlyArray<FlowPullRequest>,
-  releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "taggedAt" | "standing">>,
-): ReadonlyArray<FlowPullRequest> {
-  const at = releases.findIndex((release) => release.standing === "live");
-  const live = releases[at];
-  if (live === undefined) return [];
-  const before = releases[at + 1];
-  return merged.filter(
-    (pull) =>
-      pull.kind === "code" &&
-      pull.mergedAt !== undefined &&
-      pull.mergedAt <= live.taggedAt &&
-      (before === undefined || pull.mergedAt > before.taggedAt),
-  );
-}

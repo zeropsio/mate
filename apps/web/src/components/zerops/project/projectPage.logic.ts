@@ -2,12 +2,13 @@
  * What a project's page says, from the reads its overview card already takes: its recent changes,
  * what the live release brought and its code's copies elsewhere. Pure: no React.
  */
-import { type FlowPullRequest, type GroupFlow } from "@t3tools/client-runtime/zerops";
+import type { AppWorkRead } from "@t3tools/client-runtime/data";
+import { type GroupFlow } from "@t3tools/client-runtime/zerops";
 
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
 import { costWords } from "../projectAutomation/taskBoard.logic";
-import { broughtBy, cardChanges, type CardChange } from "../projects/projectCard.logic";
+import { cardChanges, type CardChange } from "../projects/projectCard.logic";
 
 /** How many recent changes the page holds for *All changes*. */
 export const CHANGES_HELD = 40;
@@ -31,10 +32,21 @@ export function pageChanges(input: {
 /** How many of what the live release brought are named before "+ N". */
 export const BROUGHT_SHOWN = 3;
 
-/** What production's live release brought, by title; none while its releases are unread. */
-export function liveBrought(read: ZeropsProjectFlow | undefined): ReadonlyArray<FlowPullRequest> {
-  if (read === undefined || !read.releasesKnown) return [];
-  return broughtBy(read.merged, read.releases);
+/**
+ * What the release production runs brought, by title: the Work HQ says its latest landed release
+ * carries (`phases.live`), when that release is the one `tag` names, each by the title its Work row
+ * gives. None while HQ's answer is unread or names another release.
+ */
+export function liveBrought(
+  work: { readonly answer: AppWorkRead["answer"] | undefined; readonly rows: AppWorkRead["rows"] },
+  tag: string | undefined,
+): ReadonlyArray<string> {
+  const { answer, rows } = work;
+  if (tag === undefined || answer?.live?.tag !== tag) return [];
+  return (answer.phases.live ?? []).flatMap((key) => {
+    const row = rows.get(key);
+    return row === undefined ? [] : [row.title];
+  });
 }
 
 /** What one automated Mate spent this month, at its card's line end: "$2.10 this month". */

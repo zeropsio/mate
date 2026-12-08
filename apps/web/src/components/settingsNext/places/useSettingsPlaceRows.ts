@@ -31,10 +31,16 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
   const withheldTiers = new Set(hidden.map(({ tier }) => tier));
   const repairingTiers = new Set(unfinished.map(({ tier }) => tier));
   const production = groupFlow?.production;
-  const brought = liveBrought(flow);
-  const titles = brought.slice(0, BROUGHT_SHOWN).map(({ title }) => title);
-  if (brought.length > BROUGHT_SHOWN) titles.push(`+${brought.length - BROUGHT_SHOWN} more`);
-  const productionBrought = titles.length === 0 ? undefined : `Brought ${titles.join(" · ")}`;
+  // What the release production runs brought: HQ's membership of it, said for the version shown.
+  const broughtWords = (tag: string | undefined) => {
+    const brought = liveBrought(
+      { answer: application.workAnswer, rows: application.workRows },
+      tag,
+    );
+    const titles = brought.slice(0, BROUGHT_SHOWN);
+    if (brought.length > BROUGHT_SHOWN) titles.push(`+${brought.length - BROUGHT_SHOWN} more`);
+    return titles.length === 0 ? undefined : `Brought ${titles.join(" · ")}`;
+  };
   const rows = application.places.flatMap((line) => {
     // The line is keyed by HQ environment id. Only its target can name the Platform project.
     const environment = flow?.environments.find(({ id }) => id === line.projectId);
@@ -87,6 +93,7 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
           : line.stageStanding?.tier === "stage"
             ? line.stageStanding
             : undefined;
+    const version = isProduction ? (chip?.version ?? flow?.productionRelease?.tag) : undefined;
     const row = settingsPlaceRow(line, {
       projectId: withheld === null ? projectId : undefined,
       gitBranch: branch === "—" ? undefined : branch,
@@ -100,9 +107,9 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
       slot,
       standing,
       withheld,
-      version: isProduction ? (chip?.version ?? flow?.productionRelease?.tag) : undefined,
+      version,
       since: addressTime(since),
-      brought: isProduction && !outside && !slot ? productionBrought : undefined,
+      brought: isProduction && !outside && !slot ? broughtWords(version) : undefined,
       fix:
         chip === undefined
           ? undefined

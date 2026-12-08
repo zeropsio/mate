@@ -61,6 +61,8 @@ export interface ApplicationPlaces {
   readonly flow: ZeropsProjectFlow | undefined;
   /** Its flow as the overview's row holds it (its Mates, changes, places); `undefined` while unread. */
   readonly groupFlow: GroupFlow | undefined;
+  /** HQ's answer on the application's Work; `undefined` while unread. */
+  readonly workAnswer: AppWorkRead["answer"];
   readonly workRows: AppWorkRead["rows"];
   readonly workReading: boolean;
 }
@@ -123,6 +125,7 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
     release,
     flow: read,
     groupFlow: entry?.flow,
+    workAnswer: work.answer,
     workRows: work.rows,
     workReading:
       appWorkIsReading(work) ||
