@@ -1293,7 +1293,8 @@ const saidOnce = (parts: ReadonlyArray<string | null | undefined>): string =>
  * Work's word, where its lane's heading does not say its hold; a merged one by where Stage stands
  * with it; a task by its card's word where it has one (`TaskLife.standing`). A change led by the
  * person it waits on says where it stands while they hold it (`heldMoveStanding`). A failure says
- * itself in its ink wherever it stands; a press of the reader's under way, its word.
+ * itself in its ink wherever it stands; a press of the reader's under way, its word. Under a lane's
+ * heading (`heading`) its word never says that heading's name again: its phase mark and number say it.
  */
 export function rowLook(input: {
   readonly item:
@@ -1307,7 +1308,14 @@ export function rowLook(input: {
   /** Merged, its changes' Stage build in a line's words (`taskStageWords`); none: not said. */
   readonly stage?: { readonly words: string; readonly failed: boolean } | null | undefined;
   readonly age: string;
+  /** The name of the lane heading that stands over the row, on the Board; absent: none does. */
+  readonly heading?: string | undefined;
 }): RowLook {
+  const look = itemLook(input);
+  return look.word === null || look.word.text !== input.heading ? look : { ...look, word: null };
+}
+
+function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLook {
   const { item } = input;
   if (item.kind === "change") {
     const { change } = item;

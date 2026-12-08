@@ -4,7 +4,7 @@
  * the Draft it made alike: who holds it now — a Mate's face, a person's avatar — else the glyph of
  * the phase it stands in (`rowLead`, `changeRowHolder`), its title, change number, state, and a press
  * where the Board offers one
- * (`rowLook`). What waits on the reader ends its row in the needs-you dot, in its stop's lane; Needs
+ * (`rowLook`); its words never repeat its lane's name, which its heading says. What waits on the reader ends its row in the needs-you dot, in its stop's lane; Needs
  * you is the menu's list. The keyboard walks every row (↑ ↓ or j k): Enter opens a task's panel or a
  * change's review.
  */
@@ -637,10 +637,13 @@ export function TaskRowLead({
 function TaskItem({
   row,
   board,
+  heading,
   option,
   stages,
 }: {
   readonly row: BoardRow;
+  /** The name of the lane's heading over it, which its words never say again. */
+  readonly heading: string;
   readonly board: BoardView;
   readonly option: RowOption;
   readonly stages: BoardStages | undefined;
@@ -677,6 +680,7 @@ function TaskItem({
     },
     stage,
     age: row.age,
+    heading,
   });
   const lead = rowLead(row);
   return (
@@ -720,9 +724,12 @@ function ChangeItem({
   item,
   board,
   changes,
+  heading,
   option,
 }: {
   readonly item: BoardChangeItem;
+  /** The name of the lane's heading over it, which its words never say again. */
+  readonly heading: string;
   readonly board: BoardView;
   readonly changes: BoardChangesView;
   readonly option: RowOption;
@@ -744,7 +751,7 @@ function ChangeItem({
     if (task !== null && board.onPick !== undefined) board.onPick(task.id);
     else changes.onOpenChange(pull, from);
   };
-  const look = rowLook({ item, age: task?.age ?? item.age ?? "" });
+  const look = rowLook({ item, age: task?.age ?? item.age ?? "", heading });
   // Who leads it, in the words a task's lead says it in: its Mate as whose it is, or a person.
   const named: NamedHolder | null =
     lead.kind === "mate"
@@ -1121,10 +1128,11 @@ export function BoardLanes({
       setCursor(key);
     },
   });
-  const itemRow = (item: BoardItem) =>
+  const itemRow = (item: BoardItem, heading: string) =>
     item.kind === "task" ? (
       <TaskItem
         board={view}
+        heading={heading}
         key={item.key}
         option={optionOf(item.key)}
         row={item.row}
@@ -1134,6 +1142,7 @@ export function BoardLanes({
       <ChangeItem
         board={view}
         changes={changes}
+        heading={heading}
         item={item}
         key={item.key}
         option={optionOf(item.key)}
@@ -1182,7 +1191,7 @@ export function BoardLanes({
               />
               {lane.items.length === 0 ? null : (
                 <ul aria-labelledby={heading} className={ROWS} role="listbox">
-                  {lane.items.map((item) => itemRow(item))}
+                  {lane.items.map((item) => itemRow(item, lane.name))}
                 </ul>
               )}
               {lane.rest.length === 0 ? null : (
@@ -1196,7 +1205,7 @@ export function BoardLanes({
                         className={cn(ROWS, "mx-0 pt-0.5")}
                         role="listbox"
                       >
-                        {lane.rest.map((item) => itemRow(item))}
+                        {lane.rest.map((item) => itemRow(item, lane.name))}
                       </ul>
                     </CollapsiblePanel>
                   </Collapsible>
