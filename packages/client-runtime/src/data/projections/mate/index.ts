@@ -62,21 +62,6 @@ export interface MateRowFacts {
   readonly face: ZeropsMateFace;
 }
 
-/**
- * The row of a Mate nothing is read of yet: no Mate, called "Mate", not up, the unread face. What a
- * surface holds until it names a Mate to read.
- */
-export const UNREAD_MATE_ROW: MateRowFacts = {
-  mate: false,
-  name: MATE_WORD,
-  up: false,
-  version: undefined,
-  updateFailed: false,
-  automated: false,
-  moment: undefined,
-  face: recordedMateFace(undefined),
-};
-
 /** A Mate HQ places nowhere for the reader, or not yet read: up only by Zerops' word. */
 const unplaced = (up: boolean, zeropsName: string): MateRowFacts => ({
   mate: false,

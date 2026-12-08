@@ -90,7 +90,7 @@ export {
   type ZeropsEnvironmentServices,
 } from "./environmentSummary.ts";
 export { readBirthIntent, type BirthAgent, type BirthIntent } from "./birthIntent.ts";
-export { mateShapeOf, mateTintOf, newMateTint } from "./mateTints.ts";
+export { mateShapeOf, mateTintOf, newMateTint, recordedMateFace } from "./mateTints.ts";
 export {
   resolvePrimaryConversation,
   type ZeropsConversationCandidate,

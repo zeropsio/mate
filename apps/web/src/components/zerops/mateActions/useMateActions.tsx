@@ -9,6 +9,8 @@ import {
   operationFailureDetails,
   type AppEnvironmentsRead,
 } from "@t3tools/client-runtime/data";
+import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
+import { NO_MATE_ROWS, rowFace } from "~/zerops/mateRowFallback";
 /**
  * What can be done to a Mate, from wherever a Mate is listed.
  *
@@ -48,7 +50,6 @@ import {
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
-  mateTintOf,
   buildCanonicalGroupTree,
   hasMate,
   kindOfRole,
@@ -92,7 +93,6 @@ import { toastManager } from "~/lib/toasts";
 import type { ZeropsMenuEntry } from "../ZeropsProjectMenu";
 import { ZeropsAssignMateDialog } from "../ZeropsAssignMateDialog";
 import { ZeropsChangeFaceDialog } from "../ZeropsChangeFaceDialog";
-import { mateFaceOf } from "../ZeropsChangeFaceDialog.logic";
 import { ZeropsDeleteMateDialog } from "../ZeropsDeleteMateDialog";
 import { mateDeletionLine } from "../SidebarMateRow.logic";
 import {
@@ -285,7 +285,6 @@ interface MateActionsInput {
   readonly levels: ReadonlyMap<string, MateContainerLevel>;
 }
 
-
 export function useMateActions({ levels }: MateActionsInput): MateActions {
   const { activeOrganization, user } = useZeropsSession();
   const operations = useAccountOperations();
@@ -295,6 +294,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
   const { listing, refresh } = useZeropsDetailCandidates();
   const candidates = useMemo(() => heldCandidates(listing).rows, [listing]);
   const stateOf = useMateStates(levels);
+  const mateRows = useProjection(orgMateRows, activeOrganization?.id ?? null, NO_MATE_ROWS);
   const router = useRouter();
   const openMate = useOpenMate();
   const { linkTarget } = useEnvironmentLinks();
@@ -1232,11 +1232,8 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
       {dialog?.kind === "face" ? (
         <ZeropsChangeFaceDialog
           error={facePress.error}
-          face={mateFaceOf(
-            // The face it wears now, a write landed since the dialog opened included.
-            candidates.find((entry) => entry.project.id === dialog.candidate.project.id)?.project ??
-              dialog.candidate.project,
-          )}
+          // The face it wears now, a write landed since the dialog opened included.
+          face={rowFace(mateRows, dialog.candidate.project.id)}
           key={`face:${dialog.candidate.key}`}
           name={projectNameInApp(dialog.candidate.project)}
           onCancel={() => {

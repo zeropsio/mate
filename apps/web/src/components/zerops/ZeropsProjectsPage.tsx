@@ -1,5 +1,6 @@
 import { useNeedsYou } from "~/zerops/useNeedsYou";
 import { useReleaseOffers } from "~/zerops/useAppWork";
+import { rowTint } from "~/zerops/mateRowFallback";
 import { ownerAtAdd } from "@t3tools/client-runtime/zerops/projectAccess";
 import { makeOrganizationRef } from "@t3tools/client-runtime/zerops/data";
 import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
@@ -110,7 +111,6 @@ import { creationStartAgain, environmentCreationNames } from "./environmentCreat
 
 import {
   applicationEnvironments,
-  mateTintOf,
   mateShapeOf,
   deployWord,
   hasMate,
@@ -1509,7 +1509,7 @@ export function ZeropsProjectsContent({
     flows: groupDeploys,
     deployments,
     mateFace: (candidate) => {
-      const tint = mateTintOf(candidate.project);
+      const tint = rowTint(mateFacts, candidate.project.id);
       return (
         <MateFace
           shape={mateShapeOf(candidate.project, tint)}
@@ -1829,7 +1829,7 @@ export function ZeropsProjectsContent({
         </Button>
       ) : undefined;
     const name = projectNameInApp(candidate.project);
-    const tint = mateTintOf(candidate.project);
+    const tint = rowTint(mateFacts, candidate.project.id);
     const shape = mateShapeOf(candidate.project, tint);
     const line = renderMateLine(candidate, presentation, action, live, busy);
 
@@ -2183,10 +2183,10 @@ export function ZeropsProjectsContent({
           };
         }}
         mateTint={(candidate: ZeropsCandidatePresentation) =>
-          mateTintOf(candidate.project)
+          rowTint(mateFacts, candidate.project.id)
         }
         renderMateFace={(candidate: ZeropsCandidatePresentation, size) => {
-          const tint = mateTintOf(candidate.project);
+          const tint = rowTint(mateFacts, candidate.project.id);
           return (
             <MateFace
               shape={mateShapeOf(candidate.project, tint)}

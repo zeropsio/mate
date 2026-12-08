@@ -1,6 +1,7 @@
 import { use } from "react";
 
 import { useKnownMate } from "../../zerops/useZeropsMates";
+import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
 import { Bubble, META } from "./RunBubble";
 import { TypingDots } from "./RunTypingDots";
 import { DisclosureButton, OpensMark, OpensWhole, useDisclosure } from "./RunDisclosure";
@@ -13,11 +14,8 @@ import { noteText, thinkingLine } from "./runCard.logic";
 import { useEngineLiveMessage, useEngineLiveMessages } from "./useEngineLiveMessage";
 import { TimelineRowCtx } from "./timelineContext";
 import { InSlotContext } from "./runCardContext";
-import { mateRow, type MateRowFacts, UNREAD_MATE_ROW } from "@t3tools/client-runtime/data/projections/mate";
-import { Atom } from "effect/reactivity";
+import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-
-const NO_MATE_ROW = Atom.make<MateRowFacts>(UNREAD_MATE_ROW);
 
 // ---------------------------------------------------------------------------
 // The Mate's words and thoughts

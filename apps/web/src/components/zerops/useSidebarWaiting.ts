@@ -5,8 +5,10 @@ import {
   workReference,
   type NeedsYouItem,
 } from "@t3tools/client-runtime/data";
+import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { NO_MATE_ROWS, rowTint } from "~/zerops/mateRowFallback";
 import {
-  mateTintOf,
   hasMate,
   mateShapeOf,
   projectNameInApp,
@@ -49,6 +51,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
   readonly count: number;
 } {
   const needs = useNeedsYou();
+  const mateRows = useProjection(orgMateRows, useAccountOrgId(), NO_MATE_ROWS);
   const { listing } = useZeropsCandidates();
   const held = useMemo(() => heldCandidates(listing).rows, [listing]);
   const { rows } = useMenuRows(held);
@@ -84,7 +87,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
     return new Map(
       mates.map((candidate) => {
         const { project, environmentId } = candidate;
-        const tint = mateTintOf(project);
+        const tint = rowTint(mateRows, project.id);
         return [
           project.id,
           {

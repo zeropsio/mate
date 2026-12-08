@@ -7,6 +7,7 @@ import {
   workReference,
   type NeedsYouItem,
 } from "@t3tools/client-runtime/data";
+import { NO_MATE_ROW, rowTint } from "~/zerops/mateRowFallback";
 import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import { KeptGitQuestions } from "./KeptGitQuestions";
@@ -33,13 +34,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { useAccountOrgId } from "../../zerops/ZeropsAccountData";
 import { useProjection } from "../../zerops/accountData";
-import {
-  mateRow,
-  orgMateOrder,
-  orgMateRows,
-  UNREAD_MATE_ROW,
-  type MateRowFacts,
-} from "@t3tools/client-runtime/data/projections/mate";
+import { mateRow, orgMateOrder, orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 
 import { MateRowStateLine } from "~/components/settingsNext/mates/useMateConfigurationReading";
 import { mateStatusOf } from "@t3tools/client-runtime/data/mateStatus";
@@ -92,7 +87,6 @@ import { mateStatusOf } from "@t3tools/client-runtime/data/mateStatus";
 import { RunShimmer } from "../chat/RunShimmer";
 import { useWarmIntent } from "../chat/warmTimeline";
 import {
-  mateTintOf,
   activityPlaces,
   activityRanking,
   buildCanonicalGroupTree,
@@ -732,7 +726,6 @@ export const SidebarZeropsTree = memo(SidebarZeropsTreeView) as typeof SidebarZe
 
 const NO_MATE_ROWS = Atom.make<ReturnType<typeof orgMateRows.derive>>({});
 const NO_MATE_ORDER = Atom.make<ReturnType<typeof orgMateOrder.derive>>(undefined);
-const NO_MATE_ROW = Atom.make<MateRowFacts>(UNREAD_MATE_ROW);
 
 function SidebarZeropsTreeView<T extends RosterCandidate>({
   candidates,
@@ -1324,7 +1317,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     // Before HQ records it: the face picked at its Add, as its open birth keeps it.
     const picked = birthFaceOf(structureView.structure, project.id);
     if (picked !== undefined) return picked;
-    const tint = mateTintOf(project);
+    const tint = rowTint(mateFacts, project.id);
     return { tint, shape: mateShapeOf(project, tint) };
   };
 

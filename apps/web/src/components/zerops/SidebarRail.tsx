@@ -13,11 +13,13 @@
  * we should do tiles and just not do reveal").
  */
 import { useAtomValue } from "@effect/atom-react";
+import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { NO_MATE_ROWS, rowTint } from "~/zerops/mateRowFallback";
 import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { Atom } from "effect/reactivity";
 import {
-  mateTintOf,
   selectMateEnvironments,
   type ZeropsGroupPendingMember,
   mateShapeOf,
@@ -121,6 +123,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
   readonly tiles: ReadonlyArray<RailTile<RailMate>>;
   readonly fold: ((groupId: string, open: boolean) => void) | null;
 } {
+  const mateRows = useProjection(orgMateRows, useAccountOrgId(), NO_MATE_ROWS);
   const {
     candidates,
     activityOf,
@@ -165,7 +168,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
       const id = candidate.project.id;
       const activity = activityOf(candidate);
       const waited = waits.get(id);
-      const tint = mateTintOf(candidate.project);
+      const tint = rowTint(mateRows, candidate.project.id);
       const owner = ownerOf(candidate);
       const failed = activity?.remembered !== true && activity?.kind === "failed";
       const mine = waitsOnViewer(id);

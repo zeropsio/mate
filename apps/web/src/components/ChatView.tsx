@@ -4,6 +4,7 @@ import {
   useMateReadOnly,
 } from "../zerops/useMateReadOnly";
 import { useBranchAdvice } from "./useBranchAdvice";
+import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
 import { isUsageLimitError } from "@t3tools/client-runtime/data";
 import { zeropsCommands } from "../state/zeropsCommands";
 import {
@@ -362,12 +363,7 @@ import type { ComposerPersonaInput } from "./persona/useComposerPersona";
 import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import {
-  mateRow,
-  mateSigners,
-  readerReach,
-  type MateRowFacts, UNREAD_MATE_ROW,
-} from "@t3tools/client-runtime/data/projections/mate";
+import { mateRow, mateSigners, readerReach } from "@t3tools/client-runtime/data/projections/mate";
 import { useMateStandUp } from "~/zerops/useMateStandUp";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
 import { ExpandedImageDialog } from "./chat/ExpandedImageDialog";
@@ -513,7 +509,6 @@ const NO_READER_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
   doors: { read: true, work: true, administer: true, operate: true },
   conversation: { read: false, write: false, live: false },
 });
-const NO_MATE_ROW = Atom.make<MateRowFacts>(UNREAD_MATE_ROW);
 const NO_SIGNERS = Atom.make<ReturnType<typeof mateSigners.derive>>(undefined);
 const EMPTY_ACTIVITIES: OrchestrationThreadActivity[] = [];
 const EMPTY_PROVIDERS: ServerProvider[] = [];

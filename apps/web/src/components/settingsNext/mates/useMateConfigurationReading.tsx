@@ -11,11 +11,12 @@ import {
   shownHqMateIdentitiesAtom,
   shownHqMenuNavigationAtom,
 } from "@t3tools/client-runtime/data";
+import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
 import {
   mateRow,
   projectMates,
   type MateRowFacts,
-  type ProjectMate, UNREAD_MATE_ROW,
+  type ProjectMate,
 } from "@t3tools/client-runtime/data/projections/mate";
 import { currentWorkLine } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
@@ -59,8 +60,6 @@ import { useHqProjectPerson, usePersonNames } from "~/zerops/useZeropsMateOwners
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 
 import { settingsMateRowReading } from "./mates.logic";
-
-const NO_MATE_ROW = Atom.make<MateRowFacts>(UNREAD_MATE_ROW);
 
 /** One placed Mate's row facts from the Mate directory (`mateRow`). */
 function useMateRow(projectId: string): MateRowFacts {

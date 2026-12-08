@@ -15,11 +15,7 @@
  * Fixtures only. Nothing here ships — `design-face.html` is not `index.html`, and no route
  * imports this module.
  */
-import {
-  mateTintOf,
-  readZeropsMembership,
-  type ZeropsMateFace,
-} from "@t3tools/client-runtime/zerops";
+import { recordedMateFace, type ZeropsMateFace } from "@t3tools/client-runtime/zerops";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import { formatMateFace } from "@t3tools/shared/mateFaces";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
@@ -28,7 +24,6 @@ import { createRoot } from "react-dom/client";
 
 import { SidebarZeropsTree } from "~/components/zerops/SidebarZeropsTree";
 import { ZeropsChangeFaceDialog } from "~/components/zerops/ZeropsChangeFaceDialog";
-import { mateFaceOf } from "~/components/zerops/ZeropsChangeFaceDialog.logic";
 import { SidebarContent, SidebarProvider } from "~/components/ui/sidebar";
 import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import "../index.css";
@@ -238,7 +233,7 @@ function Harness() {
       {dialog === null ? null : (
         <ZeropsChangeFaceDialog
           error={error}
-          face={mateFaceOf(fen.project)}
+          face={recordedMateFace(fen.project.hq?.mate?.face)}
           name="Fen"
           onCancel={() => {
             setDialog("closing");

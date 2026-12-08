@@ -3,11 +3,13 @@
  * is not drawn (the app bar's project part, the release sheet's head).
  */
 import {
-  mateTintOf,
   mateShapeOf,
   projectNameInApp,
   readZeropsMembership,
 } from "@t3tools/client-runtime/zerops";
+import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { NO_MATE_ROWS, rowTint } from "~/zerops/mateRowFallback";
 import { clusterFaces, groupLead, leadReading } from "@t3tools/client-runtime/zerops/groupLead";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
@@ -46,6 +48,7 @@ export function useProjectMarkFaces(
   const order = useSidebarReveal((state) => state.mateOrder);
   const activityOf = useMateRowActivity(useMatesActivity(true));
   const waitsOnViewer = useWaitsOnViewer();
+  const mateRows = useProjection(orgMateRows, useAccountOrgId(), NO_MATE_ROWS);
   const members = useMemo(() => {
     const place = (projectId: string) => {
       const at = order.indexOf(projectId);
@@ -83,7 +86,7 @@ export function useProjectMarkFaces(
     const row = members.find((member) => member.project.id === projectId);
     const reading = readings.find((each) => each.projectId === projectId);
     if (row === undefined || reading === undefined) return [];
-    const tint = mateTintOf(row.project);
+    const tint = rowTint(mateRows, row.project.id);
     const mine = own !== undefined && projectId === own.projectId;
     return [
       {

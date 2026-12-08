@@ -1,5 +1,7 @@
 /** Renders the deletion review and HQ's running or stopped operation. */
 import { BoxIcon, GitBranchIcon, GlobeIcon } from "lucide-react";
+import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
+import { NO_MATE_ROWS, rowTint } from "~/zerops/mateRowFallback";
 import { useEffect, useRef, useState } from "react";
 import { useCanGoBack, useNavigate } from "@tanstack/react-router";
 import { useAtomValue } from "@effect/atom-react";
@@ -14,11 +16,7 @@ import {
   type ProjectRepositories,
 } from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
-import {
-  mateTintOf,
-  nameUnderApp,
-  projectNameInApp,
-} from "@t3tools/client-runtime/zerops";
+import { nameUnderApp, projectNameInApp } from "@t3tools/client-runtime/zerops";
 import { birthFaceOf } from "@t3tools/client-runtime/zerops/hq";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
@@ -438,6 +436,7 @@ export function ZeropsDeletionPageContainer({
   const { activeOrganization } = useZeropsSession();
   const orgId = activeOrganization?.id;
   const calledOf = useHqPersonNames(orgId);
+  const mateRows = useProjection(orgMateRows, orgId ?? null, NO_MATE_ROWS);
   const structure = useHqStructure();
   const environmentRead = useProjection(
     appEnvironments,
@@ -480,13 +479,8 @@ export function ZeropsDeletionPageContainer({
     UNREAD_REPOSITORIES,
   );
   const holdings = applicationHoldings(all, openChanges);
-  const tintOf = (id: string): MateTintId => {
-    const project = candidates.find((candidate) => candidate.project.id === id)?.project;
-    return (
-      (identities[id] ?? birthFaceOf(structure, id))?.tint ??
-      (project === undefined ? "slate" : mateTintOf(project))
-    );
-  };
+  const tintOf = (id: string): MateTintId =>
+    (identities[id] ?? birthFaceOf(structure, id))?.tint ?? rowTint(mateRows, id);
   const mate =
     state.kind !== "form" || state.offer.mate === undefined
       ? undefined

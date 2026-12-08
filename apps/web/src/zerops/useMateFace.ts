@@ -10,7 +10,8 @@ import {
   shownHqAppChangesAtom,
   shownHqNavigationAtom,
 } from "@t3tools/client-runtime/data";
-import { mateRow, UNREAD_MATE_ROW, type MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
+import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
+import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
 import { readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
@@ -28,7 +29,6 @@ import { useNowMs } from "./useNowMs";
 import { useHqProjectPerson } from "./useZeropsMateOwners";
 
 const NO_ACTIVITY = Atom.make<ZeropsAgentActivity | undefined>(undefined);
-const NO_MATE_ROW = Atom.make<MateRowFacts>(UNREAD_MATE_ROW);
 
 export function useMateFaceFacts(
   environmentId: EnvironmentId,

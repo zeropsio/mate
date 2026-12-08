@@ -10,16 +10,12 @@
  * An Owner or Admin sets up task sources. Other readers see the GitHub source.
  */
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
+import { NO_MATE_ROWS, rowTint } from "~/zerops/mateRowFallback";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { appName } from "@t3tools/shared/hqGithub";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
-import {
-  mateTintOf,
-  changeStandingLine,
-  mateShapeOf,
-  projectNameInApp,
-} from "@t3tools/client-runtime/zerops";
+import { changeStandingLine, mateShapeOf, projectNameInApp } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import {
   monthSpend,
@@ -61,7 +57,7 @@ import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { hqPlacementsAtom } from "~/state/zerops";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { projectMates } from "@t3tools/client-runtime/data/projections/mate";
+import { orgMateRows, projectMates } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 import { useAtomValue } from "@effect/atom-react";
 
@@ -283,6 +279,7 @@ function usePool(groupId: string): {
   // The application's automated Mates are HQ's list (`projectMates`), each drawn from its row.
   const orgId = useAccountOrgId();
   const members = useProjection(projectMates, orgId === null ? null : { orgId, groupId }, NO_MATES);
+  const mateRows = useProjection(orgMateRows, orgId, NO_MATE_ROWS);
   const automated = useMemo(() => {
     const ids = new Set(
       (members ?? []).flatMap((member) =>
@@ -294,7 +291,7 @@ function usePool(groupId: string): {
       .sort((a, b) => projectNameInApp(a.project).localeCompare(projectNameInApp(b.project)));
   }, [candidates, members]);
   const pool = automated.map((candidate) => {
-    const tint = mateTintOf(candidate.project);
+    const tint = rowTint(mateRows, candidate.project.id);
     return {
       projectId: candidate.project.id,
       name: projectNameInApp(candidate.project),
