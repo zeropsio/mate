@@ -16,6 +16,7 @@ import { layer as gitCredentialLayer, ZeropsGitCredential } from "../ZeropsGitCr
 import {
   extractApiKeyFromStore,
   make,
+  onFirstKey,
   requestWithMateKey,
   resolveMateKey,
   snapshotOnlyReader,
@@ -375,4 +376,36 @@ it.effect(
         ),
       );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsMateKey.ts | if ((yield* reader.read) !== undefined) return yield* run; → if ((yield* reader.read) === undefined) return yield* run;
+it.effect(
+  "CR+1: zcp's key steps run once, with the key, at the first key the server holds: at once when it starts with one, else at the store change that brings it, never at a change that brings none; breaks: a pooled Mate claimed by its owner never configures, or configures before it has a key",
+  () =>
+    Effect.gen(function* () {
+      // The store as it reads after each change: the reader moves on only when the wait asks.
+      const runWith = (stores: ReadonlyArray<string | undefined>) =>
+        Effect.gen(function* () {
+          let at = 0;
+          const ranWith: Array<string | undefined> = [];
+          const reader = {
+            read: Effect.sync(() => stores[at]),
+            revision: Effect.sync(() => at),
+            changedSince: () => Effect.sync(() => void at++),
+          };
+          yield* onFirstKey(
+            reader,
+            Effect.sync(() => void ranWith.push(stores[at])),
+          );
+          return { ranWith, changes: at };
+        });
+      expect(yield* runWith(["boot-key", "later-key"])).toEqual({
+        ranWith: ["boot-key"],
+        changes: 0,
+      });
+      expect(yield* runWith([undefined, undefined, "claimed-key", "later-key"])).toEqual({
+        ranWith: ["claimed-key"],
+        changes: 2,
+      });
+    }),
 );

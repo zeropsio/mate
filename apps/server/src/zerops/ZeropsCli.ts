@@ -2,7 +2,8 @@
  * The process seam between the mate server and the `zcp` binary.
  *
  * `mateStatus` / `mateUpdate` — `zcp mate status` / `zcp mate update`
- * (spec-mate.md §2.9). The platform "agent signed in" flag is no longer
+ * (spec-mate.md §2.9); `mateConfigure` — `zcp mate configure`, zcp's steps
+ * that need the Mate's key (`ZeropsMateConfigure`). The platform "agent signed in" flag is no longer
  * written by spawning `zcp` (the old `agent mark-oauth` call) — see
  * {@link ../ZeropsAgentFlag.ts}, which writes it directly through the
  * Zerops API with the Mate's own key.
@@ -55,6 +56,9 @@ const MATE_STATUS_MAX_OUTPUT_BYTES = 64 * 1024;
 /** `mate update` downloads a release and runs npm install — MD-13's staged-then-activated path. */
 const MATE_UPDATE_TIMEOUT = Duration.minutes(5);
 const MATE_UPDATE_MAX_OUTPUT_BYTES = 256 * 1024;
+/** `mate configure` makes a few Zerops API calls (project variable sharing, the lease check). */
+const MATE_CONFIGURE_TIMEOUT = Duration.minutes(2);
+const MATE_CONFIGURE_MAX_OUTPUT_BYTES = 64 * 1024;
 /** DP-39 reserves for up to 600 s and waits up to 20 s for warm work after answering. */
 const LEASE_ACQUIRE_TIMEOUT = Duration.seconds(630);
 export const ZCP_LEASE_ACQUIRE_SINCE = "9.271.0";
@@ -333,6 +337,11 @@ export class ZeropsCli extends Context.Service<
      * call to this method, never a {@link ZeropsCliFailed}.
      */
     readonly mateUpdate: () => Effect.Effect<MateUpdateResult, ZeropsCliError>;
+    /**
+     * Runs `zcp mate configure`: zcp's steps that need the Mate's key, safe to run again. Fails
+     * with zcp's first diagnostic line on a non-zero exit, an older zcp's usage line included.
+     */
+    readonly mateConfigure: Effect.Effect<void, ZeropsCliError>;
     /** Call only with the installed zcp's run-version capability (`ZeropsMateUpdate`). */
     readonly runVersion: RunVersionCli;
     /** The work's current state, read by zcp for the agent at a run's start (W-5). */
@@ -507,6 +516,37 @@ export const make = (options: ZeropsCliOptions) =>
               : Effect.succeed(parsed);
           }),
         );
+
+    const mateConfigure: Effect.Effect<void, ZeropsCliError> = processRunner
+      .run({
+        command,
+        args: [...baseArgs, "mate", "configure"],
+        cwd,
+        stdin: "",
+        timeout: MATE_CONFIGURE_TIMEOUT,
+        maxOutputBytes: MATE_CONFIGURE_MAX_OUTPUT_BYTES,
+        outputMode: "truncate",
+      })
+      .pipe(
+        Effect.mapError((cause): ZeropsCliError =>
+          cause._tag === "ProcessSpawnError"
+            ? spawnErrorToCliError(command, cause.cause)
+            : new ZeropsCliFailed({ command, reason: cause.message }),
+        ),
+        Effect.flatMap((result) =>
+          result.code === 0
+            ? Effect.void
+            : Effect.fail(
+                new ZeropsCliFailed({
+                  command,
+                  reason: firstDiagnosticLine(
+                    result.stderr,
+                    `mate configure exited ${result.code}`,
+                  ),
+                }),
+              ),
+        ),
+      );
 
     // `zcp version`: its `X.Y.Z` (a dev build's prefix), or none if it cannot be read.
     const readVersion: Effect.Effect<string | undefined, WhereFailure> = processRunner
@@ -958,6 +998,7 @@ export const make = (options: ZeropsCliOptions) =>
     return {
       mateStatus,
       mateUpdate,
+      mateConfigure,
       runVersion,
       where,
       inventory,

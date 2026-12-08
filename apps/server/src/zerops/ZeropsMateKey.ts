@@ -234,6 +234,26 @@ export const snapshotOnlyReader = (snapshot: string | undefined): ZeropsMateKeyR
 });
 
 /**
+ * Runs `run` once, at the first key this server run holds: at once when it starts with one, else
+ * at the change of the store that brings one — never on a timer. A Mate made without its key (a
+ * pooled one, its key written when its owner claims it) is configured when the key arrives; one
+ * whose key came before this server started is configured too, since the key may have arrived
+ * after zcp's own start-up steps ran without it.
+ */
+export const onFirstKey = <E, R>(
+  reader: Pick<ZeropsMateKeyReader, "read" | "revision" | "changedSince">,
+  run: Effect.Effect<void, E, R>,
+): Effect.Effect<void, E, R> =>
+  Effect.gen(function* () {
+    while (true) {
+      // Marked before the read, so a store change between the two still wakes the wait.
+      const mark = yield* reader.revision;
+      if ((yield* reader.read) !== undefined) return yield* run;
+      yield* reader.changedSince(mark);
+    }
+  });
+
+/**
  * Runs one own-key request, and on `401`/`403` invalidates the reader,
  * re-resolves, and retries exactly once with the new key — never more than
  * once, so a key that is simply wrong does not loop. `token: undefined`

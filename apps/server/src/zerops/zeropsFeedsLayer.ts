@@ -50,6 +50,7 @@ import * as ZeropsProjectFeedModule from "./ZeropsProjectFeed.ts";
 import * as ZeropsMateStateModule from "./ZeropsMateState.ts";
 import * as ZeropsLinkValuesModule from "./ZeropsLinkValues.ts";
 import * as ZeropsMateOwnerModule from "./ZeropsMateOwner.ts";
+import * as ZeropsMateConfigureModule from "./ZeropsMateConfigure.ts";
 import * as ZeropsMateKeyModule from "./ZeropsMateKey.ts";
 import { mateAutoUpdatePolicyLayer } from "./MateAutoUpdatePolicy.ts";
 import * as ZeropsMateUpdateModule from "./ZeropsMateUpdate.ts";
@@ -404,6 +405,8 @@ const liveLayer = Layer.mergeAll(
   ).pipe(Layer.provide(MateEngineLive)),
   ZeropsMacStreamModule.layer,
   ZeropsMateUpdateLive,
+  // zcp's steps that need the key, run once at the first key the server holds.
+  ZeropsMateConfigureModule.layer.pipe(Layer.provide(ZeropsCliModule.layer)),
   mateAutoUpdatePolicyLayer,
   ZeropsDataConsoleModule.layer,
   ZeropsGitRemoteProbeModule.layer,

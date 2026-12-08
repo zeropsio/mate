@@ -2,6 +2,8 @@
 // is `zeropsio/zcp:docs/spec-mate.md` §0, invariant MA-6. Each verb has one
 // spawner:
 // - `mate status`, `mate update` (ZeropsCli.ts, spec §2.9 MU-2);
+// - `mate configure` (ZeropsCli.ts: zcp's steps that need the Mate's key, run once at the first
+//   key the server holds, ZeropsMateConfigure.ts);
 // - `version` (ZeropsCli.ts: which zcp the container runs);
 // - `where` (ZeropsCli.ts: where the work stands, before a run's message);
 // - `inventory` (ZeropsCli.ts: the copies and branches reported to HQ, spec §2.8d);
@@ -31,6 +33,7 @@ import { defineRule } from "@oxlint/plugins";
 const ALLOWED_ARGV = [
   "mate status",
   "mate update",
+  "mate configure",
   "studio console serve",
   "lease acquire",
   "lease task",

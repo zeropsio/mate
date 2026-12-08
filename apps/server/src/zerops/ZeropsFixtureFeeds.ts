@@ -515,6 +515,8 @@ const zeropsCliFixtureLayer = () =>
       mateUpdate: () => {
         throw new Error("ZeropsCli fixture: mateUpdate is unreachable");
       },
+      // Fixture scenes have no key to configure with.
+      mateConfigure: Effect.fail(new ZeropsCliModule.ZeropsCliNotFound({ command: "zcp" })),
       runVersion: {
         check: () => Effect.fail(new ZeropsCliModule.ZeropsCliNotFound({ command: "zcp" })),
         start: () => Effect.fail(new ZeropsCliModule.ZeropsCliNotFound({ command: "zcp" })),
