@@ -7,7 +7,13 @@ import {
   shouldReportLedgered,
   type ExceptionEntry,
 } from "../exceptions.ts";
-import { OWNER_MAP, type OwnerInputs, type OwnerRow } from "../ownerMap.ts";
+import {
+  OBJECTS,
+  OWNER_MAP,
+  type ObjectRow,
+  type OwnerInputs,
+  type OwnerRow,
+} from "../ownerMap.ts";
 import { getPropertyName, resolveVariable, unwrapExpression } from "../utils.ts";
 
 const RULE_NAME = "owner-map";
@@ -21,7 +27,7 @@ const INPUT_SOURCES =
 // The calls that read a data family's facts or one of its indexes by name.
 const FAMILY_READS = new Set(["fact", "index"]);
 
-type Kind = "derive-define" | "derive-use" | "wire-type" | "input";
+type Kind = "derive-define" | "derive-use" | "wire-type" | "input" | "family";
 
 const rowsBy = (names: (row: OwnerRow) => ReadonlyArray<string>) =>
   new Map(OWNER_MAP.flatMap((row) => names(row).map((name) => [name, row] as const)));
@@ -38,6 +44,41 @@ const inputsBy = (names: (inputs: OwnerInputs) => ReadonlyArray<string> | undefi
 const fields = inputsBy((inputs) => inputs.fields);
 const families = inputsBy((inputs) => inputs.families);
 const wireTypes = rowsBy((row) => row.wireTypes ?? []);
+// What only an object's directory reads: a family, or one record kind of it (`family/record`).
+const objectReads = OBJECTS.flatMap((row) =>
+  row.families.map((entry) => {
+    const slash = entry.indexOf("/");
+    return {
+      row,
+      entry,
+      family: slash < 0 ? entry : entry.slice(0, slash),
+      record: slash < 0 ? undefined : entry.slice(slash + 1),
+    };
+  }),
+);
+const PLACEHOLDER = "\u0000";
+
+/**
+ * The record an id names past its owner id (`${appId}/repos` → `repos`), a placeholder standing
+ * for each expression in it; `undefined` where the id is not written out.
+ */
+function recordOf(node: ESTree.Node | undefined): string | undefined {
+  if (node === undefined) return undefined;
+  const text =
+    node.type === "TemplateLiteral"
+      ? node.quasis.map((quasi) => quasi.value.cooked ?? "").join(PLACEHOLDER)
+      : staticWord(node);
+  const slash = text?.indexOf("/") ?? -1;
+  return text === undefined || slash < 0 ? undefined : text.slice(slash + 1);
+}
+
+/** Whether a read of `record` may read the entry's record kind: `recipe:` names every `recipe:…`. */
+function readsRecord(record: string | undefined, entry: string | undefined): boolean {
+  if (record === undefined || entry === undefined) return true;
+  const fixed = record.split(PLACEHOLDER)[0]!;
+  if (fixed.length < record.length) return entry.startsWith(fixed) || fixed.startsWith(entry);
+  return entry.endsWith(":") ? record.startsWith(entry) : record === entry;
+}
 
 // State and adding are generic names. Restrict them to identifiable Change reads.
 const CHANGE_RECORD_NAME = /^(?:change|pull|[\w$]+Change)$/u;
@@ -133,6 +174,13 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
       const textOf = (node: ESTree.Node) =>
         normalizeFingerprint(context.sourceCode.text.slice(node.start, node.end));
 
+      // A ledger entry covers one occurrence: each finding uses up one.
+      const consume = (key: string) => {
+        const count = remaining.get(key) ?? 0;
+        const ledgered = count > 0;
+        if (ledgered) remaining.set(key, count - 1);
+        return ledgered;
+      };
       const report = (
         node: ESTree.Node,
         kind: Kind,
@@ -142,10 +190,7 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
         allowed: ReadonlyArray<string> = row.owner,
       ) => {
         if (allowed.includes(path)) return;
-        const key = `${kind}:${fingerprint}`;
-        const count = remaining.get(key) ?? 0;
-        const ledgered = count > 0;
-        if (ledgered) remaining.set(key, count - 1);
+        const ledgered = consume(`${kind}:${fingerprint}`);
         if (ledgered && !includeLedgered) return;
         const answer = row.read ?? row.answer.map((item) => `\`${item}\``).join(" or ");
         const owner = kind === "input" ? `read only by ${row.inputs?.reader}` : row.owner[0];
@@ -157,6 +202,33 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
               kind,
               fingerprint,
               summary: `\`${name}\` belongs to ${row.concept} (${owner}). Read ${answer}.`,
+              ledgered,
+            },
+            { suggestException: false },
+          ),
+        });
+      };
+      // An object's family is read only inside its directory; everyone else reads its door.
+      const readObjectFamily = (node: ESTree.CallExpression, family: string, read: string) => {
+        if (inSource) return;
+        const record = read === "fact" ? recordOf(node.arguments[1]) : undefined;
+        for (const { row, entry, family: owned, record: kind } of objectReads) {
+          if (owned !== family || path.startsWith(`${row.directory}/`)) continue;
+          if (!readsRecord(record, kind)) continue;
+          reportObject(node, entry, row);
+        }
+      };
+      const reportObject = (node: ESTree.Node, entry: string, row: ObjectRow) => {
+        const ledgered = consume(`family:${entry}`);
+        if (ledgered && !includeLedgered) return;
+        context.report({
+          node,
+          message: formatFindingMessage(
+            {
+              ruleName: RULE_NAME,
+              kind: "family",
+              fingerprint: entry,
+              summary: `\`${entry}\` belongs to the ${row.object} (${row.directory}). Read its door, ${row.directory}/index.ts.`,
               ledgered,
             },
             { suggestException: false },
@@ -281,6 +353,7 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
           ) {
             const family = staticWord(node.arguments[0]);
             if (family !== undefined) readInput(node, families.get(family));
+            if (family !== undefined) readObjectFamily(node, family, name!);
           }
           if (name === undefined) return;
           const row = derivations.get(name);

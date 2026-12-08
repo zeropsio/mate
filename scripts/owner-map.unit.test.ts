@@ -156,3 +156,25 @@ it("GA37: The owner map ledger admits new exceptions only for a name its base ma
     ),
   ).toEqual([entry("publicRouting")]);
 });
+
+// witness: oxlint-plugin-t3code/rules/owner-map.ts | if (owned !== family || path.startsWith(`${row.directory}/`)) continue; → if (owned !== family || path.startsWith("packages/")) continue;
+it("GA+6: A module outside an object's directory that reads its family is refused and told who owns it; breaks: a second projection works out the project's repositories from HQ's records and passes the gate", () => {
+  const source = `
+    export const repoCount = {
+      derive: (read, key) => {
+        const repos = read.fact("hqAppDetail", \`\${key.appId}/repos\`);
+        const tier = read.fact("hqAppDetail", \`\${key.appId}/recipe:\${key.tier}\`);
+        const releases = read.fact("hqAppDetail", \`\${key.appId}/releases\`);
+        return [repos, tier, releases];
+      },
+    };
+  `;
+  const directory = "packages/client-runtime/src/data/projections/project";
+  const outside = findings("packages/client-runtime/src/data/projections/repoCount.ts", source);
+  expect(outside.map((report) => [report?.kind, report?.fingerprint])).toEqual([
+    ["family", "hqAppDetail/repos"],
+    ["family", "hqAppDetail/recipe:"],
+  ]);
+  expect(outside.every((report) => report?.summary.includes(directory))).toBe(true);
+  expect(findings(`${directory}/repositories.ts`, source)).toEqual([]);
+});

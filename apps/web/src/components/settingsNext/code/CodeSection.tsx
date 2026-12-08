@@ -1,9 +1,13 @@
 import {
   settingsAccess,
-  type CanonicalProjectFlow,
   type SettingsAccessKey,
   type SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
+import {
+  projectRepositories,
+  type ProjectRepositories,
+  type RepositoryReading,
+} from "@t3tools/client-runtime/data/projections/project";
 import {
   gitChangesStatus,
   gitOverview,
@@ -45,6 +49,11 @@ import { CodeRepoStatus } from "./CodeRepoStatus";
 import { SettingsRepositoryPage } from "./SettingsRepositoryPage";
 
 const UNREAD_ACCESS = Atom.make<SettingsAccessRead>({ projects: {}, stages: {} });
+const UNREAD_REPOSITORIES = Atom.make<ProjectRepositories>({
+  all: undefined,
+  shown: undefined,
+  onGithub: undefined,
+});
 
 export function CodeSection({
   application,
@@ -68,7 +77,12 @@ export function CodeSection({
   const { flow, groupRead } = application;
   const { failure } = useHeldHqAppDetail(groupId);
   const retry = useAccountDataOptional()?.retry;
-  const read = codeRepositories(groupRead, flow?.codeRepos ?? flow?.repos, failure !== null);
+  const { shown } = useProjection(
+    projectRepositories,
+    orgId === null ? null : { orgId, appId: groupId },
+    UNREAD_REPOSITORIES,
+  );
+  const read = codeRepositories(groupRead, shown, failure !== null);
   const repos = read.kind === "rows" ? read.entries : undefined;
   const empty = repos?.length === 0;
   const stageIds =
@@ -204,7 +218,7 @@ function CodeRow({
   readersLine,
 }: {
   readonly context: Parameters<typeof repoState>[1];
-  readonly entry: NonNullable<CanonicalProjectFlow["codeRepos"]>[number];
+  readonly entry: RepositoryReading;
   readonly groupId: string;
   readonly orgId: string | null;
   /** The repository as our Git lists it: the Mates' changes open on it. */

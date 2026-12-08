@@ -1,23 +1,23 @@
-import type { CanonicalProjectFlow, SettingsAccessRead } from "@t3tools/client-runtime/data";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import type { SettingsAccessRead } from "@t3tools/client-runtime/data";
+import type { ProjectRepositories } from "@t3tools/client-runtime/data/projections/project";
 
 import type { RepoState } from "~/components/zerops/gitMirror.logic";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 
 import type { RepositoryQuery } from "../settingsNext.logic";
 
-type CodeRepositories =
+type CodeRepositories<Repo> =
   | { readonly kind: "reading" }
   | { readonly kind: "unavailable" }
-  | { readonly kind: "rows"; readonly entries: NonNullable<CanonicalProjectFlow["codeRepos"]> };
+  | { readonly kind: "rows"; readonly entries: ReadonlyArray<Repo> };
 
-export function codeRepositories(
+/** The Code list's state over the door's shown repositories. */
+export function codeRepositories<Repo = NonNullable<ProjectRepositories["shown"]>[number]>(
   groupRead: ApplicationPlaces["groupRead"],
-  repos: CanonicalProjectFlow["codeRepos"],
+  repos: ReadonlyArray<Repo> | undefined,
   detailFailed = false,
-): CodeRepositories {
-  if (repos !== undefined)
-    return { kind: "rows", entries: repos.filter(({ name }) => name !== RECIPE_REPO) };
+): CodeRepositories<Repo> {
+  if (repos !== undefined) return { kind: "rows", entries: repos };
   if (groupRead === "unavailable" || detailFailed) return { kind: "unavailable" };
   return { kind: "reading" };
 }

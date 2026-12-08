@@ -9,6 +9,10 @@ import {
   shownHqMateIdentitiesAtom,
   type AppEnvironmentsRead,
 } from "@t3tools/client-runtime/data";
+import {
+  projectRepositories,
+  type ProjectRepositories,
+} from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
 import {
   assignCandidateMateTints,
@@ -88,6 +92,12 @@ const PART_STEP: Readonly<Record<DeletionPart["state"], StepNumberState>> = {
   here: "todo",
 };
 const NO_ENVIRONMENTS = Atom.make<AppEnvironmentsRead>({ environments: undefined, unread: [] });
+
+const UNREAD_REPOSITORIES = Atom.make<ProjectRepositories>({
+  all: undefined,
+  shown: undefined,
+  onGithub: undefined,
+});
 
 export function ZeropsDeletionPage({
   state,
@@ -463,7 +473,13 @@ export function ZeropsDeletionPageContainer({
     formMate: mateFacts,
     past,
   });
-  const holdings = applicationHoldings(useHqAppDetail(appId));
+  const { openChanges } = useHqAppDetail(appId);
+  const { all } = useProjection(
+    projectRepositories,
+    orgId === undefined ? null : { orgId, appId },
+    UNREAD_REPOSITORIES,
+  );
+  const holdings = applicationHoldings(all, openChanges);
   const tints = assignCandidateMateTints(candidates);
   const tintOf = (id: string): MateTintId =>
     (identities[id] ?? birthFaceOf(structure, id))?.tint ?? tints.get(id) ?? "slate";
