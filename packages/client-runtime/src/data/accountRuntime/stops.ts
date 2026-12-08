@@ -24,7 +24,7 @@ import type { Known, Shown } from "../../zerops/knowledge/known.ts";
 export interface Stops {
   /** The stop's services and what each runs; `unread` while nobody demands it. */
   readonly services: (project: ProjectRef) => Atom.Atom<Shown<ReadonlyArray<StopService>>>;
-  /** Shows the stop until the returned release; `detail` adds its project's topology. */
+  /** Shows the stop until the returned release; `detail` adds its project's process history. */
   readonly demand: (project: ProjectRef, scope?: "summary" | "detail") => () => void;
   /**
    * What the service runs: its active version, as its own row says it and names it, with that

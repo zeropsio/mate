@@ -18,7 +18,7 @@ const project = {
 } as unknown as ProjectRef;
 
 // witness: packages/client-runtime/src/data/projections/stopRuns.ts | source.kind === "awaited" || source.kind === "not-listed"; → source.kind === "not-listed";
-it("PJ+1: A drawn stop holds the read by id of each version its services run that the active versions answered without, and, opened, its process history; breaks: a stop running a version the active versions do not list reads as waiting for as long as it is drawn", () => {
+it("PJ286: A drawn stop holds the read by id of each version its services run that the active versions answered without, and, opened, its process history; breaks: a stop running a version the active versions do not list reads as waiting for as long as it is drawn", () => {
   const state = apply(
     emptyAccount,
     liveZerops({
