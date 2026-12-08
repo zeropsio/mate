@@ -602,6 +602,9 @@ function OpeningSequence({
         // Leaving from the moment the conversation is placed: it fades where it stands, says
         // nothing more to assistive technology and takes no press; the header says the Mate now.
         aria-hidden={phase === "waiting" ? undefined : true}
+        // Its own opening words are a wait, busy until the conversation is placed; a source's
+        // composition (a stopped or refusing Mate) says a state and is not.
+        aria-busy={phase === "waiting" && scene.content === undefined ? true : undefined}
         inert={phase === "wake" || phase === "hand-off"}
         className={cn(
           phase === "skipped"
