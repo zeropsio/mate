@@ -4,10 +4,11 @@
  * with several code repositories and none named, it asks which one first. Upkeep — Disconnect,
  * Replace token, Delete repository — is the row's, never the dialog's.
  */
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
-import { useMemo, useState } from "react";
+import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { useState } from "react";
 
-import { useProjectFlows } from "~/zerops/projectFlows";
 import { useGitMirrorApps } from "~/zerops/useGitMirrorApps";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
@@ -40,8 +41,12 @@ export function GitMirrorDialog({
   readonly onClose: () => void;
 }) {
   // The application's repositories, read while the dialog is open.
-  const flow = useProjectFlows(useMemo(() => [appId], [appId])).flows.get(appId);
-  const code = (flow?.codeRepos ?? flow?.repos)?.filter((entry) => entry.name !== RECIPE_REPO);
+  const orgId = useAccountOrgId();
+  const { shown: code } = useProjection(
+    projectRepositories,
+    orgId === null ? null : { orgId, appId },
+    UNREAD_REPOSITORIES,
+  );
   const [chosen, setChosen] = useState<string | undefined>(named);
   const repo = chosen ?? (code?.length === 1 ? code[0]?.name : undefined);
   const mirror = useGitMirrorApps(true);

@@ -11,13 +11,15 @@
  * what waits for production — and each repository's state on GitHub come from the same reads the
  * project's pages draw (`useMatePanelProject`, the flow's repositories).
  */
+import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import {
   projectNameInApp,
   readZeropsMembership,
   type FlowPullRequest,
   type GitBlock,
 } from "@t3tools/client-runtime/zerops";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import { usePlatformCapabilities } from "../../zerops/usePlatformCapabilities";
 import { useHqProjectPerson, zeropsMateOwnerOf } from "../../zerops/useZeropsMateOwners";
@@ -154,8 +156,12 @@ export function ZeropsGitSurface({
 
   // Each repository's state on GitHub, in the words its row on the project's page says it.
   // Kept by the flow's own lists, so a render that reads nothing new words nothing again.
-  const listed = projectFlow?.codeRepos ?? projectFlow?.repos;
-  const repos = useMemo(() => listed?.filter((entry) => entry.name !== RECIPE_REPO), [listed]);
+  const orgId = useAccountOrgId();
+  const { shown: repos } = useProjection(
+    projectRepositories,
+    orgId === null || groupId === undefined ? null : { orgId, appId: groupId },
+    UNREAD_REPOSITORIES,
+  );
   const git = useGitTargetOperations(groupId ?? "");
   const writes = mirrorAuthorityLine(hqOffer(git.can, HQ_REMOTE_WRITE_VERB)) === null;
   // The apps are asked only where a repository's stop is told by them.
