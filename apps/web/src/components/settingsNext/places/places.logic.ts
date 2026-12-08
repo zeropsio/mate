@@ -103,6 +103,12 @@ export function placeGitRows(git: NonNullable<SettingsPlaceRow["git"]>) {
   });
 }
 
+/** A Stage built from a branch names it in its version row, with its repositories where it builds from several. */
+export function placeSourceLine(git: NonNullable<SettingsPlaceRow["git"]>) {
+  const repos = git.links.map(({ repo }) => repo);
+  return repos.length > 1 ? `${git.branch} branch in ${repos.join(", ")}` : `${git.branch} branch`;
+}
+
 /** Present the owner's standing and use the shared inventory line where it answers alone. */
 export function settingsPlaceRow(
   line: PlaceLine,

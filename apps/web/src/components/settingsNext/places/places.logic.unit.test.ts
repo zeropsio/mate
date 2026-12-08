@@ -355,7 +355,7 @@ it("SNL15: A Stage delivered to a Git branch reads on Places as that branch and 
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | const BAND_ORDER = ["dev", "stage", "stage-slot", "production"] as const; → const BAND_ORDER = ["dev", "production", "stage", "stage-slot"] as const;
-it("SNL+1: Places draws Dev first, then each Stage and the offer of another, then Production, in the order work moves; breaks: Production stands above the Stage that feeds it", () => {
+it("SNL16: Places draws Dev first, then each Stage and the offer of another, then Production, in the order work moves; breaks: Production stands above the Stage that feeds it", () => {
   const listed = [
     { kind: "production", id: "production" },
     { kind: "stage", id: "stage" },
@@ -368,7 +368,7 @@ it("SNL+1: Places draws Dev first, then each Stage and the offer of another, the
 });
 
 // witness: apps/web/src/components/settingsNext/places/PlaceInformation.tsx | end={resources === undefined ? undefined : <PlaceResourceRows resources={resources} />} → end={undefined}
-it("SNL+2: Every place's band holds what runs there, its first two addresses with the rest counted, Domains and ports and its Vault in one column, and its services' resources in the other; breaks: a band drops its resources or lists every address", () => {
+it("SNL17: Every place's band holds what runs there, its first two addresses with the rest counted, Domains and ports and its Vault in one column, and its services' resources in the other; breaks: a band drops its resources or lists every address", () => {
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(stateElement(places, "harbor-failing"));
   const band = (kind: string) => {

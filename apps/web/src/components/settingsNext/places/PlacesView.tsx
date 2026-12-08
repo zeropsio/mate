@@ -18,7 +18,13 @@ import { previewWindowLocation } from "~/zerops/previewWindowLocation";
 import { SettingsPlatformLink } from "../SettingsPlatformLink";
 import { PlaceBandColumns } from "./PlaceBandColumns";
 import type { PlaceInformationProps } from "./PlaceInformation";
-import { placeBands, placeOf, type PlaceBandKind, type SettingsPlaceRow } from "./places.logic";
+import {
+  placeBands,
+  placeOf,
+  placeSourceLine,
+  type PlaceBandKind,
+  type SettingsPlaceRow,
+} from "./places.logic";
 
 type PlacesRead = "reading" | "known" | "unavailable";
 type PlaceAction = { readonly control?: ReactNode; readonly line?: ReactNode };
@@ -206,7 +212,7 @@ function PlaceStandingRow({
   // A place built from a branch names it in its line, ahead of its standing.
   const source = row.git?.kind === "source" ? row.git : undefined;
   const line = [
-    source === undefined ? undefined : `${source.branch} branch`,
+    source === undefined ? undefined : placeSourceLine(source),
     source?.checkFailed === true ? <Text variant="error">CI failed</Text> : undefined,
     said ? (
       row.state === "failing" ? (
