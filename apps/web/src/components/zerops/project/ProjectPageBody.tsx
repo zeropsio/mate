@@ -188,7 +188,8 @@ function OverviewPlaceDoors({
           title={<Text variant="meta">+{more} more</Text>}
         />
       )}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-1 px-3 py-1.5">
+      {/* The doors are the line's small accents, at its size: the rows above lead. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1 px-3 py-1.5 text-line">
         <InlineButton render={<PlacePageLink {...page} sub="addresses" />}>Addresses</InlineButton>
         <Text aria-hidden="true" variant="meta">
           ·

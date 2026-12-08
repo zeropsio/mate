@@ -58,7 +58,7 @@ export function MateCard({
     <li aria-busy={coming === "working" || undefined} className="relative min-w-0">
       {doors == null ? null : (
         <span
-          className="absolute end-3 top-2.5 z-10 flex items-center gap-x-1"
+          className="absolute end-3 top-2.5 z-10 flex items-center gap-x-1 text-line"
           data-mate-card-doors=""
         >
           {doors}
