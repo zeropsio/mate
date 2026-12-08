@@ -164,7 +164,6 @@ export function appWorkActiveRows(work: AppWorkRead) {
   };
 }
 
-/** The application Work release offer can be read independently of its rows. */
 /** The application's facts, and whether the viewer may release it to its production now. */
 function releaseStanding(read: ProjectionReads, orgId: string, app: HqAppValue) {
   const facts = applicationFacts(
@@ -180,6 +179,7 @@ function releaseStanding(read: ProjectionReads, orgId: string, app: HqAppValue) 
   return { facts, mayRelease };
 }
 
+/** The application Work release offer can be read independently of its rows. */
 export function appWorkRelease(read: ProjectionReads, orgId: string, appId: string) {
   const summary = read.fact("hqAppWork", appWorkRecordId(appId, "work"));
   if (summary.kind !== "known" || summary.value.kind !== "summary") return undefined;

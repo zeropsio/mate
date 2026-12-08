@@ -346,13 +346,18 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   verdict to appear on the Board.
 - `boardWaits` provides the task question details used by Board answer controls.
   A failed release is an application ask, and its recovery action stays on the Production line.
-- The application Work answer owns the release offer independently of a Mate's visible rows.
-  Navigation carries the offer's change count. A Git comparison supplies only commit evidence
-  when the Navigation offer is absent.
+- The menu's and the overview's release offer, its change count, HQ's gate and its release in
+  flight come from Navigation's `releaseOffer`, with the viewer's release permission. The
+  application Work answer owns the offer on the open application's surfaces. A Git comparison
+  supplies only commit evidence when the Navigation offer is absent.
+- Only the open application's surfaces demand its `hqAppWork` and `hqAppDetail` scopes; the menu
+  and the overview demand none. A projection reads an application's Work rows only while its
+  scope is demanded, because a released scope's kept rows go stale. Otherwise Needs you and Board
+  waits take a waiting Work's Mate, phase and title from Navigation: the Mate's current Work, else
+  for a change its Navigation record's Mate and Work verdict.
 - The organization-wide Needs you projection indexes HQ's Work and Board asks, the Mate's
-  conversation questions and crew needs, the viewer's sign-in standing, and the application
-  Work release offer. An application Work ask supplies the entry when Work and the Board name
-  the same task. The organization and Mate counts follow their keyed lists, including when a Mate
+  conversation questions and crew needs, the viewer's sign-in standing, and a failed release.
+  An application Work ask supplies the entry when Work and the Board name the same task. The organization and Mate counts follow their keyed lists, including when a Mate
   reports more waiting conversations than its attention snapshot can name.
 - Navigation serves a Mate’s inventory in `inventoryWork` after its first report. The client
   reads it independently of the keyed `work` selection. The selection supplies the Work line's
