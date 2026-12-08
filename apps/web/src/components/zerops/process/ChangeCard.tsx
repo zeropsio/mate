@@ -1,6 +1,7 @@
 /**
  * A change's card under its Mate's answer (`changeCard`): a picture of its site that opens it
- * beside the conversation, `#N` that opens its detail, its title, minimise and ···; its path, In
+ * beside the conversation, named under it by which version it shows, `#N` that opens its detail
+ * (the one place the card names its number), its title, minimise and ···; its path, In
  * progress · In review · Merged · Live, each stop's phase in a tooltip; the line under the path,
  * which says what a hovered (or, on a phone, long-pressed) Accept or Merge does while an arrow draws
  * from where the card stands to where the press takes it and the stops it moves through stand in one
@@ -28,7 +29,6 @@ import {
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
   EllipsisIcon,
-  PanelRightIcon,
   SquareIcon,
 } from "lucide-react";
 import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
@@ -55,8 +55,6 @@ export interface ChangeCardSite {
   readonly reading?: boolean | undefined;
   /** Opens the site in the side panel. */
   readonly onOpen?: (() => void) | undefined;
-  /** The side panel shows it now. */
-  readonly beside?: boolean | undefined;
 }
 
 export interface ChangeCardProps {
@@ -224,8 +222,8 @@ function OpenCard({
                 a hover only cross-fades them, so the presses under it never move. */}
             <div className="grid min-h-5">
               <LineLayer shown={shown?.leads === undefined}>
-                {run === undefined ? (
-                  <Text variant={model.tone === "failed" ? "error" : "remark"}>{model.word}</Text>
+                {run === undefined && model.line !== undefined ? (
+                  <Text variant={model.tone === "failed" ? "error" : "remark"}>{model.line}</Text>
                 ) : null}
               </LineLayer>
               {model.presses.map((press) =>
@@ -323,7 +321,10 @@ function CardMenu({
   );
 }
 
-/** Its site, scaled into the frame; a press, or Open beside, opens it in the side panel. */
+/**
+ * Its site, scaled into the frame, with which version it shows named under it; pressed, it opens
+ * in the side panel, its one way there.
+ */
 function Picture({
   model,
   site,
@@ -333,39 +334,44 @@ function Picture({
 }) {
   const says =
     model.shows === "draft" ? CHANGE_CARD_WORDS.draftShows : CHANGE_CARD_WORDS.previewShows;
+  const frame = (
+    <PictureFrame className="aspect-video w-full" waiting={site.url === undefined}>
+      {site.url === undefined ? null : (
+        <iframe
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 left-0 h-[400%] w-[400%] origin-top-left scale-25 border-0"
+          sandbox="allow-scripts"
+          src={site.url}
+          tabIndex={-1}
+          title={says}
+        />
+      )}
+    </PictureFrame>
+  );
   return (
     <div className="grid min-w-0 content-start gap-1.5">
-      <PictureFrame
-        className="aspect-video w-full"
-        render={
-          site.onOpen === undefined ? undefined : (
-            <Button aria-label={says} onClick={site.onOpen} variant="bare" />
-          )
-        }
-        waiting={site.url === undefined}
-      >
-        {site.url === undefined ? null : (
-          <iframe
-            aria-hidden="true"
-            className="pointer-events-none absolute top-0 left-0 h-[400%] w-[400%] origin-top-left scale-25 border-0"
-            sandbox="allow-scripts"
-            src={site.url}
-            tabIndex={-1}
-            title={says}
-          />
-        )}
-      </PictureFrame>
-      <div className="flex min-w-0 items-center gap-1">
-        <Text className="min-w-0 flex-1" truncate variant="note">
-          {says}
-        </Text>
-        {site.onOpen === undefined ? null : (
-          <Button onClick={site.onOpen} size="xs" variant="ghost-aside">
-            <PanelRightIcon />
-            {site.beside === true ? CHANGE_CARD_WORDS.shownBeside : CHANGE_CARD_WORDS.openBeside}
-          </Button>
-        )}
-      </div>
+      {site.onOpen === undefined ? (
+        frame
+      ) : (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                aria-label={`${CHANGE_CARD_WORDS.openBeside}: ${says}`}
+                className="block w-full"
+                onClick={site.onOpen}
+                variant="bare"
+              />
+            }
+          >
+            {frame}
+          </TooltipTrigger>
+          <TooltipPopup>{CHANGE_CARD_WORDS.openBeside}</TooltipPopup>
+        </Tooltip>
+      )}
+      <Text truncate variant="note">
+        {says}
+      </Text>
     </div>
   );
 }

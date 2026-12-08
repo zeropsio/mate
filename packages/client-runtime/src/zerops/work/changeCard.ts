@@ -8,7 +8,13 @@
 import { elapsedWords } from "@t3tools/shared/timeWords";
 
 import { changePressWords } from "../applicationLadder.ts";
-import { PLACE_WORDS, PROCESS_PRESS_WORDS, PROCESS_STEP_WORDS, STOP_WORDS } from "../phaseWords.ts";
+import {
+  CHECKING_WORD,
+  PLACE_WORDS,
+  PROCESS_PRESS_WORDS,
+  PROCESS_STEP_WORDS,
+  STOP_WORDS,
+} from "../phaseWords.ts";
 import {
   draftAcceptor,
   whoIsReader,
@@ -68,8 +74,10 @@ export interface ChangeCardModel {
   readonly tone: WorkStanding["tone"];
   /** Work runs at its stop: the stop breathes. */
   readonly pulse: boolean;
-  /** The line under the path: where it stands. */
+  /** Where it stands, said beside the stop on the minimised row. */
   readonly word: string;
+  /** The line under the path: its word, none where the word only names the stop the path lights. */
+  readonly line?: string | undefined;
   /** The crew whose work it is, named after the title (`crewNameOf`). */
   readonly crewName?: string | undefined;
   readonly presses: ReadonlyArray<ChangeCardPress>;
@@ -99,7 +107,6 @@ export interface ChangeCardFacts {
 export const CHANGE_CARD_WORDS = {
   open: (number: number) => `Open #${String(number)}: what changed, every version`,
   openBeside: "Open beside",
-  shownBeside: "Shown beside",
   more: "More",
   stop: "Stop",
   happens: "What happens",
@@ -112,25 +119,24 @@ export const CHANGE_CARD_WORDS = {
   previewShows: "Preview · accepted version",
   merge: "Merge",
   leaveRuns: "It goes on if you leave.",
-  checkingLabel: (number: number) => `Checking #${String(number)}`,
+  checkingLabel: CHECKING_WORD,
   checkStep: (part: string, index: number, total: number) =>
     `Building ${part} on its Preview · ${String(index + 1)} of ${String(total)}`,
-  checked: (number: number, took: string | undefined) =>
-    [`Checked · #${String(number)} works on its Preview`, took].filter(Boolean).join(" · "),
+  checked: (took: string | undefined) =>
+    ["Checked · works on its Preview", took].filter(Boolean).join(" · "),
   merged: (since: string | undefined) =>
-    [
-      `Merged · in main${since === undefined ? "" : ` since ${since}`}`,
-      "your users see nothing yet",
-    ].join(" · "),
-  live: (tag: string) => `Live in ${tag}`,
+    [`In main${since === undefined ? "" : ` since ${since}`}`, "your users see nothing yet"].join(
+      " · ",
+    ),
+  live: (tag: string) => `Your users have it in ${tag}`,
   leadsAccept: "Checks this exact version on its own Preview.",
   leadsAcceptNoMerge: "Checks this exact version on its own Preview; then someone merges it.",
-  leadsMerge: (number: number) =>
-    `Adds #${String(number)} to main, the code every next version is built from.`,
+  leadsMerge: "Adds it to main, the code every next version is built from.",
   putLive: (app: string) => `Put ${app} live…`,
-  putLiveLine: (app: string) => `Sets up Production: ${app} at a public address, for your users.`,
+  putLiveLine: "Sets up Production at a public address.",
   release: (tag: string) => `Put ${tag} live…`,
-  releaseLine: "Builds what is merged on Production, for your users.",
+  releaseLine: "Builds what is merged on Production.",
+  carries: "It goes out with this release",
   stage: "Try it on a Stage…",
   stageLine: "Optional: everything merged runs together at its own address first.",
 } as const;
@@ -278,7 +284,7 @@ export function changeCard(
         return {
           ...base,
           run: {
-            label: CHANGE_CARD_WORDS.checkingLabel(facts.number),
+            label: CHANGE_CARD_WORDS.checkingLabel,
             steps: process.check.map((part, index) =>
               CHANGE_CARD_WORDS.checkStep(part.name, index, total),
             ),
@@ -294,14 +300,14 @@ export function changeCard(
         if (!whoIsReader(process.merger, reader)) return base;
         return {
           ...base,
-          word: CHANGE_CARD_WORDS.checked(facts.number, tookWords(process.checkTookMs)),
+          word: CHANGE_CARD_WORDS.checked(tookWords(process.checkTookMs)),
           presses: [
             {
               act: "merge",
               label: CHANGE_CARD_WORDS.merge,
               look: "primary",
               toward: 2,
-              leads: process.mergeSays ?? CHANGE_CARD_WORDS.leadsMerge(facts.number),
+              leads: process.mergeSays ?? CHANGE_CARD_WORDS.leadsMerge,
             },
           ],
         };
@@ -319,7 +325,13 @@ export function changeCard(
         return base;
     }
   })();
-  return { ...model, tips: phaseTips(process, at, facts, model.presses) };
+  // The open card names #N, the stop and the step once each: its line never says the stop again.
+  const line = model.word === STOP_WORDS[at] ? undefined : model.word;
+  return {
+    ...model,
+    ...(line === undefined ? {} : { line }),
+    tips: phaseTips(process, at, facts, model.presses),
+  };
 }
 
 /** What stops it short of its merge: its words, and its press where the step is the reader's. */
@@ -347,7 +359,7 @@ function mergedOffers(
     offers.push({
       act: "put-live",
       title: CHANGE_CARD_WORDS.putLive(facts.app),
-      line: CHANGE_CARD_WORDS.putLiveLine(facts.app),
+      line: CHANGE_CARD_WORDS.putLiveLine,
     });
   else if (process.release !== undefined) {
     const { tag, state } = process.release;
@@ -362,7 +374,7 @@ function mergedOffers(
             act: "open-release",
             title: PROCESS_PRESS_WORDS.openRelease(tag).label,
             line: [
-              PROCESS_STEP_WORDS.goesOut(tag),
+              CHANGE_CARD_WORDS.carries,
               state === "failed" ? PROCESS_STEP_WORDS.releaseFailed : undefined,
             ]
               .filter(Boolean)
