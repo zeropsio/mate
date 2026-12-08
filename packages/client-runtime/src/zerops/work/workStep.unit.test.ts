@@ -1,6 +1,7 @@
 import { HqEnvironmentId } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import type { HqWork, HqWorkAsk } from "@t3tools/shared/hqWork";
+import { HqWorkVerdict, type HqWork, type HqWorkAsk } from "@t3tools/shared/hqWork";
+import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
 import { acceptingPreviewBuild } from "../__fixtures__/acceptingPreviewBuild.ts";
@@ -9,7 +10,13 @@ import {
   overviewStandingLiterals,
   standingLiterals,
 } from "../standingLiterals.ts";
-import { workNeedWord, workStep, type WorkStepApp, type WorkStepRow } from "./workStep.ts";
+import {
+  changeWorkStep,
+  workNeedWord,
+  workStep,
+  type WorkStepApp,
+  type WorkStepRow,
+} from "./workStep.ts";
 
 const reader = {
   mateName: "Wren",
@@ -614,6 +621,34 @@ it("WSA42: M2 keeps Stage recovery on the merge whose build failed", () => {
     { ...merged, failed: ["stage"], ask: ask("fix") },
     { cell: "M2", primary: "recover", tone: "failed", waits: true },
   );
+});
+
+const mergedVerdict = (fields: object) =>
+  Schema.decodeUnknownSync(HqWorkVerdict)({
+    key: "c:web:25",
+    title: "Postcards",
+    state: "merged",
+    stands: null,
+    mine: true,
+    ...fields,
+  });
+
+// witness: packages/shared/src/hqWorkVerdict.ts | failed: Schema.optionalKey(HqWorkFailures), → failures: Schema.optionalKey(HqWorkFailures),
+it("WSA157: A merged change whose own Work record says its Stage deploy failed reads M2 with its Fix press; breaks: the chat card, sheet, Board and Overview read plain Merged with no way to fix Stage", () => {
+  const work = mergedVerdict({ ask: ask("fix"), busy: [], failed: ["stage"] });
+  const step = changeWorkStep({ ...ref, state: "merged", work }, {}, reader);
+  expect({ cell: step.cell, primary: step.primary?.id, tone: step.tone }).toEqual({
+    cell: "M2",
+    primary: "recover",
+    tone: "failed",
+  });
+});
+
+// witness: packages/shared/src/hqWorkVerdict.ts | busy: Schema.optionalKey(HqWorkActivity), → running: Schema.optionalKey(HqWorkActivity),
+it("WSA158: A merged change whose own Work record says Stage deploys it reads M1; breaks: the chat card, sheet, Board and Overview read plain Merged while Stage deploys", () => {
+  const work = mergedVerdict({ ask: null, busy: ["stage"], failed: [] });
+  const step = changeWorkStep({ ...ref, state: "merged", work }, {}, reader);
+  expect({ cell: step.cell, tone: step.tone }).toEqual({ cell: "M1", tone: "busy" });
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | stands?.stage === true ? "M3" : "M4" → stands?.stage === false ? "M3" : "M4"

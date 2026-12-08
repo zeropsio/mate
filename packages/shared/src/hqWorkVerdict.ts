@@ -48,7 +48,20 @@ export const HqWorkKeyStands = Schema.Struct({
   since: Schema.NullOr(Schema.String),
 });
 
-/** HQ's verdict on one Work key, on the change's or task's own record: its title and standing. */
+/** What runs for a Work key now, and what failed for it. */
+export const HqWorkActivity = Schema.Array(Schema.Literals(["preview", "stage", "release"]));
+export const HqWorkFailures = Schema.Array(
+  Schema.Literals(["preview", "stage", "release", "task"]),
+);
+/** Who holds a Work key: a person's Zerops user ID or a Mate's project ID. */
+export const HqWorkHolder = Schema.NullOr(
+  Schema.Struct({ kind: Schema.String, id: Schema.String }),
+);
+
+/**
+ * HQ's verdict on one Work key, on the change's or task's own record: its title and standing, and
+ * the app-work row's activity, failures, holder and acceptance for that key.
+ */
 export const HqWorkVerdict = Schema.Struct({
   key: Schema.String,
   title: Schema.String,
@@ -56,5 +69,10 @@ export const HqWorkVerdict = Schema.Struct({
   stands: Schema.NullOr(HqWorkKeyStands),
   ask: Schema.optionalKey(Schema.NullOr(HqWorkAsk)),
   mine: Schema.optionalKey(Schema.Boolean),
+  busy: Schema.optionalKey(HqWorkActivity),
+  failed: Schema.optionalKey(HqWorkFailures),
+  holder: Schema.optionalKey(HqWorkHolder),
+  acceptedBy: Schema.optionalKey(Schema.String),
+  askedOf: Schema.optionalKey(Schema.String),
 });
 export type HqWorkVerdict = typeof HqWorkVerdict.Type;

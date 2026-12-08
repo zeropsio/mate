@@ -790,7 +790,8 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
     const merge = write("merge");
     const canMerge = evidence?.may?.includes("merge") === true;
     const acceptedBy =
-      row.acceptedByName ?? changePastActor(evidence?.acceptedVersion?.acceptedBy, reader);
+      row.acceptedByName ??
+      changePastActor(row.acceptedBy ?? evidence?.acceptedVersion?.acceptedBy, reader);
     const acceptance =
       row.acceptedBySetting === true
         ? "accepted-by-your-setting"
