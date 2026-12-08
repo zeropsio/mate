@@ -164,6 +164,7 @@ export function mateMenuOffers(
     readonly orgId: string | undefined;
     readonly state: Pick<MateState, "menu" | "operates" | "verbs">;
   },
+  display?: { readonly serverVersion: string | undefined },
 ): { readonly setupOnly: boolean; readonly entries: ReadonlyArray<MateMenuOffer> } {
   const { orgId, state } = viewer;
   const { key, project } = candidate;
@@ -338,5 +339,16 @@ export function mateMenuOffers(
   }
   if (deleteAction !== undefined)
     entries.push({ id: "delete-apart", separator: true }, deleteAction);
+  if (display?.serverVersion !== undefined) {
+    entries.push(
+      { id: "version", separator: true },
+      {
+        id: "server-version",
+        label: `Server ${display.serverVersion}`,
+        disabled: true,
+        intent: { kind: "none" },
+      },
+    );
+  }
   return { setupOnly: false, entries };
 }

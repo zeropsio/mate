@@ -1083,13 +1083,14 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
         { open: births, candidates },
         busyKey,
         { orgId: activeOrganization?.id, state: stateOf(candidate) },
+        { serverVersion: mateRows[candidate.project.id]?.version },
       );
       return {
         setupOnly,
         entries: entries.map(bindMenuOffer),
       };
     },
-    [activeOrganization?.id, bindMenuOffer, births, busyKey, candidates, stateOf],
+    [activeOrganization?.id, bindMenuOffer, births, busyKey, candidates, mateRows, stateOf],
   );
 
   const close = useCallback(() => {
