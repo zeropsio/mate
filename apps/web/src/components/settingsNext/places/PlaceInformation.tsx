@@ -26,8 +26,8 @@ import { ValuesRow } from "../values/ValuesVault";
 import { PlaceAddressRows } from "./PlaceAddressRows";
 import { PlaceBandColumns } from "./PlaceBandColumns";
 import {
-  gitRepositoryReach,
-  placeGitRows,
+  gitStageDelivery,
+  type GitStageDelivery,
   type PlaceResources,
   type SettingsPlaceRow,
 } from "./places.logic";
@@ -37,8 +37,11 @@ import { usePlaceServiceSpend } from "./usePlaceServiceSpend";
 export interface PlaceInformationProps {
   readonly groupId: string;
   readonly place: SettingsPlaceRow;
-  /** The place's standing row (what runs there), first in its band. */
-  readonly standing: ReactNode;
+  /**
+   * The place's standing row (what runs there), first in its band; a Git Stage's says where it
+   * delivers.
+   */
+  readonly standing: (delivery?: GitStageDelivery) => ReactNode;
 }
 
 const UNREAD_ACCESS = Atom.make<SettingsAccessRead>({ projects: {}, stages: {} });
@@ -138,53 +141,45 @@ export function PlaceInformationRows({
   /** What each of its services cost over the last 30 days (`placeSpend`). */
   readonly spend?: PlaceSpendRead | undefined;
 }) {
-  const git = place.git;
+  const git = place.git?.kind === "target" ? place.git : undefined;
   return (
     <PlaceBandColumns
       end={
-        resources === undefined ? undefined : (
+        git !== undefined ? (
+          <PlaceHostResources />
+        ) : resources === undefined ? undefined : (
           <PlaceResourceRows resources={resources} spend={spend} />
         )
       }
       start={
         <>
-          {standing}
-          {git?.kind !== "target" ? (
+          {standing(git === undefined ? undefined : gitStageDelivery(git, gitAccess))}
+          {git === undefined ? (
             <PlaceAddressRows
               addressesLink={addressesLink}
               onRetry={onRetryAddresses}
               place={place}
               read={addresses}
             />
-          ) : (
-            placeGitRows(git).map(({ key, branch, label, href, reachOf }) => {
-              const row = {
-                holdLine: true,
-                line:
-                  git.checkFailed === true ? (
-                    <Text variant="error">CI failed</Text>
-                  ) : reachOf === undefined ? undefined : (
-                    gitRepositoryReach(gitAccess, reachOf)
-                  ),
-                size: "sm",
-                title: (
-                  <>
-                    {branch} <Text variant="remark">{label}</Text>
-                  </>
-                ),
-              } as const;
-              return href === undefined ? (
-                <Row key={key} {...row} />
-              ) : (
-                <Row externalHref={href} key={key} {...row} />
-              );
-            })
-          )}
+          ) : null}
           {vault === undefined ? null : (
             <ValuesRow line={vault.line} render={vault.link} verb={vault.kind} />
           )}
         </>
       }
+    />
+  );
+}
+
+/** A Git Stage's resources: its Git host runs what it delivers, so Zerops meters nothing. */
+function PlaceHostResources() {
+  return (
+    <Row
+      data-place-resources-host=""
+      holdLine
+      line="Not on Zerops: its host runs it"
+      size="sm"
+      title="Resources"
     />
   );
 }

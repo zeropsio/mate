@@ -78,14 +78,14 @@ it("SNL2: Places offers Stage setup and Draft settings changes only to people wh
   });
 });
 
-// witness: apps/web/src/components/settingsNext/places/PlaceInformation.tsx | externalHref={href} → externalHref={git.links[0]?.repository ?? href}
-it("SNL3: A Git Stage opens its confirmed destination branch from its repository row.", () => {
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | href: only?.href, → href: only?.repository,
+it("SNL3: A Git Stage opens its confirmed destination branch from its standing row.", () => {
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(stateElement(places, "git-stage"));
   const stage = container.querySelector('[data-settings-place-row="stage"]');
-  expect(
-    stage?.querySelector('a[href="https://github.com/example/weather/tree/weather-stage"]'),
-  ).not.toBeNull();
+  expect(stage?.querySelector("a[data-settings-place-standing]")?.getAttribute("href")).toBe(
+    "https://github.com/example/weather/tree/weather-stage",
+  );
   expect(stage?.querySelector("[data-settings-addresses]")).toBeNull();
 });
 
@@ -345,13 +345,16 @@ it("SNL14: A place's resources hold their room while they are read and stand abs
   ).toBeUndefined();
 });
 
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | return { key: repo, branch: git.branch, href, label: address, reachOf: repo }; → return { key: repo, branch: git.branch, href, label: repo, reachOf: repo };
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | git.links.map(({ repository }) => repository.replace(/^https?:\/\//u, "")) → git.links.map(({ repo }) => repo)
 it("SNL15: A Stage delivered to a Git branch reads on Places as that branch and the address it is pushed to, never as a row of the project's repository that feeds it; breaks: the Stage shows the repository's name where Overview and the pill show its branch", () => {
-  const html = renderToStaticMarkup(stateElement(places, "git-stage"));
-  const [, stage = ""] = html.split('data-settings-place-row="stage"');
-  expect(stage).toContain("weather-stage");
-  expect(stage).toContain("github.com/example/weather<");
-  expect(stage).not.toMatch(/>issues</u);
+  const container = document.createElement("div");
+  container.innerHTML = renderToStaticMarkup(stateElement(places, "git-stage"));
+  const line =
+    container.querySelector('[data-settings-place-row="stage"] [data-slot="row-line"]')
+      ?.textContent ?? "";
+  expect(line).toContain("weather-stage");
+  expect(line).toContain("github.com/example/weather");
+  expect(line).not.toMatch(/\bissues\b/u);
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | const BAND_ORDER = ["dev", "stage", "stage-slot", "production"] as const; → const BAND_ORDER = ["dev", "production", "stage", "stage-slot"] as const;
@@ -444,4 +447,17 @@ it("SNL18: Every place's band heads its 30 days' cost and each of its services e
     ],
     period: 0,
   });
+});
+
+// witness: apps/web/src/components/settingsNext/places/PlaceInformation.tsx | <PlaceHostResources /> → null
+it("SNL+1: A Git Stage's band is one row of its standing and where it delivers, and its resources column says its Git host runs it, not Zerops; breaks: the Git Stage stands as a repository row without its standing, or its resources column stands empty as if nothing ran it", () => {
+  const container = document.createElement("div");
+  container.innerHTML = renderToStaticMarkup(stateElement(places, "git-stage"));
+  const band = container.querySelector('[data-settings-place-band="stage"]');
+  const start = [
+    ...(band?.querySelectorAll('[data-place-band-start] [data-slot="row-title"]') ?? []),
+  ].map((title) => title.textContent);
+  expect(start).toEqual(["CI passed."]);
+  expect(band?.querySelector("[data-place-band-end] [data-place-resources-host]")).not.toBeNull();
+  expect(band?.querySelector("[data-place-resources]")).toBeNull();
 });

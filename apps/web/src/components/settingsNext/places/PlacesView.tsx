@@ -24,6 +24,7 @@ import {
   placeBands,
   placeOf,
   placeSourceLine,
+  type GitStageDelivery,
   type PlaceBandKind,
   type SettingsPlaceRow,
 } from "./places.logic";
@@ -74,10 +75,15 @@ export function PlacesView({
     const selected = row === chosen;
     const gitPlace = row.git?.kind === "target";
     const repository = gitPlace && row.git?.links.length === 1 ? row.git.links[0] : undefined;
-    const standing =
-      !gitPlace || (row.state === "failing" && row.git?.checkFailed !== true) ? (
-        <PlaceStandingRow action={actions?.(row)} fixer={fixer} groupId={groupId} row={row} />
-      ) : null;
+    const standing = (delivery?: GitStageDelivery) => (
+      <PlaceStandingRow
+        action={actions?.(row)}
+        delivery={delivery}
+        fixer={fixer}
+        groupId={groupId}
+        row={row}
+      />
+    );
     return (
       <section
         className="grid min-w-0 grid-cols-1 gap-2"
@@ -113,7 +119,7 @@ export function PlacesView({
           variant={row.slot ? "slot" : "default"}
         >
           {row.slot || row.hidden ? (
-            <PlaceBandColumns start={standing} />
+            <PlaceBandColumns start={standing()} />
           ) : (
             <Information groupId={groupId} place={row} standing={standing} />
           )}
@@ -209,11 +215,14 @@ function PlaceMark({
 
 function PlaceStandingRow({
   action,
+  delivery,
   fixer,
   groupId,
   row,
 }: {
   readonly action: PlaceAction | undefined;
+  /** Where a Git Stage delivers, ahead of its standing's reason; its branch opens from the row. */
+  readonly delivery: GitStageDelivery | undefined;
   readonly fixer:
     | { readonly mate: string; readonly ask: (problem: FixProblem) => void }
     | undefined;
@@ -242,6 +251,7 @@ function PlaceStandingRow({
   // A place built from a branch names it in its line, ahead of its standing.
   const source = row.git?.kind === "source" ? row.git : undefined;
   const line = [
+    delivery?.line,
     source === undefined ? undefined : placeSourceLine(source),
     source?.checkFailed === true ? <Text variant="error">CI failed</Text> : undefined,
     said ? (
@@ -254,23 +264,30 @@ function PlaceStandingRow({
       row.text
     ) : undefined,
   ].filter((part) => part !== undefined && part !== null && part !== "");
+  const shared = {
+    "data-settings-place-standing": "",
+    holdLine: true,
+    line:
+      line.length === 0
+        ? undefined
+        : line.map((part, index) => (
+            <Fragment key={index}>
+              {index === 0 ? null : " · "}
+              {part}
+            </Fragment>
+          )),
+    lineWraps: row.state === "failing",
+    size: "sm",
+    title,
+  } as const;
+  // A Git Stage's row opens the branch it delivers to, unless it offers a control.
+  const branch = control == null && host === undefined ? delivery?.href : undefined;
+  if (branch !== undefined) return <Row {...shared} externalHref={branch} />;
   return (
     <Row
+      {...shared}
       control={control}
       controlStays
-      data-settings-place-standing=""
-      holdLine
-      line={
-        line.length === 0
-          ? undefined
-          : line.map((part, index) => (
-              <Fragment key={index}>
-                {index === 0 ? null : " · "}
-                {part}
-              </Fragment>
-            ))
-      }
-      lineWraps={row.state === "failing"}
       meta={
         row.since === undefined && host === undefined ? undefined : (
           <span className="flex items-center gap-3">
@@ -285,8 +302,6 @@ function PlaceStandingRow({
           <Link {...previewWindowLocation(groupId, host)} rel="noreferrer" target="_blank" />
         )
       }
-      size="sm"
-      title={title}
     />
   );
 }

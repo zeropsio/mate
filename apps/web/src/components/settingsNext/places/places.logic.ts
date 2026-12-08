@@ -86,21 +86,34 @@ function gitBranchLinks(
   });
 }
 
+/** Where a Git Stage delivers, said in its standing row's line, and the branch that row opens. */
+export interface GitStageDelivery {
+  readonly line: string;
+  readonly href: string | undefined;
+}
+
 /**
- * A Stage delivered to a Git branch: one row per repository naming the branch and the address it
- * is pushed to, opening the branch, never the project's repository that feeds it. A Stage built
- * from a branch names it in its version row instead.
+ * Where a Stage delivered to a Git branch delivers: the branch and the address of each repository
+ * it is pushed to, never the project's repository that feeds it, with who can read the one
+ * repository and its branch to open. A Stage built from a branch names it in its version row instead.
  */
-export function placeGitRows(git: NonNullable<SettingsPlaceRow["git"]>) {
-  if (git.links.length === 0) {
-    return [
-      { key: git.branch, branch: git.branch, href: undefined, label: "branch", reachOf: undefined },
-    ];
-  }
-  return git.links.map(({ repo, repository, href }) => {
-    const address = repository.replace(/^https?:\/\//u, "");
-    return { key: repo, branch: git.branch, href, label: address, reachOf: repo };
-  });
+export function gitStageDelivery(
+  git: NonNullable<SettingsPlaceRow["git"]>,
+  access: SettingsAccessRead["stages"][string],
+): GitStageDelivery {
+  const only = git.links.length === 1 ? git.links[0] : undefined;
+  const addresses = git.links.map(({ repository }) => repository.replace(/^https?:\/\//u, ""));
+  return {
+    line: [
+      addresses.length === 0
+        ? `Delivers to the ${git.branch} branch`
+        : `Delivers to ${git.branch} on ${addresses.join(", ")}`,
+      only === undefined ? undefined : gitRepositoryReach(access, only.repo),
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    href: only?.href,
+  };
 }
 
 /** A Stage built from a branch names it in its version row, with its repositories where it builds from several. */
@@ -443,7 +456,7 @@ export function placeAddressSummary(kind: SettingsPlaceRow["kind"], read: PlaceA
   );
 }
 
-export function gitRepositoryReach(
+function gitRepositoryReach(
   read: SettingsAccessRead["stages"][string],
   repo: string,
 ): string | undefined {

@@ -2,7 +2,7 @@ next: SNL19
 
 - SNL1 — Settings renders Production and Stage standing in the place owner's words.
 - SNL2 — Places offers Stage setup and Draft settings changes only to people who can change the project structure.
-- SNL3 — A Git Stage opens its confirmed destination branch from its repository row.
+- SNL3 — A Git Stage opens its confirmed destination branch from its standing row.
 - SNL4 — Draft settings wait for their first read, show when settings are unavailable, and name the chosen mode when it is known.
 - SNL6 — Add a Stage opens that project's Stage setup over Places and closing it leaves Places open.
 - SNL7 — A Stage's version opens that Stage in the preview window.
@@ -17,3 +17,4 @@ next: SNL19
 - SNL16 — Places draws Dev first, then each Stage and the offer of another, then Production, in the order work moves; breaks: Production stands above the Stage that feeds it
 - SNL17 — Every place's band holds what runs there, its first two addresses with the rest counted, Domains and ports and its Vault in one column, and its services' resources in the other; breaks: a band drops its resources or lists every address
 - SNL18 — Every place's band heads its 30 days' cost and each of its services ends with its own, under the list's period; a viewer Zerops refuses billing to sees no cost, no period and no zero, while the services and their meters stay; breaks: a viewer without billing reads $0.00 beside every service, or a band names no cost
+- SNL+1 — A Git Stage's band is one row of its standing and where it delivers, and its resources column says its Git host runs it, not Zerops; breaks: the Git Stage stands as a repository row without its standing, or its resources column stands empty as if nothing ran it
