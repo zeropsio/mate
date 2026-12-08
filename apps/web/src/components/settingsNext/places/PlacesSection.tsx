@@ -15,11 +15,11 @@ import { ReadAccessAsk } from "~/components/zerops/projects/ReadAccessRequests";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { toastManager } from "~/lib/toasts";
 import { useAccountOrgId } from "~/zerops/accountData";
-import { useProjectFixer } from "~/zerops/fixMates";
+import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { useProjectInventoryEntry } from "~/zerops/projectsInventory";
-import { useOpenPutLive, usePutLiveOffered } from "~/zerops/putLive";
+import { useOpenPutLive } from "~/zerops/putLive";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { useAppMergers } from "~/zerops/useAppMergers";
 import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
@@ -36,6 +36,7 @@ import { PlaceSubPage } from "./PlaceSubPage";
 import { ServicesByPlaceRead } from "./ServicesByPlace";
 import type { PlaceSubPageId, SettingsSearch } from "../settingsNext.logic";
 import { useSettingsPlaceRows } from "./useSettingsPlaceRows";
+import { useProjectOffers } from "~/zerops/projectDoor";
 
 export function PlacesSection({
   application,
@@ -98,9 +99,9 @@ export function PlacesSection({
       : undefined;
   const stage = stageStanding(flow, undefined);
   const { rows, hiddenById, repairs, finishing } = useSettingsPlaceRows(application, groupId);
-  const fixer = useProjectFixer(
-    groupId,
-    rows.some(({ problem }) => problem !== undefined),
+  const [fixer] = useFixMates(
+    rows.some(({ problem }) => problem !== undefined) ? { projectId: groupId, groupId } : undefined,
+    "operated",
   );
   const asks = useReadAccessRequests(hiddenById.size > 0);
   const production = groupFlow?.production;
@@ -116,7 +117,8 @@ export function PlacesSection({
       : undefined;
   const outside = production?.kind === "outside";
   const outsideAddress = flow?.outside?.target;
-  const mayPutLive = usePutLiveOffered(groupId);
+  // Put it live as HQ offers it, while none of its environments is being created.
+  const mayPutLive = useProjectOffers(groupId).putLive && available;
   const outsideName =
     outsideControl.editable === true &&
     (production?.kind === "absent" || (outside && outsideAddress !== undefined))

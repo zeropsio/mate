@@ -1,5 +1,5 @@
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
-import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
+import { UNREAD_REPOSITORIES, useProjectOffers } from "~/zerops/projectDoor";
 import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
@@ -20,10 +20,10 @@ import {
 } from "~/components/settingsNext/overview/overview.logic";
 import { useSettingsPlaceRows } from "~/components/settingsNext/places/useSettingsPlaceRows";
 import { useAddMateDoor } from "~/zerops/addMateDoor";
-import { useProjectFixer } from "~/zerops/fixMates";
+import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useAddMate } from "~/zerops/newMate";
-import { useOpenPutLive, usePutLiveOffered } from "~/zerops/putLive";
+import { useOpenPutLive } from "~/zerops/putLive";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useNeedsYou } from "~/zerops/useNeedsYou";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -137,12 +137,15 @@ function ProjectOverviewRead<T>({
       : members
           ?.toSorted((left, right) => needsSomeone(right) - needsSomeone(left))
           .slice(0, matesShown);
-  const canPutLive = usePutLiveOffered(groupId);
+  const canPutLive = useProjectOffers(groupId).putLive;
   const openPutLive = useOpenPutLive();
   const askFix = useAskMateToFix();
   const failing = placeRows.find(({ problem }) => problem !== undefined);
   const problem = failing?.problem;
-  const fixer = useProjectFixer(groupId, problem !== undefined);
+  const [fixer] = useFixMates(
+    problem === undefined ? undefined : { projectId: groupId, groupId },
+    "operated",
+  );
   const releaseReading =
     !flow?.releasesKnown &&
     detail.read !== "read" &&

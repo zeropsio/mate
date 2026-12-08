@@ -21,12 +21,7 @@ import {
 } from "~/zerops/accountOperations";
 import { useCompactProjectFlows } from "~/zerops/projectFlows";
 import { useProjectInventoryEntry } from "~/zerops/projectsInventory";
-import {
-  usePutLive,
-  usePutLiveOffered,
-  usePutLiveStanding,
-  type PutLiveAsk,
-} from "~/zerops/putLive";
+import { usePutLive, usePutLiveStanding, type PutLiveAsk } from "~/zerops/putLive";
 import {
   putLiveCorePackage,
   putLiveOf,
@@ -63,6 +58,7 @@ import {
   proposedEnvironmentName,
   READING_PEOPLE,
 } from "./ZeropsEnvironmentCreationDialog.logic";
+import { useProjectOffers } from "~/zerops/projectDoor";
 
 export function PutLiveFrame({
   open,
@@ -266,7 +262,7 @@ function PutLiveSheetContainer({
   const orgId = useZeropsSession().activeOrganization?.id;
   const project = entry?.group.name ?? "The project";
   const work = useAppWork(ask.groupId);
-  const setUpOffered = usePutLiveOffered(ask.groupId);
+  const setUpOffered = useProjectOffers(ask.groupId).putLive;
   const detail = useHqAppDetail(ask.groupId);
   const current = useMemo(() => releaseOfferRows(work), [work]);
   const changes = "changes" in press ? press.changes : current;
