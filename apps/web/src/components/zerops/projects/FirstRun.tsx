@@ -13,7 +13,7 @@
  *
  * One who may not start a project is told why the page is empty, under a face that waits.
  */
-import type { ZeropsMateFace } from "@t3tools/client-runtime/zerops";
+import { recordedMateFace, type ZeropsMateFace } from "@t3tools/client-runtime/zerops";
 import { Building2Icon, PlusIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
@@ -44,8 +44,8 @@ import {
 } from "../ZeropsNewProjectForm";
 import { firstRunWords } from "./firstRun.logic";
 
-/** Who waits with a person who may not start a project: nobody yet, in the slate face. */
-const NOBODY: ZeropsMateFace = { tint: "slate", shape: "squircle" };
+/** Who waits with a person who may not start a project: nobody yet, in the unread face. */
+const NOBODY: ZeropsMateFace = recordedMateFace(undefined);
 
 /** The screen, wired: it holds the whole window while it stands. */
 export function FirstRunScreen({ reachesEveryProject }: { readonly reachesEveryProject: boolean }) {

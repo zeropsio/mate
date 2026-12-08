@@ -18,6 +18,7 @@ import { useEffect, useMemo, useRef } from "react";
 
 import { hqCreditUrl } from "~/zerops/hqCredit";
 import { mateOpeningPhrase } from "~/zerops/mateComing";
+import { recordedMateFace } from "@t3tools/client-runtime/zerops";
 import { tryCreationAgain, useCreation, useCreationEnds } from "~/zerops/creations";
 import {
   creationEnds,
@@ -43,11 +44,10 @@ import { MateEmptyStateView, type MateEmptyComing } from "./ZeropsMateEmptyState
 import { LadderFilm } from "./ladderFilm";
 import { useLadderFilmVisit } from "./ladderFilm/visit";
 
-/** Who a creation this tab does not hold is: nobody it can name, in the slate face. */
+/** Who a creation this tab does not hold is: nobody it can name, in the unread face. */
 const NOBODY = {
   name: "This Mate",
-  tint: "slate",
-  shape: "squircle",
+  ...recordedMateFace(undefined),
   project: undefined,
   connected: false,
 } as const;

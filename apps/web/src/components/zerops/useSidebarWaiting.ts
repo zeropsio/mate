@@ -13,6 +13,7 @@ import {
   mateShapeOf,
   projectNameInApp,
   readZeropsMembership,
+  recordedMateFace,
 } from "@t3tools/client-runtime/zerops";
 import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
 import { crewRunStanding } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
@@ -133,8 +134,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
         ...(view?.place ?? {
           projectId: projectId ?? "",
           name: "Mate",
-          tint: "slate",
-          shape: MATE_SHAPE_OF_TINT.slate,
+          ...recordedMateFace(undefined),
         }),
         kind,
         face: "needs",

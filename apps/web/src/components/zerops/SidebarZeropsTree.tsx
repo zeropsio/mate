@@ -75,7 +75,7 @@ import { mateStatusOf } from "@t3tools/client-runtime/data/mateStatus";
  * container going to sleep changes a face rather than rearranging the menu.
  * Grouping is `buildCanonicalGroupTree`, the same derivation the projects screen
  * uses, so the two surfaces can never disagree about which project an
- * environment is in; the colours are each Mate's recorded face (`mateTintOf`), likewise
+ * environment is in; the colours are each Mate's recorded face (`mateRow.face`), likewise
  * shared. Which pull requests are a Mate's to answer for, and what the
  * chips say, are read from `groupFlow` — the same derivation the projects
  * page draws from, including recipe changes, so a chip never says what the

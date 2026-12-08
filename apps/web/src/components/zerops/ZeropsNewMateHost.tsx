@@ -20,7 +20,7 @@
  */
 import { useSharedBirths } from "~/zerops/sharedBirths";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { generateBotName, newMateTint } from "@t3tools/client-runtime/zerops";
+import { generateBotName, newMateTint, recordedMateFace } from "@t3tools/client-runtime/zerops";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { ScopedThreadRef } from "@t3tools/contracts";
@@ -218,7 +218,7 @@ function NewMateDialog({
   const begin = (choice: EnvironmentCreationChoice): string | null => {
     if (activeOrganization === null || addOffer.kind !== "allowed") return null;
     const { name } = choice;
-    const face = choice.face ?? { tint: "slate", shape: "squircle" };
+    const face = choice.face ?? recordedMateFace(undefined);
     const tier = choice.recipe.kind === "tier" ? choice.recipe.yaml : undefined;
     // Its own id, its view's: a random one, as a New project's group's.
     const id = randomUUID();

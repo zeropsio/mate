@@ -81,6 +81,7 @@ import {
   resolvePrimaryConversation,
   type ZeropsMateFace,
   readMateFace,
+  recordedMateFace,
 } from "@t3tools/client-runtime/zerops";
 import type { SharedBirth } from "@t3tools/client-runtime/data";
 import {
@@ -227,8 +228,8 @@ import { Failure, FailureDetails, FailureWords } from "~/components/ui/failure";
 /** No container levels: this page's menu verbs are its birth's and Delete, neither a level's. */
 const NO_LEVELS: ReadonlyMap<string, MateContainerLevel> = new Map();
 
-/** The slate face a Mate wears where nobody picked one. */
-const NO_FACE: ZeropsMateFace = { tint: "slate", shape: "squircle" };
+/** The face a Mate wears where nobody picked one: the unread face (`recordedMateFace`). */
+const NO_FACE: ZeropsMateFace = recordedMateFace(undefined);
 
 const EMPTY_SHELL_STATUS =
   Atom.make<import("@t3tools/client-runtime/state/shell").EnvironmentShellStatus>("empty");

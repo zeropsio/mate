@@ -367,7 +367,6 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
     [activeOrganization?.id, candidates, hqStructure, projectOrder],
   );
   const taken = useTakenBotNames();
-  // Every Mate's tint as every surface draws it: the face a Change face dialog opens on.
   /** What is offered of each project and of the organization: drawn here, decided from Zerops roles. */
   const mateOffersOf = useMateOffers();
   /**

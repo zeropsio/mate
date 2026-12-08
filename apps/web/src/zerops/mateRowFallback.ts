@@ -3,14 +3,13 @@
  * or the account store answers: no Mate, called "Mate", not up, wearing the unread face.
  */
 import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
+import { recordedMateFace } from "@t3tools/client-runtime/zerops";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
+import type { MateTintId } from "@t3tools/shared/brand";
 import { Atom } from "effect/reactivity";
 
-type MateTint = MateRowFacts["face"]["tint"];
-
-/** The tint of a Mate whose row is not read: the door's unread face. */
-const UNREAD_TINT: MateTint = "slate";
-const UNREAD_FACE: MateRowFacts["face"] = { tint: UNREAD_TINT, shape: "squircle" };
+/** The face of a Mate whose row is not read: the door's unread face (`recordedMateFace`). */
+const UNREAD_FACE = recordedMateFace(undefined);
 
 export const NO_MATE_ROW = Atom.make<MateRowFacts>({
   mate: false,
@@ -34,7 +33,10 @@ export function rowFace(
 }
 
 /** `mate.face`'s tint of `projectId` in the organization's rows. */
-export function rowTint(rows: Readonly<Record<string, MateRowFacts>>, projectId: string): MateTint {
+export function rowTint(
+  rows: Readonly<Record<string, MateRowFacts>>,
+  projectId: string,
+): MateTintId {
   return rowFace(rows, projectId).tint;
 }
 
