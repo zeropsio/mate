@@ -151,7 +151,6 @@ import { useAccountOperations } from "~/zerops/accountOperations";
 import { submitZeropsWrite, writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { sharedBirthsAtom } from "@t3tools/client-runtime/data";
-import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { useBirthActions } from "~/zerops/useBirthActions";
 import { useSharedBirths } from "~/zerops/sharedBirths";
 import { ZeropsOperationEndDialog } from "../ZeropsOperationEnd";
@@ -286,11 +285,9 @@ interface MateActionsInput {
   readonly levels: ReadonlyMap<string, MateContainerLevel>;
 }
 
-const NO_MATE_ROWS = Atom.make<ReturnType<typeof orgMateRows.derive>>({});
 
 export function useMateActions({ levels }: MateActionsInput): MateActions {
   const { activeOrganization, user } = useZeropsSession();
-  const mateFacts = useProjection(orgMateRows, activeOrganization?.id ?? null, NO_MATE_ROWS);
   const operations = useAccountOperations();
   const atomRegistry = useContext(RegistryContext);
   const births = useSharedBirths();
@@ -1086,14 +1083,13 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
         { open: births, candidates },
         busyKey,
         { orgId: activeOrganization?.id, state: stateOf(candidate) },
-        { serverVersion: mateFacts[candidate.project.id]?.version },
       );
       return {
         setupOnly,
         entries: entries.map(bindMenuOffer),
       };
     },
-    [activeOrganization?.id, bindMenuOffer, births, busyKey, candidates, mateFacts, stateOf],
+    [activeOrganization?.id, bindMenuOffer, births, busyKey, candidates, stateOf],
   );
 
   const close = useCallback(() => {
