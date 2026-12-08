@@ -7,8 +7,10 @@ import {
   type HqAppValue,
   type PlacementValue,
 } from "../families/hqNavigation.ts";
+import { settingId, settingScope } from "../families/hqTaskSources.ts";
+import { streamOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
-import { appTasksSignature } from "./hqTaskBoardRefresh.ts";
+import { boardVersion } from "./hqTaskBoardRefresh.ts";
 import { makeTaskSourceSettings } from "./hqTaskSources.ts";
 
 type TaskSourceApi = Parameters<typeof makeTaskSourceSettings>[0]["api"];
@@ -51,7 +53,7 @@ const until = (store: AccountStore, holds: () => boolean) =>
     check();
   });
 
-// witness: packages/client-runtime/src/data/adapters/hqTaskBoardRefresh.ts | return app?.kind === "known" ? app.value.boardRevision : undefined; → return app?.kind === "known" && app.value.boardRevision !== undefined ? JSON.stringify([app.value.boardRevision, app.value.intake?.waiting]) : undefined;
+// witness: packages/client-runtime/src/data/adapters/hqTaskBoardRefresh.ts | return app.value.boardRevision ?? 0; → return (app.value.boardRevision ?? 0) + (app.value.intake?.waiting ?? 0);
 it("AD127: Navigation refreshes the Board only when HQ advances the application's Board revision", () => {
   const store = makeAccountStore(AtomRegistry.make());
   const projectId = "mate";
@@ -82,7 +84,7 @@ it("AD127: Navigation refreshes the Board only when HQ advances the application'
       removals: [],
     });
   };
-  const signature = () => appTasksSignature(store.state(), APP.orgId, APP.appId);
+  const signature = () => boardVersion(store.state(), APP.orgId, APP.appId);
   const updatedApp = {
     ...app,
     boardRevision: 17,
@@ -108,7 +110,7 @@ it("AD127: Navigation refreshes the Board only when HQ advances the application'
   } satisfies PlacementValue;
   try {
     publish(1, app, placement);
-    expect(signature()).toBeUndefined();
+    expect(signature()).toBe(0);
     publish(2, { ...app, boardRevision: 17 }, placement);
     const before = signature();
     expect(before).toBeDefined();
@@ -211,6 +213,60 @@ it("AD136: An application's tasks stay held when the last screen reading them le
     await until(store, () => board()?.length === 2);
     expect(board()).toEqual(fresh);
     releaseAgain();
+  } finally {
+    sources.close();
+    store.close();
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqSettingsReads.ts | again: !current(spec as SettingRead<Family>), → again: true,
+it("AD+1: An application's Board demanded again at the Board revision its held read was sent at is not read again, and is read again once the revision moves; breaks: each opening of a Mate, its pill handed from the stand-in to the conversation, reads the whole Board two or three times", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const navigate = (revision: number, boardRevision: number) =>
+    store.dispatch({
+      kind: "delivery",
+      via: "hq-stream",
+      scopes: [{ scope: hqAppsScope(APP.orgId), generation: 0 }],
+      reset: revision === 1,
+      rows: [
+        {
+          family: "hqApp",
+          id: APP.appId,
+          revision: { kind: "hq", incarnation: "navigation", revision },
+          value: { id: APP.appId, changes: [], boardRevision } satisfies HqAppValue,
+        },
+      ],
+      removals: [],
+    });
+  /** The Board revision the navigation held as each Board read was sent. */
+  const sentAt: Array<number | null> = [];
+  const moved = Promise.withResolvers<void>();
+  const sources = makeTaskSourceSettings({
+    store,
+    api: hqOf({
+      appTasks: () => {
+        const at = boardVersion(store.state(), APP.orgId, APP.appId);
+        sentAt.push(at);
+        if (at === 18) moved.resolve();
+        return Promise.resolve([task("a", "queued", 1)]);
+      },
+    }),
+    makeId: () => "v5",
+  });
+  const live = () =>
+    streamOf(store.state(), settingScope("hqAppTasks", APP)).phase === "live" &&
+    readsOfState(store.state()).fact("hqAppTasks", settingId(APP)).kind === "known";
+  try {
+    navigate(1, 17);
+    const standIn = sources.demandApp("hqAppTasks", APP);
+    await until(store, live);
+    standIn();
+    const conversation = sources.demandApp("hqAppTasks", APP);
+    await until(store, live);
+    navigate(2, 18);
+    await moved.promise;
+    expect(sentAt).toEqual([17, 18]);
+    conversation();
   } finally {
     sources.close();
     store.close();

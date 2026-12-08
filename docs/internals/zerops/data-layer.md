@@ -420,6 +420,8 @@ that answer, ordered after every read begun before it, and reads nothing again. 
 
 - HQ owns the Board's task state. Its `boardRevision` in Navigation signals a committed task
   move and drives the Board re-read (`zeropsio/mate-hq:spec/protocol.md`, The Board's view).
+  A Board held from a read at the revision Navigation holds now is not read again when a screen
+  demands it again.
   A Take's receipt updates its task in the account store. HQ delivers the brief to its Mate.
   The Board reads HQ's `startedAt` for the start the Mate reported.
 

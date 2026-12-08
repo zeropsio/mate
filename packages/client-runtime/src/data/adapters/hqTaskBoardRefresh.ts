@@ -38,13 +38,17 @@ function automatedMates(state: AccountState, orgId: string) {
   return mates.sort(([a], [b]) => a.localeCompare(b));
 }
 
-/** HQ raises the application's Board revision on every committed move of one of its tasks. */
-export function appTasksSignature(state: AccountState, orgId: string, appId: string) {
+/**
+ * The application's Board revision as its navigation holds it, 0 before HQ's first task move;
+ * `null` while the navigation holds no such application. HQ raises it on every committed move of
+ * one of its tasks: a Board read at it is current.
+ */
+export function boardVersion(state: AccountState, orgId: string, appId: string): number | null {
   const read = readsOfState(state);
-  const app = read.members(hqAppsScope(orgId)).ids.includes(appId)
-    ? read.fact("hqApp", appId)
-    : null;
-  return app?.kind === "known" ? app.value.boardRevision : undefined;
+  if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return null;
+  const app = read.fact("hqApp", appId);
+  if (app.kind !== "known") return null;
+  return app.value.boardRevision ?? 0;
 }
 
 /** What moves the organization's spend this month: any automated task's state. */

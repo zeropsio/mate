@@ -52,7 +52,7 @@ import type { ScopeKey } from "../model.ts";
 import { readsOfState, type AccountStore } from "../store.ts";
 import { streamOf } from "../reducer.ts";
 import { commitOwn, makeSettingsReads, type SettingRead } from "./hqSettingsReads.ts";
-import { appTasksSignature, namedTasksAsk, orgTasksSignature } from "./hqTaskBoardRefresh.ts";
+import { boardVersion, namedTasksAsk, orgTasksSignature } from "./hqTaskBoardRefresh.ts";
 
 type TaskSourceApi = TaskSourceWrites &
   Pick<
@@ -173,6 +173,9 @@ export function makeTaskSourceSettings(options: {
       scope: settingScope(family, key),
       link: settingLink(family, key),
       read: read as SettingRead<TaskSourceSetting>["read"],
+      ...(family === "hqAppTasks" && "appId" in key
+        ? { version: () => boardVersion(store.state(), key.orgId, key.appId) }
+        : {}),
     };
   }
 
@@ -182,10 +185,7 @@ export function makeTaskSourceSettings(options: {
     { count: number; readonly check: () => void; readonly stop: () => void }
   >();
   /** While `spec` is demanded, reads it again each time `signature` moves (`hqTaskBoardRefresh`). */
-  const follow = (
-    spec: SettingRead<TaskSourceSetting>,
-    signature: () => string | number | undefined,
-  ) => {
+  const follow = (spec: SettingRead<TaskSourceSetting>, signature: () => string | number) => {
     const id = `${spec.family}:${spec.id}`;
     const held = following.get(id);
     if (held !== undefined) held.count++;
@@ -209,6 +209,11 @@ export function makeTaskSourceSettings(options: {
     };
   };
   /**
+   * What moves an application's tasks: its Board revision. A read begun before the navigation held
+   * it is as current as revision 0, when HQ has moved no task yet.
+   */
+  const boardMoves = (key: AppSettingKey) => boardVersion(store.state(), key.orgId, key.appId) ?? 0;
+  /**
    * What moves an application's named tasks: what moves its tasks' read, or a chapter naming a task
    * the last read did not ask. A chapter gone asks nothing again: what was asked stays the answer.
    */
@@ -216,7 +221,7 @@ export function makeTaskSourceSettings(options: {
     const ask = namedAsk(key);
     const held = readsOfState(store.state()).fact("hqAppNamedTasks", settingId(key));
     return JSON.stringify([
-      appTasksSignature(store.state(), key.orgId, key.appId),
+      boardMoves(key),
       held.kind === "known" && ask.every((id) => held.value.asked.includes(id))
         ? held.value.asked
         : ask,
@@ -246,7 +251,7 @@ export function makeTaskSourceSettings(options: {
     const release = reads.demand(spec);
     const signature =
       spec.family === "hqAppTasks" && "appId" in key
-        ? () => appTasksSignature(store.state(), key.orgId, key.appId)
+        ? () => boardMoves(key)
         : spec.family === "hqAppNamedTasks" && "appId" in key
           ? () => namedTasksSignature(key)
           : spec.family === "hqTaskLimits"

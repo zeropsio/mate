@@ -83,6 +83,12 @@ export interface SettingRead<F extends Family> {
   readonly link: LinkKey;
   /** HQ's answer. */
   readonly read: (signal: AbortSignal) => Promise<FamilyValues[F]>;
+  /**
+   * The version of the setting HQ announces elsewhere (an application's Board revision on its
+   * navigation), `null` while it is not known: a demand reads the setting only when the value held
+   * was not read at the version announced now.
+   */
+  readonly version?: () => string | number | null;
 }
 
 interface Reading {
@@ -104,10 +110,23 @@ export function makeSettingsReads(store: AccountStore) {
       store.dispatch({ kind: "stream", key, now: at, event }),
     );
   const readings = new Map<string, Reading>();
+  /** The version each held value was read at, by setting: kept through a release, as its value is. */
+  const readAt = new Map<string, string | number>();
   const afterWriteSubscriptions = new Set<() => void>();
   const factOf = (spec: SettingRead<Family>) =>
     store.state().facts.get(`${spec.family}:${spec.id}`);
   const keyOf = (spec: SettingRead<Family>) => `${spec.family}:${spec.id}`;
+  /** The value held was read at the version HQ announces now: a demand has nothing to read. */
+  const current = (spec: SettingRead<Family>) => {
+    const version = spec.version?.() ?? null;
+    const held = factOf(spec);
+    return (
+      version !== null &&
+      readAt.get(keyOf(spec)) === version &&
+      held?.access === "allowed" &&
+      held.content.kind === "value"
+    );
+  };
   /** The number of the last read committed, or started before this lifetime's first. */
   const committed = (spec: SettingRead<Family>): number => {
     const revision = factOf(spec)?.revision;
@@ -123,7 +142,7 @@ export function makeSettingsReads(store: AccountStore) {
       const made: Reading = {
         spec: spec as SettingRead<Family>,
         count: 1,
-        again: true,
+        again: !current(spec as SettingRead<Family>),
         started: committed(spec),
       };
       made.fiber = Effect.runFork(
@@ -149,6 +168,7 @@ export function makeSettingsReads(store: AccountStore) {
                     if (factOf(spec)?.content.kind !== "value" || made.again) {
                       made.again = false;
                       const number = ++made.started;
+                      const version = spec.version?.() ?? null;
                       const answer = yield* Effect.result(
                         Effect.tryPromise({ try: spec.read, catch: credentialFailure }),
                       );
@@ -183,6 +203,8 @@ export function makeSettingsReads(store: AccountStore) {
                           } as never,
                         ],
                       });
+                      if (version === null) readAt.delete(key);
+                      else readAt.set(key, version);
                     }
                     yield* signal(spec.scope, { kind: "baseline-committed" });
                     yield* signal(spec.link, { kind: "baseline-committed" });
@@ -301,6 +323,7 @@ export function makeSettingsReads(store: AccountStore) {
         if (entry.fiber) Effect.runFork(Fiber.interrupt(entry.fiber));
       }
       readings.clear();
+      readAt.clear();
     },
   };
 }

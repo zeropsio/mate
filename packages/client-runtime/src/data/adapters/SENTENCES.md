@@ -126,3 +126,4 @@ next: AD141
 - AD134 — An Accept becomes applied after all its HQ deliveries arrive, in either HTTP and stream order, with only the metadata read owned by the change stream
 - AD135 — A failed render sends one HQ report per page for its surface and first 200 characters of the error's first line. Repeated renders of the same failure would flood operator History
 - AD136 — An application's tasks stay held when the last screen reading them lets them go: a screen that reads them again draws them at once while HQ answers afresh, and that answer replaces them in place
+- AD+1 — An application's Board demanded again at the Board revision its held read was sent at is not read again, and is read again once the revision moves; breaks: each opening of a Mate, its pill handed from the stand-in to the conversation, reads the whole Board two or three times
