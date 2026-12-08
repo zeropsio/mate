@@ -4,15 +4,10 @@ import {
   type ThreadId,
   THREAD_JUMP_KEYBINDING_COMMANDS,
 } from "@t3tools/contracts";
-import {
-  hasMate,
-  nameUnderApp,
-  projectNameInApp,
-  readZeropsMembership,
-} from "@t3tools/client-runtime/zerops";
+import { hasMate, readZeropsMembership } from "@t3tools/client-runtime/zerops";
+import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import type { HqMates, HqStructure } from "@t3tools/client-runtime/zerops/hq";
-import { shownProjectName } from "@t3tools/client-runtime/data";
 import type { MateVisibility } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { ThreadDigest } from "@t3tools/shared/mateLink";
 import { toneIdForKind, viewerThreadKind, type ThreadStatus } from "@t3tools/shared/threadStatus";
@@ -231,31 +226,19 @@ function relayedMates(
   ];
 }
 
-/**
- * Each Mate's name by its project, for the chats HQ lists: its project's name in Zerops under its
- * application (`nameUnderApp`), as this client's listing reads it, else as HQ's structure relays it
- * — which may arrive first.
- */
+/** Each Mate's name by its project, for the chats HQ lists: its row's (`mateRow.name`). */
 export function hqChatMateNames(
-  listed: ReadonlyArray<ZeropsCandidate>,
-  structure:
-    | (Pick<HqStructure, "ungrouped"> & {
-        readonly apps: ReadonlyArray<Pick<HqStructure["apps"][number], "name" | "projects">>;
-      })
-    | null,
+  rows: Readonly<Record<string, Pick<MateRowFacts, "mate" | "name">>>,
 ): ReadonlyMap<string, string> {
-  return new Map([
-    ...relayedMates(structure).flatMap(({ projectId, name, app }) =>
-      name === "" ? [] : [[projectId, nameUnderApp(shownProjectName(name), app)] as const],
+  return new Map(
+    Object.entries(rows).flatMap(([projectId, row]) =>
+      row.mate ? [[projectId, row.name] as const] : [],
     ),
-    ...listed
-      .filter(hasMate)
-      .map((row) => [row.project.id, projectNameInApp(row.project)] as const),
-  ]);
+  );
 }
 
 /**
- * Each Mate's application by its project, as `hqChatMateNames` reads it: a Mate's chats are found
+ * Each Mate's application by its project: a Mate's chats are found
  * by the application's name too, its own name being what follows it.
  */
 export function hqChatMateApps(

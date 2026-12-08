@@ -76,7 +76,6 @@ import { ChiefOverviewButton } from "./chief/ChiefOverviewButton";
 import { MateFaceAsMark } from "./primitives";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
-  nameUnderApp,
   readZeropsMembership,
   resolvePrimaryConversation,
   type ZeropsMateFace,
@@ -593,15 +592,15 @@ function ExistingMateComingPage({
         ...body,
         ...(picked === undefined ? {} : { tint: picked.tint, shape: picked.shape }),
       };
-      // Listed before HQ places it: no application to cut its name under, but its creation knows
-      // it, so its name is its own all along.
-      if (readZeropsMembership(candidate.project).groupId !== undefined || app === undefined)
+      // Listed before HQ places it: no application names it yet, but its creation does — the name
+      // it was asked with, its own all along.
+      if (readZeropsMembership(candidate.project).groupId !== undefined || creation === undefined)
         return listed;
       // Its headline keeps saying where it comes up: the listing knows no application yet.
       return {
         ...listed,
-        name: nameUnderApp(candidate.project.name, app),
-        project: listed.project ?? app,
+        name: creation.botName,
+        project: listed.project ?? creation.name,
       };
     }
     // A retained project label is not a Mate identity; only explicit Mate naming survives here —

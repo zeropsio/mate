@@ -8,7 +8,7 @@ import {
   type HqAppDetailRead,
   type HqOperationStanding,
 } from "@t3tools/client-runtime/data";
-import { nameUnderApp, readBirthIntent } from "@t3tools/client-runtime/zerops";
+import { readBirthIntent } from "@t3tools/client-runtime/zerops";
 import type {
   ProjectRepositories,
   RepositoryRole,
@@ -153,12 +153,19 @@ interface DeletionMate {
 
 const NO_DELETION: HqOperationStanding = { kind: "none" };
 
-/** Every Mate that works on the project: the page's own first, then its placements, then births. */
+/** Each Mate's name by its project id, as its row names it (`mateRow.name`). */
+export type DeletionMateNames = Readonly<Record<string, { readonly name: string }>>;
+
+/**
+ * Every Mate that works on the project: the page's own first, then its placements, each by the name
+ * its row gives it (`names`), then births.
+ */
 function matesInProject(
   project: DeletionProject,
   mate:
     | { readonly projectId: string; readonly name: string; readonly services?: number | undefined }
     | undefined,
+  names: DeletionMateNames,
 ): ReadonlyArray<DeletionMate> {
   const mates: DeletionMate[] = [];
   const seen = new Set<string>();
@@ -206,7 +213,7 @@ function matesInProject(
     if (MATE_KINDS.has(placement.kind))
       add({
         id: placement.projectId,
-        name: nameUnderApp(placement.name ?? "", project.name) || "A Mate",
+        name: names[placement.projectId]?.name ?? "A Mate",
         delete: { kind: "start-mate-deletion", projectId: placement.projectId },
         deletion: placement.mateDeletion ?? NO_DELETION,
         live: true,
@@ -620,12 +627,14 @@ export function deletionReview(input: {
   readonly mate?:
     | { readonly projectId: string; readonly name: string; readonly services?: number | undefined }
     | undefined;
+  /** The names its Mate rows show; a review read only for what stays names none. */
+  readonly mateNames?: DeletionMateNames;
   readonly holdings: ApplicationHoldings | undefined;
   readonly choice: DeletionChoice;
 }) {
   const { project, mate, holdings, choice } = input;
   const rows: DeletionRow[] = [];
-  const mates = matesInProject(project, mate);
+  const mates = matesInProject(project, mate, input.mateNames ?? {});
   for (const each of mates)
     rows.push({
       kind: "mate",

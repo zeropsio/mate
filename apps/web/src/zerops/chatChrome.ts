@@ -5,7 +5,6 @@
  * ChatView reads the feeds and the consumers keep their own rendering and
  * command wiring.
  */
-import { nameUnderApp } from "@t3tools/client-runtime/zerops";
 import type { ZeropsTopologyView } from "@t3tools/client-runtime/zerops/topology";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
@@ -29,12 +28,12 @@ export function resolveZeropsChatChrome(
   threadRef: ScopedThreadRef | null,
   input: {
     readonly topology: ZeropsTopologyView | undefined;
-    /** The application its project belongs to, whose name its project's own name follows. */
-    readonly appName?: string | undefined;
+    /** The Mate's name (`mateRow`), where its project is a Mate's: its project goes by it. */
+    readonly mateName?: string | undefined;
   },
 ): ZeropsChatChrome {
   const topologyProjectName = input.topology
-    ? nameUnderApp(input.topology.project.name, input.appName)
+    ? input.mateName || input.topology.project.name.trim()
     : undefined;
   return {
     threadRef,

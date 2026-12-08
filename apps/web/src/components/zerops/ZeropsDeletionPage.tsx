@@ -69,6 +69,7 @@ import {
   partStateWords,
   type ApplicationHoldings,
   type DeletionChoice,
+  type DeletionMateNames,
   type DeletionPart,
   type DeletionReturn,
   type DeletionRow,
@@ -99,6 +100,7 @@ const UNREAD_REPOSITORIES = Atom.make<ProjectRepositories>({
 export function ZeropsDeletionPage({
   state,
   mate,
+  mateNames,
   tintOf,
   holdings,
   pending,
@@ -120,6 +122,8 @@ export function ZeropsDeletionPage({
         readonly services: number | undefined;
       }
     | undefined;
+  /** Each Mate's name by its project id, as its row names it. */
+  readonly mateNames: DeletionMateNames;
   /** Each Mate's tint by its row id, as every surface draws it. */
   readonly tintOf: (id: string) => MateTintId;
   readonly holdings: ApplicationHoldings | undefined;
@@ -246,7 +250,7 @@ export function ZeropsDeletionPage({
     state.kind === "form" && state.failedDeletion !== undefined
       ? deletionStandingWords(project, state.failedDeletion)
       : undefined;
-  const review = deletionReview({ project, mate, holdings, choice });
+  const review = deletionReview({ project, mate, mateNames, holdings, choice });
   const renderRow = (row: DeletionRow) => (
     <div key={`${row.kind}:${row.id}`} data-zerops-surface="delete-page-part">
       <Row
@@ -704,6 +708,7 @@ export function ZeropsDeletionPageContainer({
         key={failedFormId === undefined ? `past:${past ?? "first"}` : `failed:${failedFormId}`}
         state={state}
         mate={mate}
+        mateNames={mateRows}
         tintOf={tintOf}
         holdings={holdings}
         pending={pressing || chain !== undefined || (state.kind === "form" && formAccepted)}

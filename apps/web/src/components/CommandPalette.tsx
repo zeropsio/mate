@@ -116,6 +116,9 @@ import { useSidebarJump } from "./zerops/sidebarJump";
 import { useHqMatesRead } from "../zerops/useHqMatesRead";
 import { useZeropsSessionOptional } from "../zerops/ZeropsSessionProvider";
 import { candidateListingAtom } from "../zerops/useZeropsCandidates";
+import { useAccountOrgId, useProjection } from "../zerops/accountData";
+import { NO_MATE_ROWS } from "../zerops/mateRowFallback";
+import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { panelDraws } from "./zerops/panelDoors.logic";
 import { openConversationPersonaSheet } from "./persona/PersonaSheet";
 import { slashKeyOpensJumpBox } from "./zerops/jumpSlash";
@@ -749,10 +752,8 @@ export function OpenCommandPaletteDialog(props: {
   );
   const candidateListing = useAtomValue(candidateListingAtom);
   const hqStructure = useAtomValue(shownHqListNavigationAtom);
-  const mateNames = useMemo(
-    () => hqChatMateNames(heldCandidates(candidateListing).rows, hqStructure?.structure ?? null),
-    [candidateListing, hqStructure],
-  );
+  const mateRows = useProjection(orgMateRows, useAccountOrgId(), NO_MATE_ROWS);
+  const mateNames = useMemo(() => hqChatMateNames(mateRows), [mateRows]);
   const mateApps = useMemo(
     () => hqChatMateApps(heldCandidates(candidateListing).rows, hqStructure?.structure ?? null),
     [candidateListing, hqStructure],

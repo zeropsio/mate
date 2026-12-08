@@ -643,6 +643,7 @@ function Harness() {
                     }
                   : undefined
               }
+              mateNames={{ [QUINN.project.id]: { name: "Quinn" } }}
               tintOf={() => "sky"}
               canGoBack
               onAgain={() => {}}

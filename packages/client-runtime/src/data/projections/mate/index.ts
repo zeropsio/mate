@@ -9,7 +9,6 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ZeropsMateFace } from "@t3tools/shared/mateFaces";
 import type { MateReach } from "@t3tools/shared/mateReach";
 
-import { nameUnderApp } from "../../../zerops/groups.ts";
 import { mateConversationOffers, mateDoors } from "../../../zerops/mateAccess.ts";
 import { recordedMateFace } from "../../../zerops/mateTints.ts";
 import { MATE_WORD } from "../../../zerops/mateWord.ts";
@@ -29,6 +28,7 @@ import { mateDeletionOf, mateGoing } from "../mateDeletion.ts";
 import { mateSignIn } from "../mateSignIn.ts";
 import { asksViewerToSignIn } from "./mateSignInAsk.ts";
 import { mateMomentOf } from "./mateMoment.ts";
+import { placedMateName } from "./mateName.ts";
 import { mateAwake, zeropsContainerOf } from "./mateUp.ts";
 import { projectMatesOf } from "./projectMates.ts";
 
@@ -92,12 +92,9 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
       return unplaced(mateAwake(container, false), zeropsName);
     const placement = read.fact("placement", key.projectId);
     if (placement.kind !== "known") return unplaced(mateAwake(container, false), zeropsName);
-    const appId = placement.value.appId;
-    const app = appId == null ? undefined : read.fact("hqApp", appId);
-    const appName = app?.kind === "known" ? app.value.name : undefined;
     return {
       mate: placement.value.mate != null,
-      name: nameUnderApp(placement.value.name?.trim() || zeropsName, appName) || MATE_WORD,
+      name: placedMateName(read, key.projectId, zeropsName)?.name || MATE_WORD,
       up: mateAwake(container, hqMatePresence.derive(read, key)?.online === true),
       version: hqMateOverview.derive(read, key)?.identity?.serverVersion,
       updateFailed: placement.value.mate?.state === "update_failed",

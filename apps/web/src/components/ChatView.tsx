@@ -1649,15 +1649,14 @@ function ConversationView(props: ChatViewProps) {
     activeThreadEnvironmentId === null
       ? undefined
       : zeropsMateAt(zeropsMates, activeThreadEnvironmentId);
-  const automatedHere = useProjection(
-    mateRow,
+  const activeMateKey =
     admissionSignersOrgId === null ||
-      activeMate?.kind !== "mate" ||
-      activeMate.mate.projectId === undefined
+    activeMate?.kind !== "mate" ||
+    activeMate.mate.projectId === undefined
       ? null
-      : { orgId: admissionSignersOrgId, projectId: activeMate.mate.projectId },
-    NO_MATE_ROW,
-  ).automated;
+      : { orgId: admissionSignersOrgId, projectId: activeMate.mate.projectId };
+  const activeMateRow = useProjection(mateRow, activeMateKey, NO_MATE_ROW);
+  const automatedHere = activeMateRow.automated;
   // The task an automated Mate's turn works, which heads its conversation and its composer; a
   // person's Mate is one long conversation that takes task after task, headed as any chat.
   const activeThreadTask = useMemo(
@@ -3061,7 +3060,7 @@ function ConversationView(props: ChatViewProps) {
   );
   const zeropsChrome = resolveZeropsChatChrome(activeThreadRef, {
     topology: zeropsTopology,
-    appName: chromeMate?.kind === "mate" ? chromeMate.mate.project : undefined,
+    mateName: activeMateKey === null ? undefined : activeMateRow.name,
   });
   // The Mate's crew: the board's tab exists only while its status says a crew
   // is, or could be, set up; its view gives the strip its crew group and a

@@ -2075,7 +2075,13 @@ it("MN521: A project's deletion page lists every Mate that works on the project 
   const state = deletionPageState({ structureRead: true, project, mate: MATE });
   if (state.kind !== "form") throw new Error("expected the form");
   expect(state.offer.mate).toEqual(MATE);
-  const typed = review(project, MATE);
+  const typed = deletionReview({
+    project,
+    mate: MATE,
+    mateNames: { Z_OAT: { name: "Oat" }, Z_SPELT: { name: "Spelt" } },
+    holdings,
+    choice: choice(),
+  });
   const mates = typed.rows.filter((row) => row.kind === "mate");
   expect(mates.map((row) => [row.id, row.title, row.fate])).toEqual([
     ["Z_RYE", "Rye", "goes"],

@@ -68,7 +68,6 @@ import {
 } from "../families/mateEngine.ts";
 import type { ProjectionReads, Projection } from "../store.ts";
 import { crewSeamWords, crewSessionWord } from "../../zerops/crew/phrases.ts";
-import { nameUnderApp } from "../../zerops/groups.ts";
 import {
   mateMessageAskedLine,
   mateMessageWordsOf,
@@ -76,6 +75,7 @@ import {
   type MateMessageSent,
 } from "../../zerops/model/mateMessage.ts";
 import { rowInterruption } from "./agentActivity.ts";
+import { placedMateName } from "./mate/mateName.ts";
 import { sameValue } from "./equal.ts";
 import { liveRunActivity } from "../liveRunActivity.ts";
 
@@ -1321,19 +1321,11 @@ export function engineThreadOf(
     return run !== undefined && run.state === "ended" && run.startedAt === null;
   };
   // Not read yet, or none: the row names the Mate as HQ does until the navigation knows its project.
+  // Its application not read yet: HQ's names until it is.
   const mateNamesOf: MateNamesOf = (projectId) => {
-    const placement = read.fact("placement", projectId);
-    if (placement.kind !== "known") return undefined;
-    const whole = placement.value.name?.trim();
-    if (whole === undefined || whole === "") return undefined;
-    // A Mate in no application is named whole, as the menu names it.
-    if (placement.value.appId == null) return { mateName: whole, projectName: "" };
-    const app = read.fact("hqApp", placement.value.appId);
-    // Its application not read yet: HQ's names until it is.
-    if (app.kind !== "known") return undefined;
-    const appName = app.value.name?.trim();
-    if (appName === undefined || appName === "") return { mateName: whole, projectName: "" };
-    return { mateName: nameUnderApp(whole, appName), projectName: appName };
+    const named = placedMateName(read, projectId, "");
+    if (named === undefined || named.name === "" || !named.settled) return undefined;
+    return { mateName: named.name, projectName: named.app ?? "" };
   };
   // Only admission ends a run failed before anything of it ran.
   const refusedAtAdmission: NeverStarted = (runId) => {

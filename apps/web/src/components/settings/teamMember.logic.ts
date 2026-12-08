@@ -225,9 +225,9 @@ const KIND_WORDS: Readonly<Record<string, string>> = {
 
 /**
  * Every project the organization can give, by its Mate name, in order: each Mate project's places
- * and Mates — a place by its kind, or by its own name where the group has several of that kind, a
- * Mate by its name under the app (`nameUnderApp`: "Snap - Kai" is Snap's Kai) — then projects
- * outside any Mate project by their own names. Chiefs never.
+ * and Mates — a place by its kind, or by its own name under the app (`nameUnderApp`: "Snap - stage
+ * 2" is Snap's "stage 2") where the group has several of that kind, a Mate by its row's name — then
+ * projects outside any Mate project by their own names. Chiefs never.
  */
 export function accessProjects(input: {
   readonly groups: ReadonlyArray<{

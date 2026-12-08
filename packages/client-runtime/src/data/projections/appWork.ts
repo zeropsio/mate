@@ -7,7 +7,6 @@ import type { ChangeLink, HqChange } from "@t3tools/shared/hqChanges";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 
 import { changePastActor, stageWorkStatus } from "../../zerops/changeStatus.ts";
-import { nameUnderApp } from "../../zerops/groups.ts";
 import type { FlowPullRequest } from "../../zerops/projectFlow.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { changeReadOwner } from "../families/hqChangeRead.ts";
@@ -16,10 +15,10 @@ import { hqProtocolOf } from "../families/hqProtocol.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { scopeFreshness } from "./freshness.ts";
-import { placementName } from "./hqNavigation.ts";
 import { hqAppDetail } from "./hqAppDetail.ts";
 import { hqChangeMetadata } from "./hqChangeMetadata.ts";
 import { hqMateOverview } from "./hqMates.ts";
+import { mateRow } from "./mate/index.ts";
 import {
   applicationFacts,
   applicationProjects,
@@ -348,18 +347,12 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
             : hqMateOverview.derive(read, { orgId, projectId: row.mate })?.identity?.environmentId;
         const mateHolderId = row.holder?.kind === "mate" ? row.holder.id : undefined;
         const mate = mateHolderId === undefined ? undefined : read.fact("placement", mateHolderId);
-        const mateName =
-          mateHolderId !== undefined && mate?.kind === "known"
-            ? placementName(read, mateHolderId, mate.value.name)
-            : undefined;
-        const mateAppId = mate?.kind === "known" ? mate.value.appId : undefined;
-        const mateApp = mateAppId == null ? undefined : read.fact("hqApp", mateAppId);
         const holderName =
           row.holder?.kind === "person"
             ? people.get(row.holder.id)?.called
-            : mateName === undefined
-              ? undefined
-              : nameUnderApp(mateName, mateApp?.kind === "known" ? mateApp.value.name : undefined);
+            : mateHolderId !== undefined && mate?.kind === "known"
+              ? mateRow.derive(read, { orgId, projectId: mateHolderId }).name
+              : undefined;
         const holderPerson = mate?.kind === "known" ? mate.value.person : undefined;
         const holderOwner =
           holderPerson?.ownerUserId == null
