@@ -1,7 +1,7 @@
 /**
  * The addresses sheet fed from the account, mounted once above every view (`AddressesSheetHost`):
- * whichever door opened it (`useAddressesSheet`), it shows that place as the `addresses`
- * projection reads it, holding what the projection needs that nothing else holds — the project's
+ * whichever door opened it (`useAddressesSheet`), it shows that place as `projectAddresses`
+ * (`applicationPlaces.ts`) reads it, holding what the projection needs that nothing else holds — the project's
  * own routings listing where the organization's are refused to the viewer, and billing's add-ons
  * for the own IPv4's price — only while it is open.
  *

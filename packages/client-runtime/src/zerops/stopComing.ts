@@ -19,8 +19,8 @@
  * Whether it is coming up at all is its owners' word, never its age: its own import while the
  * platform says something of it is being made (a project CREATING, a service NEW or CREATING), and
  * past that while HQ is still bringing it up (`HqEnvironment.birth`: the rollout its attach
- * asked for, not ended). Address progress separately requires a publication in progress in the
- * public-access projection. A missing address or an HTTP port alone promises no publication.
+ * asked for, not ended). Address progress separately requires an address not serving yet in
+ * `applicationPlaces`. A missing address or an HTTP port alone promises no publication.
  *
  * Pure: no network, no clock of its own, no platform globals (rule R1).
  *
@@ -158,7 +158,7 @@ export function stopComing(input: {
   readonly deployed: boolean | undefined;
   /** Its public routes. */
   readonly routes: number;
-  /** Its public-access projection holds a publication not serving yet; `undefined` while unread. */
+  /** `applicationPlaces` holds an address of it not serving yet; `undefined` while unread. */
   readonly addressPending?: boolean | undefined;
   /** A stage's first deploy, while it runs nothing (`firstDeploy`); unknown is awaited. */
   readonly firstDeploy: FirstDeploy | undefined;
@@ -233,7 +233,7 @@ export function stopComing(input: {
   return turningOn ? coming("address") : undefined;
 }
 
-/** Address progress requires a publication in the shared public-access projection. */
+/** Address progress requires an address not serving yet in `applicationPlaces`. */
 export function addressComing(input: {
   readonly addresses: number;
   /** A routing not serving yet, or a subdomain on awaiting its routing; never an open port. */
@@ -298,7 +298,7 @@ export interface ListedStop {
   /** A deploy runs on it (`deployBuilding`). */
   readonly building: boolean;
   readonly routes: number;
-  /** Its public-access projection holds a publication not serving yet; `undefined` while unread. */
+  /** `applicationPlaces` holds an address of it not serving yet; `undefined` while unread. */
   readonly addressPending?: boolean | undefined;
 }
 

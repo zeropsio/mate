@@ -327,8 +327,8 @@ export function placeLines(input: {
   /** The services the platform marks failed, by place. */
   readonly down?: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
   /**
-   * Whether each stage has a publication in progress (`publicAccess.pending`),
-   * by its project; absent while public access is unread.
+   * Whether each stage has an address not serving yet (`applicationPlaces`, `pending`),
+   * by its stop; absent while its addresses are unread.
    */
   readonly addressPending?: ReadonlyMap<string, boolean> | undefined;
   /** The release on its way to production rolls it back to this one (`FlowRelease.rollbackOf`). */
