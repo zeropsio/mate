@@ -1,0 +1,154 @@
+import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
+import type { WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
+
+import { ChangeCard } from "~/components/zerops/process/ChangeCard";
+
+import { defineFlow } from "./mount";
+import { at, dana, lark, readerAt } from "./process-block.fixtures";
+import states from "./change-card.states";
+
+/** Dana reads every state at 16:40, so its clock reads the same on every look. */
+const reader = readerAt("16:40");
+const work = { process: "work", mate: lark, owner: dana } as const;
+const TITLE = "Simple weather dashboard";
+const NUMBER = 2;
+const you = { kind: "person", person: dana } as const;
+
+/** The Draft's site, as a page of its own: a still stand-in for the address its frame loads. */
+const SITE = `data:text/html,${encodeURIComponent(
+  "<meta charset='utf-8'><body style='margin:0;font:16px system-ui;display:grid;place-items:center;height:100vh;background:#fff;color:#111'><div style='text-align:center'><div style='font-size:64px'>🌧️</div><div style='font-size:72px;font-weight:700'>1°C</div><div>Rain · Prague</div></div></body>",
+)}`;
+
+const facts = (extra: Partial<ChangeCardFacts> = {}): ChangeCardFacts => ({
+  number: NUMBER,
+  app: "t1",
+  production: false,
+  release: "put-live",
+  stage: true,
+  ...extra,
+});
+
+interface CardState {
+  readonly process: WorkProcess;
+  readonly facts?: ChangeCardFacts;
+  readonly minimised?: boolean;
+}
+
+const ready: WorkProcess = {
+  ...work,
+  at: "draft",
+  draft: NUMBER,
+  tookMs: 193_000,
+  accepts: [
+    { act: "accept-draft", label: "Accept" },
+    { act: "accept-merge", label: "Accept and merge" },
+  ],
+};
+
+const nothing = () => {};
+
+function ChangeCardView({ process, facts: given = facts(), minimised = false }: CardState) {
+  return (
+    <ChangeCard
+      facts={given}
+      minimised={minimised}
+      nowMs={Date.parse(at("16:40"))}
+      number={NUMBER}
+      onClose={nothing}
+      onCopyLink={nothing}
+      onMinimised={nothing}
+      onOffer={nothing}
+      onOpen={nothing}
+      onPress={nothing}
+      onStop={nothing}
+      process={process}
+      reader={reader}
+      site={{ url: SITE, onOpen: nothing }}
+      title={TITLE}
+    />
+  );
+}
+
+const checked: WorkProcess = {
+  ...work,
+  at: "checked",
+  accepted: { by: dana, at: at("16:31") },
+  checkTookMs: 160_000,
+  checkParts: 1,
+  merger: you,
+};
+
+/** Checked, then held by GitHub's lost connection (HQ's C13). */
+const githubDisconnected = (
+  who: NonNullable<Extract<WorkProcess, { at: "checked" }>["hold"]>["who"],
+) =>
+  ({
+    ...checked,
+    hold: {
+      word: "can’t merge · GitHub disconnected",
+      failed: false,
+      who,
+      ...(who.kind === "person"
+        ? { press: { act: "reconnect-github", label: "Reconnect GitHub…", look: "primary" } }
+        : {}),
+    },
+  }) as const satisfies WorkProcess;
+
+export default defineFlow(states, {
+  view: ChangeCardView,
+  frame: "conversation",
+  states: {
+    ready: { process: ready },
+    "ready-no-merge": {
+      process: { ...ready, accepts: [{ act: "accept-draft", label: "Accept" }] },
+    },
+    checking: {
+      process: {
+        ...work,
+        at: "checking",
+        accepted: { by: dana, at: at("16:39") },
+        check: [
+          { name: "app", state: "running" },
+          { name: "db", state: "queued" },
+        ],
+      },
+    },
+    held: { process: { ...ready, accepts: [], heldBy: 5 } },
+    checked: { process: checked },
+    "checked-any-merger": { process: { ...checked, merger: { kind: "role", words: "a merger" } } },
+    "github-disconnected": { process: githubDisconnected(you) },
+    "github-disconnected-member": {
+      process: githubDisconnected({ kind: "role", words: "an Owner or Admin" }),
+    },
+    failed: {
+      process: {
+        ...work,
+        at: "checking",
+        accepted: { by: dana, at: at("16:31") },
+        check: [{ name: "app", state: "failed" }],
+        hold: {
+          word: "Preview build failed",
+          failed: true,
+          who: you,
+          press: { act: "ask-to-fix", label: "Ask Lark to fix it", look: "primary" },
+        },
+      },
+    },
+    merged: { process: { ...work, at: "merged", inMainAt: at("16:31") } },
+    "merged-production": {
+      process: {
+        ...work,
+        at: "merged",
+        inMainAt: at("16:31"),
+        stage: "done",
+        release: { tag: "v0.2.0", state: "ready" },
+      },
+      facts: facts({ production: true, release: "release" }),
+    },
+    live: {
+      process: { ...work, at: "live", inMainAt: at("16:31"), live: { tag: "v0.2.0" } },
+      facts: facts({ production: true, release: undefined }),
+    },
+    minimised: { process: { ...work, at: "merged", inMainAt: at("16:31") }, minimised: true },
+  },
+});

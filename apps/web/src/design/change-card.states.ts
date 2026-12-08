@@ -1,0 +1,23 @@
+/** A Mate's change under its answer: the change card from Ready to Live, and minimised. */
+export default {
+  title: "Change card",
+  area: "Conversation",
+  states: [
+    { id: "ready", label: "Ready: Accept, and Merge for who may merge" },
+    { id: "ready-no-merge", label: "Ready for who may not merge: Accept only" },
+    { id: "checking", label: "Accepted: its check runs in the card" },
+    { id: "held", label: "Held by another Draft: no press" },
+    { id: "checked", label: "Checked: Merge is the one press" },
+    { id: "checked-any-merger", label: "Checked for who may not merge: a merger adds it" },
+    { id: "github-disconnected", label: "Checked, GitHub disconnected: the reader reconnects" },
+    {
+      id: "github-disconnected-member",
+      label: "Checked, GitHub disconnected: waits for an Owner or Admin",
+    },
+    { id: "failed", label: "Its check failed: Ask to fix" },
+    { id: "merged", label: "Merged: Put it live and a Stage offered" },
+    { id: "merged-production", label: "Merged with a Production: Put vX live" },
+    { id: "live", label: "Live" },
+    { id: "minimised", label: "Minimised to one row" },
+  ],
+} as const;
