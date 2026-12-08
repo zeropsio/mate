@@ -11,7 +11,6 @@ const releaseCode = `
   function releaseFailure() { return releaseFailureOf(release); }
   const mayRollBack = release.rollBack;
 `;
-const statusCode = `document.addEventListener("visibility" + "change", onShown);`;
 
 function findings(path: string, source: string, entries: ReadonlyArray<ExceptionEntry> = []) {
   const { program, errors } = parseSync("verdict.tsx", source);
@@ -44,21 +43,18 @@ function findings(path: string, source: string, entries: ReadonlyArray<Exception
 
 // witness: oxlint-plugin-t3code/rules/owner-map.ts | const row = derivations.get(name.name) ?? answers.get(name.name); → const row = answers.get(name.name);
 it("GA22: A client that repeats a mapped verdict gets the owner and answer in the lint finding", () => {
-  const reports = findings(webPath, releaseCode + statusCode);
+  const reports = findings(webPath, releaseCode);
   expect(reports.map((report) => report?.kind)).toEqual([
     "wire-type",
     "derive-use",
     "derive-define",
     "derive-use",
     "input",
-    "word",
   ]);
-  for (const report of reports.slice(0, -1)) {
+  for (const report of reports) {
     expect(report?.summary).toContain("release failure");
     expect(report?.summary).toContain("projectFlow");
   }
-  expect(reports.at(-1)?.summary).toContain("tab shown");
-  expect(reports.at(-1)?.summary).toContain("isTabShown");
   expect(
     findings(webPath, `const crewRunStanding = () => null;`).map((report) => report?.kind),
   ).toEqual(["derive-define"]);
@@ -76,11 +72,8 @@ it("GA23: The owner map guard permits an owner's derivation, its reader's input 
   expect(
     findings("packages/client-runtime/src/data/families/service.ts", "row.subdomainAccess;"),
   ).toEqual([]);
-  expect(findings("apps/web/src/zerops/tabVisibility.ts", statusCode)).toEqual([]);
-  expect(
-    findings("apps/web/src/components/ReleaseCard.test.tsx", releaseCode + statusCode),
-  ).toEqual([]);
-  expect(findings("apps/web/src/design/releases.states.tsx", releaseCode + statusCode)).toEqual([]);
+  expect(findings("apps/web/src/components/ReleaseCard.test.tsx", releaseCode)).toEqual([]);
+  expect(findings("apps/web/src/design/releases.states.tsx", releaseCode)).toEqual([]);
 });
 
 // witness: oxlint-plugin-t3code/rules/owner-map.ts | if (ledgered) remaining.set(key, count - 1); → if (ledgered) remaining.set(key, count);

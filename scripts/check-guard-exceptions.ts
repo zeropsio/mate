@@ -234,10 +234,10 @@ const BORN_WITH_FINDINGS: ReadonlySet<string> = new Set([
 ]);
 
 // The owner map's finding kinds whose fingerprint is the mapped name itself.
-const OWNER_MAP_NAMED_KINDS: ReadonlySet<string> = new Set(["input", "derive-define", "word"]);
+const OWNER_MAP_NAMED_KINDS: ReadonlySet<string> = new Set(["input", "derive-define"]);
 
 /**
- * A name the owner map gains (an input, an answer, a derivation, a word) arrives with the code that
+ * A name the owner map gains (an input, an answer, a derivation) arrives with the code that
  * reads or defines it today: an exception for a name the base map does not hold is that name's
  * seed. The next landing's base map holds the name, so from there its exceptions only shrink.
  */
@@ -605,7 +605,12 @@ const discoverRuleNames = (directory: string): ReadonlyArray<string> => {
   if (!NodeFS.existsSync(directory)) return [];
   return NodeFS.readdirSync(directory, { withFileTypes: true })
     .filter(
-      (entry) => entry.isFile() && entry.name.endsWith(".json") && entry.name !== "phases.json",
+      // `raw-reads.json` counts raw names for the owner map check; it is no rule's ledger.
+      (entry) =>
+        entry.isFile() &&
+        entry.name.endsWith(".json") &&
+        entry.name !== "phases.json" &&
+        entry.name !== "raw-reads.json",
     )
     .map((entry) => entry.name.slice(0, -".json".length))
     .toSorted();

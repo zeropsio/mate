@@ -249,17 +249,34 @@ a denied scope purges that scope's facts; neither keeps them. A stream closed `4
 the session. A Mate's socket closed `4401` asks HQ for a new ticket at once, and only HQ's answer
 says what follows: a Mate's close code never signs anyone out.
 
-## Where a verdict lives
+## Where a fact lives
 
-A verdict is a domain answer: who owns, who may act, what is offered, where a change stands, what a
-Mate is doing and whom it waits on. Each is computed once, in the layer its inputs come from: over
-the account store, a projection in `packages/client-runtime/src/data/projections`; over values, a
-pure rule in `packages/client-runtime/src/zerops` or `packages/shared/src`; over what only this tab
-holds (a press it runs, a draft), a module in `apps/web/src/zerops` beside that state.
-`apps/web/src/zerops` otherwise only wires verdicts to the tab: atoms, hooks, the tab's stores.
-A `*.logic.ts` under `apps/web/src/components` shapes one surface's view from the verdicts it receives.
-It supplies that surface's order, folding, tones, sizes and wording. Shared verdicts and shared
-wording belong in the owning layer.
+1. A **fact** is one answer to one question about one object (a project, a Mate, a place, a
+   repository, a work, the reader) for one reader.
+2. Its **owner** is the one function that answers it from the object's key and reads its own
+   inputs; a formula that a caller feeds with inputs the caller picked is not an owner.
+3. The owner lives where its inputs are: when every input is an HQ record, in **HQ's answer**, with
+   no further condition; when the inputs exist only in the Mate, in the **Mate server**; and when
+   the fact joins HQ, Zerops, the Mate server or what this tab holds, in the object's **one web
+   projection directory** in the data layer, whose index is the only thing a surface may import.
+4. A **surface** reads a published answer by key and decides layout only (which blocks, their order
+   on the page, folding, tone, size); a selection, a count, the words for a state or a statement
+   joined from two answers is a new answer at the owner.
+5. Two values are two facts only when their door's doc lines name the different question each
+   answers; otherwise the second is deleted, not aligned.
+6. An owner that starts answering takes the old derivations and the raw reads out of every
+   surface's reach in the same whole (expand, move, cut); a wire member leaves when its last reader
+   has moved; the whole is not done until the cut has landed.
+
+The object table in `oxlint-plugin-t3code/ownerMap.ts` names each object's directory under
+`packages/client-runtime/src/data/projections/`, the families only that directory reads, and the
+names any surface may use: the read (`useProjection`), the session and the verbs. A door's
+`index.ts` exports only projections and interfaces, each with one doc line naming its facts, its
+question and the demand it reads from. Every other export of a wire module, of the account store
+or of a module whose imports reach either is a raw name. `scripts/check-owner-map.ts` counts each
+raw name's uses in UI files (a file with JSX, a web file outside `zerops/` and `state/`, a mobile
+file) into `oxlint-plugin-t3code/exceptions/raw-reads.json`; a count may only fall, and a raw name
+the base does not hold is refused.
 
 - The project's Mate activity projection reconciles the followed conversation, HQ overview,
   and published attention. Web faces and activity labels use its readings. Tab code supplies
