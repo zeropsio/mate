@@ -189,11 +189,9 @@ const SEGMENT_GAP = 2;
 export function SpendBars({
   series,
   geometry,
-  monochrome = false,
 }: {
   readonly series: SpendSeries;
   readonly geometry: BarsGeometry;
-  readonly monochrome?: boolean;
 }) {
   const { height } = geometry;
   const scale = height !== null && series.maxUsd > 0 ? (height - SEGMENT_GAP) / series.maxUsd : 0;
@@ -240,10 +238,10 @@ export function SpendBars({
         style={height === null ? undefined : { height }}
       >
         {series.days.map((row, at) => {
-          const computeSize = sizeOf(monochrome ? row.totalUsd : row.computeUsd);
-          const tokensSize = monochrome ? 0 : sizeOf(row.tokensUsd);
-          const computeDrawn = (monochrome ? row.totalUsd : row.computeUsd) > 0;
-          const tokensDrawn = !monochrome && row.tokensUsd > 0;
+          const computeSize = sizeOf(row.computeUsd);
+          const tokensSize = sizeOf(row.tokensUsd);
+          const computeDrawn = row.computeUsd > 0;
+          const tokensDrawn = row.tokensUsd > 0;
           const isToday = at === series.todayIndex;
           return (
             <TooltipTrigger
@@ -275,7 +273,7 @@ export function SpendBars({
                     <span
                       className={cn(
                         "block flex-none",
-                        monochrome ? "bg-muted-foreground" : COMPUTE_FILL,
+                        COMPUTE_FILL,
                         !tokensDrawn && geometry.radius,
                       )}
                       style={{ height: computeSize }}

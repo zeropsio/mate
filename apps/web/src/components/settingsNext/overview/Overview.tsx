@@ -38,11 +38,14 @@ export function Overview({
   step,
   places,
   doors,
+  reading,
 }: {
   readonly groupId: string;
   readonly step: OverviewStep | undefined;
   readonly places: ReactNode;
   readonly doors: ReactNode;
+  /** While set, the doors hold as stand-ins, so they arrive with the step and the places. */
+  readonly reading: boolean;
 }) {
   return (
     <div
@@ -83,8 +86,17 @@ export function Overview({
         />
         {places}
       </section>
-      <Card className="grid min-w-0 @2xl/overview:grid-cols-2" size="rows">
-        {doors}
+      <Card aria-busy={reading} className="grid min-w-0 @2xl/overview:grid-cols-2" size="rows">
+        {reading ? (
+          <>
+            <OverviewStandInRow />
+            <OverviewStandInRow />
+            <OverviewStandInRow />
+            <OverviewStandInRow />
+          </>
+        ) : (
+          doors
+        )}
       </Card>
     </div>
   );

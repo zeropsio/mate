@@ -166,7 +166,7 @@ export function ProjectOverview({
         <>
           <OverviewMatesDoor
             groupId={groupId}
-            members={reading ? undefined : members}
+            members={members}
             unavailable={groupRead === "unavailable"}
           />
           <OverviewPeopleDoor
@@ -185,6 +185,7 @@ export function ProjectOverview({
         </>
       }
       groupId={groupId}
+      reading={reading}
       places={
         <OverviewPlaces
           dev={overviewDevLine({ mates: mateCount, openDrafts: detail.openChanges?.length })}
