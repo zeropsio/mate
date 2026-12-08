@@ -97,6 +97,19 @@ it("PCO+1: Every Code row leads to its repository in our Git, on Changes while t
   }
 });
 
+// witness: apps/web/src/components/settingsNext/code/CodeSection.tsx | render={<RepositoryPageLink groupId={groupId} query={opens.query} repo={entry.name} />} → control={connect} render={<RepositoryPageLink groupId={groupId} query={opens.query} repo={entry.name} />}
+it("PCO+2: A Code row's Connect or Reconnect stands beside the row's way to its repository, never inside it.", async () => {
+  const container = await renderCode();
+  try {
+    const rows = [...container.querySelectorAll('[data-zerops-surface="project-code"] li')];
+    const presses = rows.flatMap((row) => [...row.querySelectorAll("button")]);
+    expect(presses.map((press) => press.textContent)).toEqual(["Reconnect…", "Connect to GitHub…"]);
+    for (const press of presses) expect(press.closest("a")).toBeNull();
+  } finally {
+    await unmountCode(container);
+  }
+});
+
 const roots = new WeakMap<
   HTMLElement,
   { unmount: () => void; flag: PropertyDescriptor | undefined }

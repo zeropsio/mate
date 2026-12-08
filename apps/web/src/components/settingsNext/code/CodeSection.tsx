@@ -143,28 +143,17 @@ export function CodeSection({
         repo={connecting.repo}
       />
     );
-  const entry = repo === undefined ? undefined : repos?.find(({ name }) => name === repo);
+  // The repository's own head owns its connection there: its state line's fix and its ⋯ menu.
   if (repo !== undefined) {
-    const action = entry === undefined ? null : codePress(repoState(entry, context), canConnect);
     return (
-      <>
-        <SettingsRepositoryPage
-          groupId={groupId}
-          headActions={
-            action === null ? null : (
-              <Button onClick={() => setConnecting({ repo })} size="sm" variant="secondary">
-                {action.kind === "connect" ? "Connect to GitHub…" : "Reconnect…"}
-              </Button>
-            )
-          }
-          listed={repos?.map(({ name }) => name)}
-          projectName={projectName ?? "Project"}
-          query={query}
-          repo={repo}
-          repository={ours.get(repo)}
-        />
-        {connectDialog}
-      </>
+      <SettingsRepositoryPage
+        groupId={groupId}
+        listed={repos?.map(({ name }) => name)}
+        projectName={projectName ?? "Project"}
+        query={query}
+        repo={repo}
+        repository={ours.get(repo)}
+      />
     );
   }
 
@@ -244,24 +233,25 @@ function CodeRow({
   const state = repoState(entry, context);
   const action = codePress(state, canConnect);
   const opens = codeRowOpens(gitChangesStatus(ours?.changes ?? []));
+  // The connection's press stands beside the row's way to the repository, never inside its link:
+  // a press inside the link would carry the person to the repository as well.
+  const connect =
+    action === null ? null : (
+      <Button
+        className="me-2.5 w-40 shrink-0"
+        disabled={press !== null}
+        onClick={() => onConnect(entry.name)}
+        size="sm"
+        variant="secondary"
+      >
+        {press === null ? null : <Spinner aria-hidden="true" />}
+        {action.kind === "connect" ? "Connect to GitHub…" : "Reconnect…"}
+      </Button>
+    );
   return (
-    <li>
+    <li className="flex min-w-0 items-center gap-2">
       <Row
-        control={
-          action === null ? null : (
-            <Button
-              className="w-40"
-              disabled={press !== null}
-              onClick={() => onConnect(entry.name)}
-              size="sm"
-              variant="secondary"
-            >
-              {press === null ? null : <Spinner aria-hidden="true" />}
-              {action.kind === "connect" ? "Connect to GitHub…" : "Reconnect…"}
-            </Button>
-          )
-        }
-        controlStays
+        className="flex-1"
         line={
           <CodeRepoStatus
             changes={opens.changes}
@@ -269,7 +259,6 @@ function CodeRow({
             state={press === null ? state : repoState(entry, { ...context, press })}
           />
         }
-        lineUnderControl
         meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
         pressable
         render={<RepositoryPageLink groupId={groupId} query={opens.query} repo={entry.name} />}
@@ -279,6 +268,7 @@ function CodeRow({
           </Text>
         }
       />
+      {connect}
     </li>
   );
 }

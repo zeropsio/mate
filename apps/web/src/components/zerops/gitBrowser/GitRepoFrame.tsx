@@ -288,14 +288,11 @@ export function GitRepoFrame({
   onPick,
   onTab,
   trail,
-  headActions,
 }: {
   readonly appId: string;
   readonly repo: string;
   readonly project: string;
   readonly trail?: ReactNode;
-  /** The head's own presses where its column offers them (Connect to GitHub…, Reconnect…). */
-  readonly headActions?: ReactNode;
   readonly rev: string | undefined;
   readonly view: GitView;
   readonly home: GitBrowseState<GitHome>;
@@ -327,7 +324,6 @@ export function GitRepoFrame({
             trail={trail}
             actions={
               <div className="flex max-w-36 flex-wrap items-center justify-end gap-2 sm:max-w-none">
-                {headActions}
                 <ClonePopover
                   appId={appId}
                   repo={repo}

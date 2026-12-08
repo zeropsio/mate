@@ -1,6 +1,5 @@
 import type { GitOverviewRepository } from "@t3tools/client-runtime/zerops";
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import type { ReactNode } from "react";
 
 import { Crumbs } from "~/components/zerops/system";
 import { ZeropsRepositoryBrowser } from "~/components/zerops/ZeropsRepositoryBrowser";
@@ -19,7 +18,6 @@ export function SettingsRepositoryPage({
   query,
   repository,
   listed,
-  headActions,
 }: {
   readonly groupId: string;
   readonly projectName: string;
@@ -27,8 +25,6 @@ export function SettingsRepositoryPage({
   readonly query: RepositoryQuery;
   readonly repository: GitOverviewRepository | undefined;
   readonly listed: ReadonlyArray<string> | undefined;
-  /** The press the repository's state asks for: Connect to GitHub… or Reconnect…. */
-  readonly headActions: ReactNode;
 }) {
   const navigate = useNavigate();
   const router = useRouter();
@@ -43,7 +39,6 @@ export function SettingsRepositoryPage({
       appId={groupId}
       appListed
       appsKnown
-      headActions={headActions}
       hrefOf={(search) => router.buildLocation(repositoryLocation(groupId, repo, search)).href}
       key={repo}
       onBack={toCode}

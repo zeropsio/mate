@@ -72,14 +72,12 @@ export function ZeropsRepositoryBrowser({
   onNavigate,
   onBack,
   trail,
-  headActions,
   hrefOf: hrefIn,
 }: {
   readonly appId: string;
   readonly project: string;
-  /** Where the page stands in another column: its trail, its head's presses, its pages' addresses. */
+  /** Where the page stands in another column: its trail and its pages' addresses. */
   readonly trail?: ReactNode;
-  readonly headActions?: ReactNode;
   readonly hrefOf?: ((search: GitBrowseSearch) => string) | undefined;
   readonly repository?: GitOverviewRepository | undefined;
   readonly changesFailure?: string | undefined;
@@ -164,7 +162,6 @@ export function ZeropsRepositoryBrowser({
         repo={repo}
         project={project}
         trail={trail}
-        headActions={headActions}
         rev={rev}
         view={view}
         home={home.view}
