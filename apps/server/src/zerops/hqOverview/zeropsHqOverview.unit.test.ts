@@ -12,6 +12,7 @@ import {
   KeyLinkUp,
   linkFrameBytes,
   MATE_LINK_TEXT_MAX,
+  MateOperator,
   MateOverview,
   type OverviewIdentity,
 } from "@t3tools/shared/mateLink";
@@ -26,7 +27,7 @@ import type { EngineChat } from "../engineOverview.ts";
 import { heldPreview, parseZcpStatus, type ZcpStatus } from "../zeropsSetupSteps.ts";
 import { mateOverviewFeed } from "./mateOverviewFeed.ts";
 import { emptySummaryOutbox, summaryFrameOf } from "./summaryOutbox.ts";
-import { mateOverviewOf } from "./zeropsHqOverview.ts";
+import { mateOperatorOf, mateOverviewOf } from "./zeropsHqOverview.ts";
 
 const decodeShell = Schema.decodeUnknownSync(OrchestrationThreadShell);
 const decodeCrew = Schema.decodeUnknownSync(CrewSnapshot);
@@ -34,6 +35,8 @@ const decodeAuth = Schema.decodeUnknownSync(ZeropsAgentAuthSnapshot);
 const decodeProvider = Schema.decodeUnknownSync(ServerProvider);
 /** Every overview here must be one the link can send: decoded by the contract. */
 const decodeOverview = Schema.decodeUnknownSync(MateOverview);
+/** Every operator value here must be one the link can send. */
+const decodeOperator = Schema.decodeUnknownSync(MateOperator);
 const decodeRow = Schema.decodeUnknownSync(ConversationRow);
 const linkWire = Schema.fromJsonString(KeyLinkUp);
 const encodeFrame = Schema.encodeSync(linkWire);
@@ -89,7 +92,6 @@ const FAILED = { kind: "failed", errorLine: "boom" } satisfies EngineChat["state
 const IDENTITY: OverviewIdentity = Schema.decodeUnknownSync(MateOverview.fields.identity)({
   environmentId: "env-1",
   serverVersion: "0.11.90",
-  update: null,
 });
 const NO_LOGINS: ZeropsAgentAuthSnapshot = { available: true, agents: [] };
 
@@ -204,7 +206,7 @@ it.effect(
       for (const [scenario, probe, rows, full, answer] of cases) {
         yield* Ref.set(probes, [probe]);
         yield* Ref.set(extras, rows);
-        const overview = Option.getOrThrow(yield* feed.overview);
+        const overview = Option.getOrThrow(yield* feed.report).summary;
         const frame = decodeFrame(
           encodeFrame(
             full
@@ -247,15 +249,11 @@ it("HO39: HQ is told how many connections are open in the Mate by the role each 
     { counts: undefined, expected: undefined },
   ] as const;
   for (const { counts, expected } of cases) {
-    const result = mateOverviewOf({
-      identity: IDENTITY,
-      threads: [],
-      conversations: [],
-      auth: NO_LOGINS,
-      crew: CREW_OFF_SNAPSHOT,
+    const result = mateOperatorOf({
+      update: null,
       ...(counts === undefined ? {} : { connections: counts }),
     });
-    expect(decodeOverview(result)).toEqual(result);
+    expect(decodeOperator(result)).toEqual(result);
     if (expected === undefined) expect(result).not.toHaveProperty("connections");
     else expect(JSON.parse(JSON.stringify(result.connections))).toEqual(expected);
   }
@@ -263,14 +261,8 @@ it("HO39: HQ is told how many connections are open in the Mate by the role each 
     open: [{ role: "LATER_ROLE", count: 1 }],
     refused: [{ code: "later_refusal", count: 1, lastAt: "1970-01-01T00:00:01.000Z" }],
   };
-  const older = mateOverviewOf({
-    identity: IDENTITY,
-    threads: [],
-    conversations: [],
-    auth: NO_LOGINS,
-    crew: undefined,
-  });
-  expect(decodeOverview({ ...older, connections: future }).connections).toEqual(future);
+  const older = mateOperatorOf({ update: null });
+  expect(decodeOperator({ ...older, connections: future }).connections).toEqual(future);
 });
 
 /** A crewmate on the wire, its current stint's chat `thread`. */
@@ -925,17 +917,8 @@ const zcpStandUp = (state: ZcpStandUp["state"], extra: Partial<ZcpStandUp> = {})
   },
 });
 
-const overviewWithStatus = (zcpStatus: ZcpStatus | null) =>
-  decodeOverview(
-    mateOverviewOf({
-      identity: IDENTITY,
-      threads: [],
-      conversations: [],
-      auth: NO_LOGINS,
-      crew: undefined,
-      zcpStatus,
-    }),
-  );
+const operatorWithStatus = (zcpStatus: ZcpStatus | null) =>
+  decodeOperator(mateOperatorOf({ update: null, zcpStatus }));
 
 const failedService = {
   hostname: "appdev",
@@ -949,7 +932,7 @@ const failedService = {
 // witness: apps/server/src/zerops/zeropsSetupSteps.ts | error: text(standup["error"]), → error: "",
 it("HO40: HQ receives zcp's stand-up error when one was written, masked and cut to 280 characters, and no error when none was written; breaks: an operator cannot see why a stand-up failed, or credentials leave the Mate", () => {
   const fromStatus = (extra: object) =>
-    overviewWithStatus(
+    operatorWithStatus(
       parseZcpStatus({
         version: 1,
         standup: { state: "failed", endedAt: "2026-11-25T20:01:00Z", ...extra },
@@ -978,28 +961,6 @@ it("HO40: HQ receives zcp's stand-up error when one was written, masked and cut 
     ...failed,
     error: `${"w".repeat(279)}…`,
   });
-});
-
-// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | { preview: input.preview } → { preview: [] }
-it("HO42: HQ is told which app version each stage half runs, as zcp wrote it, and nothing when zcp has not said; breaks: Sites names no running change, or names a version the stage does not run", () => {
-  const overviewWithFile = (file: object) =>
-    decodeOverview(
-      mateOverviewOf({
-        identity: IDENTITY,
-        threads: [],
-        conversations: [],
-        auth: NO_LOGINS,
-        crew: undefined,
-        preview: parseZcpStatus({ version: 1, ...file })?.preview,
-      }),
-    );
-  const preview = [
-    { repo: "api", part: "apistage", appVersionId: null },
-    { repo: "app", part: "appstage", appVersionId: "av-17-2" },
-  ];
-  expect(overviewWithFile({ preview }).preview).toEqual(preview);
-  expect(overviewWithFile({ preview: [] }).preview).toEqual([]);
-  expect("preview" in overviewWithFile({})).toBe(false);
 });
 
 // witness: apps/server/src/zerops/zeropsSetupSteps.ts | status?.preview ?? held; → status?.preview;
@@ -1053,17 +1014,9 @@ it("HO36: HQ is told how zcp's stand-up of the Mate stands, running, done or fai
     },
   ];
   for (const { label, status, expected } of cases) {
-    expect(overviewWithStatus(status).standUp, label).toEqual(expected);
+    expect(operatorWithStatus(status).standUp, label).toEqual(expected);
   }
-  const older = decodeOverview(
-    mateOverviewOf({
-      identity: IDENTITY,
-      threads: [],
-      conversations: [],
-      auth: NO_LOGINS,
-      crew: undefined,
-    }),
-  );
+  const older = decodeOperator(mateOperatorOf({ update: null }));
   expect("standUp" in older).toBe(false);
   const future = {
     state: "future",
@@ -1071,7 +1024,7 @@ it("HO36: HQ is told how zcp's stand-up of the Mate stands, running, done or fai
     failed: [{ hostname: "appdev", step: "future", class: "future", cause: "" }],
     omitted: 0,
   };
-  expect(decodeOverview({ ...older, standUp: future }).standUp).toEqual(future);
+  expect(decodeOperator({ ...older, standUp: future }).standUp).toEqual(future);
 });
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | rowText(row.cause) → row.cause
@@ -1086,7 +1039,7 @@ it("HO37: A failed stand-up names to HQ each service zcp failed with where it fa
     cause: " resource refused ",
     next: "",
   } as const;
-  const overview = overviewWithStatus(
+  const operator = operatorWithStatus(
     zcpStandUp("failed", {
       verdict: {
         headline: "failed",
@@ -1098,7 +1051,7 @@ it("HO37: A failed stand-up names to HQ each service zcp failed with where it fa
       services: [failedService, { ...failedService, hostname: "apidev", state: "done" }],
     }),
   );
-  expect(overview.standUp).toEqual({
+  expect(operator.standUp).toEqual({
     state: "failed",
     at: "2026-11-25T20:01:00Z",
     failed: [
@@ -1108,7 +1061,7 @@ it("HO37: A failed stand-up names to HQ each service zcp failed with where it fa
     omitted: 0,
   });
 
-  const many = overviewWithStatus(
+  const many = operatorWithStatus(
     zcpStandUp("failed", {
       verdict: {
         headline: "failed",
@@ -1126,7 +1079,7 @@ it("HO37: A failed stand-up names to HQ each service zcp failed with where it fa
   expect(many?.omitted).toBe(2);
 
   const secret = "sk-ant-api03-" + "x".repeat(40);
-  const sensitive = overviewWithStatus(
+  const sensitive = operatorWithStatus(
     zcpStandUp("failed", {
       verdict: {
         headline: "failed",

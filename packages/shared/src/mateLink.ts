@@ -14,20 +14,22 @@
  *   fields, and the protocol they speak (`identity.engine`). Both keys are optional: a V1 Mate sends
  *   neither, and an HQ from before them drops both and still takes the frame — a key a struct does
  *   not know is passed by.
- * - **Up**, in the overview, zcp's stand-up state and failed services (`standUp`), where the Mate
- *   reads its status file; an older Mate sends no section.
- * - **Up**, in the overview, open connections by role and the Mate's refusals by code
- *   (`connections`); an older Mate sends no section and the section names nobody.
- * - **Up**, in the overview, the app version each stage half runs (`preview`), as zcp's status file
- *   gives it; no section before zcp wrote one.
+ * - **Up**, beside the overview, what only HQ's operator reads (`operator`, {@link MateOperator}):
+ *   the update line, zcp's stand-up state and failed services, and open connections by role with
+ *   the Mate's refusals by code; one value, whole at each version.
+ * - **Up deliveries**: the app version a stage half runs, each time it differs from the one told
+ *   (`preview-observed`, as zcp's status file gives it), told again on each link until HQ's
+ *   `delivery-ack`; and a sign-in (`signed-in`), told once.
  * - **Up**, beside the overview, the Mate's attention (`attention`, `MateAttention` in
  *   `@t3tools/contracts`): one value with its own revision, whole again at each new revision.
- * - **Up values** (`summary` the overview, `health`, `attention`, `inventory`): each frame carries
+ * - **Up values** (`summary` the overview, `operator`, `health`, `attention`, `inventory`): each frame carries
  *   a `version` the Mate raises within its server run (`run`, in the hello); HQ's `acked` names, per
  *   kind, the version it holds of this run, and a new link sends only what HQ does not hold.
  * - **Down values** (`owner`, `chief`, `provider-keys`, `git-credential`, `observe-credential`):
  *   the latest of each kind with its `version`; the hello's `acked` names the version the Mate holds
  *   of each, and HQ sends only another one.
+ * - **Down deliveries**: an automated task's `task`, `task-message` and `task-stop` carry `delivery`,
+ *   which the Mate answers `delivery-ack` once it worked the frame.
  * - **Down**, the Mate's own state in HQ: its record, who asked for its stand-up,
  *   and its changes with their outcome (`hqChanges.ts`).
  *
@@ -95,7 +97,9 @@ export const DOWN_VALUE_KINDS = [
 ] as const;
 export type DownValueKind = (typeof DOWN_VALUE_KINDS)[number];
 /** The values the Mate holds for HQ, latest by kind. */
-export type UpValueKind = "summary" | "health" | "attention" | "inventory";
+export type UpValueKind = "summary" | "operator" | "health" | "attention" | "inventory";
+/** A delivery's id, a UUID: heard once, and acknowledged by `delivery-ack`. */
+export const DeliveryId = Schema.String.check(Schema.isUUID());
 
 export const MATE_LINK_TEXT_MAX = 280;
 /** A frame's bound in UTF-8 bytes (`linkFrameBytes`), which the sender checks before it sends. */
@@ -141,7 +145,7 @@ export const MateThreadKind = Schema.Literals([
 ]);
 export type MateThreadKind = typeof MateThreadKind.Type;
 
-/** Who the Mate is, as its descriptor says it, and its update line (spec-mate §2.9). */
+/** Who the Mate is, as its descriptor says it (spec-mate §2.9). */
 export const OverviewIdentity = Schema.Struct({
   /** The Mate's sign-in verdict. Omitted while the Mate has no answer. */
   signIn: Schema.optionalKey(Schema.Literals(["needed", "not-needed"])),
@@ -149,7 +153,6 @@ export const OverviewIdentity = Schema.Struct({
   runsWithoutSignIn: Schema.optionalKey(Schema.Boolean),
   environmentId: ExecutionEnvironmentDescriptor.fields.environmentId,
   serverVersion: ExecutionEnvironmentDescriptor.fields.serverVersion,
-  update: Schema.NullOr(ExecutionEnvironmentUpdate),
   /** The engine its conversation runs on, by the protocol its rows speak; absent on a V1 Mate. */
   engine: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
   /**
@@ -392,17 +395,29 @@ export type OverviewConnections = typeof OverviewConnections.Type;
 /** A name or id HQ joins on, within what it reads of one. */
 const PreviewName = Schema.String.check(Schema.isMinLength(1), atMost(255));
 
-/** What each stage half of the Mate runs, as zcp wrote it; a null id is a version zcp does not know. */
-export const OverviewPreview = Schema.Array(
-  Schema.Struct({
-    repo: PreviewName,
-    part: PreviewName,
-    appVersionId: Schema.NullOr(PreviewName),
-  }),
-);
-export type OverviewPreview = typeof OverviewPreview.Type;
+/** What one stage half of the Mate runs; a null id is a version zcp does not know. */
+export const StageHalfRun = Schema.Struct({
+  repo: PreviewName,
+  part: PreviewName,
+  appVersionId: Schema.NullOr(PreviewName),
+});
+export type StageHalfRun = typeof StageHalfRun.Type;
 
-/** Everything a Mate tells HQ of itself, by section: a section is always replaced whole. */
+/** What each stage half of the Mate runs, as zcp wrote it. */
+export const StageHalfRuns = Schema.Array(StageHalfRun);
+export type StageHalfRuns = typeof StageHalfRuns.Type;
+
+/** What only HQ's operator reads of a Mate: never relayed to a browser. */
+export const MateOperator = Schema.Struct({
+  /** Its update line. */
+  update: Schema.NullOr(ExecutionEnvironmentUpdate),
+  /** zcp's stand-up, `null` when its status file could not be read; absent off Zerops. */
+  standUp: Schema.optionalKey(Schema.NullOr(OverviewStandUp)),
+  connections: Schema.optionalKey(OverviewConnections),
+});
+export type MateOperator = typeof MateOperator.Type;
+
+/** What a Mate tells HQ of itself for every reader, by section: a section is always replaced whole. */
 export const MateOverview = Schema.Struct({
   identity: OverviewIdentity,
   main: Schema.NullOr(OverviewMain),
@@ -411,9 +426,6 @@ export const MateOverview = Schema.Struct({
   crew: OverviewCrew,
   /** An engine Mate's own rows; absent on a V1 Mate. */
   conversations: Schema.optionalKey(OverviewConversations),
-  standUp: Schema.optionalKey(Schema.NullOr(OverviewStandUp)),
-  connections: Schema.optionalKey(OverviewConnections),
-  preview: Schema.optionalKey(OverviewPreview),
 });
 export type MateOverview = typeof MateOverview.Type;
 
@@ -425,9 +437,6 @@ export const MateOverviewSections = Schema.Struct({
   logins: Schema.optionalKey(MateOverview.fields.logins),
   crew: Schema.optionalKey(MateOverview.fields.crew),
   conversations: Schema.optionalKey(OverviewConversations),
-  standUp: Schema.optionalKey(Schema.NullOr(OverviewStandUp)),
-  connections: Schema.optionalKey(OverviewConnections),
-  preview: Schema.optionalKey(OverviewPreview),
 });
 export type MateOverviewSections = typeof MateOverviewSections.Type;
 
@@ -501,6 +510,20 @@ export const MateLinkUp = Schema.Union([
     version: Schema.optionalKey(LinkVersion),
   }),
   InventoryUp,
+  /** What only HQ's operator reads: an up value. */
+  Schema.Struct({
+    type: Schema.Literal("operator"),
+    operator: MateOperator,
+    version: Schema.optionalKey(LinkVersion),
+  }),
+  /** A stage half runs another app version than the one last told: a delivery. */
+  Schema.Struct({
+    type: Schema.Literal("preview-observed"),
+    delivery: DeliveryId,
+    ...StageHalfRun.fields,
+  }),
+  /** The Mate worked HQ's delivery `id`. */
+  Schema.Struct({ type: Schema.Literal("delivery-ack"), id: DeliveryId }),
   /** A person signed one of the Mate's logins in, at `at` on the Mate's clock: told once. */
   Schema.Struct({
     type: Schema.Literal("signed-in"),
@@ -542,6 +565,7 @@ const TaskDown = Schema.Struct({
   type: Schema.Literal("task"),
   task: MateTask,
   taken: Schema.optionalKey(Schema.Never),
+  delivery: Schema.optionalKey(DeliveryId),
 });
 
 /** The brief of a person's Take: told until the brief reaches the agent or the take ends. */
@@ -556,6 +580,8 @@ const TaskMessageDown = Schema.Struct({
   type: Schema.Literal("task-message"),
   taskId: TrimmedNonEmptyString,
   message: MateTaskMessage,
+  /** An automated task's: answered `delivery-ack` once worked. */
+  delivery: Schema.optionalKey(DeliveryId),
   /**
    * The task's change, where it opened one: its repository, number and branch on HQ's git, the
    * branch a follow-up's working copy starts from. An older HQ names none; an older Mate reads
@@ -579,6 +605,8 @@ const TaskStopDown = Schema.Struct({
   requeued: Schema.optionalKey(Schema.Literal(true)),
   /** The stop a person's take owes acknowledgment for. Automated stops omit it. */
   stopId: Schema.optionalKey(TaskStopId),
+  /** An automated task's: answered `delivery-ack` once worked. */
+  delivery: Schema.optionalKey(DeliveryId),
 });
 export type TaskStopDown = typeof TaskStopDown.Type;
 
@@ -817,6 +845,8 @@ export const KeyLinkDown = Schema.Union([
   }),
   /** What HQ holds of this run's up values, by kind: the Mate sends again only the rest. */
   Schema.Struct({ type: Schema.Literal("acked"), run: Schema.String, values: LinkVersions }),
+  /** HQ recorded the Mate's delivery `id`: the Mate stops telling it. */
+  Schema.Struct({ type: Schema.Literal("delivery-ack"), id: DeliveryId }),
   TakenTaskDown,
   TaskDown,
   TaskMessageDown,

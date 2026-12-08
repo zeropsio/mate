@@ -114,7 +114,6 @@ function fixture(
                   identity: {
                     environmentId,
                     serverVersion: "0.16.400",
-                    update: null,
                     ...(state === undefined
                       ? {}
                       : {

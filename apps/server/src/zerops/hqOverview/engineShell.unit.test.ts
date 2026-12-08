@@ -116,7 +116,7 @@ const request = (ask: ViewRequest["ask"]): ViewRequest => ({
 });
 
 const auth: ZeropsAgentAuthSnapshot = { agents: [], logins: [] } as never;
-const identity = { environmentId: "env-1", serverVersion: "0.14.31", update: null } as never;
+const identity = { environmentId: "env-1", serverVersion: "0.14.31" } as never;
 const overviewOf = (threads: ReadonlyArray<EngineChat>) =>
   mateOverviewOf({ identity, threads, conversations: [], auth, crew: undefined });
 

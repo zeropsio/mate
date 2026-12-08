@@ -15,7 +15,6 @@ const mate = {
   identity: {
     environmentId,
     serverVersion: "0.16.400",
-    update: null,
     signIn: "needed",
     runsWithoutSignIn: false,
   },

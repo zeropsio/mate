@@ -125,7 +125,7 @@ it("SH10: Among a Mate's conversations a change's own is the chat bound to a lea
 
 /** A Mate's whole overview, every section in it: its main chat waits on a question. */
 const overview = {
-  identity: { environmentId: "env-ada", serverVersion: "0.11.90", update: null },
+  identity: { environmentId: "env-ada", serverVersion: "0.11.90" },
   main: {
     id: "t1",
     title: "Add a login page",

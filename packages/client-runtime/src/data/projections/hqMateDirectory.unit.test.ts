@@ -52,7 +52,6 @@ const seeded = () => {
         identity: {
           environmentId: EnvironmentId.make("chief-env"),
           serverVersion: "1",
-          update: null,
         },
       },
     },

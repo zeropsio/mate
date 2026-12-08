@@ -3,7 +3,7 @@ next: HL29
 - HL+1 — A relink sends only the up values HQ's acked does not hold of this run: one it holds at the last version goes in no frame, one it holds at another goes again, and the overview changed meanwhile goes as its sections; breaks: every relink sends HQ the whole Mate, or HQ misses a value it never stored
 - HL+2 — After the server restarts with a new run every up value goes whole from version 1, whatever HQ holds of another run; breaks: a restarted Mate leaves HQ on the values of the run before
 - HL+3 — A sign-in this run watched goes to HQ once as signed-in with its login, signer and time, one made while no link was up on the next link, and none from before the run; breaks: HQ never learns who signed a login in, or hears the same sign-in on every link
-- HL28 — A change in what the stage halves run goes up as its own section, an unchanged one goes up in no frame, and a link whose overview carries none sends none; breaks: Sites names the version before the Accept
+- HL28 — A stage half running another app version than the one last told goes up as a preview-observed delivery, an unchanged one in no frame, and one HQ has not acknowledged again on the next link while an acknowledged one does not; breaks: Sites names the version before the Accept, or every relink tells HQ each stage again
 - HL20 — The Mate reads the contract 2 inventory from zcp's last stdout line with all its copy facts; breaks: HQ loses the address of a running copy
 - HL21 — zcp's whole inventory is read once in a server run and again at its lease answers, never because a link opened, and goes up after the overview, with a later time than the prior report, to each link whose HQ does not hold it; breaks: every relink asks zcp for the whole inventory, or the Mate speaks before the overview
 - HL22 — An equal inventory waits for a changed line or host; breaks: a fresh read time alone floods the link
@@ -13,8 +13,7 @@ next: HL29
 - HL26 — An inventory over the byte limit leaves the entire report at HQ standing; breaks: an oversized frame closes the link
 - HL27 — An inventory over the line limit leaves the link and the entire previous report standing; breaks: HQ forgets omitted copies or the sender closes the link
 - HL18 — The dial names the Mate's version and service to HQ in its upgrade headers, and leaves out one that is empty or holds a character outside a plain version's; breaks: HQ cannot tell which build a refused Mate runs, or a stray character in a version fails every dial and the Mate never links
-- HL19 — A change in who is connected goes up as its own section, and a link whose overview carries none sends none; breaks: HQ keeps showing people in a Mate they left
-- HL17 — A stand-up that changed goes up as its own section, also when it is no longer failed, and a link whose overview carries none sends none; breaks: HQ keeps showing a stand-up failure that was run again and stood
+- HL17 — What only HQ's operator reads goes up beside the overview as the operator value, whole at a new version when it changed, a stand-up no longer failed included, and in no frame when it did not; breaks: HQ keeps showing a stand-up failure that was run again and stood, or each look sends the same value again
 - HL1 — A link opens at HQ's link address with the project's key in its first frame and nothing in the URL, answers only pings until HQ's first state and what it holds of the run, then sends the whole overview, and the next link presents the key the container holds then
 - HL2 — A link's hello names the server's run and the version of each down value the Mate holds, read at every dial: a value HQ sends is held at its version once its writer kept it, and named in the next hello; breaks: HQ sends every value again on each link, or names one the Mate never kept
 - HL3 — A Mate whose public origin is unknown dials nothing and says its link is withheld for it, and one whose container holds no key dials nothing until a key appears
@@ -31,3 +30,4 @@ next: HL29
 - HL14 — A chat whose read fails stays held in the Mate's attention, while a chat no longer active or now another project's leaves it
 - HL15 — Each attention revision is published once: an event that changes nothing publishes nothing
 - HL16 — Each start counts its epoch one past the saved one, 1 when none is saved, and saves it before use, while a saved epoch that is no positive whole number is refused and left as it was
+- HL+4 — An automated task's frame HQ sent as a delivery is answered delivery-ack once the Mate worked it, after HQ's first state; breaks: HQ tells the task again on every link for a day, or takes it as heard before the Mate acted

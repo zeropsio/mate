@@ -269,7 +269,6 @@ it("PJ208: Needs you lists a Mate sign-in only for the person the sign-in waits 
       identity: {
         environmentId: EnvironmentId.make("wren-environment"),
         serverVersion: "0.16.400",
-        update: null,
         signIn: "needed",
         runsWithoutSignIn: false,
       },

@@ -369,7 +369,6 @@ function overviewMateActivity(
             identity: {
               environmentId: attention.source.environmentId,
               serverVersion: "0.16.400",
-              update: null,
               ...(signIn === undefined ? {} : { signIn, runsWithoutSignIn: false }),
             },
             threads: { list: [], omitted: 0 },

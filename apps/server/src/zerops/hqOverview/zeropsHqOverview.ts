@@ -6,7 +6,8 @@
  * The overview carries the person's engine conversation rows beside the shell fields from the
  * same snapshot.
  *
- * The caller supplies the engine snapshot, agent-auth snapshot and crew snapshot.
+ * The caller supplies the engine snapshot, agent-auth snapshot and crew snapshot. What only HQ's
+ * operator reads goes beside it, as the operator value ({@link mateOperatorOf}).
  *
  * @module zeropsHqOverview
  */
@@ -36,6 +37,7 @@ import {
   MATE_OVERVIEW_THREADS_MAX,
   MATE_STAND_UP_FAILED_MAX,
   MATE_TITLE_MAX,
+  type MateOperator,
   type MateOverview,
   type MateThreadKind,
   type OverviewConversations,
@@ -44,7 +46,6 @@ import {
   type OverviewIdentity,
   type OverviewLogins,
   type OverviewMain,
-  type OverviewPreview,
   type OverviewStandUp,
   type OverviewThreads,
   type ThreadDigest,
@@ -73,12 +74,21 @@ export interface MateOverviewInput {
   readonly signedAt?: Readonly<Record<string, string>>;
   /** The crew engine's snapshot; none before its first. */
   readonly crew: CrewSnapshot | undefined;
-  readonly connections?: ConnectionCounts;
-  /** zcp's status, or null when the named file could not be read. */
-  readonly zcpStatus?: ZcpStatus | null;
-  /** zcp's preview set as held (`heldPreview`); none before zcp wrote one. */
-  readonly preview?: OverviewPreview | undefined;
 }
+
+export interface MateOperatorInput {
+  readonly update: MateOperator["update"];
+  readonly connections?: ConnectionCounts;
+  /** zcp's status, or null when the named file could not be read; none off Zerops. */
+  readonly zcpStatus?: ZcpStatus | null;
+}
+
+/** What only HQ's operator reads of the Mate. */
+export const mateOperatorOf = (input: MateOperatorInput): MateOperator => ({
+  update: input.update,
+  ...(input.zcpStatus === undefined ? {} : { standUp: standUpOf(input.zcpStatus) }),
+  ...(input.connections === undefined ? {} : { connections: connectionsOf(input.connections) }),
+});
 
 /** The registry's open roles and refusals as bounded, stable rows, without identities. */
 function connectionsOf(counts: ConnectionCounts): OverviewConnections {
@@ -541,9 +551,6 @@ export function mateOverviewOf(
       logins: loginsOf(input.auth, input.lastSigners, input.signedAt),
       crew: crewOf(input.crew, input.threads),
       conversations: conversationsOf(input.conversations),
-      ...(input.connections === undefined ? {} : { connections: connectionsOf(input.connections) }),
-      ...(input.zcpStatus === undefined ? {} : { standUp: standUpOf(input.zcpStatus) }),
-      ...(input.preview === undefined ? {} : { preview: input.preview }),
     },
     maxBytes,
   );

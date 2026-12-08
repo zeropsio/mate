@@ -10,17 +10,7 @@
 import type { MateOverview, MateOverviewSections } from "@t3tools/shared/mateLink";
 
 /** An overview's sections, each sent whole when it changed. */
-const SECTIONS = [
-  "identity",
-  "main",
-  "threads",
-  "logins",
-  "crew",
-  "conversations",
-  "standUp",
-  "connections",
-  "preview",
-] as const;
+const SECTIONS = ["identity", "main", "threads", "logins", "crew", "conversations"] as const;
 
 /** What this run sent of the summary: its last version and each section's JSON. */
 export interface SummaryOutbox {

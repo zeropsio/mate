@@ -1,5 +1,10 @@
 import type { CrewSnapshot, ModelSelection, ZeropsUserId } from "@t3tools/contracts";
-import type { OverviewIdentity, OverviewPreview } from "@t3tools/shared/mateLink";
+import type {
+  MateOperator,
+  MateOverview,
+  OverviewIdentity,
+  StageHalfRuns,
+} from "@t3tools/shared/mateLink";
 import {
   loginSeat,
   signInIdentity,
@@ -19,7 +24,17 @@ import type { ZeropsConnections } from "../ZeropsConnections.ts";
 import type { ZeropsLogins } from "../ZeropsLogins.ts";
 import type { ZeropsMateUpdate } from "../ZeropsMateUpdate.ts";
 import { heldPreview, type ZcpStatus } from "../zeropsSetupSteps.ts";
-import { mateOverviewOf } from "./zeropsHqOverview.ts";
+import { mateOperatorOf, mateOverviewOf } from "./zeropsHqOverview.ts";
+
+/** What one look at the Mate gives its link: each part goes up its own way. */
+export interface LinkReport {
+  /** The overview, the `summary` up value. */
+  readonly summary: MateOverview;
+  /** The `operator` up value; none where nothing feeds it. */
+  readonly operator?: MateOperator;
+  /** What each stage half runs, told as `preview-observed`; none before zcp wrote it. */
+  readonly preview?: StageHalfRuns;
+}
 
 /** Where a Mate's overview is read from: the services the link's layer finds, by what it reads. */
 export interface OverviewSources {
@@ -72,7 +87,7 @@ export interface OverviewSources {
 }
 
 /**
- * The overview as it stands, read from `sources`, and when it may have changed. The crew's
+ * The Mate's report as it stands, read from `sources`, and when it may have changed. The crew's
  * snapshot comes as a stream only, so the last one is held for as long as the scope lasts — the
  * first overview of every link already carries it, once the engine has said anything.
  */
@@ -86,8 +101,8 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
         Ref.set(crew, snapshot).pipe(Effect.andThen(PubSub.publish(crewMoved, undefined))),
       ),
     );
-    const preview = yield* Ref.make<OverviewPreview | undefined>(undefined);
-    const overview = Effect.gen(function* () {
+    const preview = yield* Ref.make<StageHalfRuns | undefined>(undefined);
+    const report = Effect.gen(function* () {
       const [snapshot, extras, logins] = yield* Effect.all([
         sources.agentAuth.latest,
         sources.logins.latest,
@@ -106,11 +121,10 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
           ],
         });
       }
-      return mateOverviewOf({
+      const summary = mateOverviewOf({
         identity: {
           environmentId: sources.environmentId,
           serverVersion: sources.serverVersion,
-          update: (yield* sources.update.current) ?? null,
           engine: sources.engine,
           ...(sources.setupMarker === undefined ? {} : { setupMarker: yield* sources.setupMarker }),
           ...(sources.command === undefined ? {} : { command: sources.command }),
@@ -123,15 +137,23 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
         ...(sources.lastSigners === undefined ? {} : { lastSigners: yield* sources.lastSigners }),
         ...(sources.signedAt === undefined ? {} : { signedAt: yield* sources.signedAt }),
         crew: yield* Ref.get(crew),
+      });
+      const operator = mateOperatorOf({
+        update: (yield* sources.update.current) ?? null,
         ...(sources.connections === undefined
           ? {}
           : { connections: yield* sources.connections.counts }),
         ...(status === undefined ? {} : { zcpStatus: status }),
-        preview: yield* Ref.updateAndGet(preview, (held) => heldPreview(held, status ?? null)),
       });
+      const runs = yield* Ref.updateAndGet(preview, (held) => heldPreview(held, status ?? null));
+      return {
+        summary,
+        operator,
+        ...(runs === undefined ? {} : { preview: runs }),
+      } satisfies LinkReport;
     }).pipe(Effect.option);
     return {
-      overview,
+      report,
       changes: Stream.mergeAll(
         [
           sources.domainEvents,

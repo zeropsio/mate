@@ -21,8 +21,11 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *   `MATE_OVERVIEW_EVERY_MS`, looked at again when something it is made of moves — a domain
  *   event, the crew's snapshot, a login, the update line — and never on a timer; the Mate's
  *   attention and health (`ZeropsMateAttention`) at each new revision; and the inventory, after
- *   the overview, read from zcp once in the run and at each lease answer. A sign-in this run
- *   watched goes once as `signed-in`; `pong` to each of HQ's pings.
+ *   the overview, read from zcp once in the run and at each lease answer. What only HQ's operator
+ *   reads (`operator`) goes beside the overview, whole at each new version.
+ * - **Up deliveries:** what a stage half runs, each time it differs from the last told, as
+ *   `preview-observed`, told again on each link until HQ answers `delivery-ack`; a sign-in this
+ *   run watched, once as `signed-in`. `pong` to each of HQ's pings.
  * - **Down values:** the Mate's owner (`owner`, handed to `ZeropsMateOwner`), its Chief mark
  *   (`chief`, to `ZeropsChiefRestart`, which rotates every session on a new version), the
  *   credentials and an automated Mate's keys, each held at its version (`ZeropsLinkValues`) once
@@ -37,6 +40,7 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *   to `ZeropsAutomation`, never logged; and the tasks HQ hands an automated Mate (`task`), the
  *   follow-ups people say on them (`task-message`) and their stops (`task-stop`), worked by
  *   `ZeropsTasks`, whose reports go up as `task-state` — the latest task's first on every link —
+ *   each frame HQ sent as a delivery answered `delivery-ack` once worked,
  *   and only on a link whose HQ said in its state that the Mate is automated. A `task` with
  *   `taken:true` goes through the person's main conversation, which tells HQ when its brief
  *   reaches the agent. A task's frame told before HQ's first state on a link is held until it
@@ -92,7 +96,8 @@ import {
   MATE_OVERVIEW_EVERY_MS,
   MATE_REFUSAL_REASK_MS,
   MateLinkClosed,
-  type MateOverview,
+  MateOperator,
+  type StageHalfRuns,
   TicketDown,
 } from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
@@ -130,7 +135,11 @@ import {
   ZeropsLinkValues,
 } from "./ZeropsLinkValues.ts";
 import { type MateOwner, ZeropsMateOwner } from "./ZeropsMateOwner.ts";
-import { mateOverviewFeed, type OverviewSources } from "./hqOverview/mateOverviewFeed.ts";
+import {
+  type LinkReport,
+  mateOverviewFeed,
+  type OverviewSources,
+} from "./hqOverview/mateOverviewFeed.ts";
 import { emptySummaryOutbox, summaryFrameOf } from "./hqOverview/summaryOutbox.ts";
 import { readFileJson, watchFiles } from "./fileWatch.ts";
 import { parseZcpStatus } from "./zeropsSetupSteps.ts";
@@ -325,9 +334,11 @@ interface ZeropsHqLinkOptions {
    * `restart`, so HQ reads a restart; otherwise (the Mate's own reconnect) it closes bare.
    */
   readonly toldToStop?: Effect.Effect<boolean>;
-  /** The Mate's overview as it stands now; none when it cannot be read, tried again at the next change. */
-  readonly overview: Effect.Effect<Option.Option<MateOverview>>;
-  /** Fires whenever the overview may have changed. */
+  /** The Mate's report as it stands now; none when it cannot be read, tried again at the next change. */
+  readonly report: Effect.Effect<Option.Option<LinkReport>>;
+  /** A new delivery's id, a UUID. */
+  readonly deliveryId: Effect.Effect<string>;
+  /** Fires whenever the report may have changed. */
   readonly changes: Stream.Stream<unknown>;
   readonly inventory?: InventorySource;
   /** The Board tasks the Mate's crews hold now, and how; none: the Mate has no crews. */
@@ -464,6 +475,7 @@ const connectLinkSocket: ConnectLinkSocket = (url, headers) => {
 
 const decodeDown = Schema.decodeUnknownResult(Schema.fromJsonString(KeyLinkDown));
 const encodeUp = Schema.encodeSync(Schema.fromJsonString(KeyLinkUp));
+const encodeOperator = Schema.encodeSync(Schema.fromJsonString(MateOperator));
 const sameInventoryContents = Schema.toEquivalence(
   Schema.Struct({ lines: InventoryUp.fields.lines, unobserved: InventoryUp.fields.unobserved }),
 );
@@ -680,6 +692,11 @@ export const makeZeropsHqLink = (
     const upSent = new Map<UpValueKind, { readonly version: number; readonly json: string }>();
     // What this run sent of the overview, the summary up value.
     const summary = emptySummaryOutbox();
+    // The last run told of each stage half, by repo and part, and whether HQ acknowledged it.
+    const previewTold = new Map<
+      string,
+      { readonly frame: Extract<KeyLinkUp, { type: "preview-observed" }>; acked: boolean }
+    >();
     // Each sign-in this run told HQ, by login: when it was; the ones before the run are not told.
     const toldSignIns = new Map(
       Object.entries(options.signIns === undefined ? {} : yield* options.signIns.signedAt),
@@ -851,6 +868,29 @@ export const makeZeropsHqLink = (
           hq.set(kind, version);
           return send(frame(version));
         });
+      // The preview deliveries told on this link: one HQ has not acknowledged goes on each link once.
+      const previewToldHere = new Set<string>();
+      /** Each stage half running another version than the last told, then every one unacknowledged. */
+      const tellPreview = (runs: StageHalfRuns | undefined) =>
+        Effect.gen(function* () {
+          for (const run of runs ?? []) {
+            const half = `${run.repo}\u0000${run.part}`;
+            if (previewTold.get(half)?.frame.appVersionId === run.appVersionId) continue;
+            const delivery = yield* options.deliveryId;
+            previewTold.set(half, {
+              frame: { type: "preview-observed", delivery, ...run },
+              acked: false,
+            });
+          }
+          for (const told of previewTold.values()) {
+            if (told.acked || previewToldHere.has(told.frame.delivery)) continue;
+            previewToldHere.add(told.frame.delivery);
+            yield* send(told.frame);
+          }
+        });
+      /** Says HQ's delivery `id` was worked, where it was one. */
+      const ackDelivery = (id: string | undefined) =>
+        id === undefined ? Effect.void : send({ type: "delivery-ack", id });
       const overviewSent = yield* Deferred.make<void>();
       const inventory =
         reportInventory === undefined
@@ -893,14 +933,22 @@ export const makeZeropsHqLink = (
       const overviews = Effect.forever(
         Effect.gen(function* () {
           yield* Queue.take(woken);
-          const overview = yield* options.overview;
+          const report = yield* options.report;
           // Unread, it is read again at the next change.
-          if (Option.isNone(overview)) return;
-          const frame = summaryFrameOf(overview.value, summary, hq.get("summary"));
+          if (Option.isNone(report)) return;
+          const { summary: overview, operator, preview } = report.value;
+          const frame = summaryFrameOf(overview, summary, hq.get("summary"));
           if (frame !== undefined) {
             hq.set("summary", frame.version);
             yield* send(frame);
           }
+          if (operator !== undefined)
+            yield* offer("operator", encodeOperator(operator), (version) => ({
+              type: "operator",
+              operator,
+              version,
+            }));
+          yield* tellPreview(preview);
           yield* Deferred.succeed(overviewSent, undefined);
           // At most one frame per window: a change inside it waits for its end.
           yield* Effect.sleep(overviewEvery);
@@ -985,6 +1033,11 @@ export const makeZeropsHqLink = (
               Effect.andThen(values.holdChief(frame.version, projectId)),
             );
           }
+          case "delivery-ack":
+            return Effect.sync(() => {
+              for (const told of previewTold.values())
+                if (told.frame.delivery === frame.id) told.acked = true;
+            });
           case "acked":
             // Another run's versions name nothing this run sent.
             return Effect.suspend(() => {
@@ -1013,16 +1066,24 @@ export const makeZeropsHqLink = (
               : taskFrame(
                   frame.taken === true
                     ? tasks.receiveTaken(frame.task, options.crewsHold ?? NO_HELD_TASKS)
-                    : tasks.receive(frame.task),
+                    : tasks.receive(frame.task).pipe(Effect.andThen(ackDelivery(frame.delivery))),
                 );
           case "task-message":
             return tasks === undefined
               ? Effect.void
-              : taskFrame(tasks.message(frame.taskId, frame.message, frame.change));
+              : taskFrame(
+                  tasks
+                    .message(frame.taskId, frame.message, frame.change)
+                    .pipe(Effect.andThen(ackDelivery(frame.delivery))),
+                );
           case "task-stop":
             return tasks === undefined
               ? Effect.void
-              : taskFrame(tasks.stop(frame, options.crewsLetGo ?? NOTHING_TO_LET_GO));
+              : taskFrame(
+                  tasks
+                    .stop(frame, options.crewsLetGo ?? NOTHING_TO_LET_GO)
+                    .pipe(Effect.andThen(ackDelivery(frame.delivery))),
+                );
           case "message":
             return messages === undefined
               ? Effect.void
@@ -1348,6 +1409,7 @@ export const layer = (
       const signIns = yield* ZeropsSignIns;
       const owner = yield* ZeropsMateOwner;
       const linkValues = yield* ZeropsLinkValues;
+      const secureRandom = yield* SecureRandom.SecureRandom;
       // The engine's conversations are the chats: V1's projections (a thread left running at the
       // flip among them) are never read.
       const attention = yield* ZeropsMateAttention;
@@ -1427,7 +1489,8 @@ export const layer = (
         // HQ's `owner` value is where the Mate learns whose it is: the one source behind `ZeropsMateOwner`.
         owner: owner.named,
         values: linkValues,
-        run: yield* (yield* SecureRandom.SecureRandom).uuidV4().pipe(Effect.orDie),
+        run: yield* secureRandom.uuidV4().pipe(Effect.orDie),
+        deliveryId: secureRandom.uuidV4().pipe(Effect.orDie),
         signIns,
         gitCredential: credential.write,
         observeCredential: observeCredential.write,
