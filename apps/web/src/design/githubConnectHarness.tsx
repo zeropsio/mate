@@ -213,10 +213,13 @@ function Upkeep({ kind }: { readonly kind: string }) {
     via: null,
     appName: null,
   } as const;
+  // `storage-near` holds 4.71 GiB of its 5 GiB limit, billed the whole 5 GiB.
+  const near = kind === "storage-near";
+  const usedBytes = near ? 5_057_323_827 : 110592;
   const figure = {
-    usedBytes: 110592,
+    usedBytes,
     limitBytes: 5368709120,
-    large: false,
+    large: near,
     routeBodyLimitBytes: null,
   };
   const opened = useRef({ menu: false, limit: false, save: false });
@@ -306,10 +309,10 @@ function Upkeep({ kind }: { readonly kind: string }) {
                       state: "known",
                       answer: {
                         capGiB: 5,
-                        usedBytes: 110592,
+                        usedBytes,
                         limitBytes: 5368709120,
-                        billedGiB: 1,
-                        priceUsdPer30Days: 0.02,
+                        billedGiB: near ? 5 : 1,
+                        priceUsdPer30Days: near ? 0.1 : 0.02,
                       },
                       busy: false,
                       failed: false,

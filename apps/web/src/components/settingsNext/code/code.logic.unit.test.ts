@@ -119,7 +119,7 @@ it("PCO8: A repository kept in Mate offers Connect to GitHub… in its page head
 });
 
 // witness: apps/web/src/components/settingsNext/code/CodeRepoStatus.tsx | const details = [storage?.attention ?? undefined, changes, text, readersLine] → const details = [changes, text, readersLine]
-it('PCO+1: A Code row shows its repository\'s size, and from 90 % of its limit its line leads with "Storage almost full" and how much of the limit it holds; breaks: a repository nearly at its limit reads like any other until its push is refused.', async () => {
+it('PCO9: A Code row shows its repository\'s size, and from 90 % of its limit its line leads with "Storage almost full" and how much of the limit it holds; breaks: a repository nearly at its limit reads like any other until its push is refused.', async () => {
   const container = await mount(stateElement(projectCode, "almost-full"));
   try {
     const lines = [...container.querySelectorAll('[data-zerops-surface="project-code"] li')].map(
@@ -142,7 +142,7 @@ it('PCO+1: A Code row shows its repository\'s size, and from 90 % of its limit i
 });
 
 // witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | storage.offer.kind === "allowed" && storage.set !== undefined ? ( → storage.set !== undefined ? (
-it("PCO+2: A repository's About offers Change limit… beside its storage figure, with what Zerops bills for it per 30 days, to who may set its limit and to nobody else, and its dialog says the price and, once, that a push at the limit is refused while reading works; breaks: a reader is offered a limit HQ refuses them, who sets the limit does it without its price, or a nearly full repository's dialog says the limit's rule twice.", async () => {
+it("PCO10: A repository's About offers Change limit… beside its storage figure, with what Zerops bills for it per 30 days, to who may set its limit and to nobody else, and its dialog says the price and, once, that a push at the limit is refused while reading works; breaks: a reader is offered a limit HQ refuses them, who sets the limit does it without its price, or a nearly full repository's dialog says the limit's rule twice.", async () => {
   for (const sets of [true, false]) {
     const container = await renderAbout(sets);
     try {
