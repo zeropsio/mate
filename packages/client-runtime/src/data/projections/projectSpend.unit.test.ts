@@ -1,13 +1,21 @@
 import { expect, it } from "vite-plus/test";
 
-import { projectSpendScope, type ProjectSpendValue } from "../families/projectSpend.ts";
-import { emptyAccount } from "../model.ts";
-import { reduceAccount, type AccountInput } from "../reducer.ts";
+import { liveZerops } from "../__fixtures__/account.ts";
+import { recordedValue } from "../__fixtures__/recorded.ts";
+import { placeSpendFamily, placeSpendScope } from "../families/placeSpend.ts";
+import {
+  projectSpendFamily,
+  projectSpendScope,
+  type ProjectSpendValue,
+} from "../families/projectSpend.ts";
+import { emptyAccount, type ScopeKey } from "../model.ts";
+import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import {
   computeSpend,
   joinSpend,
   monthSpend,
+  placeSpend,
   spendPartsOf,
   spendSplit,
   type ComputeSpendRead,
@@ -142,4 +150,91 @@ it("PJ227: A project's Overview and its Board's head say one spend of one period
     const board = monthSpend({ spentThisMonthUsd: usd, monthlyBudgetUsd: 50 });
     expect(board.spent, String(usd)).toBe(overview.total);
   }
+});
+
+// A place of the recordings (one Mate's Zerops project) and the services its owner lists.
+const PLACE = "place-dev";
+const placeServices = liveZerops({
+  running: [],
+  projects: [{ id: PLACE }],
+  services: ["svc-zcp", "svc-apppool", "svc-appstage", "svc-core"].map((id) => ({
+    id,
+    projectId: PLACE,
+    name: id.slice("svc-".length),
+  })),
+});
+const SEARCH = "POST /transaction-debit/group-by-search 200";
+const committed = (
+  scope: ScopeKey,
+  row: { readonly family: Row["family"]; readonly id: string; readonly value: unknown },
+): AccountInput => ({
+  kind: "baseline-commit",
+  scope,
+  generation: 0,
+  via: "zerops-read",
+  members: [row.id],
+  rows: [{ ...row, revision: { kind: "zerops", version: null } } as Row],
+});
+const placeRead = (value: unknown): AccountInput =>
+  committed(placeSpendScope("org", PLACE), { family: "placeSpend", id: PLACE, value });
+const readsOf = (inputs: ReadonlyArray<AccountInput>) =>
+  readsOfState(inputs.reduce((state, input) => reduceAccount(state, input).state, emptyAccount));
+
+// witness: packages/client-runtime/src/data/families/placeSpend.ts | else byService[item.stackId] = (byService[item.stackId] ?? 0) + item.sumTotalPrice; → else byService[item.stackId] = item.sumTotalPrice;
+it("PJ242: A place's service costs are billing's 30 days grouped by service, named by the service owner, and add up to what billing says the place cost; breaks: a service in Places shows one day's cost, or the services of a place add up to less than its total", () => {
+  const byService = placeSpendFamily.sampled!.decode(
+    recordedValue(SEARCH, "zerops/place-spend.by-service"),
+  );
+  const byProject = projectSpendFamily.sampled!.decode(
+    recordedValue(SEARCH, "zerops/place-spend.by-project"),
+  );
+  const reads = readsOf([
+    ...placeServices,
+    placeRead(byService),
+    committed(projectSpendScope("org"), { family: "projectSpend", id: "org", value: byProject }),
+  ]);
+  const place = placeSpend.derive(reads, { orgId: "org", projectId: PLACE });
+  const total = computeSpend.derive(reads, { orgId: "org", projectIds: [PLACE] });
+  if (place.kind !== "read" || total.kind !== "read") throw new Error("both reads are held");
+  const servicesUsd = place.services.reduce((sum, service) => sum + service.usd, 0);
+  expect({
+    services: place.services.map((service) => [service.name, service.usd.toFixed(4)]),
+    sum: (servicesUsd + place.outsideServicesUsd).toFixed(6),
+  }).toEqual({
+    services: [
+      ["apppool", "1.6983"],
+      ["appstage", "0.7173"],
+      ["core", "0.0000"],
+      ["zcp", "4.2950"],
+    ],
+    sum: total.usd.reduce((sum, usd) => sum + usd, 0).toFixed(6),
+  });
+});
+
+// witness: packages/client-runtime/src/data/families/placeSpend.ts | (listing.totalHits == null || listing.totalHits <= listing.items.length), → (listing.totalHits == null || listing.totalHits >= listing.items.length),
+it("PJ243: A place whose billing read is refused, or answered only part of its rows, has unknown service costs, never zero; breaks: a viewer billing refuses, or a cut-short answer, shows a service as costing $0.00", () => {
+  const recordedAnswer = recordedValue(SEARCH, "zerops/place-spend.by-service") as {
+    readonly items: ReadonlyArray<unknown>;
+  };
+  const partial = placeSpendFamily.sampled!.decode({
+    ...recordedAnswer,
+    items: recordedAnswer.items.slice(0, 10),
+  });
+  const refused: AccountInput = {
+    kind: "stream",
+    key: placeSpendScope("org", PLACE),
+    now: 0,
+    event: {
+      kind: "fault",
+      jitter: 0,
+      fault: { outcome: "definitive-refusal", code: "forbidden", message: "billing" },
+    },
+  };
+  const spendOf = (inputs: ReadonlyArray<AccountInput>) =>
+    placeSpend.derive(readsOf([...placeServices, ...inputs]), { orgId: "org", projectId: PLACE });
+  expect({
+    unread: spendOf([]).kind,
+    refused: spendOf([refused]).kind,
+    partial: spendOf([placeRead(partial)]).kind,
+  }).toEqual({ unread: "reading", refused: "unknown", partial: "unknown" });
 });

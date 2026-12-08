@@ -1,4 +1,4 @@
-next: PJ242
+next: PJ244
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -212,3 +212,5 @@ next: PJ242
 - PJ232 — The release offer reads navigation's offer, its count and HQ's gate, while no application's Work is held; breaks: the menu and the overview say no release is ready unless every application's Work is held, or offer one HQ's gate refuses
 - PJ233 — Needs you lists a waiting change that is not its Mate's current Work with that Mate and HQ's phase from navigation's change; breaks: the change waits in the count but on no Mate's row, card or conversation unless every application's Work is held
 - PJ241 — A named change takes its Work title from its own record, the application's detail or else its own metadata once that detail is read, never from Work's lists; breaks: an old change's chat card shows only its number
+- PJ242 — A place's service costs are billing's 30 days grouped by service, named by the service owner, and add up to what billing says the place cost; breaks: a service in Places shows one day's cost, or the services of a place add up to less than its total
+- PJ243 — A place whose billing read is refused, or answered only part of its rows, has unknown service costs, never zero; breaks: a viewer billing refuses, or a cut-short answer, shows a service as costing $0.00

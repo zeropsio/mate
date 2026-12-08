@@ -284,6 +284,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     owner: [`${PROJECTIONS}/projectSpend.ts`],
     answer: [
       "computeSpend",
+      "placeSpend",
       "spendState",
       "joinSpend",
       "spendSplit",

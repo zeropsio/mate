@@ -105,17 +105,20 @@ export function projectSpendStart(today: SpendDay): SpendDay {
   return month < rolling ? month : rolling;
 }
 
-/** Billing answers today's partial bucket when the window reaches the start of tomorrow. */
-function spendWindow(now: number, timeZone: string) {
+/**
+ * A billing read's window, from the first day `startOf` names for today to the end of today:
+ * billing answers today's partial bucket when the window reaches the start of tomorrow.
+ */
+export function spendWindow(now: number, timeZone: string, startOf: (today: SpendDay) => SpendDay) {
   const today = dayIn(now, timeZone);
   return {
-    from: new Date(midnightIn(projectSpendStart(today), timeZone)).toISOString(),
+    from: new Date(midnightIn(startOf(today), timeZone)).toISOString(),
     till: new Date(midnightIn(addDays(today, 1), timeZone)).toISOString(),
   };
 }
 
 /** The window's last day: a `till` at midnight ends the day before it. */
-const lastDayOf = (till: string): SpendDay =>
+export const lastDayOf = (till: string): SpendDay =>
   /^\d{4}-\d{2}-\d{2}T00:00:00(?:\.0+)?(?:Z|[+-]\d{2}:\d{2})$/u.test(till)
     ? addDays(till.slice(0, 10), -1)
     : till.slice(0, 10);
@@ -178,7 +181,7 @@ export function projectSpendSearch(orgId: string, now: number, timeZone: string)
     groupBy: "projectId",
     timeGroupBy: "1d",
     timeZone,
-    ...spendWindow(now, timeZone),
+    ...spendWindow(now, timeZone, projectSpendStart),
   };
 }
 
