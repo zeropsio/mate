@@ -1,7 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useNewProjectDoor } from "~/zerops/addMateDoor";
-import { shownHqMateDirectoryAtom, isListedMateEnvironment } from "@t3tools/client-runtime/data";
+import {
+  shownHqMateDirectoryAtom,
+  isListedMateEnvironment,
+  projectList,
+} from "@t3tools/client-runtime/data";
 import type { ScopedProjectRef } from "@t3tools/contracts";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { FolderPlusIcon } from "lucide-react";
@@ -42,6 +46,10 @@ import { PersonaFailure, PersonaWay, personaWayWords } from "../persona/PersonaA
 import type { MatePersonaView } from "../persona/useMatePersonaAsk";
 import { mateFaceFor } from "@t3tools/client-runtime/data";
 import { draftHeroHeadlineKind, draftHeroProjectName } from "./DraftHeroHeadline.logic";
+import { Atom } from "effect/reactivity";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+
+const NO_PROJECTS = Atom.make(projectList.unread);
 
 interface DraftHeroHeadlineProps {
   readonly activeProjectRef: ScopedProjectRef | null;
@@ -80,6 +88,9 @@ export function DraftHeroHeadline({
   const whoLivesHere =
     activeProjectRef === null ? null : zeropsMateAt(mates, activeProjectRef.environmentId);
   const mate = whoLivesHere?.kind === "mate" ? whoLivesHere.mate : undefined;
+  // The Mate's project as HQ names its application; unread until HQ's navigation is.
+  const projectNames = useProjection(projectList, useAccountOrgId(), NO_PROJECTS).names;
+  const mateProject = mate?.groupId === undefined ? undefined : projectNames[mate.groupId];
   // A Chief's question is the organization's, never its own project's.
   const organization = useZeropsSessionOptional()?.activeOrganization?.name;
   const chiefAsks = mate?.chief === true ? chiefQuestion(mate.name, organization) : undefined;
@@ -150,7 +161,7 @@ export function DraftHeroHeadline({
   // Zerops project's own name over the workspace folder); the logical
   // group's name is the fallback, not the other way round.
   const activeProjectDisplayName = activeProjectTitle ?? activeProjectGroup?.displayName ?? null;
-  const projectName = draftHeroProjectName({ mateProject: mate?.project, activeProjectTitle });
+  const projectName = draftHeroProjectName({ mateProject, activeProjectTitle });
   const hasResolvedProject = projectName !== null;
   const canChooseProject = projectPickerEntries.length > 0;
   const kind = draftHeroHeadlineKind({
@@ -158,11 +169,11 @@ export function DraftHeroHeadline({
     inEnvironment: activeProjectRef !== null,
     canChooseProject,
   });
-  const selectorLabel = mate?.project ?? activeProjectDisplayName;
+  const selectorLabel = mateProject ?? activeProjectDisplayName;
   const questionNamesProject =
     kind === "question" &&
     chiefAsks === undefined &&
-    (whoLivesHere?.kind === "unknown" || mate === undefined || mate.project !== undefined);
+    (whoLivesHere?.kind === "unknown" || mate === undefined || mateProject !== undefined);
   const inlineNewProject =
     !canChooseProject &&
     ((kind === "no-project" && showsNewProject) ||
@@ -288,9 +299,9 @@ export function DraftHeroHeadline({
             ? projectSelectorText
             : mate === undefined
               ? `What should we build in ${projectSelectorText}?`
-              : mate.project === undefined
+              : mateProject === undefined
                 ? `What should ${mate.name} do${wayLabel}?`
-                : `What should ${mate.name} do on ${mate.project}${wayLabel}?`
+                : `What should ${mate.name} do on ${mateProject}${wayLabel}?`
         : canChooseProject || inlineNewProject
           ? `${projectSelectorText} to start`
           : noProjectHeading;
@@ -326,7 +337,7 @@ export function DraftHeroHeadline({
               projectSelector
             ) : mate === undefined ? (
               <>What should we build in {projectSelector}?</>
-            ) : mate.project === undefined ? (
+            ) : mateProject === undefined ? (
               <>
                 What should {mate.name} do{way}?
               </>
@@ -334,7 +345,7 @@ export function DraftHeroHeadline({
               // The Mate's own project, named: the conversation is the Mate's, so there is no
               // other project to move it to from here.
               <>
-                What should {mate.name} do on {mate.project}
+                What should {mate.name} do on {mateProject}
                 {way}?
               </>
             )

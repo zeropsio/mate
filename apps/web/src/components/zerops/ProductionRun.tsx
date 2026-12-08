@@ -8,7 +8,7 @@
  * The run belongs to the project: it is drawn wherever its production is, never in a Mate's
  * conversation.
  */
-import { operationFailureDetails } from "@t3tools/client-runtime/data";
+import { operationFailureDetails, projectList } from "@t3tools/client-runtime/data";
 
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
@@ -21,12 +21,15 @@ import { Badge } from "../ui/badge";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { FailureDetails } from "../ui/failure";
-import { useGroupName } from "./review/reviewReads";
 import { formatElapsed } from "../ui/progress.logic";
 import { Spinner } from "../ui/spinner";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 import { ZeropsOperationEnd } from "./ZeropsOperationEnd";
 import { ZeropsUnplacedProject } from "./ZeropsUnplacedProject";
+import { Atom } from "effect/reactivity";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+
+const NO_PROJECTS = Atom.make(projectList.unread);
 
 /**
  * The run's step: a spinner and its words. Its clock says how long the step has run, so a long
@@ -152,7 +155,8 @@ function ProductionRunRead({
   readonly groupId: string;
   readonly standing: Exclude<PutLiveStanding, { readonly kind: "none" }>;
 }) {
-  const project = useGroupName(groupId) ?? "The project";
+  const project =
+    useProjection(projectList, useAccountOrgId(), NO_PROJECTS).names[groupId] ?? "The project";
   const openPutLive = useOpenPutLive();
   const openReview = useOpenReview();
   const operations = useAccountOperationsOptional();

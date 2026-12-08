@@ -1,15 +1,12 @@
 /**
- * What a review's sheet names beside its own reads, off the candidate list the left menu reads
- * too: the project's name and its Draft.
+ * What a review's sheet names beside its own reads: its Draft.
  */
 import {
-  buildCanonicalGroupTree,
   changeReadoutOfCompare,
   changeReadoutOfRecord,
   flowChange,
   type FlowPullRequest,
 } from "@t3tools/client-runtime/zerops";
-import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import {
   changeReadOwner,
   hqChangeMetadata,
@@ -25,7 +22,6 @@ import { useGitBrowseReads } from "~/zerops/useGitBrowse";
 
 import { useHqAddress } from "~/zerops/projectFlows";
 import { useLinkedChange, type LinkedChangeState } from "~/zerops/useLinkedChange";
-import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 
 const UNREAD_CHANGE = Atom.make<HqChangeMetadata>({ kind: "reading" });
 
@@ -89,18 +85,6 @@ export function useReviewFiles(detail: ChangeMetadataResponse, look: ChangeRevie
       compared?.state === "failed" || compared?.state === "refused" ? compared.words : undefined,
     retry: again,
   };
-}
-
-/** The project's name, as the menu names it. */
-export function useGroupName(groupId: string): string | undefined {
-  const { listing } = useZeropsCandidates();
-  return useMemo(
-    () =>
-      buildCanonicalGroupTree(heldCandidates(listing).rows, { order: "name" }).groups.find(
-        (entry) => entry.group.groupId === groupId,
-      )?.group.name,
-    [groupId, listing],
-  );
 }
 
 /**

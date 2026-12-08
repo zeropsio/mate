@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { shownHqPersonFactsAtom } from "@t3tools/client-runtime/data";
+import { shownHqPersonFactsAtom, projectList } from "@t3tools/client-runtime/data";
 import type {
   AppAddressesInput,
   AppPlaceAddressRead,
@@ -35,6 +35,10 @@ import { usePreviewStandingRead } from "./usePreviewStandingRead";
 import { usePublishedRunVersions } from "./useRunVersion";
 import { useHeldZeropsCandidates } from "./useZeropsCandidates";
 import { useHqAppMateWork } from "./useZeropsMateNextStep";
+import { Atom } from "effect/reactivity";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+
+const NO_PROJECTS = Atom.make(projectList.unread);
 
 const NO_APPS: ReadonlyArray<string> = [];
 
@@ -55,7 +59,6 @@ export interface AppMateAddressRead {
 }
 
 interface ApplicationRead extends AppPlaceAddressRead {
-  readonly groupName: string | undefined;
   readonly groupRead: "reading" | "known" | "unavailable";
   readonly groupFlow: Pick<GroupFlow, "mates" | "stages" | "production"> | undefined;
 }
@@ -111,7 +114,8 @@ export function useAppAddresses(
   { stageTitle, formatMoment }: AddressReaders,
   { conversation, from: source }: AddressContext = {},
 ) {
-  const { groupFlow, groupName, groupRead } = application;
+  const { groupFlow, groupRead } = application;
+  const groupName = useProjection(projectList, useAccountOrgId(), NO_PROJECTS).names[groupId ?? ""];
   const stops = usePlaceStops(application, stageTitle);
   const candidates = useHeldZeropsCandidates();
   const people = useAtomValue(shownHqPersonFactsAtom);

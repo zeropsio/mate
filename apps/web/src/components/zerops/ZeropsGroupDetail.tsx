@@ -3,6 +3,7 @@ import {
   NOT_READ_INVENTORY,
   type HqNavigationRead,
   type AppEnvironmentsRead,
+  projectList,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import { RuntimeStopPublicAccess } from "./StopPublicAccess";
@@ -26,13 +27,10 @@ import { RuntimeStopPublicAccess } from "./StopPublicAccess";
 import { StopReadAgain } from "./StopReadAgain";
 import { ProjectPagePill } from "./ProjectPagePill";
 import {
-  buildCanonicalGroupTree,
-  heldGroupLabel,
   projectNameInApp,
   readZeropsMembership,
   type CanonicalEnvironmentRow as EnvironmentRow,
   type GroupRowTone,
-  type CanonicalGroup,
   type ZeropsProject,
   firstDeployLine,
   firstDeployTone,
@@ -74,6 +72,9 @@ import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine"
 import { stopRowSays } from "./place/place.logic";
 import { Text } from "~/components/ui/text";
 import { Section } from "~/components/ui/section";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+
+const NO_PROJECTS = Atom.make(projectList.unread);
 
 /** A stop's tone as a dot's. Neutral wears none: nothing has been deployed. */
 const STOP_DOT_TONE: Record<GroupRowTone, ServiceStatusToneId | undefined> = {
@@ -82,26 +83,6 @@ const STOP_DOT_TONE: Record<GroupRowTone, ServiceStatusToneId | undefined> = {
   bad: "failed",
   neutral: undefined,
 };
-
-/**
- * The group behind a route parameter, from the same derivation the menu names
- * it by (`buildCanonicalGroupTree`).
- *
- * A page titled by its route parameter shows a raw id; a page that wants to
- * *rename* the project needs the group itself, the HQ application its name is
- * kept on.
- */
-function useGroup(groupId: string): CanonicalGroup | undefined {
-  const { listing } = useZeropsCandidates();
-  return useMemo(
-    // Order is irrelevant here — a lookup by groupId, not a listing.
-    () =>
-      buildCanonicalGroupTree(heldCandidates(listing).rows, { order: "name" }).groups.find(
-        (entry) => entry.group.groupId === groupId,
-      )?.group,
-    [groupId, listing],
-  );
-}
 
 /**
  * What a stop says in place of its content while the grant withholds its
@@ -131,16 +112,6 @@ export function useWithheldStops(environments: ReadonlyArray<EnvironmentRow> | u
     [environments, withheldNotice],
   );
   return { withheldNotice, shown };
-}
-
-/**
- * The project's name: the listing's, else — the listing failed, lapsed, or withholds every member —
- * the name HQ places its members under; undefined only while neither knows it.
- */
-export function useGroupName(groupId: string): string | undefined {
-  const held = useHeldInventory();
-  const listed = useGroup(groupId)?.name;
-  return listed ?? (held === null ? undefined : heldGroupLabel(held.projects, groupId));
 }
 
 /**
@@ -364,7 +335,7 @@ export function ZeropsChangeRoutePage(props: {
   readonly repository: string;
   readonly number: number;
 }) {
-  const groupName = useGroupName(props.groupId);
+  const groupName = useProjection(projectList, useAccountOrgId(), NO_PROJECTS).names[props.groupId];
   return (
     <ZeropsChangeDetailPage
       {...props}

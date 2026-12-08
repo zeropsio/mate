@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Navigate, useNavigate } from "@tanstack/react-router";
-import { shownHqMenuNavigationAtom } from "@t3tools/client-runtime/data";
+import { projectList } from "@t3tools/client-runtime/data";
 import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 
@@ -22,6 +22,9 @@ import { MatesView } from "./MatesView";
 import { matePageOffers, mateSettingsLocation, mateSettingsTarget } from "./mates.logic";
 import { useComingMateReading } from "./useMateConfigurationReading";
 import type { MateSubPage, SettingsSearch } from "../settingsNext.logic";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+
+const NO_PROJECTS = Atom.make(projectList.unread);
 
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
 
@@ -46,10 +49,7 @@ export function MateSettingsPage({
     orgId === null ? null : { orgId, groupId },
     NO_PROJECT_MATES,
   )?.find((mate) => mate.key === mateKey);
-  const projectName = useAtomValue(
-    shownHqMenuNavigationAtom,
-    ({ structure }) => structure?.apps.find(({ id }) => id === groupId)?.name,
-  );
+  const projectName = useProjection(projectList, orgId, NO_PROJECTS).names[groupId];
   const organization = useZeropsSessionOptional()?.activeOrganization?.name;
   switch (target.kind) {
     case "moved":

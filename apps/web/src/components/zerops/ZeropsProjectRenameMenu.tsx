@@ -11,7 +11,7 @@ export function ZeropsProjectRenameMenu({
   group,
   actions = [],
 }: {
-  readonly group: Pick<CanonicalGroup, "groupId" | "name" | "nameSource">;
+  readonly group: Pick<CanonicalGroup, "groupId" | "name">;
   readonly actions?: ReadonlyArray<ZeropsMenuEntry>;
 }) {
   // HQ offers renaming it (`rename_app`); while HQ has not said or does not answer, drawn and not
@@ -39,7 +39,7 @@ export function ZeropsProjectRenameMenu({
       />
       {mayRename && renaming ? (
         <ZeropsRenameProjectDialog
-          group={group}
+          groupId={group.groupId}
           key={`rename-group:${group.groupId}`}
           onClose={() => setRenaming(false)}
         />

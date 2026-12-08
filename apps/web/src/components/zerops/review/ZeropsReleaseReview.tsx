@@ -96,6 +96,7 @@ import {
   stageRead,
   stageStandings,
   type StageStandings,
+  projectList,
 } from "@t3tools/client-runtime/data";
 import type { ReleaseVaultGap } from "@t3tools/shared/hqRelease";
 import { vaultOutcome } from "../vault/vaultOutcome.logic";
@@ -144,7 +145,6 @@ import {
   type ReleaseValueStep,
   type ReleaseValueWrite,
 } from "./releaseSheet.logic";
-import { useGroupName } from "./reviewReads";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import {
@@ -179,6 +179,10 @@ import { Button, InlineButton } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
 import { GitBrowserLink, gitCodeLink } from "../gitBrowser/GitBrowserLink";
 import { Text } from "~/components/ui/text";
+import { Atom } from "effect/reactivity";
+import { useProjection } from "~/zerops/accountData";
+
+const NO_PROJECTS = Atom.make(projectList.unread);
 
 type ReleaseTarget = Extract<ReviewTarget, { readonly kind: "release" | "rollback" }>;
 
@@ -203,7 +207,7 @@ export function ZeropsReleaseReview({
     PLANNED,
   );
   const flow = flows.get(target.groupId);
-  const name = useGroupName(target.groupId);
+  const name = useProjection(projectList, useAccountOrgId(), NO_PROJECTS).names[target.groupId];
   const mark = useProjectMarkFaces(target.groupId);
   const kind = target.kind === "release" ? "release" : "rollback";
   if (flow === undefined && target.kind === "release") {

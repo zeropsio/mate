@@ -29,6 +29,8 @@ import {
 } from "./servicesByPlace.ts";
 import { projectPlacesOf } from "./places.ts";
 
+export { projectList, type ProjectListRead } from "./projectList.ts";
+
 /** One place of a project: Dev, a Stage or the Production, each named as HQ names it. */
 export type ProjectPlace =
   | { readonly kind: "dev" }
