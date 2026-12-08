@@ -4402,6 +4402,8 @@ function ComingMateRow({
         </span>
       }
       line={<MateComingLine line={line} />}
+      // No time yet: the meta holds the room its ⚙ takes after the title on touch (`ROW_BOX`).
+      meta={<span className="pointer-coarse:me-(--menu-verbs-room)" />}
       onClick={stopped === undefined ? () => onOpen?.(coming.projectId) : undefined}
       onKeyDown={(event) => {
         const step = projectRowKey({
