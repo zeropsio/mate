@@ -55,7 +55,7 @@ const derive = (inputs: ReadonlyArray<AccountInput>, projectIds: ReadonlyArray<s
   );
 
 // witness: packages/client-runtime/src/data/projections/projectSpend.ts | if (reading) return { kind: "reading" }; → if (reading && spends.length === 0) return { kind: "reading" };
-it("PJ244: A project's compute spend adds the days of each of its Zerops projects' own reads, and reads on while one of them is unread; breaks: the Spend door shows part of a project's cost as its whole", () => {
+it("PJ244: A project's compute spend adds the days of each of its Zerops projects' own reads, and reads on while one of them is unread; breaks: the Cost door shows part of a project's cost as its whole", () => {
   const read = spend({
     "tea-prod": { "2026-10-18": 1.5, "2026-09-19": 0.25 },
     "tea-stage": { "2026-10-18": 0.5 },
@@ -81,7 +81,7 @@ it("PJ22: A project that a partial billing answer leaves out has unknown spend, 
 });
 
 // witness: packages/client-runtime/src/data/projections/projectSpend.ts | devUsd: parts.mates.reduce((sum, id) => sum + usdOf(id), 0) + state.series.tokensUsd, → devUsd: parts.mates.reduce((sum, id) => sum + usdOf(id), 0),
-it("PJ245: Each place's 30 days, each Stage and Production its project's compute and Dev its Mates' compute with every model token, add up to the Spend door's figure, and no place has one while the door's figure is unknown; breaks: the bands on Places add up to more or less than the Spend door, or show $0.00 to a viewer billing refuses", () => {
+it("PJ245: Each place's 30 days, each Stage and Production its project's compute and Dev its Mates' compute with every model token, add up to the Cost door's figure, and no place has one while the door's figure is unknown; breaks: the bands on Places add up to more or less than the Cost door, or show $0.00 to a viewer billing refuses", () => {
   const parts = { production: ["prod"], stages: ["s1", "s2"], mates: ["m1", "m2"] };
   const compute = derive(
     spend({

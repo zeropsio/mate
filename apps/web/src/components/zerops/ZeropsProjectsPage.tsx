@@ -703,7 +703,7 @@ export function ZeropsProjectsContent({
   readonly painted?: boolean;
 }) {
   const openMate = useOpenMate();
-  // A place's vault, opened from its line on a card or the project page: one drawer over the page.
+  // A place's vault, opened from its line on a card: one drawer over the page.
   // A place's vault restarts what a change needs itself; a Mate's, opened from its card, is the
   // Mate's own panel, which tells the Mate (changing a value under a Mate at work and restarting
   // its services from outside would pull its ground away).

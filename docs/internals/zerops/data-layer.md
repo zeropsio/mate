@@ -384,8 +384,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   reports more waiting conversations than its attention snapshot can name.
 - Navigation serves a Mate’s inventory in `inventoryWork` after its first report. The client
   reads it independently of the keyed `work` selection. The selection supplies the Work line's
-  key, title, proved live tag, busy activities and failures. The Settings Overview card, the menu's Mate row
-  and Mate detail use the same selected Work phase and change title. Application Work asks come
+  key, title, proved live tag, busy activities and failures. The menu's Mate row and Mate detail use
+  the same selected Work phase and change title. Application Work asks come
   from HQ's `asks` record. Until that record arrives, its asks are unknown. An empty `asks` record and
   a `null` Work selection are answers.
 - A release review belongs to HQ’s candidate and the proposed tag and production inputs. The
