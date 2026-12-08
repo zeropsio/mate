@@ -192,7 +192,7 @@ export function birthIntentOf(
 /**
  * The face picked for a Mate at its birth, by the project its open birth intent names: what it
  * wears until its attach records the face (a reload, or another browser, has no press to ask).
- * None where it wears its name's tint, or where HQ's structure is not known.
+ * None where its birth recorded no face, or where HQ's structure is not known.
  */
 export function birthFaceOf(
   structure: MatePlacementStructure | null,

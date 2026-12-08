@@ -6,7 +6,7 @@ import {
   type NeedsYouItem,
 } from "@t3tools/client-runtime/data";
 import {
-  assignCandidateMateTints,
+  mateTintOf,
   hasMate,
   mateShapeOf,
   projectNameInApp,
@@ -81,11 +81,10 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
     [crews, waitsOnViewer],
   );
   const viewMates = useMemo(() => {
-    const tints = assignCandidateMateTints(mates);
     return new Map(
       mates.map((candidate) => {
         const { project, environmentId } = candidate;
-        const tint = tints.get(project.id) ?? "slate";
+        const tint = mateTintOf(project);
         return [
           project.id,
           {

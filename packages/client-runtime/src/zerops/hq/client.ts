@@ -661,7 +661,7 @@ export interface HqBirth {
   readonly projectId?: string | null;
   readonly importProcessId?: string;
   readonly id: string;
-  /** Its face as its attach records it: empty where it wears its name's tint. */
+  /** Its face as its attach records it; empty where none was picked. */
   readonly face: string;
   /** The person who opened the birth, and the plan HQ retained for it. */
   readonly madeBy?: string;

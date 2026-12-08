@@ -74,7 +74,7 @@ import { mateStatusOf } from "@t3tools/client-runtime/data/mateStatus";
  * container going to sleep changes a face rather than rearranging the menu.
  * Grouping is `buildCanonicalGroupTree`, the same derivation the projects screen
  * uses, so the two surfaces can never disagree about which project an
- * environment is in; the colours are `assignCandidateMateTints`, likewise
+ * environment is in; the colours are each Mate's recorded face (`mateTintOf`), likewise
  * shared. Which pull requests are a Mate's to answer for, and what the
  * chips say, are read from `groupFlow` — the same derivation the projects
  * page draws from, including recipe changes, so a chip never says what the
@@ -86,7 +86,7 @@ import { mateStatusOf } from "@t3tools/client-runtime/data/mateStatus";
 import { RunShimmer } from "../chat/RunShimmer";
 import { useWarmIntent } from "../chat/warmTimeline";
 import {
-  assignCandidateMateTints,
+  mateTintOf,
   activityPlaces,
   activityRanking,
   buildCanonicalGroupTree,
@@ -1319,7 +1319,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   // only colleagues' Mates, or none, is absent rather than an empty row.
   const groups = ordered.filter((entry) => entry.stands);
   const onScreen = groups.map(({ group }) => group.groupId);
-  const tints = assignCandidateMateTints(candidates);
   /** A Mate's face: its tint, and the shape its person picked or that tint's own. */
   const faceOf = (project: ZeropsCandidate["project"]) => {
     const identity = identities[project.id];
@@ -1327,7 +1326,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     // Before HQ records it: the face picked at its Add, as its open birth keeps it.
     const picked = birthFaceOf(structureView.structure, project.id);
     if (picked !== undefined) return picked;
-    const tint = tints.get(project.id) ?? "slate";
+    const tint = mateTintOf(project);
     return { tint, shape: mateShapeOf(project, tint) };
   };
 

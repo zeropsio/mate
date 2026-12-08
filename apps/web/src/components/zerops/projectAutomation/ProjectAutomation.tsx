@@ -15,7 +15,7 @@ import { appName } from "@t3tools/shared/hqGithub";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import {
-  assignCandidateMateTints,
+  mateTintOf,
   changeStandingLine,
   mateShapeOf,
   projectNameInApp,
@@ -280,7 +280,6 @@ function usePool(groupId: string): {
   const key = useAutomatedKey();
   const held = useMemo(() => heldCandidates(listing), [listing]);
   const candidates = held.rows;
-  const tints = useMemo(() => assignCandidateMateTints(candidates), [candidates]);
   // The application's automated Mates are HQ's list (`projectMates`), each drawn from its row.
   const orgId = useAccountOrgId();
   const members = useProjection(projectMates, orgId === null ? null : { orgId, groupId }, NO_MATES);
@@ -295,7 +294,7 @@ function usePool(groupId: string): {
       .sort((a, b) => projectNameInApp(a.project).localeCompare(projectNameInApp(b.project)));
   }, [candidates, members]);
   const pool = automated.map((candidate) => {
-    const tint = tints.get(candidate.project.id) ?? "slate";
+    const tint = mateTintOf(candidate.project);
     return {
       projectId: candidate.project.id,
       name: projectNameInApp(candidate.project),

@@ -110,7 +110,7 @@ import { creationStartAgain, environmentCreationNames } from "./environmentCreat
 
 import {
   applicationEnvironments,
-  assignCandidateMateTints,
+  mateTintOf,
   mateShapeOf,
   deployWord,
   hasMate,
@@ -805,7 +805,6 @@ export function ZeropsProjectsContent({
   // Whether HQ's structure is known: only then does a Mate it places nowhere have no record.
   const hqKnown = useAtomValue(hqPlacementsAtom) !== null;
   const listedTree = useProjectsInventory(candidates, projectOrder);
-  const tints = useMemo(() => assignCandidateMateTints(candidates), [candidates]);
   // Each Mate as its menu row reads it: HQ's word of it, or its socket's.
   const activityOf = useMateRowActivity(useMatesActivity());
   // Whether a Mate is still coming up, or never came, as its menu row says it: its card says the same.
@@ -1510,7 +1509,7 @@ export function ZeropsProjectsContent({
     flows: groupDeploys,
     deployments,
     mateFace: (candidate) => {
-      const tint = tints.get(candidate.project.id) ?? "slate";
+      const tint = mateTintOf(candidate.project);
       return (
         <MateFace
           shape={mateShapeOf(candidate.project, tint)}
@@ -1830,7 +1829,7 @@ export function ZeropsProjectsContent({
         </Button>
       ) : undefined;
     const name = projectNameInApp(candidate.project);
-    const tint = tints.get(candidate.project.id) ?? "slate";
+    const tint = mateTintOf(candidate.project);
     const shape = mateShapeOf(candidate.project, tint);
     const line = renderMateLine(candidate, presentation, action, live, busy);
 
@@ -2184,10 +2183,10 @@ export function ZeropsProjectsContent({
           };
         }}
         mateTint={(candidate: ZeropsCandidatePresentation) =>
-          tints.get(candidate.project.id) ?? "slate"
+          mateTintOf(candidate.project)
         }
         renderMateFace={(candidate: ZeropsCandidatePresentation, size) => {
-          const tint = tints.get(candidate.project.id) ?? "slate";
+          const tint = mateTintOf(candidate.project);
           return (
             <MateFace
               shape={mateShapeOf(candidate.project, tint)}

@@ -17,7 +17,7 @@ import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { Atom } from "effect/reactivity";
 import {
-  assignCandidateMateTints,
+  mateTintOf,
   selectMateEnvironments,
   type ZeropsGroupPendingMember,
   mateShapeOf,
@@ -138,7 +138,6 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
   const folds = useMenuFolds((state) => state.folds);
   const fold = useMenuFolds((state) => state.fold);
   const waitsOnViewer = useWaitsOnViewer();
-  const tints = useMemo(() => assignCandidateMateTints(candidates), [candidates]);
   // Each Mate's crew, as the menu's rows read it: a crew's question leads its project's faces. As a
   // string, so the tiles are made again only when whose crew asks changed.
   const crewRows = useCrewRows(
@@ -166,7 +165,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
       const id = candidate.project.id;
       const activity = activityOf(candidate);
       const waited = waits.get(id);
-      const tint = tints.get(id) ?? "slate";
+      const tint = mateTintOf(candidate.project);
       const owner = ownerOf(candidate);
       const failed = activity?.remembered !== true && activity?.kind === "failed";
       const mine = waitsOnViewer(id);
@@ -225,7 +224,6 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
     ownerOf,
     projectName,
     shown,
-    tints,
     waiting,
     waitsOnViewer,
   ]);

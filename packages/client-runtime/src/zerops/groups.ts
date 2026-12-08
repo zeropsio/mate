@@ -35,7 +35,6 @@
  */
 
 import {
-  formatMateFace,
   readMateFace,
   type ZeropsMateFace,
   type ZeropsMateFaceTag,
@@ -187,16 +186,6 @@ export function renamedProjectName(
   if (own === projectNameInApp(project)) return undefined;
   const full = appProjectName(label, own);
   return full === project.name.trim() ? undefined : full;
-}
-
-/**
- * The face a Mate already born changes to. One that wore its name's tint — no face this client
- * reads a tint from, or one changed before — keeps its name's place among the names the tints
- * are shared out over (`named`), so no other Mate changes colour; one whose face was picked at its
- * birth never had a place there, and takes none now.
- */
-export function changedMateFace(worn: ZeropsMateFaceTag | undefined, face: ZeropsMateFace): string {
-  return formatMateFace(face, { named: worn?.tint === undefined || worn.named === true });
 }
 
 export type CanonicalGroupEnvironment =

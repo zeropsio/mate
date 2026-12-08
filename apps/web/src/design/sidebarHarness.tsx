@@ -63,7 +63,7 @@ import {
   type HqStructure,
 } from "@t3tools/client-runtime/zerops/hq";
 import {
-  assignCandidateMateTints,
+  mateTintOf,
   deployedVersion,
   mateShapeOf,
   readZeropsMembership,
@@ -2441,8 +2441,6 @@ function RailFrame({
     />
   );
 }
-const TINTS = assignCandidateMateTints(FIXTURES.candidates);
-
 /**
  * The open Mate's conversation, as far as its top bar: the app's own header
  * row (`WorkspacePageHeader`) holding the conversation's app bar (`AppBarView`),
@@ -2452,7 +2450,7 @@ const TINTS = assignCandidateMateTints(FIXTURES.candidates);
 function ConversationPane({ open }: { readonly open: string }) {
   const candidate = FIXTURES.candidates.find((item) => item.project.id === open);
   const activity = FIXTURES.activity.get(open);
-  const tint = TINTS.get(open) ?? "slate";
+  const tint = candidate === undefined ? "slate" : mateTintOf(candidate.project);
   const name = candidate?.project.name ?? open;
   const groupId =
     candidate === undefined ? undefined : readZeropsMembership(candidate.project).groupId;

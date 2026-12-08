@@ -5,7 +5,7 @@
  * a Mate is. Whose Mate a fix may go to is `fixMates.ts`'s to say, once for every surface.
  */
 import {
-  assignCandidateMateTints,
+  mateTintOf,
   hasMate,
   mateShapeOf,
   projectNameInApp,
@@ -33,11 +33,10 @@ export function useZeropsReviewMates(
     const mates = new Map<string, ZeropsReviewMate>();
     if (groupId === undefined) return mates;
     const rows = heldCandidates(listing).rows;
-    const tints = assignCandidateMateTints(rows);
     for (const row of rows) {
       const tags = readZeropsMembership(row.project);
       if (tags.groupId !== groupId || !hasMate(row) || mates.has(row.project.id)) continue;
-      const tint = tints.get(row.project.id) ?? "slate";
+      const tint = mateTintOf(row.project);
       mates.set(row.project.id, {
         mateProjectId: row.project.id,
         name: projectNameInApp(row.project),

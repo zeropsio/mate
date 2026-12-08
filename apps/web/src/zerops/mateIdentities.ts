@@ -12,6 +12,7 @@ import {
   type ZeropsCandidate,
 } from "@t3tools/client-runtime/zerops/candidates";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
+import { mateTintOf } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 
@@ -87,12 +88,9 @@ export function mateIdentityPose(
 }
 
 /** A creation page's candidate before HQ registers it; route identities come from HQ. */
-export function zeropsMateIdentityOf(
-  candidate: ZeropsCandidate,
-  tints: ReadonlyMap<string, MateTintId>,
-): ZeropsMateIdentity {
+export function zeropsMateIdentityOf(candidate: ZeropsCandidate): ZeropsMateIdentity {
   const tags = readZeropsMembership(candidate.project);
-  const tint = tints.get(candidate.project.id) ?? "slate";
+  const tint = mateTintOf(candidate.project);
   const arrivingUntil = mateArrivingUntil(candidate);
   return {
     serviceId: candidate.service?.id,

@@ -76,7 +76,6 @@ import { ChiefOverviewButton } from "./chief/ChiefOverviewButton";
 import { MateFaceAsMark } from "./primitives";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
-  assignCandidateMateTints,
   nameUnderApp,
   readZeropsMembership,
   resolvePrimaryConversation,
@@ -575,10 +574,9 @@ function ExistingMateComingPage({
     () => rememberedMateOf(readMateMemory(), projectId, rememberedAt),
     [projectId, rememberedAt],
   );
-  const tints = useMemo(() => assignCandidateMateTints(held.rows), [held.rows]);
   const mate = useMemo((): ZeropsMateIdentity => {
     const connected = candidate?.group === "connected";
-    const body = candidate === undefined ? undefined : zeropsMateIdentityOf(candidate, tints);
+    const body = candidate === undefined ? undefined : zeropsMateIdentityOf(candidate);
     const named = identity ?? remembered;
     if (named !== undefined) return { ...body, ...named, projectId, connected };
     // Listed before HQ records it: the face picked at its Add — its creation's, else its open
@@ -623,17 +621,7 @@ function ExistingMateComingPage({
       // This tab made it: the person looking asked for its stand-up.
       ...(creation !== undefined && viewer !== undefined ? { standUp: { by: viewer } } : {}),
     };
-  }, [
-    identity,
-    remembered,
-    candidate,
-    creation,
-    projectId,
-    tints,
-    viewer,
-    hqStructure,
-    hqAnswered,
-  ]);
+  }, [identity, remembered, candidate, creation, projectId, viewer, hqStructure, hqAnswered]);
   // Who its stage draws: nobody while nothing names it — the face's seat held empty, never a face
   // its name's arrival replaces.
   const shownMate = mate.name === "" ? null : mate;

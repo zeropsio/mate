@@ -5,7 +5,7 @@
  * A Mate's face is HQ's record of it (ADR 0002), so everybody who sees the Mate sees the face its
  * person picks, and changing it is one write to HQ: offered where Rename is, and nowhere else.
  */
-import { mateShapeOf, type ZeropsMateFace } from "@t3tools/client-runtime/zerops";
+import { mateShapeOf, mateTintOf, type ZeropsMateFace } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import type { MateTintId } from "@t3tools/shared/brand";
 
@@ -33,14 +33,13 @@ export function changeFaceWords(name: string): ChangeFaceWords {
 }
 
 /**
- * The face a Mate wears now, as every surface draws it: its tint among the account's
- * (`assignCandidateMateTints`) and the shape its person picked, else that tint's own.
+ * The face a Mate wears now, as every surface draws it: the tint its recorded face names
+ * (`mateTintOf`) and the shape its person picked, else that tint's own.
  */
 export function mateFaceOf(
-  tints: ReadonlyMap<string, MateTintId>,
   project: Pick<ZeropsCandidate["project"], "id" | "tagList" | "hq">,
 ): ZeropsMateFace {
-  const tint = tints.get(project.id) ?? "slate";
+  const tint = mateTintOf(project);
   return { tint, shape: mateShapeOf(project, tint) };
 }
 

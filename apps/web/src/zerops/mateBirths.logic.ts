@@ -109,7 +109,7 @@ export function addedMateBirth(input: {
   const variables = choice.recipe.kind === "tier" ? tierProjectVariables(choice.recipe.yaml) : [];
   return {
     appId: input.groupId,
-    // Empty where none was picked: the Mate wears its name's tint.
+    // Empty where none was picked; a Mate's Add always picks one (`newMateFace`).
     face: choice.face === undefined ? "" : formatMateFace(choice.face),
     intent: {
       projectName: input.projectName,

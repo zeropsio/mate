@@ -3,7 +3,7 @@
  * is not drawn (the app bar's project part, the release sheet's head).
  */
 import {
-  assignCandidateMateTints,
+  mateTintOf,
   mateShapeOf,
   projectNameInApp,
   readZeropsMembership,
@@ -66,7 +66,6 @@ export function useProjectMarkFaces(
       [members, waitsOnViewer],
     ),
   );
-  const tints = useMemo(() => assignCandidateMateTints(rows), [rows]);
   const readings = members.map((row) =>
     leadReading({
       projectId: row.project.id,
@@ -84,7 +83,7 @@ export function useProjectMarkFaces(
     const row = members.find((member) => member.project.id === projectId);
     const reading = readings.find((each) => each.projectId === projectId);
     if (row === undefined || reading === undefined) return [];
-    const tint = tints.get(projectId) ?? "slate";
+    const tint = mateTintOf(row.project);
     const mine = own !== undefined && projectId === own.projectId;
     return [
       {

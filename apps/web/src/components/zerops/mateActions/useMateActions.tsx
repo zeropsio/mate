@@ -48,9 +48,8 @@ import {
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
-  assignCandidateMateTints,
+  mateTintOf,
   buildCanonicalGroupTree,
-  changedMateFace,
   hasMate,
   kindOfRole,
   projectNameInApp,
@@ -85,6 +84,7 @@ import {
 import { useMateStates } from "./useMateStates";
 import { RestartMateConfirmation, StopMateConfirmation } from "./MateVerbConfirmation";
 import type { HqMoveTo } from "@t3tools/shared/hqOffers";
+import { formatMateFace } from "@t3tools/shared/mateFaces";
 import { useMateOffers } from "~/zerops/useHqOffers";
 import { useAccountDataOptional, useDetailDemand } from "~/zerops/ZeropsAccountData";
 import { useComposerDraftStore } from "~/composerDraftStore";
@@ -371,7 +371,6 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
   );
   const taken = useTakenBotNames();
   // Every Mate's tint as every surface draws it: the face a Change face dialog opens on.
-  const tints = useMemo(() => assignCandidateMateTints(candidates), [candidates]);
   /** What is offered of each project and of the organization: drawn here, decided from Zerops roles. */
   const mateOffersOf = useMateOffers();
   /**
@@ -952,7 +951,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
         .then(() => {
           if (!isCurrent()) return;
           if (activeOrganization === null) throw new Error("Choose an organization first.");
-          const value = changedMateFace(readZeropsMembership(candidate.project).face, face);
+          const value = formatMateFace(face);
           const key = JSON.stringify([
             currentAccountEpoch(),
             activeOrganization.id,
@@ -1238,7 +1237,6 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
         <ZeropsChangeFaceDialog
           error={facePress.error}
           face={mateFaceOf(
-            tints,
             // The face it wears now, a write landed since the dialog opened included.
             candidates.find((entry) => entry.project.id === dialog.candidate.project.id)?.project ??
               dialog.candidate.project,

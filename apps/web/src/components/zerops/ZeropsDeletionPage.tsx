@@ -15,7 +15,7 @@ import {
 } from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
 import {
-  assignCandidateMateTints,
+  mateTintOf,
   nameUnderApp,
   projectNameInApp,
 } from "@t3tools/client-runtime/zerops";
@@ -480,9 +480,13 @@ export function ZeropsDeletionPageContainer({
     UNREAD_REPOSITORIES,
   );
   const holdings = applicationHoldings(all, openChanges);
-  const tints = assignCandidateMateTints(candidates);
-  const tintOf = (id: string): MateTintId =>
-    (identities[id] ?? birthFaceOf(structure, id))?.tint ?? tints.get(id) ?? "slate";
+  const tintOf = (id: string): MateTintId => {
+    const project = candidates.find((candidate) => candidate.project.id === id)?.project;
+    return (
+      (identities[id] ?? birthFaceOf(structure, id))?.tint ??
+      (project === undefined ? "slate" : mateTintOf(project))
+    );
+  };
   const mate =
     state.kind !== "form" || state.offer.mate === undefined
       ? undefined

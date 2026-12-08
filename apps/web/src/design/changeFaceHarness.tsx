@@ -16,12 +16,12 @@
  * imports this module.
  */
 import {
-  assignCandidateMateTints,
-  changedMateFace,
+  mateTintOf,
   readZeropsMembership,
   type ZeropsMateFace,
 } from "@t3tools/client-runtime/zerops";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
+import { formatMateFace } from "@t3tools/shared/mateFaces";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -60,8 +60,12 @@ function mate(bot: string, face = ""): CandidateRow {
   };
 }
 
-/** Fen and Ada wear their names' tints; Quinn's face was picked when it was added. */
-const MATES: ReadonlyArray<CandidateRow> = [mate("Fen"), mate("Quinn", "coral:gem"), mate("Ada")];
+/** Each wears the face HQ records for it. */
+const MATES: ReadonlyArray<CandidateRow> = [
+  mate("Fen", "sky:gem"),
+  mate("Quinn", "coral:gem"),
+  mate("Ada", "violet:gem"),
+];
 const FEN = MATES[0]!.project.id;
 
 function activity(
@@ -137,7 +141,6 @@ function Harness() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const waiting = useRef<ZeropsMateFace | null>(null);
-  const tints = assignCandidateMateTints(mates);
   const fen = mates.find((entry) => entry.project.id === FEN)!;
 
   useEffect(() => {
@@ -157,12 +160,11 @@ function Harness() {
           current.map((entry) => {
             const placed = entry.project.hq;
             if (entry.project.id !== FEN || placed?.mate == null) return entry;
-            const worn = readZeropsMembership(entry.project).face;
             return {
               ...entry,
               project: {
                 ...entry.project,
-                hq: { ...placed, mate: { ...placed.mate, face: changedMateFace(worn, face) } },
+                hq: { ...placed, mate: { ...placed.mate, face: formatMateFace(face) } },
               },
             };
           }),
@@ -236,7 +238,7 @@ function Harness() {
       {dialog === null ? null : (
         <ZeropsChangeFaceDialog
           error={error}
-          face={mateFaceOf(tints, fen.project)}
+          face={mateFaceOf(fen.project)}
           name="Fen"
           onCancel={() => {
             setDialog("closing");

@@ -1,19 +1,11 @@
 /**
  * Which colour each Mate wears.
  *
- * A Mate is somebody, and a menu of six of them should read as six people
- * rather than six copies of the logo — so each gets one of the eight tints in
- * `MATE_TINT_IDS` (shared/brand.ts). A Mate whose person picked its face when
- * they made it (HQ's record, `groups.ts`) wears the tint they picked. Every
- * other Mate's is deterministic from the name, so a Mate keeps its colour
- * across reloads and across the places it appears: the left menu and the
- * projects screen both derive from the same account-wide list and so agree.
- * The derived names share their tints among themselves alone: a pick never
- * recolours anybody else, and a Mate that picked a tint another wears is told
- * apart by its shape. Two derived names that hash to one tint are told apart
- * by walking to the next free one, in name order so the result does not depend
- * on the order the API listed the projects in. Past eight Mates the tints
- * repeat, which is what a palette of eight means.
+ * A Mate is somebody, and a menu of six of them should read as six people rather than six copies
+ * of the logo — so each wears one of the eight tints in `MATE_TINT_IDS` (shared/brand.ts): the one
+ * its face as HQ records it names (`mate.face`), picked when it was made. Every screen reads that
+ * one record, so a Mate wears one colour everywhere and a new Mate never recolours another. A
+ * record whose tint this client does not read wears `UNREAD_TINT`.
  *
  * @module mateTints
  */
@@ -25,46 +17,18 @@ import {
   type MateTintId,
 } from "@t3tools/shared/brand";
 
-import { assignMateTints, preferredMateTint } from "@t3tools/shared/mateFaces";
+import { preferredMateTint } from "@t3tools/shared/mateFaces";
 
 import type { ZeropsCandidate } from "./candidates.ts";
-import { projectNameInApp, readZeropsMembership } from "./groups.ts";
+import { readZeropsMembership } from "./groups.ts";
 import { selectMateEnvironments } from "./mateEnvironments.ts";
 
-export { assignMateTints, preferredMateTint } from "@t3tools/shared/mateFaces";
+/** The tint of a Mate whose recorded face names none this client reads. */
+const UNREAD_TINT: MateTintId = "slate";
 
-/**
- * The account's Mates, each with its tint, keyed by the project it lives in.
- * Membership is `selectMateEnvironments` — HQ records a Mate in the project —
- * and the name is the Mate's display name under its application (`projectNameInApp`), what the
- * menu calls the row.
- * A Mate that picked its tint wears it. The rest share the tints their names
- * give them among themselves alone, exactly as before any Mate could pick: a
- * pick — even of a tint another Mate wears — never recolours anybody else. Two
- * Mates may then wear one tint, which their shapes tell apart. A Mate that
- * wore its name's tint and then had its face changed keeps its name among them
- * (`named`): it wears its pick, and the tint its name held stays held, so the
- * change moves nobody else along.
- */
-export function assignCandidateMateTints(
-  candidates: ReadonlyArray<ZeropsCandidate>,
-): ReadonlyMap<string, MateTintId> {
-  const mates = selectMateEnvironments(candidates);
-  const byProject = new Map<string, MateTintId>();
-  const nameByProject = new Map<string, string>();
-  for (const mate of mates) {
-    const tags = readZeropsMembership(mate.project);
-    const picked = tags.face?.tint;
-    if (picked !== undefined) byProject.set(mate.project.id, picked);
-    if (picked !== undefined && tags.face?.named !== true) continue;
-    nameByProject.set(mate.project.id, projectNameInApp(mate.project));
-  }
-  const byName = assignMateTints([...nameByProject.values()]);
-  for (const [projectId, name] of nameByProject) {
-    const tint = byName.get(name);
-    if (tint !== undefined && !byProject.has(projectId)) byProject.set(projectId, tint);
-  }
-  return byProject;
+/** `mate.tint`: the tint the Mate's face as HQ records it names. */
+export function mateTintOf(project: Parameters<typeof readZeropsMembership>[0]): MateTintId {
+  return readZeropsMembership(project).face?.tint ?? UNREAD_TINT;
 }
 
 /**
@@ -75,7 +39,11 @@ export function assignCandidateMateTints(
  * along. Past eight Mates it is the name's own again.
  */
 export function newMateTint(candidates: ReadonlyArray<ZeropsCandidate>, name: string): MateTintId {
-  const worn = new Set(assignCandidateMateTints(candidates).values());
+  const worn = new Set(
+    selectMateEnvironments(candidates).flatMap(
+      (mate) => readZeropsMembership(mate.project).face?.tint ?? [],
+    ),
+  );
   const count = MATE_TINT_IDS.length;
   let index = MATE_TINT_IDS.indexOf(preferredMateTint(name));
   if (worn.size < count) {

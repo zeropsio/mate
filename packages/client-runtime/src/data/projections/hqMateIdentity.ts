@@ -1,7 +1,7 @@
 /** The name and face HQ's navigation gives each Mate, joined to its overview's environment. */
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { assignCandidateMateTints, mateShapeOf } from "../../zerops/mateTints.ts";
+import { mateShapeOf, mateTintOf } from "../../zerops/mateTints.ts";
 import { projectNameInApp, readZeropsMembership } from "../../zerops/groups.ts";
 import type { ZeropsCandidate } from "../../zerops/candidates.ts";
 import { zeropsProjectUrl } from "../../zerops/gui.ts";
@@ -86,11 +86,10 @@ export const hqMateIdentities: Projection<string, Readonly<Record<string, HqMate
         },
       });
     }
-    const tints = assignCandidateMateTints(rows);
     return Object.fromEntries(
       rows.map(({ project }) => {
         const membership = readZeropsMembership(project);
-        const tint = tints.get(project.id) ?? "slate";
+        const tint = mateTintOf(project);
         const overview = hqMateOverview.derive(read, { orgId, projectId: project.id });
         return [
           project.id,

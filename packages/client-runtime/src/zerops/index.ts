@@ -43,7 +43,6 @@ export {
 
 export type { ZeropsCorePackage } from "./newProject.ts";
 export {
-  changedMateFace,
   deriveCanonicalGroups,
   type CanonicalGroup,
   type CanonicalGroupsOptions,
@@ -91,7 +90,7 @@ export {
   type ZeropsEnvironmentServices,
 } from "./environmentSummary.ts";
 export { readBirthIntent, type BirthAgent, type BirthIntent } from "./birthIntent.ts";
-export { assignCandidateMateTints, mateShapeOf, newMateTint } from "./mateTints.ts";
+export { mateShapeOf, mateTintOf, newMateTint } from "./mateTints.ts";
 export {
   resolvePrimaryConversation,
   type ZeropsConversationCandidate,

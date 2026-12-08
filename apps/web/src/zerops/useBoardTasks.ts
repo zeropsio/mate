@@ -9,7 +9,7 @@ import {
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
-  assignCandidateMateTints,
+  mateTintOf,
   mateMainConversationOf,
   mateShapeOf,
   projectNameInApp,
@@ -163,10 +163,9 @@ export function useMateFaces(): ReadonlyMap<string, BoardFace> {
   const { listing } = useZeropsCandidates();
   const rows = useMemo(() => heldCandidates(listing).rows, [listing]);
   return useMemo(() => {
-    const tints = assignCandidateMateTints(rows);
     return new Map(
       rows.map((candidate) => {
-        const tint = tints.get(candidate.project.id) ?? "slate";
+        const tint = mateTintOf(candidate.project);
         return [
           candidate.project.id,
           {
