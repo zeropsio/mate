@@ -15,7 +15,7 @@ import {
   mateRow,
   projectMates,
   type MateRowFacts,
-  type ProjectMate,
+  type ProjectMate, UNREAD_MATE_ROW,
 } from "@t3tools/client-runtime/data/projections/mate";
 import { currentWorkLine } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
@@ -31,7 +31,6 @@ import {
   type MateConnection,
 } from "@t3tools/client-runtime/data/mateStatus";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { readMateFace } from "@t3tools/shared/mateFaces";
 import { Atom } from "effect/reactivity";
 import type { ReactNode } from "react";
 
@@ -61,15 +60,7 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 
 import { settingsMateRowReading } from "./mates.logic";
 
-const NO_MATE_ROW = Atom.make<MateRowFacts>({
-  mate: false,
-  name: "Mate",
-  up: false,
-  version: undefined,
-  updateFailed: false,
-  automated: false,
-  moment: undefined,
-});
+const NO_MATE_ROW = Atom.make<MateRowFacts>(UNREAD_MATE_ROW);
 
 /** One placed Mate's row facts from the Mate directory (`mateRow`). */
 function useMateRow(projectId: string): MateRowFacts {
@@ -221,14 +212,7 @@ export function useMateConfigurationReading(
   const signIn = useMateSignIn(projectId);
   const automatedKey = member.automated ? { organization } : undefined;
   const { name } = row;
-  const placed = member.placement?.mate;
-  const faceTag = placed?.face;
-  const namedFace = faceTag === undefined ? undefined : readMateFace(faceTag);
-  const face = {
-    tint: identity?.tint ?? namedFace?.tint ?? "slate",
-    shape: identity?.shape ?? namedFace?.shape,
-    state,
-  } as const;
+  const face = { ...row.face, state } as const;
   const { person, ...stateReading } = useSettingsMateState(projectId, candidate, name, signIn, {
     connection,
     up,

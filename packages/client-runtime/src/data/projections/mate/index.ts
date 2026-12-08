@@ -6,10 +6,12 @@
  * @module data/projections/mate
  */
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import type { ZeropsMateFace } from "@t3tools/shared/mateFaces";
 import type { MateReach } from "@t3tools/shared/mateReach";
 
 import { nameUnderApp } from "../../../zerops/groups.ts";
 import { mateConversationOffers, mateDoors } from "../../../zerops/mateAccess.ts";
+import { recordedMateFace } from "../../../zerops/mateTints.ts";
 import { MATE_WORD } from "../../../zerops/mateWord.ts";
 import { placementsScope, type PlacementValue } from "../../families/hqNavigation.ts";
 import { MATE_PROJECT_LINKS } from "../../families/mateLink.ts";
@@ -56,7 +58,24 @@ export interface MateRowFacts {
    * row shows and its lists order it by; none where it never did anything.
    */
   readonly moment: number | undefined;
+  /** `mate.face`: the tint and shape of the face HQ records for it. */
+  readonly face: ZeropsMateFace;
 }
+
+/**
+ * The row of a Mate nothing is read of yet: no Mate, called "Mate", not up, the unread face. What a
+ * surface holds until it names a Mate to read.
+ */
+export const UNREAD_MATE_ROW: MateRowFacts = {
+  mate: false,
+  name: MATE_WORD,
+  up: false,
+  version: undefined,
+  updateFailed: false,
+  automated: false,
+  moment: undefined,
+  face: recordedMateFace(undefined),
+};
 
 /** A Mate HQ places nowhere for the reader, or not yet read: up only by Zerops' word. */
 const unplaced = (up: boolean, zeropsName: string): MateRowFacts => ({
@@ -67,13 +86,15 @@ const unplaced = (up: boolean, zeropsName: string): MateRowFacts => ({
   updateFailed: false,
   automated: false,
   moment: undefined,
+  face: recordedMateFace(undefined),
 });
 
 /**
  * Facts: `mate.is`, `mate.name`, `mate.connection`, `mate.serverVersion`, `mate.state`'s failed
- * update, `mate.automated`, `mate.activityAt`. Question: is this project a Mate, what is it called,
- * is it up, which version did HQ last hear, did its automatic update fail, is it automated, when did
- * it last do something? Demand: navigation and the organization's Zerops listing.
+ * update, `mate.automated`, `mate.activityAt`, `mate.face`. Question: is this project a Mate, what
+ * is it called, is it up, which version did HQ last hear, did its automatic update fail, is it
+ * automated, when did it last do something, which face does it wear? Demand: navigation and the
+ * organization's Zerops listing.
  */
 export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
   name: "mateRow",
@@ -98,6 +119,7 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
       automated: placement.value.mate?.automated === true,
       moment:
         placement.value.mate == null ? undefined : mateMomentOf(read, key, placement.value.mate),
+      face: recordedMateFace(placement.value.mate?.face),
     };
   },
   equals: sameValue,

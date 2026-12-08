@@ -13,19 +13,11 @@ import { noteText, thinkingLine } from "./runCard.logic";
 import { useEngineLiveMessage, useEngineLiveMessages } from "./useEngineLiveMessage";
 import { TimelineRowCtx } from "./timelineContext";
 import { InSlotContext } from "./runCardContext";
-import { mateRow, type MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
+import { mateRow, type MateRowFacts, UNREAD_MATE_ROW } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 
-const NO_MATE_ROW = Atom.make<MateRowFacts>({
-  mate: false,
-  name: "Mate",
-  up: false,
-  version: undefined,
-  updateFailed: false,
-  automated: false,
-  moment: undefined,
-});
+const NO_MATE_ROW = Atom.make<MateRowFacts>(UNREAD_MATE_ROW);
 
 // ---------------------------------------------------------------------------
 // The Mate's words and thoughts

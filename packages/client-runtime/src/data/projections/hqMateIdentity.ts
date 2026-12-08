@@ -1,7 +1,7 @@
 /** The name and face HQ's navigation gives each Mate, joined to its overview's environment. */
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { mateShapeOf, mateTintOf } from "../../zerops/mateTints.ts";
+import { recordedMateFace } from "../../zerops/mateTints.ts";
 import { projectNameInApp, readZeropsMembership } from "../../zerops/groups.ts";
 import type { ZeropsCandidate } from "../../zerops/candidates.ts";
 import { zeropsProjectUrl } from "../../zerops/gui.ts";
@@ -89,7 +89,7 @@ export const hqMateIdentities: Projection<string, Readonly<Record<string, HqMate
     return Object.fromEntries(
       rows.map(({ project }) => {
         const membership = readZeropsMembership(project);
-        const tint = mateTintOf(project);
+        const { tint, shape } = recordedMateFace(project.hq?.mate?.face);
         const overview = hqMateOverview.derive(read, { orgId, projectId: project.id });
         return [
           project.id,
@@ -98,7 +98,7 @@ export const hqMateIdentities: Projection<string, Readonly<Record<string, HqMate
             environmentId: overview?.identity?.environmentId,
             name: projectNameInApp(project),
             tint,
-            shape: mateShapeOf(project, tint),
+            shape,
             project: membership.label,
             ...(membership.groupId === undefined ? {} : { groupId: membership.groupId }),
             projectUrl: zeropsProjectUrl(project.id),

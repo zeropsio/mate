@@ -5,6 +5,8 @@ import {
   mateRow,
   projectMatesInOrder,
   type ProjectMate,
+  UNREAD_MATE_ROW,
+  type MateRowFacts,
 } from "@t3tools/client-runtime/data/projections/mate";
 import { matePoseOf } from "@t3tools/client-runtime/zerops";
 import { Atom } from "effect/reactivity";
@@ -40,15 +42,7 @@ import {
 } from "./mates.logic";
 import { useComingMateReading, useSettingsMateRowReading } from "./useMateConfigurationReading";
 
-const NO_MATE_ROW = Atom.make({
-  mate: false,
-  name: "Mate",
-  up: false,
-  version: undefined,
-  updateFailed: false,
-  automated: false,
-  moment: undefined,
-});
+const NO_MATE_ROW = Atom.make<MateRowFacts>(UNREAD_MATE_ROW);
 
 /** When the Mate last did something (`mateRow.moment`), as its menu row dates it (`mateRowTime`): none while it is deleted or still coming. */
 function MateRowTime({

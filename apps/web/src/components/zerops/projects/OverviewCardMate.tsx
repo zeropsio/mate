@@ -17,7 +17,7 @@ export const OWNER_ON_ROW =
 import {
   mateRow,
   projectMates,
-  type ProjectMate,
+  type ProjectMate, UNREAD_MATE_ROW, type MateRowFacts,
 } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
@@ -425,15 +425,7 @@ function SettingsOverviewMateCard({
   return <ListedOverviewMateCard {...card} candidate={candidate} member={member} />;
 }
 
-const NO_MATE_ROW = Atom.make({
-  mate: false,
-  name: "Mate",
-  up: false,
-  version: undefined,
-  updateFailed: false,
-  automated: false,
-  moment: undefined,
-});
+const NO_MATE_ROW = Atom.make<MateRowFacts>(UNREAD_MATE_ROW);
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
 
 /** The card says the Mates row's one ranked line (`useSettingsMateRowReading`). */

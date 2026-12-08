@@ -17,7 +17,7 @@ import {
   type MateTintId,
 } from "@t3tools/shared/brand";
 
-import { preferredMateTint } from "@t3tools/shared/mateFaces";
+import { preferredMateTint, readMateFace, type ZeropsMateFace } from "@t3tools/shared/mateFaces";
 
 import type { ZeropsCandidate } from "./candidates.ts";
 import { readZeropsMembership } from "./groups.ts";
@@ -26,9 +26,19 @@ import { selectMateEnvironments } from "./mateEnvironments.ts";
 /** The tint of a Mate whose recorded face names none this client reads. */
 const UNREAD_TINT: MateTintId = "slate";
 
+/**
+ * `mate.face`: the face HQ records for a Mate (`hq_mate.face`), its tint and its shape, else that
+ * tint's own shape.
+ */
+export function recordedMateFace(face: string | undefined): ZeropsMateFace {
+  const read = face === undefined ? undefined : readMateFace(face);
+  const tint = read?.tint ?? UNREAD_TINT;
+  return { tint, shape: read?.shape ?? MATE_SHAPE_OF_TINT[tint] };
+}
+
 /** `mate.tint`: the tint the Mate's face as HQ records it names. */
 export function mateTintOf(project: Parameters<typeof readZeropsMembership>[0]): MateTintId {
-  return readZeropsMembership(project).face?.tint ?? UNREAD_TINT;
+  return recordedMateFace(project?.hq?.mate?.face).tint;
 }
 
 /**

@@ -33,7 +33,13 @@ import {
 } from "@t3tools/client-runtime/data";
 import { useAccountOrgId } from "../../zerops/ZeropsAccountData";
 import { useProjection } from "../../zerops/accountData";
-import { mateRow, orgMateOrder, orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
+import {
+  mateRow,
+  orgMateOrder,
+  orgMateRows,
+  UNREAD_MATE_ROW,
+  type MateRowFacts,
+} from "@t3tools/client-runtime/data/projections/mate";
 
 import { MateRowStateLine } from "~/components/settingsNext/mates/useMateConfigurationReading";
 import { mateStatusOf } from "@t3tools/client-runtime/data/mateStatus";
@@ -726,15 +732,7 @@ export const SidebarZeropsTree = memo(SidebarZeropsTreeView) as typeof SidebarZe
 
 const NO_MATE_ROWS = Atom.make<ReturnType<typeof orgMateRows.derive>>({});
 const NO_MATE_ORDER = Atom.make<ReturnType<typeof orgMateOrder.derive>>(undefined);
-const NO_MATE_ROW = Atom.make<ReturnType<typeof mateRow.derive>>({
-  mate: false,
-  name: "Mate",
-  up: false,
-  version: undefined,
-  updateFailed: false,
-  automated: false,
-  moment: undefined,
-});
+const NO_MATE_ROW = Atom.make<MateRowFacts>(UNREAD_MATE_ROW);
 
 function SidebarZeropsTreeView<T extends RosterCandidate>({
   candidates,

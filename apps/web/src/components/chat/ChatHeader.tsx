@@ -66,19 +66,11 @@ import { cn } from "~/lib/utils";
 import { usePanelDraws } from "./conversationWatch";
 import { useIsMobile, useMediaQuery } from "~/hooks/useMediaQuery";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
-import { mateRow, type MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
+import { mateRow, type MateRowFacts, UNREAD_MATE_ROW } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 
-const NO_MATE_ROW = Atom.make<MateRowFacts>({
-  mate: false,
-  name: "Mate",
-  up: false,
-  version: undefined,
-  updateFailed: false,
-  automated: false,
-  moment: undefined,
-});
+const NO_MATE_ROW = Atom.make<MateRowFacts>(UNREAD_MATE_ROW);
 
 interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;

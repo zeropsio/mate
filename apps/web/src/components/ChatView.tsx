@@ -366,7 +366,7 @@ import {
   mateRow,
   mateSigners,
   readerReach,
-  type MateRowFacts,
+  type MateRowFacts, UNREAD_MATE_ROW,
 } from "@t3tools/client-runtime/data/projections/mate";
 import { useMateStandUp } from "~/zerops/useMateStandUp";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
@@ -513,15 +513,7 @@ const NO_READER_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
   doors: { read: true, work: true, administer: true, operate: true },
   conversation: { read: false, write: false, live: false },
 });
-const NO_MATE_ROW = Atom.make<MateRowFacts>({
-  mate: false,
-  name: "Mate",
-  up: false,
-  version: undefined,
-  updateFailed: false,
-  automated: false,
-  moment: undefined,
-});
+const NO_MATE_ROW = Atom.make<MateRowFacts>(UNREAD_MATE_ROW);
 const NO_SIGNERS = Atom.make<ReturnType<typeof mateSigners.derive>>(undefined);
 const EMPTY_ACTIVITIES: OrchestrationThreadActivity[] = [];
 const EMPTY_PROVIDERS: ServerProvider[] = [];
