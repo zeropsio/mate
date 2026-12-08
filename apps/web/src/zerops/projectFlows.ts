@@ -8,7 +8,6 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   accountReadsAtom,
   appEnvironments,
-  changePlacement,
   shownHqAppChangesAtom,
   shownHqNavigationAtom,
   type AppEnvironmentsRead,
@@ -17,6 +16,7 @@ import {
   projectApplications,
 } from "@t3tools/client-runtime/data";
 import { productionPlace } from "@t3tools/client-runtime/data/projections/place";
+import { changePlacement } from "@t3tools/client-runtime/data/projections/work";
 import type { CanonicalHqEnvironment } from "@t3tools/client-runtime/zerops/hq";
 import { hqOfferWords } from "@t3tools/client-runtime/zerops/hq";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";

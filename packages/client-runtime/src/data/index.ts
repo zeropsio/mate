@@ -118,11 +118,6 @@ export {
 } from "./projections/hqAppDetail.ts";
 export type { DetailDemand } from "./demand.ts";
 export {
-  changePlacement,
-  nextRelease,
-  type ChangePlacementKey,
-} from "./projections/work/workSources.ts";
-export {
   appWork,
   appWorkRows,
   appWorkActiveRows,

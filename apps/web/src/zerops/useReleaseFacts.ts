@@ -3,7 +3,7 @@
  * plans with that release's meter in production while it is on its way (`nextRelease`), and the
  * releases that ended (`releasesEnded`).
  */
-import { nextRelease } from "@t3tools/client-runtime/data";
+import { nextRelease } from "@t3tools/client-runtime/data/projections/work";
 import type { WorkNextRelease } from "@t3tools/client-runtime/zerops/work/workCard";
 import { Atom } from "effect/reactivity";
 
