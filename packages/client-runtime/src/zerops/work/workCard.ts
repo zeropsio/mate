@@ -659,7 +659,7 @@ export interface WorkChangeFacts {
   readonly live?: { readonly tag: string; readonly at?: string | undefined } | undefined;
   /** What stops it short of its merge, as HQ says it (`workHold`). */
   readonly hold?: ProcessHold | undefined;
-  /** This tab pressed its Merge; HQ's standing says its own merge under way. */
+  /** This tab pressed its Merge; HQ's own merging standing is read from the record. */
   readonly merging?: boolean | undefined;
   /** The Accepts HQ offers the reader on its Draft (`draftAccepts`), where its host read them. */
   readonly accepts?: ReadonlyArray<ProcessAccept> | undefined;
