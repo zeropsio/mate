@@ -1,15 +1,13 @@
 // @vitest-environment happy-dom
 
-import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
-import { act } from "react";
+import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vite-plus/test";
 
-import { repoState } from "~/components/zerops/gitMirror.logic";
+import { RepositoryUpkeepView } from "~/components/zerops/github/RepositoryUpkeep";
 import { stateElement } from "~/design/mount";
 import {
-  diverged,
   gitStageAccess,
   synced,
   syncing,
@@ -19,29 +17,7 @@ import {
 import projectCode from "~/design/project-code.flow";
 import { NOW } from "~/design/time.fixtures";
 
-import { codePress, codeReaders, codeRepositories, codeRowOpens } from "./code.logic";
-
-// witness: apps/web/src/components/settingsNext/code/code.logic.ts | if (!canConnect) return null; → if (canConnect === undefined) return null;
-it("PCO1: Code offers Connect or Reconnect only to Owners and Admins, Reconnect only where the repository is on GitHub.", () => {
-  const states = [weather, syncing, synced, diverged, tokenRefused].map((repo) =>
-    repoState(repo, { apps: null, orgName: undefined, now: NOW }),
-  );
-  const writePresses = [{ kind: "connect" }, null, null, null, { kind: "reconnect" }];
-  const readPresses = [null, null, null, null, null];
-  const cases = [
-    { name: "Owner", roleCode: "OWNER", canCreateProjects: true, presses: writePresses },
-    { name: "Admin", roleCode: "ADMIN", canCreateProjects: true, presses: writePresses },
-    { name: "Developer", roleCode: "NO_ACCESS", canCreateProjects: true, presses: readPresses },
-    { name: "Read-only", roleCode: "READ_ONLY", canCreateProjects: false, presses: readPresses },
-  ];
-  for (const { name, roleCode, canCreateProjects, presses } of cases) {
-    const viewer = viewerOffers({ activeOrganization: { roleCode, canCreateProjects } });
-    expect(
-      states.map((state) => codePress(state, viewer.connectGithub)),
-      name,
-    ).toEqual(presses);
-  }
-});
+import { codeReaders, codeRepositories, codeRowOpens } from "./code.logic";
 
 // witness: apps/web/src/components/settingsNext/code/code.logic.ts | if (groupRead === "unavailable" || detailFailed) return { kind: "unavailable" }; → if (groupRead === "unavailable") return { kind: "unavailable" };
 it("PCO2: Code distinguishes a pending repository read from a failed first read and keeps the repositories HQ already listed.", () => {
@@ -97,16 +73,47 @@ it("PCO5: Every Code row leads to its repository in our Git, on Changes while th
   }
 });
 
-// witness: apps/web/src/components/settingsNext/code/CodeSection.tsx | render={<RepositoryPageLink groupId={groupId} query={opens.query} repo={entry.name} />} → control={connect} render={<RepositoryPageLink groupId={groupId} query={opens.query} repo={entry.name} />}
-it("PCO6: A Code row's Connect or Reconnect stands beside the row's way to its repository, never inside it.", async () => {
+// witness: apps/web/src/components/settingsNext/code/CodeSection.tsx | render={<RepositoryPageLink groupId={groupId} query={opens.query} repo={entry.name} />} → render={<span />}
+it("PCO+1: The Code list draws no press outside a row: each repository row is the one press, opening its repository's page.", async () => {
   const container = await renderCode();
   try {
     const rows = [...container.querySelectorAll('[data-zerops-surface="project-code"] li')];
-    const presses = rows.flatMap((row) => [...row.querySelectorAll("button")]);
-    expect(presses.map((press) => press.textContent)).toEqual(["Reconnect…", "Connect to GitHub…"]);
-    for (const press of presses) expect(press.closest("a")).toBeNull();
+    // In sync, token refused, and kept in Mate: the states that once drew a press beside the row.
+    expect(rows.length).toBe(3);
+    for (const row of rows) {
+      const presses = [...row.querySelectorAll("a, button")];
+      expect(presses.length).toBe(1);
+      expect(presses[0]?.tagName).toBe("A");
+      expect(row.children.length).toBe(1);
+      expect(row.firstElementChild).toBe(presses[0]);
+    }
   } finally {
     await unmountCode(container);
+  }
+});
+
+// witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | return input.writes ? press("Connect to GitHub", input.onConnect) : null; → return press("Connect to GitHub", input.onConnect);
+it("PCO+2: A repository kept in Mate offers Connect to GitHub… in its page head to who may change remotes, and to nobody else.", async () => {
+  for (const writes of [true, false]) {
+    const container = await renderHead(writes);
+    try {
+      const head = container.querySelector("[data-head]")!;
+      const trigger = head.querySelector<HTMLButtonElement>(
+        `[aria-label="More for ${weather.name}"]`,
+      );
+      if (trigger !== null) await act(async () => trigger.click());
+      const offered = [
+        ...head.querySelectorAll("button"),
+        ...document.querySelectorAll('[data-slot="menu-item"]'),
+      ]
+        .map((press) => press.textContent)
+        .filter((words) => words?.startsWith("Connect to GitHub"));
+      expect(offered, String(writes)).toEqual(
+        writes ? ["Connect to GitHub", "Connect to GitHub…"] : [],
+      );
+    } finally {
+      await unmountCode(container);
+    }
   }
 });
 
@@ -116,6 +123,10 @@ const roots = new WeakMap<
 >();
 
 async function renderCode() {
+  return mount(stateElement(projectCode, "three-states"));
+}
+
+async function mount(element: ReactNode) {
   const flag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
     configurable: true,
@@ -124,8 +135,35 @@ async function renderCode() {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   roots.set(container, { unmount: () => root.unmount(), flag });
-  await act(() => root.render(stateElement(projectCode, "three-states")));
+  await act(() => root.render(element));
   return container;
+}
+
+/** The repository page's head as the frame places its upkeep: the ⋯ menu beside the title, then the state line. */
+async function renderHead(writes: boolean) {
+  return mount(
+    createElement(RepositoryUpkeepView, {
+      actions: {},
+      admin: writes,
+      apps: null,
+      dependencies: [],
+      entry: weather,
+      now: NOW,
+      onSetUpGithub: () => {},
+      orgId: "org",
+      orgName: "Org",
+      pressState: { kind: "none" },
+      project: "wizzard",
+      projectName: "Wizzard",
+      storage: {
+        view: { state: "withheld" },
+        offer: { kind: "refused", reason: "role" },
+        set: undefined,
+      },
+      writes,
+      children: ({ menu, status }) => createElement("div", { "data-head": "" }, menu, status),
+    }),
+  );
 }
 
 async function unmountCode(container: HTMLElement) {

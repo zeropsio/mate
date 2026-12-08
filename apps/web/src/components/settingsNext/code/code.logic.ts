@@ -86,23 +86,6 @@ export function codeRepoLine(state: RepoState) {
   } as const;
 }
 
-type CodePress = { readonly kind: "connect" } | { readonly kind: "reconnect" };
-
-/**
- * The Code tab's one press for the repository's state and the remote write offer. Opening it on
- * GitHub stands in its page's head, where every row leads.
- */
-export function codePress(state: RepoState, canConnect: boolean): CodePress | null {
-  if (!canConnect) return null;
-  if (state.fix === "connect") return { kind: "connect" };
-  if (!state.destination?.href?.startsWith("https://github.com/")) return null;
-  return state.fix === "reconnect" ||
-    state.fix === "set-up-github" ||
-    (state.fix === "replace-token" && state.tone === "bad")
-    ? { kind: "reconnect" }
-    : null;
-}
-
 /**
  * Where a Code row leads in our Git and what its line says of the Mates' work there: Changes,
  * counted and standing, while any are open; else the repository's own page.

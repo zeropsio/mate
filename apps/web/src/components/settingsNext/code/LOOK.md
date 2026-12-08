@@ -1,13 +1,13 @@
 # Project Settings Code
 
-- Open `/design-project-code.html?state=owner-not-on-github` in light at 1440 and 390 px. Weather says “Kept in Mate” and has one Connect to GitHub… button on the title line.
-- `state=developer` shows Weather without a button and the connected repository as a whole-row GitHub link.
-- `state=three-states` has a 720 px card at desktop. Harbor-web opens GitHub from the whole row with ↗ at its end, harbor-api has the trouble dot and Reconnect…, and harbor-infra has Connect to GitHub…. The right edges of the three actions line up at both widths. At 390 px the trouble line has room for `acme/harbor-api` below the button. The Repositories heading stands alone.
-- `state=syncing-and-diverged` shows the push and pause separately. Each row opens the GitHub repository.
+- Open `/design-project-code.html?state=owner-not-on-github` in light at 1440 and 390 px. Weather says “Kept in Mate” in its line; the row is one press with its chevron, the card's width, and nothing beside it.
+- `state=developer` shows Weather and the connected repository, each a whole-row link to its repository page.
+- `state=three-states` has a 720 px card at desktop. Harbor-web says its push age, harbor-api has the trouble dot and the token refusal, and harbor-infra says “Kept in Mate”. Every row spans the card with its chevron at the right edge and no button beside it, at both widths. The Repositories heading stands alone.
+- `state=syncing-and-diverged` shows the push and pause separately. Each row opens its repository page.
 - `state=github-return` opens “Connect weather to GitHub” for the selected repository. Close it and check that it stays closed.
 - `state=reading` shows the repository placeholders. `state=unavailable` shows the “Repositories are unavailable.” slot with Try again. `state=empty` shows that the project has no code repository.
 - `state=git-stage-readers` shows `ada-git, bo-git` on harbor-web, public visibility on harbor-docs and HQ's access failure on harbor-api. Weather has only its repository state.
 - For a signed-in Look, open Settings → Code on a project with repositories at 1440 and 390 px.
   Use `--wait '[data-zerops-surface="project-code"] ul > li'` so the first frame with repository evidence is captured.
-  Compare the rows and their one action with the project's repository records and the viewer's role.
+  Compare the rows with the project's repository records; on a kept-in-Mate repository's page, its head offers Connect to GitHub… to who may change remotes.
   On the phone, the facts at the end of a long status line truncate within the card.

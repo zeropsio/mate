@@ -9,8 +9,6 @@ import {
   gitOverview,
   type GitOverviewRepository,
 } from "@t3tools/client-runtime/zerops";
-import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
-import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import { Atom } from "effect/reactivity";
 import { ChevronRightIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -24,7 +22,6 @@ import { Loading } from "~/components/ui/loading";
 import { MiddleTruncate } from "~/components/ui/middle-truncate";
 import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
-import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { GitMirrorDialog } from "~/components/zerops/GitMirrorDialog";
 import { repoState } from "~/components/zerops/gitMirror.logic";
@@ -42,13 +39,7 @@ import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
 import type { RepositoryQuery } from "../settingsNext.logic";
 import { RepositoryPageLink } from "../SettingsSubPage";
-import {
-  codePress,
-  codeReaderLine,
-  codeRowOpens,
-  codeReaders,
-  codeRepositories,
-} from "./code.logic";
+import { codeReaderLine, codeRowOpens, codeReaders, codeRepositories } from "./code.logic";
 import { CodeRepoStatus } from "./CodeRepoStatus";
 import { SettingsRepositoryPage } from "./SettingsRepositoryPage";
 
@@ -72,10 +63,7 @@ export function CodeSection({
 }) {
   const [connecting, setConnecting] = useState(connectReturned);
   const session = useZeropsSessionOptional();
-  const mayManageGithub = viewerOffers(session).connectGithub;
-  const git = useGitTargetOperations(groupId);
-  const { orgId } = git;
-  const canConnect = mayManageGithub && hqOffer(git.can, HQ_REMOTE_WRITE_VERB).kind === "allowed";
+  const { orgId } = useGitTargetOperations(groupId);
   const { flow, groupRead } = application;
   const { failure } = useHeldHqAppDetail(groupId);
   const retry = useAccountDataOptional()?.retry;
@@ -143,7 +131,7 @@ export function CodeSection({
         repo={connecting.repo}
       />
     );
-  // The repository's own head owns its connection there: its state line's fix and its ⋯ menu.
+  // The repository's own head owns its connection: its state line's fix and its ⋯ menu.
   if (repo !== undefined) {
     return (
       <SettingsRepositoryPage
@@ -187,12 +175,10 @@ export function CodeSection({
             <List render={<ul />} rule={null}>
               {read.entries.map((entry) => (
                 <CodeRow
-                  canConnect={canConnect}
                   context={context}
                   entry={entry}
                   groupId={groupId}
                   key={entry.name}
-                  onConnect={(repo) => setConnecting({ repo })}
                   orgId={orgId}
                   ours={ours.get(entry.name)}
                   readersLine={codeReaderLine(readers.get(entry.name))}
@@ -207,21 +193,18 @@ export function CodeSection({
   );
 }
 
+/** One press, the card's width: the row opens its repository's page, whose head offers its upkeep. */
 function CodeRow({
-  canConnect,
   context,
   entry,
   groupId,
-  onConnect,
   orgId,
   ours,
   readersLine,
 }: {
-  readonly canConnect: boolean;
   readonly context: Parameters<typeof repoState>[1];
   readonly entry: NonNullable<CanonicalProjectFlow["codeRepos"]>[number];
   readonly groupId: string;
-  readonly onConnect: (repo: string) => void;
   readonly orgId: string | null;
   /** The repository as our Git lists it: the Mates' changes open on it. */
   readonly ours: GitOverviewRepository | undefined;
@@ -231,27 +214,10 @@ function CodeRow({
   const press =
     held.kind !== "working" ? null : held.press.kind === "connect" ? "connecting" : "disconnecting";
   const state = repoState(entry, context);
-  const action = codePress(state, canConnect);
   const opens = codeRowOpens(gitChangesStatus(ours?.changes ?? []));
-  // The connection's press stands beside the row's way to the repository, never inside its link:
-  // a press inside the link would carry the person to the repository as well.
-  const connect =
-    action === null ? null : (
-      <Button
-        className="me-2.5 w-40 shrink-0"
-        disabled={press !== null}
-        onClick={() => onConnect(entry.name)}
-        size="sm"
-        variant="secondary"
-      >
-        {press === null ? null : <Spinner aria-hidden="true" />}
-        {action.kind === "connect" ? "Connect to GitHub…" : "Reconnect…"}
-      </Button>
-    );
   return (
-    <li className="flex min-w-0 items-center gap-2">
+    <li>
       <Row
-        className="flex-1"
         line={
           <CodeRepoStatus
             changes={opens.changes}
@@ -268,7 +234,6 @@ function CodeRow({
           </Text>
         }
       />
-      {connect}
     </li>
   );
 }
