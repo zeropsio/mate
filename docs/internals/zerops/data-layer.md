@@ -355,10 +355,6 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   and its carried keys to show the reader's work with this Mate.
 - The Board, overview, menu, composer and chat outcome use the Work words from `workStep`.
   `boardWorkPlacement` takes its lane from HQ's Work state and its group from the Work cell.
-- The work track uses `workLadder` for the card's rungs. The ladder takes its current box from
-  `workStep`. Each history line uses the HQ evidence for that rung's event, including its `work.at`
-  when supplied. `workProgress` reads the current version's Preview build, the merge's Stage
-  build or CI, and the step Work attributes to its carried release.
 - Boxed work is drawn once. A clash keeps HQ's lane and has its own cell without adding to the
   In review count. Disconnected works in one repository share a row and reconnect step. Outside
   Production opens the Merged lane as a closed In main fold. Live groups follow HQ's release

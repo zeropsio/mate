@@ -72,9 +72,6 @@ next: WSA163
 - WSA88 — Board Work retains its HQ lane and shares waiting groups across equivalent cells
 - WSA89 — Unknown Work carries no presses even when an older Ready read still has offers
 - WSA90 — Merged Work reads a Git Stage check only for its own repository and commit
-- WSA91 — Work has four rungs. Backlog stands before them, ended Work has no ladder, and a failed release remains at Merged until the change is Live
-- WSA92 — Rung records show only their own Work times and acknowledge a Draft try only for its recorded version
-- WSA93 — Work progress follows the current check and Stage: Stage's Git push when it deploys from a branch, else its builds
 - WSA95 — A Down or Stopped Production line keeps its status and names the in-flight release and its requester beneath it
 - WSA96 — The Work ladder lights In progress, In review, Merged or Live at the phase HQ records. Backlog is unlit, work HQ does not say can reach Production has three stops, and ended work has no ladder
 - WSA97 — A Draft ready to accept is its owner's step right after Worked, with Accept as its one filled press; breaks: the person must look elsewhere to accept, or Accept reads as a side press
