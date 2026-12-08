@@ -35,33 +35,33 @@ export function sidebarMateKey(input: {
   }
 }
 
-/** Where a menu row's one ⚙ goes: its Mate's page under the project's head, or the project's page. */
-export type RowGear =
-  | { readonly kind: "mate"; readonly groupId: string; readonly mateKey: string }
-  | { readonly kind: "project" };
-
-interface MateRowGearInput {
-  readonly row: "mate";
-  /** Its place among the project's Mates HQ lists, where the reader may open it. */
-  readonly mate: { readonly groupId: string; readonly mateKey: string } | undefined;
-  /** The row is its project's: the project's only Mate. */
-  readonly projectsRow: boolean;
+/** The marks a menu row offers: its Mate's settings, its project's page, both, or neither. */
+export interface RowMarks {
+  /** Its Mate's settings, under the project HQ lists it among. */
+  readonly mateSettings: { readonly groupId: string; readonly mateKey: string } | undefined;
+  /** Its project's page: the project's Settings, its Overview with the places' addresses first. */
+  readonly projectPage: boolean;
 }
 
 /**
- * A menu row's one mark (Settings r5: a Mate's page stands under its project's head). A project's
- * own row opens the project's page. A Mate's row opens its Mate's page where HQ lists it among the
- * project's Mates, else the project's page where the row is its project's (a project of one Mate),
- * else nothing.
+ * A menu row's marks (d_7e73bd10: a Mate's settings and its project's page, for a group and for
+ * one Mate). A row that stands for its project — a group's head, a project with no Mate, or a
+ * project's only Mate's row — offers the project's page. A Mate's row offers its Mate's settings
+ * where HQ lists it among its project's Mates and the reader may open it, so a project's only
+ * Mate's row offers both.
  */
-export function rowGear(input: { readonly row: "project" }): RowGear;
-export function rowGear(input: MateRowGearInput): RowGear | undefined;
-export function rowGear(
-  input: { readonly row: "project" } | MateRowGearInput,
-): RowGear | undefined {
-  if (input.row === "project") return { kind: "project" };
-  if (input.mate !== undefined) return { kind: "mate", ...input.mate };
-  return input.projectsRow ? { kind: "project" } : undefined;
+export function rowMarks(input: {
+  /** Its place among the project's Mates HQ lists. */
+  readonly listed: { readonly groupId: string; readonly mateKey: string } | undefined;
+  /** The reader may open the Mate: it is not being deleted, outside HQ or closed to them. */
+  readonly mayOpen: boolean;
+  /** The row stands for its project. */
+  readonly projectsRow: boolean;
+}): RowMarks {
+  return {
+    mateSettings: input.mayOpen ? input.listed : undefined,
+    projectPage: input.projectsRow,
+  };
 }
 
 /** How a row is pointed at: at rest, under the mouse, by the keyboard's focus, or on touch. */
@@ -83,7 +83,7 @@ export function rowPointer(device: RowDevice, gesture: RowGesture): RowPointer {
 }
 
 /**
- * What the end of a row's title line shows: its time at rest; its controls (the ⚙, and Stop
+ * What the end of a row's title line shows: its time at rest; its controls (its marks, and Stop
  * while it runs) in the time's place under the mouse or the keyboard's focus; on touch, where
  * nothing hovers, the time and the controls after it. A row without controls keeps its time.
  */
@@ -107,7 +107,7 @@ export function rowTitleEnd(
  * What a project's places' tag stands before at the end of its row's title line, so nothing there
  * lies under it: the time alone at rest; the wider of the time and the controls (with the fade before
  * them) where the controls stand in the time's place; the time and all of the row's controls, Stop
- * and ⚙, on touch, where they stand after it.
+ * and its marks, on touch, where they stand after it.
  */
 export function rowTagsBefore(
   pointer: RowPointer,

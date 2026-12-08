@@ -259,7 +259,7 @@ function RowSlots({
               lineInSubgrid && "col-span-2",
             )}
           >
-            <span className="flex min-w-0 flex-1 items-center gap-1.5">
+            <span className="flex min-w-0 flex-1 items-center gap-1.5" data-slot="row-heading">
               <span
                 className={cn(
                   "block min-w-0 max-w-full flex-none truncate text-foreground",

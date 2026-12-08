@@ -6,7 +6,7 @@ import { HqOperation } from "@t3tools/client-runtime/data/fixtures";
 import { ASK_TO_CREATE_PROJECTS } from "../../zerops/addMateDoor.ts";
 import {
   menuEmptyOffer,
-  rowGear,
+  rowMarks,
   rowPointer,
   rowTagsBefore,
   rowTitleEnd,
@@ -182,22 +182,21 @@ it("MN252: The menu's empty place offers the organization's New project as its d
     }).toEqual({ reason, state, door, offer: expected });
 });
 
-// witness: apps/web/src/components/zerops/SidebarZeropsTree.logic.ts | if (input.mate !== undefined) return { kind: "mate", ...input.mate }; → if (input.mate !== undefined && !input.projectsRow) return { kind: "mate", ...input.mate };
-it("MN525: A menu row draws one mark, a ⚙: a project's head opens the project's page, a Mate's row opens its Mate's page under that head wherever HQ lists it among the project's Mates, a project's only Mate's row opens the project's page only where HQ lists it not, and an unlisted Mate in no project has none; breaks: a project's only Mate's ⚙ opens the project's page instead of the Mate's, or a row draws a ⚙ and a project page mark side by side", () => {
+// witness: apps/web/src/components/zerops/SidebarZeropsTree.logic.ts | projectPage: input.projectsRow, → projectPage: input.projectsRow && input.listed === undefined,
+it("MN+1: A menu row offers its project's page wherever it stands for its project (a group's head, a project with no Mate, a project's only Mate) and its Mate's settings wherever HQ lists the Mate and the reader may open it, so a project's only Mate offers both; breaks: a project's only Mate's row drops its project's page for its Mate's settings, or a Mate's row offers settings it cannot open", () => {
   const listed = { groupId: "app-1", mateKey: "mate-ada" };
-  const mateGear = { kind: "mate", groupId: "app-1", mateKey: "mate-ada" } as const;
-  const projectGear = { kind: "project" } as const;
-  expect(rowGear({ row: "project" })).toEqual(projectGear);
   const cases = [
-    ["under its project's open head", listed, false, mateGear],
-    ["its project's only Mate", listed, true, mateGear],
-    ["its project's only Mate, not listed", undefined, true, projectGear],
-    ["in no project, not listed", undefined, false, undefined],
+    ["a group's head or a project with no Mate", undefined, true, true, undefined, true],
+    ["a project's only Mate", listed, true, true, listed, true],
+    ["a project's only Mate, not listed", undefined, true, true, undefined, true],
+    ["a project's only Mate, being deleted", listed, false, true, undefined, true],
+    ["a Mate under its group's head", listed, true, false, listed, false],
+    ["a Mate in no project, not listed", undefined, true, false, undefined, false],
   ] as const;
-  for (const [row, mate, projectsRow, expected] of cases)
-    expect({ row, gear: rowGear({ row: "mate", mate, projectsRow }) }).toEqual({
+  for (const [row, listedAt, mayOpen, projectsRow, mateSettings, projectPage] of cases)
+    expect({ row, marks: rowMarks({ listed: listedAt, mayOpen, projectsRow }) }).toEqual({
       row,
-      gear: expected,
+      marks: { mateSettings, projectPage },
     });
 });
 

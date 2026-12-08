@@ -136,6 +136,7 @@ import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/bra
 import {
   BellOffIcon,
   BoxIcon,
+  LayoutDashboardIcon,
   SettingsIcon,
   CloudOffIcon,
   PauseIcon,
@@ -265,14 +266,13 @@ import { useStopPress } from "~/zerops/conversationStop";
 import { withStopPress } from "~/zerops/conversationStop.logic";
 import {
   menuEmptyOffer,
-  rowGear,
+  rowMarks,
   rowPointer,
   rowTagsBefore,
   rowTitleEnd,
   sidebarMateKey,
   type MenuEmptyOffer,
   type RowDevice,
-  type RowGear,
   type RowGesture,
   type StoppedCreation,
 } from "./SidebarZeropsTree.logic";
@@ -2693,23 +2693,26 @@ function GroupRowWords<T extends RosterCandidate>({
       }
       badges={<ProjectNameMarks />}
       meta={
-        <span
-          className={cn(
-            "relative flex h-5.5 min-w-16 items-center justify-end pointer-coarse:min-w-0",
-            TITLE_END.controls.time,
-          )}
-          data-menu-time-box=""
-        >
-          <span className="flex items-center" data-menu-time="">
-            <MateSlot
-              at={state.time.at}
-              slot={state.time.slot}
-              unseen={state.view.unseen}
-              timestampFormat={timestampFormat}
-              tint={lead.tint}
-            />
+        <>
+          <TagsRoom />
+          <span
+            className={cn(
+              "relative flex h-5.5 min-w-16 items-center justify-end pointer-coarse:min-w-0",
+              TITLE_END.controls.time,
+            )}
+            data-menu-time-box=""
+          >
+            <span className="flex items-center" data-menu-time="">
+              <MateSlot
+                at={state.time.at}
+                slot={state.time.slot}
+                unseen={state.view.unseen}
+                timestampFormat={timestampFormat}
+                tint={lead.tint}
+              />
+            </span>
           </span>
-        </span>
+        </>
       }
       line={
         state.second.kind === "none" ? (
@@ -2781,8 +2784,8 @@ function KeyedGroupRowWords<T extends RosterCandidate>(
  * yours)"): one row — its Mates' faces together, the project's name, its tags, and its lead's line
  * — whose press opens its Mates under it, and the viewer's one Mate with them where exactly one is
  * theirs; another press folds them, the conversation staying open. Folded around the open
- * conversation it wears the list's band. Its ⚙ — the project's page — takes its time's place
- * under the pointer, as a Mate's does (`rowTitleEnd`).
+ * conversation it wears the list's band. Its mark — the project's page — takes its time's place
+ * under the pointer, as a Mate's do (`rowTitleEnd`).
  */
 function ProjectGroupRow<T extends RosterCandidate>({
   groupId,
@@ -2888,7 +2891,12 @@ function ProjectGroupRow<T extends RosterCandidate>({
               lineInSubgrid
               line={`${String(mates)} Mates${pendingNeedsAttention ? " · setup needs attention" : " coming up"}`}
               lead={cluster}
-              meta={<span className="min-w-16" />}
+              meta={
+                <>
+                  <TagsRoom />
+                  <span className="min-w-16" />
+                </>
+              }
               pressable="band"
               render={<button {...button} />}
               size="lg"
@@ -2930,7 +2938,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
           data-row-verbs=""
           data-zerops-surface="sidebar-project-actions"
         >
-          <RowGearMark gear={PROJECT_GEAR} name={name} onOpenProject={onOpenPage} />
+          <ProjectPageMark name={name} onOpen={onOpenPage} />
         </span>
       </div>
     </MateUnit>
@@ -2988,7 +2996,12 @@ function ProjectBareRow({
             </LogoTile>
           }
           line={line}
-          meta={<span className="min-w-16" />}
+          meta={
+            <>
+              <TagsRoom />
+              <span className="min-w-16" />
+            </>
+          }
           pressable="band"
           render={
             <button
@@ -3029,7 +3042,7 @@ function ProjectBareRow({
           data-row-verbs=""
           data-zerops-surface="sidebar-project-actions"
         >
-          <RowGearMark gear={PROJECT_GEAR} name={name} onOpenProject={onOpenPage} />
+          <ProjectPageMark name={name} onOpen={onOpenPage} />
         </span>
       </div>
     </MateUnit>
@@ -3484,16 +3497,20 @@ function MateRowView<T extends RosterCandidate>({
     change?.tone === "failed" ? "failed" : change?.asks === true ? "attention" : "own";
   const warmIntent = useWarmIntent(activity?.threadKey);
   const mayOpen = !deleting && !outsideHq && !noAccess;
-  const gear = rowGear({
-    row: "mate",
-    mate:
-      mayOpen && settingsGroupId !== undefined && mateKey !== undefined
+  const marks = rowMarks({
+    listed:
+      settingsGroupId !== undefined && mateKey !== undefined
         ? { groupId: settingsGroupId, mateKey }
         : undefined,
+    mayOpen,
     projectsRow: project !== undefined && onOpenProjectPage !== undefined,
   });
   const stop = mayOpen ? actions?.stop : undefined;
-  const controls = stop === undefined ? (gear === undefined ? 0 : 1) : gear === undefined ? 1 : 2;
+  const controls = controlsCount(
+    stop !== undefined,
+    marks.mateSettings !== undefined,
+    marks.projectPage,
+  );
   const titleEnd = controls === 0 ? TITLE_END.none : TITLE_END.controls;
   const unread = activity?.unread === true;
   const dotStanding = second.dotStanding;
@@ -3719,39 +3736,42 @@ function MateRowView<T extends RosterCandidate>({
           </>
         }
         meta={
-          <span
-            className={cn(
-              "relative flex h-5.5 shrink-0 items-center justify-end",
-              titleEnd.time,
-              // Armed, "Stop?" stands where the time was.
-              armed && "opacity-0",
-            )}
-            data-menu-time-box=""
-          >
+          <>
+            <TagsRoom />
             <span
               className={cn(
-                "relative flex items-center",
-                numbers && number !== undefined && "opacity-0",
+                "relative flex h-5.5 shrink-0 items-center justify-end",
+                titleEnd.time,
+                // Armed, "Stop?" stands where the time was.
+                armed && "opacity-0",
               )}
-              data-menu-time=""
+              data-menu-time-box=""
             >
-              {standingDot === undefined ? null : (
-                <MateDot place="before" surface="sidebar-mate-standing-dot" tone={standingDot} />
-              )}
-              <MateSlot
-                at={time.at}
-                slot={time.slot}
-                unseen={dotStanding === undefined && view.unseen}
-                timestampFormat={timestampFormat}
-                tint={tint}
-              />
+              <span
+                className={cn(
+                  "relative flex items-center",
+                  numbers && number !== undefined && "opacity-0",
+                )}
+                data-menu-time=""
+              >
+                {standingDot === undefined ? null : (
+                  <MateDot place="before" surface="sidebar-mate-standing-dot" tone={standingDot} />
+                )}
+                <MateSlot
+                  at={time.at}
+                  slot={time.slot}
+                  unseen={dotStanding === undefined && view.unseen}
+                  timestampFormat={timestampFormat}
+                  tint={tint}
+                />
+              </span>
+              {numbers && number !== undefined ? (
+                <Kbd className="absolute end-0 top-0.5" data-zerops-surface="sidebar-mate-number">
+                  {String(number)}
+                </Kbd>
+              ) : null}
             </span>
-            {numbers && number !== undefined ? (
-              <Kbd className="absolute end-0 top-0.5" data-zerops-surface="sidebar-mate-number">
-                {String(number)}
-              </Kbd>
-            ) : null}
-          </span>
+          </>
         }
         line={
           noAccess ? (
@@ -3794,7 +3814,7 @@ function MateRowView<T extends RosterCandidate>({
           </InlineButton>
         </span>
       )}
-      {stop === undefined && gear === undefined ? null : (
+      {controls === 0 ? null : (
         <span
           className={cn(titleEnd.verbs, armed && "flex")}
           data-row-control=""
@@ -3832,12 +3852,11 @@ function MateRowView<T extends RosterCandidate>({
               </TooltipPopup>
             </Tooltip>
           )}
-          {gear === undefined ? null : (
-            <RowGearMark
-              gear={gear}
-              name={gear.kind === "mate" ? name : (project ?? name)}
-              onOpenProject={onOpenProjectPage}
-            />
+          {marks.mateSettings === undefined ? null : (
+            <MateSettingsMark name={name} {...marks.mateSettings} />
+          )}
+          {!marks.projectPage || onOpenProjectPage === undefined ? null : (
+            <ProjectPageMark name={project ?? name} onOpen={onOpenProjectPage} />
           )}
         </span>
       )}
@@ -3993,7 +4012,7 @@ function MateSlot({
   readonly slot: MateRowSlot;
   /** When it last did something, for the age. */
   readonly at: string | undefined;
-  /** A result not seen (`MateRowView.unseen`): the unread dot hangs before the age. */
+  /** A result not seen (`MateRowView.unseen`): the unread dot stands before the age. */
   readonly unseen: boolean;
   readonly timestampFormat: TimestampFormat;
   /** Its Mate's colour: the working clock wears it. */
@@ -4036,9 +4055,7 @@ function MateSlot({
       );
     }
     case "age":
-      return (
-        <SidebarMateAge at={at} className={cn("relative", TIME_CLASS, fadeIn)} unseen={unseen} />
-      );
+      return <SidebarMateAge at={at} className={cn(TIME_CLASS, fadeIn)} unseen={unseen} />;
   }
 }
 
@@ -4051,9 +4068,29 @@ function MateSlot({
  * each and 8 px apart on touch, where no fade is drawn — and `--menu-end-w` what the time and they
  * take together, as `rowTagsBefore` says per pointer (`rowBoxStyle`). The places' tag stands before
  * that room and the title's meta holds it, so neither the time nor the tag lies under a control.
+ *
+ * The meta holds the whole tag (`--menu-tags-w`) where the title has room, and gives way before the
+ * title does, down to the folded tag, its dot alone (`--menu-tags-fold-w`): the title keeps all but
+ * that room and the line's 8 px gap. What the meta keeps for the tag is its `TagsRoom`, which
+ * `useTagsRoom` reads to fold the tag.
  */
 const ROW_BOX =
-  "group/sidebar-row relative grid grid-cols-[3.625rem_minmax(0,1fr)_auto] @container/menu-row [--menu-verbs-room:calc(var(--menu-verbs-n,0)*1.75rem_+_min(var(--menu-verbs-n,0),1)*1rem)] pointer-coarse:[--menu-verbs-room:calc(var(--menu-verbs-n,0)*2.75rem_+_max(var(--menu-verbs-n,0)_-_1,0)*0.5rem)] [--menu-end-w:var(--menu-end-rest)] pointer-fine:hover:[--menu-end-w:var(--menu-end-hover)] pointer-fine:has-focus-visible:[--menu-end-w:var(--menu-end-focus)] pointer-fine:has-data-popup-open:[--menu-end-w:var(--menu-end-focus)] pointer-coarse:[--menu-end-w:var(--menu-end-touch)] data-tags:[&_[data-slot=row-meta]]:min-w-[calc(var(--menu-end-w)+var(--menu-tags-w,0px))] data-tags:[&_[data-slot=row-meta]]:justify-end";
+  "group/sidebar-row relative grid grid-cols-[3.625rem_minmax(0,1fr)_auto] [&_[data-slot=row-meta]]:relative [--menu-verbs-room:calc(var(--menu-verbs-n,0)*1.75rem_+_min(var(--menu-verbs-n,0),1)*1rem)] pointer-coarse:[--menu-verbs-room:calc(var(--menu-verbs-n,0)*2.75rem_+_max(var(--menu-verbs-n,0)_-_1,0)*0.5rem)] [--menu-end-w:var(--menu-end-rest)] pointer-fine:hover:[--menu-end-w:var(--menu-end-hover)] pointer-fine:has-focus-visible:[--menu-end-w:var(--menu-end-focus)] pointer-fine:has-data-popup-open:[--menu-end-w:var(--menu-end-focus)] pointer-coarse:[--menu-end-w:var(--menu-end-touch)] data-tags:[&_[data-slot=row-meta]]:min-w-[calc(var(--menu-end-w)+var(--menu-tags-fold-w,0px))] data-tags:[&_[data-slot=row-meta]]:basis-[calc(var(--menu-end-w)+var(--menu-tags-w,0px))] data-tags:[&_[data-slot=row-meta]]:shrink data-tags:[&_[data-slot=row-meta]]:justify-end data-tags:[&_[data-slot=row-heading]]:shrink-0 data-tags:[&_[data-slot=row-heading]]:basis-auto data-tags:[&_[data-slot=row-heading]]:max-w-[calc(100%-var(--menu-end-w)-var(--menu-tags-fold-w,0px)-0.5rem)]";
+
+/**
+ * What a row's meta keeps for its places' tag: the meta's width before the time and the controls'
+ * room (`--menu-end-w`), where the tag stands. Drawn nothing; `useTagsRoom` folds the tag to its dot
+ * where this is narrower than the whole tag.
+ */
+function TagsRoom() {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-y-0 start-0 end-(--menu-end-w,0px)"
+      data-menu-tags-room=""
+    />
+  );
+}
 
 /** The room the time and the controls take at the title line's end, by what the tag stands before. */
 const END_ROOM: Record<ReturnType<typeof rowTagsBefore>, string> = {
@@ -4071,10 +4108,10 @@ const END_ROOMS = {
 };
 
 /**
- * A row's box carries how many controls end its title line (none, the ⚙, or Stop and the ⚙) and the
- * room they and the time take under each pointer (`ROW_BOX`).
+ * A row's box carries how many controls end its title line (Stop while it runs, and its marks) and
+ * the room they and the time take under each pointer (`ROW_BOX`).
  */
-function rowBoxStyle(controls: 0 | 1 | 2): CSSProperties {
+function rowBoxStyle(controls: 0 | 1 | 2 | 3): CSSProperties {
   return { "--menu-verbs-n": controls, ...END_ROOMS } as CSSProperties;
 }
 
@@ -4128,23 +4165,46 @@ function titleEndClasses(controls: boolean): { readonly time: string; readonly v
 
 const TITLE_END = { controls: titleEndClasses(true), none: titleEndClasses(false) } as const;
 
-/** A project's own row opens the project's page. */
-const PROJECT_GEAR = rowGear({ row: "project" });
+/** How many controls end a row's title line: Stop while it runs, and its marks (`rowMarks`). */
+function controlsCount(stop: boolean, mateSettings: boolean, projectPage: boolean): 0 | 1 | 2 | 3 {
+  return ((stop ? 1 : 0) + (mateSettings ? 1 : 0) + (projectPage ? 1 : 0)) as 0 | 1 | 2 | 3;
+}
 
-/** A row's one mark (`rowGear`): its Mate's page under the project's head, or the project's page. */
-function RowGearMark({
-  gear,
+/** A row's project page mark: the project's Settings, its Overview with the places' addresses. */
+function ProjectPageMark({ name, onOpen }: { readonly name: string; readonly onOpen: () => void }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            aria-label={`${name}'s settings and addresses`}
+            className="pointer-coarse:w-11"
+            data-zerops-surface="sidebar-project-page"
+            onClick={onOpen}
+            size="icon-sm"
+            variant="sidebar"
+          />
+        }
+      >
+        <LayoutDashboardIcon aria-hidden="true" className="size-3.5" />
+      </TooltipTrigger>
+      <TooltipPopup side="bottom">{`${name}'s settings and addresses`}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
+/** A Mate row's settings mark: that Mate's settings, under its project's head. */
+function MateSettingsMark({
+  groupId,
+  mateKey,
   name,
-  onOpenProject,
 }: {
-  readonly gear: RowGear;
-  /** The Mate's name for its page, the project's for the project's. */
+  readonly groupId: string;
+  readonly mateKey: string;
   readonly name: string;
-  /** Opens the project's page, where the gear says so. */
-  readonly onOpenProject: (() => void) | undefined;
 }) {
   const sidebar = useOptionalSidebar();
-  const label = gear.kind === "mate" ? `${name}'s settings` : `${name}'s page`;
+  const label = `${name}'s settings`;
   return (
     <Tooltip>
       <TooltipTrigger
@@ -4152,18 +4212,11 @@ function RowGearMark({
           <Button
             aria-label={label}
             className="pointer-coarse:w-11"
-            data-zerops-surface={
-              gear.kind === "mate" ? "sidebar-mate-settings" : "sidebar-project-page"
-            }
+            data-zerops-surface="sidebar-mate-settings"
             onClick={() => {
-              if (gear.kind === "project") onOpenProject?.();
-              else if (sidebar?.isMobile) sidebar.setOpenMobile(false);
+              if (sidebar?.isMobile) sidebar.setOpenMobile(false);
             }}
-            render={
-              gear.kind === "mate" ? (
-                <Link {...mateSettingsLocation(gear.groupId, gear.mateKey)} />
-              ) : undefined
-            }
+            render={<Link {...mateSettingsLocation(groupId, mateKey)} />}
             size="icon-sm"
             variant="sidebar"
           />
@@ -4171,7 +4224,7 @@ function RowGearMark({
       >
         <SettingsIcon aria-hidden="true" className="size-3.5" />
       </TooltipTrigger>
-      <TooltipPopup side="bottom">{gear.kind === "mate" ? label : "Project page"}</TooltipPopup>
+      <TooltipPopup side="bottom">{label}</TooltipPopup>
     </Tooltip>
   );
 }
@@ -4392,18 +4445,15 @@ function ComingMateRow({
         : shared?.attention === true
           ? { words: shared.line, since: undefined, tone: "attention" as const }
           : pendingBornLine(coming);
-  // A stopped birth is its dialog's: no page to open yet.
-  const gear =
-    stopped === undefined
-      ? rowGear({
-          row: "mate",
-          mate:
-            settingsGroupId === undefined
-              ? undefined
-              : { groupId: settingsGroupId, mateKey: memberKeyOf(coming) },
-          projectsRow: false,
-        })
-      : undefined;
+  // A stopped birth is its dialog's: no settings to open yet.
+  const { mateSettings } = rowMarks({
+    listed:
+      settingsGroupId === undefined
+        ? undefined
+        : { groupId: settingsGroupId, mateKey: memberKeyOf(coming) },
+    mayOpen: stopped === undefined,
+    projectsRow: false,
+  });
   const row = (
     <Row
       aria-current={active ? "true" : undefined}
@@ -4426,7 +4476,7 @@ function ComingMateRow({
         </span>
       }
       line={<MateComingLine line={line} />}
-      // No time yet: the meta holds the room its ⚙ takes after the title on touch (`ROW_BOX`).
+      // No time yet: the meta holds the room its mark takes after the title on touch (`ROW_BOX`).
       meta={<span className="pointer-coarse:me-(--menu-verbs-room)" />}
       onClick={stopped === undefined ? () => onOpen?.(coming.projectId) : undefined}
       onKeyDown={(event) => {
@@ -4451,11 +4501,11 @@ function ComingMateRow({
     />
   );
   return (
-    <div className={ROW_BOX} style={rowBoxStyle(gear === undefined ? 0 : 1)}>
+    <div className={ROW_BOX} style={rowBoxStyle(mateSettings === undefined ? 0 : 1)}>
       {stopped === undefined ? row : <StoppedCreationDialog creation={stopped} row={row} />}
-      {gear === undefined ? null : (
+      {mateSettings === undefined ? null : (
         <span className={TITLE_END.controls.verbs} data-row-control="" data-row-verbs="">
-          <RowGearMark gear={gear} name={name} onOpenProject={undefined} />
+          <MateSettingsMark name={name} {...mateSettings} />
         </span>
       )}
     </div>

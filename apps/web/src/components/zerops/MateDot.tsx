@@ -44,8 +44,8 @@ const GROUND = {
  * unseen result, red stopped on an error, its own tint at work. It is a `Dot`: this only says
  * which tone each state is and where the dot hangs.
  *
- * - `before` hangs in the gap before the text it stands in (its parent, positioned): a row's
- *   time, so the dot coming and going moves nothing. 6 px.
+ * - `before` stands in the line just before the text it marks, 5 px apart: a menu row's time,
+ *   whose measured width holds it, so the places' tag before the time never covers it. 6 px.
  * - `corner` sits on a face's corner, cut out of the ground the face is drawn on (`ground`): the
  *   rail, the Chief's row, a crewmate on the conversation's line. 8 px.
  * - `inline` stands in the line: a card's time. 6 px.
@@ -82,10 +82,7 @@ export function MateDot({
       />
     ) : (
       <Dot
-        className={cn(
-          place === "before" && "absolute end-[calc(100%+5px)] top-1/2 -mt-0.75",
-          className,
-        )}
+        className={cn(place === "before" && "me-1.25", className)}
         data-zerops-surface={surface}
         size="sm"
         tone={TONE[tone]}

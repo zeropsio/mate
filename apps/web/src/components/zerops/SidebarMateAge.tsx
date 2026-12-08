@@ -1,11 +1,12 @@
 import { compactSidebarTimeLabel } from "../Sidebar.logic";
 import { agoWords } from "@t3tools/shared/timeWords";
+import { cn } from "~/lib/utils";
 import { useNowMs } from "~/zerops/useNowMs";
 import { MateDot } from "./MateDot";
 
 /**
- * The idle row's age; its presentation clock belongs to this label alone. A result not seen hangs
- * the unread dot before it, outside its box, so the dot coming and going moves nothing.
+ * The idle row's age; its presentation clock belongs to this label alone. A result not seen stands
+ * the unread dot before it, inside its box, so the room measured for the time holds the dot.
  */
 export function SidebarMateAge({
   at,
@@ -22,7 +23,10 @@ export function SidebarMateAge({
       ? ""
       : compactSidebarTimeLabel(agoWords(at, nowMs, { style: "compact" }) ?? "");
   return when.length === 0 ? null : (
-    <span className={className} data-zerops-surface="sidebar-mate-time">
+    <span
+      className={cn(unseen && "inline-flex items-center", className)}
+      data-zerops-surface="sidebar-mate-time"
+    >
       {unseen ? <MateDot place="before" surface="sidebar-mate-unread" tone="unread" /> : null}
       {when}
     </span>

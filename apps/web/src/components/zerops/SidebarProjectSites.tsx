@@ -72,11 +72,13 @@ export function ProjectSites(
           }
         >
           <Badge door tone={SITES_TONE[shown.tone]}>
-            <span className="flex items-center gap-1.5">
+            <span className="flex items-center">
               <EnvDot dot={shown.dot} label={shown.word} />
-              {/* In a narrow menu the dot alone stands for it; the tooltip and its name say the
-                  rest. */}
-              <span className="@max-[400px]/menu-row:hidden">{shown.word}</span>
+              {/* Where its row's title would give way for it, the dot alone stands for it
+                  (`useTagsRoom`); the tooltip and its name say the rest. */}
+              <span className="overflow-hidden in-data-tags-folded:max-w-0" data-menu-tag-word="">
+                <span className="block ps-1.5">{shown.word}</span>
+              </span>
             </span>
           </Badge>
         </TooltipTrigger>
