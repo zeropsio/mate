@@ -1,3 +1,4 @@
+import type { HqChangeNext } from "@t3tools/shared/hqChanges";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -558,12 +559,12 @@ it("WSA118: A change's card and sheet name as a person only a person HQ names: t
     },
     {
       next: { who: "structure-writers", move: "reconnect" },
-      merger: { kind: "person", person: { id: "rhea", name: "Rhea" } },
+      merger: { kind: "role", words: "a merger" },
       holder: { kind: "role", words: "an Owner or Admin" },
     },
     {
       next: { who: "mate", move: "merge-main" },
-      merger: { kind: "person", person: { id: "rhea", name: "Rhea" } },
+      merger: { kind: "role", words: "a merger" },
       holder: { kind: "mate" },
     },
     {
@@ -701,18 +702,37 @@ it("WSA139: A numbered work card is headed by the work's title and its number in
   }
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |       : guessed.id === you.id →       : guessed.id === "nobody"
-it("WSA142: Only HQ's offer or its naming makes the reader a checked change's merger; a guess that lands on the reader names any merger instead; breaks: the reader is drawn a Merge HQ never offered them, a press that does nothing", () => {
-  const people = (merge: boolean) =>
-    changeWorkPeople(
-      { authorUserId: "dana" },
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |       : { kind: "role", words: ROLE_ACTORS.mergers }; →       : { kind: "person", person: owner };
+it("WSA142: A checked change names as its merger only the reader HQ offers Merge or the person HQ names next to merge; with neither it waits on a merger, never on a merge candidate or its author; breaks: Dana's card reads Waits on Rhea, a person HQ never asked to merge it", () => {
+  const word = (merge: boolean, next: HqChangeNext | null) => {
+    const change = { authorUserId: "rhea", next, mergeCandidates: ["sam"] };
+    const people = changeWorkPeople(
+      change,
       { accept: false, merge, waits: false },
-      { mateName: "Lark", userId: "dana", person: (id) => (id === "dana" ? "Dana" : undefined) },
-    ).merger;
-  expect([people(true), people(false)]).toEqual([
-    { kind: "person", person: { id: "dana", name: "Dana" } },
-    { kind: "role", words: "a merger" },
-  ]);
+      {
+        mateName: "Lark",
+        userId: "dana",
+        person: (id) => ({ ada: "Ada", sam: "Sam", rhea: "Rhea" })[id],
+      },
+    );
+    const process = changeWorkProcess(
+      { mate: lark, owner: people.owner },
+      {
+        number: 9,
+        work: "checked",
+        accepted: { by: rhea, at: "2026-12-06T13:20:00Z" },
+        check: [{ name: "Preview", state: "done" }],
+        merger: people.merger,
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    return workStanding(process, reader(people.reader)).word;
+  };
+  expect([
+    word(true, null),
+    word(false, null),
+    word(false, { who: ["ada"], move: "merge" }),
+  ]).toEqual(["Ready to merge", "Waits on a merger", "Waits on Ada"]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |       return whoIsReader(process.merger, reader) →       return mine

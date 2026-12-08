@@ -341,7 +341,6 @@ export function changeWorkPeople(
   change: {
     readonly next?: HqChangeNext | null | undefined;
     readonly authorUserId?: string | null | undefined;
-    readonly mergeCandidates?: ReadonlyArray<string> | undefined;
   },
   offers: { readonly accept: boolean; readonly merge: boolean; readonly waits: boolean },
   reader: Pick<StandingReader, "mateName" | "userId" | "person">,
@@ -364,17 +363,13 @@ export function changeWorkPeople(
   const author =
     typeof change.authorUserId === "string" ? personOf(change.authorUserId) : undefined;
   const owner = author ?? (offers.accept || named?.kind !== "person" ? you : named.person);
-  const candidate = change.mergeCandidates?.[0];
-  const guessed = candidate === undefined ? owner : personOf(candidate);
-  // Only HQ's offer or its naming makes the reader the merger: a guess that lands on them would
-  // draw them a Merge HQ never offered, a press that does nothing.
+  // Only HQ names the merger: the reader where it offers them Merge, whom it names next to merge,
+  // else the role. A merge candidate or the author would be a person HQ never asked.
   const merger: ProcessWho = offers.merge
     ? { kind: "person", person: you }
     : change.next?.move === "merge" && named !== undefined
       ? named
-      : guessed.id === you.id
-        ? { kind: "role", words: ROLE_ACTORS.mergers }
-        : { kind: "person", person: guessed };
+      : { kind: "role", words: ROLE_ACTORS.mergers };
   const holder: ProcessWho = offers.waits
     ? { kind: "person", person: you }
     : (named ?? { kind: "person", person: owner });
