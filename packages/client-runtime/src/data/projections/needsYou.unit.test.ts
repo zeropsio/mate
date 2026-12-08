@@ -380,32 +380,6 @@ it("PJ216: Needs you lists what waits newest first, by when each began to ask; b
   });
   expect(read().items.map(({ sourceKey }) => sourceKey)).toEqual(["c:api:2", "t:label", "c:api:1"]);
 });
-// witness: packages/client-runtime/src/data/projections/needsYou.ts |         if (told !== undefined && toldByItsHolder(told)) continue; →         if (told === null) continue;
-it("PJ219: A Draft another Draft holds waits only through its holder: Needs you lists the holder's ask alone, so the indicator above the composer and the menu count it once, as the pill does; breaks: the indicator says In progress 4 while the pill says 3", () => {
-  const { store, read } = account();
-  const draft = {
-    repo: "api",
-    mateProjectId: projectId,
-    state: "open",
-    standing: { draft: { kind: "ready" }, change: null },
-    asks: true,
-    may: ["review", "accept"],
-    hasHead: true,
-    updatedAt: at,
-  } as const;
-  app(store, {
-    asks: {
-      "c:api:1": { kind: "accept", since: at },
-      "c:api:2": { kind: "accept", since: at },
-    },
-    changes: [
-      { ...draft, number: 1, title: "Combined draft" },
-      { ...draft, number: 2, title: "Held draft", heldBy: 1 },
-    ],
-  });
-  expect(read().items.map(({ sourceKey }) => sourceKey)).toEqual(["c:api:1"]);
-});
-
 // witness: packages/client-runtime/src/data/projections/needsYou.ts | const fact = read.stream(hqAppWorkScope(orgId, appId)).demanded → const fact = true
 it("PJ231: Needs you takes a waiting Work's phase from its Mate's current Work in navigation while no open surface holds the application's Work, and from the Work row only while one does; breaks: the menu holds every application's Work to mark what waits, or marks it from a left application's stale row", () => {
   const { store, read } = account();

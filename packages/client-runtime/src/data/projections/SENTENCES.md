@@ -195,7 +195,6 @@ next: PJ264
 - PJ214 — Working attention with an old result or a queued run has no clock until the displayed conversation reports its run start
 - PJ215 — Later readings of the same run keep its first reported start and a different run uses its own start
 - PJ216 — Needs you lists what waits newest first, by when each began to ask; breaks: a Mate's oldest Draft leads its rows while the pill and the indicator above the composer lead with its newest
-- PJ219 — A Draft another Draft holds waits only through its holder: Needs you lists the holder's ask alone, so the indicator above the composer and the menu count it once, as the pill does; breaks: the indicator says In progress 4 while the pill says 3
 - PJ220 — A Mate page, its chat or its Mate settings, names its own Mate as the current one, whatever the person opened last; breaks: Amos's settings or Skye's chat offers the way back to Dag
 - PJ221 — Off a Mate page, the current Mate is the project's Mate whose conversation this person opened last, ahead of their only own Mate, never another project's; breaks: the Board loses the Mate the person came from (B01, B03), or a reader who read a colleague's Mate is sent to their own (B06)
 - PJ222 — A person who opened no conversation in the project has their only own Mate there as the current one, as the group's press opens it (M04); breaks: the Board of a project with one own Mate offers no way back to it

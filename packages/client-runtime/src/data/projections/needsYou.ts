@@ -6,7 +6,6 @@ import { crewTaskReviewable } from "../../zerops/crew/crewAccess.ts";
 import { crewRunStanding } from "../../zerops/crew/crewRunStanding.ts";
 import { mateSignInNeeded, type MateSignInStanding } from "../../zerops/mateSignIn.ts";
 import { knownWorkState } from "../../zerops/phaseWords.ts";
-import { toldByItsHolder } from "../../zerops/work/workStep.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { hqMatesScope } from "../families/hqMate.ts";
 import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
@@ -242,8 +241,6 @@ export const needsYou: Projection<string, NeedsYouRead> = {
             : app.changes?.find(
                 (each) => each.repo === change.repo && each.number === change.number,
               );
-        // A Draft another Draft holds waits on nobody: its holder's own ask tells it.
-        if (told !== undefined && toldByItsHolder(told)) continue;
         items.push({ kind: "work", appId, sourceKey, ask, ...workOf(appId, sourceKey, told) });
       }
 
