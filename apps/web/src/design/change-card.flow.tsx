@@ -187,6 +187,16 @@ export default defineFlow(states, {
       },
       facts: facts({ production: true, release: undefined }),
     },
+    "merged-release-failed": {
+      process: {
+        ...work,
+        step: hqStep("merged", "in main"),
+        at: "merged",
+        inMainAt: at("16:31"),
+        release: { tag: "v0.2.0", state: "failed" },
+      },
+      facts: facts({ production: true, release: undefined }),
+    },
     live: {
       process: {
         ...work,

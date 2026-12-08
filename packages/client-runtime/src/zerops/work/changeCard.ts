@@ -48,11 +48,13 @@ export interface ChangeCardRun {
   readonly startedAt?: string | undefined;
 }
 
-/** What the card offers once merged, as a quiet row each; `open-release` opens the release that carries it. */
+/**
+ * What the card offers once merged, a quiet word each on one line: people may not want it, so it
+ * never pushes; `open-release` opens the release that carries it.
+ */
 export interface ChangeCardOffer {
   readonly act: "put-live" | "release" | "open-release" | "stage";
-  readonly title: string;
-  readonly line: string;
+  readonly label: string;
 }
 
 /** A stop's tooltip: what the phase is, where the work is, what happens and what it means. */
@@ -104,6 +106,9 @@ export interface ChangeCardFacts {
   readonly stage: boolean;
 }
 
+const inMain = (since: string | undefined): string =>
+  `In main${since === undefined ? "" : ` since ${since}`}`;
+
 export const CHANGE_CARD_WORDS = {
   open: (number: number) => `Open #${String(number)}: what changed, every version`,
   openBeside: "Open beside",
@@ -124,21 +129,17 @@ export const CHANGE_CARD_WORDS = {
     `Building ${part} on its Preview · ${String(index + 1)} of ${String(total)}`,
   checked: (took: string | undefined) =>
     ["Checked · works on its Preview", took].filter(Boolean).join(" · "),
-  merged: (since: string | undefined) =>
-    [`In main${since === undefined ? "" : ` since ${since}`}`, "your users see nothing yet"].join(
-      " · ",
-    ),
+  merged: (since: string | undefined) => `${inMain(since)} · your users see nothing yet`,
+  /** Merged, and the release that carries it failed: the line says so, its offer opens it. */
+  releaseFailed: (since: string | undefined) =>
+    `${inMain(since)} · ${PROCESS_STEP_WORDS.releaseFailed}`,
   live: (tag: string) => `Your users have it in ${tag}`,
   leadsAccept: "Checks this exact version on its own Preview.",
   leadsAcceptNoMerge: "Checks this exact version on its own Preview; then someone merges it.",
   leadsMerge: "Adds it to main, the code every next version is built from.",
   putLive: (app: string) => `Put ${app} live…`,
-  putLiveLine: "Sets up Production at a public address.",
   release: (tag: string) => `Put ${tag} live…`,
-  releaseLine: "Builds what is merged on Production.",
-  carries: "It goes out with this release",
   stage: "Try it on a Stage…",
-  stageLine: "Optional: everything merged runs together at its own address first.",
 } as const;
 
 const NO_PRESSES: ReadonlyArray<ChangeCardPress> = [];
@@ -314,10 +315,17 @@ export function changeCard(
       }
       case "merged": {
         const offers = mergedOffers(process, facts);
-        // A release under way says so where it stands; its row still opens it.
+        // A release under way says so where it stands; its offer still opens it.
         if (process.release?.state === "running") return { ...base, offers };
         const since = process.inMainAt === undefined ? undefined : reader.clock(process.inMainAt);
-        return { ...base, word: CHANGE_CARD_WORDS.merged(since), offers };
+        return {
+          ...base,
+          word:
+            process.release?.state === "failed"
+              ? CHANGE_CARD_WORDS.releaseFailed(since)
+              : CHANGE_CARD_WORDS.merged(since),
+          offers,
+        };
       }
       case "live":
         return { ...base, word: CHANGE_CARD_WORDS.live(process.live.tag) };
@@ -356,37 +364,16 @@ function mergedOffers(
 ): ReadonlyArray<ChangeCardOffer> {
   const offers: ChangeCardOffer[] = [];
   if (facts.release === "put-live")
-    offers.push({
-      act: "put-live",
-      title: CHANGE_CARD_WORDS.putLive(facts.app),
-      line: CHANGE_CARD_WORDS.putLiveLine,
-    });
+    offers.push({ act: "put-live", label: CHANGE_CARD_WORDS.putLive(facts.app) });
   else if (process.release !== undefined) {
     const { tag, state } = process.release;
     offers.push(
       facts.release === "release" && state === "ready"
-        ? {
-            act: "release",
-            title: CHANGE_CARD_WORDS.release(tag),
-            line: CHANGE_CARD_WORDS.releaseLine,
-          }
-        : {
-            act: "open-release",
-            title: PROCESS_PRESS_WORDS.openRelease(tag).label,
-            line: [
-              CHANGE_CARD_WORDS.carries,
-              state === "failed" ? PROCESS_STEP_WORDS.releaseFailed : undefined,
-            ]
-              .filter(Boolean)
-              .join(" · "),
-          },
+        ? { act: "release", label: CHANGE_CARD_WORDS.release(tag) }
+        : { act: "open-release", label: PROCESS_PRESS_WORDS.openRelease(tag).label },
     );
   }
   if (facts.stage && process.stage === undefined)
-    offers.push({
-      act: "stage",
-      title: CHANGE_CARD_WORDS.stage,
-      line: CHANGE_CARD_WORDS.stageLine,
-    });
+    offers.push({ act: "stage", label: CHANGE_CARD_WORDS.stage });
   return offers;
 }

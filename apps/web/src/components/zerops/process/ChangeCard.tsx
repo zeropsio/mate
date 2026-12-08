@@ -5,8 +5,8 @@
  * progress · In review · Merged · Live, each stop's phase in a tooltip; the line under the path,
  * which says what a hovered (or, on a phone, long-pressed) Accept or Merge does while an arrow draws
  * from where the card stands to where the press takes it and the stops it moves through stand in one
- * tinted band; its presses; its check running in the card; and, once merged, what comes next as
- * quiet rows. A hover only paints: nothing on the card moves or changes size. Minimised, it is one
+ * tinted band; its presses; its check running in the card; and, once merged, what may come next as
+ * one quiet line of words. A hover only paints: nothing on the card moves or changes size. Minimised, it is one
  * row. What a press does is the caller's.
  */
 import {
@@ -33,13 +33,12 @@ import {
 } from "lucide-react";
 import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Chip } from "~/components/ui/chip";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "~/components/ui/menu";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Progress } from "~/components/ui/progress";
-import { Row } from "~/components/ui/row";
 import { StopGlyph, type StopGlyphTone, type StopIndex } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -277,26 +276,38 @@ function OpenCard({
                 ))}
               </div>
             )}
+            {model.offers.length === 0 ? null : <Offers offers={model.offers} onOffer={onOffer} />}
           </div>
         </div>
-        {model.offers.length === 0 ? null : (
-          <div className="grid gap-0.5 border-t pt-2">
-            {model.offers.map((offer) => (
-              <Row
-                key={offer.act}
-                line={offer.line}
-                lineWraps
-                meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
-                pressable
-                render={<button onClick={() => onOffer(offer.act)} type="button" />}
-                size="sm"
-                title={offer.title}
-              />
-            ))}
-          </div>
-        )}
       </div>
     </Card>
+  );
+}
+
+/** What may come next once merged: quiet words on one line, there for whoever wants them. */
+function Offers({
+  offers,
+  onOffer,
+}: {
+  readonly offers: ReadonlyArray<ChangeCardOffer>;
+  readonly onOffer: (act: ChangeCardOffer["act"]) => void;
+}) {
+  return (
+    <Text
+      className="flex min-w-0 flex-wrap items-center gap-x-1.5"
+      data-slot="offers"
+      render={<div />}
+      variant="note"
+    >
+      {offers.map((offer, i) => (
+        <Fragment key={offer.act}>
+          {i === 0 ? null : <span aria-hidden="true">·</span>}
+          <InlineButton onClick={() => onOffer(offer.act)} tone="muted">
+            {offer.label}
+          </InlineButton>
+        </Fragment>
+      ))}
+    </Text>
   );
 }
 

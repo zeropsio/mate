@@ -18,11 +18,15 @@ export default {
       label: "Checked, GitHub disconnected: waits for an Owner or Admin",
     },
     { id: "failed", label: "Its check failed: Ask to fix" },
-    { id: "merged", label: "Merged: Put it live and a Stage offered" },
+    { id: "merged", label: "Merged: Put it live and a Stage offered on one quiet line" },
     { id: "merged-production", label: "Merged with a Production: Put vX live" },
     {
       id: "merged-releasing",
       label: "Merged, its release under way: the release opens from the card",
+    },
+    {
+      id: "merged-release-failed",
+      label: "Merged, its release failed: the line says so, the release opens from the card",
     },
     { id: "live", label: "Live" },
     { id: "minimised", label: "Minimised to one row" },
