@@ -36,6 +36,6 @@ const chipState = (releaseFailed: boolean) => {
 };
 
 // witness: apps/web/src/components/zerops/SidebarProductionChip.logic.ts | if (input.releaseFailed) return chipOf("prod", "failed", → if (input.releaseFailed || production.kind === "deploy-failed") return chipOf("prod", "failed",
-it("MN+1: Production's chip says failed only where HQ says its last release ended without landing, as Overview reads it; breaks: a production whose last release landed wears an amber failed chip in the menu because a platform deploy on it failed, while Overview says nothing failed", () => {
+it("MN544: Production's chip says failed only where HQ says its last release ended without landing, as Overview reads it; breaks: a production whose last release landed wears an amber failed chip in the menu because a platform deploy on it failed, while Overview says nothing failed", () => {
   expect([chipState(false), chipState(true)]).toEqual(["ok", "failed"]);
 });

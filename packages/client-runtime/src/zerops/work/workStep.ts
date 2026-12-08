@@ -161,7 +161,7 @@ export type WorkStepAction =
   | WorkRecovery
   | { readonly kind: "task"; readonly verb: TaskWorkVerb }
   | { readonly kind: "reconnect" }
-  | { readonly kind: "release" | "put-live" | "places" | "board" | "domain" | "keep-address" }
+  | { readonly kind: "places" | "domain" | "keep-address" }
   | { readonly kind: "open"; readonly url: string }
   | { readonly kind: "open-base"; readonly repo: string; readonly number: number }
   | { readonly kind: "prompt"; readonly prompt: string };
