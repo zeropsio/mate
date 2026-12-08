@@ -35,6 +35,59 @@ export function sidebarMateKey(input: {
   }
 }
 
+/** Where a menu row's one ⚙ goes: its Mate's page under the project's head, or the project's page. */
+export type RowGear =
+  | { readonly kind: "mate"; readonly groupId: string; readonly mateKey: string }
+  | { readonly kind: "project" };
+
+interface MateRowGearInput {
+  readonly row: "mate";
+  /** Its place among the project's Mates HQ lists, where the reader may open it. */
+  readonly mate: { readonly groupId: string; readonly mateKey: string } | undefined;
+  /** The row is its project's: the project's only Mate. */
+  readonly projectsRow: boolean;
+}
+
+/**
+ * A menu row's one mark (Settings r5: a Mate's page stands under its project's head). A project's
+ * own row opens the project's page. A Mate's row opens its Mate's page where HQ lists it among the
+ * project's Mates, else the project's page where the row is its project's (a project of one Mate),
+ * else nothing.
+ */
+export function rowGear(input: { readonly row: "project" }): RowGear;
+export function rowGear(input: MateRowGearInput): RowGear | undefined;
+export function rowGear(
+  input: { readonly row: "project" } | MateRowGearInput,
+): RowGear | undefined {
+  if (input.row === "project") return { kind: "project" };
+  if (input.mate !== undefined) return { kind: "mate", ...input.mate };
+  return input.projectsRow ? { kind: "project" } : undefined;
+}
+
+/** How a row is pointed at: at rest, under the mouse, by the keyboard's focus, or on touch. */
+export type RowPointer = "rest" | "hover" | "focus" | "touch";
+
+/**
+ * What the end of a row's title line shows: its time at rest; its controls (the ⚙, and Stop
+ * while it runs) in the time's place under the mouse or the keyboard's focus; on touch, where
+ * nothing hovers, the time and the controls after it. A row without controls keeps its time.
+ */
+export function rowTitleEnd(
+  controls: boolean,
+  pointer: RowPointer,
+): "time" | "controls" | "time-then-controls" {
+  if (!controls) return "time";
+  switch (pointer) {
+    case "rest":
+      return "time";
+    case "hover":
+    case "focus":
+      return "controls";
+    case "touch":
+      return "time-then-controls";
+  }
+}
+
 /** What the menu's empty place draws: "No Mate yet", and New project under it. */
 export type MenuEmptyOffer =
   | { readonly kind: "nothing" }

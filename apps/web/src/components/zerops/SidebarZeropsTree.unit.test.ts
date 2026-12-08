@@ -4,7 +4,13 @@ import * as Schema from "effect/Schema";
 import { mateDeletionOf, mateGoing, type MateDeletion } from "@t3tools/client-runtime/data";
 import { HqOperation } from "@t3tools/client-runtime/data/fixtures";
 import { ASK_TO_CREATE_PROJECTS } from "../../zerops/addMateDoor.ts";
-import { menuEmptyOffer, type MenuEmptyOffer } from "./SidebarZeropsTree.logic.ts";
+import {
+  menuEmptyOffer,
+  rowGear,
+  rowTitleEnd,
+  type MenuEmptyOffer,
+  type RowPointer,
+} from "./SidebarZeropsTree.logic.ts";
 
 const decodeHqOperation = Schema.decodeUnknownSync(HqOperation);
 
@@ -170,4 +176,38 @@ it("MN252: The menu's empty place offers the organization's New project as its d
       door,
       offer: menuEmptyOffer({ reason, state, door: doors[door] }),
     }).toEqual({ reason, state, door, offer: expected });
+});
+
+// witness: apps/web/src/components/zerops/SidebarZeropsTree.logic.ts | if (input.mate !== undefined) return { kind: "mate", ...input.mate }; → if (input.mate !== undefined && !input.projectsRow) return { kind: "mate", ...input.mate };
+it("MN+1: A menu row draws one mark, a ⚙: a project's head opens the project's page, a Mate's row opens its Mate's page under that head wherever HQ lists it among the project's Mates, a project's only Mate's row opens the project's page only where HQ lists it not, and an unlisted Mate in no project has none; breaks: a project's only Mate's ⚙ opens the project's page instead of the Mate's, or a row draws a ⚙ and a project page mark side by side", () => {
+  const listed = { groupId: "app-1", mateKey: "mate-ada" };
+  const mateGear = { kind: "mate", groupId: "app-1", mateKey: "mate-ada" } as const;
+  const projectGear = { kind: "project" } as const;
+  expect(rowGear({ row: "project" })).toEqual(projectGear);
+  const cases = [
+    ["under its project's open head", listed, false, mateGear],
+    ["its project's only Mate", listed, true, mateGear],
+    ["its project's only Mate, not listed", undefined, true, projectGear],
+    ["in no project, not listed", undefined, false, undefined],
+  ] as const;
+  for (const [row, mate, projectsRow, expected] of cases)
+    expect({ row, gear: rowGear({ row: "mate", mate, projectsRow }) }).toEqual({
+      row,
+      gear: expected,
+    });
+});
+
+// witness: apps/web/src/components/zerops/SidebarZeropsTree.logic.ts | return "time-then-controls"; → return "controls";
+it("MN+2: A menu row's title line ends at rest with its time and no mark, under the mouse or the keyboard's focus with its ⚙ in the time's place on that line, on touch with the time and the ⚙ after it, and a row with no control keeps its time; breaks: on a phone the ⚙ covers the time, or the ⚙ stands on a line of its own under the time", () => {
+  const expected: Record<RowPointer, readonly [string, string]> = {
+    rest: ["time", "time"],
+    hover: ["controls", "time"],
+    focus: ["controls", "time"],
+    touch: ["time-then-controls", "time"],
+  };
+  for (const pointer of Object.keys(expected) as Array<RowPointer>)
+    expect({ pointer, ends: [rowTitleEnd(true, pointer), rowTitleEnd(false, pointer)] }).toEqual({
+      pointer,
+      ends: expected[pointer],
+    });
 });
