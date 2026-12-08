@@ -23,7 +23,7 @@
 - `state=overview-unavailable` shows “Places are unavailable”, “Mates are unavailable” and
   “Repositories are unavailable” after the project read settles.
 - On `/design-project-load.html?state=slow`, the place and door skeletons hold while
-  Work still loads. The step “v0.2.0 is ready to go live” and the first real rows appear together.
+  Work still loads. The step “#3 is ready to try” and the first real rows appear together.
 - `places-wizzard`, `mates-wizzard`, `access-wizzard`, `code-wizzard` and `general-wizzard` show
   the same pill and header. General shows Wizzard's name with Rename… and, at its foot,
   Delete project…, which opens the delete page. `mate-harbor` is Finch's settings: the pill names Finch, where Overview's names Juno.
