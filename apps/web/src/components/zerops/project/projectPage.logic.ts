@@ -1,6 +1,7 @@
 /**
- * What a project's page says, from the reads its overview card already takes: its recent changes,
- * what the live release brought and its code's copies elsewhere. Pure: no React.
+ * What a project's page says: its recent changes from the reads its overview card already takes,
+ * what the live release brought from HQ's Work on the application, and its code's copies
+ * elsewhere. Pure: no React.
  */
 import type { AppWorkRead } from "@t3tools/client-runtime/data";
 import { type GroupFlow } from "@t3tools/client-runtime/zerops";
