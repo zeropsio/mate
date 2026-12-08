@@ -143,6 +143,7 @@ const PLACES: ReadonlyArray<{ readonly label: string; readonly line: PlaceLineDa
 const offer = (over: Partial<ReleaseOffer>): ReleaseOffer => ({
   offered: true,
   releasing: false,
+  failed: false,
   tag: "v0.1.4",
   reason: undefined,
   onReview: () => acted.push("review-release"),

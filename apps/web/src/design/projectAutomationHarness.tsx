@@ -855,6 +855,7 @@ const BUSY_POOL = [on(SOL, DATES.title), on(PIM, ROUNDING.title, true)];
 const offer = (patch: Partial<ReleaseOffer>): ReleaseOffer => ({
   offered: true,
   releasing: false,
+  failed: false,
   tag: "v0.4.2",
   reason: undefined,
   onReview: nothing,

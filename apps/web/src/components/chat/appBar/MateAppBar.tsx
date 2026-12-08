@@ -75,7 +75,7 @@ import { useMateReach, useMateWatching } from "~/zerops/useMateReadOnly";
 import { useOpenReview } from "~/zerops/review";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useOpenAddress } from "~/zerops/openInMatePanel";
-import { useAppTaskSource, useBoardWaits } from "~/zerops/useTaskSourceSettings";
+import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 
 import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
 import { AppBarView, type BarFace } from "./AppBar";
@@ -313,9 +313,6 @@ function useProjectParts(groupId: string | null) {
   const production = (groupId === null ? undefined : environments[groupId])?.environments?.find(
     (environment) => environment.tier === "production",
   );
-  const failed = useBoardWaits(groupId ?? undefined).items.some(
-    (item) => item.kind === "release-failed",
-  );
   return {
     tasks,
     openWork,
@@ -323,7 +320,7 @@ function useProjectParts(groupId: string | null) {
     release: {
       offered: offer.offered,
       releasing: offer.releasing,
-      failed,
+      failed: offer.failed,
       carries: offer.carries ?? 0,
       tag: offer.inFlight ?? offer.tag ?? null,
       progress: releaseMeterOf(production?.jobs ?? [], offer.inFlight ?? null),

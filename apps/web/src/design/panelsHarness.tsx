@@ -170,6 +170,7 @@ const project = (
           release: {
             offered: true,
             releasing: false,
+            failed: false,
             tag: "v0.1.4",
             reason: undefined,
             onReview: () => {},
