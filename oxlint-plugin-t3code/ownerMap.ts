@@ -36,7 +36,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     owner: [`${RUNTIME}/work/workStep.ts`, `${RUNTIME}/phaseWords.ts`],
     answer: ["workStep", "WORK_CELLS"],
     derive: [],
-    restricted: ["standingRow", "phraseKey", "changeStatus", "standingWords", "TASK_STATUS_WORDS"],
     inputs: {
       reader: `${RUNTIME}/work/workStep.ts`,
       fields: [
@@ -367,7 +366,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "stageMarks",
     ],
     derive: [],
-    restricted: ["applicationStage", "mergedStageStanding", "stageStandingAt", "releaseStageMarks"],
     inputs: { reader: `${PROJECTIONS}/stageStanding.ts`, fields: ["HqChange.stands"] },
     wireTypes: ["HqDeployAnswer", "HqPreview", "HqPushNavigationJob", "StopBuildPin"],
   },
@@ -460,13 +458,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "parseVersionName",
     ],
     derive: [],
-    restricted: [
-      "activeStopVersion",
-      "stageAddressVersion",
-      "stageVersionChange",
-      "appPlaceVersions",
-      "versionText",
-    ],
     inputs: { reader: `${PROJECTIONS}/stopWork.ts`, families: ["version", "active"] },
   },
   {
