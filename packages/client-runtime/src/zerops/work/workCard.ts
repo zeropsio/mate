@@ -87,8 +87,11 @@ export interface WorkStanding {
   readonly waits: boolean;
 }
 
-/** A stop glyph's ink: its stop's own, or the attention ink where the step is the reader's. */
-export type WorkGlyphTone = "own" | "attention" | "failed";
+/**
+ * A stop glyph's ink: its stop's own, or the failed ink where it failed. A step that is the
+ * reader's keeps its stop's own ink; its words say it waits (`WorkStanding.waits`).
+ */
+export type WorkGlyphTone = "own" | "failed";
 
 export type WorkCardLead =
   /** Before a Draft, the Mate that builds it leads its card, working while it builds. */
@@ -383,7 +386,7 @@ function glyphOf(at: WorkStanding): WorkCardLead {
     kind: "glyph",
     stop: at.stop,
     label: at.stopName,
-    tone: at.tone === "failed" ? "failed" : at.waits ? "attention" : "own",
+    tone: at.tone === "failed" ? "failed" : "own",
   };
 }
 
@@ -497,7 +500,7 @@ export function foldedWork(card: WorkCardInput, reader: ProcessReader): FoldedWo
   return {
     stop: at.stop,
     stopName: at.stopName,
-    tone: at.tone === "failed" ? "failed" : at.waits ? "attention" : "own",
+    tone: at.tone === "failed" ? "failed" : "own",
     title: card.title,
     tag: showsWorkNumber(at.stop) ? head.tag : undefined,
     word:

@@ -997,7 +997,7 @@ it("MN471: A Board row has a phase mark and says a failure in red with its reaso
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | asks: waits ? "you" : null, → asks: waits && status !== "waiting" ? "you" : null,
-it("MN365: A task waits on the reader, in the attention's ink and words, only where it asks them: its Mate's question to the person who put it, their crew's question to its taker, the need they put that broke; the same wait on someone else says whom, quietly; breaks: a reader is called to answer a colleague's question, or misses their own", () => {
+it("MN365: A task waits on the reader, in its words while its line keeps its phase's ink, only where it asks them: its Mate's question to the person who put it, their crew's question to its taker, the need they put that broke; the same wait on someone else says whom, quietly; breaks: a reader is called to answer a colleague's question, or misses their own", () => {
   const mine = { ...put, putBy: "u-mara" };
   const rows = lifeRows(
     [
@@ -1036,10 +1036,10 @@ it("MN365: A task waits on the reader, in the attention's ink and words, only wh
     yourCrew: said("c"),
     ivosCrew: said("i"),
   }).toEqual({
-    asksYou: [true, "warning", NEEDS_YOU_WORD],
+    asksYou: [true, "neutral", NEEDS_YOU_WORD],
     asksRhea: [false, "neutral", "Waits on Rhea"],
-    yourNeed: [true, "warning", NEEDS_YOU_WORD],
-    yourCrew: [true, "warning", NEEDS_YOU_WORD],
+    yourNeed: [true, "neutral", NEEDS_YOU_WORD],
+    yourCrew: [true, "neutral", NEEDS_YOU_WORD],
     ivosCrew: [false, "neutral", "Waits on Ivo"],
   });
 });

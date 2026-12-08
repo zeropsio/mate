@@ -453,11 +453,14 @@ export const NEEDS_YOU_OPENS_WORDS = {
   release: "Open the release",
 } as const satisfies Record<NeedsYouOpens, string>;
 
-/** A Needs-you row's phase mark and change number in the attention or failure ink. */
+/**
+ * A Needs-you row's phase mark and change number, in its phase's own ink or the failure ink; the
+ * row's word says what it needs of the reader.
+ */
 export interface NeedsYouMark {
   readonly phase: WorkStop;
   readonly number?: number | undefined;
-  readonly tone: "attention" | "failed";
+  readonly tone: "own" | "failed";
 }
 
 /**
@@ -481,7 +484,7 @@ const markOf = (stand: NeedsYouStand | undefined, number?: number): NeedsYouMark
   return {
     phase,
     number: showsWorkNumber(phase) ? (stand.number ?? number) : undefined,
-    tone: stand.failed === true ? "failed" : "attention",
+    tone: stand.failed === true ? "failed" : "own",
   };
 };
 

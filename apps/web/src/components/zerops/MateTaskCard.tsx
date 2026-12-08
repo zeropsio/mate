@@ -41,7 +41,6 @@ import { endedWords, workedWords } from "~/zerops/taskStatus";
 import { useMateAppId, useTaskSession } from "~/zerops/useTaskSession";
 import { useOpenTaskConversation } from "~/zerops/useBoardTasks";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
-import { useCrew } from "~/zerops/crew/useCrew";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useHqPersonNames, usePersonNames, useViewerCalled } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
@@ -85,7 +84,6 @@ import { Button, InlineButton } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { StopGlyph, Stops } from "../ui/stops";
 import { AskCard, AskFooter, ConversationCard } from "../ask/AskCard";
-import { useCrewRunNow } from "../ask/CrewRunCard";
 import { SightedCard } from "../ask/SightedCard";
 import { taskCardId } from "../chat/conversationCards.logic";
 import { type AskState, askKeyOf } from "../ask/ask.logic";
@@ -448,17 +446,11 @@ export function MateTaskBar({
   readonly conversationId: string;
 }) {
   const named = useTaskBarCard(taskBarScope(environmentId, conversationId));
-  // The crew's run waits on the reader (its card's one `waits`) and reports to this conversation:
-  // the task it was started for wears the attention's ink with it.
-  const crew = useCrewRunNow({ environmentId, threadRef: null, opensTab: false });
-  const from = useCrew(environmentId).snapshot?.run?.from;
-  const crewWaits = crew.card?.waits != null && from?.conversationId === conversationId;
   return tasks.map((task) => {
     const key = taskCardKey({ environmentId, conversationId, ...task });
     return (
       <TaskBarWatch
         acts={{ environmentId, conversationId, task }}
-        crewAsks={crewWaits && (from?.task === undefined || from.task === task.taskId)}
         key={key}
         named={key === named}
       />
@@ -469,7 +461,6 @@ export function MateTaskBar({
 /** One task's watch: its session read (and its stop's refusal said), and its bar while named. */
 function TaskBarWatch({
   acts: { task, environmentId, conversationId },
-  crewAsks,
   named,
 }: {
   readonly acts: {
@@ -477,7 +468,6 @@ function TaskBarWatch({
     readonly environmentId: EnvironmentId;
     readonly conversationId: string;
   };
-  readonly crewAsks: boolean;
   readonly named: boolean;
 }) {
   const { session } = useTaskActs(task, environmentId, conversationId, true);
@@ -486,32 +476,25 @@ function TaskBarWatch({
   // Its work's moment keeps the capsule through Merged, the release and Live; a task with no work
   // under way leaves once its lane ends.
   if (!named || status === null || (!worked && isEndedLane(laneOf(status)))) return null;
-  return (
-    <MateTaskBarView crewAsks={crewAsks} session={session} standing={standing} task={task.source} />
-  );
+  return <MateTaskBarView session={session} standing={standing} task={task.source} />;
 }
 
 /**
  * The capsule under the app bar: the chapter's stop as its glyph and its title,
- * standing where its head stands (`chapterStanding`), in the attention's ink there or while its
- * crew asks the reader.
+ * standing where its head stands (`chapterStanding`), in its stop's phase ink.
  */
 export function MateTaskBarView({
   task,
   session = NOT_KNOWN,
   standing = taskRecordStanding(session),
-  crewAsks = false,
 }: {
   readonly task: MateTaskSource;
   readonly session?: TaskSession;
   /** Where it stands (`useChapterStanding`); by default its record's, as no change of it is read. */
   readonly standing?: ChapterStanding | null | undefined;
-  /** The crew building it waits on the reader. */
-  readonly crewAsks?: boolean;
 }) {
   // Its line where it stands at a stop; work that ended any other way has none.
   const line = standing?.stop == null ? null : { ...standing, stop: standing.stop };
-  const attention = crewAsks || standing?.tone === "attention";
   return (
     // `data-task-bar`: the list beside it fades below it while it stands (`conversation-scroll-fade`).
     <div
@@ -526,7 +509,7 @@ export function MateTaskBarView({
           <StopGlyph
             label={WORK_PHASE_WORDS[line.stop]}
             stop={line.stop}
-            tone={line.tone === "failed" ? "failed" : attention ? "attention" : "own"}
+            tone={line.tone === "failed" ? "failed" : "own"}
           />
         )}
         <Text className="min-w-0" render={<h3 />} truncate variant="heading">

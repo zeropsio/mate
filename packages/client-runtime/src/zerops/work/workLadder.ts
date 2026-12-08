@@ -262,18 +262,3 @@ export function workLine(state: WorkState, goesLive: boolean) {
     at: (phase ?? 0) - 1,
   };
 }
-
-/**
- * What a work's line says over the phase ink of its stop: the attention ink while it waits on the
- * reader, failed where it failed; otherwise nothing, and the stop wears its phase ink.
- */
-export function workLineTone({
-  waits,
-  failed,
-}: {
-  readonly waits: boolean;
-  readonly failed: boolean;
-}): "neutral" | "warning" | "danger" {
-  if (failed) return "danger";
-  return waits ? "warning" : "neutral";
-}

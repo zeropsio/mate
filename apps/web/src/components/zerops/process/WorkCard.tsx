@@ -37,12 +37,12 @@ import { ProcessBlock } from "./ProcessBlock";
 const NO_MENU: ReadonlyArray<WorkCardMenuItem> = [];
 
 /**
- * What a work's or a task chapter's line says over its stop's phase ink: the attention ink where
- * it waits on the reader, the failed ink where it failed; any other standing keeps the phase ink.
+ * What a work's or a task chapter's line says over its stop's phase ink: the failed ink where it
+ * failed; any other standing, one that waits on the reader too, keeps the phase ink.
  */
 export const STOPS_TONE: Readonly<Record<ChapterStanding["tone"], StopsTone>> = {
   busy: "neutral",
-  attention: "warning",
+  attention: "neutral",
   ok: "neutral",
   quiet: "neutral",
   failed: "danger",

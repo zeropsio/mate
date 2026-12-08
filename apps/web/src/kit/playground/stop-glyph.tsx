@@ -5,7 +5,7 @@ import { definePlayground, jsxElement } from "../kitPlayground";
 import { variantsOf } from "../specimenLabel";
 
 const STOP = ["0", "1", "2", "3", "4"] as const;
-const TONES = variantsOf<StopGlyphTone>({ own: true, attention: true, failed: true, muted: true });
+const TONES = variantsOf<StopGlyphTone>({ own: true, failed: true, muted: true });
 const SIZES = variantsOf<"sm" | "lg">({ sm: true, lg: true });
 
 export default definePlayground({

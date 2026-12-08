@@ -150,7 +150,7 @@ export function MatePopover({
             </h4>
             <ul className="grid">
               {group.rows.map((row) => {
-                const tone = row.failed === true ? "failed" : row.waits ? "attention" : "own";
+                const tone = row.failed === true ? "failed" : "own";
                 return (
                   <li
                     className={cn(
@@ -222,7 +222,11 @@ export function MatePopover({
                         <span
                           className={cn(
                             "min-w-0 truncate text-line font-medium",
-                            tone === "own" ? "text-muted-foreground" : stopInk(row.stop, tone),
+                            tone === "failed"
+                              ? stopInk(row.stop, tone)
+                              : row.waits
+                                ? "text-status-attention-text"
+                                : "text-muted-foreground",
                           )}
                         >
                           {row.word}

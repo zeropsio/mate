@@ -83,7 +83,7 @@ export interface ChangeCardProps {
 }
 
 const glyphTone = (tone: ChangeCardModel["tone"]): StopGlyphTone =>
-  tone === "failed" ? "failed" : tone === "attention" ? "attention" : "own";
+  tone === "failed" ? "failed" : "own";
 
 export function ChangeCard({ process, reader, facts, ...props }: ChangeCardProps) {
   const model = useMemo(() => changeCard(process, reader, facts), [facts, process, reader]);

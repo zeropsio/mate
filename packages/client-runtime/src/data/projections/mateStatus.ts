@@ -240,7 +240,7 @@ type MateListMark =
   | {
       readonly kind: "change";
       readonly stop: WorkStop | null;
-      readonly tone: "own" | "attention" | "failed";
+      readonly tone: "own" | "failed";
       readonly dropped: boolean;
     };
 
@@ -361,7 +361,7 @@ function mateWorkChip(
       ? {
           kind: "change",
           stop,
-          tone: failed ? "failed" : waits && waitsOnViewer ? "attention" : "own",
+          tone: failed ? "failed" : "own",
           dropped: work.phase === DROPPED_WORD,
         }
       : failed

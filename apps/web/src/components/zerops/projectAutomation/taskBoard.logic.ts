@@ -1274,7 +1274,8 @@ export type RowWaits =
 export interface RowLook {
   readonly phase: WorkStop | null;
   readonly waits: RowWaits | null;
-  readonly ink: "own" | "attention" | "failed";
+  /** Its phase mark's ink: its stop's own, or a failure's; whom it waits on is `waits`' mark. */
+  readonly ink: "own" | "failed";
   readonly number: string | null;
   readonly word: RowWord | null;
   readonly reason: string | null;
@@ -1361,7 +1362,7 @@ export function rowLook(input: {
                 name: holder.name,
                 said: change.waitsOnAuthor ?? WORK_CARD_WORDS.waitsOn(holder.name),
               },
-      ink: failed ? "failed" : change.tone === "your-turn" ? "attention" : "own",
+      ink: failed ? "failed" : "own",
       number: showsWorkNumber(phase) ? change.numberLabel : null,
       reason: failedTask?.why ?? null,
       word:
@@ -1411,7 +1412,7 @@ export function rowLook(input: {
       : life.waitsOn === null
         ? null
         : { kind: "person", ...life.waitsOn, said: life.words },
-    ink: word?.tone === "failed" ? "failed" : life.yours ? "attention" : "own",
+    ink: word?.tone === "failed" ? "failed" : "own",
     number,
     word,
     reason: life.words === FAILED_WORD ? life.fact : null,

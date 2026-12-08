@@ -21,8 +21,8 @@ function StopsSpecimens() {
           <Specimen label="at={0} pulse" note="Work running at the stop, in its phase ink">
             <Stops at={0} pulse stops={STOP_WORDS} words="Sol is at work" />
           </Specimen>
-          <Specimen label='at={1} tone="warning" strong' note="It waits on the reader">
-            <Stops at={1} stops={STOP_WORDS} strong tone="warning" words="Needs you" />
+          <Specimen label="at={1} strong" note="It waits on the reader: its words say it">
+            <Stops at={1} stops={STOP_WORDS} strong words="Needs you" />
           </Specimen>
           <Specimen label="at={3}" note="The last stop, in Live's ink">
             <Stops at={3} stops={STOP_WORDS} words="Live" />
@@ -46,7 +46,7 @@ function StopsSpecimens() {
         </SpecimenGrid>
       </SpecimenBlock>
       <SpecimenBlock
-        note="A work's lead: a circle that fills stop by stop, in that stop's own hue; attention where it waits on the reader, failed where it failed, muted where it is stopped."
+        note="A work's lead: a circle that fills stop by stop, in that stop's own hue, also where it waits on the reader; failed where it failed, muted where it is stopped."
         title="The stop's glyph"
       >
         <SpecimenGrid size="md">
@@ -64,12 +64,8 @@ function StopsSpecimens() {
               ))}
             </span>
           </Specimen>
-          <Specimen
-            label='tone="attention" | "failed" | "muted"'
-            note="What the work's state says over its stop"
-          >
+          <Specimen label='tone="failed" | "muted"' note="What the work's state says over its stop">
             <span className="flex items-center gap-3">
-              <StopGlyph label={WORK_PHASE_WORDS[1]} stop={1} tone="attention" />
               <StopGlyph label={WORK_PHASE_WORDS[2]} stop={2} tone="failed" />
               <StopGlyph label={WORK_PHASE_WORDS[4]} stop={4} tone="muted" />
             </span>

@@ -212,7 +212,7 @@ export function TaskRowState({
 }) {
   if (life.outcome !== null) return <TaskOutcomeLine outcome={life.outcome} />;
   const { phase } = life;
-  const tone = life.tone === "danger" ? "failed" : life.yours ? "attention" : "own";
+  const tone = life.tone === "danger" ? "failed" : "own";
   return (
     <span className="flex min-w-0 items-center gap-2" data-task-life={life.words}>
       {phase === null ? null : (

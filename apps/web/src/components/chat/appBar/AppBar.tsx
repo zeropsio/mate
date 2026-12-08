@@ -362,18 +362,10 @@ function Stop({
     <span
       className={cn(
         "inline-flex items-center gap-1.5 text-line whitespace-nowrap group-data-tight/pill:gap-1.25",
-        waits
-          ? "font-medium text-status-attention-text"
-          : shown > 0
-            ? "font-medium text-foreground"
-            : "text-muted-foreground",
+        waits || shown > 0 ? "font-medium text-foreground" : "text-muted-foreground",
       )}
     >
-      <StopGlyph
-        label={name.words}
-        stop={stop}
-        tone={waits ? "attention" : shown > 0 ? "own" : "muted"}
-      />
+      <StopGlyph label={name.words} stop={stop} tone={waits || shown > 0 ? "own" : "muted"} />
       {/* The glyph says the name, folded or not. */}
       <span aria-hidden="true" className={folds(name)}>
         {name.words}

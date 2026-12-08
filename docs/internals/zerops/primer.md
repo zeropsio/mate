@@ -75,7 +75,8 @@ at Merged, Production at Live.
   `showsWorkNumber`, and the one format `WORK_CARD_WORDS.number`, in `phaseWords.ts`.
 - Each of the four stops has one colour, its phase ink, from one owner, `stopInk` in the web's
   `components/ui/stops.tsx`: the stop glyph, a ladder's lit stop and the #N beside them wear it
-  on every surface that shows a phase. Only the failed ink and the reader's attention ink stand over it.
+  on every surface that shows a phase. Only the failed ink stands over it. Work that waits on the
+  reader keeps its phase ink; an attention dot or its words say that it waits.
 
 The shared runtime terms — project, thread, turn and provider — live in the
 [internal glossary](../glossary.md). User-facing words live in the [design guide](design-system.md).

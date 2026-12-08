@@ -62,7 +62,7 @@ it("WSA143: A numbered change in a task's chapter has a ladder when open and a p
     },
     checked: {
       open: "Ready to merge",
-      folded: { phase: "In review", word: undefined, tone: "attention" },
+      folded: { phase: "In review", word: undefined, tone: "own" },
       press: "merge",
     },
   });

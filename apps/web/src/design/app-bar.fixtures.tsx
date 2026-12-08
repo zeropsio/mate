@@ -733,7 +733,6 @@ export const appBarFixtures = {
     ...stage(WIDE, CALM_BAR),
     capsule: (
       <MateTaskBarView
-        crewAsks
         session={{
           status: "waiting",
           taskId: "task-gift",

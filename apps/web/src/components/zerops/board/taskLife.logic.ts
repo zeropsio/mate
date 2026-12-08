@@ -18,7 +18,7 @@ import {
   type WorkStop,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { boardWorkPlacement } from "@t3tools/client-runtime/zerops/work/boardWorkPlacement";
-import { workLine, workLineTone } from "@t3tools/client-runtime/zerops/work/workLadder";
+import { workLine } from "@t3tools/client-runtime/zerops/work/workLadder";
 import type { WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { TaskStatus } from "~/zerops/taskStatus";
 import { pullRequestName } from "~/zerops/automatedMate.logic";
@@ -49,10 +49,10 @@ const A_PERSON = "a person";
 const WAITS_FOR_OTHERS = "Waits for other tasks";
 
 /**
- * What a task's line says over its stop's phase ink (`StopsTone`): amber where it waits on the
- * reader, red where it failed; otherwise its stop wears its phase ink.
+ * What a task's line says over its stop's phase ink (`StopsTone`): red where it failed; otherwise
+ * its stop wears its phase ink, also where it waits on the reader (its words say that).
  */
-export type TaskLifeTone = "neutral" | "warning" | "danger";
+export type TaskLifeTone = "neutral" | "danger";
 
 /**
  * A proposal its Mate made in a conversation, before the Board holds it: still asked, its put
@@ -296,7 +296,7 @@ const spentSoFar = (cost: string): string | null =>
 
 interface Standing {
   readonly words: string;
-  /** Its stop's ink; absent where its next move is a person's press (Ready to merge): a wait's ink. */
+  /** Its line's tone; absent where it stands in its stop's phase ink. */
   readonly tone?: TaskLifeTone;
   readonly fact: string | null;
   readonly pulse?: boolean;
@@ -333,7 +333,7 @@ function standingOf(
         const whom = { userId: row.origin.putter, name: row.origin.putBy ?? A_PERSON };
         return {
           words: yours ? NEEDS_YOU_WORD : WORK_CARD_WORDS.waitsOn(whom.name),
-          tone: yours ? "warning" : "neutral",
+          tone: "neutral",
           yours,
           waiting: true,
           ...(yours ? {} : { waitsOn: whom }),
@@ -371,7 +371,7 @@ function standingOf(
           : { userId: row.origin.putter, name: putBy };
       return {
         words: yours ? NEEDS_YOU_WORD : WORK_CARD_WORDS.waitsOn(whom.name),
-        tone: yours ? "warning" : "neutral",
+        tone: "neutral",
         yours,
         waiting: true,
         ...(yours ? {} : { waitsOn: whom }),
@@ -398,7 +398,7 @@ function standingOf(
             return taker === "you"
               ? {
                   words: NEEDS_YOU_WORD,
-                  tone: "warning",
+                  tone: "neutral",
                   yours: true,
                   waiting: true,
                   fact: "Its crew waits on your answer",
@@ -515,7 +515,7 @@ export function taskLife(input: TaskLifeInput): TaskLife {
     phase: WORK_PHASE[row.work],
     outcome: row.work === "ended" ? taskOutcome(row.status, row.why, row.time, row.endedAt) : null,
     words: standing.words,
-    tone: standing.tone ?? workLineTone({ waits: standing.yours === true, failed: false }),
+    tone: standing.tone ?? "neutral",
     pulse: standing.pulse === true,
     yours: standing.yours === true,
     waiting: standing.waiting === true,

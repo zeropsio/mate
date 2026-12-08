@@ -13,18 +13,17 @@ import { Dot } from "./dot";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./tooltip";
 
 /**
- * What a line says over its phase: `danger` where it failed, `warning` where it waits on the
- * reader; any other tone leaves the lit stop in its phase ink (`litInk`).
+ * What a line says over its phase: `danger` where it failed; otherwise the lit stop wears its phase
+ * ink (`litInk`). That it waits on the reader is said by its words (`strong`), never by its ink.
  */
-export type StopsTone = "neutral" | "warning" | "danger";
+export type StopsTone = "neutral" | "danger";
 
 /**
- * The lit stop's ink, on a work's line of the ladder stops (`at` 0 is In progress): the failed or
- * the attention ink where its tone says so, else the one phase ink of the stop it stands at.
+ * The lit stop's ink, on a work's line of the ladder stops (`at` 0 is In progress): the failed ink
+ * where it failed, else the one phase ink of the stop it stands at.
  */
 export function litInk(at: number, tone: StopsTone): string {
   if (tone === "danger") return TONE_INK.failed;
-  if (tone === "warning") return TONE_INK.attention;
   return STOP_INK[Math.min(Math.max(at + 1, 1), 4) as StopIndex];
 }
 
@@ -58,10 +57,9 @@ function Mark({
 /**
  * A work's way through the ladder stops (`STOP_WORDS`, or its first three where nothing goes live),
  * drawn as one line: the stops it passed filled, the one it stands at lit in that stop's phase ink,
- * or the failed or attention ink its tone says (breathing while work runs there, still with reduced
+ * or the failed ink where it failed (breathing while work runs there, still with reduced
  * motion), those still ahead hollow. Each mark names its stop on hover; `labelled` names every stop
- * under its mark instead, where there is room (an opened panel), the one it stands at in the
- * attention ink where it waits on the reader (`warning`); `said` names the whole line in one
+ * under its mark instead, where there is room (an opened panel); `said` names the whole line in one
  * tooltip instead, where a row has room for no more (a list row: where it stands, whose, what comes
  * next). `lead` stands before the first stop, joined to it by a walked track: who or what set it
  * going (who put a task); on a phone it gives way, so the words keep their room. `words` follow the
@@ -289,11 +287,7 @@ function LabelledStops({
       <span
         className={cn(
           "truncate text-caption",
-          index !== at || leaving
-            ? "text-muted-foreground"
-            : tone === "warning"
-              ? "font-medium text-status-attention-text"
-              : "font-medium text-foreground",
+          index !== at || leaving ? "text-muted-foreground" : "font-medium text-foreground",
         )}
         style={{ width: `${String(100 / of)}%` }}
       >
@@ -326,8 +320,11 @@ function LabelledStops({
 /** A work's stop: Backlog, In progress, In review, Merged, Live. */
 export type StopIndex = 0 | 1 | 2 | 3 | 4;
 
-/** Whose ink a stop glyph takes: its stop's own, or what the work's state says over it. */
-export type StopGlyphTone = "own" | "attention" | "failed" | "muted";
+/**
+ * Whose ink a stop glyph takes: its stop's own, the failed ink where the work failed, or muted where
+ * it stopped. That it waits on the reader never recolours it: an attention dot or words say that.
+ */
+export type StopGlyphTone = "own" | "failed" | "muted";
 
 type GlyphProps = Omit<SVGProps<SVGSVGElement>, "children">;
 
@@ -409,7 +406,6 @@ const STOP_INK = [
 ] as const;
 
 const TONE_INK = {
-  attention: "text-status-attention-text",
   failed: "text-status-failed-text",
   muted: "text-muted-foreground",
 } as const;
@@ -420,8 +416,8 @@ export function stopInk(stop: StopIndex, tone: StopGlyphTone = "own"): string {
 }
 
 /**
- * A work's lead: the glyph of the stop it stands at, in that stop's ink, or the attention ink where
- * it waits on the reader, the failed ink where it failed and muted where it is stopped. `label` is
+ * A work's lead: the glyph of the stop it stands at, in that stop's ink, or the failed ink where it
+ * failed and muted where it is stopped. `label` is
  * the stop's name from its owner; it is what a screen reader says.
  */
 function StopGlyph({

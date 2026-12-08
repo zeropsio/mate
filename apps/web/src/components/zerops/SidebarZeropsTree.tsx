@@ -3493,8 +3493,7 @@ function MateRowView<T extends RosterCandidate>({
     change,
   });
   const workStop = change?.stop ?? null;
-  const workTone =
-    change?.tone === "failed" ? "failed" : change?.asks === true ? "attention" : "own";
+  const workTone = change?.tone === "failed" ? "failed" : "own";
   const warmIntent = useWarmIntent(activity?.threadKey);
   const mayOpen = !deleting && !outsideHq && !noAccess;
   const marks = rowMarks({

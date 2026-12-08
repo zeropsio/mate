@@ -57,7 +57,7 @@ import {
   workStanding,
   type WorkChangeFacts,
 } from "@t3tools/client-runtime/zerops/work/workCard";
-import { workLine, workLineTone } from "@t3tools/client-runtime/zerops/work/workLadder";
+import { workLine } from "@t3tools/client-runtime/zerops/work/workLadder";
 import { changeWorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
 import { DROP_WORK, workDropConfirmation } from "@t3tools/client-runtime/zerops/work/workDrop";
 import { previewBuildParts, reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
@@ -82,6 +82,7 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button, InlineButton } from "~/components/ui/button";
+import type { StopsTone } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { PressWithSentence } from "../PressWithSentence";
 import { toastManager } from "~/lib/toasts";
@@ -1412,22 +1413,19 @@ export function ChangeReviewView({
       ? { stops: [], at: -1 }
       : workLine(work, workGoesLive(props.delivery?.ladder));
   const steps = process === undefined ? [] : processSteps(process, reader).steps;
-  const waits = steps.some((step) => step.kind === "person");
   // HQ's Work gave the reader a step this read of the change cannot press yet: read it again,
   // the step's presses waiting until it is here.
   const behind = !moved && stepAheadOfRead(steps, writes, firstAccept);
   // Its stop as the work's card stands it (`workStanding`): one moment, one line.
   const at = process === undefined ? stopAt.at : workStanding(process, reader).stop - 1;
+  const tone: StopsTone = copy.tone === "failed" || hold?.failed === true ? "danger" : "neutral";
   const line =
     stopAt.stops.length === 0
       ? undefined
       : {
           stops: stopAt.stops.map((stop) => stop.name),
           at,
-          tone: workLineTone({
-            waits,
-            failed: copy.tone === "failed" || hold?.failed === true,
-          }),
+          tone,
           pulse: copy.tone === "busy" && hold === undefined,
         };
   // What the block draws no step for stays the sheet's: the standing's own words and presses.
