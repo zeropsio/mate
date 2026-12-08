@@ -1,8 +1,8 @@
-next: HL29
+next: HL33
 
-- HL+1 — A relink sends only the up values HQ's acked does not hold of this run: one it holds at the last version goes in no frame, one it holds at another goes again, and the overview changed meanwhile goes as its sections; breaks: every relink sends HQ the whole Mate, or HQ misses a value it never stored
-- HL+2 — After the server restarts with a new run every up value goes whole from version 1, whatever HQ holds of another run; breaks: a restarted Mate leaves HQ on the values of the run before
-- HL+3 — A sign-in this run watched goes to HQ once as signed-in with its login, signer and time, one made while no link was up on the next link, and none from before the run; breaks: HQ never learns who signed a login in, or hears the same sign-in on every link
+- HL29 — A relink sends only the up values HQ's acked does not hold of this run: one it holds at the last version goes in no frame, one it holds at another goes again, and the overview changed meanwhile goes as its sections; breaks: every relink sends HQ the whole Mate, or HQ misses a value it never stored
+- HL30 — After the server restarts with a new run every up value goes whole from version 1, whatever HQ holds of another run; breaks: a restarted Mate leaves HQ on the values of the run before
+- HL31 — A sign-in this run watched goes to HQ as a signed-in delivery with its login, signer and time, one made while no link was up on the next link, again on each link until HQ acknowledges it, and none from before the run; breaks: HQ never learns who signed a login in, or hears the same sign-in on every link
 - HL28 — A stage half running another app version than the one last told goes up as a preview-observed delivery, an unchanged one in no frame, and one HQ has not acknowledged again on the next link while an acknowledged one does not; breaks: Sites names the version before the Accept, or every relink tells HQ each stage again
 - HL20 — The Mate reads the contract 2 inventory from zcp's last stdout line with all its copy facts; breaks: HQ loses the address of a running copy
 - HL21 — zcp's whole inventory is read once in a server run and again at its lease answers, never because a link opened, and goes up after the overview, with a later time than the prior report, to each link whose HQ does not hold it; breaks: every relink asks zcp for the whole inventory, or the Mate speaks before the overview
@@ -30,4 +30,4 @@ next: HL29
 - HL14 — A chat whose read fails stays held in the Mate's attention, while a chat no longer active or now another project's leaves it
 - HL15 — Each attention revision is published once: an event that changes nothing publishes nothing
 - HL16 — Each start counts its epoch one past the saved one, 1 when none is saved, and saves it before use, while a saved epoch that is no positive whole number is refused and left as it was
-- HL+4 — An automated task's frame HQ sent as a delivery is answered delivery-ack once the Mate worked it, after HQ's first state; breaks: HQ tells the task again on every link for a day, or takes it as heard before the Mate acted
+- HL32 — An automated task's frame HQ sent as a delivery is answered delivery-ack once the Mate worked it, after HQ's first state; breaks: HQ tells the task again on every link for a day, or takes it as heard before the Mate acted

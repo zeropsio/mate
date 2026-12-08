@@ -402,7 +402,7 @@ const engineOverview = (rows: ReadonlyArray<ConversationRow>, maxBytes?: number)
   );
 
 // witness: apps/server/src/zerops/hqOverview/summaryOutbox.ts | if (held !== outbox.version) outbox.sections.clear(); →
-it("HO+1: The overview goes up whole the first time in a server run and whenever HQ holds another version of it than the run last sent, while HQ holds the last one only its changed sections go with a raised version, and nothing changed sends no frame; breaks: every relink sends HQ the whole Mate, or HQ is sent sections of a summary it never held", () => {
+it("HO47: The overview goes up whole the first time in a server run and whenever HQ holds another version of it than the run last sent, while HQ holds the last one only its changed sections go with a raised version, and nothing changed sends no frame; breaks: every relink sends HQ the whole Mate, or HQ is sent sections of a summary it never held", () => {
   const before = overviewOf([chat("main")]);
   const after = overviewOf([chat("main"), chat("other")]);
   const outbox = emptySummaryOutbox();

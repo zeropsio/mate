@@ -17,9 +17,9 @@
  * - **Up**, beside the overview, what only HQ's operator reads (`operator`, {@link MateOperator}):
  *   the update line, zcp's stand-up state and failed services, and open connections by role with
  *   the Mate's refusals by code; one value, whole at each version.
- * - **Up deliveries**: the app version a stage half runs, each time it differs from the one told
- *   (`preview-observed`, as zcp's status file gives it), told again on each link until HQ's
- *   `delivery-ack`; and a sign-in (`signed-in`), told once.
+ * - **Up deliveries**, each told again on each link until HQ's `delivery-ack` names its
+ *   `delivery`: the app version a stage half runs, each time it differs from the one told
+ *   (`preview-observed`, as zcp's status file gives it), and a sign-in (`signed-in`).
  * - **Up**, beside the overview, the Mate's attention (`attention`, `MateAttention` in
  *   `@t3tools/contracts`): one value with its own revision, whole again at each new revision.
  * - **Up values** (`summary` the overview, `operator`, `health`, `attention`, `inventory`): each frame carries
@@ -524,9 +524,10 @@ export const MateLinkUp = Schema.Union([
   }),
   /** The Mate worked HQ's delivery `id`. */
   Schema.Struct({ type: Schema.Literal("delivery-ack"), id: DeliveryId }),
-  /** A person signed one of the Mate's logins in, at `at` on the Mate's clock: told once. */
+  /** A person signed one of the Mate's logins in, at `at` on the Mate's clock: a delivery. */
   Schema.Struct({
     type: Schema.Literal("signed-in"),
+    delivery: DeliveryId,
     login: Schema.String,
     userId: ZeropsUserId,
     at: Schema.String,

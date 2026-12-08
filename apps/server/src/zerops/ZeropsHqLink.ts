@@ -23,9 +23,9 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *   attention and health (`ZeropsMateAttention`) at each new revision; and the inventory, after
  *   the overview, read from zcp once in the run and at each lease answer. What only HQ's operator
  *   reads (`operator`) goes beside the overview, whole at each new version.
- * - **Up deliveries:** what a stage half runs, each time it differs from the last told, as
- *   `preview-observed`, told again on each link until HQ answers `delivery-ack`; a sign-in this
- *   run watched, once as `signed-in`. `pong` to each of HQ's pings.
+ * - **Up deliveries,** each told again on each link of the run until HQ answers `delivery-ack`:
+ *   what a stage half runs, each time it differs from the last told, as `preview-observed`; a
+ *   sign-in this run watched, as `signed-in`. `pong` to each of HQ's pings.
  * - **Down values:** the Mate's owner (`owner`, handed to `ZeropsMateOwner`), its Chief mark
  *   (`chief`, to `ZeropsChiefRestart`, which rotates every session on a new version), the
  *   credentials and an automated Mate's keys, each held at its version (`ZeropsLinkValues`) once
@@ -373,7 +373,7 @@ interface ZeropsHqLinkOptions {
   readonly values?: Pick<LinkValues, "acked" | "holdOwner" | "holdChief" | "held">;
   /** This server run, one per process, named in every hello. */
   readonly run: string;
-  /** The sign-ins this server watched, each told HQ once as `signed-in` (`ZeropsSignIns`). */
+  /** The sign-ins this server watched, each a `signed-in` delivery (`ZeropsSignIns`). */
   readonly signIns?: Pick<SignInStore, "lastSigners" | "signedAt" | "changes">;
   /** Hands on the Mate's Git credential, or HQ's revocation of it (`ZeropsGitCredential`). */
   readonly gitCredential: (credential: string | null) => Effect.Effect<void>;
@@ -482,6 +482,9 @@ const sameInventoryContents = Schema.toEquivalence(
 
 /** What HQ holds of this run's up values on one link, by kind: filled from its `acked`. */
 type HqHolds = Map<UpValueKind, number>;
+
+/** An up delivery: told on each link until HQ answers `delivery-ack` with its `delivery`. */
+type UpDelivery = Extract<KeyLinkUp, { type: "preview-observed" | "signed-in" }>;
 
 /**
  * The inventory, kept by this server run: zcp's whole report read once, then again at each lease
@@ -692,12 +695,12 @@ export const makeZeropsHqLink = (
     const upSent = new Map<UpValueKind, { readonly version: number; readonly json: string }>();
     // What this run sent of the overview, the summary up value.
     const summary = emptySummaryOutbox();
-    // The last run told of each stage half, by repo and part, and whether HQ acknowledged it.
-    const previewTold = new Map<
-      string,
-      { readonly frame: Extract<KeyLinkUp, { type: "preview-observed" }>; acked: boolean }
-    >();
-    // Each sign-in this run told HQ, by login: when it was; the ones before the run are not told.
+    // Each up delivery this run made that HQ has not acknowledged, by its id, in the order made.
+    const upUnacked = new Map<string, UpDelivery>();
+    // The last delivery this run made of each stage half, by repo and part.
+    const previewTold = new Map<string, Extract<UpDelivery, { type: "preview-observed" }>>();
+    // Each sign-in this run made a delivery of, by login: when it was; the ones before the run
+    // are not told.
     const toldSignIns = new Map(
       Object.entries(options.signIns === undefined ? {} : yield* options.signIns.signedAt),
     );
@@ -868,25 +871,37 @@ export const makeZeropsHqLink = (
           hq.set(kind, version);
           return send(frame(version));
         });
-      // The preview deliveries told on this link: one HQ has not acknowledged goes on each link once.
-      const previewToldHere = new Set<string>();
+      // The up deliveries told on this link: one HQ has not acknowledged goes on each link once.
+      const toldHere = new Set<string>();
+      /** Every up delivery HQ has not acknowledged and this link has not told. */
+      const tellUnacked = Effect.suspend(() =>
+        Effect.forEach(
+          [...upUnacked.values()].filter(({ delivery }) => !toldHere.has(delivery)),
+          (frame) => {
+            toldHere.add(frame.delivery);
+            return send(frame);
+          },
+          { discard: true },
+        ),
+      );
       /** Each stage half running another version than the last told, then every one unacknowledged. */
       const tellPreview = (runs: StageHalfRuns | undefined) =>
         Effect.gen(function* () {
           for (const run of runs ?? []) {
             const half = `${run.repo}\u0000${run.part}`;
-            if (previewTold.get(half)?.frame.appVersionId === run.appVersionId) continue;
-            const delivery = yield* options.deliveryId;
-            previewTold.set(half, {
-              frame: { type: "preview-observed", delivery, ...run },
-              acked: false,
-            });
+            const last = previewTold.get(half);
+            if (last?.appVersionId === run.appVersionId) continue;
+            // Only the latest version of a half is HQ's to hear.
+            if (last !== undefined) upUnacked.delete(last.delivery);
+            const frame = {
+              type: "preview-observed" as const,
+              delivery: yield* options.deliveryId,
+              ...run,
+            };
+            previewTold.set(half, frame);
+            upUnacked.set(frame.delivery, frame);
           }
-          for (const told of previewTold.values()) {
-            if (told.acked || previewToldHere.has(told.frame.delivery)) continue;
-            previewToldHere.add(told.frame.delivery);
-            yield* send(told.frame);
-          }
+          yield* tellUnacked;
         });
       /** Says HQ's delivery `id` was worked, where it was one. */
       const ackDelivery = (id: string | undefined) =>
@@ -898,16 +913,18 @@ export const makeZeropsHqLink = (
           : Deferred.await(overviewSent).pipe(
               Effect.andThen(reportInventory.open((frame) => sendFrame(() => frame), hq)),
             );
-      // Each sign-in this run watched and has not told HQ yet.
+      // Each sign-in this run watched and made no delivery of yet, then every one unacknowledged.
       const tellSignIns = (signIns: NonNullable<ZeropsHqLinkOptions["signIns"]>) =>
         Effect.gen(function* () {
           const by = yield* signIns.lastSigners;
           for (const [login, at] of Object.entries(yield* signIns.signedAt)) {
             const userId = by[login];
             if (userId === undefined || toldSignIns.get(login) === at) continue;
-            yield* send({ type: "signed-in", login, userId, at });
+            const delivery = yield* options.deliveryId;
+            upUnacked.set(delivery, { type: "signed-in", delivery, login, userId, at });
             toldSignIns.set(login, at);
           }
+          yield* tellUnacked;
         });
       const signedIn =
         options.signIns === undefined
@@ -1034,10 +1051,7 @@ export const makeZeropsHqLink = (
             );
           }
           case "delivery-ack":
-            return Effect.sync(() => {
-              for (const told of previewTold.values())
-                if (told.frame.delivery === frame.id) told.acked = true;
-            });
+            return Effect.sync(() => void upUnacked.delete(frame.id));
           case "acked":
             // Another run's versions name nothing this run sent.
             return Effect.suspend(() => {
