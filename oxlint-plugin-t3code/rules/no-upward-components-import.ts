@@ -14,7 +14,7 @@ const TEST_FILE_PATTERN =
 const EXTENSION_PATTERN = /\.[cm]?[jt]sx?$/u;
 
 const SUMMARY =
-  "apps/web/src/zerops imports nothing from components/: move the answer down (docs/internals/zerops/data-layer.md, Where a verdict lives).";
+  "apps/web/src/zerops imports nothing from components/: move the answer down (docs/internals/zerops/data-layer.md, Where a fact lives).";
 
 /** The repo-relative path of a covered module, or undefined outside the scope. */
 const coveredPath = (filename: string): string | undefined => {

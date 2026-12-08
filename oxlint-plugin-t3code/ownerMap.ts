@@ -21,7 +21,6 @@ export interface OwnerRow {
   readonly restricted?: ReadonlyArray<string>;
   readonly inputs?: OwnerInputs;
   readonly wireTypes?: ReadonlyArray<string>;
-  readonly words?: ReadonlyArray<string>;
   readonly read?: string;
 }
 
@@ -29,6 +28,65 @@ const RUNTIME = "packages/client-runtime/src/zerops";
 const PROJECTIONS = "packages/client-runtime/src/data/projections";
 const SHARED = "packages/shared/src";
 const WEB = "apps/web/src";
+
+/**
+ * An object a surface asks for finished answers (`docs/internals/zerops/data-layer.md`, "Where a
+ * fact lives"): its one directory, whose `index.ts` is the door, the only module a surface may
+ * import from the account store.
+ */
+export interface ObjectRow {
+  readonly object: string;
+  readonly directory: string;
+  /**
+   * What only the directory reads from the store: a family read by `read.fact(family, id)` or
+   * `read.index(family, key)`, or `family/record` for one record kind of a family keyed
+   * `<owner id>/<record>`.
+   */
+  readonly families: ReadonlyArray<string>;
+}
+
+/** The objects, in the catalogue's order. A row's directory exists once its first door export lands. */
+export const OBJECTS: ReadonlyArray<ObjectRow> = [
+  { object: "project", directory: `${PROJECTIONS}/project`, families: [] },
+  { object: "Mate", directory: `${PROJECTIONS}/mate`, families: [] },
+  { object: "place", directory: `${PROJECTIONS}/place`, families: [] },
+  { object: "work", directory: `${PROJECTIONS}/work`, families: [] },
+  { object: "reader", directory: `${PROJECTIONS}/viewer`, families: [] },
+];
+
+/**
+ * The exports a surface may use besides the doors, by name, each in the module that defines it:
+ * the read, the session and the verbs that run an operation or navigate and return no reading.
+ * Every other export of these modules is a raw name. The list does not grow.
+ */
+export interface FreeName {
+  readonly kind: "read" | "session" | "verb";
+  readonly module: string;
+  readonly names: ReadonlyArray<string>;
+}
+
+export const FREE_NAMES: ReadonlyArray<FreeName> = [
+  { kind: "read", module: `${WEB}/zerops/accountData.ts`, names: ["useProjection"] },
+  { kind: "session", module: `${WEB}/zerops/sessionContext.ts`, names: ["useZeropsSession"] },
+  {
+    kind: "session",
+    module: "apps/mobile/src/features/zerops/ZeropsSessionProvider.tsx",
+    names: ["useZeropsSession"],
+  },
+  { kind: "session", module: `${WEB}/zerops/accountData.ts`, names: ["useAccountOrgId"] },
+  {
+    kind: "session",
+    module: `${WEB}/zerops/accountEnvironments.ts`,
+    names: ["useTryMateAgain"],
+  },
+  {
+    kind: "verb",
+    module: `${WEB}/zerops/accountEnvironments.ts`,
+    names: ["useConnectMate", "useMateCommand"],
+  },
+  { kind: "verb", module: `${WEB}/threadRoutes.ts`, names: ["useOpenMate"] },
+  { kind: "verb", module: `${WEB}/zerops/useOpenMate.ts`, names: ["useOpenMate"] },
+];
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
@@ -58,16 +116,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "HqPullRequest",
       "HqTaskProgress",
       "HqWorkAsk",
-    ],
-    words: [
-      "In progress",
-      "In review",
-      "Merged",
-      "Live",
-      "Draft",
-      "Preview",
-      "Stage",
-      "Production",
     ],
   },
   {
@@ -213,20 +261,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "windowWords",
       "OPERATION_LABELS",
       "WORK_FAILURE_WORDS",
-    ],
-    words: [
-      "Work stopped",
-      "Needs sign-in",
-      "Waiting for an answer",
-      "Needs an answer",
-      "Needs a value",
-      "Setup stopped",
-      "Being made",
-      "Move stopped",
-      "Delete failed",
-      "Restart failed",
-      "Hand over failed",
-      "Updating settings…",
     ],
     read: "`mateStatusOf`, `mateStatusWords` or `mateStateChip` from `@t3tools/client-runtime/data/mateStatus`",
   },
@@ -387,7 +421,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "whenShown",
     ],
     derive: ["makePlatformSignals", "makeTabVisibility"],
-    words: ["visibilitychange"],
   },
   {
     concept: "time words",

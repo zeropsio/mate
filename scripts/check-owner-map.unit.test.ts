@@ -1,6 +1,18 @@
-import { OWNER_MAP, type OwnerRow } from "@t3tools/oxlint-plugin-t3code/ownerMap";
+import {
+  OWNER_MAP,
+  type FreeName,
+  type ObjectRow,
+  type OwnerRow,
+} from "@t3tools/oxlint-plugin-t3code/ownerMap";
 import { expect, it } from "vite-plus/test";
-import { baselineOf, checkOwnerMap, inspectOwnerMap } from "./check-owner-map.ts";
+import {
+  baselineOf,
+  checkOwnerMap,
+  checkRawReads,
+  inspectOwnerMap,
+  inspectRawReads,
+  makeResolver,
+} from "./check-owner-map.ts";
 
 const place = "apps/web/src/place.ts";
 const project = "packages/client-runtime/src/project.ts";
@@ -175,4 +187,130 @@ it("GA36: Every fact that was computed apart in several places names its raw inp
       [...(row.inputs.families ?? []), ...(row.inputs.fields ?? [])].length > 0,
   ).map((row) => row.concept);
   expect(facts.filter((fact) => !guarded.includes(fact))).toEqual([]);
+});
+
+const wire = [
+  "packages/contracts/src/mate.ts",
+  `import * as Schema from "effect/Schema";
+export const MateRow = Schema.Struct({ id: Schema.String });
+export type MateRow = typeof MateRow.Type;`,
+] as const;
+const store = [
+  "packages/client-runtime/src/data/hqAtoms.ts",
+  `import type { MateRow } from "../../../contracts/src/mate.ts";
+export const hqMateVersionsAtom = { rows: [] as MateRow[] };`,
+] as const;
+const sessionModule = [
+  "apps/web/src/zerops/accountData.ts",
+  `import { hqMateVersionsAtom } from "../../../../packages/client-runtime/src/data/hqAtoms.ts";
+export function useAccountOrgId() { return hqMateVersionsAtom.rows[0]?.id; }
+export function useProjectServices() { return hqMateVersionsAtom.rows; }`,
+] as const;
+const rawObjects: ReadonlyArray<ObjectRow> = [
+  {
+    object: "project",
+    directory: "packages/client-runtime/src/data/projections/project",
+    families: [],
+  },
+];
+const rawFree: ReadonlyArray<FreeName> = [
+  { kind: "session", module: sessionModule[0], names: ["useAccountOrgId"] },
+];
+const toStore = "../../../../packages/client-runtime/src/data/hqAtoms.ts";
+const rawReadsOf = (files: ReadonlyArray<readonly [string, string]>, free = rawFree) => {
+  const sources = new Map([wire, store, sessionModule, ...files]);
+  return inspectRawReads(
+    rawObjects,
+    free,
+    sources,
+    makeResolver((path) => sources.has(path), new Map()),
+  );
+};
+
+// witness: scripts/check-owner-map.ts | if (allowed !== undefined && total <= allowed) continue; → if (allowed !== undefined) continue;
+it("GA+1: A raw name's count in UI files may not rise against the base; breaks: an old file adds one more read of a raw atom, or a file split counts as a rise", () => {
+  const versions = "apps/web/src/components/MateVersions.tsx";
+  const one = `import { hqMateVersionsAtom } from "${toStore}";
+export function MateVersions() { return <p>{hqMateVersionsAtom.rows.length}</p>; }`;
+  const base = { hqMateVersionsAtom: 1 };
+  const today = rawReadsOf([[versions, one]]);
+  expect(checkRawReads(today, base, base)).toEqual([]);
+
+  const split = rawReadsOf([
+    [
+      versions,
+      `import { Count } from "./Count.tsx";\nexport function MateVersions() { return <Count />; }`,
+    ],
+    ["apps/web/src/components/Count.tsx", one.replace("function MateVersions", "function Count")],
+  ]);
+  expect(checkRawReads(split, base, base)).toEqual([]);
+
+  const more = rawReadsOf([
+    [
+      versions,
+      one.replace(
+        "{hqMateVersionsAtom.rows.length}",
+        "{hqMateVersionsAtom.rows.length}{hqMateVersionsAtom.rows[0]?.id}",
+      ),
+    ],
+  ]);
+  expect(checkRawReads(more, base, { hqMateVersionsAtom: 2 })).toHaveLength(1);
+});
+
+// witness: scripts/check-owner-map.ts | const allowed = Object.hasOwn(base, name) ? base[name]! : undefined; → const allowed = Object.hasOwn(base, name) ? base[name]! : Infinity;
+it("GA+2: A raw name the base does not hold is refused; breaks: a new component imports a wire type and passes", () => {
+  const card = "apps/web/src/components/MateCard.tsx";
+  const reads = rawReadsOf([
+    [
+      card,
+      `import type { MateRow } from "../../../../packages/contracts/src/mate.ts";
+export function MateCard({ mate }: { mate: MateRow }) { return <p>{mate.id}</p>; }`,
+    ],
+  ]);
+  expect(checkRawReads(reads, {}, { MateRow: 1 })).toHaveLength(1);
+});
+
+// witness: scripts/check-owner-map.ts | path.startsWith("apps/mobile/src/"); → false;
+it("GA+3: A file that contains JSX is a UI file wherever it is; a mobile file is a UI file; breaks: a component outside the web's screen folders or a mobile screen reads raw data unseen", () => {
+  const read = (from: string) =>
+    `import { hqMateVersionsAtom } from "${"../".repeat(from.split("/").length - 1)}packages/client-runtime/src/data/hqAtoms.ts";`;
+  const files = [
+    "packages/client-runtime/src/zerops/MateBadge.tsx",
+    "apps/web/src/zerops/MateBadge.tsx",
+    "apps/mobile/src/features/mates.ts",
+    "apps/web/src/zerops/mateRows.ts",
+    "packages/client-runtime/src/zerops/mateRows.ts",
+  ];
+  const reads = rawReadsOf([
+    [
+      files[0]!,
+      `${read(files[0]!)}\nexport const MateBadge = () => <b>{hqMateVersionsAtom.rows.length}</b>;`,
+    ],
+    [
+      files[1]!,
+      `${read(files[1]!)}\nexport const MateBadge = () => <b>{hqMateVersionsAtom.rows.length}</b>;`,
+    ],
+    [files[2]!, `${read(files[2]!)}\nexport const mates = () => hqMateVersionsAtom.rows;`],
+    [files[3]!, `${read(files[3]!)}\nexport const mateRows = () => hqMateVersionsAtom.rows;`],
+    [files[4]!, `${read(files[4]!)}\nexport const mateRows = () => hqMateVersionsAtom.rows;`],
+  ]);
+  expect([...reads.uses.get("hqMateVersionsAtom")!.keys()].sort()).toEqual(
+    files.slice(0, 3).sort(),
+  );
+});
+
+// witness: scripts/check-owner-map.ts | if (doors.has(path) || freeNames.get(path)?.has(name) === true) return false; → if (doors.has(path) || freeNames.has(path)) return false;
+it("GA+4: Of the session's and the verbs' modules only the named exports are free; breaks: a session module's data hook passes as free, or a free name that is no export hides a typo", () => {
+  const services = "apps/web/src/components/Services.tsx";
+  const reads = rawReadsOf([
+    [
+      services,
+      `import { useAccountOrgId, useProjectServices } from "../zerops/accountData.ts";
+export function Services() { return <p>{useAccountOrgId()}{useProjectServices().length}</p>; }`,
+    ],
+  ]);
+  expect([...reads.counts]).toEqual([["useProjectServices", 1]]);
+  expect(
+    rawReadsOf([], [{ kind: "verb", module: sessionModule[0], names: ["useOpenMate"] }]).problems,
+  ).toHaveLength(1);
 });
