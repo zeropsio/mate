@@ -146,7 +146,10 @@ export function MateDetail({
   const platformAccess = useProjectCapabilities(reach.live ? projectId : undefined).read;
   const addressRead = usePlaceAddresses(platformAccess ? projectId : undefined);
   const vault = useProjectVault(platformAccess && orgId !== null ? projectId : null);
-  const values = useValues(platformAccess && orgId !== null ? { orgId, projectId } : null, vault);
+  const values = useValues(
+    page.sub === "vault" && platformAccess && orgId !== null ? { orgId, projectId } : null,
+    vault,
+  );
   const navigate = useNavigate();
   const pageLink = (sub: MateSubPage) => (
     <MatePageLink groupId={page.groupId} mate={page.mateKey} sub={sub} />
