@@ -24,7 +24,7 @@ import { hqOffer } from "./hqOffers.ts";
 import { HqPersonFacts } from "./hqStream.ts";
 import { HqPreview, leaseMayBeOf } from "./hqChanges.ts";
 import { HqAppDetailFields } from "./hqStream.ts";
-import { KeyLinkDown, readLinkUp } from "./mateLink.ts";
+import { KeyLinkDown, MateStateAnswer, readLinkUp } from "./mateLink.ts";
 import {
   loginSeat,
   signInIdentity,
@@ -1328,5 +1328,29 @@ it("SH37: The Board offers Edit on a person's put to its putter or an owner or a
     adminWorking: "none",
     putterTaken: "none",
     ownerIssue: "none",
+  });
+});
+
+const decodeMateState = Schema.decodeUnknownSync(MateStateAnswer);
+
+// witness: packages/shared/src/mateLink.ts | standupPersona: LinkedMate.fields.standupPersona, →
+it("SH53: HQ's answer to GET /api/mate/state is read with who asked for the Mate's stand-up, the persona chosen then and whether it is automated, the rest of the answer passed by; breaks: a Mate made with a persona stands up as its default, or an automated one waits for a person's sign-in", () => {
+  const persona = { name: "Reviewer", instructions: "Review each change before it ships." };
+  const answer = decodeMateState({
+    mate: {
+      ...mate,
+      standupRequestedBy: "owner",
+      standupPersona: persona,
+      automated: true,
+      rev: 7,
+    },
+    later: {},
+  });
+  expect(answer.mate).toEqual({
+    appId: mate.appId,
+    changes: mate.changes,
+    standupRequestedBy: "owner",
+    standupPersona: persona,
+    automated: true,
   });
 });

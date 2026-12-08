@@ -1,4 +1,4 @@
-next: SH53
+next: SH54
 
 - SH34 — HQ can name an accepted change's running Rebuild without clearing its offered Stop
 - SH36 — A mergeable standing keeps HQ's current notes and does not read the retired rule note as mergeable
@@ -51,3 +51,4 @@ next: SH53
 - SH50 — crewmates.yaml keeps a crewmate's persona, its template reference included, from one save to the next read; breaks: saving a crew drops the persona the person gave a crewmate
 - SH51 — A crewmate of the Mate read from crewmates.yaml carries its persona, its template reference included, so a seat in another crew keeps it; breaks: seating a crewmate in a second crew writes its record back without its persona
 - SH52 — A person's reach in a Mate opens read from Read only up, work and administer from Basic user up, and operate to the conversation's operator alone; breaks: a Read-only colleague opens the container's terminal, or a colleague's role lets them write in the owner's conversation
+- SH53 — HQ's answer to GET /api/mate/state is read with who asked for the Mate's stand-up, the persona chosen then and whether it is automated, the rest of the answer passed by; breaks: a Mate made with a persona stands up as its default, or an automated one waits for a person's sign-in

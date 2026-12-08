@@ -545,20 +545,28 @@ const AutoUpdatePolicyDown = Schema.Struct({
   policy: HqAutoUpdatePolicy,
 });
 
-/** What a `state` frame carries beside the Mate: the org's update policy and the usage lane. */
-const StateExtras = {
+/** The link's usage sender, as HQ names it: the Mate whose usage the link carries. */
+export const LinkUsageSender = Schema.Struct({
+  capture: Schema.Int,
+  report: Schema.Int,
+  mateId: TrimmedNonEmptyString,
+  /** The org HQ holds the Mate in; a Mate captures nothing until HQ names it. */
+  orgId: Schema.optionalKey(TrimmedNonEmptyString),
+});
+export type LinkUsageSender = typeof LinkUsageSender.Type;
+
+/** What opens a link, in the `welcome` and in the `state` an HQ still sends: the ping period and the usage sender. */
+const OpeningFields = {
   /** HQ's ping period on this link; absent on older HQs, which have no receive-silence guard. */
   pingIntervalMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
+  /** Absent while HQ names no usage sender for the link. */
+  usage: Schema.optionalKey(LinkUsageSender),
+};
+
+/** What a `state` frame carries beside the Mate: the opening's fields and the org's update policy. */
+const StateExtras = {
+  ...OpeningFields,
   autoUpdate: Schema.optionalKey(HqAutoUpdatePolicy),
-  usage: Schema.optionalKey(
-    Schema.Struct({
-      capture: Schema.Int,
-      report: Schema.Int,
-      mateId: TrimmedNonEmptyString,
-      /** The org HQ holds the Mate in; a Mate captures nothing until HQ names it. */
-      orgId: Schema.optionalKey(TrimmedNonEmptyString),
-    }),
-  ),
 };
 
 /** A task for an automated Mate to work: told again until the Mate says it took it. */
@@ -675,6 +683,22 @@ export const LinkedMate = Schema.Struct({
 });
 export type LinkedMate = typeof LinkedMate.Type;
 
+/**
+ * What the Mate reads of HQ's `GET /api/mate/state` answer, the state its link's `state` frame
+ * carried: the application, its changes, who asked for its stand-up with the persona chosen then,
+ * and whether it is automated. The rest of the answer is passed by.
+ */
+export const MateStateAnswer = Schema.Struct({
+  mate: Schema.Struct({
+    appId: LinkedMate.fields.appId,
+    changes: LinkedMate.fields.changes,
+    standupRequestedBy: LinkedMate.fields.standupRequestedBy,
+    standupPersona: LinkedMate.fields.standupPersona,
+    automated: LinkedMate.fields.automated,
+  }),
+});
+export type HqMateState = typeof MateStateAnswer.Type.mate;
+
 const Ticket = Schema.String.check(Schema.isMinLength(1));
 /**
  * A person's effective role on the Mate's project as HQ read it at Zerops when it issued their
@@ -748,10 +772,10 @@ export const KeyLinkUp = Schema.Union([
     /** What the Observe credential the Mate holds is, never its secret: HQ mints none while it names a live one. */
     observeFingerprint: Schema.optionalKey(CredentialFingerprint),
     /**
-     * Every HQ session the Mate still holds, each once: one with a live connection or an unused,
-     * unexpired ticket. HQ closes each of them it no longer holds live.
+     * Always empty: HQ leaves each session's close as a delivery for the Mates it ticketed, so the
+     * Mate reports no sessions. HQ refuses a hello without the member until it stops reading it.
      */
-    heldSessionIds: Schema.Array(Schema.String),
+    heldSessionIds: Schema.Tuple([]),
   }),
   ...MateLinkUp.members,
   Schema.Struct({ type: Schema.Literal("ticket-ack"), ticket: Ticket }),
@@ -767,7 +791,7 @@ export const KeyLinkUp = Schema.Union([
   /**
    * The run the message started ended, or the Mate will not work it (`declined`). An ask's carries
    * the run's last answer, at most `MATE_MESSAGE_ANSWER_MAX` characters and "…"; an answer's none.
-   * Told again on each new link, from its first state, until HQ's `message-ack`.
+   * Told again on each new link, from its welcome, until HQ's `message-ack`.
    */
   Schema.Struct({
     type: Schema.Literal("message-ended"),
@@ -813,6 +837,13 @@ export const KeyLinkDown = Schema.Union([
   AutoUpdatePolicyDown,
   ...UsageLinkDown.members,
   Schema.Struct({ type: Schema.Literal("ping") }),
+  /** HQ's first frame on each link: the admission of the key it presented, and what opens the link. */
+  Schema.Struct({
+    type: Schema.Literal("welcome"),
+    admission: Admission,
+    ...OpeningFields,
+  }),
+  /** The Mate's whole state, which an HQ still sends after its welcome: read for the opening alone. */
   Schema.Struct({
     type: Schema.Literal("state"),
     mate: LinkedMate,
@@ -820,7 +851,31 @@ export const KeyLinkDown = Schema.Union([
     ...StateExtras,
   }),
   ...TicketDown.members,
-  Schema.Struct({ type: Schema.Literal("close-session"), sessionId: Schema.String }),
+  /**
+   * A session HQ ended: a delivery, kept for the Mate's later links until it answers `delivery-ack`;
+   * one without `delivery` closes it on this link alone.
+   */
+  Schema.Struct({
+    type: Schema.Literal("close-session"),
+    sessionId: Schema.String,
+    delivery: Schema.optionalKey(DeliveryId),
+  }),
+  /** A delivery: HQ queued the Preview build `id` for the Mate to take; the build is read from HQ. */
+  Schema.Struct({
+    type: Schema.Literal("build"),
+    id: TrimmedNonEmptyString,
+    delivery: DeliveryId,
+  }),
+  /**
+   * A delivery: `main` of the application's repository `repo` moved to `sha`. It names nothing
+   * else; what moved is read from HQ.
+   */
+  Schema.Struct({
+    type: Schema.Literal("merged"),
+    repo: Schema.String,
+    sha: Schema.String,
+    delivery: DeliveryId,
+  }),
   Schema.Struct({
     type: Schema.Literal("git-credential"),
     credential: Schema.NullOr(Schema.String),

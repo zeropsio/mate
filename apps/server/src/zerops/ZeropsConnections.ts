@@ -128,12 +128,6 @@ export class ZeropsConnections extends Context.Service<
      * sets the connection's admission; one without leaves it as it is. A refused one changes nothing.
      */
     readonly extend: (connectionId: string, ticket: string) => Effect.Effect<Option.Option<number>>;
-    /**
-     * Every HQ session the Mate holds now, each once: one with a live connection or a kept ticket
-     * still unused and unexpired. Read under the lock a ticket moves into its connection under, so
-     * a session in that move is held on one side of it.
-     */
-    readonly heldSessions: Effect.Effect<ReadonlyArray<string>>;
     /** Open roles and refusals, read under the registry's lock, and when either changes. */
     readonly counts: Effect.Effect<ConnectionCounts>;
     readonly changes: Stream.Stream<void>;
@@ -350,16 +344,6 @@ export const make = Effect.gen(function* () {
         });
         return Option.some(secondsLeft);
       }).pipe(lock.withPermits(1)),
-    heldSessions: Effect.gen(function* () {
-      const now = yield* Clock.currentTimeMillis;
-      return yield* lock.withPermits(1)(
-        Effect.gen(function* () {
-          const held = new Set(Array.from(connections.values(), (input) => input.sessionId));
-          for (const session of yield* tickets.heldSessions(now)) held.add(session);
-          return Array.from(held);
-        }),
-      );
-    }),
     counts: lock.withPermits(1)(
       Effect.sync(() => ({
         roles: Array.from(connections.values()).flatMap(({ admission }) =>

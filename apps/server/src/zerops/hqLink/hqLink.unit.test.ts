@@ -39,6 +39,7 @@ import type { InventoryWriters } from "../hqInventory/composeInventory.ts";
 import inventoryFixture from "../hqInventory/inventory.fixture.json" with { type: "json" };
 import { make as makeZeropsCli, type ZcpInventory } from "../ZeropsCli.ts";
 import type { TaskLink } from "../ZeropsTasks.ts";
+import type { UsageLane, UsageLink } from "../../usage/UsageLink.ts";
 import { type LinkSocket, lookupIpv6, makeZeropsHqLink, REFUSAL_REASK } from "../ZeropsHqLink.ts";
 import { type LinkValues, memoryLinkValues } from "../ZeropsLinkValues.ts";
 import {
@@ -153,7 +154,7 @@ const overview = (title: string): MateOverview => ({
   crew: { status: "off" },
 });
 
-/** A Mate in no application, with no changes yet, its organisation's Chief mark on none. */
+/** A Mate in no application, with no changes yet, its organisation's Chief mark on none: the `state` an HQ still sends after its welcome. */
 const STATE: LinkedMate = {
   projectId: "P_MATE",
   name: "Ada",
@@ -165,7 +166,7 @@ const STATE: LinkedMate = {
   chief: null,
 };
 
-/** The admission of the project's key HQ names in each state. */
+/** The admission of the project's key HQ names in each welcome. */
 const ADMISSION = "6d0c2f4e-3b1a-4c8d-9e7f-5a2b1c0d9e8f";
 
 /** The server run the rig's link names. */
@@ -176,8 +177,8 @@ const deliveryIdOf = (n: number) => `6d0c2f4e-3b1a-4c8d-9e7f-${String(n).padStar
 
 /**
  * The hello a link opens with: the project's key, the service it is labelled by, the Mate's public
- * origin, its run, the down values it holds (none unless a test names them) and the sessions it
- * holds, none here.
+ * origin, its run, the down values it holds (none unless a test names them) and the empty list of
+ * held sessions HQ still requires.
  */
 const hello = (key: string, acked: Readonly<Record<string, number>> = {}) => ({
   type: "hello",
@@ -193,9 +194,9 @@ const hello = (key: string, acked: Readonly<Record<string, number>> = {}) => ({
 const hqHolds = (socket: FakeSocket, values: Readonly<Record<string, number>> = {}, run = RUN) =>
   socket.hear({ type: "acked", run, values });
 
-/** HQ admits the key: its first state on the link, then what it holds of this run (nothing). */
+/** HQ admits the key: its welcome on the link, then what it holds of this run (nothing). */
 const admit = (socket: FakeSocket, values: Readonly<Record<string, number>> = {}) => {
-  socket.hear({ type: "state", mate: { ...STATE, repos: [] }, admission: ADMISSION });
+  socket.hear({ type: "welcome", admission: ADMISSION });
   hqHolds(socket, values);
 };
 
@@ -222,6 +223,11 @@ const rig = (
     readonly values?: LinkValues;
     readonly run?: string;
     readonly signIns?: Parameters<typeof makeZeropsHqLink>[0]["signIns"];
+    readonly mateState?: Parameters<typeof makeZeropsHqLink>[0]["mateState"];
+    readonly automation?: Parameters<typeof makeZeropsHqLink>[0]["automation"];
+    readonly mateRecord?: Parameters<typeof makeZeropsHqLink>[0]["mateRecord"];
+    readonly usage?: UsageLink;
+    readonly end?: Parameters<typeof makeZeropsHqLink>[0]["end"];
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -269,7 +275,11 @@ const rig = (
       values,
       run: options.run ?? RUN,
       ...(options.signIns === undefined ? {} : { signIns: options.signIns }),
-      heldSessions: Effect.succeed([]),
+      ...(options.mateState === undefined ? {} : { mateState: options.mateState }),
+      ...(options.automation === undefined ? {} : { automation: options.automation }),
+      ...(options.mateRecord === undefined ? {} : { mateRecord: options.mateRecord }),
+      ...(options.usage === undefined ? {} : { usage: options.usage }),
+      ...(options.end === undefined ? {} : { end: options.end }),
       reconnectDelaysMs: options.reconnectDelaysMs ?? [20],
       ...(options.everyMs === undefined ? {} : { overviewEveryMs: options.everyMs }),
     });
@@ -371,7 +381,7 @@ it.effect(
       Effect.gen(function* () {
         const { sockets, observations } = yield* inventoryRig();
         const first = yield* opened(sockets, 0);
-        first.hear({ type: "state", mate: STATE, admission: ADMISSION });
+        first.hear({ type: "welcome", admission: ADMISSION });
         yield* TestClock.adjust(Duration.zero);
         expect(first.sent.map(({ type }) => type)).toEqual(["hello"]);
         hqHolds(first);
@@ -581,7 +591,6 @@ const keyRig = Effect.gen(function* () {
     attention: Stream.never,
     gitCredential: () => Effect.void,
     run: RUN,
-    heldSessions: Effect.succeed([]),
     reconnectDelaysMs: [20],
   });
   const socket = yield* Queue.take(connected);
@@ -590,9 +599,9 @@ const keyRig = Effect.gen(function* () {
   return { reader, sockets, connected, fs, storePath };
 });
 
-/** HQ's state on a link whose key is read from the env store, naming `admission`. */
-const hearState = (socket: FakeSocket, admission: string) =>
-  socket.hear({ type: "state", mate: STATE, admission });
+/** HQ's welcome on a link whose key is read from the env store, naming `admission`. */
+const hearWelcome = (socket: FakeSocket, admission: string) =>
+  socket.hear({ type: "welcome", admission });
 
 const decodeShell = Schema.decodeUnknownSync(OrchestrationThreadShell);
 
@@ -715,7 +724,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | const url = `${options.hqOrigin.replace(/^http/u, "ws").replace(/\/+$/u, "")}/api/mate/link`; → const url = `${options.hqOrigin.replace(/^http/u, "ws").replace(/\/+$/u, "")}/api/mate/link/${options.serviceId}`;
 it.effect(
-  "HL1: A link opens at HQ's link address with the project's key in its first frame and nothing in the URL, answers only pings until HQ's first state and what it holds of the run, then sends the whole overview, and the next link presents the key the container holds then",
+  "HL1: A link opens at HQ's link address with the project's key in its first frame and nothing in the URL, answers only pings until HQ's welcome and what it holds of the run, then sends the whole overview, and the next link presents the key the container holds then",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -731,7 +740,7 @@ it.effect(
         assert.deepStrictEqual(first.sent.slice(2), [
           { type: "overview", full: true, overview: overview("Add a login page"), version: 1 },
         ]);
-        assert.deepStrictEqual(yield* link.standing, { kind: "linked", mate: STATE });
+        assert.deepStrictEqual(yield* link.standing, { kind: "linked" });
         yield* Ref.set(key, "zk-2");
         first.emit("close");
         yield* TestClock.adjust(Duration.millis(30));
@@ -834,7 +843,7 @@ it.effect(
       Effect.gen(function* () {
         const { sockets } = yield* rig({ run: "run-2", attention: Stream.make(ATTENTION) });
         const socket = yield* opened(sockets, 0);
-        socket.hear({ type: "state", mate: STATE, admission: ADMISSION });
+        socket.hear({ type: "welcome", admission: ADMISSION });
         hqHolds(socket, { summary: 1, attention: 1 }, "run-1");
         yield* TestClock.adjust(Duration.zero);
         expect(socket.sent.slice(1)).toEqual([
@@ -921,7 +930,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | const HQ_HANDSHAKE_BUDGET = Duration.seconds(30); → const HQ_HANDSHAKE_BUDGET = Duration.seconds(60);
 it.effect(
-  "HL4: A link whose HQ sends no state within 30 s of opening is closed and dialled again, its pings answered meanwhile, while an admitted link is kept until it closes",
+  "HL4: A link whose HQ sends no welcome within 30 s of opening is closed and dialled again, its pings answered meanwhile, while an admitted link is kept until it closes",
   () =>
     Effect.gen(function* () {
       yield* Effect.scoped(
@@ -986,7 +995,7 @@ it.effect(
             const { sockets } = yield* rig({ everyMs: 10_000_000 });
             yield* TestClock.adjust(Duration.zero);
             const socket = yield* opened(sockets, 0);
-            socket.hear({ type: "state", mate: STATE, admission: ADMISSION, pingIntervalMs });
+            socket.hear({ type: "welcome", admission: ADMISSION, pingIntervalMs });
             yield* TestClock.adjust(Duration.millis(3 * pingIntervalMs - 1));
             assert.isFalse(socket.closed);
             assert.lengthOf(sockets, 1);
@@ -1002,17 +1011,12 @@ it.effect(
         Effect.gen(function* () {
           const { sockets } = yield* rig({ everyMs: 10_000_000 });
           const first = yield* opened(sockets, 0);
-          first.hear({ type: "state", mate: STATE, admission: ADMISSION, pingIntervalMs: 20_000 });
+          first.hear({ type: "welcome", admission: ADMISSION, pingIntervalMs: 20_000 });
           yield* TestClock.adjust(Duration.seconds(10));
           first.closeWith(4409);
           yield* TestClock.adjust(Duration.millis(30));
           const successor = yield* opened(sockets, 1);
-          successor.hear({
-            type: "state",
-            mate: STATE,
-            admission: ADMISSION,
-            pingIntervalMs: 30_000,
-          });
+          successor.hear({ type: "welcome", admission: ADMISSION, pingIntervalMs: 30_000 });
           yield* TestClock.adjust(Duration.zero);
           assert.isTrue(first.closed);
           // The old deadline passes while the successor has its own longer budget.
@@ -1089,7 +1093,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | Effect.andThen(SubscriptionRef.set(keyVerdict, undefined)), → Effect.andThen(Effect.void),
 it.effect(
-  "HL8: HQ's refusal of the key, with HQ's reason, stands until HQ next sends a state, and a refused key is dialled again only after the re-ask while its store stays put",
+  "HL8: HQ's refusal of the key, with HQ's reason, stands until HQ next sends a welcome, and a refused key is dialled again only after the re-ask while its store stays put",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -1116,7 +1120,7 @@ it.effect(
         const third = yield* opened(sockets, 2);
         admit(third);
         yield* TestClock.adjust(Duration.zero);
-        assert.deepStrictEqual(yield* link.standing, { kind: "linked", mate: STATE });
+        assert.deepStrictEqual(yield* link.standing, { kind: "linked" });
       }),
     ),
 );
@@ -1217,7 +1221,7 @@ it.effect(
       yield* Effect.scoped(
         Effect.gen(function* () {
           const { reader, sockets } = yield* keyRig;
-          hearState(sockets[0]!, ADMISSION_A);
+          hearWelcome(sockets[0]!, ADMISSION_A);
           yield* TestClock.adjust(Duration.zero);
           yield* requestWithMateKey(reader, () => Effect.succeed({ status: 401 }));
           yield* TestClock.adjust(Duration.zero);
@@ -1233,7 +1237,7 @@ it.effect(
         yield* Effect.scoped(
           Effect.gen(function* () {
             const { reader, sockets, connected, fs, storePath } = yield* keyRig;
-            hearState(sockets[0]!, ADMISSION_A);
+            hearWelcome(sockets[0]!, ADMISSION_A);
             yield* TestClock.adjust(Duration.zero);
             sockets[0]!.failRefusal = !rotate;
             yield* requestWithMateKey(reader, () => Effect.succeed({ status: 401 }));
@@ -1247,7 +1251,7 @@ it.effect(
             const next = yield* Queue.take(connected);
             next.emit("open");
             yield* TestClock.adjust(Duration.zero);
-            hearState(next, rotate ? ADMISSION_B : ADMISSION_A);
+            hearWelcome(next, rotate ? ADMISSION_B : ADMISSION_A);
             yield* TestClock.adjust(Duration.zero);
             assert.deepStrictEqual(next.sent, [
               storeHello(rotate ? "new-key" : "old-key"),
@@ -1262,7 +1266,7 @@ it.effect(
       yield* Effect.scoped(
         Effect.gen(function* () {
           const { reader, sockets, connected } = yield* keyRig;
-          hearState(sockets[0]!, ADMISSION_A);
+          hearWelcome(sockets[0]!, ADMISSION_A);
           yield* TestClock.adjust(Duration.zero);
           yield* requestWithMateKey(reader, () => Effect.succeed({ status: 401 }));
           yield* TestClock.adjust(Duration.zero);
@@ -1273,7 +1277,7 @@ it.effect(
           const next = yield* Queue.take(connected);
           next.emit("open");
           yield* TestClock.adjust(Duration.zero);
-          hearState(next, ADMISSION_A);
+          hearWelcome(next, ADMISSION_A);
           yield* TestClock.adjust(Duration.zero);
           assert.equal(next.sent.filter((frame) => frame.type === "key-refused").length, 1);
         }),
@@ -1291,7 +1295,7 @@ it.effect(
           Effect.gen(function* () {
             const { reader, sockets } = yield* keyRig;
             // HQ admitted the key, so a refusal of it would be told.
-            hearState(sockets[0]!, ADMISSION_A);
+            hearWelcome(sockets[0]!, ADMISSION_A);
             yield* TestClock.adjust(Duration.zero);
             const result = yield* requestWithMateKey(reader, () =>
               status === undefined ? Effect.fail("timeout") : Effect.succeed({ status }),
@@ -1512,7 +1516,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | id === undefined ? Effect.void : send({ type: "delivery-ack", id }); → Effect.void;
 it.effect(
-  "HL32: An automated task's frame HQ sent as a delivery is answered delivery-ack once the Mate worked it, after HQ's first state; breaks: HQ tells the task again on every link for a day, or takes it as heard before the Mate acted",
+  "HL32: An automated task's frame HQ sent as a delivery is answered delivery-ack once the Mate worked it, after HQ's welcome; breaks: HQ tells the task again on every link for a day, or takes it as heard before the Mate acted",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -1541,4 +1545,195 @@ it.effect(
         );
       }),
     ),
+);
+
+/** A state.json that records what the link wrote to it, every write failing while `failing`. */
+const stateFile = () => {
+  const file = { writes: [] as Array<string>, failing: false };
+  const wrote = (what: string) =>
+    Effect.sync(() => {
+      if (file.failing) return false;
+      file.writes.push(what);
+      return true;
+    });
+  return {
+    file,
+    mateState: {
+      linked: Effect.asVoid(wrote("linked")),
+      notLinked: () => Effect.void,
+      build: (id: string) => wrote(`build ${id}`),
+      wake: wrote("wake"),
+    },
+  };
+};
+
+const acksOf = (socket: FakeSocket) => socket.sent.filter((frame) => frame.type === "delivery-ack");
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | Effect.andThen(usage?.sender(frame.usage) ?? Effect.void), → Effect.andThen(usage?.sender(undefined) ?? Effect.void),
+it.effect(
+  "HL33: The usage sender HQ's welcome names is handed to the link's usage lane, and a welcome that names none hands it none; breaks: a Mate captures its usage for no Mate HQ knows, or keeps reporting to a sender HQ took away",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const senders: Array<unknown> = [];
+        const lane: UsageLane = {
+          ping: Effect.void,
+          sender: (usage) => Effect.sync(() => void senders.push(usage)),
+          receive: () => Effect.void,
+          run: Effect.never,
+        };
+        const { sockets } = yield* rig({ usage: { open: () => Effect.succeed(lane) } });
+        const sender = { capture: 3, report: 2, mateId: "mate-1", orgId: "org-1" };
+        const first = yield* opened(sockets, 0);
+        first.hear({ type: "welcome", admission: ADMISSION, usage: sender });
+        yield* TestClock.adjust(Duration.zero);
+        first.emit("close");
+        yield* TestClock.adjust(Duration.millis(30));
+        const second = yield* opened(sockets, 1);
+        second.hear({ type: "welcome", admission: ADMISSION });
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(senders, [sender, undefined]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | (frame.success.type === "welcome" || frame.success.type === "state") → frame.success.type === "welcome"
+it.effect(
+  "HL34: A link whose HQ sends its welcome and then a state, or a state alone, is up as one that heard the welcome: the overview goes once and the link is kept past the welcome's wait; breaks: a Mate dialling an HQ that still sends the state frame never links, or sends its overview twice",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { link, sockets } = yield* rig({ everyMs: 10_000_000 });
+        const first = yield* opened(sockets, 0);
+        first.hear({ type: "welcome", admission: ADMISSION });
+        first.hear({ type: "state", mate: STATE, admission: ADMISSION });
+        hqHolds(first);
+        yield* TestClock.adjust(Duration.zero);
+        first.emit("close");
+        yield* TestClock.adjust(Duration.millis(30));
+        const older = yield* opened(sockets, 1);
+        older.hear({ type: "state", mate: STATE, admission: ADMISSION });
+        hqHolds(older);
+        yield* TestClock.adjust(Duration.minutes(1));
+        assert.deepStrictEqual(
+          {
+            overviews: [first, older].map(
+              (socket) => socket.sent.filter(({ type }) => type === "overview").length,
+            ),
+            closed: older.closed,
+            standing: yield* link.standing,
+          },
+          { overviews: [1, 1], closed: false, standing: { kind: "linked" } },
+        );
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | Effect.flatMap((named) => (named ? ackDelivery(frame.delivery) : Effect.void)), → Effect.flatMap(() => ackDelivery(frame.delivery)),
+it.effect(
+  "HL35: A build HQ delivers is named in state.json and then acknowledged, while one the file could not name is not acknowledged; breaks: zcp never takes a build HQ sent, or HQ takes as delivered a build no file names",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { file, mateState } = stateFile();
+        const { sockets } = yield* rig({ mateState });
+        const socket = yield* linked(sockets, 0);
+        socket.hear({ type: "build", id: "build-7", delivery: deliveryIdOf(7) });
+        yield* TestClock.adjust(Duration.zero);
+        file.failing = true;
+        socket.hear({ type: "build", id: "build-8", delivery: deliveryIdOf(8) });
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(
+          { writes: file.writes, acks: acksOf(socket) },
+          {
+            writes: ["linked", "build build-7"],
+            acks: [{ type: "delivery-ack", id: deliveryIdOf(7) }],
+          },
+        );
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | return (options.mateState?.wake ?? Effect.succeed(true)).pipe( → return Effect.succeed(true).pipe(
+it.effect(
+  "HL36: A merge HQ delivers replaces state.json and is then acknowledged; breaks: zcp never learns the Mate's changes moved, or HQ takes the merge as told before zcp was woken",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { file, mateState } = stateFile();
+        const { sockets } = yield* rig({ mateState });
+        const socket = yield* linked(sockets, 0);
+        socket.hear({
+          type: "merged",
+          repo: "app",
+          sha: "b".repeat(40),
+          delivery: deliveryIdOf(7),
+        });
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(
+          { writes: file.writes, acks: acksOf(socket) },
+          { writes: ["linked", "wake"], acks: [{ type: "delivery-ack", id: deliveryIdOf(7) }] },
+        );
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | return Effect.andThen(ended, ackDelivery(frame.delivery)); → return ended;
+it.effect(
+  "HL37: A session HQ closes has its connections ended and the close acknowledged after, and an older HQ's close that names no delivery is ended unacknowledged; breaks: HQ tells a closed session again on every link, or a signed-out person keeps their connection",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const events: Array<string> = [];
+        const { sockets } = yield* rig({
+          end: (subject) =>
+            Effect.sync(() => void events.push("session" in subject ? subject.session : "all")),
+        });
+        const socket = yield* linked(sockets, 0);
+        socket.hear({ type: "close-session", sessionId: "s-1", delivery: deliveryIdOf(7) });
+        socket.hear({ type: "close-session", sessionId: "s-2" });
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(
+          { events, acks: acksOf(socket) },
+          { events: ["s-1", "s-2"], acks: [{ type: "delivery-ack", id: deliveryIdOf(7) }] },
+        );
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (automation !== undefined && !(yield* automation.known)) { → if (automation !== undefined) {
+it.effect(
+  "HL38: A Mate that holds no word on whether it is automated asks HQ's state once its welcome came and keeps HQ's answer, and one that holds it asks nothing; breaks: an automated Mate never works its tasks, or every link asks HQ for the Mate's whole state",
+  () =>
+    Effect.gen(function* () {
+      for (const known of [false, true]) {
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const asked = { count: 0 };
+            const heard: Array<boolean | undefined> = [];
+            const { sockets } = yield* rig({
+              automation: {
+                automated: Effect.sync(() => heard.at(-1) === true),
+                known: Effect.succeed(known),
+                heard: (mate) => Effect.sync(() => void heard.push(mate.automated)),
+                keysHeard: () => Effect.void,
+              },
+              mateRecord: Effect.sync(() => {
+                asked.count += 1;
+                return { automated: true };
+              }),
+            });
+            const socket = yield* opened(sockets, 0);
+            yield* TestClock.adjust(Duration.zero);
+            assert.strictEqual(asked.count, 0);
+            admit(socket);
+            yield* TestClock.adjust(Duration.zero);
+            assert.deepStrictEqual(
+              { asked: asked.count, heard },
+              known ? { asked: 0, heard: [] } : { asked: 1, heard: [true] },
+            );
+          }),
+        );
+      }
+    }),
 );

@@ -71,7 +71,7 @@ import {
   mateMessageNamesOf,
   mateMessageSenderName,
 } from "@t3tools/contracts";
-import type { KeyLinkUp, LinkedMate } from "@t3tools/shared/mateLink";
+import type { KeyLinkUp } from "@t3tools/shared/mateLink";
 import { leaseMayBeOf } from "@t3tools/shared/hqChanges";
 import {
   conversationOfBranch,
@@ -110,6 +110,7 @@ import { ZeropsAutomation } from "./ZeropsAutomation.ts";
 import { ZeropsLogins } from "./ZeropsLogins.ts";
 import { type MessageEntry, ZeropsMateMessageLedger } from "./ZeropsMateMessageLedger.ts";
 import { ZeropsMateOwner } from "./ZeropsMateOwner.ts";
+import { ZeropsMateState } from "./ZeropsMateState.ts";
 import { ZeropsProjectSigners } from "./ZeropsProjectSigners.ts";
 import { ZeropsStandUpReceipt } from "./ZeropsStandUpReceipt.ts";
 import { ZeropsTurnAdmission } from "./ZeropsTurnAdmission.ts";
@@ -125,7 +126,7 @@ export interface MessageLink {
   readonly receive: (message: MateMessage) => Effect.Effect<void>;
   /** HQ's `message-ack`: the end it recorded is told no more. */
   readonly ack: (id: string) => Effect.Effect<void>;
-  /** A new HQ state can resolve a conflict notice waiting for standing or its queued run. */
+  /** A move of the Mate's changes (a merge) can resolve a conflict notice waiting for standing or its queued run. */
   readonly standingChanged: Effect.Effect<void>;
   /** Once the link applied HQ's `signers`: every end HQ has not acknowledged, then each new one. */
   readonly run: Effect.Effect<never>;
@@ -137,7 +138,8 @@ export class ZeropsMateMessages extends Context.Service<
     /** A link's side, telling HQ through `send`. */
     readonly open: (
       send: (frame: MessageUp) => Effect.Effect<void>,
-      state: Effect.Effect<Option.Option<LinkedMate>>,
+      /** Whether the link is up: HQ's standing of a conflict is asked only then. */
+      linkUp: Effect.Effect<boolean>,
     ) => Effect.Effect<MessageLink>;
   }
 >()("t3/zerops/ZeropsMateMessages") {}
@@ -230,7 +232,7 @@ const endedUp = (id: string, entry: MessageEntry): EndedUp | undefined =>
 
 /**
  * What a message waits on before it is sent: admission, the stand-up's wait (its end), or HQ's
- * standing of a conflict (the link's next state).
+ * standing of a conflict (asked again at the next merge HQ delivers).
  */
 type MessageWait = AdmissionWait | "stand-up" | "standing";
 
@@ -294,12 +296,15 @@ export const make = Effect.gen(function* () {
   const standUp = yield* ZeropsStandUpReceipt;
   const crypto = yield* SecureRandom.SecureRandom;
   const readConflictStanding = yield* makeConflictNoticeRead;
-  let linkedMate = Effect.succeed(Option.none<LinkedMate>());
+  const hqState = yield* ZeropsMateState;
+  let linkUp = Effect.succeed(false);
   const conflictDelivery: ReadConflictDelivery = Effect.fnUntraced(function* (id, about) {
-    const standing = Option.isSome(yield* linkedMate)
-      ? yield* readConflictStanding(about)
-      : undefined;
-    return conflictNoticeDelivery(id, about, standing, Option.getOrUndefined(yield* linkedMate));
+    const standing = (yield* linkUp) ? yield* readConflictStanding(about) : undefined;
+    const verdict = conflictNoticeDelivery(id, about, standing, undefined);
+    if (typeof verdict === "string") return verdict;
+    // A settled notice is worded by how its change ended, which HQ's state says; silent, it waits.
+    const state = yield* hqState.current;
+    return state === null ? "wait" : conflictNoticeDelivery(id, about, standing, state);
   });
   /** What HQ's standing leaves of a message: a run, a wait, or the item of a settled conflict. */
   const deliveryOf = (message: MateMessage) => {
@@ -1042,9 +1047,9 @@ export const make = Effect.gen(function* () {
   yield* Queue.offer(wake, undefined);
   yield* Effect.forkScoped(Effect.forever(Effect.andThen(Queue.take(wake), look)));
 
-  const open: ZeropsMateMessages["Service"]["open"] = (send, state) =>
+  const open: ZeropsMateMessages["Service"]["open"] = (send, up) =>
     Effect.sync(() => {
-      linkedMate = state;
+      linkUp = up;
       return {
         receive: (message) => receive(message, send),
         ack,

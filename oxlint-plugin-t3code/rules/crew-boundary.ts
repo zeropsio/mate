@@ -42,7 +42,7 @@ const CREW_ALLOWED_OUTSIDE: ReadonlySet<string> = new Set([
   "apps/server/src/zerops/ZeropsCli.ts",
   "apps/server/src/zerops/ZeropsEnvironment.ts",
   "apps/server/src/zerops/ZeropsLogins.ts",
-  "apps/server/src/zerops/ZeropsMateChanges.ts",
+  "apps/server/src/zerops/ZeropsMateState.ts",
   "apps/server/src/zerops/ZeropsRepositorySource.ts",
   "apps/server/src/zerops/ZeropsTurnAdmission.ts",
   "apps/server/src/zerops/ZeropsWorkspaceAccess.ts",

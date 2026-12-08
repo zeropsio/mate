@@ -14,7 +14,7 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *   the first frame (`hello`, with the service's label); nothing goes in the URL. The HQ is the one
  *   the server was started with (`ZeropsEnvironment.hqOrigin`). While the container holds no key,
  *   nothing is dialled and the link waits as after a failed one.
- * - **Up values:** once HQ answered the hello with its first state and named what it holds of
+ * - **Up values:** once HQ answered the hello with its `welcome` and named what it holds of
  *   this server run (`acked`, by the hello's `run`), the values HQ does not hold, each with a
  *   version raised within the run: the overview (`summary`, `summaryOutbox.ts`): whole when HQ
  *   holds none of the run's, else only the sections that changed, at most once per
@@ -30,9 +30,17 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *   (`chief`, to `ZeropsChiefRestart`, which rotates every session on a new version), the
  *   credentials and an automated Mate's keys, each held at its version (`ZeropsLinkValues`) once
  *   its writer kept it; the hello names those versions, and HQ sends only another.
- * - **Down:** the Mate's state as HQ holds it, kept here for whoever asks and handed on to
- *   `ZeropsAutomation` (whether the Mate is automated); every state, decoded or not, marks the
- *   link up in `ZeropsMateStateFile`, where zcp reads it; tickets (`ticket`), each with the role HQ read for
+ * - **Opening:** HQ's `welcome` names the admission of the key the link presented, its ping
+ *   period and the link's usage sender (handed to the usage lane); from it the link is up, and the
+ *   welcome, decoded or not, marks it up in `ZeropsMateStateFile`, where zcp wakes. A `state` an HQ
+ *   still sends is read for the same fields alone. The Mate's state itself is HQ's, asked by
+ *   whoever needs it (`ZeropsMateState`); the link asks it at an opening only while the Mate holds
+ *   no word on whether it is automated (`ZeropsAutomation`).
+ * - **Down deliveries,** each acted on, then answered `delivery-ack`: a Preview build HQ queued
+ *   (`build`), named in the state file, whose replacement wakes zcp to take it; a merge that moved
+ *   `main` (`merged`), which replaces the state file and wakes the conflict notices; a session HQ
+ *   ended (`close-session`), whose connections and tickets end.
+ * - **Down:** tickets (`ticket`), each with the role HQ read for
  *   its person at Zerops, kept and answered `ticket-ack`, or not at all when the key it came
  *   under was refused, which closes the link and leaves HQ to answer it; the
  *   Mate's Git credential (`git-credential`), handed on to
@@ -41,29 +49,29 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *   follow-ups people say on them (`task-message`) and their stops (`task-stop`), worked by
  *   `ZeropsTasks`, whose reports go up as `task-state` — the latest task's first on every link —
  *   each frame HQ sent as a delivery answered `delivery-ack` once worked,
- *   and only on a link whose HQ said in its state that the Mate is automated. A `task` with
+ *   and only on a link of a Mate HQ said is automated. A `task` with
  *   `taken:true` goes through the person's main conversation, which tells HQ when its brief
- *   reaches the agent. A task's frame told before HQ's first state on a link is held until it
+ *   reaches the agent. A task's frame told before HQ's welcome on a link is held until it
  *   comes ({@link HQ_TASK_HOLD}). The
  *   messages the person's other Mates send (`message`), held the same way, are worked by
  *   `ZeropsMateMessages`, which answers `message-taken` once it kept one, and whose ends go up
  *   as `message-ended`, every one HQ has not acknowledged (`message-ack`) told again on each
- *   link from its first state. The
+ *   link from its welcome. The
  *   operator's command (`command`) is run aside (`zeropsLinkCommand.ts`) and its `command-result`
  *   goes up the link stated when it ends, or nowhere. An older
  *   HQ's `access` frame is read past like any frame this build cannot decode, and a ticket that
  *   does not decode is logged by the path that failed, never by a value.
- * - **Closed:** the Mate is not linked until HQ's first state on the next link. HQ names why
+ * - **Closed:** the Mate is not linked until HQ's welcome on the next link. HQ names why
  *   (`MateLinkClosed`). A refused key (`4401`) or one HQ does not admit
- *   (`4403`, its code the reason) is the Mate's standing until HQ next sends its state, and so is
+ *   (`4403`, its code the reason) is the Mate's standing until HQ next welcomes a link, and so is
  *   an admission that could not resolve the key (`1011`, {@link KEY_UNRESOLVED}) unless a refusal
  *   stands; a link superseded by the Mate's own newer one (`4409`) is expected.
- * - **A dead key:** each state names the admission of the key its link presented. Zerops refusing
+ * - **A dead key:** each welcome names the admission of the key its link presented. Zerops refusing
  *   that key outright (`401`) to a request started under the admission HQ last named, while the
  *   env still holds it, or HQ closing `4401 key_refused`, marks that admission dead first; then
  *   everyone's connections and tickets end (`ZeropsConnections`), and the Mate tells HQ
- *   `key-refused` on the link that named it and again on each state naming it, until a state names
- *   another admission. A refusal from before HQ's first state names no admission and is dropped.
+ *   `key-refused` on the link that named it and again on each welcome naming it, until one names
+ *   another admission. A refusal from before HQ's first welcome names no admission and is dropped.
  *
  * A link that closes or never opens is tried again after a growing wait; one superseded (`4409`)
  * after the shortest. A refused key (`4401`, `4403`) is HQ's answer to that key in that project's
@@ -85,7 +93,7 @@ import {
   type UpValueKind,
   KeyLinkUp,
   type KeyNotAdmitted,
-  type LinkedMate,
+  type HqMateState,
   KEY_UNRESOLVED,
   linkFrameBytes,
   LINK_COMMAND_PROTOCOL,
@@ -159,6 +167,7 @@ import { ZeropsObserveCredentialFile } from "./ZeropsObserveCredentialFile.ts";
 import { ZeropsMateKey, type ZeropsMateKeyReader } from "./ZeropsMateKey.ts";
 import type { ZeropsKeyRefusal } from "./ZeropsKeyRefusal.ts";
 import { ZeropsAutomation } from "./ZeropsAutomation.ts";
+import { ZeropsMateState } from "./ZeropsMateState.ts";
 import { ZeropsTasks } from "./ZeropsTasks.ts";
 import { ZeropsMateMessages } from "./ZeropsMateMessages.ts";
 import { makeLinkCommands } from "./zeropsLinkCommand.ts";
@@ -212,7 +221,7 @@ export interface LinkClose {
  */
 export type HqStanding =
   /**
-   * No link has heard HQ's state: none is up yet or the last one ended; or HQ refused the key, why
+   * No link has heard HQ's welcome: none is up yet or the last one ended; or HQ refused the key, why
    * as HQ's close reason; or the Mate does not dial because it does not know its public origin
    * (`withheld`).
    */
@@ -222,10 +231,10 @@ export type HqStanding =
       readonly withheld?: "no_public_origin";
       readonly unresolved?: true;
     }
-  /** The Mate as HQ last sent it on the link that is up. */
-  | { readonly kind: "linked"; readonly mate: LinkedMate };
+  /** A link HQ welcomed is up. */
+  | { readonly kind: "linked" };
 
-/** HQ's word on the key at the latest admission that closed a link, until HQ next sends its state. */
+/** HQ's word on the key at the latest admission that closed a link, until HQ next welcomes one. */
 type KeyVerdict = { readonly refusal: string } | { readonly unresolved: true };
 
 /** The close code HQ supersedes a link with: the Mate's own newer link took over. */
@@ -311,7 +320,7 @@ interface InventorySource {
 }
 
 interface ZeropsHqLinkOptions {
-  /** Where the update drain asks HQ's policy: this link installs its ask from its first state. */
+  /** Where the update drain asks HQ's policy: this link installs its ask from its welcome. */
   readonly autoUpdatePolicy?: Pick<MateAutoUpdatePolicy["Service"], "open">;
   readonly health?: Stream.Stream<MateHealth>;
   readonly usage?: UsageLink;
@@ -358,15 +367,10 @@ interface ZeropsHqLinkOptions {
   /** Ends a session HQ closed, or everyone's once the key is dead (`ZeropsConnections.end`). */
   readonly end?: (subject: ConnectionSubject) => Effect.Effect<void>;
   /**
-   * Hands on whether the link is up: from its first state to its end (`ZeropsConnections.linked`,
+   * Hands on whether the link is up: from its welcome to its end (`ZeropsConnections.linked`,
    * where connections end for their grant only while it is up).
    */
   readonly linked?: (up: boolean) => Effect.Effect<void>;
-  /**
-   * Every HQ session the Mate holds now, each once, read for every hello: HQ closes each of them
-   * it no longer holds live (`ZeropsConnections.heldSessions`).
-   */
-  readonly heldSessions: Effect.Effect<ReadonlyArray<string>>;
   /** Hands on whom HQ's `owner` value names, `null` for none (`ZeropsMateOwner.named`). */
   readonly owner?: (userId: ZeropsUserId | null) => Effect.Effect<void>;
   /** The down values the Mate holds, by HQ's version (`ZeropsLinkValues`); none: held in memory. */
@@ -381,12 +385,17 @@ interface ZeropsHqLinkOptions {
   readonly observeCredential?: (credential: string | null) => Effect.Effect<boolean>;
   /** The fingerprint of the Observe credential held now, read afresh for every dial; HQ mints none while it names a live one. */
   readonly observeFingerprint?: Effect.Effect<Option.Option<string>>;
-  /** Keeps how the link stands where zcp reads it; none: no file. */
-  readonly mateState?: Pick<MateStateFile, "linked" | "notLinked">;
+  /** Keeps how the link stands and the builds HQ delivered where zcp wakes; none: no file. */
+  readonly mateState?: Pick<MateStateFile, "linked" | "notLinked" | "build" | "wake">;
   /** Hands on HQ's `chief` value at its version: the project its mark names, or none. */
   readonly chief?: (version: number, projectId: string | null) => Effect.Effect<void>;
   /** Hands on HQ's word on the Mate and the organization's keys (`ZeropsAutomation`). */
-  readonly automation?: Pick<ZeropsAutomation["Service"], "heard" | "keysHeard">;
+  readonly automation?: Pick<
+    ZeropsAutomation["Service"],
+    "automated" | "known" | "heard" | "keysHeard"
+  >;
+  /** The Mate's state as HQ answers now, `null` while silent (`ZeropsMateState`). */
+  readonly mateRecord?: Effect.Effect<Pick<HqMateState, "automated"> | null>;
   /** Works the tasks HQ hands an automated Mate, and says how each stands (`ZeropsTasks`). */
   readonly tasks?: ZeropsTasks["Service"];
   /** Works the messages the person's other Mates send, and says how each ended (`ZeropsMateMessages`). */
@@ -407,7 +416,7 @@ export class ZeropsHqLink extends Context.Service<
   {
     /** Where the Mate stands with its HQ now. */
     readonly standing: Effect.Effect<HqStanding>;
-    /** Fires whenever `standing` may have moved: each state HQ sends, each link's end, each word it closes on the key. */
+    /** Fires whenever `standing` may have moved: each welcome HQ sends, each link's end, each word it closes on the key. */
     readonly changes: Stream.Stream<void>;
   }
 >()("t3/zerops/ZeropsHqLink") {}
@@ -575,9 +584,9 @@ const makeInventoryReporter = (source: InventorySource) =>
     };
   });
 
-/** A `state` frame, read past what of it this build cannot decode. */
-const decodeHeardState = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ type: Schema.Literal("state") })),
+/** HQ's opening of a link (`welcome`, or a `state`), read past what of it this build cannot decode. */
+const decodeHeardOpening = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ type: Schema.Literals(["welcome", "state"]) })),
 );
 /** The task a `task` frame names, read past what of it the Mate cannot decode. */
 const decodeNamedTask = Schema.decodeUnknownOption(
@@ -621,7 +630,7 @@ type SocketEvent =
 
 type HandshakeSignals = {
   readonly opened: Deferred.Deferred<void>;
-  readonly firstState: Deferred.Deferred<void>;
+  readonly welcomed: Deferred.Deferred<void>;
 };
 
 /** How one link closed, once it does. */
@@ -631,15 +640,14 @@ export const makeZeropsHqLink = (
   options: ZeropsHqLinkOptions,
 ): Effect.Effect<ZeropsHqLink["Service"], never, Scope.Scope> =>
   Effect.gen(function* () {
-    // Whether a link is up, and the Mate as it last said: some from a link's first decoded state
-    // to that link's end.
-    const state = yield* SubscriptionRef.make<Option.Option<LinkedMate>>(Option.none());
+    // Whether a link is up: from a link's decoded welcome to that link's end.
+    const up = yield* SubscriptionRef.make(false);
     const keyVerdict = yield* SubscriptionRef.make<KeyVerdict | undefined>(undefined);
-    // The admission HQ last named in a state, and the key the link presented for it: kept across
+    // The admission HQ last named in a welcome, and the key the link presented for it: kept across
     // this process's links. Its key once refused, it is `fenced` until a state names another.
     let admitted: { readonly admission: string; readonly key: string } | undefined;
     let fenced: string | undefined;
-    // The link that heard the latest state, until it ends: where `key-refused` goes.
+    // The link that heard the latest welcome, until it ends: where `key-refused` goes.
     let reportTo: ((message: KeyLinkUp) => Effect.Effect<void>) | undefined;
     /** A ticket's admission is live unless it is the fenced one; asked where it is used. */
     const liveness = (): AdmissionLive => {
@@ -660,7 +668,7 @@ export const makeZeropsHqLink = (
           Effect.gen(function* () {
             const current = admitted;
             // Only a refusal of the key HQ admitted, which the env still holds, by a request
-            // started under that admission: one from before HQ's first state, of an older
+            // started under that admission: one from before HQ's first welcome, of an older
             // admission or of a key rotated meanwhile accuses nobody.
             if (
               current === undefined ||
@@ -745,8 +753,11 @@ export const makeZeropsHqLink = (
         lastInboundAt = clock.monotonicTimeNanosUnsafe();
         const raw = String(event.data);
         const frame = decodeDown(raw);
-        if (Result.isSuccess(frame) && frame.success.type === "state") {
-          Deferred.doneUnsafe(handshake.firstState, Effect.void);
+        if (
+          Result.isSuccess(frame) &&
+          (frame.success.type === "welcome" || frame.success.type === "state")
+        ) {
+          Deferred.doneUnsafe(handshake.welcomed, Effect.void);
           if (frame.success.pingIntervalMs !== undefined) {
             // The first announcement owns this generation's cadence; older HQs never arm it.
             Deferred.doneUnsafe(pingInterval, Effect.succeed(frame.success.pingIntervalMs));
@@ -796,9 +807,6 @@ export const makeZeropsHqLink = (
       const observeFingerprint = yield* (
         options.observeFingerprint ?? Effect.succeed(Option.none<string>())
       );
-      // Read once the last link's ticket work has ended with its scope, and before HQ sends this
-      // one a ticket, which it does only after the hello.
-      const heldSessionIds = yield* options.heldSessions;
       yield* send({
         type: "hello",
         key,
@@ -809,7 +817,7 @@ export const makeZeropsHqLink = (
         ...(Option.isSome(observeFingerprint)
           ? { observeFingerprint: observeFingerprint.value }
           : {}),
-        heldSessionIds,
+        heldSessionIds: [],
       });
       // The Mate ends this link itself: its key changed, or HQ sent a ticket under a dead key.
       const ending = yield* Deferred.make<LinkClose>();
@@ -826,16 +834,17 @@ export const makeZeropsHqLink = (
         : Effect.never;
 
       const usage = options.usage ? yield* options.usage.open(send) : undefined;
-      // Whether HQ's latest state on this link says the Mate is automated: only then are tasks
-      // reported on it.
+      // Whether HQ said the Mate is automated, as the Mate holds it once this link asked HQ where
+      // it held no word: only then are tasks reported on it.
       const automatedHere = yield* Ref.make(false);
+      const automationRead = yield* Deferred.make<boolean>();
       const reportTask = (report: MateTaskReport) =>
         Effect.flatMap(Ref.get(automatedHere), (automated) =>
           automated ? send({ type: "task-state", report }) : Effect.void,
         );
       const tasks = options.tasks ? yield* options.tasks.open(reportTask, send) : undefined;
       const messages = options.messages
-        ? yield* options.messages.open(send, SubscriptionRef.get(state))
+        ? yield* options.messages.open(send, SubscriptionRef.get(up))
         : undefined;
       let requestSerial = 0;
       const policyRequests = new Map<string, Deferred.Deferred<HqAutoUpdatePolicy>>();
@@ -852,7 +861,7 @@ export const makeZeropsHqLink = (
       });
 
       const answered = yield* Deferred.make<void>();
-      // HQ counts nothing the Mate says before it admitted the key with its first state.
+      // HQ counts nothing the Mate says before it admitted the key with its welcome.
       const onceAnswered = <A, E>(effect: Effect.Effect<A, E>) =>
         Deferred.await(answered).pipe(Effect.andThen(effect));
       // What HQ holds of this run's up values, from its `acked`: nothing goes up before it.
@@ -936,11 +945,25 @@ export const makeZeropsHqLink = (
                 ),
               ),
             );
-      // The tasks' reports, from HQ's first state on, on a link whose HQ does automated Mates.
+      // HQ's word on whether the Mate is automated, asked once its welcome came while the Mate
+      // holds none: a Mate made automated says so at its first link, and never asks again.
+      const learnAutomated = onceAnswered(
+        Effect.gen(function* () {
+          const automation = options.automation;
+          if (automation !== undefined && !(yield* automation.known)) {
+            const record = yield* options.mateRecord ?? Effect.succeed(null);
+            if (record !== null) yield* automation.heard(record);
+          }
+          const automated = automation === undefined ? false : yield* automation.automated;
+          yield* Ref.set(automatedHere, automated);
+          yield* Deferred.succeed(automationRead, automated);
+        }),
+      );
+      // The tasks' reports, from HQ's welcome on, on the link of a Mate HQ said is automated.
       const reporting =
         tasks === undefined
           ? Effect.never
-          : onceAnswered(Ref.get(automatedHere)).pipe(
+          : Deferred.await(automationRead).pipe(
               Effect.flatMap((automated) => (automated ? tasks.run : Effect.never)),
             );
       // A wake per change, the ones heard while the overview is read or held back folded into one;
@@ -998,8 +1021,8 @@ export const makeZeropsHqLink = (
       const onceStated = (heard: Effect.Effect<void>) =>
         Effect.asVoid(Effect.forkChild(afterState(heard)));
       const taskFrames = yield* Semaphore.make(1);
-      // Join this lane in socket order, even while waiting for HQ's first state. Pictures or
-      // receipts can wait here while the link keeps handling its state, pings and other frames.
+      // Join this lane in socket order, even while waiting for HQ's welcome. Pictures or
+      // receipts can wait here while the link keeps handling its welcome, pings and other frames.
       const taskFrame = (heard: Effect.Effect<void>) =>
         Effect.gen(function* () {
           const expires = (yield* Clock.currentTimeMillis) + Duration.toMillis(HQ_TASK_HOLD);
@@ -1010,6 +1033,23 @@ export const makeZeropsHqLink = (
         });
       const heldAt = (kind: VersionOnlyKind, version: number | undefined) =>
         version === undefined ? Effect.void : values.held(kind, version);
+      /** HQ opened this link: its `welcome`, or a `state` an HQ still sends, read for the same fields. */
+      const opening = (frame: Extract<KeyLinkDown, { type: "welcome" | "state" }>) =>
+        // One naming the dead admission has not heard the refusal: it is told again. One naming
+        // another is a new admission, even of the same key, and lifts the fence.
+        Effect.sync(() => {
+          admitted = { admission: frame.admission, key };
+          reportTo = send;
+          if (fenced !== frame.admission) fenced = undefined;
+          return fenced !== undefined;
+        }).pipe(
+          Effect.flatMap((dead) => (dead ? send({ type: "key-refused" }) : Effect.void)),
+          Effect.andThen(SubscriptionRef.set(up, true)),
+          Effect.andThen(options.linked?.(true) ?? Effect.void),
+          Effect.andThen(SubscriptionRef.set(keyVerdict, undefined)),
+          Effect.andThen(Deferred.succeed(answered, undefined)),
+          Effect.andThen(usage?.sender(frame.usage) ?? Effect.void),
+        );
       const receive = (frame: KeyLinkDown): Effect.Effect<void> => {
         switch (frame.type) {
           case "auto-update-policy": {
@@ -1020,25 +1060,12 @@ export const makeZeropsHqLink = (
           }
           case "ping":
             return send({ type: "pong" }).pipe(Effect.andThen(usage?.ping ?? Effect.void));
+          case "welcome":
+            return opening(frame);
           case "state":
-            // A state naming the dead admission has not heard the refusal: it is told again. One
-            // naming another is a new admission, even of the same key, and lifts the fence.
-            return Effect.sync(() => {
-              admitted = { admission: frame.admission, key };
-              reportTo = send;
-              if (fenced !== frame.admission) fenced = undefined;
-              return fenced !== undefined;
-            }).pipe(
-              Effect.flatMap((dead) => (dead ? send({ type: "key-refused" }) : Effect.void)),
-              Effect.andThen(SubscriptionRef.set(state, Option.some(frame.mate))),
-              Effect.andThen(options.linked?.(true) ?? Effect.void),
-              Effect.andThen(SubscriptionRef.set(keyVerdict, undefined)),
-              Effect.andThen(Ref.set(automatedHere, frame.mate.automated === true)),
-              Effect.andThen(options.automation?.heard(frame.mate) ?? Effect.void),
-              Effect.andThen(messages?.standingChanged ?? Effect.void),
-              Effect.andThen(Deferred.succeed(answered, undefined)),
-              Effect.andThen(usage?.state(frame) ?? Effect.void),
-            );
+            // An HQ's state after its welcome: read for the opening's fields alone, and as a
+            // move of the Mate's changes, which a conflict notice waits on.
+            return opening(frame).pipe(Effect.andThen(messages?.standingChanged ?? Effect.void));
           case "owner":
             return values
               .holdOwner(frame.version, frame.userId)
@@ -1052,6 +1079,18 @@ export const makeZeropsHqLink = (
           }
           case "delivery-ack":
             return Effect.sync(() => void upUnacked.delete(frame.id));
+          case "build":
+            // Named in the file first: its replacement wakes zcp to take the build; one the file
+            // could not name is told again on the next link.
+            return (options.mateState?.build(frame.id) ?? Effect.succeed(true)).pipe(
+              Effect.flatMap((named) => (named ? ackDelivery(frame.delivery) : Effect.void)),
+            );
+          case "merged":
+            // What moved is HQ's to answer: zcp, woken, asks it, and so does a conflict notice.
+            return (options.mateState?.wake ?? Effect.succeed(true)).pipe(
+              Effect.tap(() => messages?.standingChanged ?? Effect.void),
+              Effect.flatMap((woken) => (woken ? ackDelivery(frame.delivery) : Effect.void)),
+            );
           case "acked":
             // Another run's versions name nothing this run sent.
             return Effect.suspend(() => {
@@ -1125,8 +1164,11 @@ export const makeZeropsHqLink = (
                   ),
                   Effect.asVoid,
                 );
-          case "close-session":
-            return options.end?.({ session: frame.sessionId }) ?? Effect.void;
+          case "close-session": {
+            // Acknowledged once the session's connections closed; an older HQ's names no delivery.
+            const ended = options.end?.({ session: frame.sessionId }) ?? Effect.void;
+            return Effect.andThen(ended, ackDelivery(frame.delivery));
+          }
           case "command":
             // Run aside, past this link's end, so pings and the frames after it are not held back.
             return options.command === undefined
@@ -1168,23 +1210,26 @@ export const makeZeropsHqLink = (
           if (event._tag === "close") return event.close;
           if (event._tag !== "message") continue;
           const frame = event.frame;
-          // The raw frame, ahead of the decode: a state a newer HQ sent still says the link is up.
+          // The raw frame, ahead of the decode: an opening a newer HQ sent still says the link is
+          // up.
           const stated =
-            Result.isFailure(frame) || frame.success.type === "state"
-              ? decodeHeardState(event.raw)
+            Result.isFailure(frame) ||
+            frame.success.type === "welcome" ||
+            frame.success.type === "state"
+              ? decodeHeardOpening(event.raw)
               : Option.none();
           if (Option.isSome(stated) && options.mateState !== undefined) {
-            yield* options.mateState.linked(event.at);
+            yield* options.mateState.linked;
           }
           if (Result.isSuccess(frame)) yield* receive(frame.success);
           else if (Option.isSome(stated)) {
-            yield* Effect.logWarning("zerops hq link: could not read a state HQ sent", {
+            yield* Effect.logWarning("zerops hq link: could not read HQ's opening", {
               error: frame.failure.message,
             });
           } else yield* undecoded(event.raw, frame.failure);
         }
       });
-      // This link carries the commands' results from HQ's first state until it ends.
+      // This link carries the commands' results from HQ's welcome until it ends.
       const carrying = onceAnswered(
         Effect.acquireUseRelease(
           Effect.sync(() => {
@@ -1209,12 +1254,13 @@ export const makeZeropsHqLink = (
               inventory,
               signedIn,
               ...(usage ? [onceAnswered(usage.run)] : []),
+              learnAutomated,
               reporting,
-              // Ends HQ has not acknowledged, from its first state.
+              // Ends HQ has not acknowledged, from its welcome.
               ...(messages === undefined ? [] : [onceAnswered(messages.run)]),
               keyRefusals,
               carrying,
-              // The update drain asks this link's HQ from its first state until it ends.
+              // The update drain asks this link's HQ from its welcome until it ends.
               ...(options.autoUpdatePolicy === undefined
                 ? []
                 : [
@@ -1244,17 +1290,15 @@ export const makeZeropsHqLink = (
     const runOnce = Effect.scoped(
       Effect.gen(function* () {
         const opened = yield* Deferred.make<void>();
-        const firstState = yield* Deferred.make<void>();
+        const welcomed = yield* Deferred.make<void>();
         const run = Effect.gen(function* () {
-          const link = yield* openLink({ opened, firstState });
+          const link = yield* openLink({ opened, welcomed });
           if (Result.isFailure(link)) return { opened: false, ended: link.failure } as const;
           const close = yield* link.success;
-          return { opened: true, close, stated: yield* Deferred.isDone(firstState) } as const;
+          return { opened: true, close, stated: yield* Deferred.isDone(welcomed) } as const;
         });
         const handshake = Deferred.await(opened).pipe(
-          Effect.andThen(
-            Deferred.await(firstState).pipe(Effect.timeoutOption(HQ_HANDSHAKE_BUDGET)),
-          ),
+          Effect.andThen(Deferred.await(welcomed).pipe(Effect.timeoutOption(HQ_HANDSHAKE_BUDGET))),
           Effect.flatMap((received) =>
             Option.isSome(received)
               ? Effect.never
@@ -1282,7 +1326,7 @@ export const makeZeropsHqLink = (
           );
           const close = "close" in ran ? ran.close : undefined;
           const heard = verdictOf(close);
-          yield* SubscriptionRef.set(state, Option.none());
+          yield* SubscriptionRef.set(up, false);
           yield* options.linked?.(false) ?? Effect.void;
           if (keyRefused(close)) yield* fenceAdmission(admitted?.admission);
           const ended = "ended" in ran ? ran.ended : undefined;
@@ -1357,27 +1401,26 @@ export const makeZeropsHqLink = (
         const word = yield* SubscriptionRef.get(keyVerdict);
         if (word !== undefined && "refusal" in word)
           return { kind: "not-linked", refusal: word.refusal } as const;
-        const held = yield* SubscriptionRef.get(state);
-        if (Option.isSome(held)) return { kind: "linked", mate: held.value } as const;
+        if (yield* SubscriptionRef.get(up)) return { kind: "linked" } as const;
         return word === undefined
           ? ({ kind: "not-linked" } as const)
           : ({ kind: "not-linked", unresolved: true } as const);
       }),
       changes: Stream.merge(
-        Stream.map(SubscriptionRef.changes(state), () => undefined),
+        Stream.map(SubscriptionRef.changes(up), () => undefined),
         Stream.map(SubscriptionRef.changes(keyVerdict), () => undefined),
       ),
     });
   });
 
-/** Time after the socket opens for HQ to admit the key and send its first state. */
+/** Time after the socket opens for HQ to admit the key and send its welcome. */
 const HQ_HANDSHAKE_BUDGET = Duration.seconds(30);
 /** How long a refused key waits, with no change of its store, before the Mate asks HQ again. */
 export const REFUSAL_REASK = Duration.millis(MATE_REFUSAL_REASK_MS);
 /** How long an admitted link must stay up before the next reconnect starts from the shortest wait. */
 const LINK_STABLE_MS = 30_000;
 /**
- * How long a task told before HQ's first state on a link waits for it; HQ tells a task again
+ * How long a task told before HQ's welcome on a link waits for it; HQ tells a task again
  * when the Mate has not answered it.
  */
 export const HQ_TASK_HOLD = Duration.seconds(30);
@@ -1499,7 +1542,6 @@ export const layer = (
         ticket: connections.ticket,
         end: connections.end,
         linked: connections.linked,
-        heldSessions: connections.heldSessions,
         // HQ's `owner` value is where the Mate learns whose it is: the one source behind `ZeropsMateOwner`.
         owner: owner.named,
         values: linkValues,
@@ -1520,6 +1562,7 @@ export const layer = (
           keptVersion: Option.fromNullishOr(linkValues.kept.chief?.version),
         })).heard,
         automation: yield* ZeropsAutomation,
+        mateRecord: (yield* ZeropsMateState).current,
         tasks: yield* ZeropsTasks,
         crewsHold: crew.heldTasks ?? NO_HELD_TASKS,
         crewsLetGo: crew.letGoOfTask ?? NOTHING_TO_LET_GO,

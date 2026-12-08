@@ -47,7 +47,7 @@ import * as ZeropsMateAttentionModule from "./ZeropsMateAttention.ts";
 import * as ZeropsGitCredentialModule from "./ZeropsGitCredential.ts";
 import * as ZeropsObserveCredentialFileModule from "./ZeropsObserveCredentialFile.ts";
 import * as ZeropsProjectFeedModule from "./ZeropsProjectFeed.ts";
-import * as ZeropsMateChangesModule from "./ZeropsMateChanges.ts";
+import * as ZeropsMateStateModule from "./ZeropsMateState.ts";
 import * as ZeropsLinkValuesModule from "./ZeropsLinkValues.ts";
 import * as ZeropsMateOwnerModule from "./ZeropsMateOwner.ts";
 import * as ZeropsMateKeyModule from "./ZeropsMateKey.ts";
@@ -415,8 +415,9 @@ const liveLayer = Layer.mergeAll(
   // The Mate's Git credential, held in memory: one instance, written by the link and read by
   // the setup's git step, so both see the same credential.
   Layer.provide(ZeropsGitCredentialModule.layer),
-  // The Mate's changes, asked of HQ by the crew's presses.
-  Layer.provide(ZeropsMateChangesModule.layer),
+  // The Mate's own state, asked of HQ by the crew's presses, the stand-up, the link and the
+  // messages, each when it needs it.
+  Layer.provide(ZeropsMateStateModule.layer),
   Layer.provide(ZeropsObserveCredentialFileModule.layer),
   // Who signed each login in, as this server saw it: one store, written by the login walker
   // and read by the gate, the feeds, the setup and the link to HQ.

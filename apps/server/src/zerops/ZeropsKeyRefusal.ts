@@ -5,7 +5,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 
 /**
  * Kept in memory only: a refusal belongs to the key sent on that request and to the admission HQ
- * had last named when the request started, none before HQ's first state (`ZeropsHqLink` decides).
+ * had last named when the request started, none before HQ's welcome (`ZeropsHqLink` decides).
  */
 export interface KeyRefusal {
   readonly refusedKey: string;

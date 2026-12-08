@@ -1,4 +1,3 @@
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
@@ -10,11 +9,14 @@ import { writeFileStringAtomically } from "../atomicWrite.ts";
 const MateStateDocument = Schema.Struct({
   link: Schema.Literals(["linked", "not-linked"]),
   reason: Schema.optionalKey(Schema.String),
-  heardAt: Schema.NullOr(Schema.String),
+  builds: Schema.Array(Schema.String),
 });
 type MateStateDocument = typeof MateStateDocument.Type;
 
 const encodeDocument = Schema.encodeEffect(Schema.fromJsonString(MateStateDocument));
+
+/** How many delivered build ids the file names: the latest; zcp reads the builds from HQ. */
+const BUILDS_NAMED = 32;
 
 /** Why the Mate is not linked now that a link ended, was refused, or could not be dialled. */
 export type MateLinkEnd =
@@ -25,55 +27,88 @@ export type MateLinkEnd =
   | "no_key";
 
 export interface MateStateFile {
-  /** A `state` frame arrived at `heardAtMs`. */
-  readonly linked: (heardAtMs: number) => Effect.Effect<void>;
+  /** HQ opened the link (its `welcome`, or a `state`): replaced even when nothing in it changed. */
+  readonly linked: Effect.Effect<void>;
   readonly notLinked: (reason: MateLinkEnd) => Effect.Effect<void>;
+  /** HQ delivered the Preview build `id`; whether the file now names it. */
+  readonly build: (id: string) => Effect.Effect<boolean>;
+  /** HQ delivered a merge: the file replaced as it stands; whether it was. */
+  readonly wake: Effect.Effect<boolean>;
 }
 
 /**
- * Whether the Mate's link is up, and when it last heard HQ's state, in the one file zcp reads
- * (zcp `docs/spec-mate.md` §2.8): `{link, reason?, heardAt}`, replaced whole in one rename, so zcp
- * never reads half of one. The Mate's state itself is HQ's: zcp asks HQ for it, the file carries
- * none. A start writes `not-linked`, `starting`; the scope's end writes `stopped`.
+ * How the Mate's link stands and the Preview builds HQ delivered, in the one file zcp reads
+ * (zcp `docs/spec-mate.md` §2.8): `{link, reason?, builds}`, replaced whole in one rename, so zcp
+ * never reads half of one. zcp reads nothing in it: each replacement wakes it to ask HQ, so the
+ * link's opening, each build HQ delivers and each merge replace it even when its contents stay.
+ * Only a dial loop retrying with the same reason replaces nothing. A start writes `not-linked`,
+ * `starting`; the scope's end writes `stopped`.
  */
 export const makeMateStateFile = (at: string) =>
   Effect.gen(function* () {
     const writes = yield* Semaphore.make(1);
     const fileServices = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
-    let heardAt: string | null = null;
-    // A dial loop retrying with the same reason replaces nothing, so zcp's watch is not woken.
+    let link: Pick<MateStateDocument, "link" | "reason"> = {
+      link: "not-linked",
+      reason: "starting",
+    };
+    let builds: ReadonlyArray<string> = [];
     let written: string | undefined;
 
-    const write = (link: Pick<MateStateDocument, "link" | "reason">) =>
+    /** Replaces the file with the link and builds as they stand; whether it was. */
+    const write = (always: boolean) =>
       Effect.gen(function* () {
-        const json = yield* encodeDocument({ ...link, heardAt });
-        if (json === written) return;
+        const json = yield* encodeDocument({ ...link, builds });
+        if (!always && json === written) return true;
         yield* writeFileStringAtomically({
           filePath: at,
           contents: json,
           replaceSymlink: true,
         }).pipe(Effect.provideContext(fileServices));
         written = json;
+        return true;
       }).pipe(
         Effect.catch((error) =>
-          Effect.logWarning("zerops mate state file: write failed", { reason: error._tag }),
+          Effect.logWarning("zerops mate state file: write failed", { reason: error._tag }).pipe(
+            Effect.as(false),
+          ),
         ),
       );
     // A superseded link's write finishes before the next one starts.
-    const replace = (effect: Effect.Effect<void>) =>
+    const replace = <A>(effect: Effect.Effect<A>) =>
       writes.withPermits(1)(Effect.uninterruptible(effect));
 
-    yield* replace(write({ link: "not-linked", reason: "starting" }));
-    yield* Effect.addFinalizer(() => replace(write({ link: "not-linked", reason: "stopped" })));
+    yield* replace(write(true));
+    yield* Effect.addFinalizer(() =>
+      replace(
+        Effect.suspend(() => {
+          link = { link: "not-linked", reason: "stopped" };
+          return write(false);
+        }),
+      ),
+    );
 
     return {
-      linked: (heardAtMs) =>
+      linked: replace(
+        Effect.suspend(() => {
+          link = { link: "linked" };
+          return write(true);
+        }),
+      ).pipe(Effect.asVoid),
+      notLinked: (reason) =>
         replace(
           Effect.suspend(() => {
-            heardAt = DateTime.formatIso(DateTime.makeUnsafe(heardAtMs));
-            return write({ link: "linked" });
+            link = { link: "not-linked", reason };
+            return write(false);
+          }),
+        ).pipe(Effect.asVoid),
+      build: (id) =>
+        replace(
+          Effect.suspend(() => {
+            builds = [...builds.filter((named) => named !== id), id].slice(-BUILDS_NAMED);
+            return write(true);
           }),
         ),
-      notLinked: (reason) => replace(Effect.suspend(() => write({ link: "not-linked", reason }))),
+      wake: replace(Effect.suspend(() => write(true))),
     } satisfies MateStateFile;
   });

@@ -1,6 +1,6 @@
 /** Live Mate turns are captured independently of HQ connectivity and browser demand. */
 import { AGENT_USAGE_CAPTURE_PROTOCOL, UsageProviderKind } from "@t3tools/contracts";
-import { type KeyLinkDown, type MateLinkUp } from "@t3tools/shared/mateLink";
+import { type KeyLinkDown, type LinkUsageSender, type MateLinkUp } from "@t3tools/shared/mateLink";
 import { type UsageLinkUp, type UsageLinkDown } from "@t3tools/shared/agentUsage";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -15,7 +15,8 @@ import { makeUsageOutbox } from "./UsageOutbox.ts";
 
 export interface UsageLane {
   readonly ping: Effect.Effect<void>;
-  readonly state: (message: Extract<KeyLinkDown, { type: "state" }>) => Effect.Effect<void>;
+  /** The link's usage sender as HQ's opening names it (its `welcome`); none: HQ names none. */
+  readonly sender: (usage: LinkUsageSender | undefined) => Effect.Effect<void>;
   readonly receive: (message: KeyLinkDown) => Effect.Effect<void>;
   readonly run: Effect.Effect<never>;
 }
@@ -59,14 +60,14 @@ export const makeUsageLink = Effect.gen(function* () {
       Effect.gen(function* () {
         const lane = {};
         type Work =
-          | { readonly type: "state"; readonly message: Extract<KeyLinkDown, { type: "state" }> }
+          | { readonly type: "sender"; readonly usage: LinkUsageSender | undefined }
           | { readonly type: "receipt"; readonly message: KeyLinkDown }
           | { readonly type: "ping" }
           | { readonly type: "changed" };
         const changed = yield* Queue.unbounded<Work>();
         let negotiated = false;
         let flight: UsageLinkUp | undefined;
-        let lastState: Extract<KeyLinkDown, { type: "state" }> | undefined;
+        let lastSender: LinkUsageSender | undefined;
         const safe = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
           effect.pipe(
             Effect.catchCause((cause) =>
@@ -84,23 +85,17 @@ export const makeUsageLink = Effect.gen(function* () {
             flight = yield* outbox.batch;
             if (flight) yield* send(flight);
           });
-        const negotiate = Effect.fnUntraced(function* (
-          message: Extract<KeyLinkDown, { type: "state" }>,
-        ) {
-          lastState = message;
-          if (
-            negotiated ||
-            !config.zerops ||
-            message.usage?.capture !== AGENT_USAGE_CAPTURE_PROTOCOL
-          )
+        // The link's key proves the project, so the sender HQ names is this Mate's.
+        const negotiate = Effect.fnUntraced(function* (usage: LinkUsageSender | undefined) {
+          lastSender = usage;
+          if (negotiated || !config.zerops || usage?.capture !== AGENT_USAGE_CAPTURE_PROTOCOL)
             return;
-          if (message.mate.projectId !== config.zerops.projectId) return;
           const project = yield* feed.ownProject;
           if (Option.isNone(project)) return;
           yield* outbox.bind({
             orgId: project.value.clientId,
             projectId: config.zerops.projectId,
-            mateId: message.usage.mateId,
+            mateId: usage.mateId,
           });
           active = lane;
           negotiated = true;
@@ -137,11 +132,11 @@ export const makeUsageLink = Effect.gen(function* () {
               yield* next();
               return;
             }
-            // Fenced, unsupported or undecodable: this lane sends nothing until a fresh `state` negotiates again.
+            // Fenced, unsupported or undecodable: this lane sends nothing until a fresh opening negotiates again.
             yield* Effect.logWarning("HQ closed the usage lane; outbox retained", receipt);
             flight = undefined;
             negotiated = false;
-            lastState = undefined;
+            lastSender = undefined;
             if (active === lane) {
               active = undefined;
               wake = undefined;
@@ -155,7 +150,7 @@ export const makeUsageLink = Effect.gen(function* () {
         });
         // Storage recovery must not hold the connection's reader or delay its pongs.
         return {
-          state: (message) => Queue.offer(changed, { type: "state", message }).pipe(Effect.asVoid),
+          sender: (usage) => Queue.offer(changed, { type: "sender", usage }).pipe(Effect.asVoid),
           ping: Queue.offer(changed, { type: "ping" }).pipe(Effect.asVoid),
           receive: (message) =>
             Queue.offer(changed, { type: "receipt", message }).pipe(Effect.asVoid),
@@ -163,13 +158,13 @@ export const makeUsageLink = Effect.gen(function* () {
             Queue.take(changed).pipe(
               Effect.flatMap((work) =>
                 safe(
-                  work.type === "state"
-                    ? negotiate(work.message)
+                  work.type === "sender"
+                    ? negotiate(work.usage)
                     : work.type === "receipt"
                       ? receive(work.message)
                       : work.type === "ping"
                         ? Effect.suspend(() =>
-                            !negotiated && lastState ? negotiate(lastState) : next(true),
+                            !negotiated && lastSender ? negotiate(lastSender) : next(true),
                           )
                         : next(),
                 ),

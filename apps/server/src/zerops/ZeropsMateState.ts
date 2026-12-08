@@ -1,0 +1,73 @@
+/**
+ * ZeropsMateState — this Mate's own state, asked of HQ when a reader needs it: its changes (which
+ * Drafts are open, their branches, heads and titles), who asked for its stand-up with the persona
+ * chosen then, and whether it is automated.
+ *
+ * HQ owns it. A reader asks at the moment that needs it (the crew at a start or a finish in a
+ * Draft, the stand-up while it is not settled, the link while the Mate holds no word on whether it
+ * is automated, a conflict notice whose change left its branch): `GET {hqOrigin}/api/mate/state`
+ * under the Mate's own key (mate-hq `spec/protocol.md`, "Mate link"). The Mate keeps no copy: HQ
+ * silent — no key, no answer within {@link STATE_WAIT}, anything but a `200` or a body this build
+ * cannot read — answers `null`, which each reader words as HQ being unreachable, never a stale
+ * state.
+ *
+ * @module ZeropsMateState
+ */
+import { type HqMateState, MateStateAnswer } from "@t3tools/shared/mateLink";
+import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as HttpClient from "effect/http/HttpClient";
+
+import * as ServerConfig from "../config.ts";
+import { requestWithMateKey, ZeropsMateKey } from "./ZeropsMateKey.ts";
+
+/** How long one ask waits on HQ. */
+export const STATE_WAIT = Duration.seconds(10);
+
+const decodeStateAnswer = Schema.decodeUnknownOption(MateStateAnswer);
+
+export class ZeropsMateState extends Context.Service<
+  ZeropsMateState,
+  {
+    /** The Mate's state as HQ answers now; `null` while HQ does not answer. */
+    readonly current: Effect.Effect<HqMateState | null>;
+  }
+>()("t3/zerops/ZeropsMateState") {}
+
+export const make = Effect.gen(function* () {
+  const { zerops } = yield* ServerConfig.ServerConfig;
+  const mateKey = yield* ZeropsMateKey;
+  const http = yield* HttpClient.HttpClient;
+  const current: Effect.Effect<HqMateState | null> =
+    zerops === undefined
+      ? Effect.succeed(null)
+      : requestWithMateKey(mateKey, (key) =>
+          http.get(`${zerops.hqOrigin}/api/mate/state`, {
+            headers: { authorization: `Project ${key}`, accept: "application/json" },
+          }),
+        ).pipe(
+          Effect.flatMap(({ response }) =>
+            response?.status === 200
+              ? Effect.map(response.json, (body) =>
+                  Option.match(decodeStateAnswer(body), {
+                    onNone: () => null,
+                    onSome: (answer) => answer.mate,
+                  }),
+                )
+              : Effect.succeed(null),
+          ),
+          // A failed ask is HQ's silence, a read state of its own.
+          Effect.result,
+          Effect.map(Result.match({ onFailure: () => null, onSuccess: (state) => state })),
+          Effect.timeoutOrElse({ duration: STATE_WAIT, orElse: () => Effect.succeed(null) }),
+        );
+  return ZeropsMateState.of({ current });
+});
+
+/** The Mate's one way to its own state at HQ. */
+export const layer = Layer.effect(ZeropsMateState, make);

@@ -3,7 +3,8 @@
  *
  * An automated Mate (`LinkedMate.automated`, decisions 1 and 8) takes tasks from outside and runs
  * only on the organization's API keys, never on a person's subscription. HQ says which it is in
- * its `state` frame and hands an automated Mate the keys in a `provider-keys` frame; the link
+ * the Mate's state (`GET /api/mate/state`, which the link asks at an opening while the Mate holds
+ * no word of HQ's on it) and hands an automated Mate the keys in a `provider-keys` frame; the link
  * passes both here (`heard`, `keysHeard`). The keys go to the default OpenCode instance as
  * sensitive variables — the settings keep them in the secret store, and a client only ever reads
  * that one is set — and OpenCode is turned on. An ordinary Mate sets none of them.
@@ -15,8 +16,9 @@
  *
  * The flag is HQ's and never changes once the Mate is made, so HQ's last word on it, and on the
  * model, is kept in the server's state directory (`automated-mate.json`) and a restart starts from
- * it: an automated Mate never lets a person's subscription in while its link waits for HQ's first
- * state, nor runs a task on another model. A Mate HQ never said is automated starts as ordinary.
+ * it, so HQ is asked once per Mate: an automated Mate never lets a person's subscription in while
+ * its link waits for HQ, nor runs a task on another model. A Mate HQ never said is automated
+ * starts as ordinary.
  *
  * @module ZeropsAutomation
  */
@@ -82,8 +84,10 @@ export class ZeropsAutomation extends Context.Service<
     readonly automated: Effect.Effect<boolean>;
     /** Whether the organization's key is set on OpenCode for the provider an automated Mate uses. */
     readonly keySet: Effect.Effect<boolean>;
-    /** HQ's word on the Mate (its `state` frame). */
-    readonly heard: (mate: LinkedMate) => Effect.Effect<void>;
+    /** Whether the Mate holds HQ's word on the flag, from this run or one before. */
+    readonly known: Effect.Effect<boolean>;
+    /** HQ's word on the Mate (its state). */
+    readonly heard: (mate: Pick<LinkedMate, "automated">) => Effect.Effect<void>;
     /**
      * HQ's keys and the organization's model (its `provider-keys` frame): the keys set on an
      * automated Mate, ignored on another; the model kept for the runs that start next.
@@ -112,6 +116,7 @@ export const make = Effect.gen(function* () {
   const flagPath = path.join(stateDir, "automated-mate.json");
   const kept = Option.getOrUndefined(yield* readHqKept(flagPath, decodeAutomatedFile));
   const automated = yield* Ref.make(kept?.automated === true);
+  const known = yield* Ref.make(kept !== undefined);
   // The organization's model, as an offered slug; none: the default.
   const picked = yield* Ref.make<string | undefined>(
     automatedModelOffer(kept?.model) === undefined ? undefined : kept?.model,
@@ -191,7 +196,8 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const is = mate.automated === true;
       const was = yield* Ref.getAndSet(automated, is);
-      if (is !== was) yield* keep;
+      const first = !(yield* Ref.getAndSet(known, true));
+      if (is !== was || first) yield* keep;
       if (!is || was) return;
       const keys = yield* Ref.get(heldKeys);
       if (keys !== undefined) yield* apply(keys);
@@ -209,6 +215,7 @@ export const make = Effect.gen(function* () {
 
   return ZeropsAutomation.of({
     automated: Ref.get(automated),
+    known: Ref.get(known),
     keySet,
     heard,
     keysHeard,

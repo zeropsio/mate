@@ -39,7 +39,7 @@ import {
   type ZeropsAgentAuthSnapshot,
   ZeropsUserId,
 } from "@t3tools/contracts";
-import type { LinkedMate } from "@t3tools/shared/mateLink";
+import type { HqMateState } from "@t3tools/shared/mateLink";
 import { completionReceipt } from "@t3tools/shared/completionReceipt";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -75,6 +75,7 @@ import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
 import { readFileJson, watchFiles, type WatchFiles } from "./fileWatch.ts";
 import { ZeropsGitCredential } from "./ZeropsGitCredential.ts";
 import { ZeropsHqLink, type HqStanding } from "./ZeropsHqLink.ts";
+import { ZeropsMateState } from "./ZeropsMateState.ts";
 import { ZeropsProjectSigners, type ProjectSigners } from "./ZeropsProjectSigners.ts";
 import { ZeropsStandUpReceipt } from "./ZeropsStandUpReceipt.ts";
 import { hasSetupMarker, readServiceVariableKeys } from "./zeropsSetupMarker.ts";
@@ -115,8 +116,14 @@ const STAND_UP_CALLS_HELD = 8;
 export class ZeropsSetupReads extends Context.Service<
   ZeropsSetupReads,
   {
-    /** Where the Mate stands with its HQ (`ZeropsHqLink`): who asked, or why nobody is known to. */
+    /** Where the Mate stands with its HQ (`ZeropsHqLink`): linked, or why it is not. */
     readonly hq: Effect.Effect<HqStanding>;
+    /**
+     * The Mate's state as HQ answers now (`ZeropsMateState`): who asked for its stand-up, the
+     * persona chosen then, whether it is automated; `null` while HQ is silent. Asked only while
+     * the stand-up needs it.
+     */
+    readonly mate: Effect.Effect<HqMateState | null>;
     /** Whether the Mate holds HQ's Git credential (`ZeropsGitCredential`). */
     readonly gitCredentialHeld: Effect.Effect<boolean>;
     /** Who this server saw sign each login in (`ZeropsProjectSigners`). */
@@ -144,12 +151,12 @@ export class ZeropsSetupReads extends Context.Service<
     /** What an automated Mate's agents start on: its organization's model (`ZeropsAutomation`). */
     readonly automatedModel: Effect.Effect<ModelSelection>;
     /**
-     * Gives the Mate the persona chosen when it was made (`LinkedMate.standupPersona`), unless it
+     * Gives the Mate the persona chosen when it was made (`HqMateState.standupPersona`), unless it
      * holds one: a persona its person set since is theirs to keep.
      */
     readonly takePersona: (persona: MatePersona) => Effect.Effect<void>;
     /**
-     * The change streams of what decides whether the stand-up may go: HQ's state (`hq`), the
+     * The change streams of what decides whether the stand-up may go: the link (`hq`), the
      * sign-ins (`signers`), the agent-auth feed (`agents`), the providers (`providers`) and the
      * settings (`defaultModel`).
      */
@@ -415,8 +422,8 @@ export const makeZeropsSetup = Effect.gen(function* () {
     // record.
     const mate =
       marked && (pending || (!ran && signedInAt === undefined)) && standing.kind === "linked"
-        ? Option.some(standing.mate)
-        : Option.none<LinkedMate>();
+        ? Option.fromNullishOr(yield* reads.mate)
+        : Option.none<HqMateState>();
     const requestedBy = Option.getOrUndefined(mate)?.standupRequestedBy ?? undefined;
     const signers = yield* reads.signers;
     const readyWithoutSignIn =
@@ -452,7 +459,7 @@ export const makeZeropsSetup = Effect.gen(function* () {
             },
       // HQ's record carries its ask from the write that made it (audit B3), and names nobody:
       // a Mate with no stand-up to run.
-      nobodyAsked: hq?.kind === "linked" && hq.mate.standupRequestedBy === null,
+      nobodyAsked: pending && Option.getOrUndefined(mate)?.standupRequestedBy === null,
       standUpTurn: ran ? yield* standUpTurnOf(record) : undefined,
       standUpProcessGone: yield* standUpGone(zcpStatus),
       sectionTurn: yield* sectionStateOf(zcpStatus),
@@ -546,14 +553,15 @@ export const makeZeropsSetup = Effect.gen(function* () {
       const resuming = held?.source === "server:claimed" ? held : undefined;
       const hq = yield* reads.hq;
       if (hq.kind !== "linked") return false;
-      const asker = hq.mate.standupRequestedBy ?? undefined;
+      const mate = yield* reads.mate;
+      // HQ silent: looked at again at the next change.
+      if (mate === null) return false;
+      const asker = mate.standupRequestedBy ?? undefined;
       // An automated Mate runs on the organization's key only: its OpenCode, nobody's sign-in.
-      const automated = hq.mate.automated === true;
+      const automated = mate.automated === true;
       // Taken as the stand-up is decided, so its first turn already runs with it.
       const takePersona =
-        hq.mate.standupPersona === undefined
-          ? Effect.void
-          : reads.takePersona(hq.mate.standupPersona);
+        mate.standupPersona === undefined ? Effect.void : reads.takePersona(mate.standupPersona);
       const allProviders = yield* reads.providers;
       const providers = automated
         ? allProviders.filter(
@@ -735,8 +743,10 @@ export const makeZeropsSetup = Effect.gen(function* () {
       const key = verdictWakeKey(startedAt, verdict);
       const wakeId = standUpWakeIdOf(conversationId, "standup", key);
       if ((yield* engine.runOf({ wakeId })) !== undefined) return true;
-      const hq = yield* reads.hq;
-      const automated = hq.kind === "linked" && hq.mate.automated === true;
+      // Whether the Mate is automated is HQ's: silent, nobody's agent is chosen for it.
+      const mate = yield* reads.mate;
+      if (mate === null) return false;
+      const automated = mate.automated === true;
       const allProviders = yield* reads.providers;
       const providers = automated
         ? allProviders.filter(
@@ -936,6 +946,7 @@ export const liveReadsLayer = Layer.effect(
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const link = yield* ZeropsHqLink;
+    const hqState = yield* ZeropsMateState;
     const gitCredential = yield* ZeropsGitCredential;
     const projectSigners = yield* ZeropsProjectSigners;
     const instances = yield* ProviderInstances;
@@ -946,6 +957,7 @@ export const liveReadsLayer = Layer.effect(
     const statusFilePath = zerops?.statusFile;
     return ZeropsSetupReads.of({
       hq: link.standing,
+      mate: hqState.current,
       gitCredentialHeld: gitCredential.held,
       signers: projectSigners.signers,
       agents: Effect.map(agentAuth.latest, (snapshot) => snapshot.agents),

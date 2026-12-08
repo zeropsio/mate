@@ -1,4 +1,4 @@
-next: HL33
+next: HL39
 
 - HL29 — A relink sends only the up values HQ's acked does not hold of this run: one it holds at the last version goes in no frame, one it holds at another goes again, and the overview changed meanwhile goes as its sections; breaks: every relink sends HQ the whole Mate, or HQ misses a value it never stored
 - HL30 — After the server restarts with a new run every up value goes whole from version 1, whatever HQ holds of another run; breaks: a restarted Mate leaves HQ on the values of the run before
@@ -14,14 +14,14 @@ next: HL33
 - HL27 — An inventory over the line limit leaves the link and the entire previous report standing; breaks: HQ forgets omitted copies or the sender closes the link
 - HL18 — The dial names the Mate's version and service to HQ in its upgrade headers, and leaves out one that is empty or holds a character outside a plain version's; breaks: HQ cannot tell which build a refused Mate runs, or a stray character in a version fails every dial and the Mate never links
 - HL17 — What only HQ's operator reads goes up beside the overview as the operator value, whole at a new version when it changed, a stand-up no longer failed included, and in no frame when it did not; breaks: HQ keeps showing a stand-up failure that was run again and stood, or each look sends the same value again
-- HL1 — A link opens at HQ's link address with the project's key in its first frame and nothing in the URL, answers only pings until HQ's first state and what it holds of the run, then sends the whole overview, and the next link presents the key the container holds then
+- HL1 — A link opens at HQ's link address with the project's key in its first frame and nothing in the URL, answers only pings until HQ's welcome and what it holds of the run, then sends the whole overview, and the next link presents the key the container holds then
 - HL2 — A link's hello names the server's run and the version of each down value the Mate holds, read at every dial: a value HQ sends is held at its version once its writer kept it, and named in the next hello; breaks: HQ sends every value again on each link, or names one the Mate never kept
 - HL3 — A Mate whose public origin is unknown dials nothing and says its link is withheld for it, and one whose container holds no key dials nothing until a key appears
-- HL4 — A link whose HQ sends no state within 30 s of opening is closed and dialled again, its pings answered meanwhile, while an admitted link is kept until it closes
+- HL4 — A link whose HQ sends no welcome within 30 s of opening is closed and dialled again, its pings answered meanwhile, while an admitted link is kept until it closes
 - HL5 — A link that hears nothing for three of the ping intervals HQ announced is closed and dialled again though its socket never reports closed, and a superseded link's deadline never closes its successor
 - HL6 — The Git credential HQ sends is handed on, and so is HQ's revocation of it
 - HL7 — An Observe credential HQ sends is acknowledged with its writer's own receipt, and refused when the Mate has no writer for it
-- HL8 — HQ's refusal of the key, with HQ's reason, stands until HQ next sends a state, and a refused key is dialled again only after the re-ask while its store stays put
+- HL8 — HQ's refusal of the key, with HQ's reason, stands until HQ next sends a welcome, and a refused key is dialled again only after the re-ask while its store stays put
 - HL9 — A link HQ superseded is followed by a new one after the shortest wait, while each link that closes right after it opened waits longer than the last
 - HL10 — A quiet link sends nothing and reads nothing: the overview is read again only when something changed
 - HL11 — HQ is resolved over IPv6 only, even when the connection asks for IPv4, and an answer that maps to IPv4 is refused
@@ -30,4 +30,10 @@ next: HL33
 - HL14 — A chat whose read fails stays held in the Mate's attention, while a chat no longer active or now another project's leaves it
 - HL15 — Each attention revision is published once: an event that changes nothing publishes nothing
 - HL16 — Each start counts its epoch one past the saved one, 1 when none is saved, and saves it before use, while a saved epoch that is no positive whole number is refused and left as it was
-- HL32 — An automated task's frame HQ sent as a delivery is answered delivery-ack once the Mate worked it, after HQ's first state; breaks: HQ tells the task again on every link for a day, or takes it as heard before the Mate acted
+- HL32 — An automated task's frame HQ sent as a delivery is answered delivery-ack once the Mate worked it, after HQ's welcome; breaks: HQ tells the task again on every link for a day, or takes it as heard before the Mate acted
+- HL33 — The usage sender HQ's welcome names is handed to the link's usage lane, and a welcome that names none hands it none; breaks: a Mate captures its usage for no Mate HQ knows, or keeps reporting to a sender HQ took away
+- HL34 — A link whose HQ sends its welcome and then a state, or a state alone, is up as one that heard the welcome: the overview goes once and the link is kept past the welcome's wait; breaks: a Mate dialling an HQ that still sends the state frame never links, or sends its overview twice
+- HL35 — A build HQ delivers is named in state.json and then acknowledged, while one the file could not name is not acknowledged; breaks: zcp never takes a build HQ sent, or HQ takes as delivered a build no file names
+- HL36 — A merge HQ delivers replaces state.json and is then acknowledged; breaks: zcp never learns the Mate's changes moved, or HQ takes the merge as told before zcp was woken
+- HL37 — A session HQ closes has its connections ended and the close acknowledged after, and an older HQ's close that names no delivery is ended unacknowledged; breaks: HQ tells a closed session again on every link, or a signed-out person keeps their connection
+- HL38 — A Mate that holds no word on whether it is automated asks HQ's state once its welcome came and keeps HQ's answer, and one that holds it asks nothing; breaks: an automated Mate never works its tasks, or every link asks HQ for the Mate's whole state

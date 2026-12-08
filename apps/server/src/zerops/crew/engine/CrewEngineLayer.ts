@@ -78,7 +78,7 @@ import { ThreadToolPolicyRegistry } from "../../../spi/threadToolPolicy.ts";
 import { leaseBranch } from "../crewLanes.ts";
 import { ZeropsCli } from "../../ZeropsCli.ts";
 import { engineShellOf } from "../../engineOverview.ts";
-import { ZeropsMateChanges } from "../../ZeropsMateChanges.ts";
+import { ZeropsMateState } from "../../ZeropsMateState.ts";
 import { ZeropsAgentAuth } from "../../ZeropsAgentAuth.ts";
 import { withLogins, ZeropsLogins } from "../../ZeropsLogins.ts";
 import {
@@ -353,7 +353,9 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const reads = yield* CrewReads;
     const integration = yield* CrewIntegration;
     const cli = yield* ZeropsCli;
-    const mateChanges = yield* ZeropsMateChanges;
+    const hqState = yield* ZeropsMateState;
+    // The crew's words for HQ's silence are `null`: HQ unreachable.
+    const mateChanges = Effect.map(hqState.current, (state) => state?.changes ?? null);
     const repositories = yield* ZeropsRepositorySource;
     const observer = yield* ZeropsWorkspaceObserver;
     const instances = yield* ProviderInstances;
@@ -396,7 +398,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           Effect.gen(function* () {
             let command = input;
             if (input._tag === "Press" && draftOf(input.press) !== undefined) {
-              command = { ...input, changes: yield* mateChanges.current };
+              command = { ...input, changes: yield* mateChanges };
             }
             if (
               (input._tag === "Press" && input.press._tag === "finish") ||
@@ -424,7 +426,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                   runId: run?.id ?? null,
                   integrations,
                 },
-                ...(run?.draft === undefined ? {} : { changes: yield* mateChanges.current }),
+                ...(run?.draft === undefined ? {} : { changes: yield* mateChanges }),
               };
             }
             const accepted = yield* door.ask({
@@ -1353,7 +1355,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               const read = yield* Effect.option(reads.integration(host));
               if (Option.isSome(read)) branches[host] = read.value.branch;
             }
-            return { branches, changes: yield* mateChanges.current };
+            return { branches, changes: yield* mateChanges };
           });
 
         /** Each writer's service as *Apply* reads it: its declared crew ports, your tree there. */
@@ -1424,7 +1426,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             const draft = draftOf(press);
             if (draft !== undefined) {
               // Judged at the door; the owner judges it again as it takes the press.
-              const answer = decideDraft("start", { draft, changes: yield* mateChanges.current });
+              const answer = decideDraft("start", { draft, changes: yield* mateChanges });
               if (answer.kind === "not-open" || answer.kind === "no-link-state")
                 return yield* refuse("wrong-state", startRefusalWords(answer));
             }

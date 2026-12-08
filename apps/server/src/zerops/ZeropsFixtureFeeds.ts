@@ -638,6 +638,7 @@ const automationFixtureLayer = Layer.succeed(
   ZeropsAutomation,
   ZeropsAutomation.of({
     automated: Effect.succeed(false),
+    known: Effect.succeed(true),
     keySet: Effect.succeed(false),
     heard: () => Effect.void,
     keysHeard: () => Effect.void,
