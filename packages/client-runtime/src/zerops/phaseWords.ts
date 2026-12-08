@@ -47,27 +47,10 @@ export const PLACE_WORDS = {
   production: "Production",
 } as const;
 
-/** A place's state, where its row in the project's places says one. */
+/** A release's state, where Production's line and the work card say one. */
 export const PLACE_STATE_WORDS = {
-  down: "Down",
   "release-failed": "Release failed",
   releasing: "Releasing",
-  stopped: "Stopped",
-  "build-failed": "Build failed",
-  building: "Building",
-} as const;
-
-/** What went wrong at a place, in the block under its row. */
-export const PLACE_TROUBLE_WORDS = {
-  down: (services: ReadonlyArray<string>) =>
-    services.length === 0
-      ? "Its services failed on the platform."
-      : `${services.join(", ")} failed on the platform.`,
-  releaseFailed: (tag: string, serves: string | undefined) =>
-    serves === undefined
-      ? `${tag} didn’t go live.`
-      : `${tag} didn’t go live. ${serves} still serves.`,
-  buildFailed: "The clean build failed. Nothing runs on its Preview.",
 } as const;
 
 export type WorkState = HqWorkState;
