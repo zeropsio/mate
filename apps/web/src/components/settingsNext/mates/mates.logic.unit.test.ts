@@ -674,7 +674,7 @@ it("SNM31: An automated Mate's Mates row carries the automated mark and says its
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts |     needsInput: false, →     needsInput: facts.needsInput,
-it("SNM+1: A Mates row says only whether its Mate can work: one on a change, asked for an answer, working or with failed Work reads Running, a calm one with no agent signed in reads No agent signed in, and Not answering, Stopped and Work stopped · out of credit stand as on its menu row; breaks: a Mates row reads a change's phase, Needs you or Working.", () => {
+it("SNM34: A Mates row says only whether its Mate can work: one on a change, asked for an answer, working or with failed Work reads Running, a calm one with no agent signed in reads No agent signed in, and Not answering, Stopped and Work stopped · out of credit stand as on its menu row; breaks: a Mates row reads a change's phase, Needs you or Working.", () => {
   const busy = {
     ...runningMate,
     work: currentWorkLine({ work: readyDraft }, [], {}),

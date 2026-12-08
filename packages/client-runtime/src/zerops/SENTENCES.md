@@ -1,4 +1,4 @@
-next: ZV580
+next: ZV582
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -204,8 +204,8 @@ next: ZV580
 - ZV275 — When HQ withholds automatic steps the three withheld modes carry its reason and the person who set Off, and Step by step stays chosen
 - ZV276 — The switch is changeable only when HQ offers it to this reader
 - ZV277 — Lowering is offered only when a choice takes Merge from the rule and this reader has merges waiting
-- ZV+1 — How drafts start is changeable only by whoever may change the project's structure, and only while a choice is left to make; breaks: a reader is offered to change how drafts start.
-- ZV+2 — How drafts start waits for its first read, says when draft settings are unavailable, and names the chosen mode once known; breaks: draft settings that failed to read stay Reading.
+- ZV580 — How drafts start is changeable only by whoever may change the project's structure, and only while a choice is left to make; breaks: a reader is offered to change how drafts start.
+- ZV581 — How drafts start waits for its first read, says when draft settings are unavailable, and names the chosen mode once known; breaks: draft settings that failed to read stay Reading.
 - ZV278 — An acceptance that will merge and a change merged by rule keep HQ's notes, and a change ready to merge names the rule exactly when HQ says the rule accepted its version; breaks: the rule line appears for a person's Accept or in another standing
 - ZV280 — A conversation keeps an admitted change's Merge and its Drop or GitHub close as facts; breaks: a turn misses what landed while it ran, or a repair notice stays after its change was closed on GitHub.
 - ZV281 — A replay keeps the same notice keys after more facts arrive; breaks: the chat counts the same Merge again on reconnect.

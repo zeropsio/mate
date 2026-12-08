@@ -72,7 +72,7 @@ it("ZV314: The new work setting shows the value HQ holds and stays absent until 
 });
 
 // witness: packages/client-runtime/src/zerops/draftModes.ts | changeable: structure && open → changeable: open
-it("ZV+1: How drafts start is changeable only by whoever may change the project's structure, and only while a choice is left to make; breaks: a reader is offered to change how drafts start.", () => {
+it("ZV580: How drafts start is changeable only by whoever may change the project's structure, and only while a choice is left to make; breaks: a reader is offered to change how drafts start.", () => {
   const open: DraftModeRows = {
     rows: [{ mode: "step-by-step", chosen: true, offered: true, lowering: false }],
     newWorkStart: "ask",
@@ -88,7 +88,7 @@ it("ZV+1: How drafts start is changeable only by whoever may change the project'
 });
 
 // witness: packages/client-runtime/src/zerops/draftModes.ts | if (settled || rows !== undefined) → if (rows !== undefined)
-it("ZV+2: How drafts start waits for its first read, says when draft settings are unavailable, and names the chosen mode once known; breaks: draft settings that failed to read stay Reading.", () => {
+it("ZV581: How drafts start waits for its first read, says when draft settings are unavailable, and names the chosen mode once known; breaks: draft settings that failed to read stay Reading.", () => {
   const { draftMode, automaticSteps } = draftModeLiterals.waiting;
   const rows = draftModeRows(draftMode, automaticSteps);
   expect(draftRule({ rows: undefined, settled: false, structure: true })).toEqual({
