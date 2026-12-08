@@ -7,6 +7,7 @@ import { useState } from "react";
 import { matePersonaAsked } from "~/components/zerops/matePersonaAsk.logic";
 import { serverEnvironment } from "~/state/server";
 import { zeropsMateAt } from "~/zerops/mateIdentities";
+import { useMateReach } from "~/zerops/useMateReadOnly";
 import { useZeropsMateDirectory } from "~/zerops/useZeropsMates";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { personaFromTemplate } from "./PersonaPanel.logic";
@@ -24,7 +25,10 @@ export interface MatePersonaView {
   readonly onOpenPersonaSheet: () => void;
 }
 
-/** The first-pass sentence leaves once the Mate's settings show a persona. */
+/**
+ * The first-pass sentence leaves once the Mate's settings show a persona; only someone who may
+ * write those settings is offered it.
+ */
 export function useMatePersona(input: {
   readonly environmentId: EnvironmentId;
   readonly threadRef: ScopedThreadRef | null;
@@ -36,6 +40,7 @@ export function useMatePersona(input: {
   const mate = found.kind === "mate" ? found.mate : null;
   const viewer = useZeropsSessionOptional()?.user?.id;
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
+  const mayChange = useMateReach(environmentId).operate;
   const write = useWriteMatePersona(environmentId, mate?.name ?? null);
   const [press, setPress] = useState<{
     readonly environmentId: EnvironmentId;
@@ -44,6 +49,7 @@ export function useMatePersona(input: {
   } | null>(null);
   if (
     !input.here ||
+    !mayChange ||
     threadRef === null ||
     mate === null ||
     mate.chief === true ||

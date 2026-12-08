@@ -3071,7 +3071,8 @@ function ConversationView(props: ChatViewProps) {
     activeThreadShell?.crew == null
       ? admissionMate.mate
       : null;
-  const mayChangePersona = nativeCapabilities.operate && !watching && !admission.readOnly;
+  // Choosing and writing it are its operator's (`mateReach`): anyone else reads it.
+  const mayChangePersona = reach.operate;
   const composerPersona: ComposerPersonaInput | undefined =
     personaMate === null
       ? undefined
@@ -3085,8 +3086,7 @@ function ConversationView(props: ChatViewProps) {
   const heroPersona = useMatePersona({
     environmentId,
     threadRef: routeThreadRef,
-    here:
-      isDraftHeroState && !zeropsArrivalHoldsComposer && mayChangePersona && personaMate !== null,
+    here: isDraftHeroState && !zeropsArrivalHoldsComposer && personaMate !== null,
   });
   const activeProjectDisplayName = zeropsChrome.projectName ?? activeProject?.title;
   const chromeLogicalProjectEnvironments = useMemo(
