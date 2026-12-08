@@ -16,6 +16,9 @@ Shared principles and words for every client surface. Domain meanings live in [t
   the row waits in its tooltip or in the view the row opens.
 - The interface does not explain itself in sentences. A control's label says what it does; anything
   more is its tooltip. An empty place says what goes there and offers the press that fills it.
+- A tooltip says where its press leads or what it does, or its key; never the press's label again
+  (`t3code/no-tooltip-repeat`). A press whose label says it all has none. Words cut or folded away
+  where they stand are said whole by `TooltipWhole`, only while they are.
 - Drawn means literal and compact: a count is one meter, never a mark per item, and no area is
   spent on structure one line can say.
 - A problem gives its cause and the action that can fix it. Do not offer an action the source refused.

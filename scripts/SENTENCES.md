@@ -1,4 +1,4 @@
-next: GA40
+next: GA41
 
 - GA1 — A required CI job cannot run a command outside the landing gate's stage table
 - GA2 — A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta
@@ -39,3 +39,4 @@ next: GA40
 - GA37 — The owner map ledger admits new exceptions only for a name its base map does not hold yet; breaks: a new copy of a guarded input buys a ledger entry and passes
 - GA38 — A whole's part checks its items with the sentences, touched files, owner map, typecheck and T1's cases of the units its change reaches; breaks: a part runs the landing's stages or misses a unit importing its change
 - GA39 — A page's route module may export `Route`, the name the router requires of every page, while any other client file exporting it is still a duplicate; breaks: a new page needs an allowance the gate refuses, or `Route` escapes the duplicate check outside the routes
+- GA40 — A tooltip that only says its press's visible words again, in any case or spacing, is refused, while one that says where the press leads, adds its key, stands over an icon press whose name only a screen reader reads, or opens on its owner's own condition passes; breaks: the pill's Board press lands a tooltip that says "board" over its word Board

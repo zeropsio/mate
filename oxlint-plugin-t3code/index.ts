@@ -22,6 +22,7 @@ import noLegacyVocabulary from "./rules/no-legacy-vocabulary.ts";
 import noManualEffectRuntimeInTests from "./rules/no-manual-effect-runtime-in-tests.ts";
 import noNativeTitleTooltip from "./rules/no-native-title-tooltip.ts";
 import noTestInLoop from "./rules/no-test-in-loop.ts";
+import noTooltipRepeat from "./rules/no-tooltip-repeat.ts";
 import noPlatformGlobals from "./rules/no-platform-globals.ts";
 import noHqSessionCode from "./rules/no-hq-session-code.ts";
 import noRawControls from "./rules/no-raw-controls.ts";
@@ -88,6 +89,7 @@ export default definePlugin({
     "no-manual-effect-runtime-in-tests": noManualEffectRuntimeInTests,
     "no-native-title-tooltip": noNativeTitleTooltip,
     "no-test-in-loop": noTestInLoop,
+    "no-tooltip-repeat": noTooltipRepeat,
     "no-platform-globals": noPlatformGlobals,
     "no-hq-session-code": noHqSessionCode,
     "no-raw-controls": noRawControls,

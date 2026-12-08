@@ -4,6 +4,8 @@ import type { WebModuleGraph } from "@t3tools/oxlint-plugin-t3code/kitModules";
 import { flowRenderViolation } from "@t3tools/oxlint-plugin-t3code/rules/flow-renders-only";
 import { missingKitCoverage } from "@t3tools/oxlint-plugin-t3code/rules/kit-module-shown";
 import { surfacesWithoutFlow } from "@t3tools/oxlint-plugin-t3code/rules/surface-in-flow";
+import { repeatedTooltip } from "@t3tools/oxlint-plugin-t3code/rules/no-tooltip-repeat";
+import { parseSync, Visitor } from "oxc-parser";
 import { changedSurfacesWithoutFlow } from "./check-guard-exceptions.ts";
 import { guardCacheKey, hashGuardGraphSources } from "./lib/guard-cache.ts";
 
@@ -142,4 +144,35 @@ it("GA11: A diff that changes a surface no flow draws removes its ledger entry; 
   expect(
     changedSurfacesWithoutFlow(entries, new Set(["apps/web/src/components/Shown.tsx"])),
   ).toEqual([]);
+});
+
+// witness: oxlint-plugin-t3code/rules/no-tooltip-repeat.ts | const plain = (text: string) => text.replaceAll(/\s+/gu, " ").trim().toLowerCase(); → const plain = (text: string) => text;
+it("GA40: A tooltip that only says its press's visible words again, in any case or spacing, is refused, while one that says where the press leads, adds its key, stands over an icon press whose name only a screen reader reads, or opens on its owner's own condition passes; breaks: the pill's Board press lands a tooltip that says \"board\" over its word Board", () => {
+  const repeats = [
+    "<Tooltip><TooltipTrigger render={<Button />}>Board</TooltipTrigger><TooltipPopup>board</TooltipPopup></Tooltip>",
+    '<Tooltip><TooltipTrigger render={<Button>{label}</Button>} /><TooltipPopup side="top">{label}</TooltipPopup></Tooltip>',
+    "<Tooltip><><TooltipTrigger>Open  site</TooltipTrigger><TooltipPopup>Open site</TooltipPopup></></Tooltip>",
+  ];
+  const passes = [
+    "<Tooltip><TooltipTrigger>Board</TooltipTrigger><TooltipPopup>Board: all tasks of this project</TooltipPopup></Tooltip>",
+    '<Tooltip><TooltipTrigger>Search</TooltipTrigger><TooltipPopup shortcut="⌘K">Search</TooltipPopup></Tooltip>',
+    '<Tooltip><TooltipTrigger render={<Button />}><PlusIcon /><span className="sr-only">Add</span></TooltipTrigger><TooltipPopup>Add</TooltipPopup></Tooltip>',
+    "<Tooltip><TooltipTrigger render={children} /><TooltipPopup>{said}</TooltipPopup></Tooltip>",
+    "<Tooltip open={cut}><TooltipTrigger>{text}</TooltipTrigger><TooltipPopup>{text}</TooltipPopup></Tooltip>",
+  ];
+  const refused = (tooltip: string) => {
+    const source = `const tooltip = (${tooltip});`;
+    const { program, errors } = parseSync("tooltip.tsx", source);
+    expect(errors).toEqual([]);
+    let found = false;
+    new Visitor({
+      JSXElement: (node) => {
+        found ||= repeatedTooltip(node as never, source) !== undefined;
+      },
+    }).visit(program);
+    return found;
+  };
+
+  expect(repeats.map(refused)).toEqual([true, true, true]);
+  expect(passes.map(refused)).toEqual([false, false, false, false, false]);
 });

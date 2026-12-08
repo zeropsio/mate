@@ -1,4 +1,4 @@
-next: ZV562
+next: ZV564
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -389,5 +389,5 @@ next: ZV562
 - ZV559 — A repository under 90 % of its limit reads its usage of the limit and the quota HQ says Zerops bills, at HQ's price, with no limit consequence; breaks: the billed size is derived from the usage, so a repository whose history was cut reads cheaper than its bill
 - ZV560 — A repository from 90 % of its limit on reads near it and says what the limit does to a push; breaks: a repository at exactly 90 % gets no warning before its pushes fail
 - ZV561 — A repository at its limit reads full, not near, and says what the limit does to a push; breaks: a repository whose pushes are already refused reads as only near its limit
-- ZV+1 — The pill's project press says it opens the project's settings, named with the project and with or without the version production runs, never only the project's name it shows; breaks: the press "Watchlist" says "Watchlist" on hover and never where it leads
-- ZV+2 — The pill's Board press says it opens the project's Board of all its tasks, with or without tasks nobody has taken, never only the word Board it shows; breaks: the press "Board" says "Board" on hover and never what it opens
+- ZV562 — The pill's project press says it opens the project's settings, named with the project and with or without the version production runs, never only the project's name it shows; breaks: the press "Watchlist" says "Watchlist" on hover and never where it leads
+- ZV563 — The pill's Board press says it opens the project's Board of all its tasks, with or without tasks nobody has taken, never only the word Board it shows; breaks: the press "Board" says "Board" on hover and never what it opens

@@ -456,7 +456,7 @@ describe("mateBar", () => {
 });
 
 // witness: packages/client-runtime/src/zerops/mateBar.ts |       ? `${projectName} settings` →       ? projectName
-it('ZV+1: The pill\'s project press says it opens the project\'s settings, named with the project and with or without the version production runs, never only the project\'s name it shows; breaks: the press "Watchlist" says "Watchlist" on hover and never where it leads', () => {
+it('ZV562: The pill\'s project press says it opens the project\'s settings, named with the project and with or without the version production runs, never only the project\'s name it shows; breaks: the press "Watchlist" says "Watchlist" on hover and never where it leads', () => {
   for (const version of [null, { tag: "v12", coming: false }, { tag: "v13", coming: true }]) {
     const said = MATE_BAR_WORDS.projectSaid("Watchlist", version);
     expect(said).not.toBe("Watchlist");
@@ -466,7 +466,7 @@ it('ZV+1: The pill\'s project press says it opens the project\'s settings, named
 });
 
 // witness: packages/client-runtime/src/zerops/mateBar.ts |     `Board: all tasks of this project${count === 0 →     `Board${count === 0
-it('ZV+2: The pill\'s Board press says it opens the project\'s Board of all its tasks, with or without tasks nobody has taken, never only the word Board it shows; breaks: the press "Board" says "Board" on hover and never what it opens', () => {
+it('ZV563: The pill\'s Board press says it opens the project\'s Board of all its tasks, with or without tasks nobody has taken, never only the word Board it shows; breaks: the press "Board" says "Board" on hover and never what it opens', () => {
   for (const count of [0, 3]) {
     const said = MATE_BAR_WORDS.boardSaid(count);
     expect(said).not.toBe(MATE_BAR_WORDS.board);
