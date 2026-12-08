@@ -19,6 +19,7 @@ import {
   type SampledRead,
 } from "@t3tools/client-runtime/data";
 import type { HqAccessChange } from "@t3tools/client-runtime/zerops/hq";
+import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -56,6 +57,7 @@ const UNREAD_MEMBERS = Atom.make<MembersRead>({
   refused: false,
 });
 const NO_OPERATIONS = Atom.make(NO_ACCESS_OPERATIONS);
+const NO_MATE_ROWS = Atom.make<ReturnType<typeof orgMateRows.derive>>({});
 const UNREAD_GRANTS = Atom.make<
   Readonly<Record<string, SampledRead<ReadonlyArray<{ projectId: string; roleCode: string }>>>>
 >({});
@@ -195,14 +197,16 @@ export function useTeam(grantsOf?: ReadonlyArray<string>) {
     [clientId, grants, hqProjectPeople, members, places, viewer, viewerUserId],
   );
 
+  const mates = useProjection(orgMateRows, orgId, NO_MATE_ROWS);
   const projects = useMemo(
     () =>
       accessProjects({
         groups: registry.groups,
         roster,
         chiefs: new Set(roster.filter((project) => isChief(project)).map(({ id }) => id)),
+        mates,
       }),
-    [registry, roster],
+    [registry, roster, mates],
   );
 
   // What an invitation gives: each Mate project whole, as its People section gives it.

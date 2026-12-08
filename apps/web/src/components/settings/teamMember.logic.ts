@@ -10,6 +10,7 @@
  *
  * Pure: the member, the viewer's role and the projects arrive read.
  */
+import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
 import type { HqAccessChange } from "@t3tools/client-runtime/zerops/hq";
 import { nameUnderApp, zeropsRoleWords } from "@t3tools/client-runtime/zerops";
 import type { ProjectAccessRole } from "@t3tools/client-runtime/zerops/projectAccess";
@@ -236,6 +237,8 @@ export function accessProjects(input: {
   /** Every project the viewer can name: its Zerops name. */
   readonly roster: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   readonly chiefs: ReadonlySet<string>;
+  /** Each project's Mate row (`orgMateRows`): whether HQ holds it as a Mate, and its name. */
+  readonly mates: Readonly<Record<string, Pick<MateRowFacts, "mate" | "name">>>;
 }): ReadonlyArray<AccessProject> {
   const names = new Map(input.roster.map(({ id, name }) => [id, name]));
   const grouped = new Set<string>();
@@ -243,13 +246,12 @@ export function accessProjects(input: {
     for (const { projectId } of group.projects) grouped.add(projectId);
     if (group.projects.some(({ projectId }) => input.chiefs.has(projectId))) return [];
     return group.projects.map(({ projectId, kind }) => {
+      const mate = input.mates[projectId];
+      if (mate?.mate === true) return { projectId, label: `${group.name} · ${mate.name}` };
       const several = group.projects.filter((other) => other.kind === kind).length > 1;
       const whole = names.get(projectId);
       const own = whole === undefined ? undefined : nameUnderApp(whole, group.name);
-      const place =
-        kind === "mate" || (several && own !== undefined)
-          ? (own ?? "Mate")
-          : (KIND_WORDS[kind] ?? kind);
+      const place = several && own !== undefined ? own : (KIND_WORDS[kind] ?? kind);
       return { projectId, label: `${group.name} · ${place}` };
     });
   });

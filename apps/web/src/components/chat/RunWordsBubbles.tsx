@@ -18,6 +18,8 @@ import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 
 const NO_MATE_ROW = Atom.make<MateRowFacts>({
+  mate: false,
+  name: "Mate",
   up: false,
   version: undefined,
   updateFailed: false,

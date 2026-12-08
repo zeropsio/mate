@@ -41,6 +41,8 @@ import {
 import { useComingMateReading, useSettingsMateRowReading } from "./useMateConfigurationReading";
 
 const NO_MATE_ROW = Atom.make({
+  mate: false,
+  name: "Mate",
   up: false,
   version: undefined,
   updateFailed: false,

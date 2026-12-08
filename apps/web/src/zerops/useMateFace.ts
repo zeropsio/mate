@@ -29,6 +29,8 @@ import { useHqProjectPerson } from "./useZeropsMateOwners";
 
 const NO_ACTIVITY = Atom.make<ZeropsAgentActivity | undefined>(undefined);
 const NO_MATE_ROW = Atom.make<ReturnType<typeof mateRow.derive>>({
+  mate: false,
+  name: "Mate",
   up: false,
   version: undefined,
   updateFailed: false,

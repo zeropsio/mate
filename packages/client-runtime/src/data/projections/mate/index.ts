@@ -7,6 +7,7 @@
  */
 import type { MateReach } from "@t3tools/shared/mateReach";
 
+import { nameUnderApp } from "../../../zerops/groups.ts";
 import { mateConversationOffers, mateDoors } from "../../../zerops/mateAccess.ts";
 import { placementsScope, type PlacementValue } from "../../families/hqNavigation.ts";
 import { MATE_PROJECT_LINKS } from "../../families/mateLink.ts";
@@ -27,6 +28,13 @@ import { projectMatesOf } from "./projectMates.ts";
 
 /** What a Mates row says of one placed Mate besides its line. */
 export interface MateRowFacts {
+  /** `mate.is`: HQ holds its Mate record, so the project is a Mate. */
+  readonly mate: boolean;
+  /**
+   * `mate.name`: HQ's name for it under its application, else its Zerops project's name, else the
+   * one word "Mate".
+   */
+  readonly name: string;
   /**
    * `mate.connection`: it is up — its container runs as Zerops lists it, or HQ holds one of its
    * links open — so a reload or an HQ outage never draws a running Mate asleep on one screen and
@@ -41,8 +49,13 @@ export interface MateRowFacts {
   readonly automated: boolean;
 }
 
+/** The one word a Mate is called by while nothing names it. */
+const MATE_WORD = "Mate";
+
 /** A Mate HQ places nowhere for the reader, or not yet read: up only by Zerops' word. */
-const unplaced = (up: boolean): MateRowFacts => ({
+const unplaced = (up: boolean, zeropsName: string): MateRowFacts => ({
+  mate: false,
+  name: zeropsName || MATE_WORD,
   up,
   version: undefined,
   updateFailed: false,
@@ -50,20 +63,27 @@ const unplaced = (up: boolean): MateRowFacts => ({
 });
 
 /**
- * Facts: `mate.connection`, `mate.serverVersion`, `mate.state`'s failed update, `mate.automated`.
- * Question: is this Mate up, which version did HQ last hear, did its automatic update fail, is it
- * automated? Demand: navigation and the organization's Zerops listing.
+ * Facts: `mate.is`, `mate.name`, `mate.connection`, `mate.serverVersion`, `mate.state`'s failed
+ * update, `mate.automated`. Question: is this project a Mate, what is it called, is it up, which
+ * version did HQ last hear, did its automatic update fail, is it automated? Demand: navigation and the organization's Zerops listing.
  */
 export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
   name: "mateRow",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   derive: (read, key) => {
     const container = zeropsContainerOf(read, key.projectId);
+    const project = read.fact("project", key.projectId);
+    const zeropsName = project.kind === "known" ? (project.value.name?.trim() ?? "") : "";
     if (!read.members(placementsScope(key.orgId)).ids.includes(key.projectId))
-      return unplaced(mateAwake(container, false));
+      return unplaced(mateAwake(container, false), zeropsName);
     const placement = read.fact("placement", key.projectId);
-    if (placement.kind !== "known") return unplaced(mateAwake(container, false));
+    if (placement.kind !== "known") return unplaced(mateAwake(container, false), zeropsName);
+    const appId = placement.value.appId;
+    const app = appId == null ? undefined : read.fact("hqApp", appId);
+    const appName = app?.kind === "known" ? app.value.name : undefined;
     return {
+      mate: placement.value.mate != null,
+      name: nameUnderApp(placement.value.name?.trim() || zeropsName, appName) || MATE_WORD,
       up: mateAwake(container, hqMatePresence.derive(read, key)?.online === true),
       version: hqMateOverview.derive(read, key)?.identity?.serverVersion,
       updateFailed: placement.value.mate?.state === "update_failed",

@@ -60,6 +60,8 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { settingsMateRowReading } from "./mates.logic";
 
 const NO_MATE_ROW = Atom.make<MateRowFacts>({
+  mate: false,
+  name: "Mate",
   up: false,
   version: undefined,
   updateFailed: false,
@@ -215,7 +217,7 @@ export function useMateConfigurationReading(
   });
   const signIn = useMateSignIn(projectId);
   const automatedKey = member.automated ? { organization } : undefined;
-  const name = identity?.name ?? member.placement?.name ?? "Mate";
+  const { name } = row;
   const placed = member.placement?.mate;
   const faceTag = placed?.face;
   const namedFace = faceTag === undefined ? undefined : readMateFace(faceTag);

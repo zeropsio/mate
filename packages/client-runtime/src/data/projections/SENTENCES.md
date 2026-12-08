@@ -228,3 +228,4 @@ next: PJ252
 - PJ+6 — A Mate's page reads the version its own server answers while this tab reads it, its row the one HQ last heard; breaks: a Mate just updated reads its old version on its own page until HQ hears it
 - PJ+7 — A Mate reads automated on its row by HQ's mark, so the menu, its card, its chat and Usage mark it alike; breaks: an automated Mate HQ places reads as a person's Mate that waits for a sign-in
 - PJ+8 — A Mate asks the reader to sign in again only while its container runs, a first sign-in while it still comes up, and never one that waits on someone else; breaks: Add a Mate stays held on a sign-in to a Mate whose container is away
+- PJ+9 — A Mate's row names it as its application shows it, and one HQ names nothing reads Mate, so every surface calls it the same; breaks: an unnamed Mate reads blank in Team and its configuration while the menu calls it Mate

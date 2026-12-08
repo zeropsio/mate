@@ -728,6 +728,8 @@ export const SidebarZeropsTree = memo(SidebarZeropsTreeView) as typeof SidebarZe
 
 const NO_MATE_ROWS = Atom.make<ReturnType<typeof orgMateRows.derive>>({});
 const NO_MATE_ROW = Atom.make<ReturnType<typeof mateRow.derive>>({
+  mate: false,
+  name: "Mate",
   up: false,
   version: undefined,
   updateFailed: false,

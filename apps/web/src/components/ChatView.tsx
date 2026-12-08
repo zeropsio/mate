@@ -514,6 +514,8 @@ const NO_READER_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
   conversation: { read: false, write: false, live: false },
 });
 const NO_MATE_ROW = Atom.make<MateRowFacts>({
+  mate: false,
+  name: "Mate",
   up: false,
   version: undefined,
   updateFailed: false,

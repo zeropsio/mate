@@ -328,7 +328,7 @@ export function projectPeople(input: ProjectPeopleInput): ProjectPeopleView {
   }
   // A Mate's grants count once read; until then its owner stands for it.
   const mates = input.projects.flatMap(({ projectId, kind, name }) =>
-    kind === "mate" ? [{ projectId, label: name ?? "Mate" }] : [],
+    isMateKind(kind) ? [{ projectId, label: name ?? "Mate" }] : [],
   );
 
   const mateOwners = input.projects.flatMap(({ projectId, kind }) => {

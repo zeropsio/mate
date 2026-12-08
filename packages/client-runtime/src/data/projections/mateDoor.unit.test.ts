@@ -268,3 +268,29 @@ it("PJ+8: A Mate asks the reader to sign in again only while its container runs,
   for (const [given, container, asks] of rows)
     expect(asksViewerToSignIn(given, container)).toBe(asks);
 });
+
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | const MATE_WORD = "Mate"; → const MATE_WORD = "";
+it("PJ+9: A Mate's row names it as its application shows it, and one HQ names nothing reads Mate, so every surface calls it the same; breaks: an unnamed Mate reads blank in Team and its configuration while the menu calls it Mate", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  seedHqNavigation(store, "org", {
+    structure: {
+      apps: [
+        {
+          id: "spn",
+          name: "SPN",
+          projects: [{ projectId: "rune", name: "SPN - Rune", kind: "mate", mate: { face: "" } }],
+        },
+      ],
+      ungrouped: [{ projectId: "anon", name: "", mate: { face: "" } }],
+    },
+  });
+  const rows = registry.get(store.data.project(orgMateRows, "org"));
+  expect([rows.rune?.name, rows.rune?.mate, rows.anon?.name, rows.anon?.mate]).toEqual([
+    "Rune",
+    true,
+    "Mate",
+    true,
+  ]);
+  registry.dispose();
+});
