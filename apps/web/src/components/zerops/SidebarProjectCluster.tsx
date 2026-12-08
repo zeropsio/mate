@@ -2,6 +2,9 @@
  * A group's faces, as the menu's group row and the closed menu's group tile wear them.
  */
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import { BoxIcon } from "lucide-react";
+
+import { cn } from "~/lib/utils";
 
 import { MateOwnerMark } from "./MateOwnerMark";
 import { FaceCluster, type FaceClusterGround, type FaceClusterSize } from "./primitives";
@@ -83,9 +86,9 @@ export function ProjectCluster({
 }
 
 /**
- * A project's mark where its name leads a line (a release's sheet, the pill where its version gives
+ * A project's mark where its name leads a line (a release's sheet, the pill where its name gives
  * way): its faces as the menu's project row wears them, at `size`, cut in a card's ground, standing
- * for the name.
+ * for the name; a project with no Mate yet wears the menu row's project glyph.
  */
 export function ProjectMark({
   name,
@@ -100,6 +103,19 @@ export function ProjectMark({
   readonly size: 20 | 16;
   readonly className?: string | undefined;
 }) {
+  if (faces.length === 0) {
+    return (
+      <BoxIcon
+        aria-label={name}
+        className={cn(
+          size === 20 ? "size-5" : "size-4",
+          "shrink-0 text-muted-foreground",
+          className,
+        )}
+        role="img"
+      />
+    );
+  }
   return (
     <ProjectCluster
       className={className}

@@ -10,18 +10,20 @@
  * as slots.
  */
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { barVersion, MATE_BAR_WORDS, type MateBar } from "@t3tools/client-runtime/zerops/mateBar";
 import {
   PILL_FOLDS,
   pillFold,
   type PillFold,
+  type PillFoldId,
   type PillParts,
 } from "@t3tools/client-runtime/zerops/pillFold";
 import {
   pillParts,
   type PillHere,
   type PillLevelPart,
+  type PillSlot,
+  type PillSlotId,
 } from "@t3tools/client-runtime/zerops/pillParts";
 import {
   ChevronDownIcon,
@@ -154,6 +156,44 @@ const PART = `${PART_BOX} transition-colors duration-150 ease-out-strong pointer
 
 /** A held-out part's tuck inside a part's box: its gap, as each fold draws it (`PART_BOX`). */
 const TUCK_PART_GAP = "-ms-2 group-data-tight/pill:-ms-1.5";
+
+/** A slot that gives way at a fold (`PillSlot.goes`): gone from that fold on. */
+const GOES: Readonly<Record<PillFoldId, string>> = {
+  "stop-names": "group-data-fold-stop-names/pill:hidden",
+  "project-name": "group-data-fold-project-name/pill:hidden",
+  "board-word": "group-data-fold-board-word/pill:hidden",
+  crew: "group-data-fold-crew/pill:hidden",
+  "release-word": "group-data-fold-release-word/pill:hidden",
+  "mate-name": "group-data-fold-mate-name/pill:hidden",
+  version: "group-data-fold-version/pill:hidden",
+  "figure-slots": "group-data-fold-figure-slots/pill:hidden",
+  "cluster-small": "group-data-fold-cluster-small/pill:hidden",
+  rules: "group-data-fold-rules/pill:hidden",
+  queued: "group-data-fold-queued/pill:hidden",
+};
+
+/** A slot that comes at a fold (`PillSlot.comes`): it stands from that fold on. */
+const COMES: Readonly<Record<PillFoldId, string>> = {
+  "stop-names": "hidden group-data-fold-stop-names/pill:block",
+  "project-name": "hidden group-data-fold-project-name/pill:block",
+  "board-word": "hidden group-data-fold-board-word/pill:block",
+  crew: "hidden group-data-fold-crew/pill:block",
+  "release-word": "hidden group-data-fold-release-word/pill:block",
+  "mate-name": "hidden group-data-fold-mate-name/pill:block",
+  version: "hidden group-data-fold-version/pill:block",
+  "figure-slots": "hidden group-data-fold-figure-slots/pill:block",
+  "cluster-small": "hidden group-data-fold-cluster-small/pill:block",
+  rules: "hidden group-data-fold-rules/pill:block",
+  queued: "hidden group-data-fold-queued/pill:block",
+};
+
+/** Where a slot stands across the folds, as `pillParts` answers it. */
+const folds = (slot: PillSlot) =>
+  cn(slot.goes === null ? null : GOES[slot.goes], slot.comes === null ? null : COMES[slot.comes]);
+
+/** A part's slot of the kind it was made for, where it stands. */
+const slotOf = (slots: ReadonlyArray<PillSlot>, id: PillSlotId) =>
+  slots.find((slot) => slot.id === id);
 
 /** The part the person stands on: on the item's hover ground at rest. */
 const HERE = "bg-item-hover";
@@ -302,17 +342,22 @@ function Reveal({
 function Stop({
   stop,
   name,
-  count,
+  figure,
   waits,
-  queued = 0,
+  queued,
+  queuedSaid,
 }: {
   readonly stop: 1 | 2;
-  readonly name: string;
-  readonly count: number | null;
+  readonly name: PillSlot;
+  /** Its count, where it counts something. */
+  readonly figure: PillSlot | undefined;
   readonly waits: boolean;
-  readonly queued?: number;
+  /** The taken tasks waiting their turn, beside In progress. */
+  readonly queued?: PillSlot | undefined;
+  /** What the taken tasks' "+N" says to a reader who cannot see it. */
+  readonly queuedSaid?: string | undefined;
 }) {
-  const shown = count ?? 0;
+  const shown = figure === undefined ? 0 : 1;
   return (
     <span
       className={cn(
@@ -325,33 +370,30 @@ function Stop({
       )}
     >
       <StopGlyph
-        label={name}
+        label={name.words}
         stop={stop}
         tone={waits ? "attention" : shown > 0 ? "own" : "muted"}
       />
       {/* The glyph says the name, folded or not. */}
-      <span aria-hidden="true" className="group-data-fold-stop-names/pill:hidden">
-        {name}
+      <span aria-hidden="true" className={folds(name)}>
+        {name.words}
       </span>
       {/* Its figure's slot is two figures wide whatever it holds, so a count never moves the pill,
           until the pill has no room for it (`pillFold`'s figure-slots). */}
       <span className="flex min-w-6.5 justify-center group-data-fold-figure-slots/pill:min-w-0 group-data-fold-figure-slots/pill:empty:hidden">
-        {shown > 0 ? (
+        {figure === undefined ? null : (
           <Badge count tone={waits ? "warning" : "neutral"}>
-            {shown}
+            {figure.words}
           </Badge>
-        ) : null}
+        )}
       </span>
-      {queued > 0 ? (
-        <Badge
-          aria-label={MATE_BAR_WORDS.queuedSaid(queued)}
-          className="group-data-fold-queued/pill:hidden"
-          count
-          hollow
-        >
-          {`+${String(queued)}`}
-        </Badge>
-      ) : null}
+      {queued === undefined ? null : (
+        <span className={cn("flex", folds(queued))}>
+          <Badge aria-label={queuedSaid} count hollow>
+            {queued.words}
+          </Badge>
+        </span>
+      )}
     </span>
   );
 }
@@ -405,41 +447,44 @@ export function AppBarView({
   const crews = bar.crew;
   const crewsSaid =
     mate === null || crews === null ? "" : MATE_BAR_WORDS.crewsSaid(mate.name, crews.names);
-  const inProgress = bar.inProgress;
-  const inReview = bar.inReview;
-  // The stops stand once either has something: a Mate with no work carries no names for nothing.
-  const stopsShown = (inProgress?.length ?? 0) + (inReview?.length ?? 0) + bar.queued > 0;
-  const release = bar.release;
-  const boardCount = bar.board ?? 0;
-  // The chip: the coming version, busy, while a release runs (`barVersion`).
-  const version = barVersion(bar);
   const parts = pillParts({
     here,
-    mate: mate !== null,
-    project: project !== null,
+    mate: mate?.name ?? null,
+    project: project?.name ?? null,
+    bar,
   });
+  const mateSlots = parts.find((part) => part.id === "mate")?.slots ?? [];
+  const inProgress = slotOf(mateSlots, "in-progress");
+  const inReview = slotOf(mateSlots, "in-review");
+  // The stops stand once either has something: a Mate with no work carries no names for nothing.
+  const stopsShown = inProgress !== undefined && inReview !== undefined;
+  const release = bar.release;
+  // The chip: the coming version, busy, while a release runs (`barVersion`).
+  const version = barVersion(bar);
 
-  const stopsFace = (
-    <span className="ms-1 inline-flex items-center gap-2 group-data-tight/pill:ms-0 group-data-tight/pill:gap-1.5">
-      <Stop
-        count={inProgress?.length ?? null}
-        name={WORK_PHASE_WORDS[1]}
-        queued={bar.queued}
-        stop={1}
-        waits={inProgress?.some((row) => row.waits) === true}
-      />
-      <span
-        aria-hidden="true"
-        className="h-px w-3.5 flex-none bg-foreground/18 group-data-fold-mate-name/pill:hidden group-data-tight/pill:w-2"
-      />
-      <Stop
-        count={inReview?.length ?? null}
-        name={WORK_PHASE_WORDS[2]}
-        stop={2}
-        waits={inReview?.some((row) => row.waits) === true}
-      />
-    </span>
-  );
+  const stopsFace =
+    inProgress === undefined || inReview === undefined ? null : (
+      <span className="ms-1 inline-flex items-center gap-2 group-data-tight/pill:ms-0 group-data-tight/pill:gap-1.5">
+        <Stop
+          figure={slotOf(mateSlots, "in-progress-count")}
+          name={inProgress}
+          queued={slotOf(mateSlots, "queued")}
+          queuedSaid={MATE_BAR_WORDS.queuedSaid(bar.queued)}
+          stop={1}
+          waits={bar.inProgress?.some((row) => row.waits) === true}
+        />
+        <span
+          aria-hidden="true"
+          className="h-px w-3.5 flex-none bg-foreground/18 group-data-fold-mate-name/pill:hidden group-data-tight/pill:w-2"
+        />
+        <Stop
+          figure={slotOf(mateSlots, "in-review-count")}
+          name={inReview}
+          stop={2}
+          waits={bar.inReview?.some((row) => row.waits) === true}
+        />
+      </span>
+    );
 
   const mateFace = (size: 20 | 24, face: BarFace) => (
     <MateFace
@@ -457,6 +502,7 @@ export function AppBarView({
   // The crewmate's chip stands where the crews' cluster stood, in a crewmate's conversation.
   const own = crewmate === null;
   // A press that unfolds the Mate's popover says so with ⌄ after the name.
+  const mateName = slotOf(mateSlots, "mate-name");
   const mateLook = (current: BarFace, unfolds: boolean) => (
     <span
       className={cn(
@@ -473,12 +519,13 @@ export function AppBarView({
         : mateFace(24, current)}
       <span
         className={cn(
-          "inline-flex items-center gap-1.5 text-typed font-semibold group-data-fold-mate-name/pill:hidden",
+          "inline-flex items-center gap-1.5 text-typed font-semibold",
+          mateName === undefined ? null : folds(mateName),
           // The part ends at the name where no crew and no stop follow it.
           own && crews === null && !stopsShown && "me-2.5 group-data-tight/pill:me-1.5",
         )}
       >
-        {current.name}
+        {mateName?.words}
         {unfolds ? (
           <ChevronDownIcon aria-hidden="true" className="size-3 text-muted-foreground" />
         ) : null}
@@ -634,29 +681,42 @@ export function AppBarView({
 
   const projectPart = (current: NonNullable<AppBarViewProps["project"]>, part: PillLevelPart) => {
     const said = MATE_BAR_WORDS.projectSaid(current.name, version);
+    const mark = slotOf(part.slots, "project-mark");
+    const name = slotOf(part.slots, "project-name");
+    const chip = slotOf(part.slots, "version");
     const face = (
       <span
         className={cn(
           PART,
-          "gap-2 ps-3.5 pe-2.5 group-data-tight/pill:ps-2 group-data-tight/pill:pe-1.5 group-data-tight/pill:group-data-fold-version/pill:ps-1.5 group-data-tight/pill:group-data-fold-version/pill:pe-1",
+          // Its ends mirror each other where it ends at its name or its mark; while its version's
+          // chip ends it, the chip's own round end stands nearer the part's.
+          "gap-2 ps-3.5 group-data-tight/pill:ps-2 group-data-tight/pill:group-data-fold-version/pill:ps-1.5",
+          chip === undefined
+            ? "pe-3.5 group-data-tight/pill:pe-2 group-data-tight/pill:group-data-fold-version/pill:pe-1.5"
+            : "pe-2.5 group-data-tight/pill:pe-1.5 group-data-fold-version/pill:pe-3.5 group-data-tight/pill:group-data-fold-version/pill:pe-1.5",
+          // While its name stands, a short one still draws a capsule; its mark alone stands in a
+          // circle as tall as the part, round with the pill's own end.
+          "min-w-12 justify-center group-data-fold-project-name/pill:min-w-10",
           part.here && HERE,
         )}
       >
-        {/* The project's mark where its version gives way: it stands for the name. */}
-        <ProjectMark
-          className="hidden group-data-fold-version/pill:block"
-          faces={current.faces}
-          more={current.more}
-          name={current.name}
-          size={16}
-        />
-        <span className="group-data-fold-project-name/pill:hidden">{current.name}</span>
+        {/* The project's mark in its name's place: it stands for the name. */}
+        {mark === undefined ? null : (
+          <ProjectMark
+            className={folds(mark)}
+            faces={current.faces}
+            more={current.more}
+            name={mark.words}
+            size={16}
+          />
+        )}
+        {name === undefined ? null : <span className={folds(name)}>{name.words}</span>}
         <Reveal
-          className="group-data-fold-version/pill:hidden"
-          shown={version !== null}
+          className={cn(chip !== undefined && folds(chip))}
+          shown={chip !== undefined}
           tuck={TUCK_PART_GAP}
         >
-          {version === null ? null : <VersionChip coming={version.coming} version={version.tag} />}
+          {chip === undefined ? null : <VersionChip coming={chip.coming} version={chip.words} />}
         </Reveal>
       </span>
     );
@@ -675,31 +735,35 @@ export function AppBarView({
       </Said>
     );
   };
-  const boardPart = (part: PillLevelPart) => (
-    <Said said={MATE_BAR_WORDS.boardSaid(bar.board ?? 0)}>
-      <Button
-        aria-current={part.here ? "page" : undefined}
-        className={PRESS}
-        onClick={part.press === "go" ? onBoard : undefined}
-        shape="round"
-        variant="bare"
-      >
-        <span
-          className={cn(
-            PART,
-            "group-data-tight/pill:group-data-fold-version/pill:ps-2 group-data-tight/pill:group-data-fold-version/pill:pe-1.5",
-            part.here && HERE,
-          )}
+  const boardPart = (part: PillLevelPart) => {
+    const word = slotOf(part.slots, "board-word");
+    const count = slotOf(part.slots, "board-count");
+    return (
+      <Said said={MATE_BAR_WORDS.boardSaid(bar.board ?? 0)}>
+        <Button
+          aria-current={part.here ? "page" : undefined}
+          className={PRESS}
+          onClick={part.press === "go" ? onBoard : undefined}
+          shape="round"
+          variant="bare"
         >
-          <SquareKanbanIcon aria-hidden="true" className="size-4 text-muted-foreground" />
-          <span className="group-data-fold-board-word/pill:hidden">{MATE_BAR_WORDS.board}</span>
-          <Reveal shown={boardCount > 0} tuck={TUCK_PART_GAP}>
-            {boardCount > 0 ? <Badge count>{boardCount}</Badge> : null}
-          </Reveal>
-        </span>
-      </Button>
-    </Said>
-  );
+          <span
+            className={cn(
+              PART,
+              "group-data-tight/pill:group-data-fold-version/pill:ps-2 group-data-tight/pill:group-data-fold-version/pill:pe-1.5",
+              part.here && HERE,
+            )}
+          >
+            <SquareKanbanIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+            {word === undefined ? null : <span className={folds(word)}>{word.words}</span>}
+            <Reveal shown={count !== undefined} tuck={TUCK_PART_GAP}>
+              {count === undefined ? null : <Badge count>{count.words}</Badge>}
+            </Reveal>
+          </span>
+        </Button>
+      </Said>
+    );
+  };
   // The side panel's press: a menu under it, or on a phone a sheet of finger-sized rows. Its own
   // button beside the pill holds it as the pill holds a part: a 40 px ground in the pill's end gap.
   const panelPress = (
@@ -760,6 +824,7 @@ export function AppBarView({
               chipShown={project !== null && version !== null}
               onRelease={onRelease}
               release={release}
+              slots={part.slots}
             />
           </Reveal>
         );
@@ -802,10 +867,12 @@ export function AppBarView({
 /** Release's slot: an offer while merged changes wait, a meter while one runs, its one failure. */
 function ReleasePart({
   release,
+  slots,
   chipShown,
   onRelease,
 }: {
   readonly release: MateBar["release"];
+  readonly slots: ReadonlyArray<PillSlot>;
   /** The project's chip stands and wears the working mark; the slot shows it once the chip folds. */
   readonly chipShown: boolean;
   readonly onRelease: ((from: HTMLElement) => void) | undefined;
@@ -813,6 +880,7 @@ function ReleasePart({
   if (release.kind === "none") return null;
   if (release.kind === "releasing") {
     const said = MATE_BAR_WORDS.releasingSaid(release.tag, release.progress);
+    const steps = slotOf(slots, "release-steps");
     return (
       <Said said={said}>
         <Text
@@ -824,7 +892,7 @@ function ReleasePart({
           <span className={chipShown ? "hidden group-data-fold-version/pill:flex" : "flex"}>
             <Spinner size="sm" tone="busy" />
           </span>
-          {release.progress === null ? null : (
+          {release.progress === null || steps === undefined ? null : (
             <>
               <span className="flex w-10 group-data-fold-release-word/pill:hidden">
                 <Meter
@@ -833,26 +901,30 @@ function ReleasePart({
                   value={release.progress.done / release.progress.total}
                 />
               </span>
-              <span className="tabular-nums">{`${String(release.progress.done)}/${String(release.progress.total)}`}</span>
+              <span className="tabular-nums">{steps.words}</span>
             </>
           )}
         </Text>
       </Said>
     );
   }
-  return <ReleasePress release={release} onRelease={onRelease} />;
+  return <ReleasePress release={release} onRelease={onRelease} slots={slots} />;
 }
 
 /** Release's press, named by what it shows; its sentence describes it, as its tooltip says it. */
 function ReleasePress({
   release,
+  slots,
   onRelease,
 }: {
   readonly release: Exclude<MateBar["release"], { kind: "none" | "releasing" }>;
+  readonly slots: ReadonlyArray<PillSlot>;
   readonly onRelease: ((from: HTMLElement) => void) | undefined;
 }) {
   const saidId = useId();
   const failed = release.kind === "failed";
+  const word = slotOf(slots, "release-word");
+  const count = slotOf(slots, "release-count");
   const said = failed
     ? MATE_BAR_WORDS.releaseFailedSaid(release.tag)
     : MATE_BAR_WORDS.releaseSaid(release.tag, release.count);
@@ -886,10 +958,8 @@ function ReleasePress({
               className="hidden size-3.5 text-muted-foreground group-data-fold-release-word/pill:block"
             />
           )}
-          <span className="group-data-fold-release-word/pill:hidden">
-            {failed ? MATE_BAR_WORDS.releaseFailed : MATE_BAR_WORDS.release}
-          </span>
-          {failed ? null : <Badge count>{release.count}</Badge>}
+          {word === undefined ? null : <span className={folds(word)}>{word.words}</span>}
+          {count === undefined ? null : <Badge count>{count.words}</Badge>}
         </span>
         <span hidden id={saidId}>
           {said}

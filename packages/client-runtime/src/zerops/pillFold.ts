@@ -12,7 +12,7 @@
 export const PILL_FOLDS = [
   /** The stops' names: their glyphs and figures stay. */
   "stop-names",
-  /** The project's name: its version chip stays. */
+  /** The project's name: its mark stands in its place, and its version chip stays. */
   "project-name",
   /** Board's word: its icon and count stay. */
   "board-word",
@@ -22,7 +22,7 @@ export const PILL_FOLDS = [
   "release-word",
   /** The Mate's name: its face and the crews' cluster stay; a crewmate's chip keeps its face. */
   "mate-name",
-  /** The version: the project shows as its mark. */
+  /** The version: the project's mark stays. */
   "version",
   /** The stops' two-figure slots: each figure takes its own width. */
   "figure-slots",
@@ -33,6 +33,9 @@ export const PILL_FOLDS = [
   /** The taken tasks' "+N" beside In progress. */
   "queued",
 ] as const;
+
+/** One of the steps the pill lets go. */
+export type PillFoldId = (typeof PILL_FOLDS)[number];
 
 /**
  * The pill's widths as measured at each step: index `folds` is the width with that many of
