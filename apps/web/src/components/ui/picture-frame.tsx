@@ -60,10 +60,12 @@ function PictureFrame({
     "data-waiting": waiting ? "" : undefined,
     children: (
       <>
-        {/* Under the picture, seen only while it is on its way. */}
+        {/* Under the picture, seen only while it is on its way. Once the picture is shown it is
+            hidden, not only transparent: a page whose skeleton stays in its layout reads as still
+            loading. */}
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-200 ease-out-strong group-data-waiting/picture:opacity-100 group-has-data-image-pending/picture:opacity-100 motion-reduce:transition-none"
+          className="pointer-events-none invisible absolute inset-0 opacity-0 transition-[opacity,visibility] duration-200 ease-out-strong group-data-waiting/picture:visible group-data-waiting/picture:opacity-100 group-has-data-image-pending/picture:visible group-has-data-image-pending/picture:opacity-100 motion-reduce:transition-none"
         >
           <Skeleton className="size-full" shape="block" surface="card" />
         </span>
