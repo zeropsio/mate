@@ -551,6 +551,13 @@ export const HqNavigationEnvironment = Schema.Struct({
   sources: Schema.Array(Schema.String),
   /** Its place among the application's environments, in the order they were declared: from 1. */
   order: Schema.Number,
+  /**
+   * A Git environment's alone: each repository it delivers to by name, with its remote's address,
+   * in name order.
+   */
+  remotes: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ repo: Schema.String, url: Schema.String })),
+  ),
   /** Whether HQ holds its deploy token; the token itself is never answered. */
   keyHeld: Schema.Boolean,
   /** Whether the token held no longer answers, or reaches more than its project. */

@@ -108,9 +108,12 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
       projectId: withheld === null ? projectId : undefined,
       gitBranch: branch === "—" ? undefined : branch,
       gitTarget: target?.kind === "git",
-      gitRepos: shown?.flatMap(({ name, remote }) =>
-        remote == null ? [] : [{ repo: name, url: remote.url }],
-      ),
+      sourceRepos:
+        target?.kind === "git"
+          ? undefined
+          : shown?.flatMap(({ name, remote }) =>
+              remote == null ? [] : [{ repo: name, url: remote.url }],
+            ),
       stage,
       outside,
       doors: isProduction && production?.kind === "outside" ? production.addresses : undefined,

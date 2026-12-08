@@ -3,13 +3,14 @@ import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { HqPushCiFailure, HqPushReceipt } from "@t3tools/shared/hqDeploys";
 import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 import type { HqGitReleasePreflight, Release, ReleaseRollout } from "@t3tools/shared/hqRelease";
-import type { HqPushNavigationJob } from "@t3tools/shared/hqStream";
+import type { HqNavigationEnvironment, HqPushNavigationJob } from "@t3tools/shared/hqStream";
 import type { HqJob } from "./hq/environments.ts";
 
 export interface GitDeliveryEnvironment extends HqEnvironmentIdentity {
   readonly tier: "stage" | "production";
   readonly jobs: ReadonlyArray<HqJob | HqPushNavigationJob>;
   readonly release?: ReleaseRollout | null;
+  readonly remotes?: HqNavigationEnvironment["remotes"];
 }
 
 export interface GitDeliveryFacts {
@@ -45,6 +46,8 @@ export interface GitDelivery {
   readonly queuedVersion: string | undefined;
   readonly previousVersion: string | undefined;
   readonly repositories: ReadonlyArray<GitRepositoryDelivery>;
+  /** Each repository it delivers to, by name, with its remote's address (HQ's `remotes`). */
+  readonly remotes: ReadonlyArray<{ readonly repo: string; readonly url: string }>;
   readonly pushed: number;
   readonly total: number;
   /** Waiting changes compare these confirmed tips, never an accepted or queued sha. */
@@ -332,6 +335,7 @@ export function gitDeliveryOf(
     queuedVersion: queued?.ref ?? undefined,
     previousVersion: previous?.tag,
     repositories,
+    remotes: environment.remotes ?? [],
     pushed,
     total,
     lastPushed,

@@ -152,7 +152,10 @@ export function settingsPlaceRow(
     readonly withheld?: string | null | undefined;
     readonly gitBranch?: string | undefined;
     readonly gitTarget?: boolean | undefined;
-    readonly gitRepos?: ReadonlyArray<{ readonly repo: string; readonly url: string }> | undefined;
+    /** The project's repositories a Stage built from a branch builds from. */
+    readonly sourceRepos?:
+      | ReadonlyArray<{ readonly repo: string; readonly url: string }>
+      | undefined;
     readonly stage?: GroupFlowStop | undefined;
     /** Production's release where its place version is unread (`placeVersion` writes the rest). */
     readonly version?: string | undefined;
@@ -181,13 +184,10 @@ export function settingsPlaceRow(
           kind: input.gitTarget ? ("target" as const) : ("source" as const),
           branch: gitBranch,
           checkFailed: standing?.checkFailed,
+          // A Git Stage reads the repositories HQ says it delivers to, never the project's own.
           links: gitBranchLinks(
             gitBranch,
-            line.git === undefined
-              ? (input.gitRepos ?? [])
-              : line.git.repositories.flatMap(({ repo, confirmed }) =>
-                  confirmed === undefined ? [] : [{ repo, url: confirmed.remote.url }],
-                ),
+            input.gitTarget ? (line.git?.remotes ?? []) : (input.sourceRepos ?? []),
           ),
         };
   const deploying = stage?.state === "deploying" && line.dot === "releasing";
