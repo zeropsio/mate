@@ -15,7 +15,7 @@ import { useAppMergers } from "~/zerops/useAppMergers";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 
 import { MatesDraftRule } from "./MatesDraftRule";
-import { AddMateButton, MatesView, SettingsMateRow } from "./MatesView";
+import { AddMateRow, MatesView, SettingsMateRow } from "./MatesView";
 import { mateSettingsLocation, mateTabOffers } from "./mates.logic";
 import { MateRowReading } from "./useMateConfigurationReading";
 
@@ -43,7 +43,7 @@ export function MatesSection({
   const app = useAppMergers(groupId);
   const names = usePersonNames(orgId ?? undefined);
   const offers = mateTabOffers(door.kind);
-  const add = offers.addMate && <AddMateButton onSelect={() => addMate(groupId)} />;
+  const add = offers.addMate && <AddMateRow onSelect={() => addMate(groupId)} />;
 
   if (tree.state === "refused" || tree.state === "unreachable") {
     return (

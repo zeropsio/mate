@@ -11,7 +11,7 @@ import {
   MateWorkspace,
 } from "~/components/settingsNext/mates/MateSettingsBody";
 import {
-  AddMateButton,
+  AddMateRow,
   MateSettingRow,
   MatesView,
   SettingsMateRow,
@@ -54,7 +54,7 @@ const moveStopped = {
 } satisfies MateChip;
 const noop = () => {};
 const restart = { label: "Restart…", onSelect: noop } as const;
-const add = <AddMateButton onSelect={noop} />;
+const add = <AddMateRow onSelect={noop} />;
 const agentActions: AgentSettingsActions = {
   available: true,
   signIn: noop,

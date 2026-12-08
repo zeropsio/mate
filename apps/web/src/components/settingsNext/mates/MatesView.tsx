@@ -1,5 +1,5 @@
 import type { MateChip, MateListLine } from "@t3tools/client-runtime/data/mateStatus";
-import { ChevronRightIcon, EllipsisIcon } from "lucide-react";
+import { ChevronRightIcon, EllipsisIcon, PlusIcon } from "lucide-react";
 import { Fragment, type ComponentProps, type ReactElement, type ReactNode } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
@@ -114,9 +114,16 @@ export function SettingsMateRow({
   );
 }
 
-export function MateRows({ children }: { readonly children: ReactNode }) {
+export function MateRows({
+  variant,
+  children,
+}: {
+  /** `slot` while the project has no Mate yet. */
+  readonly variant?: "slot" | undefined;
+  readonly children: ReactNode;
+}) {
   return (
-    <Card size="rows">
+    <Card variant={variant} size="rows">
       <div className="grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_1rem] gap-x-3 [--row-pad-x:--spacing(2.5)] [--row-pad-y:--spacing(2)]">
         {children}
       </div>
@@ -210,40 +217,46 @@ export type MatesViewProps =
       readonly dialogs?: ReactNode;
     };
 
+/**
+ * The Mates tab's list stands under the tab without a heading of its own: the selected tab names
+ * it. Add a Mate… is the list's last row, there while the list reads and when it cannot be read.
+ */
 export function MatesView(props: MatesViewProps) {
-  if (props.kind === "loading") {
+  if (props.kind === "loading" || props.kind === "failure") {
     return (
-      <Section title="Mates" action={props.add}>
-        <Loading shape="rows" label="Reading Mates" />
-      </Section>
-    );
-  }
-  if (props.kind === "failure") {
-    return (
-      <Section title="Mates" action={props.add}>
-        <Failure
-          size="line"
-          cause={props.cause}
-          action={props.retry && <InlineButton onClick={props.retry}>Try again</InlineButton>}
-        />
-      </Section>
+      <div className={PAGE_TAB_BODY} data-slot="settings-mates-list">
+        {props.kind === "loading" ? (
+          <Loading shape="rows" label="Reading Mates" />
+        ) : (
+          <Failure
+            size="line"
+            cause={props.cause}
+            action={props.retry && <InlineButton onClick={props.retry}>Try again</InlineButton>}
+          />
+        )}
+        {props.add && <MateRows>{props.add}</MateRows>}
+      </div>
     );
   }
   if (props.kind === "list") {
     return (
       <div className={PAGE_TAB_BODY} data-slot="settings-mates-list">
-        <Section className="@container" title="Mates" action={props.add}>
-          {props.rows.length === 0 ? (
-            <Card variant="slot" size="rows">
+        {props.rows.length === 0 ? (
+          <MateRows variant="slot">
+            <span className="col-span-full">
               <MateSettingRow
                 title="No Mates yet"
                 line="A Mate works in its own workspace and shows you drafts"
               />
-            </Card>
-          ) : (
-            <MateRows>{props.rows}</MateRows>
-          )}
-        </Section>
+            </span>
+            {props.add}
+          </MateRows>
+        ) : (
+          <MateRows>
+            {props.rows}
+            {props.add}
+          </MateRows>
+        )}
         {props.drafts}
       </div>
     );
@@ -394,10 +407,22 @@ function MatePageMenu({
   );
 }
 
-export function AddMateButton({ onSelect }: { readonly onSelect: () => void }) {
+/** Add a Mate… as the Mates list's last row, one quiet line under the Mates (`MateRows`). */
+export function AddMateRow({ onSelect }: { readonly onSelect: () => void }) {
   return (
-    <Button size="sm" variant="secondary" onClick={onSelect}>
-      Add a Mate…
-    </Button>
+    <Row
+      columns
+      render={<button type="button" onClick={onSelect} />}
+      pressable
+      className="h-11 items-center"
+      data-slot="settings-mate-add"
+    >
+      <span className="col-start-1 flex justify-center">
+        <PlusIcon aria-hidden="true" className="size-4 text-primary" />
+      </span>
+      <Text variant="heading" truncate className="col-start-2">
+        Add a Mate…
+      </Text>
+    </Row>
   );
 }
