@@ -5,6 +5,7 @@
  */
 import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 import { REVIEW_RELEASE_LABEL } from "@t3tools/client-runtime/zerops";
+import { PLACE_STOP, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ReactNode } from "react";
 
 import { AskCard, AskFooter } from "../../ask/AskCard";
@@ -14,7 +15,9 @@ import {
   releaseOfferSummary,
   type ReleaseOfferView,
 } from "./productionAsk.logic";
+import { stopInk } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
+import { cn } from "~/lib/utils";
 
 const PRODUCTION = { scope: "production", detail: null } as const;
 
@@ -35,6 +38,8 @@ const refusalOf = (words: string | undefined) =>
 export interface ReleaseOfferChange {
   readonly key: string;
   readonly title: string;
+  /** Its number, which it keeps into Production; none for commits no change landed. */
+  readonly number?: number | undefined;
   /** Its Mate's mark, as change rows wear it; none for a change of nobody's Mate here. */
   readonly face?: ReactNode;
 }
@@ -108,6 +113,14 @@ export function ReleaseOfferAskCard(props: ReleaseOfferAskCardProps) {
                     {change.face}
                   </span>
                   <span className="min-w-0 truncate text-foreground">{change.title}</span>
+                  {change.number === undefined ? null : (
+                    // What a release carries stands at Merged until it goes live.
+                    <span
+                      className={cn("shrink-0 text-line tabular-nums", stopInk(PLACE_STOP.stage))}
+                    >
+                      {WORK_CARD_WORDS.number(change.number)}
+                    </span>
+                  )}
                 </li>
               ))}
               {props.more === 0 ? null : (

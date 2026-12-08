@@ -153,6 +153,7 @@ export function ReleaseOfferAsk({
     return {
       key: row.key,
       title: row.title,
+      number: row.change?.number,
       ...(mate === undefined
         ? {}
         : { face: <MateFace shape={mate.shape} size={16} state="idle" tint={mate.tint} /> }),

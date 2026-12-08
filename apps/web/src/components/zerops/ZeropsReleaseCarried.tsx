@@ -17,6 +17,7 @@ import {
   type HistoryEntry,
   type Moved,
 } from "@t3tools/client-runtime/zerops";
+import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { ChevronRightIcon } from "lucide-react";
 import { InlineButton } from "~/components/ui/button";
 
@@ -205,6 +206,12 @@ function Change({
                 <ChevronRightIcon className="size-3.5 text-muted-foreground/60" />
               </span>
             </InlineButton>
+          </span>
+        )}
+        {change === null ? null : (
+          // The number the change kept from its Draft; a release names no phase of its own.
+          <span className="shrink-0 text-line text-muted-foreground tabular-nums">
+            {WORK_CARD_WORDS.number(change.number)}
           </span>
         )}
         <span className="shrink-0 font-mono text-2xs text-muted-foreground tabular-nums">
