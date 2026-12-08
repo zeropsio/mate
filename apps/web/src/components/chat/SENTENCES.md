@@ -1,4 +1,4 @@
-next: CS31
+next: CS32
 
 - CS1 — A standalone usage command opens the usage panel while the conversation is busy; breaks: the composer silently refuses access to usage during a send.
 - CS2 — A standalone MCP command opens the conversation’s Tools even without turn admission; breaks: the person cannot reach their tools while their Mate waits to sign in.
@@ -29,4 +29,4 @@ next: CS31
 - CS28 — An open change's card in the conversation stands where the Work verdict on its detail record stands, the record its pill and sheet read: an accepted Draft HQ checked stands In review; breaks: the card reads In progress with a bare Accept while the pill and the sheet say In review
 - CS29 — An open change whose Work verdict is not read yet draws no stop and no step on its card, never In progress; breaks: an accepted Draft reads In progress with an Accept nobody may press until its detail arrives
 - CS30 — A reply whose run left a change draws no page its run checked under its words, only the files the Mate looked at: the change's card under it carries the site's one picture; breaks: the reply draws a small picture of the Draft's site and the card right under it draws the same site again
-- CS+1 — A Draft's card in the conversation offers the reader the Accepts its sheet offers on the same HQ record, Accept and Accept and merge where HQ offers both, each in the sheet's words; breaks: the card drops the Accept and merge the sheet offers, so the person must open the sheet to accept and merge in one press
+- CS31 — A Draft's card in the conversation offers the reader the Accepts its sheet offers on the same HQ record, Accept and Accept and merge where HQ offers both, in the sheet's order and words, HQ's first filled; breaks: the card drops the Accept and merge the sheet offers, so the person must open the sheet to accept and merge in one press

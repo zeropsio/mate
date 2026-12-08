@@ -146,45 +146,60 @@ it("CS20: A reader HQ offers a Draft's Accept who did not author it gets the Acc
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts |       accepts: draftAccepts(presses, pressContext), →       accepts: draftAccepts(presses, pressContext).slice(0, 1),
-it("CS+1: A Draft's card in the conversation offers the reader the Accepts its sheet offers on the same HQ record, Accept and Accept and merge where HQ offers both, each in the sheet's words; breaks: the card drops the Accept and merge the sheet offers, so the person must open the sheet to accept and merge in one press", () => {
-  const record = {
-    ...navigationStandingLiteral(32, "Phone taps", standingLiterals.readyAcceptFirst),
-    authorUserId: "ada",
+it("CS31: A Draft's card in the conversation offers the reader the Accepts its sheet offers on the same HQ record, Accept and Accept and merge where HQ offers both, in the sheet's order and words, HQ's first filled; breaks: the card drops the Accept and merge the sheet offers, so the person must open the sheet to accept and merge in one press", () => {
+  /** The Accepts Ada's card and her sheet offer on one HQ record, in the order each draws them. */
+  const offers = (answer: Parameters<typeof navigationStandingLiteral>[2]) => {
+    const record = { ...navigationStandingLiteral(32, "Phone taps", answer), authorUserId: "ada" };
+    const work = chatStandingRow(record, "app", reader)?.change?.work;
+    if (work === undefined) throw new Error("no work card");
+    const process = changeWorkProcess(
+      { mate: { id: "opal", name: "Opal", tint: "violet" }, owner: work.owner },
+      work.facts,
+    );
+    if (process === null) throw new Error("no moment");
+    const card = changeCard(
+      process,
+      { person: work.reader, now: 0, clock: () => "15:19" },
+      { number: 32, app: "web", production: true, stage: false },
+    ).presses.filter(({ act }) => act === "accept-draft" || act === "accept-merge");
+    // The sheet accepts the Draft's described revision: HQ answers it on the detail record.
+    const detail = {
+      ...changeDetailLiteral(record),
+      revision: { head: "b".repeat(40), text: "phone taps", state: "ready" as const },
+    };
+    const sheet = changeReviewWriteOffers(detail, changeReviewLook(detail, undefined), {
+      mateName: "Opal",
+      nameOf: () => undefined,
+    }).writes.filter(({ press }) => press === "accept" || press === "accept-merge");
+    return {
+      card: card.map(({ act, look }) => [act, look]),
+      sheet: sheet.map(({ press }) => press),
+      words: card.map(({ label }) => label),
+      sheetWords: sheet.map(({ label }) => label),
+    };
   };
-  const work = chatStandingRow(record, "app", reader)?.change?.work;
-  if (work === undefined) throw new Error("no work card");
-  const process = changeWorkProcess(
-    { mate: { id: "opal", name: "Opal", tint: "violet" }, owner: work.owner },
-    work.facts,
-  );
-  if (process === null) throw new Error("no moment");
-  const card = changeCard(
-    process,
-    { person: work.reader, now: 0, clock: () => "15:19" },
-    { number: 32, app: "web", production: true, stage: false },
-  ).presses.flatMap(({ act, label }) =>
-    act === "accept-draft" || act === "accept-merge" ? [{ act, label }] : [],
-  );
-  // The sheet accepts the Draft's described revision: HQ answers it on the detail record.
-  const detail = {
-    ...changeDetailLiteral(record),
-    revision: { head: "b".repeat(40), text: "phone taps", state: "ready" as const },
-  };
-  const sheet = changeReviewWriteOffers(detail, changeReviewLook(detail, undefined), {
-    mateName: "Opal",
-    nameOf: () => undefined,
-  }).writes.flatMap(({ press, label }) =>
-    press === "accept" || press === "accept-merge" ? [{ press, label }] : [],
-  );
-  expect({
-    card: card.map(({ act }) => act),
-    sheet: sheet.map(({ press }) => press),
-    words: card.map(({ label }) => label),
-  }).toEqual({
-    card: ["accept-draft", "accept-merge"],
-    sheet: ["accept", "accept-merge"],
-    words: sheet.map(({ label }) => label),
-  });
+  const stepByStep = offers(standingLiterals.readyAcceptFirst);
+  const mergesByItself = offers(standingLiterals.readyMergeFirst);
+  expect([stepByStep, mergesByItself]).toEqual([
+    {
+      card: [
+        ["accept-draft", "primary"],
+        ["accept-merge", "secondary"],
+      ],
+      sheet: ["accept", "accept-merge"],
+      words: stepByStep.sheetWords,
+      sheetWords: stepByStep.sheetWords,
+    },
+    {
+      card: [
+        ["accept-merge", "primary"],
+        ["accept-draft", "secondary"],
+      ],
+      sheet: ["accept-merge", "accept"],
+      words: mergesByItself.sheetWords,
+      sheetWords: mergesByItself.sheetWords,
+    },
+  ]);
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts |   return rows.some((row) => row.change !== undefined) →   return rows.some((row) => row.change === undefined)
