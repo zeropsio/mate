@@ -1,4 +1,4 @@
-next: RH21
+next: RH23
 
 - RH1 — An OOM kill raises the critical memory warning only when the container reaches its own limit
 - RH2 — An own-service restart or stop logs one line naming its process, action, user and system standing
@@ -20,3 +20,5 @@ next: RH21
 - RH18 — A taken task stop is acknowledged by its ID after the hold is released, and a replay is acknowledged without another release
 - RH19 — A taken task one of the Mate's crews holds starts no turn: one a crew works is told started in the main conversation, one a crew has up next stays not started
 - RH20 — HQ's stop of a taken task releases the conversation's take and has the Mate's crews let go of it before it is acknowledged, and a stop a crew could not record is left unacknowledged for HQ to tell again; breaks: a crew goes on working a task stopped on the Board while HQ hears the Mate let go
+- RH21 — A Mate whose container holds no key stands unclaimed, waiting for its owner, until a link HQ welcomed is up; with a key it is linking, or refused once HQ refused that key; breaks: a pooled Mate waiting for its owner reads as linking or refused, or a claimed one as still waiting
+- RH22 — A Mate made to stand itself up whose container holds no key yet says its stand-up waits, not linked, with HQ's refusal as the code once HQ refused its key; breaks: a pooled Mate waiting for its owner says nothing of why its stand-up has not started

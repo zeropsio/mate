@@ -33,6 +33,7 @@ import * as Schema from "effect/Schema";
 import { StageHalfRuns } from "@t3tools/shared/mateLink";
 import { turnRefusal } from "@t3tools/shared/zeropsAgentAuth";
 
+import type { HqStanding } from "./ZeropsHqLink.ts";
 import type { ProjectSigners } from "./ZeropsProjectSigners.ts";
 
 /* ------------------------------------------------------------ the stand-up */
@@ -436,6 +437,17 @@ export type StandUpShort = "process_gone" | "stage_not_built";
  * asker's sign-in, which the sign-in step says.
  */
 export type StandUpWait = { readonly reason: "not_linked"; readonly code?: string };
+
+/**
+ * Why a stand-up nothing started waits, from where the Mate stands with its HQ: not linked — a
+ * Mate whose container holds no key yet included — with HQ's refusal or the withheld dial as its
+ * code.
+ */
+export const standUpWaitOf = (hq: HqStanding): StandUpWait | undefined => {
+  if (hq.kind === "linked") return undefined;
+  const code = hq.refusal ?? hq.withheld;
+  return code === undefined ? { reason: "not_linked" } : { reason: "not_linked", code };
+};
 
 /**
  * The Mate's Git access: the credential HQ sends down the link, which reaches its application's

@@ -51,6 +51,7 @@ import {
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import { browserApiCorsAllowedHeaders, browserApiCorsAllowedMethods } from "./httpCors.ts";
 import { MCP_SIGN_IN_PATH } from "./zerops/mcp/McpServers.ts";
+import { zeropsRootAnswer } from "./zerops/http.ts";
 
 const OTLP_TRACES_PROXY_PATH = "/api/observability/v1/traces";
 const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "::1", "localhost"]);
@@ -603,7 +604,7 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
 
     const config = yield* ServerConfig.ServerConfig;
     const requestPath = url.value.pathname;
-    if (config.zerops !== undefined) return HttpServerResponse.text("Not Found", { status: 404 });
+    if (config.zerops !== undefined) return yield* zeropsRootAnswer(requestPath);
 
     // The catch-all below answers every unrecognised path with the SPA shell,
     // which is right for app routes and wrong for everything else: a misrouted

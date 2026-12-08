@@ -380,7 +380,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsMateKey.ts | if ((yield* reader.read) !== undefined) return yield* run; → if ((yield* reader.read) === undefined) return yield* run;
 it.effect(
-  "CR+1: zcp's key steps run once, with the key, at the first key the server holds: at once when it starts with one, else at the store change that brings it, never at a change that brings none; breaks: a pooled Mate claimed by its owner never configures, or configures before it has a key",
+  "CR13: zcp's key steps run once, with the key, at the first key the server holds: at once when it starts with one, else at the store change that brings it, never at a change that brings none; breaks: a pooled Mate claimed by its owner never configures, or configures before it has a key",
   () =>
     Effect.gen(function* () {
       // The store as it reads after each change: the reader moves on only when the wait asks.
