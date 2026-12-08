@@ -22,8 +22,13 @@ const input = {
   signingIn: false,
 } as const;
 
-const signedOut = { state: "not-authorized", token: false, signedInBy: null } as const;
-const authorized = { ...signedOut, state: "authorized" } as const;
+const signedOut = {
+  state: "not-authorized",
+  token: false,
+  signedInBy: null,
+  present: false,
+} as const;
+const authorized = { ...signedOut, state: "authorized", present: true } as const;
 
 // witness: packages/client-runtime/src/zerops/mateSignIn.ts | if (signIn === undefined) → if (signIn === undefined && input.logins === undefined)
 it("ZV515: An unread Mate sign-in verdict stays unknown even when a login row has arrived", () => {
@@ -97,6 +102,7 @@ it("ZV517: An extra subscription still registering without a check leaves the Ma
     kind: "subscription",
     token: false,
     signedInBy: "owner",
+    present: true,
   } as const;
   const identity = signInIdentity({ logins: [loginSeat(login)], alternatives: [] });
   expect(mateSignInStanding({ ...input, identity, logins: { extra: login } })).toMatchObject({
@@ -104,7 +110,7 @@ it("ZV517: An extra subscription still registering without a check leaves the Ma
   });
 });
 
-// witness: packages/client-runtime/src/zerops/mateSignIn.ts | !login.token && loginAuthorized(login) → loginAuthorized(login)
+// witness: packages/client-runtime/src/zerops/mateSignIn.ts | (kind === "personal" ? [agentId] : []) → [agentId]
 it("ZV522: A Mate's sign-in summary names agents with a current personal signer and omits token and relinking logins", () => {
   const logins = {
     codex: { ...authorized, signedInBy: "colleague" },
@@ -116,7 +122,7 @@ it("ZV522: A Mate's sign-in summary names agents with a current personal signer 
   for (const runsWithoutSignIn of [false, true]) {
     expect(
       mateSignInStanding({ ...input, identity: { ...signedIn, runsWithoutSignIn }, logins }),
-    ).toMatchObject({ signedInAgents: ["codex", "claude-code"] });
+    ).toMatchObject({ signedInAgents: ["claude-code", "codex"] });
   }
 });
 
@@ -134,8 +140,8 @@ it("ZV523: A Mate that can run without a personal sign-in shows its agent readin
 });
 
 // witness: packages/client-runtime/src/zerops/mateSignIn.ts | agentReady: runsWithoutSignIn === true, → agentReady: false,
-it("ZV+1: A Mate's agent summary names the agents on an API key, an automated Mate's agent ready without a sign-in, and that no agent is signed in while the Mate waits for a sign-in or has not given its verdict; breaks: a Mate on a key, an automated Mate or a Mate waiting for a sign-in or its verdict shows no agents on its Mates row", () => {
-  const key = { ...authorized, token: true, present: true } as const;
+it("ZV573: A Mate's agent summary names the agents on an API key, an automated Mate's agent ready without a sign-in, and that no agent is signed in while the Mate waits for a sign-in or has not given its verdict; breaks: a Mate on a key, an automated Mate or a Mate waiting for a sign-in or its verdict shows no agents on its Mates row", () => {
+  const key = { ...authorized, token: true } as const;
   const onKey = mateAgentSummary(
     mateSignInStanding({ ...input, identity: signedIn, logins: { cursor: key } }),
   );

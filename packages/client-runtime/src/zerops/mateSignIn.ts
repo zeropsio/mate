@@ -1,14 +1,13 @@
-import { isZeropsAgentId, ZeropsAgentId, type ZeropsLoginState } from "@t3tools/contracts";
+import { ZeropsAgentId, type ZeropsLoginState } from "@t3tools/contracts";
 import type { HqMateEntry } from "@t3tools/shared/hqStream";
-import type { OverviewIdentity, OverviewLogins } from "@t3tools/shared/mateLink";
+import type { OverviewIdentity } from "@t3tools/shared/mateLink";
 import { ZEROPS_AGENT_NAMES } from "./agentSignIn.ts";
 
 interface MateSignInLogin {
   readonly state?: ZeropsLoginState | undefined;
   readonly token: boolean;
   readonly signedInBy: string | null;
-  /** Its credential is there (`LoginDigest.present`); a row that does not say counts as there. */
-  readonly present?: boolean | undefined;
+  readonly present: boolean;
 }
 
 function loginAuthorized(login: MateSignInLogin): boolean {
@@ -24,7 +23,9 @@ export type RecordedAgentSignIn =
   | { readonly agentId: ZeropsAgentId; readonly kind: "personal"; readonly signer: string };
 
 /** The agent sign-ins HQ can name while the Mate's own feed is unavailable. */
-export function recordedAgentSignIns(logins: OverviewLogins | undefined) {
+export function recordedAgentSignIns(
+  logins: Readonly<Record<string, MateSignInLogin>> | undefined,
+) {
   return ZeropsAgentId.literals.flatMap<RecordedAgentSignIn>((agentId) => {
     const login = logins?.[agentId];
     if (login === undefined) return [];
@@ -70,11 +71,10 @@ export function mateSignInStanding(input: {
   readonly signingIn: boolean;
 }): MateSignInStanding {
   const logins = Object.entries(input.logins ?? {});
-  const agents = (holds: (login: MateSignInLogin) => boolean) =>
-    logins.flatMap(([id, login]) => (isZeropsAgentId(id) && holds(login) ? [id] : []));
+  const recorded = recordedAgentSignIns(input.logins);
   const agentLogins: MateAgentLogins = {
-    signedInAgents: agents((login) => mateLoginSigner(login) !== null),
-    keyAgents: agents((login) => login.token && login.present !== false),
+    signedInAgents: recorded.flatMap(({ agentId, kind }) => (kind === "personal" ? [agentId] : [])),
+    keyAgents: recorded.flatMap(({ agentId, kind }) => (kind === "key" ? [agentId] : [])),
   };
   const { signIn, runsWithoutSignIn } = input.identity ?? {};
   // An automated Mate never asks for a person's sign-in; its agent is ready when the Mate says so.
