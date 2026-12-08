@@ -173,8 +173,8 @@ export function AnswerWork({
   readonly outcome: OutcomeModel;
   readonly underTask: boolean;
   readonly folded: boolean;
-  /** The person asked again after its answer: a chat's change cards minimise by themselves. */
-  readonly askedSince: boolean;
+  /** The person's request asked after its answer: a chat's change cards minimise by themselves. */
+  readonly askedSince: string | undefined;
   /** Its room under the answer. */
   readonly className?: string;
 }) {

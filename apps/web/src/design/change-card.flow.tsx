@@ -4,7 +4,7 @@ import type { WorkProcess } from "@t3tools/client-runtime/zerops/work/processSte
 import { ChangeCard } from "~/components/zerops/process/ChangeCard";
 
 import { defineFlow } from "./mount";
-import { at, dana, lark, readerAt } from "./process-block.fixtures";
+import { at, crew, dana, lark, readerAt } from "./process-block.fixtures";
 import states from "./change-card.states";
 
 /** Dana reads every state at 16:40, so its clock reads the same on every look. */
@@ -32,6 +32,8 @@ interface CardState {
   readonly process: WorkProcess;
   readonly facts?: ChangeCardFacts;
   readonly minimised?: boolean;
+  /** Its review read and no address found for it. */
+  readonly siteless?: boolean;
 }
 
 const ready: WorkProcess = {
@@ -46,8 +48,14 @@ const ready: WorkProcess = {
 };
 
 const nothing = () => {};
+const NO_SITE = {};
 
-function ChangeCardView({ process, facts: given = facts(), minimised = false }: CardState) {
+function ChangeCardView({
+  process,
+  facts: given = facts(),
+  minimised = false,
+  siteless = false,
+}: CardState) {
   return (
     <ChangeCard
       facts={given}
@@ -63,7 +71,7 @@ function ChangeCardView({ process, facts: given = facts(), minimised = false }: 
       onStop={nothing}
       process={process}
       reader={reader}
-      site={{ url: SITE, onOpen: nothing }}
+      site={siteless ? NO_SITE : { url: SITE, onOpen: nothing }}
       title={TITLE}
     />
   );
@@ -101,6 +109,11 @@ export default defineFlow(states, {
     ready: { process: ready },
     "ready-no-merge": {
       process: { ...ready, accepts: [{ act: "accept-draft", label: "Accept" }] },
+    },
+    "crew-draft": { process: { ...ready, crew } },
+    "no-site": {
+      process: { ...work, at: "merged", inMainAt: at("16:31") },
+      siteless: true,
     },
     checking: {
       process: {
@@ -144,6 +157,15 @@ export default defineFlow(states, {
         release: { tag: "v0.2.0", state: "ready" },
       },
       facts: facts({ production: true, release: "release" }),
+    },
+    "merged-releasing": {
+      process: {
+        ...work,
+        at: "merged",
+        inMainAt: at("16:31"),
+        release: { tag: "v0.2.0", state: "running" },
+      },
+      facts: facts({ production: true, release: undefined }),
     },
     live: {
       process: { ...work, at: "live", inMainAt: at("16:31"), live: { tag: "v0.2.0" } },

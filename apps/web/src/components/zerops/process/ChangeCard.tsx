@@ -50,6 +50,8 @@ const LONG_PRESS_MS = 450;
 export interface ChangeCardSite {
   /** The address its picture shows; none until its site serves. */
   readonly url?: string | undefined;
+  /** Its address is still being read: the frame waits. Read and absent, the card draws no picture. */
+  readonly reading?: boolean | undefined;
   /** Opens the site in the side panel. */
   readonly onOpen?: (() => void) | undefined;
   /** The side panel shows it now. */
@@ -168,6 +170,7 @@ function OpenCard({
   const [hovered, setHovered] = useState<ChangeCardPress | undefined>(undefined);
   const shown = pressing ? undefined : hovered;
   const run = model.run;
+  const pictured = site.url !== undefined || site.reading === true;
   return (
     <Card className="@container" data-change-card={model.at} variant="default">
       <div className="grid min-w-0 gap-3 px-3 py-3.5 sm:px-4">
@@ -177,6 +180,12 @@ function OpenCard({
           </span>
           <Text className="line-clamp-2 min-w-0 flex-1" render={<h3 />} variant="headline">
             {title}
+            {model.crewName === undefined ? null : (
+              <>
+                {" "}
+                <span className="font-normal whitespace-nowrap text-muted-foreground">{`· ${model.crewName}`}</span>
+              </>
+            )}
           </Text>
           <Tooltip>
             <TooltipTrigger
@@ -195,8 +204,13 @@ function OpenCard({
           </Tooltip>
           <CardMenu number={number} onClose={onClose} onCopyLink={onCopyLink} />
         </div>
-        <div className="grid min-w-0 gap-3 @lg:grid-cols-[240px_minmax(0,1fr)] @lg:gap-4">
-          <Picture model={model} number={number} site={site} />
+        <div
+          className={cn(
+            "grid min-w-0 gap-3",
+            pictured && "@lg:grid-cols-[240px_minmax(0,1fr)] @lg:gap-4",
+          )}
+        >
+          {pictured ? <Picture model={model} number={number} site={site} /> : null}
           <div className="grid min-w-0 content-start gap-2.5">
             <Path
               at={model.at}
@@ -402,7 +416,7 @@ function PathPress({
       }}
       onPointerUp={release}
       size="md"
-      variant={press.look}
+      variant={press.look === "quiet" ? "ghost" : press.look}
     >
       {press.label}
     </Button>

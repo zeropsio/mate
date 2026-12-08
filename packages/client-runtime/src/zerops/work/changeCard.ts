@@ -7,7 +7,7 @@
  */
 import { elapsedWords } from "@t3tools/shared/timeWords";
 
-import { PLACE_WORDS, STOP_WORDS } from "../phaseWords.ts";
+import { PLACE_WORDS, PROCESS_PRESS_WORDS, PROCESS_STEP_WORDS, STOP_WORDS } from "../phaseWords.ts";
 import {
   draftAcceptor,
   whoIsReader,
@@ -15,7 +15,7 @@ import {
   type ProcessReader,
   type WorkProcess,
 } from "./processSteps.ts";
-import { workStanding, type WorkStanding } from "./workCard.ts";
+import { crewNameOf, workStanding, type WorkStanding } from "./workCard.ts";
 
 /** A stop on the card's path, from 0: In progress, In review, Merged, Live. */
 export type PathStop = 0 | 1 | 2 | 3;
@@ -24,7 +24,8 @@ export type PathStop = 0 | 1 | 2 | 3;
 export interface ChangeCardPress {
   readonly act: ProcessAct;
   readonly label: string;
-  readonly look: "primary" | "secondary";
+  /** Quiet: a press that moves the card nowhere, after those that do. */
+  readonly look: "primary" | "secondary" | "quiet";
   /** The last stop the press moves the card through: hovered, the path tints up to it. */
   readonly toward?: PathStop | undefined;
   /** What the press does, said where the state line stands while it is hovered. */
@@ -40,9 +41,9 @@ export interface ChangeCardRun {
   readonly startedAt?: string | undefined;
 }
 
-/** What the card offers once merged, as a quiet row each. */
+/** What the card offers once merged, as a quiet row each; `open-release` opens the release that carries it. */
 export interface ChangeCardOffer {
-  readonly act: "put-live" | "release" | "stage";
+  readonly act: "put-live" | "release" | "open-release" | "stage";
   readonly title: string;
   readonly line: string;
 }
@@ -68,6 +69,8 @@ export interface ChangeCardModel {
   readonly pulse: boolean;
   /** The line under the path: where it stands. */
   readonly word: string;
+  /** The crew whose work it is, named after the title (`crewNameOf`). */
+  readonly crewName?: string | undefined;
   readonly presses: ReadonlyArray<ChangeCardPress>;
   /** Its check, while it runs in the card. */
   readonly run?: ChangeCardRun | undefined;
@@ -216,7 +219,10 @@ function phaseTips(
 const tookWords = (ms: number | undefined): string | undefined =>
   ms === undefined ? undefined : elapsedWords(ms, { style: "clock", notation: "units" });
 
-/** The Accept and Merge a Draft offers the reader: Accept first, Merge beside it where HQ offers it. */
+/**
+ * The Accept and Merge a Draft offers the reader: Accept first, Merge beside it where HQ offers it,
+ * then, quiet, asking its Mate to change it.
+ */
 function draftPresses(
   process: Extract<WorkProcess, { readonly at: "draft" }>,
   reader: ProcessReader,
@@ -242,6 +248,11 @@ function draftPresses(
       toward: 2,
       leads: CHANGE_CARD_WORDS.leadsAcceptMerge,
     });
+  presses.push({
+    act: "ask-to-change",
+    label: PROCESS_PRESS_WORDS.askToChangeDraft(process.mate.name).label,
+    look: "quiet",
+  });
   return presses;
 }
 
@@ -253,11 +264,13 @@ export function changeCard(
 ): ChangeCardModel {
   const standing = workStanding(process, reader);
   const at = Math.min(3, Math.max(0, standing.stop - 1)) as PathStop;
+  const crewName = crewNameOf(process);
   const base = {
     at,
     tone: standing.tone,
     pulse: standing.pulse,
     word: standing.word,
+    ...(crewName === undefined ? {} : { crewName }),
     presses: NO_PRESSES,
     stoppable: false,
     offers: NO_OFFERS,
@@ -303,13 +316,11 @@ export function changeCard(
         };
       }
       case "merged": {
-        if (process.release?.state === "running") return base;
+        const offers = mergedOffers(process, facts);
+        // A release under way says so where it stands; its row still opens it.
+        if (process.release?.state === "running") return { ...base, offers };
         const since = process.inMainAt === undefined ? undefined : reader.clock(process.inMainAt);
-        return {
-          ...base,
-          word: CHANGE_CARD_WORDS.merged(since),
-          offers: mergedOffers(process, facts),
-        };
+        return { ...base, word: CHANGE_CARD_WORDS.merged(since), offers };
       }
       case "live":
         return { ...base, word: CHANGE_CARD_WORDS.live(process.live.tag) };
@@ -332,7 +343,10 @@ function holdModel(
     : { ...base, presses: [{ act: press.act, label: press.label, look: "primary" }] };
 }
 
-/** Once merged: putting it live (Production set up first where there is none), and a Stage. */
+/**
+ * Once merged: putting it live (Production set up first where there is none), else the release that
+ * carries it, open to whoever reads it; and a Stage.
+ */
 function mergedOffers(
   process: Extract<WorkProcess, { readonly at: "merged" }>,
   facts: ChangeCardFacts,
@@ -344,12 +358,27 @@ function mergedOffers(
       title: CHANGE_CARD_WORDS.putLive(facts.app),
       line: CHANGE_CARD_WORDS.putLiveLine(facts.app),
     });
-  else if (facts.release === "release" && process.release !== undefined)
-    offers.push({
-      act: "release",
-      title: CHANGE_CARD_WORDS.release(process.release.tag),
-      line: CHANGE_CARD_WORDS.releaseLine,
-    });
+  else if (process.release !== undefined) {
+    const { tag, state } = process.release;
+    offers.push(
+      facts.release === "release" && state === "ready"
+        ? {
+            act: "release",
+            title: CHANGE_CARD_WORDS.release(tag),
+            line: CHANGE_CARD_WORDS.releaseLine,
+          }
+        : {
+            act: "open-release",
+            title: PROCESS_PRESS_WORDS.openRelease(tag).label,
+            line: [
+              PROCESS_STEP_WORDS.goesOut(tag),
+              state === "failed" ? PROCESS_STEP_WORDS.releaseFailed : undefined,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          },
+    );
+  }
   if (facts.stage && process.stage === undefined)
     offers.push({
       act: "stage",

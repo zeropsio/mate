@@ -387,6 +387,10 @@ function glyphOf(at: WorkStanding): WorkCardLead {
   };
 }
 
+/** The crew a work's card names after its title, where it has a named one. */
+export const crewNameOf = (process: WorkProcess): string | undefined =>
+  process.crew === undefined || process.crew.name === "" ? undefined : process.crew.name;
+
 /** The head of a work's card: who leads it, its title, its number, its line with its word. */
 export function workCardHead(card: WorkCardInput, reader: ProcessReader): WorkCardHead {
   const at = workStanding(card.process, reader);
@@ -394,7 +398,7 @@ export function workCardHead(card: WorkCardInput, reader: ProcessReader): WorkCa
   // A numbered card says where it stands wherever it is: a chapter's head may be a screen above.
   const line = chat || card.draft !== undefined ? at : undefined;
   const { crew, mate } = card.process;
-  const crewName = crew === undefined || crew.name === "" ? undefined : crew.name;
+  const crewName = crewNameOf(card.process);
   const said = workSaid(card.process, card.draft !== undefined);
   if (card.draft !== undefined)
     return {

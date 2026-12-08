@@ -89,8 +89,11 @@ export interface ChangeWorkCardProps {
   readonly inChapter: boolean;
   /** An older chapter's: one row. */
   readonly folded: boolean;
-  /** The person asked again after the answer it stands under: a chat's card minimises by itself. */
-  readonly askedSince?: boolean | undefined;
+  /**
+   * The person's request asked after the answer it stands under: a chat's card minimises by itself,
+   * again at each newer request.
+   */
+  readonly askedSince?: string | undefined;
   /**
    * The builder's own piece this Draft carries, drawn in the builder's conversation: the Mate that
    * opened the Draft (the conversation speaks as the builder), the piece's part and its build time.
@@ -109,7 +112,7 @@ export function ChangeWorkCard({
   mateProjectId,
   inChapter,
   folded,
-  askedSince = false,
+  askedSince,
   piece,
 }: ChangeWorkCardProps) {
   const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
@@ -167,7 +170,11 @@ export function ChangeWorkCard({
   // Its presses act through the Zerops session; outside one (a harness) they open its sheet.
   const drawn =
     card.place === "chat" && piece === undefined ? (
-      <ChatChangeCard {...props} askedSince={askedSince || folded} session={session !== null} />
+      <ChatChangeCard
+        {...props}
+        askedSince={askedSince ?? (folded ? OLDER_CHAPTER : undefined)}
+        session={session !== null}
+      />
     ) : open && session !== null ? (
       <PressingWorkCard {...props} />
     ) : (
@@ -316,7 +323,14 @@ function useChangePresses({
     pressing,
     // HQ offers the reader Drop.
     mayDrop: reviewed?.actions.some((action) => action.press === "drop") === true,
-    sites: { draft, preview, openDraftSite, openPreviewSite },
+    // Its review is still being read: where its sites stand is not known yet.
+    sites: {
+      draft,
+      preview,
+      openDraftSite,
+      openPreviewSite,
+      reading: review.read.kind === "reading",
+    },
     onAct,
     canStop: stop !== undefined && pin !== undefined,
   };
@@ -357,9 +371,13 @@ function PressingWorkCard({ card, change, mateProjectId, reader, folded }: CardP
   );
 }
 
+/** An older chapter's chat card minimises as one asked past: no newer request names it. */
+const OLDER_CHAPTER = "older-chapter";
+
 /**
- * A chat answer's change card (`ChangeCard`): minimised by hand, and by itself once the person asks
- * again (a hand's choice stands until then). Open, it reads what it shows and acts on the change.
+ * A chat answer's change card (`ChangeCard`): minimised by hand, and by itself at each request the
+ * person sends after it (a hand's choice stands until the next one). Open, it reads what it shows
+ * and acts on the change.
  */
 function ChatChangeCard({
   card,
@@ -368,9 +386,13 @@ function ChatChangeCard({
   reader,
   askedSince,
   session,
-}: CardProps & { readonly askedSince: boolean; readonly session: boolean }) {
-  const [own, setOwn] = useState<{ readonly minimised: boolean; readonly askedSince: boolean }>();
-  const minimised = own !== undefined && own.askedSince === askedSince ? own.minimised : askedSince;
+}: CardProps & { readonly askedSince: string | undefined; readonly session: boolean }) {
+  const [own, setOwn] = useState<{
+    readonly minimised: boolean;
+    readonly askedSince: string | undefined;
+  }>();
+  const minimised =
+    own !== undefined && own.askedSince === askedSince ? own.minimised : askedSince !== undefined;
   const onMinimised = (next: boolean) => setOwn({ minimised: next, askedSince });
   const props = { card, change, mateProjectId, reader, minimised, onMinimised };
   return minimised || !session ? (
@@ -402,19 +424,20 @@ function useChangeCardFacts(change: ChangeOfRow): ChangeCardFacts {
   );
 }
 
-/** What the card's offers after a merge open: the put-live sheet, the release, a Stage's form. */
+/** What the card's offers after a merge open: the put-live sheet, its release, a Stage's form. */
 function useOnOffer(appId: string) {
   const openPutLive = useOpenPutLive();
   const addEnvironment = useAddEnvironment();
   const openReview = useOpenReview();
   return (act: ChangeCardOffer["act"]) => {
     if (act === "put-live") openPutLive(appId);
-    else if (act === "release") openReview({ kind: "release", groupId: appId });
+    else if (act === "release" || act === "open-release")
+      openReview({ kind: "release", groupId: appId });
     else addEnvironment(appId, "stage");
   };
 }
 
-/** Its card minimised, or outside a session: it reads nothing more, and a press opens its sheet. */
+/** Its card minimised, or outside a session: it reads no review of the change, and a press opens its sheet. */
 function SettledChatChangeCard({ card, change, reader, minimised, onMinimised }: ChatCardProps) {
   const openReview = useOpenReview();
   const target = targetOf(change);
@@ -468,7 +491,7 @@ function PressingChatChangeCard({
       ? { url: sites.draft.url, onOpen: sites.openDraftSite }
       : sites.preview !== undefined
         ? { url: sites.preview.url, onOpen: sites.openPreviewSite }
-        : { url: sites.draft?.url, onOpen: sites.openDraftSite };
+        : { url: sites.draft?.url, onOpen: sites.openDraftSite, reading: sites.reading };
   return (
     <ChangeCard
       facts={facts}
