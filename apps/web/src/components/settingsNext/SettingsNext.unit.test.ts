@@ -62,7 +62,7 @@ it("SNP4: On a Mate's settings page the pill names that Mate, not the project's 
 });
 
 // witness: apps/web/src/components/settingsNext/SettingsNext.tsx | <nav aria-label="Project tabs" className="min-w-0"> → <h1>{groupName}</h1><nav aria-label="Project tabs" className="min-w-0">
-it("SNP5: The project page starts with its tabs and repeats nothing the pill holds: no project title, no trail and no Board press, its actions at the tab row's end.", async () => {
+it("SNP5: The project page starts with its tabs and repeats nothing the pill holds: no project title, no trail and no Board press, and its head holds no actions menu.", async () => {
   const page = await drawn("overview-wizzard", (container) => {
     const surface = container.querySelector('[data-zerops-surface="project-settings-next"]');
     return {
@@ -70,8 +70,7 @@ it("SNP5: The project page starts with its tabs and repeats nothing the pill hol
       titles: surface?.querySelectorAll("h1").length,
       trails: surface?.querySelectorAll('[aria-label="Breadcrumb"]').length,
       boardLinks: surface?.querySelectorAll('a[href$="/board"]').length,
-      actions: surface?.querySelector('[aria-label="Project tabs"] [aria-label="Project actions"]')
-        ?.tagName,
+      menus: surface?.querySelectorAll('[aria-label="Project tabs"] [aria-haspopup="menu"]').length,
     };
   });
   expect(page).toEqual({
@@ -79,7 +78,7 @@ it("SNP5: The project page starts with its tabs and repeats nothing the pill hol
     titles: 0,
     trails: 0,
     boardLinks: 0,
-    actions: "BUTTON",
+    menus: 0,
   });
 });
 
@@ -106,4 +105,36 @@ it("SNP6: A Mate's page stands under the project's pill and tabs, Mates active, 
     ].map((step) => step.textContent),
   }));
   expect(tools).toEqual({ head: "Harbor shop", active: "Mates", trail: ["Finch", "Tools"] });
+});
+
+/** General's tab as drawn: where it stands in the row, the name it shows and its presses. */
+function general(page: HTMLElement) {
+  const body = page.querySelector<HTMLElement>("[data-settings-general]");
+  return {
+    tabs: [...page.querySelectorAll('[aria-label="Project tabs"] a')].map((tab) => tab.textContent),
+    active: page.querySelector('[aria-label="Project tabs"] [data-active-tab="true"]')?.textContent,
+    named: body?.textContent?.includes("Wizzard") ?? false,
+    presses: [...(body?.querySelectorAll("button, a") ?? [])].map((press) => press.textContent),
+  };
+}
+
+// witness: apps/web/src/components/settingsNext/GeneralSection.tsx | actions.includes("rename") ? ( → !actions.includes("rename") ? (
+it("SNP7: General, the last tab, shows the project's name with its Rename… press and ends with Delete project….", async () => {
+  const drawnGeneral = await drawn("general-wizzard", general);
+  expect(drawnGeneral).toEqual({
+    tabs: ["Overview", "Places", "Mates", "Access", "Code", "General"],
+    active: "General",
+    named: true,
+    presses: ["Rename…", "Delete project…"],
+  });
+});
+
+// witness: apps/web/src/components/settingsNext/GeneralSection.tsx | to="/projects/$projectKey/delete" → to="/projects/$projectKey"
+it("SNP8: General's Delete project… opens the project's delete page.", async () => {
+  const href = await drawn("general-wizzard", (page) =>
+    [...page.querySelectorAll("[data-settings-general] a")]
+      .find((press) => press.textContent === "Delete project…")
+      ?.getAttribute("href"),
+  );
+  expect(href).toBe("/projects/wizzard/delete");
 });

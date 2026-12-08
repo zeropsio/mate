@@ -2,7 +2,7 @@ import { hqOffer, type HqOffers } from "@t3tools/shared/hqOffers";
 
 import { validateGitSearch, type GitSearch } from "~/components/zerops/gitBrowser/gitSearch";
 
-export const settingsTabs = ["overview", "places", "mates", "access", "code"] as const;
+export const settingsTabs = ["overview", "places", "mates", "access", "code", "general"] as const;
 export type SettingsTab = (typeof settingsTabs)[number];
 
 /** A Mate's pages in the column below its own: each a list or one thing's page (rule A). */
@@ -102,7 +102,8 @@ export function repositoryLocation(groupId: string, repo: string, query: Reposit
   } as const;
 }
 
-const PROJECT_MENU = [
+/** The project's own actions, which its General tab offers. */
+const PROJECT_ACTIONS = [
   { id: "rename", verb: "rename_app" },
   { id: "delete", verb: "delete_app" },
 ] as const;
@@ -111,15 +112,15 @@ export function projectPageHeader(viewer: {
   readonly app?: HqOffers | undefined;
   readonly org?: HqOffers | undefined;
 }) {
-  const menu = PROJECT_MENU.filter(({ verb }) => hqOffer(viewer.org, verb).kind === "allowed").map(
-    ({ id }) => id,
-  );
+  const actions = PROJECT_ACTIONS.filter(
+    ({ verb }) => hqOffer(viewer.org, verb).kind === "allowed",
+  ).map(({ id }) => id);
   return {
     readOnlyTag:
-      menu.length === 0 &&
+      actions.length === 0 &&
       ["structure", "comment_change", "add_mate", "release"].every(
         (verb) => hqOffer(viewer.app, verb).kind === "refused",
       ),
-    menu,
+    actions,
   };
 }

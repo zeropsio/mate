@@ -71,15 +71,15 @@ it("SNP1: The project address defaults to Overview, keeps detail keys on their t
   });
 });
 
-// witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | const menu = PROJECT_MENU.filter(({ verb }) => hqOffer(viewer.org, verb).kind === "allowed").map( → const menu = PROJECT_MENU.filter(({ verb }) => hqOffer(viewer.app, verb).kind === "allowed").map(
-it("SNP2: The project tab row draws the viewer’s actions and read-only state.", () => {
+// witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | ({ verb }) => hqOffer(viewer.org, verb).kind === "allowed", → ({ verb }) => hqOffer(viewer.app, verb).kind === "allowed",
+it("SNP2: The project page offers the viewer’s project actions and draws its read-only state in the tab row.", () => {
   const roles = [
     ["OWNER", false, ["rename", "delete"]],
     ["ADMIN", false, ["rename", "delete"]],
     ["BASIC_USER", false, []],
     ["READ_ONLY", true, []],
   ] as const;
-  for (const [roleCode, readOnlyTag, menu] of roles) {
+  for (const [roleCode, readOnlyTag, actions] of roles) {
     const permissions: PermissionFacts = {
       member: { roleCode, status: "ACTIVE", canCreateProjects: false },
       project: (id) => (id === "stage" ? {} : undefined),
@@ -93,9 +93,9 @@ it("SNP2: The project tab row draws the viewer’s actions and read-only state."
       org: organizationOffers(permissions),
     };
     expect(projectPageHeader(viewer)).toEqual({
-      menu,
+      actions,
       readOnlyTag,
     });
   }
-  expect(projectPageHeader({})).toEqual({ menu: [], readOnlyTag: false });
+  expect(projectPageHeader({})).toEqual({ actions: [], readOnlyTag: false });
 });

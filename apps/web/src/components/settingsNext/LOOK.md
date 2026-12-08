@@ -3,8 +3,8 @@
 - Open `/design-project-home.html?state=overview-wizzard` in light at 1440 × 1000 and 390 × 1000.
   The pill stands above the page with Wizzard lit and carries the Board with its count of one;
   its press stays on this Overview, and Amos's part opens Amos's chat in one press. Overview
-  leads back to the list. Wizzard has the project actions and no Board press. All five tabs use
-  plain labels. Open #3 opens that change's Board sheet. Production starts with the Live phase
+  leads back to the list. The project head has no Board press and no actions menu. All six tabs
+  use plain labels. Open #3 opens that change's Board sheet. Production starts with the Live phase
   mark and shows its version and date. The whole Amos card goes to Mate settings. Access shows
   faces, Code names its repositories and Spend shows the last 30 days. The two desktop doors share
   the Mate columns. At 390 px the step action sits below its text and all three doors share one
@@ -19,8 +19,9 @@
   “Repositories are unavailable” after the project read settles.
 - On `/design-project-load.html?state=slow`, the Places, Mate and door skeletons hold while
   Work still loads. The step “v0.2.0 is ready to go live” and the first real rows appear together.
-- `places-wizzard`, `mates-wizzard`, `access-wizzard` and `code-wizzard` show the same pill and
-  header. `mate-harbor` is Finch's settings: the pill names Finch, where Overview's names Juno.
+- `places-wizzard`, `mates-wizzard`, `access-wizzard`, `code-wizzard` and `general-wizzard` show
+  the same pill and header. General shows Wizzard's name with Rename… and, at its foot,
+  Delete project…, which opens the delete page. `mate-harbor` is Finch's settings: the pill names Finch, where Overview's names Juno.
   Mates lists Amos. Access lists the project's 17 people above Merging.
 - For a signed-in local look, set `VITE_HQ_ORIGIN` to the project's Mate HQ before starting
   `vp run dev`. Open `/group/<groupId>/settings` and follow the step's verb, a place, a Mate card
