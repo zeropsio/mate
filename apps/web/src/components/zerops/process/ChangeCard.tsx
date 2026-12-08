@@ -231,7 +231,7 @@ function OpenCard({
               {model.presses.map((press) =>
                 press.leads === undefined ? null : (
                   <LineLayer key={press.act} shown={shown?.act === press.act}>
-                    <Leads press={press} stop={model.tips[press.toward ?? model.at]?.name ?? ""} />
+                    <Text variant="remark">{press.leads}</Text>
                   </LineLayer>
                 ),
               )}
@@ -443,18 +443,6 @@ function LineLayer({ shown, children }: { readonly shown: boolean; readonly chil
     >
       {children}
     </div>
-  );
-}
-
-/** A press's consequence, in the state line's place: press → stop · what it does. */
-function Leads({ press, stop }: { readonly press: ChangeCardPress; readonly stop: string }) {
-  return (
-    <Text variant="remark">
-      <span className="font-medium text-foreground">{press.label}</span>
-      {" → "}
-      <span className="font-medium text-foreground">{stop}</span>
-      {` · ${press.leads ?? ""}`}
-    </Text>
   );
 }
 

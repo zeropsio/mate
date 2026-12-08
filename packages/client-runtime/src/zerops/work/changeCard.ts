@@ -7,6 +7,7 @@
  */
 import { elapsedWords } from "@t3tools/shared/timeWords";
 
+import { changePressWords } from "../applicationLadder.ts";
 import { PLACE_WORDS, PROCESS_PRESS_WORDS, PROCESS_STEP_WORDS, STOP_WORDS } from "../phaseWords.ts";
 import {
   draftAcceptor,
@@ -28,7 +29,7 @@ export interface ChangeCardPress {
   readonly look: "primary" | "secondary" | "quiet";
   /** The last stop the press moves the card through: hovered, the path tints up to it. */
   readonly toward?: PathStop | undefined;
-  /** What the press does, said where the state line stands while it is hovered. */
+  /** What the press does, said where the state line stands while it is hovered: the path's arrow names its stop. */
   readonly leads?: string | undefined;
 }
 
@@ -122,12 +123,10 @@ export const CHANGE_CARD_WORDS = {
       "your users see nothing yet",
     ].join(" · "),
   live: (tag: string) => `Live in ${tag}`,
-  leadsAccept: "checks this exact version on a Preview of its own",
-  leadsAcceptNoMerge:
-    "checks this exact version on a Preview of its own; then someone who may merge adds it to main, told in Needs you",
-  leadsAcceptMerge: "checks it, then adds it to main by itself",
+  leadsAccept: "Checks this exact version on its own Preview.",
+  leadsAcceptNoMerge: "Checks this exact version on its own Preview; then someone merges it.",
   leadsMerge: (number: number) =>
-    `adds #${String(number)} to main, the code every next version is built from`,
+    `Adds #${String(number)} to main, the code every next version is built from.`,
   putLive: (app: string) => `Put ${app} live…`,
   putLiveLine: (app: string) => `Sets up Production: ${app} at a public address, for your users.`,
   release: (tag: string) => `Put ${tag} live…`,
@@ -238,7 +237,7 @@ function draftPresses(
           toward: 1,
           leads: merges ? CHANGE_CARD_WORDS.leadsAccept : CHANGE_CARD_WORDS.leadsAcceptNoMerge,
         }
-      : { toward: 2, leads: CHANGE_CARD_WORDS.leadsAcceptMerge }),
+      : { toward: 2, leads: changePressWords("accept-merge").sentence }),
   }));
   presses.push({
     act: "ask-to-change",
