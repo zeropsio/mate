@@ -31,12 +31,12 @@ export interface SitesStatus {
   /** The whole state in a sentence: its tooltip and its accessible name. */
   readonly sentence: string;
   readonly dot: ChipDot;
-  /** The section of the addresses it speaks of (`SitesSection.key`). */
+  /** Which place the tag speaks of: `production`, or a Stage by its key; the release check reads it. */
   readonly section: string;
 }
 
 const PRODUCTION = "production";
-/** A stage's section, by its name in any case: the heading line speaks of it by its title. */
+/** A Stage's key, by its name in any case: the heading line speaks of it by its title. */
 const stageKey = (name: string) => `stage:${name.toLocaleLowerCase("en")}`;
 
 const DOT: Record<SitesTone, ChipDot> = {
@@ -91,7 +91,7 @@ export interface SitesStageDeploy {
   readonly jobs: ReadonlyArray<HqJob>;
 }
 
-/** The Stage jobs that the merge status reads, with each Stage's section name. */
+/** The Stage jobs that the merge status reads, with each Stage's name. */
 export function stageMergeDeploys(
   stages: ReadonlyArray<{
     readonly name: string;
