@@ -1,4 +1,4 @@
-next: MN536
+next: MN537
 
 - MN529 — A menu row offers its project's page wherever it stands for its project (a group's head, a project with no Mate, a project's only Mate) and its Mate's settings wherever HQ lists the Mate and the reader may open it, so a project's only Mate offers both; breaks: a project's only Mate's row drops its project's page for its Mate's settings, or a Mate's row offers settings it cannot open
 - MN526 — A menu row's title line ends at rest with its time and no mark, under the mouse or the keyboard's focus with its marks in the time's place on that line, on touch with the time and the marks after it even while a keyboard moves the focus there, and a row with no control keeps its time; breaks: on a phone a mark covers the time, on a tablet with a keyboard the focus blanks the time before its marks, or a mark stands on a line of its own under the time
@@ -318,3 +318,4 @@ next: MN536
 - MN533 — A merged change whose Stage build HQ's Work row says failed stands on the Board as failed, in the failure's ink, though the change's own record names no failure; breaks: a merged change that failed on Stage reads as quiet merged work on the Board while every other surface says it failed
 - MN534 — A merged change whose failure HQ asks the reader to fix ends its Board row in the press that asks its Mate to fix it; breaks: the reader sees a failed merged change on the Board with no way to act on it
 - MN535 — A change whose Work HQ has not said, or says is unknown, stands in no lane of the Board, while the changes whose Work is said keep theirs; breaks: an accepted change whose Work is not read yet reads In progress
+- MN536 — A task its Mate answered without a change says Replied at In progress in that stop's own ink, as the pill and the Board stand it, never the ink of what waits on the reader; breaks: the task's heading and capsule are amber while the pill shows the same task blue

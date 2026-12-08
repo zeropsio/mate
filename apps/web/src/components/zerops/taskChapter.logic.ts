@@ -58,7 +58,8 @@ const RECORD_TONE: Readonly<Record<TaskTone, Pick<ChapterStanding, "tone" | "pul
  * Where a task stands by its own record, while no change of it is read (`chapterStanding`): the
  * stop of the lane its Board stands it in (`laneOf`) and that lane's word and tone (`laneState`).
  * Its word is its stop's, but where it waits on the reader before review (Needs you), was answered
- * without a change (its taker's Mark done waits), or its brief waits its turn (Up next). Work that
+ * without a change (Replied, its taker's Mark done on the heading), or its brief waits its turn
+ * (Up next). Work that
  * ended any other way has no stop. `null` until its status is read.
  */
 export function taskRecordStanding(
@@ -70,8 +71,10 @@ export function taskRecordStanding(
   const index = LANES.findIndex((entry) => entry.id === lane);
   const stop = index >= 0 && index < WORK_PHASE_WORDS.length ? (index as WorkStop) : null;
   const state =
+    // Answered, it stands at its stop in that stop's ink, as the pill and the Board stand it: only
+    // HQ's ask of the reader turns a stop amber, and HQ asks nothing of an answered task.
     session.answered === true
-      ? { words: TASK_REPLIED, tone: "needs" as const }
+      ? { words: TASK_REPLIED, tone: "review" as const }
       : laneState(lane, status, session.briefQueued === true, session.linkedStanding);
   const own =
     session.answered === true ||

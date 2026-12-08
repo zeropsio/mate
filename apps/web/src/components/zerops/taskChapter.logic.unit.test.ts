@@ -5,7 +5,7 @@ import { expect, it } from "vite-plus/test";
 import { chapterTaskKey } from "~/zerops/automatedMate.logic";
 import { taskSession } from "~/zerops/taskSession.logic";
 import { laneOf, laneState } from "./projectAutomation/taskBoard.logic";
-import { taskAskHeads, taskChapterPress } from "./taskChapter.logic.ts";
+import { taskAskHeads, taskChapterPress, taskRecordStanding } from "./taskChapter.logic.ts";
 
 // witness: apps/web/src/components/zerops/taskChapter.logic.ts | return session.answered === true && canMarkDone ? { kind: "done" } : null; → return session.answered === true ? { kind: "done" } : null;
 it("MN290: A task its Mate answered without a change offers its taker Mark done on its heading, and nobody else; breaks: a question task stays In progress with its only way to finish behind a hover menu, or a watcher is offered a press HQ refuses", () => {
@@ -124,4 +124,14 @@ it("MN429: A task a person took whose run in its chapter ended says Replied with
     finished: { kind: "done" },
     stopped: { kind: "done" },
   });
+});
+
+// witness: apps/web/src/components/zerops/taskChapter.logic.ts | ? { words: TASK_REPLIED, tone: "review" as const } → ? { words: TASK_REPLIED, tone: "needs" as const }
+it("MN536: A task its Mate answered without a change says Replied at In progress in that stop's own ink, as the pill and the Board stand it, never the ink of what waits on the reader; breaks: the task's heading and capsule are amber while the pill shows the same task blue", () => {
+  const standing = taskRecordStanding({ status: "taken", answered: true });
+  expect(
+    standing === null
+      ? null
+      : { stop: standing.stop, word: standing.word, tone: standing.tone, waits: standing.waits },
+  ).toEqual({ stop: 1, word: "Replied", tone: "busy", waits: false });
 });
