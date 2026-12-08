@@ -79,12 +79,12 @@ export function mateSettingsTarget(
   return { kind: "missing" } as const;
 }
 
-/** An open birth uses its plan until HQ places the Mate. */
 /** A Mate still being born: HQ holds its birth and no Mate stands in its project yet. */
 export function isComingMate(member: MenuMate): boolean {
   return member.birth !== null && member.placement?.mate == null;
 }
 
+/** An open birth uses its plan until HQ places the Mate. */
 export function isAutomatedMate(member: MenuMate): boolean {
   return (member.placement?.mate?.automated ?? member.intent?.automated) === true;
 }
