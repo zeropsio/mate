@@ -2,7 +2,8 @@
 import { ProjectId } from "@t3tools/contracts";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { changePermission } from "@t3tools/shared/zeropsPermissions";
-import { canonicalGroupStopsOf, projectRepositories } from "../../zerops/groupDeploys.ts";
+import { canonicalGroupStopsOf } from "../../zerops/groupDeploys.ts";
+import { projectRepositories } from "./project/index.ts";
 import { flowReleaseOf, appRecipeOf, summarizeEnvironmentServices } from "../../zerops/index.ts";
 import { nameUnderApp } from "../../zerops/groups.ts";
 import { applicationLadder, type ApplicationLadder } from "../../zerops/applicationLadder.ts";
@@ -121,8 +122,7 @@ export interface CanonicalProjectFlow extends ZeropsProjectFlow {
   /** The current reader's change rows as HQ lists them in navigation. */
   readonly changeStandings?: ReadonlyArray<HqNavigationChange> | undefined;
   /**
-   * The project's repositories (`projectRepositories`), as HQ lists them; `undefined` until HQ
-   * said its repositories and the recipe's stage and production.
+   * The project's door's `projectRepositories` shown view, until its readers read the door.
    */
   readonly codeRepos: ReadonlyArray<RepoListEntry> | undefined;
   /** The Mate tier as `main` holds it: what pairs a Mate's dev with each part's preview; `undefined` while unread. */
@@ -325,7 +325,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       declarations: stops?.declarations ?? [],
       environmentInputs: stops?.environments ?? [],
       ...(outside === undefined ? {} : { outside }),
-      codeRepos: projectRepositories(detail),
+      codeRepos: projectRepositories.derive(read, { orgId, appId }).shown,
       mateTier: mate?.state === "present" ? mate.importYaml : undefined,
       environments: (stops?.environments ?? []).map((entry) =>
         canonicalStopRow(entry, (detail.releases ?? []).map(flowReleaseOf)),

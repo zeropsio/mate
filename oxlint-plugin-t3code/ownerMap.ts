@@ -47,7 +47,11 @@ export interface ObjectRow {
 
 /** The objects, in the catalogue's order. A row's directory exists once its first door export lands. */
 export const OBJECTS: ReadonlyArray<ObjectRow> = [
-  { object: "project", directory: `${PROJECTIONS}/project`, families: [] },
+  {
+    object: "project",
+    directory: `${PROJECTIONS}/project`,
+    families: ["hqAppDetail/repos", "hqAppDetail/recipe:"],
+  },
   { object: "Mate", directory: `${PROJECTIONS}/mate`, families: [] },
   { object: "place", directory: `${PROJECTIONS}/place`, families: [] },
   { object: "work", directory: `${PROJECTIONS}/work`, families: [] },
