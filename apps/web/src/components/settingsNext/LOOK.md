@@ -21,7 +21,7 @@
   Work still loads. The step “v0.2.0 is ready to go live” and the first real rows appear together.
 - `places-wizzard`, `mates-wizzard`, `access-wizzard` and `code-wizzard` show the same pill and
   header. `mate-harbor` is Finch's settings: the pill names Finch, where Overview's names Juno.
-  Mates lists Amos above Automated Mates. Access lists the project's 17 people above Merging.
+  Mates lists Amos. Access lists the project's 17 people above Merging.
 - For a signed-in local look, set `VITE_HQ_ORIGIN` to the project's Mate HQ before starting
   `vp run dev`. Open `/group/<groupId>/settings` and follow the step's verb, a place, a Mate card
   and the three doors. Choose Access and reload. The
