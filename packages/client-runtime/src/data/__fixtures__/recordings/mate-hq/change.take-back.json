@@ -9,12 +9,35 @@
       "The recorder cuts a fresh review branch from current main, pushes a fixture commit with the standing key, and opens and describes the change at that head.",
       "Separate author and colleague sessions read the Draft. The author receives a stale-revision refusal and the colleague receives a not-your-change refusal.",
       "The author Accepts three times at the same revision. The fixture Mate reports a failed build, the author Stops the second build, and the fixture Mate reports the third build passed. The recorder reads version 1, the app-detail delivery and the empty GitHub checks.",
-      "The fixture Mate reports version 1 on its Preview. The author Rebuilds it, asks the eligible colleague to merge, and takes back the ask. The colleague Merges and the author reads the settled change.",
+      "A second fixture change, cut from the same main on its own branch, is Accepted by the author, reported passed by the fixture Mate and Merged by the colleague, so the recorded change reads mergeable with the main moved note.",
+      "The fixture Mate reports version 1 on its Preview. The author Rebuilds it on the moved main, asks the eligible colleague to merge, and takes back the ask. The colleague Merges and the author reads the settled change.",
       "The recorder removes the recovery request, ends both sessions and writes the complete set in the public form."
     ],
-    "recordedAt": "2026-11-29T19:22:45Z"
+    "recordedAt": "2026-12-08T19:33:02Z"
   },
   "value": {
-    "asked": null
+    "asked": null,
+    "committed": [
+      {
+        "scope": {
+          "kind": "app-detail",
+          "appId": "v1"
+        },
+        "cursor": "133250"
+      },
+      {
+        "scope": {
+          "kind": "app-work",
+          "appId": "v1"
+        },
+        "cursor": "133250"
+      },
+      {
+        "scope": {
+          "kind": "navigation"
+        },
+        "cursor": "133250"
+      }
+    ]
   }
 }

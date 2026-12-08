@@ -9,10 +9,11 @@
       "The recorder cuts a fresh review branch from current main, pushes a fixture commit with the standing key, and opens and describes the change at that head.",
       "Separate author and colleague sessions read the Draft. The author receives a stale-revision refusal and the colleague receives a not-your-change refusal.",
       "The author Accepts three times at the same revision. The fixture Mate reports a failed build, the author Stops the second build, and the fixture Mate reports the third build passed. The recorder reads version 1, the app-detail delivery and the empty GitHub checks.",
-      "The fixture Mate reports version 1 on its Preview. The author Rebuilds it, asks the eligible colleague to merge, and takes back the ask. The colleague Merges and the author reads the settled change.",
+      "A second fixture change, cut from the same main on its own branch, is Accepted by the author, reported passed by the fixture Mate and Merged by the colleague, so the recorded change reads mergeable with the main moved note.",
+      "The fixture Mate reports version 1 on its Preview. The author Rebuilds it on the moved main, asks the eligible colleague to merge, and takes back the ask. The colleague Merges and the author reads the settled change.",
       "The recorder removes the recovery request, ends both sessions and writes the complete set in the public form."
     ],
-    "recordedAt": "2026-11-29T19:22:45Z"
+    "recordedAt": "2026-12-08T19:33:02Z"
   },
   "value": {
     "change": {
@@ -24,45 +25,67 @@
       },
       "may": [],
       "asks": false,
+      "next": {
+        "who": [
+          "v1"
+        ],
+        "move": "accept"
+      },
+      "work": {
+        "key": "v2",
+        "title": "v3",
+        "state": "making",
+        "stands": null,
+        "ask": null,
+        "mine": false,
+        "holder": {
+          "kind": "mate",
+          "id": "v4"
+        },
+        "busy": [],
+        "failed": [],
+        "reach": {
+          "production": true
+        }
+      },
       "authorUserId": "v1",
       "revision": {
-        "head": "b99a08dc4c1730f992b88227dd190d681843762b",
-        "text": "6ef6f69a4f041b86e8f04ca0a80b097b077dc52fc22694b2c5bfd1701e5befca",
+        "head": "81859259e803475493990edc98046de6e2eebf2d",
+        "text": "9ef916325a7f4ea4058341902949117d2a8254c8b3ff89cbb15ab6364492c069",
         "state": "ready"
       },
       "versions": [],
-      "appId": "v4",
-      "repo": "v5",
+      "appId": "v7",
+      "repo": "v8",
       "number": 1,
-      "mateProjectId": "v6",
-      "branch": "v7",
-      "title": "v8",
-      "body": "v9",
+      "mateProjectId": "v4",
+      "branch": "v9",
+      "title": "v3",
+      "body": "v10",
       "state": "open",
-      "head": "b99a08dc4c1730f992b88227dd190d681843762b",
+      "head": "81859259e803475493990edc98046de6e2eebf2d",
       "mergedSha": null,
       "landedHead": null,
-      "openedAt": "v10",
+      "openedAt": "v11",
       "mergedAt": null,
       "closedAt": null,
-      "updatedAt": "v11",
+      "updatedAt": "v12",
       "mergeability": "clean",
       "behind": false,
       "ready": true,
       "comments": 2,
-      "receipt": null,
       "mergeRoute": {
         "via": "hq"
       }
     },
     "review": {
-      "mergeBase": "773196260c4a0df739a062569cb5651c30366c4c",
+      "mergeBase": "eb0f2b19be8ab18b84943a42e745105f0a18a435",
       "files": [
         {
-          "path": "v13",
-          "status": "A",
+          "path": "v14",
+          "status": "M",
           "added": 3,
-          "deleted": 2,
+          "deleted": 3,
           "binary": false
         }
       ],
@@ -70,10 +93,10 @@
       "conflictPaths": [],
       "commits": [
         {
-          "sha": "b99a08dc4c1730f992b88227dd190d681843762b",
-          "subject": "v8",
-          "authorName": "v14",
-          "at": "v15"
+          "sha": "81859259e803475493990edc98046de6e2eebf2d",
+          "subject": "v3",
+          "authorName": "v15",
+          "at": "v16"
         }
       ],
       "commitsTruncated": false

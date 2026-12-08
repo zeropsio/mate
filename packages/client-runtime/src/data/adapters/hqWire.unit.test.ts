@@ -144,8 +144,17 @@ it(
 // witness: packages/client-runtime/src/zerops/hq/client.ts | decodeChangeWrite(StopBuildReceipt, "a Stop receipt") → decodeChangeWrite(StopBuildReceipt.check(Schema.makeFilter(({ buildId }) => /^build-/u.test(buildId))), "a Stop receipt")
 it(
   "AD111: The recorded Stop receipt decodes in full with the identity and outcome of the stopped build",
-  changeAnswer("POST /api/apps/:appId/changes/:repo/:n/stop", 200, "change.stop", (api) =>
-    api.stopPreviewBuild(CHANGE_LINK, { ...press, ...CHANGE_PRESSES.stop.pin }),
+  changeAnswer(
+    "POST /api/apps/:appId/changes/:repo/:n/stop",
+    200,
+    "change.stop",
+    (api) => api.stopPreviewBuild(CHANGE_LINK, { ...press, ...CHANGE_PRESSES.stop.pin }),
+    // Who stopped the build is read from the change's own build, never from this receipt.
+    (answer) => {
+      assert(typeof answer === "object" && answer !== null);
+      const { stoppedBy: _stoppedBy, ...read } = answer as Record<string, unknown>;
+      return read;
+    },
   ),
 );
 

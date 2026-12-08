@@ -72,7 +72,7 @@ const draftsOf = (store: ReturnType<typeof makeAccountStore>) => {
 // witness: packages/shared/src/hqChanges.ts | branchChanges: Schema.optionalKey(Schema.Record(Schema.String, RepoChangeRef)), →
 it("AD118: The recorded change stream frame decodes in full with its changes and repository links by branch and commit", () => {
   const name = "mate-hq/change.stream";
-  const answer = recordedValue("WebSocket /api/structure/ws app-detail scope-values", name);
+  const answer = recordedValue("WebSocket /api/structure/ws app-detail scope-reset", name);
   const frame = Schema.decodeUnknownSync(HqScopeDelivery)(answer);
   const values = frame.values.map(({ key, value }) => {
     const decoded = hqAppDetailFamily.hq?.decode(value, key);
@@ -82,8 +82,11 @@ it("AD118: The recorded change stream frame decodes in full with its changes and
   assert(Array.isArray(answer.values));
   const expected = answer.values.map((entry: unknown) => {
     assert(typeof entry === "object" && entry !== null && "key" in entry && "value" in entry);
-    return entry.key === "changes" && Array.isArray(entry.value)
-      ? { ...entry, value: entry.value.map(expectedChangeRecord) }
+    if (entry.key === "changes" && Array.isArray(entry.value))
+      return { ...entry, value: entry.value.map(expectedChangeRecord) };
+    // Every recipe tier (`recipe:mate|stage|production`) decodes to the one kind `recipe`.
+    return typeof entry.key === "string" && entry.key.startsWith("recipe:")
+      ? { ...entry, key: "recipe" }
       : entry;
   });
   // The client follows positions: HQ's `incarnation` and `revision` are not read.
