@@ -1161,38 +1161,25 @@ export function BoardLanes({
               data-zerops-board={lane.name}
               key={lane.id}
             >
-              {lane.named ? (
-                <LaneHeading
-                  action={
-                    !known ? undefined : lane.hold !== undefined && changes !== undefined ? (
-                      <LaneHoldPress changes={changes} hold={lane.hold} />
-                    ) : lane.id === "merged" && board.release !== undefined ? (
-                      <ReleaseOfferPress offer={board.release} />
-                    ) : lane.id === "live" && version !== undefined ? (
-                      <LiveVersionPicker
-                        onPick={setPickedTag}
-                        picked={version.tag}
-                        versions={versions}
-                      />
-                    ) : undefined
-                  }
-                  count={lane.count}
-                  id={heading}
-                  lane={lane.id}
-                  name={lane.name}
-                />
-              ) : (
-                // The merged tasks' lane is named once HQ said where their changes stand: Merged or
-                // Live. Until then its heading holds its place unnamed.
-                <div
-                  aria-hidden="true"
-                  className={LANE_HEADING}
-                  data-zerops-lane={lane.id}
-                  id={heading}
-                >
-                  <Skeleton className="my-1 h-3.5 w-28" surface="card" />
-                </div>
-              )}
+              <LaneHeading
+                action={
+                  !known ? undefined : lane.hold !== undefined && changes !== undefined ? (
+                    <LaneHoldPress changes={changes} hold={lane.hold} />
+                  ) : lane.id === "merged" && board.release !== undefined ? (
+                    <ReleaseOfferPress offer={board.release} />
+                  ) : lane.id === "live" && version !== undefined ? (
+                    <LiveVersionPicker
+                      onPick={setPickedTag}
+                      picked={version.tag}
+                      versions={versions}
+                    />
+                  ) : undefined
+                }
+                count={lane.count}
+                id={heading}
+                lane={lane.id}
+                name={lane.name}
+              />
               {lane.items.length === 0 ? null : (
                 <ul aria-labelledby={heading} className={ROWS} role="listbox">
                   {lane.items.map((item) => itemRow(item))}
@@ -1221,7 +1208,6 @@ export function BoardLanes({
                 </Text>
               )}
               {lane.placeholders > 0 ? <Placeholders count={lane.placeholders} /> : null}
-              {lane.pendingMore ? <div aria-hidden="true" className={MORE} /> : null}
               {lane.more ? (
                 // An ended lane past its latest few: opened in place, its words on the titles' edge
                 // in the rows' line ink, so it reads as the list going on rather than a link of its own.

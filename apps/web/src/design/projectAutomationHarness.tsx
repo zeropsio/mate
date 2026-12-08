@@ -1512,18 +1512,7 @@ const STATES: ReadonlyArray<{
       <Automation
         board={{
           ...board([], "$7.94 of $50"),
-          read: {
-            state: "reading",
-            predicted: {
-              queued: 2,
-              progress: 2,
-              review: 0,
-              merged: 1,
-              live: 2,
-              done: 3,
-              stopped: 0,
-            },
-          },
+          read: { state: "reading" },
         }}
       />
     ),
@@ -2262,12 +2251,7 @@ function loadedBoard(step: number): {
   });
   const view: BoardView = {
     ...known,
-    read: tasks
-      ? known.read
-      : {
-          state: "reading",
-          predicted: { queued: 0, progress: 0, review: 0, merged: 0, live: 0, done: 0, stopped: 0 },
-        },
+    read: tasks ? known.read : { state: "reading" },
     versions: navigation ? loadVersions : "reading",
   };
   return {

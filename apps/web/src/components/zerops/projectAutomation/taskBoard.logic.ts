@@ -76,7 +76,7 @@ import {
   type BoardChangeRow,
   type WorkRows,
 } from "./boardChanges.logic";
-import type { BoardView, Predicted } from "./boardView";
+import type { BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 import {
   pullRequestLink,
@@ -851,12 +851,11 @@ const taskItem = (row: BoardRow): BoardItem => ({ kind: "task", key: row.id, row
  * Merged and Live show the ones that merged this week, never fewer than their latest few, and
  * count the week's while they hold earlier ones too.
  *
- * Until the Board stands read (`boardRead`) no lane holds a row or a count: each stands with its
- * heading and placeholders, so nothing is drawn that the read Board would take back. While the
- * tasks read, the placeholders are the rows navigation says will land, and the merged lane is
- * unnamed: whether its tasks stand under Merged or Live is HQ's positions answer. Once the tasks
- * are in, each lane holds a placeholder for each row it would show from what is in hand, an ended
- * lane no more than its latest few.
+ * Until the Board stands read (`boardRead`) no lane holds a row or a count, so nothing is drawn
+ * that the read Board would take back. While its tasks read there is no lane at all: nothing else
+ * says how many rows each will hold. Once the tasks are in, each lane stands with its heading and
+ * a placeholder for each row it would show from what is in hand, an ended lane no more than its
+ * latest few.
  *
  * With a version picked (`version`), Live holds what that release carried, whole: its changes and
  * the tasks they came from. A release HQ kept no record of says that instead of rows, and one
@@ -948,7 +947,7 @@ export function boardLanes(
     if (!known) {
       const placeholders =
         read.state === "reading"
-          ? read.predicted[lane.id]
+          ? 0
           : isEndedLane(lane.id)
             ? Math.min(items.length, RECENT_SHOWN)
             : items.length;
@@ -956,7 +955,6 @@ export function boardLanes(
       return [
         {
           ...lane,
-          named: !(read.state === "reading" && lane.id === "merged"),
           count: undefined,
           items: [],
           rest: [],
@@ -964,7 +962,6 @@ export function boardLanes(
           earlier: 0,
           placeholders,
           more: false,
-          pendingMore: read.state === "reading" && predictedMore(read.predicted, lane.id),
         },
       ];
     }
@@ -997,7 +994,6 @@ export function boardLanes(
     return [
       {
         ...lane,
-        named: true,
         // Merged and Live say how many merged this week while they hold earlier ones too.
         count:
           weekly && more && week !== null && week > 0
@@ -1016,7 +1012,6 @@ export function boardLanes(
         earlier: more && fold !== null ? items.length - fold : 0,
         placeholders: 0,
         more,
-        pendingMore: false,
         ...(hold === undefined ? {} : { hold }),
         ...(picked === undefined
           ? {}
@@ -1052,21 +1047,6 @@ export function boardRead<Versions>(
   versions: Versions | "reading" | undefined,
 ): boolean {
   return read.state !== "reading" && sections !== "reading" && versions !== "reading";
-}
-
-/** Whether navigation says an ended lane will hold more than its latest few. */
-function predictedMore(predicted: Predicted, lane: Lane): boolean {
-  return (
-    (lane === "merged"
-      ? predicted.mergedMore
-      : lane === "live"
-        ? predicted.liveMore
-        : lane === "done"
-          ? predicted.doneMore
-          : lane === "stopped"
-            ? predicted.stoppedMore
-            : undefined) === true
-  );
 }
 
 /** The version the reader picked over Live, and the changes it carried (`liveVersions`). */
@@ -1630,39 +1610,6 @@ export function historyOf(
 
 /** “Set up the database”, or “a task that ended” where the read no longer holds it. */
 const quoted = (title: string | null) => (title === null ? "a task that ended" : `“${title}”`);
-
-/** How many rows each lane will hold while the Board reads; a lane that will hold none, none. */
-export type PredictedBoard = Readonly<Record<Lane, number>>;
-
-/**
- * How many rows each lane will hold, from HQ's navigation while the Board reads, so it keeps its
- * height when the read lands: In progress, a row per Mate on a live task (asking or not), and per
- * task its people took; Backlog, its waiting tasks; Merged, the tasks navigation
- * says merged, and Done, the others it says ended, each up to what it shows. Ready to
- * merge and Live are not predicted (where a merged change stands in production
- * is HQ's positions answer).
- */
-export function predictedBoard(
-  tasks: ReadonlyArray<HqNavigationMateTask | null | undefined>,
-  waiting: number,
-  taken = 0,
-): PredictedBoard {
-  const known = tasks.filter((task) => task != null);
-  const working = known.filter((task) => task.ended === undefined || task.ended === "failed");
-  const merged = known.filter((task) => task.ended === "merged").length;
-  return {
-    queued: Math.max(0, waiting),
-    progress: working.length + taken,
-    review: 0,
-    merged: Math.min(RECENT_SHOWN, merged),
-    live: 0,
-    done: Math.min(RECENT_SHOWN, known.filter((task) => task.ended === "done").length),
-    stopped: Math.min(
-      RECENT_SHOWN,
-      known.filter((task) => task.ended === "closed" || task.ended === "stopped").length,
-    ),
-  };
-}
 
 /** What a write to a task under way says in its row. */
 const UNDER_WAY: Readonly<Partial<Record<TaskSourceWrite["kind"], string>>> = {

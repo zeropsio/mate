@@ -566,7 +566,7 @@ it("MN530: Where two changes on one Board share a number, each row names its rep
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return read.state !== "reading" && sections !== "reading" && versions !== "reading"; → return read.state !== "reading" && sections !== "reading";
-it("MN492: Until the Board's tasks, its changes with their Work and HQ's word on its releases have all answered, no lane holds a row or a count: each stands with its heading and placeholders, as many as navigation says while the tasks read and as many as it would show from what is in hand once they are in; breaks: a reloaded Board says In progress 4, Merged 3, Live 16 for seconds, then jumps to other lanes and counts", () => {
+it("MN492: Until the Board's tasks, its changes with their Work and HQ's word on its releases have all answered, no lane holds a row or a count: while the tasks read there is no lane at all, and once they are in each lane stands with its heading and as many placeholders as it would show from what is in hand; breaks: a reloaded Board says In progress 4, Merged 3, Live 16 for seconds, then jumps to other lanes and counts", () => {
   const sections = read(literals.legend);
   const mergedAt = "2026-12-01T10:00:00Z";
   const ended = (id: string, state: "done" | "merged", number?: number) =>
@@ -582,10 +582,7 @@ it("MN492: Until the Board's tasks, its changes with their Work and HQ's word on
     ...["a", "b", "c", "d", "e", "f", "g"].map((id) => ended(id, "done")),
   ];
   const known = { state: "known", board: boardOf(tasks, Date.parse(mergedAt), {}) } as const;
-  const reading = {
-    state: "reading",
-    predicted: { queued: 0, progress: 2, review: 0, merged: 0, live: 0, done: 5, stopped: 0 },
-  } as const;
+  const reading = { state: "reading" } as const;
   const lanes = (
     tasksRead: BoardView["read"],
     changes: Parameters<typeof boardLanes>[1],
@@ -611,13 +608,7 @@ it("MN492: Until the Board's tasks, its changes with their Work and HQ's word on
   };
   const reviewed = sections.inReview.length;
   for (const changes of ["reading", sections] as const)
-    expect(lanes(reading, changes, "reading")).toEqual([
-      false,
-      [
-        ["progress", null, 0, 2],
-        ["done", null, 0, 5],
-      ],
-    ]);
+    expect(lanes(reading, changes, "reading")).toEqual([false, []]);
   expect(lanes(known, sections, "reading")).toEqual([
     false,
     [

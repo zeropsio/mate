@@ -16,7 +16,6 @@ import {
   LANES,
   laneOf,
   laneState,
-  predictedBoard,
   rowLead,
   rowLook,
   taskConversationRoute,
@@ -604,28 +603,6 @@ it("MN231: A merged task waiting for production stands in Merged, a failed task 
     done: [],
     said: { words: "Merged", tone: "finished" },
   });
-});
-
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const merged = known.filter((task) => task.ended === "merged").length; → const merged = 0;
-it("MN232: While the Board reads, navigation predicts up to five rows in each of Merged, Done and Stopped. A failed task predicts a row in In progress", () => {
-  const ended = (id: string, how: "merged" | "failed" | "stopped") => ({
-    id,
-    title: `Task ${id}`,
-    url: null,
-    ended: how,
-  });
-  expect(
-    predictedBoard(
-      [
-        ended("1", "merged"),
-        ended("2", "merged"),
-        ended("3", "failed"),
-        ...["4", "5", "6", "7", "8", "9"].map((id) => ended(id, "merged")),
-        ended("10", "stopped"),
-      ],
-      0,
-    ),
-  ).toMatchObject({ merged: 5, progress: 1, done: 0, stopped: 1 });
 });
 
 /** A merged task of Sol's, its change `shop#<number>`, ended at `endedAt`. */

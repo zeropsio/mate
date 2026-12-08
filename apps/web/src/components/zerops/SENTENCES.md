@@ -197,7 +197,6 @@ next: MN540
 - MN442 — The Overview card calls a Draft a draft
 - MN230 — The application menu takes its Mate standings from code changes
 - MN231 — A merged task waiting for production stands in Merged, a failed task stays in its working phase, a dropped task stands in Stopped, and Done holds only work that finished successfully without a change
-- MN232 — While the Board reads, navigation predicts up to five rows in each of Merged, Done and Stopped. A failed task predicts a row in In progress
 - MN234 — A task whose change runs in production stands under Live, between Merged and Done, says Live wherever it is drawn, and shows the ones that merged this week until the earlier ones are asked for; breaks: work in production reads as still waiting for a release, or a long run of live tasks buries Done
 - MN235 — A merged task with unknown production standing stays under Merged. The Board says Live when HQ has production evidence
 - MN236 — A merged task says the same word in its conversation's chapter and on Usage as on the Board — Live or Merged — and its chapter says nothing of it until HQ answered where its change stands; breaks: a chapter says a task waits for a release that went live, or says Merged and then changes its mind
@@ -247,7 +246,7 @@ next: MN540
 - MN295 — A stand-up stopped because something it needs is missing offers Review of the project's open setup change where the result reads one, and no press where it reads none; breaks: the person is not led to the change the setup waits on
 - MN296 — Kept on GitHub reaches the Mate only once HQ holds the repository's main from GitHub, never the moment it is mounted; the card says the code is being brought in meanwhile; breaks: the Mate wakes to an empty repository and tells the person a person made it empty
 - MN299 — The Board hides a Draft another Draft holds, also one with an accepted version of its own and newer work on it, and merged chat work joins existing ended lanes by its recorded release position; breaks: a combined Draft reads In progress · Building on its own while its holder says it is part of it, or a chat change disappears after merge
-- MN492 — Until the Board's tasks, its changes with their Work and HQ's word on its releases have all answered, no lane holds a row or a count: each stands with its heading and placeholders, as many as navigation says while the tasks read and as many as it would show from what is in hand once they are in; breaks: a reloaded Board says In progress 4, Merged 3, Live 16 for seconds, then jumps to other lanes and counts
+- MN492 — Until the Board's tasks, its changes with their Work and HQ's word on its releases have all answered, no lane holds a row or a count: while the tasks read there is no lane at all, and once they are in each lane stands with its heading and as many placeholders as it would show from what is in hand; breaks: a reloaded Board says In progress 4, Merged 3, Live 16 for seconds, then jumps to other lanes and counts
 - MN304 — Each ladder address names its place and the version that runs there
 - MN306 — The result box names HQ's merge recipient when Ask is offered and opens Review for the same change.
 - MN307 — The result names your setting from matching detail and keeps navigation's press while it reads.

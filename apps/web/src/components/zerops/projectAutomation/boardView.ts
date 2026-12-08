@@ -12,16 +12,7 @@ import type { BoardChangeMateOf, BoardChangeOverview } from "./boardChanges.logi
 import type { RowPress, SourceKind, SourceRow } from "./projectAutomation.logic";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import type { TakeMenu } from "./takeMenu.logic";
-import type { Board, BoardRow, BoardStages, PredictedBoard, WordsPress } from "./taskBoard.logic";
-
-/** How many rows each lane will hold while the Board reads (`predictedBoard`); none, no lane. */
-export interface Predicted extends PredictedBoard {
-  /** The line that opens the ones that ended earlier, under each ended lane. */
-  readonly mergedMore?: boolean | undefined;
-  readonly liveMore?: boolean | undefined;
-  readonly doneMore?: boolean | undefined;
-  readonly stoppedMore?: boolean | undefined;
-}
+import type { Board, BoardRow, BoardStages, WordsPress } from "./taskBoard.logic";
 
 /** What the reader may do with each task on the Board, and the presses; absent: a reader only. */
 export interface BoardVerbs {
@@ -60,10 +51,7 @@ export interface BoardVerbs {
  */
 export interface BoardView {
   readonly read:
-    | {
-        readonly state: "reading";
-        readonly predicted: Predicted;
-      }
+    | { readonly state: "reading" }
     | { readonly state: "known"; readonly board: Board }
     | { readonly state: "failed"; readonly words: string }
     | { readonly state: "none" };

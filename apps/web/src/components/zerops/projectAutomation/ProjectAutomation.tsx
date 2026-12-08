@@ -73,7 +73,7 @@ import { lineChangeKey } from "../system/projectLine.logic";
 import { mateAutomation, type MateAutomationLine } from "../SidebarMateRow.logic";
 import { BoardLanes } from "./BoardList";
 import { TaskSourcesView } from "./TaskSourcesPage";
-import type { BoardChangesView, BoardView, Predicted } from "./boardView";
+import type { BoardChangesView, BoardView } from "./boardView";
 import {
   connectionMissing,
   poolMateLine,
@@ -84,13 +84,7 @@ import {
 import { AppChannelView, AppIntakeView, AppSchedulesView, AppWebhooksView } from "./sourceForms";
 import { SpendMeterLine } from "./SpendMeterLine";
 import { takeMenu, takeWriteOf } from "./takeMenu.logic";
-import {
-  boardOf,
-  predictedBoard,
-  taskRowPress,
-  taskWordsPress,
-  type BoardRow,
-} from "./taskBoard.logic";
+import { boardOf, taskRowPress, taskWordsPress, type BoardRow } from "./taskBoard.logic";
 
 /** Where the organization's connections are set: Settings › Automation. */
 const AUTOMATION_SETTINGS = "/settings/automation" as const;
@@ -117,17 +111,10 @@ export function useAppBoard(groupId: string): {
   readonly poolKnown: boolean;
   readonly onOpenMate: (projectId: string) => void;
 } {
-  const { pool, live, tasks, complete } = usePool(groupId);
-  const intake = useAppIntake(groupId);
+  const { pool, live, complete } = usePool(groupId);
   const openMate = useOpenMate();
   const waits = useBoardNeedsYou(groupId);
-  const board = useTaskBoard(
-    groupId,
-    live,
-    predictedBoard(tasks, intake.read.intake?.waiting ?? 0, useTakenCount(groupId)),
-    pool,
-    waits,
-  );
+  const board = useTaskBoard(groupId, live, pool, waits);
   return {
     board,
     waits,
@@ -261,19 +248,6 @@ function ProjectSources({
 }
 
 /**
- * How many tasks people took for their own Mates in the application, as navigation carries them on
- * each Mate's row: how many rows In progress will hold while the Board reads.
- */
-function useTakenCount(groupId: string): number {
-  const placements = useAtomValue(hqPlacementsAtom);
-  let count = 0;
-  if (placements !== null)
-    for (const placement of placements.values())
-      if (placement.appId === groupId) count += placement.mate?.taken?.length ?? 0;
-  return count;
-}
-
-/**
  * How many automated Mates the project has, for what is offered to run on them; `null` while the
  * listing, read only in part, may still hold one.
  */
@@ -290,18 +264,16 @@ function useAutomatedMatePool(groupId: string) {
 
 const WITHHELD = { state: "withheld" } as const;
 
-/**
- * The pool: the project's automated Mates, as HQ places them, each with what it is on; and what
- * HQ's navigation says of the task each is on — by the task's id, for the board's live rows, and
- * as a list, for how many rows the board will hold while it reads; and whether the listing is
- * read whole, so a pool of none is known to be none.
- */
 const NO_MATES = Atom.make<ReturnType<typeof projectMates.derive>>(undefined);
 
+/**
+ * The pool: the project's automated Mates, as HQ places them, each with what it is on; and what
+ * HQ's navigation says of the task each is on, by the task's id, for the board's live rows; and
+ * whether the listing is read whole, so a pool of none is known to be none.
+ */
 function usePool(groupId: string): {
   readonly pool: ReadonlyArray<PoolMate>;
   readonly live: ReadonlyMap<string, HqNavigationMateTask>;
-  readonly tasks: ReadonlyArray<HqNavigationMateTask | null>;
   readonly complete: boolean;
 } {
   const { listing } = useZeropsCandidates();
@@ -332,7 +304,6 @@ function usePool(groupId: string): {
       automation: mateAutomation(candidate.project.hq?.mate, key) ?? { task: null },
     };
   });
-  const tasks = automated.map((candidate) => candidate.project.hq?.mate?.task ?? null);
   // One map while the listing holds the same: the board's rows are made again only as it moves.
   const live = useMemo(
     () =>
@@ -344,49 +315,7 @@ function usePool(groupId: string): {
       ),
     [automated],
   );
-  return { pool, live, tasks, complete: held.complete && members !== undefined };
-}
-
-/**
- * How the ended lanes and the held tasks last landed, per application, while this page lives:
- * navigation names only each Mate's latest task and counts no held one, so the next read's
- * placeholders take their sizes from the last answer.
- */
-const landed = new Map<
-  string,
-  {
-    readonly merged: number;
-    readonly mergedMore: boolean;
-    readonly live: number;
-    readonly liveMore: boolean;
-    readonly done: number;
-    readonly doneMore: boolean;
-    readonly stopped: number;
-    readonly stoppedMore: boolean;
-    /**
-     * Its tasks that wait for others, a need of theirs broken or not (Backlog): HQ's navigation
-     * does not count them, so the next read's placeholders take them from the last answer.
-     */
-    readonly held: number;
-  }
->();
-
-/** The placeholders while the Board reads: navigation's counts, with what the last answer held. */
-function predictedFor(groupId: string, predicted: Predicted): Predicted {
-  const last = landed.get(groupId);
-  if (last === undefined) return predicted;
-  return {
-    ...predicted,
-    queued: predicted.queued + last.held,
-    merged: last.merged,
-    mergedMore: last.mergedMore,
-    live: last.live,
-    liveMore: last.liveMore,
-    done: last.done,
-    doneMore: last.doneMore,
-    stopped: last.stopped,
-    stoppedMore: last.stoppedMore,
-  };
+  return { pool, live, complete: held.complete && members !== undefined };
 }
 
 /**
@@ -400,7 +329,6 @@ function predictedFor(groupId: string, predicted: Predicted): Predicted {
 function useTaskBoard(
   groupId: string,
   live: ReadonlyMap<string, HqNavigationMateTask>,
-  predicted: Predicted,
   pool: ReadonlyArray<PoolMate>,
   waits: ReadonlyArray<NeedsYouItem>,
 ): BoardView {
@@ -488,7 +416,7 @@ function useTaskBoard(
   if (placed && paintedFor !== groupId) setPaintedFor(groupId);
   const board = useMemo(() => {
     if (held === null || !placed) return null;
-    const made = boardOf(held, nowMs, {
+    return boardOf(held, nowMs, {
       appId: groupId,
       inLine: pool.length > 0,
       live,
@@ -505,18 +433,6 @@ function useTaskBoard(
       takenConversation: (taskId) => takenConversations.get(taskId),
       mateOpens: (projectId) => crewOpens[projectId] === "open",
     });
-    landed.set(groupId, {
-      merged: Math.min(made.lanes.merged.length, made.shown.merged),
-      mergedMore: made.lanes.merged.length > made.shown.merged,
-      live: Math.min(made.lanes.live.length, made.shown.live),
-      liveMore: made.lanes.live.length > made.shown.live,
-      done: Math.min(made.lanes.done.length, made.shown.done),
-      doneMore: made.lanes.done.length > made.shown.done,
-      stopped: Math.min(made.lanes.stopped.length, made.shown.stopped),
-      stoppedMore: made.lanes.stopped.length > made.shown.stopped,
-      held: made.lanes.queued.filter((row) => row.status === "held").length,
-    });
-    return made;
   }, [
     held,
     placed,
@@ -558,7 +474,7 @@ function useTaskBoard(
           ? { state: "failed", words: couldntRead("its tasks", setting.words) }
           : setting.state === "withheld"
             ? { state: "none" }
-            : { state: "reading", predicted: predictedFor(groupId, predicted) },
+            : { state: "reading" },
     spend: limits.read.setting.state === "known" ? monthSpend(limits.read.setting.held) : null,
     onReadAgain: tasks.again,
     onOpen: (route) => {
