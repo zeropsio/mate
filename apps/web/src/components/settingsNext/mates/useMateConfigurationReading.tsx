@@ -249,6 +249,7 @@ export function useSettingsMateRowReading(
     reading: settingsMateRowReading(chip, member.visibility, person, member.automated, {
       canWork: chip.canWork,
       version,
+      name,
     }),
   };
 }

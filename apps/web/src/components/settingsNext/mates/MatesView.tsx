@@ -277,7 +277,9 @@ export function MatesView(props: MatesViewProps) {
   const { chip, power, openConversation } = props;
   const head = matePageHeading(
     chip,
-    props.automated ? undefined : props.owner,
+    props.automated || props.owner === undefined
+      ? undefined
+      : { called: props.owner, name: props.name },
     props.readOnly === true,
     props.recovering === true,
   );

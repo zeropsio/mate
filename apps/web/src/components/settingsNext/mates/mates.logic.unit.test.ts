@@ -378,7 +378,7 @@ it("SNM4: The Mate head gives the answerer's input request the conversation acti
     primary: "conversation",
     mark: "warning",
   });
-  const readOnly = matePageHeading(colleague, input.owner, true);
+  const readOnly = matePageHeading(colleague, { called: input.owner, name: "Rw" }, true);
   expect(colleague.kind).toBe("waits-on");
   expect(readOnly.primary).toBeUndefined();
   expect(readOnly.mark).toBeUndefined();
@@ -640,6 +640,28 @@ it("SNM29: A running Mate's Mates row says its state beside its name even when c
     expect.stringContaining(colleague.owner.called),
     expect.stringContaining("0.16.480"),
   ]);
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | return same ? undefined : `${called}’s`; → return `${called}’s`;
+it("SNM35: A colleague's Mate named as its owner is called says its owner under its name on neither its Mates row nor its page, while one named otherwise says whose it is on both; breaks: a row names its Mate twice, as Jonah over Jonah’s.", () => {
+  const running = mateStateChip(runningMate);
+  const jonah = { mine: false, owner: { called: "Jonah" } } as const;
+  const own = settingsMateRowReading(running, "open", jonah, false, {
+    version: "v0.16.514",
+    name: "jonah",
+  });
+  expect(own.meta).toBe("v0.16.514");
+  const other = settingsMateRowReading(running, "open", jonah, false, {
+    version: "v0.16.514",
+    name: "Iris",
+  });
+  expect(other.meta?.split(" · ")).toEqual([expect.stringContaining("Jonah"), "v0.16.514"]);
+  expect(matePageHeading(running, { called: "Jonah", name: "Jonah" }, false).line).toBe(
+    running.label,
+  );
+  expect(matePageHeading(running, { called: "Jonah", name: "Iris" }, false).line).toContain(
+    "Jonah",
+  );
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | if (stop !== undefined) { → if (stop !== undefined && !working) {

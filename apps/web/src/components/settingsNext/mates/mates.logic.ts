@@ -107,8 +107,17 @@ export function matePageOffers<Action extends OfferedAction>(
 }
 
 /**
- * Whose a Mate is, as its Mates row says it: the viewer's own, a colleague's by what they are
- * called, nobody's while HQ names no owner, and an automated Mate as automated, never a person's.
+ * A colleague's Mate as its row and page say whose it is: by what they are called, and nothing
+ * where the Mate bears that name, whose title above already says it.
+ */
+function colleaguesMate(called: string, name: string | undefined) {
+  const same = called.trim().toLocaleLowerCase() === name?.trim().toLocaleLowerCase();
+  return same ? undefined : `${called}’s`;
+}
+
+/**
+ * Whose a Mate is, as its Mates row says it: the viewer's own, a colleague's (`colleaguesMate`),
+ * nobody's while HQ names no owner, and an automated Mate as automated, never a person's.
  * Nothing while HQ has not said, or names an owner the member list does not.
  */
 function mateRowOwner(
@@ -120,10 +129,11 @@ function mateRowOwner(
       }
     | undefined,
   automated: boolean,
+  name: string | undefined,
 ) {
   if (automated) return "Automated";
   if (owner?.mine === true) return "Yours";
-  if (owner?.owner != null) return `${owner.owner.called}’s`;
+  if (owner?.owner != null) return colleaguesMate(owner.owner.called, name);
   return owner?.owned === false ? "No owner" : undefined;
 }
 
@@ -141,6 +151,8 @@ export function settingsMateRowReading(
     /** Whether it can work; a Mate still being made has only its one chip. */
     readonly canWork?: typeof chip | undefined;
     readonly version?: string | undefined;
+    /** The row's title, which a colleague's Mate named as they are called already says whose it is by. */
+    readonly name?: string | undefined;
   } = {},
 ): {
   readonly opens: boolean;
@@ -155,9 +167,9 @@ export function settingsMateRowReading(
     const line = { text: "You have no access to it" };
     return { opens, automated, line, state: line, meta: undefined };
   }
-  const { canWork = chip, version } = facts;
+  const { canWork = chip, version, name } = facts;
   const meta = [
-    mateRowOwner(owner, automated),
+    mateRowOwner(owner, automated, name),
     version === undefined || version.startsWith("v") ? version : `v${version}`,
   ].filter((part) => part !== undefined);
   return {
@@ -185,10 +197,14 @@ export function matePageReach({ conversation, doors }: MateReachReading, going: 
   };
 }
 
-/** A recovery HQ offers takes the primary from the power verb: its Continue sits in the version row. */
+/**
+ * A colleague's Mate's page says whose it is (`colleaguesMate`, by what `owner` calls its owner and
+ * the Mate's own name). A recovery HQ offers takes the primary from the power verb: its Continue
+ * sits in the version row.
+ */
 export function matePageHeading(
   chip: MateChip,
-  owner: string | undefined,
+  owner: { readonly called: string; readonly name: string } | undefined,
   readOnly: boolean,
   recovering = false,
 ) {
@@ -196,7 +212,9 @@ export function matePageHeading(
   return {
     line: [
       label,
-      owner !== undefined && kind !== "waits-on" ? `${owner}’s` : undefined,
+      owner !== undefined && kind !== "waits-on"
+        ? colleaguesMate(owner.called, owner.name)
+        : undefined,
       readOnly ? "you can read" : undefined,
     ]
       .filter(Boolean)

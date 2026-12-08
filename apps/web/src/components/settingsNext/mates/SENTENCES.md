@@ -1,4 +1,4 @@
-next: SNM35
+next: SNM36
 
 - SNM3 — The tab and Mate page show only the actions offered to the viewer at that stage of the Mate's life.
 - SNM4 — The Mate head gives the answerer's input request the conversation action and gives a colleague the named wait without that emphasis.
@@ -24,3 +24,4 @@ next: SNM35
 - SNM31 — An automated Mate's Mates row carries the automated mark and says its state beside its name, and under it that it is automated and its version, never a person as its owner; breaks: an automated Mate's row names whose it is.
 - SNM33 — A Mate whose change waits on the reader to reconnect GitHub carries the waiting mark its menu row wears on its Overview heading, whoever its agent waits on, while its change mark keeps its stop's phase ink; a reader HQ does not ask sees no waiting mark; breaks: the Overview reads a change blocked by a disconnected GitHub without the amber the menu shows
 - SNM34 — A Mates row says only whether its Mate can work: one on a change, asked for an answer, working or with failed Work reads Running, a calm one with no agent signed in reads No agent signed in, and Not answering, Stopped and Work stopped · out of credit stand as on its menu row; breaks: a Mates row reads a change's phase, Needs you or Working.
+- SNM35 — A colleague's Mate named as its owner is called says its owner under its name on neither its Mates row nor its page, while one named otherwise says whose it is on both; breaks: a row names its Mate twice, as Jonah over Jonah’s.
