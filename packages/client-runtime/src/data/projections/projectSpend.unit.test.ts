@@ -217,7 +217,7 @@ it("PJ242: A place's service costs are billing's 30 days grouped by service, nam
 });
 
 // witness: packages/client-runtime/src/data/projections/projectSpend.ts | core: service.isSystem === true, → core: false,
-it("PJ+1: A place's service costs name which one is its project's core, the system service its topology leaves out; breaks: Places never shows what a paid core costs, or shows a runtime as the core", () => {
+it("PJ249: A place's service costs name which one is its project's core, the system service its topology leaves out; breaks: Places never shows what a paid core costs, or shows a runtime as the core", () => {
   const byService = placeSpendFamily.sampled!.decode(
     recordedValue(SEARCH, "zerops/place-spend.by-service"),
   );

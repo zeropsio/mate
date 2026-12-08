@@ -18,11 +18,8 @@ import type {
   SettingsPlaceRow,
   SettingsPlaceState,
 } from "~/components/settingsNext/places/places.logic";
-import {
-  DevMateLine,
-  DevMatesList,
-  DevServiceLine,
-} from "~/components/settingsNext/places/DevMates";
+import { DevMateLine, DevMatesList } from "~/components/settingsNext/places/DevMates";
+import { ServiceLineRow } from "~/components/settingsNext/places/PlaceServiceList";
 import { PlacePageLink } from "~/components/settingsNext/SettingsSubPage";
 import { PlacesDraftSettings } from "~/components/settingsNext/places/PlacesDraftSettings";
 import { PlacesView } from "~/components/settingsNext/places/PlacesView";
@@ -387,7 +384,7 @@ const weatherResources = {
       hostname: "app",
       mark: "runtime",
       type: "Node.js 22",
-      scale: "1 container",
+      scaling: "1 container",
       usage: {
         containers: 1,
         cores: { used: 0.12, limit: 1 },
@@ -400,7 +397,7 @@ const weatherResources = {
       hostname: "db",
       mark: "data",
       type: "PostgreSQL 16",
-      scale: "1 container",
+      scaling: "1 container",
       usage: {
         containers: 1,
         cores: { used: 0.04, limit: 1 },
@@ -422,8 +419,8 @@ const harborUsage = (cores: number, memoryGb: number, diskGb: number) => ({
   memoryGb: { used: memoryGb, limit: 0.5 },
   diskGb: { used: diskGb, limit: 1 },
 });
-const harborService = (serviceId: string, hostname: string, type: string, scale: string) =>
-  ({ serviceId, hostname, mark: "runtime", type, scale }) as const;
+const harborService = (serviceId: string, hostname: string, type: string, scaling: string) =>
+  ({ serviceId, hostname, mark: "runtime", type, scaling }) as const;
 const harborResources = {
   kind: "known",
   services: [
@@ -689,7 +686,12 @@ const devMates = (
       state={{ text: "#22 ready to accept" }}
     />
     {theoServices.map((service, at) => (
-      <DevServiceLine key={service.serviceId} service={service} usd={[0.0113, 0.0038, 0.002][at]} />
+      <ServiceLineRow
+        key={service.serviceId}
+        led
+        line={service}
+        usd={[0.0113, 0.0038, 0.002][at]}
+      />
     ))}
     <DevMateLine
       addresses={[]}
@@ -699,8 +701,9 @@ const devMates = (
       name="Auto"
       state={{ text: "No draft open" }}
     />
-    <DevServiceLine
-      service={computer("auto", use(1, [0.69, 2], [0.71, 5.5], [1, 2]))}
+    <ServiceLineRow
+      led
+      line={computer("auto", use(1, [0.69, 2], [0.71, 5.5], [1, 2]))}
       usd={1.6208}
     />
   </DevMatesList>

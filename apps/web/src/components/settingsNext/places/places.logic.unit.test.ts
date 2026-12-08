@@ -607,7 +607,7 @@ it("SNL23: A Mate whose project cannot be read lists no services in Dev; breaks:
 });
 
 // witness: apps/web/src/components/settingsNext/places/PlacesView.tsx | <Text className="whitespace-nowrap px-2" data-place-spend="" variant="meta"> → <Text className="whitespace-nowrap px-2" data-place-spend="" render={<a href="/usage" />} variant="meta">
-it("SNL+1: A band's head is its mark, its name, its 30 days' cost and its one outward link; breaks: a band's head offers a second door beside its place on Zerops", () => {
+it("SNL24: A band's head is its mark, its name, its 30 days' cost and its one outward link; breaks: a band's head offers a second door beside its place on Zerops", () => {
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(stateElement(places, "harbor-failing"));
   const head = (kind: string) =>
@@ -619,7 +619,7 @@ it("SNL+1: A band's head is its mark, its name, its 30 days' cost and its one ou
 });
 
 // witness: apps/web/src/components/settingsNext/ResourceMeters.tsx | <Meter className="w-full" label={figures} tone={meter.tone} value={meter.fraction} /> → <Meter className="w-full" label={figures} tone={meter.tone} value={meter.fraction} />{figures}
-it("SNL+2: A Stage's or Production's service is one row of its mark, name, scaling, three bare meters under one CPU, RAM and Disk head per band and its cost; its numbers wait in the meters' tooltips and the whole row opens the service on Zerops; breaks: a row prints its numbers again, a band repeats the head per service, or a row opens nothing", () => {
+it("SNL25: A Stage's or Production's service is one row of its mark, name, scaling, three bare meters under one CPU, RAM and Disk head per band and its cost; its numbers wait in the meters' tooltips and the whole row opens the service on Zerops; breaks: a row prints its numbers again, a band repeats the head per service, or a row opens nothing", () => {
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(stateElement(places, "harbor-failing"));
   const production = container.querySelector('[data-settings-place-band="production"]');
@@ -632,7 +632,7 @@ it("SNL+2: A Stage's or Production's service is one row of its mark, name, scali
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | const core = read.find((service) => service.core && service.usd > 0); → const core = read.find((service) => service.core);
-it("SNL+3: A place's core is a row of its band, after its services, only where it cost something; breaks: every band shows a free core, or a paid core's cost is missing from its band", () => {
+it("SNL26: A place's core is a row of its band, after its services, only where it cost something; breaks: every band shows a free core, or a paid core's cost is missing from its band", () => {
   const resources = placeResources(
     topology(
       [
@@ -665,5 +665,66 @@ it("SNL+3: A place's core is a row of its band, after its services, only where i
   expect(rows(10)).toEqual([
     ["svc-api", 1.5],
     ["svc-core", 10],
+  ]);
+});
+
+const running = (containers: number) => ({
+  containers,
+  cores: { used: 0.1, limit: 1 },
+  memoryGb: { used: 0.2, limit: 0.5 },
+  diskGb: { used: 0.1, limit: 1 },
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | pairName(dev)), serviceMark(service)] → pairName(dev)), "runtime"]
+it("SNL27: A service of a Mate's project draws the same mark in Dev as the same kind of service in a band, and the Mate's computer and Draft pools draw what they are; breaks: a static Preview draws a server in Dev while a band draws a static service as a globe", () => {
+  const snapshot = topology(
+    [
+      { ...service("svc-zcp", "zcp"), type: "zcp@1", group: "infrastructure", usage: running(1) },
+      {
+        ...service("svc-pool", "webpool"),
+        type: "swarm@1",
+        group: "infrastructure",
+        usage: running(1),
+      },
+      { ...service("svc-stage", "webstage"), type: "alpine/static@1.0", usage: running(1) },
+      { ...service("svc-db", "db"), type: "postgresql@16", group: "data", usage: running(1) },
+    ],
+    true,
+  );
+  expect(devServices(snapshot)?.map(({ name, mark }) => [name, mark])).toEqual([
+    ["Mate computer", "computer"],
+    ["Draft pool", "pool"],
+    ["Preview", "static"],
+    ["db", "data"],
+  ]);
+  const resources = placeResources(snapshot);
+  if (resources === undefined) throw new Error("the resources are read");
+  const band = bandServiceRows(resources, undefined);
+  expect(
+    band
+      .filter(({ serviceId }) => serviceId === "svc-stage" || serviceId === "svc-db")
+      .map(({ mark }) => mark),
+  ).toEqual(["static", "data"]);
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | service.mode === "HA" && → service.mode === "NON_HA" &&
+it("SNL28: A managed HA service reads its scaling as HA with its containers, in Dev and in a band alike; breaks: an HA database reads as a plain container count, as if one container failing took it down", () => {
+  const snapshot = topology(
+    [
+      {
+        ...service("svc-db", "db"),
+        type: "postgresql@16",
+        group: "data",
+        mode: "HA",
+        usage: running(3),
+      },
+    ],
+    true,
+  );
+  expect(devServices(snapshot)?.map(({ scaling }) => scaling)).toEqual(["HA \u00b7 3"]);
+  const resources = placeResources(snapshot);
+  if (resources === undefined) throw new Error("the resources are read");
+  expect(bandServiceRows(resources, undefined).map(({ scaling }) => scaling)).toEqual([
+    "HA \u00b7 3",
   ]);
 });

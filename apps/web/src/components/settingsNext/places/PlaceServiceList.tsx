@@ -1,7 +1,16 @@
 import { serviceDashboardUrl } from "@t3tools/client-runtime/zerops/gui";
 import { formatUsd } from "@t3tools/shared/usageFormat";
-import { ArchiveIcon, DatabaseIcon, GlobeIcon, NetworkIcon, ServerIcon } from "lucide-react";
+import {
+  ArchiveIcon,
+  DatabaseIcon,
+  GlobeIcon,
+  LayersIcon,
+  NetworkIcon,
+  ServerIcon,
+} from "lucide-react";
+import type { ReactNode } from "react";
 
+import { MateMark } from "~/components/MateMark";
 import { LogoTile } from "~/components/ui/logo-tile";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
@@ -9,9 +18,10 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import { ResourceMeterCells } from "../ResourceMeters";
 import { RESOURCE_METRICS } from "../resources.logic";
-import type { BandServiceRow, ServiceMark } from "./places.logic";
+import type { BandServiceRow, ServiceLine, ServiceMark } from "./places.logic";
 
-const MARK: Record<ServiceMark, typeof ServerIcon> = {
+const MARK: Record<Exclude<ServiceMark, "computer">, typeof ServerIcon> = {
+  pool: LayersIcon,
   runtime: ServerIcon,
   static: GlobeIcon,
   data: DatabaseIcon,
@@ -20,86 +30,146 @@ const MARK: Record<ServiceMark, typeof ServerIcon> = {
 };
 
 /**
- * Every band's services share these columns, so meters and costs line up down the page: mark ·
- * name · scaling · CPU · RAM · Disk · cost; where Places is narrow the scaling stands under the name.
+ * Every Places list's columns, Dev's and every band's, so meters and costs line up down the page:
+ * mark · name · scaling · CPU · RAM · Disk · cost; Dev leads with a column for each Mate's face.
+ * Where Places is narrow the scaling stands under the name.
  */
-const LIST =
-  "grid gap-x-2.5 gap-y-0.5 [--row-pad-x:--spacing(2.5)] [--row-pad-y:--spacing(1.5)] grid-cols-[1.375rem_minmax(0,1fr)_1.5rem_1.5rem_1.5rem_3.5rem] @xl/places:grid-cols-[1.375rem_minmax(0,1fr)_6rem_4rem_4rem_4rem_4rem]";
+const COLUMNS = {
+  band: "grid-cols-[1.375rem_minmax(0,1fr)_1.5rem_1.5rem_1.5rem_3.5rem] @2xl/places:grid-cols-[1.375rem_minmax(0,1fr)_6rem_4rem_4rem_4rem_4rem]",
+  led: "grid-cols-[2rem_1.375rem_minmax(0,1fr)_1.5rem_1.5rem_1.5rem_3.5rem] @2xl/places:grid-cols-[2rem_1.375rem_minmax(0,1fr)_6rem_4rem_4rem_4rem_4rem]",
+} as const;
 
 /**
- * A band's services as plain rows under one CPU, RAM and Disk head: each a mark, its name (its
- * hostname and type in a tooltip), its scaling, three bare meters and its cost; the whole row opens
- * the service on Zerops. The core is a row only where it cost something, and opens nothing.
+ * A Places list's grid under its one CPU, RAM and Disk head. `led` gives each row a leading
+ * column, where Dev stands each Mate's face and indents its parts.
  */
-export function PlaceServiceList({ rows }: { readonly rows: ReadonlyArray<BandServiceRow> }) {
+export function ServiceListGrid({
+  led = false,
+  children,
+  ...props
+}: {
+  readonly led?: boolean;
+  readonly children: ReactNode;
+} & Record<`data-${string}`, string>) {
   return (
-    <div className="mt-1 border-t pt-1">
-      <div className={LIST} data-place-services="">
-        <div
-          className="col-span-full grid grid-cols-subgrid px-(--row-pad-x)"
-          data-place-services-head=""
-        >
-          <span className="col-span-2 @xl/places:col-span-3" />
-          {RESOURCE_METRICS.map(({ label }) => (
-            <Text key={label} variant="label">
-              {label}
-            </Text>
-          ))}
-          <span />
-        </div>
-        {rows.map((row) => (
-          <ServiceRow key={row.serviceId} row={row} />
+    <div
+      className={`grid min-w-0 gap-x-2.5 gap-y-0.5 [--row-pad-x:--spacing(2.5)] [--row-pad-y:--spacing(1.5)] ${COLUMNS[led ? "led" : "band"]}`}
+      {...props}
+    >
+      <div
+        className="col-span-full grid grid-cols-subgrid px-(--row-pad-x)"
+        data-place-services-head=""
+      >
+        <span
+          className={
+            led ? "col-span-3 @2xl/places:col-span-4" : "col-span-2 @2xl/places:col-span-3"
+          }
+        />
+        {RESOURCE_METRICS.map(({ label }) => (
+          <Text key={label} variant="label">
+            {label}
+          </Text>
         ))}
+        <span />
       </div>
+      {children}
     </div>
   );
 }
 
-function ServiceRow({ row }: { readonly row: BandServiceRow }) {
-  const Mark = MARK[row.mark];
+function ServiceMarkTile({ mark }: { readonly mark: ServiceMark }) {
+  if (mark === "computer")
+    return (
+      <LogoTile size="sm">
+        <MateMark className="size-3.5" />
+      </LogoTile>
+    );
+  const Icon = MARK[mark];
+  return (
+    <LogoTile size="sm">
+      <Icon className="text-muted-foreground" />
+    </LogoTile>
+  );
+}
+
+/**
+ * One service of a Places list, Dev's or a band's: its mark, its name (its hostname and type in
+ * the name's tooltip), how it scales, three bare meters and what it cost over the last 30 days; the
+ * whole row opens the service on Zerops. A service whose use nobody read has no meters, and one
+ * billing named no cost for has none: never zeros. The core opens nothing.
+ */
+export function ServiceLineRow({
+  line,
+  usd,
+  led = false,
+  ...props
+}: {
+  readonly line: ServiceLine;
+  readonly usd: number | undefined;
+  readonly led?: boolean;
+} & Record<`data-${string}`, string>) {
   const name =
-    row.type === undefined ? (
-      <span className="min-w-0 truncate">{row.name}</span>
+    line.kind === undefined ? (
+      <span className="min-w-0 truncate">{line.name}</span>
     ) : (
       <Tooltip>
-        <TooltipTrigger render={<span className="min-w-0 truncate" />}>{row.name}</TooltipTrigger>
-        <TooltipPopup>{row.type}</TooltipPopup>
+        <TooltipTrigger render={<span className="min-w-0 truncate" />}>{line.name}</TooltipTrigger>
+        <TooltipPopup>{line.kind}</TooltipPopup>
       </Tooltip>
     );
-  const core = row.mark === "core";
   return (
     <Row
       className="items-center"
       columns
-      data-place-service={row.serviceId}
-      externalHref={core ? undefined : serviceDashboardUrl(row.serviceId)}
+      externalHref={line.mark === "core" ? undefined : serviceDashboardUrl(line.serviceId)}
+      {...props}
     >
-      <LogoTile size="sm">
-        <Mark className="text-muted-foreground" />
-      </LogoTile>
+      {led ? <span /> : null}
+      <ServiceMarkTile mark={line.mark} />
       <span className="flex min-w-0 flex-col">
         <span className="flex min-w-0 text-body text-foreground">{name}</span>
-        {row.scale === undefined ? null : (
-          <Text className="@xl/places:hidden" truncate variant="meta">
-            {row.scale}
+        {line.scaling === undefined ? null : (
+          <Text className="@2xl/places:hidden" truncate variant="meta">
+            {line.scaling}
           </Text>
         )}
       </span>
-      <Text className="hidden whitespace-nowrap @xl/places:block" variant="meta">
-        {row.scale ?? ""}
+      <Text className="hidden whitespace-nowrap @2xl/places:block" variant="meta">
+        {line.scaling ?? ""}
       </Text>
-      {row.usage === undefined ? (
+      {line.usage === undefined ? (
         <span className="col-span-3" />
       ) : (
-        <ResourceMeterCells usage={row.usage} />
+        <ResourceMeterCells usage={line.usage} />
       )}
       <Text className="text-end" variant="meta">
-        {row.usd === undefined ? null : (
-          <span className="text-foreground" data-place-service-spend="">
-            {formatUsd(row.usd)}
+        {usd === undefined ? null : (
+          <span className="text-foreground tabular-nums" data-place-service-spend="">
+            {formatUsd(usd)}
           </span>
         )}
       </Text>
     </Row>
+  );
+}
+
+/**
+ * A band's services as plain rows under one CPU, RAM and Disk head; the core is a row only where
+ * it cost something.
+ */
+export function PlaceServiceList({ rows }: { readonly rows: ReadonlyArray<BandServiceRow> }) {
+  return (
+    <div className="mt-1 border-t pt-1">
+      <ServiceListGrid data-place-services="">
+        {rows.map((row) => (
+          <ServiceLineRow
+            data-place-service={row.serviceId}
+            key={row.serviceId}
+            line={row}
+            usd={row.usd}
+          />
+        ))}
+      </ServiceListGrid>
+    </div>
   );
 }

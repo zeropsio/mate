@@ -502,8 +502,25 @@ function gitRepositoryReach(
   }
 }
 
-/** What a service row's mark draws: the kind of service it is. */
-export type ServiceMark = "runtime" | "static" | "data" | "storage" | "core";
+/**
+ * What a service row's mark draws, in Dev and in every band: a Mate's own parts (its computer, its
+ * Draft pools) by what they are, every other service by its kind (`serviceMark`), the project's
+ * core by its own.
+ */
+export type ServiceMark = "computer" | "pool" | "runtime" | "static" | "data" | "storage" | "core";
+
+/** One service as a Places list draws it, Dev's and every band's alike (`PlaceServiceList`). */
+export interface ServiceLine {
+  readonly serviceId: string;
+  readonly name: string;
+  readonly mark: ServiceMark;
+  /** Its hostname and type, said only where the name is pointed at; none for the core. */
+  readonly kind: string | undefined;
+  /** How many containers it runs of what it may (`serviceScaling`). */
+  readonly scaling: string | undefined;
+  /** Its CPU, RAM and Disk, `waiting` while they are read; none where nobody read them. */
+  readonly usage: ZeropsServiceUsage | "waiting" | undefined;
+}
 
 /** A service as a place's band names it: its hostname, the mark of its kind and its type's words. */
 interface PlaceService {
@@ -521,13 +538,16 @@ export type PlaceResources =
         PlaceService & {
           readonly usage: ZeropsServiceUsage;
           /** How many containers it runs, of its range or as HA (`serviceScaling`). */
-          readonly scale: string | undefined;
+          readonly scaling: string | undefined;
         }
       >;
       readonly total: ZeropsServiceUsage;
     };
 
-function serviceMark(service: Pick<ZeropsTopologyService, "type" | "group">): ServiceMark {
+/** A service's kind for its mark, read once for Dev and the bands. */
+function serviceMark(
+  service: Pick<ZeropsTopologyService, "type" | "group">,
+): Exclude<ServiceMark, "computer" | "pool" | "core"> {
   if (zeropsTypeLabel(service.type).toLowerCase().startsWith("static")) return "static";
   if (service.group === "data") return "data";
   return service.group === "infrastructure" ? "storage" : "runtime";
@@ -556,31 +576,19 @@ export function placeResources(snapshot: ProjectTopologySnapshot): PlaceResource
   const services = view.services.flatMap((service) => {
     const usage = service.usage;
     if (usage === undefined) return [];
-    return [{ ...placeService(service), usage, scale: serviceScaling(service) }];
+    return [{ ...placeService(service), usage, scaling: serviceScaling(service) }];
   });
   if (services.length === 0) return undefined;
   return { kind: "known", services, total: resourceTotal(services.map(({ usage }) => usage)) };
 }
 
-/** What a service of a Mate's project is, for the mark before its name. */
-export type DevServiceMark = "computer" | "pool" | "data" | "runtime";
-
-/** One service of a Mate's own project as its block in Dev lists it. */
-export interface DevService {
+/**
+ * One service of a Mate's own project as its block in Dev lists it. Its name reads a Mate's parts
+ * by what they are ("Mate computer", "Draft pool", "Preview", with their part's name where it has
+ * several), every other service by its hostname; its kind says "zcp · Zerops Control Plane".
+ */
+export interface DevService extends ServiceLine {
   readonly row: PlaceServiceRow;
-  readonly serviceId: string;
-  /**
-   * What the row reads as: a Mate's parts by what they are ("Mate computer", "Draft pool",
-   * "Preview", with their part's name where it has several), every other service by its hostname.
-   */
-  readonly name: string;
-  /** Its hostname and type, said only where the name is pointed at: "zcp · Zerops Control Plane". */
-  readonly kind: string;
-  readonly mark: DevServiceMark;
-  /** How many containers it runs of what it may: "3 of 0–3", "1 container". */
-  readonly scaling: string | undefined;
-  /** Its CPU, RAM and Disk, `waiting` while they are read; none where nobody read them. */
-  readonly usage: ZeropsServiceUsage | "waiting" | undefined;
 }
 
 const EN_DASH = "\u2013";
@@ -592,7 +600,7 @@ const containers = (count: number) =>
  * runs of the range it may run ("3 of 0–3"), a managed HA service's count ("HA · 3"), its count
  * alone where the range does not move or the platform states none; none before either is read.
  */
-export function serviceScaling(
+function serviceScaling(
   service: Pick<ZeropsTopologyService, "usage" | "scaling" | "mode">,
 ): string | undefined {
   const range = service.scaling?.containers;
@@ -643,13 +651,13 @@ export function devServices(
     const platform = row.platform;
     if (service === undefined || platform === undefined) return [];
     const dev = devOf.get(row.hostname);
-    const [rank, name, mark]: readonly [number, string, DevServiceMark] = platform.isControlPlane
+    const [rank, name, mark]: readonly [number, string, ServiceMark] = platform.isControlPlane
       ? [0, MATE_COMPUTER, "computer"]
       : pools.includes(row.hostname)
         ? [1, partOf(`${PLACE_WORDS.draft} pool`, pools.length, pairName(row.hostname)), "pool"]
         : dev !== undefined
-          ? [2, partOf(PLACE_WORDS.preview, previews, pairName(dev)), "runtime"]
-          : [3, row.hostname, service.group === "data" ? "data" : "runtime"];
+          ? [2, partOf(PLACE_WORDS.preview, previews, pairName(dev)), serviceMark(service)]
+          : [3, row.hostname, serviceMark(service)];
     const type = platform.isControlPlane
       ? CONTROL_PLANE
       : (platform.typeShort ?? platform.typeLabel);
@@ -705,15 +713,7 @@ export function mateDevAddresses(
 }
 
 /** One row of a band's services list: a service, or the project's core where it costs. */
-export interface BandServiceRow {
-  readonly serviceId: string;
-  readonly name: string;
-  readonly mark: ServiceMark;
-  /** The hostname and type the name's tooltip says; none for the core. */
-  readonly type: string | undefined;
-  readonly scale: string | undefined;
-  /** Its CPU, RAM and Disk, `waiting` while they are read; none for the core. */
-  readonly usage: ZeropsServiceUsage | "waiting" | undefined;
+export interface BandServiceRow extends ServiceLine {
   /** What it cost over the last 30 days, where billing answered. */
   readonly usd: number | undefined;
 }
@@ -733,8 +733,8 @@ export function bandServiceRows(
     serviceId: service.serviceId,
     name: service.hostname,
     mark: service.mark,
-    type: `${service.hostname} · ${service.type}`,
-    scale: "scale" in service ? service.scale : undefined,
+    kind: `${service.hostname} · ${service.type}`,
+    scaling: "scaling" in service ? service.scaling : undefined,
     usage: "usage" in service ? service.usage : "waiting",
     usd: costs.get(service.serviceId),
   }));
@@ -746,8 +746,8 @@ export function bandServiceRows(
       serviceId: core.serviceId,
       name: core.name ?? "core",
       mark: "core",
-      type: undefined,
-      scale: undefined,
+      kind: undefined,
+      scaling: undefined,
       usage: undefined,
       usd: core.usd,
     },
