@@ -211,7 +211,7 @@ function OpenCard({
             pictured && "@lg:grid-cols-[240px_minmax(0,1fr)] @lg:gap-4",
           )}
         >
-          {pictured ? <Picture model={model} number={number} site={site} /> : null}
+          {pictured ? <Picture model={model} site={site} /> : null}
           <div className="grid min-w-0 content-start gap-2.5">
             <Path
               at={model.at}
@@ -326,15 +326,13 @@ function CardMenu({
 /** Its site, scaled into the frame; a press, or Open beside, opens it in the side panel. */
 function Picture({
   model,
-  number,
   site,
 }: {
   readonly model: ChangeCardModel;
-  readonly number: number;
   readonly site: ChangeCardSite;
 }) {
   const says =
-    model.shows === "draft" ? CHANGE_CARD_WORDS.draftShows(number) : CHANGE_CARD_WORDS.previewShows;
+    model.shows === "draft" ? CHANGE_CARD_WORDS.draftShows : CHANGE_CARD_WORDS.previewShows;
   return (
     <div className="grid min-w-0 content-start gap-1.5">
       <PictureFrame

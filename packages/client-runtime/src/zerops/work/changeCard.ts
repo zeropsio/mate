@@ -108,7 +108,7 @@ export const CHANGE_CARD_WORDS = {
   expand: "Expand",
   copyLink: "Copy link",
   close: (number: number) => `Close #${String(number)}…`,
-  draftShows: (number: number) => `Draft #${String(number)} · latest version`,
+  draftShows: "Draft · latest version",
   previewShows: "Preview · accepted version",
   merge: "Merge",
   leaveRuns: "It goes on if you leave.",
