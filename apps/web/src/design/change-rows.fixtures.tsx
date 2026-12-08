@@ -54,7 +54,12 @@ export const twoDraftReport = {
     changes: {
       groupId: "project",
       rows: DRAFTS,
-      reader: { mateName: "Pip", person: () => undefined, clock: (at) => at },
+      reader: {
+        mateName: "Pip",
+        mate: { id: "pip", name: "Pip", tint: "slate", shape: "squircle" },
+        person: () => undefined,
+        clock: (at) => at,
+      },
     },
   },
   onOpenImage: nothing,
@@ -69,6 +74,7 @@ const readerReport = {
       rows: [],
       reader: {
         mateName: "Wren",
+        mate: { id: "wren", name: "Wren", tint: "slate", shape: "squircle" },
         userId: "dana",
         person: (id) => (id === "ada" ? "Ada K." : undefined),
         clock: (at) => at,
@@ -341,7 +347,12 @@ export const standupWaitsOnSetupReport: EvidenceFixture<ComponentProps<typeof Tu
       changes: {
         groupId: "acme-docs",
         rows: [SETUP_CHANGE],
-        reader: { mateName: "Wren", person: () => undefined, clock: (at) => at },
+        reader: {
+          mateName: "Wren",
+          mate: { id: "wren", name: "Wren", tint: "slate", shape: "squircle" },
+          person: () => undefined,
+          clock: (at) => at,
+        },
       },
     },
   },

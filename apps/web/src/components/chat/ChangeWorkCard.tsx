@@ -3,11 +3,11 @@
  * (`ChangeCard`, `changeCard`): its site's picture, `#N`, its path with Accept and Merge, the check
  * running in it and what follows a merge; it minimises by hand and by itself once the person asks
  * again. In a taken task's chapter it is the work card (`WorkCard`), or folded to its one row in an
- * older chapter (`FoldedWorkRow`). Its moment is `changeWorkProcess`' over the facts its turn's
- * result read; a press runs where the review sheet runs it: Accept and Merge through HQ
- * (`useChangeReviewPress`), Stop as the Preview build's stop, Close and Drop on the review's
- * confirmation, "Ask <Mate> to change it" written into this conversation's composer, unsent, and
- * Reconnect GitHub to where the sheet's own goes. A Draft that carries a builder's own piece stands
+ * older chapter (`FoldedWorkRow`). Its moment is the one its turn's result read (`changeRow`), the
+ * one its task's head stands at, with the crew that built it; a press runs where the review sheet
+ * runs it: Accept and Merge through HQ (`useChangeReviewPress`), Stop as the Preview build's stop,
+ * Close and Drop on the review's confirmation, "Ask <Mate> to change it" written into this
+ * conversation's composer, unsent, and Reconnect GitHub to where the sheet's own goes. A Draft that carries a builder's own piece stands
  * in the builder's conversation as the piece's card (`piece`): Built by the builder, its check on
  * the builder's part, Draft opened by the Mate, then the Draft's moment.
  */
@@ -20,17 +20,11 @@ import type {
 } from "@t3tools/client-runtime/zerops/work/changeCard";
 import {
   draftSiteAct,
-  type ProcessMate,
   type ProcessPart,
   type ProcessPress,
   type ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
-import {
-  changeWorkProcess,
-  chatWorkCard,
-  mergePressed,
-  type WorkCardInput,
-} from "@t3tools/client-runtime/zerops/work/workCard";
+import { mergePressed, type WorkCardInput } from "@t3tools/client-runtime/zerops/work/workCard";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { DROP_WORK } from "@t3tools/client-runtime/zerops/work/workDrop";
 import { changeUrl, type HqChangePress } from "@t3tools/shared/hqChanges";
@@ -97,16 +91,10 @@ export interface ChangeWorkCardProps {
    */
   readonly askedSince?: string | undefined;
   /**
-   * The builder's own piece this Draft carries, drawn in the builder's conversation: the Mate that
-   * opened the Draft (the conversation speaks as the builder), the piece's part and its build time.
+   * The builder's own piece this Draft carries, drawn in the builder's conversation: the piece's
+   * part. Its build time is its row's (`changeRow`).
    */
-  readonly piece?:
-    | {
-        readonly mate: ProcessMate;
-        readonly part: ProcessPart;
-        readonly builtMs: number | undefined;
-      }
-    | undefined;
+  readonly piece?: { readonly part: ProcessPart } | undefined;
 }
 
 export function ChangeWorkCard({
@@ -119,7 +107,6 @@ export function ChangeWorkCard({
 }: ChangeWorkCardProps) {
   const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
   const chapter = useContext(ChapterTaskContext);
-  const speaker = timeline?.speaker;
   const timestampFormat = timeline?.timestampFormat ?? "locale";
   const [now] = useState(() => Date.now());
   const session = useZeropsSessionOptional();
@@ -131,32 +118,16 @@ export function ChangeWorkCard({
   // turn left is the chat's, titled and open, whatever heading it follows.
   const chaptered = inChapter && chapter !== null && work.taskId === chapter.taskId;
   const card = useMemo((): WorkCardInput | null => {
-    const mate: ProcessMate = piece?.mate ?? {
-      id: mateProjectId ?? speaker?.name ?? "",
-      name: speaker?.name ?? "",
-      tint: speaker?.tint ?? "slate",
-      shape: speaker?.shape,
+    const moment = work.process;
+    if (moment === null) return null;
+    const process = {
+      ...moment,
+      ...(crew === undefined ? {} : { crew }),
+      ...(piece === undefined ? {} : { part: piece.part }),
     };
-    const frame = { mate, owner: work.owner, crew };
-    const drawn = changeWorkProcess(
-      frame,
-      piece === undefined ? work.facts : { ...work.facts, builtMs: piece.builtMs },
-    );
-    const process = drawn === null || piece === undefined ? drawn : { ...drawn, part: piece.part };
-    // A chat request's card is the one `chatWorkCard` decides; a chapter's is its task's.
-    if (!chaptered) {
-      const request = chatWorkCard({
-        ...frame,
-        title,
-        changedCode: true,
-        running: false,
-        change: { number: link.number, process },
-      });
-      return request;
-    }
-    if (process === null) return null;
-    return { place: "chapter", title, draft: link.number, process };
-  }, [chaptered, crew, link.number, mateProjectId, piece, speaker, title, work]);
+    // Under a chat request it is the request's card; in a chapter, its task's.
+    return { place: chaptered ? "chapter" : "chat", title, draft: link.number, process };
+  }, [chaptered, crew, link.number, piece, title, work.process]);
   const reader = useMemo<ProcessReader>(
     () => ({
       person: work.reader,
@@ -206,7 +177,7 @@ function targetOf(change: ChangeOfRow): ChangeTarget {
     groupId: change.link.appId,
     repository: change.link.repo,
     number: change.link.number,
-    builtMs: change.work.facts.builtMs,
+    builtMs: change.work.builtMs,
   };
 }
 
@@ -420,7 +391,7 @@ function useChangeCardFacts(change: ChangeOfRow): ChangeCardFacts {
   // HQ offers the release (`projectRelease`), else setting Production up (`projectOffers`).
   const releaseAction = releaseOffered ? "release" : putLiveOffered ? "put-live" : undefined;
   const stage = useEnvironmentOffers()(link.appId)?.stage === true;
-  const production = change.work.facts.reach?.production === true;
+  const production = change.work.production;
   return useMemo(
     () => ({ number: link.number, app, production, release: releaseAction, stage }),
     [app, link.number, production, releaseAction, stage],

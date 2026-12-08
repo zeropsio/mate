@@ -2030,7 +2030,13 @@ function workFacts(step: number): ResultFacts {
       rows: [at.row],
       // Its Work is its detail record's: navigation carries none.
       ended: [changeDetailLiteral(at.row, "application-harness")],
-      reader: { mateName: "Nova", userId: "dana", person: () => undefined, clock: () => "09:20" },
+      reader: {
+        mateName: "Nova",
+        mate: { id: "nova", name: "Nova", tint: "slate", shape: "squircle" },
+        userId: "dana",
+        person: () => undefined,
+        clock: () => "09:20",
+      },
       ...(at.release === undefined ? {} : { release: at.release }),
     },
   };

@@ -111,7 +111,12 @@ it("MN275: A release ask describes a previous success in the past tense and name
 });
 
 const groupId = "app";
-const reader = { mateName: "Wren", person: () => undefined, clock: (at: string) => at };
+const reader = {
+  mateName: "Wren",
+  mate: { id: "wren", name: "Wren", tint: "slate" },
+  person: () => undefined,
+  clock: (at: string) => at,
+} as const;
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button); → const label = status.press === "Stop" ? "View" : button;
 it("MN306: The result box names HQ's merge recipient when Ask is offered and opens Review for the same change.", () => {

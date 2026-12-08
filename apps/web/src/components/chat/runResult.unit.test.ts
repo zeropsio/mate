@@ -10,11 +10,7 @@ import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { changeCard } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { changeReviewWriteOffers } from "@t3tools/client-runtime/zerops/work/changeReviewOffers";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
-import {
-  changeWorkProcess,
-  workCardHead,
-  cardStanding,
-} from "@t3tools/client-runtime/zerops/work/workCard";
+import { cardStanding, workCardHead } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { expect, it } from "vite-plus/test";
@@ -27,7 +23,13 @@ import {
   type ResultPicture,
 } from "./runResult.logic";
 
-const reader = { mateName: "Opal", userId: "ada", person: () => "Ada", clock: () => "15:19" };
+const reader = {
+  mateName: "Opal",
+  mate: { id: "opal", name: "Opal", tint: "violet" },
+  userId: "ada",
+  person: () => "Ada",
+  clock: () => "15:19",
+} as const;
 
 // witness: apps/web/src/components/chat/runResult.logic.ts |         detail?.state === "merged" || (detail?.task == null && detail?.state === "closed") →         detail?.task == null && (detail?.state === "merged" || detail?.state === "closed")
 it("CS8: A merged change navigation no longer lists keeps its row in the conversation when HQ links it to a Board task, so its card stands in the task's chapter, and a dropped task change has none; breaks: the work card vanishes from its chapter the moment Merge lands", () => {
@@ -57,10 +59,7 @@ it("CS8: A merged change navigation no longer lists keeps its row in the convers
 function cardStop(changes: NonNullable<ResultFacts["changes"]>, number: number) {
   const work = changeRow({ repository: "web", number }, changes)?.change?.work;
   if (work === undefined) throw new Error("no change row");
-  const process = changeWorkProcess(
-    { mate: { id: "opal", name: "Opal", tint: "violet" }, owner: work.owner },
-    work.facts,
-  );
+  const process = work.process;
   if (process === null) return null;
   const { stop, stopName } = cardStanding(process, {
     person: work.reader,
@@ -89,7 +88,7 @@ it("CS28: An open change's card in the conversation stands where the Work verdic
   expect(cardStop(changes, 3)).toEqual({ stop: 2, stopName: "In review" });
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts |       step, →       step: { ...step, state: step.state ?? "making" },
+// witness: apps/web/src/components/chat/runResult.logic.ts |     step, →     step: { ...step, state: step.state ?? "making" },
 it("CS29: An open change whose Work verdict is not read yet draws no stop and no step on its card, never In progress; breaks: an accepted Draft reads In progress with an Accept nobody may press until its detail arrives", () => {
   expect(cardStop({ groupId: "app", rows: [acceptedNavigation], reader }, 3)).toBeNull();
 });
@@ -98,10 +97,7 @@ it("CS29: An open change whose Work verdict is not read yet draws no stop and no
 function draftCard(change: HqNavigationChange, authorUserId: string) {
   const work = chatStandingRow({ ...change, authorUserId }, "app", reader)?.change?.work;
   if (work === undefined) throw new Error("no work card");
-  const process = changeWorkProcess(
-    { mate: { id: "opal", name: "Opal", tint: "violet" }, owner: work.owner },
-    work.facts,
-  );
+  const process = work.process;
   if (process === null) throw new Error("no moment");
   const cardReader = { person: work.reader, now: 0, clock: () => "15:19" };
   const head = workCardHead({ place: "chat", title: change.title, process }, cardReader).line;
@@ -109,7 +105,7 @@ function draftCard(change: HqNavigationChange, authorUserId: string) {
   return { head, accept };
 }
 
-// witness: apps/web/src/components/chat/runResult.logic.ts |       ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }), →       ...(change.heldBy !== undefined ? {} : { heldBy: change.heldBy }),
+// witness: apps/web/src/components/chat/runResult.logic.ts |     ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }), →     ...(change.heldBy !== undefined ? {} : { heldBy: change.heldBy }),
 it("CS19: A Draft another Draft holds stands on its author's card in the conversation as a waiting row that says the Draft holding it, naming nobody, with no Accept, and its head does not wait on the author; breaks: the author is drawn an Accept HQ refuses, on work that was combined into another Draft", () => {
   const [held] = baseStandingLiterals.combinedChildren;
   if (held === undefined) throw new Error("no held Draft");
@@ -145,17 +141,14 @@ it("CS20: A reader HQ offers a Draft's Accept who did not author it gets the Acc
   }).toMatchObject({ kind: "person", filled: [{ act: "accept-draft" }], waits: true });
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts |       accepts: draftAccepts(presses, pressContext), →       accepts: draftAccepts(presses, pressContext).slice(0, 1),
+// witness: apps/web/src/components/chat/runResult.logic.ts |     accepts: draftAccepts(presses, pressContext), →     accepts: draftAccepts(presses, pressContext).slice(0, 1),
 it("CS31: A Draft's card in the conversation offers the reader the Accepts its sheet offers on the same HQ record, Accept and Accept and merge where HQ offers both, in the sheet's order and words, HQ's first filled; breaks: the card drops the Accept and merge the sheet offers, so the person must open the sheet to accept and merge in one press", () => {
   /** The Accepts Ada's card and her sheet offer on one HQ record, in the order each draws them. */
   const offers = (answer: Parameters<typeof navigationStandingLiteral>[2]) => {
     const record = { ...navigationStandingLiteral(32, "Phone taps", answer), authorUserId: "ada" };
     const work = chatStandingRow(record, "app", reader)?.change?.work;
     if (work === undefined) throw new Error("no work card");
-    const process = changeWorkProcess(
-      { mate: { id: "opal", name: "Opal", tint: "violet" }, owner: work.owner },
-      work.facts,
-    );
+    const process = work.process;
     if (process === null) throw new Error("no moment");
     const card = changeCard(
       process,

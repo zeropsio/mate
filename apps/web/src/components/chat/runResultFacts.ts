@@ -26,7 +26,6 @@ import type {
   ProcessReader,
   WorkProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { changeWorkProcess } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -260,7 +259,8 @@ export function useMateChanges(
   const userId = session?.user?.id;
   const person = useHqPersonNames(session?.activeOrganization?.id);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const mateName = useMateRow(project?.id).name;
+  const { name: mateName, face } = useMateRow(project?.id);
+  const projectId = project?.id;
   return useMemo<ResultFacts["changes"]>(
     () =>
       groupId === undefined || rows === undefined
@@ -276,6 +276,7 @@ export function useMateChanges(
             ...(ended === undefined ? {} : { ended }),
             reader: {
               mateName,
+              mate: { id: projectId ?? "", name: mateName, tint: face.tint, shape: face.shape },
               userId,
               person,
               clock: (at) => formatShortTimestamp(at, timestampFormat),
@@ -283,10 +284,12 @@ export function useMateChanges(
           },
     [
       ended,
+      face,
       groupId,
       mateName,
       person,
       placement,
+      projectId,
       release,
       releaseMeter,
       workReading,
@@ -299,10 +302,9 @@ export function useMateChanges(
 }
 
 /**
- * The moment of a change of a Mate's, as its work card reads it (`changeRow`, then
- * `changeWorkProcess`), and the reader it is read for: what a task's head and its capsule stand at
- * (`chapterStanding`). The moment is `null` until HQ's record of the change is read, or where it
- * has no steps.
+ * The moment of a change of a Mate's, the one its work card draws (`changeRow`), and the reader it
+ * is read for: what a task's head and its capsule stand at (`chapterStanding`). The moment is
+ * `null` until HQ's record of the change is read, or where it has no steps.
  */
 export function useChangeMoment(
   environmentId: EnvironmentId | null,
@@ -325,19 +327,7 @@ export function useChangeMoment(
     [changes, number, repository],
   );
   const work = row?.change?.work;
-  const process = useMemo(
-    () =>
-      work === undefined || projectId === undefined
-        ? null
-        : changeWorkProcess(
-            {
-              mate: { id: projectId, name: changes?.reader.mateName ?? "", tint: "slate" },
-              owner: work.owner,
-            },
-            work.facts,
-          ),
-    [changes?.reader.mateName, projectId, work],
-  );
+  const process = work?.process ?? null;
   const person = work?.reader ?? NO_READER;
   const clock = changes?.reader.clock;
   const reader = useMemo<ProcessReader>(

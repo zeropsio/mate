@@ -33,8 +33,13 @@ import {
   type ReleaseEndedEvent,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
-import type { ProcessPerson } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type {
+  ProcessMate,
+  ProcessPerson,
+  WorkProcess,
+} from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
+  changeWorkProcess,
   draftAccepts,
   openedPullRequest,
   previewCheck,
@@ -115,7 +120,7 @@ export interface ResultFacts {
          * navigation stopped listing once it merged or was dropped still stands in its box, ended.
          */
         readonly ended?: ReadonlyArray<HqChange> | undefined;
-        readonly reader: StandingReader;
+        readonly reader: ChangeReader;
         readonly placement?: ChangePlacement | undefined;
         readonly workReading?: boolean;
         readonly releasesEnded?: ReadonlyArray<ReleaseEndedEvent> | undefined;
@@ -219,7 +224,7 @@ export interface ResultRow {
     /** Where it stands: its Preview build's Stop pin is the card's Stop. */
     readonly status: ChangeStatus;
     readonly link: ChangeLink;
-    /** What its work card draws (`changeWorkProcess`). */
+    /** Its work's moment, the one its card and its task's head draw (`changeWork`). */
     readonly work: ChangeWork;
   };
 }
@@ -538,11 +543,18 @@ function pagesRow(host: string, pages: ReadonlyArray<CheckedPage>): ResultRow {
   };
 }
 
-/** A change's work card's facts, and who reads it and who accepts its Draft. */
+/** Who reads a Mate's changes, and the Mate whose changes they are: its project, name and face. */
+export type ChangeReader = StandingReader & { readonly mate: ProcessMate };
+
+/** A change's work as its card and its task's head read it: its moment, and who reads it. */
 export interface ChangeWork {
-  readonly facts: WorkChangeFacts;
+  /** The moment it stands at (`changeWorkProcess`); `null` where it has no steps. */
+  readonly process: WorkProcess | null;
   readonly reader: ProcessPerson;
-  readonly owner: ProcessPerson;
+  /** How long the run that opened it worked: its Draft's build. */
+  readonly builtMs: number | undefined;
+  /** HQ says this work can reach Production (its Work's `reach`). */
+  readonly production: boolean;
   /** The Board task HQ links it to, if any: its card stands in that task's chapter alone. */
   readonly taskId?: string | undefined;
 }
@@ -557,14 +569,15 @@ type WorkChangeSource = (HqNavigationChange | HqChange) & {
 };
 
 /**
- * What a change's work card draws, from HQ's facts: where its work stands, who accepted it and
- * when, its Preview check, who merges it, when it reached main and the release it went out in.
- * Who it names is its standing line's (`changeWorkPeople`), which its sheet reads too.
+ * The one moment a change's work stands at in its Mate's conversation, from HQ's facts: where its
+ * work stands, who accepted it and when, its Preview check, who merges it, when it reached main and
+ * the release it went out in, drawn for its Mate and the Draft's author. Who it names is its
+ * standing line's (`changeWorkPeople`), which its sheet reads too.
  */
 function changeWork(
   change: WorkChangeSource,
   { people, presses, step }: Pick<ChangeStandingLine, "people" | "presses" | "step">,
-  reader: StandingReader,
+  reader: ChangeReader,
   builtMs: number | undefined,
   ladder: ChangePlacement["ladder"],
 ): ChangeWork {
@@ -578,31 +591,34 @@ function changeWork(
     repo: change.repo,
     ...(change.mergeRoute === undefined ? {} : { mergeRoute: change.mergeRoute }),
   };
+  const reach = change.work?.reach;
+  const facts: WorkChangeFacts = {
+    number: change.number,
+    builtMs,
+    // Where its work stands, and in which words, is the Work step's (`workStep`), read once.
+    step,
+    ...(reach === undefined ? {} : { reach }),
+    record: change,
+    person: reader.person,
+    ...(pullRequest === undefined ? {} : { pullRequest }),
+    check: previewCheck(change.previewBuild),
+    merger,
+    mergedAt: change.mergedAt,
+    ...("merge" in change && change.merge?.via === "github" ? { mergedOnGithub: true } : {}),
+    ...(change.nextRelease === undefined ? {} : { nextRelease: change.nextRelease }),
+    ...(change.live === undefined ? {} : { live: change.live }),
+    ...(hold === undefined ? {} : { hold }),
+    // Every Accept HQ offers the reader, in HQ's order, as its sheet reads them.
+    accepts: draftAccepts(presses, pressContext),
+    ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }),
+    mayDrop: presses.includes("drop"),
+  };
   return {
+    process: changeWorkProcess({ mate: reader.mate, owner }, facts),
     reader: you,
-    owner,
+    builtMs,
+    production: reach?.production === true,
     ...(taskId === undefined ? {} : { taskId }),
-    facts: {
-      number: change.number,
-      builtMs,
-      // Where its work stands, and in which words, is the Work step's (`workStep`), read once.
-      step,
-      ...(change.work?.reach === undefined ? {} : { reach: change.work.reach }),
-      record: change,
-      person: reader.person,
-      ...(pullRequest === undefined ? {} : { pullRequest }),
-      check: previewCheck(change.previewBuild),
-      merger,
-      mergedAt: change.mergedAt,
-      ...("merge" in change && change.merge?.via === "github" ? { mergedOnGithub: true } : {}),
-      ...(change.nextRelease === undefined ? {} : { nextRelease: change.nextRelease }),
-      ...(change.live === undefined ? {} : { live: change.live }),
-      ...(hold === undefined ? {} : { hold }),
-      // Every Accept HQ offers the reader, in HQ's order, as its sheet reads them.
-      accepts: draftAccepts(presses, pressContext),
-      ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }),
-      mayDrop: presses.includes("drop"),
-    },
   };
 }
 
@@ -618,7 +634,7 @@ const CHANGE_RESULT_TONES = {
 export function chatStandingRow(
   change: WorkChangeSource,
   groupId: string,
-  reader: StandingReader,
+  reader: ChangeReader,
   placement?: ChangePlacement,
   /** How long the run that opened it worked: its Draft's build. */
   builtMs?: number,

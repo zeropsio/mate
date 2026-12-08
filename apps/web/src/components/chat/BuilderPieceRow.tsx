@@ -98,16 +98,18 @@ export function BuilderPieceRow({
       ? undefined
       : pieceDraft(task, projectId, openDrafts);
   const changes = useMateChanges(groupId, project, draft !== undefined);
+  const piecePart = useMemo(
+    () => (task === undefined || builder === null ? null : builderPiecePart(task, builder, nowMs)),
+    [builder, nowMs, task],
+  );
+  // The Draft's moment, its build the piece's.
+  const builtMs = piecePart?.tookMs;
   const drafted = useMemo(
     () =>
       draft === undefined || changes === undefined
         ? undefined
-        : changeRow({ repository: draft.repo, number: draft.number }, changes)?.change,
-    [changes, draft],
-  );
-  const piecePart = useMemo(
-    () => (task === undefined || builder === null ? null : builderPiecePart(task, builder, nowMs)),
-    [builder, nowMs, task],
+        : changeRow({ repository: draft.repo, number: draft.number }, changes, builtMs)?.change,
+    [builtMs, changes, draft],
   );
   const mateOf = useMemo(
     () =>
@@ -122,11 +124,8 @@ export function BuilderPieceRow({
     [mate],
   );
   const carried = useMemo(
-    () =>
-      piecePart === null || mateOf === null
-        ? undefined
-        : { mate: mateOf, part: piecePart.part, builtMs: piecePart.tookMs },
-    [mateOf, piecePart],
+    () => (piecePart === null ? undefined : { part: piecePart.part }),
+    [piecePart],
   );
   if (task === undefined || builder === null) return null;
   if (handed) {

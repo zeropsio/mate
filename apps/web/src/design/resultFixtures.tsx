@@ -226,7 +226,12 @@ function forge(rows: ReadonlyArray<HqNavigationChange>, mateName = "Mate"): Resu
   return {
     groupId: "group-snap",
     rows,
-    reader: { mateName, person: () => undefined, clock: (at) => at },
+    reader: {
+      mateName,
+      mate: { id: "mate", name: mateName, tint: "slate", shape: "squircle" },
+      person: () => undefined,
+      clock: (at) => at,
+    },
   };
 }
 

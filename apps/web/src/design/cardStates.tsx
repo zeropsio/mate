@@ -330,7 +330,12 @@ const FACTS: ResultFacts = {
         repo: "app",
       },
     ],
-    reader: { mateName: "Nova", person: () => undefined, clock: (at) => at },
+    reader: {
+      mateName: "Nova",
+      mate: { id: "nova", name: "Nova", tint: "slate", shape: "squircle" },
+      person: () => undefined,
+      clock: (at) => at,
+    },
   },
 };
 
