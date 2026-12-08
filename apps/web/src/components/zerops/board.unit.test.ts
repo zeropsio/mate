@@ -921,11 +921,11 @@ it("MN471: A Board row has a phase mark and says a failure in red with its reaso
   const look = (id: string) => {
     const row = rows.find((each) => each.id === id);
     if (row === undefined) return null;
-    const { word, waits, said, reason } = rowLook({
+    const { asks, word, waits, said, reason } = rowLook({
       item: { kind: "task", life: lifeOf(row), press: { kind: "idle" } },
       age: "4m",
     });
-    return { word, waits, said, reason };
+    return { asks, word, waits, said, reason };
   };
   expect({
     asksYou: look("a"),
@@ -935,12 +935,14 @@ it("MN471: A Board row has a phase mark and says a failure in red with its reaso
     working: look("w"),
   }).toEqual({
     asksYou: {
+      asks: true,
       word: null,
       waits: null,
       reason: null,
       said: `${STOP_WORDS[0]} · ${NEEDS_YOU_WORD} · Sol asks: Paid at checkout? · 4m`,
     },
     asksRhea: {
+      asks: false,
       word: null,
       waits: { kind: "person", userId: "u-rhea", name: "Rhea", said: "Waits on Rhea" },
       reason: null,
@@ -949,6 +951,7 @@ it("MN471: A Board row has a phase mark and says a failure in red with its reaso
     failed: { text: "Failed", tone: "failed" },
     reason: "No catalogue file.",
     working: {
+      asks: false,
       word: null,
       waits: null,
       reason: null,

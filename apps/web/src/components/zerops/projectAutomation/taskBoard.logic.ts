@@ -1212,7 +1212,10 @@ export type RowWaits = { readonly kind: "person"; readonly said: string } & Wait
  */
 export interface RowLook {
   readonly phase: WorkStop | null;
-  /** HQ asks the reader for its next step (`need`): its phase mark wears their mark. */
+  /**
+   * The row waits on the reader — HQ's ask of its Work (`need`), HQ naming them for the change's
+   * move, or HQ's waiting list naming the task (`TaskLife.yours`): its phase mark wears their mark.
+   */
   readonly asks: boolean;
   readonly waits: RowWaits | null;
   /** Its phase mark's ink: its stop's own, or a failure's, never the wait's. */
@@ -1244,8 +1247,8 @@ const saidOnce = (parts: ReadonlyArray<string | null | undefined>): string =>
 
 /**
  * A row's look (`RowLook`): a task's from its life (`taskLife`), a change's — a Draft with no task,
- * or the task it carries — from where the change stands. HQ's ask of the reader (its `need`) is
- * the reader's mark on its phase mark. Its end is never the act it needs: the colleague it waits on
+ * or the task it carries — from where the change stands. What waits on the reader (`RowLook.asks`)
+ * is the reader's mark on its phase mark. Its end is never the act it needs: the colleague it waits on
  * as a mark (where its lead is not already that person), then where its work stands in one quiet
  * word — a change under way by its
  * Work's word, where its lane's heading does not say its hold; a merged one by where Stage stands
@@ -1303,7 +1306,7 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
               standingWord(status));
     return {
       phase,
-      asks: change.need !== undefined,
+      asks: change.need !== undefined || (holder.kind === "person" && holder.name === "you"),
       waits:
         holder.kind !== "person" || ledByHolder || holder.name === "you"
           ? null
@@ -1358,7 +1361,7 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
               : { text: life.standing, tone: "quiet" });
   return {
     phase: life.phase,
-    asks: item.need !== undefined,
+    asks: item.need !== undefined || life.yours,
     waits: life.waitsOn === null ? null : { kind: "person", ...life.waitsOn, said: life.words },
     ink: word?.tone === "failed" ? "failed" : "own",
     number,

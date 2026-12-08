@@ -165,7 +165,7 @@ function marked(work: HqCurrentWork) {
   };
 }
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |     asks: item.need !== undefined, →     asks: life.yours,
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |     asks: item.need !== undefined || life.yours, →     asks: life.yours,
 it("MN+1: Where HQ asks the reader for a change's next step, every surface that draws the change's phase — the menu row, the pill, the Board row, the chat card's stop and the Mates row — puts the one waits-on-you mark on its phase glyph, from HQ's ask alone; the same change waiting on someone else wears no mark; breaks: a surface draws the reader's turn without the mark, as the Board's Ready to accept row did, or marks a change HQ asks someone else about", () => {
   expect({ ugo: marked(ugo), rw: marked(rw) }).toEqual({
     ugo: { menu: true, pill: true, board: true, card: true, mates: true, drawn: [1, 1] },

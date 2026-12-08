@@ -703,6 +703,7 @@ it("MN494: A change on the Board marks its phase glyph where HQ asks the reader 
   if (asking === undefined) throw new Error("Missing the change that asks the reader");
   // Rhea is named to merge it; its Work says so from the reader's side.
   const rhea = { kind: "person", userId: "u-rhea", name: "Rhea" } as const;
+  const { need: _need, ...unasked } = asking;
   const end = (holder: BoardChangeRow["holder"]) => {
     const { waits, word } = rowLook({
       item: {
@@ -731,11 +732,27 @@ it("MN494: A change on the Board marks its phase glyph where HQ asks the reader 
     ledByColleague: end(rhea),
     mate: end({ kind: "mate" }).waits,
     seat: end({ kind: "nobody", words: "Waits for a merger" }),
+    // HQ names the reader for its move with no Work ask: still the reader's turn.
+    named: (({ asks, waits }) => ({ asks, waits }))(
+      rowLook({
+        item: {
+          kind: "change",
+          change: {
+            ...unasked,
+            holder: { kind: "person", userId: "u-mara", name: "you" },
+          },
+          task: null,
+          work: asking.state,
+        },
+        age: "",
+      }),
+    ),
   }).toEqual({
     yours: { asks: true, waits: null },
     ledByColleague: { waits: null, word: null },
     mate: null,
     seat: { waits: null, word: "Waits for Rhea" },
+    named: { asks: true, waits: null },
   });
 });
 
