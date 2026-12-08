@@ -1,4 +1,4 @@
-next: SNL21
+next: SNL24
 
 - SNL1 — Settings renders Production and Stage standing in the place owner's words.
 - SNL2 — Places offers Stage setup and Draft settings changes only to people who can change the project structure.
@@ -19,6 +19,6 @@ next: SNL21
 - SNL18 — Every place's band heads its 30 days' cost and each of its services ends with its own, under the list's period; a viewer Zerops refuses billing to sees no cost, no period and no zero, while the services and their meters stay; breaks: a viewer without billing reads $0.00 beside every service, or a band names no cost
 - SNL19 — A Git Stage's band is one row of its standing and where it delivers, and its resources column says its Git host runs it, not Zerops; breaks: the Git Stage stands as a repository row without its standing, or its resources column stands empty as if nothing ran it
 - SNL20 — A Git Stage that delivers to several repositories says who can read each one and opens each one's branch from its address; breaks: a Stage pushed to two repositories drops their readers and links
-- SNL+1 — A Mate's block in Dev lists its own project's services in the application's order, its computer, its Draft pools, its Previews, then the rest, its parts named Mate computer, Draft pool and Preview, told apart by their part where it has several, the rest by hostname, each with how it scales; breaks: the Preview stands above the Mate computer, or two Previews read alike
-- SNL+2 — A service of a Mate's project whose use was not read shows no meters, never zeros; breaks: a Mate whose project's stats were refused shows empty meters for every service
-- SNL+3 — A Mate whose project cannot be read lists no services in Dev; breaks: a refused project still lists the services held from an earlier read
+- SNL21 — A Mate's block in Dev lists its own project's services in the application's order, its computer, its Draft pools, its Previews, then the rest, its parts named Mate computer, Draft pool and Preview, told apart by their part where it has several, the rest by hostname, each with how it scales; breaks: the Preview stands above the Mate computer, or two Previews read alike
+- SNL22 — A service of a Mate's project whose use was not read shows no meters, never zeros; breaks: a Mate whose project's stats were refused shows empty meters for every service
+- SNL23 — A Mate whose project cannot be read lists no services in Dev; breaks: a refused project still lists the services held from an earlier read

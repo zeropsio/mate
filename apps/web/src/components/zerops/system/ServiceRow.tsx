@@ -32,10 +32,8 @@ const METERS: ReadonlyArray<{ readonly id: "cores" | "memory" | "disk"; readonly
  * hold their room); `facts` (the quiet line under the name, in place of
  * its ports: what it runs); `state` (drawn in place of the row's own state word, e.g. a job under
  * way); `menuItems`
- * (`MenuItem`s before *Open in Zerops* in its ···); `meters` (drawn in place of the platform's
- * meters: a place's band reads them from `placeResources`, and `null` draws none);
- * `children` (under the meters: what is not calm — a job's line, a deploy log). Renders an `<li>`:
- * put it in a `ServiceList`.
+ * (`MenuItem`s before *Open in Zerops* in its ···); `children` (under the meters: what is not calm —
+ * a job's line, a deploy log). Renders an `<li>`: put it in a `ServiceList`.
  */
 export function ServiceRow({
   row,
@@ -43,7 +41,6 @@ export function ServiceRow({
   facts,
   state,
   menuItems,
-  meters,
   children,
 }: {
   readonly row: PlaceServiceRow;
@@ -51,7 +48,6 @@ export function ServiceRow({
   readonly facts?: ReactNode;
   readonly state?: ReactNode;
   readonly menuItems?: ReactNode;
-  readonly meters?: ReactNode;
   readonly children?: ReactNode;
 }) {
   const said = state === undefined ? <ServiceState row={row} /> : state;
@@ -82,9 +78,7 @@ export function ServiceRow({
             <ServiceMenu menuItems={menuItems} row={row} />
           </span>
         </div>
-        {meters !== undefined ? (
-          meters
-        ) : row.compute && row.platform !== undefined ? (
+        {row.compute && row.platform !== undefined ? (
           <ServiceMeters row={row.platform} usageRead={usageRead} />
         ) : null}
         {children}

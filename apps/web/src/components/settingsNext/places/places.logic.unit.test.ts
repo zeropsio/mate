@@ -520,7 +520,7 @@ const theosProject = (usageRead: boolean, extra: Partial<ProjectTopologySnapshot
 };
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | return listed.toSorted((left, right) => left.rank - right.rank).map(({ service }) => service); → return listed.map(({ service }) => service);
-it("SNL+1: A Mate's block in Dev lists its own project's services in the application's order, its computer, its Draft pools, its Previews, then the rest, its parts named Mate computer, Draft pool and Preview, told apart by their part where it has several, the rest by hostname, each with how it scales; breaks: the Preview stands above the Mate computer, or two Previews read alike", () => {
+it("SNL21: A Mate's block in Dev lists its own project's services in the application's order, its computer, its Draft pools, its Previews, then the rest, its parts named Mate computer, Draft pool and Preview, told apart by their part where it has several, the rest by hostname, each with how it scales; breaks: the Preview stands above the Mate computer, or two Previews read alike", () => {
   const listed = devServices(theosProject(true));
   expect(listed?.map(({ name, scaling }) => [name, scaling])).toEqual([
     ["Mate computer", "1 container"],
@@ -551,7 +551,7 @@ it("SNL+1: A Mate's block in Dev lists its own project's services in the applica
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | resources?.kind === "waiting" → resources?.kind !== "known"
-it("SNL+2: A service of a Mate's project whose use was not read shows no meters, never zeros; breaks: a Mate whose project's stats were refused shows empty meters for every service", () => {
+it("SNL22: A service of a Mate's project whose use was not read shows no meters, never zeros; breaks: a Mate whose project's stats were refused shows empty meters for every service", () => {
   const refused = devServices(theosProject(false, { error: "Zerops refused the stats." }));
   expect(refused?.map(({ usage }) => usage)).toEqual([
     undefined,
@@ -577,7 +577,7 @@ it("SNL+2: A service of a Mate's project whose use was not read shows no meters,
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (view === undefined || snapshot.servicesFailure !== undefined) return undefined; → if (view === undefined) return undefined;
-it("SNL+3: A Mate whose project cannot be read lists no services in Dev; breaks: a refused project still lists the services held from an earlier read", () => {
+it("SNL23: A Mate whose project cannot be read lists no services in Dev; breaks: a refused project still lists the services held from an earlier read", () => {
   expect(
     devServices({
       view: undefined,
