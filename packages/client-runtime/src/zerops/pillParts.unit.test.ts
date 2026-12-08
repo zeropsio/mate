@@ -126,7 +126,7 @@ it("ZV565: A Draft ready to accept counts once, at the stop its standing places 
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/pillParts.ts | if (version === null) return [mark, named]; → if (version === null) return [mark, named, slot("version", name, "version")];
+// witness: packages/client-runtime/src/zerops/pillParts.ts | if (bar.version === null) return [mark, named]; → if (bar.version === null) return [mark, named, slot("version", name, "version")];
 it("ZV566: A project with no Production version yet has no version slot: its part holds its name, and its mark in the name's place once the name gives way; breaks: the version's round chip stands at the pill's end holding the project's name", () => {
   const parts = pillParts({ here: "project", mate: "Ugo", project: "t1", bar: bar({ board: 1 }) });
   expect(projectSlots(parts).map((slot) => [slot.id, slot.words, slot.comes, slot.goes])).toEqual([
@@ -135,7 +135,7 @@ it("ZV566: A project with no Production version yet has no version slot: its par
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/pillParts.ts | slot("version", version.tag, "version") → slot("version", name, "version")
+// witness: packages/client-runtime/src/zerops/pillParts.ts | slot("version", bar.version, "version") → slot("version", name, "version")
 it("ZV567: A project whose Production runs a version shows its name and then that version in the version slot, which gives way at the version's fold, and Release counts the merged changes waiting; breaks: the version slot holds the project's name", () => {
   const parts = pillParts({
     here: "mate",
@@ -154,22 +154,6 @@ it("ZV567: A project whose Production runs a version shows its name and then tha
     ["release", ["release-word: Release", "release-count: 2"]],
   ]);
   expect(projectSlots(parts).at(-1)?.goes).toBe("version");
-});
-
-// witness: packages/client-runtime/src/zerops/pillParts.ts | coming: version.coming }]; → coming: false }];
-it("ZV568: While a roll back goes out, the version slot holds the version on its way wearing the working mark, and Release holds only its steps; breaks: the chip shows the version on its way without the working mark, as if production already ran it", () => {
-  const parts = pillParts({
-    here: "mate",
-    mate: "Rw",
-    project: "p2-team",
-    bar: bar({
-      version: "v0.1.1",
-      release: { kind: "releasing", tag: "v0.1.3", progress: { done: 1, total: 3 } },
-    }),
-  });
-  const version = projectSlots(parts).find((slot) => slot.id === "version");
-  expect([version?.words, version?.coming]).toEqual(["v0.1.3", true]);
-  expect(words(parts).at(-1)).toEqual(["release", ["release-steps: 1/3"]]);
 });
 
 // witness: packages/client-runtime/src/zerops/pillParts.ts | const mark = slot("project-mark", name, null, "project-name"); → const mark = slot("project-mark", "", null, "project-name");

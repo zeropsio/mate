@@ -16,7 +16,7 @@
  *
  * Pure: the bar draws this answer, each slot by its id, giving way at the fold it names.
  */
-import { barVersion, MATE_BAR_WORDS, type MateBar, type MateBarRelease } from "./mateBar.ts";
+import { MATE_BAR_WORDS, type MateBar, type MateBarRelease } from "./mateBar.ts";
 import { WORK_PHASE_WORDS } from "./phaseWords.ts";
 import type { PillFoldId } from "./pillFold.ts";
 
@@ -54,8 +54,6 @@ export interface PillSlot {
   readonly comes: PillFoldId | null;
   /** It gives way at this fold; `null`: at no width. */
   readonly goes: PillFoldId | null;
-  /** A version on its way: the chip wears the working mark. */
-  readonly coming: boolean;
 }
 
 export interface PillLevelPart {
@@ -87,7 +85,7 @@ const slot = (
   words: string,
   goes: PillFoldId | null,
   comes: PillFoldId | null = null,
-): PillSlot => ({ id, words, comes, goes, coming: false });
+): PillSlot => ({ id, words, comes, goes });
 
 /** A count's figure, where it counts something. */
 const figure = (id: PillSlotId, count: number): ReadonlyArray<PillSlot> =>
@@ -110,11 +108,10 @@ function mateSlots(name: string, bar: MateBar): ReadonlyArray<PillSlot> {
 
 /** The project's name, its mark in the name's place once the name gives way, and its version. */
 function projectSlots(name: string, bar: MateBar): ReadonlyArray<PillSlot> {
-  const version = barVersion(bar);
   const mark = slot("project-mark", name, null, "project-name");
   const named = slot("project-name", name, "project-name");
-  if (version === null) return [mark, named];
-  return [mark, named, { ...slot("version", version.tag, "version"), coming: version.coming }];
+  if (bar.version === null) return [mark, named];
+  return [mark, named, slot("version", bar.version, "version")];
 }
 
 /** Release: its word and count while merged changes wait, its steps while it runs, its failure. */

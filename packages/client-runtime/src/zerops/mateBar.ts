@@ -517,19 +517,6 @@ export function mateBar(input: MateBarInput): MateBar {
 }
 
 /**
- * The version the pill's chip shows: the coming one, worn busy, while a release runs; else the one
- * production runs; `null` where nothing runs there and nothing is on its way.
- */
-export function barVersion(
-  bar: Pick<MateBar, "version" | "release">,
-): { readonly tag: string; readonly coming: boolean } | null {
-  if (bar.release.kind === "releasing" && bar.release.tag !== null) {
-    return { tag: bar.release.tag, coming: true };
-  }
-  return bar.version === null ? null : { tag: bar.version, coming: false };
-}
-
-/**
  * The site a work of the Mate answers at, where one does: its Draft's (or its Preview's) address
  * that serves. What its row's open-in-panel press opens; `undefined` while none answers.
  */
@@ -576,15 +563,8 @@ export const MATE_BAR_WORDS = {
    * Where the project's press leads, its settings, named with the project as the press folds its
    * name away; then the version production runs.
    */
-  projectSaid: (
-    projectName: string,
-    version: { readonly tag: string; readonly coming: boolean } | null,
-  ) =>
-    version === null
-      ? `${projectName} settings`
-      : version.coming
-        ? `${projectName} settings, releasing ${version.tag}`
-        : `${projectName} settings, ${version.tag} is live`,
+  projectSaid: (projectName: string, version: string | null) =>
+    version === null ? `${projectName} settings` : `${projectName} settings, ${version} is live`,
   release: "Release",
   releaseSaid: (tag: string | null, count: number) =>
     `Puts ${tag ?? "the next version"} on production: ${plural(count, "merged change", "merged changes")}.`,

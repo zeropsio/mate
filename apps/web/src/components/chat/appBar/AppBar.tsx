@@ -10,7 +10,7 @@
  * as slots.
  */
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { barVersion, MATE_BAR_WORDS, type MateBar } from "@t3tools/client-runtime/zerops/mateBar";
+import { MATE_BAR_WORDS, type MateBar } from "@t3tools/client-runtime/zerops/mateBar";
 import {
   PILL_FOLDS,
   pillFold,
@@ -391,19 +391,11 @@ function Stop({
 }
 
 /**
- * A version: one monospace chip, wherever a version stands. `coming` is a release's version on its
- * way: the chip wears the working mark before it.
+ * A version: one monospace chip, wherever a version stands.
  */
-export function VersionChip({
-  version,
-  coming = false,
-}: {
-  readonly version: string;
-  readonly coming?: boolean;
-}) {
+export function VersionChip({ version }: { readonly version: string }) {
   return (
     <Badge className="font-mono" render={<span translate="no" />}>
-      {coming ? <Spinner size="xs" tone="busy" /> : null}
       {version}
     </Badge>
   );
@@ -451,8 +443,8 @@ export function AppBarView({
   // The stops stand once either has something: a Mate with no work carries no names for nothing.
   const stopsShown = inProgress !== undefined && inReview !== undefined;
   const release = bar.release;
-  // The chip: the coming version, busy, while a release runs (`barVersion`).
-  const version = barVersion(bar);
+  // The chip: the version production runs; a coming one is the release's words.
+  const version = bar.version;
 
   const stopsFace =
     inProgress === undefined || inReview === undefined ? null : (
@@ -708,7 +700,7 @@ export function AppBarView({
           shown={chip !== undefined}
           tuck={TUCK_PART_GAP}
         >
-          {chip === undefined ? null : <VersionChip coming={chip.coming} version={chip.words} />}
+          {chip === undefined ? null : <VersionChip version={chip.words} />}
         </Reveal>
       </span>
     );

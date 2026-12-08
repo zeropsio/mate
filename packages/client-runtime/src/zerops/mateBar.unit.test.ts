@@ -3,7 +3,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { ThreadId } from "@t3tools/contracts";
 
 import {
-  barVersion,
   MATE_BAR_WORDS,
   mateBar,
   mateBarLineUp,
@@ -435,32 +434,11 @@ describe("mateBar", () => {
     const site = draft(LARK, "serves");
     expect(workSiteOf([draft("moss", "serves"), site], LARK, change)).toBe(site);
   });
-
-  // witness: packages/client-runtime/src/zerops/mateBar.ts | if (bar.release.kind === "releasing" && bar.release.tag !== null) { → if (false) {
-  it("ZV532: While a release runs, a Mate's app bar shows the coming version, busy, where production's stood; otherwise the version production runs, calm; breaks: the chip keeps the old version through a release, or a version waiting to be released shows as coming", () => {
-    const releasing = {
-      kind: "releasing",
-      tag: "v0.4.2",
-      progress: { done: 2, total: 3 },
-    } as const;
-    expect(barVersion({ version: "v0.4.1", release: releasing })).toEqual({
-      tag: "v0.4.2",
-      coming: true,
-    });
-    expect(barVersion({ version: null, release: releasing })).toEqual({
-      tag: "v0.4.2",
-      coming: true,
-    });
-    expect(
-      barVersion({ version: "v0.4.1", release: { kind: "ready", count: 2, tag: "v0.4.2" } }),
-    ).toEqual({ tag: "v0.4.1", coming: false });
-    expect(barVersion({ version: null, release: { kind: "none" } })).toBeNull();
-  });
 });
 
-// witness: packages/client-runtime/src/zerops/mateBar.ts |       ? `${projectName} settings` →       ? projectName
+// witness: packages/client-runtime/src/zerops/mateBar.ts | version === null ? `${projectName} settings` : → version === null ? projectName :
 it('ZV562: The pill\'s project press says it opens the project\'s settings, named with the project and with or without the version production runs, never only the project\'s name it shows; breaks: the press "Watchlist" says "Watchlist" on hover and never where it leads', () => {
-  for (const version of [null, { tag: "v12", coming: false }, { tag: "v13", coming: true }]) {
+  for (const version of [null, "v12"]) {
     const said = MATE_BAR_WORDS.projectSaid("Watchlist", version);
     expect(said).not.toBe("Watchlist");
     expect(said).toContain("Watchlist");
