@@ -38,9 +38,7 @@ export function PlaceAddressLine({
   readonly addressesLink?: ((domain?: string) => ReactElement) | undefined;
   readonly vault?: PlaceVaultDoor | undefined;
 }) {
-  const { shown, more } = placeFirstAddresses(place, read, addressesLink !== undefined);
-  const [first] = shown;
-  const count = shown.length + more;
+  const { first, count } = placeFirstAddresses(place, read, addressesLink !== undefined);
   const failed = read?.state === "failed";
   const reading = read?.state === "reading" && first === undefined;
   if (first === undefined && !failed && !reading && addressesLink === undefined && !vault)
@@ -93,7 +91,7 @@ function AddressHost({
   address: { host, face, door },
   addressesLink,
 }: {
-  readonly address: ReturnType<typeof placeFirstAddresses>["shown"][number];
+  readonly address: NonNullable<ReturnType<typeof placeFirstAddresses>["first"]>;
   readonly addressesLink: ((domain?: string) => ReactElement) | undefined;
 }) {
   const state =

@@ -365,12 +365,9 @@ interface AddressFace {
 /** An address routed or switched on that does not answer yet. */
 const PENDING_ADDRESS_WORD = "not answering yet";
 
-/** How many of a place's addresses `placeFirstAddresses` lists before counting the rest. */
-const FIRST_ADDRESSES = 2;
-
 /**
- * A place's addresses where a surface names only its first: its first addresses (own domains
- * first) and how many more its Addresses page holds, as its band on Places says them; and its one
+ * A place's addresses where a surface names only one: its first address (own domains first) and
+ * how many its Addresses page holds, as its band on Places says them; and its one
  * working address, as Overview says Production's: the first routed live whose service answers,
  * never one still coming (a domain waiting for its DNS records) nor a live one whose service does
  * not answer. The place's Addresses page is offered only where it opens to the reader (`opens`,
@@ -389,8 +386,8 @@ export function placeFirstAddresses(
   );
   const working = rows.find(({ door }) => door?.kind === "site");
   return {
-    shown: rows.slice(0, FIRST_ADDRESSES),
-    more: Math.max(0, rows.length - FIRST_ADDRESSES),
+    first: rows[0],
+    count: rows.length,
     working:
       working?.door?.kind === "site" ? { host: working.host, url: working.door.url } : undefined,
   };

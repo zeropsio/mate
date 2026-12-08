@@ -151,13 +151,18 @@ it("SNL8: A pending domain opens its records on the place's Addresses page, whil
   });
   const live = domain("shop.example", "live");
   const pending = domain("www.shop.example", "dns");
-  const read = {
-    state: "ready",
-    addresses: [live.address, pending.address],
-    domains: [live.domain, pending.domain],
-  } as unknown as PlaceAddresses;
+  const read = (...domains: ReadonlyArray<typeof live>) =>
+    ({
+      state: "ready",
+      addresses: domains.map(({ address }) => address),
+      domains: domains.map(({ domain }) => domain),
+    }) as unknown as PlaceAddresses;
   const row = settingsPlaceRow(production, { projectId: "production" });
-  expect(placeFirstAddresses(row, read, true).shown.map(({ door }) => door)).toEqual([
+  expect(
+    [read(live, pending), read(pending)].map(
+      (each) => placeFirstAddresses(row, each, true).first?.door,
+    ),
+  ).toEqual([
     { kind: "site", url: "https://shop.example" },
     { kind: "dns", host: "www.shop.example" },
   ]);
@@ -176,14 +181,14 @@ it("SNL9: A place's live address opens its site only while its service answers, 
     state: "live" as const,
     answers,
   });
-  const read = {
-    state: "ready",
-    addresses: [live("web", "serves"), live("api", "stopped")],
-    domains: [],
-  };
+  const read = (...addresses: ReadonlyArray<ReturnType<typeof live>>) =>
+    ({ state: "ready", addresses, domains: [] }) as unknown as PlaceAddresses;
   expect(
-    placeFirstAddresses(row, read as unknown as PlaceAddresses, false).shown.map(
-      ({ host, door }) => [host, door],
+    [read(live("web", "serves"), live("api", "stopped")), read(live("api", "stopped"))].map(
+      (each) => {
+        const first = placeFirstAddresses(row, each, false).first;
+        return [first?.host, first?.door];
+      },
     ),
   ).toEqual([
     ["web.example", { kind: "site", url: "https://web.example" }],
@@ -191,7 +196,7 @@ it("SNL9: A place's live address opens its site only while its service answers, 
   ]);
 });
 
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | more: Math.max(0, rows.length - FIRST_ADDRESSES), → more: 0,
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | count: rows.length, → count: 1,
 it("SNL10: A place's band names its first address with its own domains first and counts every address its Addresses page holds.", () => {
   const address = (host: string, ownDomain: boolean) => ({
     service: "app",
@@ -208,12 +213,12 @@ it("SNL10: A place's band names its first address with its own domains first and
     domains: [{ domainName: own.host, url: own.url, face: "live" }],
     addresses: [own, address("a.zerops.app", false), address("b.zerops.app", false)],
   } as unknown as PlaceAddresses;
-  const { shown, more } = placeFirstAddresses(
+  const { first, count } = placeFirstAddresses(
     settingsPlaceRow(production, { projectId: "production" }),
     read,
     true,
   );
-  expect([shown[0]?.host, shown.length + more]).toEqual(["shop.example", 3]);
+  expect([first?.host, count]).toEqual(["shop.example", 3]);
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | const working = rows.find(({ door }) => door?.kind === "site"); → const working = rows[0];
@@ -282,7 +287,7 @@ it("SNL15: A Stage delivered to a Git branch reads on Places as that branch and 
   expect(line).not.toMatch(/\bissues\b/u);
 });
 
-// witness: apps/web/src/components/settingsNext/places/PlaceAddressLine.tsx | const count = shown.length + more; → const count = shown.length;
+// witness: apps/web/src/components/settingsNext/places/PlaceAddressLine.tsx | {count > 1 ? → {count > 9 ?
 it("SNL17: A Stage's or Production's band reads its version, then one address, its own domain first, with all its addresses counted and its Vault on that line, then its services; breaks: a band lists every address, counts only those it shows, or drops its Vault or its services", () => {
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(stateElement(places, "harbor-failing"));
