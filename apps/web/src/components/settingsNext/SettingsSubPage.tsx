@@ -6,6 +6,7 @@ import { Crumbs, type Crumb } from "~/components/zerops/system";
 
 import { mateSettingsLocation } from "./mates/mates.logic";
 import {
+  devMateLocation,
   placeLocation,
   repositoryLocation,
   type MateSubPage,
@@ -48,6 +49,18 @@ export function PlacePageLink({
 }
 
 /** A row's way to one of a Mate's pages; a row renders it as its anchor. */
+/** A Mate's block in Places › Dev, where its services live. */
+export function DevMateLink({
+  groupId,
+  mateProjectId,
+  ...anchor
+}: AnchorProps & {
+  readonly groupId: string;
+  readonly mateProjectId: string;
+}) {
+  return <Link {...anchor} {...devMateLocation(groupId, mateProjectId)} />;
+}
+
 export function MatePageLink({
   groupId,
   mate,

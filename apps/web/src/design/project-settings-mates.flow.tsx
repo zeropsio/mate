@@ -2,13 +2,12 @@ import type { ComponentProps } from "react";
 
 import { MateLeadCard } from "~/components/settingsNext/mates/MateLeadCard";
 import type { MateChip } from "@t3tools/client-runtime/data/mateStatus";
-import { MatePageLink } from "~/components/settingsNext/SettingsSubPage";
+import { DevMateLink, MatePageLink } from "~/components/settingsNext/SettingsSubPage";
 import {
   MateHowItWorks,
   MateSettingsBody,
   MateWorkspace,
 } from "~/components/settingsNext/mates/MateSettingsBody";
-import type { MateServices } from "~/components/settingsNext/mates/mateSettingsBody.logic";
 import {
   AddMateButton,
   MateSettingRow,
@@ -36,11 +35,9 @@ import {
   agentViewer,
   automatedKey,
   automatedSpend,
-  failedDeployWorkspaceServices,
   mateAgents,
   mateComputer,
   mateListLines,
-  mateWorkspaceServices,
   stoppedWork,
 } from "./project-settings-mates.fixtures";
 import states from "./project-settings-mates.states";
@@ -113,14 +110,12 @@ function Sections({
   reader = false,
   needsSignIn = false,
   connected = true,
-  services = mateWorkspaceServices,
 }: {
   readonly name?: string;
   readonly automated?: boolean;
   readonly reader?: boolean;
   readonly needsSignIn?: boolean;
   readonly connected?: boolean;
-  readonly services?: MateServices;
 }) {
   return (
     <MateSettingsBody
@@ -167,8 +162,7 @@ function Sections({
               />
             }
             vault={vault()}
-            services={services}
-            again={noop}
+            services={<DevMateLink groupId="harbor" mateProjectId="workspace" />}
             access={
               <ObserveLineBody
                 authorize={() => undefined}
@@ -479,29 +473,7 @@ export default defineFlow<
       chip: { label: "Stopped", kind: "stopped", tone: "neutral" },
       power: { label: "Start", onSelect: noop },
       offers: { ...offers, stop: undefined },
-      children: body(
-        { version: heldVersion, computer: { kind: "off" } },
-        {
-          connected: false,
-          services: { kind: "unavailable", names: ["app", "db", "storage", "cache", "queue"] },
-        },
-      ),
-    }),
-    "workspace-services-reading": show({
-      ...detail,
-      children: body(undefined, { services: { kind: "reading" } }),
-    }),
-    "workspace-services-empty": show({
-      ...detail,
-      children: body(undefined, { services: { kind: "ready", rows: [] } }),
-    }),
-    "workspace-services-failed": show({
-      ...detail,
-      children: body(undefined, { services: { kind: "failed", rows: [] } }),
-    }),
-    "workspace-services-trouble": show({
-      ...detail,
-      children: body(undefined, { services: failedDeployWorkspaceServices }),
+      children: body({ version: heldVersion, computer: { kind: "off" } }, { connected: false }),
     }),
     "sign-in-needed": show({
       ...detail,

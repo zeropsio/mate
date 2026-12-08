@@ -5,7 +5,7 @@ import type { MateListLine } from "@t3tools/client-runtime/data/mateStatus";
 import { serviceDashboardUrl } from "@t3tools/client-runtime/zerops/gui";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { ArrowUpRightIcon, BoxIcon, DatabaseIcon, LayersIcon } from "lucide-react";
-import { useMemo, type ReactElement, type ReactNode } from "react";
+import { useCallback, useMemo, type ReactElement, type ReactNode } from "react";
 
 import { MateMark } from "~/components/MateMark";
 import { Button } from "~/components/ui/button";
@@ -29,6 +29,7 @@ import { useSettingsMateRowReading } from "../mates/useMateConfigurationReading"
 import { RESOURCE_METRICS } from "../resources.logic";
 import { ResourceMeterCells } from "../ResourceMeters";
 import {
+  devMateOf,
   devServices,
   mateDevAddresses,
   type DevAddress,
@@ -81,6 +82,7 @@ export function DevMateLine({
   automated,
   render,
   addresses,
+  chosen = false,
 }: {
   readonly name: string;
   readonly face: MateFaceReading;
@@ -89,13 +91,19 @@ export function DevMateLine({
   /** Its settings, where the reader may open them. */
   readonly render: ReactElement | undefined;
   readonly addresses: ReadonlyArray<DevAddress>;
+  /** The Mate the address names (`devMateOf`): its block is brought into view. */
+  readonly chosen?: boolean;
 }) {
+  const showChosen = useCallback((element: HTMLElement | null) => {
+    element?.scrollIntoView({ block: "start" });
+  }, []);
   return (
     <Row
       className="relative items-center"
       columns
       data-settings-dev-mate={name}
       pressable={render !== undefined}
+      ref={chosen ? showChosen : undefined}
     >
       <span className="flex items-center">
         <MateFace {...face} size={20} />
@@ -228,12 +236,14 @@ function DevMate({
   projectId,
   candidate,
   addresses,
+  chosen,
 }: {
   readonly member: MenuMate;
   readonly groupId: string;
   readonly projectId: string;
   readonly candidate: ZeropsCandidatePresentation | undefined;
   readonly addresses: ReturnType<typeof useApplicationAddresses>["addresses"];
+  readonly chosen: boolean;
 }) {
   const { name, face, reading } = useSettingsMateRowReading(member, projectId, candidate);
   const readable = reading.opens ? projectId : undefined;
@@ -247,6 +257,7 @@ function DevMate({
       <DevMateLine
         addresses={shown}
         automated={reading.automated}
+        chosen={chosen}
         face={reading.opens ? face : { ...face, state: "idle" }}
         render={reading.opens ? <Link {...mateSettingsLocation(groupId, member.key)} /> : undefined}
         name={name}
@@ -270,9 +281,12 @@ function DevMate({
 export function DevMates({
   groupId,
   application,
+  place,
 }: {
   readonly groupId: string;
   readonly application: ApplicationPlaces;
+  /** The Settings URL's `place`, which names a Mate's block by its own project. */
+  readonly place: string | undefined;
 }) {
   const tree = useAtomValue(menuTreeAtom);
   const candidates = useHeldZeropsDetailCandidates();
@@ -283,12 +297,14 @@ export function DevMates({
       : [{ member, projectId: member.projectId }],
   );
   if (mates.length === 0) return null;
+  const chosen = devMateOf(mates, place);
   return (
     <DevMatesList>
       {mates.map(({ member, projectId }) => (
         <DevMate
           addresses={addresses}
           candidate={candidates.find((row) => row.project.id === projectId)}
+          chosen={member.key === chosen?.member.key}
           groupId={groupId}
           key={member.key}
           member={member}

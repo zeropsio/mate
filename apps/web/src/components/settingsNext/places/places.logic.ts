@@ -300,6 +300,14 @@ export function placeOf<Row extends Pick<SettingsPlaceRow, "id" | "projectId">>(
   return place === undefined ? undefined : rows.find((row) => placeKey(row) === place);
 }
 
+/** The Mate whose block in Dev a Settings URL names: a Mate's own Zerops project is its key there. */
+export function devMateOf<Mate extends { readonly projectId: string }>(
+  mates: ReadonlyArray<Mate>,
+  place: string | undefined,
+) {
+  return place === undefined ? undefined : mates.find(({ projectId }) => projectId === place);
+}
+
 /**
  * What a place's Addresses or Vault page stands on: the place and its Zerops project, or why there
  * is none to show. A place that is not listed once the places are read (hidden, deleted, or with no

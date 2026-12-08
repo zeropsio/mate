@@ -93,6 +93,15 @@ export function placeLocation(
   } as const;
 }
 
+/** A Mate's block in Places › Dev, keyed by its own Zerops project as Dev finds it (`devMateOf`). */
+export function devMateLocation(groupId: string, mateProjectId: string) {
+  return {
+    to: "/group/$groupId/settings",
+    params: { groupId },
+    search: { tab: "places", place: mateProjectId },
+  } as const;
+}
+
 /** A repository in our Git under the Code tab, on Changes while it has open changes. */
 export function repositoryLocation(groupId: string, repo: string, query: RepositoryQuery = {}) {
   return {

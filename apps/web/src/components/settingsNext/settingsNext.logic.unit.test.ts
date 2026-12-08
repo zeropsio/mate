@@ -2,7 +2,8 @@ import { applicationOffers, organizationOffers } from "@t3tools/shared/zeropsOff
 import type { PermissionFacts } from "@t3tools/shared/zeropsPermissions";
 import { expect, it } from "vite-plus/test";
 
-import { projectPageHeader, settingsSearch } from "./settingsNext.logic";
+import { devMateOf } from "./places/places.logic";
+import { devMateLocation, projectPageHeader, settingsSearch } from "./settingsNext.logic";
 
 // witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | return { tab, place: raw.place, sub, ...(sub === "addresses" ? addressesKeys(raw) : {}) }; → return { tab, place: raw.place, sub, ...addressesKeys(raw) };
 it("SNP1: The project address defaults to Overview, keeps detail keys on their tab and a sub-page only under its own Mate, place or repository, and routes a matching GitHub return to Code.", () => {
@@ -98,4 +99,17 @@ it("SNP2: The project page offers the viewer’s project actions and draws its r
     });
   }
   expect(projectPageHeader({})).toEqual({ actions: [], readOnlyTag: false });
+});
+
+// witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | search: { tab: "places", place: mateProjectId }, → search: { tab: "places", mate: mateProjectId },
+it("SNP+1: A Mate page's Services press opens Places at that Mate's block in Dev, which the Dev band finds by the Mate's own Zerops project; breaks: the press lands on the top of Places, or on the Mates tab, instead of the Mate's block", () => {
+  const mates = [
+    { key: "harbor-amos", projectId: "project-amos" },
+    { key: "harbor-theo", projectId: "project-theo" },
+  ];
+  const press = devMateLocation("harbor", "project-theo");
+  expect([press.to, press.params]).toEqual(["/group/$groupId/settings", { groupId: "harbor" }]);
+  const opened = settingsSearch(press.search, "harbor");
+  expect(opened.tab).toBe("places");
+  expect(devMateOf(mates, opened.place)?.key).toBe("harbor-theo");
 });

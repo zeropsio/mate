@@ -18,7 +18,6 @@ next: SNM33
 - SNM21 — Only a Mate HQ lists without read access loses its settings door, line and owner, one not yet judged keeps them, and the viewer's own Mate reads as theirs, never as a colleague's.
 - SNM22 — Mate settings answers each update action in the version row with its own retry
 - SNM23 — The Computer row distinguishes a live sample, its last sample, waiting, Off, Not read and a failed read
-- SNM24 — The Workspace keeps the last named services when their list read fails, with a retry instead of healthy service links, while a usage failure alone leaves the list available.
 - SNM25 — The Tools summary names enabled tools the Mate's person added, excluding built-in, repository and disabled tools.
 - SNM26 — The same Mate state reads the same word on the left menu's row, the Mates row, the Mate's page and the projects screen's next step, for a stopped computer and for a run that broke off; breaks: one surface words the state its own way.
 - SNM27 — A Mate's page gives a Basic-user colleague Start, Restart and Update, which Zerops gives them, and a Read-only colleague neither; both read its rows and neither is offered the operator's verbs; breaks: a Basic-user colleague is left without the Restart Zerops gives them, or a Read-only colleague is offered Update

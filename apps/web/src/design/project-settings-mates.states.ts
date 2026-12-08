@@ -15,10 +15,6 @@ export default {
     { shows: "failure", id: "hq-unavailable", label: "HQ unavailable" },
 
     { shows: "detail", id: "mate-page", label: "Your running Mate" },
-    { shows: "detail", id: "workspace-services-reading", label: "Workspace services are arriving" },
-    { shows: "detail", id: "workspace-services-empty", label: "Workspace without services" },
-    { shows: "detail", id: "workspace-services-failed", label: "Workspace services read failed" },
-    { shows: "detail", id: "workspace-services-trouble", label: "Workspace service deploy failed" },
     {
       shows: "detail",
       id: "agent-states",

@@ -6,7 +6,6 @@ import {
   type ZeropsAgentAuthSnapshot,
 } from "@t3tools/contracts";
 
-import type { MateServices } from "~/components/settingsNext/mates/mateSettingsBody.logic";
 import type { MateListLine } from "@t3tools/client-runtime/data/mateStatus";
 
 import { fixtureNow } from "./mount";
@@ -125,36 +124,3 @@ export const stoppedWork = {
     reportedError: errorLine,
   },
 } as const;
-
-export const mateWorkspaceServices = {
-  kind: "ready",
-  rows: [
-    { id: "app", name: "app", type: "Node.js 22", href: "https://app.zerops.io/service-stack/app" },
-    { id: "db", name: "db", type: "PostgreSQL 16", href: "https://app.zerops.io/service-stack/db" },
-    {
-      id: "storage",
-      name: "storage",
-      type: "Object storage",
-      href: "https://app.zerops.io/service-stack/storage",
-    },
-    {
-      id: "cache",
-      name: "cache",
-      type: "Valkey 7.2",
-      href: "https://app.zerops.io/service-stack/cache",
-    },
-    {
-      id: "queue",
-      name: "queue",
-      type: "NATS 2.10",
-      href: "https://app.zerops.io/service-stack/queue",
-    },
-  ],
-} satisfies MateServices;
-
-export const failedDeployWorkspaceServices = {
-  kind: "ready",
-  rows: mateWorkspaceServices.rows.map((row) =>
-    row.id === "db" ? { ...row, notice: { word: "Deploy failed", tone: "danger" as const } } : row,
-  ),
-} satisfies MateServices;

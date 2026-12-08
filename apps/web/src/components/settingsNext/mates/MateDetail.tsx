@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { hqMateOverviewAtom, mateGoing, type MenuMate } from "@t3tools/client-runtime/data";
 import { mateOutOfCredit } from "@t3tools/client-runtime/data/mateStatus";
 import { readZeropsMembership } from "@t3tools/client-runtime/zerops";
-import { poolPairsOf } from "@t3tools/client-runtime/zerops/serviceMap";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
@@ -29,16 +28,14 @@ import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { useMutedMates } from "~/zerops/mutedMates";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
-import { useProjectTopology } from "~/zerops/useProjectTopology";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
-import { useZeropsMateCopies } from "~/zerops/useZeropsFeeds";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
 
 import { PlaceAddressesPage } from "~/components/zerops/addresses/PlaceAddressesPage";
 
-import { MatePageLink, SettingsSubPage } from "../SettingsSubPage";
+import { DevMateLink, MatePageLink, SettingsSubPage } from "../SettingsSubPage";
 import type { MateSubPage, SettingsSearch } from "../settingsNext.logic";
 import { useValues } from "../values/useValues";
 import { vaultCount } from "../values/values.logic";
@@ -51,7 +48,7 @@ import {
   MateWorkspace,
   type MateConfigurationPanel,
 } from "./MateSettingsBody";
-import { enabledMateToolNames, mateServices } from "./mateSettingsBody.logic";
+import { enabledMateToolNames } from "./mateSettingsBody.logic";
 import { MateSettingRow, MatesView } from "./MatesView";
 import {
   matePageHeading,
@@ -138,10 +135,6 @@ export function MateDetail({
   const crew = useCrew(agentEnvironment);
   const signIn = useZeropsAgentSignInDialog(agentEnvironment);
   const connected = useEnvironment(controlsEnvironment ?? null)?.connection.phase === "connected";
-  const topology = useProjectTopology(controlsEnvironment ?? null, {
-    metrics: connected ? "current" : false,
-  });
-  const copies = useZeropsMateCopies(controlsEnvironment ?? null);
   // The person's own Zerops session reads the project: what Zerops shows their role, the page shows.
   const platformAccess = useProjectCapabilities(reach.live ? projectId : undefined).read;
   const addressRead = usePlaceAddresses(platformAccess ? projectId : undefined);
@@ -337,13 +330,7 @@ export function MateDetail({
             <MateWorkspace
               name={name}
               platformUrl={platformAccess ? identity?.projectUrl : undefined}
-              services={mateServices(topology, {
-                connected,
-                computerServiceId: candidate?.service?.id,
-                platformLinks: platformAccess,
-                poolPairs: poolPairsOf(copies),
-              })}
-              again={topology.again}
+              services={<DevMateLink groupId={page.groupId} mateProjectId={projectId} />}
               access={<ObserveLine projectId={projectId} />}
               addresses={
                 platformAccess &&
