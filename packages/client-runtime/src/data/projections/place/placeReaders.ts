@@ -5,6 +5,7 @@
  * @module data/projections/place/placeReaders
  */
 import type { SettingsAccessRead } from "../settingsAccess.ts";
+import type { PlaceReaders, StageReaders } from "./index.ts";
 
 type StageRead = SettingsAccessRead["stages"][string];
 type Repository = Extract<StageRead, { readonly state: "known" }>["repositories"][number];
@@ -27,22 +28,13 @@ function readersLine({ access, readers }: Repository): string {
   }
 }
 
-/** One Stage's readers: why HQ could not read them, else each repository's line. */
-export interface StageReadersOf {
-  readonly failed: string | undefined;
-  readonly repositories: Readonly<Record<string, string>>;
-}
-
 /**
  * Every Git Stage's readers and every repository's line across them. Stages sharing a repository
  * read the same remote, so one Stage's failed read keeps another's answer for it.
  */
-export function placeReadersOf(stages: SettingsAccessRead["stages"]): {
-  readonly stages: Readonly<Record<string, StageReadersOf | undefined>>;
-  readonly repositories: Readonly<Record<string, string>>;
-} {
+export function placeReadersOf(stages: SettingsAccessRead["stages"]): PlaceReaders {
   const repositories: Record<string, string> = {};
-  const byStage: Record<string, StageReadersOf | undefined> = {};
+  const byStage: Record<string, StageReaders | undefined> = {};
   for (const [stageId, stage] of Object.entries(stages)) {
     if (stage?.state === "failed") {
       byStage[stageId] = { failed: stage.words, repositories: {} };
