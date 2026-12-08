@@ -1,8 +1,10 @@
 import { TurnId } from "@t3tools/contracts";
 import { assert, expect, it } from "vite-plus/test";
 
+import { handedChanges } from "../../design/handed-work.fixtures";
 import {
   acceptedBySettingReport,
+  acceptedBySettingWork,
   brokenReport,
   draftAddressReport,
   mergedAutomaticallyReport,
@@ -20,14 +22,17 @@ import {
 } from "../chat/conversation.logic";
 import { resultRows } from "../chat/runResult.logic";
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | detail?.updatedAt === navigation.updatedAt ? detail.authorUserId : undefined, → detail?.authorUserId,
+// witness: packages/client-runtime/src/data/projections/work/workReading.ts | detail?.updatedAt === navigation.updatedAt ? detail.authorUserId : undefined, → detail?.authorUserId,
 it("MN307: The result names your setting from matching detail and keeps navigation's press while it reads.", () => {
   const { facts, outcome } = acceptedBySettingReport;
-  const change = facts.changes.rows[0]!;
-  const record = facts.changes.ended[0]!;
+  const change = acceptedBySettingWork.rows[0]!;
+  const record = acceptedBySettingWork.ended[0]!;
   const current = resultRows(outcome, facts)[0];
   const stale = resultRows(outcome, {
-    changes: { ...facts.changes, ended: [{ ...record, updatedAt: "2026-01-15T08:00:00.000Z" }] },
+    changes: handedChanges({
+      ...acceptedBySettingWork,
+      ended: [{ ...record, updatedAt: "2026-01-15T08:00:00.000Z" }],
+    }),
   })[0];
   expect(current?.words).toContain("Accepted by your setting");
   expect(stale?.words).toBe("ready to merge");
@@ -41,7 +46,7 @@ it("MN307: The result names your setting from matching detail and keeps navigati
 // witness: apps/web/src/components/chat/runResult.logic.ts | const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button); → const label = status.press === "Stop" ? "Review" : (askToMerge?.label ?? button);
 it("MN314: The turn result shows the reported Preview build progress with Stop and View when the reader can stop it.", () => {
   const { facts, outcome } = previewBuildingReport;
-  const change = facts.changes.rows[0]!;
+  const change = facts.changes.reading.changes[0]!;
   const build = change.previewBuild;
   assert(build !== undefined);
   expect(resultRows(outcome)).toEqual([]);
@@ -72,7 +77,7 @@ it("MN314: The turn result shows the reported Preview build progress with Stop a
 // witness: apps/web/src/components/chat/runResult.logic.ts | label: review && askToMerge === undefined ? "Review" : (label ?? "Review"), → label: review && askToMerge === undefined ? "View" : (label ?? "Review"),
 it("MN315: The turn result shows the failed Preview's reason and offers Review for that change.", () => {
   const { facts, outcome } = previewFailedReport;
-  const change = facts.changes.rows[0]!;
+  const change = facts.changes.reading.changes[0]!;
   const reason = change.previewBuild?.parts?.[0]?.reason;
   assert(reason !== undefined);
   expect(resultRows(outcome, facts)).toMatchObject([
@@ -184,7 +189,7 @@ it("MN294: A stand-up zcp stopped before it touched anything offers no fix to it
   ]);
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | .filter((change) => change.repo === RECIPE_REPO) → .filter((change) => change.repo !== RECIPE_REPO)
+// witness: packages/client-runtime/src/data/projections/work/workReading.ts | .filter((change) => change.repo === RECIPE_REPO) → .filter((change) => change.repo !== RECIPE_REPO)
 it("MN295: A stand-up stopped because something it needs is missing offers Review of the project's open setup change where the result reads one, and no press where it reads none; breaks: the person is not led to the change the setup waits on", () => {
   const waits = standupWaitsOnSetupReport.props;
   expect(resultRows(waits.outcome, waits.facts).map((row) => row.action)).toMatchObject([

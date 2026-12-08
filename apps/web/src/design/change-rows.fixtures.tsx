@@ -6,6 +6,7 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ComponentProps } from "react";
 
 import type { TurnReport } from "~/components/chat/TurnReport";
+import { handedChanges, type HandedRunWork } from "./handed-work.fixtures";
 import type { EvidenceFixture, FlowEvidence } from "./mount";
 import { minutesAgo } from "./time.fixtures";
 
@@ -51,36 +52,28 @@ export const twoDraftReport = {
     },
   },
   facts: {
-    changes: {
+    changes: handedChanges({
       groupId: "project",
       rows: DRAFTS,
-      reader: {
-        mateName: "Pip",
-        mate: { id: "pip", name: "Pip", tint: "slate", shape: "squircle" },
-        person: () => undefined,
-        clock: (at) => at,
-      },
-    },
+      mate: { id: "pip", name: "Pip", tint: "slate", shape: "squircle" },
+    }),
   },
   onOpenImage: nothing,
 } satisfies ComponentProps<typeof TurnReport>;
 
-/** A one-change result read by Dana, in Wren's conversation: the base the states below vary. */
+/** What HQ says to Dana of Wren's changes: the base the states below vary. */
+const readerWork = {
+  groupId: "project",
+  rows: [],
+  mate: { id: "wren", name: "Wren", tint: "slate", shape: "squircle" },
+  userId: "dana",
+  people: { ada: "Ada K." },
+} satisfies HandedRunWork;
+
+/** A one-change result read by Dana, in Wren's conversation. */
 const readerReport = {
   ...twoDraftReport,
-  facts: {
-    changes: {
-      groupId: "project",
-      rows: [],
-      reader: {
-        mateName: "Wren",
-        mate: { id: "wren", name: "Wren", tint: "slate", shape: "squircle" },
-        userId: "dana",
-        person: (id) => (id === "ada" ? "Ada K." : undefined),
-        clock: (at) => at,
-      },
-    },
-  },
+  facts: { changes: handedChanges(readerWork) },
 } satisfies ComponentProps<typeof TurnReport>;
 
 function previewBuildReport(key: string, change: HqNavigationChange) {
@@ -93,9 +86,7 @@ function previewBuildReport(key: string, change: HqNavigationChange) {
       changes: [{ repository: change.repo, number: change.number }],
       cards: [{ repository: change.repo, number: change.number }],
     },
-    facts: {
-      changes: { ...readerReport.facts.changes, rows: [change] },
-    },
+    facts: { changes: handedChanges({ ...readerWork, rows: [change] }) },
   } satisfies ComponentProps<typeof TurnReport>;
 }
 
@@ -148,6 +139,13 @@ const acceptedNavigation = {
   may: automaticAccept.may,
 } satisfies HqNavigationChange;
 
+/** What HQ says of the change accepted by Dana's setting. */
+export const acceptedBySettingWork = {
+  ...readerWork,
+  rows: [acceptedNavigation],
+  ended: [automaticAccept],
+} satisfies HandedRunWork;
+
 export const acceptedBySettingReport = {
   ...readerReport,
   outcome: {
@@ -157,14 +155,15 @@ export const acceptedBySettingReport = {
     changes: [{ repository: acceptedNavigation.repo, number: acceptedNavigation.number }],
     cards: [{ repository: acceptedNavigation.repo, number: acceptedNavigation.number }],
   },
-  facts: {
-    changes: {
-      ...readerReport.facts.changes,
-      rows: [acceptedNavigation],
-      ended: [automaticAccept],
-    },
-  },
+  facts: { changes: handedChanges(acceptedBySettingWork) },
 } satisfies ComponentProps<typeof TurnReport>;
+
+/** The same change merged, navigation no longer listing it. */
+const mergedAutomaticallyWork = {
+  ...acceptedBySettingWork,
+  rows: [],
+  ended: [automaticChangeRecords.merged],
+} satisfies HandedRunWork;
 
 export const mergedAutomaticallyReport = {
   ...acceptedBySettingReport,
@@ -173,13 +172,7 @@ export const mergedAutomaticallyReport = {
     key: "outcome:merged-automatically",
     turnKey: "merged-automatically",
   },
-  facts: {
-    changes: {
-      ...acceptedBySettingReport.facts.changes,
-      rows: [],
-      ended: [automaticChangeRecords.merged],
-    },
-  },
+  facts: { changes: handedChanges(mergedAutomaticallyWork) },
 } satisfies ComponentProps<typeof TurnReport>;
 
 /** The same change, its release live in Production: its box says so, and nothing under it does. */
@@ -191,9 +184,9 @@ export const mergedLiveReport = {
     turnKey: "merged-live",
   },
   facts: {
-    changes: {
-      ...mergedAutomaticallyReport.facts.changes,
-      ended: mergedAutomaticallyReport.facts.changes.ended.map((change) => ({
+    changes: handedChanges({
+      ...mergedAutomaticallyWork,
+      ended: mergedAutomaticallyWork.ended.map((change) => ({
         ...change,
         work: {
           key: `c:${change.repo}:${change.number}`,
@@ -202,7 +195,7 @@ export const mergedLiveReport = {
           stands: null,
         },
       })),
-    },
+    }),
   },
 } satisfies ComponentProps<typeof TurnReport>;
 
@@ -344,16 +337,11 @@ export const standupWaitsOnSetupReport: EvidenceFixture<ComponentProps<typeof Tu
     ...standupStoppedReport.props,
     facts: {
       ...standupStoppedReport.props.facts,
-      changes: {
+      changes: handedChanges({
         groupId: "acme-docs",
         rows: [SETUP_CHANGE],
-        reader: {
-          mateName: "Wren",
-          mate: { id: "wren", name: "Wren", tint: "slate", shape: "squircle" },
-          person: () => undefined,
-          clock: (at) => at,
-        },
-      },
+        mate: { id: "wren", name: "Wren", tint: "slate", shape: "squircle" },
+      }),
     },
   },
 };

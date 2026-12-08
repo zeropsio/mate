@@ -1,0 +1,86 @@
+/**
+ * A change as its Mate's conversation draws it, joined once from what HQ says of it: navigation's
+ * row with its current offers, the application's detail record (its Work verdict, its task, who
+ * set it, how it ended), the release that carries it and when that release went live. The work
+ * door's `workReading` reads it; a design state hands the same sources in.
+ *
+ * @module data/projections/work/workReading
+ */
+import type { HqChange } from "@t3tools/shared/hqChanges";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+
+import { changeLiveRelease } from "../../../zerops/changeHistory.ts";
+import type { ReleaseEndedEvent } from "../../../zerops/projectFlow.ts";
+import type { WorkNextRelease } from "../../../zerops/work/workCard.ts";
+import type { WorkChange } from "./index.ts";
+
+/** What a change's work is joined from, each as HQ said it for the application. */
+export interface WorkSources {
+  /** The application's open changes as navigation lists them, with the reader's offers. */
+  readonly rows: ReadonlyArray<HqNavigationChange>;
+  /** The application's changes as its detail reads them, the ended ones included; none while unread. */
+  readonly ended: ReadonlyArray<HqChange> | undefined;
+  readonly nextRelease: WorkNextRelease;
+  /** How the application's releases ended, read only for a change HQ says went live. */
+  readonly releasesEnded: () => ReadonlyArray<ReleaseEndedEvent>;
+}
+
+/**
+ * One change from what the application reads: navigation's row with its current offers, and its
+ * detail record at the same revision for who set it; once navigation drops an ended change, its
+ * detail record says how it ended. `undefined` while HQ lists it nowhere.
+ */
+function workChangeOf(
+  own: { readonly repo: string; readonly number: number },
+  sources: WorkSources,
+): WorkChange | undefined {
+  const same = (candidate: { readonly repo: string; readonly number: number }) =>
+    candidate.repo === own.repo && candidate.number === own.number;
+  const navigation = sources.rows.find(same);
+  const detail = sources.ended?.find(same);
+  const change =
+    navigation !== undefined
+      ? {
+          ...navigation,
+          mergedAt: detail?.mergedAt,
+          ...(detail?.task === undefined ? {} : { task: detail.task }),
+          authorUserId:
+            detail?.updatedAt === navigation.updatedAt ? detail.authorUserId : undefined,
+        }
+      : // A merged task's change keeps its card in the task's chapter: it goes out with the release.
+        detail?.state === "merged" || (detail?.task == null && detail?.state === "closed")
+        ? detail
+        : undefined;
+  // Its Work is the detail record's, the one the pill and the sheet read: navigation carries none.
+  const work = change === undefined ? undefined : detail?.work;
+  if (change === undefined) return undefined;
+  const live =
+    work?.state === "live" ? changeLiveRelease(work, sources.releasesEnded()) : undefined;
+  return {
+    ...change,
+    ...(work === undefined ? {} : { work }),
+    ...(live === undefined ? {} : { live }),
+    nextRelease: sources.nextRelease,
+  };
+}
+
+/** Each asked change HQ lists, in the order asked. */
+export function workChangesOf(
+  asked: ReadonlyArray<{ readonly repo: string; readonly number: number }>,
+  sources: WorkSources,
+): ReadonlyArray<WorkChange> {
+  return asked.flatMap((own) => workChangeOf(own, sources) ?? []);
+}
+
+/**
+ * The open change that holds the application's setup, among the open changes navigation lists: a
+ * change of its setup repository, the first where there are several.
+ */
+export function setupChangeOf(
+  rows: ReadonlyArray<HqNavigationChange>,
+): HqNavigationChange | undefined {
+  return rows
+    .filter((change) => change.repo === RECIPE_REPO)
+    .sort((left, right) => left.number - right.number)[0];
+}

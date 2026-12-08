@@ -26,11 +26,14 @@ import {
   crewTaskName,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { ProcessPress, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { workReading, type WorkReading } from "@t3tools/client-runtime/data/projections/work";
 import { CREW_FINISHED_TASK_STATES, type CrewCommand } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import { use, useMemo, useState } from "react";
 
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
+import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { useOpenReview } from "../../zerops/review";
 import { askedDraft } from "../../zerops/useAskMate";
 import { useHqPersonNames } from "../../zerops/useZeropsMateOwners";
@@ -48,8 +51,10 @@ import { crewLandCommand } from "../zerops/review/ZeropsReview.logic";
 import { ChangeWorkCard } from "./ChangeWorkCard";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 import { changeRow } from "./runResult.logic";
-import { useMateChanges, useRunMate } from "./runResultFacts";
+import { useRunMate } from "./runResultFacts";
 import { TEXT_EDGE_OUT } from "./runTray";
+
+const NO_WORK = Atom.make<WorkReading | undefined>(undefined);
 
 export function BuilderPieceRow({
   row: piece,
@@ -57,7 +62,7 @@ export function BuilderPieceRow({
   readonly row: Extract<MessagesTimelineRow, { kind: "builder-piece" }>;
 }) {
   const crew = use(CrewTimelineContext);
-  const { row, environmentId, projectId, project, groupId } = useRunMate();
+  const { row, environmentId, projectId, groupId } = useRunMate();
   const directory = useZeropsMateDirectory();
   const session = useZeropsSessionOptional();
   const person = useHqPersonNames(session?.activeOrganization?.id);
@@ -97,7 +102,22 @@ export function BuilderPieceRow({
     task === undefined || handed || projectId === undefined || openDrafts === undefined
       ? undefined
       : pieceDraft(task, projectId, openDrafts);
-  const changes = useMateChanges(groupId, project, draft !== undefined);
+  // The Draft's work as HQ reads it for the reader (`workReading`).
+  const orgId = useAccountOrgId();
+  const reading = useProjection(
+    workReading,
+    orgId === null || groupId === undefined || projectId === undefined || draft === undefined
+      ? null
+      : {
+          orgId,
+          appId: groupId,
+          mateProjectId: projectId,
+          changes: [{ repo: draft.repo, number: draft.number }],
+          userId,
+          viewer: session?.activeOrganization ?? undefined,
+        },
+    NO_WORK,
+  );
   const piecePart = useMemo(
     () => (task === undefined || builder === null ? null : builderPiecePart(task, builder, nowMs)),
     [builder, nowMs, task],
@@ -106,10 +126,14 @@ export function BuilderPieceRow({
   const builtMs = piecePart?.tookMs;
   const drafted = useMemo(
     () =>
-      draft === undefined || changes === undefined
+      draft === undefined || reading === undefined || groupId === undefined
         ? undefined
-        : changeRow({ repository: draft.repo, number: draft.number }, changes, builtMs)?.change,
-    [builtMs, changes, draft],
+        : changeRow(
+            { repository: draft.repo, number: draft.number },
+            { groupId, reading, clock: reader.clock },
+            builtMs,
+          )?.change,
+    [builtMs, draft, groupId, reader.clock, reading],
   );
   const mateOf = useMemo(
     () =>

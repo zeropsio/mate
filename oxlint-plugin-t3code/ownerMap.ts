@@ -162,6 +162,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "release failure",
     owner: [
       `${PROJECTIONS}/projectFlow.ts`,
+      `${PROJECTIONS}/releasesEnded.ts`,
       `${RUNTIME}/releaseFacts.ts`,
       `${RUNTIME}/releaseCarried.ts`,
       `${RUNTIME}/work/placeLine.ts`,

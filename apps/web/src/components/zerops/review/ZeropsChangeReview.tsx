@@ -452,7 +452,7 @@ function AdmittedChangeReview({
       commitsFold={commitsFold}
       conversationFold={conversationFold}
       detail={{ ...detail, change }}
-      nextRelease={{ release: releases.release, meter: releases.releaseMeter }}
+      nextRelease={releases.nextRelease}
       live={changeLiveRelease(change.work, releases.releasesEnded)}
       delivery={delivery}
       diffs={diffs}

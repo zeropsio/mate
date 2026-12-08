@@ -15,6 +15,7 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { expect, it } from "vite-plus/test";
 
+import { handedChanges } from "../../design/handed-work.fixtures";
 import {
   changeRow,
   chatStandingRow,
@@ -31,7 +32,7 @@ const reader = {
   clock: () => "15:19",
 } as const;
 
-// witness: apps/web/src/components/chat/runResult.logic.ts |         detail?.state === "merged" || (detail?.task == null && detail?.state === "closed") →         detail?.task == null && (detail?.state === "merged" || detail?.state === "closed")
+// witness: packages/client-runtime/src/data/projections/work/workReading.ts |         detail?.state === "merged" || (detail?.task == null && detail?.state === "closed") →         detail?.task == null && (detail?.state === "merged" || detail?.state === "closed")
 it("CS8: A merged change navigation no longer lists keeps its row in the conversation when HQ links it to a Board task, so its card stands in the task's chapter, and a dropped task change has none; breaks: the work card vanishes from its chapter the moment Merge lands", () => {
   const merged = changeNoticeLiterals.merged;
   const task: NonNullable<HqChange["task"]> = {
@@ -40,12 +41,7 @@ it("CS8: A merged change navigation no longer lists keeps its row in the convers
     source: { kind: "board", putBy: "ada", title: "Store a hidden flag" },
   };
   const rowOf = (detail: HqChange) => {
-    const changes: NonNullable<ResultFacts["changes"]> = {
-      groupId: "app",
-      rows: [],
-      ended: [detail],
-      reader,
-    };
+    const changes = handedOf([], [detail]);
     return changeRow({ repository: detail.repo, number: detail.number }, changes) !== null;
   };
   expect([
@@ -54,6 +50,19 @@ it("CS8: A merged change navigation no longer lists keeps its row in the convers
     rowOf({ ...merged, state: "closed", task }),
   ]).toEqual([true, true, false]);
 });
+
+/** What HQ says to Ada of Opal's changes in the application: its navigation rows and its detail. */
+function handedOf(rows: ReadonlyArray<HqNavigationChange>, ended?: ReadonlyArray<HqChange>) {
+  return handedChanges({
+    groupId: "app",
+    rows,
+    ended,
+    mate: reader.mate,
+    userId: reader.userId,
+    people: { ada: "Ada" },
+    clock: reader.clock,
+  });
+}
 
 /** Where a change's card in the conversation stands for Ada: its stop and its name; null: none. */
 function cardStop(changes: NonNullable<ResultFacts["changes"]>, number: number) {
@@ -77,20 +86,15 @@ const acceptedDraft = navigationStandingLiteral(
 );
 const { work: _work, ...acceptedNavigation } = acceptedDraft;
 
-// witness: apps/web/src/components/chat/runResult.logic.ts |   const work = change === undefined ? undefined : detail?.work; →   const work = navigation === undefined ? detail?.work : undefined;
+// witness: packages/client-runtime/src/data/projections/work/workReading.ts |   const work = change === undefined ? undefined : detail?.work; →   const work = navigation === undefined ? detail?.work : undefined;
 it("CS28: An open change's card in the conversation stands where the Work verdict on its detail record stands, the record its pill and sheet read: an accepted Draft HQ checked stands In review; breaks: the card reads In progress with a bare Accept while the pill and the sheet say In review", () => {
-  const changes = {
-    groupId: "app",
-    rows: [acceptedNavigation],
-    ended: [changeDetailLiteral(acceptedDraft)],
-    reader,
-  };
+  const changes = handedOf([acceptedNavigation], [changeDetailLiteral(acceptedDraft)]);
   expect(cardStop(changes, 3)).toEqual({ stop: 2, stopName: "In review" });
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeWork.ts |     step, →     step: { ...step, state: step.state ?? "making" },
 it("CS29: An open change whose Work verdict is not read yet draws no stop and no step on its card, never In progress; breaks: an accepted Draft reads In progress with an Accept nobody may press until its detail arrives", () => {
-  expect(cardStop({ groupId: "app", rows: [acceptedNavigation], reader }, 3)).toBeNull();
+  expect(cardStop(handedOf([acceptedNavigation]), 3)).toBeNull();
 });
 
 /** A Draft's card in the conversation, as Ada reads it: its head and its Accept step. */

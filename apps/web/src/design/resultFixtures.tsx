@@ -35,6 +35,7 @@ import type { ExpandedImagePreview } from "~/components/chat/ExpandedImagePrevie
 import type { MessagesTimelineRow } from "~/components/chat/MessagesTimeline.logic";
 import { RunChat } from "~/components/chat/RunChat";
 import type { ResultFacts, ResultServiceNow } from "~/components/chat/runResult.logic";
+import { handedChanges } from "./handed-work.fixtures";
 import { TurnReport, type ResultFiles } from "~/components/chat/TurnReport";
 import { stepOf } from "~/zerops/runSteps/steps";
 
@@ -223,16 +224,11 @@ function checked(
 const running: ResultServiceNow = { status: "ACTIVE", since: ago(60), versionAt: ago(60) };
 
 function forge(rows: ReadonlyArray<HqNavigationChange>, mateName = "Mate"): ResultFacts["changes"] {
-  return {
+  return handedChanges({
     groupId: "group-snap",
     rows,
-    reader: {
-      mateName,
-      mate: { id: "mate", name: mateName, tint: "slate", shape: "squircle" },
-      person: () => undefined,
-      clock: (at) => at,
-    },
-  };
+    mate: { id: "mate", name: mateName, tint: "slate", shape: "squircle" },
+  });
 }
 
 const APPDEV = "https://appdev-1f3c-3000.prg1.example.app";

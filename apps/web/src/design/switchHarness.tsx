@@ -100,6 +100,7 @@ import { branchChangedNotice, resumeCompactionNotice } from "~/components/chat/c
 import type { MessagesTimeline } from "~/components/chat/MessagesTimeline";
 import { HandedResultFactsContext } from "~/components/chat/runResultFacts";
 import type { ResultFacts } from "~/components/chat/runResult.logic";
+import { handedChanges } from "./handed-work.fixtures";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { readTimelinePosition } from "~/components/chat/timelineScrollAnchoring";
 import type { TimelineEntry } from "~/session-logic";
@@ -2025,20 +2026,16 @@ const WORK_STEPS: ReadonlyArray<WorkStep> = [
 function workFacts(step: number): ResultFacts {
   const at = WORK_STEPS[Math.max(0, Math.min(WORK_STEPS.length - 1, step))]!;
   return {
-    changes: {
+    changes: handedChanges({
       groupId: "application-harness",
       rows: [at.row],
       // Its Work is its detail record's: navigation carries none.
       ended: [changeDetailLiteral(at.row, "application-harness")],
-      reader: {
-        mateName: "Nova",
-        mate: { id: "nova", name: "Nova", tint: "slate", shape: "squircle" },
-        userId: "dana",
-        person: () => undefined,
-        clock: () => "09:20",
-      },
+      mate: { id: "nova", name: "Nova", tint: "slate", shape: "squircle" },
+      userId: "dana",
+      clock: () => "09:20",
       ...(at.release === undefined ? {} : { release: at.release }),
-    },
+    }),
   };
 }
 

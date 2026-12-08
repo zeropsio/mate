@@ -16,7 +16,7 @@
  * "belong to the previous conversations").
  */
 import { useAtomValue } from "@effect/atom-react";
-import { changeDiscussion, discussionDemand } from "@t3tools/client-runtime/data";
+import { changeDiscussion, discussionDemand, releasesEnded } from "@t3tools/client-runtime/data";
 import {
   changeLandedEvents,
   changeNoticeRows,
@@ -26,9 +26,6 @@ import {
   namedChangeNumbers,
   productionRelease,
   readZeropsMembership,
-  releaseCreationsFailed,
-  releaseEndedEvents,
-  releaseFailure,
   servedPlaces,
   type ChangeLandedEvent,
   type ChangeNoticeRow,
@@ -45,14 +42,9 @@ import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, useState } from "react";
 
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
-import { useAccountDataOptional } from "./accountData";
+import { useAccountDataOptional, useAccountOrgId, useProjection } from "./accountData";
 import { usePlaceAddresses } from "./usePlaceAddresses";
-import {
-  useAppsChanges,
-  useProductionPlace,
-  useCompactProjectFlows,
-  useHqAddress,
-} from "./projectFlows";
+import { useAppsChanges, useCompactProjectFlows, useHqAddress } from "./projectFlows";
 import { useHqAppDetailHold, useHqAppDetails } from "./useHqAppDetail";
 import {
   useHeldZeropsDetailCandidates,
@@ -357,6 +349,7 @@ export function useZeropsConversationChangeNotices(
 }
 
 const NO_ENDS: ReadonlyArray<ReleaseEndedEvent> = [];
+const NO_ENDS_ATOM = Atom.make(NO_ENDS);
 
 /** The application `projectId` is in, as the listing tags it; none until it names one. */
 export function useAppOfProject(projectId: string | undefined): string | undefined {
@@ -367,30 +360,18 @@ export function useAppOfProject(projectId: string | undefined): string | undefin
 }
 
 /**
- * How the application's production releases ended, oldest first (`releaseEndedEvents`): read from
- * its flow's releases and production's jobs as HQ lists them, so a reload says the same. The same
+ * How the application's production releases ended, oldest first (`releasesEnded`): read from its
+ * flow's releases and production's jobs as HQ lists them, so a reload says the same. The same
  * events while nothing of them changed, so a timeline keyed on them keeps its rows.
  */
 export function useAppReleaseEnded(groupId: string | undefined): ReadonlyArray<ReleaseEndedEvent> {
-  const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
-  const flow = useCompactProjectFlows(appIds).flows.get(groupId ?? "");
-  const production = useProductionPlace(groupId);
-  const events = useMemo(() => {
-    if (flow?.releasesRead !== "answered") return NO_ENDS;
-    const reads = { environmentInputs: flow.environmentInputs, stalled: flow.release.stalled };
-    return releaseEndedEvents({
-      releases: flow.releases,
-      failureOf: (release) => releaseFailure(release, reads),
-      creations: releaseCreationsFailed(production?.jobs ?? []),
-      jobs: production?.jobs,
-      rollout: production?.release,
-    });
-  }, [flow, production]);
-  // The flow is read again with every fact that moves under it: the events it comes to are kept
-  // while they say the same.
-  const [held, setHeld] = useState(events);
-  if (held !== events && JSON.stringify(held) !== JSON.stringify(events)) setHeld(events);
-  return held;
+  const orgId = useAccountOrgId();
+  const viewer = useZeropsSession().activeOrganization ?? undefined;
+  return useProjection(
+    releasesEnded,
+    orgId === null || groupId === undefined ? null : { orgId, appId: groupId, viewer },
+    NO_ENDS_ATOM,
+  );
 }
 
 /** How the releases of the application of the Mate that lives in `environmentId` ended. */

@@ -36,6 +36,7 @@ import type {
 } from "~/components/chat/MessagesTimeline.logic";
 import { setRunFold } from "~/components/chat/runCard.logic";
 import type { ResultFacts } from "~/components/chat/runResult.logic";
+import { handedChanges } from "./handed-work.fixtures";
 import { RunChat } from "~/components/chat/RunChat";
 import { TurnReport } from "~/components/chat/TurnReport";
 import { Button } from "~/components/ui/button";
@@ -318,7 +319,7 @@ const OUTCOME: OutcomeModel = {
 
 /** The facts its result follows now: #2 still open, appdev up. */
 const FACTS: ResultFacts = {
-  changes: {
+  changes: handedChanges({
     groupId: "group-snap",
     rows: [
       {
@@ -330,13 +331,8 @@ const FACTS: ResultFacts = {
         repo: "app",
       },
     ],
-    reader: {
-      mateName: "Nova",
-      mate: { id: "nova", name: "Nova", tint: "slate", shape: "squircle" },
-      person: () => undefined,
-      clock: (at) => at,
-    },
-  },
+    mate: { id: "nova", name: "Nova", tint: "slate", shape: "squircle" },
+  }),
 };
 
 /**

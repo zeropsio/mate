@@ -118,6 +118,11 @@ export {
 } from "./projections/hqAppDetail.ts";
 export type { DetailDemand } from "./demand.ts";
 export {
+  changePlacement,
+  nextRelease,
+  type ChangePlacementKey,
+} from "./projections/work/workSources.ts";
+export {
   appWork,
   appWorkRows,
   appWorkActiveRows,
@@ -677,6 +682,7 @@ export {
   projectApplications,
   projectSummary,
 } from "./projections/projectFlow.ts";
+export { releasesEnded, type ReleasesEndedKey } from "./projections/releasesEnded.ts";
 export {
   applicationFlow,
   UNREAD_APPLICATION_FLOW,

@@ -8,6 +8,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   accountReadsAtom,
   appEnvironments,
+  changePlacement,
   shownHqAppChangesAtom,
   shownHqNavigationAtom,
   type AppEnvironmentsRead,
@@ -20,7 +21,6 @@ import type { CanonicalHqEnvironment } from "@t3tools/client-runtime/zerops/hq";
 import { hqOfferWords } from "@t3tools/client-runtime/zerops/hq";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import {
-  applicationLadder,
   flowReleaseOf,
   gitProductionRuns,
   movedCommits,
@@ -106,10 +106,6 @@ type RuntimeEnvironmentsRead = Omit<AppEnvironmentsRead, "environments"> & {
 };
 const NO_ENVIRONMENTS: Readonly<Record<string, RuntimeEnvironmentsRead>> = {};
 const NO_ENVIRONMENTS_ATOM = Atom.make(NO_ENVIRONMENTS);
-const UNREAD_APP_ENVIRONMENTS = Atom.make<AppEnvironmentsRead>({
-  environments: undefined,
-  unread: [],
-});
 const NO_APPS: ReadonlyArray<string> = [];
 
 /** The applications a surface draws: those named, or every one HQ's navigation lists. */
@@ -149,20 +145,17 @@ export function useMatePreview(appId: string | undefined, projectId: string | un
   );
 }
 
-/** The placement facts already delivered by HQ for a change's application and Mate. */
+/** The placement facts already delivered by HQ for a change's application and Mate (`changePlacement`). */
 export function useChangePlacement(appId: string | undefined, projectId?: string): ChangePlacement {
   const orgId = useAccountOrgId();
-  const read = useProjection(
-    appEnvironments,
-    orgId === null || appId === undefined ? null : { orgId, appId },
-    UNREAD_APP_ENVIRONMENTS,
-  );
-  const previews = useMatePreview(appId, projectId);
-  return useMemo(
-    () => ({ previews, ladder: applicationLadder(read), environments: read.environments }),
-    [previews, read],
+  return useProjection(
+    changePlacement,
+    orgId === null || appId === undefined ? null : { orgId, appId, mateProjectId: projectId },
+    UNREAD_PLACEMENT,
   );
 }
+
+const UNREAD_PLACEMENT = Atom.make<ChangePlacement>({});
 
 const NO_PRODUCTION = Atom.make<CanonicalHqEnvironment | undefined>(undefined);
 
