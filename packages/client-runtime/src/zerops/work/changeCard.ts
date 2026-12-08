@@ -109,7 +109,6 @@ export const CHANGE_CARD_WORDS = {
   close: (number: number) => `Close #${String(number)}…`,
   draftShows: (number: number) => `Draft #${String(number)} · latest version`,
   previewShows: "Preview · accepted version",
-  accept: "Accept",
   merge: "Merge",
   leaveRuns: "It goes on if you leave.",
   checkingLabel: (number: number) => `Checking #${String(number)}`,
@@ -220,8 +219,8 @@ const tookWords = (ms: number | undefined): string | undefined =>
   ms === undefined ? undefined : elapsedWords(ms, { style: "clock", notation: "units" });
 
 /**
- * The Accept and Merge a Draft offers the reader: Accept first, Merge beside it where HQ offers it,
- * then, quiet, asking its Mate to change it.
+ * The Accepts a Draft offers the reader, in the words HQ's offers carry (`draftAccepts`): Accept
+ * first, Accept and merge beside it where HQ offers it, then, quiet, asking its Mate to change it.
  */
 function draftPresses(
   process: Extract<WorkProcess, { readonly at: "draft" }>,
@@ -229,22 +228,23 @@ function draftPresses(
 ): ReadonlyArray<ChangeCardPress> {
   const acceptor = draftAcceptor(process, reader);
   if (acceptor.kind !== "reader") return NO_PRESSES;
-  const accept = acceptor.accepts.some((offer) => offer.act === "accept-draft");
-  const merge = acceptor.accepts.some((offer) => offer.act === "accept-merge");
+  const accept = acceptor.accepts.find((offer) => offer.act === "accept-draft");
+  const merge = acceptor.accepts.find((offer) => offer.act === "accept-merge");
   const presses: ChangeCardPress[] = [];
-  if (accept)
+  if (accept !== undefined)
     presses.push({
       act: "accept-draft",
-      label: CHANGE_CARD_WORDS.accept,
+      label: accept.label,
       look: "primary",
       toward: 1,
-      leads: merge ? CHANGE_CARD_WORDS.leadsAccept : CHANGE_CARD_WORDS.leadsAcceptNoMerge,
+      leads:
+        merge === undefined ? CHANGE_CARD_WORDS.leadsAcceptNoMerge : CHANGE_CARD_WORDS.leadsAccept,
     });
-  if (merge)
+  if (merge !== undefined)
     presses.push({
       act: "accept-merge",
-      label: CHANGE_CARD_WORDS.merge,
-      look: accept ? "secondary" : "primary",
+      label: merge.label,
+      look: accept === undefined ? "primary" : "secondary",
       toward: 2,
       leads: CHANGE_CARD_WORDS.leadsAcceptMerge,
     });

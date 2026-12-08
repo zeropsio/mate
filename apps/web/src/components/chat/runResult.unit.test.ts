@@ -146,7 +146,7 @@ it("CS20: A reader HQ offers a Draft's Accept who did not author it gets the Acc
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts |       accepts: draftAccepts(presses, pressContext), →       accepts: draftAccepts(presses, pressContext).slice(0, 1),
-it("CS+1: A Draft's card in the conversation offers the reader the Accepts its sheet offers on the same HQ record, Accept and Accept and merge where HQ offers both; breaks: the card drops the Accept and merge the sheet offers, so the person must open the sheet to accept and merge in one press", () => {
+it("CS+1: A Draft's card in the conversation offers the reader the Accepts its sheet offers on the same HQ record, Accept and Accept and merge where HQ offers both, each in the sheet's words; breaks: the card drops the Accept and merge the sheet offers, so the person must open the sheet to accept and merge in one press", () => {
   const record = {
     ...navigationStandingLiteral(32, "Phone taps", standingLiterals.readyAcceptFirst),
     authorUserId: "ada",
@@ -162,7 +162,9 @@ it("CS+1: A Draft's card in the conversation offers the reader the Accepts its s
     process,
     { person: work.reader, now: 0, clock: () => "15:19" },
     { number: 32, app: "web", production: true, stage: false },
-  ).presses.flatMap(({ act }) => (act === "accept-draft" || act === "accept-merge" ? [act] : []));
+  ).presses.flatMap(({ act, label }) =>
+    act === "accept-draft" || act === "accept-merge" ? [{ act, label }] : [],
+  );
   // The sheet accepts the Draft's described revision: HQ answers it on the detail record.
   const detail = {
     ...changeDetailLiteral(record),
@@ -171,10 +173,17 @@ it("CS+1: A Draft's card in the conversation offers the reader the Accepts its s
   const sheet = changeReviewWriteOffers(detail, changeReviewLook(detail, undefined), {
     mateName: "Opal",
     nameOf: () => undefined,
-  }).writes.flatMap(({ press }) => (press === "accept" || press === "accept-merge" ? [press] : []));
-  expect({ card, sheet }).toEqual({
+  }).writes.flatMap(({ press, label }) =>
+    press === "accept" || press === "accept-merge" ? [{ press, label }] : [],
+  );
+  expect({
+    card: card.map(({ act }) => act),
+    sheet: sheet.map(({ press }) => press),
+    words: card.map(({ label }) => label),
+  }).toEqual({
     card: ["accept-draft", "accept-merge"],
     sheet: ["accept", "accept-merge"],
+    words: sheet.map(({ label }) => label),
   });
 });
 
