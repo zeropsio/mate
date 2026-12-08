@@ -1,5 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- CR11 recomputes the SHA-256 fingerprint.
-import * as NodeCrypto from "node:crypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -8,19 +6,13 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as TestClock from "effect/testing/TestClock";
 
 import { layerTest, ServerConfig } from "../../config.ts";
 import { resolveZeropsEnvironment } from "../ZeropsEnvironment.ts";
-import {
-  fingerprintOf,
-  layer as gitCredentialLayer,
-  makeGitCredential,
-  ZeropsGitCredential,
-} from "../ZeropsGitCredential.ts";
+import { layer as gitCredentialLayer, ZeropsGitCredential } from "../ZeropsGitCredential.ts";
 import {
   extractApiKeyFromStore,
   make,
@@ -358,20 +350,11 @@ it.effect(
         const keeper = yield* ZeropsGitCredential;
         assert.isFalse(yield* keeper.held);
         yield* keeper.write("ORG.secret-1");
-        assert.deepStrictEqual(
-          yield* keeper.fingerprint,
-          Option.some(fingerprintOf("ORG.secret-1")),
-        );
         yield* keeper.write("ORG.secret-2");
         assert.isTrue(yield* keeper.held);
-        assert.deepStrictEqual(
-          yield* keeper.fingerprint,
-          Option.some(fingerprintOf("ORG.secret-2")),
-        );
         assert.deepStrictEqual(yield* files, before);
         yield* keeper.write(null);
         assert.isFalse(yield* keeper.held);
-        assert.isTrue(Option.isNone(yield* keeper.fingerprint));
         assert.deepStrictEqual(yield* files, before);
       }).pipe(
         Effect.provide(
@@ -392,27 +375,4 @@ it.effect(
         ),
       );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-);
-
-// witness: apps/server/src/zerops/ZeropsGitCredential.ts | export const fingerprintOf = (credential: string) => sha256(sha256(credential)); → export const fingerprintOf = (credential: string) => sha256(credential);
-it.effect(
-  "CR11: The Mate reports the fingerprint of the Git credential it holds as the SHA-256 of the credential's SHA-256, and none while it holds none",
-  () =>
-    Effect.gen(function* () {
-      const keeper = yield* makeGitCredential;
-      const digest = (value: string) => NodeCrypto.createHash("sha256").update(value).digest("hex");
-      assert.isTrue(Option.isNone(yield* keeper.fingerprint));
-      yield* keeper.write("ORG.secret-1");
-      assert.deepStrictEqual(
-        yield* keeper.fingerprint,
-        Option.some(digest(digest("ORG.secret-1"))),
-      );
-      yield* keeper.write("ORG.secret-2");
-      assert.deepStrictEqual(
-        yield* keeper.fingerprint,
-        Option.some(digest(digest("ORG.secret-2"))),
-      );
-      yield* keeper.write(null);
-      assert.isTrue(Option.isNone(yield* keeper.fingerprint));
-    }),
 );

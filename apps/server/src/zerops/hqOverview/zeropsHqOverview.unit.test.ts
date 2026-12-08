@@ -25,6 +25,7 @@ import type { ProviderProbeSnapshot } from "../../spi/providerInstances.ts";
 import type { EngineChat } from "../engineOverview.ts";
 import { heldPreview, parseZcpStatus, type ZcpStatus } from "../zeropsSetupSteps.ts";
 import { mateOverviewFeed } from "./mateOverviewFeed.ts";
+import { emptySummaryOutbox, summaryFrameOf } from "./summaryOutbox.ts";
 import { mateOverviewOf } from "./zeropsHqOverview.ts";
 
 const decodeShell = Schema.decodeUnknownSync(OrchestrationThreadShell);
@@ -407,6 +408,31 @@ const engineOverview = (rows: ReadonlyArray<ConversationRow>, maxBytes?: number)
       maxBytes,
     ),
   );
+
+// witness: apps/server/src/zerops/hqOverview/summaryOutbox.ts | if (held !== outbox.version) outbox.sections.clear(); →
+it("HO+1: The overview goes up whole the first time in a server run and whenever HQ holds another version of it than the run last sent, while HQ holds the last one only its changed sections go with a raised version, and nothing changed sends no frame; breaks: every relink sends HQ the whole Mate, or HQ is sent sections of a summary it never held", () => {
+  const before = overviewOf([chat("main")]);
+  const after = overviewOf([chat("main"), chat("other")]);
+  const outbox = emptySummaryOutbox();
+  expect(summaryFrameOf(before, outbox, undefined)).toEqual({
+    type: "overview",
+    full: true,
+    overview: before,
+    version: 1,
+  });
+  expect(summaryFrameOf(before, outbox, 1)).toBeUndefined();
+  const changed = summaryFrameOf(after, outbox, 1);
+  expect(changed).toMatchObject({ type: "overview", full: false, version: 2 });
+  expect(changed !== undefined && !changed.full ? Object.keys(changed.sections) : []).not.toContain(
+    "identity",
+  );
+  expect(summaryFrameOf(after, outbox, 1)).toEqual({
+    type: "overview",
+    full: true,
+    overview: after,
+    version: 3,
+  });
+});
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | latestUserMessagePreview: previewOf(thread.latestUserMessagePreview?.text), → latestUserMessagePreview: previewOf(thread.latestMessagePreview?.text),
 it("HO1: HQ shows a Mate's main chat as the Mate's own menu row does: its session, its latest turn, the person's and the agent's last words, the plan's step and what the running turn is on", () => {

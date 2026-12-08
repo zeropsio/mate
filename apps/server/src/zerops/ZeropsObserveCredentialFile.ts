@@ -1,3 +1,5 @@
+// @effect-diagnostics nodeBuiltinImport:off -- the fingerprint is a SHA-256 digest.
+import * as NodeCrypto from "node:crypto";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -8,7 +10,11 @@ import * as Semaphore from "effect/Semaphore";
 
 import { writeFileStringAtomically } from "../atomicWrite.ts";
 import { ServerConfig } from "../config.ts";
-import { fingerprintOf } from "./ZeropsGitCredential.ts";
+
+const sha256 = (value: string) => NodeCrypto.createHash("sha256").update(value).digest("hex");
+
+/** The digest of the credential's digest: HQ stores the first and compares this one (mate-hq `spec/protocol.md`). */
+export const fingerprintOf = (credential: string) => sha256(sha256(credential));
 
 export class ZeropsObserveCredentialFile extends Context.Service<
   ZeropsObserveCredentialFile,

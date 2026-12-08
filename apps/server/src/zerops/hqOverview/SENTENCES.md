@@ -1,5 +1,6 @@
 next: HO47
 
+- HO+1 — The overview goes up whole the first time in a server run and whenever HQ holds another version of it than the run last sent, while HQ holds the last one only its changed sections go with a raised version, and nothing changed sends no frame; breaks: every relink sends HQ the whole Mate, or HQ is sent sections of a summary it never held
 - HO44 — The overview carries the Mate's observed sign-in answer and whether it can run without sign-in, leaving both absent on restart while the only seat is checking; breaks: a restart reports a sign-out or a real sign-out goes unreported
 - HO42 — HQ is told which app version each stage half runs, as zcp wrote it, and nothing when zcp has not said; breaks: Sites names no running change, or names a version the stage does not run
 - HO43 — zcp's status file replaces what the stage halves run with the array it gives, an empty one included, and keeps it where it gives none, gives one it cannot read or cannot be read itself, the rest of the file still read; breaks: a stage that is gone stays in Sites, or a broken entry clears the Preview or loses the stand-up

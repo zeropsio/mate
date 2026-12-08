@@ -20,6 +20,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
+import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
@@ -36,6 +37,7 @@ import type { InventoryWriters } from "../hqInventory/composeInventory.ts";
 import inventoryFixture from "../hqInventory/inventory.fixture.json" with { type: "json" };
 import { make as makeZeropsCli, type ZcpInventory } from "../ZeropsCli.ts";
 import { type LinkSocket, lookupIpv6, makeZeropsHqLink, REFUSAL_REASK } from "../ZeropsHqLink.ts";
+import { type LinkValues, memoryLinkValues } from "../ZeropsLinkValues.ts";
 import {
   type AttentionEvent,
   makeZeropsMateAttention,
@@ -164,21 +166,32 @@ const STATE: LinkedMate = {
 /** The admission of the project's key HQ names in each state. */
 const ADMISSION = "6d0c2f4e-3b1a-4c8d-9e7f-5a2b1c0d9e8f";
 
+/** The server run the rig's link names. */
+const RUN = "run-1";
+
 /**
  * The hello a link opens with: the project's key, the service it is labelled by, the Mate's public
- * origin, and the sessions it holds, none here.
+ * origin, its run, the down values it holds (none unless a test names them) and the sessions it
+ * holds, none here.
  */
-const hello = (key: string) => ({
+const hello = (key: string, acked: Readonly<Record<string, number>> = {}) => ({
   type: "hello",
   key,
   serviceId: "svc-mate",
   origin: "https://mate-1234.prg1.zerops.app",
+  run: RUN,
+  acked,
   heldSessionIds: [],
 });
 
-/** HQ admits the key: its first state on the link. */
-const admit = (socket: FakeSocket) => {
+/** HQ's `acked` on a link: what it holds of the run `run`'s up values. */
+const hqHolds = (socket: FakeSocket, values: Readonly<Record<string, number>> = {}, run = RUN) =>
+  socket.hear({ type: "acked", run, values });
+
+/** HQ admits the key: its first state on the link, then what it holds of this run (nothing). */
+const admit = (socket: FakeSocket, values: Readonly<Record<string, number>> = {}) => {
   socket.hear({ type: "state", mate: { ...STATE, repos: [] }, admission: ADMISSION });
+  hqHolds(socket, values);
 };
 
 /** A link over a fake HQ, a socket per connect, the project's key `zk-1` unless a test takes it. */
@@ -195,12 +208,16 @@ const rig = (
     readonly observeCredential?: (credential: string | null) => Effect.Effect<boolean>;
     readonly overview?: () => MateOverview;
     readonly inventory?: Parameters<typeof makeZeropsHqLink>[0]["inventory"];
+    readonly attention?: Stream.Stream<MateAttention>;
+    /** The down values the Mate kept, shared across rigs that stand for one Mate's restarts. */
+    readonly values?: LinkValues;
+    readonly run?: string;
+    readonly signIns?: Parameters<typeof makeZeropsHqLink>[0]["signIns"];
   } = {},
 ) =>
   Effect.gen(function* () {
     const key = yield* Ref.make<string | undefined>(options.keyless === true ? undefined : "zk-1");
-    /** The fingerprint of the Git credential the Mate holds; none until a test gives it one. */
-    const fingerprint = yield* Ref.make(Option.none<string>());
+    const values = options.values ?? (yield* memoryLinkValues());
     /** How often the link read the overview. */
     const reads = { count: 0 };
     const changes = yield* PubSub.unbounded<void>();
@@ -227,17 +244,19 @@ const rig = (
       }),
       changes: Stream.fromPubSub(changes),
       ...(options.inventory === undefined ? {} : { inventory: options.inventory }),
-      attention: Stream.never,
+      attention: options.attention ?? Stream.never,
       gitCredential: (credential) => Effect.sync(() => void credentials.push(credential)),
       ...(options.observeCredential === undefined
         ? {}
         : { observeCredential: options.observeCredential }),
-      gitFingerprint: Ref.get(fingerprint),
+      values,
+      run: options.run ?? RUN,
+      ...(options.signIns === undefined ? {} : { signIns: options.signIns }),
       heldSessions: Effect.succeed([]),
       reconnectDelaysMs: options.reconnectDelaysMs ?? [20],
       ...(options.everyMs === undefined ? {} : { overviewEveryMs: options.everyMs }),
     });
-    return { link, key, fingerprint, changes, sockets, dials, reads, credentials };
+    return { link, key, values, changes, sockets, dials, reads, credentials };
   });
 
 /** Opens the newest socket the link made, on the test's clock. */
@@ -291,8 +310,9 @@ const INVENTORY_WRITER: InventoryWriters = {
   runs: [{ conversationId: INVENTORY_CHAT, running: true, helpersOnDraft: false }],
   crew: [],
 };
-const inventoryFrame = (at: string, running: boolean) => ({
+const inventoryFrame = (at: string, running: boolean, version = 1) => ({
   type: "inventory",
+  version,
   at,
   lines: [
     {
@@ -311,28 +331,33 @@ const inventoryRig = (capabilities: ReadonlyArray<string> = ["inventory"]) =>
     const observations = yield* Ref.make<ZcpInventory | undefined>(INVENTORY_READ);
     const writers = yield* Ref.make(INVENTORY_WRITER);
     const changes = yield* PubSub.unbounded<"refresh" | "writers" | "settled">();
+    /** How often an older zcp was asked for inventory. */
+    const unknownAsks = yield* Ref.make(0);
     const { sockets } = yield* rig({
       inventory: {
         status: Effect.succeed({ capabilities }),
         read: capabilities.includes("inventory")
           ? Ref.get(observations)
-          : Effect.die(new Error("An older zcp was asked for inventory")),
+          : Ref.update(unknownAsks, (count) => count + 1).pipe(Effect.as(undefined)),
         writers: Ref.get(writers),
         changes: Stream.fromPubSub(changes),
       },
     });
-    return { sockets, observations, writers, changes };
+    return { sockets, observations, writers, changes, unknownAsks };
   });
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | : Deferred.await(overviewSent).pipe( → : Deferred.await(answered).pipe(
 it.effect(
-  "HL21: Each connection reads and sends a whole inventory after the overview with a later time than the prior report; breaks: HQ keeps the previous inventory or the Mate speaks before the overview",
+  "HL21: zcp's whole inventory is read once in a server run and again at its lease answers, never because a link opened, and goes up after the overview, with a later time than the prior report, to each link whose HQ does not hold it; breaks: every relink asks zcp for the whole inventory, or the Mate speaks before the overview",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
         const { sockets, observations } = yield* inventoryRig();
         const first = yield* opened(sockets, 0);
         first.hear({ type: "state", mate: STATE, admission: ADMISSION });
+        yield* TestClock.adjust(Duration.zero);
+        expect(first.sent.map(({ type }) => type)).toEqual(["hello"]);
+        hqHolds(first);
         yield* TestClock.adjust(Duration.zero);
         expect(first.sent.map(({ type }) => type)).toEqual(["hello", "overview", "inventory"]);
         expect(inventories(first)).toEqual([inventoryFrame(REPORT_AT, true)]);
@@ -349,14 +374,12 @@ it.effect(
         admit(second);
         yield* TestClock.adjust(Duration.zero);
         expect(second.sent.map(({ type }) => type)).toEqual(["hello", "overview", "inventory"]);
-        expect(inventories(second)).toEqual([
-          { ...inventoryFrame(NEXT_REPORT_AT, true), unobserved: ["pool-2"] },
-        ]);
+        expect(inventories(second)).toEqual([inventoryFrame(NEXT_REPORT_AT, true)]);
       }),
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (sent !== undefined && sameInventoryContents(value, sent)) return; → if (sent !== undefined && value.lines === sent.lines && sameInventoryContents(value, sent)) return;
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (same && to.hq.get("inventory") === held?.version) return; → if (false) return;
 it.effect(
   "HL22: An equal inventory waits for a changed line or host; breaks: a fresh read time alone floods the link",
   () =>
@@ -391,7 +414,7 @@ it.effect(
         yield* TestClock.adjust(Duration.zero);
         expect(inventories(socket)).toEqual([
           inventoryFrame(REPORT_AT, true),
-          inventoryFrame(NEXT_REPORT_AT, false),
+          inventoryFrame(NEXT_REPORT_AT, false, 2),
         ]);
       }),
     ),
@@ -418,7 +441,7 @@ it.effect(
         yield* TestClock.adjust(Duration.zero);
         expect(inventories(socket)).toEqual([
           inventoryFrame(REPORT_AT, true),
-          inventoryFrame("2026-11-29T08:10:00.010Z", false),
+          inventoryFrame("2026-11-29T08:10:00.010Z", false, 2),
         ]);
       }),
     ),
@@ -430,13 +453,14 @@ it.effect(
   () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const { sockets, changes } = yield* inventoryRig(["run-version"]);
+        const { sockets, changes, unknownAsks } = yield* inventoryRig(["run-version"]);
         const socket = yield* linked(sockets, 0);
         yield* PubSub.publish(changes, "settled");
         socket.hear({ type: "ping" });
         yield* TestClock.adjust(Duration.zero);
         expect(socket.sent.map(({ type }) => type)).toEqual(["hello", "overview", "pong"]);
         expect(socket.closed).toBe(false);
+        expect(yield* Ref.get(unknownAsks)).toBe(0);
       }),
     ),
 );
@@ -464,8 +488,10 @@ it.effect(
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | if (value.lines.length > MATE_INVENTORY_LINES_MAX) { → if (value.lines.length > MATE_INVENTORY_LINES_MAX + 1) {
 it.effect(
   "HL27: An inventory over the line limit leaves the link and the entire previous report standing; breaks: HQ forgets omitted copies or the sender closes the link",
-  () =>
-    Effect.scoped(
+  () => {
+    const logged: Array<string> = [];
+    const logger = Logger.make(({ message }) => void logged.push(JSON.stringify(message)));
+    return Effect.scoped(
       Effect.gen(function* () {
         const { sockets, observations, changes } = yield* inventoryRig();
         const socket = yield* linked(sockets, 0);
@@ -480,8 +506,10 @@ it.effect(
         yield* TestClock.adjust(Duration.zero);
         expect(socket.sent.at(-1)).toEqual({ type: "pong" });
         expect(inventories(socket)).toEqual([inventoryFrame(REPORT_AT, true)]);
+        expect(logged.some((line) => line.includes("line limit"))).toBe(true);
       }),
-    ),
+    ).pipe(Effect.provide(Logger.layer([logger], { mergeWithExisting: false })));
+  },
 );
 
 /** The admission HQ names for the key, and a later one: a new admission, even of the same key. */
@@ -494,6 +522,8 @@ const storeHello = (key: string) => ({
   key,
   serviceId: "zcp",
   origin: "https://mate.test",
+  run: RUN,
+  acked: {},
   heldSessionIds: [],
 });
 
@@ -532,7 +562,7 @@ const keyRig = Effect.gen(function* () {
     changes: Stream.never,
     attention: Stream.never,
     gitCredential: () => Effect.void,
-    gitFingerprint: Effect.succeed(Option.none()),
+    run: RUN,
     heldSessions: Effect.succeed([]),
     reconnectDelaysMs: [20],
   });
@@ -667,7 +697,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | const url = `${options.hqOrigin.replace(/^http/u, "ws").replace(/\/+$/u, "")}/api/mate/link`; → const url = `${options.hqOrigin.replace(/^http/u, "ws").replace(/\/+$/u, "")}/api/mate/link/${options.serviceId}`;
 it.effect(
-  "HL1: A link opens at HQ's link address with the project's key in its first frame and nothing in the URL, answers only pings until HQ's first state, then sends the whole overview, and the next link presents the key the container holds then",
+  "HL1: A link opens at HQ's link address with the project's key in its first frame and nothing in the URL, answers only pings until HQ's first state and what it holds of the run, then sends the whole overview, and the next link presents the key the container holds then",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -681,7 +711,7 @@ it.effect(
         admit(first);
         yield* TestClock.adjust(Duration.zero);
         assert.deepStrictEqual(first.sent.slice(2), [
-          { type: "overview", full: true, overview: overview("Add a login page") },
+          { type: "overview", full: true, overview: overview("Add a login page"), version: 1 },
         ]);
         assert.deepStrictEqual(yield* link.standing, { kind: "linked", mate: STATE });
         yield* Ref.set(key, "zk-2");
@@ -693,24 +723,139 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | ...(Option.isSome(gitFingerprint) ? { gitFingerprint: gitFingerprint.value } : {}), → ...(Option.isSome(gitFingerprint) ? { gitFingerprint: gitFingerprint.value } : { gitFingerprint: "" }),
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | const acked = yield* values.acked; → const acked = {};
 it.effect(
-  "HL2: A link's hello names the fingerprint of the Git credential the Mate holds, read from the keeper at every dial, and none while it holds none",
+  "HL2: A link's hello names the server's run and the version of each down value the Mate holds, read at every dial: a value HQ sends is held at its version once its writer kept it, and named in the next hello; breaks: HQ sends every value again on each link, or names one the Mate never kept",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const { fingerprint, sockets } = yield* rig();
-        const first = yield* opened(sockets, 0);
-        assert.deepStrictEqual(first.sent, [hello("zk-1")]);
-        yield* Ref.set(fingerprint, Option.some("f".repeat(64)));
+        const { sockets, values } = yield* rig({
+          observeCredential: (credential) => Effect.succeed(credential !== "refused"),
+        });
+        const first = yield* linked(sockets, 0);
+        assert.deepStrictEqual(first.sent[0], hello("zk-1"));
+        first.hear({ type: "owner", version: 3, userId: "jan" });
+        first.hear({ type: "chief", version: 2, chief: { projectId: "chief-project" } });
+        first.hear({ type: "git-credential", credential: "ORG.secret", version: 4 });
+        first.hear({ type: "observe-credential", id: "o-1", credential: "refused", version: 5 });
+        first.hear({ type: "provider-keys", keys: [], version: 0 });
+        yield* TestClock.adjust(Duration.zero);
+        first.emit("close");
+        yield* TestClock.adjust(Duration.millis(30));
+        const acked = { owner: 3, chief: 2, "git-credential": 4, "provider-keys": 0 };
+        assert.deepStrictEqual((yield* opened(sockets, 1)).sent, [hello("zk-1", acked)]);
+        assert.deepStrictEqual(yield* values.acked, acked);
+      }),
+    ),
+);
+
+/** The Mate's attention as `ZeropsMateAttention.changes` gives it: its current value on each subscription. */
+const ATTENTION: MateAttention = {
+  source: {
+    environmentId: EnvironmentId.make("env-1"),
+    epoch: 1,
+    incarnation: "run-1",
+    revision: 1,
+  },
+  mainThreadId: null,
+  lastThreadId: null,
+  working: 0,
+  waiting: 0,
+  results: [],
+  questions: [],
+  truncated: false,
+};
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (hq.get(kind) === version) return Effect.void; → if (false) return Effect.void;
+it.effect(
+  "HL+1: A relink sends only the up values HQ's acked does not hold of this run: one it holds at the last version goes in no frame, one it holds at another goes again, and the overview changed meanwhile goes as its sections; breaks: every relink sends HQ the whole Mate, or HQ misses a value it never stored",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        let title = "Add a login page";
+        const { sockets } = yield* rig({
+          overview: () => overview(title),
+          attention: Stream.make(ATTENTION),
+        });
+        const first = yield* linked(sockets, 0);
+        expect(first.sent.slice(1)).toEqual([
+          { type: "overview", full: true, overview: overview(title), version: 1 },
+          { type: "attention", attention: ATTENTION, version: 1 },
+        ]);
         first.emit("close");
         yield* TestClock.adjust(Duration.millis(30));
         const second = yield* opened(sockets, 1);
-        assert.deepStrictEqual(second.sent, [{ ...hello("zk-1"), gitFingerprint: "f".repeat(64) }]);
-        yield* Ref.set(fingerprint, Option.none());
+        admit(second, { summary: 1, attention: 1 });
+        yield* TestClock.adjust(Duration.zero);
+        expect(second.sent).toEqual([hello("zk-1")]);
+
         second.emit("close");
+        title = "Add a sign-up page";
+        yield* TestClock.adjust(Duration.seconds(1));
+        const third = yield* opened(sockets, 2);
+        admit(third, { summary: 1, attention: 0 });
+        yield* TestClock.adjust(Duration.zero);
+        expect(third.sent.slice(1)).toEqual([
+          {
+            type: "overview",
+            full: false,
+            sections: { threads: overview(title).threads },
+            version: 2,
+          },
+          { type: "attention", attention: ATTENTION, version: 1 },
+        ]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (frame.run === run) → if (true)
+it.effect(
+  "HL+2: After the server restarts with a new run every up value goes whole from version 1, whatever HQ holds of another run; breaks: a restarted Mate leaves HQ on the values of the run before",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { sockets } = yield* rig({ run: "run-2", attention: Stream.make(ATTENTION) });
+        const socket = yield* opened(sockets, 0);
+        socket.hear({ type: "state", mate: STATE, admission: ADMISSION });
+        hqHolds(socket, { summary: 1, attention: 1 }, "run-1");
+        yield* TestClock.adjust(Duration.zero);
+        expect(socket.sent.slice(1)).toEqual([
+          { type: "overview", full: true, overview: overview("Add a login page"), version: 1 },
+          { type: "attention", attention: ATTENTION, version: 1 },
+        ]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (userId === undefined || toldSignIns.get(login) === at) continue; → if (userId === undefined) continue;
+it.effect(
+  "HL+3: A sign-in this run watched goes to HQ once as signed-in with its login, signer and time, one made while no link was up on the next link, and none from before the run; breaks: HQ never learns who signed a login in, or hears the same sign-in on every link",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const JAN = ZeropsUserId.make("jan");
+        const signers = yield* Ref.make<Record<string, ZeropsUserId>>({ old: JAN });
+        const at = yield* Ref.make<Record<string, string>>({ old: "2026-12-01T08:00:00.000Z" });
+        const moved = yield* PubSub.unbounded<void>();
+        const { sockets } = yield* rig({
+          signIns: {
+            lastSigners: Ref.get(signers),
+            signedAt: Ref.get(at),
+            changes: Stream.fromPubSub(moved),
+          },
+        });
+        yield* Ref.update(signers, (current) => ({ ...current, work: JAN }));
+        yield* Ref.update(at, (current) => ({ ...current, work: "2026-12-08T09:00:00.000Z" }));
+        const first = yield* linked(sockets, 0);
+        const signedIn = (socket: FakeSocket) =>
+          socket.sent.filter(({ type }) => type === "signed-in");
+        expect(signedIn(first)).toEqual([
+          { type: "signed-in", login: "work", userId: JAN, at: "2026-12-08T09:00:00.000Z" },
+        ]);
+        first.emit("close");
         yield* TestClock.adjust(Duration.millis(30));
-        assert.deepStrictEqual((yield* opened(sockets, 2)).sent, [hello("zk-1")]);
+        const second = yield* linked(sockets, 1);
+        expect(signedIn(second)).toEqual([]);
       }),
     ),
 );
@@ -860,7 +1005,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | return options.gitCredential(frame.credential); → return options.gitCredential(null);
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | .gitCredential(frame.credential) → .gitCredential(null)
 it.effect("HL6: The Git credential HQ sends is handed on, and so is HQ's revocation of it", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -1266,7 +1411,7 @@ it.effect(
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | "standUp", →
+// witness: apps/server/src/zerops/hqOverview/summaryOutbox.ts | "standUp", →
 it.effect(
   "HL17: A stand-up that changed goes up as its own section, also when it is no longer failed, and a link whose overview carries none sends none; breaks: HQ keeps showing a stand-up failure that was run again and stood",
   () =>
@@ -1285,13 +1430,13 @@ it.effect(
         const socket = yield* linked(first.sockets, 0);
         assert.deepStrictEqual(socket.sent, [
           hello("zk-1"),
-          { type: "overview", full: true, overview: current },
+          { type: "overview", full: true, overview: current, version: 1 },
         ]);
         current = { ...current, standUp: null };
         yield* PubSub.publish(first.changes, undefined);
         yield* TestClock.adjust(Duration.seconds(1));
         assert.deepStrictEqual(socket.sent.slice(2), [
-          { type: "overview", full: false, sections: { standUp: null } },
+          { type: "overview", full: false, sections: { standUp: null }, version: 2 },
         ]);
 
         const older = yield* rig();
@@ -1300,13 +1445,13 @@ it.effect(
         yield* TestClock.adjust(Duration.seconds(1));
         assert.deepStrictEqual(olderSocket.sent, [
           hello("zk-1"),
-          { type: "overview", full: true, overview: overview("Add a login page") },
+          { type: "overview", full: true, overview: overview("Add a login page"), version: 1 },
         ]);
       }),
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | "connections", →
+// witness: apps/server/src/zerops/hqOverview/summaryOutbox.ts | "connections", →
 it.effect(
   "HL19: A change in who is connected goes up as its own section, and a link whose overview carries none sends none; breaks: HQ keeps showing people in a Mate they left",
   () =>
@@ -1320,13 +1465,18 @@ it.effect(
         const socket = yield* linked(first.sockets, 0);
         assert.deepStrictEqual(socket.sent, [
           hello("zk-1"),
-          { type: "overview", full: true, overview: current },
+          { type: "overview", full: true, overview: current, version: 1 },
         ]);
         current = { ...current, connections: { open: [], refused: [] } };
         yield* PubSub.publish(first.changes, undefined);
         yield* TestClock.adjust(Duration.seconds(1));
         assert.deepStrictEqual(socket.sent.slice(2), [
-          { type: "overview", full: false, sections: { connections: { open: [], refused: [] } } },
+          {
+            type: "overview",
+            full: false,
+            sections: { connections: { open: [], refused: [] } },
+            version: 2,
+          },
         ]);
 
         const older = yield* rig();
@@ -1335,13 +1485,13 @@ it.effect(
         yield* TestClock.adjust(Duration.seconds(1));
         assert.deepStrictEqual(olderSocket.sent, [
           hello("zk-1"),
-          { type: "overview", full: true, overview: overview("Add a login page") },
+          { type: "overview", full: true, overview: overview("Add a login page"), version: 1 },
         ]);
       }),
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | "preview", →
+// witness: apps/server/src/zerops/hqOverview/summaryOutbox.ts | "preview", →
 it.effect(
   "HL28: A change in what the stage halves run goes up as its own section, an unchanged one goes up in no frame, and a link whose overview carries none sends none; breaks: Sites names the version before the Accept",
   () =>
@@ -1356,10 +1506,10 @@ it.effect(
         const socket = yield* linked(first.sockets, 0);
         assert.deepStrictEqual(socket.sent, [
           hello("zk-1"),
-          { type: "overview", full: true, overview: current },
+          { type: "overview", full: true, overview: current, version: 1 },
         ]);
         const preview = [{ ...half, appVersionId: "av-17-2" }];
-        const told = { type: "overview", full: false, sections: { preview } };
+        const told = { type: "overview", full: false, sections: { preview }, version: 2 };
         current = { ...current, preview };
         yield* PubSub.publish(first.changes, undefined);
         yield* TestClock.adjust(Duration.seconds(1));
@@ -1375,7 +1525,7 @@ it.effect(
         yield* TestClock.adjust(Duration.seconds(1));
         assert.deepStrictEqual(olderSocket.sent, [
           hello("zk-1"),
-          { type: "overview", full: true, overview: overview("Add a login page") },
+          { type: "overview", full: true, overview: overview("Add a login page"), version: 1 },
         ]);
       }),
     ),

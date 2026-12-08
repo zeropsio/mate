@@ -5,8 +5,8 @@
  *
  * - **Up**, the Mate's overview for every surface that draws a Mate it has not opened: its main
  *   chat as the shell fields a menu row reads, a digest of its other chats, its logins and its
- *   crew. The whole overview first on every link, then only the sections that changed, at most one
- *   frame per {@link MATE_OVERVIEW_EVERY_MS}. Bounded: texts to {@link MATE_LINK_TEXT_MAX}
+ *   crew. The whole overview first in a server run, then only the sections that changed, at most
+ *   one frame per {@link MATE_OVERVIEW_EVERY_MS}. Bounded: texts to {@link MATE_LINK_TEXT_MAX}
  *   characters, titles to {@link MATE_TITLE_MAX}, a frame to {@link MATE_LINK_FRAME_MAX} bytes.
  *   An older Mate's `summary` is a type this build does not know.
  * - **Up**, in the overview of a Mate whose conversation runs on the engine, the engine's own rows
@@ -21,8 +21,13 @@
  * - **Up**, in the overview, the app version each stage half runs (`preview`), as zcp's status file
  *   gives it; no section before zcp wrote one.
  * - **Up**, beside the overview, the Mate's attention (`attention`, `MateAttention` in
- *   `@t3tools/contracts`): one value with its own revision, whole on every link and again at each
- *   new revision. An older HQ passes it by as a type it does not know.
+ *   `@t3tools/contracts`): one value with its own revision, whole again at each new revision.
+ * - **Up values** (`summary` the overview, `health`, `attention`, `inventory`): each frame carries
+ *   a `version` the Mate raises within its server run (`run`, in the hello); HQ's `acked` names, per
+ *   kind, the version it holds of this run, and a new link sends only what HQ does not hold.
+ * - **Down values** (`owner`, `chief`, `provider-keys`, `git-credential`, `observe-credential`):
+ *   the latest of each kind with its `version`; the hello's `acked` names the version the Mate holds
+ *   of each, and HQ sends only another one.
  * - **Down**, the Mate's own state in HQ: its record, who asked for its stand-up,
  *   and its changes with their outcome (`hqChanges.ts`).
  *
@@ -70,6 +75,27 @@ import * as Schema from "effect/Schema";
 import { UsageLinkUp, UsageLinkDown } from "./agentUsage.ts";
 import { MateChanges } from "./hqChanges.ts";
 import { HqAutoUpdatePolicy } from "./mateAutoUpdatePolicy.ts";
+
+/** A down value's version: HQ's, starting at 0. */
+const DownVersion = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+/** An up value's version: raised by the Mate within its run, from 1. */
+const LinkVersion = Schema.Int.check(Schema.isGreaterThan(0));
+/** The version held of each value, by kind. */
+export const LinkVersions = Schema.Record(Schema.String, DownVersion);
+export type LinkVersions = typeof LinkVersions.Type;
+/** A Mate server's run, one per process. */
+export const LinkRun = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9._+-]{1,64}$/u));
+/** The values HQ holds for the Mate and the Mate acknowledges by version. */
+export const DOWN_VALUE_KINDS = [
+  "owner",
+  "chief",
+  "provider-keys",
+  "git-credential",
+  "observe-credential",
+] as const;
+export type DownValueKind = (typeof DOWN_VALUE_KINDS)[number];
+/** The values the Mate holds for HQ, latest by kind. */
+export type UpValueKind = "summary" | "health" | "attention" | "inventory";
 
 export const MATE_LINK_TEXT_MAX = 280;
 /** A frame's bound in UTF-8 bytes (`linkFrameBytes`), which the sender checks before it sends. */
@@ -431,6 +457,7 @@ export const MATE_INVENTORY_LINES_MAX = 752;
 
 export const InventoryUp = Schema.Struct({
   type: Schema.Literal("inventory"),
+  version: Schema.optionalKey(LinkVersion),
   at: IsoDateTime,
   lines: Schema.Array(InventoryLine).check(Schema.isMaxLength(MATE_INVENTORY_LINES_MAX)),
   unobserved: Schema.Array(TrimmedNonEmptyString),
@@ -455,15 +482,32 @@ export const MateLinkUp = Schema.Union([
     type: Schema.Literal("overview"),
     full: Schema.Literal(true),
     overview: MateOverview,
+    version: Schema.optionalKey(LinkVersion),
   }),
   Schema.Struct({
     type: Schema.Literal("overview"),
     full: Schema.Literal(false),
     sections: MateOverviewSections,
+    version: Schema.optionalKey(LinkVersion),
   }),
-  Schema.Struct({ type: Schema.Literal("health"), health: MateHealth }),
-  Schema.Struct({ type: Schema.Literal("attention"), attention: MateAttention }),
+  Schema.Struct({
+    type: Schema.Literal("health"),
+    health: MateHealth,
+    version: Schema.optionalKey(LinkVersion),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("attention"),
+    attention: MateAttention,
+    version: Schema.optionalKey(LinkVersion),
+  }),
   InventoryUp,
+  /** A person signed one of the Mate's logins in, at `at` on the Mate's clock: told once. */
+  Schema.Struct({
+    type: Schema.Literal("signed-in"),
+    login: Schema.String,
+    userId: ZeropsUserId,
+    at: Schema.String,
+  }),
   /** How a task HQ handed it stands (`MateTaskReport`): once taken, then on each move. */
   Schema.Struct({ type: Schema.Literal("task-state"), report: MateTaskReport }),
   TaskStopAckUp,
@@ -561,6 +605,7 @@ const ProviderKeysDown = Schema.Struct({
    * Absent: none picked, or an older HQ — the Mate's default. An older Mate reads past it.
    */
   model: Schema.optionalKey(TrimmedNonEmptyString),
+  version: Schema.optionalKey(DownVersion),
 });
 
 /*
@@ -667,8 +712,10 @@ export const KeyLinkUp = Schema.Union([
     serviceId: Schema.String,
     /** The Mate's public origin, `https://host`: HQ hands it to a client that asks for a ticket. */
     origin: Schema.String.check(Schema.isMinLength(1)),
-    /** What the Git credential the Mate holds is, never its secret: HQ keeps a live one this names. */
-    gitFingerprint: Schema.optionalKey(CredentialFingerprint),
+    /** The Mate server's run: one per server process; HQ's `acked` names what it holds of it. */
+    run: LinkRun,
+    /** The version of each down value the Mate holds (`DownValueKind`). */
+    acked: LinkVersions,
     /** What the Observe credential the Mate holds is, never its secret: HQ mints none while it names a live one. */
     observeFingerprint: Schema.optionalKey(CredentialFingerprint),
     /**
@@ -748,12 +795,28 @@ export const KeyLinkDown = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("git-credential"),
     credential: Schema.NullOr(Schema.String),
+    version: Schema.optionalKey(DownVersion),
   }),
   Schema.Struct({
     type: Schema.Literal("observe-credential"),
     id: Schema.String,
     credential: Schema.NullOr(Schema.String),
+    version: Schema.optionalKey(DownVersion),
   }),
+  /** Whom HQ records as the Mate's owner, `null` for none: a down value. */
+  Schema.Struct({
+    type: Schema.Literal("owner"),
+    version: DownVersion,
+    userId: Schema.NullOr(ZeropsUserId),
+  }),
+  /** The project HQ's Chief mark names, or none: a down value. */
+  Schema.Struct({
+    type: Schema.Literal("chief"),
+    version: DownVersion,
+    chief: LinkedMate.fields.chief,
+  }),
+  /** What HQ holds of this run's up values, by kind: the Mate sends again only the rest. */
+  Schema.Struct({ type: Schema.Literal("acked"), run: Schema.String, values: LinkVersions }),
   TakenTaskDown,
   TaskDown,
   TaskMessageDown,

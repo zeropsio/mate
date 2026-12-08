@@ -22,6 +22,7 @@ import { TakenTasks } from "../engine/ports.ts";
 import { conversationRowOf } from "../engine/read/conversationRow.ts";
 import { makeEngineWorld, mate } from "../engine/testing/pump/engineWorld.ts";
 import { serverMessagePictures } from "./engineAdapters.ts";
+import { memoryLinkValues, ZeropsLinkValues } from "./ZeropsLinkValues.ts";
 import { ZeropsMateOwner, make as makeOwner } from "./ZeropsMateOwner.ts";
 import { makeTakenTaskDelivery } from "./ZeropsTakenTasks.ts";
 
@@ -81,7 +82,9 @@ const inMate = Effect.gen(function* () {
   });
   yield* world.boot.pipe(Effect.provideService(TakenTasks, hq));
   const engine = yield* world.engine;
-  const owner = yield* makeOwner;
+  const owner = yield* makeOwner.pipe(
+    Effect.provideServiceEffect(ZeropsLinkValues, memoryLinkValues()),
+  );
   yield* owner.named(ZeropsUserId.make("ana"));
   const { receive, stop } = yield* makeTakenTaskDelivery(() => Effect.succeed(agent)).pipe(
     Effect.provide(SecureRandom.layerWebCrypto),

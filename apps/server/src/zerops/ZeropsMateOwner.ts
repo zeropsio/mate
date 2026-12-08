@@ -4,13 +4,14 @@
  * A Mate's owner is HQ's record (its maker, then whoever signs its agent in as the Mate reports it,
  * or the person a hand-over names; a registered Chief's, its registered person). The Mate derives
  * none: not from its project's Zerops `OWNER` override, nor from who signed a login in. HQ sends it
- * in each `state` frame (`ownerUserId`, absent when HQ knows none); the link hands it here
- * (`named`), and everything else in the Mate that asks whose it is reads `owner`: the hand-over
- * sign-out (`ZeropsOffboarding`).
+ * as the `owner` link value; the link keeps it (`ZeropsLinkValues`) and hands it here (`named`),
+ * and everything else in the Mate that asks whose it is reads `owner`: the hand-over sign-out
+ * (`ZeropsOffboarding`).
  * The act gate (`ZeropsHqLink.actingIn`) reads it too, so the owner it names holds across link
  * loss and a refused key.
  *
- * HQ's last word holds while the link is down; a restart knows nobody until HQ's first state.
+ * HQ's last word holds while the link is down and across a restart, from the kept link value; a
+ * Mate that never heard one knows nobody until HQ sends it.
  *
  * @module ZeropsMateOwner
  */
@@ -22,9 +23,11 @@ import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
+import { ZeropsLinkValues } from "./ZeropsLinkValues.ts";
+
 /**
  * Whom HQ names the Mate's owner: a Zerops user id; `null` while HQ names none; `undefined` until
- * HQ's first state since this server started.
+ * HQ first sent it.
  */
 export type MateOwner = ZeropsUserId | null | undefined;
 
@@ -35,13 +38,14 @@ export class ZeropsMateOwner extends Context.Service<
     readonly owner: Effect.Effect<MateOwner>;
     /** Fires each time HQ names a different owner than it last did. */
     readonly changes: Stream.Stream<void>;
-    /** The link's write: the owner a `state` frame names (`null` when it names none). */
+    /** The link's write: the owner HQ's `owner` value names (`null` when it names none). */
     readonly named: (owner: ZeropsUserId | null) => Effect.Effect<void>;
   }
 >()("t3/zerops/ZeropsMateOwner") {}
 
 export const make = Effect.gen(function* () {
-  const owner = yield* Ref.make<MateOwner>(undefined);
+  const { kept } = yield* ZeropsLinkValues;
+  const owner = yield* Ref.make<MateOwner>(kept.owner?.userId);
   const moved = yield* PubSub.unbounded<void>();
   return ZeropsMateOwner.of({
     owner: Ref.get(owner),

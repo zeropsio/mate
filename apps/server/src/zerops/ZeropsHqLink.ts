@@ -14,17 +14,22 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *   the first frame (`hello`, with the service's label); nothing goes in the URL. The HQ is the one
  *   the server was started with (`ZeropsEnvironment.hqOrigin`). While the container holds no key,
  *   nothing is dialled and the link waits as after a failed one.
- * - **Up:** once HQ answered the hello with its first state, the Mate's overview
- *   (`zeropsHqOverview.ts`): the whole of it first on every link, then only the sections that
- *   changed, at most once per `MATE_OVERVIEW_EVERY_MS`, looked at again when something it is made
- *   of moves — a domain event, the crew's snapshot, a login, the update line — and never on a
- *   timer; beside it the Mate's attention (`ZeropsMateAttention`), whole on every link and again at
- *   each new revision; `pong` to each of HQ's pings.
+ * - **Up values:** once HQ answered the hello with its first state and named what it holds of
+ *   this server run (`acked`, by the hello's `run`), the values HQ does not hold, each with a
+ *   version raised within the run: the overview (`summary`, `summaryOutbox.ts`): whole when HQ
+ *   holds none of the run's, else only the sections that changed, at most once per
+ *   `MATE_OVERVIEW_EVERY_MS`, looked at again when something it is made of moves — a domain
+ *   event, the crew's snapshot, a login, the update line — and never on a timer; the Mate's
+ *   attention and health (`ZeropsMateAttention`) at each new revision; and the inventory, after
+ *   the overview, read from zcp once in the run and at each lease answer. A sign-in this run
+ *   watched goes once as `signed-in`; `pong` to each of HQ's pings.
+ * - **Down values:** the Mate's owner (`owner`, handed to `ZeropsMateOwner`), its Chief mark
+ *   (`chief`, to `ZeropsChiefRestart`, which rotates every session on a new version), the
+ *   credentials and an automated Mate's keys, each held at its version (`ZeropsLinkValues`) once
+ *   its writer kept it; the hello names those versions, and HQ sends only another.
  * - **Down:** the Mate's state as HQ holds it, kept here for whoever asks and handed on to
- *   `ZeropsAutomation` (whether the Mate is automated) and to `ZeropsChiefRestart`, which rotates
- *   every session on a moved Chief mark (`chief`), and to `ZeropsMateOwner`, whom it names the
- *   Mate's owner (`ownerUserId`); the raw `mate` of every state, decoded or not, is kept by
- *   `ZeropsMateStateFile` where zcp reads it; tickets (`ticket`), each with the role HQ read for
+ *   `ZeropsAutomation` (whether the Mate is automated); the raw `mate` of every state, decoded or
+ *   not, is kept by `ZeropsMateStateFile` where zcp reads it; tickets (`ticket`), each with the role HQ read for
  *   its person at Zerops, kept and answered `ticket-ack`, or not at all when the key it came
  *   under was refused, which closes the link and leaves HQ to answer it; the
  *   Mate's Git credential (`git-credential`), handed on to
@@ -73,6 +78,7 @@ import type { CrewTaskHold, MateAttention, MateHealth, MateHqKey } from "@t3tool
 import {
   InventoryUp,
   KeyLinkDown,
+  type UpValueKind,
   KeyLinkUp,
   type KeyNotAdmitted,
   type LinkedMate,
@@ -87,7 +93,6 @@ import {
   MATE_REFUSAL_REASK_MS,
   MateLinkClosed,
   type MateOverview,
-  type MateOverviewSections,
   TicketDown,
 } from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
@@ -101,6 +106,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Random from "effect/Random";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -116,9 +122,16 @@ import { ServerConfig } from "../config.ts";
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
 import { ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
-import { ZeropsSignIns } from "./zeropsSignIns.ts";
+import { type SignInStore, ZeropsSignIns } from "./zeropsSignIns.ts";
+import {
+  type LinkValues,
+  memoryLinkValues,
+  type VersionOnlyKind,
+  ZeropsLinkValues,
+} from "./ZeropsLinkValues.ts";
 import { type MateOwner, ZeropsMateOwner } from "./ZeropsMateOwner.ts";
 import { mateOverviewFeed, type OverviewSources } from "./hqOverview/mateOverviewFeed.ts";
+import { emptySummaryOutbox, summaryFrameOf } from "./hqOverview/summaryOutbox.ts";
 import { readFileJson, watchFiles } from "./fileWatch.ts";
 import { parseZcpStatus } from "./zeropsSetupSteps.ts";
 import { hasSetupMarker, readServiceVariableKeys } from "./zeropsSetupMarker.ts";
@@ -348,20 +361,24 @@ interface ZeropsHqLinkOptions {
    * it no longer holds live (`ZeropsConnections.heldSessions`).
    */
   readonly heldSessions: Effect.Effect<ReadonlyArray<string>>;
-  /** Hands on whom each state names the Mate's owner, `null` for none (`ZeropsMateOwner.named`). */
+  /** Hands on whom HQ's `owner` value names, `null` for none (`ZeropsMateOwner.named`). */
   readonly owner?: (userId: ZeropsUserId | null) => Effect.Effect<void>;
+  /** The down values the Mate holds, by HQ's version (`ZeropsLinkValues`); none: held in memory. */
+  readonly values?: Pick<LinkValues, "acked" | "holdOwner" | "holdChief" | "held">;
+  /** This server run, one per process, named in every hello. */
+  readonly run: string;
+  /** The sign-ins this server watched, each told HQ once as `signed-in` (`ZeropsSignIns`). */
+  readonly signIns?: Pick<SignInStore, "lastSigners" | "signedAt" | "changes">;
   /** Hands on the Mate's Git credential, or HQ's revocation of it (`ZeropsGitCredential`). */
   readonly gitCredential: (credential: string | null) => Effect.Effect<void>;
   /** Writes or removes the explicit personal Observe credential, returning its durable receipt. */
   readonly observeCredential?: (credential: string | null) => Effect.Effect<boolean>;
-  /** The fingerprint of the Git credential held now, read afresh for every dial; HQ keeps a live one it names. */
-  readonly gitFingerprint: Effect.Effect<Option.Option<string>>;
   /** The fingerprint of the Observe credential held now, read afresh for every dial; HQ mints none while it names a live one. */
   readonly observeFingerprint?: Effect.Effect<Option.Option<string>>;
   /** Keeps every state HQ sends, and how the link stands, where zcp reads them; none: no file. */
   readonly mateState?: Pick<MateStateFile, "linked" | "notLinked">;
-  /** Hands on the project HQ's Chief mark names, or none, with every state HQ sends. */
-  readonly chief?: (projectId: string | null) => Effect.Effect<void>;
+  /** Hands on HQ's `chief` value at its version: the project its mark names, or none. */
+  readonly chief?: (version: number, projectId: string | null) => Effect.Effect<void>;
   /** Hands on HQ's word on the Mate and the organization's keys (`ZeropsAutomation`). */
   readonly automation?: Pick<ZeropsAutomation["Service"], "heard" | "keysHeard">;
   /** Works the tasks HQ hands an automated Mate, and says how each stands (`ZeropsTasks`). */
@@ -456,15 +473,29 @@ const sameInventoryContents = Schema.toEquivalence(
   Schema.Struct({ lines: InventoryUp.fields.lines, unobserved: InventoryUp.fields.unobserved }),
 );
 
-const makeInventoryReporter = (source: InventorySource) => {
-  // HQ orders a Mate's reports across links. Only one link reports at a time.
-  let lastSentAt = Number.NEGATIVE_INFINITY;
-  return Effect.fnUntraced(function* (send: (frame: string) => Effect.Effect<void>) {
-    if (!(yield* source.status)?.capabilities?.includes("inventory")) return;
+/** What HQ holds of this run's up values on one link, by kind: filled from its `acked`. */
+type HqHolds = Map<UpValueKind, number>;
+
+/**
+ * The inventory, kept by this server run: zcp's whole report read once, then again at each lease
+ * answer, and the writers at each change; a link hears the composed report only when HQ does not
+ * hold its version.
+ */
+const makeInventoryReporter = (source: InventorySource) =>
+  Effect.gen(function* () {
+    // HQ orders a Mate's reports across links. Only one link reports at a time.
+    let lastSentAt = Number.NEGATIVE_INFINITY;
     let observed: ZcpInventory | undefined;
-    let sent: ReturnType<typeof composeInventory> | undefined;
+    let held:
+      | { readonly version: number; readonly value: ReturnType<typeof composeInventory> }
+      | undefined;
+    let link:
+      | { readonly send: (frame: string) => Effect.Effect<void>; readonly hq: HqHolds }
+      | undefined;
+    const publishing = yield* Semaphore.make(1);
     const publish = Effect.fnUntraced(function* () {
-      if (observed === undefined) return;
+      const to = link;
+      if (to === undefined || observed === undefined) return;
       const writers = yield* source.writers;
       if (writers === undefined) return;
       const value = composeInventory(observed, writers);
@@ -475,11 +506,14 @@ const makeInventoryReporter = (source: InventorySource) => {
         );
         return;
       }
-      if (sent !== undefined && sameInventoryContents(value, sent)) return;
+      const same = held !== undefined && sameInventoryContents(value, held.value);
+      if (same && to.hq.get("inventory") === held?.version) return;
+      const version = same && held !== undefined ? held.version : (held?.version ?? 0) + 1;
       const now = yield* Clock.currentTimeMillis;
       const at = Math.max(now, lastSentAt + 1);
       const frame = encodeUp({
         type: "inventory",
+        version,
         at: DateTime.formatIso(DateTime.makeUnsafe(at)),
         ...value,
       });
@@ -488,30 +522,48 @@ const makeInventoryReporter = (source: InventorySource) => {
         yield* Effect.logWarning("Mate inventory exceeds the link's byte limit", bytes);
         return;
       }
-      yield* send(frame).pipe(
+      yield* to.send(frame).pipe(
         Effect.andThen(
           Effect.sync(() => {
             lastSentAt = at;
-            sent = value;
+            held = { version, value };
+            to.hq.set("inventory", version);
           }),
         ),
         Effect.uninterruptible,
       );
+    }, publishing.withPermits(1));
+    const follow = Effect.gen(function* () {
+      if (!(yield* source.status)?.capabilities?.includes("inventory")) return;
+      yield* Stream.merge(source.changes, Stream.make("refresh" as const)).pipe(
+        Stream.runForEach(
+          Effect.fnUntraced(function* (change) {
+            if (change !== "refresh") yield* publish();
+            if (change === "writers") return;
+            const read = yield* source.read;
+            if (read === undefined) return;
+            observed = read;
+            yield* publish();
+          }),
+        ),
+      );
     });
-    yield* Stream.merge(source.changes, Stream.make("refresh" as const)).pipe(
-      Stream.runForEach(
-        Effect.fnUntraced(function* (change) {
-          if (change !== "refresh") yield* publish();
-          if (change === "writers") return;
-          const read = yield* source.read;
-          if (read === undefined) return;
-          observed = read;
-          yield* publish();
-        }),
-      ),
-    );
+    return {
+      follow,
+      /** A link HQ answered with its `acked`: it hears the report while it lasts. */
+      open: (send: (frame: string) => Effect.Effect<void>, hq: HqHolds) =>
+        Effect.acquireUseRelease(
+          Effect.sync(() => {
+            link = { send, hq };
+          }).pipe(Effect.andThen(publish())),
+          () => Effect.never,
+          () =>
+            Effect.sync(() => {
+              if (link?.send === send) link = undefined;
+            }),
+        ),
+    };
   });
-};
 
 /** The `mate` a `state` frame carries, read past what of it this build cannot decode. */
 const decodeHeardState = Schema.decodeUnknownOption(
@@ -564,40 +616,6 @@ type HandshakeSignals = {
 
 /** How one link closed, once it does. */
 type Link = Effect.Effect<LinkClose | undefined>;
-
-/** An overview's sections, each sent whole when it changed. */
-const SECTIONS = [
-  "identity",
-  "main",
-  "threads",
-  "logins",
-  "crew",
-  "conversations",
-  "standUp",
-  "connections",
-  "preview",
-] as const;
-
-/**
- * The sections of `overview` whose JSON differs from what `sent` holds, which then holds them as
- * sent: none when nothing changed.
- */
-function changedSections(
-  overview: MateOverview,
-  sent: Map<string, string>,
-): MateOverviewSections | undefined {
-  const changed: { -readonly [K in keyof MateOverview]?: MateOverview[K] } = {};
-  let any = false;
-  const take = <K extends keyof MateOverview>(key: K) => {
-    const encoded = JSON.stringify(overview[key]);
-    if (sent.get(key) === encoded) return;
-    sent.set(key, encoded);
-    changed[key] = overview[key];
-    any = true;
-  };
-  for (const key of SECTIONS) take(key);
-  return any ? changed : undefined;
-}
 
 export const makeZeropsHqLink = (
   options: ZeropsHqLinkOptions,
@@ -659,7 +677,18 @@ export const makeZeropsHqLink = (
     const commands = yield* Effect.scope;
     let stated: ((message: KeyLinkUp) => Effect.Effect<void>) | undefined;
     const reportInventory =
-      options.inventory === undefined ? undefined : makeInventoryReporter(options.inventory);
+      options.inventory === undefined ? undefined : yield* makeInventoryReporter(options.inventory);
+    if (reportInventory !== undefined) yield* Effect.forkScoped(reportInventory.follow);
+    const values = options.values ?? (yield* memoryLinkValues());
+    const run = options.run;
+    // What this run sent of each up value but the overview and inventory: its version and JSON.
+    const upSent = new Map<UpValueKind, { readonly version: number; readonly json: string }>();
+    // What this run sent of the overview, the summary up value.
+    const summary = emptySummaryOutbox();
+    // Each sign-in this run told HQ, by login: when it was; the ones before the run are not told.
+    const toldSignIns = new Map(
+      Object.entries(options.signIns === undefined ? {} : yield* options.signIns.signedAt),
+    );
     const url = `${options.hqOrigin.replace(/^http/u, "ws").replace(/\/+$/u, "")}/api/mate/link`;
 
     /**
@@ -748,7 +777,7 @@ export const makeZeropsHqLink = (
       if (first._tag !== "open") {
         return Result.fail("closed" as const);
       }
-      const gitFingerprint = yield* options.gitFingerprint;
+      const acked = yield* values.acked;
       const observeFingerprint = yield* (
         options.observeFingerprint ?? Effect.succeed(Option.none<string>())
       );
@@ -760,7 +789,8 @@ export const makeZeropsHqLink = (
         key,
         serviceId: options.serviceId,
         origin,
-        ...(Option.isSome(gitFingerprint) ? { gitFingerprint: gitFingerprint.value } : {}),
+        run,
+        acked,
         ...(Option.isSome(observeFingerprint)
           ? { observeFingerprint: observeFingerprint.value }
           : {}),
@@ -810,12 +840,49 @@ export const makeZeropsHqLink = (
       // HQ counts nothing the Mate says before it admitted the key with its first state.
       const onceAnswered = <A, E>(effect: Effect.Effect<A, E>) =>
         Deferred.await(answered).pipe(Effect.andThen(effect));
+      // What HQ holds of this run's up values, from its `acked`: nothing goes up before it.
+      const hq: HqHolds = new Map();
+      const hqAcked = yield* Deferred.make<void>();
+      const onceAcked = <A, E>(effect: Effect.Effect<A, E>) =>
+        Deferred.await(hqAcked).pipe(Effect.andThen(effect));
+      /** The latest value of `kind`, sent unless HQ holds it; a new one raises its version. */
+      const offer = (kind: UpValueKind, json: string, frame: (version: number) => KeyLinkUp) =>
+        Effect.suspend(() => {
+          const last = upSent.get(kind);
+          const version =
+            last !== undefined && last.json === json ? last.version : (last?.version ?? 0) + 1;
+          if (hq.get(kind) === version) return Effect.void;
+          upSent.set(kind, { version, json });
+          hq.set(kind, version);
+          return send(frame(version));
+        });
       const overviewSent = yield* Deferred.make<void>();
       const inventory =
         reportInventory === undefined
           ? Effect.never
           : Deferred.await(overviewSent).pipe(
-              Effect.andThen(reportInventory((frame) => sendFrame(() => frame))),
+              Effect.andThen(reportInventory.open((frame) => sendFrame(() => frame), hq)),
+            );
+      // Each sign-in this run watched and has not told HQ yet.
+      const tellSignIns = (signIns: NonNullable<ZeropsHqLinkOptions["signIns"]>) =>
+        Effect.gen(function* () {
+          const by = yield* signIns.lastSigners;
+          for (const [login, at] of Object.entries(yield* signIns.signedAt)) {
+            const userId = by[login];
+            if (userId === undefined || toldSignIns.get(login) === at) continue;
+            yield* send({ type: "signed-in", login, userId, at });
+            toldSignIns.set(login, at);
+          }
+        });
+      const signedIn =
+        options.signIns === undefined
+          ? Effect.never
+          : onceAcked(
+              tellSignIns(options.signIns).pipe(
+                Effect.andThen(
+                  Stream.runForEach(options.signIns.changes, () => tellSignIns(options.signIns!)),
+                ),
+              ),
             );
       // The tasks' reports, from HQ's first state on, on a link whose HQ does automated Mates.
       const reporting =
@@ -825,27 +892,21 @@ export const makeZeropsHqLink = (
               Effect.flatMap((automated) => (automated ? tasks.run : Effect.never)),
             );
       // A wake per change, the ones heard while the overview is read or held back folded into one;
-      // the first is the whole overview every link opens with.
+      // the first looks at what HQ lacks of it.
       const woken = yield* Queue.dropping<void>(1);
       yield* Queue.offer(woken, undefined);
-      // What this link sent of each section, as JSON: a new link starts with nothing sent.
-      const sent = new Map<string, string>();
       const overviews = Effect.forever(
         Effect.gen(function* () {
           yield* Queue.take(woken);
           const overview = yield* options.overview;
           // Unread, it is read again at the next change.
           if (Option.isNone(overview)) return;
-          if (sent.size === 0) {
-            changedSections(overview.value, sent);
-            yield* send({ type: "overview", full: true, overview: overview.value });
-            yield* Deferred.succeed(overviewSent, undefined);
-          } else {
-            const sections = changedSections(overview.value, sent);
-            if (sections !== undefined) {
-              yield* send({ type: "overview", full: false, sections });
-            }
+          const frame = summaryFrameOf(overview.value, summary, hq.get("summary"));
+          if (frame !== undefined) {
+            hq.set("summary", frame.version);
+            yield* send(frame);
           }
+          yield* Deferred.succeed(overviewSent, undefined);
           // At most one frame per window: a change inside it waits for its end.
           yield* Effect.sleep(overviewEvery);
         }),
@@ -854,9 +915,19 @@ export const makeZeropsHqLink = (
       const health =
         options.health === undefined
           ? Effect.never
-          : Stream.runForEach(options.health, (value) => send({ type: "health", health: value }));
+          : Stream.runForEach(options.health, (value) =>
+              offer("health", JSON.stringify(value), (version) => ({
+                type: "health",
+                health: value,
+                version,
+              })),
+            );
       const attention = Stream.runForEach(options.attention, (value) =>
-        send({ type: "attention", attention: value }),
+        offer("attention", JSON.stringify(value), (version) => ({
+          type: "attention",
+          attention: value,
+          version,
+        })),
       );
       const afterState = (heard: Effect.Effect<void>, wait = HQ_TASK_HOLD) =>
         Deferred.await(answered).pipe(
@@ -877,6 +948,8 @@ export const makeZeropsHqLink = (
             yield* afterState(heard, Duration.millis(Math.max(0, remaining)));
           }).pipe(taskFrames.withPermit, Effect.forkChild({ startImmediately: true }));
         });
+      const heldAt = (kind: VersionOnlyKind, version: number | undefined) =>
+        version === undefined ? Effect.void : values.held(kind, version);
       const receive = (frame: KeyLinkDown): Effect.Effect<void> => {
         switch (frame.type) {
           case "auto-update-policy": {
@@ -899,23 +972,46 @@ export const makeZeropsHqLink = (
               Effect.flatMap((dead) => (dead ? send({ type: "key-refused" }) : Effect.void)),
               Effect.andThen(SubscriptionRef.set(state, Option.some(frame.mate))),
               Effect.andThen(options.linked?.(true) ?? Effect.void),
-              Effect.andThen(options.owner?.(frame.mate.ownerUserId ?? null) ?? Effect.void),
               Effect.andThen(SubscriptionRef.set(keyVerdict, undefined)),
               Effect.andThen(Ref.set(automatedHere, frame.mate.automated === true)),
               Effect.andThen(options.automation?.heard(frame.mate) ?? Effect.void),
               Effect.andThen(messages?.standingChanged ?? Effect.void),
-              Effect.andThen(options.chief?.(frame.mate.chief?.projectId ?? null) ?? Effect.void),
               Effect.andThen(Deferred.succeed(answered, undefined)),
               Effect.andThen(usage?.state(frame) ?? Effect.void),
             );
+          case "owner":
+            return values
+              .holdOwner(frame.version, frame.userId)
+              .pipe(Effect.andThen(options.owner?.(frame.userId) ?? Effect.void));
+          case "chief": {
+            const projectId = frame.chief?.projectId ?? null;
+            // Rotated first: a stop between the two rotates again, never misses it.
+            return (options.chief?.(frame.version, projectId) ?? Effect.void).pipe(
+              Effect.andThen(values.holdChief(frame.version, projectId)),
+            );
+          }
+          case "acked":
+            // Another run's versions name nothing this run sent.
+            return Effect.suspend(() => {
+              if (frame.run === run)
+                for (const [kind, version] of Object.entries(frame.values))
+                  hq.set(kind as UpValueKind, version);
+              return Deferred.succeed(hqAcked, undefined);
+            });
           case "git-credential":
-            return options.gitCredential(frame.credential);
+            // A revocation carries no version: the Mate holds none.
+            return options
+              .gitCredential(frame.credential)
+              .pipe(Effect.andThen(values.held("git-credential", frame.version)));
           case "observe-credential":
             return (options.observeCredential?.(frame.credential) ?? Effect.succeed(false)).pipe(
+              Effect.tap((ok) => (ok ? heldAt("observe-credential", frame.version) : Effect.void)),
               Effect.flatMap((ok) => send({ type: "observe-credential-ack", id: frame.id, ok })),
             );
           case "provider-keys":
-            return options.automation?.keysHeard(frame.keys, frame.model) ?? Effect.void;
+            return (options.automation?.keysHeard(frame.keys, frame.model) ?? Effect.void).pipe(
+              Effect.andThen(heldAt("provider-keys", frame.version)),
+            );
           case "task":
             return tasks === undefined
               ? Effect.void
@@ -1036,11 +1132,12 @@ export const makeZeropsHqLink = (
           Effect.raceFirst(Effect.raceFirst(relay, silence), Deferred.await(ending)),
           Effect.all(
             [
-              onceAnswered(overviews),
+              onceAcked(overviews),
               heard,
-              onceAnswered(attention),
-              onceAnswered(health),
+              onceAcked(attention),
+              onceAcked(health),
               inventory,
+              signedIn,
               ...(usage ? [onceAnswered(usage.run)] : []),
               reporting,
               // Ends HQ has not acknowledged, from its first state.
@@ -1255,6 +1352,7 @@ export const layer = (
       const observeCredential = yield* ZeropsObserveCredentialFile;
       const signIns = yield* ZeropsSignIns;
       const owner = yield* ZeropsMateOwner;
+      const linkValues = yield* ZeropsLinkValues;
       // The engine's conversations are the chats: V1's projections (a thread left running at the
       // flip among them) are never read.
       const attention = yield* ZeropsMateAttention;
@@ -1331,12 +1429,14 @@ export const layer = (
         end: connections.end,
         linked: connections.linked,
         heldSessions: connections.heldSessions,
-        // HQ's state is where the Mate learns whose it is: the one source behind `ZeropsMateOwner`.
+        // HQ's `owner` value is where the Mate learns whose it is: the one source behind `ZeropsMateOwner`.
         owner: owner.named,
+        values: linkValues,
+        run: yield* (yield* SecureRandom.SecureRandom).uuidV4().pipe(Effect.orDie),
+        signIns,
         gitCredential: credential.write,
         observeCredential: observeCredential.write,
         ...(mateState === undefined ? {} : { mateState }),
-        gitFingerprint: credential.fingerprint,
         observeFingerprint: observeCredential.fingerprint,
         // A moved Chief mark rotates every session on this engine, so each runs a fresh zcp.
         chief: (yield* makeChiefRestart({
@@ -1345,7 +1445,7 @@ export const layer = (
             ...list.unread,
           ]),
           deliver: engine.deliver,
-          keptChief: mateState?.keptChief ?? Option.none(),
+          keptVersion: Option.fromNullishOr(linkValues.kept.chief?.version),
         })).heard,
         automation: yield* ZeropsAutomation,
         tasks: yield* ZeropsTasks,

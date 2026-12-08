@@ -2,14 +2,14 @@
  * ZeropsChiefRestart — a moved Chief mark reaches zcp (spec-mate §2.11, §3.11, TC-18).
  *
  * zcp reads the organisation's Chief mark once, when it starts, and runs inside each provider
- * session. So when HQ's `state` names a Chief other than the last one this process heard
+ * session. So when HQ's `chief` link value comes at a version other than the one the Mate held
  * (`ZeropsHqLink`'s `chief`), every conversation the engine holds is told to rotate its session
  * (`RotateSession{reason:"chief", fresh:false}`, through `MateEngineService.deliver`). The engine
  * closes the session between turns, never under a running one, and opens the next resuming the
  * same thread, with a fresh zcp. A rotation does not wait for the agent's background work: that
  * work ends as lost (`decide.rotate.test.ts`).
  *
- * The first state a process hears is compared with the Chief its state file kept from the last run; with none kept it restarts nothing.
+ * The first value a process hears is compared with the version the Mate kept (`ZeropsLinkValues`); with none kept it restarts nothing.
  * Each delivery carries `chief:<conversation>:<millisecond this process began hearing>:<change number>`: one id per mark
  * change, so a return to an earlier Chief rotates again and is not answered by the old receipt. A conversation that refuses (archived) or cannot record now is passed over.
  *
@@ -40,31 +40,31 @@ export interface ChiefRestartDeps {
     commandId: CommandId,
     principal: Principal,
   ) => Effect.Effect<unknown, { readonly message: string }>;
-  /** The project the Chief mark named in the state kept from the last run (`ZeropsMateStateFile`). */
-  readonly keptChief: Option.Option<string | null>;
+  /** The version of the Chief value the Mate kept from before (`ZeropsLinkValues`). */
+  readonly keptVersion: Option.Option<number>;
 }
 
 export interface ChiefRestart {
-  /** The project HQ's Chief mark names in a `state`, or none. */
-  readonly heard: (projectId: string | null) => Effect.Effect<void>;
+  /** HQ's Chief value at `version`: the project its mark names, or none. */
+  readonly heard: (version: number, projectId: string | null) => Effect.Effect<void>;
 }
 
 export const makeChiefRestart = (deps: ChiefRestartDeps) =>
   Effect.gen(function* () {
-    // None until the first state, which then only records, when the last run kept no Chief.
-    const lastChief = yield* Ref.make(deps.keptChief);
+    // None until the first value, which then only records, when the Mate kept no Chief.
+    const lastVersion = yield* Ref.make(deps.keptVersion);
     // One id per mark change, across restarts of this process too: a return to an earlier Chief
     // is a new change, never answered by the old change's receipt.
     const run = yield* Clock.currentTimeMillis;
     const changes = yield* Ref.make(0);
     return {
-      heard: (projectId) =>
+      heard: (version, projectId) =>
         Effect.gen(function* () {
-          const last = yield* Ref.getAndSet(lastChief, Option.some(projectId));
-          if (Option.isNone(last) || last.value === projectId) return;
+          const last = yield* Ref.getAndSet(lastVersion, Option.some(version));
+          if (Option.isNone(last) || last.value === version) return;
           const change = yield* Ref.updateAndGet(changes, (n) => n + 1);
           yield* Effect.logInfo("zerops chief mark moved: every session rotates", {
-            from: last.value,
+            version,
             to: projectId,
           });
           for (const conversationId of yield* deps.conversations) {

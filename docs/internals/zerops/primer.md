@@ -34,8 +34,8 @@
   before it is compared with one, never compared as text.
 - A Mate's **owner** is the person HQ records on it: its maker, then whoever signs its agent in, or
   the person a hand-over names; a registered Chief's is its registered person. Only HQ keeps it. The
-  Mate and the web read it from HQ (`ownerUserId`), never from the Zerops `OWNER` override or a
-  login's signer; the Mate only reports its sign-ins (`lastSignedInAt`).
+  Mate and the web read it from HQ (the Mate as the `owner` link value), never from the Zerops
+  `OWNER` override or a login's signer; the Mate only reports its sign-ins (`signed-in`).
 - A person's **reach** in a Mate (`mateReach`) opens four **doors** from two answers of HQ's
   ticket: whether they operate its conversation, and their Zerops role on its project. **read** is
   the conversation and what Zerops shows Read only; **work** is what Zerops' Full access gives,

@@ -48,6 +48,7 @@ import * as ZeropsGitCredentialModule from "./ZeropsGitCredential.ts";
 import * as ZeropsObserveCredentialFileModule from "./ZeropsObserveCredentialFile.ts";
 import * as ZeropsProjectFeedModule from "./ZeropsProjectFeed.ts";
 import * as ZeropsMateChangesModule from "./ZeropsMateChanges.ts";
+import * as ZeropsLinkValuesModule from "./ZeropsLinkValues.ts";
 import * as ZeropsMateOwnerModule from "./ZeropsMateOwner.ts";
 import * as ZeropsMateKeyModule from "./ZeropsMateKey.ts";
 import { mateAutoUpdatePolicyLayer } from "./MateAutoUpdatePolicy.ts";
@@ -74,8 +75,9 @@ import * as ZeropsTurnAdmissionModule from "./ZeropsTurnAdmission.ts";
 
 /**
  * The Mate's own project feed, with the project key it reads Zerops with: read by the Mate in a
- * Zerops container, empty elsewhere. It carries the one `ZeropsMateOwner` out with it: the link
- * writes HQ's owner there, offboarding reads it.
+ * Zerops container, empty elsewhere. It carries the one `ZeropsMateOwner` and the
+ * `ZeropsLinkValues` it starts from out with it: the link writes HQ's owner there, offboarding
+ * reads it.
  */
 export const ZeropsProjectFeedLive = Layer.unwrap(
   Effect.gen(function* () {
@@ -88,6 +90,7 @@ export const ZeropsProjectFeedLive = Layer.unwrap(
 ).pipe(
   Layer.provideMerge(ZeropsMateKeyModule.layer),
   Layer.provideMerge(ZeropsMateOwnerModule.layer),
+  Layer.provideMerge(ZeropsLinkValuesModule.layer),
 );
 
 /**

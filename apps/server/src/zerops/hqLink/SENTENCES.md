@@ -1,8 +1,11 @@
 next: HL29
 
+- HL+1 — A relink sends only the up values HQ's acked does not hold of this run: one it holds at the last version goes in no frame, one it holds at another goes again, and the overview changed meanwhile goes as its sections; breaks: every relink sends HQ the whole Mate, or HQ misses a value it never stored
+- HL+2 — After the server restarts with a new run every up value goes whole from version 1, whatever HQ holds of another run; breaks: a restarted Mate leaves HQ on the values of the run before
+- HL+3 — A sign-in this run watched goes to HQ once as signed-in with its login, signer and time, one made while no link was up on the next link, and none from before the run; breaks: HQ never learns who signed a login in, or hears the same sign-in on every link
 - HL28 — A change in what the stage halves run goes up as its own section, an unchanged one goes up in no frame, and a link whose overview carries none sends none; breaks: Sites names the version before the Accept
 - HL20 — The Mate reads the contract 2 inventory from zcp's last stdout line with all its copy facts; breaks: HQ loses the address of a running copy
-- HL21 — Each connection reads and sends a whole inventory after the overview with a later time than the prior report; breaks: HQ keeps the previous inventory or the Mate speaks before the overview
+- HL21 — zcp's whole inventory is read once in a server run and again at its lease answers, never because a link opened, and goes up after the overview, with a later time than the prior report, to each link whose HQ does not hold it; breaks: every relink asks zcp for the whole inventory, or the Mate speaks before the overview
 - HL22 — An equal inventory waits for a changed line or host; breaks: a fresh read time alone floods the link
 - HL23 — A writer stopping sends the last inventory with a later time and the writer withdrawn; breaks: a writer-only change asks zcp or leaves a ready Draft working
 - HL24 — A failed inventory read leaves the link and the last report standing; breaks: zcp going down clears HQ's work or takes the Mate offline
@@ -12,8 +15,8 @@ next: HL29
 - HL18 — The dial names the Mate's version and service to HQ in its upgrade headers, and leaves out one that is empty or holds a character outside a plain version's; breaks: HQ cannot tell which build a refused Mate runs, or a stray character in a version fails every dial and the Mate never links
 - HL19 — A change in who is connected goes up as its own section, and a link whose overview carries none sends none; breaks: HQ keeps showing people in a Mate they left
 - HL17 — A stand-up that changed goes up as its own section, also when it is no longer failed, and a link whose overview carries none sends none; breaks: HQ keeps showing a stand-up failure that was run again and stood
-- HL1 — A link opens at HQ's link address with the project's key in its first frame and nothing in the URL, answers only pings until HQ's first state, then sends the whole overview, and the next link presents the key the container holds then
-- HL2 — A link's hello names the fingerprint of the Git credential the Mate holds, read from the keeper at every dial, and none while it holds none
+- HL1 — A link opens at HQ's link address with the project's key in its first frame and nothing in the URL, answers only pings until HQ's first state and what it holds of the run, then sends the whole overview, and the next link presents the key the container holds then
+- HL2 — A link's hello names the server's run and the version of each down value the Mate holds, read at every dial: a value HQ sends is held at its version once its writer kept it, and named in the next hello; breaks: HQ sends every value again on each link, or names one the Mate never kept
 - HL3 — A Mate whose public origin is unknown dials nothing and says its link is withheld for it, and one whose container holds no key dials nothing until a key appears
 - HL4 — A link whose HQ sends no state within 30 s of opening is closed and dialled again, its pings answered meanwhile, while an admitted link is kept until it closes
 - HL5 — A link that hears nothing for three of the ping intervals HQ announced is closed and dialled again though its socket never reports closed, and a superseded link's deadline never closes its successor
