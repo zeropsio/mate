@@ -1251,8 +1251,8 @@ const saidOnce = (parts: ReadonlyArray<string | null | undefined>): string =>
  * is the reader's mark on its phase mark. Its end is never the act it needs: the colleague it
  * waits on as a mark (where its lead is not already that person), then where its work stands in
  * one quiet word — a change under way by its Work's word, where its lane's heading does not say
- * its hold; a merged one by where Stage stands
- * with it; a task by its card's word where it has one (`TaskLife.standing`). A change led by the
+ * its hold; a merged one by where Stage stands with it; a task by its card's word where it has
+ * one (`TaskLife.standing`). A change led by the
  * person it waits on says where it stands while they hold it (`heldMoveStanding`). A failure says
  * itself in its ink wherever it stands; a press of the reader's under way, its word. Under a lane's
  * heading (`heading`) its word never says that heading's name again: its phase mark and number say it.
