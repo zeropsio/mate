@@ -18,7 +18,7 @@ import { Atom } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import { useProjection } from "~/zerops/accountData";
-import { useReleaseOffer, type ReleaseOffer } from "./ZeropsReleaseVerb";
+import type { ReleaseOffer } from "./ZeropsReleaseVerb";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useProjectRoleOffers } from "~/zerops/usePlatformCapabilities";
 import { StopVaultDrawer } from "./vault/StopVault";
@@ -260,7 +260,8 @@ export function ZeropsStopDetailPage({
   const groupName = useProjectName(groupId);
   const pill = <ProjectPagePill groupId={groupId} page="place" projectName={groupName} />;
   // A Git place's line, as every surface says it: production's one, or the stage of its name.
-  const places = useApplicationPlaces(groupId).places;
+  const application = useApplicationPlaces(groupId);
+  const { places } = application;
   if (environment?.target.kind === "zerops") {
     const notice = withheldProjectNotice(
       inventory,
@@ -284,6 +285,7 @@ export function ZeropsStopDetailPage({
         key={environment.target.projectId}
         pill={pill}
         projectId={environment.target.projectId}
+        release={application.release}
       />
     );
   }
@@ -377,10 +379,13 @@ function ZeropsProjectStopDetailPage({
   groupId,
   projectId,
   pill,
+  release,
 }: {
   readonly groupId: string;
   readonly projectId: ProjectId;
   readonly pill: React.ReactNode;
+  /** The application's next release, as its places read it (`useApplicationPlaces`). */
+  readonly release: Parameters<typeof ZeropsStopPane>[0]["release"];
 }) {
   const recipeFailure = useHqAppFailure(groupId);
   // Whether HQ has answered the application's detail (its recipe, its releases), or said why not.
@@ -445,7 +450,6 @@ function ZeropsProjectStopDetailPage({
     production && withheld === null ? declared?.services : undefined,
     expandedReleases,
   );
-  const release = useReleaseOffer(groupId, flow?.productionRelease);
   const openReview = useOpenReview();
   const stopGroupName = useProjectName(groupId);
   const pageTitle =

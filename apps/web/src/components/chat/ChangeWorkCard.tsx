@@ -40,7 +40,7 @@ import { useContext, useMemo, useState } from "react";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useHqAddress } from "../../zerops/projectFlows";
-import { useOpenPutLive, usePutLiveOffered } from "../../zerops/putLive";
+import { useOpenPutLive } from "../../zerops/putLive";
 import { useAddEnvironment, useEnvironmentOffers } from "../../zerops/useAddEnvironment";
 import { useChangeReviewPress } from "../../zerops/changeActs";
 import { openSiteInPanel } from "../../zerops/openInMatePanel";
@@ -56,13 +56,13 @@ import { githubConnectLocation } from "../zerops/gitMirror.logic";
 import { ChangeCard } from "../zerops/process/ChangeCard";
 import { FoldedWorkRow, WorkCard, type WorkCardMenuItem } from "../zerops/process/WorkCard";
 import { useChangeReviewRead } from "../zerops/review/reviewReads";
-import { useReleaseOffer } from "../zerops/ZeropsReleaseVerb";
 import { useProjectName } from "../../zerops/projectDoor";
 import { useApplicationAddresses } from "../zerops/system/useApplicationAddresses";
 import { useApplicationPlaces } from "../zerops/system/useApplicationPlaces";
 import { ChapterTaskContext } from "./chapterTask";
 import type { ResultRow } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
+import { useProjectOffers, useProjectRelease } from "~/zerops/projectDoor";
 
 type ChangeOfRow = NonNullable<ResultRow["change"]>;
 type ChangeTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
@@ -415,8 +415,8 @@ interface ChatCardProps {
 function useChangeCardFacts(change: ChangeOfRow): ChangeCardFacts {
   const { link } = change;
   const app = useProjectName(link.appId) ?? link.repo;
-  const releaseOffered = useReleaseOffer(link.appId).offered;
-  const putLiveOffered = usePutLiveOffered(link.appId);
+  const releaseOffered = useProjectRelease(link.appId).offered;
+  const putLiveOffered = useProjectOffers(link.appId).putLive;
   // HQ offers the release (`projectRelease`), else setting Production up (`projectOffers`).
   const releaseAction = releaseOffered ? "release" : putLiveOffered ? "put-live" : undefined;
   const stage = useEnvironmentOffers()(link.appId)?.stage === true;

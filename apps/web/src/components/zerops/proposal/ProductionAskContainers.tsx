@@ -1,5 +1,5 @@
 import { useAppWork } from "~/zerops/useAppWork";
-import { useReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
+import { useProjectRelease } from "~/zerops/projectDoor";
 import { releaseOfferRows } from "../review/ZeropsReview.logic";
 /**
  * The release offer reads HQ's plan and how releases made since the ask ended. Its action opens
@@ -101,7 +101,7 @@ export function ReleaseOfferAsk({
   const flow = useAskFlow(groupId, reading);
   const ended = useAppReleaseEnded(reading ? groupId : undefined);
   const work = useAppWork(reading ? (groupId ?? null) : null);
-  const offered = useReleaseOffer(reading ? (groupId ?? "") : "").offered;
+  const offered = useProjectRelease(reading ? (groupId ?? "") : "").offered;
   const release = work.answer?.release;
   const carried = releaseOfferRows(work) ?? [];
   const mates = useZeropsReviewMates(groupId);
