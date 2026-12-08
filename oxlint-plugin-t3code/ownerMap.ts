@@ -172,19 +172,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`releaseStepFacts` or `releaseMeterOf` from `@t3tools/client-runtime/zerops/work/releaseSteps`",
   },
   {
-    concept: "role answers",
-    owner: [
-      `${RUNTIME}/teamRoles.ts`,
-      `${SHARED}/zeropsPermissions.ts`,
-      `${SHARED}/zeropsRoles.ts`,
-      `${SHARED}/mateReach.ts`,
-    ],
-    answer: ["viewerOffers", "teamActions", "mateReach"],
-    derive: ["roleAtLeast"],
-    inputs: { reader: `${RUNTIME}/teamRoles.ts`, fields: ["ClientUser.roleCode"] },
-    wireTypes: ["HqMoveRefusals", "HqMoveTo"],
-  },
-  {
     concept: "browser-stored state",
     owner: [`${WEB}/lib/storedState.ts`],
     answer: ["storedStore", "storedValue"],
@@ -270,38 +257,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "HqOutsideEnvironment",
       "RecipeTierResponse",
     ],
-  },
-  {
-    concept: "spend",
-    owner: [`${PROJECTIONS}/projectSpend.ts`],
-    answer: [
-      "computeSpend",
-      "placeSpend",
-      "spendState",
-      "joinSpend",
-      "placeTotals",
-      "spendPartsOf",
-      "automatedSpendByMate",
-      "monthSpend",
-      "usageCostsHidden",
-    ],
-    derive: [],
-    restricted: [
-      "spendLine",
-      "spendMeter",
-      "automatedBudget",
-      "spendProjectIds",
-      "tokenSpendByDay",
-    ],
-    inputs: {
-      reader: `${PROJECTIONS}/projectSpend.ts`,
-      fields: [
-        "UsageReportGroup.costUsdNanos",
-        "HqTaskLimitsView.spentThisMonthUsd",
-        "HqTaskLimitsView.monthlyBudgetUsd",
-      ],
-    },
-    read: "`spendState`, `automatedSpendByMate` or `monthSpend` from `@t3tools/client-runtime/data`",
   },
   {
     concept: "HQ Settings read hosts",

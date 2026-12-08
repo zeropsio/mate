@@ -24,7 +24,6 @@ import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine"
 import {
   BADGE_WORDS,
   isPending,
-  projectPeople,
   levelOf,
   mayHide,
   memberFace,
@@ -330,20 +329,79 @@ export function overviewPeople(
 ) {
   const { places, ...base } = input;
   if (places === undefined) return { kind: "reading" } as const;
-  if (places.length === 0) {
-    const byRole = projectPeople({ ...base, projects: places, viewer: undefined });
-    if (byRole.kind !== "people") return byRole;
-    return {
-      kind: "people",
-      people: byRole.people.filter(({ pending }) => !pending),
-    } as const;
-  }
   const table = accessTable({ ...base, projects: places, viewer: undefined });
   if (table.kind !== "table") return table;
+  return { kind: "people", people: projectPeopleList(table, base.viewerUserId).all } as const;
+}
+
+const ROLE_ROWS = [
+  {
+    role: "owners-admins",
+    title: "Owners and Admins",
+    line: "Change everything here and who reaches it",
+  },
+  {
+    role: "BASIC_USER",
+    title: "Works on every project",
+    line: "Change places and Mates, not access",
+  },
+  {
+    role: "READ_ONLY",
+    title: "Reads every project",
+    line: "Read places and Mates here",
+  },
+  {
+    role: "mate-owner",
+    title: "Mate owners",
+    line: "Reach the Mates they own here",
+  },
+] as const;
+
+function byRole(role: ZeropsOrgRole, row: AccessRow | undefined, hasPlaces: boolean) {
+  if (role === "OWNER" || role === "ADMIN") return "owners-admins";
+  if (role !== "NO_ACCESS") return row !== undefined || !hasPlaces ? role : null;
+  if (
+    row !== undefined &&
+    row.cells.every(({ level }) => level === "none" || level === "unknown" || level === "owner")
+  )
+    return "mate-owner";
+  return null;
+}
+
+/**
+ * The project's people as the Access tab draws them: each organization role's group, then those
+ * given places one by one (`granted`). The Overview's Access count is this list's size.
+ */
+export function projectPeopleList(
+  table: Extract<AccessTableView, { readonly kind: "table" }>,
+  viewerUserId: string | null,
+) {
+  const roles = Map.groupBy(
+    [
+      ...table.rows,
+      ...table.candidates.map((person) => ({
+        ...person,
+        key: person.clientUserId,
+        you: person.userId === viewerUserId,
+      })),
+    ],
+    (person) =>
+      byRole(
+        person.organizationRole,
+        "cells" in person ? person : undefined,
+        table.columns.length > 0,
+      ),
+  );
+  const granted = (roles.get(null) ?? []).flatMap((person) => ("cells" in person ? [person] : []));
+  const groups = ROLE_ROWS.flatMap(({ role, title, line }) => {
+    const people = roles.get(role);
+    return people === undefined ? [] : [{ role, title, line, people }];
+  });
   return {
-    kind: "people",
-    people: table.rows.filter(({ pending }) => !pending),
-  } as const;
+    groups,
+    granted,
+    all: [...groups.flatMap(({ people }) => people), ...granted],
+  };
 }
 
 export function cellChoices(role: ZeropsOrgRole, level: CellLevel): ReadonlyArray<CellChoiceEntry> {
