@@ -253,6 +253,7 @@ function placedMate(candidate: CandidateRow, birthId?: string): MenuMate {
     birth: null,
     intent: undefined,
     placement,
+    automated: false,
     visibility: "open",
   };
 }
@@ -268,6 +269,7 @@ function quinnMember(phase: ComingPhase, quinn: CandidateRow | undefined): MenuM
       birth: phase === "stopped" ? QUINN_STOPPED_BIRTH : quinnBirth(null),
       intent: QUINN_INTENT,
       placement: null,
+      automated: false,
       visibility: "open",
     };
   if (quinn === undefined) return undefined;
@@ -280,6 +282,7 @@ function quinnMember(phase: ComingPhase, quinn: CandidateRow | undefined): MenuM
       birth: quinnBirth(quinn.project.id),
       intent: QUINN_INTENT,
       placement: placementOf(quinn, QUINN_BIRTH_ID),
+      automated: false,
       visibility: "open",
     };
   return placedMate(quinn, QUINN_BIRTH_ID);

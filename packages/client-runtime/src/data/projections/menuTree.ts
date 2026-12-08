@@ -56,6 +56,8 @@ export interface MenuMate {
   readonly intent: BirthIntent | undefined;
   /** HQ's placement of its project; `null` before the hello. */
   readonly placement: PlacementValue | null;
+  /** `mate.automated`: HQ's mark, its Mate record's or while it has none its birth's plan. */
+  readonly automated: boolean;
   /** Whether it opens for the person or is only listed, as HQ says; never a filter. */
   readonly visibility: MateVisibility | "unknown";
 }
@@ -188,18 +190,53 @@ const byClock = (left: MenuMate, right: MenuMate) =>
 const TIER_RANK = { stage: 0, production: 1 } as const;
 
 /**
- * Each birth joined to the placement of its Mate (`mate.birthId`) or of its project, and each
- * placement no birth holds: one member each.
+ * The Mates of an application, as HQ lists them (`mates`): its one list, each once, the reader's
+ * own Chief held out by HQ. A member's birth and placement are HQ's records it names; a placement
+ * that records no Mate is no Mate's, so an open birth on a plain project is drawn from its birth.
  */
-function matesOf(
+function listedMatesOf(
+  app: HqAppValue,
+  inApp: ReadonlyArray<{ readonly id: string; readonly value: PlacementValue }>,
+  visibilityOf: (projectId: string | null) => MenuMate["visibility"],
+): ReadonlyArray<MenuMate> {
+  return (app.mates ?? []).map((mate): MenuMate => {
+    const birth =
+      mate.birthId === undefined
+        ? null
+        : ((app.births ?? []).find((candidate) => candidate.id === mate.birthId) ?? null);
+    const placement =
+      mate.projectId === null
+        ? null
+        : (inApp.find(({ id, value }) => id === mate.projectId && value.mate != null)?.value ??
+          null);
+    return {
+      kind: "mate",
+      key: mate.key,
+      projectId: mate.projectId,
+      bornAt: mate.bornAt,
+      birth,
+      intent: birth === null ? undefined : readBirthIntent(birth.intent),
+      placement,
+      automated: mate.automated,
+      visibility: visibilityOf(mate.projectId),
+    };
+  });
+}
+
+/**
+ * The Mates in no application, for which HQ sends no list: each birth in no application joined to
+ * the placement of its Mate (`mate.birthId`) or of its project, and each placement no birth holds,
+ * one member each, with no Chief among them (`heldOutChief`). The applications' Mates are HQ's
+ * (`listedMatesOf`).
+ */
+function looseMatesOf(
   births: ReadonlyArray<HqBirthValue>,
   placements: ReadonlyArray<{ readonly id: string; readonly value: PlacementValue }>,
   visibilityOf: (projectId: string | null) => MenuMate["visibility"],
+  viewer: string | undefined,
 ): ReadonlyArray<MenuMate> {
   const taken = new Set<string>();
   const born = births.map((birth): MenuMate => {
-    // Only a placement that records a Mate is this birth's row: a plain project's holds none, so
-    // its open birth is drawn as the member it is, with its own Continue and Delete.
     const placed = placements.find(
       ({ id, value }) =>
         value.mate?.birthId === birth.id ||
@@ -207,14 +244,16 @@ function matesOf(
     );
     if (placed !== undefined) taken.add(placed.id);
     const projectId = placed?.id ?? birth.projectId ?? null;
+    const intent = readBirthIntent(birth.intent);
     return {
       kind: "mate",
       key: birth.id,
       projectId,
       bornAt: birth.startedAt,
       birth,
-      intent: readBirthIntent(birth.intent),
+      intent,
       placement: placed?.value ?? null,
+      automated: (placed?.value.mate?.automated ?? intent?.automated) === true,
       visibility: visibilityOf(projectId),
     };
   });
@@ -230,17 +269,18 @@ function matesOf(
             birth: null,
             intent: undefined,
             placement: value,
+            automated: value.mate.automated === true,
             visibility: visibilityOf(id),
           },
         ],
   );
-  return [...born, ...recorded].sort(byClock);
+  return [...born, ...recorded].filter((member) => !heldOutChief(member, viewer)).sort(byClock);
 }
 
 /**
- * Whether a member is a Chief no menu list holds, by HQ's Chief fields alone: the viewer's own Chief
- * (`person.chief: "mine"`, or a Chief birth the viewer made), which the menu's header draws, and
- * another person's placed Chief. Another person's Chief birth is a member where HQ places it: HQ
+ * Whether a Mate in no application is a Chief no menu list holds, by HQ's Chief fields alone: the
+ * viewer's own Chief (`person.chief: "mine"`, or a Chief birth the viewer made), which the menu's
+ * header draws, and another person's placed Chief. Another person's Chief birth is a member: HQ
  * sends one only while it is unregistered, for whoever its project reaches to continue it. While the
  * viewer is unread, a Chief birth is held out: it may be their own.
  */
@@ -307,11 +347,7 @@ export const menuTree: Projection<string, MenuTree> = {
           };
         });
       const targets = new Set(environments.flatMap(({ projectId }) => projectId ?? []));
-      const mates = matesOf(
-        app.births ?? [],
-        inApp.filter((placed) => !targets.has(placed.id)),
-        visibilityOf,
-      );
+      const mates = listedMatesOf(app, inApp, visibilityOf);
       const held = new Set(mates.flatMap(({ projectId }) => projectId ?? []));
       const others = inApp
         .filter(({ id: projectId }) => !targets.has(projectId) && !held.has(projectId))
@@ -322,11 +358,7 @@ export const menuTree: Projection<string, MenuTree> = {
           projectId,
           placement: value,
         }));
-      const members: ReadonlyArray<MenuMember> = [
-        ...environments,
-        ...others,
-        ...mates.filter((member) => !heldOutChief(member, viewer)),
-      ];
+      const members: ReadonlyArray<MenuMember> = [...environments, ...others, ...mates];
       const hiddenEnvironments = app.hiddenEnvironments ?? [];
       if (
         members.length === 0 &&
@@ -349,10 +381,11 @@ export const menuTree: Projection<string, MenuTree> = {
         (right.createdAt ?? "").localeCompare(left.createdAt ?? "") ||
         left.id.localeCompare(right.id),
     );
-    const loose = matesOf(
+    const loose = looseMatesOf(
       ungroupedBirths,
       placements.filter(({ value }) => value.appId == null || !listedApps.has(value.appId)),
       visibilityOf,
+      viewer,
     );
     const scope = projectsScope(orgId);
     const platform: ProjectValue[] = [];
@@ -379,7 +412,7 @@ export const menuTree: Projection<string, MenuTree> = {
     return withVisibilities({
       state: "known",
       groups,
-      ungrouped: loose.filter((member) => !heldOutChief(member, viewer)),
+      ungrouped: loose,
       platform,
       undrawn: appsComplete ? apps.flatMap(({ id }) => (drawn.has(id) ? [] : [id])) : [],
       listsNothing:

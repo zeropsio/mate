@@ -79,6 +79,47 @@ export function matePlacement(
   };
 }
 
+/**
+ * HQ's list of an application's Mates (`mates`), as HQ lists them: each Mate its births make,
+ * then each placed Mate no birth holds.
+ */
+function matesListed(app: App, placements: ReadonlyArray<Placement>): App["mates"] {
+  const placed = placements.filter(
+    (placement) =>
+      placement.appId === app.id &&
+      placement.mate != null &&
+      placement.kind !== "stage" &&
+      placement.kind !== "production",
+  );
+  const taken = new Set<string>();
+  const born = (app.births ?? []).map((birth) => {
+    const mate = placed.find(
+      (placement) => birth.projectId != null && placement.projectId === birth.projectId,
+    );
+    if (mate !== undefined) taken.add(mate.projectId);
+    return {
+      key: birth.id,
+      projectId: mate?.projectId ?? birth.projectId ?? null,
+      birthId: birth.id,
+      automated: mate?.mate?.automated === true,
+      coming: true,
+      bornAt: createdAt,
+    };
+  });
+  return [
+    ...born,
+    ...placed
+      .filter((placement) => !taken.has(placement.projectId))
+      .map((placement) => ({
+        key: placement.projectId,
+        projectId: placement.projectId,
+        automated: placement.mate?.automated === true,
+        coming: false,
+        bornAt: createdAt,
+      })),
+  ];
+}
+
 export function zeropsProject(
   id: string,
   name: string,
@@ -187,7 +228,7 @@ export function projectEvidence({
                 apps.map((value) => ({
                   family: "hqApp",
                   id: value.id,
-                  value,
+                  value: { ...value, mates: value.mates ?? matesListed(value, placements) },
                   revision: hqVersion,
                 })),
               ),

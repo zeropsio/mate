@@ -89,10 +89,26 @@ function treeOf(
   return menuTree.derive(readsOfState(state), ORG);
 }
 
+/** One of an application's Mates as HQ lists it (`mates`). */
+const listing = (
+  key: string,
+  projectId: string | null,
+  bornAt: string,
+  more: { readonly birthId?: string; readonly automated?: boolean } = {},
+) => ({
+  key,
+  projectId,
+  automated: more.automated ?? false,
+  coming: more.birthId !== undefined,
+  bornAt,
+  ...(more.birthId === undefined ? {} : { birthId: more.birthId }),
+});
+
 const app = (
   id: string,
   createdAt: string,
   environments: NonNullable<HqAppValue["environments"]> = [],
+  mates: NonNullable<HqAppValue["mates"]> = [],
 ): Row => ({
   family: "hqApp",
   id,
@@ -104,6 +120,7 @@ const app = (
     contents: { empty: false, deletingProjectIds: [] },
     projectIds: [],
     births: [],
+    mates,
     environments,
     changes: [],
     releaseOffer: null,
@@ -180,8 +197,21 @@ it("PJ113: A birth and the Mate born of it are one member under the birth's id, 
 // witness: packages/client-runtime/src/data/projections/menuTree.ts | (right.createdAt ?? "").localeCompare(left.createdAt ?? "") || → (left.createdAt ?? "").localeCompare(right.createdAt ?? "") ||
 it("PJ114: Groups are HQ's applications in their creation order and members keep HQ's order from the first frame; breaks: the menu reorders when the roster or a Mate arrives", () => {
   const records = [
-    app("alpha", "2026-10-02T00:00:00.000Z"),
-    app("beta", "2026-10-01T00:00:00.000Z"),
+    app(
+      "alpha",
+      "2026-10-02T00:00:00.000Z",
+      [],
+      [listing("bea", "bea", "2026-10-05T00:00:00.000Z")],
+    ),
+    app(
+      "beta",
+      "2026-10-01T00:00:00.000Z",
+      [],
+      [
+        listing("zed", "zed", "2026-10-03T00:00:00.000Z"),
+        listing("ann", "ann", "2026-10-04T00:00:00.000Z"),
+      ],
+    ),
     placed("zed", "beta", "2026-10-03T00:00:00.000Z"),
     placed("ann", "beta", "2026-10-04T00:00:00.000Z"),
     placed("bea", "alpha", "2026-10-05T00:00:00.000Z"),
@@ -434,7 +464,18 @@ it("PJ174: An organization whose applications the tree draws none of is the pers
       false,
       0,
     ],
-    ["an open birth in the application", [holding({ births: [openBirth] })], [], false, 1],
+    [
+      "an open birth in the application",
+      [
+        holding({
+          births: [openBirth],
+          mates: [listing("b-open", null, openBirth.startedAt, { birthId: "b-open" })],
+        }),
+      ],
+      [],
+      false,
+      1,
+    ],
     ["an open birth in no application", [empty, birth("b-loose", null)], [], false, 0],
     [
       "the own Chief's birth in the application",
@@ -494,6 +535,7 @@ it("PJ125: An application whose stages and productions the person reaches none o
     birth: null,
     intent: undefined,
     placement: null,
+    automated: false,
     visibility: "open",
   };
   const outside = member({
@@ -569,16 +611,50 @@ it("PJ127: A Mate member of the menu opens when HQ's entry says the person opera
   expect(menuMateVisibilities(tree).get("v2")).toBe("open");
 });
 
-// witness: packages/client-runtime/src/data/projections/menuTree.ts | (value.mate != null && birth.projectId != null && id === birth.projectId), → (birth.projectId != null && id === birth.projectId),
+// witness: packages/client-runtime/src/data/projections/menuTree.ts | : (inApp.find(({ id, value }) => id === mate.projectId && value.mate != null)?.value ?? → : (inApp.find(({ id }) => id === mate.projectId)?.value ??
 it("PJ140: An open birth on a project HQ holds with no Mate is that project's member, drawn from its birth with no placement, and no plain row stands beside it; breaks: a setup stopped early reads as No Mate yet and its Continue and Delete cannot be reached", () => {
   const shop = app("shop", "2026-10-01T00:00:00.000Z");
   const held = placed("plain", "shop", "2026-11-01T10:02:00.000Z");
   const records = [
-    { ...shop, value: { ...(shop.value as object), births: [birth("b1", "plain").value] } },
+    {
+      ...shop,
+      value: {
+        ...(shop.value as object),
+        births: [birth("b1", "plain").value],
+        mates: [listing("b1", "plain", "2026-11-01T10:00:00.000Z", { birthId: "b1" })],
+      },
+    },
     { ...held, value: { ...(held.value as object), kind: "plain", mate: null } },
   ] as ReadonlyArray<Row>;
   const members = treeOf(records).groups[0]?.members ?? [];
   expect(members.map((member) => [member.kind, member.key, member.placement === null])).toEqual([
     ["mate", "b1", true],
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/menuTree.ts | automated: mate.automated, → automated: placement?.mate?.automated === true,
+it("PJ252: A project's Mates are HQ's list in HQ's order, a Mate still being made included, and its automated Mates are members, marked by HQ's mark; breaks: an automated Mate being made reads as a person's", () => {
+  const records = [
+    app(
+      "orchard",
+      "2026-10-01T00:00:00.000Z",
+      [],
+      [
+        listing("b-auto", null, "2026-10-02T00:00:00.000Z", { birthId: "b-auto", automated: true }),
+        listing("theo", "theo", "2026-10-03T00:00:00.000Z"),
+        listing("auto", "auto", "2026-10-04T00:00:00.000Z", { automated: true }),
+      ],
+    ),
+    { ...birth("b-auto", null), value: { ...(birth("b-auto", null).value as object) } },
+    placed("theo", "orchard", "2026-10-03T00:00:00.000Z"),
+    placed("auto", "orchard", "2026-10-04T00:00:00.000Z"),
+  ] as ReadonlyArray<Row>;
+  const members = treeOf(records).groups[0]?.members ?? [];
+  expect(
+    members.flatMap((member) => (member.kind === "mate" ? [[member.key, member.automated]] : [])),
+  ).toEqual([
+    ["b-auto", true],
+    ["theo", false],
+    ["auto", true],
   ]);
 });

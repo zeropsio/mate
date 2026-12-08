@@ -75,6 +75,7 @@ it("ST14: An adopted birth keeps its identity, so its existing project is protec
     releaseOffer: null,
     projectIds: ["ada"],
     births: [adopted],
+    mates: [],
   });
   expect(hqAppFamily.hq!.decode(app, "app:shop")?.births).toEqual([adopted]);
 });

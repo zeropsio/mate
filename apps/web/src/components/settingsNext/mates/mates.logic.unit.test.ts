@@ -179,6 +179,7 @@ it("SNM16: The head of a Mate's chat popover opens that Mate's page on its proje
     birth: null,
     intent: undefined,
     placement: null,
+    automated: false,
     visibility: "open",
   };
   const groups: ReadonlyArray<MenuGroup> = [
@@ -209,6 +210,7 @@ it("SNM17: A saved Mate settings link follows a move only when the Mate opens fo
     birth: null,
     intent: undefined,
     placement: { mate: {}, appId: "garden" },
+    automated: false,
     visibility: "open",
   };
   const tree = (visibility: MenuMate["visibility"]) =>

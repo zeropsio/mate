@@ -154,10 +154,7 @@ export const matePage: Projection<MateProjectKey, MatePageFacts> = {
 };
 
 /** One of a project's Mates as HQ lists it, a Mate still being made included. */
-export interface ProjectMate extends MenuMate {
-  /** `mate.automated`: HQ's mark on a placed Mate, its birth's plan while it is being made. */
-  readonly automated: boolean;
-}
+export type ProjectMate = MenuMate;
 
 export interface ProjectMatesKey {
   readonly orgId: string;

@@ -56,6 +56,51 @@ export interface SeededHq {
   readonly changes?: Readonly<Record<string, HqAppValue["changes"]>>;
 }
 
+type SeededApp = NonNullable<SeededHq["structure"]>["apps"][number];
+
+/**
+ * An application's `mates` as HQ lists them (spec/protocol.md): each open birth joined to the placed
+ * Mate it makes, then each placed Mate no birth holds, oldest first. A seed holds no Chief.
+ */
+function matesListed(app: SeededApp): HqAppValue["mates"] {
+  const placed = app.projects.filter(
+    (project) => project.mate != null && project.kind !== "stage" && project.kind !== "production",
+  );
+  const taken = new Set<string>();
+  const born = (app.births ?? []).map((birth) => {
+    const mate = placed.find(
+      (project) =>
+        project.mate?.birthId === birth.id ||
+        (birth.projectId != null && project.projectId === birth.projectId),
+    );
+    if (mate !== undefined) taken.add(mate.projectId);
+    return {
+      key: birth.id,
+      projectId: mate?.projectId ?? birth.projectId ?? null,
+      birthId: birth.id,
+      automated: mate?.mate?.automated ?? birth.intent?.["automated"] === true,
+      coming: true,
+      bornAt: "1970-01-01T00:00:00.000Z",
+    };
+  });
+  const recorded = placed.flatMap((project) =>
+    taken.has(project.projectId) || project.mate == null
+      ? []
+      : [
+          {
+            key: project.mate.birthId ?? project.projectId,
+            projectId: project.projectId,
+            automated: project.mate.automated === true,
+            coming: false,
+            bornAt: "1970-01-01T00:00:00.000Z",
+          },
+        ],
+  );
+  return [...born, ...recorded].sort(
+    (a, b) => a.bornAt.localeCompare(b.bornAt) || a.key.localeCompare(b.key),
+  );
+}
+
 const PERSON: HqPersonFacts = {
   mine: false,
   ownerUserId: null,
@@ -150,6 +195,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
             startedAt: "1970-01-01T00:00:00.000Z",
             ...birth,
           })),
+          mates: matesListed(app),
           ...(app.operation === undefined ? {} : { operation: app.operation }),
           ...(app.intake === undefined ? {} : { intake: app.intake }),
           ...(app.mergers === undefined ? {} : { mergers: app.mergers }),

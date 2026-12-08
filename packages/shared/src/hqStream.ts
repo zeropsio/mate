@@ -698,6 +698,26 @@ export type HqHiddenEnvironment = typeof HqHiddenEnvironment.Type;
  */
 export const HqNavigationBirthStart = Schema.Struct({ startedAt: Schema.String });
 
+/**
+ * One of an application's Mates as navigation lists it (`mates`, spec/protocol.md): HQ's one list
+ * of them, each once, the reader's own Chief never among them.
+ */
+export const HqNavigationAppMate = Schema.Struct({
+  /** Its birth's id where it has one, else its project's: the key it is drawn under. */
+  key: Schema.String,
+  /** Its project; null until its birth binds one. */
+  projectId: Schema.NullOr(Schema.String),
+  /** Its open birth; absent once none is open. */
+  birthId: Schema.optionalKey(Schema.String),
+  /** Its Mate record's mark, or while it has none its birth's plan. */
+  automated: Schema.Boolean,
+  /** Its birth is still open. */
+  coming: Schema.Boolean,
+  /** Its Mate's `bornAt`, or its birth's `startedAt`: the list's order. */
+  bornAt: Schema.String,
+});
+export type HqNavigationAppMate = typeof HqNavigationAppMate.Type;
+
 export const HqNavigationApp = Schema.Struct({
   problems: Schema.optionalKey(Schema.Array(HqProblem)),
   id: Schema.String,
@@ -713,6 +733,8 @@ export const HqNavigationApp = Schema.Struct({
   releaseOffer: HqNavigationRelease,
   projectIds: Schema.Array(Schema.String),
   births: Schema.Array(Schema.Unknown),
+  /** Its Mates, once each, oldest first: every Mate HQ places in it and every Mate being made. */
+  mates: Schema.Array(HqNavigationAppMate),
   /**
    * Where the application's automated Mates take tasks from (`HqIntake`), and how many wait for
    * one of them to be free; null: nowhere.
