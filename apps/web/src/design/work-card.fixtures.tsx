@@ -1,5 +1,5 @@
 import type { MateTaskSource } from "@t3tools/contracts";
-import type { ProcessPiece, WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { ProcessPiece } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { ChapterStanding, WorkCardInput } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { ReactElement } from "react";
 
@@ -143,91 +143,9 @@ const brokenOnMain = {
   },
 } as const satisfies Pick<WorkCardInput, "process">;
 
-/**
- * Checked, then held by GitHub's lost connection (HQ's C13): Dana's step with Reconnect GitHub
- * where HQ asks her to reconnect, else a waiting row naming the role that may.
- */
-const hours = "Show opening hours";
-type GithubHold = NonNullable<Extract<WorkProcess, { at: "checked" }>["hold"]>;
-const githubDisconnected = (who: GithubHold["who"]) =>
-  ({
-    place: "chat",
-    title: hours,
-    draft: 22,
-    process: {
-      ...work,
-      at: "checked",
-      accepted: { by: dana, at: at("14:20") },
-      checkTookMs: 160_000,
-      checkParts: 3,
-      merger: { kind: "person", person: dana },
-      hold: {
-        word: "can’t merge · GitHub disconnected",
-        failed: false,
-        who,
-        ...(who.kind === "person"
-          ? { press: { act: "reconnect-github", label: "Reconnect GitHub…", look: "primary" } }
-          : {}),
-      },
-    },
-  }) as const satisfies WorkCardInput;
-
 const draft = { ...work, at: "draft", site: "open-draft-site" } as const;
-const sortDraft: WorkProcess = { ...draft, tookMs: 380_000, draft: 13 };
-
-/**
- * Lark combined Dana's phone work into one Draft, #25: HQ offers Dana its Accept, and none on #21,
- * whose work #25 now holds.
- */
-const phoneAccept = [{ act: "accept-draft", label: "Accept" }] as const;
-
 export const workCardStates = {
-  "held-beside-holder": {
-    rows: [
-      card("phone", {
-        place: "chat",
-        title: "Polish the shop on phones",
-        draft: 25,
-        process: { ...draft, tookMs: 21 * 60_000, draft: 25, accepts: phoneAccept, mayDrop: true },
-      }),
-      card(
-        "menu",
-        {
-          place: "chat",
-          title: "Fold the menu into one button on phones",
-          draft: 21,
-          process: { ...draft, tookMs: 6 * 60_000, draft: 21, accepts: [], heldBy: 25 },
-        },
-        [],
-      ),
-    ],
-  },
   "p2-asked": { rows: [card("footer", building(footer, 40_000), dropAsk)] },
-  "p3-draft": {
-    rows: [
-      card("footer", {
-        place: "chat",
-        title: footer,
-        draft: 11,
-        process: { ...draft, tookMs: 380_000, draft: 11, mayDrop: true },
-      }),
-    ],
-  },
-  // HQ offers this reader no Drop: the step's one quiet press asks Lark, and its ··· has no Drop.
-  "p3-draft-no-drop": {
-    rows: [
-      card(
-        "footer",
-        {
-          place: "chat",
-          title: footer,
-          draft: 11,
-          process: { ...draft, tookMs: 380_000, draft: 11 },
-        },
-        [],
-      ),
-    ],
-  },
   "p7-taken": {
     rows: [
       chapter("Show opening hours", "working"),
@@ -373,12 +291,6 @@ export const workCardStates = {
           merger: { kind: "person", person: dana },
         },
       }),
-      card("sort", {
-        place: "chat",
-        title: "Sort the plant list by price",
-        draft: 13,
-        process: sortDraft,
-      }),
     ],
   },
   "hq-broken-on-main": {
@@ -391,35 +303,6 @@ export const workCardStates = {
         waits: true,
       }),
       folded("theme", { place: "chapter", title: theme, draft: 9, ...brokenOnMain }),
-      card("guest", {
-        place: "chat",
-        title: "Thank each guest by name once they sign",
-        draft: 7,
-        ...brokenOnMain,
-      }),
-    ],
-  },
-  "hq-github-disconnected": {
-    rows: [card("hours", githubDisconnected({ kind: "person", person: dana }))],
-  },
-  "hq-github-disconnected-member": {
-    rows: [card("hours", githubDisconnected({ kind: "role", words: "an Owner or Admin" }))],
-  },
-  "hq-any-merger": {
-    rows: [
-      card("tips", {
-        place: "chat",
-        title: "Show care tips on each plant",
-        draft: 9,
-        process: {
-          ...work,
-          at: "checked",
-          accepted: { by: dana, at: at("13:20") },
-          checkTookMs: 160_000,
-          checkParts: 3,
-          merger: { kind: "role", words: "a merger" },
-        },
-      }),
     ],
   },
   "p79-chat-while-crew": {
@@ -461,12 +344,6 @@ export const workCardStates = {
         },
         stop,
       ),
-      card("draft", {
-        place: "chat",
-        title: "Let readers mark a book as finished and keep that list for a month",
-        draft: 12,
-        process: { ...draft, crew, tookMs: 38 * 60_000, draft: 12 },
-      }),
     ],
   },
 } satisfies Record<string, WorkCardColumn>;

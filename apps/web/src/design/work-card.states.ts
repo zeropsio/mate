@@ -4,9 +4,6 @@ export default {
   area: "Conversation",
   states: [
     { id: "p2-asked", label: "A chat request once its Mate changes code" },
-    { id: "p3-draft", label: "Its Draft, ready to accept or drop" },
-    { id: "p3-draft-no-drop", label: "Its Draft, ready to accept, Drop not offered" },
-    { id: "held-beside-holder", label: "A Draft another Draft holds, beside its holder" },
     { id: "p7-taken", label: "A taken task's card in its chapter" },
     { id: "p8-left", label: "Stopped before a Draft" },
     { id: "p46-draft", label: "A crew's work, ready to accept" },
@@ -22,15 +19,6 @@ export default {
       id: "hq-broken-on-main",
       label: "Broken against main: HQ's verdict, its chapter by HQ's link",
     },
-    {
-      id: "hq-github-disconnected",
-      label: "Checked, GitHub disconnected: the reader reconnects",
-    },
-    {
-      id: "hq-github-disconnected-member",
-      label: "Checked, GitHub disconnected: waits for an Owner or Admin",
-    },
-    { id: "hq-any-merger", label: "Checked, any merger merges" },
     { id: "p79-chat-while-crew", label: "Asked in the chat while a crew builds" },
     { id: "p32-up-next", label: "A crew builds, a task up next" },
     { id: "crew-in-chat", label: "A crew's cards in the chat name their crew" },

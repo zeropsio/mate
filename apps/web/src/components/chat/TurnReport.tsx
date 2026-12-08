@@ -501,6 +501,8 @@ type TurnReportProps = {
   readonly underTask?: boolean;
   /** Its chapter is an older one: a change's card stands folded to its one row. */
   readonly folded?: boolean;
+  /** The person asked again after it: a chat's change card minimises by itself. */
+  readonly askedSince?: boolean;
   /**
    * Which of it to draw: what it says (inside the answer's card) or the work cards of the changes
    * it left (under the answer's card); absent, both.
@@ -567,6 +569,7 @@ function Report({
   inCard = false,
   underTask = false,
   folded = false,
+  askedSince = false,
   part,
 }: Omit<TurnReportProps, "files"> & {
   /** The pictures' files; null where there is no workspace to read one from. */
@@ -614,6 +617,7 @@ function Report({
         {works.map((row) =>
           row.change === undefined ? null : (
             <ChangeWorkCard
+              askedSince={askedSince}
               change={row.change}
               folded={folded && underTask}
               inChapter={underTask}

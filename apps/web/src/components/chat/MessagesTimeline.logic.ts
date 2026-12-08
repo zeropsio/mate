@@ -558,6 +558,8 @@ type MessagesTimelineRowBody =
       chapterTask?: ChapterTask;
       /** Its chapter is followed by a newer one: the work cards it left fold to one row. */
       olderChapter?: true;
+      /** The person asked again after it: the change cards it left minimise by themselves. */
+      askedSince?: true;
     }
   | ({
       /**
@@ -4758,6 +4760,10 @@ export function deriveMessagesTimelineRows(input: {
   const chapters = new Map<number, ChapterTask>();
   const older = new Set<number>();
   const lastHeading = rows.findLastIndex((row) => headedTask(row) !== null);
+  // The person's last request: every answer above it was asked past.
+  const lastAsk = rows.findLastIndex(
+    (row) => row.kind === "message" && row.message.role === "user",
+  );
   // Work with no Draft yet under a task's heading is that task's.
   const taskWork = new Map<number, string>();
   rowChapters(rows).forEach((chapter, index) => {
@@ -4792,6 +4798,7 @@ export function deriveMessagesTimelineRows(input: {
         ...(underTask.has(index) ? { underTask: true as const } : {}),
         ...(chapters.has(index) ? { chapterTask: chapters.get(index)! } : {}),
         ...(older.has(index) ? { olderChapter: true as const } : {}),
+        ...(index < lastAsk ? { askedSince: true as const } : {}),
       };
     }
     return {
@@ -4809,6 +4816,9 @@ export function deriveMessagesTimelineRows(input: {
         ? { chapterTask: chapters.get(index)! }
         : {}),
       ...(older.has(index) && row.kind === "message" ? { olderChapter: true as const } : {}),
+      ...(index < lastAsk && isMateProse(row) && row.kind === "message"
+        ? { askedSince: true as const }
+        : {}),
       ...(row.kind === "crew-card" && toldByRunCard.has(index)
         ? { toldByRunCard: true as const }
         : {}),
@@ -4904,6 +4914,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.change?.number === bm.change?.number &&
         a.underTask === bm.underTask &&
         a.olderChapter === bm.olderChapter &&
+        a.askedSince === bm.askedSince &&
         a.chapterTask?.taskId === bm.chapterTask?.taskId &&
         a.chapterTask?.title === bm.chapterTask?.title &&
         sameValue(a.report, bm.report)
