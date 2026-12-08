@@ -41,7 +41,7 @@ export type OwnIpv4Offer =
 
 export interface AddressesPageProps {
   readonly placeName: string;
-  readonly placeKind: AddressesPlaceKind | undefined;
+  readonly placeKind: AddressesPlaceKind;
   readonly projectId: string;
   readonly place: PlaceAddresses;
   readonly domain: string | undefined;

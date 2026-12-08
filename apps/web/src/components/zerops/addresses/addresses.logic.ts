@@ -624,7 +624,7 @@ export function removeWrite(
  */
 export function placeRunsNothing(
   place: Pick<PlaceAddresses, "nothingDeployed" | "domains" | "ports" | "ips">,
-  kind: AddressesPlaceKind | undefined,
+  kind: AddressesPlaceKind,
 ): boolean {
   return (
     place.nothingDeployed &&
