@@ -871,7 +871,7 @@ export function deletionReview(input: {
     parts: keptKinds,
     line:
       place === "menu"
-        ? `It stays in the menu with its ${listed(keptKinds)}; its row's menu deletes the rest any time.`
+        ? `It stays in the menu with its ${listed(keptKinds)}; Delete project… on its General tab deletes the rest any time.`
         : place === "git"
           ? "It leaves the menu and waits under Git, Kept code: add a Mate to it or delete it there any time."
           : "Nothing of it stays. This can't be undone.",
