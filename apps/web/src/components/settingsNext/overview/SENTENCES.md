@@ -12,6 +12,8 @@ next: SNPA20
 - SNPA13 — The Overview Usage link opens Usage scoped to the current project even when Limits is the saved view.
 - SNPA14 — One Overview Code row lists the repositories and opens the same project's Code tab.
 - SNPA16 — An Overview step opens the named task or change sheet on its project's Board.
-- SNPA17 — A Settings Overview Mate card opens its own Draft where that answers, else its Preview, and offers no draft while neither answers.
 - SNPA18 — Overview lists its places in the order work moves through them: Dev, then each Stage, then Production; breaks: Production stands above the Stage that feeds it
 - SNPA19 — The Overview's Dev row names the project's Mates and its open Drafts, says what Dev cost over the last 30 days and opens Places; a cost not known stands absent, never as zero; breaks: a viewer without billing reads $0.00 for Dev
+- SNPA+1 — A Settings Overview Mate card opens its open Draft's site only while it answers, and names a Draft that does not answer as open.
+- SNPA+2 — A Settings Overview Mate card with no Draft open says so and keeps its Preview, and claims neither while its routes are unread.
+- SNPA+3 — A Settings Overview Mate card opens each Preview part's first address while it answers and names a stopped one without opening it.

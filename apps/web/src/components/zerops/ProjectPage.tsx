@@ -11,7 +11,7 @@ import {
   type OverviewStep,
 } from "~/components/settingsNext/overview/Overview";
 import {
-  mateDraftAddress,
+  mateCardAddresses,
   overviewDevLine,
   overviewNextStep,
 } from "~/components/settingsNext/overview/overview.logic";
@@ -30,6 +30,7 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { OverviewCodeRow } from "./github/GithubRepoRows";
 import {
   OverviewMateCards,
+  overviewMateAddresses,
   overviewMateDoors,
   OverviewMateRows,
   OverviewPlaces,
@@ -103,7 +104,11 @@ function ProjectOverviewRead<T>({
   const { flow, groupRead, release, workReading, workRows } = application;
   const detail = useHeldHqAppDetail(groupId);
   const { rows: placeRows } = useSettingsPlaceRows(application, groupId);
-  const { addresses } = useApplicationAddresses(groupId, application);
+  const {
+    addresses,
+    mateReads,
+    read: addressesRead,
+  } = useApplicationAddresses(groupId, application);
   const tree = useAtomValue(menuTreeAtom);
   const members =
     projectMates(tree.groups, groupId) ?? (tree.undrawn.includes(groupId) ? NO_MATES : undefined);
@@ -262,11 +267,17 @@ function ProjectOverviewRead<T>({
               entry={entry}
               doors={(key, projectId, opens) =>
                 overviewMateDoors({
-                  draftUrl: mateDraftAddress(addresses, projectId)?.url,
                   groupId,
                   mate: key,
                   vault: opens,
                 })
+              }
+              addresses={(projectId) =>
+                overviewMateAddresses(
+                  addressesRead === "ready"
+                    ? mateCardAddresses(addresses, mateReads.get(projectId), projectId)
+                    : undefined,
+                )
               }
               keys={mates ?? NO_MATES}
               listed={application.listed}

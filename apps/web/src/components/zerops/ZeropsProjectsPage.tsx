@@ -1846,6 +1846,7 @@ export function ZeropsProjectsContent({
           candidate={candidate}
           cardPress={layout === "page-card" ? options.press : undefined}
           cardDoors={layout === "page-card" ? options.doors : undefined}
+          cardAddresses={layout === "page-card" ? options.addresses : undefined}
           coming={input.coming}
           // A Mate whose container has something to say first says it: coming up, a failed
           // connect and its retry.

@@ -1,6 +1,13 @@
 import { workReference, type NeedsYouItem } from "@t3tools/client-runtime/data";
-import { offered, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+import {
+  offered,
+  type Answers,
+  type AppAddress,
+} from "@t3tools/client-runtime/zerops/appAddresses";
+import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+
+import type { AppMateAddressRead } from "~/zerops/useAppAddresses";
 
 type WaitingRelease = Extract<NeedsYouItem, { kind: "release-failed" }>;
 type WaitingWork = Extract<NeedsYouItem, { kind: "work" | "board" }>;
@@ -47,6 +54,24 @@ export function overviewNextStep(facts: {
   return { ...target, kind: ready === undefined ? "waiting" : "ready" } as const;
 }
 
+/** One of a Mate card's address lines: an open Draft, or a Preview part. */
+export type MateCardAddress =
+  | {
+      readonly place: "draft";
+      readonly number: number;
+      readonly host: string;
+      /** Its site, only while it answers (`offered`). */
+      readonly href: string | undefined;
+    }
+  | {
+      readonly place: "preview";
+      /** Its part, where the Mate has more than one Preview. */
+      readonly part: string | undefined;
+      readonly host: string;
+      readonly href: string | undefined;
+      readonly answers: Answers;
+    };
+
 /**
  * What the Overview's Dev row says runs there: the project's Mates, then its open Drafts while one
  * is. Nothing while the Mates are read; the Drafts' part waits for HQ's read of them.
@@ -64,15 +89,63 @@ export function overviewDevLine(facts: {
 }
 
 /**
- * Where a Mate card's "Open draft ↗" goes: its own Draft where that answers, else its Preview;
- * nothing while neither does.
+ * A Mate card's addresses on the Overview, as Sites and the Versions bar read them
+ * (`appAddresses`, its sites from `mateParts`): each open Draft once, by its change, opening its
+ * site while it answers; then each Preview part once, by its first address. Empty `drafts` means
+ * no Draft is open, empty `previews` no Preview yet; `undefined` while the Mate's routes are
+ * unread, so no card claims either before it knows.
  */
-export function mateDraftAddress(
+export function mateCardAddresses(
   addresses: ReadonlyArray<AppAddress>,
+  read: Pick<AppMateAddressRead, "sites" | "routesRead"> | undefined,
   mateProjectId: string,
-): AppAddress | undefined {
-  const own = addresses.filter(
-    (address) => address.mate?.projectId === mateProjectId && offered(address),
-  );
-  return own.find(({ kind }) => kind === "draft") ?? own.find(({ kind }) => kind === "preview");
+):
+  | {
+      readonly drafts: ReadonlyArray<Extract<MateCardAddress, { place: "draft" }>>;
+      readonly previews: ReadonlyArray<Extract<MateCardAddress, { place: "preview" }>>;
+    }
+  | undefined {
+  if (read === undefined || !read.routesRead) return undefined;
+  const own = addresses.filter((address) => address.mate?.projectId === mateProjectId);
+  const drafts = new Map<string, Extract<MateCardAddress, { place: "draft" }>>();
+  // `appAddresses` keeps a Draft's address only while it answers; its site still says it is open.
+  for (const address of own) {
+    const { kind, change, host } = address;
+    if (kind !== "draft" || change === undefined) continue;
+    const key = `${change.repo}#${change.number}`;
+    if (!drafts.has(key))
+      drafts.set(key, {
+        place: "draft",
+        number: change.number,
+        host,
+        href: offered(address) ? address.url : undefined,
+      });
+  }
+  for (const site of read.sites) {
+    if (site.kind !== "draft" || site.url === undefined) continue;
+    const key = `${site.change.repo}#${site.change.number}`;
+    if (!drafts.has(key) && isBrowsableUrl(site.url))
+      drafts.set(key, {
+        place: "draft",
+        number: site.change.number,
+        host: new URL(site.url).hostname,
+        href: undefined,
+      });
+  }
+  const previews = new Map<string, AppAddress>();
+  for (const address of own) {
+    const part = address.part ?? address.host;
+    if (address.kind === "preview" && !previews.has(part)) previews.set(part, address);
+  }
+  const several = previews.size > 1;
+  return {
+    drafts: [...drafts.values()],
+    previews: [...previews.values()].map((shown) => ({
+      place: "preview",
+      part: several ? shown.part : undefined,
+      host: shown.host,
+      href: offered(shown) ? shown.url : undefined,
+      answers: shown.answers,
+    })),
+  };
 }

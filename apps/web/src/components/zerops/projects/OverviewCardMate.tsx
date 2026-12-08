@@ -112,6 +112,7 @@ export function OverviewCardMate({
   quiet = false,
   cardPress,
   cardDoors,
+  cardAddresses,
   signInAsked,
 }: {
   readonly candidate: CandidateRow;
@@ -143,6 +144,8 @@ export function OverviewCardMate({
   readonly cardPress?: ReactElement | undefined;
   /** On the Settings Overview, the card's quick doors beside its press. */
   readonly cardDoors?: ReactNode;
+  /** On the Settings Overview, the card's address lines under its face and name. */
+  readonly cardAddresses?: ReactNode;
   /**
    * Whether its card's Needs you asks its sign-in with its press (`signInAsked`): its line then
    * says its own last words. Absent where no such box stands over it: its own standing decides.
@@ -352,6 +355,7 @@ export function OverviewCardMate({
       <SettingsOverviewMateCard
         candidate={candidate}
         coming={view.coming}
+        addresses={cardAddresses}
         doors={cardDoors}
         face={faceDrawn}
         groupId={groupId}

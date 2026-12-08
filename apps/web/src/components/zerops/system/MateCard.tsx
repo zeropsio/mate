@@ -37,7 +37,8 @@ export function MateCardStandIn() {
 
 /**
  * One press to the Mate's settings, with the same height whether its line is present or absent.
- * Its `doors` stand at the end of its first line, beside the press and never inside it.
+ * Its `doors` stand at the end of its first line and its `addresses` under its face and name,
+ * inside its edge, beside the press and never inside it.
  */
 export function MateCard({
   name,
@@ -46,6 +47,7 @@ export function MateCard({
   press,
   coming,
   doors,
+  addresses,
   mark,
 }: {
   readonly name: string;
@@ -56,9 +58,16 @@ export function MateCard({
   readonly press: ReactElement;
   readonly coming?: "working" | "stopped";
   readonly doors?: ReactNode;
+  /** Its address lines (`overviewMateAddresses`); the card grows under its first 64 px to hold them. */
+  readonly addresses?: ReactNode;
 }) {
+  const below = addresses != null;
   return (
-    <li aria-busy={coming === "working" || undefined} className="relative min-w-0">
+    <li
+      aria-busy={coming === "working" || undefined}
+      // With addresses the press spans both rows and the lines stand over its second.
+      className={cn("relative min-w-0", below && "grid grid-rows-[4rem_auto]")}
+    >
       {doors == null ? null : (
         <span
           className="absolute end-3 top-2.5 z-10 flex items-center gap-x-1 text-line"
@@ -68,13 +77,13 @@ export function MateCard({
         </span>
       )}
       <Card
-        className={CARD}
+        className={cn(CARD, below && "col-start-1 row-span-2 row-start-1 h-auto justify-start")}
         data-face-card-press=""
         data-zerops-surface={coming === undefined ? "card-mate" : "mate-coming"}
         pressable
         render={press}
       >
-        <span className={CONTENT}>
+        <span className={cn(CONTENT, below && "h-16")}>
           <span
             className="relative flex *:data-[zerops-primitive=mate-face]:size-10 [&_[data-zerops-surface=sidebar-mate-owner]]:size-4.5 [&_[data-zerops-surface=sidebar-mate-owner]]:text-4xs"
             data-face=""
@@ -84,7 +93,7 @@ export function MateCard({
           <span className="grid min-w-0 gap-0.5">
             <span
               // The doors stand over the card's end: its name stops short of them.
-              className={cn("flex min-w-0 items-center gap-1.5", doors != null && "pe-36")}
+              className={cn("flex min-w-0 items-center gap-1.5", doors != null && "pe-14")}
             >
               <span
                 className="truncate text-emphasis leading-5 font-medium text-foreground"
@@ -102,6 +111,15 @@ export function MateCard({
           </span>
         </span>
       </Card>
+      {below ? (
+        // Under the name's column: 16 px edge, 40 px face and 12 px gap, less the rows' own 6 px.
+        <div
+          className="pointer-events-none relative z-10 col-start-1 row-start-2 min-w-0 ps-15.5 pe-1.5 pb-1.5 *:pointer-events-auto"
+          data-mate-card-addresses=""
+        >
+          {addresses}
+        </div>
+      ) : null}
     </li>
   );
 }

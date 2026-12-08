@@ -1,12 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import type { PlaceTotals } from "@t3tools/client-runtime/data";
-import { PHASE_WORDS, PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import type { Answers } from "@t3tools/client-runtime/zerops/appAddresses";
+import { NOTHING_DEPLOYED } from "@t3tools/client-runtime/zerops/flow";
+import { PHASE_WORDS, PLACE_WORDS, STOPPED_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { formatUsd } from "@t3tools/shared/usageFormat";
-import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import { Fragment, type ReactElement, type ReactNode } from "react";
 
 import { mateSettingsLocation } from "~/components/settingsNext/mates/mates.logic";
 import { OverviewStandInRow } from "~/components/settingsNext/overview/Overview";
+import type { mateCardAddresses } from "~/components/settingsNext/overview/overview.logic";
 import {
   placeBands,
   placeFirstAddresses,
@@ -346,6 +349,7 @@ export function OverviewMateRows<T>({
   keys,
   listed,
   doors,
+  addresses,
 }: {
   readonly entry: ProjectsFlowGroup<T> | undefined;
   readonly props: Pick<ZeropsProjectsFlowProps<T>, "renderMate" | "renderComingBirth">;
@@ -357,6 +361,8 @@ export function OverviewMateRows<T>({
    * reader (their Zerops role reads its project, as on the Mate's own page).
    */
   readonly doors?: ((key: string, projectId: string, opens: boolean) => ReactNode) | undefined;
+  /** A Mate card's address lines, by its Zerops project. */
+  readonly addresses?: ((projectId: string) => ReactNode) | undefined;
 }) {
   const mates = entry === undefined ? [] : matesOf(entry);
   return keys.map(({ key, projectId }) => {
@@ -381,6 +387,7 @@ export function OverviewMateRows<T>({
             parts: [],
             press,
             doors: doors?.(key, mate.mate.projectId, opens),
+            addresses: addresses?.(mate.mate.projectId),
           })
         }
       />
@@ -420,41 +427,106 @@ function ComingMate<T>({
 }
 
 /**
- * A Mate card's doors on the Overview (Settings r5 §3): its Draft's site, then its Vault page where
- * it opens to the reader; nothing where neither stands.
+ * A Mate card's door on the Overview (Settings r5 §3): its Vault page where it opens to the
+ * reader; its sites are its address lines (`MateCardAddressLines`).
  */
 export function overviewMateDoors({
-  draftUrl,
   groupId,
   mate,
   vault,
 }: {
-  readonly draftUrl: string | undefined;
   readonly groupId: string;
   readonly mate: string;
   readonly vault: boolean;
 }): ReactNode {
-  if (draftUrl === undefined && !vault) return undefined;
-  const draft =
-    draftUrl === undefined ? null : (
-      <InlineButton render={<a href={draftUrl} rel="noreferrer" target="_blank" />}>
-        Open draft
-        <ArrowUpRightIcon aria-hidden="true" />
-      </InlineButton>
-    );
+  if (!vault) return undefined;
+  return (
+    <InlineButton render={<MatePageLink groupId={groupId} mate={mate} sub="vault" />}>
+      Vault
+    </InlineButton>
+  );
+}
+
+/**
+ * What an address line says of its site. A serving site runs: Live is the ladder's word for
+ * Production (`STOP_WORDS`), never a Draft's or a Preview's.
+ */
+const ANSWER_WORDS: Record<Answers, string | undefined> = {
+  serves: "Running",
+  pending: "Not answering yet",
+  empty: NOTHING_DEPLOYED,
+  stopped: STOPPED_WORD,
+  unknown: undefined,
+};
+
+/**
+ * A Mate card's addresses on the Overview (`mateCardAddresses`), one line each as Production's
+ * under its row: each open Draft, else that none is open; each Preview, else that none is yet.
+ * A line opens its site only while it answers. Nothing while the Mate's routes are unread.
+ */
+export function overviewMateAddresses(lines: ReturnType<typeof mateCardAddresses>): ReactNode {
+  return lines === undefined ? undefined : <MateCardAddressLines lines={lines} />;
+}
+
+function MateCardAddressLines({
+  lines,
+}: {
+  readonly lines: NonNullable<ReturnType<typeof mateCardAddresses>>;
+}) {
+  const { drafts, previews } = lines;
   return (
     <>
-      {draft}
-      {draft !== null && vault ? (
-        <Text aria-hidden="true" variant="meta">
-          ·
-        </Text>
-      ) : null}
-      {vault ? (
-        <InlineButton render={<MatePageLink groupId={groupId} mate={mate} sub="vault" />}>
-          Vault
-        </InlineButton>
-      ) : null}
+      {drafts.length === 0 ? (
+        <AddressLine label={PLACE_WORDS.draft} words="No draft open" />
+      ) : (
+        drafts.map(({ number, host, href }) => (
+          <AddressLine
+            host={host}
+            href={href}
+            key={`draft:${number}`}
+            label={`${PLACE_WORDS.draft} #${number}`}
+            words={href === undefined ? "Not answering" : ANSWER_WORDS.serves}
+          />
+        ))
+      )}
+      {previews.length === 0 ? (
+        <AddressLine label={PLACE_WORDS.preview} words={`No ${PLACE_WORDS.preview} yet`} />
+      ) : (
+        previews.map(({ part, host, href, answers }) => (
+          <AddressLine
+            host={host}
+            href={href}
+            key={`preview:${host}`}
+            label={part === undefined ? PLACE_WORDS.preview : `${PLACE_WORDS.preview} · ${part}`}
+            words={ANSWER_WORDS[answers]}
+          />
+        ))
+      )}
     </>
   );
+}
+
+function AddressLine({
+  label,
+  host,
+  href,
+  words,
+}: {
+  readonly label: string;
+  readonly host?: string | undefined;
+  readonly href?: string | undefined;
+  readonly words: string | undefined;
+}) {
+  const row = {
+    "data-mate-card-address": label,
+    meta: words,
+    size: "xs",
+    title: (
+      <>
+        <Text variant="meta">{label}</Text>
+        {host === undefined ? null : <> {host}</>}
+      </>
+    ),
+  } as const;
+  return href === undefined ? <Row {...row} /> : <Row {...row} externalHref={href} />;
 }
