@@ -184,8 +184,9 @@ function useClamped(element: HTMLElement | null): boolean {
 
 /**
  * A card's title as its head stands it: on up to two balanced lines, then an ellipsis with the
- * whole title on hover; `#N` after its last word in its phase ink, and the crew whose work it is after that, whole,
- * in the quiet ink, going to the next line as a word does. A press over it opens the work's sheet.
+ * whole title on hover; `#N` after its last word in its phase ink, and the crew whose work it is
+ * after that, whole, in the quiet ink, going to the next line as a word does. A press over it
+ * opens the work's sheet.
  */
 function HeadTitle({
   title,

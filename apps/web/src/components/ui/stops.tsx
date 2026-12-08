@@ -56,18 +56,17 @@ function Mark({
 }
 
 /**
- * A work's way through the ladder stops (`STOP_WORDS`, or its first three where nothing goes
- * live), drawn as one line: the stops it passed filled, the one it stands at lit in that stop's
- * phase ink, or the failed or attention ink its tone says (breathing while work runs there, still
- * with reduced motion), those still ahead hollow. Each mark names its stop on hover; `labelled` names every
- * stop under its mark instead, where there is room (an opened panel), the one it stands at in the
- * attention ink where it waits on the reader (`warning`); `said` names the whole line
- * in one tooltip instead, where a row has room for no more (a list row: where it stands, whose,
- * what comes next). `lead` stands before the
- * first stop, joined to it by a walked track: who or what set it going (who put a task); on a
- * phone it gives way, so the words keep their room. `words`
- * follow the line: where it stands now in a few words, `strong` where they wait on the reader,
- * and `fact` says the one fact under them on hover. `at` is -1 before the first stop.
+ * A work's way through the ladder stops (`STOP_WORDS`, or its first three where nothing goes live),
+ * drawn as one line: the stops it passed filled, the one it stands at lit in that stop's phase ink,
+ * or the failed or attention ink its tone says (breathing while work runs there, still with reduced
+ * motion), those still ahead hollow. Each mark names its stop on hover; `labelled` names every stop
+ * under its mark instead, where there is room (an opened panel), the one it stands at in the
+ * attention ink where it waits on the reader (`warning`); `said` names the whole line in one
+ * tooltip instead, where a row has room for no more (a list row: where it stands, whose, what comes
+ * next). `lead` stands before the first stop, joined to it by a walked track: who or what set it
+ * going (who put a task); on a phone it gives way, so the words keep their room. `words` follow the
+ * line: where it stands now in a few words, `strong` where they wait on the reader, and `fact` says
+ * the one fact under them on hover. `at` is -1 before the first stop.
  */
 function Stops({
   stops,
