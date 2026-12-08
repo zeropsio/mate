@@ -1,4 +1,4 @@
-import { type PublicAddress, shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
+import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 /**
  * The overview's pieces the menu keeps: the organization's projects as HQ names them, each as the
  * overview's headline weighs it (the closed rail's line), and ⌥0, which opens the overview from
@@ -6,8 +6,7 @@ import { type PublicAddress, shownHqListNavigationAtom } from "@t3tools/client-r
  * conversation's header, the Chief page's, the rail and ⌥0.
  */
 import { useAtomValue } from "@effect/atom-react";
-import type { ZeropsEnvironmentServices } from "@t3tools/client-runtime/zerops";
-import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
+import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
 import { useEffect, useMemo } from "react";
 
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
@@ -19,7 +18,6 @@ import {
   overviewProjectOf,
   type OverviewProject,
 } from "./SidebarOverview.logic";
-import { stopServing } from "./SidebarProductionChip.logic";
 
 /** The organization's projects as HQ's navigation names them, by name. */
 export function useMenuProjects(): ReadonlyArray<SidebarCreateProject> {
@@ -42,37 +40,19 @@ export function overviewProjectsOf(input: {
   readonly flows: ReadonlyMap<string, ZeropsProjectFlow>;
   /** The applications whose last release ended without landing (`releaseFailures`). */
   readonly releaseFailures: ReadonlyMap<string, string>;
-  /** The menu's rows: a stage's or a production's, with its services and addresses as listed. */
-  readonly candidates: ReadonlyArray<
-    ZeropsCandidate & {
-      readonly addresses?: ReadonlyArray<PublicAddress>;
-      readonly services?: ZeropsEnvironmentServices;
-    }
-  >;
+  /** Each application's places' lines, by application id (`placeLine`): how each place serves. */
+  readonly placeLines: ReadonlyMap<string, PlaceLineRead>;
 }): ReadonlyArray<OverviewProject> {
-  const byProject = new Map(input.candidates.map((item) => [item.project.id, item]));
   return input.projects.map((project) => {
     const flow = input.flows.get(project.id);
+    const places = input.placeLines.get(project.id)?.places;
     return overviewProjectOf({
       name: project.name,
-      environments: (flow?.environments ?? []).map((environment) => {
-        const item =
-          environment.target.kind === "zerops"
-            ? byProject.get(environment.target.projectId)
-            : undefined;
-        return {
-          tier: environment.tier,
-          tone: environment.tone,
-          serving:
-            item === undefined
-              ? "unknown"
-              : stopServing({
-                  projectStatus: item.project.status,
-                  services: item.services?.statuses,
-                  routes: (item.addresses ?? []).filter(({ state }) => state === "live"),
-                }).kind,
-        };
-      }),
+      environments: (flow?.environments ?? []).map((environment) => ({
+        tier: environment.tier,
+        tone: environment.tone,
+        serving: places?.[environment.id]?.serving ?? "unknown",
+      })),
       releaseFailed: input.releaseFailures.has(project.id),
       releasing: flow?.release.inFlight !== undefined,
     });

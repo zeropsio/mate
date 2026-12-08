@@ -12,7 +12,8 @@ import {
 import { jobInFlight } from "@t3tools/client-runtime/zerops/hq";
 import type { ZeropsServiceRow } from "@t3tools/client-runtime/zerops/serviceMap";
 
-import { placeStateWord, type ChipLabel } from "../SidebarProductionChip.logic";
+import type { ChipLabel } from "@t3tools/client-runtime/data/projections/place";
+import { placeStateWord } from "../SidebarProductionChip.logic";
 
 const plural = (count: number, one: string, many: string) =>
   `${String(count)} ${count === 1 ? one : many}`;

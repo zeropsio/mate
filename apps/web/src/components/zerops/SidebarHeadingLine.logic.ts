@@ -8,7 +8,7 @@
 import type { GitDelivery, StopComing } from "@t3tools/client-runtime/zerops";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 
-import type { ChipState, ProductionChip } from "./SidebarProductionChip.logic";
+import type { ChipState, ProductionChip } from "@t3tools/client-runtime/data/projections/place";
 
 /** How long "is live" and "is up" stand on the tag before it folds. */
 export const LANDING_MS = 4_000;

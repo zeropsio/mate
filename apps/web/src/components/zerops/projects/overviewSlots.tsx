@@ -1,11 +1,8 @@
 import { stageCoversRelease } from "@t3tools/client-runtime/data";
 /**
- * What the overview's cards are handed from the page's reads: each project's places as the left
- * menu's chips read them (`applicationPlaceFacts`), production's rarer verbs for the card's ···,
+ * What the overview's cards are handed from the page's reads: each project's places' lines
+ * (`placeLine`, the answer the menu's chips draw too), production's rarer verbs for the card's ···,
  * and a project's changes and history.
- *
- * The chips are read from the same inputs the menu reads them from — the platform's deployments
- * and services, HQ's releases — so a card's foot and the menu say the same of one production.
  */
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import {
@@ -13,8 +10,7 @@ import {
   rollBackTarget,
   type FlowPullRequest,
 } from "@t3tools/client-runtime/zerops";
-import type { Deployment } from "@t3tools/client-runtime/zerops/flow";
-import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
+import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
 import { EnvironmentId, ThreadId, type ProviderApprovalDecision } from "@t3tools/contracts";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { useState, type ReactNode } from "react";
@@ -30,10 +26,8 @@ import { mateDecision } from "../mateDecision.logic";
 import { SidebarMateAge } from "../SidebarMateAge";
 import type { MateRowSlot } from "../SidebarMateRow.logic";
 import type { FixProblem } from "~/zerops/fixRequest";
-import { useReleaseFailures } from "~/zerops/useAppWork";
 import { fixProblemOf } from "../SidebarProductionChip.logic";
 import type { PlaceItem } from "~/components/zerops/system/placeItem";
-import { applicationPlaceFacts } from "~/components/zerops/system/useApplicationPlaces";
 import type { CardProductionVerbs } from "./CardGroupMenu";
 import { CardMateLiftActions } from "./ProjectCards";
 import { ProjectHistory } from "./ProjectHistory";
@@ -47,49 +41,23 @@ import type { ProjectsFlowGroup } from "./ZeropsProjectsFlow";
 
 export function useOverviewSlots<T extends PlaceItem>(input: {
   readonly flows: ReadonlyMap<string, ZeropsProjectFlow>;
-  readonly deployments: ReadonlyMap<string, Shown<Deployment>>;
+  /** Each application's places' lines, by application id (`placeLine`). */
+  readonly placeLines: ReadonlyMap<string, PlaceLineRead>;
   /** A Mate's face, small: whose a change is, beside it. */
   readonly mateFace: (item: T) => ReactNode;
 }) {
-  const { flows, deployments } = input;
+  const { flows, placeLines: lines } = input;
   const openReview = useOpenReview();
-  const failedApps = useReleaseFailures();
-
-  /** Every place of a project as the menu's chips say it. */
-  const placesOf = (entry: ProjectsFlowGroup<T>) => {
-    const read = flows.get(entry.group.groupId);
-    return {
-      read,
-      ...applicationPlaceFacts({
-        flow: entry.flow,
-        itemOf: (stopId) => entry.stops.get(stopId)?.item,
-        environments: read?.environments,
-        deployments,
-        releases: read,
-        releaseFailed: failedApps.has(entry.group.groupId),
-        untold: read?.release.untold,
-      }),
-    };
-  };
 
   /** Whether the main-following Stage runs every change a release would carry, or `undefined` if unknown. */
   const stageOf = (entry: ProjectsFlowGroup<T>) =>
     stageCoversRelease(flows.get(entry.group.groupId));
 
-  const cardPlaces = (entry: ProjectsFlowGroup<T>) => {
-    const { chip, stageChips, down, addressPending, rollsBackTo, productionSince, read } =
-      placesOf(entry);
-    return {
-      chip,
-      stageChips,
-      down,
-      addressPending,
-      rollsBackTo,
-      productionSince,
-      read,
-      releaseOnStage: stageOf(entry),
-    };
-  };
+  const cardPlaces = (entry: ProjectsFlowGroup<T>) => ({
+    lines: lines.get(entry.group.groupId),
+    read: flows.get(entry.group.groupId),
+    releaseOnStage: stageOf(entry),
+  });
 
   /** Production is down, or its last release failed, as its card's line says it. */
   const productionBroken = (entry: ProjectsFlowGroup<T>): boolean => {
@@ -104,12 +72,15 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
    * tells it (`fixProblemOf`); `undefined` where the chip is unread or production is well.
    */
   const productionFix = (entry: ProjectsFlowGroup<T>): FixProblem | undefined => {
-    const { chip, releases, down, prodStop } = placesOf(entry);
-    if (chip === undefined) return undefined;
+    const placed = lines.get(entry.group.groupId);
+    const chip = placed?.production;
+    if (placed === undefined || chip === undefined) return undefined;
+    const { production } = entry.flow;
+    const prodStop = "stop" in production ? production.stop : undefined;
     return fixProblemOf({
       chip,
-      failure: releases.kind === "answered" ? releases.failure : undefined,
-      down: prodStop === undefined ? [] : (down.get(prodStop.id) ?? []),
+      failure: placed.releases.kind === "answered" ? placed.releases.failure : undefined,
+      down: prodStop === undefined ? [] : (placed.places[prodStop.id]?.down ?? []),
     });
   };
 

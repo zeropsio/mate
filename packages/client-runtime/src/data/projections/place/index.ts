@@ -19,10 +19,22 @@ import type { DetailDemand } from "../../demand.ts";
 import type { ProjectKey } from "../processes.ts";
 import type { PlaceAddresses, PlaceDoor } from "../../../zerops/placeAddresses.ts";
 import { settingsAccess } from "../settingsAccess.ts";
+import { applicationFlow, type ApplicationFlowKey } from "../applicationFlow.ts";
 import { addressesOfPlace } from "./applicationPlaces.ts";
+import { placeLineOf, type PlaceLineRead } from "./placeLine.ts";
 import { placeReadersOf } from "./placeReaders.ts";
 import { mateServicesOf, placeResourcesOf } from "./placeServices.ts";
 import { spendOfPlace, spendTotalsOfPlaces, type PlacesKey } from "./placeSpend.ts";
+
+export type {
+  ChipLabel,
+  ChipState,
+  PlaceLineFacts,
+  PlaceLineRead,
+  ProductionChip,
+  ReleasesAnswer,
+  StopServing,
+} from "./placeLine.ts";
 
 /** One service of a place and its share of what the place cost over the last 30 days. */
 export interface ServiceSpend {
@@ -323,3 +335,18 @@ export interface ApplicationPlace {
  * surface counts and offers, and whether a domain of its own is worth offering.
  */
 export const placePage: Projection<ProjectKey, PlaceAddresses> = addressesOfPlace;
+
+/**
+ * `place.state`, `place.line` · the application's flow (what each of its stops runs, held while
+ * drawn), the platform's projects, services and addresses, HQ's releases · each Stage's and the
+ * Production's line: its chip, how it serves and what failed there, when it took what it runs,
+ * whether an address of it is still being published, and the stages' one chip. The menu's chips
+ * and jump box, Places, Overview and the place page read it; none derives a chip of its own.
+ */
+export const placeLine: Projection<ApplicationFlowKey, PlaceLineRead> = {
+  name: "placeLine",
+  keyOf: (key) => JSON.stringify(key),
+  derive: placeLineOf,
+  equals: sameValue,
+  demand: (read, key) => applicationFlow.demand?.(read, key) ?? [],
+};

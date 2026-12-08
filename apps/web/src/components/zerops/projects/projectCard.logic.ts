@@ -21,7 +21,6 @@ import {
   type FlowReleaseRow,
   type GroupFlow,
   type GroupFlowMate,
-  type GroupFlowProduction,
   type GroupFlowStop,
   type RecipeReach,
 } from "@t3tools/client-runtime/zerops";
@@ -36,7 +35,7 @@ import {
 } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { MateAttentionQuestion } from "@t3tools/contracts";
 
-import type { ProductionChip } from "../SidebarProductionChip.logic";
+import type { PlaceLineRead, ProductionChip } from "@t3tools/client-runtime/data/projections/place";
 import {
   type MateRowAskLine,
   type MateRowReply,
@@ -315,19 +314,8 @@ export function placeLines(input: {
   readonly read?: CanonicalProjectFlow | undefined;
   readonly addresses?: ReadonlyArray<AppAddress> | undefined;
   readonly versions?: ReadonlyArray<PlaceVersionLine> | undefined;
-  /** Production's chip as the menu reads it; `undefined` where none was read. */
-  readonly chip?: ProductionChip | undefined;
-  /** Each stage's own chip, by its project. */
-  readonly stageChips?: ReadonlyMap<string, ProductionChip | undefined> | undefined;
-  /** The services the platform marks failed, by place. */
-  readonly down?: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
-  /**
-   * Whether each stage has an address not serving yet (`applicationPlaces`, `pending`),
-   * by its stop; absent while its addresses are unread.
-   */
-  readonly addressPending?: ReadonlyMap<string, boolean> | undefined;
-  /** The release on its way to production rolls it back to this one (`FlowRelease.rollbackOf`). */
-  readonly rollsBackTo?: string | undefined;
+  /** Each place's line (`placeLine`); `undefined` while unread. */
+  readonly lines?: PlaceLineRead | undefined;
 }): ReadonlyArray<PlaceLine> {
   const { production, stages } = input.flow;
   const addressesOf = (kind: PlaceLine["kind"], environmentId: string | undefined) =>
@@ -338,16 +326,17 @@ export function placeLines(input: {
     input.versions?.find(
       (version) => version.kind === kind && version.environmentId === environmentId,
     );
-  const downOf = (projectId: string | undefined) =>
-    (projectId === undefined ? undefined : input.down?.get(projectId)) ?? [];
+  const factsOf = (stopId: string | undefined) =>
+    stopId === undefined ? undefined : input.lines?.places[stopId];
+  const downOf = (stopId: string | undefined) => factsOf(stopId)?.down ?? [];
   const staged: ReadonlyArray<PlaceLine> = [
     ...stages.map((stop) => ({
       ...stagePlaceLine(
         stop,
         addressesOf("stage", stop.id),
-        input.stageChips?.get(stop.id),
+        factsOf(stop.id)?.chip,
         downOf(stop.id),
-        input.addressPending?.get(stop.id),
+        factsOf(stop.id)?.addressPending,
         input.read,
       ),
       addressVersion: versionOf("stage", stop.id),
@@ -367,8 +356,8 @@ export function placeLines(input: {
   const productionLine = productionStanding({
     ...input.read?.productionRelease,
     production,
-    chip: input.chip,
-    rollsBackTo: input.read?.productionRelease?.rollsBackTo ?? input.rollsBackTo,
+    chip: input.lines?.production,
+    rollsBackTo: input.read?.productionRelease?.rollsBackTo ?? input.lines?.rollsBackTo,
   });
   const git = stop?.git;
   const dot: PlaceDot =
@@ -447,17 +436,6 @@ export function historyOffered(input: {
   readonly runs: boolean;
 }): boolean {
   return input.releases > 0 && input.runs;
-}
-
-/**
- * The platform's build as the card's chip reads it: only where the card's flow says production
- * deploys, so the chip's Releasing and the ready block's leaving are one answer, never a frame apart.
- */
-export function productionBuilding<Building>(
-  kind: GroupFlowProduction["kind"],
-  building: Building | undefined,
-): Building | undefined {
-  return kind === "deploying" ? building : undefined;
 }
 
 /**

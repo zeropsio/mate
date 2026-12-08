@@ -160,6 +160,7 @@ import {
   PLAN_COLLAPSED,
   PLAN_FLOWS,
   applicationFlowOfFixture,
+  placeLineOfFixture,
   type FlowFixture,
   PLAN_OWNERS,
 } from "./sidebarPlanFixtures";
@@ -1936,6 +1937,13 @@ function SidebarFrame({
               getFlow={(groupId) => FIXTURES.flows.get(groupId)}
               getApplicationFlow={(groupId) =>
                 applicationFlowOfFixture(
+                  groupId,
+                  FIXTURES.flows.get(groupId),
+                  RELOAD_MS === null ? candidates : reloaded.rows,
+                )
+              }
+              getPlaceLine={(groupId) =>
+                placeLineOfFixture(
                   groupId,
                   FIXTURES.flows.get(groupId),
                   RELOAD_MS === null ? candidates : reloaded.rows,

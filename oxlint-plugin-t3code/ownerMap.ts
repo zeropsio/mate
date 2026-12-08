@@ -140,6 +140,25 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`applicationFlowAtom` or `shownApplicationFlowsAtom` from `zerops/applicationFlow.ts`",
   },
   {
+    concept: "place line",
+    owner: [`${PROJECTIONS}/place/placeLine.ts`, `${WEB}/zerops/applicationFlow.ts`],
+    answer: [
+      "PlaceLineRead",
+      "PlaceLineFacts",
+      "ProductionChip",
+      "ChipLabel",
+      "ChipState",
+      "StopServing",
+      "ReleasesAnswer",
+      "applicationPlaceFacts",
+      "UNREAD_PLACE_LINE",
+      "placeLineAtom",
+      "shownPlaceLinesAtom",
+    ],
+    derive: [],
+    read: "`placeLineAtom` or `shownPlaceLinesAtom` from `zerops/applicationFlow.ts`",
+  },
+  {
     concept: "release failure",
     owner: [
       `${PROJECTIONS}/projectFlow.ts`,

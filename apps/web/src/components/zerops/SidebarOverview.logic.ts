@@ -6,7 +6,7 @@
 import { PRODUCTION_RELEASING } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { GroupEnvironmentTier, GroupRowTone } from "@t3tools/client-runtime/zerops";
 
-import type { StopServing } from "./SidebarProductionChip.logic";
+import type { StopServing } from "@t3tools/client-runtime/data/projections/place";
 
 /** One project as the headline weighs it. */
 export interface OverviewProject {

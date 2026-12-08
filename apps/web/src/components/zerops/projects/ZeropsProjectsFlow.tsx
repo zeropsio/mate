@@ -19,10 +19,10 @@ import type {
 } from "@t3tools/client-runtime/zerops";
 import type { MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 import type { MateTintId } from "@t3tools/shared/brand";
+import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
 import type { ReactNode } from "react";
 
 import type { MateFaceSize } from "../primitives";
-import type { ProductionChip } from "../SidebarProductionChip.logic";
 import type { PlaceVault } from "../vault/placeVault.logic";
 import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
 import { OverviewCardsStandIn } from "./OverviewStandIn";
@@ -162,20 +162,13 @@ export interface ZeropsProjectsFlowProps<T> {
   /** The group whose card scrolls into view and pulses (`?group=`). */
   readonly focusGroup?: string | undefined;
   /**
-   * What the menu's chips say of a project's places (`productionChip`), where the page has read
-   * them; without it a card's foot says what the flow says.
+   * What a project's places' lines say (`placeLine`), where the page has read them; without it a
+   * card's foot says what the flow says.
    */
   readonly cardPlaces?:
     | ((entry: ProjectsFlowGroup<T>) => {
-        readonly chip?: ProductionChip | undefined;
-        readonly stageChips?: ReadonlyMap<string, ProductionChip | undefined> | undefined;
-        readonly productionSince?: string | undefined;
+        readonly lines?: PlaceLineRead | undefined;
         readonly read?: Parameters<typeof placeLines>[0]["read"];
-        readonly down?: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
-        /** Whether each stage has a publication in progress (`placeLines`). */
-        readonly addressPending?: ReadonlyMap<string, boolean> | undefined;
-        /** The release on its way rolls production back to this one (`placeLines`). */
-        readonly rollsBackTo?: string | undefined;
         /** The stage runs every change a release would carry; `undefined` while unread. */
         readonly releaseOnStage?: boolean | undefined;
         /** When this tab's run began releasing (wall ms): production's line counts from it. */

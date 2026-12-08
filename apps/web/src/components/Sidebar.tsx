@@ -4,7 +4,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { ownChiefCandidateAtom } from "~/zerops/useZeropsCandidates";
 import { useOpenAskedTask } from "../zerops/useBoardTasks";
 import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
-import { shownApplicationFlowsAtom } from "~/zerops/applicationFlow";
+import { shownApplicationFlowsAtom, shownPlaceLinesAtom } from "~/zerops/applicationFlow";
 import { useAtomValue } from "@effect/atom-react";
 import { Building2Icon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
@@ -173,6 +173,12 @@ export default function Sidebar() {
     (groupId: string) => zeropsApplicationFlows.get(groupId),
     [zeropsApplicationFlows],
   );
+  // Each application's places' lines (`placeLine`): the menu's chips and the headline read them.
+  const zeropsPlaceLines = useAtomValue(shownPlaceLinesAtom);
+  const zeropsPlaceLine = useCallback(
+    (groupId: string) => zeropsPlaceLines.get(groupId),
+    [zeropsPlaceLines],
+  );
   const releaseApps = useReleaseOffers();
   const failedApps = useReleaseFailures();
   const zeropsSidebarFlow = useCallback(
@@ -186,21 +192,12 @@ export default function Sidebar() {
         releaseOffered: releaseApps.has(groupId),
         // How many changes it carries, HQ's one count of a release.
         releaseCarries: releaseApps.get(groupId),
-        releaseUntold: flow.release.untold,
-        // Until HQ answers the releases, production's chip says only what the platform says.
-        releasesRead: flow.releasesRead,
-        // What the release that did not go through says, for the chip's fix.
-        releaseFailure: flow.releaseFailure,
-        // HQ's last release ended without landing, which turns the chip amber.
-        releaseFailed: failedApps.has(groupId),
-        // HQ's releases: production's chip says a roll back on its way by what it goes back to.
-        releases: flow.releases,
         // What the project menu's *Add stage* and *Put it live* are offered from.
         recipeRead: flow.recipeRead,
         recipeTiers: flow.recipeTiers,
       };
     },
-    [failedApps, releaseApps, zeropsProjectFlows],
+    [releaseApps, zeropsProjectFlows],
   );
   const router = useRouter();
   const { isMobile, setOpen, setOpenMobile } = useSidebar();
@@ -293,11 +290,11 @@ export default function Sidebar() {
               projects: zeropsMenuProjects,
               flows: zeropsProjectFlows,
               releaseFailures: failedApps,
-              candidates: zeropsCandidates,
+              placeLines: zeropsPlaceLines,
             }),
           )
         : "",
-    [failedApps, zeropsCandidates, zeropsMenuComplete, zeropsMenuProjects, zeropsProjectFlows],
+    [failedApps, zeropsMenuComplete, zeropsMenuProjects, zeropsPlaceLines, zeropsProjectFlows],
   );
   // What each Mate is doing, off its attention — the one derivation the
   // projects screen reads too (`mateActivity.ts`), so a Mate says the same
@@ -630,6 +627,7 @@ export default function Sidebar() {
               onNewProject={openNewProject}
               getFlow={zeropsSidebarFlowWithPages}
               getApplicationFlow={zeropsApplicationFlow}
+              getPlaceLine={zeropsPlaceLine}
               getOwner={zeropsMateOwner}
               getMateActions={zeropsListedActions}
               getBirth={getBirth}

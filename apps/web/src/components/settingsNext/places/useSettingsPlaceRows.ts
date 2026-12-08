@@ -24,7 +24,7 @@ const reader = { kind: "settings", canAdd: false } as const;
 const UNTOLD_LINES = Atom.make<PlaceAnswersRead>({ production: undefined, stages: {} });
 const rowId = (row: { readonly id: string | undefined }) => row.id;
 export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: string) {
-  const { flow, groupFlow, productionChip, stageChips, down } = application;
+  const { flow, groupFlow, lines } = application;
   const orgId = useAccountOrgId();
   const answers = useProjection(
     placeAnswers,
@@ -76,17 +76,11 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
       : groupFlow?.stages.find(({ id }) => id === line.projectId);
     // What runs there, also while a build runs, as every surface writes it (`placeVersion`).
     const runs = line.addressVersion?.label;
-    const since = isProduction
-      ? application.productionSince
-      : stage === undefined
-        ? undefined
-        : application.stageSince.get(stage.id);
+    // A place's line is keyed by its stop, which is its HQ environment.
+    const place = line.projectId === undefined ? undefined : lines.places[line.projectId];
+    const since = isProduction || stage !== undefined ? place?.since : undefined;
     const branch = target?.kind === "git" ? target.branch : stage?.source;
-    const chip = isProduction
-      ? productionChip
-      : line.projectId === undefined
-        ? undefined
-        : stageChips?.get(line.projectId);
+    const chip = isProduction ? lines.production : place?.chip;
     const failure = isProduction && line.trouble ? flow?.releaseFailure : undefined;
     const standing =
       withheld !== null
@@ -99,7 +93,7 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
                 standing: {
                   ...flow?.productionRelease,
                   production,
-                  chip: productionChip,
+                  chip: lines.production,
                 },
               },
               reader,
@@ -130,7 +124,7 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
           : {
               chip,
               failure,
-              down: line.projectId === undefined ? [] : (down?.get(line.projectId) ?? []),
+              down: place?.down ?? [],
               serving: runs,
             },
     });

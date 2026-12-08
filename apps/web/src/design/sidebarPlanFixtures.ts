@@ -21,6 +21,7 @@ import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import type { HqPlacement } from "@t3tools/client-runtime/zerops/hq";
 import {
   deployedVersion,
+  groupFlow,
   type CanonicalEnvironmentRow as EnvironmentRow,
   type FlowPullRequest,
   type GroupEnvironmentTier,
@@ -29,17 +30,20 @@ import {
   projectNameInApp,
   readZeropsMembership,
   releaseContentsSummary,
+  type ReleaseFailure,
   type ZeropsEnvironmentRole,
   type ZeropsEnvironmentServices,
 } from "@t3tools/client-runtime/zerops";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
 import {
+  applicationPlaceFacts,
   type ApplicationFlow,
   type PublicAddress,
   UNREAD_APPLICATION_FLOW,
   type ZeropsAgentActivity,
 } from "@t3tools/client-runtime/data";
+import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import type { SidebarProjectFlow } from "~/components/zerops/SidebarZeropsTree";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
@@ -497,9 +501,22 @@ const waiting = (...subjects: ReadonlyArray<string>) => [
 
 /**
  * A design project's flow as its fixture writes it: the menu's own flow and what the store would
- * answer as its application's flow (`applicationFlow`), which a design state has no store for.
+ * answer as its application's flow (`applicationFlow`) and its places' lines (`placeLine`), which
+ * a design state has no store for.
  */
 export interface FlowFixture extends SidebarProjectFlow {
+  /** Production's services whose commit cannot be told: nothing is said to wait on them. */
+  readonly releaseUntold?: ReadonlyArray<string> | undefined;
+  /** Whether HQ answered the application's releases; until it has, a chip says only the platform's. */
+  readonly releasesRead: "unread" | "answered" | "refused";
+  /** What the release that did not go through says, for the chip's fix. */
+  readonly releaseFailure?: ReleaseFailure | undefined;
+  /** Production's last release ended without landing (`projectRelease.failed`). */
+  readonly releaseFailed?: boolean | undefined;
+  /** HQ's releases, newest first: a roll back on its way is said by the release it goes back to. */
+  readonly releases?:
+    | ReadonlyArray<{ readonly tag: string; readonly rollbackOf?: string | undefined }>
+    | undefined;
   readonly pullRequests: ReadonlyArray<FlowPullRequest>;
   readonly merged?: ReadonlyArray<FlowPullRequest> | undefined;
   readonly releaseContents?: ReadonlyArray<Moved> | undefined;
@@ -510,8 +527,11 @@ export interface FlowFixture extends SidebarProjectFlow {
   readonly outside?: HqOutsideEnvironment | undefined;
 }
 
-/** A design row as the menu holds it: its project, and its services where the fixture reads them. */
-type FixtureCandidate = CandidateRow & { readonly services?: ZeropsEnvironmentServices };
+/** A design row as the menu holds it: its project, its services and addresses where read. */
+type FixtureCandidate = CandidateRow & {
+  readonly services?: ZeropsEnvironmentServices;
+  readonly addresses?: ReadonlyArray<PublicAddress>;
+};
 
 /** One stop of the application's flow. */
 type FlowStop = ApplicationFlow["stops"][number];
@@ -596,6 +616,42 @@ export function applicationFlowOfFixture(
     unread: [],
     outside: fixture.outside === undefined ? undefined : { addresses: [] },
   };
+}
+
+/**
+ * The places' lines a fixture names, as the store answers them (`placeLine`): the place lines'
+ * rules over the fixture's application flow, its rows' projects and its releases; nothing deploys.
+ */
+export function placeLineOfFixture(
+  groupId: string,
+  fixture: FlowFixture | undefined,
+  candidates: ReadonlyArray<FixtureCandidate>,
+): PlaceLineRead {
+  const { mateTier: _mateTier, ...input } = applicationFlowOfFixture(groupId, fixture, candidates);
+  const projectOf = (stopId: string) => {
+    const row = input.stops.find(({ id }) => id === stopId)?.row;
+    const projectId =
+      row === undefined ? stopId : row.target?.kind === "zerops" ? row.target.projectId : undefined;
+    return candidates.find(({ project }) => project.id === projectId);
+  };
+  return applicationPlaceFacts({
+    flow: groupFlow({ ...input, groupId, mates: [], pending: [] }),
+    itemOf: (stopId) => {
+      const candidate = projectOf(stopId);
+      return candidate === undefined
+        ? undefined
+        : {
+            status: candidate.project.status,
+            services: candidate.services,
+            addresses: candidate.addresses,
+          };
+    },
+    nameOf: (stop) => projectNameInApp(projectOf(stop.id)?.project) || stop.name,
+    deploymentOf: () => undefined,
+    releases: fixture,
+    releaseFailed: fixture?.releaseFailed === true,
+    untold: fixture?.releaseUntold,
+  });
 }
 
 const flow = (input: Partial<FlowFixture>): FlowFixture => ({

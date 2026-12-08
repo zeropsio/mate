@@ -31,6 +31,7 @@ import { useMateUpgradeRecovery, type UpgradeRecovery } from "~/zerops/useMateUp
  */
 
 import { useAtomValue } from "@effect/atom-react";
+import { shownPlaceLinesAtom } from "~/zerops/applicationFlow";
 import { useMineMates } from "~/zerops/mateScope";
 import { Atom } from "effect/reactivity";
 import { orgMateRows, orgProjectMates } from "@t3tools/client-runtime/data/projections/mate";
@@ -1388,10 +1389,11 @@ export function ZeropsProjectsContent({
       submitting,
     ],
   );
-  // The cards' places as the menu's chips read them, their panels, and the people on each.
+  // The cards' places as their lines say them, their panels, and the people on each.
+  const placeLines = useAtomValue(shownPlaceLinesAtom);
   const overview = useOverviewSlots<ZeropsCandidatePresentation>({
     flows: groupDeploys,
-    deployments,
+    placeLines,
     mateFace: (candidate) => {
       const { tint, shape } = rowFace(mateFacts, candidate.project.id);
       return <MateFace shape={shape} size={20} state={mateFace(candidate)} tint={tint} />;

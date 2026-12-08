@@ -10,6 +10,7 @@ import {
 import { rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
 import { useMateRow } from "~/zerops/useMateRow";
 import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
+import type { PlaceLineRead, ProductionChip } from "@t3tools/client-runtime/data/projections/place";
 import { KeptGitQuestions } from "./KeptGitQuestions";
 import { menuMateKeys, shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import { useCodeStandings } from "../../zerops/useCodeStandings";
@@ -104,7 +105,6 @@ import {
   type ZeropsEnvironmentServices,
   type CanonicalGroup,
   type ZeropsGroupPendingMember,
-  type ReleaseFailure,
 } from "@t3tools/client-runtime/zerops";
 import { clusterFaces, groupLead, leadReading } from "@t3tools/client-runtime/zerops/groupLead";
 import { birthFaceOf } from "@t3tools/client-runtime/zerops/hq";
@@ -179,7 +179,6 @@ import { mateBirthFace, type ZeropsAgentActivity } from "@t3tools/client-runtime
 import { useBuildsUnderWay } from "~/zerops/ZeropsAccountData";
 import { type HqOutage } from "~/zerops/hqNavigation";
 import type { MateComing, MenuTree } from "@t3tools/client-runtime/data";
-import { useStopDeploymentsShown } from "~/zerops/projectFlows";
 import { useNeedsYou, useNeedsYouByMate } from "~/zerops/useNeedsYou";
 import { useStopDeploymentDemand } from "~/zerops/accountForge";
 import { findInventoryProjectRef, useInventoryRead } from "~/zerops/inventoryContext";
@@ -269,14 +268,7 @@ import {
   unfoldScroll,
   type PendingLanding,
 } from "./SidebarProjects.logic";
-import {
-  buildingOf,
-  chipDot,
-  chipFace,
-  STOP_DOT,
-  type ProductionChip,
-} from "./SidebarProductionChip.logic";
-import { applicationPlaceFacts } from "~/components/zerops/system/useApplicationPlaces";
+import { chipDot, chipFace, STOP_DOT } from "./SidebarProductionChip.logic";
 import {
   comingStopped,
   mateBornLine,
@@ -359,7 +351,6 @@ function groupIdOf(
 }
 
 /** No production service whose commit cannot be told. */
-const NO_UNTOLD: ReadonlyArray<string> = [];
 /** No Mate HQ is making here. */
 const NO_COMING: ReadonlyArray<ZeropsGroupPendingMember> = [];
 
@@ -376,21 +367,6 @@ export interface SidebarProjectFlow {
   readonly releaseOffered: boolean;
   /** How many changes the offered release carries (HQ's `release.carries`). */
   readonly releaseCarries?: number | undefined;
-  /** Production's services whose commit cannot be told: nothing is said to wait on them. */
-  readonly releaseUntold?: ReadonlyArray<string> | undefined;
-  /**
-   * Whether HQ answered the application's releases (`ZeropsProjectFlow.releasesRead`). Until it
-   * has, production's chip says only what the platform says.
-   */
-  readonly releasesRead: "unread" | "answered" | "refused";
-  /** The application flow's release failure supplies the Production chip's failure details. */
-  readonly releaseFailure?: ReleaseFailure | undefined;
-  /** Production's last release ended without landing (`projectRelease.failed`): the chip's failed. */
-  readonly releaseFailed?: boolean | undefined;
-  /** HQ's releases, newest first: a roll back on its way is said by the release it goes back to. */
-  readonly releases?:
-    | ReadonlyArray<{ readonly tag: string; readonly rollbackOf?: string | undefined }>
-    | undefined;
   /**
    * Opens a change's own page — what it carries, what is stopping it, and the
    * verb that moves it.
@@ -477,6 +453,11 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
    * release. Absent, or `undefined` for an application, the flow is unread.
    */
   readonly getApplicationFlow?: ((groupId: string) => ApplicationFlow | undefined) | undefined;
+  /**
+   * The application's places' lines as the store answers them (`placeLine`): each place's chip,
+   * name and whether a deploy runs on it. Absent, or `undefined` for an application, they are unread.
+   */
+  readonly getPlaceLine?: ((groupId: string) => PlaceLineRead | undefined) | undefined;
   readonly className?: string;
   /**
    * The listing is known and complete, and every row's presence is read
@@ -662,6 +643,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   getOwner,
   getFlow,
   getApplicationFlow,
+  getPlaceLine,
   complete,
   notice = null,
   reading = false,
@@ -1114,9 +1096,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       window.removeEventListener("blur", onBlur);
     };
   }, [activeProjectId]);
-  // What each stop runs as the platform pushed it, for the places' chips (`applicationPlaceFacts`).
-  const deployments = useStopDeploymentsShown();
-
   // Until the rows below are drawn, the jump box finds nothing here.
   jumpIndex.current = EMPTY_JUMP_INDEX;
 
@@ -1359,34 +1338,23 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           ? row.target.projectId
           : undefined;
     };
-    const stopDeployments = (id: string) => {
-      const projectId = targetProjectId(id);
-      return projectId === undefined ? undefined : deployments?.get(projectId);
-    };
     const stopItem = (projectId: string | undefined) =>
       projectId === undefined
         ? undefined
         : others.find(({ item }) => item.project.id === targetProjectId(projectId))?.item;
     const productionStop =
       "stop" in projectFlow.production ? projectFlow.production.stop : undefined;
-    // A place's state and line are one answer (`applicationPlaceFacts`): the menu's chips and its
-    // jump box read it as Places, Overview and the place page do.
-    const placeFacts = applicationPlaceFacts({
-      flow: projectFlow,
-      itemOf: stopItem,
-      deployments,
-      environments: flow === undefined ? undefined : [...flow.environments.values()],
-      releases: flow,
-      untold: flow?.releaseUntold ?? NO_UNTOLD,
-      releaseFailed: flow?.releaseFailed === true,
-    });
-    const stopName = placeFacts.nameOf;
+    // A place's state and line are one answer (`placeLine`): the menu's chips and its jump box
+    // read it as Places, Overview and the place page do.
+    const placeLine = getPlaceLine?.(id);
+    const placeOf = (stop: GroupFlowStop) => placeLine?.places[stop.id];
+    const stopName = (stop: GroupFlowStop) => placeOf(stop)?.name ?? stop.name;
     const stages = projectFlow.stages.map((stop) => ({ name: stopName(stop), stop }));
     // Where each stop is and how its releases went is HQ's word, as last read (`hqLink`).
-    const prodChip = group === undefined ? undefined : placeFacts.chip;
-    const stageChipDrawn = group === undefined ? undefined : placeFacts.stageChip;
+    const prodChip = group === undefined ? undefined : placeLine?.production;
+    const stageChipDrawn = group === undefined ? undefined : placeLine?.stages;
     // Each stage as a place of its own says it: its dot and words in the jump box.
-    const stageChips = stages.map(({ stop }) => placeFacts.stageChips.get(stop.id));
+    const stageChips = stages.map(({ stop }) => placeOf(stop)?.chip);
     const projectName = groupName ?? group?.name ?? "";
     // The jump box finds each place, by its name under its project and by the project's, with the
     // dot and words its section gives it.
@@ -1430,7 +1398,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         stop,
         projectStatus: item?.project.status,
         services: item?.services?.statuses,
-        building: buildingOf(stopDeployments(stop.id)) !== undefined,
+        building: placeOf(stop)?.building === true,
         routes: stop.addresses.filter(({ state }) => state === "live").length,
         addressPending: item?.addresses?.some(({ state }) => state === "pending"),
       };

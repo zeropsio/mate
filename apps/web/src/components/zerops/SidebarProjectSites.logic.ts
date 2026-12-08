@@ -17,7 +17,8 @@ import { buildWords, changeOnStage, comingLine } from "@t3tools/client-runtime/z
 
 import type { HqJob, HqOperation } from "@t3tools/client-runtime/zerops/hq";
 
-import { chipFace, type ChipDot, type ProductionChip } from "./SidebarProductionChip.logic";
+import type { ProductionChip } from "@t3tools/client-runtime/data/projections/place";
+import { chipFace, type ChipDot } from "./SidebarProductionChip.logic";
 import { stageWord, type HeadingLanding, type HeadingLineInput } from "./SidebarHeadingLine.logic";
 
 /** The tag's ink: red while production is down, amber for trouble, busy while moving, ok once landed. */

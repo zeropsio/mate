@@ -313,6 +313,10 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   standing. Its Board link goes to the Production line. Production and Stage read the existing
   application place facts and Work verdicts above the Board's person filter. Production's release
   press and the menu's release mark read the available offer independently of the asks.
+- The place door's `placeLine` projection is each application's one answer for its places: each
+  Stage's and Production's chip, how it serves, its failed services, when it took what it runs,
+  and the stages' one chip. The menu, Places, Overview and the place page read it through
+  `placeLineAtom`; the web keeps only the chip's words and dots.
 - The client runtime owns the shared Places wording in `placeStandingLine`. `stageLine` owns Stage wording
   and `productionStanding` owns Production wording from the release outcome, requester and
   Production chip. Application flow reads the requester on the matching HQ rollout.

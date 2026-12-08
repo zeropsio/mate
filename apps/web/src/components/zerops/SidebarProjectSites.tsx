@@ -15,7 +15,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useHeadingLine } from "./SidebarHeadingLine";
 import type { HeadingLineInput } from "./SidebarHeadingLine.logic";
 import { EnvDot } from "./SidebarProductionChip";
-import type { ProductionChip } from "./SidebarProductionChip.logic";
+import type { ProductionChip } from "@t3tools/client-runtime/data/projections/place";
 import {
   applicationSetupOf,
   projectSitesStatus,
