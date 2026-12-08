@@ -13,7 +13,6 @@ import {
   NOT_READ_INVENTORY,
   type PublicAddress,
   type VaultView,
-  projectList,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import * as Schema from "effect/Schema";
@@ -207,8 +206,7 @@ import {
 import { ProjectPagePill } from "./ProjectPagePill";
 import { Text } from "~/components/ui/text";
 import { SectionHeader } from "~/components/ui/section";
-
-const NO_PROJECTS = Atom.make(projectList.unread);
+import { useProjectName } from "~/zerops/projectDoor";
 
 /** Every environment of a group, by the sha it runs, whole or short as its version name spells it. */
 function deployedShas(environments: ReadonlyArray<EnvironmentRow>): ReadonlyMap<string, string> {
@@ -259,7 +257,7 @@ export function ZeropsStopDetailPage({
     here:
       environment === undefined ? undefined : environmentTitle(environment.tier, environment.name),
   });
-  const groupName = useProjection(projectList, useAccountOrgId(), NO_PROJECTS).names[groupId];
+  const groupName = useProjectName(groupId);
   const pill = <ProjectPagePill groupId={groupId} page="place" projectName={groupName} />;
   // A Git place's line, as every surface says it: production's one, or the stage of its name.
   const places = useApplicationPlaces(groupId).places;
@@ -449,7 +447,7 @@ function ZeropsProjectStopDetailPage({
   );
   const release = useReleaseOffer(groupId, flow?.productionRelease);
   const openReview = useOpenReview();
-  const stopGroupName = useProjection(projectList, useAccountOrgId(), NO_PROJECTS).names[groupId];
+  const stopGroupName = useProjectName(groupId);
   const pageTitle =
     stop === undefined ? runtimeStops[0]?.name : environmentTitle(stop.tier, stop.name);
   const trail = usePageTrail({ here: pageTitle });

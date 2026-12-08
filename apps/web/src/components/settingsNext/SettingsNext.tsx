@@ -1,4 +1,4 @@
-import { projectList, projectOffers, projectRelease } from "@t3tools/client-runtime/data";
+import { projectOffers, projectRelease } from "@t3tools/client-runtime/data";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -36,6 +36,7 @@ import {
   type SettingsSearch,
   type SettingsTab,
 } from "./settingsNext.logic";
+import { useProjectName } from "~/zerops/projectDoor";
 
 const TABS = {
   overview: "Overview",
@@ -46,7 +47,6 @@ const TABS = {
   general: "General",
 } satisfies Record<SettingsTab, string>;
 const TAB_ITEMS = settingsTabs.map((id) => ({ id, label: TABS[id] }));
-const NO_PROJECTS = Atom.make(projectList.unread);
 const NO_OFFERS = Atom.make(projectOffers.unread);
 const NO_RELEASE = Atom.make(projectRelease.unread);
 
@@ -57,7 +57,7 @@ export function SettingsNext({
   readonly groupId: string;
   readonly search: SettingsSearch;
 }) {
-  const projectName = useProjection(projectList, useAccountOrgId(), NO_PROJECTS).names[groupId];
+  const projectName = useProjectName(groupId);
   return (
     <ZeropsHostedFrame
       pill={
@@ -87,7 +87,7 @@ function ProjectSettings({
   const application = useApplicationPlaces(groupId);
   useHqAppDetailHold([groupId]);
   const orgId = useAccountOrgId();
-  const groupName = useProjection(projectList, orgId, NO_PROJECTS).names[groupId];
+  const groupName = useProjectName(groupId);
   const offers = useProjection(
     projectOffers,
     orgId === null ? null : { orgId, appId: groupId },

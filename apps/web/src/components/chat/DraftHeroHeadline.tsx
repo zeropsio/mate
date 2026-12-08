@@ -1,11 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useNewProjectDoor } from "~/zerops/addMateDoor";
-import {
-  shownHqMateDirectoryAtom,
-  isListedMateEnvironment,
-  projectList,
-} from "@t3tools/client-runtime/data";
+import { shownHqMateDirectoryAtom, isListedMateEnvironment } from "@t3tools/client-runtime/data";
 import type { ScopedProjectRef } from "@t3tools/contracts";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { FolderPlusIcon } from "lucide-react";
@@ -46,10 +42,7 @@ import { PersonaFailure, PersonaWay, personaWayWords } from "../persona/PersonaA
 import type { MatePersonaView } from "../persona/useMatePersonaAsk";
 import { mateFaceFor } from "@t3tools/client-runtime/data";
 import { draftHeroHeadlineKind, draftHeroProjectName } from "./DraftHeroHeadline.logic";
-import { Atom } from "effect/reactivity";
-import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-
-const NO_PROJECTS = Atom.make(projectList.unread);
+import { useProjectNamesById } from "~/zerops/projectDoor";
 
 interface DraftHeroHeadlineProps {
   readonly activeProjectRef: ScopedProjectRef | null;
@@ -89,7 +82,7 @@ export function DraftHeroHeadline({
     activeProjectRef === null ? null : zeropsMateAt(mates, activeProjectRef.environmentId);
   const mate = whoLivesHere?.kind === "mate" ? whoLivesHere.mate : undefined;
   // The Mate's project as HQ names its application; unread until HQ's navigation is.
-  const projectNames = useProjection(projectList, useAccountOrgId(), NO_PROJECTS).names;
+  const projectNames = useProjectNamesById();
   const mateProject = mate?.groupId === undefined ? undefined : projectNames[mate.groupId];
   // A Chief's question is the organization's, never its own project's.
   const organization = useZeropsSessionOptional()?.activeOrganization?.name;

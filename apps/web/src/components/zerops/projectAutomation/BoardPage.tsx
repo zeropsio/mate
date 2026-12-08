@@ -56,11 +56,7 @@ import {
 import { boardRead, taskSheetChange } from "./taskBoard.logic";
 import { boardHead } from "./boardHead.logic";
 import { useAppChanges } from "./useAppChanges";
-import { projectList } from "@t3tools/client-runtime/data";
-import { Atom } from "effect/reactivity";
-import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-
-const NO_PROJECTS = Atom.make(projectList.unread);
+import { useProjectName } from "~/zerops/projectDoor";
 
 /** The page's column: the project page's (`Page`'s `page` width less its gutters). */
 const COLUMN = "max-w-[calc(var(--container-4xl)_-_3rem)]";
@@ -82,7 +78,7 @@ export function BoardPage({
   /** Opens the Task sources page, one kind's form on it, or the Board again (`null`). */
   readonly onSources: (next: { readonly kind: SourceKind | null } | null) => void;
 }) {
-  const name = useProjection(projectList, useAccountOrgId(), NO_PROJECTS).names[groupId];
+  const name = useProjectName(groupId);
   const head = boardHead(useCurrentMate(groupId, undefined));
   const appIds = useMemo(() => [groupId], [groupId]);
   const { flows, groupsRead } = useProjectFlows(appIds);

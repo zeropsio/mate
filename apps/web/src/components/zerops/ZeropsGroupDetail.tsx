@@ -3,7 +3,6 @@ import {
   NOT_READ_INVENTORY,
   type HqNavigationRead,
   type AppEnvironmentsRead,
-  projectList,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import { RuntimeStopPublicAccess } from "./StopPublicAccess";
@@ -72,9 +71,7 @@ import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine"
 import { stopRowSays } from "./place/place.logic";
 import { Text } from "~/components/ui/text";
 import { Section } from "~/components/ui/section";
-import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-
-const NO_PROJECTS = Atom.make(projectList.unread);
+import { useProjectName } from "~/zerops/projectDoor";
 
 /** A stop's tone as a dot's. Neutral wears none: nothing has been deployed. */
 const STOP_DOT_TONE: Record<GroupRowTone, ServiceStatusToneId | undefined> = {
@@ -335,7 +332,7 @@ export function ZeropsChangeRoutePage(props: {
   readonly repository: string;
   readonly number: number;
 }) {
-  const groupName = useProjection(projectList, useAccountOrgId(), NO_PROJECTS).names[props.groupId];
+  const groupName = useProjectName(props.groupId);
   return (
     <ZeropsChangeDetailPage
       {...props}
