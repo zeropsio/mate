@@ -274,7 +274,7 @@ export const projectServicesByPlace: Projection<HqAppKey, ServicesByPlace | unde
   name: "projectServicesByPlace",
   keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
   derive: (read, key) => {
-    const { environments, outside } = appEnvironments.derive(read, key);
+    const { environments } = appEnvironments.derive(read, key);
     const mates = projectMates.derive(read, { orgId: key.orgId, groupId: key.appId });
     if (environments === undefined || mates === undefined) return undefined;
     const records = recordsOf(read, key, ["recipe:stage", "recipe:production"]);
@@ -285,43 +285,40 @@ export const projectServicesByPlace: Projection<HqAppKey, ServicesByPlace | unde
         : [];
     });
     const mateIds = mates.flatMap(({ projectId }) => (projectId === null ? [] : [projectId]));
-    const place = (environment: (typeof environments)[number]): PlaceTableColumn => {
+    const delivered = new Map<string, (typeof environments)[number]>(
+      environments.map((environment) => [environment.id, environment]),
+    );
+    // The order is projectPlaces' answer; a place HQ delivers to outside Zerops has no environment
+    // here and runs nothing.
+    const columns = projectPlacesOf(read, key).places.flatMap((place): PlaceTableColumn[] => {
+      if (place.kind === "dev")
+        return mateIds.length === 0
+          ? []
+          : [
+              {
+                key: "dev",
+                title: PLACE_WORDS.dev,
+                projects: mateIds.map((projectId) => placeTableProject(read, key.orgId, projectId)),
+                onZerops: true,
+                cost: { kind: "dev" },
+              },
+            ];
+      const environment = delivered.get(place.environmentId);
       const projectId =
-        environment.target.kind === "zerops" ? environment.target.projectId : undefined;
-      return {
-        key: environment.id,
-        title: environmentTitle(environment.tier, environment.name),
-        projects: projectId === undefined ? [] : [placeTableProject(read, key.orgId, projectId)],
-        onZerops: projectId !== undefined,
-        cost: projectId === undefined ? undefined : { kind: "project", projectId },
-      };
-    };
-    const columns: ReadonlyArray<PlaceTableColumn> = [
-      ...(mateIds.length === 0
-        ? []
-        : [
-            {
-              key: "dev",
-              title: PLACE_WORDS.dev,
-              projects: mateIds.map((projectId) => placeTableProject(read, key.orgId, projectId)),
-              onZerops: true,
-              cost: { kind: "dev" } as const,
-            },
-          ]),
-      ...environments.filter(({ tier }) => tier === "stage").map(place),
-      ...environments.filter(({ tier }) => tier === "production").map(place),
-      ...(outside === undefined
-        ? []
-        : [
-            {
-              key: outside.id,
-              title: environmentTitle("production"),
-              projects: [],
-              onZerops: false,
-              cost: undefined,
-            },
-          ]),
-    ];
+        environment?.target.kind === "zerops" ? environment.target.projectId : undefined;
+      return [
+        {
+          key: place.environmentId,
+          title:
+            environment === undefined
+              ? environmentTitle(place.kind)
+              : environmentTitle(environment.tier, environment.name),
+          projects: projectId === undefined ? [] : [placeTableProject(read, key.orgId, projectId)],
+          onZerops: projectId !== undefined,
+          cost: projectId === undefined ? undefined : { kind: "project", projectId },
+        },
+      ];
+    });
     return setSideBySide({
       application: [...new Set(declared)],
       columns,
