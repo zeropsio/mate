@@ -37,3 +37,8 @@ export function rowFace(
 export function rowTint(rows: Readonly<Record<string, MateRowFacts>>, projectId: string): MateTint {
   return rowFace(rows, projectId).tint;
 }
+
+/** `mate.name` of `projectId` in the organization's rows, "Mate" where none is read. */
+export function rowName(rows: Readonly<Record<string, MateRowFacts>>, projectId: string): string {
+  return rows[projectId]?.name ?? MATE_WORD;
+}

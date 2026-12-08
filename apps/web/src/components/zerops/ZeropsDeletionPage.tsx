@@ -16,7 +16,6 @@ import {
   type ProjectRepositories,
 } from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
-import { nameUnderApp, projectNameInApp } from "@t3tools/client-runtime/zerops";
 import { birthFaceOf } from "@t3tools/client-runtime/zerops/hq";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
@@ -450,13 +449,7 @@ export function ZeropsDeletionPageContainer({
   const project = deletionProjectOf(structure, appId, deletion, environmentRead);
   const mateId = deletionPageMate({ project, address });
   const candidate = candidates.find((row) => row.project.id === mateId);
-  const mateNameFor = (id: string) => {
-    const target = candidates.find((row) => row.project.id === id);
-    const placement = project?.placements.find((item) => item.projectId === id);
-    return target === undefined
-      ? nameUnderApp(placement?.name ?? "", project?.name) || "Its Mate"
-      : projectNameInApp(target.project);
-  };
+  const mateNameFor = (id: string) => mateRows[id]?.name ?? "Its Mate";
   const mateName = mateId === undefined ? "Its Mate" : mateNameFor(mateId);
   const mateFacts = mateId === undefined ? undefined : { projectId: mateId, name: mateName };
   const requestedMate =

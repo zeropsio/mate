@@ -1,7 +1,10 @@
 import type { NeedsYouItem } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
-import { flowChange, nameUnderApp, workGoesLive } from "@t3tools/client-runtime/zerops";
+import { flowChange, workGoesLive } from "@t3tools/client-runtime/zerops";
+import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
+import { useProjection } from "~/zerops/accountData";
+import { NO_MATE_ROWS, rowName } from "~/zerops/mateRowFallback";
 import { useMemo } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
@@ -38,10 +41,7 @@ export function useAppChanges(
     menuTreeAtom,
     (tree) => tree.groups.find(({ id }) => id === groupId)?.members,
   );
-  const appName = useAtomValue(
-    menuTreeAtom,
-    (tree) => tree.groups.find(({ id }) => id === groupId)?.name,
-  );
+  const mateRows = useProjection(orgMateRows, activeOrganization?.id ?? null, NO_MATE_ROWS);
   const mateOf = useMemo(() => {
     const mates = new Map(
       members?.flatMap((member) => {
@@ -52,9 +52,9 @@ export function useAppChanges(
           [
             member.projectId,
             {
-              // Until its face is read: its project's name under the application, which a
-              // face's name is, so the row never names the Mate two ways while it loads.
-              name: face?.name ?? (nameUnderApp(member.placement.name ?? "", appName) || "Mate"),
+              // Until its face is read: the Mate door's name of it, which a face's name is, so
+              // the row never names the Mate two ways while it loads.
+              name: face?.name ?? rowName(mateRows, member.projectId),
               tint: face?.tint,
               shape: face?.shape,
               mine: member.placement.person?.mine,
@@ -66,7 +66,7 @@ export function useAppChanges(
       }),
     );
     return (projectId: string) => mates.get(projectId);
-  }, [appName, faceOf, members]);
+  }, [faceOf, mateRows, members]);
   const changes = detail.changes;
   // The Board's own read holds the application's Work (`useTaskBoard`): its rows say which build
   // of a change runs or failed.
