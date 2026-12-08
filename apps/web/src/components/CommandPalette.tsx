@@ -8,7 +8,6 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
-import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { type ClientSettings, EnvironmentId, type ProjectId } from "@t3tools/contracts";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import {
@@ -115,7 +114,6 @@ import { SidebarJumpBox } from "./zerops/SidebarJumpBox";
 import { useSidebarJump } from "./zerops/sidebarJump";
 import { useHqMatesRead } from "../zerops/useHqMatesRead";
 import { useZeropsSessionOptional } from "../zerops/ZeropsSessionProvider";
-import { candidateListingAtom } from "../zerops/useZeropsCandidates";
 import { useAccountOrgId, useProjection } from "../zerops/accountData";
 import { NO_MATE_ROWS } from "../zerops/mateRowFallback";
 import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
@@ -750,13 +748,12 @@ export function OpenCommandPaletteDialog(props: {
   const mateVisibilities = useAtomValue(
     shownMateVisibilitiesAtom(Object.keys(hqMates.mates).join(",")),
   );
-  const candidateListing = useAtomValue(candidateListingAtom);
   const hqStructure = useAtomValue(shownHqListNavigationAtom);
   const mateRows = useProjection(orgMateRows, useAccountOrgId(), NO_MATE_ROWS);
   const mateNames = useMemo(() => hqChatMateNames(mateRows), [mateRows]);
   const mateApps = useMemo(
-    () => hqChatMateApps(heldCandidates(candidateListing).rows, hqStructure?.structure ?? null),
-    [candidateListing, hqStructure],
+    () => hqChatMateApps(mateRows, hqStructure?.structure ?? null),
+    [mateRows, hqStructure],
   );
   const threadLastVisitedAtById = useUiStateStore((store) => store.threadLastVisitedAtById);
   // Every Mate's chats HQ lists, of those this browser holds no socket to: titles and status only.

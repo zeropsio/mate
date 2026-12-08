@@ -1,6 +1,6 @@
 import { useNeedsYou } from "~/zerops/useNeedsYou";
 import { useReleaseOffers } from "~/zerops/useAppWork";
-import { rowFace, rowName, rowTint } from "~/zerops/mateRowFallback";
+import { rowAppId, rowFace, rowName, rowTint } from "~/zerops/mateRowFallback";
 import { ownerAtAdd } from "@t3tools/client-runtime/zerops/projectAccess";
 import { makeOrganizationRef } from "@t3tools/client-runtime/zerops/data";
 import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
@@ -119,7 +119,6 @@ import {
   type GroupEnvironmentTier,
   type ZeropsEnvironmentRole,
   type CanonicalGroup,
-  type ZeropsMembership,
   firstDeployLine,
   type FirstDeploy,
   activityRanking,
@@ -987,10 +986,9 @@ export function ZeropsProjectsContent({
    */
   const renderEnvironmentMenu = (
     candidate: ZeropsCandidatePresentation,
-    tags: ZeropsMembership,
     mate: boolean,
   ): React.ReactNode => {
-    const menu = mate ? mateActions.actionsFor(candidate, tags) : undefined;
+    const menu = mate ? mateActions.actionsFor(candidate) : undefined;
     const setupOnly = menu?.setupOnly === true;
     return (
       <ZeropsProjectMenu
@@ -1185,9 +1183,7 @@ export function ZeropsProjectsContent({
     );
 
   const deleteEntryFor = (candidate: ZeropsCandidatePresentation) => {
-    const entry = mateActions
-      .actionsFor(candidate, readZeropsMembership(candidate.project))
-      .entries.find((item) => item.id === "delete");
+    const entry = mateActions.actionsFor(candidate).entries.find((item) => item.id === "delete");
     return entry === undefined || "separator" in entry ? undefined : entry;
   };
 
@@ -1534,23 +1530,18 @@ export function ZeropsProjectsContent({
   const releaseOffers = useReleaseOffers();
   const mineView = useMineMates();
   const filterFacts = useMemo(() => {
-    const groupOf = new Map(
-      candidates.map(
-        (candidate) =>
-          [candidate.project.id, readZeropsMembership(candidate.project).groupId] as const,
-      ),
-    );
     const waits = new Set(
       waiting.items.flatMap((item) => {
         const projectId = waitingProjectId(item);
         const groupId =
-          waitingGroupId(item) ?? (projectId === undefined ? undefined : groupOf.get(projectId));
+          waitingGroupId(item) ??
+          (projectId === undefined ? undefined : rowAppId(mateFacts, projectId));
         return groupId === undefined ? [] : [groupId];
       }),
     );
     const mine = new Set(
       candidates.flatMap((candidate) => {
-        const groupId = groupOf.get(candidate.project.id);
+        const groupId = rowAppId(mateFacts, candidate.project.id);
         return groupId !== undefined &&
           hasMate(candidate) &&
           // The one rule of "the project is theirs", which a release waiting on them reads too.
@@ -1560,7 +1551,7 @@ export function ZeropsProjectsContent({
       }),
     );
     return { waits, mine };
-  }, [candidates, mineView, waiting.items]);
+  }, [candidates, mateFacts, mineView, waiting.items]);
   // A first visit's welcome (`arrival.logic`): the projects as listed, which hold a Mate of the
   // viewer's own and which take one; decided once who started each Mate and HQ's offers are read.
   const arrivalApps = useMemo(
@@ -1585,19 +1576,14 @@ export function ZeropsProjectsContent({
     flowGroups.every((entry) => addMateOffer(entry.group.groupId).kind !== "unknown");
   // What waits on the viewer in each project, by kind: a Mate that asks, or a review or release.
   const waitKinds = useMemo(() => {
-    const groupOf = new Map(
-      candidates.map(
-        (candidate) =>
-          [candidate.project.id, readZeropsMembership(candidate.project).groupId] as const,
-      ),
-    );
     const asks = new Set<string>();
     const reviews = new Set<string>();
     const work = new Set<string>();
     for (const item of waiting.items) {
       const projectId = waitingProjectId(item);
       const groupId =
-        waitingGroupId(item) ?? (projectId === undefined ? undefined : groupOf.get(projectId));
+        waitingGroupId(item) ??
+        (projectId === undefined ? undefined : rowAppId(mateFacts, projectId));
       if (groupId === undefined) continue;
       if (!isSignInAgain(item)) work.add(groupId);
       const review =
@@ -1608,7 +1594,7 @@ export function ZeropsProjectsContent({
       (review ? reviews : asks).add(groupId);
     }
     return { asks, reviews, work };
-  }, [candidates, waiting.items]);
+  }, [mateFacts, waiting.items]);
   // The overview's order (`overviewOrder`): what waits on the viewer first, most urgent first.
   const keptGroups = overviewOrder(
     flowGroups.filter((entry) =>
@@ -1742,7 +1728,7 @@ export function ZeropsProjectsContent({
         busy={busy}
         // A group's stage or production: its name opens the stop's page.
         link={stopLinkOf(tags.groupId, declared?.id ?? candidate.project.id, role)}
-        menu={renderEnvironmentMenu(candidate, tags, false)}
+        menu={renderEnvironmentMenu(candidate, false)}
         // By its own name under its application (`projectNameInApp`).
         name={projectNameInApp(candidate.project)}
         status={
@@ -1784,7 +1770,7 @@ export function ZeropsProjectsContent({
     const input = rowInput(candidate, role);
     const presentation = deriveZeropsRowPresentation(input);
     const action = deriveZeropsRowAction(input);
-    const tags = readZeropsMembership(candidate.project);
+    const groupId = rowAppId(mateFacts, candidate.project.id);
     const deleteEntry = action.kind === "remove" ? deleteEntryFor(candidate) : undefined;
     const connected = candidate.group === "connected";
     const busy = busyKeys.has(candidate.key);
@@ -1837,7 +1823,7 @@ export function ZeropsProjectsContent({
           // connect and its retry.
           containerActions={
             mateCardHoldsMenu(input.coming)
-              ? renderEnvironmentMenu(candidate, tags, true)
+              ? renderEnvironmentMenu(candidate, true)
               : (startAction ?? removeAction)
           }
           containerLine={
@@ -1846,8 +1832,8 @@ export function ZeropsProjectsContent({
               : undefined
           }
           conversationsRead={conversationsRead(candidate)}
-          flow={tags.groupId === undefined ? undefined : projectFlow.flows.get(tags.groupId)}
-          groupId={tags.groupId}
+          flow={groupId === undefined ? undefined : projectFlow.flows.get(groupId)}
+          groupId={groupId}
           parts={parts}
           key={candidate.key}
           name={name}
@@ -1874,7 +1860,7 @@ export function ZeropsProjectsContent({
         key={candidate.key}
         layout={layout}
         line={line}
-        menu={renderEnvironmentMenu(candidate, tags, true)}
+        menu={renderEnvironmentMenu(candidate, true)}
         name={name}
         onSelect={select}
         shape={shape}

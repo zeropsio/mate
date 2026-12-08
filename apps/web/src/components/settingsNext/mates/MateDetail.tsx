@@ -7,7 +7,6 @@ import {
   type ProjectMate,
 } from "@t3tools/client-runtime/data/projections/mate";
 import { mateOutOfCredit } from "@t3tools/client-runtime/data/mateStatus";
-import { readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -117,10 +116,7 @@ export function MateDetail({
     page: true,
   });
   const actions = useMateActions(useZeropsContainers());
-  const entries =
-    candidate === undefined
-      ? []
-      : actions.actionsFor(candidate, readZeropsMembership(candidate.project)).entries;
+  const entries = candidate === undefined ? [] : actions.actionsFor(candidate).entries;
   const offers = matePageOffers(entries);
   const reach = matePageReach(
     useProjection(readerReach, orgId === null ? null : { orgId, projectId }, NO_REACH),

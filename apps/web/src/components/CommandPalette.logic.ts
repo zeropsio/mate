@@ -4,9 +4,7 @@ import {
   type ThreadId,
   THREAD_JUMP_KEYBINDING_COMMANDS,
 } from "@t3tools/contracts";
-import { hasMate, readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
-import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import type { HqMates, HqStructure } from "@t3tools/client-runtime/zerops/hq";
 import type { MateVisibility } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { ThreadDigest } from "@t3tools/shared/mateLink";
@@ -242,7 +240,7 @@ export function hqChatMateNames(
  * by the application's name too, its own name being what follows it.
  */
 export function hqChatMateApps(
-  listed: ReadonlyArray<ZeropsCandidate>,
+  rows: Readonly<Record<string, Pick<MateRowFacts, "mate" | "application">>>,
   structure:
     | (Pick<HqStructure, "ungrouped"> & {
         readonly apps: ReadonlyArray<Pick<HqStructure["apps"][number], "name" | "projects">>;
@@ -253,9 +251,9 @@ export function hqChatMateApps(
     ...relayedMates(structure).flatMap(({ projectId, app }) =>
       app === undefined || app === "" ? [] : [[projectId, app] as const],
     ),
-    ...listed.filter(hasMate).flatMap((row) => {
-      const app = readZeropsMembership(row.project).label;
-      return app === undefined ? [] : [[row.project.id, app] as const];
+    ...Object.entries(rows).flatMap(([projectId, row]) => {
+      const app = row.application?.name;
+      return !row.mate || app === undefined ? [] : [[projectId, app] as const];
     }),
   ]);
 }

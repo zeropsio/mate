@@ -8,7 +8,7 @@ import {
 import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { NO_MATE_ROWS, rowFace, rowName } from "~/zerops/mateRowFallback";
-import { hasMate, readZeropsMembership, recordedMateFace } from "@t3tools/client-runtime/zerops";
+import { hasMate, recordedMateFace } from "@t3tools/client-runtime/zerops";
 import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
 import { crewRunStanding } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
@@ -95,7 +95,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
             },
             activity: activityOf(candidate),
             task: project.hq?.mate?.task,
-            appName: readZeropsMembership(project).label,
+            appName: mateRows[project.id]?.application?.name,
           },
         ] as const;
       }),

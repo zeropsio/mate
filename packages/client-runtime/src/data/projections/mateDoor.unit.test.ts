@@ -225,7 +225,7 @@ it("PJ260: A Mate's row names it as its application shows it, and one HQ names n
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/index.ts | application: appId == null ? undefined : { id: appId, name: named?.app }, → application: appId == null ? undefined : { id: appId, name: undefined },
-it("PJ+1: A Mate's row holds the application HQ places it in, by its id and name, and none for a Mate HQ holds in no application; breaks: the jump box, the rename check and the move dialog lose a Mate's application, or a Mate in no application is drawn inside one", () => {
+it("PJ274: A Mate's row holds the application HQ places it in, by its id and name, and none for a Mate HQ holds in no application; breaks: the jump box, the rename check and the move dialog lose a Mate's application, or a Mate in no application is drawn inside one", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   seedHqNavigation(store, "org", {

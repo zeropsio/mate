@@ -7,7 +7,7 @@ import {
   workReference,
   type NeedsYouItem,
 } from "@t3tools/client-runtime/data";
-import { NO_MATE_ROW, rowFace, rowName } from "~/zerops/mateRowFallback";
+import { NO_MATE_ROW, rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
 import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import { KeptGitQuestions } from "./KeptGitQuestions";
@@ -34,7 +34,12 @@ import {
 } from "@t3tools/client-runtime/data";
 import { useAccountOrgId } from "../../zerops/ZeropsAccountData";
 import { useProjection } from "../../zerops/accountData";
-import { mateRow, orgMateOrder, orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
+import {
+  mateRow,
+  orgMateOrder,
+  orgMateRows,
+  type MateRowFacts,
+} from "@t3tools/client-runtime/data/projections/mate";
 
 import { MateRowStateLine } from "~/components/settingsNext/mates/useMateConfigurationReading";
 import { mateStatusOf } from "@t3tools/client-runtime/data/mateStatus";
@@ -95,7 +100,6 @@ import {
   hasMate,
   mateEnvironmentsEmptyReason,
   rankZeropsCandidateForListing,
-  readZeropsMembership,
   selectMateEnvironments,
   listedStopComing,
   mateArrivingUntil,
@@ -374,14 +378,13 @@ type Entry<T> = { readonly item: T; readonly role: ZeropsEnvironmentRole | undef
 /** Whether this menu holds what a reveal asks to show: another menu's ask is not its to answer. */
 function holdsRevealTarget(
   candidates: ReadonlyArray<RosterCandidate>,
+  rows: Readonly<Record<string, MateRowFacts>>,
   target: SidebarRevealTarget,
 ): boolean {
   if (target.kind === "mate") {
     return candidates.some((candidate) => candidate.project.id === target.projectId);
   }
-  return candidates.some(
-    (candidate) => readZeropsMembership(candidate.project).groupId === target.groupId,
-  );
+  return candidates.some((candidate) => rowAppId(rows, candidate.project.id) === target.groupId);
 }
 
 /**
@@ -391,12 +394,13 @@ function holdsRevealTarget(
  */
 function groupIdOf(
   candidates: ReadonlyArray<RosterCandidate>,
+  rows: Readonly<Record<string, MateRowFacts>>,
   projectId: string | null | undefined,
   menu: MenuTree,
 ): string | undefined {
   if (projectId === undefined || projectId === null) return undefined;
   const open = candidates.find((candidate) => candidate.project.id === projectId);
-  if (open !== undefined) return readZeropsMembership(open.project).groupId;
+  if (open !== undefined) return rowAppId(rows, open.project.id);
   return menu.groups.find((group) =>
     group.members.some(
       (member) =>
@@ -867,7 +871,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   const [platformMotion, setPlatformMotion] = useState<ProjectFoldMotion | undefined>(undefined);
   const projectFolds = useMenuFolds((state) => state.folds);
   const foldProject = useMenuFolds((state) => state.fold);
-  const activeGroupId = groupIdOf(candidates, activeProjectId, menu);
+  const activeGroupId = groupIdOf(candidates, mateFacts, activeProjectId, menu);
   const [seenGroupId, setSeenGroupId] = useState<string | undefined>(undefined);
   // The projects the last paint drew folded, each with the conversation open then.
   const paintedFolded = useRef<ReadonlyMap<string, string | null>>(new Map());
@@ -1086,17 +1090,19 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   });
   const [, setRevealDraw] = useState(0);
   useEffect(() => {
-    if (revealing === null || !holdsRevealTarget(candidates, revealing.target)) return;
+    if (revealing === null || !holdsRevealTarget(candidates, mateFacts, revealing.target)) return;
     const { target, seq } = revealing;
     useSidebarReveal.getState().answerReveal(seq);
     const groupId =
-      target.kind === "mate" ? groupIdOf(candidates, target.projectId, menu) : target.groupId;
+      target.kind === "mate"
+        ? groupIdOf(candidates, mateFacts, target.projectId, menu)
+        : target.groupId;
     if (groupId !== undefined) {
       foldProject(groupId, true);
     }
     focusAfterDraw.current = { target, drawn: false };
     setRevealDraw((draws) => draws + 1);
-  }, [menu, candidates, revealing, foldProject]);
+  }, [menu, candidates, mateFacts, revealing, foldProject]);
   useEffect(() => {
     const { land, next } = landingAfterDraw(focusAfterDraw.current);
     focusAfterDraw.current = next;

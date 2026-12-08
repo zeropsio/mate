@@ -2,10 +2,9 @@
  * The project's mark: its Mates' faces as the menu's project row wears them, read where the menu
  * is not drawn (the app bar's project part, the release sheet's head).
  */
-import { readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { NO_MATE_ROWS, rowFace, rowName } from "~/zerops/mateRowFallback";
+import { NO_MATE_ROWS, rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
 import { clusterFaces, groupLead, leadReading } from "@t3tools/client-runtime/zerops/groupLead";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
@@ -51,9 +50,9 @@ export function useProjectMarkFaces(
       return at === -1 ? Number.MAX_SAFE_INTEGER : at;
     };
     return rows
-      .filter((row) => groupId !== null && readZeropsMembership(row.project).groupId === groupId)
+      .filter((row) => groupId !== null && rowAppId(mateRows, row.project.id) === groupId)
       .sort((left, right) => place(left.project.id) - place(right.project.id));
-  }, [groupId, order, rows]);
+  }, [groupId, mateRows, order, rows]);
   const crewRows = useCrewRows(
     useMemo(
       () =>

@@ -10,7 +10,6 @@
 import {
   chatDraftlessWork,
   projectNameInApp,
-  readZeropsMembership,
   workGoesLive,
   type MateWorkLine,
   type ZeropsProject,
@@ -32,11 +31,14 @@ import type {
 import { changeWorkProcess } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
+import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 import { createContext, useContext, useMemo, useState } from "react";
 
 import { useCrew } from "../../zerops/crew/useCrew";
 import { useInventoryRead } from "../../zerops/inventoryContext";
+import { useAccountOrgId, useProjection } from "../../zerops/accountData";
+import { NO_MATE_ROW } from "../../zerops/mateRowFallback";
 import { useDetailDemand, useProjectServices } from "../../zerops/ZeropsAccountData";
 import { useThreadDetail } from "../../state/entities";
 import { formatShortTimestamp } from "../../timestampFormat";
@@ -56,7 +58,8 @@ import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 export function readRunResultFacts(input: {
   /** The Zerops project of the thread's environment: the Mate's. */
   readonly projectId: string | undefined;
-  readonly inventory: { readonly projects: ReadonlyArray<ZeropsProject> } | null;
+  /** The application HQ places that Mate in (`mate.application`); none while unread. */
+  readonly groupId: string | undefined;
   /** The Mate project's services; `undefined` while they are not read. */
   readonly services: ReadonlyArray<ZeropsService> | undefined;
   readonly changes: ResultFacts["changes"];
@@ -70,10 +73,8 @@ export function readRunResultFacts(input: {
     }>;
   } | null;
 }): ResultFacts {
-  const { projectId, inventory, changes } = input;
+  const { projectId, groupId, changes } = input;
   if (projectId === undefined) return {};
-  const project = inventory?.projects.find((entry) => entry.id === projectId);
-  const groupId = project === undefined ? undefined : readZeropsMembership(project).groupId;
   return {
     mate: { projectId, groupId },
     ...(changes === undefined ? {} : { changes }),
@@ -165,12 +166,20 @@ export function useRunMate() {
   return { row, environmentId, projectId, ...useMateGroup(projectId) };
 }
 
-/** A Mate's Zerops project as the inventory reads it, and the project (group) it belongs to. */
+/**
+ * A Mate's Zerops project as the inventory reads it, and the project (group) it belongs to as its
+ * row holds it (`mate.application`).
+ */
 export function useMateGroup(projectId: string | undefined) {
   const inventory = useInventoryRead();
   const project = inventory?.projects.find((entry) => entry.id === projectId);
-  const groupId = project === undefined ? undefined : readZeropsMembership(project).groupId;
-  return { inventory, project, groupId };
+  const orgId = useAccountOrgId();
+  const groupId = useProjection(
+    mateRow,
+    orgId === null || projectId === undefined ? null : { orgId, projectId },
+    NO_MATE_ROW,
+  ).application?.id;
+  return { project, groupId };
 }
 
 /** The Mate's work in this conversation that no Draft holds yet, as HQ reports it (`chatDraftlessWork`). */
@@ -196,7 +205,7 @@ export const HandedResultFactsContext = createContext<ResultFacts | null>(null);
 
 export function useRunResultFacts(outcome: OutcomeModel | null | undefined): ResultFacts {
   const handed = useContext(HandedResultFactsContext);
-  const { row, environmentId, projectId, inventory, project, groupId } = useRunMate();
+  const { row, environmentId, projectId, project, groupId } = useRunMate();
   const services = useProjectServices(projectId).services;
   const changes = useMateChanges(groupId, project, (outcome?.cards?.length ?? 0) > 0);
   // The crew's feed only for a run that worked a crew task.
@@ -224,14 +233,14 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
     () => ({
       ...readRunResultFacts({
         projectId,
-        inventory,
+        groupId,
         services,
         changes,
         crew: environmentId === null || tasks === undefined ? null : { environmentId, tasks },
       }),
       ...(asks === undefined ? {} : { asks }),
     }),
-    [asks, changes, environmentId, inventory, projectId, services, tasks],
+    [asks, changes, environmentId, groupId, projectId, services, tasks],
   );
   return handed ?? read;
 }

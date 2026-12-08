@@ -10,7 +10,7 @@ import {
   type AppEnvironmentsRead,
 } from "@t3tools/client-runtime/data";
 import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
-import { NO_MATE_ROWS, rowFace } from "~/zerops/mateRowFallback";
+import { NO_MATE_ROWS, rowAppId, rowFace } from "~/zerops/mateRowFallback";
 /**
  * What can be done to a Mate, from wherever a Mate is listed.
  *
@@ -57,7 +57,6 @@ import {
   rankZeropsCandidateForListing,
   readZeropsMembership,
   renamedProjectName,
-  type ZeropsMembership,
   type ZeropsMateFace,
 } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
@@ -260,10 +259,7 @@ export function tellKept(
 
 export interface MateActions {
   /** The menu entries for one Mate: the verbs its state offers (`mateState`), and its version. */
-  readonly actionsFor: (
-    candidate: ZeropsCandidatePresentation,
-    tags: ZeropsMembership,
-  ) => MateMenuActions;
+  readonly actionsFor: (candidate: ZeropsCandidatePresentation) => MateMenuActions;
   readonly birthActionsFor: (birthId: string) => ReadonlyArray<ZeropsMenuEntry>;
   readonly start: (candidate: ZeropsCandidatePresentation) => void;
   /** Mounted once by the caller: rename, hand over, move. */
@@ -310,7 +306,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
     (open: MateDialog) => open.candidate.project.id,
   );
   const deleteAppId =
-    dialog?.kind === "delete" ? readZeropsMembership(dialog.candidate.project).groupId : undefined;
+    dialog?.kind === "delete" ? rowAppId(mateRows, dialog.candidate.project.id) : undefined;
   const deleteEnvironments = useProjection(
     appEnvironments,
     activeOrganization === null || deleteAppId === undefined
@@ -376,7 +372,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
   const deletionOfferFor = useCallback(
     (candidate: ZeropsCandidatePresentation) => {
       const structure = hqStructure.orgId === activeOrganization?.id ? hqStructure.structure : null;
-      const { groupId } = readZeropsMembership(candidate.project);
+      const groupId = rowAppId(mateRows, candidate.project.id);
       const operation = structure?.apps.find(({ id }) => id === groupId)?.operation;
       const project = deletionProjectOf(
         structure,
@@ -392,7 +388,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
         }),
       };
     },
-    [activeOrganization?.id, deleteAppId, deleteEnvironments, hqStructure],
+    [activeOrganization?.id, deleteAppId, deleteEnvironments, hqStructure, mateRows],
   );
   /**
    * Where a Mate may be moved, as HQ answered when the move opened (`moveTo`) and as it offers its
@@ -695,7 +691,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
     (candidate: ZeropsCandidatePresentation, membership: MoveMembership) => {
       if (activeOrganization === null || writing.current.has(candidate.key)) return;
       const held = heldOf(candidate.project);
-      const from = movePlacementOf(readZeropsMembership(candidate.project).groupId, held);
+      const from = movePlacementOf(rowAppId(mateRows, candidate.project.id), held);
       if (from === undefined) {
         setPress({
           pending: false,
@@ -761,7 +757,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
         },
       );
     },
-    [activeOrganization, askMove, operations, refresh, captureDialogReply, write],
+    [activeOrganization, askMove, mateRows, operations, refresh, captureDialogReply, write],
   );
 
   /** Whose Mate it is, where that is a colleague: "Ada's Mate", as its row says it. */
@@ -790,7 +786,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
             ? useComposerDraftStore.getState().getDraftSession(route.draftId)?.environmentId
             : undefined;
       const environmentId = deleted.environmentId ?? linkTarget(deleted);
-      const { groupId } = readZeropsMembership(deleted.project);
+      const groupId = rowAppId(mateRows, deleted.project.id);
       const siblings = (
         groupTree.groups.find((entry) => entry.group.groupId === groupId)?.environments ?? []
       )
@@ -816,7 +812,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
         if (next !== undefined) openMate(next);
       }
     },
-    [groupTree.groups, linkTarget, openMate, router, visibilities],
+    [groupTree.groups, linkTarget, mateRows, openMate, router, visibilities],
   );
 
   const notifyKept = useCallback(
@@ -1074,10 +1070,10 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
   );
 
   const actionsFor = useCallback(
-    (candidate: ZeropsCandidatePresentation, tags: ZeropsMembership): MateMenuActions => {
+    (candidate: ZeropsCandidatePresentation): MateMenuActions => {
       const { setupOnly, entries } = mateMenuOffers(
         candidate,
-        tags,
+        { groupId: rowAppId(mateRows, candidate.project.id) },
         mateDeletionOfProject(candidate.project),
         { open: births, candidates },
         busyKey,
@@ -1116,14 +1112,18 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
       ? (candidates.find((entry) => entry.project.id === dialog.candidate.project.id) ??
         dialog.candidate)
       : undefined;
-  const movingMembership =
-    movingCandidate === undefined ? undefined : readZeropsMembership(movingCandidate.project);
+  const movingAppId =
+    movingCandidate === undefined ? undefined : rowAppId(mateRows, movingCandidate.project.id);
+  // The role HQ places it in (dev or a dev/stage) is its placement's kind, which its row does not
+  // carry.
+  const movingRole =
+    movingCandidate === undefined ? undefined : readZeropsMembership(movingCandidate.project).role;
   const endingName =
     dialog?.kind === "end-operation"
       ? mateOperationEndTargetName(
           dialog.operationKind,
           projectNameInApp(dialog.candidate.project),
-          readZeropsMembership(dialog.candidate.project).label,
+          mateRows[dialog.candidate.project.id]?.application?.name,
         )
       : undefined;
   const dialogs = (
@@ -1224,7 +1224,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
           validate={(value) =>
             validateBotName(value, taken, {
               current: projectNameInApp(dialog.candidate.project),
-              appName: readZeropsMembership(dialog.candidate.project).label,
+              appName: mateRows[dialog.candidate.project.id]?.application?.name,
             })
           }
         />
@@ -1300,8 +1300,8 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
       ) : null}
       {dialog?.kind === "move" && movingCandidate !== undefined ? (
         <ZeropsMoveToGroupDialog
-          currentGroupId={movingMembership?.groupId}
-          currentRole={movingMembership?.role}
+          currentGroupId={movingAppId}
+          currentRole={movingRole}
           choices={
             dialog.moveTo === undefined
               ? { apps: [], newApp: [], none: false }
@@ -1311,7 +1311,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
             dialog.reading === true ||
             moveAwaitsPlacement(
               dialog.heldChanged?.from,
-              movePlacementOf(movingMembership?.groupId, heldOf(movingCandidate.project)),
+              movePlacementOf(movingAppId, heldOf(movingCandidate.project)),
             )
           }
           readError={dialog.readError}
@@ -1320,7 +1320,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
           }
           pending={press.pending}
           error={press.error}
-          key={`move:${dialog.candidate.key}:${dialog.moveTo === undefined ? "reading" : "read"}:${movingMembership?.groupId}:${movingMembership?.role}`}
+          key={`move:${dialog.candidate.key}:${dialog.moveTo === undefined ? "reading" : "read"}:${movingAppId}:${movingRole}`}
           onCancel={close}
           onOpenChange={(open) => {
             if (!open) close();

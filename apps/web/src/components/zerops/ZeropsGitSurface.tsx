@@ -14,12 +14,9 @@
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import {
-  projectNameInApp,
-  readZeropsMembership,
-  type FlowPullRequest,
-  type GitBlock,
-} from "@t3tools/client-runtime/zerops";
+import type { FlowPullRequest, GitBlock } from "@t3tools/client-runtime/zerops";
+import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
+import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import { usePlatformCapabilities } from "../../zerops/usePlatformCapabilities";
 import { useHqProjectPerson, zeropsMateOwnerOf } from "../../zerops/useZeropsMateOwners";
@@ -63,13 +60,18 @@ export function ZeropsGitSurface({
   const projectRef = useZeropsEnvironmentProject(environmentId ?? null);
 
   const mateProject = inventory?.projects.find((entry) => entry.id === projectRef?.projectId);
-  const tags = readZeropsMembership(mateProject);
-  const groupId = tags.groupId;
+  const orgId = useAccountOrgId();
+  const mateRowFacts = useProjection(
+    mateRow,
+    orgId === null || mateProject === undefined ? null : { orgId, projectId: mateProject.id },
+    NO_MATE_ROW,
+  );
+  const groupId = mateRowFacts.application?.id;
   /**
    * The Mate this panel belongs to, by the name every other surface calls it —
    * never its bot login, which is `mate-{projectId}` (`changeAuthorName`).
    */
-  const mateName = mateProject === undefined ? undefined : projectNameInApp(mateProject);
+  const mateName = mateProject === undefined ? undefined : mateRowFacts.name;
   useHqAppDetailHold(groupId === undefined ? [] : [groupId]);
   // The application's flow, held while the panel is drawn.
   const { flows } = useProjectFlows(
@@ -156,7 +158,6 @@ export function ZeropsGitSurface({
 
   // Each repository's state on GitHub, in the words its row on the project's page says it.
   // Kept by the flow's own lists, so a render that reads nothing new words nothing again.
-  const orgId = useAccountOrgId();
   const { shown: repos } = useProjection(
     projectRepositories,
     orgId === null || groupId === undefined ? null : { orgId, appId: groupId },

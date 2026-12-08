@@ -30,7 +30,8 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { ActivityProcess } from "@t3tools/client-runtime/zerops/activity/dto";
 import { birthFaceOf } from "@t3tools/client-runtime/zerops/hq";
-import { useAccountDataOptional, useAccountOrgId } from "~/zerops/ZeropsAccountData";
+import { useAccountDataOptional, useAccountOrgId, useProjection } from "~/zerops/ZeropsAccountData";
+import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
 import { useBuildLog } from "~/zerops/activity/useBuildLog";
 import { environmentShell } from "~/state/shell";
 /**
@@ -76,13 +77,13 @@ import { ChiefOverviewButton } from "./chief/ChiefOverviewButton";
 import { MateFaceAsMark } from "./primitives";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
-  readZeropsMembership,
   resolvePrimaryConversation,
   type ZeropsMateFace,
   readMateFace,
   recordedMateFace,
 } from "@t3tools/client-runtime/zerops";
 import type { SharedBirth } from "@t3tools/client-runtime/data";
+import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
 import {
   reachabilityCountsDown,
   type MateVoice,
@@ -395,9 +396,7 @@ function MateDeletionStage({
   const offered =
     stage.action === null
       ? undefined
-      : actions
-          .actionsFor(candidate, readZeropsMembership(candidate.project))
-          .entries.find((entry) => entry.id === stage.action);
+      : actions.actionsFor(candidate).entries.find((entry) => entry.id === stage.action);
   const action = offered === undefined || "separator" in offered ? undefined : offered;
   const details = deletion.kind === "failed" ? operationFailureDetails(deletion.failure) : null;
   const waitsOn = line.kind === "deleting" ? line.waitsOn : undefined;
@@ -553,6 +552,8 @@ function ExistingMateComingPage({
         },
   );
   const orgId = useAccountOrgId();
+  const appId = useProjection(mateRow, orgId === null ? null : { orgId, projectId }, NO_MATE_ROW)
+    .application?.id;
   const failedProcess = arrivalInput.setupFailure;
   const failureQuery = setupFailureLogQuery(failedProcess, candidate?.service?.id);
   const failureLog = useBuildLog({
@@ -594,8 +595,7 @@ function ExistingMateComingPage({
       };
       // Listed before HQ places it: no application names it yet, but its creation does — the name
       // it was asked with, its own all along.
-      if (readZeropsMembership(candidate.project).groupId !== undefined || creation === undefined)
-        return listed;
+      if (appId !== undefined || creation === undefined) return listed;
       // Its headline keeps saying where it comes up: the listing knows no application yet.
       return {
         ...listed,
@@ -621,7 +621,17 @@ function ExistingMateComingPage({
       // This tab made it: the person looking asked for its stand-up.
       ...(creation !== undefined && viewer !== undefined ? { standUp: { by: viewer } } : {}),
     };
-  }, [identity, remembered, candidate, creation, projectId, viewer, hqStructure, hqAnswered]);
+  }, [
+    identity,
+    remembered,
+    candidate,
+    creation,
+    projectId,
+    viewer,
+    hqStructure,
+    hqAnswered,
+    appId,
+  ]);
   // Who its stage draws: nobody while nothing names it — the face's seat held empty, never a face
   // its name's arrival replaces.
   const shownMate = mate.name === "" ? null : mate;
@@ -859,9 +869,7 @@ function ExistingMateComingPage({
   const deleteEntry =
     candidate === undefined || !mayRemoveMate(mateOffersOf(projectId))
       ? undefined
-      : mateActions
-          .actionsFor(candidate, readZeropsMembership(candidate.project))
-          .entries.find((entry) => entry.id === "delete");
+      : mateActions.actionsFor(candidate).entries.find((entry) => entry.id === "delete");
   const exitEntry =
     linkWord.exit === "entry"
       ? deleteEntry

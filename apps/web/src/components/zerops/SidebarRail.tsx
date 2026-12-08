@@ -15,14 +15,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { NO_MATE_ROWS, rowFace, rowName } from "~/zerops/mateRowFallback";
+import { NO_MATE_ROWS, rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
 import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { Atom } from "effect/reactivity";
 import {
   selectMateEnvironments,
   type ZeropsGroupPendingMember,
-  readZeropsMembership,
 } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import type { MateComing } from "@t3tools/client-runtime/data";
@@ -189,11 +188,12 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
       const view = coming === undefined ? read : mateComingRowView(read, coming);
       const held =
         waited?.mate.text ?? (comingWaitsOnMaker(coming) ? WAITS_ON_MAKER_LINE.words : undefined);
+      const groupId = rowAppId(mateRows, id) ?? "";
       return [
         {
-          groupId: readZeropsMembership(candidate.project).groupId ?? "",
+          groupId,
           name,
-          projectName: projectName(readZeropsMembership(candidate.project).groupId ?? "") ?? "",
+          projectName: projectName(groupId) ?? "",
           tint,
           shape,
           face: read.face,
