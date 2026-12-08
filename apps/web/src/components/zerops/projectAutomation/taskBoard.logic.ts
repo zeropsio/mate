@@ -1248,10 +1248,10 @@ const saidOnce = (parts: ReadonlyArray<string | null | undefined>): string =>
 /**
  * A row's look (`RowLook`): a task's from its life (`taskLife`), a change's — a Draft with no task,
  * or the task it carries — from where the change stands. What waits on the reader (`RowLook.asks`)
- * is the reader's mark on its phase mark. Its end is never the act it needs: the colleague it waits on
- * as a mark (where its lead is not already that person), then where its work stands in one quiet
- * word — a change under way by its
- * Work's word, where its lane's heading does not say its hold; a merged one by where Stage stands
+ * is the reader's mark on its phase mark. Its end is never the act it needs: the colleague it
+ * waits on as a mark (where its lead is not already that person), then where its work stands in
+ * one quiet word — a change under way by its Work's word, where its lane's heading does not say
+ * its hold; a merged one by where Stage stands
  * with it; a task by its card's word where it has one (`TaskLife.standing`). A change led by the
  * person it waits on says where it stands while they hold it (`heldMoveStanding`). A failure says
  * itself in its ink wherever it stands; a press of the reader's under way, its word. Under a lane's

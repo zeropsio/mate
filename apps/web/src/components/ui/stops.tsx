@@ -421,7 +421,8 @@ export function stopInk(stop: StopIndex, tone: StopGlyphTone = "own"): string {
  * The one mark that a work's next step is the reader's (HQ's ask of them): a small amber dot on the
  * top-end edge of the glyph it holds, cut out of `--mark-ground` like every corner dot. The glyph
  * under it keeps its phase's ink and shape; where the work waits on someone else, or on nobody,
- * nothing is drawn. Every surface that draws a change's phase says the wait with this mark alone.
+ * nothing is drawn. The menu row, the pill, the Board row, the chat card's stop and Settings › Mates
+ * say the wait with this mark.
  */
 function WaitsOnYou({ children }: { readonly children: ReactNode }) {
   return (

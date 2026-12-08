@@ -63,8 +63,9 @@ import { useProjectOffers, useProjectRelease } from "~/zerops/projectDoor";
 
 type ChangeOfRow = NonNullable<ResultRow["change"]>;
 
-const NOT_WAITING = Atom.make(false);
 type ChangeTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
+
+const NOT_WAITING = Atom.make(false);
 
 type PressMap = Partial<Record<ProcessPress["act"], ReadonlyArray<HqChangePress>>>;
 
