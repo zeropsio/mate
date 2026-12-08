@@ -10,7 +10,7 @@ export const mateSubPages = ["persona", "tools", "addresses", "vault"] as const;
 export type MateSubPage = (typeof mateSubPages)[number];
 /** A place's pages in the column below Places. */
 export const placeSubPages = ["addresses", "vault"] as const;
-export type PlaceSubPage = (typeof placeSubPages)[number];
+export type PlaceSubPageId = (typeof placeSubPages)[number];
 
 /** A repository's page in our Git, as the Code tab opens it in the column. */
 export type RepositoryQuery = Omit<GitSearch, "tab" | "filter" | "appId" | "repo">;
@@ -19,7 +19,7 @@ export interface SettingsSearch extends RepositoryQuery {
   readonly tab?: Exclude<SettingsTab, "overview">;
   readonly place?: string;
   readonly mate?: string;
-  readonly sub?: MateSubPage | PlaceSubPage;
+  readonly sub?: MateSubPage | PlaceSubPageId;
   /** On an Addresses page: the domain whose details it opens on. */
   readonly domain?: string | undefined;
   /** On an Addresses page: it opens in the field that adds a domain. */
@@ -82,7 +82,7 @@ function settingsTabSearch(raw: Record<string, unknown>): SettingsSearch {
 export function placeLocation(
   groupId: string,
   place: string,
-  sub: PlaceSubPage,
+  sub: PlaceSubPageId,
   addresses: Pick<SettingsSearch, "domain" | "intent"> = {},
 ) {
   return {

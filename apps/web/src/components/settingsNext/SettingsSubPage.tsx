@@ -9,7 +9,7 @@ import {
   placeLocation,
   repositoryLocation,
   type MateSubPage,
-  type PlaceSubPage,
+  type PlaceSubPageId,
   type RepositoryQuery,
   type SettingsSearch,
 } from "./settingsNext.logic";
@@ -27,7 +27,7 @@ export function PlacePageLink({
 }: AnchorProps & {
   readonly groupId: string;
   readonly place: string;
-  readonly sub?: PlaceSubPage;
+  readonly sub?: PlaceSubPageId;
   readonly domain?: SettingsSearch["domain"];
   readonly intent?: SettingsSearch["intent"];
 }) {

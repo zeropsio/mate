@@ -35,7 +35,7 @@ import { PlacesView } from "./PlacesView";
 import { placesOffers, type SettingsPlaceRow } from "./places.logic";
 import { PlacesDraftSettings } from "./PlacesDraftSettings";
 import { PlaceSubPage } from "./PlaceSubPage";
-import type { PlaceSubPage as PlaceSubPageId, SettingsSearch } from "../settingsNext.logic";
+import type { PlaceSubPageId, SettingsSearch } from "../settingsNext.logic";
 import { useSettingsPlaceRows } from "./useSettingsPlaceRows";
 
 export function PlacesSection({

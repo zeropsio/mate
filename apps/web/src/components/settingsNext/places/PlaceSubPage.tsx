@@ -6,7 +6,7 @@ import { ProjectVaultPanel, useProjectVault } from "~/components/zerops/vault/Va
 import { useAccountDataOptional } from "~/zerops/accountData";
 
 import { SettingsSubPage } from "../SettingsSubPage";
-import type { PlaceSubPage as PlaceSubPageId, SettingsSearch } from "../settingsNext.logic";
+import type { PlaceSubPageId, SettingsSearch } from "../settingsNext.logic";
 import { useValues } from "../values/useValues";
 import { valuesPageLine, ValuesVault } from "../values/ValuesVault";
 import type { SettingsPlaceRow } from "./places.logic";
