@@ -7,7 +7,7 @@ import { NOW } from "~/design/time.fixtures";
 import { FixedNowContext } from "~/zerops/useNowMs";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
-import { applicationLadder, carriedMoved, changePressWords } from "@t3tools/client-runtime/zerops";
+import { carriedMoved, changePressWords } from "@t3tools/client-runtime/zerops";
 import { draftSiteAct } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
@@ -23,7 +23,6 @@ import {
   changeSheetVerdict,
   reviewGithubCheck,
   reviewGithubRecovery,
-  reviewProduction,
   sheetFilesOpen,
   sheetFoldsOpen,
   stepAheadOfRead,
@@ -126,41 +125,6 @@ it("RV31: Review credits a rule acceptance to the rule for every reader; breaks:
   expect(verdict(changeNoticeLiterals.accepted, "ada").statusDetail).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | if (work?.state === "live") return → if (work?.state === "merged") return
-it("RV27: Review names the live release HQ proves for the selected Work, and shows a pending release separately", () => {
-  const change = changeNoticeLiterals.merged;
-  const stands = { stage: true, release: null, reason: null, liveIn: null, since: null };
-  const key = `c:${change.repo}:${change.number}`;
-  expect(reviewProduction(undefined)).toBeUndefined();
-  expect(reviewProduction({ key, title: "Work title", state: "merged", stands })).toBeUndefined();
-  expect(
-    reviewProduction({
-      key,
-      title: "Work title",
-      state: "merged",
-      stands: { ...stands, release: "pending" },
-    }),
-  ).toBe("release");
-  expect(reviewProduction({ key, title: "Work title", state: "live", stands })).toBe("live");
-  const previous = reviewProduction({
-    key,
-    title: "Work title",
-    state: "live",
-    stands: { ...stands, liveIn: "v0.1.0" },
-  });
-  expect(previous).toEqual({ liveTag: "v0.1.0" });
-  const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
-    canViewBase: false,
-    conflictCount: 0,
-    delivery: { production: previous },
-    mateName: "Wren",
-    nameOf: () => undefined,
-    now: Date.parse(change.updatedAt),
-    parts: [],
-  });
-  expect(verdict.body).toContain("v0.1.0");
-});
-
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | return change.merge?.state === "merged" ? changePastActor(change.merge.by, reader) : undefined; → return change.merge?.state === "merged" ? undefined : undefined;
 it("RV37: A merged change's sheet names the person HQ recorded merging it, as you for that person; breaks: a colleague's merge reads as anonymous once the conversation no longer has a line for it", () => {
   const change = changeNoticeLiterals.merged;
@@ -172,8 +136,8 @@ it("RV37: A merged change's sheet names the person HQ recorded merging it, as yo
   expect(body("ada")).not.toContain("Ada K.");
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const canMerge = readerWords.isAuthor && mayMerge === true; → const canMerge = readerWords.isAuthor && mayMerge === false;
-it("RV16: The sheet's body names who can merge a ready draft and whether the Mate was told of a failure", () => {
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | ...(notice === undefined → ...(notice !== undefined
+it("RV16: The sheet's body says whether the Mate was told of a failure", () => {
   const at = "2026-11-29T08:15:00Z";
   const head = "a".repeat(40);
   const base = {
@@ -223,33 +187,8 @@ it("RV16: The sheet's body names who can merge a ready draft and whether the Mat
   const rows: ReadonlyArray<{
     readonly label: string;
     readonly change: HqChange;
-    readonly mayMerge?: boolean;
     readonly body: string;
   }> = [
-    {
-      label: "ready, may merge",
-      change: { ...base, ...standingLiterals.ready },
-      mayMerge: true,
-      body: "You can merge it once it passes.",
-    },
-    {
-      label: "ready, limited to two named mergers",
-      change: { ...base, ...standingLiterals.ready, mergeCandidates: ["ada", "sam"] },
-      mayMerge: false,
-      body: "Ada K. or Sam R. can merge it once it passes.",
-    },
-    {
-      label: "ready, merger unnamed",
-      change: { ...base, ...standingLiterals.ready },
-      mayMerge: false,
-      body: "A merger can merge it once it passes.",
-    },
-    {
-      label: "ready on GitHub",
-      change: { ...base, ...standingLiterals.readyAcceptFirst, mergeRoute: { via: "github" } },
-      mayMerge: true,
-      body: "",
-    },
     {
       label: "failed, Mate told",
       change: { ...failed, ...failedDraftTold },
@@ -261,17 +200,12 @@ it("RV16: The sheet's body names who can merge a ready draft and whether the Mat
       body: "web · build failed: The colour check failed. This version did not become a change.",
     },
   ];
-  const names = new Map([
-    ["dana", "Dana"],
-    ["ada", "Ada K."],
-    ["sam", "Sam R."],
-  ]);
-  for (const { label, change, mayMerge, body } of rows) {
+  const names = new Map([["dana", "Dana"]]);
+  for (const { label, change, body } of rows) {
     const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
       canViewBase: false,
       conflictCount: 2,
       mateName: "Wren",
-      mayMerge,
       nameOf: (id) => names.get(id),
       now: Date.parse(at),
       parts: previewBuildParts(change.previewBuild),
@@ -684,16 +618,13 @@ const renderChangeState = (id: string) =>
 it("RV36: Merge describes HQ T9 and T10 including the rollout only when a Stage follows main", () => {
   const { accepted } = changeNoticeLiterals;
   const change = { ...accepted, ...standingLiterals.mergeableOtherMerger };
-  const merge = (environments: ReadonlyArray<{ id: string; tier: "stage"; sources: string[] }>) =>
+  const merge = (mainStages: ReadonlyArray<{ readonly id: string }>) =>
     changeSheetVerdict(change, changeReviewLook(change, undefined), {
       ...reviewContext,
-      delivery: { production: undefined, ladder: applicationLadder({ environments }) },
+      delivery: { ladder: { mainStages } },
     }).writes.find(({ press }) => press === "merge")?.sentence;
   const sentence = "Adds this change to main; Stage then builds it by itself.";
-  expect(merge([{ id: "stage", tier: "stage", sources: ["main", "beta"] }])).toBe(sentence);
-  expect(merge([{ id: "stage", tier: "stage", sources: ["beta"] }])).toBe(
-    "Adds this change to main.",
-  );
+  expect(merge([{ id: "stage" }])).toBe(sentence);
   expect(merge([])).toBe("Adds this change to main.");
   const markup = renderChangeState("B-mergeable");
   const descriptionId = markup.match(

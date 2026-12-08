@@ -22,7 +22,6 @@ import {
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
 import {
-  applicationLadder,
   changeReadoutOfRecord,
   parseChangeDiff,
   releaseOutcomeOf,
@@ -356,9 +355,7 @@ const DRAFT_WITH_PREVIEW = {
   answer: { ...B.readyFirstVersion, may: B.readyAcceptFirst.may },
 } satisfies ChangeKitStateEntry;
 const REVIEW_STAGE_ID = HqEnvironmentId.make("stage");
-const MERGEABLE_LADDER = applicationLadder({
-  environments: [{ id: REVIEW_STAGE_ID, tier: "stage", sources: ["main"] }],
-});
+const MERGEABLE_LADDER = { mainStages: [{ id: REVIEW_STAGE_ID }] };
 
 export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-ready", label: "Ready to accept", answer: B.ready },
@@ -1015,7 +1012,7 @@ export function ChangeKitState({
       frame={workBuildEnded ? "page" : undefined}
       delivery={
         id === "B-merged-live"
-          ? { production: { liveTag: "v0.1.0" } }
+          ? undefined
           : merged
             ? {
                 environments:
@@ -1023,10 +1020,9 @@ export function ChangeKitState({
                     ? undefined
                     : [{ id: REVIEW_STAGE_ID, tier: "stage", jobs: [stageJob] }],
                 ladder: MERGEABLE_LADDER,
-                production: "release",
               }
             : id === "B-mergeable"
-              ? { production: undefined, ladder: MERGEABLE_LADDER }
+              ? { ladder: MERGEABLE_LADDER }
               : undefined
       }
       mateName={work?.mateName ?? "Wren"}
@@ -1039,13 +1035,6 @@ export function ChangeKitState({
         ) : undefined
       }
       chatWorking={state.chatWorking}
-      mayMerge={
-        id === "B-first" ||
-        id === "B-ready" ||
-        id === "B-ready-working" ||
-        id === "B-ready-nothing" ||
-        id === "G-hint"
-      }
       nameOf={(userId) => KIT_NAMES.get(userId)}
       relatedChange={(number) => (layout.number === number ? layout : undefined)}
       onAskMate={answer?.title === undefined ? undefined : () => undefined}

@@ -1,4 +1,4 @@
-next: PJ282
+next: PJ283
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -230,7 +230,7 @@ next: PJ282
 - PJ262 — Whom a person may address is the mentionable view; who can be offered a task is the takers view; breaks: the composer offers an automated Mate or a colleague's Mate to mention, or the Board offers a task to a project that is not a Mate
 - PJ263 — The menu orders Mates by the moment the row shows: an application's lists draw its Mates latest moment first, one that never did anything after them in HQ's order; breaks: the menu's group and its Mates tab list one application's Mates in two orders
 - PJ266 — A project's places are Dev, then each Stage in HQ's declared order, then Production, whatever order HQ lists them in; breaks: Production or a later Stage stands above the Stage that feeds it
-- PJ+1 — Where a merged change is delivered is each Stage that builds main, in HQ's order, then Production; a Stage that builds another branch is not one; breaks: Merge promises a Stage build where that Stage never receives main
+- PJ282 — Where a merged change is delivered is each Stage that builds main, in HQ's order, then Production; a Stage that builds another branch is not one; breaks: Merge promises a Stage build where that Stage never receives main
 - PJ267 — A place's resources list each service it meters with its use, and the place's total sums them all; a service with no container has no meter; breaks: a place card drops a service or the Overview shows one service's use as the place's
 - PJ268 — A place's resources hold their room while they are read and stand absent, not as zeros, where the project is not read or its resources could not be read; breaks: a place the reader cannot read shows zero use
 - PJ269 — A Mate's block in Dev lists its own project's services in the application's order, its computer, its Draft pools, its Previews, then the rest, its parts named Mate computer, Draft pool and Preview, told apart by their part where it has several, the rest by hostname, each with how it scales; breaks: the Preview stands above the Mate computer, or two Previews read alike

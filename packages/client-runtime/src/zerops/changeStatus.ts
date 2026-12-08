@@ -1,7 +1,6 @@
 import type { HqChange, HqChangeNext, HqPreview, StopBuildPin } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
-import type { ApplicationLadder } from "./applicationLadder.ts";
 import { buildProgress, previewBuildInProgress, waitingForPreviewStage } from "./buildProgress.ts";
 import { buildWords, type BuildState } from "./buildWords.ts";
 import { stopPreviewBuildPin } from "./changeAct.ts";
@@ -87,7 +86,6 @@ export interface ChangePlacement {
   readonly ladder?:
     | {
         readonly mainStages: ReadonlyArray<{ readonly id: string }>;
-        readonly production: ApplicationLadder["production"];
       }
     | undefined;
   readonly environments?:

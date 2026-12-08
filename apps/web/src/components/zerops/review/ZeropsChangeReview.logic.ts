@@ -10,7 +10,6 @@ import {
   changeMerger,
   changeNoticeWords,
   changeStageDeployment,
-  changeUsesGithub,
   changeStatusWord,
   changeWorkStatus,
   changeReference,
@@ -25,7 +24,6 @@ import {
   PREVIEW_BUILD_MAY_FINISH,
   type AcceptedRunVersion,
   type AppAddress,
-  type ApplicationLadder,
   type ChangePlacement,
 } from "@t3tools/client-runtime/zerops";
 import type { WorkCellId } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -111,20 +109,8 @@ export interface RelatedChange {
   readonly authorUserId?: string | null | undefined;
 }
 
-export interface ChangeReviewDelivery {
-  readonly ladder?: (ApplicationLadder & NonNullable<ChangePlacement["ladder"]>) | undefined;
-  readonly environments?: ChangePlacement["environments"];
-  readonly production: "outside" | "release" | "live" | { readonly liveTag: string } | undefined;
-}
-
-/** Show the Production position named by the Work verdict. */
-export function reviewProduction(work: HqChange["work"]): ChangeReviewDelivery["production"] {
-  const stands = work?.stands;
-  if (work?.state === "live") return stands?.liveIn == null ? "live" : { liveTag: stands.liveIn };
-  if (stands?.reason === "outside-production") return "outside";
-  if (stands?.release === "carried" || stands?.release === "pending") return "release";
-  return undefined;
-}
+/** Where the change is delivered: the Stages a merge feeds, and their deploys. */
+export type ChangeReviewDelivery = Pick<ChangePlacement, "ladder" | "environments">;
 
 const CLOCK = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit",
@@ -132,7 +118,6 @@ const CLOCK = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
 });
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
-const MERGER_NAMES = new Intl.ListFormat("en", { type: "disjunction" });
 export function versionTime(at: string, now: number): string {
   const time = new Date(at);
   const today = new Date(now);
@@ -228,7 +213,6 @@ export function changeSheetVerdict(
     delivery,
     mateName,
     mirrorPaused,
-    mayMerge,
     nameOf,
     now,
     parts,
@@ -246,7 +230,6 @@ export function changeSheetVerdict(
     readonly delivery?: ChangeReviewDelivery | undefined;
     readonly mateName: string;
     readonly mirrorPaused?: boolean | undefined;
-    readonly mayMerge?: boolean | undefined;
     readonly nameOf: (userId: string) => string | undefined;
     readonly now: number;
     readonly parts: ReadonlyArray<PreviewBuildPart>;
@@ -263,7 +246,6 @@ export function changeSheetVerdict(
   const { repo } = change;
   const reconnect = changeReconnect(change);
   const ladder = delivery?.ladder;
-  const context = { ...ladder, repo, mergeRoute: change.mergeRoute };
   const revising = workRevisionInProgress(change.standing, change.work);
   const { firstAccept, writes } = changeReviewWriteOffers(change, look, {
     ladder,
@@ -349,8 +331,6 @@ export function changeSheetVerdict(
     });
   const failure = failedParts(parts);
   const failureLine = failure !== "" ? `${failure} ` : "";
-  const namedMergers = () =>
-    MERGER_NAMES.format((change.mergeCandidates ?? []).flatMap((id) => nameOf(id) ?? []));
   const next = changeNextWords(change, reader);
   const describes =
     change.next?.move === "describe" ? changeNextActor(change.next, reader) : undefined;
@@ -399,17 +379,6 @@ export function changeSheetVerdict(
     }
     const at = agoWords(change.mergedAt, now, { style: "sentence" });
     const stage = changeStageDeployment(change, placement);
-    const place = delivery?.production;
-    const production =
-      typeof place === "object"
-        ? `Live in ${place.liveTag}.`
-        : place === "outside"
-          ? "Production is outside Mate."
-          : place === "live"
-            ? "Live in Production."
-            : place === "release"
-              ? "It reaches Production with a release."
-              : "";
     const merger = changeMerger(change, reader);
     const by = merger === undefined ? "" : ` by ${merger}`;
     const merged =
@@ -421,7 +390,7 @@ export function changeSheetVerdict(
             ? `Merged${by}.`
             : `Merged${by} ${at}.`;
     return sheet({
-      body: [merged, production].filter(Boolean).join(" "),
+      body: merged,
       ...(stage === undefined
         ? {}
         : {
@@ -462,10 +431,8 @@ export function changeSheetVerdict(
           ...(onPreview ? { whySaid: true } : {}),
         });
       }
-      const canMerge = readerWords.isAuthor && mayMerge === true;
-      const mergers = canMerge ? "You" : namedMergers() || "A merger";
       return sheet({
-        body: changeUsesGithub(context) ? "" : `${mergers} can merge it once it passes.`,
+        body: "",
         ...(next === undefined || firstAccept !== undefined ? {} : { whySaid: true }),
       });
     }
@@ -670,15 +637,7 @@ export function changeSheetVerdict(
     case "C10-unavailable":
       return sheet({ body: step.explain ?? "", tone: "failed" });
     case "C11":
-      return sheet({
-        body:
-          changeSide?.kind === "merging" &&
-          changeSide.reason === "unknown" &&
-          changeUsesGithub(context)
-            ? "Waiting for GitHub's answer."
-            : "",
-        tone: "busy",
-      });
+      return sheet({ body: "", tone: "busy" });
     case "C12":
       return sheet({
         body: `${changeSide?.kind === "dropped" && changeSide.reason === "on GitHub" ? "Closed on GitHub. " : ""}${change.closedByMate ? `${mateName} dropped it. ` : ""}Its branch stays in ${mateName}'s code.`,

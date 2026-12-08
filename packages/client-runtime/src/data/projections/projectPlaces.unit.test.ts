@@ -84,7 +84,7 @@ it("PJ266: A project's places are Dev, then each Stage in HQ's declared order, t
 });
 
 // witness: packages/client-runtime/src/data/projections/project/places.ts | environment.sources.includes("main") ? [stage] : [] → [stage]
-it("PJ+1: Where a merged change is delivered is each Stage that builds main, in HQ's order, then Production; a Stage that builds another branch is not one; breaks: Merge promises a Stage build where that Stage never receives main", () => {
+it("PJ282: Where a merged change is delivered is each Stage that builds main, in HQ's order, then Production; a Stage that builds another branch is not one; breaks: Merge promises a Stage build where that Stage never receives main", () => {
   const { delivered } = placesOf([
     environment("live", "production", 4, ["release"]),
     environment("beta", "stage", 3, ["beta"]),

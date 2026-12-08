@@ -1,11 +1,7 @@
 import type { HqChange, HqChangePress } from "@t3tools/shared/hqChanges";
 import type { HqWorkRow, HqWorkVerdict } from "@t3tools/shared/hqWork";
 
-import {
-  changePressWords,
-  type ApplicationLadder,
-  type PressContext,
-} from "../applicationLadder.ts";
+import { changePressWords, type PressContext } from "../applicationLadder.ts";
 import { changeReviewActions } from "../changeAct.ts";
 import type { ChangeReviewLook } from "../draftLook.ts";
 
@@ -37,7 +33,7 @@ export function changeReviewWriteOffers(
     mateName,
     nameOf,
   }: {
-    readonly ladder?: ApplicationLadder | undefined;
+    readonly ladder?: Pick<PressContext, "mainStages"> | undefined;
     readonly mateName: string;
     readonly nameOf: (userId: string) => string | undefined;
   },

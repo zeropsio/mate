@@ -7,7 +7,7 @@ next: RV47
 - RV6 — The renewal's press is a start for whoever HQ's keep rule admits or has not answered yet, Continue only for the maker of a renewal that waits, and none for a person the rule refuses or while another person's renewal waits; breaks: a Basic user who may renew gets no press, or a person HQ refuses gets one that fails.
 - RV7 — A renewal HQ ended at its retire step is told as a kept key whose previous token stays, with who deletes it by Zerops' code, and a stop at any other step in the operation's own words; breaks: a person whose renewal worked reads that it failed.
 - RV13 — A review offers its Draft's site through a button inside Mate when the Draft serves; breaks: an openable Draft shows no site button or a dropped Draft still offers one.
-- RV16 — The sheet's body names who can merge a ready draft and whether the Mate was told of a failure
+- RV16 — The sheet's body says whether the Mate was told of a failure
 - RV17 — A change ready to merge says each note HQ gives it on its own line; breaks: a merger merges a build made on an older main without being told
 - RV18 — Wherever the sheet offers an Accept press on a Draft whose chat works it says so once beside the press and changes nothing else it says or offers; breaks: a person accepts a Draft without being told its Mate is still working in its chat
 - RV21 — The strip and sheet share whether merge waits on checks still running or checks GitHub has not reported; breaks: the two surfaces contradict each other before the first checks read
@@ -15,7 +15,6 @@ next: RV47
 - RV23 — A rollback sheet puts the target commits under Where so its production header names only what is running
 - RV24 — A rule-accepted change keeps its acceptance visible and names the replacement HQ observes even when its change number is lower
 - RV25 — An older Preview of newer work addresses the person HQ names as you when they read it
-- RV27 — Review names the live release HQ proves for the selected Work, and shows a pending release separately
 - RV29 — Review describes HQ T4 and T7 with the GitHub destination before there is a pull request
 - RV30 — Review names the recipient of each merge ask, including when another person has already been asked
 - RV31 — Review credits a rule acceptance to the rule for every reader; breaks: a rule acceptance is attributed to the current author or loses its rule label

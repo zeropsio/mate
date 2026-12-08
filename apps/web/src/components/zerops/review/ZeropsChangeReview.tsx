@@ -76,6 +76,7 @@ import {
 } from "@t3tools/shared/hqChanges";
 import { Link, useNavigate, useParams, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { Atom } from "effect/reactivity";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
@@ -94,6 +95,11 @@ import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import { useChangeReviewPress } from "~/zerops/changeActs";
 import { mateChatsWorkingAtom } from "~/zerops/mateActivityAtoms";
 import { useOpenAddressForMates, useOpenDraftSite } from "~/zerops/openInMatePanel";
+import {
+  projectPlaces,
+  type ProjectPlacesRead,
+} from "@t3tools/client-runtime/data/projections/project";
+import { useProjection } from "~/zerops/ZeropsAccountData";
 import { useAppsEnvironments, useMatePreview } from "~/zerops/projectFlows";
 import { reviewTargetKey, useOpenReview, useReviewQueue, type ReviewTarget } from "~/zerops/review";
 import { queuedKey, reviewQueueAfterPress, reviewQueueView } from "~/zerops/reviewQueue.logic";
@@ -104,7 +110,6 @@ import {
   useRunVersionSource,
 } from "~/zerops/useRunVersion";
 import { useChangeDiscussion, type ChangeDiscussion } from "~/zerops/useChangeDiscussion";
-import { useChangeOffers } from "~/zerops/useChangeOffers";
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -142,7 +147,6 @@ import {
   changeSheetVerdict,
   reviewGithubCheck,
   reviewGithubRecovery,
-  reviewProduction,
   reviewRunTarget,
   sheetFilesOpen,
   sheetFoldsOpen,
@@ -172,6 +176,7 @@ import {
 type ChangeTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
 type WriteAction = Extract<ReviewAction, { readonly write: unknown }>;
 const QUEUE_BEAT_MS = 1200;
+const UNREAD_PLACES = Atom.make<ProjectPlacesRead>({ read: "unread", places: [], delivered: [] });
 
 /** What a change's sheet holds of the task it opens as: its facts under the stops, its folds. */
 export interface ChangeSheetTask {
@@ -355,17 +360,25 @@ function AdmittedChangeReview({
   const preview = reviewPreviewOf(link, previews);
   const previewVersions = preview.map(({ version }) => version);
   const environments = useAppsEnvironments([change.appId])[change.appId];
+  const placesKey = useMemo(
+    () => (orgId == null ? null : { orgId, appId: change.appId }),
+    [orgId, change.appId],
+  );
+  // The Stages a merge feeds are the project's answer (`projectPlaces` view `delivered`).
+  const { delivered } = useProjection(projectPlaces, placesKey, UNREAD_PLACES);
   const delivery = {
-    ladder: application.flow?.ladder,
+    ladder: {
+      mainStages: delivered.flatMap((place) =>
+        place.kind === "stage" ? [{ id: place.environmentId }] : [],
+      ),
+    },
     environments: environments?.environments,
-    production: reviewProduction(change.work),
   };
 
   const commitsFold = useReviewFold();
   const conversationFold = useReviewFold();
   // HQ chooses the working discussion until the reader explicitly selects a version.
   const comments = useChangeDiscussion({ ...link, ...(version === undefined ? {} : { version }) });
-  const offers = useChangeOffers()(change.appId);
 
   const ref = look.version?.headRef ?? look.head ?? undefined;
   const files = useReviewFiles(detail, look);
@@ -458,7 +471,6 @@ function AdmittedChangeReview({
       frame={frame}
       hqAddress={hqAddress}
       mateName={mateName}
-      mayMerge={offers?.merge}
       mirrorPaused={mirrorPaused}
       chatWorking={chatWorking}
       modeHintLink={
@@ -1052,7 +1064,6 @@ export interface ChangeReviewViewProps {
   readonly titleId?: string | undefined;
   readonly selectedVersion?: number | undefined;
   readonly mateName?: string | undefined;
-  readonly mayMerge?: boolean | undefined;
   /** The chat that holds the Draft works now; absent where nothing proves it. */
   readonly chatWorking?: true | undefined;
   readonly modeHintLink?: ReactNode;
@@ -1226,7 +1237,6 @@ export function ChangeReviewView({
     delivery: props.delivery,
     mateName,
     mirrorPaused: props.mirrorPaused,
-    mayMerge: props.mayMerge,
     nameOf,
     now,
     parts,
