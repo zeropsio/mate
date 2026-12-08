@@ -33,7 +33,7 @@ const finishedHelper: OrchestrationThreadActivity = {
 };
 
 // witness: apps/web/src/rightPanelKinds.ts | input.chief === true || input.hasHelpers === true → input.chief === true || input.hasHelpers !== true
-it("RPB+1: A Mate's side panel offers Helpers once this conversation has had a helper, including when it has finished; breaks: the menu offers an empty page or loses the way back to a finished helper.", () => {
+it("RPB6: A Mate's side panel offers Helpers once this conversation has had a helper, including when it has finished; breaks: the menu offers an empty page or loses the way back to a finished helper.", () => {
   const pagesForHistory = (activities: readonly OrchestrationThreadActivity[]) => {
     const roster = deriveAgentPanelModel({ agents: foldSubagentActivities(activities) });
     return pages({ ...mate, hasHelpers: roster.hasAgents });
@@ -43,8 +43,8 @@ it("RPB+1: A Mate's side panel offers Helpers once this conversation has had a h
   expect(pagesForHistory([finishedHelper])).toContain("agents");
 });
 
-// witness: apps/web/src/rightPanelKinds.ts | const kinds = input.chief === true ? RIGHT_PANEL_KINDS : MATE_PANEL_KINDS; → const kinds = RIGHT_PANEL_KINDS;
-it("RPB+2: The Mate's Helpers, Crew and Express pages occupy the end of its launcher when offered, and the Chief keeps its own launcher order; breaks: the arrival of an optional page moves a steady page.", () => {
+// witness: apps/web/src/rightPanelKinds.ts | return RIGHT_PANEL_KINDS.filter(rightPanelKindHasLauncher) → return [...RIGHT_PANEL_KINDS].sort().filter(rightPanelKindHasLauncher)
+it("RPB7: The Mate's Helpers, Crew and Express pages occupy the end of its launcher when offered, and the Chief's launcher reads Overview, Terminal, Helpers, Tools; breaks: the arrival of an optional page moves a steady page.", () => {
   const steady = pages(mate);
   const workPages = ["browser", "mac", "git", "files", "data", "terminal"];
   expect(steady.filter((kind) => workPages.includes(kind))).toEqual(workPages);
@@ -54,5 +54,5 @@ it("RPB+2: The Mate's Helpers, Crew and Express pages occupy the end of its laun
     "crew",
     "express",
   ]);
-  expect(pages({ ...mate, chief: true })).toEqual(["overview", "agents", "terminal", "mcp"]);
+  expect(pages({ ...mate, chief: true })).toEqual(["overview", "terminal", "agents", "mcp"]);
 });

@@ -271,20 +271,21 @@ const groupsOf = (bar: MateBar): ReadonlyArray<MatePopoverGroup> => {
   ];
 };
 
+/** Every page a Mate's conversation can open before its first helper but the Chief's and Express. */
 const PANEL = {
   availability: {
     overview: "hidden",
     browser: "available",
     mac: "available",
     git: "available",
+    agents: "hidden",
+    crew: "available",
     files: "available",
     file: "available",
     data: "available",
     vault: "available",
     terminal: "available",
     mcp: "available",
-    agents: "hidden",
-    crew: "available",
     express: "hidden",
     change: "available",
     draft: "available",
@@ -315,20 +316,20 @@ const COLLEAGUE_PAGES = {
   },
 } as const;
 
-/** Every page hidden, in the order a Mate's launcher draws them. */
+/** Every page hidden. */
 const NO_PAGE = {
   overview: "hidden",
   browser: "hidden",
   mac: "hidden",
   git: "hidden",
+  agents: "hidden",
+  crew: "hidden",
   files: "hidden",
   file: "hidden",
   data: "hidden",
   vault: "hidden",
   terminal: "hidden",
   mcp: "hidden",
-  agents: "hidden",
-  crew: "hidden",
   express: "hidden",
   change: "hidden",
   draft: "hidden",

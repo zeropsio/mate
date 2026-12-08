@@ -77,6 +77,7 @@ const resourcePage = {
   availability: () => "hidden",
 } as const satisfies RightPanelKindMeta;
 
+/** Launcher order: the steady pages first, then those that come and go (Helpers, Crew, Express). */
 export const RIGHT_PANEL_KIND_META = {
   // The organization's cards, a Chief's alone: its header's Overview opens them too.
   overview: {
@@ -133,31 +134,6 @@ export const RIGHT_PANEL_KIND_META = {
           ? "unknown"
           : "unavailable",
   },
-  agents: {
-    launcher: {
-      label: "Helpers",
-      description: "Follow this Mate's helpers and their work.",
-      shortcut: "H",
-      unavailableHint: "Available from a chat.",
-    },
-    page: { title: "Helpers", line: (mate) => `The helpers ${mate} starts, and their work.` },
-    availability: (input) =>
-      input.chief === true || input.hasHelpers === true ? "available" : "hidden",
-  },
-  crew: {
-    launcher: {
-      label: "Crew",
-      description: "Set up a crew and follow its plan.",
-      shortcut: "C",
-      unavailableHint: "Available in a Zerops project with crew mode on.",
-    },
-    page: null,
-    availability: (input) =>
-      input.zeropsProject === "available" &&
-      (input.crewStatus === "none" || input.crewStatus === "applied")
-        ? "available"
-        : "hidden",
-  },
   files: {
     launcher: {
       label: "Files",
@@ -204,6 +180,17 @@ export const RIGHT_PANEL_KIND_META = {
     page: { title: "Terminal", line: (mate) => `A shell on ${mate}'s computer.` },
     availability: projectAvailability,
   },
+  agents: {
+    launcher: {
+      label: "Helpers",
+      description: "Follow this Mate's helpers and their work.",
+      shortcut: "H",
+      unavailableHint: "Available from a chat.",
+    },
+    page: { title: "Helpers", line: (mate) => `The helpers ${mate} starts, and their work.` },
+    availability: (input) =>
+      input.chief === true || input.hasHelpers === true ? "available" : "hidden",
+  },
   mcp: {
     launcher: {
       label: "Tools",
@@ -214,6 +201,20 @@ export const RIGHT_PANEL_KIND_META = {
     },
     page: null,
     availability: (input) => (input.chief === true ? "available" : "hidden"),
+  },
+  crew: {
+    launcher: {
+      label: "Crew",
+      description: "Set up a crew and follow its plan.",
+      shortcut: "C",
+      unavailableHint: "Available in a Zerops project with crew mode on.",
+    },
+    page: null,
+    availability: (input) =>
+      input.zeropsProject === "available" &&
+      (input.crewStatus === "none" || input.crewStatus === "applied")
+        ? "available"
+        : "hidden",
   },
   express: {
     launcher: {
@@ -233,16 +234,6 @@ export const RIGHT_PANEL_KIND_META = {
 } satisfies Record<RightPanelKind, RightPanelKindMeta>;
 
 export const RIGHT_PANEL_KINDS = Object.keys(RIGHT_PANEL_KIND_META) as readonly RightPanelKind[];
-
-const MATE_OPTIONAL_PANEL_KINDS: ReadonlySet<RightPanelKind> = new Set([
-  "agents",
-  "crew",
-  "express",
-]);
-const MATE_PANEL_KINDS = [
-  ...RIGHT_PANEL_KINDS.filter((kind) => !MATE_OPTIONAL_PANEL_KINDS.has(kind)),
-  ...MATE_OPTIONAL_PANEL_KINDS,
-];
 
 /** The head a side-panel page opens with; `mate` is the Mate's name while it is known. */
 export function rightPanelPageHead(
@@ -277,13 +268,11 @@ export type RightPanelLauncherKind = {
 const rightPanelKindHasLauncher = (kind: RightPanelKind): kind is RightPanelLauncherKind =>
   RIGHT_PANEL_KIND_META[kind].launcher !== null;
 
-/** Availability by kind, in the order the launcher draws its pages. */
 export function resolveRightPanelAvailability(
   input: RightPanelAvailabilityInput,
 ): Record<RightPanelKind, RightPanelAvailability> {
-  const kinds = input.chief === true ? RIGHT_PANEL_KINDS : MATE_PANEL_KINDS;
   return Object.fromEntries(
-    kinds.map((kind) => [
+    RIGHT_PANEL_KINDS.map((kind) => [
       kind,
       input.chief === true && !CHIEF_PANEL_KINDS.has(kind)
         ? "hidden"
@@ -293,8 +282,7 @@ export function resolveRightPanelAvailability(
 }
 
 export function launcherActions(availability: Record<RightPanelKind, RightPanelAvailability>) {
-  return (Object.keys(availability) as RightPanelKind[])
-    .filter(rightPanelKindHasLauncher)
+  return RIGHT_PANEL_KINDS.filter(rightPanelKindHasLauncher)
     .filter((kind) => availability[kind] !== "hidden")
     .map((kind) => {
       const { unknownHint, ...launcher }: NonNullable<RightPanelKindMeta["launcher"]> =
