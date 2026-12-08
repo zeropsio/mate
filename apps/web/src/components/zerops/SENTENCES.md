@@ -1,4 +1,4 @@
-next: MN547
+next: MN548
 
 - MN546 — Production's next release says it didn't go live only where HQ says the last release ended without landing, as the menu's chip reads it; breaks: the place page's Next release says didn't go live, with See why, beside a menu and Overview that say nothing failed, or says ready to release where HQ says the last one failed
 - MN544 — Production's chip says failed only where HQ says its last release ended without landing, as Overview reads it; breaks: a production whose last release landed wears an amber failed chip in the menu because a platform deploy on it failed, while Overview says nothing failed
@@ -324,4 +324,4 @@ next: MN547
 - MN542 — A place shows the version it serves, also while a build runs; breaks: Production reads the version being built as the one it serves
 - MN543 — A place says only what the platform says until HQ answered its releases, also when HQ refused the read; breaks: a refused read is drawn as an answer with no failure and no roll back
 - MN545 — A pointer on a ready Draft's Accept moves nothing on its card: the card keeps every element, class and word it had without the pointer, while an arrow draws from In progress to In review and lights In review; breaks: the hover regroups the path or swaps the line under it for a longer one, moving Accept from under the pointer so the hover ends and starts again
-- MN+1 — The Stage sheet names the services and running copies the project's Stage setup file makes, and its button waits while another setup runs on the application; breaks: a press HQ refuses with operation_in_flight is offered, or the sheet counts copies the Stage does not run
+- MN547 — The Stage sheet names the services and running copies the project's Stage setup file makes, and its button waits while another setup runs on the application; breaks: a press HQ refuses with operation_in_flight is offered, or the sheet counts copies the Stage does not run

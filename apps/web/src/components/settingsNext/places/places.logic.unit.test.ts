@@ -74,7 +74,7 @@ it("SNL3: A Git Stage opens its confirmed destination branch from its standing r
 });
 
 // witness: apps/web/src/components/settingsNext/places/PlacesSection.tsx | onClick={() => openAddStage(groupId)} → onClick={() => openPutLive(groupId)}
-it("SNL+1: Add a Stage asks for that project's Stage sheet over Places, and Places stays open behind it; breaks: the press opens Put it live, another project's sheet, or leaves Places", async () => {
+it("SNL30: Add a Stage asks for that project's Stage sheet over Places, and Places stays open behind it; breaks: the press opens Put it live, another project's sheet, or leaves Places", async () => {
   const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
     configurable: true,

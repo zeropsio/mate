@@ -41,7 +41,7 @@ import type {
 } from "@t3tools/client-runtime/zerops/projectAccess";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { Atom } from "effect/reactivity";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { randomUUID } from "~/lib/utils";
 import {
@@ -786,19 +786,6 @@ export function useDraftPeople(groupId: string, kind: RoleProjectKind): DraftPeo
   }, [clientId, input, retryDetail]);
 }
 
-/** Hands what `useDraftPeople` reads to a creation form drawn without data of its own. */
-export function WithDraftPeople({
-  groupId,
-  kind,
-  children,
-}: {
-  readonly groupId: string;
-  readonly kind: RoleProjectKind;
-  readonly children: (people: DraftPeople) => ReactNode;
-}) {
-  return children(useDraftPeople(groupId, kind));
-}
-
 /**
  * A new project's access, before it exists: its creator pinned, then everyone it will reach, the
  * app's people prefilled, under the form's name for it — drawn only where someone besides the
@@ -897,7 +884,3 @@ export function ProjectAccessDraft({
     </div>
   );
 }
-
-/** What a creation role makes, as the access draft names the project. */
-export const roleProjectKind = (role: "dev" | "devstage" | "stage" | "prod"): RoleProjectKind =>
-  role === "dev" ? "mate" : role === "prod" ? "production" : role;

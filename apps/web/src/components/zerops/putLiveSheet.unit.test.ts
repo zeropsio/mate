@@ -109,7 +109,7 @@ it("MN73: A Put it live waiting on a lost answer can be ended by whoever HQ offe
 });
 
 // witness: apps/web/src/zerops/addStage.logic.ts | if (input.otherSetup) return → if (input.otherSetup && input.going) return
-it("MN+1: The Stage sheet names the services and running copies the project's Stage setup file makes, and its button waits while another setup runs on the application; breaks: a press HQ refuses with operation_in_flight is offered, or the sheet counts copies the Stage does not run", () => {
+it("MN547: The Stage sheet names the services and running copies the project's Stage setup file makes, and its button waits while another setup runs on the application; breaks: a press HQ refuses with operation_in_flight is offered, or the sheet counts copies the Stage does not run", () => {
   const yaml = [
     "services:",
     "  - hostname: app",

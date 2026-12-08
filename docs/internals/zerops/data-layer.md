@@ -326,7 +326,7 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   setup by its operation's tier and publishes its place once the environment is placed.
   A Work row's Production and Stage positions come from HQ's `stands`. For Stage, Work's
   `busy` and `failed` report activity. A matching job can fill in progress or a failure reason.
-- The Projects address owns the Stage and Production setup form through `setUp`. The account's
+- A place sheet over the page it was asked from (`PlaceSheetHost`) owns adding a Stage or Production, and its _Set up yourself…_ opens the project's own form there. The account's
   in-flight form submission and HQ's open environment operation hold Add for that application
   across Projects, the sidebar and the project page. Setup cards read progress from HQ navigation.
 - HQ application Work supplies the making, checked and Live memberships, the queued keys and the

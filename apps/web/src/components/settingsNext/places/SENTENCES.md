@@ -1,4 +1,4 @@
-next: SNL30
+next: SNL31
 
 - SNL1 — Settings renders Production and Stage standing in the place owner's words.
 - SNL2 — Places offers Stage setup only to people who can change the project structure.
@@ -17,4 +17,4 @@ next: SNL30
 - SNL25 — A Stage's or Production's service is one row of its mark, name, scaling, three bare meters under one CPU, RAM and Disk head per band and its cost; its numbers wait in the meters' tooltips and the whole row opens the service on Zerops; breaks: a row prints its numbers again, a band repeats the head per service, or a row opens nothing
 - SNL26 — A place's core is a row of its band, after its services, only where it cost something; breaks: every band shows a free core, or a paid core's cost is missing from its band
 - SNL29 — A billed service the topology meters nothing for, other than the core, is a row of its band under the storage mark, and what no listed service holds is one Other row; breaks: a paid bucket reads as the project's core
-- SNL+1 — Add a Stage asks for that project's Stage sheet over Places, and Places stays open behind it; breaks: the press opens Put it live, another project's sheet, or leaves Places
+- SNL30 — Add a Stage asks for that project's Stage sheet over Places, and Places stays open behind it; breaks: the press opens Put it live, another project's sheet, or leaves Places
