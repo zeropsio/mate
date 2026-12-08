@@ -10,13 +10,11 @@
  * dismissed — HQ runs on regardless.
  */
 import { useAtomValue } from "@effect/atom-react";
-import { hqOperationOf, projectList } from "@t3tools/client-runtime/data";
+import { hqOperationOf } from "@t3tools/client-runtime/data";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
-import { Atom } from "effect/reactivity";
 import { useEffect, useRef, useState } from "react";
 
 import { cn, randomUUID } from "~/lib/utils";
-import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { useZeropsInventory } from "~/zerops/inventoryContext";
@@ -32,8 +30,7 @@ import { ZeropsOperationEnd } from "./ZeropsOperationEnd";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 import { APP_RENAME, appRenameView, renameAttemptFor } from "./ZeropsRenameProjectDialog.logic";
 import { ZeropsRenameDialog } from "./ZeropsRenameDialog";
-
-const NO_PROJECTS = Atom.make(projectList.unread);
+import { useProjectName } from "~/zerops/projectDoor";
 
 /** Whom a stopped rename waits for, by the member list's name of them; mounted only for one. */
 function RenameWaitingWords({
@@ -63,7 +60,7 @@ export function ZeropsRenameProjectDialog({
   const operation = useAtomValue(applicationOperationAtom(groupId));
   const standing = hqOperationOf(operation, APP_RENAME);
   // HQ's name of the application, the one it renames; absent while unread.
-  const hqName = useProjection(projectList, useAccountOrgId(), NO_PROJECTS).names[groupId];
+  const hqName = useProjectName(groupId);
   const view = appRenameView(
     standing,
     operation,

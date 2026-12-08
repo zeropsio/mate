@@ -85,11 +85,7 @@ import {
   type CrewPopoverCrewmate,
   type MatePopoverRow,
 } from "./AppBarPopovers";
-import { projectList } from "@t3tools/client-runtime/data";
-import { Atom } from "effect/reactivity";
-import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-
-const NO_PROJECTS = Atom.make(projectList.unread);
+import { useProjectName } from "~/zerops/projectDoor";
 
 /**
  * Where a Mate's pill stands in its header: centred on the header's whole width. Below md the
@@ -441,8 +437,7 @@ export function MateAppBar({
   const openReview = useOpenReview();
   const page = mateProjectPage(mate);
   const groupId = page.kind === "page" ? page.groupId : null;
-  const projectName =
-    useProjection(projectList, useAccountOrgId(), NO_PROJECTS).names[groupId ?? ""] ?? null;
+  const projectName = useProjectName(groupId) ?? null;
   const faceFacts = useMateFaceFacts(environmentId, mate);
   const projectParts = useProjectParts(groupId);
   const tasks = projectParts.tasks;

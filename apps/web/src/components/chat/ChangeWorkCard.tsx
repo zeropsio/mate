@@ -55,7 +55,8 @@ import { SightedCard } from "../ask/SightedCard";
 import { githubConnectLocation } from "../zerops/gitMirror.logic";
 import { ChangeCard } from "../zerops/process/ChangeCard";
 import { FoldedWorkRow, WorkCard, type WorkCardMenuItem } from "../zerops/process/WorkCard";
-import { useChangeReviewRead, useGroupName } from "../zerops/review/reviewReads";
+import { useChangeReviewRead } from "../zerops/review/reviewReads";
+import { useProjectName } from "../../zerops/projectDoor";
 import { useApplicationAddresses } from "../zerops/system/useApplicationAddresses";
 import { useApplicationPlaces } from "../zerops/system/useApplicationPlaces";
 import { ChapterTaskContext } from "./chapterTask";
@@ -412,7 +413,7 @@ interface ChatCardProps {
 /** What the change card reads beside its moment: the application's name and what it offers next. */
 function useChangeCardFacts(change: ChangeOfRow): ChangeCardFacts {
   const { link } = change;
-  const app = useGroupName(link.appId) ?? link.repo;
+  const app = useProjectName(link.appId) ?? link.repo;
   const releaseAction = useAppWork(link.appId).releaseAction;
   const stage = useEnvironmentOffers()(link.appId)?.stage === true;
   const production = change.work.goesLive === true;
