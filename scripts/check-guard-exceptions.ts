@@ -234,7 +234,7 @@ const BORN_WITH_FINDINGS: ReadonlySet<string> = new Set([
 ]);
 
 // The owner map's finding kinds whose fingerprint is the mapped name itself.
-const OWNER_MAP_NAMED_KINDS: ReadonlySet<string> = new Set(["input", "derive-define"]);
+const OWNER_MAP_NAMED_KINDS: ReadonlySet<string> = new Set(["input", "derive-define", "family"]);
 
 /**
  * A name the owner map gains (an input, an answer, a derivation) arrives with the code that

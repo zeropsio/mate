@@ -271,7 +271,6 @@ export {
   type AppRecipe,
   type GroupEnvironmentRowInput,
   type GroupStopProject,
-  projectRepositories,
   type ReleaseCreation,
   type ReleaseCreationFailure,
   type ReleaseDeployFailure,

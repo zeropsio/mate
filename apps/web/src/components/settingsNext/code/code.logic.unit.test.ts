@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vite-plus/test";
@@ -27,9 +26,10 @@ it("PCO2: Code distinguishes a pending repository read from a failed first read 
   expect(codeRepositories("unavailable", undefined)).toEqual({ kind: "unavailable" });
   expect(codeRepositories("known", undefined, true)).toEqual({ kind: "unavailable" });
   expect(codeRepositories("known", [])).toEqual({ kind: "rows", entries: [] });
-  expect(codeRepositories("known", [{ ...weather, name: RECIPE_REPO }, weather], true)).toEqual({
+  const shown = { ...weather, role: "project", github: null } as const;
+  expect(codeRepositories("known", [shown], true)).toEqual({
     kind: "rows",
-    entries: [weather],
+    entries: [shown],
   });
 });
 

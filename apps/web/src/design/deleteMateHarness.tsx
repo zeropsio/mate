@@ -142,9 +142,9 @@ const NO_MATE = ["plain", "project", "nothing", "page-refused"].includes(STATE);
 const ACME = "Acme Docs";
 const HOLDINGS = {
   repos: [
-    { name: "docs", canKeep: true },
-    { name: "web", canKeep: true },
-    { name: RECIPE_REPO, canKeep: false },
+    { name: "docs", role: "project" as const, canKeep: true },
+    { name: "web", role: "project" as const, canKeep: true },
+    { name: RECIPE_REPO, role: "setup" as const, canKeep: false },
   ],
   openChanges: 2,
 };

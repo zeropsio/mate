@@ -8,7 +8,11 @@ import {
   type HqAppDetailRead,
   type HqOperationStanding,
 } from "@t3tools/client-runtime/data";
-import { nameUnderApp, projectRepositories, readBirthIntent } from "@t3tools/client-runtime/zerops";
+import { nameUnderApp, readBirthIntent } from "@t3tools/client-runtime/zerops";
+import type {
+  ProjectRepositories,
+  RepositoryRole,
+} from "@t3tools/client-runtime/data/projections/project";
 import type { HqOperation, HqStructure } from "@t3tools/client-runtime/zerops/hq";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
@@ -486,23 +490,27 @@ export function deletionProjectOf(
 
 /** What HQ holds of the project. */
 export interface ApplicationHoldings {
-  readonly repos: ReadonlyArray<{ readonly name: string; readonly canKeep: boolean }>;
+  readonly repos: ReadonlyArray<{
+    readonly name: string;
+    readonly role: RepositoryRole;
+    readonly canKeep: boolean;
+  }>;
   readonly openChanges: number;
 }
 
-/** The project's repositories as the Code tab lists them (`projectRepositories`), and its setup files. */
+/** Every repository the project's door lists, with its role, and the open changes on them. */
 export function applicationHoldings(
-  detail: Pick<HqAppDetailRead, "repos" | "recipes" | "openChanges">,
+  repositories: ProjectRepositories["all"],
+  openChanges: HqAppDetailRead["openChanges"],
 ): ApplicationHoldings | undefined {
-  const code = projectRepositories(detail);
-  if (code === undefined || detail.openChanges === undefined) return undefined;
-  const setup = detail.repos?.filter((repo) => repo.name === RECIPE_REPO) ?? [];
+  if (repositories === undefined || openChanges === undefined) return undefined;
   return {
-    repos: [...code, ...setup].map((repo) => ({
+    repos: repositories.map((repo) => ({
       name: repo.name,
+      role: repo.role,
       canKeep: repo.canKeep?.allow === true,
     })),
-    openChanges: detail.openChanges.length,
+    openChanges: openChanges.length,
   };
 }
 
@@ -749,7 +757,7 @@ export function deletionReview(input: {
     (row) => row.kind === "plain" || row.kind === "stage" || row.kind === "production",
   );
   const partStays = parts.some((row) => row.fate === "stays");
-  const repos = holdings?.repos.filter((repo) => repo.name !== RECIPE_REPO) ?? [];
+  const repos = holdings?.repos.filter((repo) => repo.role !== "setup") ?? [];
   for (const repo of repos) {
     const switchable = !partStays && repo.canKeep;
     const recorded = choice.codeAgain;
@@ -765,7 +773,7 @@ export function deletionReview(input: {
       kind: "code",
       id: repo.name,
       title: repo.name,
-      badge: "Repository",
+      badge: repo.role === "utility" ? "Utility copy" : "Repository",
       fate,
       switchable,
       line: partStays
@@ -777,7 +785,7 @@ export function deletionReview(input: {
         fate === "goes" ? `Repository ${repo.name}, with its history` : `Repository ${repo.name}`,
     });
   }
-  if (holdings?.repos.some((repo) => repo.name === RECIPE_REPO)) {
+  if (holdings?.repos.some((repo) => repo.role === "setup")) {
     const repoStays = rows.some((row) => row.kind === "code" && row.fate === "stays");
     const switchable = mates.length > 0 && parts.length === 0 && repos.length === 0;
     const recorded = choice.codeAgain;

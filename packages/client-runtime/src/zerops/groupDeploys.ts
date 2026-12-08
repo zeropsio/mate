@@ -28,7 +28,6 @@
 import { ProjectId } from "@t3tools/contracts";
 import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 import type { EnvironmentBirth } from "@t3tools/shared/hqDeploys";
-import { RECIPE_REPO, type RecipeTierResponse } from "@t3tools/shared/hqRecipe";
 import type { ReleaseRollout, TierStop } from "@t3tools/shared/hqRelease";
 import type { HqGitNavigationEnvironment } from "@t3tools/shared/hqStream";
 
@@ -157,62 +156,6 @@ function repositoryName(cloneUrl: string): string | undefined {
   const last = cloneUrl.replace(/\/+$/u, "").split("/").at(-1);
   if (last === undefined || last.length === 0) return undefined;
   return last.endsWith(".git") ? last.slice(0, -".git".length) : last;
-}
-
-/**
- * The hostnames of the tiers' utilities, each built from a public repository (`mailpit` from
- * github.com/zeropsio/recipe-mailpit), that no dev or stage runtime builds from: what HQ holds
- * under such a name is that utility's copy, not the application's code.
- */
-function utilityHostnamesOf(tiers: ReadonlyArray<string>): ReadonlySet<string> {
-  const built = new Set<string>();
-  const utilities = new Set<string>();
-  for (const file of tiers) {
-    const repositories = recipeTierRepositories(file);
-    for (const { hostname, role } of recipeTierServices(file) ?? []) {
-      if (role === "utility") utilities.add(hostname);
-      if (role !== "dev" && role !== "stage") continue;
-      const name = repositoryName(repositories.get(hostname) ?? "");
-      if (name !== undefined) built.add(name);
-    }
-  }
-  return new Set([...utilities].filter((hostname) => !built.has(hostname)));
-}
-
-interface ProjectRepository {
-  readonly name: string;
-  readonly remote?: object | null | undefined;
-  readonly follows?: string | undefined;
-}
-
-/**
- * The project's repositories, the one list every surface names them from (Code, Overview, Delete):
- * each repository HQ holds, whether a runtime builds from it or not, except the recipe's own and a
- * utility's copy, unless a person connected that copy to GitHub. `undefined` until HQ said its
- * repositories and the recipe's stage and production.
- */
-export function projectRepositories<Repo extends ProjectRepository>(detail: {
-  readonly repos: ReadonlyArray<Repo> | undefined;
-  readonly recipes: {
-    readonly mate?: RecipeTierResponse | undefined;
-    readonly stage?: RecipeTierResponse | undefined;
-    readonly production?: RecipeTierResponse | undefined;
-  };
-}): ReadonlyArray<Repo> | undefined {
-  const { mate, stage, production } = detail.recipes;
-  if (detail.repos === undefined || stage === undefined || production === undefined) {
-    return undefined;
-  }
-  const utilities = utilityHostnamesOf(
-    [mate, stage, production].flatMap((tier) =>
-      tier?.state === "present" ? [tier.importYaml] : [],
-    ),
-  );
-  return detail.repos.filter(
-    (repo) =>
-      repo.name !== RECIPE_REPO &&
-      (!utilities.has(repo.name) || repo.remote != null || repo.follows !== undefined),
-  );
 }
 
 /** The recipe's stage and production tiers as `main` holds them; `null` where it holds none. */

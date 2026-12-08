@@ -8,6 +8,7 @@ import { expect, it } from "vite-plus/test";
 import {
   baselineOf,
   checkOwnerMap,
+  checkDoors,
   checkRawReads,
   inspectOwnerMap,
   inspectRawReads,
@@ -312,5 +313,21 @@ export function Services() { return <p>{useAccountOrgId()}{useProjectServices().
   expect([...reads.counts]).toEqual([["useProjectServices", 1]]);
   expect(
     rawReadsOf([], [{ kind: "verb", module: sessionModule[0], names: ["useOpenMate"] }]).problems,
+  ).toHaveLength(1);
+});
+
+// witness: scripts/check-owner-map.ts | if (typeDeclarations.has(declaration.type)) continue; → if (declaration.type !== "VariableDeclaration") continue;
+it("GA+7: A door exports only projections and interfaces; breaks: a door hands surfaces a helper to work an answer out again", () => {
+  const door = `${rawObjects[0]!.directory}/index.ts`;
+  const answers = `import type { Projection } from "../../store.ts";
+export interface ProjectKey { readonly appId: string }
+export type RepositoryRole = "setup" | "project";
+export const projectRepositories: Projection<ProjectKey, number> = { name: "r", derive: () => 1, equals: Object.is, keyOf: String };`;
+  expect(checkDoors(rawObjects, new Map([[door, answers]]))).toEqual([]);
+  expect(
+    checkDoors(
+      rawObjects,
+      new Map([[door, `${answers}\nexport function shownOf(repos: string[]) { return repos; }`]]),
+    ),
   ).toHaveLength(1);
 });
