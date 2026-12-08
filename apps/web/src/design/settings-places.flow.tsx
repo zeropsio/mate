@@ -138,7 +138,7 @@ const outside: SettingsPlaceRow = {
       host: "external.example",
       ownDomain: true,
       state: "live",
-      answers: "serves",
+      answers: "unknown",
     },
   ],
 };
