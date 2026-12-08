@@ -153,6 +153,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
@@ -2835,6 +2836,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
     <MateUnit active={current} projectId={`group:${groupId}`}>
       <div
         className={ROW_BOX}
+        style={rowBoxStyle(1)}
         data-menu-row-box=""
         data-zerops-project-row={groupId}
         data-zerops-surface="sidebar-project-row"
@@ -2967,6 +2969,7 @@ function ProjectBareRow({
     <MateUnit active={current} projectId={`group:${groupId}`}>
       <div
         className={ROW_BOX}
+        style={rowBoxStyle(1)}
         data-menu-row-box=""
         data-zerops-project-row={groupId}
         data-zerops-surface="sidebar-project-row"
@@ -3487,7 +3490,8 @@ function MateRowView<T extends RosterCandidate>({
     projectsRow: project !== undefined && onOpenProjectPage !== undefined,
   });
   const stop = mayOpen ? actions?.stop : undefined;
-  const titleEnd = stop === undefined && gear === undefined ? TITLE_END.none : TITLE_END.controls;
+  const controls = stop === undefined ? (gear === undefined ? 0 : 1) : gear === undefined ? 1 : 2;
+  const titleEnd = controls === 0 ? TITLE_END.none : TITLE_END.controls;
   const unread = activity?.unread === true;
   const dotStanding = second.dotStanding;
   const standingDot = dotStanding === undefined ? undefined : mateDot(dotStanding, unread);
@@ -3530,6 +3534,7 @@ function MateRowView<T extends RosterCandidate>({
   const body = (tags: ReactNode) => (
     <div
       className={ROW_BOX}
+      style={rowBoxStyle(controls)}
       data-menu-row-box=""
       data-zerops-mate-row={candidate.project.id}
       data-zerops-project-row={projectGroupId}
@@ -3717,7 +3722,6 @@ function MateRowView<T extends RosterCandidate>({
               titleEnd.time,
               // Armed, "Stop?" stands where the time was.
               armed && "opacity-0",
-              stop !== undefined && gear !== undefined && "pointer-coarse:me-24",
             )}
             data-menu-time-box=""
           >
@@ -3802,7 +3806,7 @@ function MateRowView<T extends RosterCandidate>({
                   // Armed, its confirm in red words where the ■ stood.
                   <Button
                     aria-label={armed ? `Confirm stop ${name}` : `Stop ${name}`}
-                    className="pointer-coarse:me-2 pointer-coarse:min-w-11"
+                    className="pointer-coarse:min-w-11"
                     data-armed={armed ? "" : undefined}
                     data-zerops-surface="sidebar-mate-stop"
                     onClick={() => {
@@ -4036,29 +4040,41 @@ function MateSlot({
 }
 
 /**
- * The row's title spans the controls' track. Its second line ends at the first visible control.
- * The controls sit beside the row button, which still spans the whole row.
+ * The row's title spans the controls' track. The controls sit beside the row button, which still
+ * spans the whole row.
+ *
+ * The end of its title line is one room, sized from the row's controls (`rowBoxStyle`):
+ * `--menu-verbs-room` is what they cover — 28 px each and the fade before them under a mouse, 44 px
+ * each and 8 px apart on touch, where no fade is drawn — and `--menu-end-w` what the time and they
+ * take together, as `rowTitleEnd` places them: the time's width at rest, the wider of the two where
+ * the controls stand in the time's place, both on touch. The places' tag stands before that room and
+ * the title's meta holds it, so neither the time nor the tag lies under a control.
  */
 const ROW_BOX =
-  "group/sidebar-row relative grid grid-cols-[3.625rem_minmax(0,1fr)_auto] @container/menu-row data-tags:[&_[data-slot=row-meta]]:min-w-[calc(var(--menu-time-w,0px)+var(--menu-tags-w,0px))] data-tags:[&_[data-slot=row-meta]]:justify-end";
+  "group/sidebar-row relative grid grid-cols-[3.625rem_minmax(0,1fr)_auto] @container/menu-row [--menu-verbs-room:calc(var(--menu-verbs-n,0)*1.75rem_+_min(var(--menu-verbs-n,0),1)*1rem)] pointer-coarse:[--menu-verbs-room:calc(var(--menu-verbs-n,0)*2.75rem_+_max(var(--menu-verbs-n,0)_-_1,0)*0.5rem)] [--menu-end-w:var(--menu-time-w,0px)] pointer-fine:hover:[--menu-end-w:max(var(--menu-time-w,0px),var(--menu-verbs-room))] pointer-fine:has-focus-visible:[--menu-end-w:max(var(--menu-time-w,0px),var(--menu-verbs-room))] pointer-fine:has-data-popup-open:[--menu-end-w:max(var(--menu-time-w,0px),var(--menu-verbs-room))] pointer-coarse:[--menu-end-w:calc(var(--menu-time-w,0px)_+_var(--menu-verbs-room))] data-tags:[&_[data-slot=row-meta]]:min-w-[calc(var(--menu-end-w)+var(--menu-tags-w,0px))] data-tags:[&_[data-slot=row-meta]]:justify-end";
+
+/** A row's box carries how many controls end its title line: none, the ⚙, or Stop and the ⚙. */
+function rowBoxStyle(controls: 0 | 1 | 2): CSSProperties {
+  return { "--menu-verbs-n": controls } as CSSProperties;
+}
 
 /**
  * A project's places' tag — there only while a place is not calm — at the end of the name's line,
  * just before the time, beside the row's own button and never in it (the owner, 2026-10-16: at
  * the start of the second line a busy stage's chip pushed the Mate's words aside, and back). Only
- * its doors take a press; the rest of it is its row's. On touch it stands before the row's ⚙, as
- * the time does (`rowTitleEnd`).
+ * its doors take a press; the rest of it is its row's. It stands before the room its time and
+ * controls take (`ROW_BOX`).
  */
 const ROW_TAGS =
-  "pointer-events-none absolute top-2.75 end-[calc(10px+var(--menu-time-w,0px))] z-1 flex h-5.5 items-center gap-2 [&_:is(button,a,[role=button])]:pointer-events-auto pointer-coarse:me-11";
+  "pointer-events-none absolute top-2.75 end-[calc(10px+var(--menu-end-w,0px))] z-1 flex h-5.5 items-center gap-2 [&_:is(button,a,[role=button])]:pointer-events-auto";
 
 /**
  * A row's controls at the end of its title line, standing in its time's place on the row's own
- * ground, a short fade before them over what the line holds there. On touch the buttons have a
- * 44 px hit area and stand apart.
+ * ground, a short fade before them over what the line holds there. On touch they stand after the
+ * time with nothing under them, so no fade; the buttons have a 44 px hit area and stand 8 px apart.
  */
 const ROW_VERBS =
-  "absolute top-2 end-2.5 z-2 h-7 items-center bg-(--menu-ground,var(--color-sidebar)) before:pointer-events-none before:absolute before:inset-y-0 before:end-full before:w-4 before:bg-linear-to-l before:from-(--menu-ground,var(--color-sidebar)) before:to-transparent rtl:before:bg-linear-to-r pointer-coarse:gap-2";
+  "absolute top-2 end-2.5 z-2 h-7 items-center bg-(--menu-ground,var(--color-sidebar)) before:pointer-events-none before:absolute before:inset-y-0 before:end-full before:w-4 before:bg-linear-to-l before:from-(--menu-ground,var(--color-sidebar)) before:to-transparent rtl:before:bg-linear-to-r pointer-coarse:gap-2 pointer-coarse:before:hidden";
 
 /**
  * The end of a row's title line as `rowTitleEnd` says, for its time and its controls: the time
@@ -4073,7 +4089,7 @@ function titleEndClasses(controls: boolean): { readonly time: string; readonly v
       at("hover") === "controls" && "group-hover/sidebar-row:opacity-0",
       at("focus") === "controls" &&
         "group-has-[:focus-visible]/sidebar-row:opacity-0 group-has-[[data-popup-open]]/sidebar-row:opacity-0",
-      at("touch") === "time-then-controls" && "pointer-coarse:me-11",
+      at("touch") === "time-then-controls" && "pointer-coarse:me-(--menu-verbs-room)",
     ),
     verbs: cn(
       ROW_VERBS,
@@ -4409,7 +4425,7 @@ function ComingMateRow({
     />
   );
   return (
-    <div className={ROW_BOX}>
+    <div className={ROW_BOX} style={rowBoxStyle(gear === undefined ? 0 : 1)}>
       {stopped === undefined ? row : <StoppedCreationDialog creation={stopped} row={row} />}
       {gear === undefined ? null : (
         <span className={TITLE_END.controls.verbs} data-row-control="" data-row-verbs="">
