@@ -1069,10 +1069,7 @@ export interface ChangeReviewViewProps {
   readonly face?: ReviewFaceProps | undefined;
   /** Its crew's faces, beside its Mate's in the head. */
   readonly crew?: ProcessCrew | undefined;
-  /**
-   * The application's next release, which may carry it once merged, and the one production runs it
-   * in once live.
-   */
+  /** The application's next release, which may carry it once merged. */
   readonly nextRelease?: WorkChangeFacts["nextRelease"];
   readonly live?: WorkChangeFacts["live"];
   /** How long its Mate's run worked to build it, where the conversation that opened it knows. */
