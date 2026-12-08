@@ -16,11 +16,14 @@ export function GitRepositoryStorage({
   storage,
   control,
   priced = false,
+  ruled = true,
 }: {
   readonly storage: RepositoryStorageFacts;
   readonly control?: ReactNode;
   /** What Zerops bills for it, said to who decides its limit (the price is theirs to weigh). */
   readonly priced?: boolean;
+  /** Near its limit, says what the limit does to a push; `false` where its frame says so already. */
+  readonly ruled?: boolean;
 }) {
   const said = repositoryStorage(storage);
   const tone = said.fill === null ? undefined : STORAGE_TONE[said.fill];
@@ -43,7 +46,7 @@ export function GitRepositoryStorage({
           value={storage.usedBytes / storage.limitBytes}
         />
       )}
-      {said.consequence === null ? null : <Text variant="note">{said.consequence}</Text>}
+      {!ruled || said.consequence === null ? null : <Text variant="note">{said.consequence}</Text>}
       {!priced || said.billed === null ? null : <Text variant="note">{said.billed.line}</Text>}
       {said.large ? (
         <div className="flex flex-wrap items-center gap-2">

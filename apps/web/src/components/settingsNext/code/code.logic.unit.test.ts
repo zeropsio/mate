@@ -142,7 +142,7 @@ it('PCO+1: A Code row shows its repository\'s size, and from 90 % of its limit i
 });
 
 // witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | storage.offer.kind === "allowed" && storage.set !== undefined ? ( → storage.set !== undefined ? (
-it("PCO+2: A repository's About offers Change limit… beside its storage figure, with what Zerops bills for it per 30 days, to who may set its limit and to nobody else, and its dialog says the price and that a push at the limit is refused while reading works; breaks: a reader is offered a limit HQ refuses them, or who sets the limit does it without its price.", async () => {
+it("PCO+2: A repository's About offers Change limit… beside its storage figure, with what Zerops bills for it per 30 days, to who may set its limit and to nobody else, and its dialog says the price and, once, that a push at the limit is refused while reading works; breaks: a reader is offered a limit HQ refuses them, who sets the limit does it without its price, or a nearly full repository's dialog says the limit's rule twice.", async () => {
   for (const sets of [true, false]) {
     const container = await renderAbout(sets);
     try {
@@ -151,7 +151,7 @@ it("PCO+2: A repository's About offers Change limit… beside its storage figure
         (each) => each.textContent === "Change limit…",
       );
       expect(press !== undefined, String(sets)).toBe(sets);
-      expect(about.textContent?.includes("$0.04 per 30 days"), String(sets)).toBe(sets);
+      expect(about.textContent?.includes("$0.10 per 30 days"), String(sets)).toBe(sets);
       const menu = container.querySelector<HTMLButtonElement>(
         `[aria-label="More for ${weather.name}"]`,
       );
@@ -164,8 +164,8 @@ it("PCO+2: A repository's About offers Change limit… beside its storage figure
       if (press === undefined) continue;
       await act(async () => press.click());
       const dialog = document.querySelector('[role="dialog"]')?.textContent ?? "";
-      expect(dialog).toContain("$0.04 per 30 days");
-      expect(dialog).toContain("At the limit a push is refused; reading still works.");
+      expect(dialog).toContain("$0.10 per 30 days");
+      expect(dialog.split("At the limit a push is refused; reading still works.").length).toBe(2);
     } finally {
       await unmountCode(container);
     }
@@ -224,7 +224,8 @@ async function renderHead(writes: boolean) {
 /** The repository page's About as the frame places it: the figure with the upkeep's limit press. */
 async function renderAbout(sets: boolean) {
   const GiB = 2 ** 30;
-  const usedBytes = 1_802_295_047;
+  // 4.71 GiB of 5: near the limit, where the figure says the limit's rule.
+  const usedBytes = 5_057_323_827;
   return mount(
     createElement(RepositoryUpkeepView, {
       actions: {},
@@ -247,8 +248,8 @@ async function renderAbout(sets: boolean) {
             capGiB: 5,
             usedBytes,
             limitBytes: 5 * GiB,
-            billedGiB: 2,
-            priceUsdPer30Days: 0.04,
+            billedGiB: 5,
+            priceUsdPer30Days: 0.1,
           },
           busy: false,
           failed: false,

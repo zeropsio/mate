@@ -28,15 +28,23 @@ export function GitStorageFigure({
   view,
   limit = null,
   priced = limit !== null,
+  ruled = true,
 }: {
   readonly storage: GitHomeAbout["storage"];
   readonly view: GitBrowseView<HqRepoStorage>;
   readonly limit?: ReactNode;
   readonly priced?: boolean;
+  /** `false` inside the limit form, whose description states the limit's rule at every fill. */
+  readonly ruled?: boolean;
 }) {
   const read = view.state === "known" ? view.answer : null;
   return (
-    <GitRepositoryStorage control={limit} priced={priced} storage={currentStorage(storage, read)} />
+    <GitRepositoryStorage
+      control={limit}
+      priced={priced}
+      ruled={ruled}
+      storage={currentStorage(storage, read)}
+    />
   );
 }
 
@@ -94,7 +102,7 @@ export function StorageLimit({
       </DialogHeader>
       <DialogPanel>
         <Card size="md" variant="inset">
-          <GitStorageFigure priced storage={storage} view={view} />
+          <GitStorageFigure priced ruled={false} storage={storage} view={view} />
         </Card>
         {capGiB === null && view.state === "unread" ? (
           <Loading label="The storage limit" shape="line" />
