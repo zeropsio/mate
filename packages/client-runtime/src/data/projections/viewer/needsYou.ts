@@ -262,26 +262,23 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
   equals: sameValue,
 };
 
-/** One change of one application, for the reader in one organization. */
+/** One change of one application, as the reader sees it. */
 export interface ReaderChangeKey {
-  readonly orgId: string;
   readonly appId: string;
   readonly repo: string;
   readonly number: number;
 }
 
 /**
- * HQ asks the reader for this change's next step: Needs you holds its Work. It is the reader's
- * mark on the change's phase glyph (`WaitsOnYou`).
+ * HQ asks the reader for this change's next step: its application's ask of the reader for the
+ * change's Work. It is the reader's mark on the change's phase glyph (`WaitsOnYou`).
  */
 export const changeWaitsOnViewer: Projection<ReaderChangeKey, boolean> = {
   name: "changeWaitsOnYou",
-  keyOf: ({ orgId, appId, repo, number }) => `${orgId}/${appId}/${repo}#${String(number)}`,
-  derive: (read, { orgId, appId, repo, number }) => {
-    const key = changeWorkKey(repo, number);
-    return needsOfViewer
-      .derive(read, orgId)
-      .items.some((item) => item.kind === "work" && item.appId === appId && item.sourceKey === key);
+  keyOf: ({ appId, repo, number }) => `${appId}/${repo}#${String(number)}`,
+  derive: (read, { appId, repo, number }) => {
+    const app = read.fact("hqApp", appId);
+    return app.kind === "known" && app.value.asks?.[changeWorkKey(repo, number)] !== undefined;
   },
   equals: (left, right) => left === right,
 };

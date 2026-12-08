@@ -44,7 +44,7 @@ import { useOpenReview, type ReviewTarget } from "../../zerops/review";
 import { useAskMate } from "../../zerops/useAskMate";
 import { useCrewOfDraft } from "../../zerops/crew/useCrew";
 import { useWorkChange } from "../../zerops/useAppWork";
-import { useAccountOrgId, useProjection } from "../../zerops/accountData";
+import { useProjection } from "../../zerops/accountData";
 import { useStopPreviewBuild } from "../../zerops/useStopPreviewBuild";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { changeCardId } from "../ask/askReveal";
@@ -372,13 +372,8 @@ function ChatChangeCard({
     own !== undefined && own.askedSince === askedSince ? own.minimised : askedSince !== undefined;
   const onMinimised = (next: boolean) => setOwn({ minimised: next, askedSince });
   // HQ asks the reader for its next step: the stop it stands at wears their mark.
-  const orgId = useAccountOrgId();
   const { appId, repo, number } = change.link;
-  const waits = useProjection(
-    changeWaitsOnYou,
-    orgId == null ? null : { orgId, appId, repo, number },
-    NOT_WAITING,
-  );
+  const waits = useProjection(changeWaitsOnYou, { appId, repo, number }, NOT_WAITING);
   const props = { card, change, mateProjectId, reader, minimised, onMinimised, waits };
   return minimised || !session ? (
     <SettledChatChangeCard {...props} />

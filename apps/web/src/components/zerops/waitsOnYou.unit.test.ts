@@ -11,12 +11,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
-import {
-  matePlacement,
-  projectApp,
-  projectEvidence,
-  projectFixtureOrg,
-} from "../../design/project-page.fixtures.ts";
+import { matePlacement, projectApp, projectEvidence } from "../../design/project-page.fixtures.ts";
 import { MateRowMark } from "../settingsNext/mates/MatesView.tsx";
 import { StopGlyph } from "../ui/stops.tsx";
 import { taskLife } from "./board/taskLife.logic.ts";
@@ -98,7 +93,6 @@ function cardWaits(work: HqCurrentWork): boolean {
     for (const input of evidence.account!.commits) store.dispatch(input);
     return registry.get(
       store.data.project(changeWaitsOnYou, {
-        orgId: projectFixtureOrg,
         appId: "shop",
         repo: "shop",
         number: numberOf(work),
