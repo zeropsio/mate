@@ -143,8 +143,7 @@ export function mateVersionStanding({
 }
 
 export function mateVersionRow({
-  serverVersion,
-  hqVersion,
+  version,
   link,
   standing,
   last,
@@ -153,8 +152,8 @@ export function mateVersionRow({
   mayUpdate,
   compact,
 }: {
-  readonly serverVersion?: string | undefined;
-  readonly hqVersion?: string | undefined;
+  /** The version its page reads (`matePage`). */
+  readonly version?: string | undefined;
   readonly link: MateLeadLink;
   readonly standing: MateVersionStanding;
   readonly last?: MateVersionStanding | undefined;
@@ -163,7 +162,6 @@ export function mateVersionRow({
   readonly mayUpdate: boolean;
   readonly compact?: boolean | undefined;
 }): MateVersionRow {
-  const version = serverVersion || hqVersion;
   const title = version ? `Mate ${version}` : "Mate";
   if (recoveryReason !== undefined) return { title, line: recoveryReason, tone: "failed" };
   if (compact) return { title, compact };

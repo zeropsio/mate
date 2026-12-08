@@ -385,12 +385,6 @@ export function projectTopologyAtom(project: ProjectRef): Atom.Atom<ProjectTopol
   return projectTopologies(key);
 }
 
-export const hqMateVersionsAtom = Atom.make((get) => {
-  const hq = get(hqMatesAtom);
-  return Object.fromEntries(
-    [...(hq?.mates ?? [])].map(([id, mate]) => [id, mate.identity?.serverVersion]),
-  );
-}).pipe(Atom.withEquality((a, b) => shareEqual(a, b) === a));
 export const hqMainChatsAtom = Atom.make((get) => {
   const hq = get(hqMatesAtom);
   return Object.fromEntries(

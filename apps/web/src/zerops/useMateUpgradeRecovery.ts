@@ -10,6 +10,7 @@
  * This door uses the verified platform inventory, so it also works before a Mate connection.
  */
 import { mateUpgradeRecovery, type MateUpgradeRecovery } from "@t3tools/client-runtime/data";
+import { matePage, type MatePageFacts } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 import { useEffect, useRef, useState } from "react";
 import { normalizeOrigin } from "@t3tools/client-runtime/zerops/candidates";
@@ -18,7 +19,7 @@ import { captureAccountLifetime, onAccountLifetimeClose } from "./accountLifetim
 import { useAccountOperations } from "./accountOperations";
 import { useInventoryCandidates, useInventoryRead } from "./inventoryContext";
 import { useAccountData, useProjection } from "./ZeropsAccountData";
-import { intendContainer, readContainerInitAt, useTargetContainer } from "./zeropsContainers";
+import { intendContainer, readContainerInitAt } from "./zeropsContainers";
 
 export interface UpgradeRecovery {
   readonly serverVersion?: string;
@@ -38,6 +39,7 @@ type RestartReference = {
 const requested = new WeakMap<object, Map<string, RestartReference>>();
 const referenceKey = (orgId: string | null, origin: string) => JSON.stringify([orgId, origin]);
 const WAITING = Atom.make<MateUpgradeRecovery>({ state: "waiting" });
+const NO_PAGE = Atom.make<MatePageFacts>({ version: undefined });
 const NOT_VERIFIED =
   "Project access could not be verified. Refresh your projects before restarting.";
 
@@ -79,9 +81,11 @@ export function useMateUpgradeRecovery(
             entry.containerOrigin &&
             normalizeOrigin(entry.containerOrigin) === normalizeOrigin(origin),
         );
-  const container = useTargetContainer(candidate?.key ?? null);
-
-  const serverVersion = container.serverVersion;
+  const serverVersion = useProjection(
+    matePage,
+    candidate === undefined || orgId === null ? null : { orgId, projectId: candidate.project.id },
+    NO_PAGE,
+  ).version;
   const recovery = useProjection(mateUpgradeRecovery, following, WAITING);
   useEffect(() => {
     if (following === null || recovery.state !== "ready") return;

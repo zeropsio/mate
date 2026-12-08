@@ -9,11 +9,13 @@ import type { MateReach } from "@t3tools/shared/mateReach";
 
 import { mateConversationOffers, mateDoors } from "../../../zerops/mateAccess.ts";
 import { placementsScope, type PlacementValue } from "../../families/hqNavigation.ts";
+import { MATE_PROJECT_LINKS } from "../../families/mateLink.ts";
 import { projectsScope } from "../../families/project.ts";
 import type { Projection } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import { hqMateOverview, hqMatePresence } from "../hqMates.ts";
 import type { MateProjectKey } from "../mateAttention.ts";
+import { mateLink } from "../mateLinks.ts";
 import { mateSignersOf } from "../mateSignIn.ts";
 import { hqProjectPerson } from "../hqProjectPeople.ts";
 import { menuTree, type MenuMate } from "../menuTree.ts";
@@ -61,12 +63,12 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
 };
 
 /**
- * Facts: `mate.connection` for every project the reader's menu can list as a Mate: those HQ places
- * and those the organization's Zerops listing holds. Question: which of them are up, by project id
- * (`mateRow.up`)? Demand: navigation and the organization's Zerops listing.
+ * Facts: `mateRow` for every project the reader's menu can list as a Mate: those HQ places and
+ * those the organization's Zerops listing holds. Question: is each of them up, which version did
+ * HQ last hear, by project id? Demand: navigation and the organization's Zerops listing.
  */
-export const mateUps: Projection<string, Readonly<Record<string, boolean>>> = {
-  name: "mateUps",
+export const orgMateRows: Projection<string, Readonly<Record<string, MateRowFacts>>> = {
+  name: "orgMateRows",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
     const ids = new Set([
@@ -74,8 +76,38 @@ export const mateUps: Projection<string, Readonly<Record<string, boolean>>> = {
       ...read.members(projectsScope(orgId)).ids,
     ]);
     return Object.fromEntries(
-      [...ids].map((projectId) => [projectId, mateRow.derive(read, { orgId, projectId }).up]),
+      [...ids].map((projectId) => [projectId, mateRow.derive(read, { orgId, projectId })]),
     );
+  },
+  equals: sameValue,
+};
+
+/** What the open Mate's own page says of it besides its row. */
+export interface MatePageFacts {
+  /**
+   * `mate.serverVersion` on its page: the version its own server answers while this tab reads it,
+   * else the one HQ last heard, else the last answer it gave here. No clock decides between them.
+   */
+  readonly version: string | undefined;
+}
+
+/**
+ * Facts: `mate.serverVersion` on the open Mate's page. Question: which version does this Mate run?
+ * Demand: navigation and the Mate's own link.
+ */
+export const matePage: Projection<MateProjectKey, MatePageFacts> = {
+  name: "matePage",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  derive: (read, key) => {
+    let own: string | undefined;
+    for (const target of [...read.index(MATE_PROJECT_LINKS, key.projectId)].sort()) {
+      const link = mateLink.derive(read, target);
+      const reading = link?.container.reading?.reading;
+      if (reading?.kind !== "ready") continue;
+      if (link?.watched === true) return { version: reading.descriptor.serverVersion };
+      own ??= reading.descriptor.serverVersion;
+    }
+    return { version: mateRow.derive(read, key).version ?? own };
   },
   equals: sameValue,
 };

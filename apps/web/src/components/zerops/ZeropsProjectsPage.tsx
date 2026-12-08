@@ -33,7 +33,7 @@ import { useMateUpgradeRecovery, type UpgradeRecovery } from "~/zerops/useMateUp
 
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { mateUps } from "@t3tools/client-runtime/data/projections/mate";
+import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import * as DateTime from "effect/DateTime";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { EnvironmentId } from "@t3tools/contracts";
@@ -705,7 +705,7 @@ export function useZeropsProjectConnection(): {
 }
 
 const NO_ROWS: ReadonlyArray<never> = [];
-const NO_UPS = Atom.make<ReturnType<typeof mateUps.derive>>({});
+const NO_MATE_ROWS = Atom.make<ReturnType<typeof orgMateRows.derive>>({});
 
 /**
  * The overview's body: every project's card, or — on a project's own page (`project`) — that one
@@ -787,7 +787,6 @@ export function ZeropsProjectsContent({
   // once no Mate answers a container (H9).
   const {
     health: candidateHealth,
-    serverVersions,
     mateFlags: candidateMateFlags,
     levels: containerLevels,
   } = useZeropsContainers();
@@ -832,7 +831,7 @@ export function ZeropsProjectsContent({
     [listedTree, activityRankingKey],
   );
   // Which Mates are up, as each one's menu row says (`mateRow.up`, `listedMateFace`).
-  const ups = useProjection(mateUps, accountOrgId, NO_UPS);
+  const mateFacts = useProjection(orgMateRows, accountOrgId, NO_MATE_ROWS);
   // Whether a Mate's conversations are read: one with none says nothing was asked yet.
   const conversationsRead = useMateConversationsRead();
   // Whether each project row opens for this person, as the tree carries HQ's `person.entry`. A
@@ -960,7 +959,7 @@ export function ZeropsProjectsContent({
     [activeOrganization, createMateBirth, setConnectError, settingUpKey],
   );
 
-  const mateActions = useMateActions({ serverVersions, levels: containerLevels });
+  const mateActions = useMateActions({ levels: containerLevels });
   const busyKeys = useMemo(
     () =>
       new Set(
@@ -1337,7 +1336,7 @@ export function ZeropsProjectsContent({
    */
   const mateFace = (candidate: ZeropsCandidatePresentation): MateMarkState => {
     return listedMateFace({
-      up: ups[candidate.project.id] === true,
+      up: mateFacts[candidate.project.id]?.up === true,
       activity: activityOf(candidate),
       reviewWaits:
         waitsByMate[candidate.project.id]?.items.some(

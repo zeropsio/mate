@@ -30,7 +30,7 @@ export function useMateLead({
   connection,
   environmentId,
   name,
-  hqVersion,
+  version: pageVersion,
   serviceId,
   stop,
   held,
@@ -48,7 +48,8 @@ export function useMateLead({
   readonly connection: MateConnection | undefined;
   readonly environmentId: EnvironmentId | null;
   readonly name: string;
-  readonly hqVersion: string | undefined;
+  /** Its version as its page reads it (`matePage`). */
+  readonly version: string | undefined;
   readonly serviceId: string | undefined;
   readonly stop: MateStopStanding | undefined;
   readonly held: boolean;
@@ -115,8 +116,7 @@ export function useMateLead({
   const checkSupported = server?.capabilities.mateUpdateCheck === true;
   const checkPress = standing.press === "check" || standing.press === "retry-check";
   const version = mateVersionRow({
-    serverVersion: server?.serverVersion,
-    hqVersion,
+    version: pageVersion,
     link,
     standing,
     last,

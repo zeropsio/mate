@@ -17,7 +17,7 @@ import {
 it("SNM22: Mate settings answers each update action in the version row with its own retry", () => {
   const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
   const standing = mateVersionStanding({ ...idle, answer: mateCurrent });
-  const live = { standing, link: "ready", hqVersion: "0.16.111", mayUpdate: true } as const;
+  const live = { standing, link: "ready", version: "0.16.111", mayUpdate: true } as const;
   expect(mateVersionRow(live)).toMatchObject({
     title: "Mate 0.16.111",
     line: "Up to date",
@@ -73,9 +73,11 @@ it("SNM22: Mate settings answers each update action in the version row with its 
     answer: mateBehind,
     justUpdated: true,
   });
-  expect(
-    mateVersionRow({ ...live, serverVersion: mateBehind.latest, standing: updated }),
-  ).toMatchObject({ title: "Mate 0.16.112", line: "Up to date · just updated", press: "check" });
+  expect(mateVersionRow({ ...live, version: mateBehind.latest, standing: updated })).toMatchObject({
+    title: "Mate 0.16.112",
+    line: "Up to date · just updated",
+    press: "check",
+  });
   expect(mateVersionRow({ ...live, standing: updated, mayUpdate: false }).press).toBeUndefined();
   expect(mateVersionRow({ ...live, standing: failure, recoveryReason: "Sign in again." })).toEqual({
     title: "Mate 0.16.111",

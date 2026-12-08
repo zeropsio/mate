@@ -225,8 +225,6 @@ import { MateDeletionWaitingWords } from "./SidebarMateDeletingLine";
 import { Loading } from "~/components/ui/loading";
 import { Failure, FailureDetails, FailureWords } from "~/components/ui/failure";
 
-/** The coming page does not read a server version for its actions. */
-const NO_VERSIONS: ReadonlyMap<string, string> = new Map();
 /** No container levels: this page's menu verbs are its birth's and Delete, neither a level's. */
 const NO_LEVELS: ReadonlyMap<string, MateContainerLevel> = new Map();
 
@@ -274,7 +272,7 @@ export function SharedBirthStage({
   readonly birth: SharedBirth;
   readonly film?: ReactNode;
 }) {
-  const actions = useMateActions({ serverVersions: NO_VERSIONS, levels: NO_LEVELS });
+  const actions = useMateActions({ levels: NO_LEVELS });
   const candidates = useHeldZeropsDetailCandidates();
   const candidate = candidates.find((row) => row.project.id === birth.projectId);
   const mateOffersOf = useMateOffers();
@@ -868,7 +866,7 @@ function ExistingMateComingPage({
           ...(linkWord.refused === null ? {} : { linkRefused: true }),
         };
 
-  const mateActions = useMateActions({ serverVersions: NO_VERSIONS, levels: NO_LEVELS });
+  const mateActions = useMateActions({ levels: NO_LEVELS });
 
   const deleteEntry =
     candidate === undefined || !mayRemoveMate(mateOffersOf(projectId))

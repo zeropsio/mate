@@ -151,6 +151,7 @@ import { useAccountOperations } from "~/zerops/accountOperations";
 import { submitZeropsWrite, writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { sharedBirthsAtom } from "@t3tools/client-runtime/data";
+import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { useBirthActions } from "~/zerops/useBirthActions";
 import { useSharedBirths } from "~/zerops/sharedBirths";
 import { ZeropsOperationEndDialog } from "../ZeropsOperationEnd";
@@ -279,16 +280,17 @@ export interface MateActions {
   readonly trouble: string | null;
 }
 
-/** The two reads a caller already holds, handed over rather than taken again here. */
+/** The read a caller already holds, handed over rather than taken again here. */
 interface MateActionsInput {
-  /** `candidate.key → "0.11.25"`, from `useZeropsContainers`. */
-  readonly serverVersions: ReadonlyMap<string, string>;
   /** `candidate.key →` its container machine's level, from `useZeropsContainers`. */
   readonly levels: ReadonlyMap<string, MateContainerLevel>;
 }
 
-export function useMateActions({ serverVersions, levels }: MateActionsInput): MateActions {
+const NO_MATE_ROWS = Atom.make<ReturnType<typeof orgMateRows.derive>>({});
+
+export function useMateActions({ levels }: MateActionsInput): MateActions {
   const { activeOrganization, user } = useZeropsSession();
+  const mateFacts = useProjection(orgMateRows, activeOrganization?.id ?? null, NO_MATE_ROWS);
   const operations = useAccountOperations();
   const atomRegistry = useContext(RegistryContext);
   const births = useSharedBirths();
@@ -1085,14 +1087,14 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
         { open: births, candidates },
         busyKey,
         { orgId: activeOrganization?.id, state: stateOf(candidate) },
-        { serverVersion: serverVersions.get(candidate.key) },
+        { serverVersion: mateFacts[candidate.project.id]?.version },
       );
       return {
         setupOnly,
         entries: entries.map(bindMenuOffer),
       };
     },
-    [activeOrganization?.id, bindMenuOffer, births, busyKey, candidates, serverVersions, stateOf],
+    [activeOrganization?.id, bindMenuOffer, births, busyKey, candidates, mateFacts, stateOf],
   );
 
   const close = useCallback(() => {

@@ -1,11 +1,14 @@
+import { EnvironmentId } from "@t3tools/contracts";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 
 import type { ZeropsCandidateGroup } from "../../zerops/candidates.ts";
 import { MENU_LOADING, type MenuGroup, type MenuMate } from "./menuTree.ts";
+import { initialContainer, initialEnvironment } from "../../zerops/environments/index.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
+import { mateLinkScope } from "../families/mateLink.ts";
 import { makeAccountStore } from "../store.ts";
-import { mateRow, mateUps, readerReach } from "./mate/index.ts";
+import { matePage, mateRow, orgMateRows, readerReach } from "./mate/index.ts";
 import { mateAwake } from "./mate/mateUp.ts";
 import { projectMatesOf } from "./mate/projectMates.ts";
 
@@ -132,7 +135,7 @@ it("PJ+4: What the reader may do on a Mate is decided from HQ's entry and role, 
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/index.ts | [...ids].map((projectId) => [projectId, mateRow.derive(read, { orgId, projectId }).up]), → [...ids].map((projectId) => [projectId, false]),
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | [...ids].map((projectId) => [projectId, mateRow.derive(read, { orgId, projectId })]), → [...ids].map((projectId) => [projectId, { ...mateRow.derive(read, { orgId, projectId }), up: false }]),
 it("PJ+5: The menu and the projects page read each Mate's up from its row, so the same Mate reads the same state on every surface; breaks: a Mate HQ holds linked reads up on its Mates row and stopped in the menu", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
@@ -148,12 +151,86 @@ it("PJ+5: The menu and the projects page read each Mate's up from its row, so th
     },
     mates: { linked: presence(true), away: presence(false) },
   });
-  const ups = registry.get(store.data.project(mateUps, "org"));
-  expect(ups).toEqual({ linked: true, away: false });
+  const rows = registry.get(store.data.project(orgMateRows, "org"));
+  expect(Object.fromEntries(Object.entries(rows).map(([id, row]) => [id, row.up]))).toEqual({
+    linked: true,
+    away: false,
+  });
   for (const projectId of ["linked", "away"]) {
-    expect(ups[projectId]).toBe(
-      registry.get(store.data.project(mateRow, { orgId: "org", projectId })).up,
+    expect(rows[projectId]).toEqual(
+      registry.get(store.data.project(mateRow, { orgId: "org", projectId })),
     );
   }
+  registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | if (link?.watched === true) return { version: reading.descriptor.serverVersion }; → if (link?.watched === false) return { version: reading.descriptor.serverVersion };
+it("PJ+6: A Mate's page reads the version its own server answers while this tab reads it, its row the one HQ last heard; breaks: a Mate just updated reads its old version on its own page until HQ hears it", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const environmentId = EnvironmentId.make("wren-environment");
+  seedHqNavigation(store, "org", {
+    structure: { apps: [], ungrouped: [{ projectId: "wren", name: "Wren", mate: { face: "" } }] },
+    mates: {
+      wren: {
+        presence: { online: true, since: "2026-12-08T10:00:00Z", overview: "live" },
+        identity: {
+          environmentId,
+          serverVersion: "0.16.400",
+          signIn: "not-needed",
+          runsWithoutSignIn: true,
+        },
+        logins: {},
+      },
+    },
+  });
+  const link = (watched: boolean) =>
+    store.dispatch({
+      kind: "rows",
+      scope: mateLinkScope("wren"),
+      generation: 0,
+      method: "read",
+      via: "mate-direct",
+      rows: [
+        {
+          family: "mateLink",
+          id: "wren:zcp",
+          revision: { kind: "mate-link", sequence: watched ? 2 : 1 },
+          value: {
+            key: "wren:zcp",
+            orgId: "org",
+            projectId: "wren",
+            shown: true,
+            watched,
+            origin: "https://wren.test",
+            environment: initialEnvironment({ record: environmentId }),
+            container: {
+              ...initialContainer(),
+              reading: {
+                reading: {
+                  kind: "ready",
+                  descriptor: {
+                    environmentId,
+                    serverVersion: "0.16.401",
+                    update: { read: "pending" },
+                    identity: "ok",
+                    identityCheckedAt: null,
+                  },
+                  projectId: "wren",
+                  initAt: null,
+                },
+                sentAt: { wall: 0, mono: 0 },
+              },
+            },
+          },
+        },
+      ],
+    });
+  const key = { orgId: "org", projectId: "wren" };
+  link(false);
+  expect(registry.get(store.data.project(matePage, key)).version).toBe("0.16.400");
+  link(true);
+  expect(registry.get(store.data.project(matePage, key)).version).toBe("0.16.401");
+  expect(registry.get(store.data.project(mateRow, key)).version).toBe("0.16.400");
   registry.dispose();
 });

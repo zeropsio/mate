@@ -10,8 +10,6 @@ import type { TargetKey } from "./exchange.ts";
 export interface ContainerSnapshot {
   /** The row vocabulary of each target's container; absent until something was read. */
   readonly health: ReadonlyMap<TargetKey, ZeropsContainerHealth>;
-  /** The server version each target's descriptor last reported. */
-  readonly serverVersions: ReadonlyMap<TargetKey, string>;
   /** `ZCP_MATE_ENABLED` as read for a target no Mate answered on. */
   readonly mateFlags: ReadonlyMap<TargetKey, MateFlag>;
   /** Each target's container machine level, and whether its cap ran out. */
@@ -58,16 +56,13 @@ export function containerSnapshotOf(
   machines: ReadonlyMap<TargetKey, ContainerMachine>,
 ): ContainerSnapshot {
   const health = new Map<TargetKey, ZeropsContainerHealth>();
-  const serverVersions = new Map<TargetKey, string>();
   const mateFlags = new Map<TargetKey, MateFlag>();
   const levels = new Map<TargetKey, MateContainerLevel>();
   for (const [key, machine] of machines) {
     levels.set(key, { level: machine.state.level, overdue: machine.overdue });
     const verdict = containerHealthOf(machine);
     if (verdict !== undefined) health.set(key, verdict);
-    const reading = machine.reading?.reading;
-    if (reading?.kind === "ready") serverVersions.set(key, reading.descriptor.serverVersion);
     if (machine.mateFlag !== null) mateFlags.set(key, machine.mateFlag);
   }
-  return { health, serverVersions, mateFlags, levels };
+  return { health, mateFlags, levels };
 }

@@ -33,7 +33,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { useAccountOrgId } from "../../zerops/ZeropsAccountData";
 import { useProjection } from "../../zerops/accountData";
-import { mateRow, mateUps } from "@t3tools/client-runtime/data/projections/mate";
+import { mateRow, orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { mateStatusOf } from "@t3tools/client-runtime/data/mateStatus";
 /**
  * The left menu's projects: each a heading, then its Mates, each with its
@@ -726,7 +726,7 @@ function SidebarEmptyPlace({
 
 export const SidebarZeropsTree = memo(SidebarZeropsTreeView) as typeof SidebarZeropsTreeView;
 
-const NO_UPS = Atom.make<Readonly<Record<string, boolean>>>({});
+const NO_MATE_ROWS = Atom.make<ReturnType<typeof orgMateRows.derive>>({});
 const NO_MATE_ROW = Atom.make<ReturnType<typeof mateRow.derive>>({
   up: false,
   version: undefined,
@@ -858,7 +858,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     (showPlatformProjects && candidates.some(platformOnly))
       ? undefined
       : mateEnvironmentsEmptyReason(candidates, platformOnly);
-  const ups = useProjection(mateUps, accountOrgId, NO_UPS);
+  const mateFacts = useProjection(orgMateRows, accountOrgId, NO_MATE_ROWS);
   // Which projects a build or deploy runs on now, as Zerops says: the headings' indicator.
   const building = useBuildsUnderWay(
     useMemo(() => candidates.map((candidate) => candidate.project.id), [candidates]),
@@ -1358,7 +1358,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           projectName: groupName,
           environmentId: item.environmentId,
           owner: getOwner?.(item),
-          connected: ups[item.project.id] === true,
+          connected: mateFacts[item.project.id]?.up === true,
           activity: getActivity?.(item),
           reviewWaits: (changeCounts.get(item.project.id) ?? 0) > 0,
           mine: waitsOnViewer(item.project.id),
@@ -1793,7 +1793,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             actions={getMateActions?.(item, getActivity?.(item))}
             active={active}
             activity={keyedReadings ? undefined : getActivity?.(item)}
-            up={ups[item.project.id] === true}
+            up={mateFacts[item.project.id]?.up === true}
             candidate={item}
             change={change}
             coming={getComing?.(item)}
@@ -1982,7 +1982,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       const life = mateRowLife(item.project, comingNow);
       const read = mateRowReading({
         name: entry.name,
-        connected: ups[item.project.id] === true,
+        connected: mateFacts[item.project.id]?.up === true,
         activity: live,
         reviewWaits: reviewWaits(item),
         mine: waitsOnViewer(item.project.id),
@@ -2027,7 +2027,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             : {
                 candidate: leadEntry.item,
                 activity: keyedReadings ? undefined : getActivity?.(leadEntry.item),
-                up: ups[leadEntry.item.project.id] === true,
+                up: mateFacts[leadEntry.item.project.id]?.up === true,
                 coming: getComing?.(leadEntry.item),
                 conversationsRead: getConversationsRead?.(leadEntry.item) === true,
                 owner: keyedReadings ? undefined : getOwner?.(leadEntry.item),

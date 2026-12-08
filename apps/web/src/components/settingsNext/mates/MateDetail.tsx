@@ -1,6 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { hqMateOverviewAtom, mateGoing } from "@t3tools/client-runtime/data";
-import { readerReach, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
+import {
+  matePage,
+  readerReach,
+  type MatePageFacts,
+  type ProjectMate,
+} from "@t3tools/client-runtime/data/projections/mate";
 import { mateOutOfCredit } from "@t3tools/client-runtime/data/mateStatus";
 import { readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -62,6 +67,7 @@ import { ObserveLine } from "./ObserveCredentialControl";
 import { useMateConfigurationReading } from "./useMateConfigurationReading";
 import { useMateLead } from "./useMateLead";
 
+const NO_PAGE = Atom.make<MatePageFacts>({ version: undefined });
 const NO_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
   said: false,
   doors: { read: false, work: false, administer: false, operate: false },
@@ -110,8 +116,7 @@ export function MateDetail({
   } = useMateConfigurationReading(member, projectId, candidate, environmentId, organization, {
     page: true,
   });
-  const { serverVersions, levels } = useZeropsContainers();
-  const actions = useMateActions({ serverVersions, levels });
+  const actions = useMateActions(useZeropsContainers());
   const entries =
     candidate === undefined
       ? []
@@ -131,7 +136,11 @@ export function MateDetail({
   const mainEnvironment = useAtomValue(overview, (answer) =>
     answer?.main ? answer.identity?.environmentId : undefined,
   );
-  const hqVersion = useAtomValue(overview, (answer) => answer?.identity?.serverVersion);
+  const { version } = useProjection(
+    matePage,
+    orgId === null ? null : { orgId, projectId },
+    NO_PAGE,
+  );
   const threadId = useAtomValue(activity, (reading) => reading?.threadId);
   const muteEnvironment = mainEnvironment ?? (threadId !== undefined ? environmentId : undefined);
   const mute =
@@ -173,7 +182,7 @@ export function MateDetail({
     connection,
     environmentId: reach.live ? (environmentId ?? null) : null,
     name,
-    hqVersion,
+    version,
     serviceId: candidate?.service?.id,
     stop,
     held:
