@@ -77,14 +77,27 @@ export function useAccountOrgId(): string | null {
 
 /**
  * What one projection derives for a key, or `fallback`'s value outside an account or without a
- * key. The store keeps one atom per projection and key, so asking again each render is free.
+ * key. The store keeps one atom per projection and key, so asking again each render is free. The
+ * details the projection declares it reads (`Projection.demand`) are held while the caller is
+ * drawn with the key.
  */
 export function useProjection<Key, Value>(
   projection: Projection<Key, Value>,
   key: Key | null,
   fallback: Atom.Atom<Value>,
 ): Value {
-  const data = useAccountDataOptional()?.data;
+  const account = useAccountDataOptional();
+  const data = account?.data;
+  const demandDetail = account?.demandDetail;
+  const demands =
+    key === null || projection.demand === undefined ? "" : JSON.stringify(projection.demand(key));
+  useEffect(() => {
+    if (demandDetail === undefined || demands === "") return;
+    const releases = (JSON.parse(demands) as ReadonlyArray<DetailDemand>).map(demandDetail);
+    return () => {
+      for (const release of releases) release();
+    };
+  }, [demandDetail, demands]);
   return useAtomValue(
     data === undefined || key === null ? fallback : data.project(projection, key),
   );

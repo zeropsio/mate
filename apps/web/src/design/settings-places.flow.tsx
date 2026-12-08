@@ -1,10 +1,10 @@
 import type {
   AddressDomain,
   PlaceAddresses,
-  PlaceSpendRead,
   PlaceTotals,
   SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
+import type { PlaceSpendRead } from "@t3tools/client-runtime/data/projections/place";
 import type { ComponentProps } from "react";
 
 import {

@@ -14,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 
+import type { DetailDemand } from "./demand.ts";
 import { familySpec } from "./families/index.ts";
 import {
   emptyAccount,
@@ -60,6 +61,11 @@ export interface Projection<Key, Value> {
   readonly equals: (left: Value, right: Value) => boolean;
   /** The key's identity, for one atom per projection and key. */
   readonly keyOf: (key: Key) => string;
+  /**
+   * The details its answer reads that nothing reads until a reader holds them: a reader holds
+   * them for as long as it draws the answer (`useProjection`). None for an answer on navigation.
+   */
+  readonly demand?: (key: Key) => ReadonlyArray<DetailDemand>;
 }
 
 export interface AccountData {

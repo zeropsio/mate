@@ -1,8 +1,11 @@
-import type { PlaceResources } from "@t3tools/client-runtime/data/projections/place";
+import {
+  placeSpend,
+  type PlaceResources,
+  type PlaceSpendRead,
+} from "@t3tools/client-runtime/data/projections/place";
 import {
   settingsAccess,
   type PlaceAddresses,
-  type PlaceSpendRead,
   type SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
@@ -27,7 +30,6 @@ import {
   type GitStageDelivery,
   type SettingsPlaceRow,
 } from "./places.logic";
-import { usePlaceServiceSpend } from "./usePlaceServiceSpend";
 
 export interface PlaceInformationProps {
   readonly groupId: string;
@@ -40,6 +42,7 @@ export interface PlaceInformationProps {
 }
 
 const UNREAD_ACCESS = Atom.make<SettingsAccessRead>({ projects: {}, stages: {} });
+const READING_SPEND = Atom.make<PlaceSpendRead>({ kind: "reading" });
 
 export function PlaceInformation(props: PlaceInformationProps) {
   const orgId = useAccountDataOptional()?.orgId;
@@ -81,7 +84,7 @@ function ZeropsPlaceInformation({
   const vault = useProjectVault(opens ? projectId : null);
   const values = useValues(opens ? { orgId, projectId } : null, vault);
   const resources = usePlaceResources(opens ? projectId : undefined);
-  const spend = usePlaceServiceSpend(opens ? projectId : undefined);
+  const spend = useProjection(placeSpend, opens ? { orgId, projectId } : null, READING_SPEND);
   return (
     <PlaceInformationRows
       {...props}

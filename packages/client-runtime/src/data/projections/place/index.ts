@@ -11,7 +11,12 @@ import { inventoryTopology } from "../inventoryTopology.ts";
 import type { PlatformAccessKey } from "../platformAccess.ts";
 import type { ZeropsServiceUsage } from "../../../zerops/topology.ts";
 import { usageOwnerOf } from "../../families/usage.ts";
+import type { DetailDemand } from "../../demand.ts";
+import type { ProjectKey } from "../processes.ts";
 import { mateServicesOf, placeResourcesOf } from "./placeServices.ts";
+import { spendOfPlace, type PlaceSpendRead, type ServiceSpend } from "./placeSpend.ts";
+
+export type { PlaceSpendRead, ServiceSpend };
 
 /**
  * What a service row's mark draws, in Dev and in every band: a Mate's own parts (its computer, its
@@ -60,44 +65,43 @@ export interface MateService {
   readonly usage: ZeropsServiceUsage | "waiting" | undefined;
 }
 
+/** A place's current use, read while a surface draws its services. */
+const usageDemand = ({ orgId, projectId }: PlatformAccessKey): ReadonlyArray<DetailDemand> => [
+  { family: "usage", ownerId: usageOwnerOf(orgId, projectId) },
+];
+
 /**
- * `place.services`, `place.resources` · the place's Zerops project (its services and their use) ·
- * what runs in a Stage's or Production's project and what each metered service uses, with the
- * place's total; `waiting` while the use is read, none where the project or its use could not be
- * read. A service with no usage read has no meter.
+ * `place.services`, `place.resources` · the place's Zerops project (its services, and their use
+ * held while drawn) · what runs in a Stage's or Production's project and what each metered service
+ * uses, with the place's total; `waiting` while the use is read, none where the project or its use
+ * could not be read. A service with no usage read has no meter.
  */
 export const placeServices: Projection<PlatformAccessKey, PlaceResources | undefined> = {
   name: "placeServices",
   keyOf: (key) => JSON.stringify(key),
   derive: (read, key) => placeResourcesOf(inventoryTopology.derive(read, key)),
   equals: sameValue,
+  demand: usageDemand,
 };
 
 /**
- * `place.services` for Dev · a Mate's own Zerops project · the services of one Mate's block in Dev,
- * in the application's order (its computer, its Draft pools, its Previews, the rest), each named by
- * what it is, with its scaling and its use; none while the project is unread or refused.
+ * `place.services` for Dev · a Mate's own Zerops project, its use held while drawn · the services
+ * of one Mate's block in Dev, in the application's order (its computer, its Draft pools, its
+ * Previews, the rest), each named by what it is, with its scaling and its use; none while the
+ * project is unread or refused.
  */
 export const mateServices: Projection<PlatformAccessKey, ReadonlyArray<MateService> | undefined> = {
   name: "mateServices",
   keyOf: (key) => JSON.stringify(key),
   derive: (read, key) => mateServicesOf(inventoryTopology.derive(read, key)),
   equals: sameValue,
+  demand: usageDemand,
 };
-
-/** One place's Zerops project in one organization. */
-export interface PlaceProjectKey {
-  readonly orgId: string;
-  readonly projectId: string;
-}
 
 /**
- * The demand `placeServices` and `mateServices` read from · the key alone · the owner under which
- * a surface demands the place's current use for as long as it shows the place's services.
+ * `place.spend` · billing's read of the place's Zerops project, held while it is drawn · what each
+ * service of the place cost over the last 30 days, in the service owner's order and names, and
+ * what the place cost outside any service; unknown, never zero, where billing refused, failed or
+ * answered in part.
  */
-export const placeUsageDemand: Projection<PlaceProjectKey, string | null> = {
-  name: "placeUsageDemand",
-  keyOf: (key) => usageOwnerOf(key.orgId, key.projectId),
-  derive: (_read, key) => usageOwnerOf(key.orgId, key.projectId),
-  equals: sameValue,
-};
+export const placeSpend: Projection<ProjectKey, PlaceSpendRead> = spendOfPlace;

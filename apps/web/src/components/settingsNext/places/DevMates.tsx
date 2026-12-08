@@ -1,18 +1,13 @@
 import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
 import {
   mateServices,
-  placeUsageDemand,
+  placeSpend,
   type MateService,
+  type PlaceSpendRead,
 } from "@t3tools/client-runtime/data/projections/place";
 import { Atom } from "effect/reactivity";
-import {
-  useAccountDataOptional,
-  useAccountOrgId,
-  useDetailDemand,
-  useProjection,
-} from "~/zerops/accountData";
+import { useAccountDataOptional, useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { Link } from "@tanstack/react-router";
-import type { PlaceSpendRead } from "@t3tools/client-runtime/data";
 import type { MateListLine } from "@t3tools/client-runtime/data/mateStatus";
 import { useCallback, useMemo, type ReactElement, type ReactNode } from "react";
 
@@ -35,11 +30,10 @@ import { isComingMate, mateSettingsLocation } from "../mates/mates.logic";
 import { useSettingsMateRowReading } from "../mates/useMateConfigurationReading";
 import { devMateOf, mateDevAddresses, type DevAddress } from "./places.logic";
 import { ServiceLineRow, ServiceListGrid } from "./PlaceServiceList";
-import { usePlaceServiceSpend } from "./usePlaceServiceSpend";
 
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
 const NO_SERVICES = Atom.make<ReadonlyArray<MateService> | undefined>(undefined);
-const NO_DEMAND = Atom.make<string | null>(null);
+const READING_SPEND = Atom.make<PlaceSpendRead>({ kind: "reading" });
 
 /** Dev's Mates under one CPU · RAM · Disk head, in the columns every Places list shares. */
 export function DevMatesList({ children }: { readonly children: ReactNode }) {
@@ -152,14 +146,12 @@ function DevMate({
   const account = useAccountDataOptional();
   const orgId = account?.orgId ?? null;
   const project = orgId === null || readable === undefined ? null : { orgId, projectId: readable };
-  // The Mate's project's use is read while its block shows its services.
-  useDetailDemand("usage", undefined, useProjection(placeUsageDemand, project, NO_DEMAND));
   const services = useProjection(
     mateServices,
     project === null ? null : { ...project, viewer: account?.viewer },
     NO_SERVICES,
   );
-  const spend = usePlaceServiceSpend(readable);
+  const spend = useProjection(placeSpend, project, READING_SPEND);
   const costs = useMemo(() => serviceCosts(spend), [spend]);
   const shown = useMemo(() => mateDevAddresses(addresses, projectId), [addresses, projectId]);
   const openMate = useOpenMate();

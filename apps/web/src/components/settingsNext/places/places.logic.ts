@@ -2,10 +2,13 @@ import type {
   AddressDomain,
   PlaceAddresses,
   PlaceDoor,
-  PlaceSpendRead,
   SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
-import type { PlaceResources, ServiceMark } from "@t3tools/client-runtime/data/projections/place";
+import type {
+  PlaceResources,
+  PlaceSpendRead,
+  ServiceMark,
+} from "@t3tools/client-runtime/data/projections/place";
 import { offered, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
