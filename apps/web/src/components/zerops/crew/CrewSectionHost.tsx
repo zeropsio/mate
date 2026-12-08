@@ -24,6 +24,7 @@ import {
   crewTabLine,
   crewCardSeats,
   crewCopies,
+  crewRemovable,
   type CrewCardMode,
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { crewLineUp, type CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
@@ -288,7 +289,8 @@ export function CrewSectionHost({
     seats.map((seat) => seat.handle),
     elsewhere,
   );
-  const editing = !created || mode !== "shown";
+  // Asked to be removed, the crew stands as shown: its question is on its line.
+  const editing = !created || mode === "editing";
   const line = crewTabLine({
     mode: created ? mode : "new",
     seats,
@@ -501,8 +503,10 @@ export function CrewSectionHost({
           icon: <LockIcon aria-hidden="true" />,
         };
 
-  // A crew not made, nobody seated in its home and not one the page holds: no crew yet.
+  // A crew not made, nobody seated in its home and not one the page holds: no crew yet, where the
+  // Mate has no other; beside others it is nothing to show.
   if (kind === "none") {
+    if (several) return null;
     return (
       <CrewNoneCard
         lineUp={crewLineUp({ seats: [], you: reader, editing: false, size: 44 })}
@@ -571,6 +575,14 @@ export function CrewSectionHost({
         line={line}
         lineUp={crewLineUp({ seats, you: reader, editing, size: 44 })}
         lock={lockRow}
+        removable={
+          created && mode === "shown"
+            ? crewRemovable({
+                atWork,
+                upNext: snapshot?.upNext === undefined ? undefined : (snapshot.upNext.task ?? null),
+              })
+            : null
+        }
         name={definition.name}
         onFace={
           locked ? undefined : (handle) => setView({ kind: "crewmate", handle, crew: crewId })
@@ -626,7 +638,7 @@ export function CrewSectionHost({
           onDone: () => onMode("shown"),
           onRemoveCrew: () => onMode("removing"),
           onRemove: () => void removeCrew(),
-          onKeep: () => onMode("editing"),
+          onKeep: () => onMode("shown"),
           onCreate: (name) => void create(name),
           onCancel: () => void cancel(),
         }}

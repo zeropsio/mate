@@ -1749,6 +1749,7 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
         lineUp={crewLineUp({ seats, you: DANA, editing: false, size: 44 })}
         lock={null}
         name={snapshot.crew?.name ?? ""}
+        removable={null}
         onFace={noop}
         onName={noop}
         onRemoveFace={undefined}

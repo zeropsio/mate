@@ -93,9 +93,8 @@ export type CrewTabLine =
   | { readonly kind: "setup"; readonly need: CrewTabNeed | null }
   /** A builder's copy could not be made: the Mate is asked to fix it. */
   | { readonly kind: "setup-failed"; readonly handle: string; readonly need: CrewTabNeed | null }
-  /** Being edited: *Remove crew* (off while the crew has a task) and Done. */
-  | { readonly kind: "edit"; readonly removable: boolean }
-  /** *Remove crew* asks: Remove, or Keep it. */
+  /** Being edited: Done. */
+  | { readonly kind: "edit" }
   /** Remove crew asks; `leaving`: the crewmates who go from the Mate with it, by name. */
   | { readonly kind: "remove"; readonly leaving: ReadonlyArray<string> }
   /** A new crew: *Create crew*, off while a seat it needs is empty (`missing`). */
@@ -142,16 +141,20 @@ function crewTabNeed(card: CrewTabLineInput): CrewTabNeed | null {
   };
 }
 
+/** Whether a crew may be removed: never while it holds a task, at work or up next, left half done. */
+export const crewRemovable = (card: Pick<CrewTabLineInput, "atWork" | "upNext">): boolean =>
+  !card.atWork && card.upNext === undefined;
+
 export function crewTabLine(card: CrewTabLineInput): CrewTabLine {
   const sits = (kind: CrewMemberKind) => card.seats.some((seat) => seat.kind === kind);
   if (card.mode === "new") {
     const needed: ReadonlyArray<CrewMissingSeat> = ["lead", "writer"];
     return { kind: "create", missing: needed.filter((kind) => !sits(kind)) };
   }
-  // A crew with a task, at work or up next, is never removed: its task would be left half done.
-  const removable = !card.atWork && card.upNext === undefined;
-  if (card.mode === "removing" && removable) return { kind: "remove", leaving: card.leaving ?? [] };
-  if (card.mode !== "shown") return { kind: "edit", removable };
+  // Asked to be removed while it may not be, the card stands as it does.
+  if (card.mode === "removing" && crewRemovable(card))
+    return { kind: "remove", leaving: card.leaving ?? [] };
+  if (card.mode === "editing") return { kind: "edit" };
   // At work, what waits stands in the conversation's cards, and the faces wear the dot.
   if (card.atWork) return { kind: "work" };
   const need = crewTabNeed(card);

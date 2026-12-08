@@ -30,7 +30,7 @@ import {
   WORK_ENDED_WORD,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { CrewMemberKind } from "@t3tools/contracts";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, Trash2Icon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
@@ -106,6 +106,7 @@ export function CrewSection({
   lineUp,
   presses,
   lock,
+  removable,
   error,
   onName,
   onFace,
@@ -119,6 +120,11 @@ export function CrewSection({
   readonly presses: CrewCardPresses;
   /** On the line in place of its presses, for a viewer who may not change the crew. */
   readonly lock: CrewLockRow | null;
+  /**
+   * Remove crew on the head, beside Edit: whether it may be removed now (`crewRemovable`); `null`
+   * where the card offers no removal (a crew not made yet, whose line holds Cancel).
+   */
+  readonly removable: boolean | null;
   /** The last refusal at the crew, in its words. */
   readonly error: string | null;
   /** The name as its field leaves it. */
@@ -128,10 +134,15 @@ export function CrewSection({
   readonly ghostMenu: ((kind: CrewMemberKind) => ReactNode) | undefined;
   readonly onRemoveFace: ((handle: string) => void) | undefined;
 }) {
-  const named = line.kind === "edit" || line.kind === "remove" || line.kind === "create";
+  const named = line.kind === "edit" || line.kind === "create";
+  // While its line asks Remove crew's question, the head offers nothing else.
+  const asking = line.kind === "remove";
   return (
     <Card data-crew-card={line.kind} size="md" variant="flat">
-      <section aria-label={name || CREW_WORDS.unnamed} className="flex min-w-0 flex-col">
+      <section
+        aria-label={name || CREW_WORDS.unnamed}
+        className="group/crew-card flex min-w-0 flex-col"
+      >
         <div className="flex h-7 min-w-0 items-center gap-2">
           {named ? (
             <CrewNameField name={name} onName={onName} />
@@ -140,10 +151,19 @@ export function CrewSection({
               {name}
             </span>
           )}
-          {named || lock !== null ? null : (
-            <Button className="-me-2.5 ms-auto" onClick={presses.onEdit} size="sm" variant="ghost">
-              {CREW_WORDS.edit}
-            </Button>
+          {named || asking || lock !== null ? null : (
+            <span className="-me-2.5 ms-auto flex items-center gap-0.5">
+              {removable === null ? null : (
+                <RemoveCrewPress
+                  busy={presses.busy}
+                  onRemove={presses.onRemoveCrew}
+                  removable={removable}
+                />
+              )}
+              <Button onClick={presses.onEdit} size="sm" variant="ghost">
+                {CREW_WORDS.edit}
+              </Button>
+            </span>
           )}
         </div>
         <div className="mt-1.5 flex h-7 min-w-0 items-center gap-2" data-crew-line={line.kind}>
@@ -349,28 +369,9 @@ function Line({
     }
     case "edit":
       return (
-        <>
-          {line.removable ? (
-            <Button
-              className="-ms-2.5"
-              disabled={busy}
-              onClick={presses.onRemoveCrew}
-              size="sm"
-              variant="ghost"
-            >
-              {CREW_WORDS.removeCrew}
-            </Button>
-          ) : (
-            <Off tip={CREW_WORDS.removeCrewOff}>
-              <Button className="-ms-2.5" disabled size="sm" variant="ghost">
-                {CREW_WORDS.removeCrew}
-              </Button>
-            </Off>
-          )}
-          <Button className="ms-auto" onClick={presses.onDone} size="sm">
-            {WORK_ENDED_WORD}
-          </Button>
-        </>
+        <Button className="ms-auto" onClick={presses.onDone} size="sm">
+          {WORK_ENDED_WORD}
+        </Button>
       );
     case "remove":
       return (
@@ -456,6 +457,50 @@ function NeedPress({
 }
 
 /** A press that cannot be pressed, with the tooltip that says why: its holder takes the pointer. */
+/**
+ * Remove crew, a quiet press on the card's head: seen while the card is hovered or holds the focus,
+ * and always where nothing hovers. It keeps its room either way, so Edit never moves. It asks first,
+ * on the card's line; off while the crew holds a task.
+ */
+function RemoveCrewPress({
+  removable,
+  busy,
+  onRemove,
+}: {
+  readonly removable: boolean;
+  readonly busy: boolean;
+  readonly onRemove: () => void;
+}) {
+  return (
+    <span className="opacity-0 transition-opacity duration-150 ease-out group-focus-within/crew-card:opacity-100 group-hover/crew-card:opacity-100 [@media(hover:none)]:opacity-100">
+      {removable ? (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                aria-label={CREW_WORDS.removeCrew}
+                disabled={busy}
+                onClick={onRemove}
+                size="icon-sm"
+                variant="ghost"
+              />
+            }
+          >
+            <Trash2Icon aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipPopup>{CREW_WORDS.removeCrew}</TooltipPopup>
+        </Tooltip>
+      ) : (
+        <Off tip={CREW_WORDS.removeCrewOff}>
+          <Button aria-label={CREW_WORDS.removeCrew} disabled size="icon-sm" variant="ghost">
+            <Trash2Icon aria-hidden="true" />
+          </Button>
+        </Off>
+      )}
+    </span>
+  );
+}
+
 function Off({ tip, children }: { readonly tip: string; readonly children: ReactNode }) {
   return (
     <Tooltip>

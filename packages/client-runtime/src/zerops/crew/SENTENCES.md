@@ -1,4 +1,4 @@
-next: CA73
+next: CA74
 
 - CA8 — A confirmed delivery names the exact accepted commits on the branch that holds them and asks for that branch's Draft. An answer with only local edits cannot start a delivery
 - CA1 — A crewmate's login is run only by the person who signed it in: another viewer finds it closed, with whose it is
@@ -57,7 +57,6 @@ next: CA73
 - CA60 — A Mate's cluster draws each crewmate once wherever it sits, in the given order whatever it is at, three faces at most and the count of the rest, its corner the needs-you dot over the spinner; breaks: a crewmate sitting in two crews takes two faces or counts twice, or the cluster reorders when a crewmate starts to ask
 - CA61 — A new crew offers Create crew, off while nobody leads or nobody builds and naming each seat still empty, live once both sit; breaks: a crew with a builder and no lead is created, and its first task can never be planned
 - CA62 — A standing crew's line is its task while it works, its task up next while that waits, Ask to fix it naming the first builder whose copy failed or is gone, Setting up while a copy is still made, and otherwise Give it a task, off while nobody leads; breaks: a failed set-up spins as Setting up forever, a crew at work is offered another task, or a leaderless crew is offered a task it cannot plan
-- CA63 — A crew being edited offers Remove crew only while it holds no task, at work or up next, and Remove crew's question stands only while it may be removed; breaks: a crew whose task waits up next is removed and the task it holds is lost
 - CA64 — A crew's card stands its standing crew in order, then whoever its home seats that it lacks; a face's corner is the needs-you dot while something waits on the reader for it, else the failed mark where its copy could not be made or is gone, else the spinner while its copy is being made or, at work, while it holds a piece; breaks: a builder whose question waits on the reader only spins, so the reader never sees it ask
 - CA65 — A crew the Mate applied is made; one the page holds as its own new crew stays the page's until it is made, whatever its home says; one whose home seats someone and was never made is written; one seating nobody is no crew; breaks: a new crew the page holds turns into a written one as soon as its first seat is filled, and its Cancel removes a crew from the Mate
 - CA66 — A new crew the page holds is spent once the Mate makes it, and only then: it stays the page's while it is not made, whatever other crews are made; breaks: a crew made from New crew, then removed, comes back as an unsaved New crew card that takes a second press to clear
@@ -67,3 +66,4 @@ next: CA73
 - CA70 — Remove crew's question names the crewmates no other of the Mate's crews seats, who go from the Mate with it, and none another crew seats; breaks: removing a crew deletes crewmates the person was never told about, or names one that stays in another crew
 - CA71 — A crewmate's page in a new crew with no name yet says the crew where the crew's name would stand, and New crew for the way back; breaks: the page reads Job in, Add to and a bare arrow, with nothing where the name should be
 - CA72 — A crew made without a name is called Crew, and the Mate's next ones Crew 2 and Crew 3: the first of those no other crew of the Mate holds, however it is cased; breaks: every crew made without a name is called the same, and the Mate's crews cannot be told apart
+- CA73 — A crew's card offers Remove crew only while the crew holds no task, at work or up next, and Remove crew's question stands only while it may be removed, the card standing as it was otherwise; breaks: a crew whose task waits up next is removed and the task it holds is lost

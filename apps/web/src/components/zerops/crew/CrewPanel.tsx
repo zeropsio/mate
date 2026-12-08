@@ -311,9 +311,8 @@ export function CrewPanelBody({
       </CrewPanelFrame>
     );
   }
-  // New crew follows the last card once every crew stands, for one who may change them.
-  const offersNew =
-    draft === null && !firstFree && accessOf(null).crew === null && crews.every(created);
+  // New crew follows the last card, for one who may change the crews, while no new one is held.
+  const offersNew = draft === null && !firstFree && accessOf(null).crew === null;
   return (
     <CrewPanelFrame status={first.crew.status}>
       <div className="flex flex-col gap-4 px-5 pt-4 pb-6">
