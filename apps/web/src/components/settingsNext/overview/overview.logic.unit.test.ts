@@ -208,11 +208,12 @@ it("SNPA5: Overview names what a running Production brought beside its version a
   expect(html).not.toContain("Running");
 });
 
-function overviewCode(...repos: RepoListEntry[]) {
+function overviewCode(...entries: RepoListEntry[]) {
+  const repos = entries.map((entry) => ({ ...entry, role: "project" as const, github: null }));
   return inProject(createElement(OverviewCodeRow, { groupId, now: NOW, repos, read: "known" }));
 }
 
-// witness: apps/web/src/components/zerops/github/GithubRepoRows.tsx | Number(right.problem) - Number(left.problem) → Number(left.problem) - Number(right.problem)
+// witness: apps/web/src/components/settingsNext/code/code.logic.ts | Number(right.problem) - Number(left.problem) → Number(left.problem) - Number(right.problem)
 it("SNPA15: The Overview Code door names a repository whose sync stopped before the healthy ones.", () => {
   const html = overviewCode(weather, synced, tokenRefused);
   expect(html).toContain('data-slot="dot" data-tone="danger"');

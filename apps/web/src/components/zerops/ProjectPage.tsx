@@ -1,3 +1,6 @@
+import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useAtomValue } from "@effect/atom-react";
 import type { NeedsYouItem, ReadAccessRead } from "@t3tools/client-runtime/data";
 import { workReference } from "@t3tools/shared/hqWork";
@@ -234,7 +237,12 @@ function ProjectOverviewRead<T>({
   }
   const reading = type.kind === "reading";
   const spend = useProjectSpend({ appId: groupId });
-  const repos = flow?.codeRepos ?? flow?.repos;
+  const orgId = useAccountOrgId();
+  const { shown: repos } = useProjection(
+    projectRepositories,
+    orgId === null ? null : { orgId, appId: groupId },
+    UNREAD_REPOSITORIES,
+  );
   const now = useNowMs(repos?.some(({ remote }) => remote?.expiresAt != null) ?? false);
   return (
     <Overview

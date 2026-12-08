@@ -1,3 +1,6 @@
+import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
@@ -95,7 +98,12 @@ function ProjectSettings({
     tab === "access" || (tab === "overview" && canDecideAccess),
     accessChanges.changes,
   );
-  const repos = application.flow?.codeRepos ?? application.flow?.repos;
+  const orgId = useAccountOrgId();
+  const { shown: repos } = useProjection(
+    projectRepositories,
+    orgId === null ? null : { orgId, appId: groupId },
+    UNREAD_REPOSITORIES,
+  );
   const navigate = useNavigate();
   // The pill names the project and leads to its Overview: the page starts with its tabs, and
   // the project's own actions stand on its General tab (r5 §2).

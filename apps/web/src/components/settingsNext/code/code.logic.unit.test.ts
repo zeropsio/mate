@@ -8,6 +8,7 @@ import { GitStorageFigure } from "~/components/zerops/gitBrowser/GitStorageFigur
 import { RepositoryUpkeepView } from "~/components/zerops/github/RepositoryUpkeep";
 import { stateElement } from "~/design/mount";
 import {
+  diverged,
   gitStageAccess,
   synced,
   syncing,
@@ -17,7 +18,15 @@ import {
 import projectCode from "~/design/project-code.flow";
 import { NOW } from "~/design/time.fixtures";
 
-import { codeReaders, codeRepositories, codeRowOpens } from "./code.logic";
+import { repoState } from "~/components/zerops/gitMirror.logic";
+
+import {
+  codeReaders,
+  codeRepoLine,
+  codeRepositories,
+  codeRowOpens,
+  overviewCodeLine,
+} from "./code.logic";
 
 // witness: apps/web/src/components/settingsNext/code/code.logic.ts | if (groupRead === "unavailable" || detailFailed) return { kind: "unavailable" }; → if (groupRead === "unavailable") return { kind: "unavailable" };
 it("PCO2: Code distinguishes a pending repository read from a failed first read and keeps the repositories HQ already listed.", () => {
@@ -311,4 +320,17 @@ it("PCO3: Code pairs each Git Stage repository with HQ's reader list, public vis
     "many-readers": { kind: "unlisted", reason: "too_many" },
     "without-readers": { kind: "listed", readers: [] },
   });
+});
+
+// witness: apps/web/src/components/settingsNext/code/code.logic.ts | .map(({ name, problem, text }) => (problem ? `${name}: ${text}` : name)); → .map(({ name, problem }) => (problem ? `${name} is out of sync` : name));
+it("PCO+1: A repository's standing has one wording: Overview says a repository in trouble in Code's own line; breaks: Overview calls a paused repository out of sync while Code says why it paused", () => {
+  const paused = { ...diverged, name: "harbor-web" };
+  const stateOf = (entry: typeof weather) =>
+    repoState(entry, { apps: null, orgName: undefined, now: NOW });
+  const { text } = codeRepoLine(stateOf(paused));
+  const { line, trouble } = overviewCodeLine(
+    [weather, paused].map((entry) => ({ name: entry.name, state: stateOf(entry) })),
+  );
+  expect(line).toBe(`harbor-web: ${text} · weather`);
+  expect(trouble).toBe("warn");
 });

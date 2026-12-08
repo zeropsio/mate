@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import type { RepoListEntry } from "@t3tools/shared/hqChanges";
+import type { RepositoryReading } from "@t3tools/client-runtime/data/projections/project";
 import { ChevronRightIcon } from "lucide-react";
 
-import { codeRepositories } from "~/components/settingsNext/code/code.logic";
+import { codeRepositories, overviewCodeLine } from "~/components/settingsNext/code/code.logic";
 import { OverviewStandInRow } from "~/components/settingsNext/overview/Overview";
 import { Dot } from "~/components/ui/dot";
 import { Loading } from "~/components/ui/loading";
@@ -17,7 +17,7 @@ export function OverviewCodeRow({
 }: {
   readonly groupId: string;
   readonly now: number;
-  readonly repos: ReadonlyArray<RepoListEntry> | undefined;
+  readonly repos: ReadonlyArray<RepositoryReading> | undefined;
   readonly read: "reading" | "known" | "unavailable";
 }) {
   const listed = codeRepositories(read, repos);
@@ -28,24 +28,14 @@ export function OverviewCodeRow({
       </Loading>
     );
   }
-  const sources = listed.kind === "rows" ? listed.entries : [];
-  const order = sources
-    .map((entry) => {
-      const { tone } = repoState(entry, { apps: null, orgName: undefined, now });
-      return { name: entry.name, problem: tone === "warn" || tone === "bad", tone };
-    })
-    .sort((left, right) => Number(right.problem) - Number(left.problem));
-  const names = order
-    .slice(0, 3)
-    .map(({ name, problem }) => (problem ? `${name} is out of sync` : name));
-  const more = order.length - names.length;
-  const trouble = order[0]?.problem === true ? order[0].tone : undefined;
-  const line =
+  const { line, trouble } = overviewCodeLine(
     listed.kind === "unavailable"
-      ? "Repositories are unavailable"
-      : names.length === 0
-        ? "No repository yet"
-        : `${names.join(" · ")}${more > 0 ? ` and ${more} more` : ""}`;
+      ? null
+      : (listed.kind === "rows" ? listed.entries : []).map((entry) => ({
+          name: entry.name,
+          state: repoState(entry, { apps: null, orgName: undefined, now }),
+        })),
+  );
   return (
     <Row
       data-zerops-surface="overview-code"

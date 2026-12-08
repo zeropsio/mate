@@ -88,3 +88,26 @@ it("PJ+1: A project's repositories are every repository HQ holds; unread reads a
   expect(shown?.map(({ name }) => name)).toEqual(["app", "docs"]);
   expect(onGithub).toEqual(["acme/app"]);
 });
+
+// witness: packages/client-runtime/src/data/projections/project/index.ts | (repo.role === "utility" && (repo.remote != null || repo.follows !== undefined)), → (repo.role === "utility" && repo.remote != null),
+it("PJ+2: The shown view leaves out the setup repository and an unconnected utility copy; breaks: Code hides a utility copy a person connected to GitHub, or lists the setup files as code", () => {
+  const read = apply(emptyAccount, [
+    ...opened,
+    deliver([
+      row("repos", {
+        kind: "repos",
+        value: [
+          held("app"),
+          held(RECIPE_REPO),
+          held("mailpit", { follows: "https://github.com/acme/mailpit" }),
+        ],
+      } as Row["value"]),
+      row("recipe:stage", { kind: "recipe", value: stage } as Row["value"]),
+      row("recipe:production", { kind: "recipe", value: { state: "absent" } } as Row["value"]),
+    ]),
+  ]);
+  expect(answer(read).shown?.map(({ name, role }) => [name, role])).toEqual([
+    ["app", "project"],
+    ["mailpit", "utility"],
+  ]);
+});
