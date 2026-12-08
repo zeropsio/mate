@@ -236,8 +236,8 @@ function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
     repos: {
       kind: "repos",
       value: [
-        { name: "group", mainHead: GROUP, updatedAt: AT },
-        { name: "api", mainHead: API, updatedAt: AT, remote: REMOTE },
+        { role: "setup", name: "group", mainHead: GROUP, updatedAt: AT },
+        { role: "project", name: "api", mainHead: API, updatedAt: AT, remote: REMOTE },
       ],
     },
     ...Object.fromEntries(

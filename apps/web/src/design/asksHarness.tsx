@@ -1007,7 +1007,12 @@ function Mirror() {
               }
               key={pick}
               rules={undefined}
-              entry={{ name: MIRROR.repo, mainHead: null, updatedAt: "2026-11-09T10:00:00Z" }}
+              entry={{
+                role: "project",
+                name: MIRROR.repo,
+                mainHead: null,
+                updatedAt: "2026-11-09T10:00:00Z",
+              }}
               fresh={new Set()}
               nameOf={(id) => PEOPLE[id]}
               orgName="Acme"

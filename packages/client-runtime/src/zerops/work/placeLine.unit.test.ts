@@ -275,6 +275,7 @@ function gitFlow(
     release: null,
   } satisfies HqGitNavigationEnvironment;
   const repo = {
+    role: "project" as const,
     name: "issues",
     mainHead: sha,
     updatedAt: at,

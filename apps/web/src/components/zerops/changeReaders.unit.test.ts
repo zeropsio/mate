@@ -389,12 +389,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
     pools: [lease.pool],
     poolPairs: poolPairsOf(knownCopies({ services: snapshots })),
     repositories: [
-      {
-        name: detail.repo,
-        url: lease.repo!,
-        mainHead: null,
-        updatedAt: firstAt,
-      },
+      { role: "project", name: detail.repo, url: lease.repo!, mainHead: null, updatedAt: firstAt },
     ],
     leases: [lease],
     yourApp,

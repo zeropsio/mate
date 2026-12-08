@@ -171,6 +171,7 @@ const entry = (
   rest: Partial<RepoListEntry> = {},
   canDelete = true,
 ): RepoListEntry => ({
+  role: "project",
   name,
   mainHead: null,
   updatedAt: ago(30),

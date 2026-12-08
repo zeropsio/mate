@@ -20,18 +20,21 @@ const shopRemote = {
 const apiRemote = { ...shopRemote, url: "https://github.com/acme/api", repositoryId: "502" };
 
 const shop: RepoListEntry = {
+  role: "project",
   name: "shop",
   mainHead: "1".repeat(40),
   updatedAt: "2026-11-02T08:00:00Z",
   remote: shopRemote,
 };
 const api: RepoListEntry = {
+  role: "project",
   name: "api",
   mainHead: "2".repeat(40),
   updatedAt: "2026-11-02T08:00:00Z",
   remote: apiRemote,
 };
 const recipe: RepoListEntry = {
+  role: "setup",
   name: RECIPE_REPO,
   mainHead: "3".repeat(40),
   updatedAt: "2026-11-02T08:00:00Z",

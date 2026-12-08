@@ -11,7 +11,12 @@ const ORG = "org";
 const SCOPE = hqAppDetailScope(ORG, "shop");
 const SHA = "a".repeat(40);
 const revision = { kind: "hq", incarnation: "i", revision: 1 } as const;
-const repo = { name: "api", mainHead: SHA, updatedAt: "2026-10-06T00:00:00Z" };
+const repo = {
+  role: "project" as const,
+  name: "api",
+  mainHead: SHA,
+  updatedAt: "2026-10-06T00:00:00Z",
+};
 const tier = {
   state: "present",
   importYaml: "services:\n  - hostname: api\n",

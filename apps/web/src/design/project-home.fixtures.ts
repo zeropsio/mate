@@ -171,7 +171,10 @@ function navigationChange(change: HqChange): HqNavigationChange {
 }
 
 const detail = projectDetail(appId, [
-  { kind: "repos", value: [{ name: "weather", mainHead: sha, updatedAt: liveAt, remote: null }] },
+  {
+    kind: "repos",
+    value: [{ role: "project", name: "weather", mainHead: sha, updatedAt: liveAt, remote: null }],
+  },
   { kind: "recipe", tier: "stage", value: { state: "absent" } },
   {
     kind: "recipe",
@@ -710,6 +713,7 @@ function stoppedOverview(search: SettingsSearch = {}) {
           {
             kind: "repos",
             value: ["harbor-web", "harbor-api", "harbor-infra"].map((repo, at) => ({
+              role: "project",
               name: repo,
               mainHead: sha,
               updatedAt: liveAt,

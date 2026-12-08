@@ -103,8 +103,18 @@ it("PJ52: Nothing is offered for release against a production the grant withhold
     services: [{ hostname: "app", appVersionName: `v0.1.0 ${"1".repeat(7)}` }],
   };
   const repos: ReadonlyArray<RepoListEntry> = [
-    { name: "appdev", mainHead: MERGED, updatedAt: "2026-09-24T09:30:00Z" },
-    { name: "group", mainHead: GROUP_MAIN, updatedAt: "2026-09-24T09:30:00Z" },
+    {
+      role: "project" as const,
+      name: "appdev",
+      mainHead: MERGED,
+      updatedAt: "2026-09-24T09:30:00Z",
+    },
+    {
+      role: "setup" as const,
+      name: "group",
+      mainHead: GROUP_MAIN,
+      updatedAt: "2026-09-24T09:30:00Z",
+    },
   ];
   const recipe: AppRecipe = {
     tiers: ["stage", "production"],
@@ -196,15 +206,28 @@ const GIT_REMOTE = {
   githubAppId: null,
 };
 const GIT_REPOS = [
-  { name: "API_v2", mainHead: GIT_SHA, updatedAt: GIT_AT, remote: GIT_REMOTE },
   {
+    role: "project" as const,
+    name: "API_v2",
+    mainHead: GIT_SHA,
+    updatedAt: GIT_AT,
+    remote: GIT_REMOTE,
+  },
+  {
+    role: "project" as const,
     name: "Web-App",
     mainHead: GIT_OLD,
     updatedAt: GIT_AT,
     remote: { ...GIT_REMOTE, url: "https://github.com/acme/web.git" },
   },
-  { name: "group", mainHead: "9".repeat(40), updatedAt: GIT_AT },
-  { name: "not-connected", mainHead: GIT_SHA, updatedAt: GIT_AT, remote: null },
+  { role: "setup" as const, name: "group", mainHead: "9".repeat(40), updatedAt: GIT_AT },
+  {
+    role: "project" as const,
+    name: "not-connected",
+    mainHead: GIT_SHA,
+    updatedAt: GIT_AT,
+    remote: null,
+  },
 ];
 /** HQ's ready preflight of what the Git offer lists: each repository's head on its remote branch. */
 const GIT_READY = GIT_REPOS.slice(0, 2).map((repo) => ({

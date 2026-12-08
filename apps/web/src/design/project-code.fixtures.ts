@@ -6,6 +6,7 @@ import { NOW } from "./time.fixtures";
 const syncedAt = new Date(NOW - 4 * 60_000).toISOString();
 
 export const weather: RepoListEntry = {
+  role: "project",
   name: "weather",
   mainHead: null,
   updatedAt: syncedAt,

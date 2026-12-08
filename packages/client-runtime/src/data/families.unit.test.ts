@@ -30,6 +30,7 @@ it("ST13: An app detail that omits its remote keeps its custody, while an explic
     name: "api",
     mainHead: "a".repeat(40),
     updatedAt: "2026-10-06T00:00:00Z",
+    role: "project",
   });
   const repos = (row: typeof repo) => hqAppDetailFamily.hq!.decode([row], "repos")!;
   const connected = readRepo({ ...repo, remote: gitRemote });

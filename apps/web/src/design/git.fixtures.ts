@@ -71,7 +71,14 @@ function project(id: string, name: string): Project {
 }
 
 function repo(name: string, usedBytes: number, follows?: string): RepoListEntry {
-  return { name, mainHead: null, updatedAt: at, usedBytes, ...(follows ? { follows } : {}) };
+  return {
+    role: "project",
+    name,
+    mainHead: null,
+    updatedAt: at,
+    usedBytes,
+    ...(follows ? { follows } : {}),
+  };
 }
 
 function change(

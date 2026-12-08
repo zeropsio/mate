@@ -10,6 +10,7 @@ const key = { orgId: "org", appId: "shop" };
 const url = "https://github.com/shop/current.git";
 const syncedAt = "2026-10-06T00:00:00Z";
 const repo = (name: string) => ({
+  role: "project" as const,
   name,
   mainHead: null,
   updatedAt: syncedAt,

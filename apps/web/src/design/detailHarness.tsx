@@ -1538,6 +1538,7 @@ const removalData = {
 
 const GIT_REPOS = [
   {
+    role: "project" as const,
     name: "web",
     mainHead: null,
     updatedAt: "2026-10-14T10:00:00Z",

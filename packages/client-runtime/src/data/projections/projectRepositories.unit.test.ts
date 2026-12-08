@@ -12,20 +12,9 @@ const ORG = "org";
 const SCOPE = hqAppDetailScope(ORG, "shop");
 const SHA = "a".repeat(40);
 const revision = { kind: "hq", incarnation: "i", revision: 1 } as const;
-const stage = {
-  state: "present",
-  mainHead: SHA,
-  importYaml: `services:
-  - hostname: appstage
-    type: nodejs@22
-    buildFromGit: https://hq.example.test/git/org/team/app.git
-  - hostname: mailpit
-    type: go@1
-    buildFromGit: https://github.com/zeropsio/recipe-mailpit
-`,
-} as const;
-const held = (name: string, more: object = {}) => ({
+const held = (name: string, role: "setup" | "utility" | "project", more: object = {}) => ({
   name,
+  role,
   mainHead: SHA,
   updatedAt: "2026-12-08T00:00:00Z",
   ...more,
@@ -57,57 +46,51 @@ const opened = [
 const answer = (state: AccountState) =>
   projectRepositories.derive(readsOfState(state), { orgId: ORG, appId: "shop" });
 
-// witness: packages/client-runtime/src/data/projections/project/index.ts | const all = repos.value.map( → const all = repos.value.filter((repo) => repo.name !== RECIPE_REPO).map(
+// witness: packages/client-runtime/src/data/projections/project/index.ts | const all = repos.value.map( → const all = repos.value.filter((repo) => repo.role !== "setup").map(
 it("PJ250: A project's repositories are every repository HQ holds; unread reads as unread; breaks: Delete misses the setup repository or a utility copy it removes, or a project still being read draws as one with no repositories", () => {
-  const repos = [
-    held("app", { remote: { url: "https://github.com/acme/app.git" } }),
-    held("docs"),
-    held(RECIPE_REPO),
-    held("mailpit"),
-  ];
-  const reposOnly = apply(emptyAccount, [
-    ...opened,
-    deliver([row("repos", { kind: "repos", value: repos } as Row["value"])]),
-  ]);
-  expect(answer(reposOnly)).toEqual({ all: undefined, shown: undefined, onGithub: undefined });
+  expect(answer(apply(emptyAccount, opened))).toEqual({
+    all: undefined,
+    shown: undefined,
+    onGithub: undefined,
+  });
 
-  const read = apply(reposOnly, [
-    deliver([
-      row("repos", { kind: "repos", value: repos } as Row["value"]),
-      row("recipe:stage", { kind: "recipe", value: stage } as Row["value"]),
-      row("recipe:production", { kind: "recipe", value: { state: "absent" } } as Row["value"]),
-    ]),
-  ]);
-  const { all, shown, onGithub } = answer(read);
-  expect(all?.map(({ name, role }) => [name, role])).toEqual([
-    ["app", "project"],
-    ["docs", "project"],
-    [RECIPE_REPO, "setup"],
-    ["mailpit", "utility"],
-  ]);
-  expect(shown?.map(({ name }) => name)).toEqual(["app", "docs"]);
-  expect(onGithub).toEqual(["acme/app"]);
-});
-
-// witness: packages/client-runtime/src/data/projections/project/index.ts | (repo.role === "utility" && (repo.remote != null || repo.follows !== undefined)), → (repo.role === "utility" && repo.remote != null),
-it("PJ251: The shown view leaves out the setup repository and an unconnected utility copy; breaks: Code hides a utility copy a person connected to GitHub, or lists the setup files as code", () => {
   const read = apply(emptyAccount, [
     ...opened,
     deliver([
       row("repos", {
         kind: "repos",
         value: [
-          held("app"),
-          held(RECIPE_REPO),
-          held("mailpit", { follows: "https://github.com/acme/mailpit" }),
+          held("app", "project", { remote: { url: "https://github.com/acme/app.git" } }),
+          held("docs", "project"),
+          held(RECIPE_REPO, "setup"),
+          held("mailpit", "utility"),
         ],
       } as Row["value"]),
-      row("recipe:stage", { kind: "recipe", value: stage } as Row["value"]),
-      row("recipe:production", { kind: "recipe", value: { state: "absent" } } as Row["value"]),
+    ]),
+  ]);
+  const { all, onGithub } = answer(read);
+  expect(all?.map(({ name }) => name)).toEqual(["app", "docs", RECIPE_REPO, "mailpit"]);
+  expect(onGithub).toEqual(["acme/app"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/project/index.ts | const shown = all.filter((repo) => repo.role === "project"); → const shown = all.filter((repo) => repo.role !== "setup");
+it("PJ251: The shown view is the repositories HQ states are the project's code: never the setup repository or an unconnected utility copy; breaks: Code lists the setup files or a utility copy nobody connected as the project's code", () => {
+  const read = apply(emptyAccount, [
+    ...opened,
+    deliver([
+      row("repos", {
+        kind: "repos",
+        value: [
+          held("app", "project"),
+          held(RECIPE_REPO, "setup"),
+          held("mailpit", "project", { follows: "https://github.com/acme/mailpit" }),
+          held("adminer", "utility"),
+        ],
+      } as Row["value"]),
     ]),
   ]);
   expect(answer(read).shown?.map(({ name, role }) => [name, role])).toEqual([
     ["app", "project"],
-    ["mailpit", "utility"],
+    ["mailpit", "project"],
   ]);
 });

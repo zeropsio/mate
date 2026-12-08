@@ -666,6 +666,7 @@ export const sitesStandingLiterals = {
 >;
 
 const sitesRepo = {
+  role: "project",
   name: "dev",
   url: "https://hq.example/git/team/sprig/dev.git",
   mainHead: null,

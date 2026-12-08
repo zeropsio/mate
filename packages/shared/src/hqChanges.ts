@@ -840,11 +840,20 @@ export type AddGitEnvironmentRequest = typeof AddGitEnvironmentRequest.Type;
 const RepoChangeRef = Schema.Struct({ mateId: Schema.String, number: ChangeNumber });
 
 /**
+ * What a repository is to its application, as HQ decides it: the recipe's own setup files
+ * (`setup`), HQ's untouched copy of a utility a tier runs that no dev or stage runtime builds from
+ * and nobody connected (`utility`), or the application's code (`project`).
+ */
+export const RepoRole = Schema.Literals(["setup", "utility", "project"]);
+export type RepoRole = typeof RepoRole.Type;
+
+/**
  * One of an application's repositories as a person reads it: `main`'s head as HQ last recorded it
  * (none before HQ has), and when `main` last moved — the repository's making, before it ever has.
  */
 export const RepoListEntry = Schema.Struct({
   name: RepoName,
+  role: RepoRole,
   remote: Schema.optionalKey(Schema.NullOr(HqRepoRemote)),
   /** The GitHub repository whose code its Mates fetch while HQ keeps it (`follow`); a remote outranks it. */
   follows: Schema.optionalKey(HqRemoteUrl),
