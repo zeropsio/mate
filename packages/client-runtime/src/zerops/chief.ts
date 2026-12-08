@@ -42,6 +42,20 @@ interface ChiefPerson {
 }
 
 /**
+ * Whom a Chief is named after: the person's first name, else the first word of their full name,
+ * else their address's name; empty with nobody known. A Chief is only ever its own person's, so
+ * this is never qualified against a colleague's name as the member list's `called` is.
+ */
+function chiefFirstName(person: ChiefPerson | null): string {
+  return (
+    person?.firstName?.trim() ||
+    person?.fullName?.trim().split(/\s+/u)[0] ||
+    person?.email?.split("@")[0]?.trim() ||
+    ""
+  );
+}
+
+/**
  * A new Chief's names, as the new-project path takes them: its application "Chief · <first name>",
  * and its Mate "Chief".
  */
@@ -49,12 +63,17 @@ export function chiefNames(person: ChiefPerson | null): {
   readonly name: string;
   readonly botName: string;
 } {
-  const first =
-    person?.firstName?.trim() ||
-    person?.fullName?.trim().split(/\s+/u)[0] ||
-    person?.email?.split("@")[0]?.trim() ||
-    "";
+  const first = chiefFirstName(person);
   return { name: first === "" ? CHIEF_NAME : `${CHIEF_NAME} · ${first}`, botName: CHIEF_NAME };
+}
+
+/**
+ * The Chief's one name in the menu, by its person: "Ada's Chief Mate", "Chief Mate" with nobody
+ * known. The menu's foot names the person in full; the row repeats none of it.
+ */
+export function chiefMenuName(person: ChiefPerson | null): string {
+  const first = chiefFirstName(person);
+  return first === "" ? `${CHIEF_NAME} Mate` : `${first}'s ${CHIEF_NAME} Mate`;
 }
 
 /**

@@ -102,8 +102,8 @@ function useViewerNamed(): { readonly called: string | undefined; readonly said:
   if (viewerId === undefined || shown === undefined) return { called, said: person !== undefined };
   // This organization's list holds them: its word.
   if (answered === shown && person !== undefined) return { called, said: true };
-  // Before that, what it called them last visit (`readCalledMemory`): the foot and the Chief's
-  // row name the person on a reload's first frame as they will once it is read.
+  // Before that, what it called them last visit (`readCalledMemory`): the foot names the
+  // person on a reload's first frame as they will once it is read.
   return { called: readCalledMemory(shown), said: false };
 }
 

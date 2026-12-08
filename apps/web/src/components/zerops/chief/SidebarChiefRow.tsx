@@ -11,11 +11,11 @@ import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
-import { useViewerCalled } from "~/zerops/useZeropsMateOwners";
 
 import { MateMark } from "../../MateMark";
 import { Row } from "../../ui/row";
 import { zeropsAccountDisplay } from "@t3tools/client-runtime/zerops";
+import { chiefMenuName } from "@t3tools/client-runtime/zerops/chief";
 import { MateDot } from "../MateDot";
 import { MateOwnerMark } from "../MateOwnerMark";
 import { ownerMark } from "../SidebarMateRow.logic";
@@ -63,10 +63,11 @@ export function SidebarChiefRow({
   current,
   onOpen,
 }: SidebarChiefRowProps) {
-  // The person's own Chief, by their name and with their picture on its mark (the owner,
+  // The person's own Chief, by their first name and with their picture on its mark (the owner,
   // 2026-10-13: "Dana's Chief Mate and combine it with avatar, no second line"); a line only while
   // its setup has one to say.
-  const account = useSignedInAccount();
+  const user = useSignedInUser();
+  const account = user === null ? null : zeropsAccountDisplay(user);
   const shown = line ?? null;
   return (
     // The list's first row, right under the headline; the projects a row's 6 px under it (`!`
@@ -139,7 +140,7 @@ export function SidebarChiefRow({
           {/* The name alone stands in the row's middle; a line arriving under it lifts it as it
               grows in. */}
           <span className="grid min-w-0 flex-auto grid-rows-[auto_0fr] group-data-lined/chief:grid-rows-[auto_1fr] motion-safe:transition-[grid-template-rows] motion-safe:duration-200 motion-safe:ease-out-strong">
-            <ChiefName title={chiefRowName(account)} />
+            <ChiefName title={chiefMenuName(user)} />
             {shown === null ? null : (
               <span className="flex min-h-0 min-w-0 overflow-hidden whitespace-nowrap *:min-w-0 *:truncate">
                 {shown}
@@ -164,7 +165,7 @@ export function SidebarChiefTile({
   onOpen,
 }: SidebarChiefRowProps) {
   // Named as its row names it: one name on the rail and in the open menu.
-  const name = chiefRowName(useSignedInAccount());
+  const name = chiefMenuName(useSignedInUser());
   return (
     <RailControl
       aria-current={current ? "page" : undefined}
@@ -191,17 +192,9 @@ export function SidebarChiefTile({
   );
 }
 
-function useSignedInAccount() {
+function useSignedInUser() {
   const session = useZeropsSessionOptional();
-  const called = useViewerCalled();
-  return session !== null && session.status === "signed-in"
-    ? zeropsAccountDisplay(session.user, called)
-    : null;
-}
-
-/** The Chief's one name in the menu, by its person: "Ada's Chief Mate". */
-function chiefRowName(account: { readonly name: string } | null): string {
-  return account === null ? "Chief Mate" : `${account.name}'s Chief Mate`;
+  return session !== null && session.status === "signed-in" ? session.user : null;
 }
 
 const SETUP_WORDS: Readonly<Record<ChiefSetupRowState, string>> = {
