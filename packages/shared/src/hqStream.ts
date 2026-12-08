@@ -113,7 +113,8 @@ export const hasScopePosition = (scope: HqScope): scope is HqCommitScope =>
 /**
  * A subscription's scope position (`zeropsio/mate-hq:spec/protocol.md` "Scope positions"): the
  * `commitCursor` of the last complete delivery the client applied, or `0` while it holds none of
- * the scope, which HQ answers with the whole scope.
+ * the scope: HQ answers it with every key its change index moved since, the whole scope once any
+ * change named the whole organisation.
  */
 export const HQ_SCOPE_POSITION_NONE = "0";
 const HqScopePosition = Schema.String.check(Schema.isPattern(/^(?:0|[1-9][0-9]{0,18})$/u));

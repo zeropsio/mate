@@ -83,8 +83,9 @@ detail demand for the same ID cannot start another read.
   signals across account lifetimes and Mate connections. Visible waits and deferred reads hear
   every visibility transition, including brief tab switches.
   The HQ and Zerops data wires act on visible wakes from sleep, resume or restored connectivity,
-  and on back-forward cache restores. HQ ends its segment as transient and resumes from committed
-  cursors. Zerops uses its heartbeat to check the receiver. The stream supervisor owns reopening.
+  and on back-forward cache restores. HQ ends its segment as transient and resumes each scope with
+  positions from its scope position; a scope without positions is asked again whole. Zerops uses its
+  heartbeat to check the receiver. The stream supervisor owns reopening.
 
 The viewer's link to an organization's HQ is one value, derived once (`hqLink`): live, restarting since
 (the stream ended as planned and the next did not open), or unreachable since. The menu's header says
@@ -407,8 +408,8 @@ that answer, ordered after every read begun before it, and reads nothing again. 
 
 - A write that names HQ commit positions is applied once the account store admits a delivery at
   or past each position in its organisation and logical scope. The Work scope covers either
-  encoding. The stream's resume cursor only orders frames on the subscription. Callers own the
-  wait budget. Expiry leaves the write accepted with reflection unconfirmed.
+  encoding. The link applies HQ's deliveries in the order they arrive. Callers own the wait
+  budget. Expiry leaves the write accepted with reflection unconfirmed.
 
 - HQ owns the Board's task state. Its `boardRevision` in Navigation signals a committed task
   move and drives the Board re-read (`zeropsio/mate-hq:spec/protocol.md`, The Board's view).

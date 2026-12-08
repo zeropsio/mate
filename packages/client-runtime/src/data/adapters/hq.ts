@@ -10,10 +10,12 @@
  * position of the last complete delivery applied, `0` before the first: HQ answers from the keys
  * that moved after it, read from its durable change index. HQ ends each socket as planned after its
  * segment (`4410`), and so does an HQ stopping or restarting: the next segment opens with a fresh
- * ticket (a next that does not open is HQ restarting) and resumes each scope from its position,
- * naming the keys this renderer holds, so an unchanged scope sends nothing but its `scope-ready`.
- * A delivery that covers no position (a partial answer) ends following it: the scope is asked
- * again from position 0, whole. Facts take HQ's deliveries in the order this link applies them.
+ * ticket (a next that does not open is HQ restarting) and resumes each scope with positions from
+ * its position, naming the keys this renderer holds, so an unchanged one sends nothing but its
+ * `scope-ready`. A delivery that covers no position (a partial answer) ends following it: the
+ * scope is asked again from position 0. A scope without positions (the open Mate's report, a
+ * discussion, usage) names neither, so each segment asks it again whole. Facts take HQ's
+ * deliveries in the order this link applies them.
  *
  * The adapter only translates and classifies: a scope HQ refuses is that scope's definitive
  * refusal; a socket the session no longer holds (`4401`) retries with a fresh session; HQ

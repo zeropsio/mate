@@ -757,7 +757,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/adapters/hq.ts | if (commitCursor === undefined) positions.delete(scopeKey); → if (commitCursor === undefined) void scopeKey;
 it.effect(
-  "AD+1: A delivery that names no position ends resuming from the one before it: the next socket asks the navigation from position 0",
+  "AD137: A delivery that names no position ends resuming from the one before it: the next socket asks the navigation from position 0",
   () =>
     Effect.gen(function* () {
       const { fixture, link, fiber } = yield* opened("v9");
@@ -784,7 +784,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/adapters/hq.ts | yield* signal(scope, { kind: "baseline-committed" }); → yield* Effect.void;
 it.effect(
-  "AD+2: HQ answering a resumed navigation with its ready frame alone, nothing having moved since the position, keeps every record held and the navigation live, with no reset",
+  "AD138: HQ answering a resumed navigation with its ready frame alone, nothing having moved since the position, keeps every record held and the navigation live, with no reset",
   () =>
     Effect.gen(function* () {
       const { store, fixture, link, fiber } = yield* opened("v9");
@@ -1029,7 +1029,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/families/hqMate.ts | idOf: mateSummaryIdOf, → idOf: () => null,
 it.effect(
-  "AD+3: A Mate's summary on HQ's navigation, its `mate:` key as HQ sends it, is held as that Mate's state for the menu, its presence and identity as HQ summarised them, with no read of the Mate's own scope",
+  "AD139: A Mate's summary on HQ's navigation, its `mate:` key as HQ sends it, is held as that Mate's state for the menu, its presence and identity as HQ summarised them, with no read of the Mate's own scope",
   () =>
     Effect.gen(function* () {
       const { store, fixture, link, fiber } = yield* opened("v9");

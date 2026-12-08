@@ -1,4 +1,4 @@
-next: AD137
+next: AD140
 
 - AD128 — An inventory reread refreshes projects and services once on their open receiver and keeps demanded details live
 - AD129 — A project's membership pushes list a birth and let its owner's deletion end an unopened arrival, even before its first row is read
@@ -10,14 +10,14 @@ next: AD137
 - AD5 — A navigation delivery after the first, as HQ sends it after a persona template is saved, is committed over what is held: the template is held and every record of the first delivery stays
 - AD7 — HQ saying the navigation changed, as HQ sends it, is answered on the open socket by one retry naming the navigation; no value is assumed
 - AD8 — When HQ ends a socket as planned, the next one resumes the navigation from the position of the last delivery applied and names every record held, so an unchanged navigation is not sent again
-- AD+1 — A delivery that names no position ends resuming from the one before it: the next socket asks the navigation from position 0
-- AD+2 — HQ answering a resumed navigation with its ready frame alone, nothing having moved since the position, keeps every record held and the navigation live, with no reset
+- AD137 — A delivery that names no position ends resuming from the one before it: the next socket asks the navigation from position 0
+- AD138 — HQ answering a resumed navigation with its ready frame alone, nothing having moved since the position, keeps every record held and the navigation live, with no reset
 - AD9 — HQ's refusal of a Mate's attention to a person who may not see its project, as HQ sends it, ends that read as denied: the scope is let go on the socket and no longer demanded
 - AD10 — HQ's refusal of another person's Chief, as HQ sends it, ends that read as denied and keeps whose Chief it is: the owner's id HQ named stays on the refusal
 - AD11 — HQ's ping, as HQ sends it, is answered with a pong on the same socket, so HQ does not close the stream for silence
 - AD12 — HQ's 401 to a stream ticket asked with an ended session, as HQ sends it, when the session the account keeps is refused again, fails the socket's opening as HQ's refusal of the session, never as an outage
 - AD13 — Each application and project of HQ's first navigation delivery to a person who sees placed Mates, as HQ sends it, is held with its place: an application names its projects, a project its application, and HQ is asked for the navigation alone, no Mate's own scope
-- AD+3 — A Mate's summary on HQ's navigation, its `mate:` key as HQ sends it, is held as that Mate's state for the menu, its presence and identity as HQ summarised them, with no read of the Mate's own scope
+- AD139 — A Mate's summary on HQ's navigation, its `mate:` key as HQ sends it, is held as that Mate's state for the menu, its presence and identity as HQ summarised them, with no read of the Mate's own scope
 - AD15 — A Mate's conversation whose subscription drops resumes from its cursor, keeping what it held
 - AD16 — A reset makes a conversation forget what it held, then take the next snapshot whole
 - AD17 — A snapshot from another sequence space or an older epoch makes a conversation forget what it held first
