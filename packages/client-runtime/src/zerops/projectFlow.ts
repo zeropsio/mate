@@ -57,13 +57,12 @@ type ChangeStandingRecord = {
       | "holds"
       | "heldBy"
   ]?: HqNavigationChange[Field] | undefined;
-} & {
-  /** HQ's Work verdict: only its detail record carries it; absent on a row from navigation. */
-  readonly work?: HqChange["work"] | undefined;
 };
 
 /** One open pull request of the project, as every surface shows it. */
 export interface FlowPullRequest extends ChangeStandingRecord {
+  /** HQ's Work verdict: only its detail record carries it; absent on a row from navigation. */
+  readonly work?: HqChange["work"] | undefined;
   readonly authorUserId?: string | null | undefined;
   readonly task?: HqChange["task"];
   readonly recipeValidation?: HqChange["recipeValidation"] | undefined;
@@ -157,6 +156,7 @@ export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest
   const merged = isMergedChange(change);
   return {
     ...changeStandingRecord(change),
+    ...(change.work === undefined ? {} : { work: change.work }),
     ...(change.authorUserId === undefined ? {} : { authorUserId: change.authorUserId }),
     ...(change.task === undefined ? {} : { task: change.task }),
     ...(change.recipeValidation === undefined ? {} : { recipeValidation: change.recipeValidation }),
@@ -191,7 +191,10 @@ export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest
   };
 }
 
-/** Keep HQ's standing with the record that said it. */
+/**
+ * Keep HQ's standing with the record that said it. Navigation and detail both say it; neither
+ * carries Work here, so a navigation row laid over a detail row keeps the detail's verdict.
+ */
 function changeStandingRecord(change: ChangeStandingRecord): ChangeStandingRecord {
   const {
     standing,
@@ -205,7 +208,6 @@ function changeStandingRecord(change: ChangeStandingRecord): ChangeStandingRecor
     base,
     holds,
     heldBy,
-    work,
   } = change;
   return {
     standing,
@@ -219,7 +221,6 @@ function changeStandingRecord(change: ChangeStandingRecord): ChangeStandingRecor
     base,
     holds,
     heldBy,
-    work,
   };
 }
 

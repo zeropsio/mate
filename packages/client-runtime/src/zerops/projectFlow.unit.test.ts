@@ -1,9 +1,15 @@
 import { COMPARE_COUNT_MAX } from "@t3tools/shared/hqChanges";
 import { expect, it } from "vite-plus/test";
 
-import { type FlowVerb, flowVerbKey, releaseContentsSummary } from "./projectFlow.ts";
+import {
+  type FlowVerb,
+  flowAppChanges,
+  flowVerbKey,
+  releaseContentsSummary,
+} from "./projectFlow.ts";
 import type { Moved } from "./releaseCompare.ts";
 import {
+  changeDetailLiteral,
   changeNoticeLiterals,
   navigationStandingLiteral,
   standingLiterals,
@@ -12,6 +18,32 @@ import { changeNoticeRows } from "./changeNotices.ts";
 import { standingFacts } from "./standingTable.ts";
 import { unnamedStandingReader } from "./standingReader.ts";
 import { changeWorkStep } from "./work/workStep.ts";
+import { changeWorkTitle } from "./work/workTitle.ts";
+
+// witness: packages/client-runtime/src/zerops/projectFlow.ts | ...detail, → ...detail, work: undefined,
+it("ZV+1: An open change navigation lists keeps the Work verdict of the application's detail; breaks: the Code tab names it Change #4 while Overview names its Work", () => {
+  const { work: _work, ...open } = navigationStandingLiteral(
+    4,
+    "weather redesign",
+    standingLiterals.mergeableOtherMerger,
+  );
+  const named = {
+    key: "c:web:4",
+    title: "Redesign Weather Wizard as the Hillside Almanac",
+    state: "checked",
+    stands: null,
+    ask: null,
+  } as const;
+  const { pullRequests } = flowAppChanges({
+    appId: "app",
+    open: [open],
+    detail: [changeDetailLiteral({ ...open, work: named })],
+    hqAddress: "https://hq.example",
+  });
+  expect(
+    pullRequests.map((pull) => [pull.number, changeWorkTitle(pull), pull.work?.state]),
+  ).toEqual([[4, "Redesign Weather Wizard as the Hillside Almanac", "checked"]]);
+});
 
 // witness: packages/client-runtime/src/zerops/changeNotices.ts | put("closed", change.closedAt, { phraseKey: "dropped" }); → undefined;
 it("ZV368: An HQ-confirmed Drop keeps its Dropped notice and clears its offered presses", () => {

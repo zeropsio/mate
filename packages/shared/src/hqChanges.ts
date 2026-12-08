@@ -489,9 +489,8 @@ const HqChangeNext = Schema.Struct({
 });
 export type HqChangeNext = typeof HqChangeNext.Type;
 
-// Shared with the compact navigation view.
+// Shared with the compact navigation view, which carries no Work verdict.
 export const HqChangeLifecycleFields = {
-  work: Schema.optionalKey(HqWorkVerdict),
   base: Schema.optionalKey(
     Schema.Struct({
       number: ChangeNumber,
@@ -550,6 +549,8 @@ export type HqPreview = typeof HqPreview.Type;
  */
 const HqChangeRecord = Schema.Struct({
   ...HqChangeLifecycleFields,
+  /** HQ's Work verdict on this change: only the application's detail record carries it. */
+  work: Schema.optionalKey(HqWorkVerdict),
   authorUserId: Schema.optionalKey(Schema.NullOr(Schema.String)),
   task: Schema.optionalKey(
     Schema.Struct({ id: Schema.String, title: Schema.String, source: ItemTaskSource }),
