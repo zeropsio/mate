@@ -58,7 +58,6 @@ import {
 import {
   answeredByItsMate,
   endedWords,
-  linkedTaskStanding,
   recordStatus,
   releasedStatus,
   taskInHand,
@@ -66,7 +65,6 @@ import {
   taskStatusWords,
   taskWorkChange,
   workedWords,
-  type OpenTaskChange,
   type TaskStatus,
   type TaskTone,
 } from "~/zerops/taskStatus";
@@ -415,7 +413,6 @@ export interface BoardContext {
   readonly appId?: string;
   /** What navigation says of the tasks the pool is on now, by id. */
   readonly live?: ReadonlyMap<string, HqNavigationMateTask>;
-  readonly openChanges?: ReadonlyArray<OpenTaskChange> | undefined;
   /** Numbered labels from HQ's standing, keyed by repository and number. */
   readonly changeLabels?: ReadonlyMap<string, string>;
   /**
@@ -622,10 +619,9 @@ export function boardOf(
     const status = liveStatus(task, now, context.released);
     const linkedStanding =
       status === "review" || status === "failed"
-        ? (linkedTaskStanding(taskWorkChange(task) ?? undefined, context.openChanges) ??
-          (task.work?.state === "checked" || task.work?.state === "making"
-            ? task.work.state
-            : undefined))
+        ? task.work?.state === "checked" || task.work?.state === "making"
+          ? task.work.state
+          : undefined
         : undefined;
     const needs = needsOf(task, byId);
     const broken = status === "held" ? needs.filter((need) => need.state === "broken") : [];

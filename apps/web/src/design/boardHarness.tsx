@@ -92,24 +92,20 @@ const task = (patch: Partial<HqAppTask>): HqAppTask => ({
   ...patch,
 });
 
+/** HQ's Work verdict on the shop's two open changes, as their tasks' own records carry it. */
+const CHANGE_WORK: Readonly<Record<number, HqAppTask["work"]>> = {
+  47: { key: "c:shop:47", title: "Work title", state: "making", stands: null },
+  46: { key: "c:shop:46", title: "Work title", state: "checked", stands: null },
+};
+
 /** The task's row as the card reads it from the Board, in Mara's words. */
-function rowOf(record: HqAppTask, waiting = false, released?: "unreleased" | "live"): BoardRow {
+function rowOf(given: HqAppTask, waiting = false, released?: "unreleased" | "live"): BoardRow {
+  const work = given.change == null ? undefined : CHANGE_WORK[given.change.number];
+  const record = given.work !== undefined || work === undefined ? given : { ...given, work };
   const lanes = boardOf([record], NOW, {
     ...(released === undefined
       ? {}
       : { released: () => (released === "live" ? ("live" as const) : ("waiting" as const)) }),
-    openChanges: [
-      {
-        repo: "shop",
-        number: 47,
-        work: { key: "c:shop:47", title: "Work title", state: "making", stands: null },
-      },
-      {
-        repo: "shop",
-        number: 46,
-        work: { key: "c:shop:46", title: "Work title", state: "checked", stands: null },
-      },
-    ],
     live: waiting
       ? new Map([[record.id, { id: record.id, title: TITLE, url: null, waiting: true as const }]])
       : new Map(),

@@ -1,12 +1,17 @@
 import { baseNote, baseNoteSummary } from "@t3tools/client-runtime/zerops";
 import {
   baseStandingLiterals,
+  changeDetailLiteral,
   changeNoticeLiterals,
   navigationStandingLiteral,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { changeWorkProcess, workCardHead } from "@t3tools/client-runtime/zerops/work/workCard";
+import {
+  changeWorkProcess,
+  workCardHead,
+  workStanding,
+} from "@t3tools/client-runtime/zerops/work/workCard";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { expect, it } from "vite-plus/test";
@@ -37,6 +42,47 @@ it("CS8: A merged change navigation no longer lists keeps its row in the convers
     rowOf(merged),
     rowOf({ ...merged, state: "closed", task }),
   ]).toEqual([true, true, false]);
+});
+
+/** Where a change's card in the conversation stands for Ada: its stop and its name; null: none. */
+function cardStop(changes: NonNullable<ResultFacts["changes"]>, number: number) {
+  const work = changeRow({ repository: "web", number }, changes)?.change?.work;
+  if (work === undefined) throw new Error("no change row");
+  const process = changeWorkProcess(
+    { mate: { id: "opal", name: "Opal", tint: "violet" }, owner: work.owner },
+    work.facts,
+  );
+  if (process === null) return null;
+  const { stop, stopName } = workStanding(process, {
+    person: work.reader,
+    now: 0,
+    clock: () => "",
+  });
+  return { stop, stopName };
+}
+
+/** Rolo's accepted Draft #3 as navigation lists it (no Work verdict), and its detail record. */
+const acceptedDraft = navigationStandingLiteral(
+  3,
+  "Watchlist UI",
+  standingLiterals.mergeableAuthor,
+);
+const { work: _work, ...acceptedNavigation } = acceptedDraft;
+
+// witness: apps/web/src/components/chat/runResult.logic.ts |   const work = change === undefined ? undefined : detail?.work; →   const work = navigation === undefined ? detail?.work : undefined;
+it("CS28: An open change's card in the conversation stands where the Work verdict on its detail record stands, the record its pill and sheet read: an accepted Draft HQ checked stands In review; breaks: the card reads In progress with a bare Accept while the pill and the sheet say In review", () => {
+  const changes = {
+    groupId: "app",
+    rows: [acceptedNavigation],
+    ended: [changeDetailLiteral(acceptedDraft)],
+    reader,
+  };
+  expect(cardStop(changes, 3)).toEqual({ stop: 2, stopName: "In review" });
+});
+
+// witness: apps/web/src/components/chat/runResult.logic.ts |       work: work === undefined || work === "unknown" ? undefined : work, →       work: work === undefined || work === "unknown" ? "making" : work,
+it("CS29: An open change whose Work verdict is not read yet draws no stop and no step on its card, never In progress; breaks: an accepted Draft reads In progress with an Accept nobody may press until its detail arrives", () => {
+  expect(cardStop({ groupId: "app", rows: [acceptedNavigation], reader }, 3)).toBeNull();
 });
 
 /** A Draft's card in the conversation, as Ada reads it: its head and its Accept step. */

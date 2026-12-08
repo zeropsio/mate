@@ -75,8 +75,10 @@ type ChangeFacts = ChangeIdentity &
         | "revision"
         | "standing"
         | "state"
-        | "work"
     ]?: HqNavigationChange[Field] | undefined;
+  } & {
+    /** HQ's Work verdict, carried by the change's detail record only. */
+    readonly work?: HqChange["work"] | undefined;
   };
 
 export interface ChangePlacement {

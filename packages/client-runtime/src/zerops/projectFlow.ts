@@ -56,8 +56,10 @@ type ChangeStandingRecord = {
       | "base"
       | "holds"
       | "heldBy"
-      | "work"
   ]?: HqNavigationChange[Field] | undefined;
+} & {
+  /** HQ's Work verdict: only its detail record carries it; absent on a row from navigation. */
+  readonly work?: HqChange["work"] | undefined;
 };
 
 /** One open pull request of the project, as every surface shows it. */

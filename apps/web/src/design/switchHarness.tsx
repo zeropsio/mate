@@ -74,13 +74,13 @@ import {
 } from "@t3tools/contracts";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import type { ZeropsOperationPullRequest } from "@t3tools/client-runtime/zerops/model";
-import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { HqWork } from "@t3tools/shared/hqWork";
 import type { ProcessMate } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { WaitSource } from "@t3tools/client-runtime/zerops/work/waitingCards";
 import {
   menuStandingLiterals,
   navigationOfOverviewLiteral,
+  changeDetailLiteral,
   navigationStandingLiteral,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
@@ -1949,10 +1949,12 @@ const accepted = {
   },
 };
 
+type WorkRow = ReturnType<typeof navigationStandingLiteral>;
+
 function row(
   answer: Parameters<typeof navigationStandingLiteral>[2],
-  more: Partial<HqNavigationChange> = {},
-): HqNavigationChange {
+  more: Partial<WorkRow> = {},
+): WorkRow {
   return {
     ...navigationStandingLiteral(WORK_PULL.number, TITLE, answer),
     repo: WORK_PULL.repository,
@@ -1974,7 +1976,7 @@ const NEXT_RELEASE: HqWork["release"] = {
 /** One step of the walk: HQ's row of the change, and the release it goes out in. */
 interface WorkStep {
   readonly name: string;
-  readonly row: HqNavigationChange;
+  readonly row: WorkRow;
   readonly release?: HqWork["release"];
 }
 
@@ -2026,7 +2028,8 @@ function workFacts(step: number): ResultFacts {
     changes: {
       groupId: "application-harness",
       rows: [at.row],
-      ended: [],
+      // Its Work is its detail record's: navigation carries none.
+      ended: [changeDetailLiteral(at.row, "application-harness")],
       reader: { mateName: "Nova", userId: "dana", person: () => undefined, clock: () => "09:20" },
       ...(at.release === undefined ? {} : { release: at.release }),
     },

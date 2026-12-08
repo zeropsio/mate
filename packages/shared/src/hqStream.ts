@@ -593,9 +593,12 @@ export const HqGitNavigationEnvironment = Schema.Struct({
   jobs: Schema.Array(HqPushNavigationJob),
 });
 export type HqGitNavigationEnvironment = typeof HqGitNavigationEnvironment.Type;
-/** Only what the menu draws and orders; commit contents and history belong to detail scopes. */
+// HQ's compact change carries no Work verdict: the application's detail record holds it.
+const { work: _work, ...NavigationLifecycleFields } = HqChangeLifecycleFields;
+
+/** Only what the menu draws and orders; commit contents, history and Work belong to detail scopes. */
 const NavigationChangeRecord = Schema.Struct({
-  ...HqChangeLifecycleFields,
+  ...NavigationLifecycleFields,
   acceptedVersion: Schema.optionalKey(HqVersionSummary),
   repo: HqChange.from.fields.repo,
   number: HqChange.from.fields.number,

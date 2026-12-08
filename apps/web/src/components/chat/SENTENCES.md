@@ -1,4 +1,4 @@
-next: CS28
+next: CS30
 
 - CS1 — A standalone usage command opens the usage panel while the conversation is busy; breaks: the composer silently refuses access to usage during a send.
 - CS2 — A standalone MCP command opens the conversation’s Tools even without turn admission; breaks: the person cannot reach their tools while their Mate waits to sign in.
@@ -27,3 +27,5 @@ next: CS28
 - CS25 — The composer list keeps the Mate's saved organization persona picked while the organization's templates are unread; breaks: the list opens with no persona picked until HQ answers
 - CS26 — A hand-written persona put in use is kept as the Mate's written persona in the same write, and a template's copy leaves the written one alone; breaks: a later switch away and back restores an older text than the one last saved
 - CS27 — The composer list keeps the Mate's written persona as its own row while another is in use, and a switch away from a kept text asks nothing; breaks: a two-press switch asks first or the person's own text has no row to come back to
+- CS28 — An open change's card in the conversation stands where the Work verdict on its detail record stands, the record its pill and sheet read: an accepted Draft HQ checked stands In review; breaks: the card reads In progress with a bare Accept while the pill and the sheet say In review
+- CS29 — An open change whose Work verdict is not read yet draws no stop and no step on its card, never In progress; breaks: an accepted Draft reads In progress with an Accept nobody may press until its detail arrives

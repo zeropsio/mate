@@ -358,7 +358,9 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   and the overview demand none. A projection reads an application's Work rows only while its
   scope is demanded, because a released scope's kept rows go stale. Otherwise Needs you and Board
   waits take a waiting Work's Mate, phase and title from Navigation: the Mate's current Work, else
-  for a change its Navigation record's Mate and Work verdict.
+  for a change only its Navigation record's Mate. HQ's compact Navigation change carries no Work
+  verdict; a change's Work is its detail record's (`hqAppDetail`, or its own metadata read), and a
+  surface that draws it holds that record.
 - The organization-wide Needs you projection indexes HQ's Work and Board asks, the Mate's
   conversation questions and crew needs, the viewer's sign-in standing, and a failed release.
   An application Work ask supplies the entry when Work and the Board name the same task. The organization and Mate counts follow their keyed lists, including when a Mate

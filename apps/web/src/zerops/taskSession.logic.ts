@@ -6,7 +6,7 @@
  */
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import type { ReleaseStanding } from "@t3tools/client-runtime/data";
-import { knownWorkState, type WorkState } from "@t3tools/client-runtime/zerops";
+import type { WorkState } from "@t3tools/client-runtime/zerops";
 import {
   MATE_TASKS_CONVERSATION_ID,
   mateTaskIdOfConversation,
@@ -20,11 +20,10 @@ import { taskChain } from "./automatedMate.logic";
 import {
   isLiveStatus,
   isStoppableStatus,
-  linkedTaskStanding,
   recordStatus,
   releasedStatus,
   taskWorkChange,
-  type OpenTaskChange,
+  taskWorkStanding,
   type TaskStatus,
   answeredByItsMate,
 } from "./taskStatus";
@@ -40,7 +39,6 @@ export interface TaskSessionInput {
   readonly working: boolean;
   /** The task's own record on its application's board, by its id, when read. */
   readonly record: HqAppTask | undefined;
-  readonly openChanges?: ReadonlyArray<OpenTaskChange> | undefined;
   /**
    * Where its change stands in production once merged (`useReleaseStanding`): `undefined` while
    * HQ has not answered; merged where its record is not on the Board's read (nothing more said).
@@ -165,9 +163,7 @@ export function taskSession(input: TaskSessionInput): TaskSession {
   const briefQueued = record !== undefined && nextOnItsMate(record);
   const change = record === undefined ? null : taskWorkChange(record);
   const linkedStanding =
-    shown === "review" || shown === "failed"
-      ? (linkedTaskStanding(change, input.openChanges) ?? knownWorkState(record?.work?.state))
-      : undefined;
+    shown === "review" || shown === "failed" ? taskWorkStanding(record) : undefined;
   const endedAt = mine?.endedAt ?? record?.endedAt;
   return {
     status: shown,

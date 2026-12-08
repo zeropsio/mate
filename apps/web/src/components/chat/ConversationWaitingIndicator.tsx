@@ -14,9 +14,8 @@
  * row yields in `rowCardAnchors`, and its card reports where it stands under the wait's key
  * (`SightedCard`, or `useReportAskOnScreen`).
  */
-import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { shownHqAppChangesAtom, workReference } from "@t3tools/client-runtime/data";
+import { changeWorkKey, workReference } from "@t3tools/client-runtime/data";
 import { mateStartQuestion } from "@t3tools/client-runtime/zerops";
 import { NEED_WORDS, PROCESS_STEP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { workNeedWord } from "@t3tools/client-runtime/zerops/work/workStep";
@@ -33,6 +32,7 @@ import { useOpenReview } from "../../zerops/review";
 import { useBoardWaits } from "../../zerops/useTaskSourceSettings";
 import { useMateMainConversation } from "../../zerops/useBoardTasks";
 import { useMateNeedsYou } from "../../zerops/useNeedsYou";
+import { useNamedWork } from "../../zerops/useAppWork";
 import {
   changeCardId,
   showAskInConversation,
@@ -104,10 +104,17 @@ export function ConversationWaitingIndicator({
   const page = mateProjectPage(mate);
   const groupId = page.kind === "page" ? page.groupId : null;
   const boardWaits = useBoardWaits(groupId ?? undefined).items;
-  // The Mate's application's changes, which name a work before its Work row is read.
-  const changes = useAtomValue(shownHqAppChangesAtom, (all) =>
-    groupId === null ? undefined : all[groupId],
+  // The changes waiting here are named by their own records' Work before its Work row is read.
+  const namedKeys = useMemo(
+    () =>
+      items.flatMap((item) => {
+        if (item.kind !== "work" || item.appId !== groupId) return [];
+        const change = workReference(item.sourceKey).change;
+        return change === null ? [] : [changeWorkKey(change.repo, change.number)];
+      }),
+    [groupId, items],
   );
+  const named = useNamedWork(groupId, namedKeys);
   const failed =
     groupId === null ? undefined : boardWaits.find((item) => item.kind === "release-failed");
   const openReview = useOpenReview();
@@ -145,16 +152,16 @@ export function ConversationWaitingIndicator({
         const change = item.kind === "work" ? workReference(item.sourceKey).change : null;
         if (item.kind !== "work" || change === null) return [];
         const { repo, number } = change;
-        const named =
-          item.appId === groupId
-            ? changes?.find((each) => each.repo === repo && each.number === number)
-            : undefined;
         return [
           {
             key: changeCardId({ groupId: item.appId, repository: repo, number }),
             anchor: changeAnchor(repo, number),
             who,
-            title: workTitleOf(number, item.card ?? named?.work),
+            title: workTitleOf(
+              number,
+              item.card ??
+                (item.appId === groupId ? named.get(changeWorkKey(repo, number)) : undefined),
+            ),
             need: workNeedWord(item.ask.kind),
             since: item.ask.since,
             conversations: item.card?.conversations ?? null,
@@ -201,7 +208,6 @@ export function ConversationWaitingIndicator({
     return [...found, ...more];
   }, [
     asks,
-    changes,
     drawn.left,
     failed,
     groupId,
@@ -210,6 +216,7 @@ export function ConversationWaitingIndicator({
     mate,
     mine,
     more,
+    named,
     start,
     threadId,
     threadRef.environmentId,

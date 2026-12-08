@@ -41,7 +41,6 @@ import { useAnsweredAt } from "../../ask/answeredAt";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useApplicationOfProject } from "~/components/zerops/useGitEnvironmentFormInputs";
 import { useReleaseStanding } from "~/zerops/useAppWork";
-import { useOpenTaskChanges } from "~/zerops/useTaskChangeStanding";
 import { boardOf, type BoardRow } from "../projectAutomation/taskBoard.logic";
 import { TaskAskHead, type TaskHeadOf } from "../MateTaskCard";
 import { Button } from "../../ui/button";
@@ -440,7 +439,6 @@ function useFollowedTasks(
 ) {
   const board = useAppTaskSource("hqAppTasks", taskIds === null ? null : appId);
   const released = useReleaseStanding(taskIds === null ? null : appId);
-  const openChanges = useOpenTaskChanges(taskIds === null ? null : appId);
   const setting = board.read.setting;
   const session = useZeropsSessionOptional();
   const personName = useHqPersonNames(session?.activeOrganization?.id);
@@ -466,7 +464,6 @@ function useFollowedTasks(
     const { lanes } = boardOf(setting.held, nowMs, {
       ...(appId === null ? {} : { appId }),
       live,
-      openChanges,
       released,
       viewerId: session?.user?.id,
       personName,
@@ -492,7 +489,6 @@ function useFollowedTasks(
     nowMs,
     personName,
     placements,
-    openChanges,
     released,
     session?.user?.id,
     setting,
@@ -509,7 +505,6 @@ function useFollowedTasks(
 function useFollowedTask(appId: string | null, taskId: string | null) {
   const board = useAppTaskSource("hqAppTasks", taskId === null ? null : appId);
   const released = useReleaseStanding(taskId === null ? null : appId);
-  const openChanges = useOpenTaskChanges(taskId === null ? null : appId);
   const setting = board.read.setting;
   const record =
     taskId === null || setting.state !== "known"
@@ -531,7 +526,6 @@ function useFollowedTask(appId: string | null, taskId: string | null) {
   const row = boardOf([record], nowMs, {
     ...(appId === null ? {} : { appId }),
     live: live === undefined ? new Map() : new Map([[taskId, live]]),
-    openChanges,
     released,
     viewerId: session?.user?.id,
     personName,

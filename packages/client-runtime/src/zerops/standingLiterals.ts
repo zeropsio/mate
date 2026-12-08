@@ -272,12 +272,15 @@ export const newerDraftReader = {
   next: { who: ["dana"], move: "accept" },
 } as const;
 
-/** An HQ navigation record with the standing supplied by its case. */
+/**
+ * An HQ navigation record with the standing supplied by its case, joined with the Work verdict its
+ * detail record carries (navigation carries none).
+ */
 export function navigationStandingLiteral(
   number: number,
   title: string,
   answer: Pick<HqNavigationChange, "standing" | "may" | "asks" | "next">,
-): HqNavigationChange {
+): HqNavigationChange & Pick<HqChange, "work"> {
   const since = "2026-01-15T08:15:00.000Z";
   const move = answer.next?.move;
   const kind: HqWorkAsk["kind"] =
@@ -717,6 +720,31 @@ export const sitesCopyLiterals = {
   freed: [],
   unsaved: [{ ...sitesDraft, unsaved: { fileCount: 1, unpushedCommits: 0 } }],
 } satisfies Record<string, ReadonlyArray<ZeropsLease>>;
+
+/**
+ * The detail record HQ answers for a change navigation lists: the one that carries its Work
+ * verdict, at the same revision.
+ */
+export function changeDetailLiteral(
+  change: HqNavigationChange & Pick<HqChange, "work" | "authorUserId">,
+  appId = "app",
+): HqChange {
+  const { acceptedVersion: _summary, hasHead, ...fields } = change;
+  return {
+    ...fields,
+    appId,
+    body: "",
+    head: hasHead ? "a".repeat(40) : null,
+    mergedSha: null,
+    landedHead: null,
+    openedAt: change.updatedAt,
+    mergedAt: null,
+    closedAt: null,
+    mergeability: change.mergeability ?? "unknown",
+    behind: false,
+    comments: 0,
+  };
+}
 
 /** Change answers only, as they would arrive on the chat's navigation scope. */
 export const navigationStandingLiterals = Object.entries(standingLiterals).flatMap(

@@ -531,8 +531,8 @@ export interface WorkFrame {
 /** A change as HQ reports it, in the facts its card draws. */
 export interface WorkChangeFacts {
   readonly number: number;
-  /** Where HQ stands its work. */
-  readonly work: HqWorkState;
+  /** Where HQ stands its work; absent until HQ's verdict is read. */
+  readonly work: HqWorkState | undefined;
   /** How long its Mate built it, where the conversation knows. */
   readonly builtMs?: number | undefined;
   /** Accepted: when, and by whom where a person did (HQ's accepted version). */
@@ -581,6 +581,8 @@ export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): Wo
   const accepted = change.accepted ?? {};
   const checking = change.check.some((part) => part.state !== "done");
   switch (change.work) {
+    // A work HQ has not stood anywhere draws no stop and no step.
+    case undefined:
     case "notStarted":
     case "ended":
       return null;

@@ -358,9 +358,8 @@ it("MN251: A conversation that names its Mate's change by number alone places th
 
 // witness: packages/client-runtime/src/zerops/mateAddresses.ts | draftDisposition(change) === "open"; → draftDisposition(change) === "open" && (change.may?.length ?? 0) > 0;
 it("MN181: Each reader surface shows an HQ Draft with View and no author presses when may is empty; breaks: a colleague loses a Draft on one surface.", () => {
-  const change = Schema.decodeSync(HqNavigationChange)(
-    navigationStandingLiteral(1, "Colours", readyDraftReader),
-  );
+  const literal = navigationStandingLiteral(1, "Colours", readyDraftReader);
+  const change = Schema.decodeSync(HqNavigationChange)(literal);
   const { acceptedVersion: _accepted, versions: _versions, ...record } = N.accepted;
   const firstAt = record.openedAt;
   const { value: lease } = pooledDraftRead;
@@ -375,7 +374,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
     authorUserId: "dana",
     revision: { head: "a".repeat(40), text: "words-1", state: "ready" },
   } satisfies HqChange;
-  const detail = { ...author, ...readyDraftReader, work: change.work! };
+  const detail = { ...author, ...readyDraftReader, work: literal.work! };
   const titled = reader;
   const [overview] = overviewStandingRows([change], "mate", titled);
   const named = { ...titled, person: () => "Dana" };
@@ -402,8 +401,9 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   });
   const site = sites.find((service) => service.url === lease.devServers![0]!.url);
   const doors = [standing[0], overview, menu.standingLine];
+  // Its title is HQ's Work title, which only its detail record carries: these doors read navigation.
   for (const door of doors) {
-    expect(door).toMatchObject({ number: change.number, title: change.title, button: "View" });
+    expect(door).toMatchObject({ number: change.number, button: "View" });
   }
   expect(site?.kind).toBe("draft");
   expect(chatStandingRow(change, groupId, reader)).toMatchObject({

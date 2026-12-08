@@ -555,6 +555,8 @@ export interface ChangeWork {
 }
 
 type WorkChangeSource = (HqNavigationChange | HqChange) & {
+  /** HQ's Work verdict: its detail record's, which navigation never carries. */
+  readonly work?: HqChange["work"] | undefined;
   readonly mergedAt?: HqChange["mergedAt"] | undefined;
   readonly live?: ChangeLiveRelease | undefined;
   readonly release?: WorkChangeFacts["release"];
@@ -607,7 +609,8 @@ function changeWork(
     facts: {
       number: change.number,
       builtMs,
-      work: work === undefined || work === "unknown" ? "making" : work,
+      // A Work HQ has not said stands nowhere: no stop and no step, never a Draft in progress.
+      work: work === undefined || work === "unknown" ? undefined : work,
       ...(accepted === undefined ? {} : { accepted }),
       ...(pullRequest === undefined ? {} : { pullRequest }),
       check: previewCheck(change.previewBuild),
@@ -641,12 +644,7 @@ const CHANGE_RESULT_TONES = {
 
 /** The change row as HQ reads it for this conversation's reader. */
 export function chatStandingRow(
-  change: (HqNavigationChange | HqChange) & {
-    readonly mergedAt?: HqChange["mergedAt"] | undefined;
-    readonly live?: ChangeLiveRelease | undefined;
-    readonly release?: WorkChangeFacts["release"];
-    readonly task?: HqChange["task"];
-  },
+  change: WorkChangeSource,
   groupId: string,
   reader: StandingReader,
   placement?: ChangePlacement,
@@ -711,8 +709,8 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
 
 /**
  * One change in the standing HQ gives this reader, from what the Mate's application reads: its
- * navigation row with its current offers, its detail (who set it, its task, how it ended), its
- * work row, the release that carries it. `null` while HQ lists it nowhere.
+ * navigation row with its current offers, its detail (who set it, its task, its Work, how it
+ * ended), the release that carries it. `null` while HQ lists it nowhere.
  */
 export function changeRow(
   own: { readonly repository: string; readonly number: number },
@@ -740,7 +738,8 @@ export function changeRow(
         detail?.state === "merged" || (detail?.task == null && detail?.state === "closed")
         ? detail
         : undefined;
-  const work = change?.work;
+  // Its Work is the detail record's, the one the pill and the sheet read: navigation carries none.
+  const work = change === undefined ? undefined : detail?.work;
   const live = changeLiveRelease(work, changes.releasesEnded ?? []);
   const release = carryingRelease(work, changes.release, changes.releaseMeter);
   return change === undefined

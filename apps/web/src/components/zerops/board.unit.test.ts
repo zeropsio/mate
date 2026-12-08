@@ -151,17 +151,11 @@ it("MN129: A task a person took stays under their name and their Mate, and moves
     mateName: (projectId: string) => (projectId === "p-moss" ? "Moss" : undefined),
     working: (projectId: string) => projectId === ivo.mateProjectId,
   };
-  const draft = {
-    ...shopChange,
-    number: 7,
-    work: { ...shopChange.work, state: "making" as const },
-  };
+  // Its linked change's Work, as HQ's verdict on the task's own record says it.
+  const draft = { ...linked, work: { ...shopWork, key: "c:shop:7", state: "making" as const } };
   const accepted = { ...draft, work: { ...draft.work, state: "checked" as const } };
-  const before = boardOf([taken, linked], NOW, {
-    ...context,
-    openChanges: [{ ...accepted, repo: "other" }, draft],
-  });
-  const { lanes } = boardOf([taken, linked], NOW, { ...context, openChanges: [accepted] });
+  const before = boardOf([taken, draft], NOW, context);
+  const { lanes } = boardOf([taken, accepted], NOW, context);
   expect(before.lanes.review).toEqual([]);
   expect(before.lanes.progress.find((row) => row.id === linked.id)?.linkedStanding).toBe("making");
   expect(boardOf([linked], NOW, context).lanes.review).toEqual([]);
@@ -248,15 +242,12 @@ it("MN136: A task that waits for others stands in Backlog after the tasks the qu
 });
 
 const sol = { projectId: "p-sol", name: "Sol" };
-const shopChange = {
-  repo: "shop",
-  number: 4,
-  work: {
-    key: "c:shop:4",
-    title: "Work title",
-    state: "checked" as const,
-    stands: { stage: false, release: null, reason: null, liveIn: null, since: null },
-  },
+/** HQ's Work verdict on shop #4, as its task's own record carries it. */
+const shopWork = {
+  key: "c:shop:4",
+  title: "Work title",
+  state: "checked" as const,
+  stands: { stage: false, release: null, reason: null, liveIn: null, since: null },
 };
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   { id: "queued", name: WORK_PHASE_WORDS[0] }, →   { id: "review", name: WORK_PHASE_WORDS[0] },
@@ -290,7 +281,13 @@ it("MN148: A task row leads with its current Mate, even before that Mate starts 
           ask: { kind: "answer", since: NOW_ISO },
         },
       }),
-      task({ id: "rev", state: "review", mate: sol, change: { repo: "shop", number: 4 } }),
+      task({
+        id: "rev",
+        state: "review",
+        mate: sol,
+        change: { repo: "shop", number: 4 },
+        work: shopWork,
+      }),
       task({
         id: "took",
         state: "taken",
@@ -314,7 +311,6 @@ it("MN148: A task row leads with its current Mate, even before that Mate starts 
       appId: "shop",
       personName: (userId) => (userId === "u-ivo" ? "Ivo" : undefined),
       working: (projectId) => projectId === "p-fern",
-      openChanges: [shopChange],
     },
   );
   const lead = (row: (typeof lanes.done)[number]) => {
@@ -869,7 +865,7 @@ it("MN363: On a task card or sheet, the four-stop ladder follows the Work phase.
       state: "review",
       mate: sol,
       change: { repo: "shop", number: 4 },
-      work: shopChange.work,
+      work: shopWork,
     }),
     task({ id: "done", state: "done", mate: sol, endedAt: "2026-11-27T11:00:00Z" }),
     task({ id: "failed", state: "failed", mate: sol, endedAt: "2026-11-27T11:00:00Z" }),

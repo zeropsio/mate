@@ -5,7 +5,12 @@
  */
 
 import type { OrchestrationThreadShell } from "@t3tools/contracts";
-import { isActiveChange, type HqChangeNext, type HqChangeNotice } from "@t3tools/shared/hqChanges";
+import {
+  isActiveChange,
+  type HqChange,
+  type HqChangeNext,
+  type HqChangeNotice,
+} from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
@@ -83,8 +88,10 @@ type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
       | "holds"
       | "task"
       | "mergeRefusal"
-      | "work"
   ]?: MateFlowChange[Field] | undefined;
+} & {
+  /** HQ's Work verdict, carried by the change's detail record only. */
+  readonly work?: HqChange["work"] | undefined;
 };
 
 export interface ChangeStandingLine extends StandingFacts {

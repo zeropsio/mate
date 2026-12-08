@@ -41,7 +41,7 @@ import {
   useOrgTaskSource,
 } from "~/zerops/useTaskSourceSettings";
 import { useReleaseStanding, useStageStanding } from "~/zerops/useAppWork";
-import { useMateTaskChangeStanding, useOpenTaskChanges } from "~/zerops/useTaskChangeStanding";
+import { useMateTaskChangeStanding } from "~/zerops/useTaskChangeStanding";
 import {
   useBoardOffers,
   useMateFaces,
@@ -451,7 +451,6 @@ function useTaskBoard(
     readonly sent: boolean;
   } | null>(null);
   const setting = tasks.read.setting;
-  const openChanges = useOpenTaskChanges(groupId);
   const held = setting.state === "known" ? setting.held : null;
   const working = useMatesWorking(held, faces);
   // Whether each Mate a taken task's crew works in opens for the reader, as HQ says it.
@@ -486,7 +485,6 @@ function useTaskBoard(
       appId: groupId,
       inLine: pool.length > 0,
       live,
-      openChanges,
       answers,
       waitingTasks,
       asks,
@@ -518,7 +516,6 @@ function useTaskBoard(
     nowMs,
     groupId,
     live,
-    openChanges,
     answers,
     waitingTasks,
     asks,

@@ -9,12 +9,11 @@ import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 
 import {
-  linkedTaskStanding,
+  taskWorkStanding,
   recordStatus,
   releasedStatus,
   taskStatusWords,
   workedWords,
-  type OpenTaskChange,
   type TaskStatus,
 } from "../../zerops/taskStatus";
 import type { ReleaseStandingOf } from "@t3tools/client-runtime/data";
@@ -67,7 +66,6 @@ export function usageMateTasks(input: {
   /** The report's period; `since` null: from the start. */
   readonly since: string | null;
   readonly until: string;
-  readonly openChanges?: ReadonlyArray<OpenTaskChange> | undefined;
   /** Where a merged task's change stands in production, as the Board says it; merged where not said. */
   readonly released?: ReleaseStandingOf;
 }): ReadonlyArray<UsageTaskRow> {
@@ -87,8 +85,7 @@ export function usageMateTasks(input: {
     .toSorted((left, right) => right.started - left.started)
     .map(({ task }) => {
       const status = statusOf(task);
-      const standing =
-        status === "review" ? linkedTaskStanding(task.change, input.openChanges) : undefined;
+      const standing = status === "review" ? taskWorkStanding(task) : undefined;
       return {
         id: task.id,
         title: task.title,

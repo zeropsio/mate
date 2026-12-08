@@ -275,10 +275,22 @@ it("MN205: A change and the task it became are one row, in the lane of its stop,
     pullRequest: { number: 61, url: "https://github.example/postcards/web/pull/61" },
     link: null,
   };
+  // HQ's Work verdict on each task's change, as the task's own record carries it.
+  const checked = (key: string) => ({
+    key,
+    title: "Work title",
+    state: "checked" as const,
+    stands: { stage: false, release: null, reason: null, liveIn: null, since: null },
+  });
   const board = boardOf(
     [
-      task,
-      { ...task, id: "other-repo", change: { repo: "docs", number: 24 } },
+      { ...task, work: checked("c:web:24") },
+      {
+        ...task,
+        id: "other-repo",
+        change: { repo: "docs", number: 24 },
+        work: checked("c:docs:24"),
+      },
       {
         ...task,
         id: "question",
@@ -290,31 +302,7 @@ it("MN205: A change and the task it became are one row, in the lane of its stop,
       },
     ],
     0,
-    {
-      viewerId: "dana",
-      waitingTasks: new Set(["question"]),
-      openChanges: [
-        {
-          ...literals.readers.author[1],
-          work: {
-            key: "c:web:24",
-            title: "Work title",
-            state: "checked",
-            stands: { stage: false, release: null, reason: null, liveIn: null, since: null },
-          },
-        },
-        {
-          ...literals.readers.author[1],
-          repo: "docs",
-          work: {
-            key: "c:docs:24",
-            title: "Work title",
-            state: "checked",
-            stands: { stage: false, release: null, reason: null, liveIn: null, since: null },
-          },
-        },
-      ],
-    },
+    { viewerId: "dana", waitingTasks: new Set(["question"]) },
   );
   const known = { state: "known", board } as const;
   const said = (item: BoardItem) =>

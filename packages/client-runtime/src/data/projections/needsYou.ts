@@ -191,11 +191,12 @@ export const needsYou: Projection<string, NeedsYouRead> = {
     // Which Mate the waiting work is with and where it stands: from its Work row while the open
     // application's surfaces hold its `app-work` (with its card; a released scope's kept rows go
     // stale), else from navigation, which says it for every application: the Mate whose current
-    // Work it is, else for a change the change's own Mate and HQ's verdict on its Work.
+    // Work it is and where it stands, else for a change only the change's own Mate (navigation's
+    // change carries no Work verdict).
     const workOf = (
       appId: string,
       key: string,
-      told?: Pick<HqNavigationChange, "mateProjectId" | "work">,
+      told?: Pick<HqNavigationChange, "mateProjectId">,
     ) => {
       const rowId = appWorkRecordId(appId, `work:${key}`);
       const fact = read.stream(hqAppWorkScope(orgId, appId)).demanded
@@ -216,7 +217,7 @@ export const needsYou: Projection<string, NeedsYouRead> = {
           },
           card: { title: row.title, conversations: row.conversations },
         };
-      const state = knownWorkState(current?.work.state ?? told?.work?.state);
+      const state = knownWorkState(current?.work.state);
       if (state === undefined) return { projectId };
       return {
         projectId,

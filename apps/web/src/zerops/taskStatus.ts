@@ -13,12 +13,9 @@ import {
   type TaskStatus,
 } from "@t3tools/client-runtime/zerops/work/taskWork";
 import type { HqAppTask, HqTaskProgressState } from "@t3tools/shared/hqIntake";
-import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { workReference } from "@t3tools/shared/hqWork";
 
 export type { TaskStatus };
-
-export type OpenTaskChange = Pick<HqNavigationChange, "repo" | "number" | "work">;
 
 /**
  * The change that is a task's work, as HQ's verdict names it (`work.key`): its open change, else
@@ -33,15 +30,11 @@ export function taskWorkChange(
   return task.work === undefined ? listed : workReference(task.work.key).change;
 }
 
-export function linkedTaskStanding(
-  link: HqAppTask["change"] | undefined,
-  changes: ReadonlyArray<OpenTaskChange> | undefined,
+/** Where a task's work stands, by HQ's Work verdict on its own record; none while it says none. */
+export function taskWorkStanding(
+  task: Pick<HqAppTask, "work"> | null | undefined,
 ): WorkState | undefined {
-  if (link == null) return undefined;
-  return knownWorkState(
-    changes?.find((change) => change.repo === link.repo && change.number === link.number)?.work
-      ?.state,
-  );
+  return knownWorkState(task?.work?.state);
 }
 
 export function taskStatusWords(

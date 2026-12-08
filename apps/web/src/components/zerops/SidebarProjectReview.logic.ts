@@ -34,7 +34,7 @@ import {
   type WorkStep,
 } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateFlowChange } from "@t3tools/client-runtime/zerops/projectFlow";
-import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
+import { changeWorkTitle, type WorkTitleRow } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import {
@@ -207,7 +207,9 @@ export function mateStandingRows(
 }
 
 type WorkLine = HqMateWork["lines"][number];
-type WorkChange = Pick<MateFlowChange, "repo" | "number" | "work"> & {
+type WorkChange = Pick<MateFlowChange, "repo" | "number"> & {
+  /** HQ's Work verdict, on the change's detail record only. */
+  readonly work?: WorkTitleRow | undefined;
   readonly branch?: string | undefined;
 };
 
