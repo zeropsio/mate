@@ -23,7 +23,7 @@ import { useProjectsInventory } from "~/zerops/projectsInventory";
 import { useProjectsPageRows } from "../projects/projectsPageRows";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { cardReady, type PlaceLine } from "../projects/projectCard.logic";
-import { useReleaseOfferFromWork, type ReleaseOffer } from "../ZeropsReleaseVerb";
+import { useReleaseOffer, type ReleaseOffer } from "../ZeropsReleaseVerb";
 import { useAppWork } from "~/zerops/useAppWork";
 import { usePlacesInOrder } from "~/zerops/usePlacesInOrder";
 import type { ProductionChip } from "../SidebarProductionChip.logic";
@@ -84,7 +84,7 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
   const entry = rows[0];
   const read = flows.flows.get(groupId);
   const work = useAppWork(groupId || null);
-  const release = useReleaseOfferFromWork(groupId, work, read?.productionRelease);
+  const release = useReleaseOffer(groupId, read?.productionRelease);
   const facts = useMemo(
     () => (entry === undefined ? undefined : applicationPlaceFacts({ entry, read, deployments })),
     [entry, read, deployments],
@@ -120,8 +120,6 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
     groupFlow: entry?.flow,
     workAnswer: work.answer,
     workRows: work.rows,
-    workReading:
-      appWorkIsReading(work) ||
-      (!listed && work.answer?.release.gate === "open" && work.mayRelease === undefined),
+    workReading: appWorkIsReading(work),
   };
 }

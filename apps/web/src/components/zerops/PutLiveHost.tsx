@@ -21,7 +21,12 @@ import {
 } from "~/zerops/accountOperations";
 import { useCompactProjectFlows } from "~/zerops/projectFlows";
 import { useProjectInventoryEntry } from "~/zerops/projectsInventory";
-import { usePutLive, usePutLiveStanding, type PutLiveAsk } from "~/zerops/putLive";
+import {
+  usePutLive,
+  usePutLiveOffered,
+  usePutLiveStanding,
+  type PutLiveAsk,
+} from "~/zerops/putLive";
 import {
   putLiveCorePackage,
   putLiveOf,
@@ -261,6 +266,7 @@ function PutLiveSheetContainer({
   const orgId = useZeropsSession().activeOrganization?.id;
   const project = entry?.group.name ?? "The project";
   const work = useAppWork(ask.groupId);
+  const setUpOffered = usePutLiveOffered(ask.groupId);
   const detail = useHqAppDetail(ask.groupId);
   const current = useMemo(() => releaseOfferRows(work), [work]);
   const changes = "changes" in press ? press.changes : current;
@@ -363,7 +369,7 @@ function PutLiveSheetContainer({
     placed: held.production || release?.releaseTarget !== undefined,
     otherSetup,
     zeropsProduction: offers?.zerops?.production,
-    setUpOffered: work.releaseAction === "put-live",
+    setUpOffered,
     outsideOffered: outside.editable === true && flow !== undefined && flow.outside === undefined,
     waits,
     refused: press.kind === "uncertain" || press.kind === "refused" ? press.reason : undefined,

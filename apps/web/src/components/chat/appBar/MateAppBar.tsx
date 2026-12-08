@@ -328,7 +328,7 @@ function useProjectParts(groupId: string | null) {
       offered: offer.offered,
       releasing: offer.releasing,
       failed,
-      carries: answer?.release.carries?.length ?? 0,
+      carries: offer.carries ?? 0,
       tag: offer.inFlight ?? offer.tag ?? null,
       progress: releaseMeterOf(production?.jobs ?? [], offer.inFlight ?? null),
     },

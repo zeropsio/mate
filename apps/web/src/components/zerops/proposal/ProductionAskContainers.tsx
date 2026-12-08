@@ -1,4 +1,5 @@
 import { useAppWork } from "~/zerops/useAppWork";
+import { useReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import { releaseOfferRows } from "../review/ZeropsReview.logic";
 /**
  * The release offer reads HQ's plan and how releases made since the ask ended. Its action opens
@@ -100,6 +101,7 @@ export function ReleaseOfferAsk({
   const flow = useAskFlow(groupId, reading);
   const ended = useAppReleaseEnded(reading ? groupId : undefined);
   const work = useAppWork(reading ? (groupId ?? null) : null);
+  const offered = useReleaseOffer(reading ? (groupId ?? "") : "").offered;
   const release = work.answer?.release;
   const carried = releaseOfferRows(work) ?? [];
   const mates = useZeropsReviewMates(groupId);
@@ -122,7 +124,7 @@ export function ReleaseOfferAsk({
             permission:
               ask.notTheirs !== undefined
                 ? { allowed: false, reason: ask.notTheirs }
-                : { allowed: work.releaseAction === "release" },
+                : { allowed: offered },
             inFlight: release?.inFlight ?? undefined,
             waiting: release?.carries?.length,
           },
@@ -139,7 +141,7 @@ export function ReleaseOfferAsk({
   const plan = useReleaseServicePlan(
     flow,
     view.suggestion.trim() === "" ? undefined : view.suggestion,
-    view.state.kind === "waiting" && work.releaseAction === "release",
+    view.state.kind === "waiting" && offered,
     release?.candidate,
   );
   const creates =

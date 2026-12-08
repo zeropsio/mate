@@ -17,11 +17,11 @@ import { changeReadId, changeReadOwner } from "../families/hqChangeRead.ts";
 import { hqAppsScope, type HqAppValue } from "../families/hqNavigation.ts";
 import { membersScope } from "../families/organizationMembers.ts";
 import { releaseReviewOwner, releaseReviewScope } from "../families/hqReleaseReview.ts";
-import { projectsScope } from "../families/project.ts";
 import type { ScopeKey } from "../model.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
-import { appWork, appWorkRows, namedWork, releaseOffers } from "./appWork.ts";
+import { appWork, appWorkRows, namedWork } from "./appWork.ts";
+import { releaseOffers } from "./project/projectRelease.ts";
 import { hqReleaseReview } from "./hqReleaseReview.ts";
 
 const appId = "shop";
@@ -108,73 +108,6 @@ function start(store: AccountStore, scope: ScopeKey) {
 
 const projected = (store: AccountStore) =>
   appWork.derive(readsOfState(store.state()), { orgId: ORG, appId });
-
-// witness: packages/client-runtime/src/data/projections/appWork.ts | if (mayRelease === true) releaseAction = "release"; → if (false) releaseAction = "release";
-it("PJ193: Work keeps its last complete answer and the reader’s release permission during a reread", () => {
-  const store = makeAccountStore(AtomRegistry.make());
-  for (const input of [
-    ...liveProjects(ORG, [{ id: "stage" }, { id: "prod" }]),
-    ...membershipInputs("OWNER"),
-  ])
-    store.dispatch(input);
-  const scope = hqAppsScope(ORG);
-  start(store, scope);
-  const app = {
-    id: appId,
-    name: "Shop",
-    createdAt: time,
-    contents: { empty: false, deletingProjectIds: [] },
-    projectIds: ["stage", "prod"],
-    environments: [
-      {
-        id: HqEnvironmentId.make("prod"),
-        name: "Production",
-        tier: "production",
-        target: { kind: "zerops", projectId: ProjectId.make("prod") },
-        jobs: [],
-        sources: ["main"],
-        order: 1,
-        keyHeld: true,
-        keyInvalid: false,
-        birth: null,
-        release: null,
-      },
-    ],
-  } satisfies HqAppValue;
-  store.dispatch({
-    kind: "baseline-commit",
-    scope,
-    generation: 1,
-    via: "hq-stream",
-    members: [appId],
-    rows: [
-      {
-        family: "hqApp",
-        id: appId,
-        revision: { kind: "hq", incarnation: "test", revision: 1 },
-        value: app,
-      },
-    ],
-  });
-  event(store, scope, { kind: "baseline-committed" });
-  start(store, workScope);
-  readWork(store, work, [row]);
-  const held = projected(store);
-  expect(held.answer).toEqual(work);
-  expect(held.releaseAction).toBe("release");
-
-  store.dispatch({ kind: "baseline-begin", scope: projectsScope(ORG), generation: 1 });
-  store.dispatch({ kind: "baseline-begin", scope: workScope, generation: 1 });
-  expect(projected(store)).toEqual(held);
-
-  readWork(
-    store,
-    { ...work, release: { ...work.release, gate: "closed", reason: "in-flight" } },
-    [row],
-    2,
-  );
-  expect(projected(store).releaseAction).toBeUndefined();
-});
 
 // witness: packages/client-runtime/src/data/projections/appWork.ts | unreadRow(key, fact.kind === "known" || !liveKeys.has(key) ? undefined : live), → unreadRow(key),
 it("PJ194: Work counts HQ’s exact membership, keeps a bad row beside the readable rows and holds no row for a key none of its lists names", () => {
@@ -415,7 +348,7 @@ it("PJ211: Work links directly to the conversation only when HQ names one holder
   expect(rows.get(key(3))?.conversationId).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/data/projections/appWork.ts | if (offer == null || !offer.gate.allow || offer.inFlight !== null) return []; → if (offer == null || offer.inFlight !== null) return [];
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | offered: offer.gate.allow && offer.inFlight === null, → offered: offer.inFlight === null,
 it("PJ232: The release offer reads navigation's offer, its count and HQ's gate, while no application's Work is held; breaks: the menu and the overview say no release is ready unless every application's Work is held, or offer one HQ's gate refuses", () => {
   const store = makeAccountStore(AtomRegistry.make());
   for (const input of [

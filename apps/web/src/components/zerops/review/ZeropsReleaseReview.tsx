@@ -87,6 +87,7 @@ import type { ReleaseServicePlan } from "@t3tools/shared/hqRelease";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useAppWork } from "~/zerops/useAppWork";
+import { useReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import {
   NO_ANSWER_IN_TIME,
@@ -359,6 +360,7 @@ function ReleaseData({
 }) {
   const verbs = useFlowVerbs();
   const work = useAppWork(flow.groupId);
+  const offered = useReleaseOffer(flow.groupId).offered;
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const releaseAnswer = work.answer?.release;
   const candidate = releaseAnswer?.candidate ?? undefined;
@@ -544,7 +546,7 @@ function ReleaseData({
   const plan = useReleaseServicePlan(
     flow,
     chosen.error === undefined ? chosen.tag : undefined,
-    reviewing && work.releaseAction === "release",
+    reviewing && offered,
     candidate,
   );
   const reviewedPlan = plan.required && plan.view.kind === "ready" ? plan.view.plan : undefined;
@@ -574,17 +576,16 @@ function ReleaseData({
     candidate,
     plan.request,
   );
-  const releaseGate =
-    work.releaseAction !== "release"
-      ? {
-          allowed: false as const,
-          reason: flow.release.gate.allowed ? "Release is unavailable" : flow.release.gate.reason,
-        }
-      : "refused" in reviewedRequest
-        ? { allowed: false as const, reason: reviewedRequest.refused }
-        : planFailure !== undefined
-          ? { allowed: false as const, reason: planFailure }
-          : { allowed: true as const };
+  const releaseGate = !offered
+    ? {
+        allowed: false as const,
+        reason: flow.release.gate.allowed ? "Release is unavailable" : flow.release.gate.reason,
+      }
+    : "refused" in reviewedRequest
+      ? { allowed: false as const, reason: reviewedRequest.refused }
+      : planFailure !== undefined
+        ? { allowed: false as const, reason: planFailure }
+        : { allowed: true as const };
 
   const productionProjectId = productionProjectOf(flow.environments);
 
@@ -599,10 +600,7 @@ function ReleaseData({
   // vault's keys alone, added from its own step before the press, with the person's own Zerops
   // access: the value never passes through a Mate or HQ, and the deploy starts with it.
   const valuesAsked =
-    reviewing &&
-    outcome.kind === "offered" &&
-    flow.release.git === undefined &&
-    work.releaseAction === "release";
+    reviewing && outcome.kind === "offered" && flow.release.git === undefined && offered;
   const [valueWrites, setValueWrites] =
     useState<ReadonlyMap<string, ValueWriteHeld>>(NO_VALUE_WRITES);
   const gaps =

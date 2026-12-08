@@ -171,7 +171,6 @@ next: PJ275
 - PJ190 — A Mate reads as failed with Remove only when HQ's births and its build's process were both read; an unread one reads as coming; breaks: Remove is offered for a Mate that is being built
 - PJ191 — The menu, the Mate's page and the projects page read one answer for one Mate; breaks: a row says coming where its page says failed
 - PJ192 — An application read that leaves its release offer unsaid keeps the release offered until HQ withdraws it
-- PJ193 — Work keeps its last complete answer and the reader’s release permission during a reread
 - PJ194 — Work counts HQ’s exact membership, keeps a bad row beside the readable rows and holds no row for a key none of its lists names
 - PJ197 — Work keeps HQ's living Mate assignment separate from its holder
 - PJ198 — A failed production release asks the requester even when it created no delivery jobs

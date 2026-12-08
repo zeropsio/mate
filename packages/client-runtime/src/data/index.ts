@@ -54,8 +54,11 @@ export {
 export {
   projectList,
   projectOffers,
+  projectRelease,
+  releaseOffers,
   type ProjectListRead,
   type ProjectOffersRead,
+  type ProjectReleaseRead,
 } from "./projections/project/index.ts";
 export {
   needsYou,
@@ -123,7 +126,6 @@ export {
   workReleaseStanding,
   mergedWorkPlace,
   namedWork,
-  releaseOffers,
   workReference,
   type AppWorkRead,
   type AppWorkRow,
