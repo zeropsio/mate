@@ -26,7 +26,6 @@ import { fadeFillOver } from "~/lib/loadFills";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import {
   mateDeletionOfProject,
-  mateGoing,
   projectMoveOf,
   mateRestartOf,
   mateProjectChangeOf,
@@ -3187,17 +3186,19 @@ function useMateRowState<T extends RosterCandidate>({
   readonly inReview?: number | undefined;
   readonly change?: MateLineStanding | undefined;
 }) {
-  const { name, moment } = useMateRow(candidate.project.id);
-  // Its state (`mateState`): on its way off Zerops, as HQ's navigation shows its deletion to every
-  // device (`mateDeletionOf`), it says so in its last line, shows no Stop or settings mark and does
-  // not open, until HQ releases it; a failed one says so there; outside HQ it says so.
+  // Its row (`mateRow`): its name, where its computer stands in a stop and a start, whether it is
+  // on its way off Zerops, and when it last did something.
+  const { name, stop, moment, deleting } = useMateRow(candidate.project.id);
+  // On its way off Zerops (`mateRow.deleting`) it says so in its last line, shows no Stop or
+  // settings mark and does not open, until HQ releases it; a failed deletion says so there, in the
+  // words its deletion's standing gives (`mateDeletionOf`). Outside HQ it says so (`mateState`).
   const deletion = mateDeletionOfProject(candidate.project);
   const placedKnown = useAtomValue(hqPlacementKnownAtom);
-  const { deleting, outsideHq } = mateState({
+  const { outsideHq } = mateState({
     candidate,
     level: undefined,
     coming,
-    deletionGoing: mateGoing(deletion),
+    deletionGoing: deleting,
     placementKnown: placedKnown,
     viewer: null,
   });
@@ -3325,14 +3326,6 @@ function useMateRowState<T extends RosterCandidate>({
   const hq = candidate.project.hq;
   const linkedStanding = useMateTaskChangeStanding(hq?.appId ?? null, hq?.mate?.task);
   const automated = mateAutomation(hq?.mate, automatedKey, inReview, linkedStanding);
-  // Its row (`mateRow`): where its computer stands in a stop and a start, and when it last did
-  // something.
-  const orgId = useAccountOrgId();
-  const { stop, moment } = useProjection(
-    mateRow,
-    orgId === null ? null : { orgId, projectId: candidate.project.id },
-    NO_MATE_ROW,
-  );
   // The one line under the name, its last message (`mateRowSecond`).
   const second = mateRowSecond({
     view,

@@ -886,7 +886,7 @@ function mateLifeOf(coming: MateComing | undefined): MateLife {
 
 /**
  * Where a listed Mate is in its life, the one answer its row, its find in the jump box and its
- * face on a folded group wear: on its way off Zerops (`mateRow.deleting`, as `mateState` reads it)
+ * face on a folded group wear: on its way off Zerops (`mateRow.deleting`)
  * before anything of its coming up (`mateLifeOf`).
  */
 export function mateRowLife(deleting: boolean, coming: MateComing | undefined): MateLife {

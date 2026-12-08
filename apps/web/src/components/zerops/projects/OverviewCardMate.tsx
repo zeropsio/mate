@@ -33,7 +33,6 @@ import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import { mateHasNoContainer } from "@t3tools/client-runtime/zerops/candidates";
 import {
   mateDeletionOfProject,
-  mateGoing,
   projectMoveOf,
   mateRestartOf,
   mateProjectChangeOf,
@@ -161,16 +160,17 @@ export function OverviewCardMate({
   const people = useHqProjectPerson(projectId);
   const mine = people?.waitsOnViewer === true;
   const orgId = useAccountOrgId();
-  // Up as its Mates row and menu row read it (`mateRow.up`).
+  // Up and on its way off Zerops as its Mates row and menu row read it (`mateRow.up`,
+  // `mateRow.deleting`).
   const {
     up,
     automated: markedAutomated,
     stop,
+    deleting,
   } = useProjection(mateRow, orgId === null ? null : { orgId, projectId }, NO_MATE_ROW);
   const offlineSince = useMateOfflineSince(projectId, candidate.key);
   const awayNowMs = useMateAwayNow(cardPress === undefined ? offlineSince : undefined);
   const nowMs = useNowMs();
-  // How its deletion stands, as its menu row reads it (`mateDeletionOf`).
   const session = useZeropsSessionOptional();
   const viewer = session?.user?.id;
   const person = useHqPersonNames(session?.activeOrganization?.id);
@@ -183,8 +183,8 @@ export function OverviewCardMate({
     clock: (at: string) => formatShortTimestamp(at, timestampFormat),
   };
   const standingRows = overviewStandingRows(flow?.changeStandings, projectId, reader);
+  // How its deletion stands, for its waiting words, as its menu row reads it (`mateDeletionOf`).
   const deletion = mateDeletionOfProject(candidate.project);
-  const deleting = mateGoing(deletion);
   const pose = matePoseOf(candidate, nowMs, deleting ? "deleting" : "up");
   const inReview = [...changeAsks.keys()].filter(
     (key) => workReference(key).change !== null,

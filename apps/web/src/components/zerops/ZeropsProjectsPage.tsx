@@ -889,7 +889,7 @@ export function ZeropsProjectsContent({
     const state = stateOf(candidate);
     return {
       outsideHq: state.outsideHq,
-      deleting: state.deleting,
+      deleting: mateFacts[candidate.project.id]?.deleting === true,
       stop: mateFacts[candidate.project.id]?.stop,
       candidate,
       coming: comingOf(candidate),
