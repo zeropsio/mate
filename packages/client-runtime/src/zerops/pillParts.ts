@@ -1,8 +1,8 @@
 /**
  * Which parts a project's pill stands, in which order, and what each part's press does. The levels
  * come first, the Mate's work, then the Board everyone shares, then the project; Release follows the
- * project's version as the count of merged changes (Merged has no part of its own); the side panel
- * press stands last, only where a conversation offers it.
+ * project's version as the count of merged changes (Merged has no part of its own). The pill ends
+ * with its last context part: the side panel press is not a part of it, it stands beside the pill.
  *
  * The level the person stands on (`here`) is lit. There the Mate's press unfolds its work, the
  * Board holds nothing more, and the project's press goes to its Overview, where its places stand:
@@ -27,7 +27,7 @@ export interface PillLevelPart {
   readonly press: PillPress;
 }
 
-export type PillPart = PillLevelPart | { readonly id: "release" | "panel" };
+export type PillPart = PillLevelPart | { readonly id: "release" };
 
 /** What it holds when the person stands on it. */
 const UNFOLDS: Readonly<Record<PillLevel, PillPress>> = {
@@ -37,7 +37,7 @@ const UNFOLDS: Readonly<Record<PillLevel, PillPress>> = {
 };
 
 /** The parts' one order, whichever of them stand. */
-const ORDER = ["mate", "board", "project", "release", "panel"] as const;
+const ORDER = ["mate", "board", "project", "release"] as const;
 
 export function pillParts(input: {
   readonly here: PillHere;
@@ -45,18 +45,15 @@ export function pillParts(input: {
   readonly mate: boolean;
   /** The project is known: its part stands. */
   readonly project: boolean;
-  /** The side panel press is offered. */
-  readonly panel: boolean;
 }): ReadonlyArray<PillPart> {
   const stands: Readonly<Record<(typeof ORDER)[number], boolean>> = {
     mate: input.mate,
     board: true,
     project: input.project,
     release: true,
-    panel: input.panel,
   };
   return ORDER.filter((id) => stands[id]).map((id): PillPart =>
-    id === "release" || id === "panel"
+    id === "release"
       ? { id }
       : {
           id,

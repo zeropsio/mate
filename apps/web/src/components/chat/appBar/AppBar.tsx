@@ -1,10 +1,10 @@
 /**
  * The app bar: one pill over a project's surface. The Mate, its crews' cluster and its two stops |
  * Board with the tasks nobody has taken | the project with the version production runs, and
- * Release while merged changes wait | in a conversation, the side panel press (`pillParts`). The
- * part the person stands on is lit and unfolds what it holds; every other part goes where it
- * names. As its column narrows it gives up room in one order (`pillFold`), and what it drops stays
- * in the parts' tooltips.
+ * Release while merged changes wait (`pillParts`). In a conversation the side panel press stands
+ * beside it as its own round button on the pill's ground. The part the person stands on is lit and
+ * unfolds what it holds; every other part goes where it names. As its column narrows it gives up
+ * room in one order (`pillFold`), and what it drops stays in the parts' tooltips.
  *
  * It draws `mateBar`'s and `pillParts`' answers and decides nothing; its popovers' contents come in
  * as slots.
@@ -124,14 +124,20 @@ export interface AppBarViewProps {
   readonly mateFaceSlot?: ((face: ReactElement<MateFaceProps>) => ReactNode) | undefined;
 }
 
+/** The pill's surface, and the side panel button's beside it: a card's, a hairline edge, lifted. */
+const PILL_GROUND =
+  "pointer-events-auto relative h-12 flex-none items-center rounded-full bg-card p-1 text-foreground shadow-composer inset-ring-1 inset-ring-foreground/12 [-webkit-app-region:no-drag]";
+
 /**
- * The pill's own ground: a card's, its edge a hairline, lifted as the composer is. Its padding is
- * the one gap at both ends, at every fold: the Mate's (or the Board's) 40 px ground and the side
- * panel press's sit in it concentric with its round ends. Release, when it ends the pill, keeps its
- * 32 px capsule 4 px further in, so it too stands as far from the end as from the top and bottom.
+ * The pill's own ground. Its padding is the one gap at both ends, at every fold: the Mate's (or the
+ * Board's) 40 px ground sits in it concentric with its round ends. Its last part, the project or
+ * Release, keeps its own end the same whatever it holds, as far from the end as from the top and
+ * bottom.
  */
-const PILL =
-  "group/pill pointer-events-auto relative inline-flex h-12 flex-none items-center gap-0.5 rounded-full bg-card p-1 text-foreground shadow-composer inset-ring-1 inset-ring-foreground/12 [-webkit-app-region:no-drag]";
+const PILL = `group/pill inline-flex gap-0.5 ${PILL_GROUND}`;
+
+/** The side panel's own button beside the pill: the pill's height and ground, its press a part's 40 px. */
+const PANEL_BUTTON = `inline-flex size-12 justify-center ${PILL_GROUND}`;
 
 /** A popup takes focus into itself only when a key opened it: a press opens it calm. */
 const keyboardOpens = (openType: string) => openType === "keyboard";
@@ -145,6 +151,9 @@ const PART_BOX =
 
 /** A part's look: its box on the item's hover ground, under the pointer and while it is open. */
 const PART = `${PART_BOX} transition-colors duration-150 ease-out-strong pointer-fine:group-hover/part:bg-item-hover group-data-popup-open/part:bg-item-hover`;
+
+/** A held-out part's tuck inside a part's box: its gap, as each fold draws it (`PART_BOX`). */
+const TUCK_PART_GAP = "-ms-2 group-data-tight/pill:-ms-1.5";
 
 /** The part the person stands on: on the item's hover ground at rest. */
 const HERE = "bg-item-hover";
@@ -207,13 +216,16 @@ function applyFold(pill: HTMLElement, fold: PillFold) {
 
 /**
  * Measures the pill at each fold, at its own spacing and drawn closer, then folds it as far as its
- * column needs. The measuring runs on the pill itself before paint, again whenever the column or the
+ * column needs. The column's room is what the side panel button beside it, and the gap before it,
+ * leave. The measuring runs on the pill itself before paint, again whenever the column or the
  * pill's own content changes size; a pass ends on the answer it started from, so it never feeds
  * itself.
  */
 function usePillFold(
   wrap: RefObject<HTMLElement | null>,
   pill: RefObject<HTMLElement | null>,
+  beside: RefObject<HTMLElement | null>,
+  besideShown: boolean,
 ): void {
   useLayoutEffect(() => {
     const column = wrap.current;
@@ -227,10 +239,12 @@ function usePillFold(
         });
       const parts: PillParts = { loose: widthsAt(false), tight: widthsAt(true) };
       const edge = getComputedStyle(column);
+      const aside = beside.current;
       const room =
         column.clientWidth -
         parseFloat(edge.paddingInlineStart) -
-        parseFloat(edge.paddingInlineEnd);
+        parseFloat(edge.paddingInlineEnd) -
+        (aside === null ? 0 : aside.getBoundingClientRect().width + parseFloat(edge.columnGap));
       applyFold(root, pillFold(room, parts));
     };
     measure();
@@ -238,15 +252,17 @@ function usePillFold(
     observer.observe(column);
     observer.observe(root);
     return () => observer.disconnect();
-  }, [pill, wrap]);
+  }, [beside, besideShown, pill, wrap]);
 }
 
 /**
  * Holds a part out of the pill while it has nothing to say, then opens its room in place: the pill
  * widens around it in one glide and its centre moves with it, rather than stepping. A part there
  * on the pill's first frame stands at once. `tuck` takes back, while it is held out, the gap its row
- * leaves before it; it stays the same at every fold, so measuring a fold never moves it. With
- * reduced motion it stands or goes at once.
+ * leaves before it, at each fold the gap that fold draws (a fixed tuck ate into the part's end
+ * padding once the pill drew closer, and the project's name ended cut where no ⌄ followed it).
+ * Held out, its margin follows a fold at once, so measuring a fold reads the width it will draw;
+ * only standing up glides it. With reduced motion it stands or goes at once.
  */
 function Reveal({
   shown,
@@ -263,8 +279,10 @@ function Reveal({
     <span
       aria-hidden={shown ? undefined : true}
       className={cn(
-        "grid flex-none transition-[grid-template-columns,opacity,margin] duration-200 ease-out-strong motion-reduce:transition-none",
-        shown ? "grid-cols-[1fr] opacity-100" : cn("grid-cols-[0fr] opacity-0", tuck),
+        "grid flex-none duration-200 ease-out-strong motion-reduce:transition-none",
+        shown
+          ? "grid-cols-[1fr] opacity-100 transition-[grid-template-columns,opacity,margin]"
+          : cn("grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity]", tuck),
         className,
       )}
       inert={!shown}
@@ -378,11 +396,12 @@ export function AppBarView({
 }: AppBarViewProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLDivElement>(null);
+  const panelButton = useRef<HTMLSpanElement>(null);
   const mateSegment = useRef<HTMLSpanElement>(null);
   const [mateOpen, setMateOpen] = useState(open === "mate");
   const phone = useMediaQuery("max-sm");
   const [sheetOpen, setSheetOpen] = useState(open === "panel");
-  usePillFold(wrap, pill);
+  usePillFold(wrap, pill, panelButton, panelMenu !== null);
   const crews = bar.crew;
   const crewsSaid =
     mate === null || crews === null ? "" : MATE_BAR_WORDS.crewsSaid(mate.name, crews.names);
@@ -398,7 +417,6 @@ export function AppBarView({
     here,
     mate: mate !== null,
     project: project !== null,
-    panel: panelMenu !== null,
   });
 
   const stopsFace = (
@@ -636,7 +654,7 @@ export function AppBarView({
         <Reveal
           className="group-data-fold-version/pill:hidden"
           shown={version !== null}
-          tuck="-ms-2"
+          tuck={TUCK_PART_GAP}
         >
           {version === null ? null : <VersionChip coming={version.coming} version={version.tag} />}
         </Reveal>
@@ -675,15 +693,15 @@ export function AppBarView({
         >
           <SquareKanbanIcon aria-hidden="true" className="size-4 text-muted-foreground" />
           <span className="group-data-fold-board-word/pill:hidden">{MATE_BAR_WORDS.board}</span>
-          <Reveal shown={boardCount > 0} tuck="-ms-2">
+          <Reveal shown={boardCount > 0} tuck={TUCK_PART_GAP}>
             {boardCount > 0 ? <Badge count>{boardCount}</Badge> : null}
           </Reveal>
         </span>
       </Button>
     </Said>
   );
-  // The side panel's press: a menu under it, or on a phone a sheet of finger-sized rows. It ends the
-  // pill, so its ground is a part's 40 px at every fold, in the pill's own end gap.
+  // The side panel's press: a menu under it, or on a phone a sheet of finger-sized rows. Its own
+  // button beside the pill holds it as the pill holds a part: a 40 px ground in the pill's end gap.
   const panelPress = (
     <Button
       aria-label={MATE_BAR_WORDS.sidePanel}
@@ -745,14 +763,12 @@ export function AppBarView({
             />
           </Reveal>
         );
-      case "panel":
-        return panelPart;
     }
   };
 
   return (
     <div
-      className="pointer-events-none flex min-w-0 flex-1 justify-center px-2"
+      className="pointer-events-none flex min-w-0 flex-1 items-center justify-center gap-1 px-2"
       data-app-bar-column=""
       ref={wrap}
     >
@@ -774,6 +790,11 @@ export function AppBarView({
           </Fragment>
         ))}
       </div>
+      {panelPart === null ? null : (
+        <span className={PANEL_BUTTON} data-app-bar-panel="" ref={panelButton}>
+          {panelPart}
+        </span>
+      )}
     </div>
   );
 }
