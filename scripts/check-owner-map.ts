@@ -793,6 +793,55 @@ export function inspectRawReads(
   return { problems, counts, uses, wireModules };
 }
 
+const typeDeclarations = new Set(["TSInterfaceDeclaration", "TSTypeAliasDeclaration"]);
+
+/** A door exports only projections (a const typed `Projection<…>`) and interfaces and types. */
+export function checkDoors(
+  objects: ReadonlyArray<ObjectRow>,
+  sources: ReadonlyMap<string, string>,
+): ReadonlyArray<string> {
+  const problems: string[] = [];
+  for (const { directory } of objects) {
+    const door = `${directory}/index.ts`;
+    const source = sources.get(door);
+    if (source === undefined) continue;
+    const refuse = (name: string) =>
+      problems.push(
+        `${door} exports ${name}, neither a projection nor an interface: a door exports only those.`,
+      );
+    for (const statement of parse(door, source).program.body as unknown as ReadonlyArray<AstNode>) {
+      if (statement.type === "ExportDefaultDeclaration") refuse("default");
+      if (statement.type === "ExportAllDeclaration" && statement.exportKind !== "type") refuse("*");
+      if (statement.type !== "ExportNamedDeclaration" || statement.exportKind === "type") continue;
+      const declaration = statement.declaration as AstNode | null;
+      if (declaration === null) {
+        for (const specifier of statement.specifiers as ReadonlyArray<AstNode>)
+          if (specifier.exportKind !== "type")
+            refuse(((specifier.exported as AstNode).name as string) ?? "a name");
+        continue;
+      }
+      if (typeDeclarations.has(declaration.type)) continue;
+      if (declaration.type !== "VariableDeclaration") {
+        refuse(
+          ((declaration.id as AstNode | null)?.name as string | undefined) ?? declaration.type,
+        );
+        continue;
+      }
+      for (const declarator of declaration.declarations as ReadonlyArray<AstNode>) {
+        const id = declarator.id as AstNode;
+        const annotation = (id.typeAnnotation as AstNode | null)?.typeAnnotation as
+          | AstNode
+          | undefined;
+        const typeName =
+          annotation?.type === "TSTypeReference" ? (annotation.typeName as AstNode) : undefined;
+        if (typeName?.type !== "Identifier" || typeName.name !== "Projection")
+          refuse((id.name as string | undefined) ?? "a binding");
+      }
+    }
+  }
+  return problems;
+}
+
 /** The refusals: a count above the base's, a name the base does not hold, a ledger out of date. */
 export function checkRawReads(
   reads: RawReads,
@@ -995,6 +1044,7 @@ function run(root: string, args: ReadonlyArray<string>): number {
   // The ledger's first generation is its own seed.
   const ledger = NodeFS.existsSync(ledgerPath) ? read(rawReadsLedger) : current;
   const rawRevision = committedAt(rawReadsLedger);
+  problems.push(...checkDoors(OBJECTS, sources));
   problems.push(
     ...checkRawReads(
       rawReads,

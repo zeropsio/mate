@@ -45,3 +45,5 @@ next: GA41
 - GA+3 — A file that contains JSX is a UI file wherever it is; a mobile file is a UI file; breaks: a component outside the web's screen folders or a mobile screen reads raw data unseen
 - GA+4 — Of the session's and the verbs' modules only the named exports are free; breaks: a session module's data hook passes as free, or a free name that is no export hides a typo
 - GA+5 — A rebase adds both branches' changes to a raw name's count and drops a name both bring to zero; breaks: a rebase keeps one side's count and banks the other side's lowered uses
+- GA+6 — A module outside an object's directory that reads its family is refused and told who owns it; breaks: a second projection works out the project's repositories from HQ's records and passes the gate
+- GA+7 — A door exports only projections and interfaces; breaks: a door hands surfaces a helper to work an answer out again

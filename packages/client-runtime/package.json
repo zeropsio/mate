@@ -396,6 +396,10 @@
       "types": "./src/data/projections/mateStatus.ts",
       "default": "./src/data/projections/mateStatus.ts"
     },
+    "./data/projections/project": {
+      "types": "./src/data/projections/project/index.ts",
+      "default": "./src/data/projections/project/index.ts"
+    },
     "./data/projections/equal": {
       "types": "./src/data/projections/equal.ts",
       "default": "./src/data/projections/equal.ts"

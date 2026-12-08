@@ -1,5 +1,7 @@
 import { hqOperationOf, type AppEnvironmentsRead } from "@t3tools/client-runtime/data";
 import type { HqOperation, HqStructure } from "@t3tools/client-runtime/zerops/hq";
+import type { RepositoryRole } from "@t3tools/client-runtime/data/projections/project";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { expect, it } from "vite-plus/test";
 
 import { landingAfterProjectDelete } from "./ZeropsDeleteMateDialog.logic.ts";
@@ -109,9 +111,9 @@ const zeropsRefusal = {
 
 const holdings: ApplicationHoldings = {
   repos: [
-    { name: "docs", canKeep: true },
-    { name: "web", canKeep: true },
-    { name: "group", canKeep: false },
+    { name: "docs", role: "project" as const, canKeep: true },
+    { name: "web", role: "project" as const, canKeep: true },
+    { name: "group", role: "setup" as const, canKeep: false },
   ],
   openChanges: 2,
 };
@@ -1288,7 +1290,10 @@ it("MN100: A project's deletion page lists every part it holds, going or staying
       id: "locked",
       fate: "goes",
       switchable: false,
-      held: { repos: [{ name: "locked", canKeep: false }], openChanges: 0 },
+      held: {
+        repos: [{ name: "locked", role: "project" as const, canKeep: false }],
+        openChanges: 0,
+      },
     },
     {
       label: "code while part stays",
@@ -1370,8 +1375,8 @@ it("MN100: A project's deletion page lists every part it holds, going or staying
   });
   const specialNames: ApplicationHoldings = {
     repos: [
-      { name: "constructor", canKeep: true },
-      { name: "toString", canKeep: true },
+      { name: "constructor", role: "project" as const, canKeep: true },
+      { name: "toString", role: "project" as const, canKeep: true },
     ],
     openChanges: 0,
   };
@@ -1631,7 +1636,7 @@ it("MN101: What the person set says what the project becomes, and the summary ag
   expect(none.goes).not.toContain("2 open changes");
   expect(none.goes).not.toContain("Open changes in the repositories that go");
   const onlySetup = review(bakery({ placements: [], environments: [] }), undefined, choice(), {
-    repos: [{ name: "group", canKeep: false }],
+    repos: [{ name: "group", role: "setup" as const, canKeep: false }],
     openChanges: 2,
   });
   expect(onlySetup.goes).toContain("2 open changes");
@@ -1679,8 +1684,8 @@ it("MN102: Delete again starts from what the stopped deletion named: each part i
   expect(sameId.repoFates.docs).toBe("stays");
   const specialNames: ApplicationHoldings = {
     repos: [
-      { name: "constructor", canKeep: true },
-      { name: "toString", canKeep: true },
+      { name: "constructor", role: "project" as const, canKeep: true },
+      { name: "toString", role: "project" as const, canKeep: true },
     ],
     openChanges: 0,
   };
@@ -1698,11 +1703,14 @@ it("MN103: The setup files of a project whose only code they are, with nothing o
     placements: [{ projectId: "Z_RYE", kind: "mate", name: "Rye", deletable: true }],
     environments: [],
   });
-  const setupOnly = { repos: [{ name: "group", canKeep: false }], openChanges: 0 };
+  const setupOnly = {
+    repos: [{ name: "group", role: "setup" as const, canKeep: false }],
+    openChanges: 0,
+  };
   const withRepo = {
     repos: [
-      { name: "group", canKeep: false },
-      { name: "docs", canKeep: true },
+      { name: "group", role: "setup" as const, canKeep: false },
+      { name: "docs", role: "project" as const, canKeep: true },
     ],
     openChanges: 0,
   };
@@ -2150,29 +2158,26 @@ it("MN522: A Mate deleted before its project whose deletion HQ stops or ends fai
   ).toBe("waiting");
 });
 
-// witness: apps/web/src/components/zerops/deletion.logic.ts | const code = projectRepositories(detail); → const code = detail.repos?.filter((repo) => repo.name !== RECIPE_REPO);
-it("MN528: The Delete page lists the project's repositories as the Code tab lists them, and its setup files apart; breaks: Delete lists a utility's copy the Code tab never shows, or loses the setup files", () => {
+// witness: apps/web/src/components/zerops/deletion.logic.ts | badge: repo.role === "utility" ? "Utility copy" : "Repository", → badge: "Repository",
+it("MN+1: Delete names every repository it removes, with its role; breaks: Delete removes a utility's copy without saying it, or loses the setup files", () => {
   const sha = "a".repeat(40);
-  const repo = (name: string) => ({ name, mainHead: sha, updatedAt: "2026-12-08T10:00:00Z" });
-  const holdings = applicationHoldings({
-    repos: [repo("app"), repo("docs"), repo("group"), repo("mailpit")],
-    recipes: {
-      stage: {
-        state: "present",
-        mainHead: sha,
-        importYaml: `services:
-  - hostname: appstage
-    type: nodejs@22
-    buildFromGit: https://hq.example.test/git/org/team/app.git
-  - hostname: mailpit
-    type: go@1
-    buildFromGit: https://github.com/zeropsio/recipe-mailpit
-`,
-      },
-      production: { state: "absent" },
-    },
-    openChanges: [],
+  const repo = (name: string, role: RepositoryRole) => ({
+    name,
+    role,
+    github: null,
+    mainHead: sha,
+    updatedAt: "2026-12-08T10:00:00Z",
   });
-
-  expect(holdings?.repos.map(({ name }) => name)).toEqual(["app", "docs", "group"]);
+  const holdings = applicationHoldings(
+    [repo("app", "project"), repo(RECIPE_REPO, "setup"), repo("mailpit", "utility")],
+    [],
+  );
+  const rows = review(bakery({}), undefined, choice(), holdings).rows.filter(
+    (row) => row.kind === "code" || row.kind === "setup",
+  );
+  expect(rows.map(({ id, badge }) => [id, badge])).toEqual([
+    ["app", "Repository"],
+    ["mailpit", "Utility copy"],
+    [RECIPE_REPO, "Setup files"],
+  ]);
 });
