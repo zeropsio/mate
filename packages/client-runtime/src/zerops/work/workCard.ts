@@ -388,6 +388,14 @@ export interface ChangeWorkPeople {
   readonly holder: ProcessWho;
 }
 
+/** A person by HQ's user id, named by the reader's directory; one it no longer knows reads "Someone", never the raw id. */
+function namedPerson(
+  id: string,
+  person: ((userId: string) => string | undefined) | undefined,
+): ProcessPerson {
+  return { id, name: person?.(id) ?? PROCESS_STEP_WORDS.someone };
+}
+
 /**
  * Who a change's card, its sheet, its standing line and its Board row name, from HQ's facts and
  * what HQ offers the reader. Its move is the reader's where HQ offers them the step (Accept,
@@ -404,7 +412,7 @@ export function changeWorkPeople(
   offers: { readonly accept: boolean; readonly merge: boolean; readonly waits: boolean },
   reader: Pick<StandingReader, "mateName" | "userId" | "person">,
 ): ChangeWorkPeople {
-  const personOf = (id: string): ProcessPerson => ({ id, name: reader.person(id) ?? id });
+  const personOf = (id: string) => namedPerson(id, reader.person);
   const you: ProcessPerson =
     reader.userId === undefined
       ? { id: "", name: PROCESS_STEP_WORDS.you }
@@ -824,7 +832,7 @@ function acceptedOf(
     return version.acceptedBy === undefined || version.byRule === true
       ? { at: version.acceptedAt }
       : {
-          by: { id: version.acceptedBy, name: person?.(version.acceptedBy) ?? version.acceptedBy },
+          by: namedPerson(version.acceptedBy, person),
           at: version.acceptedAt,
         };
   const build = change.previewBuild;
