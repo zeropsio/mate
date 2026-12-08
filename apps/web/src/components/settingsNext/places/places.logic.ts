@@ -443,23 +443,27 @@ export function mateDevAddresses(
   );
 }
 
-/** One row of a band's services list: a service, or the project's core where it costs. */
+/** One row of a band's services list: a service, the project's core or the rest, where it costs. */
 export interface BandServiceRow extends ServiceLine {
-  /** What it cost over the last 30 days, where billing answered. */
-  readonly usd: number | undefined;
+  /** Its whole cents of the place's total (`placeSpend`), where billing answered. */
+  readonly cents: number | undefined;
 }
 
+/** The row of what a place cost outside the services its owner lists: services gone since. */
+const OTHER_SPEND = "other-spend";
+
 /**
- * A band's services list: each metered service in the topology's order with its cost where billing
- * answered, then the project's core only where it cost something; a free core is no row. Where
- * billing refused, failed or is still read no row names a cost: never a zero.
+ * A band's services list: each metered service in the topology's order with its cents where
+ * billing answered, then the project's core and what the place cost outside its listed services,
+ * each only where it cost a cent, so the rows add up to the band's total. Where billing refused,
+ * failed or is still read no row names a cost: never a zero.
  */
 export function bandServiceRows(
   resources: PlaceResources,
   spend: PlaceSpendRead | undefined,
 ): ReadonlyArray<BandServiceRow> {
-  const read = spend?.kind === "read" ? spend.services : [];
-  const costs = new Map(read.map(({ serviceId, usd }) => [serviceId, usd]));
+  const read = spend?.kind === "read" ? spend : undefined;
+  const costs = new Map(read?.services?.map(({ serviceId, cents }) => [serviceId, cents]));
   const rows = resources.services.map((service): BandServiceRow => ({
     serviceId: service.serviceId,
     name: service.hostname,
@@ -467,20 +471,26 @@ export function bandServiceRows(
     kind: `${service.hostname} · ${service.type}`,
     scaling: "scaling" in service ? service.scaling : undefined,
     usage: "usage" in service ? service.usage : "waiting",
-    usd: costs.get(service.serviceId),
+    cents: costs.get(service.serviceId),
   }));
-  const core = read.find((service) => service.core && service.usd > 0);
-  if (core === undefined) return rows;
+  if (read?.services === undefined) return rows;
+  const shown = new Set(rows.map(({ serviceId }) => serviceId));
+  const unmetered = (serviceId: string, name: string, cents: number): BandServiceRow => ({
+    serviceId,
+    name,
+    mark: "core",
+    kind: undefined,
+    scaling: undefined,
+    usage: undefined,
+    cents,
+  });
   return [
     ...rows,
-    {
-      serviceId: core.serviceId,
-      name: core.name ?? "core",
-      mark: "core",
-      kind: undefined,
-      scaling: undefined,
-      usage: undefined,
-      usd: core.usd,
-    },
+    ...read.services.flatMap((service) =>
+      shown.has(service.serviceId) || service.cents === 0
+        ? []
+        : [unmetered(service.serviceId, service.name, service.cents)],
+    ),
+    ...(read.otherCents === 0 ? [] : [unmetered(OTHER_SPEND, "Other", read.otherCents)]),
   ];
 }

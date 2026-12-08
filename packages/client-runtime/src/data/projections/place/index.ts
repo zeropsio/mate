@@ -22,27 +22,37 @@ import { settingsAccess } from "../settingsAccess.ts";
 import { addressesOfPlace } from "./applicationPlaces.ts";
 import { placeReadersOf } from "./placeReaders.ts";
 import { mateServicesOf, placeResourcesOf } from "./placeServices.ts";
-import { spendOfPlace } from "./placeSpend.ts";
+import { spendOfPlace, spendTotalsOfPlaces, type PlacesKey } from "./placeSpend.ts";
 
-/** One service of a place and what it cost over the last 30 days, in dollars. */
+/** One service of a place and its share of what the place cost over the last 30 days. */
 export interface ServiceSpend {
   readonly serviceId: string;
-  /** The service owner's name for it; `null` for a service billed in the window but gone since. */
-  readonly name: string | null;
+  /** The service owner's name for it. */
+  readonly name: string;
   /** Whether it is the project's core, the system service the place's topology leaves out. */
   readonly core: boolean;
-  readonly usd: number;
+  /** Its whole cents of the place's `totalCents`. */
+  readonly cents: number;
 }
 
+/**
+ * What a place cost, in whole cents a surface says as they are: the total rounded once, and its
+ * parts given their cents by largest remainder, so the parts as shown add up to the total as shown.
+ */
 export type PlaceSpendRead =
   | { readonly kind: "reading" }
   | { readonly kind: "unknown" }
   | {
       readonly kind: "read";
-      /** The place's services in the owner's order, then those billed but gone since. */
-      readonly services: ReadonlyArray<ServiceSpend>;
-      /** What the place cost outside any service, in dollars. */
-      readonly outsideServicesUsd: number;
+      /** What the place cost: the services' cents and `otherCents` add up to it. */
+      readonly totalCents: number;
+      /**
+       * The place's services in the owner's order; `undefined` while the owner has not listed them
+       * or withholds them, when the total stands alone.
+       */
+      readonly services: ReadonlyArray<ServiceSpend> | undefined;
+      /** What the place cost outside the services its owner lists: services gone since, or none. */
+      readonly otherCents: number;
     };
 
 /** What a place's line says of the place itself: the key a URL names it by, and what it is built from. */
@@ -244,12 +254,22 @@ export const mateServices: Projection<PlatformAccessKey, ReadonlyArray<MateServi
 };
 
 /**
- * `place.spend` · billing's read of the place's Zerops project, held while it is drawn · what each
- * service of the place cost over the last 30 days, in the service owner's order and names, and
- * what the place cost outside any service; unknown, never zero, where billing refused, failed or
- * answered in part.
+ * `place.spend` · billing's read of the place's Zerops project, held while it is drawn · what the
+ * place cost over the last 30 days and each of its services' share, in the service owner's order
+ * and names, in whole cents whose parts add up to the total; unknown, never zero, where billing
+ * refused, failed or answered in part.
  */
 export const placeSpend: Projection<ProjectKey, PlaceSpendRead> = spendOfPlace;
+
+/**
+ * `place.spend` of several places · billing's read of each place's Zerops project, held while it is
+ * drawn · each place's total in whole cents by its Zerops project, the figure its own services add
+ * up to (`placeSpend`); a place whose cost is not known has none.
+ */
+export const placeSpendTotals: Projection<
+  PlacesKey,
+  Readonly<Record<string, number>>
+> = spendTotalsOfPlaces;
 
 /** One Git Stage's readers: why HQ could not read them, else each repository's line by its name. */
 export interface StageReaders {

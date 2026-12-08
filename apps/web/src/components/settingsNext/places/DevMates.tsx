@@ -60,7 +60,7 @@ export function DevMateLine({
   addresses,
   onOpen,
   computer,
-  usd,
+  cents,
   chosen = false,
 }: {
   readonly name: string;
@@ -72,8 +72,8 @@ export function DevMateLine({
   readonly onOpen: (address: DevAddress["address"]) => void;
   /** Its computer among its project's services; none while they are read or where it runs none. */
   readonly computer: MateService | undefined;
-  /** What its computer cost over the last 30 days, where billing answered. */
-  readonly usd: number | undefined;
+  /** Its computer's whole cents of its project's last 30 days (`placeSpend`), where billing answered. */
+  readonly cents: number | undefined;
   /** The Mate the address names (`devMateOf`): its block is brought into view. */
   readonly chosen?: boolean;
 }) {
@@ -136,15 +136,15 @@ export function DevMateLine({
         </span>
         <NarrowScaling scaling={computer?.scaling} />
       </span>
-      <ServiceFigures line={computer ?? NO_COMPUTER} usd={usd} />
+      <ServiceFigures cents={cents} line={computer ?? NO_COMPUTER} />
     </Row>
   );
 }
 
-/** What each service cost, where billing answered for the place; none where it did not. */
+/** Each service's cents, where billing answered for the place; none where it did not. */
 function serviceCosts(spend: PlaceSpendRead): ReadonlyMap<string, number> | undefined {
-  return spend.kind === "read"
-    ? new Map(spend.services.map(({ serviceId, usd }) => [serviceId, usd]))
+  return spend.kind === "read" && spend.services !== undefined
+    ? new Map(spend.services.map(({ serviceId, cents }) => [serviceId, cents]))
     : undefined;
 }
 
@@ -196,7 +196,7 @@ function DevMate({
         face={{ ...face, state: "idle" }}
         render={reading.opens ? <Link {...mateSettingsLocation(groupId, member.key)} /> : undefined}
         name={name}
-        usd={computer === undefined ? undefined : costs?.get(computer.serviceId)}
+        cents={computer === undefined ? undefined : costs?.get(computer.serviceId)}
       />
       {(services ?? []).flatMap((service) =>
         service === computer
@@ -207,7 +207,7 @@ function DevMate({
                 key={service.serviceId}
                 led
                 line={service}
-                usd={costs?.get(service.serviceId)}
+                cents={costs?.get(service.serviceId)}
               />,
             ],
       )}

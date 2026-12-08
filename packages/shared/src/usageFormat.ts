@@ -21,6 +21,11 @@ export function formatUsd(value: number): string {
   return value > 0 && value < 0.01 ? "<$0.01" : CURRENCY.format(value);
 }
 
+/** Whole cents an owner already shared out (`placeSpend`), said as they are: never rounded again. */
+export function formatCents(cents: number): string {
+  return CURRENCY.format(cents / 100);
+}
+
 /** Native amounts retain their unit; display precision does not alter the recorded amount. */
 export function formatUsageCurrency(value: number, currency: string): string {
   if (currency === "USD") return formatUsd(value);

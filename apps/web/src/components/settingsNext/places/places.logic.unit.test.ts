@@ -295,7 +295,7 @@ it("SNL17: A Stage's or Production's band reads its version, then one address, i
   });
 });
 
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | usd: costs.get(service.serviceId), → usd: costs.get(service.serviceId) ?? 0,
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | cents: costs.get(service.serviceId), → cents: costs.get(service.serviceId) ?? 0,
 it("SNL18: Every place's band heads its 30 days' cost and each of its services ends with its own; a viewer Zerops refuses billing to sees no cost and no zero, while the services and their meters stay; breaks: a viewer without billing reads $0.00 beside every service, or a band names no cost", () => {
   const read = (state: "harbor-failing" | "harbor-no-billing") => {
     const container = document.createElement("div");
@@ -389,7 +389,7 @@ it("SNL25: A Stage's or Production's service is one row of its mark, name, scali
   expect(web?.textContent).not.toContain("0.46");
 });
 
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | const core = read.find((service) => service.core && service.usd > 0); → const core = read.find((service) => service.core);
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | shown.has(service.serviceId) || service.cents === 0 → shown.has(service.serviceId)
 it("SNL26: A place's core is a row of its band, after its services, only where it cost something; breaks: every band shows a free core, or a paid core's cost is missing from its band", () => {
   const resources: PlaceResources = {
     kind: "known",
@@ -415,20 +415,21 @@ it("SNL26: A place's core is a row of its band, after its services, only where i
       diskGb: { used: 1, limit: 5 },
     },
   };
-  const spend = (coreUsd: number) =>
+  const spend = (coreCents: number) =>
     ({
       kind: "read",
+      totalCents: 150 + coreCents,
       services: [
-        { serviceId: "svc-api", name: "api", core: false, usd: 1.5 },
-        { serviceId: "svc-core", name: "core", core: true, usd: coreUsd },
+        { serviceId: "svc-api", name: "api", core: false, cents: 150 },
+        { serviceId: "svc-core", name: "core", core: true, cents: coreCents },
       ],
-      outsideServicesUsd: 0,
+      otherCents: 0,
     }) as const;
-  const rows = (coreUsd: number) =>
-    bandServiceRows(resources, spend(coreUsd)).map(({ serviceId, usd }) => [serviceId, usd]);
-  expect(rows(0)).toEqual([["svc-api", 1.5]]);
-  expect(rows(10)).toEqual([
-    ["svc-api", 1.5],
-    ["svc-core", 10],
+  const rows = (coreCents: number) =>
+    bandServiceRows(resources, spend(coreCents)).map(({ serviceId, cents }) => [serviceId, cents]);
+  expect(rows(0)).toEqual([["svc-api", 150]]);
+  expect(rows(1000)).toEqual([
+    ["svc-api", 150],
+    ["svc-core", 1000],
   ]);
 });

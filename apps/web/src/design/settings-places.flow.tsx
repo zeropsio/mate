@@ -1,4 +1,4 @@
-import type { AddressDomain, PlaceAddresses, PlaceTotals } from "@t3tools/client-runtime/data";
+import type { AddressDomain, PlaceAddresses } from "@t3tools/client-runtime/data";
 import type { PlaceSpendRead } from "@t3tools/client-runtime/data/projections/place";
 import type { ComponentProps } from "react";
 
@@ -19,7 +19,7 @@ import type {
 import { DevMateLine, DevMatesList } from "~/components/settingsNext/places/DevMates";
 import { ServiceLineRow } from "~/components/settingsNext/places/PlaceServiceList";
 import { PlacePageLink } from "~/components/settingsNext/SettingsSubPage";
-import { PlacesView } from "~/components/settingsNext/places/PlacesView";
+import { PlacesView, type PlacesSpend } from "~/components/settingsNext/places/PlacesView";
 import { ServicesByPlaceView } from "~/components/settingsNext/places/ServicesByPlace";
 import { Button } from "~/components/ui/button";
 import { Page } from "~/components/ui/page";
@@ -444,30 +444,31 @@ const harborStageResources = {
   ],
   total: harborUsage(0.04, 0.1, 0),
 } satisfies PlaceResources;
-/** What each place of Harbor cost over the last 30 days. */
+/** What each place of Harbor cost over the last 30 days, each Stage and Production in cents. */
 const harborSpend = {
-  devUsd: 6.69,
-  byProject: { "platform-production": 12.4, "platform-stage": 0.45, "platform-stage-eu": 0.38 },
-  byMate: { juno: 6.69 },
-} satisfies PlaceTotals;
+  dev: { devUsd: 6.69, byMate: { juno: 6.69 } },
+  cents: { "platform-production": 1240, "platform-stage": 45, "platform-stage-eu": 38 },
+} satisfies PlacesSpend;
 const harborServiceSpend = {
   kind: "read",
+  totalCents: 1240,
   services: [
-    { serviceId: "harbor-web", name: "web", core: false, usd: 8.12 },
-    { serviceId: "harbor-api", name: "api", core: false, usd: 4.06 },
+    { serviceId: "harbor-web", name: "web", core: false, cents: 812 },
+    { serviceId: "harbor-api", name: "api", core: false, cents: 406 },
     // A Serious core costs: it is a row of the band.
-    { serviceId: "harbor-core", name: "core", core: true, usd: 0.22 },
+    { serviceId: "harbor-core", name: "core", core: true, cents: 22 },
   ],
-  outsideServicesUsd: 0,
+  otherCents: 0,
 } satisfies PlaceSpendRead;
 const harborStageServiceSpend = {
   kind: "read",
+  totalCents: 45,
   services: [
-    { serviceId: "harbor-stage-web", name: "web", core: false, usd: 0.45 },
+    { serviceId: "harbor-stage-web", name: "web", core: false, cents: 45 },
     // A Lightweight core costs nothing: no row.
-    { serviceId: "harbor-stage-core", name: "core", core: true, usd: 0 },
+    { serviceId: "harbor-stage-core", name: "core", core: true, cents: 0 },
   ],
-  outsideServicesUsd: 0,
+  otherCents: 0,
 } satisfies PlaceSpendRead;
 const weatherReaders = {
   failed: undefined,
@@ -703,10 +704,10 @@ const devMates = (
       onOpen={() => {}}
       render={<a href="?state=dev-mates" />}
       name="Theo"
-      usd={0.0113}
+      cents={1}
     />
     {theoParts.map((service, at) => (
-      <ServiceLineRow key={service.serviceId} led line={service} usd={[0.0038, 0.002][at]} />
+      <ServiceLineRow key={service.serviceId} led line={service} cents={[1, 0][at]} />
     ))}
     <DevMateLine
       addresses={[]}
@@ -716,7 +717,7 @@ const devMates = (
       onOpen={() => {}}
       render={<a href="?state=dev-mates" />}
       name="Auto"
-      usd={1.6208}
+      cents={162}
     />
   </DevMatesList>
 );

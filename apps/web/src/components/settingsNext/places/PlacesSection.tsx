@@ -1,7 +1,9 @@
 import { applicationEnvironments } from "@t3tools/client-runtime/zerops";
+import { placeSpendTotals } from "@t3tools/client-runtime/data/projections/place";
 import { stageStanding } from "@t3tools/client-runtime/data";
 import { placeLine } from "@t3tools/client-runtime/zerops/work/placeLine";
-import { useState, type ComponentProps } from "react";
+import { Atom } from "effect/reactivity";
+import { useMemo, useState, type ComponentProps } from "react";
 import { Button } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
 import { Spinner } from "~/components/ui/spinner";
@@ -14,6 +16,7 @@ import { useProjectSpend } from "~/components/zerops/projects/ProjectSpend";
 import { ReadAccessAsk } from "~/components/zerops/projects/ReadAccessRequests";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { toastManager } from "~/lib/toasts";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
@@ -220,19 +223,32 @@ export function PlacesSection({
   );
 }
 
+const NO_TOTALS = Atom.make<Readonly<Record<string, number>>>({});
+
 /**
  * The bands and Services by place with what each place cost: read only while the bands, not a
- * place's page, show.
+ * place's page, show. A Stage or Production says the total its own services add up to.
  */
 function PlacesWithSpend(
   props: Omit<ComponentProps<typeof PlacesView>, "spend" | "servicesByPlace">,
 ) {
   const { places } = useProjectSpend({ appId: props.groupId });
+  const orgId = useAccountOrgId();
+  const placed = props.places.flatMap(({ projectId }) =>
+    projectId === undefined ? [] : [projectId],
+  );
+  const placedKey = placed.join(",");
+  const key = useMemo(
+    () => (orgId === null ? null : { orgId, projectIds: placedKey.split(",").filter(Boolean) }),
+    [orgId, placedKey],
+  );
+  const cents = useProjection(placeSpendTotals, key, NO_TOTALS);
+  const spend = useMemo(() => ({ dev: places, cents }), [places, cents]);
   return (
     <PlacesView
       {...props}
-      servicesByPlace={<ServicesByPlaceRead groupId={props.groupId} spend={places} />}
-      spend={places}
+      servicesByPlace={<ServicesByPlaceRead groupId={props.groupId} spend={spend} />}
+      spend={spend}
     />
   );
 }

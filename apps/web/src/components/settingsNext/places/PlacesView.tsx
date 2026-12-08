@@ -1,7 +1,7 @@
 import type { PlaceTotals } from "@t3tools/client-runtime/data";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { PHASE_WORDS, PLACE_STOP, PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { formatUsd } from "@t3tools/shared/usageFormat";
+import { formatCents, formatUsd } from "@t3tools/shared/usageFormat";
 import { ArrowUpRightIcon, GlobeIcon } from "lucide-react";
 import { Fragment, useCallback, type ComponentType, type ReactNode } from "react";
 
@@ -26,6 +26,16 @@ import {
 } from "./places.logic";
 
 type PlacesRead = "reading" | "known" | "unavailable";
+
+/**
+ * What each place cost over the last 30 days: Dev and each of its Mates from the project's spend
+ * (`placeTotals`), each Stage and Production the whole cents its services add up to
+ * (`placeSpendTotals`), by its Zerops project. A place whose cost is not known has none.
+ */
+export interface PlacesSpend {
+  readonly dev: Pick<PlaceTotals, "devUsd" | "byMate"> | undefined;
+  readonly cents: Readonly<Record<string, number>>;
+}
 type PlaceAction = { readonly control?: ReactNode; readonly line?: ReactNode };
 
 export function PlacesView({
@@ -52,8 +62,8 @@ export function PlacesView({
   readonly mates?: ReactNode;
   readonly stageSetup?: PlaceAction | undefined;
   readonly actions?: (place: SettingsPlaceRow) => PlaceAction | undefined;
-  /** What each place cost over the last 30 days (`placeTotals`); none where it is not known. */
-  readonly spend?: PlaceTotals | undefined;
+  /** What each place cost over the last 30 days; none where it is not known. */
+  readonly spend?: PlacesSpend | undefined;
   readonly information: ComponentType<PlaceInformationProps>;
   /** Services by place, above the bands. */
   readonly servicesByPlace?: ReactNode;
@@ -66,8 +76,8 @@ export function PlacesView({
   }
   const chosen = placeOf(places, place);
   // A place whose cost is not known says none: never a zero.
-  const spentIn = (usd: number | undefined) =>
-    usd === undefined ? undefined : <PlaceSpend usd={usd} />;
+  const spentIn = (said: string | undefined) =>
+    said === undefined ? undefined : <PlaceSpend said={said} />;
   const hasStage = places.some(({ kind }) => kind === "stage");
   const stageSlot = hasStage ? "Another Stage" : "No Stage";
   const band = (row: SettingsPlaceRow) => {
@@ -95,7 +105,7 @@ export function PlacesView({
           action={
             row.projectId !== undefined ? (
               <>
-                {spentIn(spend?.byProject[row.projectId])}
+                {spentIn(saidCents(spend?.cents[row.projectId]))}
                 <SettingsPlatformLink href={zeropsProjectUrl(row.projectId)} />
               </>
             ) : repository === undefined ? undefined : (
@@ -158,7 +168,7 @@ export function PlacesView({
       {servicesByPlace}
       <section className="grid min-w-0 grid-cols-1 gap-2" data-settings-place-band="dev">
         <SectionHeader
-          action={spentIn(spend?.devUsd)}
+          action={spentIn(saidUsd(spend?.dev?.devUsd))}
           mark={<PlaceMark kind="dev" />}
           title={PLACE_WORDS.dev}
         />
@@ -176,12 +186,15 @@ export function PlacesView({
   );
 }
 
+const saidUsd = (usd: number | undefined) => (usd === undefined ? undefined : formatUsd(usd));
+const saidCents = (cents: number | undefined) =>
+  cents === undefined ? undefined : formatCents(cents);
+
 /** What a place cost over the last 30 days, in its band's head beside its one outward link. */
-function PlaceSpend({ usd }: { readonly usd: number }) {
+function PlaceSpend({ said }: { readonly said: string }) {
   return (
     <Text className="whitespace-nowrap px-2" data-place-spend="" variant="meta">
-      <span className="font-medium text-foreground tabular-nums">{formatUsd(usd)}</span> last 30
-      days
+      <span className="font-medium text-foreground tabular-nums">{said}</span> last 30 days
     </Text>
   );
 }

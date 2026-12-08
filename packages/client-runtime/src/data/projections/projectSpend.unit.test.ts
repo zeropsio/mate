@@ -201,18 +201,12 @@ it("PJ242: A place's service costs are billing's 30 days grouped by service, nam
   const place = placeSpend.derive(reads, { orgId: "org", projectId: PLACE });
   const total = computeSpend.derive(reads, { orgId: "org", projectIds: [PLACE] });
   if (place.kind !== "read" || total.kind !== "read") throw new Error("both reads are held");
-  const servicesUsd = place.services.reduce((sum, service) => sum + service.usd, 0);
   expect({
-    services: place.services.map((service) => [service.name, service.usd.toFixed(4)]),
-    sum: (servicesUsd + place.outsideServicesUsd).toFixed(6),
+    services: place.services?.map((service) => service.name),
+    total: place.totalCents,
   }).toEqual({
-    services: [
-      ["apppool", "1.6983"],
-      ["appstage", "0.7173"],
-      ["core", "0.0000"],
-      ["zcp", "4.2950"],
-    ],
-    sum: total.usd.reduce((sum, usd) => sum + usd, 0).toFixed(6),
+    services: ["apppool", "appstage", "core", "zcp"],
+    total: Math.round(total.usd.reduce((sum, usd) => sum + usd, 0) * 100),
   });
 });
 
@@ -226,9 +220,41 @@ it("PJ249: A place's service costs name which one is its project's core, the sys
     projectId: PLACE,
   });
   if (place.kind !== "read") throw new Error("the read is held");
-  expect(place.services.filter((service) => service.core).map((service) => service.name)).toEqual([
+  expect(place.services?.filter((service) => service.core).map((service) => service.name)).toEqual([
     "core",
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeSpend.ts | parts[at] = (parts[at] ?? 0) + 1; → parts[at] = parts[at] ?? 0;
+it("PJ+1: A place's services as shown add up to its total as shown: the total is rounded to the cent once and its services take their cents by largest remainder; breaks: Places says a place cost $0.39 over services that read $0.19 and $0.19", () => {
+  const place = placeSpend.derive(
+    readsOf([
+      ...placeServices,
+      placeRead({
+        firstDay: "2026-11-09",
+        lastDay: "2026-12-08",
+        byService: { "svc-apppool": 0.194, "svc-appstage": 0.194 },
+        outsideServices: 0,
+        complete: true,
+      }),
+    ]),
+    { orgId: "org", projectId: PLACE },
+  );
+  if (place.kind !== "read") throw new Error("the read is held");
+  expect({
+    total: place.totalCents,
+    services: place.services?.map((service) => [service.name, service.cents]),
+    other: place.otherCents,
+  }).toEqual({
+    total: 39,
+    services: [
+      ["apppool", 20],
+      ["appstage", 19],
+      ["core", 0],
+      ["zcp", 0],
+    ],
+    other: 0,
+  });
 });
 
 // witness: packages/client-runtime/src/data/families/placeSpend.ts | (listing.totalHits == null || listing.totalHits <= listing.items.length), → (listing.totalHits == null || listing.totalHits >= listing.items.length),

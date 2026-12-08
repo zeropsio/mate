@@ -5,7 +5,7 @@ import {
   type ServicesByPlaceColumn,
   type ServicesByPlaceRow,
 } from "@t3tools/client-runtime/data/projections/project";
-import { formatUsd } from "@t3tools/shared/usageFormat";
+import { formatCents, formatUsd } from "@t3tools/shared/usageFormat";
 import { Atom } from "effect/reactivity";
 import type { ComponentProps } from "react";
 
@@ -26,7 +26,7 @@ import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 
 import type { PlacesView } from "./PlacesView";
 
-/** What each place and each Mate cost: the bands' own figures (`placeTotals`). */
+/** What each place and each Mate cost: the bands' own figures. */
 type Spend = ComponentProps<typeof PlacesView>["spend"];
 
 const NO_TABLE = Atom.make<ServicesByPlace | undefined>(undefined);
@@ -48,15 +48,13 @@ export function ServicesByPlaceRead({
   return table === undefined ? null : <ServicesByPlaceView spend={spend} table={table} />;
 }
 
-/** A column's cost: Dev's or its project's, none while it is not known. */
+/** A column's cost, as its band says it: Dev's or its project's, none while it is not known. */
 function columnCost(column: ServicesByPlaceColumn, spend: Spend) {
-  const usd =
-    spend === undefined || column.cost === undefined
-      ? undefined
-      : column.cost.kind === "dev"
-        ? spend.devUsd
-        : spend.byProject[column.cost.projectId];
-  return usd === undefined ? undefined : formatUsd(usd);
+  if (spend === undefined || column.cost === undefined) return undefined;
+  if (column.cost.kind === "dev")
+    return spend.dev === undefined ? undefined : formatUsd(spend.dev.devUsd);
+  const cents = spend.cents[column.cost.projectId];
+  return cents === undefined ? undefined : formatCents(cents);
 }
 
 function CellWords({
@@ -89,7 +87,8 @@ const mateCost = (
   row: ServicesByPlaceRow,
   column: ServicesByPlaceColumn | undefined,
   spend: Spend,
-) => (row.mate === undefined || column?.cost?.kind !== "dev" ? undefined : spend?.byMate[row.mate]);
+) =>
+  row.mate === undefined || column?.cost?.kind !== "dev" ? undefined : spend?.dev?.byMate[row.mate];
 
 const COST_ROW = "Last 30 days";
 
@@ -106,7 +105,7 @@ export function ServicesByPlaceView({
   readonly spend: Spend;
 }) {
   const { columns, rows } = table;
-  const costs = spend !== undefined;
+  const costs = columns.some((column) => columnCost(column, spend) !== undefined);
   return (
     <section className="flex min-w-0 flex-col gap-2" data-services-by-place="">
       <SectionHeader

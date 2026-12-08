@@ -1,5 +1,5 @@
 import { serviceDashboardUrl } from "@t3tools/client-runtime/zerops/gui";
-import { formatUsd } from "@t3tools/shared/usageFormat";
+import { formatCents } from "@t3tools/shared/usageFormat";
 import {
   ArchiveIcon,
   DatabaseIcon,
@@ -103,12 +103,12 @@ function ServiceMarkTile({ mark }: { readonly mark: ServiceMark }) {
  */
 export function ServiceLineRow({
   line,
-  usd,
+  cents,
   led = false,
   ...props
 }: {
   readonly line: ServiceLine;
-  readonly usd: number | undefined;
+  readonly cents: number | undefined;
   readonly led?: boolean;
 } & Record<`data-${string}`, string>) {
   const name =
@@ -133,7 +133,7 @@ export function ServiceLineRow({
         <span className="flex min-w-0 text-body text-foreground">{name}</span>
         <NarrowScaling scaling={line.scaling} />
       </span>
-      <ServiceFigures line={line} usd={usd} />
+      <ServiceFigures cents={cents} line={line} />
     </Row>
   );
 }
@@ -153,10 +153,11 @@ export function NarrowScaling({ scaling }: { readonly scaling: string | undefine
  */
 export function ServiceFigures({
   line,
-  usd,
+  cents,
 }: {
   readonly line: Pick<ServiceLine, "scaling" | "usage">;
-  readonly usd: number | undefined;
+  /** Its whole cents of its place's total (`placeSpend`). */
+  readonly cents: number | undefined;
 }) {
   return (
     <>
@@ -169,9 +170,9 @@ export function ServiceFigures({
         <ResourceMeterCells usage={line.usage} />
       )}
       <Text className="text-end" variant="meta">
-        {usd === undefined ? null : (
+        {cents === undefined ? null : (
           <span className="text-foreground tabular-nums" data-place-service-spend="">
-            {formatUsd(usd)}
+            {formatCents(cents)}
           </span>
         )}
       </Text>
@@ -180,8 +181,8 @@ export function ServiceFigures({
 }
 
 /**
- * A band's services as plain rows under one CPU, RAM and Disk head; the core is a row only where
- * it cost something.
+ * A band's services as plain rows under one CPU, RAM and Disk head; the core and what the place
+ * cost outside its listed services are rows only where they cost a cent.
  */
 export function PlaceServiceList({ rows }: { readonly rows: ReadonlyArray<BandServiceRow> }) {
   return (
@@ -191,8 +192,8 @@ export function PlaceServiceList({ rows }: { readonly rows: ReadonlyArray<BandSe
           <ServiceLineRow
             data-place-service={row.serviceId}
             key={row.serviceId}
+            cents={row.cents}
             line={row}
-            usd={row.usd}
           />
         ))}
       </ServiceListGrid>
