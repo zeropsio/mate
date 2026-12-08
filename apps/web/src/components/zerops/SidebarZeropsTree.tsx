@@ -366,8 +366,7 @@ const NO_COMING: ReadonlyArray<ZeropsGroupPendingMember> = [];
 /**
  * One project's flow, as the menu needs it beside its application's flow: each declared
  * environment's row by its Zerops project, its changes' standings and its releases — as HQ tells
- * it to the person. Nothing here merges or
- * releases: that is the review's (R1).
+ * it to the person. Nothing here merges or releases: that is the review's (R1).
  */
 export interface SidebarProjectFlow {
   readonly repos?: ReadonlyArray<import("@t3tools/shared/hqChanges").RepoListEntry> | undefined;
