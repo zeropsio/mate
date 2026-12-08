@@ -1306,7 +1306,8 @@ export function ChangeReviewView({
   // Where HQ stands its work, read as every surface reads it (`changeWorkStep`).
   const hqStep = changeWorkStep(change, {}, standingReader);
   const workState = hqStep.state;
-  const work = workState === undefined || workState === "unknown" ? "making" : workState;
+  // A Work state HQ has not said, or says is unknown, stands nowhere: no stop, no step.
+  const work = workState === "unknown" ? undefined : workState;
   // Who it names, as the work's card in the conversation names them (`changeWorkPeople`).
   // Merge is the reader's where this read offers it, or where HQ's Work, read live, already gives
   // the checked change's turn to the reader while this read of the change was made before.
@@ -1407,7 +1408,10 @@ export function ChangeReviewView({
         return;
     }
   };
-  const stopAt = workLine(work, workGoesLive(props.delivery?.ladder));
+  const stopAt =
+    work === undefined
+      ? { stops: [], at: -1 }
+      : workLine(work, workGoesLive(props.delivery?.ladder));
   const steps = process === undefined ? [] : processSteps(process, reader).steps;
   const waits = steps.some((step) => step.kind === "person");
   // HQ's Work gave the reader a step this read of the change cannot press yet: read it again,

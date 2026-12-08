@@ -1,4 +1,4 @@
-next: ZV574
+next: ZV575
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -400,4 +400,4 @@ next: ZV574
 - ZV570 — However narrow the pill, the project's part holds its name or its mark, and after it the version or nothing: never an empty part and never a version alone; breaks: on a 390 phone with no version yet the project's part folds to an empty capsule cut by the pill's end
 - ZV571 — The place words name Dev, the Mates' own projects, apart from Draft, Preview, Stage and Production; breaks: the band holding each Mate's Draft and Preview reads as one of the places it holds or follows
 - ZV572 — The project's repositories are every repository HQ holds, one no runtime builds from included, except the recipe's own and a utility's copy, which a person's GitHub connection lists again; breaks: the Code tab hides a repository the Delete page deletes with the project
-- ZV+1 — An open change navigation lists keeps the Work verdict of the application's detail; breaks: the Code tab names it Change #4 while Overview names its Work
+- ZV574 — An open change navigation lists keeps the Work verdict of the application's detail; breaks: the Code tab names it Change #4 while Overview names its Work

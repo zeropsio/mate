@@ -21,7 +21,7 @@ import { changeWorkStep } from "./work/workStep.ts";
 import { changeWorkTitle } from "./work/workTitle.ts";
 
 // witness: packages/client-runtime/src/zerops/projectFlow.ts | ...detail, → ...detail, work: undefined,
-it("ZV+1: An open change navigation lists keeps the Work verdict of the application's detail; breaks: the Code tab names it Change #4 while Overview names its Work", () => {
+it("ZV574: An open change navigation lists keeps the Work verdict of the application's detail; breaks: the Code tab names it Change #4 while Overview names its Work", () => {
   const { work: _work, ...open } = navigationStandingLiteral(
     4,
     "weather redesign",
