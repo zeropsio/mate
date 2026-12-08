@@ -10,11 +10,16 @@ const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 /**
  * The cap in whole GiB, what counts against it and the cap in bytes (`capGiB × 2³⁰`, the home's
  * `about.storage.limitBytes`): HQ's answer to a read and to a set, as the repository stands.
+ * `billedGiB` is the bucket's quota, what Zerops bills on the organization's account (HQ never
+ * lowers it, so it may stay above a lowered cap), and `priceUsdPer30Days` that quota at Zerops'
+ * object-storage rate, in dollars: HQ owns the rate.
  */
 export const HqRepoStorage = Schema.Struct({
   capGiB: Count,
   usedBytes: Count,
   limitBytes: Count,
+  billedGiB: Count,
+  priceUsdPer30Days: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
 });
 export type HqRepoStorage = typeof HqRepoStorage.Type;
 

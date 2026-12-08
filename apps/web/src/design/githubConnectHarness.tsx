@@ -303,7 +303,13 @@ function Upkeep({ kind }: { readonly kind: string }) {
                   ? { state: "withheld" }
                   : {
                       state: "known",
-                      answer: { capGiB: 5, usedBytes: 110592, limitBytes: 5368709120 },
+                      answer: {
+                        capGiB: 5,
+                        usedBytes: 110592,
+                        limitBytes: 5368709120,
+                        billedGiB: 1,
+                        priceUsdPer30Days: 0.02,
+                      },
                       busy: false,
                       failed: false,
                     },

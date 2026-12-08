@@ -1,4 +1,4 @@
-next: ZV558
+next: ZV562
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -385,3 +385,7 @@ next: ZV558
 - ZV551 — Without a current Mate the pill stands no Mate part, and the Board, the project and Release keep their order; breaks: a pill with no Mate stands an empty Mate part ahead of the Board
 - ZV552 — A reader who only reads along in a colleague's Mate sees none of its crewmates asking, at work or not: what its crews need waits on its owner; breaks: a watcher's pill and its crews' popover mark a colleague's crew as waiting on them, a need they cannot answer
 - ZV557 — A place row and an address group read the stop's ladder word; Stage reads Merged [d_db1637e1]
+- ZV558 — An empty repository has room under its limit and reads the 1 GiB Zerops bills for it at HQ's price; breaks: a new application's repository reads as not counted, so neither its usage nor its room shows
+- ZV559 — A repository under 90 % of its limit reads its usage of the limit and the quota HQ says Zerops bills, at HQ's price, with no limit consequence; breaks: the billed size is derived from the usage, so a repository whose history was cut reads cheaper than its bill
+- ZV560 — A repository from 90 % of its limit on reads near it and says what the limit does to a push; breaks: a repository at exactly 90 % gets no warning before its pushes fail
+- ZV561 — A repository at its limit reads full, not near, and says what the limit does to a push; breaks: a repository whose pushes are already refused reads as only near its limit

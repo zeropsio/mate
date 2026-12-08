@@ -6,6 +6,7 @@ import {
   gitOverview,
   type CodeStanding,
 } from "@t3tools/client-runtime/zerops";
+import { currentStorage } from "@t3tools/client-runtime/zerops/gitBrowse/home";
 import type { GitHomeAbout } from "@t3tools/shared/hqGitBrowse/home";
 import {
   readyDraftReader,
@@ -306,7 +307,7 @@ function Harness() {
               about={
                 <GitRepoFacts
                   about={about}
-                  storage={<GitRepositoryStorage storage={about.storage} />}
+                  storage={<GitRepositoryStorage storage={currentStorage(about.storage, null)} />}
                 />
               }
             >

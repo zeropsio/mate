@@ -1,5 +1,7 @@
-import { repositoryStorage } from "@t3tools/client-runtime/zerops/gitBrowse/home";
-import type { GitHomeAbout } from "@t3tools/shared/hqGitBrowse/home";
+import {
+  repositoryStorage,
+  type RepositoryStorageFacts,
+} from "@t3tools/client-runtime/zerops/gitBrowse/home";
 import type { ReactNode } from "react";
 import { Badge } from "~/components/ui/badge";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -11,7 +13,7 @@ export function GitRepositoryStorage({
   storage,
   control,
 }: {
-  readonly storage: GitHomeAbout["storage"];
+  readonly storage: RepositoryStorageFacts;
   readonly control?: ReactNode;
 }) {
   const said = repositoryStorage(storage);
