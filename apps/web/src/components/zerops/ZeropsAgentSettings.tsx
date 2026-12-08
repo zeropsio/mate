@@ -26,6 +26,7 @@ import { useAgentLoginCancel } from "~/zerops/useAgentLoginCancel";
 import { useAgentSignOut } from "~/zerops/useAgentSignOut";
 import { useMateLogins } from "~/zerops/useMateLogins";
 import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
+import { useMateSigners } from "~/zerops/useMateSignIn";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 
 import { AgentSettingsRow } from "./AgentSettingsRow";
@@ -79,6 +80,7 @@ export function ZeropsAgentSettings({
     projectId === undefined ? EMPTY : hqMateOverviewAtom(projectId),
     (answer) => (snapshot === null ? answer?.logins : undefined),
   );
+  const signers = useMateSigners(projectId);
   const mainId = useAtomValue(
     projectId === undefined ? EMPTY : hqMateOverviewAtom(projectId),
     (answer) => (signInDemanded ? answer?.main?.id : undefined),
@@ -164,7 +166,7 @@ export function ZeropsAgentSettings({
       </ZeropsAgentAuthCard>
     );
   } else {
-    const recorded = recordedAgentRows(recordedAgentSignIns(digest), viewer, nameOf);
+    const recorded = recordedAgentRows(recordedAgentSignIns(digest, signers), viewer, nameOf);
     const unknown = authView.unknown;
     if (recorded.length === 0 && unknown === null && openCode === null) return null;
     content = (

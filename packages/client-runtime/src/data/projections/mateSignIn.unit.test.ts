@@ -133,7 +133,7 @@ it("PJ212: The live login reports progress once the Mate's overview says it need
   registry.dispose();
 });
 
-// witness: packages/client-runtime/src/data/projections/mateSignIn.ts | ownerUserId: person?.ownerUserId, → ownerUserId: person?.ownerUserId ?? mate?.madeBy,
+// witness: packages/client-runtime/src/data/projections/mateSignIn.ts | mine: person?.mine, → mine: person?.mine || mate?.madeBy === key.viewer,
 it("PJ213: A Mate with no HQ owner waits on nobody even when its maker can sign in", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);

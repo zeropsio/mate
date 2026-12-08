@@ -10,15 +10,12 @@
  *
  * @module data/projections/hqProjectPeople
  */
-import type { ZeropsUserId } from "@t3tools/contracts";
-
 import type { MateProjectKey } from "./mateAttention.ts";
 import type { PlacementValue } from "../families/hqNavigation.ts";
 
 import { placementsScope } from "../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
-import { hqMateLogins } from "./hqMates.ts";
 import { zeropsPeople } from "./zeropsPeople.ts";
 
 /** A Mate's owner: HQ's user id, as the member list names them. */
@@ -51,8 +48,6 @@ export interface HqProjectPeople {
    * Who last signed each login in, by login id, signed out since or not: whether anybody has.
    */
   readonly everSignedIn: PlacementValue["everSignedIn"] | undefined;
-  /** Current login signers from the Mate's overview, on the per-project read. */
-  readonly loginSigners?: Readonly<Record<string, ZeropsUserId>> | undefined;
 }
 
 /** A placement's person facts as the reader may read them (`HqProjectPeople`). */
@@ -105,7 +100,7 @@ export const hqProjectPeople: Projection<string, Readonly<Record<string, HqProje
   equals: sameValue,
 };
 
-/** One project's person facts, with the current login signers from its Mate's overview. */
+/** One project's person facts. */
 export const hqProjectPerson: Projection<MateProjectKey, HqProjectPeople | undefined> = {
   name: "hqProjectPerson",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
@@ -113,16 +108,7 @@ export const hqProjectPerson: Projection<MateProjectKey, HqProjectPeople | undef
     if (!read.members(placementsScope(orgId)).ids.includes(projectId)) return undefined;
     const placement = read.fact("placement", projectId);
     if (placement.kind !== "known") return undefined;
-    const logins = hqMateLogins.derive(read, { orgId, projectId });
-    const loginSigners =
-      logins === undefined
-        ? undefined
-        : Object.fromEntries(
-            Object.entries(logins).flatMap(([key, login]) =>
-              login.present && !login.token && login.signedInBy ? [[key, login.signedInBy]] : [],
-            ),
-          );
-    return { ...peopleOf(read, orgId, placement.value), loginSigners };
+    return peopleOf(read, orgId, placement.value);
   },
   equals: sameValue,
 };

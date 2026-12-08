@@ -6,7 +6,6 @@ import { ZEROPS_AGENT_NAMES } from "./agentSignIn.ts";
 interface MateSignInLogin {
   readonly state?: ZeropsLoginState | undefined;
   readonly token: boolean;
-  readonly signedInBy: string | null;
   readonly present: boolean;
 }
 
@@ -14,24 +13,27 @@ function loginAuthorized(login: MateSignInLogin): boolean {
   return login.state === "authorized";
 }
 
-export function mateLoginSigner(login: MateSignInLogin): string | null {
-  return !login.token && loginAuthorized(login) ? login.signedInBy : null;
-}
+/** Who signs each login in now, as HQ says it (`signedInNow`): API tokens and expired logins none. */
+export type MateSigners = Readonly<Record<string, string>>;
 
 export type RecordedAgentSignIn =
   | { readonly agentId: ZeropsAgentId; readonly kind: "key" }
   | { readonly agentId: ZeropsAgentId; readonly kind: "personal"; readonly signer: string };
 
-/** The agent sign-ins HQ can name while the Mate's own feed is unavailable. */
+/**
+ * The agent sign-ins HQ can name while the Mate's own feed is unavailable: a key from its logins, a
+ * person only as HQ's `signedInNow` names them.
+ */
 export function recordedAgentSignIns(
   logins: Readonly<Record<string, MateSignInLogin>> | undefined,
+  signers: MateSigners | undefined,
 ) {
   return ZeropsAgentId.literals.flatMap<RecordedAgentSignIn>((agentId) => {
     const login = logins?.[agentId];
     if (login === undefined) return [];
     if (login.present && login.token) return [{ agentId, kind: "key" }];
-    const signer = mateLoginSigner(login);
-    return signer === null ? [] : [{ agentId, kind: "personal", signer }];
+    const signer = signers?.[agentId];
+    return signer === undefined ? [] : [{ agentId, kind: "personal", signer }];
   });
 }
 
@@ -59,11 +61,16 @@ export type MateSignInStanding =
 
 export const UNKNOWN_MATE_SIGN_IN: MateSignInStanding = { kind: "unknown" };
 
-/** The Mate reports whether it needs a sign-in. HQ names the person and their entry. */
+/**
+ * The Mate reports whether it needs a sign-in. HQ names the person, their entry, whether the Mate
+ * is theirs (`mine`) and who signs each login in now (`signers`).
+ */
 export function mateSignInStanding(input: {
   readonly viewer: string | undefined;
   readonly entry: HqMateEntry | undefined;
   readonly ownerUserId: string | null | undefined;
+  readonly mine: boolean | undefined;
+  readonly signers: MateSigners | undefined;
   readonly everSignedIn: boolean;
   readonly automated: boolean;
   readonly identity: Pick<OverviewIdentity, "signIn" | "runsWithoutSignIn"> | undefined;
@@ -71,7 +78,7 @@ export function mateSignInStanding(input: {
   readonly signingIn: boolean;
 }): MateSignInStanding {
   const logins = Object.entries(input.logins ?? {});
-  const recorded = recordedAgentSignIns(input.logins);
+  const recorded = recordedAgentSignIns(input.logins, input.signers);
   const agentLogins: MateAgentLogins = {
     signedInAgents: recorded.flatMap(({ agentId, kind }) => (kind === "personal" ? [agentId] : [])),
     keyAgents: recorded.flatMap(({ agentId, kind }) => (kind === "key" ? [agentId] : [])),
@@ -89,14 +96,16 @@ export function mateSignInStanding(input: {
     return {
       kind: "signed-in",
       viewerCanRun: logins.some(
-        ([, login]) => loginAuthorized(login) && (login.token || login.signedInBy === input.viewer),
+        ([agentId, login]) =>
+          (login.token && loginAuthorized(login)) ||
+          (input.viewer !== undefined && input.signers?.[agentId] === input.viewer),
       ),
       ...agentLogins,
     };
   }
 
   const canSignIn = input.entry === "operates";
-  const waitsOnViewer = input.viewer !== undefined && input.ownerUserId === input.viewer;
+  const waitsOnViewer = input.mine === true;
   const need =
     input.everSignedIn ||
     logins.some(([, login]) => login.state === "needs-reauth" || login.state === "reconnect")

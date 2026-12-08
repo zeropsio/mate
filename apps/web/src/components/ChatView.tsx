@@ -361,7 +361,7 @@ import { useMatePersona } from "./persona/useMatePersonaAsk";
 import { ConversationPersonaSheet } from "./persona/PersonaSheet";
 import type { ComposerPersonaInput } from "./persona/useComposerPersona";
 import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
-import { useMateSignIn } from "~/zerops/useMateSignIn";
+import { useMateSignIn, useMateSigners } from "~/zerops/useMateSignIn";
 import { useMateStandUp } from "~/zerops/useMateStandUp";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
 import { ExpandedImageDialog } from "./chat/ExpandedImageDialog";
@@ -614,6 +614,7 @@ function ConversationView(props: ChatViewProps) {
   } = props;
   const admissionProject = useEnvironmentProjectRef(environmentId);
   const admissionPeople = useHqProjectPerson(admissionProject?.projectId ?? "");
+  const admissionSigners = useMateSigners(admissionProject?.projectId);
   const conversationOffers = useMateConversationOffers(environmentId, admissionPeople?.entry);
   const watching = conversationOffers.read && !conversationOffers.write;
   const reach = useMateReach(environmentId);
@@ -2339,7 +2340,7 @@ function ConversationView(props: ChatViewProps) {
     mateName: admissionMate.kind === "mate" ? admissionMate.mate.name : "This Mate",
     // It runs on the organization's key: no sign-in, and with no agent to run, it says so.
     automated: automatedHere,
-    hqSigners: admissionPeople?.signedInNow,
+    hqSigners: admissionSigners,
     mateSignIn: signInStanding,
     owner:
       admissionMate.kind === "nobody" || admissionPeople?.owned === false

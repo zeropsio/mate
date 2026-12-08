@@ -771,6 +771,11 @@ export const HqNavigationProject = Schema.Struct({
   /** What HQ offers this reader on the project (`set_up_mate`); absent for none. */
   offers: Schema.optionalKey(Schema.Array(Schema.String)),
   person: HqPersonFacts,
+  /**
+   * Login ID to the person signed in with it now, API tokens excluded: HQ's one answer to who
+   * signs the Mate's agents. Absent while the organisation view does not know the Mate's project.
+   */
+  signedInNow: Schema.optionalKey(Schema.Record(Schema.String, ZeropsUserId)),
   /** Login ID to its latest known person, including saved history after sign-out. */
   everSignedIn: Schema.Record(Schema.String, ZeropsUserId),
 });

@@ -271,8 +271,8 @@ next: ZV577
 - ZV382 — A colleague who cannot stop a Draft's running Preview build sees its build standing in place of the author's name
 - ZV384 — The conversation can replay a superseded release when successful deploy receipts cover every released entry, and names the target of a completed rollback
 - ZV386 — An automated Mate or a Mate with a ready agent that needs no sign-in never asks for a personal sign-in
-- ZV387 — A token or the viewer's own recorded login can run for them, while a colleague's recorded login still counts as signed in
-- ZV390 — A first sign-in is offered to an operator and waits on the person the Mate names
+- ZV387 — A token, or a login HQ names the viewer as signing in now, can run for them, while a login HQ names a colleague for cannot
+- ZV390 — A first sign-in is offered to an operator and waits on the reader only where HQ says the Mate is theirs
 - ZV391 — A recorded login that needs reconnection or reauthorization still asks for sign-in again
 - ZV394 — A Mate's next turn hears which production version was restored by a rollback and the release that restored it
 - ZV396 — A personal credential without a signer opens the normal provider sign-in, while a recorded credential still requires confirmation to replace
@@ -358,7 +358,7 @@ next: ZV577
 - ZV555 — An agent's own standing answers each sign-in state its card row shows with the row's label, tone and action, so a lapsed login asks to be signed in again rather than recorded and the project's API key is never a personal sign-in
 - ZV520 — A change's move is held by the reader where it asks them, else by the first person HQ names next — the reader where it names them among others — else by its Mate while HQ names it or its Draft is in the making, and by nobody once merged, live or ended or while any merger or an Owner or Admin may move it; breaks: a row shows a colleague's face where the move is the reader's, or a merged change still shows someone holding it
 - ZV521 — An application's work goes on from Merged to Live while Mate delivers its production or HQ has not yet said, and ends at Merged where its production is deployed outside Mate or there is none; breaks: every open row draws a Live stop the Board has no lane for, or a line drops a stop at merge
-- ZV522 — A Mate's sign-in summary names agents with a current personal signer and omits token and relinking logins
+- ZV522 — A Mate's sign-in summary names the agents HQ names a current signer for, and omits token logins and logins HQ names nobody for, an expired personal login included
 - ZV524 — A Mate's app bar counts on the Board exactly the tasks the Board's Backlog files, by HQ's verdict on a task's work where HQ gives one, else by its own record, so never a task taken into a Mate; breaks: the pill says Board 2 while the Backlog shows 1, counting a queued task whose work already went live, or counts a task already taken into a Mate
 - ZV525 — A task taken into a Mate and not started counts as its "+N" waiting its turn, never as In progress, while a started one with no Draft yet counts In progress once and its crew's question inks that stop; breaks: a waiting task inflates In progress, or a crew's question stays quiet on the pill
 - ZV553 — A Mate's app bar lets its words go first, in one order (the stops' names, the project's name, Board's word, the crews' "+N", Release's word, the Mate's name), then its version, the stops' two-figure slots, the cluster's size, the hairlines between its parts and last the taken tasks' "+N"; before each step it draws its parts closer at the width it measured closer at that step, and goes only as far as the width needs; breaks: the project's name goes before the stops' names, a wide column folds anything, or a pill drawn closer is taken to save at every step what it saves unfolded and spills its column

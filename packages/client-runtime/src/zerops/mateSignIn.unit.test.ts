@@ -16,6 +16,8 @@ const input = {
   viewer: "owner",
   entry: "operates",
   ownerUserId: "owner",
+  mine: true,
+  signers: undefined,
   everSignedIn: false,
   automated: false,
   identity: needed,
@@ -25,7 +27,6 @@ const input = {
 const signedOut = {
   state: "not-authorized",
   token: false,
-  signedInBy: null,
   present: false,
 } as const;
 const authorized = { ...signedOut, state: "authorized", present: true } as const;
@@ -36,7 +37,8 @@ it("ZV515: An unread Mate sign-in verdict stays unknown even when a login row ha
     mateSignInStanding({
       ...input,
       identity: {},
-      logins: { "claude-code": { ...authorized, signedInBy: "owner" } },
+      logins: { "claude-code": authorized },
+      signers: { "claude-code": "owner" },
     }).kind,
   ).toBe("unknown");
 });
@@ -57,17 +59,21 @@ it("ZV386: An automated Mate or a Mate with a ready agent that needs no sign-in 
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateSignIn.ts | login.token || login.signedInBy === input.viewer → login.signedInBy === input.viewer
-it("ZV387: A token or the viewer's own recorded login can run for them, while a colleague's recorded login still counts as signed in", () => {
+// witness: packages/client-runtime/src/zerops/mateSignIn.ts | input.signers?.[agentId] === input.viewer), → input.signers?.[agentId] !== undefined),
+it("ZV387: A token, or a login HQ names the viewer as signing in now, can run for them, while a login HQ names a colleague for cannot", () => {
   const rows = [
-    [{ ...authorized, signedInBy: "owner" }, true],
-    [{ ...authorized, signedInBy: "colleague" }, false],
-    [{ ...authorized, token: true }, true],
-    [{ ...authorized, state: "registering", signedInBy: "owner" }, false],
+    [authorized, { "claude-code": "owner" }, true],
+    [authorized, { "claude-code": "colleague" }, false],
+    [{ ...authorized, token: true }, {}, true],
   ] as const;
-  for (const [login, viewerCanRun] of rows) {
+  for (const [login, signers, viewerCanRun] of rows) {
     expect(
-      mateSignInStanding({ ...input, identity: signedIn, logins: { "claude-code": login } }),
+      mateSignInStanding({
+        ...input,
+        identity: signedIn,
+        logins: { "claude-code": login },
+        signers,
+      }),
     ).toMatchObject({
       kind: "signed-in",
       viewerCanRun,
@@ -111,17 +117,23 @@ it("ZV517: An extra subscription still registering without a check leaves the Ma
 });
 
 // witness: packages/client-runtime/src/zerops/mateSignIn.ts | (kind === "personal" ? [agentId] : []) → [agentId]
-it("ZV522: A Mate's sign-in summary names agents with a current personal signer and omits token and relinking logins", () => {
+it("ZV522: A Mate's sign-in summary names the agents HQ names a current signer for, and omits token logins and logins HQ names nobody for, an expired personal login included", () => {
   const logins = {
-    codex: { ...authorized, signedInBy: "colleague" },
-    "claude-code": { ...authorized, signedInBy: "owner" },
-    cursor: { ...authorized, token: true, signedInBy: "owner" },
-    antigravity: { ...authorized, state: "reconnect", signedInBy: "owner" },
+    codex: authorized,
+    "claude-code": authorized,
+    cursor: { ...authorized, token: true },
+    antigravity: { ...authorized, state: "needs-reauth" },
     grok: authorized,
   } as const;
+  const signers = { codex: "colleague", "claude-code": "owner" };
   for (const runsWithoutSignIn of [false, true]) {
     expect(
-      mateSignInStanding({ ...input, identity: { ...signedIn, runsWithoutSignIn }, logins }),
+      mateSignInStanding({
+        ...input,
+        identity: { ...signedIn, runsWithoutSignIn },
+        logins,
+        signers,
+      }),
     ).toMatchObject({ signedInAgents: ["claude-code", "codex"] });
   }
 });
@@ -162,17 +174,18 @@ it("ZV573: A Mate's agent summary names the agents on an API key, an automated M
   expect(mateAgentSummary({ kind: "unknown" })).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/mateSignIn.ts | const canSignIn = input.entry === "operates"; → const canSignIn = input.ownerUserId === input.viewer;
-it("ZV390: A first sign-in is offered to an operator and waits on the person the Mate names", () => {
+// witness: packages/client-runtime/src/zerops/mateSignIn.ts | const waitsOnViewer = input.mine === true; → const waitsOnViewer = input.viewer !== undefined && input.ownerUserId === input.viewer;
+it("ZV390: A first sign-in is offered to an operator and waits on the reader only where HQ says the Mate is theirs", () => {
   const rows = [
-    ["operates", "owner", true, true],
-    ["operates", "colleague", true, false],
-    ["watches", "owner", false, true],
-    ["read_only", "colleague", false, false],
+    ["operates", "owner", true, true, true],
+    ["operates", "owner", false, true, false],
+    ["operates", "colleague", false, true, false],
+    ["watches", "owner", true, false, true],
+    ["read_only", "colleague", false, false, false],
   ] as const;
-  for (const [entry, ownerUserId, canSignIn, waitsOnViewer] of rows) {
+  for (const [entry, ownerUserId, mine, canSignIn, waitsOnViewer] of rows) {
     expect(
-      mateSignInStanding({ ...input, entry, ownerUserId, logins: { codex: signedOut } }),
+      mateSignInStanding({ ...input, entry, ownerUserId, mine, logins: { codex: signedOut } }),
     ).toMatchObject({
       kind: "needs-sign-in",
       need: "first-sign-in",
@@ -188,7 +201,7 @@ it("ZV391: A recorded login that needs reconnection or reauthorization still ask
     expect(
       mateSignInStanding({
         ...input,
-        logins: { codex: { ...authorized, state, signedInBy: "owner" } },
+        logins: { codex: { ...authorized, state } },
       }),
     ).toMatchObject({ kind: "needs-sign-in", need: "sign-in-again" });
   }

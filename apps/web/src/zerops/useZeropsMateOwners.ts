@@ -17,7 +17,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect } from "react";
 
 import { zeropsAccountDisplay, zeropsInitials } from "@t3tools/client-runtime/zerops";
 
@@ -225,6 +225,5 @@ export function useWaitsOnViewer(): (projectId: string) => boolean {
 
 /** A row's own owner/login facts: other projects cannot invalidate it. */
 export function useHqProjectPerson(projectId: string) {
-  const person = useAtomValue(hqProjectPersonAtom(projectId));
-  return useMemo(() => person && { ...person, signedInNow: person.loginSigners }, [person]);
+  return useAtomValue(hqProjectPersonAtom(projectId));
 }

@@ -8,6 +8,7 @@ import {
   UNKNOWN_MATE_SIGN_IN,
   type MateSignInStanding,
 } from "../../zerops/mateSignIn.ts";
+import type { PlacementValue } from "../families/hqNavigation.ts";
 import { sameValue } from "./equal.ts";
 import { hqMateOverview } from "./hqMates.ts";
 import { mateFeed } from "./mateFeeds.ts";
@@ -23,6 +24,19 @@ function linkedEnvironment(read: ProjectionReads, { orgId, projectId }: MateProj
   return undefined;
 }
 
+/** Who signs each of a Mate's logins in now, as HQ says it (`signedInNow`); none while unread. */
+export const mateSigners: Projection<MateProjectKey, PlacementValue["signedInNow"] | undefined> = {
+  name: "mateSigners",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  equals: sameValue,
+  derive: (read, { orgId, projectId }) => {
+    if (!read.members(placementsScope(orgId)).ids.includes(projectId)) return undefined;
+    const record = read.fact("placement", projectId);
+    if (record.kind !== "known") return undefined;
+    return record.value.signedInNow;
+  },
+};
+
 /** Every Mate surface reads this same standing. HQ's overview covers tabs without a Mate link. */
 export const mateSignIn: Projection<
   MateProjectKey & { readonly viewer: string | undefined },
@@ -36,7 +50,7 @@ export const mateSignIn: Projection<
       return UNKNOWN_MATE_SIGN_IN;
     const record = read.fact("placement", key.projectId);
     if (record.kind !== "known") return UNKNOWN_MATE_SIGN_IN;
-    const { person, mate, everSignedIn } = record.value;
+    const { person, mate, everSignedIn, signedInNow } = record.value;
     const overview = hqMateOverview.derive(read, key);
     const environmentId = linkedEnvironment(read, key) ?? overview?.identity?.environmentId;
     const auth =
@@ -64,6 +78,8 @@ export const mateSignIn: Projection<
       viewer: key.viewer,
       entry: person?.entry,
       ownerUserId: person?.ownerUserId,
+      mine: person?.mine,
+      signers: signedInNow,
       everSignedIn: Object.keys(everSignedIn ?? {}).length > 0,
       automated: mate?.automated === true,
       identity: overview?.identity,
