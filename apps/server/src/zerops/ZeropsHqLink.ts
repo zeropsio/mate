@@ -28,8 +28,8 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *   credentials and an automated Mate's keys, each held at its version (`ZeropsLinkValues`) once
  *   its writer kept it; the hello names those versions, and HQ sends only another.
  * - **Down:** the Mate's state as HQ holds it, kept here for whoever asks and handed on to
- *   `ZeropsAutomation` (whether the Mate is automated); the raw `mate` of every state, decoded or
- *   not, is kept by `ZeropsMateStateFile` where zcp reads it; tickets (`ticket`), each with the role HQ read for
+ *   `ZeropsAutomation` (whether the Mate is automated); every state, decoded or not, marks the
+ *   link up in `ZeropsMateStateFile`, where zcp reads it; tickets (`ticket`), each with the role HQ read for
  *   its person at Zerops, kept and answered `ticket-ack`, or not at all when the key it came
  *   under was refused, which closes the link and leaves HQ to answer it; the
  *   Mate's Git credential (`git-credential`), handed on to
@@ -144,12 +144,7 @@ import { ZeropsLogins } from "./ZeropsLogins.ts";
 import { ZeropsMateAttention } from "./ZeropsMateAttention.ts";
 import { ZeropsMateUpdate } from "./ZeropsMateUpdate.ts";
 import { makeChiefRestart } from "./ZeropsChiefRestart.ts";
-import {
-  HeardMate,
-  makeMateStateFile,
-  type MateLinkEnd,
-  type MateStateFile,
-} from "./ZeropsMateStateFile.ts";
+import { makeMateStateFile, type MateLinkEnd, type MateStateFile } from "./ZeropsMateStateFile.ts";
 import { ZeropsGitCredential } from "./ZeropsGitCredential.ts";
 import { ZeropsObserveCredentialFile } from "./ZeropsObserveCredentialFile.ts";
 import { ZeropsMateKey, type ZeropsMateKeyReader } from "./ZeropsMateKey.ts";
@@ -375,7 +370,7 @@ interface ZeropsHqLinkOptions {
   readonly observeCredential?: (credential: string | null) => Effect.Effect<boolean>;
   /** The fingerprint of the Observe credential held now, read afresh for every dial; HQ mints none while it names a live one. */
   readonly observeFingerprint?: Effect.Effect<Option.Option<string>>;
-  /** Keeps every state HQ sends, and how the link stands, where zcp reads them; none: no file. */
+  /** Keeps how the link stands where zcp reads it; none: no file. */
   readonly mateState?: Pick<MateStateFile, "linked" | "notLinked">;
   /** Hands on HQ's `chief` value at its version: the project its mark names, or none. */
   readonly chief?: (version: number, projectId: string | null) => Effect.Effect<void>;
@@ -565,9 +560,9 @@ const makeInventoryReporter = (source: InventorySource) =>
     };
   });
 
-/** The `mate` a `state` frame carries, read past what of it this build cannot decode. */
+/** A `state` frame, read past what of it this build cannot decode. */
 const decodeHeardState = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ type: Schema.Literal("state"), mate: HeardMate })),
+  Schema.fromJsonString(Schema.Struct({ type: Schema.Literal("state") })),
 );
 /** The task a `task` frame names, read past what of it the Mate cannot decode. */
 const decodeNamedTask = Schema.decodeUnknownOption(
@@ -1098,13 +1093,13 @@ export const makeZeropsHqLink = (
           if (event._tag === "close") return event.close;
           if (event._tag !== "message") continue;
           const frame = event.frame;
-          // The raw frame, ahead of the decode: a state a newer HQ sent still reaches zcp.
+          // The raw frame, ahead of the decode: a state a newer HQ sent still says the link is up.
           const stated =
             Result.isFailure(frame) || frame.success.type === "state"
               ? decodeHeardState(event.raw)
               : Option.none();
           if (Option.isSome(stated) && options.mateState !== undefined) {
-            yield* options.mateState.linked(stated.value.mate, event.at);
+            yield* options.mateState.linked(event.at);
           }
           if (Result.isSuccess(frame)) yield* receive(frame.success);
           else if (Option.isSome(stated)) {
@@ -1413,7 +1408,7 @@ export const layer = (
       const mateState =
         zerops.mateStateFile === undefined
           ? undefined
-          : yield* makeMateStateFile(zerops.mateStateFile, zerops.projectId);
+          : yield* makeMateStateFile(zerops.mateStateFile);
       return yield* makeZeropsHqLink({
         hqOrigin: zerops.hqOrigin,
         serviceId: zerops.serviceId ?? zerops.hostname ?? "",
