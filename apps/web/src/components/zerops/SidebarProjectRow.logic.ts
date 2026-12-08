@@ -7,7 +7,8 @@
  * A project with one visible Mate is that Mate's row, "Project · Mate". With several, one row
  * shares their faces and opens their rows. With no visible Mate, including under Mine, the
  * project stands alone. Each row's marks end its title line (`rowMarks`).
- * What needs the viewer rises to the project's row: the asking face leads and the line says the ask.
+ * What needs the viewer rises to the project's row: the asking face leads and, while the group is
+ * folded, the line says the ask; open, its Mates' rows say it, and the group's row has no line.
  *
  * Pure: no React, no store, no clock.
  */

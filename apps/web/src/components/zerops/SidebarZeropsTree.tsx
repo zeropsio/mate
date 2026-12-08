@@ -2573,11 +2573,15 @@ interface GroupLeadInput<T extends RosterCandidate> {
   readonly asks: boolean;
 }
 
-/** A group's own first-line words and second line: its name, its lead's time, its lead's words. */
+/**
+ * A group's own first-line words and second line: its name, its lead's time, and, folded, its
+ * lead's words. Open, its Mates' rows under it say each one's state, so its row says none of it.
+ */
 function GroupRowWords<T extends RosterCandidate>({
   name,
   mates,
   lead,
+  open,
   mark,
   render,
   asksMore,
@@ -2591,6 +2595,8 @@ function GroupRowWords<T extends RosterCandidate>({
   /** How many Mates it holds: said after its name to whoever cannot see the faces. */
   readonly mates: number;
   readonly lead: GroupLeadInput<T>;
+  /** Its Mates' rows stand under it, each saying its own state. */
+  readonly open: boolean;
   /** Asks of the viewer behind the lead's: " · 1 more". */
   readonly asksMore: number;
   readonly timestampFormat: TimestampFormat;
@@ -2649,7 +2655,7 @@ function GroupRowWords<T extends RosterCandidate>({
         </>
       }
       line={
-        state.second.kind === "none" ? (
+        open ? undefined : state.second.kind === "none" ? (
           // Its lead's conversations still being read: the line's place held, as a Mate's own row
           // holds it (`mateRowHeldLines`), so the rows under a project never move when it is read
           // (a row with no line is 63 px, with one 66).
@@ -2716,9 +2722,9 @@ function KeyedGroupRowWords<T extends RosterCandidate>(
 /**
  * A project of several Mates (the owner, 2026-10-12: "when more it would be project and it would
  * expand instead of going to detail (or expanding and going to detail if only one of the mates is
- * yours)"): one row — its Mates' faces together, the project's name, its tags, and its lead's line
- * — whose press opens its Mates under it, and the viewer's one Mate with them where exactly one is
- * theirs; another press folds them, the conversation staying open. Folded around the open
+ * yours)"): one row — its Mates' faces together, the project's name, its tags, and, folded, its
+ * lead's line — whose press opens its Mates under it, and the viewer's one Mate with them where
+ * exactly one is theirs; another press folds them, the conversation staying open. Folded around the open
  * conversation it wears the list's band. Its mark — the project's page — takes its time's place
  * under the pointer, as a Mate's do (`rowTitleEnd`).
  */
@@ -2824,7 +2830,11 @@ function ProjectGroupRow<T extends RosterCandidate>({
           return lead === undefined ? (
             <Row
               lineInSubgrid
-              line={`${String(mates)} Mates${pendingNeedsAttention ? " · setup needs attention" : " coming up"}`}
+              line={
+                open
+                  ? undefined
+                  : `${String(mates)} Mates${pendingNeedsAttention ? " · setup needs attention" : " coming up"}`
+              }
               lead={cluster}
               meta={
                 <>
@@ -2846,6 +2856,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
               mark={cluster}
               mates={mates}
               name={name}
+              open={open}
               render={<button {...button} />}
               timestampFormat={timestampFormat}
             />
@@ -2857,6 +2868,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
               mark={cluster}
               mates={mates}
               name={name}
+              open={open}
               render={<button {...button} />}
               timestampFormat={timestampFormat}
             />
