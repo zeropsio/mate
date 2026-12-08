@@ -205,7 +205,7 @@ import type { MateComing, MenuTree } from "@t3tools/client-runtime/data";
 import { mateFace } from "~/zerops/mateFace.logic";
 import { useMateFaceWatch, useMateRestartSaid } from "~/zerops/useMateMoments";
 import { useStopDeploymentsShown } from "~/zerops/projectFlows";
-import { useMateWaits, useNeedsYou, workAsksOf } from "~/zerops/useNeedsYou";
+import { useNeedsYou, useNeedsYouByMate } from "~/zerops/useNeedsYou";
 import { useStopDeploymentDemand } from "~/zerops/accountForge";
 import { findInventoryProjectRef, useInventoryRead } from "~/zerops/inventoryContext";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -788,7 +788,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   const viewer = useZeropsSessionOptional()?.user?.id;
   const person = useHqPersonNames(accountOrgId ?? undefined);
   const { items: needsItems } = useNeedsYou();
-  const mateWaits = useMateWaits();
+  const needsByMate = useNeedsYouByMate();
   const needsByApp = useMemo(() => {
     const apps = new Map<string, Array<Extract<NeedsYouItem, { appId: string }>>>();
     for (const item of needsItems) {
@@ -1766,7 +1766,9 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     });
     // One Mate's row, as its project's (solo), under its open group (kid), or in no project.
     // The Work asks of the reader as Needs you holds them for this application.
-    const workAsks = Object.fromEntries(workAsksOf(appWaits));
+    const workAsks = Object.fromEntries(
+      appWaits.flatMap((item) => (item.kind === "work" ? [[item.sourceKey, item.ask]] : [])),
+    );
     const standingOf = (item: T) =>
       currentWorkLine(item.project.hq?.mate, changesByMate.get(item.project.id) ?? [], workAsks, {
         mateName: rowName(mateFacts, item.project.id),
@@ -1946,7 +1948,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       leadReading({
         projectId: item.project.id,
         activity: getActivity?.(item),
-        waits: mateWaits(item.project.id),
+        waits: needsByMate[item.project.id]?.count ?? 0,
         freeAutomated: mateAutomation(item.project.hq?.mate)?.task === null,
       }),
     );

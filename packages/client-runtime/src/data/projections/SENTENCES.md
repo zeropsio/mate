@@ -1,4 +1,4 @@
-next: PJ276
+next: PJ277
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -241,4 +241,4 @@ next: PJ276
 - PJ264 — Services by place sets each service of the application in its order beside what Dev, each Stage and Production run of it, and a dash where a place runs none; breaks: a service Stage lacks reads as running there, or the rows lose the application's order
 - PJ265 — Services by place gives each Mate in Dev its own row reading its computer, and a place with no Zerops project a column with nothing in it; breaks: a team whose Mates run only their computers loses the table, or a Git Stage reads as running a service
 - PJ275 — The Mates in no application are those HQ lists there, but the reader's own Chief HQ marks among them, which the menu's header draws; breaks: the own Chief is listed beside the header, or the menu draws a Mate HQ does not list
-- PJ+1 — A failed release reads failed to everyone who sees the project, whoever pressed it and whether or not a next release is offered; breaks: the pill hides a failed release from a colleague, or once HQ offers nothing to release
+- PJ276 — A failed release reads failed to everyone who sees the project, whoever pressed it and whether or not a next release is offered; breaks: the pill hides a failed release from a colleague, or once HQ offers nothing to release

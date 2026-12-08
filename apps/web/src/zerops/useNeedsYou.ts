@@ -7,10 +7,10 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import { Atom } from "effect/reactivity";
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
-import { useAccountDataOptional } from "./accountData";
+import { useAccountDataOptional, useAccountOrgId, useProjection } from "./accountData";
 
 export const NO_WAITS: ReadonlyArray<NeedsYouItem> = [];
 const EMPTY = Atom.make<NeedsYouRead>({ items: NO_WAITS, count: 0, byMate: {}, whole: false });
@@ -69,16 +69,12 @@ export function useMateWaitingChanges(projectId: string | undefined): ReadonlySe
   );
 }
 
+const UNREAD_NEEDS_YOU = Atom.make({ items: [], count: 0, byMate: {}, whole: false });
+
 /**
- * How much of Needs you waits on the reader through each Mate (`needsYou.byMate`): the one count a
- * Mate's row, face, rail tile and its project's lead read.
+ * What waits on the reader through each Mate (`needsYou.byMate`), from the reader's door: the one
+ * answer a Mate's row, face, rail tile and its project's lead read.
  */
-export function useMateWaits(): (projectId: string) => number {
-  const source = useNeedsYouAtom();
-  const atom = useMemo(
-    () => Atom.make((get) => get(source).byMate).pipe(Atom.withEquality(sameValue)),
-    [source],
-  );
-  const byMate = useAtomValue(atom);
-  return useCallback((projectId: string) => byMate[projectId]?.count ?? 0, [byMate]);
+export function useNeedsYouByMate() {
+  return useProjection(needsYou, useAccountOrgId(), UNREAD_NEEDS_YOU).byMate;
 }

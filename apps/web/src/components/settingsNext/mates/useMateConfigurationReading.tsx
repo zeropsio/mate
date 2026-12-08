@@ -49,7 +49,7 @@ import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { comingMember } from "~/zerops/menuRows";
 import { sharedBirthPresentation, useSharedBirths } from "~/zerops/sharedBirths";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
-import { useMateNeedsYou, workAsksOf } from "~/zerops/useNeedsYou";
+import { useNeedsYouByMate } from "~/zerops/useNeedsYou";
 import { useMateUpdating } from "~/zerops/useMateMoments";
 import {
   useMateAwayNow,
@@ -109,8 +109,16 @@ export function useSettingsMateState(
     appId == null || !showsWork ? undefined : apps[appId],
   );
   // Its Work asks of the reader as Needs you holds them for it.
-  const waits = useMateNeedsYou(projectId);
-  const asks = useMemo(() => Object.fromEntries(workAsksOf(waits)), [waits]);
+  const waits = useNeedsYouByMate()[projectId]?.items;
+  const asks = useMemo(
+    () =>
+      waits === undefined
+        ? undefined
+        : Object.fromEntries(
+            waits.flatMap((item) => (item.kind === "work" ? [[item.sourceKey, item.ask]] : [])),
+          ),
+    [waits],
+  );
   const userId = useZeropsSessionOptional()?.user?.id;
   const person = usePersonNames(useAccountOrgId() ?? undefined);
   const work = !showsWork
