@@ -105,7 +105,11 @@ it("PJ245: Each place's 30 days, each Stage and Production its project's compute
     door: [placesUsd?.toFixed(6), series.totalUsd.toFixed(6)],
     refused: placeTotals(parts, compute, { kind: "unknown" }),
   }).toEqual({
-    places: { devUsd: 3.75, byProject: { s1: 3, s2: 3.2, prod: 14.1 } },
+    places: {
+      devUsd: 3.75,
+      byProject: { s1: 3, s2: 3.2, prod: 14.1 },
+      byMate: { m1: 1.5, m2: 0 },
+    },
     door: ["24.050000", "24.050000"],
     refused: undefined,
   });

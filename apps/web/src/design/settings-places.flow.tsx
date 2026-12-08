@@ -435,6 +435,7 @@ const harborStageResources = {
 const harborSpend = {
   devUsd: 6.69,
   byProject: { "platform-production": 12.4, "platform-stage": 0.45, "platform-stage-eu": 0.38 },
+  byMate: { "platform-theo": 6.69 },
 } satisfies PlaceTotals;
 const harborServiceSpend = {
   kind: "read",
