@@ -1,57 +1,36 @@
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
-import { UNREAD_REPOSITORIES, useProjectOffers } from "~/zerops/projectDoor";
-import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
-import { Atom } from "effect/reactivity";
-import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import {
+  projectMatesInOrder,
+  type ProjectMate,
+} from "@t3tools/client-runtime/data/projections/mate";
 import type { NeedsYouItem, ReadAccessRead } from "@t3tools/client-runtime/data";
 import { workReference } from "@t3tools/shared/hqWork";
-import { useMemo } from "react";
+import { Atom } from "effect/reactivity";
 
-import {
-  OpenOverviewWork,
-  Overview,
-  OverviewStepButton,
-  type OverviewStep,
-} from "~/components/settingsNext/overview/Overview";
-import {
-  mateCardAddresses,
-  overviewDevLine,
-  overviewNextStep,
-} from "~/components/settingsNext/overview/overview.logic";
 import { useSettingsPlaceRows } from "~/components/settingsNext/places/useSettingsPlaceRows";
-import { useAddMateDoor } from "~/zerops/addMateDoor";
+import { OverviewCodeRow } from "~/components/zerops/github/GithubRepoRows";
+import { useOverviewAccess } from "~/components/zerops/projects/ProjectPeople";
+import { useProjectSpend } from "~/components/zerops/projects/ProjectSpend";
+import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
-import { useAddMate } from "~/zerops/newMate";
 import { useOpenPutLive } from "~/zerops/placeSheet";
+import { UNREAD_REPOSITORIES, useProjectOffers } from "~/zerops/projectDoor";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
-import { useNeedsYou } from "~/zerops/useNeedsYou";
 import { useNowMs } from "~/zerops/useNowMs";
-import { OverviewCodeRow } from "./github/GithubRepoRows";
-import {
-  OverviewMateCards,
-  overviewMateAddresses,
-  overviewMateDoors,
-  OverviewMateRows,
-  OverviewPlaces,
-} from "./project/ProjectPageBody";
-import { OverviewAccessView, useOverviewAccess } from "./projects/ProjectPeople";
-import { ProjectSpendRowView, useProjectSpend } from "./projects/ProjectSpend";
-import type {
-  ProjectPageSlot,
-  ProjectsFlowGroup,
-  ZeropsProjectsFlowProps,
-} from "./projects/ZeropsProjectsFlow";
-import { useApplicationAddresses } from "./system/useApplicationAddresses";
-import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
-import { ZeropsProjectsContent } from "./ZeropsProjectsPage";
 
-const NO_SEARCH = {};
-const NO_MATES = [] as const;
-const MATE_CELLS = 6;
+import { OpenOverviewWork, Overview, OverviewStepButton, type OverviewStep } from "./Overview";
+import { OverviewCostDoor, OverviewMatesDoor, OverviewPeopleDoor } from "./OverviewDoors";
+import { overviewDevLine, overviewNextStep } from "./overview.logic";
+import { OverviewPlaces } from "./OverviewPlaces";
 
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
 
+/**
+ * The project's Overview over its owners' reads: the next step, where the app runs, and one door
+ * a tab.
+ */
 export function ProjectOverview({
   application,
   groupId,
@@ -66,77 +45,18 @@ export function ProjectOverview({
   readonly readOnly: boolean;
   readonly waits: ReadonlyArray<NeedsYouItem>;
 }) {
-  const project = useMemo(
-    (): ProjectPageSlot => ({
-      groupId,
-      render: ({ entry, props }) => (
-        <ProjectOverviewRead
-          application={application}
-          entry={entry}
-          groupId={groupId}
-          props={props}
-          readRequests={readRequests}
-          readOnly={readOnly}
-          waits={waits}
-        />
-      ),
-    }),
-    [application, groupId, readRequests, readOnly, waits],
-  );
-  return <ZeropsProjectsContent project={project} search={NO_SEARCH} />;
-}
-
-function ProjectOverviewRead<T>({
-  application,
-  entry,
-  groupId,
-  props,
-  readRequests,
-  readOnly,
-  waits,
-}: {
-  readonly application: ApplicationPlaces;
-  readonly entry: ProjectsFlowGroup<T> | undefined;
-  readonly groupId: string;
-  readonly readRequests: ReadAccessRead | undefined;
-  readonly props: ZeropsProjectsFlowProps<T>;
-  readonly readOnly: boolean;
-  readonly waits: ReadonlyArray<NeedsYouItem>;
-}) {
   const { flow, groupRead, release, workReading, workRows } = application;
   const detail = useHeldHqAppDetail(groupId);
   const { rows: placeRows } = useSettingsPlaceRows(application, groupId);
-  const {
-    addresses,
-    mateReads,
-    read: addressesRead,
-  } = useApplicationAddresses(groupId, application);
   const orgId = useAccountOrgId();
+  // In the order the menu's group and the Mates tab draw them (`projectMatesInOrder`).
   const members = useProjection(
-    projectMates,
+    projectMatesInOrder,
     orgId === null ? null : { orgId, groupId },
     NO_PROJECT_MATES,
   );
   const { people: access, openAccess } = useOverviewAccess(groupId, readRequests);
-  const addMate = useAddMate();
-  const addDoor = useAddMateDoor()(groupId);
-  const showAdd = !readOnly && addDoor.kind === "offered";
-  const { byMate } = useNeedsYou();
   const mateCount = members?.length;
-  const matesShown = MATE_CELLS - Number(showAdd);
-  const moreMates = mateCount !== undefined && mateCount > matesShown ? mateCount : undefined;
-  const needsSomeone = (member: NonNullable<typeof members>[number]) =>
-    Number(
-      (byMate[member.projectId ?? ""]?.count ?? 0) > 0 ||
-        (member.placement?.mate?.work?.failed.length ?? 0) > 0 ||
-        member.placement?.person?.waitsOnViewer === true,
-    );
-  const mates =
-    moreMates === undefined
-      ? members
-      : members
-          ?.toSorted((left, right) => needsSomeone(right) - needsSomeone(left))
-          .slice(0, matesShown);
   const canPutLive = useProjectOffers(groupId).putLive;
   const openPutLive = useOpenPutLive();
   const askFix = useAskMateToFix();
@@ -242,49 +162,29 @@ function ProjectOverviewRead<T>({
   const now = useNowMs(repos?.some(({ remote }) => remote?.expiresAt != null) ?? false);
   return (
     <Overview
-      access={
-        <OverviewAccessView
-          groupId={groupId}
-          openAccess={openAccess}
-          people={access.kind === "people" ? access.people : undefined}
-          status={access.kind === "unreadable" ? access.line : undefined}
-        />
-      }
-      code={
-        <OverviewCodeRow groupId={groupId} now={now} read={application.groupRead} repos={repos} />
+      doors={
+        <>
+          <OverviewMatesDoor
+            groupId={groupId}
+            members={reading ? undefined : members}
+            unavailable={groupRead === "unavailable"}
+          />
+          <OverviewPeopleDoor
+            groupId={groupId}
+            openAccess={openAccess}
+            people={access.kind === "people" ? access.people.length : undefined}
+            status={access.kind === "unreadable" ? access.line : undefined}
+          />
+          <OverviewCodeRow groupId={groupId} now={now} read={application.groupRead} repos={repos} />
+          <OverviewCostDoor
+            groupId={groupId}
+            line={spend.total}
+            reading={spend.state.kind === "loading"}
+            retry={spend.retry}
+          />
+        </>
       }
       groupId={groupId}
-      moreMates={reading ? undefined : moreMates}
-      mates={
-        mateCount === 0 && !showAdd ? null : (
-          <OverviewMateCards
-            count={mateCount}
-            onAdd={showAdd ? () => addMate(groupId) : undefined}
-            unavailable={mateCount === undefined && groupRead === "unavailable"}
-          >
-            <OverviewMateRows
-              entry={entry}
-              doors={(key, projectId, opens) =>
-                overviewMateDoors({
-                  groupId,
-                  mate: key,
-                  vault: opens,
-                })
-              }
-              addresses={(projectId) =>
-                overviewMateAddresses(
-                  addressesRead === "ready"
-                    ? mateCardAddresses(addresses, mateReads.get(projectId), projectId)
-                    : undefined,
-                )
-              }
-              keys={mates ?? NO_MATES}
-              listed={application.listed}
-              props={props}
-            />
-          </OverviewMateCards>
-        )
-      }
       places={
         <OverviewPlaces
           dev={overviewDevLine({ mates: mateCount, openDrafts: detail.openChanges?.length })}
@@ -293,11 +193,8 @@ function ProjectOverviewRead<T>({
           places={placeRows}
           putLivePrimary={step === undefined && (mateCount ?? 0) > 0}
           read={reading ? "reading" : groupRead}
-          spend={spend.places}
         />
       }
-      reading={reading}
-      spend={<ProjectSpendRowView appId={groupId} retry={spend.retry} state={spend.state} />}
       step={step}
     />
   );

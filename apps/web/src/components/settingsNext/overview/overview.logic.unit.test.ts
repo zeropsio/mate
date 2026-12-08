@@ -4,22 +4,20 @@ import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
-import { readUsagePagePreferences } from "~/components/usage/usagePagePreferences";
+import { mateStateChip } from "@t3tools/client-runtime/data/mateStatus";
+import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { OverviewCodeRow } from "~/components/zerops/github/GithubRepoRows";
-import { OverviewMateRows, OverviewPlaces } from "~/components/zerops/project/ProjectPageBody";
-import { FRESH, type Item } from "~/components/zerops/projects/flowTestFixtures";
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
-import { OverviewAccessView } from "~/components/zerops/projects/ProjectPeople";
-import { ProjectSpendRowView } from "~/components/zerops/projects/ProjectSpend";
-import { MateCard } from "~/components/zerops/system/MateCard";
 import { legacyStateElement } from "~/design/mount";
 import { synced, tokenRefused, weather } from "~/design/project-code.fixtures";
 import { projectHomeFixtures } from "~/design/project-home.fixtures";
 import { NOW } from "~/design/time.fixtures";
-import { validateUsageSearch } from "~/routes/-usageSearch";
+import { settingsMateRowReading } from "../mates/mates.logic";
 import { settingsPlaceRow, type SettingsPlaceRow } from "../places/places.logic";
 import { OpenOverviewWork } from "./Overview";
-import { mateCardAddresses, overviewDevLine, overviewNextStep } from "./overview.logic";
+import { OverviewCostDoor, OverviewPeopleDoor } from "./OverviewDoors";
+import { OverviewPlaces } from "./OverviewPlaces";
+import { overviewDevLine, overviewMatesLine, overviewNextStep } from "./overview.logic";
 
 const {
   props: { groupId },
@@ -29,24 +27,6 @@ const {
 function inProject(element: ReactElement) {
   return renderToStaticMarkup(legacyStateElement(element, evidence));
 }
-
-// witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | const press = <Link {...mateSettingsLocation(entry.group.groupId, key)} />; → const press = <Link {...mateSettingsLocation(entry.group.groupId, projectId ?? key)} />;
-it("SNPA11: A Settings Overview Mate card opens that Mate's detail using its key.", () => {
-  const html = inProject(
-    createElement(OverviewMateRows<Item>, {
-      entry: FRESH,
-      keys: [{ key: "uma-birth", projectId: "uma-dev" }],
-      listed: true,
-      props: {
-        renderMate: (_item, options) =>
-          options.layout === "page-card"
-            ? createElement(MateCard, { name: "Uma", face: null, press: options.press })
-            : null,
-      },
-    }),
-  );
-  expect(html).toMatch(/<a\b[^>]*href="\/group\/bbb\/settings\?tab=mates&amp;mate=uma-birth"/u);
-});
 
 const calm = {
   reading: false,
@@ -115,27 +95,23 @@ const failure = {
 } as const;
 
 function overviewPlaces(...places: SettingsPlaceRow[]) {
-  return overviewPlacesWith({}, ...places);
+  return overviewPlacesWith(undefined, ...places);
 }
 
-function overviewPlacesWith(
-  facts: Partial<Pick<Parameters<typeof OverviewPlaces>[0], "dev" | "spend">>,
-  ...places: SettingsPlaceRow[]
-) {
+function overviewPlacesWith(dev: string | undefined, ...places: SettingsPlaceRow[]) {
   return inProject(
     createElement(OverviewPlaces, {
-      dev: facts.dev,
+      dev,
       groupId,
       onPutLive: undefined,
       places,
       putLivePrimary: false,
       read: "known",
-      spend: facts.spend,
     }),
   );
 }
 
-// witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | <Dot tone={failed ? "danger" : "warning"} /> → <Dot tone="warning" />
+// witness: apps/web/src/components/settingsNext/overview/OverviewPlaces.tsx | <Dot tone={failed ? "danger" : "warning"} /> → <Dot tone="warning" />
 it("SNPA2: Overview marks a down place as failed and opens its Places row.", () => {
   const place = settingsPlaceRow(
     { ...running, dot: "down", trouble: true },
@@ -152,7 +128,7 @@ it("SNPA2: Overview marks a down place as failed and opens its Places row.", () 
   expect(html).toContain('href="/group/wizzard/settings?tab=places&amp;place=platform-project"');
 });
 
-// witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | : place.text; → : place.reason;
+// witness: apps/web/src/components/settingsNext/overview/OverviewPlaces.tsx | : place.text; → : place.reason;
 it("SNPA3: Overview shows a failed deploy in the words of its Places card head.", () => {
   const place = settingsPlaceRow(
     { ...running, dot: "failed", trouble: true },
@@ -164,7 +140,7 @@ it("SNPA3: Overview shows a failed deploy in the words of its Places card head."
   expect(overviewPlaces(place)).toContain(place.text);
 });
 
-// witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | stop={production ? 4 : 3} → stop={4}
+// witness: apps/web/src/components/settingsNext/overview/OverviewPlaces.tsx | stop={production ? 4 : 3} → stop={4}
 it("SNPA4: Overview shows a deploying Stage with its Places wording and phase mark.", () => {
   const place = settingsPlaceRow(
     { ...running, kind: "stage", name: "Stage EU", dot: "releasing", words: ["building main"] },
@@ -194,31 +170,26 @@ it("SNPA4: Overview shows a deploying Stage with its Places wording and phase ma
   expect(html).toContain('data-stop="3"');
 });
 
-// witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | ? place.brought → ? place.text
-it("SNPA5: Overview names what a running Production brought beside its version and date.", () => {
-  const html = overviewPlaces(
-    settingsPlaceRow(
-      {
-        ...running,
-        addressVersion: {
-          kind: "production",
-          environmentId: undefined,
-          projectId: "example-production",
-          label: "v2.3.9",
-          line: ["Production", "v2.3.9"],
-        },
+// witness: apps/web/src/components/settingsNext/overview/OverviewPlaces.tsx | const calmLine = production ? undefined : place.git?.branch; → const calmLine = production ? place.text : place.git?.branch;
+it("SNPA5: Overview shows a running Production by its version and date alone.", () => {
+  const place = settingsPlaceRow(
+    {
+      ...running,
+      addressVersion: {
+        kind: "production",
+        environmentId: undefined,
+        projectId: "example-production",
+        label: "v2.3.9",
+        line: ["Production", "v2.3.9"],
       },
-      {
-        projectId: "platform-project",
-        since: "Nov 25",
-        brought: "Brought the team page · the handbook",
-      },
-    ),
+    },
+    { projectId: "platform-project", since: "Nov 25" },
   );
+  const html = overviewPlaces(place);
   expect(html).toContain("v2.3.9");
   expect(html).toContain("Nov 25");
-  expect(html).toContain("Brought the team page · the handbook");
-  expect(html).not.toContain("Running");
+  expect(place.text).not.toBe("");
+  expect(html).not.toContain(place.text);
 });
 
 function overviewCode(...entries: RepoListEntry[]) {
@@ -235,21 +206,12 @@ it("SNPA15: The Overview Code door names a repository whose sync stopped before 
   expect(html.indexOf("harbor-api")).toBeLessThan(html.indexOf("harbor-web"));
 });
 
-// witness: apps/web/src/components/zerops/projects/ProjectPeople.tsx | <Link params={{ groupId }} search={{ tab: "access" }} to="/group/$groupId/settings" /> → <Link params={{ groupId }} search={{ tab: "places" }} to="/group/$groupId/settings" />
-it("SNPA12: The Overview Access row opens the same project's Access tab.", () => {
-  const html = inProject(createElement(OverviewAccessView, { groupId, people: [], openAccess: 0 }));
+// witness: apps/web/src/components/settingsNext/overview/OverviewDoors.tsx | tab="access" → tab="places"
+it("SNPA12: The Overview People door counts who has access, names only who asks to read, and opens the same project's Access tab.", () => {
+  const html = inProject(createElement(OverviewPeopleDoor, { groupId, people: 4, openAccess: 1 }));
   expect(html).toMatch(/^<a\b[^>]*href="\/group\/wizzard\/settings\?tab=access"/u);
-});
-
-// witness: apps/web/src/components/zerops/projects/ProjectSpend.tsx | <Link search={{ app: appId }} to="/usage" /> → <Link to="/usage" />
-it("SNPA13: The Overview Usage link opens Usage scoped to the current project even when Limits is the saved view.", () => {
-  expect(
-    inProject(createElement(ProjectSpendRowView, { appId: groupId, state: { kind: "loading" } })),
-  ).toContain('href="/usage?app=wizzard"');
-  const search = validateUsageSearch({ app: groupId });
-  expect(search).toEqual({ app: groupId });
-  expect(readUsagePagePreferences(search.app).metric).toBe("cost");
-  expect(readUsagePagePreferences().metric).toBe("limits");
+  expect(html).toContain("4 with access");
+  expect(html).toContain("1 ask to read");
 });
 
 // witness: apps/web/src/components/zerops/github/GithubRepoRows.tsx | search={{ tab: "code" }} → search={{ tab: "places" }}
@@ -273,146 +235,59 @@ it("SNPA16: An Overview step opens the named task or change sheet on its project
   }
 });
 
-type Address = Parameters<typeof mateCardAddresses>[0][number];
-type Site = NonNullable<Parameters<typeof mateCardAddresses>[1]>["sites"][number];
-const address = (kind: string, answers: string, host: string, extra: object = {}) =>
-  ({
-    kind,
-    place: kind,
-    state: "live",
-    answers,
-    host,
-    url: `https://${host}`,
-    mate: { projectId: "amos", name: "Amos" },
-    ...extra,
-  }) as unknown as Address;
-const draftSite = (number: number, host: string) =>
-  ({
-    kind: "draft",
-    key: host,
-    service: "appdev",
-    url: `https://${host}`,
-    change: { repo: "weather", number },
-  }) as unknown as Site;
-const preview = address("preview", "serves", "appstage.example", { part: "appstage" });
-
-type OpenDraft = NonNullable<
-  NonNullable<Parameters<typeof mateCardAddresses>[1]>["drafts"]
->[number];
-const open = (number: number, repo = "weather") => ({ repo, number }) as unknown as OpenDraft;
-
-// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | host: address?.host ?? (site?.url === undefined ? undefined : new URL(site.url).hostname), → host: address?.host,
-it("SNPA20: A Settings Overview Mate card lists each open Draft once, opening its site only while it answers, naming one that does not answer, one with no address, and the repository where its Drafts span several.", () => {
-  const answering = address("draft", "serves", "draft-12.example", {
-    change: { repo: "weather", number: 12 },
-  });
-  const sites = [draftSite(12, "draft-12.example"), draftSite(14, "draft-14.example")];
-  const lines = mateCardAddresses(
-    [answering, preview],
-    { routesRead: true, sites, drafts: [open(12), open(14), open(15)] },
-    "amos",
-  );
-  const draft = { place: "draft", repo: "weather", repoShown: undefined };
-  expect(lines?.drafts).toEqual([
-    { ...draft, number: 12, host: "draft-12.example", href: "https://draft-12.example" },
-    { ...draft, number: 14, host: "draft-14.example", href: undefined },
-    { ...draft, number: 15, host: undefined, href: undefined },
-  ]);
-  const twoRepos = mateCardAddresses(
-    [],
-    { routesRead: true, sites: [], drafts: [open(1), open(1, "api")] },
-    "amos",
-  );
-  expect(twoRepos?.drafts.map(({ repo, number, repoShown }) => [repo, number, repoShown])).toEqual([
-    ["weather", 1, "weather"],
-    ["api", 1, "api"],
-  ]);
-});
-
-// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (read === undefined || !read.routesRead || read.drafts === undefined) return undefined; → if (read === undefined || !read.routesRead || read.drafts === undefined || read.sites.length === 0) return undefined;
-it("SNPA21: A Settings Overview Mate card says no Draft is open only when the Mate has none, keeps its Preview, and claims neither while its routes or its Drafts are unread.", () => {
-  const lines = mateCardAddresses([preview], { routesRead: true, sites: [], drafts: [] }, "amos");
-  expect(lines?.drafts).toEqual([]);
-  expect(lines?.previews.map(({ host }) => host)).toEqual(["appstage.example"]);
-  // An open Draft whose site is not known yet (its copies unread) is still open.
-  expect(
-    mateCardAddresses([preview], { routesRead: true, sites: [], drafts: [open(2)] }, "amos")
-      ?.drafts,
-  ).toEqual([
-    {
-      place: "draft",
-      repo: "weather",
-      number: 2,
-      repoShown: undefined,
-      host: undefined,
-      href: undefined,
-    },
-  ]);
-  expect(
-    mateCardAddresses([preview], { routesRead: false, sites: [], drafts: [] }, "amos"),
-  ).toBeUndefined();
-  expect(
-    mateCardAddresses([preview], { routesRead: true, sites: [], drafts: undefined }, "amos"),
-  ).toBeUndefined();
-  expect(mateCardAddresses([preview], undefined, "amos")).toBeUndefined();
-});
-
-// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | href: shown !== undefined && isOpen(shown) ? shown.url : undefined, → href: shown?.url,
-it("SNPA22: A Settings Overview Mate card opens each Preview part's first address while it answers and names a stopped one without opening it.", () => {
-  const stopped = address("preview", "stopped", "apistage.example", { part: "apistage" });
-  const second = address("preview", "serves", "apistage-2.example", { part: "apistage" });
-  const lines = mateCardAddresses(
-    [preview, stopped, second],
-    { routesRead: true, sites: [], drafts: [] },
-    "amos",
-  );
-  expect(lines?.previews).toEqual([
-    {
-      place: "preview",
-      part: "appstage",
-      host: "appstage.example",
-      href: "https://appstage.example",
-      answers: "serves",
-    },
-    {
-      place: "preview",
-      part: "apistage",
-      host: "apistage.example",
-      href: undefined,
-      answers: "stopped",
-    },
-  ]);
-});
-
-// witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | <OverviewDevRow groupId={groupId} line={dev} usd={spend?.devUsd} /> → <OverviewDevRow groupId={groupId} line={dev} usd={spend?.devUsd ?? 0} />
-it("SNPA19: The Overview's Dev row names the project's Mates and its open Drafts, says what Dev cost over the last 30 days and opens Places; a cost not known stands absent, never as zero; breaks: a viewer without billing reads $0.00 for Dev", () => {
+// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (facts.openDrafts === undefined) return mates; → if (facts.openDrafts === undefined) return undefined;
+it("SNPA19: The Overview's Dev line names the project's Mates and its open Drafts, says no Draft is open only once they are read, opens Places and names no cost; breaks: Dev stays blank while its Drafts are read", () => {
   expect(overviewDevLine({ mates: undefined, openDrafts: 1 })).toBeUndefined();
   expect(overviewDevLine({ mates: 1, openDrafts: undefined })).toBe("1 Mate");
-  expect(overviewDevLine({ mates: 4, openDrafts: 0 })).toBe("4 Mates");
+  expect(overviewDevLine({ mates: 4, openDrafts: 0 })).toBe("4 Mates · no Draft open");
   expect(overviewDevLine({ mates: 1, openDrafts: 1 })).toBe("1 Mate · 1 Draft open");
   expect(overviewDevLine({ mates: 3, openDrafts: 2 })).toBe("3 Mates · 2 Drafts open");
-  const dev = "1 Mate · 1 Draft open";
-  const spent = overviewPlacesWith({ dev, spend: { devUsd: 6.69, byProject: {}, byMate: {} } });
-  expect(spent).toContain(dev);
-  expect(spent).toContain("$6.69");
-  expect(spent).toMatch(
+  const html = overviewPlacesWith("1 Mate · 1 Draft open");
+  expect(html).toContain("1 Mate · 1 Draft open");
+  expect(html).not.toContain("$");
+  expect(html).toMatch(
     /<a\b[^>]*href="\/group\/wizzard\/settings\?tab=places"[^>]*data-overview-place="dev"|data-overview-place="dev"[^>]*href="\/group\/wizzard\/settings\?tab=places"/u,
   );
-  const unknown = overviewPlacesWith({ dev });
-  expect(unknown).toContain(dev);
-  expect(unknown).not.toContain("$");
 });
 
-// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (site.kind === "preview" && site.url === undefined && !previews.has(site.service)) → if (site.kind === "preview" && site.url !== undefined && !previews.has(site.service))
-it("SNPA23: A Settings Overview Mate card names a Preview whose service has no public route as its Preview with no address, not as no Preview yet.", () => {
-  const routeless = {
-    kind: "preview",
-    key: "preview:appstage",
-    service: "appstage",
-    url: undefined,
-  } as unknown as Site;
-  const lines = mateCardAddresses([], { routesRead: true, sites: [routeless], drafts: [] }, "amos");
-  expect(lines?.previews).toEqual([
-    { place: "preview", part: undefined, host: undefined, href: undefined, answers: undefined },
-  ]);
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | return mateNotice({ label: "Needs sign-in", tone: "warning", cannotWork: true }); → return mateNotice({ label: "Needs sign-in", tone: "warning" });
+it("SNPA+1: The Overview Mates door counts the project's Mates and names only those that cannot work, never one that waits for an answer; breaks: a Mate signed out counts as fine", () => {
+  const mate = {
+    name: "Amos",
+    operation: undefined,
+    stop: undefined,
+    running: true,
+    working: false,
+    needsInput: false,
+    signIn: UNKNOWN_MATE_SIGN_IN,
+  } as const;
+  const signedOut = {
+    kind: "needs-sign-in",
+    need: "sign-in-again",
+    canSignIn: true,
+    waitsOnViewer: true,
+    line: "Sign in again",
+  } as const;
+  const mates = [
+    mate,
+    { ...mate, needsInput: true, waitsOnViewer: true },
+    { ...mate, signIn: signedOut },
+  ].map((input) => settingsMateRowReading(mateStateChip(input), "open", undefined, false));
+  expect(overviewMatesLine(mates)).toEqual({ count: "3", trouble: "1 cannot work" });
+  expect(overviewMatesLine(mates.slice(0, 2))).toEqual({ count: "2", trouble: undefined });
+  expect(overviewMatesLine([]).count).toBe("No Mates yet");
+});
+
+// witness: apps/web/src/components/settingsNext/overview/OverviewDoors.tsx | surface="overview-cost" tab="places" → surface="overview-cost" tab="code"
+it("SNPA+2: The Overview Cost door says what the project cost over the last 30 days and opens Places; a cost not known says so, never $0.00", () => {
+  const loaded = inProject(
+    createElement(OverviewCostDoor, { groupId, line: "$12.40 last 30 days", reading: false }),
+  );
+  expect(loaded).toMatch(/^<a\b[^>]*href="\/group\/wizzard\/settings\?tab=places"/u);
+  expect(loaded).toContain("$12.40 last 30 days");
+  const unknown = inProject(
+    createElement(OverviewCostDoor, { groupId, line: undefined, reading: false }),
+  );
+  expect(unknown).toContain("Cost is unavailable");
+  expect(unknown).not.toContain("$");
 });

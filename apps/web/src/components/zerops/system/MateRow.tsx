@@ -2,7 +2,7 @@
  * A Mate's row, the drawing of a Mate on its project's overview card: its face, its
  * name (a press opens its conversation), its time with the menu's dot, and its second line in the
  * menu row's own words (`cardMateReading`). Where it waits on the viewer it is lifted, its verbs
- * under its line. On its project's own page a Mate is a card (`MateCard`), from the same props.
+ * under its line.
  */
 import type { MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 import { ArrowUpRightIcon } from "lucide-react";
@@ -119,8 +119,7 @@ export function MateRow({
 /**
  * A Mate still being created, on an overview card's row: its face asleep, its name, one statement
  * of how far its setup has got — amber where it stopped — and its ⋯ at the row's end. The row opens
- * the birth's own page, which says why and who can continue. On its project's page it is a card
- * (`ComingMateCard`).
+ * the birth's own page, which says why and who can continue.
  *
  * Props: `name`; `face` (`ComingMateFace`); `line`; `stopped`; `onOpen` (its own page; `undefined`
  * where it has none yet); `menu` (its ⋯). Renders `role="listitem"`: put it in a list.

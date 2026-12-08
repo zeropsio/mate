@@ -5,10 +5,10 @@ next: SNM36
 - SNM5 — A project move waiting for Continue shows a stopped state and its reason on the Mate, while an active move shows progress.
 - SNM6 — A Mate whose work stopped shows a reason in its row, and an automated Mate keeps the reported model error on its page.
 - SNM8 — A watcher can open the Mate's conversation without being offered write controls, and those controls and the conversation are disabled during deletion.
-- SNM11 — A ready Draft names HQ's selected change on the Overview card and the menu's Mate row.
-- SNM12 — A change being checked shows that phase on the Overview card and the menu's Mate row.
-- SNM13 — A change ready to merge shows that phase on the Overview card and the menu's Mate row.
-- SNM14 — A merged change shows that it is in main on the Overview card and the menu's Mate row.
+- SNM11 — A ready Draft names HQ's selected change on the menu's Mate row.
+- SNM12 — A change being checked shows that phase on the menu's Mate row.
+- SNM13 — A change ready to merge shows that phase on the menu's Mate row.
+- SNM14 — A merged change shows that it is in main on the menu's Mate row.
 - SNM15 — A Live change keeps its proved release tag even with an older ready standing.
 - SNM16 — The head of a Mate's chat popover opens that Mate's page on its project's Mates tab, naming it by the key the project's Mates list gives it, its birth's id while it has one; breaks: the head opens the Mates tab with no Mate on it.
 - SNM17 — A saved Mate settings link follows a move only when the Mate opens for that viewer in its new project.

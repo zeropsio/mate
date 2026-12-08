@@ -365,15 +365,16 @@ interface AddressFace {
 /** An address routed or switched on that does not answer yet. */
 const PENDING_ADDRESS_WORD = "not answering yet";
 
-/** How many of a place's addresses its Overview block lists before "+n more"; its band names the first. */
+/** How many of a place's addresses `placeFirstAddresses` lists before counting the rest. */
 const FIRST_ADDRESSES = 2;
 
 /**
- * A place's addresses where a surface lists only its first ones (its Overview block, its band on
- * Places): those first addresses (own domains first), how many more its Addresses page holds, and
- * whether to offer putting it on a domain, once its addresses are read without one. The place's
- * Addresses page is offered only where it opens to the reader (`opens`, their Zerops role reads
- * the project).
+ * A place's addresses where a surface names only its first: its first addresses (own domains
+ * first) and how many more its Addresses page holds, as its band on Places says them; and its one
+ * working address, as Overview says Production's: the first routed live whose service answers,
+ * never one still coming (a domain waiting for its DNS records) nor a live one whose service does
+ * not answer. The place's Addresses page is offered only where it opens to the reader (`opens`,
+ * their Zerops role reads the project).
  */
 export function placeFirstAddresses(
   place: SettingsPlaceRow,
@@ -386,10 +387,12 @@ export function placeFirstAddresses(
     place.down !== true && place.hidden !== true,
     opens,
   );
+  const working = rows.find(({ door }) => door?.kind === "site");
   return {
     shown: rows.slice(0, FIRST_ADDRESSES),
     more: Math.max(0, rows.length - FIRST_ADDRESSES),
-    offerDomain: opens && read?.lacksOwnDomain === true,
+    working:
+      working?.door?.kind === "site" ? { host: working.host, url: working.door.url } : undefined,
   };
 }
 

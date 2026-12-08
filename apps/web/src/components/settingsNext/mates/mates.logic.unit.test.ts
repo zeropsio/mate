@@ -21,8 +21,6 @@ import { ThreadId } from "@t3tools/contracts";
 import type { HqCurrentWork } from "@t3tools/shared/hqStream";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import { projectReach } from "@t3tools/shared/zeropsRoles";
-import { createElement, type ReactElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -30,7 +28,6 @@ import {
   mateMenuOffers,
 } from "~/components/zerops/mateActions/mateMenu.logic";
 import { mateMoveLine, mateRowView, mateStopLine } from "~/components/zerops/SidebarMateRow.logic";
-import { MateCard } from "~/components/zerops/system/MateCard";
 import { stoppedWork } from "~/design/project-settings-mates.fixtures";
 import { addMateDoor } from "~/zerops/addMateDoor";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
@@ -71,20 +68,9 @@ function expectMatePhase(
   asks: Readonly<Record<string, HqWorkAsk>> = {},
 ) {
   const chip = mateStateChip({ ...runningMate, work: currentWorkLine({ work }, [], asks) });
-  const name = runningMate.name;
-  const press = createElement("a", { href: "?tab=mates&mate=amos" });
   const oldMessage = "Draft #30 is ready: returning visitors now see Welcome back";
-  const surfaces: ReactElement[] = [
-    createElement(MateCard, {
-      name,
-      face: null,
-      press,
-      line: chip.row?.text,
-    }),
-  ];
-  const surfaceTexts = surfaces.map((surface) =>
-    renderToStaticMarkup(surface).replace(/<[^>]+>/gu, ""),
-  );
+  // The line the menu's Mate row draws: its Mates row reading's `line` (`MateRowStateLine`).
+  const surfaceTexts = [settingsMateRowReading(chip, "open", undefined, false).line?.text ?? ""];
   for (const text of surfaceTexts) expect(text.toLowerCase()).toContain(expected);
   return { surfaceTexts, oldMessage };
 }
@@ -97,7 +83,7 @@ const reachOf = (entry: "operates" | "watches", role: string) => ({
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | ? `#${number} ${work.phase}` → ? work.phase
-it("SNM11: A ready Draft names HQ's selected change on the Overview card and the menu's Mate row.", () => {
+it("SNM11: A ready Draft names HQ's selected change on the menu's Mate row.", () => {
   const { surfaceTexts, oldMessage } = expectMatePhase(readyDraft, "ready to accept");
   for (const text of surfaceTexts) {
     expect(text).toContain("#20");
@@ -128,7 +114,7 @@ it("SNM33: A Mate whose change waits on the reader to reconnect GitHub carries t
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | ? `#${number} ${work.phase}` → ? `#${number} ${busy ? "Working" : work.phase}`
-it("SNM12: A change being checked shows that phase on the Overview card and the menu's Mate row.", () => {
+it("SNM12: A change being checked shows that phase on the menu's Mate row.", () => {
   expectMatePhase(
     { ...readyDraft, standing: { draft: { kind: "accepting", reason: "building" }, change: null } },
     "checking",
@@ -136,7 +122,7 @@ it("SNM12: A change being checked shows that phase on the Overview card and the 
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | return standing.summary ?? workWordWithoutTurn(standing.word); → return workWordWithoutTurn(standing.word);
-it("SNM13: A change ready to merge shows that phase on the Overview card and the menu's Mate row.", () => {
+it("SNM13: A change ready to merge shows that phase on the menu's Mate row.", () => {
   expectMatePhase(
     { ...readyDraft, state: "checked", standing: { draft: null, change: { kind: "mergeable" } } },
     "ready to merge",
@@ -145,7 +131,7 @@ it("SNM13: A change ready to merge shows that phase on the Overview card and the
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | phase: workPhase({ word, summary }), → phase: row.state === "merged" ? "" : workPhase({ word, summary }),
-it("SNM14: A merged change shows that it is in main on the Overview card and the menu's Mate row.", () => {
+it("SNM14: A merged change shows that it is in main on the menu's Mate row.", () => {
   expectMatePhase({ ...readyDraft, state: "merged", standing: null }, "in main");
 });
 
@@ -430,7 +416,7 @@ it("SNM5: A project move waiting for Continue shows a stopped state and its reas
   expect(active.tone).toBe("info");
   expect(stopped).toMatchObject({ tone: "warning", stoppedReason: expect.any(String) });
   expect(stopped.label).not.toBe(active.label);
-  // The Mates row and Overview card say the menu row's own words for the stopped move.
+  // The Mates row says the menu row's own words for the stopped move.
   const menu = menuLine(waiting);
   expect(menu?.kind).toBe("move-stopped");
   expect(stopped.row?.text).toBe(menu !== undefined && "text" in menu ? menu.text : undefined);
@@ -612,7 +598,7 @@ it("SNM26: The same Mate state reads the same word on the left menu's row, the M
   expect(step?.label).toBe(broken.label);
   expect(matePageHeading(broken, undefined, false).line).toBe(step?.label);
 
-  // A run a provider refused: the menu row and the Overview card say one line.
+  // A run a provider refused: the menu row says the line its Mates row reading holds.
   const refused = { ...brokeOff, errorLine: stoppedWork.errorLine };
   const card = settingsMateRowReading(
     mateStateChip({ ...runningMate, failedRun: { errorLine: refused.errorLine } }),

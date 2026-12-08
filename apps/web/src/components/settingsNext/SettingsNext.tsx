@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Badge } from "~/components/ui/badge";
 import { Tab, TabPress, TabStrip } from "~/components/ui/tab-strip";
 import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame";
-import { ProjectOverview } from "~/components/zerops/ProjectPage";
+import { ProjectOverview } from "./overview/ProjectOverview";
 import { ProjectPagePill } from "~/components/zerops/ProjectPagePill";
 import { useAccessChanges } from "~/components/zerops/projects/ProjectPeople";
 import {

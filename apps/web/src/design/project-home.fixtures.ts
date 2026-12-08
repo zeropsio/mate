@@ -680,7 +680,14 @@ function stoppedOverview(search: SettingsSearch = {}) {
       },
       commits: [
         peopleEvidence(roleNames, granted),
-        ...spendEvidence({ [prod]: 96.1, [stage]: 31.6, "harbor-juno": 56.5 }),
+        // Every project the Cost door sums is read; the Mates but Juno cost nothing.
+        ...spendEvidence({
+          ...Object.fromEntries(mates.map((mate) => [mate.project.id, 0])),
+          [prod]: 96.1,
+          [stage]: 31.6,
+          [eu]: 12.4,
+          "harbor-juno": 56.5,
+        }),
         ...matesWithChanges.flatMap(({ mate, title, reply, at }) =>
           overviewMateActivity(mate.project.id, title, reply, at),
         ),

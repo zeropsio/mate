@@ -19,7 +19,7 @@ import type {
 } from "@t3tools/client-runtime/zerops";
 import type { MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 import type { MateTintId } from "@t3tools/shared/brand";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import type { MateFaceSize } from "../primitives";
 import type { ProductionChip } from "../SidebarProductionChip.logic";
@@ -76,19 +76,6 @@ export interface ProjectsFlowGroup<T> {
   readonly placeholder: boolean;
 }
 
-/**
- * A project's own page in place of the overview: drawn by the page from the group the flow reads
- * and the same slots the cards fill, so a Mate's row, a change and a place say the same on both.
- */
-export interface ProjectPageSlot {
-  readonly groupId: string;
-  /** The page's body, with its shared card slots once the project is drawn. */
-  readonly render: <T>(input: {
-    readonly entry: ProjectsFlowGroup<T> | undefined;
-    readonly props: ZeropsProjectsFlowProps<T>;
-  }) => ReactNode;
-}
-
 /** A wait on a project's card: what waits, its Mate's face, and what its verb does. */
 export interface CardWait {
   readonly wait: ProjectWait;
@@ -120,14 +107,6 @@ export type MateRenderOptions = {
       /** The row says only what the Mate is doing and when: no write and no standing rows. */
       readonly quiet?: boolean | undefined;
     }
-  | {
-      readonly layout: "page-card";
-      readonly press: ReactElement;
-      /** Its quick door at the end of its first line (Vault). */
-      readonly doors?: ReactNode;
-      /** Its address lines under its face and name (`overviewMateAddresses`). */
-      readonly addresses?: ReactNode;
-    }
 );
 
 export interface ZeropsProjectsFlowProps<T> {
@@ -147,8 +126,8 @@ export interface ZeropsProjectsFlowProps<T> {
   readonly getKey: (item: T) => string;
   readonly isMate: (item: T) => boolean;
   /**
-   * A Mate — a `card` of its own among the containers no project holds, a `row` on its project's
-   * overview card (`MateRow`), or a `page-card` in the grid of its project's own page (`MateCard`).
+   * A Mate — a `card` of its own among the containers no project holds, or a `row` on its project's
+   * overview card (`MateRow`).
    */
   readonly renderMate: (item: T, options: MateRenderOptions) => ReactNode;
   /** A Mate's face, beside its name in a row. */
@@ -275,8 +254,6 @@ export interface ZeropsProjectsFlowProps<T> {
    * (`placeVaultOf`) ends in its Vault door. None where the account reads no organization.
    */
   readonly openPlaceVault?: ((place: PlaceVault) => void) | undefined;
-  /** One project's own page in place of the overview (`ProjectPageSlot`). */
-  readonly page?: ProjectPageSlot | undefined;
 }
 
 /** What a container outside every project shows on the overview for: it needs the person. */
@@ -288,20 +265,7 @@ const CONTAINER_NEEDS_PERSON: ReadonlySet<ZeropsRowAction["kind"]> = new Set([
 ]);
 
 export function ZeropsProjectsFlow<T>(props: ZeropsProjectsFlowProps<T>) {
-  const { groups, ungrouped, focusGroup, page } = props;
-  if (page !== undefined) {
-    const entry = groups.find((candidate) => candidate.group.groupId === page.groupId);
-    return (
-      <div
-        aria-label="Project"
-        className="@container/flow flex flex-col gap-4"
-        data-zerops-surface="projects-flow"
-        role="region"
-      >
-        {page.render({ entry, props })}
-      </div>
-    );
-  }
+  const { groups, ungrouped, focusGroup } = props;
   // Containers no project holds are the organization's inner workings, and HQ is Settings': the
   // overview names a container only while it needs the person — no Mate enabled yet, not
   // answering, stopped — or while HQ holds no record of its Mate and they may take it in.

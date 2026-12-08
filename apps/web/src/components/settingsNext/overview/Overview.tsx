@@ -1,17 +1,14 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronRightIcon, GlobeIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
-import { Loading } from "~/components/ui/loading";
 import { Row } from "~/components/ui/row";
 import { SectionHeader, SectionLink } from "~/components/ui/section";
 import { Skeleton } from "~/components/ui/skeleton";
 import { PAGE_GROUP, PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
-import { MateCards, MateCardStandIn } from "~/components/zerops/system/MateCard";
 import { cn } from "~/lib/utils";
-import { openBrowserOverApp } from "~/zerops/browserOverApp";
 
 export interface OverviewStep {
   readonly tone?: "attention" | "failed";
@@ -31,26 +28,21 @@ export function OverviewStandInRow({ lead = false }: { readonly lead?: boolean }
   );
 }
 
+/**
+ * The project's Overview: whether anything needs the viewer (the next step), where the app runs
+ * (one line a place), and one door a tab (Mates, People, Code, Cost). A fact another tab owns is
+ * that tab's: the Overview only says where to go for it.
+ */
 export function Overview({
   groupId,
-  reading,
   step,
   places,
-  mates,
-  moreMates,
-  access,
-  spend,
-  code,
+  doors,
 }: {
   readonly groupId: string;
-  readonly reading: boolean;
   readonly step: OverviewStep | undefined;
   readonly places: ReactNode;
-  readonly mates: ReactNode;
-  readonly moreMates: number | undefined;
-  readonly access: ReactNode;
-  readonly spend: ReactNode;
-  readonly code: ReactNode;
+  readonly doors: ReactNode;
 }) {
   return (
     <div
@@ -74,76 +66,26 @@ export function Overview({
         <SectionHeader
           action={
             <SectionLink
-              render={<button onClick={() => openBrowserOverApp(groupId)} type="button" />}
+              render={
+                <Link
+                  params={{ groupId }}
+                  search={{ tab: "places" }}
+                  to="/group/$groupId/settings"
+                />
+              }
             >
-              Versions
-              <GlobeIcon aria-hidden="true" />
+              Places
+              <ChevronRightIcon aria-hidden="true" />
             </SectionLink>
           }
           id="overview-places"
-          title="Places"
+          title="Where it runs"
         />
         {places}
       </section>
-      {reading || mates != null ? (
-        <section aria-labelledby="overview-mates" className={PAGE_GROUP}>
-          <SectionHeader
-            action={
-              moreMates === undefined ? null : (
-                <SectionLink
-                  render={
-                    <Link
-                      params={{ groupId }}
-                      search={{ tab: "mates" }}
-                      to="/group/$groupId/settings"
-                    />
-                  }
-                >
-                  All Mates
-                  <ChevronRightIcon aria-hidden="true" />
-                </SectionLink>
-              )
-            }
-            count={moreMates}
-            id="overview-mates"
-            title="Mates"
-          />
-          {reading ? (
-            <Loading label="Mates" shape="rows">
-              <MateCards>
-                <MateCardStandIn />
-                <MateCardStandIn />
-                <MateCardStandIn />
-                <MateCardStandIn />
-              </MateCards>
-            </Loading>
-          ) : (
-            mates
-          )}
-        </section>
-      ) : null}
-      <div
-        aria-busy={reading}
-        className="relative grid min-w-0 @2xl/overview:grid-cols-2 @2xl/overview:gap-x-2.5"
-      >
-        <Card
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 @2xl/overview:col-span-1 @2xl/overview:col-start-1 @2xl/overview:row-span-2 @2xl/overview:row-start-1"
-        />
-        <Card
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 hidden @2xl/overview:col-span-1 @2xl/overview:col-start-2 @2xl/overview:row-span-2 @2xl/overview:row-start-1 @2xl/overview:flex"
-        />
-        <div className="relative px-1.5 pt-1.5 @2xl/overview:col-start-1 @2xl/overview:row-start-1">
-          {reading ? <OverviewStandInRow /> : access}
-        </div>
-        <div className="relative px-1.5 @2xl/overview:col-start-2 @2xl/overview:row-span-2 @2xl/overview:row-start-1 @2xl/overview:py-1.5">
-          {reading ? <OverviewStandInRow /> : spend}
-        </div>
-        <div className="relative px-1.5 pb-1.5 @2xl/overview:col-start-1 @2xl/overview:row-start-2">
-          {reading ? <OverviewStandInRow /> : code}
-        </div>
-      </div>
+      <Card className="grid min-w-0 @2xl/overview:grid-cols-2" size="rows">
+        {doors}
+      </Card>
     </div>
   );
 }

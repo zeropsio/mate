@@ -1,8 +1,7 @@
 /**
- * A project's spend over the last 30 days, its Overview door (`ProjectSpendRowView`): the total, a
- * monochrome bar a day whose tooltip splits the day into compute (Zerops) and model tokens (the
- * organization's key). The door opens Usage for the project; an unavailable read says so and
- * offers a retry in its place. Places shows what each place cost of the same figure.
+ * A project's spend over the last 30 days: its total, which the Overview's Cost door says, and what
+ * each place cost of the same figure, which Places says (`useProjectSpend`); and the bars a day
+ * whose tooltip splits the day into compute (Zerops) and model tokens (the organization's key).
  */
 import {
   agentUsage,
@@ -25,15 +24,9 @@ import {
 } from "@t3tools/client-runtime/data";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { Atom } from "effect/reactivity";
-import { Link } from "@tanstack/react-router";
-import { ChevronRightIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { Button } from "~/components/ui/button";
 import { ChartReadout, ChartReadoutRow } from "~/components/ui/chart";
-import { Row } from "~/components/ui/row";
-import { Skeleton } from "~/components/ui/skeleton";
-import { Text } from "~/components/ui/text";
 import {
   Tooltip,
   TooltipCreateHandle,
@@ -62,10 +55,12 @@ interface ProjectSpendInput {
  * The project's spend as the data layer reads it: billing's days of each project HQ places in it,
  * read for that project alone, joined with HQ's tokens, and what each place cost of it
  * (`placeTotals`). Until HQ names those projects nothing is read or summed: none named yet is no
- * project with no spend. The Spend door and Places read it alike, so both say one figure.
+ * project with no spend. The Cost door and Places read it alike, so both say one figure: the door
+ * says `total`, the 30 days' total in money words ("Nothing spent yet" at zero), none until read.
  */
 export function useProjectSpend({ appId }: ProjectSpendInput): {
   readonly state: SpendState;
+  readonly total: string | undefined;
   readonly places: PlaceTotals | undefined;
   readonly retry: (() => void) | undefined;
 } {
@@ -111,11 +106,17 @@ export function useProjectSpend({ appId }: ProjectSpendInput): {
     orgId === null ? null : { orgId, owner },
     READING_TOKENS,
   );
-  // No organization shown: nothing is read, and the row says Spend is unavailable.
+  // No organization shown: nothing is read, and the Cost door says Cost is unavailable.
   return useMemo(() => {
     const state = orgId === null ? NO_SPEND : spendState(compute, tokens, today);
     return {
       state,
+      total:
+        state.kind !== "loaded"
+          ? undefined
+          : state.series.totalUsd > 0
+            ? `${state.series.total} last 30 days`
+            : "Nothing spent yet",
       places: parts === undefined ? undefined : placeTotals(parts, compute, state),
       retry:
         account === null ||
@@ -319,62 +320,4 @@ export function useAutomatedSpend(
     READING_TOKENS,
   );
   return useMemo(() => automatedSpendByMate(read), [read]);
-}
-
-export function ProjectSpendRowView({
-  appId,
-  state,
-  retry,
-}: {
-  readonly appId: string;
-  readonly state: SpendState;
-  readonly retry?: (() => void) | undefined;
-}) {
-  const total = state.kind === "loaded" ? state.series.total : undefined;
-  const series = state.kind === "loaded" && state.series.totalUsd > 0 ? state.series : undefined;
-  const failed = state.kind === "unknown" && retry !== undefined;
-  return (
-    <Row
-      badges={<Text variant="meta">last 30 days</Text>}
-      control={
-        failed ? (
-          <Button onClick={retry} size="sm" variant="secondary">
-            Try again
-          </Button>
-        ) : undefined
-      }
-      controlStays
-      data-zerops-surface="overview-spend"
-      line={
-        state.kind === "unknown" ? (
-          "Spend is unavailable"
-        ) : state.kind === "loading" ? (
-          <span aria-busy="true" aria-label="Spend" role="status">
-            <Skeleton className="h-2.5 w-24" surface="card" />
-          </span>
-        ) : series === undefined ? (
-          "Nothing spent yet"
-        ) : undefined
-      }
-      meta={
-        failed ? undefined : (
-          <span className="inline-flex items-center gap-2">
-            {total}
-            <ChevronRightIcon aria-hidden="true" className="size-4" />
-          </span>
-        )
-      }
-      pressable={!failed}
-      reading={
-        series === undefined ? undefined : (
-          <div className="mt-1">
-            <SpendBars geometry={{ ...BARS, height: 35 }} monochrome series={series} />
-          </div>
-        )
-      }
-      render={failed ? undefined : <Link search={{ app: appId }} to="/usage" />}
-      size="sm"
-      title="Spend"
-    />
-  );
 }

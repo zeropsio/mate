@@ -18,7 +18,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import { accessMates, type AccessMate } from "@t3tools/client-runtime/data/projections/mate";
-import { ChevronRightIcon } from "lucide-react";
 import {
   accessOperations,
   accountReadsAtom,
@@ -90,12 +89,8 @@ import {
 import { appAccessProjects } from "./accessView";
 import { accessTable, columnPeople, overviewPeople } from "./accessTable.logic";
 import { AccessUnread, PlaceAccessSummary } from "./ProjectAccessTable";
-import { Dot } from "~/components/ui/dot";
 import { projectReadRequests } from "~/components/settingsNext/access/access.logic";
-import { Row } from "~/components/ui/row";
 import { InlineButton } from "../../ui/button";
-import { Skeleton } from "../../ui/skeleton";
-import { PersonAvatarStack } from "../primitives";
 
 const NO_ACCESS_MATES = Atom.make<ReadonlyArray<AccessMate>>([]);
 
@@ -546,7 +541,7 @@ export function useProjectAccessFacts(groupId: string) {
 }
 
 /**
- * The Overview's Access row counts the list the Access tab draws (`projectPeopleList`) and the
+ * The Overview's People door counts the list the Access tab draws (`projectPeopleList`) and the
  * same places' open read requests (`projectReadRequests`); `requests` is absent for a viewer who
  * cannot decide them.
  */
@@ -566,58 +561,6 @@ export function useOverviewAccess(groupId: string, requests: ReadAccessRead | un
             ).length,
     };
   }, [base, hidden, loading, projects, requests]);
-}
-
-export function OverviewAccessView({
-  groupId,
-  openAccess,
-  people,
-  status,
-}: {
-  readonly groupId: string;
-  readonly openAccess: number;
-  readonly people:
-    | ReadonlyArray<{
-        readonly key: string;
-        readonly name: string;
-        readonly avatarUrl: string | null;
-      }>
-    | undefined;
-  readonly status?: string | undefined;
-}) {
-  const count = people?.length;
-  return (
-    <Row
-      data-zerops-surface="overview-access"
-      line={
-        <span className="inline-flex max-w-full items-center gap-1.5">
-          {openAccess > 0 ? <Dot tone="warning" /> : null}
-          <span className="truncate">
-            {[
-              openAccess > 0 ? `${openAccess} ask to read` : undefined,
-              count === undefined ? status : `${count} ${count === 1 ? "person" : "people"}`,
-            ]
-              .filter(Boolean)
-              .join(" · ") || <Skeleton className="h-2.5 w-24" surface="card" />}
-          </span>
-        </span>
-      }
-      meta={
-        <span className="inline-flex items-center gap-2">
-          {people !== undefined && people.length > 0 ? (
-            <PersonAvatarStack people={people.slice(0, 3)} shown={3} />
-          ) : null}
-          <ChevronRightIcon aria-hidden="true" className="size-4" />
-        </span>
-      }
-      pressable
-      render={
-        <Link params={{ groupId }} search={{ tab: "access" }} to="/group/$groupId/settings" />
-      }
-      size="sm"
-      title="Access"
-    />
-  );
 }
 
 /** The app a project is part of, as HQ's structure places it; `undefined` for one on its own. */

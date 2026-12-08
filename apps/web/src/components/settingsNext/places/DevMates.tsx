@@ -20,14 +20,10 @@ import { useApplicationAddresses } from "~/components/zerops/system/useApplicati
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { openSiteInPanel } from "~/zerops/openInMatePanel";
 import { useOpenMate } from "~/zerops/useOpenMate";
-import {
-  useHeldZeropsDetailCandidates,
-  type ZeropsCandidatePresentation,
-} from "~/zerops/useZeropsCandidates";
 
 import type { MateFaceReading } from "../mates/MatesView";
 import { isComingMate, mateSettingsLocation } from "../mates/mates.logic";
-import { useSettingsMateRowReading } from "../mates/useMateConfigurationReading";
+import { MateRowReading } from "../mates/useMateConfigurationReading";
 import { devMateOf, mateDevAddresses, type DevAddress } from "./places.logic";
 import { NarrowScaling, ServiceFigures, ServiceLineRow, ServiceListGrid } from "./PlaceServiceList";
 
@@ -152,18 +148,22 @@ function DevMate({
   member,
   groupId,
   projectId,
-  candidate,
+  name,
+  face,
+  reading,
   addresses,
   chosen,
 }: {
   readonly member: ProjectMate;
   readonly groupId: string;
   readonly projectId: string;
-  readonly candidate: ZeropsCandidatePresentation | undefined;
+  /** Its name, face and Mates row's reading, as `MateRowReading` reads them. */
+  readonly name: string;
+  readonly face: MateFaceReading;
+  readonly reading: { readonly opens: boolean; readonly automated: boolean };
   readonly addresses: ReturnType<typeof useApplicationAddresses>["addresses"];
   readonly chosen: boolean;
 }) {
-  const { name, face, reading } = useSettingsMateRowReading(member, projectId, candidate);
   const readable = reading.opens ? projectId : undefined;
   const account = useAccountDataOptional();
   const orgId = account?.orgId ?? null;
@@ -235,7 +235,6 @@ export function DevMates({
     orgId === null ? null : { orgId, groupId },
     NO_PROJECT_MATES,
   );
-  const candidates = useHeldZeropsDetailCandidates();
   const { addresses } = useApplicationAddresses(groupId, application);
   const mates = (listed ?? []).flatMap((member) =>
     member.projectId === null || isComingMate(member)
@@ -247,15 +246,22 @@ export function DevMates({
   return (
     <DevMatesList>
       {mates.map(({ member, projectId }) => (
-        <DevMate
-          addresses={addresses}
-          candidate={candidates.find((row) => row.project.id === projectId)}
-          chosen={member.key === chosen?.member.key}
-          groupId={groupId}
-          key={member.key}
-          member={member}
-          projectId={projectId}
-        />
+        <MateRowReading key={member.key} member={member}>
+          {(read) =>
+            read === undefined ? null : (
+              <DevMate
+                addresses={addresses}
+                chosen={member.key === chosen?.member.key}
+                face={read.face}
+                groupId={groupId}
+                member={member}
+                name={read.name}
+                projectId={projectId}
+                reading={read.reading}
+              />
+            )
+          }
+        </MateRowReading>
       ))}
     </DevMatesList>
   );

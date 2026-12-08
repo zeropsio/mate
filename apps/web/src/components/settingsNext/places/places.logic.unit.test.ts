@@ -191,8 +191,8 @@ it("SNL9: A place's live address opens its site only while its service answers, 
   ]);
 });
 
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | offerDomain: opens && read?.lacksOwnDomain === true, → offerDomain: read?.lacksOwnDomain === true,
-it("SNL10: A place's Overview block lists its first two addresses with its own domains first, counts the rest, and offers putting it on a domain only once its addresses are read without one and only to a reader whose role reads the project.", () => {
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | more: Math.max(0, rows.length - FIRST_ADDRESSES), → more: 0,
+it("SNL10: A place's band names its first address with its own domains first and counts every address its Addresses page holds.", () => {
   const address = (host: string, ownDomain: boolean) => ({
     service: "app",
     serviceId: "app",
@@ -202,30 +202,52 @@ it("SNL10: A place's Overview block lists its first two addresses with its own d
     ownDomain,
     state: "live" as const,
   });
-  const zerops = [address("a.zerops.app", false), address("b.zerops.app", false)];
-  const place = settingsPlaceRow(production, { projectId: "production" });
-  const read = (state: "ready" | "reading", own: ReadonlyArray<ReturnType<typeof address>>) =>
-    ({
-      state,
-      domains: own.map(({ host, url }) => ({ domainName: host, url, face: "live" })),
-      addresses: [...own, ...zerops],
-      lacksOwnDomain: state === "ready" && own.length === 0,
-    }) as unknown as Parameters<typeof placeFirstAddresses>[1];
-  const withDomain = placeFirstAddresses(
-    place,
-    read("ready", [address("shop.example", true)]),
+  const own = address("shop.example", true);
+  const read = {
+    state: "ready",
+    domains: [{ domainName: own.host, url: own.url, face: "live" }],
+    addresses: [own, address("a.zerops.app", false), address("b.zerops.app", false)],
+  } as unknown as PlaceAddresses;
+  const { shown, more } = placeFirstAddresses(
+    settingsPlaceRow(production, { projectId: "production" }),
+    read,
     true,
   );
+  expect([shown[0]?.host, shown.length + more]).toEqual(["shop.example", 3]);
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | const working = rows.find(({ door }) => door?.kind === "site"); → const working = rows[0];
+it("SNL+1: Production's working address on the Overview is the first address routed live whose service answers, never a domain waiting for its DNS records nor a live address whose service does not answer.", () => {
+  const address = (
+    host: string,
+    service: string,
+    state: "live" | "pending",
+    answers: AppAddress["answers"],
+  ) => ({
+    service,
+    serviceId: service,
+    port: 80,
+    url: `https://${host}`,
+    host,
+    ownDomain: state === "pending",
+    state,
+    answers,
+  });
+  const read = (web: AppAddress["answers"]) =>
+    ({
+      state: "ready",
+      domains: [{ domainName: "shop.example", url: "https://shop.example", face: "dns" }],
+      addresses: [
+        address("shop.example", "web", "pending", web),
+        address("api.zerops.app", "api", "live", "stopped"),
+        address("web.zerops.app", "web", "live", web),
+      ],
+    }) as unknown as PlaceAddresses;
+  const row = settingsPlaceRow(production, { projectId: "production" });
   expect([
-    withDomain.shown.map(({ host }) => host),
-    withDomain.more,
-    withDomain.offerDomain,
-  ]).toEqual([["shop.example", "a.zerops.app"], 1, false]);
-  const bare = placeFirstAddresses(place, read("ready", []), true);
-  expect([bare.shown.length, bare.more, bare.offerDomain]).toEqual([2, 0, true]);
-  expect(placeFirstAddresses(place, read("reading", []), true).offerDomain).toBe(false);
-  expect(placeFirstAddresses(place, undefined, true).offerDomain).toBe(false);
-  expect(placeFirstAddresses(place, read("ready", []), false).offerDomain).toBe(false);
+    placeFirstAddresses(row, read("serves"), true).working,
+    placeFirstAddresses(row, read("stopped"), true).working,
+  ]).toEqual([{ host: "web.zerops.app", url: "https://web.zerops.app" }, undefined]);
 });
 
 // HQ mints its environment ids apart from the Zerops project ids (`gen_random_uuid()`).
