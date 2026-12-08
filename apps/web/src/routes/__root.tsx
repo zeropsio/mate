@@ -31,6 +31,7 @@ import {
   useLocation,
   useNavigate,
   useRouter,
+  useRouterState,
 } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -38,6 +39,7 @@ import { APP_BASE_NAME, APP_DISPLAY_NAME, APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppDisplayName } from "../branding.logic";
 import { AppSidebarLayout } from "../components/AppSidebarLayout";
 import { BrowserOverAppHost } from "../components/zerops/mateBrowser/MateBrowser";
+import { Loading } from "../components/ui/loading";
 import { CommandPalette } from "../components/CommandPalette";
 import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
 import { ProviderUpdatePrimaryNotification } from "../components/ProviderUpdatePrimaryNotification";
@@ -113,7 +115,7 @@ export const Route = createRootRoute({
   beforeLoad: () => ({ authGateState: { status: "hosted-static" } as AuthGateState }),
   // Every page carries the pipeline dialog's address (`zerops/pipelineSearch.ts`).
   validateSearch: validatePipelineSearch,
-  component: RootRouteView,
+  component: RootRoute,
   // The whole page's wait (a route's guard holds every route above it): nothing drawn into #root,
   // so index.html's frame stands (`bootFrame.ts`) — never a "Loading…" in place of the app.
   pendingComponent: RootRoutePending,
@@ -123,6 +125,17 @@ export const Route = createRootRoute({
     meta: [{ name: "title", content: APP_DISPLAY_NAME }],
   }),
 });
+
+/**
+ * A navigation under way, from the press until the next page draws: the page being left stays as
+ * it is and the window says it is busy, so the old page is never read as the new one's answer.
+ * It paints nothing and takes no press.
+ */
+function NavigationPending() {
+  const pending = useRouterState({ select: (state) => state.status === "pending" });
+  if (!pending) return null;
+  return <Loading className="pointer-events-none fixed inset-0" label="The page" shape="room" />;
+}
 
 function RootRoutePending() {
   return null;
@@ -140,6 +153,15 @@ function RootRouteNotFoundView() {
         <Button render={<Link to="/" replace />}>Go home</Button>
       </div>
     </main>
+  );
+}
+
+function RootRoute() {
+  return (
+    <>
+      <RootRouteView />
+      <NavigationPending />
+    </>
   );
 }
 

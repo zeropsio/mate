@@ -1,4 +1,4 @@
-next: CDS16
+next: CDS17
 
 - CDS1 — A corrupt composer draft leaves its readable neighbours available and keeps its bytes when one is edited
 - CDS2 — Composer drafts changed or omitted by normalization keep their stored bytes after a version mismatch or an edit in another conversation
@@ -13,4 +13,4 @@ next: CDS16
 - CDS13 — Under Mine a project holding none of the viewer's Mates and none they are making is absent from the menu, while Everyone stands it
 - CDS14 — Under Mine a project holding one of the viewer's Mates, or one they are making, stands in the menu
 - CDS15 — A composer draft stored under the current key hydrates while an older build's drafts beside it stay unread and keep their bytes after a composer write
-- CDS+1 — A conversation's application addresses stay reading while its Mate's copies are unread, so a pooled Draft's address opened in its browser waits instead of being called foreign
+- CDS16 — A conversation's application addresses stay reading while its Mate's copies are unread, so a pooled Draft's address opened in its browser waits instead of being called foreign
