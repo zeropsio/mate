@@ -39,7 +39,7 @@ import {
   type MateVisibility,
 } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { ZeropsContainerHealth } from "@t3tools/client-runtime/zerops/containerHealth";
-import type { MateStopStanding } from "@t3tools/client-runtime/data/projections/mate";
+import type { MateRowFacts, MateStopStanding } from "@t3tools/client-runtime/data/projections/mate";
 import { mateStartOwner } from "@t3tools/client-runtime/data/mateState";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import { MATE_STOP_WORDS } from "@t3tools/client-runtime/data/mateStatus";
@@ -255,32 +255,18 @@ export function connectFailureLine(error: string): string {
 }
 
 /**
- * Whether a Mate is up: connected, or its container answered ready. What
- * the add verbs of a group wait for — a group is offered more only once its
- * first Mate has booted.
- */
-export function mateIsUp(input: {
-  readonly candidate: Pick<ZeropsCandidate, "group">;
-  readonly health: ZeropsContainerHealth | undefined;
-}): boolean {
-  return (
-    input.candidate.group === "connected" ||
-    (input.candidate.group === "ready" && input.health === "ready")
-  );
-}
-
-/**
  * Whether a group is offered more — its menu, its card's add verbs and *Add
- * production* — which it is once its first Mate is up, and not a minute
- * before.
+ * production* — which it is once one of its Mates is up as its row says it
+ * (`mateRow.up`), and not a minute before.
  */
 export function groupAddsOffered(
-  environments: ReadonlyArray<{ readonly item: ZeropsCandidate }>,
-  health: ReadonlyMap<string, ZeropsContainerHealth>,
+  projectIds: ReadonlyArray<string>,
+  rowOf: (projectId: string) => Pick<MateRowFacts, "mate" | "up"> | undefined,
 ): boolean {
-  return environments.some(
-    ({ item }) => hasMate(item) && mateIsUp({ candidate: item, health: health.get(item.key) }),
-  );
+  return projectIds.some((projectId) => {
+    const row = rowOf(projectId);
+    return row?.mate === true && row.up;
+  });
 }
 
 function isConnectionInFlight(candidate: ZeropsRowCandidate): boolean {

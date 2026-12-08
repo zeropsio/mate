@@ -13,9 +13,7 @@
  * we should do tiles and just not do reveal").
  */
 import { useAtomValue } from "@effect/atom-react";
-import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
-import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { NO_MATE_ROWS, rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
+import { rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
 import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { Atom } from "effect/reactivity";
@@ -46,7 +44,7 @@ import { useMineMates } from "~/zerops/mateScope";
 import { useSidebarReveal } from "~/zerops/sidebarReveal";
 import { useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
-import { useWaitsOnViewer } from "~/zerops/useZeropsMateOwners";
+import { useMateRows } from "~/zerops/useMateRows";
 
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 import { MateDot } from "./MateDot";
@@ -125,7 +123,6 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
   readonly tiles: ReadonlyArray<RailTile<RailMate>>;
   readonly fold: ((groupId: string, open: boolean) => void) | null;
 } {
-  const mateRows = useProjection(orgMateRows, useAccountOrgId(), NO_MATE_ROWS);
   const {
     candidates,
     activityOf,
@@ -142,7 +139,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
   const order = useSidebarReveal((state) => state.mateOrder);
   const folds = useMenuFolds((state) => state.folds);
   const fold = useMenuFolds((state) => state.fold);
-  const waitsOnViewer = useWaitsOnViewer();
+  const mateRows = useMateRows();
   // What waits on the reader through each Mate (`needsYou.byMate`): it leads its project's faces.
   const needsByMate = useNeedsYouByMate();
   const mates = useMemo(() => {
@@ -158,12 +155,13 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
       const { tint, shape } = rowFace(mateRows, candidate.project.id);
       const owner = ownerOf(candidate);
       const failed = activity?.remembered !== true && activity?.kind === "failed";
-      const mine = waitsOnViewer(id);
+      const row = mateRows[id];
+      const mine = row?.actsForViewer === true;
       const name = rowName(mateRows, candidate.project.id);
       // Its row's reading, as the menu's row reads it: its face, and the dot it wears.
       const read = mateRowReading({
         name,
-        connected: candidate.group === "connected",
+        connected: row?.up === true,
         activity,
         reviewWaits: waited?.kind === "change",
         mine,
@@ -215,7 +213,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
     projectName,
     shown,
     waiting,
-    waitsOnViewer,
+    mateRows,
   ]);
   const tiles = useMemo(
     () =>

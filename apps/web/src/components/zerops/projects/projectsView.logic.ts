@@ -43,6 +43,7 @@ import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { activityOfNow, mateFaceFor, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
+import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
 import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
 import {
   COMING_UP_LINE,
@@ -388,7 +389,7 @@ interface GroupMemberFacts {
   readonly role: ZeropsEnvironmentRole | undefined;
   /** Its name under its application (`projectNameInApp`). */
   readonly name: string;
-  /** Present where a Mate lives (`hasMate`). */
+  /** Present where a Mate lives (`mateRow.mate`). */
   readonly mate:
     | {
         readonly name: string;
@@ -425,11 +426,11 @@ type GroupMemberCandidate = ZeropsCandidate & {
  * A group's members as `groupFlowInputOf` reads them, from the group tree's
  * environments — the projects page and the left menu hand it the same
  * candidates, so they cannot disagree about who is in a group or what a
- * Mate is doing. `activityOf` is the agent's activity (`agentActivity.ts`):
- * HQ's word or its socket's, read only while it is of now — its container
- * connected, or HQ holding it live — and never at rest; `conversationsRead` is
- * whether its container's conversations have arrived, so that no activity is
- * known to mean nobody has spoken to it.
+ * Mate is doing. Whether a member is a Mate, is up and waits on the viewer is
+ * its row's (`mateRow`); `activityOf` is the agent's activity (`agentActivity.ts`):
+ * HQ's word or its socket's, read only while it is of now, and never at rest;
+ * `conversationsRead` is whether its container's conversations have arrived, so
+ * that no activity is known to mean nobody has spoken to it.
  */
 export function groupMemberFactsOf<T extends GroupMemberCandidate>(
   environments: ReadonlyArray<{
@@ -438,39 +439,40 @@ export function groupMemberFactsOf<T extends GroupMemberCandidate>(
   }>,
   activityOf: (item: T) => ZeropsAgentActivity | undefined,
   conversationsRead: (item: T) => boolean,
-  /** Whether a project's Mate waits on the viewer, as HQ says it (`waitsOnViewer`). */
-  waitsOnViewer: (projectId: string) => boolean,
-  /** A project's Mate's name, as its row says it (`mateRow.name`). */
-  mateName: (projectId: string) => string,
+  /** Each project's row (`mateRow`), by its id; none while unread. */
+  rowOf: (
+    projectId: string,
+  ) => Pick<MateRowFacts, "mate" | "up" | "actsForViewer" | "name"> | undefined,
 ): ReadonlyArray<GroupMemberFacts> {
   return environments.map(({ item, role }) => {
     const activity = activityOfNow(activityOf(item));
-    const connected =
-      (item.group === "connected" && item.environmentId !== undefined) || activity !== undefined;
+    const row = rowOf(item.project.id);
+    const connected = row?.up === true;
     return {
       projectStatus: item.project.status,
       services: item.services?.statuses,
       projectId: item.project.id,
       role,
       name: projectNameInApp(item.project),
-      mate: hasMate(item)
-        ? {
-            name: mateName(item.project.id),
-            // Waiting on an answer: its conversation's question. A change of its waiting for
-            // review wears the same face (`mateFaceOf`) and is the flow's own step — *Review* —
-            // never "waiting on an answer". Another's Mate waits on its owner, not the viewer.
-            waiting: waitsOnViewer(item.project.id) && mateFaceFor(connected, activity) === "needs",
-            ...(connected && activity?.kind === "failed" ? { failed: true } : {}),
-            ...(connected && activity?.face === "working" ? { working: true } : {}),
-            talked: !connected
-              ? undefined
-              : activity !== undefined
-                ? activity.subject !== undefined
-                : conversationsRead(item)
-                  ? false
-                  : undefined,
-          }
-        : undefined,
+      mate:
+        row?.mate === true
+          ? {
+              name: row.name,
+              // Waiting on an answer: its conversation's question. A change of its waiting for
+              // review wears the same face (`mateFaceOf`) and is the flow's own step — *Review* —
+              // never "waiting on an answer". Another's Mate waits on its owner, not the viewer.
+              waiting: row.actsForViewer && mateFaceFor(connected, activity) === "needs",
+              ...(connected && activity?.kind === "failed" ? { failed: true } : {}),
+              ...(connected && activity?.face === "working" ? { working: true } : {}),
+              talked: !connected
+                ? undefined
+                : activity !== undefined
+                  ? activity.subject !== undefined
+                  : conversationsRead(item)
+                    ? false
+                    : undefined,
+            }
+          : undefined,
       routes: (item.addresses ?? []).filter(({ state }) => state === "live"),
       hostnames: item.services?.hostnames ?? [],
       pools: item.services?.pools ?? [],

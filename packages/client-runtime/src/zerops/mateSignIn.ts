@@ -51,13 +51,21 @@ interface MateAgentLogins {
 
 export type MateSignInStanding =
   /** The Mate has not given its verdict; HQ's login digest, once read, still names who signed in. */
-  | ({ readonly kind: "unknown" } & Partial<MateAgentLogins>)
-  | ({ readonly kind: "without-sign-in"; readonly agentReady: boolean } & MateAgentLogins)
-  | ({ readonly kind: "signed-in"; readonly viewerCanRun: boolean } & MateAgentLogins)
-  | (SignInStandingBase & {
-      readonly kind: "signing-in" | "needs-sign-in";
-      readonly need: "first-sign-in" | "sign-in-again";
-    });
+  (
+    | ({ readonly kind: "unknown" } & Partial<MateAgentLogins>)
+    | ({ readonly kind: "without-sign-in"; readonly agentReady: boolean } & MateAgentLogins)
+    | ({ readonly kind: "signed-in"; readonly viewerCanRun: boolean } & MateAgentLogins)
+    | (SignInStandingBase & {
+        readonly kind: "signing-in" | "needs-sign-in";
+        readonly need: "first-sign-in" | "sign-in-again";
+      })
+  ) & {
+    /**
+     * `mate.asksViewerToSignIn`: its sign-in holds the reader now (`asksViewerToSignIn`), as the
+     * `mateSignIn` projection answers it for every surface; absent where it does not.
+     */
+    readonly asksViewer?: true;
+  };
 
 export const UNKNOWN_MATE_SIGN_IN: MateSignInStanding = { kind: "unknown" };
 

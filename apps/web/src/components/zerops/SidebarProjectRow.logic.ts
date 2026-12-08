@@ -74,8 +74,8 @@ export function heldOrder(
 }
 
 /**
- * For menu ordering and presses, the viewer's Mates: those of the Mate door's mine view, every one
- * while that view is unread, and every coming Mate.
+ * For menu ordering and presses, the viewer's Mates: those of the Mate door's mine view, and every
+ * coming Mate. That view is unread only while HQ's placements are, when no Mate is listed.
  */
 export function viewerMates(
   members: ReadonlyArray<{ readonly projectId: string }>,
@@ -84,7 +84,7 @@ export function viewerMates(
 ): ReadonlyArray<string> {
   return [
     ...members
-      .filter(({ projectId }) => mine === undefined || mine.includes(projectId))
+      .filter(({ projectId }) => mine?.includes(projectId) === true)
       .map(({ projectId }) => projectId),
     ...coming.map(({ projectId }) => projectId),
   ];

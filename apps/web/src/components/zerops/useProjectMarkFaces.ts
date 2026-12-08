@@ -2,9 +2,7 @@
  * The project's mark: its Mates' faces as the menu's project row wears them, read where the menu
  * is not drawn (the app bar's project part, the release sheet's head).
  */
-import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
-import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { NO_MATE_ROWS, rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
+import { rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
 import { clusterFaces, groupLead, leadReading } from "@t3tools/client-runtime/zerops/groupLead";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
@@ -14,6 +12,7 @@ import { useSidebarReveal } from "~/zerops/sidebarReveal";
 import { useMateRowActivity } from "~/zerops/useMenuMateReadings";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 import { useNeedsYouByMate } from "~/zerops/useNeedsYou";
+import { useMateRows } from "~/zerops/useMateRows";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 
 import type { ClusterFace } from "./SidebarProjectCluster";
@@ -42,7 +41,7 @@ export function useProjectMarkFaces(
   const order = useSidebarReveal((state) => state.mateOrder);
   const activityOf = useMateRowActivity(useMatesActivity(true));
   const needsByMate = useNeedsYouByMate();
-  const mateRows = useProjection(orgMateRows, useAccountOrgId(), NO_MATE_ROWS);
+  const mateRows = useMateRows();
   const members = useMemo(() => {
     const place = (projectId: string) => {
       const at = order.indexOf(projectId);

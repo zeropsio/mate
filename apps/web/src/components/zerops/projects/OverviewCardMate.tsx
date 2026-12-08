@@ -27,7 +27,7 @@ import { useMateTaskChangeStanding } from "~/zerops/useTaskChangeStanding";
 import { mateArrivingUntil, matePoseOf } from "@t3tools/client-runtime/zerops";
 import { asksPerson } from "@t3tools/shared/threadStatus";
 import type { MatePart } from "@t3tools/client-runtime/zerops/mateParts";
-import { mateSignInLine, mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
+import { mateSignInLine } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import { mateHasNoContainer } from "@t3tools/client-runtime/zerops/candidates";
@@ -229,10 +229,8 @@ export function OverviewCardMate({
   const owner = zeropsMateOwnerOf(people?.owner, viewer);
   const signInStanding = useMateSignIn(candidate.project.id);
   const seat = mateOwnerSeat(owner, people?.owned);
-  const waitingForSignIn = mateSignInNeeded(signInStanding);
-  const waitsOnViewer =
-    signInAsked ??
-    (waitingForSignIn && signInStanding.waitsOnViewer && candidate.group === "connected");
+  // Its sign-in holds the reader, as its standing says it (`mateSignIn`'s `asksViewer`).
+  const waitsOnViewer = signInAsked ?? signInStanding.asksViewer === true;
   const signInLine = mateSignInLine(signInStanding, view.ask !== undefined);
   // A Mate with no container read has nothing to sign in, and says nothing of it.
   const containerless = candidate.service === undefined;

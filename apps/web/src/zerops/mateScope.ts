@@ -38,8 +38,8 @@ export function useMineMates(): ReadonlyArray<string> | undefined {
 
 /**
  * Whether the menu lists a Mate: *Everyone* lists them all; *Mine* those of the Mate door's mine
- * view (`mineMates`), all of them while that view is unread — and never hides the one whose
- * conversation is open.
+ * view (`mineMates`) — and never hides the one whose conversation is open. That view is unread only
+ * while HQ's placements are, when the menu stands no Mate to judge.
  */
 export function shownInScope(
   scope: MateScope,
@@ -47,8 +47,7 @@ export function shownInScope(
   projectId: string,
   active: boolean,
 ): boolean {
-  if (scope === "everyone" || active || mine === undefined) return true;
-  return mine.includes(projectId);
+  return scope === "everyone" || active || mine?.includes(projectId) === true;
 }
 
 /**

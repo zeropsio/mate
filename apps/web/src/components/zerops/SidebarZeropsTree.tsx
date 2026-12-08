@@ -73,8 +73,8 @@ import { mateStatusOf } from "@t3tools/client-runtime/data/mateStatus";
  * remembers it; opening one of its Mates' conversations opens it again. A
  * reload paints what the sources say as they answer: nothing of them is kept.
  *
- * Membership is `hasMate` — the project declares a Mate or a container backs
- * one, and never stage or production — not the live connection, so a
+ * Membership is its row's (`mateRow.mate`: HQ holds its Mate record), never
+ * stage or production — not the live connection, so a
  * container going to sleep changes a face rather than rearranging the menu.
  * Grouping is `buildCanonicalGroupTree`, the same derivation the projects screen
  * uses, so the two surfaces can never disagree about which project an
@@ -95,7 +95,6 @@ import {
   buildCanonicalGroupTree,
   groupFlow,
   inActivityOrder,
-  hasMate,
   mateEnvironmentsEmptyReason,
   rankZeropsCandidateForListing,
   selectMateEnvironments,
@@ -129,11 +128,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { shownHqMateIdentitiesAtom } from "@t3tools/client-runtime/data";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
-import {
-  mateSignInAttention,
-  mateSignInLine,
-  mateSignInNeeded,
-} from "@t3tools/client-runtime/zerops/mateSignIn";
+import { mateSignInAttention, mateSignInLine } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import type { KnownAffordance } from "@t3tools/client-runtime/zerops/knowledge";
 import type { CandidatesNotice } from "@t3tools/client-runtime/zerops/projections";
@@ -159,6 +154,7 @@ import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";
 import {
   memo,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -240,7 +236,6 @@ import {
   useHqPersonNames,
   useHqProjectPerson,
   zeropsMateOwnerOf,
-  useWaitsOnViewer,
   type ZeropsMateOwner,
 } from "~/zerops/useZeropsMateOwners";
 import { SidebarMateAge } from "./SidebarMateAge";
@@ -315,7 +310,6 @@ import {
   mateRowLife,
   mateRowDotLabel,
   WAITS_ON_MAKER_LINE,
-  mateNotYours,
   mateOwnerSeat,
   mateRowAskLine,
   type MateDraftOf,
@@ -854,6 +848,11 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       ? undefined
       : mateEnvironmentsEmptyReason(candidates, platformOnly);
   const mateFacts = useProjection(orgMateRows, accountOrgId, NO_MATE_ROWS);
+  // Which listed projects are Mates: their rows' word (`mateRow.mate`), as every Mates list says it.
+  const hasMate = useCallback(
+    (candidate: T) => mateFacts[candidate.project.id]?.mate === true,
+    [mateFacts],
+  );
   // Each application's Mates in the order its lists draw them, its Mates tab's too.
   const appMateOrder = useProjection(orgMateOrder, accountOrgId, NO_MATE_ORDER);
   // Which projects a build or deploy runs on now, as Zerops says: the headings' indicator.
@@ -874,8 +873,11 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   // in step without either one owning the other. In *Custom* the headings
   // can be dragged. Alt+Shift+arrows move the focused project in any order.
   const projectOrder = useProjectOrder();
-  // Only the Mates HQ says wait on the viewer wait on them (`waitsOnViewer`).
-  const waitsOnViewer = useWaitsOnViewer();
+  // Only the Mates whose row says they wait on the viewer wait on them (`mateRow.actsForViewer`).
+  const waitsOnViewer = useCallback(
+    (projectId: string) => mateFacts[projectId]?.actsForViewer === true,
+    [mateFacts],
+  );
   // Every listed Mate's crew, read once for the whole menu (`useCrewRows`): its mini Mates, what
   // it needs of the viewer, and the work it has ready for their Land.
   const crewMates = useMemo(
@@ -885,7 +887,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         mine: waitsOnViewer(item.project.id),
         read: getCrew?.(item),
       })),
-    [candidates, waitsOnViewer, getCrew],
+    [candidates, hasMate, waitsOnViewer, getCrew],
   );
   const crewRows = useCrewRows(crewMates);
   // What each project's rows are handed (`ProjectRefs`): the same functions from draw to draw,
@@ -1418,14 +1420,11 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const projectFlow: GroupFlow = groupFlow(
       groupFlowInputOf({
         groupId: id,
-        // Whether a Mate's conversations arrived is not asked here: unknown
-        // reads as not spoken to, as it always did in this menu.
         members: groupMemberFactsOf(
           entries,
           (item) => getActivity?.(item),
-          () => false,
-          waitsOnViewer,
-          (projectId) => rowName(mateFacts, projectId),
+          (item) => getConversationsRead?.(item) === true,
+          (projectId) => mateFacts[projectId],
         ),
         flow: flow === undefined ? undefined : groupFlowReadsOf(flow),
         deployments,
@@ -3159,8 +3158,9 @@ function useMateRowState<T extends RosterCandidate>({
   readonly change?: MateLineStanding | undefined;
 }) {
   // Its row (`mateRow`): its name, where its computer stands in a stop and a start, whether it is
-  // on its way off Zerops, and when it last did something.
-  const { name, stop, moment, deleting } = useMateRow(candidate.project.id);
+  // on its way off Zerops, when it last did something, and whose it is.
+  const mateFacts = useMateRow(candidate.project.id);
+  const { name, stop, moment, deleting } = mateFacts;
   // On its way off Zerops (`mateRow.deleting`) it says so in its last line, shows no Stop or
   // settings mark and does not open, until HQ releases it; a failed deletion says so there, in the
   // words its deletion's standing gives (`mateDeletionOf`). Outside HQ it says so (`mateState`).
@@ -3215,9 +3215,8 @@ function useMateRowState<T extends RosterCandidate>({
     view.reply?.kind === "words" && view.reply.lastKnown === true ? view.reply : undefined;
   const signInStanding = useMateSignIn(candidate.project.id);
   const seat = mateOwnerSeat(owner, hqPeople?.owned);
-  const waitingForSignIn = mateSignInNeeded(signInStanding);
-  const waitsOnViewer =
-    waitingForSignIn && signInStanding.waitsOnViewer && candidate.group === "connected";
+  // Its sign-in holds the reader, as its standing says it (`mateSignIn`'s `asksViewer`).
+  const waitsOnViewer = signInStanding.asksViewer === true;
   const signInLine = mateSignInLine(signInStanding, view.ask !== undefined);
   const admission = mateSignInAttention(signInStanding, name);
   // A Mate with no container the listing has read — none in its project, or its services not
@@ -3243,11 +3242,8 @@ function useMateRowState<T extends RosterCandidate>({
     outsideHq || (containerless && seat.kind === "nobody")
       ? null
       : ownerBadge(seat, owner?.isViewer === true);
-  const notYours = mateNotYours({
-    seat: seat,
-    isViewer: owner?.isViewer === true,
-    mine: hqPeople?.mine,
-  });
+  // Paler where its row says it is not the reader's (`mateRow.mine`); unread, it is not judged.
+  const notYours = mateFacts.mine === false;
   // Its face — the one its chat's top bar wears (`mateFace`): the state its reading wears, the
   // events it greets, its restart.
   const face = mateFace({

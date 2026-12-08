@@ -157,30 +157,6 @@ export function ownerBadge(seat: OwnerSeat, isViewer: boolean): BadgeSeat | null
 }
 
 /**
- * Whether a Mate's row reads as not the viewer's — its face paler under its
- * owner's badge (the owner, 2026-09-30: "the not yours should have the avatar
- * bigger and maybe some other small visual diff also"): a colleague's, and
- * one HQ names no owner of. Before the member list names HQ's owner, HQ's own
- * word that the viewer is not it (`mine`) says so; a Mate that may be the
- * viewer's reads as theirs.
- */
-export function mateNotYours(input: {
-  readonly seat: OwnerSeat;
-  readonly isViewer: boolean;
-  /** HQ names the viewer its owner (`mine`); `undefined` where HQ does not say. */
-  readonly mine: boolean | undefined;
-}): boolean {
-  switch (input.seat.kind) {
-    case "nobody":
-      return true;
-    case "person":
-      return !input.isViewer;
-    case "unnamed":
-      return input.mine === false;
-  }
-}
-
-/**
  * The dot before the age in words: amber where the Mate needs you, blue where it finished
  * something you have not seen, red where it stopped on an error (S3). The row draws it, never the
  * word; a screen reader and the closed menu's card say it.

@@ -1279,12 +1279,12 @@ export function ZeropsProjectsContent({
         entry !== undefined &&
         addMateOffer(group.groupId).kind === "allowed" &&
         groupAddsOffered(
-          entry.environments.flatMap(({ item }) => (item === undefined ? [] : [{ item }])),
-          candidateHealth,
+          entry.environments.flatMap(({ item }) => (item === undefined ? [] : [item.project.id])),
+          (projectId) => mateFacts[projectId],
         )
       );
     },
-    [addMateOffer, candidateHealth, groupTree.groups],
+    [addMateOffer, mateFacts, groupTree.groups],
   );
 
   // Which tiers HQ offers this person to add to the group (`add_stage` / `add_production`).

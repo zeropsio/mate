@@ -6,11 +6,11 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   applicationPlacesAtom,
   accountReadsAtom,
-  hqProjectPerson,
   projectSummary,
   mateSignIn,
 } from "@t3tools/client-runtime/data";
-import { groupFlow, hasMate, type CanonicalGroupTreeView } from "@t3tools/client-runtime/zerops";
+import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
+import { groupFlow, type CanonicalGroupTreeView } from "@t3tools/client-runtime/zerops";
 import { changeStandingLine, type StandingReader } from "@t3tools/client-runtime/zerops";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
@@ -18,8 +18,6 @@ import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
-import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
-import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import type { ProjectsFlowGroup } from "./ZeropsProjectsFlow";
 import { groupNameUnread } from "../ZeropsGroupTree.logic";
 import {
@@ -74,13 +72,9 @@ export function projectsRowsAtom(input: ProjectsRowsInput, viewer?: string) {
         activityOf,
         get(mateConversationsReadAtom),
         (projectId) =>
-          account?.orgId != null &&
-          get(account.data.project(hqProjectPerson, { orgId: account.orgId, projectId }))
-            ?.waitsOnViewer === true,
-        (projectId) =>
           account?.orgId == null
-            ? MATE_WORD
-            : get(account.data.project(mateRow, { orgId: account.orgId, projectId })).name,
+            ? undefined
+            : get(account.data.project(mateRow, { orgId: account.orgId, projectId })),
       );
       const app =
         account?.orgId == null
@@ -156,8 +150,9 @@ export function projectsRowsAtom(input: ProjectsRowsInput, viewer?: string) {
         awaiting: awaiting.steps,
         changesAwaiting: awaiting.changes,
         mates: new Map(
+          // Its Mates as their rows say (`mateRow.mate`, through `groupMemberFactsOf`).
           environments
-            .filter(({ item }) => hasMate(item))
+            .filter((_, index) => members[index]?.mate !== undefined)
             .map(({ item }) => [item.project.id, item]),
         ),
         stops: new Map(
@@ -165,7 +160,9 @@ export function projectsRowsAtom(input: ProjectsRowsInput, viewer?: string) {
             .filter(({ role }) => isStop(role))
             .map((entry) => [entry.kind === "managed" ? entry.id : entry.project.id, entry]),
         ),
-        others: environments.filter(({ item, role }) => !hasMate(item) && !isStop(role)),
+        others: environments.filter(
+          ({ role }, index) => members[index]?.mate === undefined && !isStop(role),
+        ),
         // Navigation owns no last-merged summary. Already-held detail may enrich this fallback.
         lastMerged: reads === undefined ? undefined : lastMergedCode(reads.merged),
         line: input.lines.get(group.groupId),

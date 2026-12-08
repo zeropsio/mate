@@ -12,6 +12,8 @@ import { sameValue } from "../equal.ts";
 import { hqMateOverview } from "../hqMates.ts";
 import { mateFeed } from "../mateFeeds.ts";
 import type { MateProjectKey } from "../mateAttention.ts";
+import { asksViewerToSignIn } from "./mateSignInAsk.ts";
+import { zeropsContainerOf } from "./mateUp.ts";
 
 function linkedEnvironment(read: ProjectionReads, { orgId, projectId }: MateProjectKey) {
   for (const id of read.index(MATE_PROJECT_LINKS, projectId)) {
@@ -34,7 +36,10 @@ export function mateSignersOf(
   return record.value.signedInNow;
 }
 
-/** Every Mate surface reads this same standing. HQ's overview covers tabs without a Mate link. */
+/**
+ * Every Mate surface reads this same standing, whether it holds the reader on its sign-in included
+ * (`asksViewer`). HQ's overview covers tabs without a Mate link.
+ */
 export const mateSignIn: Projection<
   MateProjectKey & { readonly viewer: string | undefined },
   MateSignInStanding
@@ -71,7 +76,7 @@ export const mateSignIn: Projection<
       ) === true ||
       snapshot?.logins?.some((login) => !login.default && loginInFlight(login.login?.phase)) ===
         true;
-    return mateSignInStanding({
+    const standing = mateSignInStanding({
       viewer: key.viewer,
       entry: person?.entry,
       ownerUserId: person?.ownerUserId,
@@ -83,5 +88,8 @@ export const mateSignIn: Projection<
       logins: overview?.logins,
       signingIn,
     });
+    return asksViewerToSignIn(standing, zeropsContainerOf(read, key.projectId))
+      ? { ...standing, asksViewer: true }
+      : standing;
   },
 };

@@ -5,9 +5,7 @@ import {
   workReference,
   type NeedsYouItem,
 } from "@t3tools/client-runtime/data";
-import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
-import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { NO_MATE_ROWS, rowFace, rowName } from "~/zerops/mateRowFallback";
+import { rowFace, rowName } from "~/zerops/mateRowFallback";
 import { hasMate, recordedMateFace } from "@t3tools/client-runtime/zerops";
 import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
 import { crewRunStanding } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
@@ -25,7 +23,7 @@ import { useNeedsYou } from "~/zerops/useNeedsYou";
 import { useBoardWaits } from "~/zerops/useTaskSourceSettings";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
-import { useWaitsOnViewer } from "~/zerops/useZeropsMateOwners";
+import { useMateRows } from "~/zerops/useMateRows";
 import {
   needsYouList,
   waitingKindOf,
@@ -46,7 +44,6 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
   readonly count: number;
 } {
   const needs = useNeedsYou();
-  const mateRows = useProjection(orgMateRows, useAccountOrgId(), NO_MATE_ROWS);
   const { listing } = useZeropsCandidates();
   const held = useMemo(() => heldCandidates(listing).rows, [listing]);
   const { rows } = useMenuRows(held);
@@ -58,7 +55,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
   const apps = useAtomValue(shownHqNavigationAtom, (read) => read.structure?.apps);
   const changes = useAtomValue(shownHqAppChangesAtom);
   const { items: boardDetails } = useBoardWaits();
-  const waitsOnViewer = useWaitsOnViewer();
+  const mateRows = useMateRows();
   const crewViews = useMemo(
     () =>
       new Map(
@@ -70,13 +67,13 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
               crew === null
                 ? undefined
                 : crewRunStanding(
-                    { overview: crew, current, mine: waitsOnViewer(projectId) },
+                    { overview: crew, current, mine: mateRows[projectId]?.actsForViewer === true },
                     null,
                   ),
           },
         ]),
       ),
-    [crews, waitsOnViewer],
+    [crews, mateRows],
   );
   const viewMates = useMemo(() => {
     return new Map(

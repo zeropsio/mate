@@ -172,14 +172,6 @@ const mateOwnersAtom = Atom.make((get) =>
     Object.entries(get(shownHqProjectPeopleAtom)).map(([id, person]) => [id, person.owner]),
   ),
 ).pipe(Atom.withEquality((a, b) => shareEqual(a, b) === a));
-const matesWaitOnViewerAtom = Atom.make((get) =>
-  Object.fromEntries(
-    Object.entries(get(shownHqProjectPeopleAtom)).map(([id, person]) => [
-      id,
-      person.waitsOnViewer === true,
-    ]),
-  ),
-).pipe(Atom.withEquality((a, b) => shareEqual(a, b) === a));
 
 /** Each Mate's owner, for the organization shown, as HQ names them (`hqProjectPeople`). */
 export function useZeropsMateOwners(): (candidate: {
@@ -211,16 +203,6 @@ export function usePersonFace(
   );
   const person = userId === null ? undefined : people?.[userId];
   return person === undefined ? null : { name: person.called, picture };
-}
-
-/**
- * Whether a project's Mate waits on the viewer, by its id, as HQ says it (`waitsOnViewer`): they
- * signed its agent in. Only what one's own Mate waits on waits on them — its question, its
- * change's review; a colleague's waits on its owner. Nobody's, before HQ says.
- */
-export function useWaitsOnViewer(): (projectId: string) => boolean {
-  const waits = useAtomValue(matesWaitOnViewerAtom);
-  return useCallback((projectId: string) => waits[projectId] === true, [waits]);
 }
 
 /** A row's own owner/login facts: other projects cannot invalidate it. */

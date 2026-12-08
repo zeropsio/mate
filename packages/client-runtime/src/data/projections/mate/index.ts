@@ -26,7 +26,6 @@ import { hqProjectPerson } from "../hqProjectPeople.ts";
 import { menuTree, type MenuMate } from "../menuTree.ts";
 import { mateDeletionOf, mateGoing } from "../mateDeletion.ts";
 import { mateSignIn } from "./mateSignIn.ts";
-import { asksViewerToSignIn } from "./mateSignInAsk.ts";
 import { mateMomentOf } from "./mateMoment.ts";
 import { placedMateName } from "./mateName.ts";
 import { mateStopStanding } from "./mateState.ts";
@@ -74,6 +73,16 @@ export interface MateRowFacts {
    * its maker, or Zerops says its project goes (`mateGoing`).
    */
   readonly deleting: boolean;
+  /**
+   * `mate.mine`: HQ names the reader its owner; `false` for another's or nobody's; `undefined` while
+   * HQ's person facts are unread, where no surface guesses either way.
+   */
+  readonly mine: boolean | undefined;
+  /**
+   * `mate.actsForViewer` (HQ's `waitsOnViewer`): what this Mate waits for waits on the reader — its
+   * question, its change's review. Another's waits on its owner; nobody's before HQ says.
+   */
+  readonly actsForViewer: boolean;
 }
 
 /** Where a Mate's computer stands in a stop and a start, as the platform says it. */
@@ -143,14 +152,17 @@ const unplaced = (
   face: recordedMateFace(undefined),
   application: undefined,
   ...zerops,
+  mine: undefined,
+  actsForViewer: false,
 });
 
 /**
  * Facts: `mate.is`, `mate.name`, `mate.connection`, `mate.serverVersion`, `mate.state`'s failed
- * update, `mate.automated`, `mate.activityAt`, `mate.face`, `mate.application`. Question: is this
- * project a Mate, what is it called, is it up, which version did HQ last hear, did its automatic
- * update fail, is it automated, when did it last do something, which face does it wear, which
- * application holds it? Demand: navigation and the organization's Zerops listing.
+ * update, `mate.automated`, `mate.activityAt`, `mate.face`, `mate.application`, `mate.mine`,
+ * `mate.actsForViewer`. Question: is this project a Mate, what is it called, is it up, which version
+ * did HQ last hear, did its automatic update fail, is it automated, when did it last do something,
+ * which face does it wear, which application holds it, is it the reader's, does what it waits for
+ * wait on the reader? Demand: navigation and the organization's Zerops listing.
  */
 export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
   name: "mateRow",
@@ -184,6 +196,8 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
       application: appId == null ? undefined : { id: appId, name: named?.app },
       stop,
       deleting: deleting(placement.value.operation ?? undefined),
+      mine: placement.value.person?.mine,
+      actsForViewer: placement.value.person?.waitsOnViewer === true,
     };
   },
   equals: sameValue,
@@ -551,8 +565,8 @@ export const mateSignInAsks: Projection<MateSignInAsksKey, Readonly<Record<strin
         status: project.value.status,
       });
       if (mateGoing(deletion)) continue;
-      const standing = mateSignIn.derive(read, { orgId, projectId, viewer });
-      if (asksViewerToSignIn(standing, zeropsContainerOf(read, projectId))) asks[projectId] = true;
+      if (mateSignIn.derive(read, { orgId, projectId, viewer }).asksViewer === true)
+        asks[projectId] = true;
     }
     return asks;
   },
