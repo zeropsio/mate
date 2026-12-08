@@ -96,6 +96,7 @@ function ProjectSettings({
     accessChanges.changes,
   );
   const repos = application.flow?.codeRepos ?? application.flow?.repos;
+  const navigate = useNavigate();
   // The pill names the project and leads to its Overview: the page starts with its tabs, and
   // the project's own actions stand on its General tab (r5 §2).
   return (
@@ -104,7 +105,17 @@ function ProjectSettings({
         <TabStrip
           action={header.readOnlyTag ? <Badge>You can read this project</Badge> : undefined}
           activeId={tab}
+          fold="menu"
           items={TAB_ITEMS}
+          onSelect={(id) => {
+            const next = settingsTabs.find((each) => each === id);
+            if (next === undefined) return;
+            void navigate({
+              to: "/group/$groupId/settings",
+              params: { groupId },
+              search: next === "overview" ? {} : { tab: next },
+            });
+          }}
         >
           {TAB_ITEMS.map(({ id, label }) => (
             <Tab active={id === tab} key={id} size="md" tabId={id}>
