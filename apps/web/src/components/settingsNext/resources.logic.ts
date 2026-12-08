@@ -13,7 +13,8 @@ export function resourceMeter(pair: ZeropsServiceUsage["cores"]) {
   const tone = fraction >= 1 ? "danger" : fraction >= 0.85 ? "warning" : "neutral";
   return {
     used: String(Number(pair.used.toFixed(2))),
-    limit: String(Number(pair.limit.toFixed(2))),
+    // The limit as it was set (RAM steps by 0.125 GB): only a sum's float noise is dropped.
+    limit: String(Number(pair.limit.toPrecision(12))),
     fraction,
     tone,
   } as const;

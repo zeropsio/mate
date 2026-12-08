@@ -287,12 +287,12 @@ const topology = (
 });
 
 // witness: apps/web/src/components/settingsNext/resources.logic.ts | used: a.used + b.used, → used: b.used,
-it("SNL+1: A place with two services shows each one's CPU, RAM and Disk used over its limit and the place's totals; breaks: a place card drops a service or the Overview shows one service's use as the place's", () => {
+it("SNL13: A place with two services shows each one's CPU, RAM and Disk used over its limit and the place's totals; breaks: a place card drops a service or the Overview shows one service's use as the place's", () => {
   const api = {
     ...service("svc-api", "api"),
     usage: {
       containers: 2,
-      cores: { used: 0.5, limit: 2 },
+      cores: { used: 0.05, limit: 0.1 },
       memoryGb: { used: 1.25, limit: 4 },
       diskGb: { used: 3, limit: 10 },
     },
@@ -302,8 +302,8 @@ it("SNL+1: A place with two services shows each one's CPU, RAM and Disk used ove
     group: "data" as const,
     usage: {
       containers: 1,
-      cores: { used: 0.25, limit: 1 },
-      memoryGb: { used: 0.5, limit: 2 },
+      cores: { used: 0.1, limit: 0.2 },
+      memoryGb: { used: 0.1, limit: 0.125 },
       diskGb: { used: 7, limit: 20 },
     },
   };
@@ -317,11 +317,14 @@ it("SNL+1: A place with two services shows each one's CPU, RAM and Disk used ove
   expect(card).toContain("svc-db");
   expect(card).toContain("1.25");
   expect(card).toContain(" / 20 GB");
-  expect(resourceLine(resources.total)).toBe("CPU 0.75 / 3 · RAM 1.75 / 6 GB · Disk 10 / 30 GB");
+  expect(card).toContain(" / 0.125 GB");
+  expect(resourceLine(resources.total)).toBe(
+    "CPU 0.15 / 0.3 · RAM 1.35 / 4.125 GB · Disk 10 / 30 GB",
+  );
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (snapshot.error !== undefined) return undefined; → if (snapshot.error === undefined) return undefined;
-it("SNL+2: A place's resources hold their room while they are read and stand absent, not as zeros, where the project is not read or its resources could not be read; breaks: a place the reader cannot read shows zero use", () => {
+it("SNL14: A place's resources hold their room while they are read and stand absent, not as zeros, where the project is not read or its resources could not be read; breaks: a place the reader cannot read shows zero use", () => {
   const services = [service("svc-api", "api")];
   expect(placeResources(topology(services, false))).toEqual({
     kind: "waiting",

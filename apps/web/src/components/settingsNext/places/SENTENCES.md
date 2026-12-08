@@ -1,4 +1,4 @@
-next: SNL13
+next: SNL15
 
 - SNL1 — Settings renders Production and Stage standing in the place owner's words.
 - SNL2 — Places offers Stage setup and Draft settings changes only to people who can change the project structure.
@@ -11,5 +11,5 @@ next: SNL13
 - SNL10 — A place's Overview block lists its first two addresses with its own domains first, counts the rest, and offers putting it on a domain only once its addresses are read without one and only to a reader whose role reads the project.
 - SNL11 — A place and its Addresses and Vault pages open from its Zerops project, the id every door that opens them knows, while HQ's environment id differs; breaks: on production every place's Addresses and Vault page reads forever
 - SNL12 — A place's Addresses or Vault page waits only while the places are read, says when they could not be read, and says the place is not here once they are read without it; breaks: a link to a hidden or deleted place reads forever
-- SNL+1 — A place with two services shows each one's CPU, RAM and Disk used over its limit and the place's totals; breaks: a place card drops a service or the Overview shows one service's use as the place's
-- SNL+2 — A place's resources hold their room while they are read and stand absent, not as zeros, where the project is not read or its resources could not be read; breaks: a place the reader cannot read shows zero use
+- SNL13 — A place with two services shows each one's CPU, RAM and Disk used over its limit and the place's totals; breaks: a place card drops a service or the Overview shows one service's use as the place's
+- SNL14 — A place's resources hold their room while they are read and stand absent, not as zeros, where the project is not read or its resources could not be read; breaks: a place the reader cannot read shows zero use
