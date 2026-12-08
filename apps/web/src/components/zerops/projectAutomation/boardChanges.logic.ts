@@ -35,7 +35,10 @@ export interface BoardChangeRow {
   /** Who holds its move now (`changeHolder`): its row's lead. */
   readonly holder: ChangeHolder;
   readonly who: string;
-  /** Its number as every lane says it: "#8". */
+  /**
+   * Its number as every lane says it: "#8", or "docs #8" where another row of the Board has the
+   * same number in another repository (`boardNumberLabels`).
+   */
   readonly numberLabel: string;
   readonly status: ChangeStatus;
   /** The next move HQ names, where the status has not already said it. */
@@ -180,7 +183,33 @@ export function overviewSections(input: {
       },
     ];
   });
-  return { inProgress: drafts, inReview: open, merged };
+  const labels = boardNumberLabels([...drafts, ...open, ...merged]);
+  return {
+    inProgress: labels(drafts),
+    inReview: labels(open),
+    merged: labels(merged),
+  };
+}
+
+/**
+ * A change's number names it on one Board only while no other row there has it: two
+ * repositories of an application number their changes apart, so where rows share a number each
+ * says its repository before it ("app #5", "docs #5").
+ */
+function boardNumberLabels(rows: ReadonlyArray<BoardChangeRow>) {
+  const repositories = new Map<number, Set<string>>();
+  for (const { pull } of rows) {
+    repositories.set(
+      pull.number,
+      (repositories.get(pull.number) ?? new Set()).add(pull.repository),
+    );
+  }
+  return <Row extends BoardChangeRow>(lane: ReadonlyArray<Row>): Row[] =>
+    lane.map((row) =>
+      (repositories.get(row.pull.number)?.size ?? 0) > 1
+        ? { ...row, numberLabel: `${row.pull.repository} #${row.pull.number}` }
+        : row,
+    );
 }
 
 export type BoardChangeOverview = ReturnType<typeof overviewSections>;

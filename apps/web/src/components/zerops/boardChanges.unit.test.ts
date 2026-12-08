@@ -452,6 +452,36 @@ it("MN299: The Board hides a Draft held by a combination, and merged chat work j
   ]);
 });
 
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | (repositories.get(row.pull.number)?.size ?? 0) > 1 → (repositories.get(row.pull.number)?.size ?? 0) > 2
+it("MN530: Where two changes on one Board share a number, each row names its repository beside the number, and a number only one repository has stays bare; breaks: the Merged lane shows #5 twice with nothing to tell the app's change from the docs' one", () => {
+  const [, change] = literals.author;
+  const mergedAt = "2026-12-01T10:00:00Z";
+  const merged = (repo: string, number: number) =>
+    flowChange(
+      { ...change, repo, number, mergedAt, state: "merged" as const },
+      "https://hq.example",
+    );
+  const { merged: rows } = overviewSections({
+    changes: [merged("app", 5), merged("docs", 5), merged("app", 7)].map((pull) => ({
+      ...pull,
+      work: {
+        key: `c:${pull.repository}:${pull.number}`,
+        title: "Work title",
+        state: "merged",
+        stands: { stage: true, release: "pending", reason: null, liveIn: null, since: null },
+      },
+    })),
+    reader: { userId: "dana", person: () => undefined, clock: (at) => at },
+  });
+  const label = (repo: string, number: number) =>
+    rows.find(({ pull }) => pull.repository === repo && pull.number === number)?.numberLabel ?? "";
+  expect(label("app", 5)).toContain("app");
+  expect(label("docs", 5)).toContain("docs");
+  expect(label("app", 5)).not.toBe(label("docs", 5));
+  expect([label("app", 5), label("docs", 5)].every((said) => said.includes("5"))).toBe(true);
+  expect(label("app", 7)).not.toContain("app");
+});
+
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return read.state !== "reading" && sections !== "reading" && versions !== "reading"; → return read.state !== "reading" && sections !== "reading";
 it("MN492: Until the Board's tasks, its changes with their Work and HQ's word on its releases have all answered, no lane holds a row or a count: each stands with its heading and placeholders, as many as navigation says while the tasks read and as many as it would show from what is in hand once they are in; breaks: a reloaded Board says In progress 4, Merged 3, Live 16 for seconds, then jumps to other lanes and counts", () => {
   const sections = read(literals.legend);
