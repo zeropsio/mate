@@ -36,20 +36,15 @@ import {
   processSteps,
   type ProcessCheckPart,
   type ProcessCrew,
-  type ProcessPerson,
   type ProcessPress,
   type ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
-  carryingRelease,
-  changeAccepted,
   draftAccepts,
   changeWorkPeople,
   openedPullRequest,
-  workStage,
   changeWorkProcess,
   previewCheck,
-  previewRuns,
   previewCheckSteps,
   workHold,
   workSaid,
@@ -462,7 +457,7 @@ function AdmittedChangeReview({
       commitsFold={commitsFold}
       conversationFold={conversationFold}
       detail={{ ...detail, change }}
-      release={carryingRelease(change.work, releases.release, releases.releaseMeter)}
+      nextRelease={{ release: releases.release, meter: releases.releaseMeter }}
       live={changeLiveRelease(change.work, releases.releasesEnded)}
       delivery={delivery}
       diffs={diffs}
@@ -1074,8 +1069,11 @@ export interface ChangeReviewViewProps {
   readonly face?: ReviewFaceProps | undefined;
   /** Its crew's faces, beside its Mate's in the head. */
   readonly crew?: ProcessCrew | undefined;
-  /** The release that carries it once merged, and the one production runs it in once live. */
-  readonly release?: WorkChangeFacts["release"];
+  /**
+   * The application's next release, which may carry it once merged, and the one production runs it
+   * in once live.
+   */
+  readonly nextRelease?: WorkChangeFacts["nextRelease"];
   readonly live?: WorkChangeFacts["live"];
   /** How long its Mate's run worked to build it, where the conversation that opened it knows. */
   readonly builtMs?: number | undefined;
@@ -1315,8 +1313,6 @@ export function ChangeReviewView({
   // Where HQ stands its work, read as every surface reads it (`changeWorkStep`).
   const hqStep = changeWorkStep(change, standingReader);
   const workState = hqStep.state;
-  // A Work state HQ has not said, or says is unknown, stands nowhere: no stop, no step.
-  const work = workState === "unknown" ? undefined : workState;
   // Who it names, as the work's card in the conversation names them (`changeWorkPeople`).
   // Merge is the reader's where this read offers it, or where HQ's Work, read live, already gives
   // the checked change's turn to the reader while this read of the change was made before.
@@ -1351,18 +1347,16 @@ export function ChangeReviewView({
       },
       {
         number: change.number,
-        work,
+        work: workState,
         ...(change.work?.reach === undefined ? {} : { reach: change.work.reach }),
         builtMs: props.builtMs,
-        accepted: changeAccepted(change, (id) => personOf(id, nameOf)),
+        record: change,
+        person: nameOf,
         pullRequest: openedPullRequest(pr),
         check: previewCheck(change.previewBuild),
-        checkRuns: previewRuns(change),
         merger: people.merger,
         mergeSays: writes.find((action) => action.press === "merge")?.sentence,
-        merging:
-          props.operation?.request?.action.press === "merge" ||
-          change.standing?.change?.kind === "merging",
+        merging: props.operation?.request?.action.press === "merge",
         accepts: draftAccepts(
           writes.map(({ press }) => press),
           {
@@ -1377,8 +1371,7 @@ export function ChangeReviewView({
         mayDrop: offeredDrop !== undefined,
         mergedAt: change.mergedAt,
         mergedOnGithub: change.merge?.via === "github",
-        stage: workStage(change.work),
-        release: props.release,
+        nextRelease: props.nextRelease,
         live: props.live,
         hold,
       },
@@ -1418,7 +1411,11 @@ export function ChangeReviewView({
         return;
     }
   };
-  const stopAt = work === undefined ? { stops: [], at: -1 } : workLine(work, change.work?.reach);
+  // A Work state HQ has not said stands nowhere: no stop, no step.
+  const stopAt =
+    workState === undefined || workState === "unknown"
+      ? { stops: [], at: -1 }
+      : workLine(workState, change.work?.reach);
   const steps = process === undefined ? [] : processSteps(process, reader).steps;
   // HQ's Work gave the reader a step this read of the change cannot press yet: read it again,
   // the step's presses waiting until it is here.
@@ -1821,11 +1818,6 @@ export function ChangeReviewView({
       {props.task?.folds}
     </WorkSheet>
   );
-}
-
-/** A person HQ names by their Zerops user ID, in the words the reader knows them by. */
-function personOf(id: string, nameOf: (userId: string) => string | undefined): ProcessPerson {
-  return { id, name: nameOf(id) ?? "Someone" };
 }
 
 function ReviewPreviewProgress({

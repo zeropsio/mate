@@ -581,23 +581,64 @@ export interface WorkFrame {
   readonly crew?: ProcessCrew | undefined;
 }
 
+/**
+ * What HQ's record of a change says that its moment reads once, here: who accepted it and when,
+ * whether its Preview check runs, whether a merge is under way, where Stage and the release that
+ * carries it stand with it.
+ */
+export interface WorkChangeRecord {
+  /** HQ's Work row of the change. */
+  readonly work?:
+    | {
+        readonly busy?: ReadonlyArray<string> | undefined;
+        readonly failed?: ReadonlyArray<string> | undefined;
+        readonly stands?:
+          | { readonly stage: boolean; readonly release: string | null }
+          | null
+          | undefined;
+      }
+    | null
+    | undefined;
+  readonly acceptedVersion?:
+    | {
+        readonly acceptedBy?: string | undefined;
+        readonly byRule?: boolean | undefined;
+        readonly acceptedAt: string;
+      }
+    | undefined;
+  readonly previewBuild?: HqChange["previewBuild"];
+  readonly standing?:
+    | {
+        readonly draft?: { readonly kind: string } | null | undefined;
+        readonly change?: { readonly kind: string } | null | undefined;
+      }
+    | null
+    | undefined;
+}
+
+/** The application's next release, which carries a merged change, and how far its run is. */
+export interface WorkNextRelease {
+  readonly release?: Pick<HqWork["release"], "tag" | "inFlight"> | undefined;
+  readonly meter?: { readonly done: number; readonly total: number } | null | undefined;
+}
+
 /** A change as HQ reports it, in the facts its card draws. */
 export interface WorkChangeFacts {
   readonly number: number;
-  /** Where HQ stands its work; absent until HQ's verdict is read. */
-  readonly work: HqWorkState | undefined;
+  /** Where HQ stands its work; absent or unknown until HQ's verdict is read: it stands nowhere. */
+  readonly work: HqWorkState | "unknown" | undefined;
   /** Whether HQ says its work can reach Production (`reach`): its line's Live stop. */
   readonly reach?: HqWorkReach | undefined;
   /** How long its Mate built it, where the conversation knows. */
   readonly builtMs?: number | undefined;
-  /** Accepted: when, and by whom where a person did (HQ's accepted version). */
-  readonly accepted?: { readonly by?: ProcessPerson | undefined; readonly at: string } | undefined;
+  /** HQ's record: its Accept, Preview check, merge, Stage and release are read from it. */
+  readonly record?: WorkChangeRecord | undefined;
+  /** Names a person HQ records by their user id. */
+  readonly person?: ((userId: string) => string | undefined) | undefined;
   /** The pull request it is mirrored to on GitHub, once its Accept opened one. */
   readonly pullRequest?: ProcessPullRequest | undefined;
   /** Its Preview check, part by part. */
   readonly check: ReadonlyArray<ProcessCheckPart>;
-  /** Its Preview check is under way (`previewRuns`): HQ's Work is checked from its Accept on. */
-  readonly checkRuns?: boolean | undefined;
   /** Who merges it once checked. */
   readonly merger: ProcessWho;
   /** What HQ's Merge does here, where its delivery says more than the plain words (Stage follows). */
@@ -605,14 +646,12 @@ export interface WorkChangeFacts {
   readonly mergedAt?: string | null | undefined;
   /** It merged through GitHub, as HQ's merge record says (`via`). */
   readonly mergedOnGithub?: boolean | undefined;
-  /** Where Stage stands with it once merged (`workStage`). */
-  readonly stage?: ProcessStage | undefined;
-  /** The release that carries it next, once merged. */
-  readonly release?: Extract<WorkProcess, { at: "merged" }>["release"] | undefined;
+  /** The application's next release, which may carry it once merged. */
+  readonly nextRelease?: WorkNextRelease | undefined;
   readonly live?: { readonly tag: string; readonly at?: string | undefined } | undefined;
   /** What stops it short of its merge, as HQ says it (`workHold`). */
   readonly hold?: ProcessHold | undefined;
-  /** Its merge is under way, pressed or HQ's, before main holds it. */
+  /** This tab pressed its Merge; HQ's standing says its own merge under way. */
   readonly merging?: boolean | undefined;
   /** The Accepts HQ offers the reader on its Draft (`draftAccepts`), where its host read them. */
   readonly accepts?: ReadonlyArray<ProcessAccept> | undefined;
@@ -636,22 +675,27 @@ export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): Wo
     ...frame,
     liveStop: workLiveStop(change.work, change.reach),
   } as const;
-  // Checked with no accept HQ recorded: done, by nobody named, at no time.
-  const accepted = change.accepted ?? {};
+  const record = change.record ?? {};
+  const accepted = acceptedOf(record, change.person);
+  const checkRuns = previewRuns(record);
+  const merging = change.merging === true || record.standing?.change?.kind === "merging";
+  const stage = workStage(record.work);
+  const release = carryingRelease(record.work, change.nextRelease);
   const checking = change.check.some((part) => part.state !== "done");
   switch (change.work) {
     // A work HQ has not stood anywhere draws no stop and no step.
     case undefined:
+    case "unknown":
     case "notStarted":
     case "ended":
       return null;
     case "making":
       // Accepted, it stands at its check: running, or stopped where HQ holds it.
-      return change.accepted !== undefined && (checking || change.hold !== undefined)
+      return accepted !== undefined && (checking || change.hold !== undefined)
         ? {
             ...work,
             at: "checking",
-            accepted: change.accepted,
+            accepted,
             check: change.check,
             ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
             ...(change.hold === undefined ? {} : { hold: change.hold }),
@@ -669,28 +713,25 @@ export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): Wo
     case "checked":
       // HQ calls a work checked from its Accept on: while its Preview check runs it stands at
       // the check, its Merge still ahead, never at a Merge that waits on someone.
-      if (change.checkRuns === true && change.hold === undefined && change.merging !== true)
+      if (checkRuns && change.hold === undefined && !merging)
         return {
           ...work,
           at: "checking",
-          accepted,
+          // Checked with no accept HQ recorded: done, by nobody named, at no time.
+          accepted: accepted ?? {},
           check: change.check,
           ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
         };
       return {
         ...work,
         at: "checked",
-        accepted,
+        accepted: accepted ?? {},
         ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
         checkParts: change.check.length,
         merger: change.merger,
         mergeSays: change.mergeSays,
         // A merge under way is what holds it now; a hold returns if the merge does not go through.
-        ...(change.merging === true
-          ? { merging: true }
-          : change.hold === undefined
-            ? {}
-            : { hold: change.hold }),
+        ...(merging ? { merging: true } : change.hold === undefined ? {} : { hold: change.hold }),
       };
     case "merged":
       return {
@@ -698,8 +739,8 @@ export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): Wo
         at: "merged",
         ...(change.mergedAt == null ? {} : { inMainAt: change.mergedAt }),
         ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
-        ...(change.stage === undefined ? {} : { stage: change.stage }),
-        ...(change.release === undefined ? {} : { release: change.release }),
+        ...(stage === undefined ? {} : { stage }),
+        ...(release === undefined ? {} : { release }),
       };
     case "live":
       return change.live === undefined
@@ -709,7 +750,7 @@ export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): Wo
             at: "live",
             ...(change.mergedAt == null ? {} : { inMainAt: change.mergedAt }),
             ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
-            ...(change.stage === undefined ? {} : { stage: change.stage }),
+            ...(stage === undefined ? {} : { stage }),
             live: change.live,
           };
   }
@@ -746,16 +787,7 @@ export function draftAccepts(
  * Where Stage stands with a merged change, from HQ's work row: building while its build runs, failed
  * where it failed, done where Stage runs it; none without that evidence (an application with no Stage).
  */
-export function workStage(
-  work:
-    | {
-        readonly busy?: ReadonlyArray<string> | undefined;
-        readonly failed?: ReadonlyArray<string> | undefined;
-        readonly stands?: { readonly stage: boolean } | null | undefined;
-      }
-    | null
-    | undefined,
-): ProcessStage | undefined {
+function workStage(work: WorkChangeRecord["work"]): ProcessStage | undefined {
   if (work?.busy?.includes("stage") === true) return "running";
   if (work?.failed?.includes("stage") === true) return "failed";
   return work?.stands?.stage === true ? "done" : undefined;
@@ -765,17 +797,10 @@ export function workStage(
  * The release a merged change goes out in: the application's next release, where HQ says it carries
  * the change — running once it is in flight, failed where the change's release failed.
  */
-export function carryingRelease(
-  work:
-    | {
-        readonly stands?: { readonly release: string | null } | null | undefined;
-        readonly failed?: ReadonlyArray<string> | undefined;
-      }
-    | null
-    | undefined,
-  release: Pick<HqWork["release"], "tag" | "inFlight"> | undefined,
-  meter: { readonly done: number; readonly total: number } | null | undefined,
-): WorkChangeFacts["release"] {
+function carryingRelease(
+  work: WorkChangeRecord["work"],
+  { release, meter }: WorkNextRelease = {},
+): Extract<WorkProcess, { at: "merged" }>["release"] {
   const tag = release?.inFlight ?? release?.tag;
   if (tag == null || work?.stands?.release !== "carried") return undefined;
   if (work.failed?.includes("release") === true) return { tag, state: "failed" };
@@ -789,33 +814,21 @@ export function carryingRelease(
  * start of that check's build, by nobody named: HQ does not say who pressed Accept until then.
  * Nobody once HQ says new work stands since that Accept: the Draft waits for its Accept again.
  */
-export function changeAccepted(
-  change: {
-    readonly acceptedVersion?:
-      | {
-          readonly acceptedBy?: string | undefined;
-          readonly byRule?: boolean | undefined;
-          readonly acceptedAt: string;
-        }
-      | undefined;
-    readonly previewBuild?:
-      | Pick<NonNullable<HqChange["previewBuild"]>, "origin" | "at">
-      | undefined;
-    readonly standing: {
-      readonly draft: { readonly kind: string } | null;
-      readonly change?: { readonly kind: string } | null | undefined;
-    };
-  },
-  personOf: (userId: string) => ProcessPerson,
+function acceptedOf(
+  change: WorkChangeRecord,
+  person: WorkChangeFacts["person"],
 ): { readonly by?: ProcessPerson | undefined; readonly at: string } | undefined {
-  if (change.standing.change?.kind === "newer-work") return undefined;
+  if (change.standing?.change?.kind === "newer-work") return undefined;
   const version = change.acceptedVersion;
   if (version !== undefined)
     return version.acceptedBy === undefined || version.byRule === true
       ? { at: version.acceptedAt }
-      : { by: personOf(version.acceptedBy), at: version.acceptedAt };
+      : {
+          by: { id: version.acceptedBy, name: person?.(version.acceptedBy) ?? version.acceptedBy },
+          at: version.acceptedAt,
+        };
   const build = change.previewBuild;
-  return change.standing.draft?.kind === "accepting" && build?.origin === "accept"
+  return change.standing?.draft?.kind === "accepting" && build?.origin === "accept"
     ? { at: build.at }
     : undefined;
 }
@@ -833,13 +846,7 @@ export function openedPullRequest(
  * Whether its Preview check is under way: HQ stands its Draft at accepting (from the Accept's own
  * answer on, before any build exists), or its build is queued or building.
  */
-export function previewRuns(change: {
-  readonly standing?:
-    | { readonly draft?: { readonly kind: string } | null | undefined }
-    | null
-    | undefined;
-  readonly previewBuild?: HqChange["previewBuild"];
-}): boolean {
+function previewRuns(change: WorkChangeRecord): boolean {
   const state = change.previewBuild?.state;
   return change.standing?.draft?.kind === "accepting" || state === "queued" || state === "building";
 }

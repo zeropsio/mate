@@ -13,22 +13,20 @@ import { navigationStandingLiteral, standingLiterals } from "../standingLiterals
 import {
   chapterStanding,
   changeWorkProcess,
-  changeAccepted,
   chatWorkCard,
   type ChapterStanding,
   draftlessWorkCards,
   foldedWork,
   openedPullRequest,
   previewCheckSteps,
-  workStage,
   workCardHead,
   workStanding,
   workHold,
   changeWorkPeople,
   draftAccepts,
   type WorkCardInput,
+  type WorkChangeRecord,
   previewCheck,
-  previewRuns,
 } from "./workCard.ts";
 import { changeWorkStep } from "./workStep.ts";
 
@@ -236,7 +234,7 @@ it("WSA125: An accepted change HQ says no longer builds on main stops at its fai
       {
         number: 9,
         work: "making",
-        accepted: { at: "2026-12-06T12:38:00Z" },
+        record: { acceptedVersion: { acceptedAt: "2026-12-06T12:38:00Z" } },
         check: [{ name: "Preview", state: "failed" }],
         merger: { kind: "person", person: dana },
         hold,
@@ -280,14 +278,14 @@ it("WSA126: A task chapter reads its linked change's phase and words while open.
     check: [],
     merger: { kind: "person", person: dana },
   } as const;
-  const accepted = { at: "2026-12-06T12:38:00Z" };
+  const record = { acceptedVersion: { acceptedAt: "2026-12-06T12:38:00Z" } };
   const cases = [
     { change: facts, at: [1, "Ready to accept", "attention"] },
     {
-      change: { ...facts, accepted, check: [{ name: "Preview", state: "running" }] },
+      change: { ...facts, record, check: [{ name: "Preview", state: "running" }] },
       at: [2, "Checking", "busy"],
     },
-    { change: { ...facts, work: "checked", accepted }, at: [2, "Ready to merge", "attention"] },
+    { change: { ...facts, work: "checked", record }, at: [2, "Ready to merge", "attention"] },
     {
       change: { ...facts, work: "merged", mergedAt: "2026-12-06T13:00:00Z" },
       at: [3, "Merged", "ok"],
@@ -341,17 +339,16 @@ it("WSA161: A task's chapter heading has a Live stop wherever HQ says its work c
     expect(chapterStanding(change, at, reader(dana), reach)?.liveStop).toBe(live);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |       if (change.checkRuns === true && change.hold === undefined && change.merging !== true) →       if (false)
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |       if (checkRuns && change.hold === undefined && !merging) →       if (false)
 it("WSA149: An accepted change whose Preview check still runs stands at its check from the Accept's own answer on, the check running with its meter and Merge still ahead, though HQ's Work already says checked; breaks: for the whole check, or for the instant before its build exists, the card reads Checked and a Merge that waits on a merger, as if someone else had to act", () => {
-  const moment = (change: Parameters<typeof previewRuns>[0]) => {
+  const moment = (change: WorkChangeRecord) => {
     const process = changeWorkProcess(
       { mate: lark, owner: dana },
       {
         number: 31,
         work: "checked",
-        accepted: { by: dana, at: "2026-12-06T15:02:00Z" },
+        record: { ...change, acceptedVersion: { acceptedAt: "2026-12-06T15:02:00Z" } },
         check: previewCheck(change.previewBuild),
-        checkRuns: previewRuns(change),
         merger: { kind: "role", words: "a merger" },
       },
     );
@@ -389,7 +386,7 @@ it("WSA130: An accepted change's card carries the pull request its Accept opened
   const facts = {
     number: 12,
     work: "checked",
-    accepted: { by: dana, at: "2026-12-06T15:02:00Z" },
+    record: { acceptedVersion: { acceptedAt: "2026-12-06T15:02:00Z" } },
     check: [{ name: "Preview", state: "done" }],
     merger: { kind: "person", person: dana },
   } as const;
@@ -414,14 +411,14 @@ it("WSA130: An accepted change's card carries the pull request its Accept opened
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |   return work?.stands?.stage === true ? "done" : undefined; →   return "done";
 it("WSA131: A merged change's Stage build row stands as HQ's work row says Stage stands with it: running while its build runs, failed where it failed, done where Stage runs it, and no row without Stage evidence; breaks: an application with no Stage shows Stage build done the instant it merges", () => {
-  const rowOf = (work: Parameters<typeof workStage>[0]) => {
+  const rowOf = (work: WorkChangeRecord["work"]) => {
     const process = changeWorkProcess(
       { mate: lark, owner: dana },
       {
         number: 23,
         work: "merged",
         mergedAt: "2026-12-06T15:19:00Z",
-        stage: workStage(work),
+        record: { work },
         check: [],
         merger: { kind: "person", person: dana },
       },
@@ -468,43 +465,55 @@ it("WSA133: A merged change remains at Merged while the release that carries it 
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |     ? { at: build.at } →     ? { by: personOf("dana"), at: build.at }
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     ? { at: build.at } →     ? { by: { id: "sam", name: "Sam" }, at: build.at }
 it("WSA117: While the check its Accept started runs, the Accepted row names nobody until HQ records who accepted, and then that person; breaks: the Accepted row wears the Mate that runs the check, or whoever HQ names next", () => {
-  const person = (id: string): ProcessPerson => ({ id, name: id === "dana" ? "Dana" : id });
+  const acceptedOf = (record: WorkChangeRecord) => {
+    const process = changeWorkProcess(
+      { mate: lark, owner: dana },
+      {
+        number: 12,
+        work: "making",
+        record,
+        person: (id) => (id === "dana" ? "Dana" : undefined),
+        check: [{ name: "Preview", state: "running" }],
+        merger: { kind: "role", words: "a merger" },
+      },
+    );
+    return process?.at === "checking" ? process.accepted : undefined;
+  };
   const accepting = {
-    previewBuild: { origin: "accept", at: "2026-01-15T08:15:00.000Z" },
+    previewBuild: {
+      id: "b",
+      repo: "shop",
+      number: 12,
+      head: "a".repeat(40),
+      state: "building",
+      origin: "accept",
+      at: "2026-01-15T08:15:00.000Z",
+    },
     standing: { draft: { kind: "accepting" } },
   } as const;
   expect([
-    changeAccepted(accepting, person),
-    changeAccepted(
-      {
-        ...accepting,
-        acceptedVersion: { acceptedBy: "dana", acceptedAt: "2026-01-15T08:20:00.000Z" },
-      },
-      person,
-    ),
+    acceptedOf(accepting),
+    acceptedOf({
+      ...accepting,
+      acceptedVersion: { acceptedBy: "dana", acceptedAt: "2026-01-15T08:20:00.000Z" },
+    }),
   ]).toEqual([{ at: "2026-01-15T08:15:00.000Z" }, { by: dana, at: "2026-01-15T08:20:00.000Z" }]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (change.standing.change?.kind === "newer-work") return undefined; →   if (false) return undefined;
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (change.standing?.change?.kind === "newer-work") return undefined; →   if (false) return undefined;
 it("WSA151: A Draft its Mate added work to after its Accept stands at its Accept again, the earlier Accept drawn on no step; breaks: the card keeps the earlier Accept as done and a check nobody started as running, with only Stop to press", () => {
-  const person = (id: string): ProcessPerson => ({ id, name: id === "dana" ? "Dana" : id });
-  const accepted = changeAccepted(
-    {
-      acceptedVersion: { acceptedBy: "dana", acceptedAt: "2026-01-15T08:20:00.000Z" },
-      standing: { draft: { kind: "ready" }, change: { kind: "newer-work" } },
-    },
-    person,
-  );
-  expect(accepted).toBeUndefined();
   expect(
     changeWorkProcess(
       { mate: lark, owner: dana },
       {
         number: 12,
         work: "making",
-        accepted,
+        record: {
+          acceptedVersion: { acceptedBy: "dana", acceptedAt: "2026-01-15T08:20:00.000Z" },
+          standing: { draft: { kind: "ready" }, change: { kind: "newer-work" } },
+        },
         check: previewCheck(undefined),
         merger: { kind: "role", words: "a merger" },
       },
@@ -639,7 +648,7 @@ it("WSA119: A checked change GitHub's lost connection holds draws that hold on i
       {
         number: 22,
         work: "checked",
-        accepted: { at: "2026-12-06T12:38:00Z" },
+        record: { acceptedVersion: { acceptedAt: "2026-12-06T12:38:00Z" } },
         check: [{ name: "Preview", state: "done" }],
         merger: named.merger,
         hold: workHold(step, change.work?.ask, { mateName: "Opal", who: named.holder }),
@@ -667,7 +676,7 @@ it("WSA119: A checked change GitHub's lost connection holds draws that hold on i
 it("WSA136: A change whose merge is under way, pressed or HQ merging it, stands checked with Merge running and no press, and one HQ already calls merged stands In main before its change says when; breaks: pressing Merge swaps the sheet's steps for its prose until HQ's record catches up", () => {
   const facts = {
     number: 9,
-    accepted: { by: dana, at: "2026-12-06T15:02:00Z" },
+    record: { acceptedVersion: { acceptedAt: "2026-12-06T15:02:00Z" } },
     check: [{ name: "Preview", state: "done" }],
     merger: { kind: "person", person: dana },
   } as const;
@@ -747,7 +756,7 @@ it("WSA142: A checked change names as its merger only the reader HQ offers Merge
       {
         number: 9,
         work: "checked",
-        accepted: { by: rhea, at: "2026-12-06T13:20:00Z" },
+        record: { acceptedVersion: { acceptedAt: "2026-12-06T13:20:00Z" } },
         check: [{ name: "Preview", state: "done" }],
         merger: people.merger,
       },
@@ -775,7 +784,7 @@ it("WSA155: A checked change reads Ready to merge only for the one who merges it
       {
         number: 9,
         work: "checked",
-        accepted: { by: rhea, at: "2026-12-06T13:20:00Z" },
+        record: { acceptedVersion: { acceptedAt: "2026-12-06T13:20:00Z" } },
         check: [{ name: "Preview", state: "done" }],
         merger: people.merger,
       },

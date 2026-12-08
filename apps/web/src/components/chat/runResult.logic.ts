@@ -35,13 +35,9 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import type { ProcessPerson } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
-  carryingRelease,
-  changeAccepted,
   draftAccepts,
   openedPullRequest,
-  workStage,
   previewCheck,
-  previewRuns,
   workHold,
   type WorkChangeFacts,
 } from "@t3tools/client-runtime/zerops/work/workCard";
@@ -556,14 +552,9 @@ type WorkChangeSource = (HqNavigationChange | HqChange) & {
   readonly work?: HqChange["work"] | undefined;
   readonly mergedAt?: HqChange["mergedAt"] | undefined;
   readonly live?: ChangeLiveRelease | undefined;
-  readonly release?: WorkChangeFacts["release"];
+  readonly nextRelease?: WorkChangeFacts["nextRelease"];
   readonly task?: HqChange["task"];
 };
-
-/** A person by HQ's user id, named as the reader's directory names them. */
-function personOf(id: string, reader: StandingReader): ProcessPerson {
-  return { id, name: reader.person(id) ?? id };
-}
 
 /**
  * What a change's work card draws, from HQ's facts: where its work stands, who accepted it and
@@ -577,12 +568,8 @@ function changeWork(
   builtMs: number | undefined,
   ladder: ChangePlacement["ladder"],
 ): ChangeWork {
-  // Where its work stands is the Work step's (`workStep`), read once.
-  const work = step.state;
   const { reader: you, owner, merger, holder } = people;
-  const accepted = changeAccepted(change, (id) => personOf(id, reader));
   const pullRequest = openedPullRequest(change.pullRequest);
-  const stage = workStage(change.work);
   const taskId = change.task?.id;
   // What stops it short of its merge, as HQ's step and Work ask say it, as the step of whose move it is.
   const hold = workHold(step, change.work?.ask, { mateName: reader.mateName, who: holder });
@@ -598,18 +585,17 @@ function changeWork(
     facts: {
       number: change.number,
       builtMs,
-      // A Work HQ has not said stands nowhere: no stop and no step, never a Draft in progress.
-      work: work === undefined || work === "unknown" ? undefined : work,
+      // Where its work stands is the Work step's (`workStep`), read once.
+      work: step.state,
       ...(change.work?.reach === undefined ? {} : { reach: change.work.reach }),
-      ...(accepted === undefined ? {} : { accepted }),
+      record: change,
+      person: reader.person,
       ...(pullRequest === undefined ? {} : { pullRequest }),
       check: previewCheck(change.previewBuild),
-      checkRuns: previewRuns(change),
       merger,
       mergedAt: change.mergedAt,
       ...("merge" in change && change.merge?.via === "github" ? { mergedOnGithub: true } : {}),
-      ...(stage === undefined ? {} : { stage }),
-      ...(change.release === undefined ? {} : { release: change.release }),
+      ...(change.nextRelease === undefined ? {} : { nextRelease: change.nextRelease }),
       ...(change.live === undefined ? {} : { live: change.live }),
       ...(hold === undefined ? {} : { hold }),
       // Every Accept HQ offers the reader, in HQ's order, as its sheet reads them.
@@ -724,7 +710,6 @@ export function changeRow(
   // Its Work is the detail record's, the one the pill and the sheet read: navigation carries none.
   const work = change === undefined ? undefined : detail?.work;
   const live = changeLiveRelease(work, changes.releasesEnded ?? []);
-  const release = carryingRelease(work, changes.release, changes.releaseMeter);
   return change === undefined
     ? null
     : chatStandingRow(
@@ -732,7 +717,7 @@ export function changeRow(
           ...change,
           ...(work === undefined ? {} : { work }),
           ...(live === undefined ? {} : { live }),
-          ...(release === undefined ? {} : { release }),
+          nextRelease: { release: changes.release, meter: changes.releaseMeter },
         },
         changes.groupId,
         changes.reader,

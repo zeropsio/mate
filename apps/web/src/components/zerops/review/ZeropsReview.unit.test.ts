@@ -634,7 +634,7 @@ it("RV36: Merge describes HQ T9 and T10 including the rollout only when a Stage 
   expect(markup).toContain(`<span hidden="" id="${descriptionId}">${sentence}</span>`);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | return change.standing.draft?.kind === "accepting" && build?.origin === "accept" → return change.standing.draft?.kind === "ready" && build?.origin === "accept"
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | return change.standing?.draft?.kind === "accepting" && build?.origin === "accept" → return change.standing?.draft?.kind === "ready" && build?.origin === "accept"
 it("RV32: Accept and Try show their running check under Now, part by part, with Stop described by HQ T8; breaks: a person who pressed Accept is offered Accept again, or cannot tell what Stop will do", () => {
   for (const id of ["B-accepting", "B-rebuilding", "B-accepting-already-built"]) {
     const markup = renderChangeState(id);
@@ -858,7 +858,7 @@ it("RV44: A press of a change's steps runs HQ's pinned offer for its act, Merge 
     {
       number: 7,
       work: "checked",
-      accepted: { by: dana, at: "2026-11-29T08:15:00Z" },
+      record: { acceptedVersion: { acceptedBy: dana.id, acceptedAt: "2026-11-29T08:15:00Z" } },
       check: [{ name: "Preview", state: "done" }],
       merger: { kind: "person", person: dana },
     },

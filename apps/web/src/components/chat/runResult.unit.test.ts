@@ -89,7 +89,7 @@ it("CS28: An open change's card in the conversation stands where the Work verdic
   expect(cardStop(changes, 3)).toEqual({ stop: 2, stopName: "In review" });
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts |       work: work === undefined || work === "unknown" ? undefined : work, →       work: work === undefined || work === "unknown" ? "making" : work,
+// witness: apps/web/src/components/chat/runResult.logic.ts |       work: step.state, →       work: step.state ?? "making",
 it("CS29: An open change whose Work verdict is not read yet draws no stop and no step on its card, never In progress; breaks: an accepted Draft reads In progress with an Accept nobody may press until its detail arrives", () => {
   expect(cardStop({ groupId: "app", rows: [acceptedNavigation], reader }, 3)).toBeNull();
 });

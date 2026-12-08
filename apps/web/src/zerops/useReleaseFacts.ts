@@ -1,7 +1,8 @@
 /**
  * What a change's release lines read from its application, for its card and its sheet alike: the
  * next release HQ plans, that release's meter in production while it is on its way, and the
- * releases that ended (`carryingRelease`, `changeLiveRelease` turn them into one change's lines).
+ * releases that ended (the work's moment, `changeWorkProcess`, and `changeLiveRelease` turn them
+ * into one change's lines).
  */
 import { releaseMeterOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { useMemo } from "react";
