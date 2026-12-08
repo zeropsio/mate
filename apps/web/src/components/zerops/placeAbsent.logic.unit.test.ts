@@ -27,7 +27,7 @@ it("MN133: A place's address that names no place of its project says so once HQ 
 });
 
 // witness: apps/web/src/components/zerops/place/placePage.logic.ts |   return asking > 0 ? `${said(asking)} waiting on you for ${stage}` : `${said(open.length)} open`; →   return asking > 0 ? `${said(asking)} waiting on you for ${stage}` : `${said(rows.filter((step) => step.cell === "C3" || step.cell === "C5").length)} ready to merge`;
-it("MN+2: A place page's title says a change is ready to merge to nobody HQ does not ask to merge it; breaks: a colleague who may not merge reads 2 changes ready to merge above work only its merger merges", () => {
+it("MN541: A place page's title says a change is ready to merge to nobody HQ does not ask to merge it; breaks: a colleague who may not merge reads 2 changes ready to merge above work only its merger merges", () => {
   const [, accepted] = literals.author;
   const checked = (number: number) =>
     flowChange(

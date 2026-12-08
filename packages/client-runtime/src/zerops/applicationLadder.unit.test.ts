@@ -40,7 +40,7 @@ it("ZV500: Acceptance names what the recorded merge route creates and where chec
 });
 
 // witness: packages/client-runtime/src/zerops/applicationLadder.ts | return mergeRoute?.via === "github"; → return mergeRoute?.via !== "hq";
-it("ZV+1: The Accept and merger sentences say GitHub when HQ's merge route does, and a change HQ names no route for promises no pull request", () => {
+it("ZV577: The Accept and merger sentences say GitHub when HQ's merge route does, and a change HQ names no route for promises no pull request", () => {
   expect(changePressWords("accept", { repo: "web" }).sentence).toBe(
     "Checks this version. If it passes, it becomes a change.",
   );

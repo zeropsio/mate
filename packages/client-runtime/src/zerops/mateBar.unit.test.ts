@@ -225,7 +225,7 @@ describe("mateBar", () => {
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts |     if (stop === undefined || change === null || work.mate !== mateProjectId) return []; →     if (stop === undefined || change === null) return [];
-  it("ZV+2: A Mate's open work is the open Work rows HQ lists for it: its Drafts stand at their Work state's stop with HQ's ask of the reader as their word, and another Mate's Draft or a Draft another Draft holds stands nowhere on its pill; breaks: the pill counts a colleague's Mate's Draft as this Mate's, or a held Draft beside its holder, and says In review 2 while the Board's In review holds 1", () => {
+  it("ZV578: A Mate's open work is the open Work rows HQ lists for it: its Drafts stand at their Work state's stop with HQ's ask of the reader as their word, and another Mate's Draft or a Draft another Draft holds stands nowhere on its pill; breaks: the pill counts a colleague's Mate's Draft as this Mate's, or a held Draft beside its holder, and says In review 2 while the Board's In review holds 1", () => {
     const bar = mateBar(
       input({
         openWork: [

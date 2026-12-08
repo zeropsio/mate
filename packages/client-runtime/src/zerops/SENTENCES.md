@@ -1,4 +1,4 @@
-next: ZV577
+next: ZV579
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -7,8 +7,8 @@ next: ZV577
 - ZV486 — Stop describes HQ T8 without promising to recall a build already started
 - ZV487 — HQ change and release press consequences have one client owner
 - ZV500 — Acceptance names what the recorded merge route creates and where checked work waits for a merger
-- ZV+1 — The Accept and merger sentences say GitHub when HQ's merge route does, and a change HQ names no route for promises no pull request
-- ZV+2 — A Mate's open work is the open Work rows HQ lists for it: its Drafts stand at their Work state's stop with HQ's ask of the reader as their word, and another Mate's Draft or a Draft another Draft holds stands nowhere on its pill; breaks: the pill counts a colleague's Mate's Draft as this Mate's, or a held Draft beside its holder, and says In review 2 while the Board's In review holds 1
+- ZV577 — The Accept and merger sentences say GitHub when HQ's merge route does, and a change HQ names no route for promises no pull request
+- ZV578 — A Mate's open work is the open Work rows HQ lists for it: its Drafts stand at their Work state's stop with HQ's ask of the reader as their word, and another Mate's Draft or a Draft another Draft holds stands nowhere on its pill; breaks: the pill counts a colleague's Mate's Draft as this Mate's, or a held Draft beside its holder, and says In review 2 while the Board's In review holds 1
 - ZV418 — A change that is being rebuilt keeps a progress line in its Mate's menu
 - ZV405 — A describe call's required work build is ordinary progress. Another prerequisite or a real refusal still speaks; breaks: the conversation asks for a repair during a healthy work build
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's

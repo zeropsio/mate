@@ -1178,7 +1178,7 @@ it("MN505: A Backlog task's Take lists under each of the reader's Mates only its
 });
 
 // witness: apps/web/src/components/zerops/board/taskLife.logic.ts |         : row.need === "merge" →         : row.need !== "fix"
-it("MN+1: A checked change reads Ready to merge only to its merger: a task whose change HQ asks the reader to merge says Ready to merge, and to anyone else it says its stop; breaks: every colleague reads Ready to merge on work only its merger may merge", () => {
+it("MN540: A checked change reads Ready to merge only to its merger: a task whose change HQ asks the reader to merge says Ready to merge, and to anyone else it says its stop; breaks: every colleague reads Ready to merge on work only its merger may merge", () => {
   const checked = task({
     id: "r",
     state: "review",
