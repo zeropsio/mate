@@ -181,8 +181,8 @@ export function stageWorkStatus(
   change: ChangeFacts,
   placement: ChangePlacement,
 ): ChangeStatus | undefined {
-  const step = changeWorkStep(change, {}, unnamedStandingReader);
-  const failed = step.cell === "M2" || step.cell === "M2+M14";
+  const step = changeWorkStep(change, unnamedStandingReader);
+  const failed = step.cell === "M2";
   const busy = step.cell === "M1";
   if (!failed && !busy && change.work?.stands?.stage !== true) return undefined;
   const observed = changeStageDeployment(
@@ -331,7 +331,7 @@ export function changeWorkStatus(
 ): ChangeStatus & { readonly step: WorkStep } {
   const title = changeWorkTitle(change);
   const facts = standingFacts(change);
-  const step = changeWorkStep(change, {}, reader);
+  const step = changeWorkStep(change, reader);
   const { word, waits: asks } = step;
   if (step.state === "merged" || step.state === "live") {
     const stage = step.state === "merged" ? stageWorkStatus(change, placement) : undefined;

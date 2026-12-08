@@ -3,13 +3,7 @@ import type { HqNavigationJob } from "@t3tools/shared/hqStream";
 import type { HqWorkReach, HqWorkRow } from "@t3tools/shared/hqWork";
 
 import { previewBuildParts } from "../partLook.ts";
-import {
-  STOP_WORDS,
-  WORK_PHASE,
-  workStepWords,
-  type WorkCellId,
-  type WorkState,
-} from "../phaseWords.ts";
+import { STOP_WORDS, WORK_PHASE, type WorkCellId, type WorkState } from "../phaseWords.ts";
 import type { WorkStep } from "./workStep.ts";
 
 const rungNames = {
@@ -39,10 +33,8 @@ const currentRung = {
   T13: "working-on",
   T14: "working-on",
   D1: "working-on",
-  D2: "working-on",
   D3: "working-on",
   D4: "working-on",
-  D5: "working-on",
   D6: "checked",
   D7: "working-on",
   D8: "working-on",
@@ -72,21 +64,14 @@ const currentRung = {
   M6: "merged",
   M7: "merged",
   M10: "merged",
-  M12: "merged",
-  M13: "merged",
-  M14: "merged",
   M14b: "merged",
-  "M2+M14": "merged",
   M15: "merged",
   M16: "merged",
-  M17: "merged",
-  M18: "merged",
   M19: "merged",
   L1: "live",
   L2: "live",
   L3: "live",
   L4: "live",
-  L5: "live",
 } satisfies Record<WorkCellId, WorkRungId | null>;
 
 interface WorkRecordEvidence {
@@ -179,15 +164,6 @@ function rungRecords({ request, draft, check, merge, live }: WorkLadderHistory) 
 /** Use the steps reported for the current rung by the operation's owner. */
 export function workProgress(row: WorkStep, evidence: WorkProgressEvidence = {}) {
   if (row.cell === "C12") return [];
-  const progress = row.releaseProgress;
-  if (progress !== undefined)
-    return [
-      {
-        kind: "release" as const,
-        ...progress,
-        text: workStepWords(progress.step, progress.total),
-      },
-    ];
   switch (currentRung[row.cell]) {
     case "working-on":
     case "checked":
@@ -223,7 +199,7 @@ export function workLadder(row: WorkStep, history: WorkLadderHistory = {}) {
   const struck = row.cell === "C12" || (row.state === "ended" && row.cell !== "T7");
   const current = struck ? null : currentRung[row.cell];
   const currentIndex = current === null ? -1 : rungOrder.indexOf(current);
-  const stageFailed = row.cell === "M2+M14" || history.failed?.includes("stage") === true;
+  const stageFailed = history.failed?.includes("stage") === true;
   const records = rungRecords(history);
   const tone = workRungTone(row);
   const rungs = (struck ? [] : rungOrder).map((id, index) => {

@@ -23,7 +23,7 @@ function recipeProposalRedone(
   return (
     isRecipeProposal(pull) &&
     pull.mateGone !== true &&
-    changeWorkStep({ ...pull, repo: pull.repository }, {}, unnamedStandingReader).cell === "C8"
+    changeWorkStep({ ...pull, repo: pull.repository }, unnamedStandingReader).cell === "C8"
   );
 }
 

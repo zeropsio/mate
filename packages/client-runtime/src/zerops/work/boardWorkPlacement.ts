@@ -5,9 +5,7 @@ import type { WorkStep } from "./workStep.ts";
 
 /** Ready and Checked variants share their respective batch headings. */
 const BATCH_GROUPS: Partial<Record<WorkCellId, WorkCellId>> = {
-  D2: "D3",
   D4: "D3",
-  D5: "D3",
   C5: "C3",
 };
 

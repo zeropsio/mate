@@ -7,7 +7,7 @@ import {
   standingLiterals as L,
 } from "./standingLiterals.ts";
 
-// witness: packages/client-runtime/src/zerops/changeNotices.ts | changeWorkStep(change, {}, unnamedStandingReader).cell === "C12" && → change.standing?.change?.kind === "dropped" && change.standing.change.reason === "in Mate" &&
+// witness: packages/client-runtime/src/zerops/changeNotices.ts | changeWorkStep(change, unnamedStandingReader).cell === "C12" && → change.standing?.change?.kind === "dropped" && change.standing.change.reason === "in Mate" &&
 it("ZV280: A conversation keeps an admitted change's Merge and its Drop or GitHub close as facts; breaks: a turn misses what landed while it ran, or a repair notice stays after its change was closed on GitHub.", () => {
   const { acceptedVersion: _accepted, versions: _versions, ...record } = N.closedOnGitHub;
   const dropped = { ...record, ...L.droppedInMate, number: 2 };

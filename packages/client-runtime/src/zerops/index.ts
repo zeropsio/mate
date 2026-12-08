@@ -153,7 +153,6 @@ export {
   WORK_CONVERSATION_WORDS,
   WORK_BATCH_WORDS,
   WORK_PRESS_WORDS,
-  workReleaseReason,
   type WorkReleaseSelection,
   workStepWords,
 } from "./phaseWords.ts";

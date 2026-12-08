@@ -167,10 +167,6 @@
       "types": "./src/zerops/work/changeReviewOffers.ts",
       "default": "./src/zerops/work/changeReviewOffers.ts"
     },
-    "./zerops/work/domainOffer": {
-      "types": "./src/zerops/work/domainOffer.ts",
-      "default": "./src/zerops/work/domainOffer.ts"
-    },
     "./zerops/work/placeLine": {
       "types": "./src/zerops/work/placeLine.ts",
       "default": "./src/zerops/work/placeLine.ts"

@@ -196,11 +196,6 @@ load it shows no project rows and says so.
   its domain face is live; an active certificate still needs a passing DNS check. The address
   sheet and the places read the domain face from
   `packages/client-runtime/src/data/projections/place/placeDomains.ts`.
-- Work detail and the Board read Production's domain faces, DNS advice and in-flight writes
-  through the same address layer as Places. `domainOffer` takes Zerops' complete domain read and
-  the address-management offer from the project role. A pending domain is visible to readers.
-  The question after the first put-live belongs to the open detail and its accepted press.
-  Later leaves the project link in view without writing a preference.
 - The full-page preview's `at` search parameter selects by hostname in the address projection.
   The selected width belongs to the link's `w` search parameter.
   A conversation site link can carry its full URL, which the preview uses when the matching

@@ -104,7 +104,7 @@ it("ZV244: A change brought over before the Preview is waiting for its author an
   ] as const;
   for (const [answer, previewBuild, cell, tone] of cases) {
     const change = { ...answer, previewBuild, repo: "web", number: 7 };
-    expect(changeWorkStep(change, {}, unnamedStandingReader).cell).toBe(cell);
+    expect(changeWorkStep(change, unnamedStandingReader).cell).toBe(cell);
     expect(standingFacts(change)).toEqual({
       tone,
       presses: answer.may,

@@ -164,7 +164,7 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
       ...(answer === L.mergeableAuthorHasAsked ? { asked: { userId: "sam", at } } : {}),
     };
     const look = changeReviewLook(record, undefined);
-    expect(changeWorkStep(record, {}, unnamedStandingReader).cell).toBe(cell);
+    expect(changeWorkStep(record, unnamedStandingReader).cell).toBe(cell);
     expect(look.row).toMatchObject({ tone, presses });
     expect(look.versions).toEqual(versions);
     const actions = changeReviewActions(record, look);

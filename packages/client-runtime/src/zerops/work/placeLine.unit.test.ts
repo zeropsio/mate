@@ -389,7 +389,7 @@ it("WSA90: Merged Work reads a Git Stage check only for its own repository and c
       repo,
       merge: { id: "merge", version: 1, by: "dana", via: "hq", state: "merged", mergedSha },
     } as const;
-    return workStep({ ...work, changeEvidence, stage }, {}, reader);
+    return workStep({ ...work, changeEvidence, stage }, reader);
   };
   const change = {
     repo: "issues",

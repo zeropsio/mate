@@ -1,8 +1,8 @@
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import type { HqWork, HqWorkAsk, HqWorkRow, HqWorkVerdict } from "@t3tools/shared/hqWork";
+import type { HqWorkAsk, HqWorkRow, HqWorkVerdict } from "@t3tools/shared/hqWork";
 
-import { changePressWords, type ApplicationLadder } from "../applicationLadder.ts";
+import { changePressWords } from "../applicationLadder.ts";
 import { changePastActor, type StandingReader } from "../standingReader.ts";
 import { changeReviewLook } from "../draftLook.ts";
 import {
@@ -20,7 +20,6 @@ import {
   RECONNECT_GITHUB,
 } from "../standingTable.ts";
 import { changeReviewWriteOffers, workRevisionInProgress } from "./changeReviewOffers.ts";
-import { domainOffer } from "./domainOffer.ts";
 import { gitStageForMerge, stageLine, type StageStanding } from "./stageLine.ts";
 import { workAftermath, type ChangeWrite } from "./workDrop.ts";
 
@@ -161,7 +160,7 @@ export type WorkStepAction =
   | WorkRecovery
   | { readonly kind: "task"; readonly verb: TaskWorkVerb }
   | { readonly kind: "reconnect" }
-  | { readonly kind: "places" | "domain" | "keep-address" }
+  | { readonly kind: "places" }
   | { readonly kind: "open"; readonly url: string }
   | { readonly kind: "open-base"; readonly repo: string; readonly number: number }
   | { readonly kind: "prompt"; readonly prompt: string };
@@ -181,15 +180,6 @@ interface WorkStepDecision extends ReturnType<typeof workCellText> {
   readonly primary?: WorkStepPress | undefined;
   readonly secondary?: WorkStepPress;
   readonly menu?: ReadonlyArray<WorkStepPress>;
-  readonly hint?: boolean;
-  readonly releaseProgress?: WorkReleaseProgress;
-}
-
-interface WorkReleaseProgress {
-  readonly tag: string;
-  readonly step: number;
-  readonly total: number;
-  readonly at?: string;
 }
 
 export interface WorkStep extends Omit<ReturnType<typeof workCellText>, "tone"> {
@@ -202,10 +192,7 @@ export interface WorkStep extends Omit<ReturnType<typeof workCellText>, "tone"> 
   readonly menu: ReadonlyArray<WorkStepPress>;
   readonly composer: "row" | `fold:${string}` | "receipt" | "none";
   readonly waits: boolean;
-  readonly hint?: boolean;
   readonly stage?: NonNullable<ReturnType<typeof stageLine>>;
-  readonly releaseProgress?: WorkReleaseProgress;
-  readonly domain?: ReturnType<typeof domainOffer>;
 }
 
 type TaskStanding = {
@@ -271,27 +258,6 @@ export type WorkStepRow = {
 /** The cells of a change ready to merge, whoever its merge waits on. */
 export const MERGEABLE_CELLS: ReadonlySet<WorkCellId> = new Set(["C3", "C4", "C4b", "C5"]);
 
-export interface WorkStepApp {
-  readonly name?: string | undefined;
-  readonly ladder?: ApplicationLadder | undefined;
-  readonly answer?: Pick<HqWork, "release" | "live"> | undefined;
-  readonly releaseRun?:
-    | {
-        readonly tag: string;
-        readonly mine: boolean;
-        readonly actor?: string | undefined;
-        readonly step?: number | undefined;
-        readonly stepAt?: string | undefined;
-        readonly failure?: string | undefined;
-        readonly first?: boolean | undefined;
-      }
-    | undefined;
-  readonly automaticMergeWithheld?: boolean | undefined;
-  readonly draftModeHint?: boolean | undefined;
-  readonly disconnectedCount?: number | undefined;
-  readonly domain?: Parameters<typeof domainOffer>[0] | undefined;
-}
-
 export interface WorkStepReader extends Pick<StandingReader, "mateName" | "userId" | "person"> {
   readonly canRecover?: boolean | undefined;
   readonly mayAskMate?: boolean | undefined;
@@ -306,7 +272,7 @@ type NamedChangeWork = Pick<HqChange, "repo" | "number"> &
   };
 
 /** Project a named change, using its Work verdict whenever that read is present. */
-export function changeWorkStep(change: NamedChangeWork, app: WorkStepApp, reader: WorkStepReader) {
+export function changeWorkStep(change: NamedChangeWork, reader: WorkStepReader) {
   const { work, repo, number } = change;
   return workStep(
     {
@@ -327,7 +293,6 @@ export function changeWorkStep(change: NamedChangeWork, app: WorkStepApp, reader
       standing: work?.standing === undefined ? change.standing : work.standing,
       changeEvidence: change,
     },
-    app,
     reader,
   );
 }
@@ -378,7 +343,7 @@ type DecisionOffers = Omit<WorkStepDecision, "cell" | keyof ReturnType<typeof wo
 type TextEvidence = Omit<Parameters<typeof workCellText>[1], "mate">;
 
 /** Work arranges the offers from the owning reads, against the standing those reads prove. */
-export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepReader): WorkStep {
+export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
   const detail = row.detail;
   const evidence = detail ?? row.changeEvidence;
   const look =
@@ -417,7 +382,6 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
     detail === undefined || look === undefined || watcher
       ? []
       : changeReviewWriteOffers(detail, look, {
-          ladder: app.ladder,
           mateName: mate,
           nameOf: reader.person,
         }).writes.map(writingPress);
@@ -453,9 +417,6 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
           : undefined
       : undefined;
   const stage = stageLine(mergeOnStage, { kind: "work" });
-  const domain = app.domain === undefined ? undefined : domainOffer(app.domain);
-  const release = app.answer?.release;
-  const oldTag = app.answer?.live?.tag;
   const recovery = (failure: WorkRecovery["failure"]) =>
     !watcher && reader.canRecover === true ? workRecoveryPress(row.ask, failure, mate) : undefined;
 
@@ -475,7 +436,6 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
     composer: here ? (decision.composer ?? "row") : "none",
     waits,
     menu: decision.menu ?? [],
-    ...(domain === undefined ? {} : { domain }),
     ...(stage === undefined ? {} : { stage }),
   };
 
@@ -545,7 +505,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
         : undefined;
       return cell(
         "C13",
-        { canReconnect, repo: evidence?.repo ?? row.change?.repo, count: app.disconnectedCount },
+        { canReconnect, repo: evidence?.repo ?? row.change?.repo },
         { ...primary(press), menu: [] },
       );
     }
@@ -623,16 +583,8 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
       const accept = write("accept");
       const both = write("accept-merge");
       const first = writes.find(({ id }) => id === "accept" || id === "accept-merge");
-      const id =
-        first !== undefined && first === both
-          ? "D4"
-          : app.automaticMergeWithheld === true
-            ? "D5"
-            : app.draftModeHint === true
-              ? "D2"
-              : "D3";
       return cell(
-        id,
+        first !== undefined && first === both ? "D4" : "D3",
         {},
         { ...writesWith(first, first === both ? accept : both), readyDraft: true },
       );
@@ -802,20 +754,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
       return cell("C5", { actor: acceptedBy }, writesWith(merge));
     }
     if (merge !== undefined || ask === "merge" || canMerge) {
-      return cell(
-        "C3",
-        { actor: acceptor, acceptance, at: row.acceptedMoment },
-        {
-          ...writesWith(merge),
-          ...(app.draftModeHint === true &&
-          own &&
-          (detail === undefined
-            ? ask === "merge" && change?.kind === "mergeable"
-            : merge !== undefined)
-            ? { hint: true }
-            : {}),
-        },
-      );
+      return cell("C3", { actor: acceptor, acceptance, at: row.acceptedMoment }, writesWith(merge));
     }
     if (
       askedOf !== undefined ||
@@ -826,69 +765,20 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
         "C4",
         {
           actor: row.askedOfName ?? (askedOf === undefined ? undefined : reader.person(askedOf)),
-          app: app.name,
         },
         { ...writesWith(undefined, write("take-back")), composer: "receipt" },
       );
     }
     const request = writes.find(({ id }) => id.startsWith("ask:"));
-    if (request !== undefined) return cell("C4b", { app: app.name }, writesWith(request));
+    if (request !== undefined) return cell("C4b", {}, writesWith(request));
     return cell("C3", { actor: acceptor, at: row.acceptedMoment, canMerge: false }, writesWith());
   }
 
   function merged(): WorkStepDecision {
-    const fold = release?.candidate == null ? "row" : (`fold:${release.candidate}` as const);
-    const carried = stands?.release === "carried";
     const why = stands?.reason;
-    const run = app.releaseRun;
-    const settingUp = release?.inFlight == null && run?.first === true && run.step !== undefined;
-    const inFlight = release?.inFlight ?? (settingUp ? run.tag : undefined);
     const opts = { menu: askMate };
-    if (carried && inFlight != null) {
-      const active = run?.tag === inFlight ? run : undefined;
-      const releaseProgress =
-        active?.step === undefined
-          ? undefined
-          : {
-              tag: inFlight,
-              step: active.step,
-              total: 2,
-              ...(active.stepAt === undefined ? {} : { at: active.stepAt }),
-            };
-      return cell(
-        active?.mine === true || settingUp ? "M12" : "M13",
-        {
-          tag: inFlight,
-          actor: active?.actor,
-          progress:
-            releaseProgress === undefined
-              ? undefined
-              : workStepWords(releaseProgress.step, releaseProgress.total),
-          oldTag,
-          app: app.name,
-          first: active?.first,
-        },
-        {
-          ...opts,
-          composer: active?.mine === true ? fold : "receipt",
-          ...(releaseProgress === undefined ? {} : { releaseProgress }),
-        },
-      );
-    }
-    if (failed.includes("release") && run?.failure !== undefined && run.mine) {
-      return cell(
-        failed.includes("stage") ? "M2+M14" : "M14",
-        {
-          tag: run.tag,
-          reason: run.failure,
-          oldTag,
-          first: run.first,
-        },
-        { ...primary(recovery("release")), menu: askMate },
-      );
-    }
     if (failed.includes("stage"))
-      return cell("M2", { reason, oldTag }, { ...primary(recovery("stage")), menu: askMate });
+      return cell("M2", { reason }, { ...primary(recovery("stage")), menu: askMate });
     if (failed.includes("release")) return cell("M14b", {}, { ...opts, composer: "none" });
     if (mergeOnStage?.kind === "git" && stage?.tone !== undefined) {
       const check = stage.check;
@@ -908,8 +798,8 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
         tone: stage.tone,
       };
     }
-    if (busy.includes("stage")) return cell("M1", { stage, oldTag }, opts);
-    if (why === "outside-production" || release?.reason === "outside-production") {
+    if (busy.includes("stage")) return cell("M1", { stage }, opts);
+    if (why === "outside-production") {
       return cell(
         "M10",
         {},
@@ -920,19 +810,11 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
       );
     }
     if (why === "history-unknown") return cell("M16", {}, { ...opts, composer: "receipt" });
-    if (why === "outside-candidate" || why === "not-production") {
-      if (release?.reason === "first-setup")
-        return cell(
-          "M17",
-          { reason: why === "not-production" ? row.change?.repo : undefined },
-          { ...opts, composer: "none" },
-        );
-      if (release?.reason === "nothing-new") return cell("M18", {}, { ...opts, composer: "none" });
+    if (why === "outside-candidate" || why === "not-production")
       return cell("M7", {}, { ...opts, composer: "receipt" });
-    }
     if (stands?.release === "pending") return cell("M6", {}, { ...opts, composer: "none" });
     if (why === "no-candidate") return cell("M19", {}, { ...opts, composer: "none" });
-    return cell("M15", { releaseReason: release?.reason }, { ...opts, composer: "receipt" });
+    return cell("M15", {}, { ...opts, composer: "receipt" });
   }
 
   function live(): WorkStepDecision {
@@ -951,10 +833,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
         { tag, reason },
         { ...primary(recovery("task")), menu: askMate, composer: "row" },
       );
-    if (
-      tag === undefined &&
-      (release?.reason === "outside-production" || stands?.reason === "outside-production")
-    )
+    if (tag === undefined && stands?.reason === "outside-production")
       return cell(
         "L3",
         {},
@@ -962,17 +841,6 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
           composer: "none",
           menu: askMate,
           primary: offered("places", "Places", { kind: "places" }),
-        },
-      );
-    if (domain === "ending" && !watcher)
-      return cell(
-        "L5",
-        { tag, address: address?.host, at: row.liveMoment },
-        {
-          composer: "receipt",
-          primary: offered("domain", "Put it on your domain…", { kind: "domain" }),
-          secondary: offered("keep-address", "Later, keep this address", { kind: "keep-address" }),
-          menu: askMate,
         },
       );
     const earlier = landed !== undefined && actual !== undefined && landed !== actual;

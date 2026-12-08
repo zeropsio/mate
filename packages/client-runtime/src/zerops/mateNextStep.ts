@@ -245,7 +245,7 @@ export function flowStandingLine(
 
 /** A flow's compact change record carries the same Work verdict as the named change. */
 export function flowWorkStep(pull: FlowPullRequest) {
-  return changeWorkStep({ ...pull, repo: pull.repository }, {}, unnamedStandingReader);
+  return changeWorkStep({ ...pull, repo: pull.repository }, unnamedStandingReader);
 }
 
 /** Navigation links use the named change's read and write offers. */
@@ -475,10 +475,8 @@ function standingSheetWords(
   }
 
   switch (step.cell) {
-    case "D2":
     case "D3":
     case "D4":
-    case "D5":
     case "D9": {
       switch (draft?.kind === "ready" ? (draft.note ?? "") : undefined) {
         case "":

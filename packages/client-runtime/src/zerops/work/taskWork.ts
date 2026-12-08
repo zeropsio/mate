@@ -43,7 +43,6 @@ export function taskWorkStep(
       failed: status === "failed" && !failed.includes("task") ? [...failed, "task"] : failed,
       taskStanding: run === undefined ? undefined : { offers: [], run },
     },
-    {},
     { ...unnamedStandingReader, mateName },
   );
   return { ...step, state };

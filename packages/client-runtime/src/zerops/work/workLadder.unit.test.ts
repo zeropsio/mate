@@ -1,5 +1,4 @@
 import { HqEnvironmentId } from "@t3tools/contracts";
-import type { HqWork } from "@t3tools/shared/hqWork";
 import { expect, it } from "vite-plus/test";
 
 import { acceptingPreviewBuild } from "../__fixtures__/acceptingPreviewBuild.ts";
@@ -27,28 +26,10 @@ function step(cell: WorkCellId, waits = false): WorkStep {
 }
 
 // witness: packages/client-runtime/src/zerops/work/workLadder.ts | D6: "checked", → D6: "working-on",
-it("WSA91: Work has four rungs. Backlog stands before them, ended Work has no ladder, and a release underway or failed remains at Merged until the change is Live", () => {
+it("WSA91: Work has four rungs. Backlog stands before them, ended Work has no ladder, and a failed release remains at Merged until the change is Live", () => {
   const ids = ["working-on", "checked", "merged", "live"];
   const cellsByRung = [
-    [
-      "T4",
-      "T5",
-      "T6",
-      "T7",
-      "T8",
-      "T9",
-      "T13",
-      "T14",
-      "D1",
-      "D2",
-      "D3",
-      "D4",
-      "D5",
-      "D7",
-      "D8",
-      "D9",
-      "D10",
-    ],
+    ["T4", "T5", "T6", "T7", "T8", "T9", "T13", "T14", "D1", "D3", "D4", "D7", "D8", "D9", "D10"],
     [
       "D6",
       "C1",
@@ -69,25 +50,8 @@ it("WSA91: Work has four rungs. Backlog stands before them, ended Work has no la
       "C11",
       "C13",
     ],
-    [
-      "M1",
-      "M1g",
-      "M2",
-      "M6",
-      "M7",
-      "M10",
-      "M12",
-      "M13",
-      "M14",
-      "M14b",
-      "M2+M14",
-      "M15",
-      "M16",
-      "M17",
-      "M18",
-      "M19",
-    ],
-    ["L1", "L2", "L3", "L4", "L5"],
+    ["M1", "M1g", "M2", "M6", "M7", "M10", "M14b", "M15", "M16", "M19"],
+    ["L1", "L2", "L3", "L4"],
   ] as const satisfies ReadonlyArray<ReadonlyArray<WorkCellId>>;
   const unlit = ["T1", "T2", "T2b", "unknown"] as const;
   const ended = ["C12", "T10", "T11", "T12"] as const;
@@ -134,7 +98,6 @@ it("WSA91: Work has four rungs. Backlog stands before them, ended Work has no la
     [step("C1"), "busy"],
     [step("C8", true), "failed"],
     [step("M14b"), "failed"],
-    [step("M2+M14", true), "failed"],
     [step("L1"), "quiet"],
     [step("L3"), "unknown"],
     [step("M10"), "unknown"],
@@ -166,7 +129,7 @@ it("WSA160: A change a disconnected GitHub blocks waits on the reader HQ asks to
     standing,
   } as const;
 
-  const asked = workStep({ ...row, ask: reconnect }, {}, reader);
+  const asked = workStep({ ...row, ask: reconnect }, reader);
   expect(asked).toMatchObject({ cell: "C13", waits: true });
   expect(asked.tone).not.toBe("failed");
   expect(workRungTone(asked)).toBe("your-turn");
@@ -175,7 +138,7 @@ it("WSA160: A change a disconnected GitHub blocks waits on the reader HQ asks to
     "attention",
   );
 
-  const unasked = workStep({ ...row, ask: null }, {}, reader);
+  const unasked = workStep({ ...row, ask: null }, reader);
   expect(unasked).toMatchObject({ cell: "C13", waits: false });
   expect(workRungTone(unasked)).toBe("quiet");
   expect(workChangeTone(unasked)).toBe("off");
@@ -215,10 +178,10 @@ it("WSA92: Rung records show only their own Work times and acknowledge a Draft t
   ).toEqual([undefined, undefined, undefined]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | const active = run?.tag === inFlight ? run : undefined; → const active = run;
-it("WSA93: Work progress follows the current check, Stage and carried release without borrowing steps from another release", () => {
+// witness: packages/client-runtime/src/zerops/work/workLadder.ts | if (row.stage?.branch !== undefined) return → if (row.stage?.branch === undefined) return
+it("WSA93: Work progress follows the current check and Stage: Stage's Git push when it deploys from a branch, else its builds", () => {
   const change = { repo: "web", number: 1 };
-  const checking = workStep({ state: "making", change, busy: ["preview"] }, {}, reader);
+  const checking = workStep({ state: "making", change, busy: ["preview"] }, reader);
   expect(workProgress(checking, { previewBuild: acceptingPreviewBuild })).toEqual([
     { kind: "build", part: "appstage", phase: "build", state: "started" },
   ]);
@@ -234,7 +197,6 @@ it("WSA93: Work progress follows the current check, Stage and carried release wi
   } as const;
   const building = workStep(
     { state: "merged", change, busy: ["stage"], stage: { kind: "building", place } },
-    {},
     reader,
   );
   expect(workProgress(building, { stageBuilds: [stageJob] })).toEqual([
@@ -295,35 +257,11 @@ it("WSA93: Work progress follows the current check, Stage and carried release wi
         ],
       },
     },
-    {},
     reader,
   );
   expect(workProgress(pushing)).toMatchObject([
     { kind: "stage-ci", branch: "staging", tone: "busy", text: expect.stringContaining("1 of 2") },
   ]);
-
-  const release = {
-    candidate: tag,
-    carries: ["c:web:1"],
-    gate: "closed",
-    reason: "in-flight",
-    tag,
-    inFlight: tag,
-    outside: 0,
-  } satisfies HqWork["release"];
-  const answer = { release, live: { tag: "v1.2.0", at } };
-  const row = {
-    state: "merged",
-    change,
-    stands: { stage: true, release: "carried", reason: null, liveIn: null },
-  } as const;
-  const releaseRun = { tag, mine: true, step: 1, stepAt: mergedAt };
-  const releasing = workStep(row, { answer, releaseRun }, reader);
-  expect(workLadder(releasing).now.progress).toMatchObject([
-    { kind: "release", tag, step: 1, total: 2, at: mergedAt },
-  ]);
-  const earlier = workStep(row, { answer, releaseRun: { ...releaseRun, tag: "v1.2.0" } }, reader);
-  expect(workLadder(earlier).now.progress).toEqual([]);
 });
 
 const REACHES = { production: true } as const;

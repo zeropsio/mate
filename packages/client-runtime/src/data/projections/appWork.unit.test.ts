@@ -326,7 +326,7 @@ it("PJ210: Checked Work waiting on checks classifies from its own standing befor
     },
   ]);
   const checked = projected(store).rows.get(key(1))!;
-  expect(workStep(checked, {}, { mateName: "Wren", person: () => undefined })).toMatchObject({
+  expect(workStep(checked, { mateName: "Wren", person: () => undefined })).toMatchObject({
     cell: "C6",
     waits: false,
   });

@@ -71,7 +71,7 @@ it("ZV368: An HQ-confirmed Drop keeps its Dropped notice and clears its offered 
     may: [],
     asks: false,
   } as const;
-  expect(changeWorkStep(closed, {}, unnamedStandingReader).cell).toBe("C12");
+  expect(changeWorkStep(closed, unnamedStandingReader).cell).toBe("C12");
   expect(standingFacts(closed)).toMatchObject({
     workKind: "draft",
     presses: [],
@@ -96,7 +96,7 @@ it("ZV398: A Draft a person dropped reads Dropped, as one its Mate dropped; brea
     may: [],
     asks: false,
   } as const;
-  expect(changeWorkStep(dropped, {}, unnamedStandingReader).cell).toBe("C12");
+  expect(changeWorkStep(dropped, unnamedStandingReader).cell).toBe("C12");
   expect(standingFacts(dropped)).toMatchObject({
     workKind: "draft",
     presses: [],

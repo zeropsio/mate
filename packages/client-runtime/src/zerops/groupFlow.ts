@@ -613,7 +613,7 @@ function nextStepOf(
     const facts = standingFacts(pull);
     if (facts?.tone !== "asks" || !facts.presses.includes("merge")) return false;
     return MERGEABLE_CELLS.has(
-      changeWorkStep({ ...pull, repo: pull.repository }, {}, unnamedStandingReader).cell,
+      changeWorkStep({ ...pull, repo: pull.repository }, unnamedStandingReader).cell,
     );
   });
   if (mergeable !== undefined)

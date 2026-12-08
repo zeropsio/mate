@@ -130,29 +130,6 @@ export const WORK_PLACE_WORDS = {
   unavailable: "unavailable",
 } as const;
 
-export function workReleaseReason(code: string | null): string | undefined {
-  switch (code) {
-    case null:
-    case "first-setup":
-    case "in-flight":
-    case "nothing-merged":
-    case "nothing-new":
-      return undefined;
-    case "pending":
-      return "Working out what the next release carries…";
-    case "outside-production":
-      return "Production is managed outside Mate";
-    case "no-group-main":
-      return "The application has no main branch";
-    case "git-unsettled":
-      return "Waiting for Git to settle";
-    case "git-credential":
-      return "HQ could not read the repository";
-    default:
-      return "Release is unavailable";
-  }
-}
-
 export type WorkReleaseSelection = Pick<HqWork["release"], "inFlight" | "tag">;
 
 export const WORK_COUNT_WORDS = {
@@ -390,13 +367,11 @@ const because = (line: string, reason?: string) =>
 
 interface CellEvidence {
   readonly mate: string;
-  readonly app?: string | undefined;
   readonly owner?: string | undefined;
   readonly actor?: string | undefined;
   readonly acceptance?: keyof typeof ACCEPTANCE_MODE_WORDS | undefined;
   readonly at?: string | undefined;
   readonly tag?: string | undefined;
-  readonly oldTag?: string | undefined;
   readonly title?: string | undefined;
   readonly reason?: string | undefined;
   readonly repo?: string | undefined;
@@ -411,7 +386,6 @@ interface CellEvidence {
       }
     | undefined;
   readonly address?: string | undefined;
-  readonly first?: boolean | undefined;
   readonly rebuilding?: boolean | undefined;
   readonly taken?: boolean | undefined;
   readonly checksFailed?: boolean | undefined;
@@ -420,7 +394,6 @@ interface CellEvidence {
   readonly canMerge?: boolean | undefined;
   readonly canReconnect?: boolean | undefined;
   readonly observed?: CellText | undefined;
-  readonly releaseReason?: HqWork["release"]["reason"] | undefined;
 }
 
 function liveLine({ address, at, tag }: CellEvidence) {
@@ -469,17 +442,11 @@ export const WORK_CELLS = {
   T13: () => running("starting", "The Mate is starting the task."),
   T14: () => running("stopping", "The Mate is stopping the task."),
   D1: ({ mate }) => quiet(working, `${mate} is still changing it. Accept appears when it’s ready.`),
-  D2: tryFirst,
   D3: tryFirst,
   D4: () =>
     quiet(
       READY_TO_ACCEPT_WORD,
       "Look at it first. Accept and merge checks this version and merges it when it passes.",
-    ),
-  D5: () =>
-    quiet(
-      READY_TO_ACCEPT_WORD,
-      "Look at it first. Accept checks this version so someone who merges can put it into main.",
     ),
   D6: ({ reason }) =>
     failed("check didn’t pass", because("The check didn’t pass", reason) + " Main is untouched."),
@@ -523,16 +490,12 @@ export const WORK_CELLS = {
           : `ready to merge · ${ACCEPTANCE_MODE_WORDS[acceptance]}`,
     };
   },
-  C4: ({ actor, app }) =>
+  C4: ({ actor }) =>
     quiet(
       actor === undefined ? checked : `waits for ${actor}`,
-      `Checked. Only named people merge${app === undefined ? " here" : ` in ${app}`}${actor === undefined ? "." : `; ${actor} has it waiting.`}`,
+      `Checked. Only named people merge here${actor === undefined ? "." : `; ${actor} has it waiting.`}`,
     ),
-  C4b: ({ app }) =>
-    quiet(
-      checked,
-      `Checked. Only named people merge${app === undefined ? " here" : ` in ${app}`}; you can ask one to merge it.`,
-    ),
+  C4b: () => quiet(checked, "Checked. Only named people merge here; you can ask one to merge it."),
   C5: ({ actor }) =>
     quiet(
       actor === undefined ? checked : `${actor} asks you to merge`,
@@ -585,70 +548,30 @@ export const WORK_CELLS = {
   C11: () => running("merging", "Merging into main."),
   C12: ({ stage }) =>
     quiet(stage?.word ?? DROPPED_WORD, stage?.text ?? "Dropped. Its code is kept."),
-  C13: ({ repo, count, canReconnect }) =>
+  C13: ({ repo, canReconnect }) =>
     quiet(
       "can’t merge · GitHub disconnected",
       canReconnect
-        ? `GitHub is disconnected for ${repo}. ${count === undefined || count < 2 ? "Reconnect it in Settings › Git." : `Reconnecting frees ${count} checked works.`}`
+        ? `GitHub is disconnected for ${repo}. Reconnect it in Settings › Git.`
         : "Waits for an organisation owner or admin to reconnect GitHub.",
     ),
-  M1: ({ stage, oldTag }) =>
-    running(
-      stage?.word ?? "in main · going to Stage",
-      `In main. Stage is building it.${oldTag === undefined ? "" : ` Production keeps ${oldTag}.`}`,
-    ),
+  M1: ({ stage }) =>
+    running(stage?.word ?? "in main · going to Stage", "In main. Stage is building it."),
   M1g: ({ stage }) =>
     stage?.tone === "busy"
       ? running(stage.word ?? inMain, stage.text)
       : quiet(stage?.word ?? inMain, stage?.text),
-  M2: ({ reason, oldTag }) =>
+  M2: ({ reason }) =>
     failed(
       "Stage didn’t take it",
-      because("Stage couldn’t build main with it", reason) +
-        (oldTag === undefined ? " Production is untouched." : ` Production keeps ${oldTag}.`),
+      because("Stage couldn’t build main with it", reason) + " Production is untouched.",
     ),
   M6: () => quiet(inMain, "Working out what the next release carries…"),
   M7: () => quiet(inMain, "In main. The selected release doesn’t carry it."),
   M10: () => quiet(inMain, "Production runs outside Mate, which has no release for this work."),
-  M12: ({ first, app, tag, oldTag, progress }) =>
-    running(
-      [first ? `putting ${app ?? "the app"} live` : `releasing ${tag}`, progress]
-        .filter(Boolean)
-        .join(" · "),
-      first
-        ? `Production is set up first, then ${tag ?? "its first release"} starts there.`
-        : oldTag === undefined
-          ? "The release is running."
-          : `Production keeps ${oldTag} until ${tag} is live.`,
-    ),
-  M13: ({ actor, tag, progress }) =>
-    running(
-      `going live in ${tag}`,
-      `${actor === undefined ? `The release of ${tag} is running` : `${actor} is releasing ${tag}`}${progress === undefined ? "" : ` · ${progress}`}.`,
-    ),
-  M14: ({ tag, reason, first, oldTag }) =>
-    failed(
-      tag === undefined ? "release didn’t go live" : `${tag} didn’t go live`,
-      first
-        ? `${because("It stopped while starting", reason)} Production exists, but ${tag} isn’t running there.`
-        : `${because("The release stopped", reason)} ${oldTag === undefined ? "This work stays in main." : `Production still runs ${oldTag}.`}`,
-    ),
   M14b: () => quiet(inMain),
-  "M2+M14": ({ tag, reason, oldTag }) =>
-    failed(
-      `Stage and ${tag} failed`,
-      `${because("Stage couldn’t build it and the release stopped", reason)} ${oldTag === undefined ? "This work stays in main." : `Production still runs ${oldTag}.`}`,
-    ),
-  M15: ({ releaseReason }) => quiet(inMain, workReleaseReason(releaseReason ?? null) ?? "In main."),
+  M15: () => quiet(inMain, "In main."),
   M16: () => quiet(inMain, "Whether Production has it isn’t known."),
-  M17: ({ reason }) =>
-    quiet(
-      inMain,
-      reason === undefined
-        ? "Put it live doesn’t carry it."
-        : `Put it live doesn’t carry it: ${reason} isn’t part of Production.`,
-    ),
-  M18: () => quiet("not tracked", "There’s no recorded release for this work."),
   M19: () => quiet(inMain, "In main. Nothing can be released yet."),
   L1: (input) => quiet(live(input.tag), liveLine(input)),
   L2: ({ tag }) => quiet(live(tag), `Live since ${tag}; later releases kept it.`),
@@ -658,7 +581,6 @@ export const WORK_CELLS = {
       live(tag),
       `${tag === undefined ? "Live." : `Live in ${tag}.`} ${because("A later run of its task stopped", reason)}`,
     ),
-  L5: (input) => quiet(live(input.tag), `${liveLine(input)} Want it on your own domain?`),
 } satisfies Record<string, (evidence: CellEvidence) => CellText>;
 
 export type WorkCellId = keyof typeof WORK_CELLS;

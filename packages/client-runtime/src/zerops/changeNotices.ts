@@ -82,10 +82,7 @@ export function changeNoticeRows(
     if (standing.change?.kind === "merged" && mergedAt !== null) {
       put("merged", mergedAt, { phraseKey: "merged" });
     }
-    if (
-      changeWorkStep(change, {}, unnamedStandingReader).cell === "C12" &&
-      change.closedAt !== null
-    ) {
+    if (changeWorkStep(change, unnamedStandingReader).cell === "C12" && change.closedAt !== null) {
       put("closed", change.closedAt, { phraseKey: "dropped" });
     }
   }

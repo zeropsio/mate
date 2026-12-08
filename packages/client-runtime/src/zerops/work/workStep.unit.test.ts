@@ -1,6 +1,6 @@
 import { HqEnvironmentId } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import { HqWorkVerdict, type HqWork, type HqWorkAsk } from "@t3tools/shared/hqWork";
+import { HqWorkVerdict, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
@@ -10,13 +10,7 @@ import {
   overviewStandingLiterals,
   standingLiterals,
 } from "../standingLiterals.ts";
-import {
-  changeWorkStep,
-  workNeedWord,
-  workStep,
-  type WorkStepApp,
-  type WorkStepRow,
-} from "./workStep.ts";
+import { changeWorkStep, workNeedWord, workStep, type WorkStepRow } from "./workStep.ts";
 
 const reader = {
   mateName: "Wren",
@@ -50,34 +44,6 @@ const outside = {
   reason: "outside-candidate",
 } as const;
 
-const release = {
-  candidate: "candidate",
-  carries: ["c:web:25"],
-  gate: "open",
-  reason: null,
-  tag: "v1.3.0",
-  inFlight: null,
-  outside: 0,
-} satisfies HqWork["release"];
-const previous = { tag: "v1.2.0", at };
-const releaseApp = {
-  answer: { release, live: previous },
-} satisfies WorkStepApp;
-const setupApp = {
-  answer: { release: { ...release, gate: "closed", reason: "first-setup" }, live: null },
-} satisfies WorkStepApp;
-const activeApp = {
-  answer: {
-    release: { ...release, gate: "closed", reason: "in-flight", inFlight: release.tag },
-    live: previous,
-  },
-  releaseRun: { tag: release.tag, mine: true, step: 1 },
-} satisfies WorkStepApp;
-const stalledApp = {
-  ...releaseApp,
-  releaseRun: { tag: release.tag, mine: true, failure: "Missing variable" },
-} satisfies WorkStepApp;
-
 type Expected = {
   readonly cell: ReturnType<typeof workStep>["cell"];
   readonly composer?: ReturnType<typeof workStep>["composer"];
@@ -90,8 +56,8 @@ type Expected = {
   readonly explains?: string;
 };
 
-function check(row: WorkStepRow, expected: Expected, app: WorkStepApp = {}) {
-  const step = workStep({ standing: row.detail?.standing, ...row }, app, reader);
+function check(row: WorkStepRow, expected: Expected) {
+  const step = workStep({ standing: row.detail?.standing, ...row }, reader);
   const { primary = null, secondary = null, menu = [], explains, ...standing } = expected;
   expect(step).toMatchObject(standing);
   expect({
@@ -216,11 +182,11 @@ it("WSA81: HQ's Accept offers stay available during Preview and while a revision
     detail: ready,
     standing: ready.standing,
   } as const;
-  const step = workStep(stale, {}, reader);
+  const step = workStep(stale, reader);
   expect(step).toMatchObject({ cell: "D1", composer: "row", waits: false });
   expect(step.primary).toBeUndefined();
   expect(step.secondary).toBeUndefined();
-  const checking = workStep({ ...stale, ask: ask("accept"), busy: ["preview"] }, {}, reader);
+  const checking = workStep({ ...stale, ask: ask("accept"), busy: ["preview"] }, reader);
   expect(checking.cell).toBe("C1");
   expect({
     revising: step.menu.map(({ id }) => id),
@@ -240,16 +206,7 @@ it("WSA81: HQ's Accept offers stay available during Preview and while a revision
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | ? "D2" → ? "D3"
-it("WSA14: D2 keeps first Ready in the same Accept flow", () => {
-  check(
-    { ...change, state: "making", detail: ready },
-    { cell: "D2", primary: "accept", secondary: "accept-merge", menu: ["drop"] },
-    { draftModeHint: true },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | : "D3"; → : "D4";
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | ? "D4" : "D3", → ? "D4" : "D4",
 it("WSA15: D3 keeps Accept first when HQ offers a separate merge", () => {
   check(
     { ...change, state: "making", detail: ready },
@@ -262,15 +219,6 @@ it("WSA16: D4 puts the combined Accept and merge first when HQ does", () => {
   check(
     { ...change, state: "making", detail: { ...draft, ...standingLiterals.readyMergeFirst } },
     { cell: "D4", primary: "accept-merge", secondary: "accept", menu: ["drop"] },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | ? "D5" → ? "D3"
-it("WSA17: D5 leaves the later merge to a reader who may merge", () => {
-  check(
-    { ...change, state: "making", detail: { ...draft, ...standingLiterals.ready } },
-    { cell: "D5", primary: "accept", menu: ["drop"] },
-    { automaticMergeWithheld: true },
   );
 });
 
@@ -366,25 +314,6 @@ it("WSA24: C2 distinguishes a running combined Accept and merge", () => {
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | app.draftModeHint === true && → app.draftModeHint !== undefined &&
-it("WSA25: Only the first Checked work with the reader's Merge offer opens the mode step", () => {
-  const draftModeHint = { draftModeHint: true };
-  const first = { ...change, detail: mergeable, ask: ask("merge") };
-  check(
-    first,
-    { cell: "C3", primary: "merge", menu: ["drop"], hint: true, composer: "row" },
-    draftModeHint,
-  );
-  const batchRow = { ...change, standing: mergeable.standing, ask: ask("merge") };
-  expect(workStep(batchRow, draftModeHint, reader)).toMatchObject({ cell: "C3", hint: true });
-  expect(workStep(first, { draftModeHint: false }, reader).hint).toBeUndefined();
-  expect(workStep({ ...first, mine: false }, draftModeHint, reader).hint).toBeUndefined();
-  expect(workStep({ ...first, detail: undefined }, draftModeHint, reader).hint).toBeUndefined();
-  expect(
-    workStep({ ...change, state: "making", detail: ready }, draftModeHint, reader).hint,
-  ).toBeUndefined();
-});
-
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | { ...writesWith(undefined, write("take-back")), composer: "receipt" }, → { ...writesWith(undefined, undefined), composer: "receipt" },
 it("WSA26: C4 keeps the already recorded merger and the take-back offer", () => {
   check(
@@ -405,7 +334,6 @@ it("WSA26: C4 keeps the already recorded merger and the take-back offer", () => 
       menu: ["drop"],
       explains: "Ada",
     },
-    { name: "Postcards" },
   );
 });
 
@@ -500,7 +428,6 @@ it("WSA82: A work a person holds names its Mate, never that person, in the Mate'
       detail: { ...accepted, ...standingLiterals.conflictAuthor },
       ask: ask("ask-mate"),
     },
-    {},
     reader,
   );
   expect(step.primary?.label).toContain(reader.mateName);
@@ -613,7 +540,7 @@ it("WSA41: M1g uses Stage’s Git verdict for this work while its push is incomp
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | "M2", → "M14",
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | "M2", → "M14b",
 it("WSA42: M2 keeps Stage recovery on the merge whose build failed", () => {
   check(
     { ...merged, failed: ["stage"], ask: ask("fix") },
@@ -634,7 +561,7 @@ const mergedVerdict = (fields: object) =>
 // witness: packages/shared/src/hqWorkVerdict.ts | failed: Schema.optionalKey(HqWorkFailures), → failures: Schema.optionalKey(HqWorkFailures),
 it("WSA157: A merged change whose own Work record says its Stage deploy failed reads M2 with its Fix press; breaks: the chat card, sheet, Board and Overview read plain Merged with no way to fix Stage", () => {
   const work = mergedVerdict({ ask: ask("fix"), busy: [], failed: ["stage"] });
-  const step = changeWorkStep({ ...ref, state: "merged", work }, {}, reader);
+  const step = changeWorkStep({ ...ref, state: "merged", work }, reader);
   expect({ cell: step.cell, primary: step.primary?.id, tone: step.tone }).toEqual({
     cell: "M2",
     primary: "recover",
@@ -645,7 +572,7 @@ it("WSA157: A merged change whose own Work record says its Stage deploy failed r
 // witness: packages/shared/src/hqWorkVerdict.ts | busy: Schema.optionalKey(HqWorkActivity), → running: Schema.optionalKey(HqWorkActivity),
 it("WSA158: A merged change whose own Work record says Stage deploys it reads M1; breaks: the chat card, sheet, Board and Overview read plain Merged while Stage deploys", () => {
   const work = mergedVerdict({ ask: null, busy: ["stage"], failed: [] });
-  const step = changeWorkStep({ ...ref, state: "merged", work }, {}, reader);
+  const step = changeWorkStep({ ...ref, state: "merged", work }, reader);
   expect({ cell: step.cell, tone: step.tone }).toEqual({ cell: "M1", tone: "busy" });
 });
 
@@ -654,17 +581,12 @@ it("WSA46: M6 keeps the release press out while membership is pending", () => {
   check(
     { ...merged, stands: { ...carried, release: "pending" } },
     { cell: "M6", primary: null, composer: "none" },
-    releaseApp,
   );
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("M7", → return cell("M6",
 it("WSA47: M7 keeps a receipt for a work outside the selected release", () => {
-  check(
-    { ...merged, stands: outside },
-    { cell: "M7", primary: null, composer: "receipt" },
-    releaseApp,
-  );
+  check({ ...merged, stands: outside }, { cell: "M7", primary: null, composer: "receipt" });
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | "M10", → "M7",
@@ -675,60 +597,17 @@ it("WSA50: M10 points to Places when Production is managed elsewhere", () => {
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | active?.mine === true || settingUp ? "M12" : "M13" → settingUp ? "M12" : "M13"
-it("WSA52: M12 keeps the release run in the initiator’s composer", () => {
-  check(
-    included,
-    { cell: "M12", composer: "fold:candidate", tone: "busy", primary: null },
-    activeApp,
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | active?.mine === true || settingUp ? "M12" : "M13" → active?.mine === true || settingUp ? "M12" : "M12"
-it("WSA53: M13 keeps a receipt while someone else runs a carried release", () => {
-  check(
-    included,
-    { cell: "M13", composer: "receipt", tone: "busy", primary: null },
-    { ...activeApp, releaseRun: { tag: release.tag, mine: false, actor: "Ada" } },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | ? "M2+M14" : "M14" → ? "M2+M14" : "M2"
-it("WSA54: M14 asks the reader whose release failed to recover it", () => {
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("M14b", → return cell("M15",
+it("WSA55: M14b keeps a failed release on its work without a recovery press: the release is recovered where it runs", () => {
   check(
     { ...included, failed: ["release"], ask: ask("fix") },
-    { cell: "M14", primary: "recover", tone: "failed" },
-    stalledApp,
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("M14b", → return cell("M14",
-it("WSA55: M14b does not ask a reader to recover someone else’s release", () => {
-  check(
-    { ...included, failed: ["release"] },
     { cell: "M14b", primary: null, composer: "none" },
-    { ...stalledApp, releaseRun: { ...stalledApp.releaseRun, mine: false } },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | ? "M2+M14" : "M14" → ? "M14" : "M14"
-it("WSA56: M2+M14 uses a single recovery for both failures on the same work", () => {
-  check(
-    { ...included, failed: ["stage", "release"], ask: ask("fix") },
-    { cell: "M2+M14", primary: "recover", tone: "failed" },
-    stalledApp,
   );
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("M15", → return cell("M6",
-it("WSA57: M15 keeps a receipt while Git evidence holds a release closed", () => {
-  check(
-    { ...merged, stands: null },
-    { cell: "M15", primary: null, composer: "receipt" },
-    {
-      answer: { release: { ...release, gate: "closed", reason: "git-unsettled" }, live: previous },
-    },
-  );
+it("WSA57: M15 keeps a receipt for merged work whose release standing HQ has not said", () => {
+  check({ ...merged, stands: null }, { cell: "M15", primary: null, composer: "receipt" });
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("M16", → return cell("M6",
@@ -736,21 +615,6 @@ it("WSA58: M16 keeps unknown Production history away from the release offer", ()
   check(
     { ...merged, stands: { ...carried, release: "pending", reason: "history-unknown" } },
     { cell: "M16", primary: null, composer: "receipt" },
-    releaseApp,
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | "M17", → "M18",
-it("WSA59: M17 does not fold work outside the first release into Put it live", () => {
-  check({ ...merged, stands: outside }, { cell: "M17", primary: null, composer: "none" }, setupApp);
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("M18", → return cell("M7",
-it("WSA60: M18 does not offer release on contradictory membership", () => {
-  check(
-    { ...merged, stands: outside },
-    { cell: "M18", primary: null, composer: "none" },
-    { answer: { release: { ...release, gate: "closed", reason: "nothing-new" }, live: previous } },
   );
 });
 
@@ -791,15 +655,6 @@ it("WSA65: L4 keeps a later failed task eligible for retry without changing its 
   check(
     { ...live, ask: ask("retry"), failed: ["task"] },
     { cell: "L4", primary: "recover", waits: true, composer: "row" },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | "L5", → "L1",
-it("WSA66: L5 offers domain setup at the end of the first live run", () => {
-  check(
-    { ...live, liveAddress: address },
-    { cell: "L5", primary: "domain", secondary: "keep-address", composer: "receipt" },
-    { domain: { lacksOwnDomain: true, manageAddresses: true, runEnded: true, face: undefined } },
   );
 });
 
@@ -849,7 +704,7 @@ it("WSA73: HQ merge waits for the reader when the accepted detail has not arrive
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | ask === "ask-mate" || change?.kind === "conflict" → change?.kind === "conflict"
 it("WSA74: HQ ask-mate reads clashes with main and your turn before detail arrives", () => {
-  expect(workStep({ ...change, ask: ask("ask-mate") }, {}, reader).word).toBe(
+  expect(workStep({ ...change, ask: ask("ask-mate") }, reader).word).toBe(
     "clashes with main · your turn",
   );
 });
@@ -871,7 +726,7 @@ it("WSA76: HQ try-again shows the stopped rule while a full detail is still arri
 it("WSA77: HQ rebuild keeps the admitted rebuild write pinned to its accepted version", () => {
   const detail = { ...accepted, ...standingLiterals.rebuildFailedAuthor };
   expect(
-    workStep({ ...change, detail, ask: ask("rebuild") }, {}, reader).primary?.action,
+    workStep({ ...change, detail, ask: ask("rebuild") }, reader).primary?.action,
   ).toMatchObject({
     write: { kind: "rebuild-version", expectedVersion: detail.acceptedVersion!.number },
   });
@@ -958,7 +813,7 @@ it("WSA146: Every Work ask's need word is said by the press that answers it on t
       "reconnect",
     ),
   ]) {
-    const step = workStep({ standing: row.detail?.standing, ...row }, {}, reader);
+    const step = workStep({ standing: row.detail?.standing, ...row }, reader);
     const answer = [step.primary, step.secondary, ...step.menu].find((each) => each?.id === press);
     expect({
       kind,

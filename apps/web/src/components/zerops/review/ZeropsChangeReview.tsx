@@ -1313,7 +1313,7 @@ export function ChangeReviewView({
     watching: props.watching,
   };
   // Where HQ stands its work, read as every surface reads it (`changeWorkStep`).
-  const hqStep = changeWorkStep(change, {}, standingReader);
+  const hqStep = changeWorkStep(change, standingReader);
   const workState = hqStep.state;
   // A Work state HQ has not said, or says is unknown, stands nowhere: no stop, no step.
   const work = workState === "unknown" ? undefined : workState;

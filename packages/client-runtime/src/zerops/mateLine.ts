@@ -52,7 +52,7 @@ export function currentWorkLine(
     liveTag: work.liveTag ?? undefined,
     mate: projectId,
   } satisfies WorkStepRow;
-  const { state, word, tone, summary, readyDraft } = workStep(row, {}, reader);
+  const { state, word, tone, summary, readyDraft } = workStep(row, reader);
   return {
     ...link,
     stop: state === undefined || state === "unknown" ? null : WORK_PHASE[state],

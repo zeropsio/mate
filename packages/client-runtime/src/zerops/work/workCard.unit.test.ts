@@ -226,11 +226,7 @@ it("WSA125: An accepted change HQ says no longer builds on main stops at its fai
   ];
   for (const { ask, word, waits, end, check } of cases) {
     const record = brokenOnMain(ask);
-    const step = changeWorkStep(
-      record,
-      {},
-      { mateName: "Opal", userId: "dana", person: () => "Dana" },
-    );
+    const step = changeWorkStep(record, { mateName: "Opal", userId: "dana", person: () => "Dana" });
     const hold = workHold(step, record.work.ask, {
       mateName: "Opal",
       who: { kind: "person", person: step.waits ? dana : rhea },
@@ -632,7 +628,7 @@ it("WSA119: A checked change GitHub's lost connection holds draws that hold on i
   for (const { label, asks, watching, waits, press } of cases) {
     const change = navigationStandingLiteral(22, "Show opening hours", { ...blocked, asks });
     const standingReader = { mateName: "Opal", userId: "dana", person: () => "Dana", watching };
-    const step = changeWorkStep(change, {}, standingReader);
+    const step = changeWorkStep(change, standingReader);
     const named = changeWorkPeople(
       change,
       { accept: false, merge: false, waits: step.waits },

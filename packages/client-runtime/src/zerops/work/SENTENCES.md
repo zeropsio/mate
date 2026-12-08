@@ -13,10 +13,8 @@ next: WSA163
 - WSA12 — T9 provides links to the works that occupy its slots
 - WSA13 — D1 offers no Accept before the Mate hands over the change
 - WSA81 — HQ's Accept offers stay available during Preview and while a revision is in progress
-- WSA14 — D2 keeps first Ready in the same Accept flow
 - WSA15 — D3 keeps Accept first when HQ offers a separate merge
 - WSA16 — D4 puts the combined Accept and merge first when HQ does
-- WSA17 — D5 leaves the later merge to a reader who may merge
 - WSA18 — D6 keeps repeating a failed check in the menu beside recovery
 - WSA19 — D7 offers the person Accept and lets the rule try again separately
 - WSA20 — D8 keeps a Draft blocked by its base out of the acceptance flow
@@ -24,7 +22,6 @@ next: WSA163
 - WSA22 — D10 keeps Accept away while a newer version is being made
 - WSA23 — C1 keeps Stop separate while the accepted version is checking
 - WSA24 — C2 distinguishes a running combined Accept and merge
-- WSA25 — Only the first Checked work with the reader's Merge offer opens the mode step
 - WSA26 — C4 keeps the already recorded merger and the take-back offer
 - WSA27 — C4b offers each named merger through its own pinned write
 - WSA28 — C5 puts Merge on the reader’s turn when they were asked
@@ -45,21 +42,14 @@ next: WSA163
 - WSA46 — M6 keeps the release press out while membership is pending
 - WSA47 — M7 keeps a receipt for a work outside the selected release
 - WSA50 — M10 points to Places when Production is managed elsewhere
-- WSA52 — M12 keeps the release run in the initiator’s composer
-- WSA53 — M13 keeps a receipt while someone else runs a carried release
-- WSA54 — M14 asks the reader whose release failed to recover it
-- WSA55 — M14b does not ask a reader to recover someone else’s release
-- WSA56 — M2+M14 uses a single recovery for both failures on the same work
-- WSA57 — M15 keeps a receipt while Git evidence holds a release closed
+- WSA55 — M14b keeps a failed release on its work without a recovery press: the release is recovered where it runs
+- WSA57 — M15 keeps a receipt for merged work whose release standing HQ has not said
 - WSA58 — M16 keeps unknown Production history away from the release offer
-- WSA59 — M17 does not fold work outside the first release into Put it live
-- WSA60 — M18 does not offer release on contradictory membership
 - WSA61 — M19 does not keep work in the composer when nothing is selectable
 - WSA62 — L1 makes the production address available for the latest landing
 - WSA63 — L2 keeps the earlier landing separate from the current production tag
 - WSA64 — L3 sends the reader to Places for an untracked production deploy
 - WSA65 — L4 keeps a later failed task eligible for retry without changing its landing
-- WSA66 — L5 offers domain setup at the end of the first live run
 - WSA67 — HQ fix makes an attributed failure recoverable for its reader
 - WSA68 — HQ retry keeps a task distinct from a change’s failed Preview
 - WSA69 — HQ answer puts a question ahead of standing for its linked change
@@ -82,9 +72,9 @@ next: WSA163
 - WSA88 — Board Work retains its HQ lane and shares waiting groups across equivalent cells
 - WSA89 — Unknown Work carries no presses even when an older Ready read still has offers
 - WSA90 — Merged Work reads a Git Stage check only for its own repository and commit
-- WSA91 — Work has four rungs. Backlog stands before them, ended Work has no ladder, and a release underway or failed remains at Merged until the change is Live
+- WSA91 — Work has four rungs. Backlog stands before them, ended Work has no ladder, and a failed release remains at Merged until the change is Live
 - WSA92 — Rung records show only their own Work times and acknowledge a Draft try only for its recorded version
-- WSA93 — Work progress follows the current check, Stage and carried release without borrowing steps from another release
+- WSA93 — Work progress follows the current check and Stage: Stage's Git push when it deploys from a branch, else its builds
 - WSA95 — A Down or Stopped Production line keeps its status and names the in-flight release and its requester beneath it
 - WSA96 — The Work ladder lights In progress, In review, Merged or Live at the phase HQ records. Backlog is unlit, work HQ does not say can reach Production has three stops, and ended work has no ladder
 - WSA97 — A Draft ready to accept is its owner's step right after Worked, with Accept as its one filled press; breaks: the person must look elsewhere to accept, or Accept reads as a side press

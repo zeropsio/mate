@@ -402,10 +402,8 @@ export function changeSheetVerdict(
   switch (cell) {
     case "D1":
       return sheet({ body: undescribed, ...(describer === undefined ? {} : { whySaid: true }) });
-    case "D2":
     case "D3":
     case "D4":
-    case "D5":
     case "D9": {
       const ready = draftSide?.kind === "ready" ? draftSide.note : undefined;
       if (draftSide?.kind !== "ready") return sheet({ body: step.explain ?? "" });
@@ -649,10 +647,8 @@ export function changeSheetVerdict(
  */
 const MOMENT_SAYS: ReadonlySet<WorkCellId> = new Set<WorkCellId>([
   "D1",
-  "D2",
   "D3",
   "D4",
-  "D5",
   "D9",
   "C1",
   "C2",
@@ -668,21 +664,14 @@ const MOMENT_SAYS: ReadonlySet<WorkCellId> = new Set<WorkCellId>([
   "M6",
   "M7",
   "M10",
-  "M12",
-  "M13",
-  "M14",
   "M14b",
-  "M2+M14",
   "M15",
   "M16",
-  "M17",
-  "M18",
   "M19",
   "L1",
   "L2",
   "L3",
   "L4",
-  "L5",
 ]);
 
 /**
