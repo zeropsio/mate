@@ -444,7 +444,7 @@ function useFollowedTasks(
   const personName = useHqPersonNames(session?.activeOrganization?.id);
   const faces = useMateFaces();
   const nowMs = useNowMs(setting.state === "known");
-  const { asksYou } = useBoardWaits(appId ?? undefined);
+  const { answers } = useBoardWaits(appId ?? undefined);
   const placements = useAtomValue(hqPlacementsAtom);
   return useMemo(() => {
     const followed = new Map<
@@ -478,13 +478,13 @@ function useFollowedTasks(
         onOpen: opens === null ? undefined : openBeside(threadRef, opens),
         face: row.holder === null ? undefined : faces.get(row.holder.projectId),
         question: row.question,
-        answer: asksYou.find((wait) => wait.taskId === row.id),
+        answer: answers.find((wait) => wait.taskId === row.id),
       });
     }
     return followed;
   }, [
+    answers,
     appId,
-    asksYou,
     faces,
     nowMs,
     personName,
@@ -515,7 +515,7 @@ function useFollowedTask(appId: string | null, taskId: string | null) {
   const faces = useMateFaces();
   const placements = useAtomValue(hqPlacementsAtom);
   const nowMs = useNowMs(record !== undefined);
-  const { asksYou } = useBoardWaits(appId ?? undefined);
+  const { answers } = useBoardWaits(appId ?? undefined);
   const navigate = useNavigate();
   // What navigation says of it now, while a pool Mate is on it: its question, its stop.
   let live: HqNavigationMateTask | undefined;
@@ -537,7 +537,7 @@ function useFollowedTask(appId: string | null, taskId: string | null) {
   return {
     row: shown,
     question: shown.question,
-    answer: asksYou.find((wait) => wait.taskId === taskId),
+    answer: answers.find((wait) => wait.taskId === taskId),
     onOpenChange: (href: string) => {
       void navigate({ href });
     },

@@ -228,11 +228,11 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
         };
       }
       const taskId = ref.task ?? item.sourceKey;
-      const need = item.kind === "work" ? item.ask.kind : item.need;
+      const need = item.ask.kind;
       const task = view?.task?.id === taskId ? view?.task : undefined;
       const title =
         task?.title ?? taskTitles.get(JSON.stringify([item.appId, item.sourceKey])) ?? "Task";
-      const at = item.kind === "work" ? item.ask.since : (item.at ?? "");
+      const at = item.ask.since;
       if (need === "answer" && task != null && view !== undefined) {
         return {
           key,

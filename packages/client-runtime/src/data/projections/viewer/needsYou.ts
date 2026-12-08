@@ -11,7 +11,7 @@ import { hqMatesScope } from "../../families/hqMate.ts";
 import { hqAppsScope, placementsScope } from "../../families/hqNavigation.ts";
 import type { ScopeKey } from "../../model.ts";
 import type { Projection } from "../../store.ts";
-import { boardWaitsOf, currentWorkOf } from "../boardWaits.ts";
+import { currentWorkOf, failedRelease } from "../boardWaits.ts";
 import { sameValue } from "../equal.ts";
 import { hqMateOverview } from "../hqMates.ts";
 import { matesAttention } from "../mateAttention.ts";
@@ -61,16 +61,6 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly card?: NeedsYouCard;
     }
   | {
-      readonly kind: "board";
-      readonly appId: string;
-      readonly projectId: string | null;
-      readonly need: "answer" | "broken-need";
-      readonly at?: string;
-      readonly stand?: NeedsYouStand;
-      /** The work's title and the conversations that hold its card, as its Work row says them. */
-      readonly card?: NeedsYouCard;
-    }
-  | {
       readonly kind: "release-failed";
       readonly appId: string;
       /** The version whose release failed. */
@@ -107,7 +97,7 @@ export interface NeedsYouRead extends NeedsYouList {
 
 /** When a wait began asking; one that asks now (a question, a crew's need, a sign-in) is newest. */
 function askedAt(item: NeedsYouItem): number {
-  const at = item.kind === "work" ? item.ask.since : item.kind === "board" ? item.at : undefined;
+  const at = item.kind === "work" ? item.ask.since : undefined;
   const time = at === undefined ? Number.NaN : Date.parse(at);
   return Number.isNaN(time) ? Number.POSITIVE_INFINITY : time;
 }
@@ -232,7 +222,6 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
       if (fact.kind !== "known") continue;
       const app = fact.value;
       const asks = Object.entries(app.asks ?? {});
-      const seen = new Set(asks.map(([key]) => key));
       for (const [sourceKey, ask] of asks) {
         const change = workReference(sourceKey).change;
         const told =
@@ -244,32 +233,9 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         items.push({ kind: "work", appId, sourceKey, ask, ...workOf(appId, sourceKey, told) });
       }
 
-      const board = boardWaitsOf(app, appId, viewer);
-      for (const [waits, need] of [
-        [board.asksYou, "answer"],
-        [board.heldBroken, "broken-need"],
-      ] as const) {
-        for (const task of waits) {
-          const sourceKey = `t:${task.taskId}`;
-          if (seen.has(sourceKey)) continue;
-          seen.add(sourceKey);
-          items.push({
-            kind: "board",
-            appId,
-            sourceKey,
-            need,
-            at: task.at,
-            ...workOf(appId, sourceKey),
-          });
-        }
-      }
-      if (board.failed !== undefined)
-        items.push({
-          kind: "release-failed",
-          appId,
-          sourceKey: board.failed.key,
-          tag: board.failed.tag,
-        });
+      const failed = viewer === undefined ? undefined : failedRelease(app, appId, viewer);
+      if (failed !== undefined)
+        items.push({ kind: "release-failed", appId, sourceKey: failed.key, tag: failed.tag });
     }
     items.sort(newestFirst);
     const byMate = new Map<string, Array<NeedsYouItem>>();

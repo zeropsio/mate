@@ -331,12 +331,12 @@ function useTaskBoard(
   waits: ReadonlyArray<NeedsYouItem>,
 ): BoardView {
   const tasks = useAppTaskSource("hqAppTasks", groupId);
-  const { asksYou: answers } = useBoardWaits(groupId);
+  const { answers } = useBoardWaits(groupId);
   const waitingTasks = useMemo(
     () =>
       new Set(
         waits.flatMap((item) => {
-          if (item.kind !== "work" && item.kind !== "board") return [];
+          if (item.kind !== "work") return [];
           const { task } = workReference(item.sourceKey);
           return task === null ? [] : [task];
         }),

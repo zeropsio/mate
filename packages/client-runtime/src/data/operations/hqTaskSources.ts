@@ -75,7 +75,7 @@ export type TaskSourceWrite =
   | { readonly kind: "task-done"; readonly taskId: string }
   /** A failed standalone task's Mate asked by its putter to try it again (HQ's `retry` ask). */
   | { readonly kind: "task-retry"; readonly taskId: string }
-  /** The reader's answer to an open task question HQ addresses to them (`asksYou`). */
+  /** The reader's answer to an open task question HQ addresses to them (an `answer` in `asks`). */
   | {
       readonly kind: "task-message";
       readonly taskId: string;

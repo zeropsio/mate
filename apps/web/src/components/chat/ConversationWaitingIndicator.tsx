@@ -133,24 +133,25 @@ export function ConversationWaitingIndicator({
     };
     const found: Array<ConversationWait<ProcessMate>> = items.flatMap(
       (item): ReadonlyArray<ConversationWait<ProcessMate>> => {
+        if (item.kind !== "work") return [];
+        const { change, task } = workReference(item.sourceKey);
         // A task's wait counts once its Work row names it and the conversations its chapter is in.
-        if (item.kind === "board") {
+        if (task !== null) {
           if (item.card === undefined) return [];
-          const id = taskCardId(item.sourceKey.slice("t:".length));
+          const id = taskCardId(task);
           return [
             {
               key: id,
               anchor: id,
               who,
               title: item.card.title,
-              need: workNeedWord(item.need),
-              since: item.at ?? "",
+              need: workNeedWord(item.ask.kind),
+              since: item.ask.since,
               conversations: item.card.conversations,
             },
           ];
         }
-        const change = item.kind === "work" ? workReference(item.sourceKey).change : null;
-        if (item.kind !== "work" || change === null) return [];
+        if (change === null) return [];
         const { repo, number } = change;
         return [
           {

@@ -1984,7 +1984,7 @@ function harnessWaits(input: {
   readonly mates: ReadonlyArray<WaitingMate>;
   readonly crews?: ReadonlyArray<WaitingCrew>;
   readonly tasks?: ReadonlyArray<WaitingTask>;
-  /** Board tasks of the viewer's no listed Mate says: asking (HQ's `asksYou`), and held broken. */
+  /** Board tasks of the viewer's no listed Mate says: asking (HQ's `answer` ask), and held broken. */
   readonly asked?: ReadonlyArray<BoardWait>;
   readonly broken?: ReadonlyArray<BoardWait>;
   readonly releases: ReadonlyArray<WaitingRelease>;

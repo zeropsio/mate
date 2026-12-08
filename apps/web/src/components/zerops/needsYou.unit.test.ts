@@ -81,10 +81,9 @@ describe("Navigation Work asks", () => {
     ...navigationStandingLiteral(7, "Save a search", standingLiterals.ready),
     mateProjectId: projectId,
   };
-  const question = { appId, taskId: "restore", title: "Restore tags", askedAt: change.updatedAt };
   const key = changeWorkKey(change.repo, change.number);
   const asks = {
-    "t:restore": { kind: "answer", since: question.askedAt },
+    "t:restore": { kind: "answer", since: change.updatedAt },
     [key]: { kind: "accept", since: change.updatedAt },
   } satisfies Record<string, HqWorkAsk>;
   const work = {
@@ -131,16 +130,15 @@ describe("Navigation Work asks", () => {
   };
   // witness: packages/client-runtime/src/zerops/mateLine.ts | const ref = workReference(work.key); → const ref = workReference(Object.keys(asks ?? {})[0] ?? work.key);
   it("MN398: The Mate menu follows HQ's selected Work and Needs you counts its named change and Board task once each", () => {
-    const pending = observe({}, { asksYou: [question] });
+    const answer = { "t:restore": asks["t:restore"] };
+    const pending = observe({}, { asks: answer });
     expect(pending).toEqual({
       menu: undefined,
       review: false,
       count: 1,
-      items: [["t:restore", "board"]],
+      items: [["t:restore", "work"]],
     });
-    expect(
-      observe({ work }, { asks, asksYou: [{ ...question, askedAt: "2026-01-15T08:00:00.000Z" }] }),
-    ).toEqual({
+    expect(observe({ work }, { asks })).toEqual({
       menu: { number: 7, title: change.title, dot: "attention" },
       review: true,
       count: 2,
@@ -149,16 +147,16 @@ describe("Navigation Work asks", () => {
         [key, "work"],
       ],
     });
-    expect(observe({ work: null }, { asks: {}, asksYou: [question] })).toEqual(pending);
+    expect(observe({ work: null }, { asks: answer })).toEqual(pending);
   });
 
   // witness: packages/client-runtime/src/data/projections/hqNavigation.ts | ...(app.asks === undefined ? {} : { asks: app.asks }), → asks: app.asks ?? Object.fromEntries((app.changes ?? []).filter((change) => change.asks).map((change) => ["c:" + change.repo + ":" + change.number, { kind: "review", since: change.updatedAt } as const])),
   it("MN466: Until HQ supplies application Work asks, the menu and Board show no ask from a change flag", () => {
-    expect(observe({ work }, { asksYou: [question] })).toEqual({
+    expect(observe({ work }, {})).toEqual({
       menu: { number: 7, title: work.title, dot: undefined },
       review: false,
-      count: 1,
-      items: [["t:restore", "board"]],
+      count: 0,
+      items: [],
     });
   });
 });

@@ -141,12 +141,12 @@ export type WaitingItem = { readonly stand?: NeedsYouStand | undefined } & (
   | { readonly kind: "task"; readonly key: string; readonly task: WaitingTask }
   | { readonly kind: "work"; readonly key: string; readonly change: WaitingChange }
   /**
-   * A task the viewer put on a Board whose automated Mate asks them, as HQ says it (`asksYou`),
+   * A task the viewer put on a Board whose automated Mate asks them, as HQ's `answer` ask says it,
    * where no Mate row of theirs carries it: answered on the Board.
    */
   | { readonly kind: "asked"; readonly key: string; readonly board: BoardWait }
   /**
-   * A held task the viewer put whose need broke (`heldBroken`): it waits on them to drop that need
+   * A held task the viewer put whose need broke (HQ's `broken-need` ask): it waits on them to drop that need
    * or stop it, on the Board.
    */
   | {

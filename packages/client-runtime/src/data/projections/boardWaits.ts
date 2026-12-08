@@ -31,8 +31,6 @@ export interface BoardWait {
 }
 
 export interface BoardWaitsRead {
-  readonly asksYou: ReadonlyArray<BoardWait>;
-  readonly heldBroken: ReadonlyArray<BoardWait>;
   readonly items: ReadonlyArray<BoardAsk>;
 }
 
@@ -59,7 +57,7 @@ export type BoardAsk = BoardAskBase &
     | { readonly kind: "release-failed"; readonly tag: string }
   );
 
-export const NO_BOARD_WAITS: BoardWaitsRead = { asksYou: [], heldBroken: [], items: [] };
+export const NO_BOARD_WAITS: BoardWaitsRead = { items: [] };
 
 /** A Mate's current Work as navigation carries it (`project:<id>.mate.work`). */
 export type CurrentWork = NonNullable<NonNullable<PlacementValue["mate"]>["work"]>;
@@ -99,7 +97,8 @@ export function lastReleaseFailed(app: HqAppValue) {
   }
 }
 
-function failedRelease(
+/** The failed release the reader pressed in an application, as the Board and Needs you list it. */
+export function failedRelease(
   app: HqAppValue,
   id: string,
   viewer: string,
@@ -116,34 +115,10 @@ function failedRelease(
     };
 }
 
-/** The Board's own waits, independent of the application's Work asks and their display details. */
-export function boardWaitsOf(app: HqAppValue, appId: string, viewer: string | undefined) {
-  const appName = app.name ?? "Unknown";
-  return {
-    asksYou: (app.asksYou ?? []).map((task): BoardWait => ({
-      appId: task.appId,
-      appName,
-      taskId: task.taskId,
-      title: task.title,
-      at: task.askedAt,
-    })),
-    heldBroken: (app.heldBroken ?? []).map((task): BoardWait => ({
-      appId: task.appId,
-      appName,
-      taskId: task.taskId,
-      title: task.title,
-      at: task.brokenAt,
-    })),
-    failed: viewer === undefined ? undefined : failedRelease(app, appId, viewer),
-  };
-}
-
 export const boardWaits: Projection<string, BoardWaitsRead> = {
   name: "boardWaits",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
-    const asksYou: Array<BoardWait> = [];
-    const heldBroken: Array<BoardWait> = [];
     const items: Array<BoardAsk> = [];
     const viewer = zeropsViewerId(read, orgId);
     const current = currentWorkOf(read, orgId);
@@ -152,24 +127,8 @@ export const boardWaits: Projection<string, BoardWaitsRead> = {
       if (fact.kind !== "known") continue;
       const app = fact.value;
       const appName = app.name ?? "Unknown";
-      const board = boardWaitsOf(app, id, viewer);
-      const answers = new Map<string, BoardWait>();
-      for (const task of board.asksYou) {
-        const ask = app.asks?.[`t:${task.taskId}`];
-        if (app.asks !== undefined && ask?.kind !== "answer") continue;
-        const answer = ask === undefined ? task : { ...task, at: ask.since };
-        asksYou.push(answer);
-        answers.set(task.taskId, answer);
-      }
-      heldBroken.push(...board.heldBroken);
       const changes = new Map(
         app.changes?.map((change) => [changeWorkKey(change.repo, change.number), change]),
-      );
-      const tasks = new Map(
-        [...(app.asksYou ?? []), ...(app.heldBroken ?? [])].map((task) => [
-          task.taskId,
-          task.title,
-        ]),
       );
       const asks = app.asks ?? {};
       // Its Work rows only while the open application's surfaces hold them: a released scope's
@@ -197,21 +156,22 @@ export const boardWaits: Projection<string, BoardWaitsRead> = {
             ask,
           });
         } else if (task !== null) {
-          const answer = answers.get(task);
+          const named = title ?? "Task";
           items.push({
             ...base,
             kind: "task",
             taskId: task,
-            title: title ?? tasks.get(task) ?? "Task",
-            ...(answer === undefined ? {} : { answer }),
+            title: named,
+            ...(ask.kind === "answer"
+              ? { answer: { appId: id, appName, taskId: task, title: named, at: ask.since } }
+              : {}),
           });
         }
       }
-      if (board.failed !== undefined) items.push(board.failed);
+      const failed = viewer === undefined ? undefined : failedRelease(app, id, viewer);
+      if (failed !== undefined) items.push(failed);
     }
-    return items.length + asksYou.length + heldBroken.length === 0
-      ? NO_BOARD_WAITS
-      : { asksYou, heldBroken, items };
+    return items.length === 0 ? NO_BOARD_WAITS : { items };
   },
   equals: sameValue,
 };

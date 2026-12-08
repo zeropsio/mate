@@ -10,7 +10,7 @@ import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { AppMateAddressRead } from "~/zerops/useAppAddresses";
 
 type WaitingRelease = Extract<NeedsYouItem, { kind: "release-failed" }>;
-type WaitingWork = Extract<NeedsYouItem, { kind: "work" | "board" }>;
+type WaitingWork = Extract<NeedsYouItem, { kind: "work" }>;
 
 function overviewWait(item: NeedsYouItem) {
   if (item.kind === "release-failed")
@@ -18,7 +18,7 @@ function overviewWait(item: NeedsYouItem) {
       kind: "failed-release";
       item: WaitingRelease;
     };
-  if (item.kind !== "work" && item.kind !== "board") return undefined;
+  if (item.kind !== "work") return undefined;
   const { change, task } = workReference(item.sourceKey);
   if (change === null && task === null) return undefined;
   return { kind: "work" as const, item, number: change?.number } satisfies {

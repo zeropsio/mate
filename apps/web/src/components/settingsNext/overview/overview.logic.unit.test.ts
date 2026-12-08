@@ -57,10 +57,10 @@ const calm = {
   waits: [],
 } as const;
 const waitingTask = {
-  kind: "board",
+  kind: "work",
   appId: groupId,
   projectId: "mate",
-  need: "answer",
+  ask: { kind: "answer", since: "2026-11-25T13:00:00Z" },
   sourceKey: "t:task-1",
   card: { title: "Show forecast", conversations: [] },
 } as const satisfies NeedsYouItem;

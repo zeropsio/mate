@@ -150,35 +150,6 @@ it("PJ204: Needs you follows navigation Work asks even when another Work has rev
   expect(read()).toEqual({ items, count: 1, byMate: { [projectId]: { items, count: 1 } } });
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (seen.has(sourceKey)) continue; → if (seen.has(sourceKey) && need === "broken-need") continue;
-it("PJ205: Needs you lists a Board-only ask once and counts a Board ask shared with Work once", () => {
-  const { store, read } = account();
-  app(store, {
-    asks: { "t:shared": { kind: "answer", since: at } },
-    asksYou: [
-      { appId, taskId: "shared", title: "Shared", askedAt: at },
-      { appId, taskId: "board-only", title: "Board only", askedAt: at },
-    ],
-    heldBroken: [{ appId, taskId: "blocked", title: "Blocked", brokenAt: at }],
-  });
-  const { items, count, byMate } = read();
-  expect(items.map(({ sourceKey }) => sourceKey)).toEqual([
-    "t:shared",
-    "t:board-only",
-    "t:blocked",
-  ]);
-  expect(items[1]).toEqual({
-    kind: "board",
-    appId,
-    projectId: null,
-    sourceKey: "t:board-only",
-    need: "answer",
-    at,
-  });
-  expect(count).toBe(items.length);
-  expect(byMate).toEqual({});
-});
-
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | for (const question of current.attention.questions) → for (const question of current.attention.questions.slice(0, 1))
 it("PJ206: Needs you lists each keyed conversation question even when Mate reports a longer waiting count", () => {
   const { store, read } = account();
@@ -293,7 +264,7 @@ it("PJ208: Needs you lists a Mate sign-in only for the person the sign-in waits 
   expect(read()).toEqual({ items: [], count: 0, byMate: {} });
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | tag: board.failed.tag, → tag: board.failed.key,
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | sourceKey: failed.key, tag: failed.tag }); → sourceKey: failed.key, tag: failed.key });
 it("PJ209: Needs you never lists a ready release, and lists a failed release for the person who pressed Release", () => {
   const { store, read } = account();
   const work = {
@@ -375,8 +346,8 @@ it("PJ216: Needs you lists what waits newest first, by when each began to ask; b
     asks: {
       "c:api:1": { kind: "accept", since: "2026-12-03T08:00:00Z" },
       "c:api:2": { kind: "merge", since: "2026-12-03T09:00:00Z" },
+      "t:label": { kind: "answer", since: "2026-12-03T08:30:00Z" },
     },
-    asksYou: [{ appId, taskId: "label", title: "Label", askedAt: "2026-12-03T08:30:00Z" }],
   });
   expect(read().items.map(({ sourceKey }) => sourceKey)).toEqual(["c:api:2", "t:label", "c:api:1"]);
 });

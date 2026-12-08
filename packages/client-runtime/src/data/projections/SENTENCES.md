@@ -181,7 +181,6 @@ next: PJ281
 - PJ202 — When newer attention says a Mate has stopped, a running shell, engine row or overview from before that revision cannot keep its face working.
 - PJ203 — A working Mate keeps its working face while its change waits for the reader's review.
 - PJ204 — Needs you follows navigation Work asks even when another Work has review standing and a null ask
-- PJ205 — Needs you lists a Board-only ask once and counts a Board ask shared with Work once
 - PJ206 — Needs you lists each keyed conversation question even when Mate reports a longer waiting count
 - PJ207 — Needs you shows the crew question and the ready task once each
 - PJ208 — Needs you lists a Mate sign-in only for the person the sign-in waits on
