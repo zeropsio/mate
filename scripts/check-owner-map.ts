@@ -602,6 +602,12 @@ export interface RawReads {
   readonly counts: ReadonlyMap<string, number>;
   /** Where each raw name is used: its uses per UI file. */
   readonly uses: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  /**
+   * Each object's raw reads: the uses in UI files of each raw name defined in its directory beside
+   * its door. A wave is cut when its object's sum is zero: its owner modules live in the directory
+   * and a surface reads them only through the door.
+   */
+  readonly objects: ReadonlyMap<string, ReadonlyMap<string, number>>;
   readonly wireModules: ReadonlyArray<string>;
 }
 
@@ -753,11 +759,18 @@ export function inspectRawReads(
     return rawBinding(path, local);
   }
 
+  const objectsOf = ({ path }: Origin) =>
+    objects.filter(({ directory }) => path.startsWith(`${directory}/`)).map(({ object }) => object);
+  const objectUses = new Map(objects.map(({ object }) => [object, new Map<string, number>()]));
   const uses = new Map<string, Map<string, number>>();
-  const count = (name: string, path: string) => {
-    const files = uses.get(name) ?? new Map<string, number>();
+  const count = (origin: Origin, path: string) => {
+    const files = uses.get(origin.name) ?? new Map<string, number>();
     files.set(path, (files.get(path) ?? 0) + 1);
-    uses.set(name, files);
+    uses.set(origin.name, files);
+    for (const object of objectsOf(origin)) {
+      const names = objectUses.get(object)!;
+      names.set(origin.name, (names.get(origin.name) ?? 0) + 1);
+    }
   };
   for (const [path, facts] of modules) {
     const ui =
@@ -765,14 +778,14 @@ export function inspectRawReads(
       (path.startsWith("apps/web/src/") && !/^apps\/web\/src\/(?:zerops|state)\//u.test(path)) ||
       path.startsWith("apps/mobile/src/");
     if (!ui || ownerAnswers.has(path)) continue;
-    const locals = new Map<string, string>();
+    const locals = new Map<string, Origin>();
     const namespaces = new Map<string, string>();
     for (const binding of facts.imports.values()) {
       if (binding.target === undefined) continue;
       if (binding.name === null) namespaces.set(binding.local, binding.target);
       else {
         const origin = originOf(binding.target, binding.name);
-        if (origin !== null && isRaw(origin)) locals.set(binding.local, origin.name);
+        if (origin !== null && isRaw(origin)) locals.set(binding.local, origin);
       }
     }
     if (locals.size === 0 && namespaces.size === 0) continue;
@@ -788,7 +801,7 @@ export function inspectRawReads(
       (object, member) => {
         const target = namespaces.get(object);
         const origin = target === undefined ? null : originOf(target, member);
-        if (origin !== null && isRaw(origin)) count(origin.name, path);
+        if (origin !== null && isRaw(origin)) count(origin, path);
       },
     );
   }
@@ -798,7 +811,7 @@ export function inspectRawReads(
       .map(([name, files]) => [name, [...files.values()].reduce((sum, each) => sum + each, 0)]),
   );
   const wireModules = [...modules].filter(([, facts]) => facts.wire).map(([path]) => path);
-  return { problems, counts, uses, wireModules };
+  return { problems, counts, uses, objects: objectUses, wireModules };
 }
 
 const typeDeclarations = new Set(["TSInterfaceDeclaration", "TSTypeAliasDeclaration"]);
@@ -977,9 +990,16 @@ const encodeRawReads = (counts: ReadonlyMap<string, number>) =>
 function run(root: string, args: ReadonlyArray<string>): number {
   const print = args.length === 1 && args[0] === "--print-baseline";
   const printWire = args.length === 1 && args[0] === "--print-wire-modules";
-  if (!print && !printWire && args.length !== 0 && !(args.length === 2 && args[0] === "--base"))
+  const printObject = args.length === 2 && args[0] === "--print-object" ? args[1] : undefined;
+  if (
+    !print &&
+    !printWire &&
+    printObject === undefined &&
+    args.length !== 0 &&
+    !(args.length === 2 && args[0] === "--base")
+  )
     throw new Error(
-      "Usage: node scripts/check-owner-map.ts [--base <ref> | --print-baseline | --print-wire-modules]",
+      "Usage: node scripts/check-owner-map.ts [--base <ref> | --print-baseline | --print-wire-modules | --print-object <object>]",
     );
   const git = (...arguments_: string[]) =>
     NodeChildProcess.execFileSync("git", arguments_, {
@@ -1030,6 +1050,13 @@ function run(root: string, args: ReadonlyArray<string>): number {
     console.log(rawReads.wireModules.join("\n"));
     return 0;
   }
+  if (printObject !== undefined) {
+    const names = rawReads.objects.get(printObject);
+    if (names === undefined) throw new Error(`No object ${printObject} in the object table`);
+    for (const [name, each] of [...names].sort(([, left], [, right]) => right - left))
+      console.log(`${name} ${String(each)}`);
+    return 0;
+  }
 
   const base = ratchetBase(root, args[1] ?? "origin/main");
   // A branch introducing a ledger compares with its first committed seed until it lands.
@@ -1071,8 +1098,12 @@ function run(root: string, args: ReadonlyArray<string>): number {
     return 1;
   }
   const uses = [...rawReads.counts.values()].reduce((sum, each) => sum + each, 0);
+  const objectReads = [...rawReads.objects].map(
+    ([object, names]) =>
+      `${object} ${String([...names.values()].reduce((sum, each) => sum + each, 0))}`,
+  );
   console.log(
-    `Owner map: ${OWNER_MAP.length} concepts, ${inspection.exports.size} duplicate names, ${inspection.clones.size} repeated token windows; ${rawReads.counts.size} raw names with ${uses} uses in UI files.`,
+    `Owner map: ${OWNER_MAP.length} concepts, ${inspection.exports.size} duplicate names, ${inspection.clones.size} repeated token windows; ${rawReads.counts.size} raw names with ${uses} uses in UI files; raw reads by object: ${objectReads.join(", ")}.`,
   );
   return 0;
 }
