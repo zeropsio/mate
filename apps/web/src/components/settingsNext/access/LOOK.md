@@ -8,7 +8,7 @@
   to see all eight names, including You on Rosa. All grants exposes the rest of the grant rows.
 - In `state=owner`, open the grant row's Change… to see the choices for Production and Amos.
   In the signed-in project, Invite a person… opens the invitation with this project picked.
-  Open Change… on Who merges and releases to see the rules in the existing editor.
+  Press Who merges and releases to unfold its rules under the row (⌄).
 - In `state=empty`, Give access… sits in the By a grant heading above No grants. In
   `state=developer`, expand a role and read the grant. The write actions are absent.
 - `state=reading` holds the role and grant rows as skeletons while requests arrive. `state=partial`

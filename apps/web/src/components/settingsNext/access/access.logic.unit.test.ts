@@ -1,3 +1,7 @@
+// @vitest-environment happy-dom
+
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
@@ -193,5 +197,32 @@ it("SNX11: Access waits for the request read and people together so existing req
     const panel = projectAccessPanel(scenario.facts, actions);
     expect(panel.people.kind === "ready").toBe(scenario.people);
     expect(panel.requests.map(({ request }) => request.id)).toEqual(scenario.requests);
+  }
+});
+
+// witness: apps/web/src/components/settingsNext/access/AccessView.tsx | panel={panel.merging.canChange ? merging : undefined} → panel={undefined}
+it("SNX+1: Who merges and releases unfolds its choices in place under its row for those who may change them, opening no dialog.", async () => {
+  const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
+    configurable: true,
+    value: true,
+  });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  try {
+    await act(() => root.render(stateElement(access, "owner")));
+    const row = [...container.querySelectorAll<HTMLElement>("[aria-expanded]")].find((element) =>
+      element.textContent?.includes("Who merges and releases"),
+    );
+    expect(row?.getAttribute("aria-expanded")).toBe("false");
+    await act(() => row?.click());
+    expect(row?.getAttribute("aria-expanded")).toBe("true");
+    expect(container.textContent).toContain(owner.merging);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  } finally {
+    await act(() => root.unmount());
+    container.remove();
+    if (actFlag) Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", actFlag);
+    else Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   }
 });

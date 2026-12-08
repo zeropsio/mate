@@ -7,3 +7,4 @@ next: SNX12
 - SNX5 — Project Settings offers to add access to a place exactly when HQ offers to add a member there.
 - SNX8 — Access caps the grant list and offers its changes to Owners and Admins only.
 - SNX11 — Access waits for the request read and people together so existing requests cannot insert a card above a drawn roster.
+- SNX+1 — Who merges and releases unfolds its choices in place under its row for those who may change them, opening no dialog.

@@ -59,7 +59,7 @@ const offers = {
 
 export const owner: Props = {
   onInvite: noWrite,
-  onMerging: noWrite,
+  merging: "Owners and Admins merge and release.",
   grantActions: {
     saving: new Set(),
     troubles: {},

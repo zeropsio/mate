@@ -6,5 +6,5 @@
 - On `/design-addresses.html`, `focused-domain` opens the records for the named domain. `settled` shows two host links for one service with a single switch. `read-only` leaves the links usable and the switches disabled. `mate-workspace` names the Mate and omits the empty Production domain slot.
 - In `fresh`, Production and Stage show muted phase marks and one slot row each. `harbor-failing` shows the Another Stage slot after both Stages. In `/design-project-home.html?state=places-wizzard`, press Add a Stage… to open Wizzard's setup sheet. Closing it returns to the Places tab behind it.
 - `git-stage` shows a Stage heading with a repository destination and a repository row opening the confirmed branch.
-- Drafts is the final card. How drafts start opens the Draft settings dialog when Change… is offered. Its second row opens the Mate's page when there is one Mate and the Mates tab otherwise. `drafts-unavailable` shows the failure line in the Draft settings row.
+- Drafts is the final card. How drafts start unfolds its settings under its row (⌄) when changing them is offered. Its second row opens the Mate's page when there is one Mate and the Mates tab otherwise. `drafts-unavailable` shows the failure line in the Draft settings row.
 - `reading`, `outside`, `withheld`, `unfinished` and `unavailable` show the remaining read and setup states.

@@ -16,7 +16,7 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { ProjectMergingLimit } from "~/components/zerops/projectMerging/ProjectMerging";
-import { MERGING_TITLE, openMains } from "~/components/zerops/projectMerging/projectMerging.logic";
+import { openMains } from "~/components/zerops/projectMerging/projectMerging.logic";
 import {
   cellChange,
   type AccessRow,
@@ -59,7 +59,6 @@ export function AccessSection({
   const merging = useAppMergers(groupId);
   const { invite } = useTeamOffers();
   const [inviting, setInviting] = useState(false);
-  const [changingMergers, setChangingMergers] = useState(false);
   const { base, projects, hidden } = useProjectAccessFacts(groupId);
   const { changes, onContinue, onDelete, saving, start, troubles, writable } = accessChanges;
   const orgId = useAccountOrgId();
@@ -131,7 +130,9 @@ export function AccessSection({
           people: { ...base, projects: places },
           requests: requests.read,
         }}
-        {...(merging.save === undefined ? {} : { onMerging: () => setChangingMergers(true) })}
+        {...(merging.save === undefined
+          ? {}
+          : { merging: <MergingChoices groupId={groupId} merging={merging} repos={repos} /> })}
         {...(requests.available ? { requestActions: requests } : {})}
         {...(invite && writable ? { onInvite: () => setInviting(true) } : {})}
         {...(writable
@@ -155,45 +156,19 @@ export function AccessSection({
           </DialogPopup>
         </Dialog>
       ) : null}
-      {changingMergers ? (
-        <MergeLimitDialog
-          groupId={groupId}
-          merging={merging}
-          onClose={() => setChangingMergers(false)}
-          repos={repos}
-        />
-      ) : null}
     </>
   );
 }
 
-function MergeLimitDialog({
+function MergingChoices({
   groupId,
   merging,
-  onClose,
   repos,
 }: {
   readonly groupId: string;
   readonly merging: AppMergers;
-  readonly onClose: () => void;
   readonly repos: CanonicalProjectFlow["codeRepos"];
 }) {
   const rules = useRepoGovernance(groupId).of;
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <DialogPopup>
-        <DialogHeader>
-          <DialogTitle>{MERGING_TITLE}</DialogTitle>
-        </DialogHeader>
-        <DialogPanel>
-          <ProjectMergingLimit merging={merging} open={openMains(repos, rules)} />
-        </DialogPanel>
-      </DialogPopup>
-    </Dialog>
-  );
+  return <ProjectMergingLimit merging={merging} open={openMains(repos, rules)} />;
 }

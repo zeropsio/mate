@@ -1,14 +1,8 @@
 import { changePressWords, type ApplicationLadder } from "@t3tools/client-runtime/zerops";
 
-import { Button } from "~/components/ui/button";
-import {
-  Dialog,
-  DialogHeader,
-  DialogPanel,
-  DialogPopup,
-  DialogTitle,
-  DialogTrigger,
-} from "~/components/ui/dialog";
+import { ChevronDownIcon } from "lucide-react";
+
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { Row } from "~/components/ui/row";
@@ -49,40 +43,26 @@ export function PlacesDraftSettings({
           : ` · ${workStartWords[settings.rows.newWorkStart]}`}
       </Text>
     );
-  const row = (
-    <Row
-      control={
-        canChange ? (
-          <DialogTrigger
-            render={
-              <Button
-                aria-label="Change how drafts start"
-                className="min-w-28"
-                size="sm"
-                variant="secondary"
-              />
-            }
-          >
-            Change…
-          </DialogTrigger>
-        ) : undefined
-      }
-      controlStays
-      holdLine
-      line={line}
-      size="sm"
-      title="How drafts start"
-    />
-  );
-  if (!canChange) return row;
+  if (!canChange) return <Row holdLine line={line} size="sm" title="How drafts start" />;
+  // A closed set of choices: it unfolds under its row and saves on choice (rule C).
   return (
-    <Dialog>
-      {row}
-      <DialogPopup>
-        <DialogHeader>
-          <DialogTitle>Draft settings</DialogTitle>
-        </DialogHeader>
-        <DialogPanel>
+    <Collapsible>
+      <Row
+        holdLine
+        line={line}
+        meta={
+          <ChevronDownIcon
+            aria-hidden="true"
+            className="size-4 text-muted-foreground group-aria-expanded:rotate-180"
+          />
+        }
+        pressable
+        render={<CollapsibleTrigger className="group" />}
+        size="sm"
+        title="How drafts start"
+      />
+      <CollapsiblePanel>
+        <div className="px-4 pb-4">
           <ProjectDraftModes
             controls={app.modes.controls}
             ladder={ladder}
@@ -90,8 +70,8 @@ export function PlacesDraftSettings({
             modes={settings.rows}
             nameOf={nameOf}
           />
-        </DialogPanel>
-      </DialogPopup>
-    </Dialog>
+        </div>
+      </CollapsiblePanel>
+    </Collapsible>
   );
 }

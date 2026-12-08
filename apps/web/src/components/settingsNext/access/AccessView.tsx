@@ -68,18 +68,19 @@ export function AccessView({
   grantActions,
   requestActions,
   onInvite,
-  onMerging,
+  merging,
 }: {
   readonly facts: AccessFacts;
   readonly grantActions?: GrantActions;
   readonly requestActions?: RequestActions;
   readonly onInvite?: (() => void) | undefined;
-  readonly onMerging?: () => void;
+  /** Who merges and releases, as its row unfolds it in place to change; absent to a reader. */
+  readonly merging?: ReactNode;
 }) {
   const panel = projectAccessPanel(facts, {
     grants: grantActions !== undefined,
     requests: requestActions !== undefined,
-    merging: onMerging !== undefined,
+    merging: merging !== undefined,
     invite: onInvite !== undefined,
   });
   const { people, requests } = panel;
@@ -147,23 +148,13 @@ export function AccessView({
               {people.kind === "reading" ? (
                 <Loading count={1} label="Reading who merges and releases" />
               ) : (
-                <Row
-                  className={TITLE_CONTROL}
-                  control={
-                    panel.merging.canChange ? (
-                      <Button onClick={onMerging} size="sm" variant="secondary">
-                        Change…
-                      </Button>
-                    ) : null
-                  }
-                  controlStays
+                <MergingRow
                   line={
                     panel.merging.line ?? (
                       <Skeleton aria-label="Reading merge permissions" className="h-4 w-32" />
                     )
                   }
-                  size="sm"
-                  title="Who merges and releases"
+                  panel={panel.merging.canChange ? merging : undefined}
                 />
               )}
             </Card>
@@ -378,6 +369,33 @@ function Grants({
         />
       ) : null}
     </Section>
+  );
+}
+
+/** Who merges and releases: a closed set of choices, unfolded under its row and saved on choice. */
+function MergingRow({
+  line,
+  panel,
+}: {
+  readonly line: ReactNode;
+  readonly panel: ReactNode | undefined;
+}) {
+  if (panel === undefined)
+    return <Row className={TITLE_CONTROL} line={line} size="sm" title="Who merges and releases" />;
+  return (
+    <Collapsible>
+      <Row
+        line={line}
+        meta={<DisclosureMark />}
+        pressable
+        render={<CollapsibleTrigger className="group" />}
+        size="sm"
+        title="Who merges and releases"
+      />
+      <CollapsiblePanel>
+        <div className="px-4 pb-4">{panel}</div>
+      </CollapsiblePanel>
+    </Collapsible>
   );
 }
 
