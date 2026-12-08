@@ -25,7 +25,9 @@ import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
 import { Fact, Facts } from "../ui/facts";
 import { Text } from "../ui/text";
-import { SourceDialog, useAutomatedMateCount } from "../zerops/projectAutomation/ProjectAutomation";
+import { useAutomatedMateCount } from "../zerops/projectAutomation/ProjectAutomation";
+import { SourceForm, sourceFormTitle } from "../zerops/projectAutomation/TaskSourcesPage";
+import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
 import { AppSchedulesView, browserTimeZone } from "../zerops/projectAutomation/sourceForms";
 import { AskCard, AskFooter } from "./AskCard";
 import type { AskState } from "./ask.logic";
@@ -169,8 +171,7 @@ function ScheduleAskCard({
         setAside={setAside}
       />
       {editing ? (
-        <SourceDialog
-          kind="schedule"
+        <ScheduleFormSheet
           onClose={() => {
             setEditing(false);
           }}
@@ -182,9 +183,39 @@ function ScheduleAskCard({
               project === null || project === undefined || project === "" ? "This project" : project
             }
           />
-        </SourceDialog>
+        </ScheduleFormSheet>
       ) : null}
     </>
+  );
+}
+
+/**
+ * Edit… on a schedule ask: the Board's schedule form as a sheet over the chat (rule E), the same
+ * form its Task sources page draws.
+ */
+export function ScheduleFormSheet({
+  onClose,
+  children,
+}: {
+  readonly onClose: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Dialog
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      open
+    >
+      <DialogPopup data-zerops-surface="schedule-ask-form">
+        <DialogHeader>
+          <DialogTitle>{sourceFormTitle("schedule")}</DialogTitle>
+        </DialogHeader>
+        <DialogPanel>
+          <SourceForm kind="schedule">{children}</SourceForm>
+        </DialogPanel>
+      </DialogPopup>
+    </Dialog>
   );
 }
 

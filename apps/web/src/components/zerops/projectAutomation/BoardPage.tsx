@@ -29,6 +29,7 @@ import { useOpenReview } from "~/zerops/review";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { AppBarSeat, MateAppBarOffChat, ProjectAppBar } from "~/components/chat/appBar/MateAppBar";
 
+import { Button } from "../../ui/button";
 import { PageHeader } from "../../ui/page-header";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { PageTrail, usePageTrail } from "../system";
@@ -39,6 +40,7 @@ import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
 import { NewBoardTask } from "./NewBoardTask";
 import { ProjectAutomation, PoolLine, PoolLineHeld, useAppBoard } from "./ProjectAutomation";
+import { SOURCES_WORDS, type SourceKind } from "./projectAutomation.logic";
 import { useWorkSheetWide, WorkSheetCard, type ReviewWide } from "../review/WorkSheet";
 import { ZeropsChangeReview } from "../review/ZeropsChangeReview";
 import {
@@ -60,12 +62,18 @@ export function BoardPage({
   groupId,
   work,
   onWork,
+  sources,
+  onSources,
 }: {
   readonly groupId: string;
   /** The work picked, by HQ's Work key, from the address; `null`: none. */
   readonly work: string | null;
   /** Picks a work, by its Work key, or none, in the address. */
   readonly onWork: (work: string | null) => void;
+  /** The Task sources page from the address, its form open for one kind; `null`: the Board. */
+  readonly sources: { readonly kind: SourceKind | null } | null;
+  /** Opens the Task sources page, one kind's form on it, or the Board again (`null`). */
+  readonly onSources: (next: { readonly kind: SourceKind | null } | null) => void;
 }) {
   const name = useGroupName(groupId);
   const head = boardHead(useCurrentMate(groupId, undefined));
@@ -172,11 +180,30 @@ export function BoardPage({
             groupId={groupId}
             name={name}
             repos={flow?.codeRepos ?? flow?.repos}
+            sourcesPage={
+              sources === null
+                ? undefined
+                : {
+                    kind: sources.kind,
+                    onKind: (kind) => onSources({ kind }),
+                    onBoard: () => onSources(null),
+                  }
+            }
           />
         }
         newTask={
-          // Keyed by the application: no draft follows the person to another one.
-          <NewBoardTask appId={groupId} key={groupId} />
+          <span className="flex items-center gap-2">
+            <Button
+              data-pressed={sources === null ? undefined : ""}
+              onClick={() => onSources({ kind: null })}
+              size="sm"
+              variant="ghost"
+            >
+              {SOURCES_WORDS.name}
+            </Button>
+            {/* Keyed by the application: no draft follows the person to another one. */}
+            <NewBoardTask appId={groupId} key={groupId} />
+          </span>
         }
         change={task === null && picked?.change != null ? picked.change : undefined}
         changeSheet={(change, task, close) => (

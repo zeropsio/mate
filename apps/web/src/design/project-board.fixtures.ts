@@ -52,12 +52,15 @@ function board(
     environments = [],
     intake,
     roleCode = "BASIC_USER",
+    sources = null,
   }: {
     readonly automated?: boolean;
     readonly commits?: ReadonlyArray<Commit>;
     readonly environments?: ReadonlyArray<HqNavigationEnvironment>;
     readonly intake?: HqNavigationIntake | null;
     readonly roleCode?: "BASIC_USER" | "OWNER";
+    /** The Board's Task sources page, where the state opens it. */
+    readonly sources?: ProjectBoardProps["sources"];
   } = {},
 ): EvidenceFixture<ProjectBoardProps> {
   const members = automated ? [...mates, automation] : mates;
@@ -71,7 +74,7 @@ function board(
   ];
   return {
     kind: "evidence",
-    props: { groupId: appId, work: null, onWork: () => {} },
+    props: { groupId: appId, work: null, onWork: () => {}, sources, onSources: () => {} },
     route: { path: "/group/$groupId/board", entry: "/group/postcards/board" },
     evidence: projectEvidence({
       viewerId,
@@ -432,12 +435,18 @@ export const projectBoardFixtures = {
   "tea-reading": board("ada", undefined, { commits: [detailReading] }),
   "changes-unread": board("lee", undefined),
   "changes-refused": board("lee", [visibleToColleague], { commits: [detailRefused] }),
-  "sources-admin": board("dana", [], { roleCode: "OWNER", intake, commits: sourceCommits(true) }),
+  "sources-admin": board("dana", [], {
+    roleCode: "OWNER",
+    intake,
+    commits: sourceCommits(true),
+    sources: { kind: null },
+  }),
   "sources-reader": readerBoard,
   "sources-none-admin": board("dana", [], {
     roleCode: "OWNER",
     intake: null,
     commits: sourceCommits(false),
+    sources: { kind: null },
   }),
 } satisfies Record<
   (typeof states.states)[number]["id"],

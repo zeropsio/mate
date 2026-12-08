@@ -29,7 +29,7 @@ import {
   type NeedsYouItem,
 } from "@t3tools/client-runtime/data";
 import { useNavigate } from "@tanstack/react-router";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 
 import { useAppIntake, useAutomatedKey } from "~/zerops/useAutomationSettings";
 import {
@@ -64,36 +64,27 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { useAtomValue } from "@effect/atom-react";
 
 import { Button } from "../../ui/button";
-import {
-  Dialog,
-  DialogDescription,
-  DialogHeader,
-  DialogPanel,
-  DialogPopup,
-  DialogTitle,
-} from "../../ui/dialog";
+import { Loading } from "../../ui/loading";
 import { intakeRepoChoices } from "../../settings/automatedMatesSettings.logic";
 import { appReaching } from "../../settings/automationSettings.logic";
 import { MateFace } from "../primitives";
 import { lineChangeKey } from "../system/projectLine.logic";
 import { mateAutomation, type MateAutomationLine } from "../SidebarMateRow.logic";
 import { BoardLanes } from "./BoardList";
-import { BoardSources } from "./BoardSources";
-import type { BoardChangesView, BoardView, Predicted, SourceControls } from "./boardView";
+import { TaskSourcesView } from "./TaskSourcesPage";
+import type { BoardChangesView, BoardView, Predicted } from "./boardView";
 import {
   connectionMissing,
   poolMateLine,
   poolMateMark,
   sourceRows,
   type SourceKind,
-  type SourceRow,
 } from "./projectAutomation.logic";
 import { AppChannelView, AppIntakeView, AppSchedulesView, AppWebhooksView } from "./sourceForms";
 import { SpendMeterLine } from "./SpendMeterLine";
 import { takeMenu, takeWriteOf } from "./takeMenu.logic";
 import {
   boardOf,
-  boardRead,
   predictedBoard,
   taskRowPress,
   taskWordsPress,
@@ -195,9 +186,16 @@ export function useBoardGlance(groupId: string, tasks: BoardTasks): BoardGlance 
   };
 }
 
+/** Where the Board's Task sources page stands: its form open for one kind, or the list. */
+export interface SourcesPage {
+  readonly kind: SourceKind | null;
+  readonly onKind: (kind: SourceKind | null) => void;
+  readonly onBoard: () => void;
+}
+
 /**
- * The project's task sources, with the lanes when drawn on the Board. An Owner or Admin can
- * open each source's form; other readers see the sources HQ lets them read.
+ * The Board's list, or its Task sources page where the address opens it (`sourcesPage`). An Owner
+ * or Admin opens each source's form there; other readers see the sources HQ lets them read.
  */
 export function ProjectAutomation({
   groupId,
@@ -205,6 +203,7 @@ export function ProjectAutomation({
   repos,
   board,
   changes,
+  sourcesPage,
 }: {
   readonly groupId: string;
   /** The project's name; undefined while the listing has not named it. */
@@ -213,6 +212,22 @@ export function ProjectAutomation({
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
   readonly board: BoardView;
   readonly changes?: BoardChangesView | undefined;
+  readonly sourcesPage?: SourcesPage | undefined;
+}) {
+  if (sourcesPage === undefined) return <ProjectAutomationView board={board} changes={changes} />;
+  return <ProjectSources groupId={groupId} name={name} page={sourcesPage} repos={repos} />;
+}
+
+function ProjectSources({
+  groupId,
+  name,
+  repos,
+  page,
+}: {
+  readonly groupId: string;
+  readonly name: string | undefined;
+  readonly repos: ReadonlyArray<RepoListEntry> | undefined;
+  readonly page: SourcesPage;
 }) {
   const { automation } = viewerOffers(useZeropsSession());
   const intake = useAppIntake(groupId);
@@ -226,21 +241,17 @@ export function ProjectAutomation({
       slackConnected: undefined,
       discordConnected: undefined,
     });
+    if (intake.read.intake === undefined) return <Loading label="Reading task sources" />;
     return (
-      <ProjectAutomationView
-        board={board}
-        changes={changes}
-        sources={{ rows, reading: intake.read.intake === undefined, withheld }}
-      />
+      <TaskSourcesView admin={undefined} onBoard={page.onBoard} sources={{ rows, withheld }} />
     );
   }
   return (
-    <AdminAutomation
-      board={board}
-      changes={changes}
+    <AdminSources
       groupId={groupId}
       intake={intake}
       name={name ?? "This project"}
+      page={page}
       repos={repos}
     />
   );
@@ -633,16 +644,14 @@ function useTaskBoard(
   };
 }
 
-function AdminAutomation({
+function AdminSources({
   groupId,
   name,
   repos,
   intake,
-  board,
-  changes,
+  page,
 }: {
-  readonly board: BoardView;
-  readonly changes: BoardChangesView | undefined;
+  readonly page: SourcesPage;
   readonly groupId: string;
   readonly name: string;
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
@@ -662,8 +671,8 @@ function AdminAutomation({
   const orgSlack = useOrgTaskSource("hqSlack");
   const orgDiscord = useOrgTaskSource("hqDiscord");
   const navigate = useNavigate();
-  const [open, setOpen] = useState<SourceKind | null>(null);
-  // Read while the Slack channel's dialog is open: what its channel is picked from.
+  const open = page.kind;
+  // Read while the Slack channel's form is open: what its channel is picked from.
   const slackChannels = useOrgTaskSource(
     "hqSlackChannels",
     open === "slack" &&
@@ -688,135 +697,71 @@ function AdminAutomation({
     discordConnected: connected.discord,
   });
   const openSettings = () => {
-    setOpen(null);
     void navigate({ to: AUTOMATION_SETTINGS });
   };
   const choices = intakeRepoChoices(repos);
+  const form = (kind: SourceKind) => {
+    const missing = connectionMissing(kind, connected);
+    if (missing !== null)
+      return (
+        <div className="grid gap-3">
+          <p className="text-body text-foreground">{missing}</p>
+          <div>
+            <Button onClick={openSettings} size="sm" variant="secondary">
+              Open Settings › Automation
+            </Button>
+          </div>
+        </div>
+      );
+    switch (kind) {
+      case "github":
+        return (
+          <ul className="grid">
+            <AppIntakeView
+              appId={groupId}
+              choices={choices}
+              githubApp={githubApp}
+              name={name}
+              onSet={intake.set}
+              onStop={intake.stop}
+              read={intake.read}
+              reposRead={repos !== undefined}
+            />
+          </ul>
+        );
+      case "slack":
+        return <AppChannelView choices={slackChannels} controls={slack} source="slack" />;
+      case "discord":
+        return <AppChannelView controls={discord} source="discord" />;
+      case "webhook":
+        return <AppWebhooksView controls={webhooks} name={name} />;
+      case "schedule":
+        return <AppSchedulesView controls={schedules} name={name} />;
+    }
+  };
   return (
-    <>
-      <ProjectAutomationView
-        changes={changes}
-        admin={{
-          sources: {
-            onTakeFrom: setOpen,
-            onEdit: (row) => {
-              setOpen(row.kind === "failed" ? row.source : row.kind);
-            },
-            onReadAgain: (source) => {
-              if (source === "slack") slack.again();
-              else if (source === "discord") discord.again();
-              else if (source === "webhook") webhooks.again();
-              else if (source === "schedule") schedules.again();
-            },
-            onOpenSettings: openSettings,
-          },
-        }}
-        board={board}
-        sources={sources}
-      />
-      {open === null ? null : (
-        <SourceDialog
-          kind={open}
-          onClose={() => {
-            setOpen(null);
-          }}
-        >
-          {(() => {
-            const missing = connectionMissing(open, connected);
-            if (missing !== null)
-              return (
-                <div className="grid gap-3">
-                  <p className="text-body text-foreground">{missing}</p>
-                  <div>
-                    <Button onClick={openSettings} size="sm" variant="secondary">
-                      Open Settings › Automation
-                    </Button>
-                  </div>
-                </div>
-              );
-            switch (open) {
-              case "github":
-                return (
-                  <ul className="grid">
-                    <AppIntakeView
-                      appId={groupId}
-                      choices={choices}
-                      githubApp={githubApp}
-                      name={name}
-                      onSet={intake.set}
-                      onStop={intake.stop}
-                      read={intake.read}
-                      reposRead={repos !== undefined}
-                    />
-                  </ul>
-                );
-              case "slack":
-                return <AppChannelView choices={slackChannels} controls={slack} source="slack" />;
-              case "discord":
-                return <AppChannelView controls={discord} source="discord" />;
-              case "webhook":
-                return <AppWebhooksView controls={webhooks} name={name} />;
-              case "schedule":
-                return <AppSchedulesView controls={schedules} name={name} />;
-            }
-          })()}
-        </SourceDialog>
-      )}
-    </>
-  );
-}
-
-const DIALOG_WORDS: Record<SourceKind, { readonly title: string; readonly description: string }> = {
-  github: {
-    title: "Take tasks from GitHub issues",
-    description:
-      "Issues carrying the label on one of the project's GitHub repositories become tasks for its automated Mates.",
-  },
-  slack: {
-    title: "Take tasks from a Slack channel",
-    description:
-      "A message that mentions Mate in the channel becomes a task; its thread follows it.",
-  },
-  discord: {
-    title: "Take tasks from a Discord channel",
-    description: "`/mate` in the channel starts a task in a thread the bot opens.",
-  },
-  webhook: {
-    title: "Webhooks",
-    description:
-      "Anything that can send a signed request starts a task: POST JSON with title and body, signed with the webhook's secret.",
-  },
-  schedule: {
-    title: "Schedules",
-    description: "A brief the project's automated Mates get as a task each time it is due.",
-  },
-};
-
-export function SourceDialog({
-  kind,
-  onClose,
-  children,
-}: {
-  readonly kind: SourceKind;
-  readonly onClose: () => void;
-  readonly children: ReactNode;
-}) {
-  const words = DIALOG_WORDS[kind];
-  return (
-    <Dialog
-      onOpenChange={(next) => {
-        if (!next) onClose();
+    <TaskSourcesView
+      admin={{
+        onTakeFrom: page.onKind,
+        onEdit: (row) => {
+          page.onKind(row.kind === "failed" ? row.source : row.kind);
+        },
+        onReadAgain: (source) => {
+          if (source === "slack") slack.again();
+          else if (source === "discord") discord.again();
+          else if (source === "webhook") webhooks.again();
+          else if (source === "schedule") schedules.again();
+        },
+        onOpenSettings: openSettings,
       }}
-      open
-    >
-      <DialogPopup data-zerops-surface="project-source-dialog">
-        <DialogHeader>
-          <DialogTitle>{words.title}</DialogTitle>
-          <DialogDescription>{words.description}</DialogDescription>
-        </DialogHeader>
-        <DialogPanel>{children}</DialogPanel>
-      </DialogPopup>
-    </Dialog>
+      form={
+        open === null
+          ? undefined
+          : { kind: open, body: form(open), onBack: () => page.onKind(null) }
+      }
+      onBoard={page.onBoard}
+      sources={sources}
+    />
   );
 }
 
@@ -923,33 +868,16 @@ export function PoolLineHeld() {
 }
 
 /**
- * What the reader may set up on the Board's page: for an Owner or Admin, the sources. Absent:
- * they read it.
- */
-export interface AutomationControls {
-  readonly sources?: SourceControls | undefined;
-}
-
-/**
- * The Board's page's list: the box and every lane, then where its tasks come from — drawn once the
- * lanes and the sources have both been read, so the foot never stands under lanes still held.
+ * The Board's page's list: the box and every lane. Where its tasks come from is its own page
+ * (`TaskSourcesView`), opened from the Board's head.
  */
 export function ProjectAutomationView({
   board,
   changes,
-  admin,
-  sources,
 }: {
   readonly board: BoardView;
   readonly changes?: BoardChangesView | undefined;
-  readonly admin?: AutomationControls | undefined;
-  readonly sources?: {
-    readonly rows: ReadonlyArray<SourceRow>;
-    readonly reading: boolean;
-    readonly withheld: boolean;
-  };
 }) {
-  const landed = boardRead(board.read, changes?.sections, board.versions);
   return (
     <section
       aria-label="Board"
@@ -958,12 +886,6 @@ export function ProjectAutomationView({
       data-zerops-surface="project-automation"
     >
       <BoardLanes board={board} changes={changes} />
-      {/* Where its tasks come from, set off from its lanes. */}
-      {sources === undefined || sources.reading || !landed ? null : (
-        <div className="mt-6 grid min-w-0 grid-cols-[minmax(0,1fr)] empty:hidden">
-          <BoardSources admin={admin?.sources} sources={sources} />
-        </div>
-      )}
     </section>
   );
 }

@@ -63,11 +63,14 @@ import {
   crewDraftLine,
   parseCrewAsk,
 } from "~/components/ask/crewAsk.logic";
-import { ScheduleAskCardView, type SchedulePress } from "~/components/ask/ScheduleAsk";
+import {
+  ScheduleAskCardView,
+  ScheduleFormSheet,
+  type SchedulePress,
+} from "~/components/ask/ScheduleAsk";
 import { StartAsk } from "~/components/ask/StartAsk";
 import { startAskRows } from "~/components/ask/startAsk.logic";
 import { parseScheduleAsk, scheduleAskRequest } from "~/components/ask/scheduleAsk.logic";
-import { SourceDialog } from "~/components/zerops/projectAutomation/ProjectAutomation";
 import { AppSchedulesView } from "~/components/zerops/projectAutomation/sourceForms";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -1532,8 +1535,7 @@ function ScheduleSetUp() {
       />
       {/* Edit…: the Automation section's own schedule form, filled in with the ask. */}
       {editing ? (
-        <SourceDialog
-          kind="schedule"
+        <ScheduleFormSheet
           onClose={() => {
             setEditing(false);
           }}
@@ -1551,7 +1553,7 @@ function ScheduleSetUp() {
             initial={SCHEDULE_REQUEST}
             name="Acme store"
           />
-        </SourceDialog>
+        </ScheduleFormSheet>
       ) : null}
     </Specimen>
   );

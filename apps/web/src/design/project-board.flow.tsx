@@ -2,7 +2,7 @@ import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
 
 import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame";
 import { BoardPage, BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
-import { ProjectAutomationView } from "~/components/zerops/projectAutomation/ProjectAutomation";
+import { TaskSourcesView } from "~/components/zerops/projectAutomation/TaskSourcesPage";
 import { useWorkSheetWide } from "~/components/zerops/review/WorkSheet";
 import { PageTrail } from "~/components/zerops/system/Crumbs";
 
@@ -25,9 +25,10 @@ function ProjectBoardState(props: ProjectBoardProps | ReaderBoardProps) {
         board={board}
         wide={wide}
         list={
-          <ProjectAutomationView
-            board={board}
-            sources={{ rows: sources, reading: false, withheld: false }}
+          <TaskSourcesView
+            admin={undefined}
+            onBoard={() => {}}
+            sources={{ rows: sources, withheld: true }}
           />
         }
         newTask={null}
