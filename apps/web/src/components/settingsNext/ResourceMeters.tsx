@@ -63,10 +63,13 @@ export function ResourceRow({
   children,
   externalHref,
   control,
+  meta,
   ...data
 }: {
   readonly title: ReactNode;
   readonly children: ReactNode;
+  /** At the title's end, before the row's arrow: what the computer cost. */
+  readonly meta?: ReactNode;
   readonly externalHref?: string | undefined;
   readonly control?: ReactNode;
   readonly [data: `data-${string}`]: string | undefined;
@@ -82,6 +85,7 @@ export function ResourceRow({
       className="h-18 [--row-head-height:--spacing(7)]"
       control={control}
       controlStays
+      meta={meta}
       reading={reading}
       size="sm"
       title={title}
@@ -91,6 +95,7 @@ export function ResourceRow({
       {...data}
       className="h-18 [--row-head-height:--spacing(7)]"
       externalHref={externalHref}
+      meta={meta}
       reading={reading}
       size="sm"
       title={title}

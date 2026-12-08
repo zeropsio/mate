@@ -1,13 +1,16 @@
 import {
   settingsAccess,
   type PlaceAddresses,
+  type PlaceSpendRead,
   type SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
 import { serviceDashboardUrl } from "@t3tools/client-runtime/zerops/gui";
+import { formatUsd } from "@t3tools/shared/usageFormat";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, type ReactElement, type ReactNode } from "react";
 
 import { Row } from "~/components/ui/row";
+import { SectionHeader } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import { useProjectVault } from "~/components/zerops/vault/VaultPanelContainer";
 import { useAccountDataOptional, useProjection } from "~/zerops/accountData";
@@ -29,6 +32,7 @@ import {
   type SettingsPlaceRow,
 } from "./places.logic";
 import { usePlaceResources } from "./usePlaceResources";
+import { usePlaceServiceSpend } from "./usePlaceServiceSpend";
 
 export interface PlaceInformationProps {
   readonly groupId: string;
@@ -79,6 +83,7 @@ function ZeropsPlaceInformation({
   const vault = useProjectVault(opens ? projectId : null);
   const values = useValues(opens ? { orgId, projectId } : null, vault);
   const resources = usePlaceResources(opens ? projectId : undefined);
+  const spend = usePlaceServiceSpend(opens ? projectId : undefined);
   return (
     <PlaceInformationRows
       {...props}
@@ -92,6 +97,7 @@ function ZeropsPlaceInformation({
       }
       onRetryAddresses={account?.retry}
       resources={resources}
+      spend={spend}
       vault={
         opens
           ? {
@@ -114,6 +120,7 @@ export function PlaceInformationRows({
   onRetryAddresses,
   vault,
   resources,
+  spend,
 }: PlaceInformationProps & {
   readonly gitAccess?: SettingsAccessRead["stages"][string];
   readonly addresses?: PlaceAddresses | undefined;
@@ -128,11 +135,17 @@ export function PlaceInformationRows({
     | undefined;
   /** Its services' CPU, RAM and Disk, where its project is read (`placeResources`). */
   readonly resources?: PlaceResources | undefined;
+  /** What each of its services cost over the last 30 days (`placeSpend`). */
+  readonly spend?: PlaceSpendRead | undefined;
 }) {
   const git = place.git;
   return (
     <PlaceBandColumns
-      end={resources === undefined ? undefined : <PlaceResourceRows resources={resources} />}
+      end={
+        resources === undefined ? undefined : (
+          <PlaceResourceRows resources={resources} spend={spend} />
+        )
+      }
       start={
         <>
           {standing}
@@ -176,20 +189,63 @@ export function PlaceInformationRows({
   );
 }
 
-/** Each service's resources in the rows and words of a Mate's Computer row, ↗ to it on Zerops. */
-export function PlaceResourceRows({ resources }: { readonly resources: PlaceResources }) {
-  return resources.services.map((service) => (
-    <ResourceRow
-      data-place-resources={service.serviceId}
-      externalHref={serviceDashboardUrl(service.serviceId)}
-      key={service.serviceId}
-      title={service.hostname}
-    >
-      {"usage" in service ? (
-        <ResourceMeters live usage={service.usage} />
-      ) : (
-        <ResourceMetersWaiting label={`Reading ${service.hostname}`} />
-      )}
-    </ResourceRow>
-  ));
+/**
+ * Each service's resources in the rows and words of a Mate's Computer row, ↗ to it on Zerops, ending
+ * with what billing says it cost over the last 30 days. Where billing refused, failed or is still
+ * read, no service names a cost and the list's head names no period: never a zero.
+ */
+export function PlaceResourceRows({
+  resources,
+  spend,
+}: {
+  readonly resources: PlaceResources;
+  readonly spend?: PlaceSpendRead | undefined;
+}) {
+  const costs =
+    spend?.kind === "read"
+      ? new Map(spend.services.map(({ serviceId, usd }) => [serviceId, usd]))
+      : undefined;
+  return (
+    <>
+      <SectionHeader
+        action={
+          costs === undefined ? undefined : (
+            // Over the rows' costs, which stand before each row's arrow.
+            <Text className="me-7" variant="label">
+              Last 30 days
+            </Text>
+          )
+        }
+        className="mx-3 mt-1"
+        count={resources.services.length}
+        level={3}
+        size="panel"
+        title="Services"
+      />
+      {resources.services.map((service) => {
+        const usd = costs?.get(service.serviceId);
+        return (
+          <ResourceRow
+            data-place-resources={service.serviceId}
+            externalHref={serviceDashboardUrl(service.serviceId)}
+            key={service.serviceId}
+            meta={
+              usd === undefined ? undefined : (
+                <span className="text-foreground tabular-nums" data-place-service-spend="">
+                  {formatUsd(usd)}
+                </span>
+              )
+            }
+            title={service.hostname}
+          >
+            {"usage" in service ? (
+              <ResourceMeters live usage={service.usage} />
+            ) : (
+              <ResourceMetersWaiting label={`Reading ${service.hostname}`} />
+            )}
+          </ResourceRow>
+        );
+      })}
+    </>
+  );
 }

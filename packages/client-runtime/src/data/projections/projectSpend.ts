@@ -3,9 +3,9 @@
  * automated Mates' models cost on the organization's key (model tokens), and the money words every
  * surface says them in. The project's Overview, its Board and Settings read their figures here:
  *
- * - a project's last 30 days, compute joined with tokens day by day (`spendState`), and where they
- *   went (`spendSplit`); a refused or failed read with nothing held is unknown, never zero, and a
- *   read held through a later failure stands;
+ * - a project's last 30 days, compute joined with tokens day by day (`spendState`), and what each
+ *   of its places cost of them (`placeTotals`); a refused or failed read with nothing held is
+ *   unknown, never zero, and a read held through a later failure stands;
  * - what each service of one place cost over the last 30 days (`placeSpend`), named by the service
  *   owner; unknown, never zero, where billing refused, failed or answered in part;
  * - each automated Mate's spend this month (`automatedSpendByMate`);
@@ -52,12 +52,20 @@ export type ComputeSpendRead =
       readonly usd: ReadonlyArray<number>;
     };
 
+/** A compute read of named Zerops projects, with what each of them cost over its days. */
+export type ProjectsComputeRead =
+  | Exclude<ComputeSpendRead, { readonly kind: "read" }>
+  | (Extract<ComputeSpendRead, { readonly kind: "read" }> & {
+      /** Each named project's cost over the window's days, in dollars, by its id. */
+      readonly byProjectUsd: Readonly<Record<string, number>>;
+    });
+
 /**
  * What the named Zerops projects cost on Zerops each of the last 30 days: each project's own spend
  * read, added day by day. Unknown where one of them was refused or failed with nothing held, or
  * answered only part of its rows without that project; no project named costs nothing.
  */
-export const computeSpend: Projection<ComputeSpendKey, ComputeSpendRead> = {
+export const computeSpend: Projection<ComputeSpendKey, ProjectsComputeRead> = {
   name: "computeSpend",
   keyOf: ({ orgId, projectIds }) => JSON.stringify([orgId, [...projectIds].sort()]),
   equals: sameValue,
@@ -77,7 +85,7 @@ export const computeSpend: Projection<ComputeSpendKey, ComputeSpendRead> = {
       spends.push({ id, spend: fact.value });
     }
     if (reading) return { kind: "reading" };
-    if (spends.length === 0) return { kind: "read", days: [], usd: [] };
+    if (spends.length === 0) return { kind: "read", days: [], usd: [], byProjectUsd: {} };
     const lastDay = spends.reduce(
       (last, { spend }) => (spend.lastDay > last ? spend.lastDay : last),
       "",
@@ -90,6 +98,12 @@ export const computeSpend: Projection<ComputeSpendKey, ComputeSpendRead> = {
       days,
       usd: days.map((day) =>
         spends.reduce((sum, { id, spend }) => sum + (spend.byProject[id]?.[day] ?? 0), 0),
+      ),
+      byProjectUsd: Object.fromEntries(
+        spends.map(({ id, spend }) => [
+          id,
+          days.reduce((sum, day) => sum + (spend.byProject[id]?.[day] ?? 0), 0),
+        ]),
       ),
     };
   },
@@ -377,42 +391,33 @@ export function spendProjectIdsOf({
   return [...mates, ...stages, ...production];
 }
 
-/** One part of where the spend went, as the Spend panel names it under its bars. */
-export interface SpendPart {
-  readonly label: string;
-  readonly usd: number;
+/** What each place of a project cost over the last 30 days, in dollars. */
+export interface PlaceTotals {
+  /** Dev: its Mates' Zerops projects with every model token, since only Mates spend tokens. */
+  readonly devUsd: number;
+  /** Each Stage's and Production's Zerops project, by its id. */
+  readonly byProject: Readonly<Record<string, number>>;
 }
 
 /**
- * Where the 30 days' spend went: production's compute, the stages', and the rest, which is the
- * Mates' compute with every model token (only Mates spend tokens), so the parts add up to the
- * figure. A part the project does not have is not named, and a project of Mates alone has no
- * split; nothing while production's or the stages' compute is not read.
+ * What each place of a project cost over the 30 days its Spend door says (`spendState`), from the
+ * same compute read and tokens: each Stage and Production its project's compute, Dev its Mates'
+ * compute with every model token, so the places add up to the door's figure. Nothing until the
+ * door's figure is known: a viewer billing or HQ refuses sees no place's cost, never a zero.
  */
-export function spendSplit(
+export function placeTotals(
   parts: SpendParts,
-  production: ComputeSpendRead,
-  stages: ComputeSpendRead,
-  series: Pick<SpendSeries, "totalUsd">,
-): ReadonlyArray<SpendPart> | undefined {
-  const total = (ids: ReadonlyArray<string>, read: ComputeSpendRead): number | undefined =>
-    ids.length === 0
-      ? 0
-      : read.kind === "read"
-        ? read.usd.reduce((sum, usd) => sum + usd, 0)
-        : undefined;
-  const productionUsd = total(parts.production, production);
-  const stagesUsd = total(parts.stages, stages);
-  if (productionUsd === undefined || stagesUsd === undefined) return undefined;
-  const named: Array<SpendPart> = [];
-  if (parts.production.length > 0) named.push({ label: "Production", usd: productionUsd });
-  if (parts.stages.length > 0)
-    named.push({ label: parts.stages.length === 1 ? "Stage" : "Stages", usd: stagesUsd });
-  if (named.length === 0) return undefined;
-  return [
-    ...named,
-    { label: "Mates", usd: Math.max(0, series.totalUsd - productionUsd - stagesUsd) },
-  ];
+  compute: ProjectsComputeRead,
+  state: SpendState,
+): PlaceTotals | undefined {
+  if (compute.kind !== "read" || state.kind !== "loaded") return undefined;
+  const usdOf = (id: string) => compute.byProjectUsd[id] ?? 0;
+  return {
+    devUsd: parts.mates.reduce((sum, id) => sum + usdOf(id), 0) + state.series.tokensUsd,
+    byProject: Object.fromEntries(
+      [...parts.stages, ...parts.production].map((id) => [id, usdOf(id)]),
+    ),
+  };
 }
 
 /** The organization's automated spend this month against its budget, in money words. */

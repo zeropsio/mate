@@ -16,9 +16,9 @@ import {
   joinSpend,
   monthSpend,
   placeSpend,
+  placeTotals,
   spendPartsOf,
-  spendSplit,
-  type ComputeSpendRead,
+  spendProjectIdsOf,
 } from "./projectSpend.ts";
 
 const ORG = "acme";
@@ -80,49 +80,34 @@ it("PJ22: A project that a partial billing answer leaves out has unknown spend, 
   ).toBe("unknown");
 });
 
-const computeRead = (...usd: ReadonlyArray<number>): ComputeSpendRead => ({
-  kind: "read",
-  days: usd.map((_, at) => `2026-11-${String(10 + at)}`),
-  usd,
-});
-
-// witness: packages/client-runtime/src/data/projections/projectSpend.ts | { label: "Mates", usd: Math.max(0, series.totalUsd - productionUsd - stagesUsd) }, → { label: "Mates", usd: Math.max(0, series.totalUsd - productionUsd) },
-it("PJ224: Where a project's 30 days of spend went is said as production's compute, the stages', and the Mates' with every model token, adding up to the figure, a part the project lacks unnamed and nothing while production's or the stages' compute is unread; breaks: the parts under the Spend chart add up to more or less than its figure, or name a stage the project does not have", () => {
-  const all = { production: ["prod"], stages: ["s1", "s2"], mates: ["m1"] };
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | devUsd: parts.mates.reduce((sum, id) => sum + usdOf(id), 0) + state.series.tokensUsd, → devUsd: parts.mates.reduce((sum, id) => sum + usdOf(id), 0),
+it("PJ245: Each place's 30 days, each Stage and Production its project's compute and Dev its Mates' compute with every model token, add up to the Spend door's figure, and no place has one while the door's figure is unknown; breaks: the bands on Places add up to more or less than the Spend door, or show $0.00 to a viewer billing refuses", () => {
+  const parts = { production: ["prod"], stages: ["s1", "s2"], mates: ["m1", "m2"] };
+  const compute = derive(
+    spend({
+      prod: { "2026-10-18": 10, "2026-10-01": 4.1 },
+      s1: { "2026-10-18": 3 },
+      s2: { "2026-10-17": 3.2 },
+      m1: { "2026-10-18": 1.5 },
+      m2: {},
+    }),
+    spendProjectIdsOf(parts),
+  );
+  if (compute.kind !== "read") throw new Error("every project is read");
+  const series = joinSpend(compute, new Map([["2026-10-18", 2.25]]), "2026-10-18");
+  const places = placeTotals(parts, compute, { kind: "loaded", series });
+  const placesUsd =
+    places === undefined
+      ? undefined
+      : Object.values(places.byProject).reduce((sum, usd) => sum + usd, places.devUsd);
   expect({
-    every: spendSplit(all, computeRead(10, 4.1), computeRead(3, 3.2), { totalUsd: 32.25 }),
-    oneStage: spendSplit({ ...all, stages: ["s1"] }, computeRead(10), computeRead(2), {
-      totalUsd: 15,
-    }),
-    noProduction: spendSplit({ ...all, production: [] }, { kind: "reading" }, computeRead(5), {
-      totalUsd: 9,
-    }),
-    matesAlone: spendSplit(
-      { production: [], stages: [], mates: ["m1"] },
-      { kind: "reading" },
-      {
-        kind: "reading",
-      },
-      { totalUsd: 9 },
-    ),
-    unread: spendSplit(all, { kind: "reading" }, computeRead(1), { totalUsd: 9 }),
+    places,
+    door: [placesUsd?.toFixed(6), series.totalUsd.toFixed(6)],
+    refused: placeTotals(parts, compute, { kind: "unknown" }),
   }).toEqual({
-    every: [
-      { label: "Production", usd: 14.1 },
-      { label: "Stages", usd: 6.2 },
-      { label: "Mates", usd: 11.95 },
-    ],
-    oneStage: [
-      { label: "Production", usd: 10 },
-      { label: "Stage", usd: 2 },
-      { label: "Mates", usd: 3 },
-    ],
-    noProduction: [
-      { label: "Stages", usd: 5 },
-      { label: "Mates", usd: 4 },
-    ],
-    matesAlone: undefined,
-    unread: undefined,
+    places: { devUsd: 3.75, byProject: { s1: 3, s2: 3.2, prod: 14.1 } },
+    door: ["24.050000", "24.050000"],
+    refused: undefined,
   });
 });
 

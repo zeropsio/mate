@@ -1,7 +1,9 @@
 import { Link } from "@tanstack/react-router";
+import type { PlaceTotals } from "@t3tools/client-runtime/data";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { PHASE_WORDS, PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { ArrowUpRightIcon } from "lucide-react";
+import { formatUsd } from "@t3tools/shared/usageFormat";
+import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
 import { Fragment, useCallback, type ComponentType, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -38,6 +40,7 @@ export function PlacesView({
   drafts,
   stageSetup,
   actions,
+  spend,
   information: Information,
 }: {
   readonly groupId: string;
@@ -51,6 +54,8 @@ export function PlacesView({
   readonly drafts: ReactNode;
   readonly stageSetup?: PlaceAction | undefined;
   readonly actions?: (place: SettingsPlaceRow) => PlaceAction | undefined;
+  /** What each place cost over the last 30 days (`placeTotals`); none where it is not known. */
+  readonly spend?: PlaceTotals | undefined;
   readonly information: ComponentType<PlaceInformationProps>;
 }) {
   const showSelected = useCallback((element: HTMLElement | null) => {
@@ -60,6 +65,9 @@ export function PlacesView({
     return <Failure cause="Couldn't read this project's places" size="line" />;
   }
   const chosen = placeOf(places, place);
+  // A place whose cost is not known says none: never a zero.
+  const spentIn = (usd: number | undefined) =>
+    usd === undefined ? undefined : <PlaceSpend groupId={groupId} usd={usd} />;
   const hasStage = places.some(({ kind }) => kind === "stage");
   const stageSlot = hasStage ? "Another Stage" : "No Stage";
   const band = (row: SettingsPlaceRow) => {
@@ -81,7 +89,10 @@ export function PlacesView({
         <SectionHeader
           action={
             row.projectId !== undefined ? (
-              <SettingsPlatformLink href={zeropsProjectUrl(row.projectId)} />
+              <>
+                {spentIn(spend?.byProject[row.projectId])}
+                <SettingsPlatformLink href={zeropsProjectUrl(row.projectId)} />
+              </>
             ) : repository === undefined ? undefined : (
               <Button
                 render={<a href={repository.repository} rel="noreferrer" target="_blank" />}
@@ -121,7 +132,11 @@ export function PlacesView({
             data-settings-place-band="dev"
             key="dev"
           >
-            <SectionHeader mark={<PlaceMark kind="dev" />} title={PLACE_WORDS.dev} />
+            <SectionHeader
+              action={spentIn(spend?.devUsd)}
+              mark={<PlaceMark kind="dev" />}
+              title={PLACE_WORDS.dev}
+            />
             <Card data-settings-drafts="" size="rows">
               <PlaceBandColumns start={drafts} />
             </Card>
@@ -157,6 +172,21 @@ export function PlacesView({
       )}
       {read === "reading" ? <Loading count={3} label="Reading places" shape="rows" /> : null}
     </div>
+  );
+}
+
+/** What a place cost over the last 30 days, opening Usage for the project. */
+function PlaceSpend({ groupId, usd }: { readonly groupId: string; readonly usd: number }) {
+  return (
+    <Button
+      data-place-spend=""
+      render={<Link search={{ app: groupId }} to="/usage" />}
+      size="sm"
+      variant="ghost-muted"
+    >
+      <span className="text-foreground tabular-nums">{formatUsd(usd)}</span> last 30 days
+      <ChevronRightIcon aria-hidden="true" />
+    </Button>
   );
 }
 

@@ -367,7 +367,7 @@ it("SNL16: Places draws Dev first, then each Stage and the offer of another, the
   expect(order(false)).toEqual(["dev", "stage", "stage-eu", "production"]);
 });
 
-// witness: apps/web/src/components/settingsNext/places/PlaceInformation.tsx | end={resources === undefined ? undefined : <PlaceResourceRows resources={resources} />} → end={undefined}
+// witness: apps/web/src/components/settingsNext/places/PlaceInformation.tsx | resources === undefined ? undefined : ( → resources !== undefined ? undefined : (
 it("SNL17: Every place's band holds what runs there, its first two addresses with the rest counted, Domains and ports and its Vault in one column, and its services' resources in the other; breaks: a band drops its resources or lists every address", () => {
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(stateElement(places, "harbor-failing"));
@@ -403,4 +403,45 @@ it("SNL17: Every place's band holds what runs there, its first two addresses wit
   expect(stage.end.map((row) => row.getAttribute("data-place-resources"))).toEqual([
     "harbor-stage-web",
   ]);
+});
+
+// witness: apps/web/src/components/settingsNext/places/PlaceInformation.tsx | const usd = costs?.get(service.serviceId); → const usd = costs?.get(service.serviceId) ?? 0;
+it("SNL18: Every place's band heads its 30 days' cost and each of its services ends with its own, under the list's period; a viewer Zerops refuses billing to sees no cost, no period and no zero, while the services and their meters stay; breaks: a viewer without billing reads $0.00 beside every service, or a band names no cost", () => {
+  const read = (state: "harbor-failing" | "harbor-no-billing") => {
+    const container = document.createElement("div");
+    container.innerHTML = renderToStaticMarkup(stateElement(places, state));
+    const band = (kind: string) => container.querySelector(`[data-settings-place-band="${kind}"]`);
+    const usd = (element: Element | null | undefined) =>
+      element?.textContent?.match(/\$[\d.,]+/u)?.[0];
+    const production = band("production");
+    return {
+      heads: ["dev", "stage", "production"].map((kind) =>
+        usd(band(kind)?.querySelector("[data-place-spend]")),
+      ),
+      services: [...(production?.querySelectorAll("[data-place-resources]") ?? [])].map((row) => [
+        row.getAttribute("data-place-resources"),
+        usd(row.querySelector("[data-place-service-spend]")) ?? null,
+        row.querySelectorAll("[data-resource-meters]").length,
+      ]),
+      period: production?.querySelectorAll(
+        '[data-place-band-end] [data-slot="section-header"] [data-variant="label"]',
+      ).length,
+    };
+  };
+  expect(read("harbor-failing")).toEqual({
+    heads: ["$6.69", "$0.45", "$12.40"],
+    services: [
+      ["harbor-web", "$8.12", 1],
+      ["harbor-api", "$4.06", 1],
+    ],
+    period: 1,
+  });
+  expect(read("harbor-no-billing")).toEqual({
+    heads: [undefined, undefined, undefined],
+    services: [
+      ["harbor-web", null, 1],
+      ["harbor-api", null, 1],
+    ],
+    period: 0,
+  });
 });

@@ -1,6 +1,8 @@
 import type {
   AddressDomain,
   PlaceAddresses,
+  PlaceSpendRead,
+  PlaceTotals,
   SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
 import type { ComponentProps } from "react";
@@ -408,6 +410,24 @@ const harborStageResources = {
   services: [{ serviceId: "harbor-stage-web", hostname: "web", usage: harborUsage(0.04, 0.1, 0) }],
   total: harborUsage(0.04, 0.1, 0),
 } satisfies PlaceResources;
+/** What each place of Harbor cost over the last 30 days. */
+const harborSpend = {
+  devUsd: 6.69,
+  byProject: { "platform-production": 12.4, "platform-stage": 0.45, "platform-stage-eu": 0.38 },
+} satisfies PlaceTotals;
+const harborServiceSpend = {
+  kind: "read",
+  services: [
+    { serviceId: "harbor-web", name: "web", usd: 8.12 },
+    { serviceId: "harbor-api", name: "api", usd: 4.06 },
+  ],
+  outsideServicesUsd: 0.22,
+} satisfies PlaceSpendRead;
+const harborStageServiceSpend = {
+  kind: "read",
+  services: [{ serviceId: "harbor-stage-web", name: "web", usd: 0.45 }],
+  outsideServicesUsd: 0,
+} satisfies PlaceSpendRead;
 const weatherAccess = {
   state: "known",
   repositories: [{ repo: "issues", access: "public", readers: [] }],
@@ -432,9 +452,12 @@ function WeatherInformation({
 
 function HarborInformation({
   reader = false,
+  billing = true,
   ...props
 }: PlaceInformationProps & {
   readonly reader?: boolean;
+  /** Whether Zerops answers the reader's billing reads. */
+  readonly billing?: boolean;
 }) {
   const { place } = props;
   const production = place.kind === "production";
@@ -446,6 +469,9 @@ function HarborInformation({
       }
       addressesLink={addressesLink}
       resources={production ? harborResources : harborStageResources}
+      spend={
+        !billing ? { kind: "unknown" } : production ? harborServiceSpend : harborStageServiceSpend
+      }
       vault={{
         kind: reader ? "read" : "edit",
         line: production ? "23 values" : "18 values",
@@ -473,6 +499,7 @@ const harbor = {
   ...example,
   places: [failed, stage, stageEu],
   information: HarborInformation,
+  spend: harborSpend,
   fixer: { mate: "Juno", ask: never },
   stageSetup,
   drafts: (
@@ -559,6 +586,11 @@ export default defineFlow<
       }),
     },
     "harbor-dns": { ...harbor, place: failed.id },
+    "harbor-no-billing": {
+      ...harbor,
+      spend: undefined,
+      information: (props) => <HarborInformation {...props} billing={false} />,
+    },
     "harbor-read-only": {
       ...harbor,
       fixer: undefined,

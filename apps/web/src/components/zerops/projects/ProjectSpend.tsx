@@ -1,8 +1,8 @@
 /**
  * A project's spend over the last 30 days, its Overview door (`ProjectSpendRowView`): the total, a
  * monochrome bar a day whose tooltip splits the day into compute (Zerops) and model tokens (the
- * organization's key), and the 30 days split into production, stages and Mates. The door opens
- * Usage for the project; an unavailable read says so and offers a retry in its place.
+ * organization's key). The door opens Usage for the project; an unavailable read says so and
+ * offers a retry in its place. Places shows what each place cost of the same figure.
  */
 import {
   agentUsage,
@@ -11,15 +11,15 @@ import {
   automatedSpendByMate,
   computeSpend,
   dayIn,
+  placeTotals,
   spendPartsOf,
   spendProjectIdsOf,
-  spendSplit,
   spendState,
   tokenSpendQuery,
   type AgentUsageRead,
-  type ComputeSpendRead,
+  type PlaceTotals,
+  type ProjectsComputeRead,
   type SpendDay,
-  type SpendPart,
   type SpendSeries,
   type SpendState,
 } from "@t3tools/client-runtime/data";
@@ -50,7 +50,7 @@ import {
 import { useNowMs } from "~/zerops/useNowMs";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 
-const READING_COMPUTE = Atom.make<ComputeSpendRead>({ kind: "reading" });
+const READING_COMPUTE = Atom.make<ProjectsComputeRead>({ kind: "reading" });
 const READING_TOKENS = Atom.make<AgentUsageRead>({ kind: "reading" });
 
 interface ProjectSpendInput {
@@ -60,12 +60,13 @@ interface ProjectSpendInput {
 
 /**
  * The project's spend as the data layer reads it: billing's days of each project HQ places in it,
- * read for that project alone, joined with HQ's tokens, and where it went (`spendSplit`). Until HQ
- * names those projects nothing is read or summed: none named yet is no project with no spend.
+ * read for that project alone, joined with HQ's tokens, and what each place cost of it
+ * (`placeTotals`). Until HQ names those projects nothing is read or summed: none named yet is no
+ * project with no spend. The Spend door and Places read it alike, so both say one figure.
  */
-function useProjectSpend({ appId }: ProjectSpendInput): {
+export function useProjectSpend({ appId }: ProjectSpendInput): {
   readonly state: SpendState;
-  readonly split: ReadonlyArray<SpendPart> | undefined;
+  readonly places: PlaceTotals | undefined;
   readonly retry: (() => void) | undefined;
 } {
   const { registry, loading } = useZeropsRegistry();
@@ -110,29 +111,12 @@ function useProjectSpend({ appId }: ProjectSpendInput): {
     orgId === null ? null : { orgId, owner },
     READING_TOKENS,
   );
-  const production = useProjection(
-    computeSpend,
-    orgId === null || parts === undefined || parts.production.length === 0
-      ? null
-      : { orgId, projectIds: parts.production },
-    READING_COMPUTE,
-  );
-  const stages = useProjection(
-    computeSpend,
-    orgId === null || parts === undefined || parts.stages.length === 0
-      ? null
-      : { orgId, projectIds: parts.stages },
-    READING_COMPUTE,
-  );
   // No organization shown: nothing is read, and the row says Spend is unavailable.
   return useMemo(() => {
     const state = orgId === null ? NO_SPEND : spendState(compute, tokens, today);
     return {
       state,
-      split:
-        state.kind === "loaded" && parts !== undefined
-          ? spendSplit(parts, production, stages, state.series)
-          : undefined,
+      places: parts === undefined ? undefined : placeTotals(parts, compute, state),
       retry:
         account === null ||
         orgId === null ||
@@ -146,7 +130,7 @@ function useProjectSpend({ appId }: ProjectSpendInput): {
                 account.retryDetail({ family: "agentUsage", ownerId: owner });
             },
     };
-  }, [account, orgId, compute, tokens, today, parts, production, stages, owner, projectIds]);
+  }, [account, orgId, compute, tokens, today, parts, owner, projectIds]);
 }
 
 const NO_SPEND: SpendState = { kind: "unknown" };
@@ -338,19 +322,17 @@ export function useAutomatedSpend(
 }
 
 export function ProjectOverviewSpend(input: ProjectSpendInput) {
-  const spend = useProjectSpend(input);
-  return <ProjectSpendRowView appId={input.appId} {...spend} />;
+  const { state, retry } = useProjectSpend(input);
+  return <ProjectSpendRowView appId={input.appId} retry={retry} state={state} />;
 }
 
 export function ProjectSpendRowView({
   appId,
   state,
-  split,
   retry,
 }: {
   readonly appId: string;
   readonly state: SpendState;
-  readonly split?: ReadonlyArray<SpendPart> | undefined;
   readonly retry?: (() => void) | undefined;
 }) {
   const total = state.kind === "loaded" ? state.series.total : undefined;
@@ -390,18 +372,8 @@ export function ProjectSpendRowView({
       pressable={!failed}
       reading={
         series === undefined ? undefined : (
-          <div className="mt-1 grid gap-2.5">
+          <div className="mt-1">
             <SpendBars geometry={{ ...BARS, height: 35 }} monochrome series={series} />
-            {split === undefined ? null : (
-              <div className="flex flex-wrap gap-x-3 gap-y-0.5">
-                {split.map((part) => (
-                  <Text key={part.label} variant="meta">
-                    {part.label}{" "}
-                    <span className="text-foreground tabular-nums">{formatUsd(part.usd)}</span>
-                  </Text>
-                ))}
-              </div>
-            )}
           </div>
         )
       }

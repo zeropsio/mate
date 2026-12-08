@@ -1,7 +1,7 @@
 import { applicationEnvironments } from "@t3tools/client-runtime/zerops";
 import { stageStanding } from "@t3tools/client-runtime/data";
 import { placeLine } from "@t3tools/client-runtime/zerops/work/placeLine";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { Button } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
 import { Spinner } from "~/components/ui/spinner";
@@ -10,6 +10,7 @@ import {
   ALREADY_LIVE_ELSEWHERE,
   OutsideProductionForm,
 } from "~/components/zerops/project/OutsideProduction";
+import { useProjectSpend } from "~/components/zerops/projects/ProjectSpend";
 import { ReadAccessAsk } from "~/components/zerops/projects/ReadAccessRequests";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { toastManager } from "~/lib/toasts";
@@ -184,7 +185,7 @@ export function PlacesSection({
   }
   return (
     <>
-      <PlacesView
+      <PlacesWithSpend
         actions={actions}
         drafts={
           <PlacesDraftSettings
@@ -226,6 +227,12 @@ export function PlacesSection({
       ) : null}
     </>
   );
+}
+
+/** The bands with what each place cost: read only while the bands, not a place's page, show. */
+function PlacesWithSpend(props: Omit<ComponentProps<typeof PlacesView>, "spend">) {
+  const { places } = useProjectSpend({ appId: props.groupId });
+  return <PlacesView {...props} spend={places} />;
 }
 
 function SettingsStageSheet({

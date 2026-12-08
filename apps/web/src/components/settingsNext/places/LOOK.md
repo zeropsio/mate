@@ -8,3 +8,4 @@
 - `git-stage` shows the Stage heading with its destination and one row naming the destination branch and the repository address it is pushed to, opening the confirmed branch; no row names the project's repository.
 - Dev is the first band. How drafts start unfolds its settings under its row (⌄) when changing them is offered. `drafts-unavailable` shows the failure line in the Draft settings row.
 - `reading`, `outside`, `withheld`, `unfinished` and `unavailable` show the remaining read and setup states.
+- In `harbor-failing` each band's head ends with its cost for the last 30 days (Dev $6.69, Stage $0.45, Production $12.40) opening Usage, beside Open in Platform; the services list heads `Services · n` with `Last 30 days` at its end, and each service row ends with its cost before its arrow. `harbor-no-billing` shows the same services and meters with no cost, no `Last 30 days` and no `$0.00`.
