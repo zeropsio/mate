@@ -103,7 +103,7 @@ import { useDeployKeyRenewal, type DeployKeyRenewal } from "~/zerops/useEnvironm
 import { useRunningNow } from "~/zerops/activity/useRunningNow";
 import { useOpenReview } from "~/zerops/review";
 import { useReleaseComparisons, type ComparedCommits } from "~/zerops/useReleaseComparisons";
-import { useHqAppDetail, useHqAppFailure } from "~/zerops/useHqAppDetail";
+import { useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
@@ -387,9 +387,9 @@ function ZeropsProjectStopDetailPage({
   /** The application's next release, as its places read it (`useApplicationPlaces`). */
   readonly release: Parameters<typeof ZeropsStopPane>[0]["release"];
 }) {
+  // Reading HQ's failure holds the application's detail (its recipe, its releases), which its flow
+  // reads while the page shows.
   const recipeFailure = useHqAppFailure(groupId);
-  // Holds the application's detail (its recipe, its releases) its flow reads while the page shows.
-  useHqAppDetail(groupId);
   // The environment's vault beside its page, where the account reads its organization.
   const orgId = useAccountOrgId();
   const openAddresses = useOpenAddresses();

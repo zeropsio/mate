@@ -15,7 +15,7 @@ import { useCallback, useMemo } from "react";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useDetailDemand, useProjection } from "./accountData";
 import { useDetailHolds } from "./useDetailHolds";
-import { useHqAppDetail } from "./useHqAppDetail";
+import { useHqAppDetail, useHqAppDetailHold } from "./useHqAppDetail";
 
 const EMPTY = Atom.make(EMPTY_APP_WORK);
 const NO_OFFERS = Atom.make<ReadonlyArray<readonly [string, number]>>([]);
@@ -52,7 +52,7 @@ const metadataDemand = (ownerId: string): DetailDemand => ({
  * application's detail, and the metadata read of each change it does not list.
  */
 export function useNamedWork(appId: string | null, keys: ReadonlyArray<string>) {
-  useHqAppDetail(appId);
+  useHqAppDetailHold(appId === null ? [] : [appId]);
   const orgId = useAccountOrgId();
   const shape = keys.join("\n");
   const asked = useMemo(
