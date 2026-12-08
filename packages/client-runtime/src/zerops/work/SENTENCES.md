@@ -1,4 +1,4 @@
-next: WSA159
+next: WSA160
 
 - WSA144 — A work's sheet offers What changed once, as its own section: the steps it stands, drawn from the card's, carry no What changed press, and every other press stays; breaks: the sheet shows a What changed link a few lines above its What changed section
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
@@ -114,7 +114,6 @@ next: WSA159
 - WSA120 — A crew's set-up offers its creator, for a builder's copy that was made and is gone since, Rebuild its copy, which has the crew make it again, and for a copy that could not be made, Ask the Mate to fix it; breaks: a gone copy sends the Mate off to remake it by hand where the crew never sees it, and the set-up stays failed
 - WSA121 — A crew's set-up shows a row per builder while its copies are made and folds to one row, the copies' time together, once every copy stands; breaks: a finished set-up keeps its builders' rows open, or names no time
 - WSA122 — A crewmate's question offers a press per choice where it has choices, else a field for the person's own answer; breaks: a question's choices go missing, or a question without choices cannot be answered
-- WSA123 — A work card stands at the earliest turn that changed files after the previous card's turn and from the latest task's opening on, up to the turn that left its change, or that span's latest turn where none changed files; work with no Draft yet takes the same rule up to the latest turn; breaks: a card jumps when its Draft opens, lands under talk before the work began, or lands under earlier work its Mate went back to before taking the task
 - WSA124 — A chat's work with no Draft yet has one card per unattached lease, worktree or branch its own conversation holds, In progress while the Mate's turn runs and left over once it stops; breaks: another chat's or the crew's work shows here, saved work that HQ carries in a change gets a second card, or work the Mate stopped on reads as still building
 - WSA125 — An accepted change HQ says no longer builds on main stops at its failed check and is its author's step, with HQ's Work ask as the press, on its card, its folded row and its steps alike; breaks: a check reads running forever with Stop while HQ asks the author to have the Mate fix it
 - WSA126 — A task chapter reads its linked change's phase and words while open. A task outcome or failure keeps its own standing
@@ -144,3 +143,4 @@ next: WSA159
 - WSA156 — A taken task's work with no Draft yet is its chapter's card, headed by its Mate alone with no line of its own, where a chat request's is headed by the request with its line; breaks: a taken task's card is titled by the first line of its brief and repeats the line its chapter's heading draws
 - WSA157 — A merged change whose own Work record says its Stage deploy failed reads M2 with its Fix press; breaks: the chat card, sheet, Board and Overview read plain Merged with no way to fix Stage
 - WSA158 — A merged change whose own Work record says Stage deploys it reads M1; breaks: the chat card, sheet, Board and Overview read plain Merged while Stage deploys
+- WSA159 — A change's card stands at the turn that last left it, under the Mate's latest words about it, and its work counts from the earliest turn that changed files after the previous work began, from the latest task's opening on; work with no Draft yet stands at the latest turn; breaks: a Draft's Accept stands above the message that says it is ready, or a card stays under an earlier turn while the Mate works on it again

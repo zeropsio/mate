@@ -8,18 +8,27 @@ const turn = (key: string, changedFiles: boolean, left: ReadonlyArray<string> = 
 const task = (key: string, changedFiles: boolean, left: ReadonlyArray<string> = []) =>
   ({ ...turn(key, changedFiles, left), opensTask: true }) satisfies PlacementTurn;
 
-// witness: packages/client-runtime/src/zerops/work/workPlacement.ts | const from = Math.max(after + 1, opening); → const from = after + 1;
-it("WSA123: A work card stands at the earliest turn that changed files after the previous card's turn and from the latest task's opening on, up to the turn that left its change, or that span's latest turn where none changed files; work with no Draft yet takes the same rule up to the latest turn; breaks: a card jumps when its Draft opens, lands under talk before the work began, or lands under earlier work its Mate went back to before taking the task", () => {
+// witness: packages/client-runtime/src/zerops/work/workPlacement.ts | changes.set(key, turns[lastLeft.get(key)!]!.key); → changes.set(key, turns[start]!.key);
+it("WSA159: A change's card stands at the turn that last left it, under the Mate's latest words about it, and its work counts from the earliest turn that changed files after the previous work began, from the latest task's opening on; work with no Draft yet stands at the latest turn; breaks: a Draft's Accept stands above the message that says it is ready, or a card stays under an earlier turn while the Mate works on it again", () => {
   const cases = [
+    // Worked in one turn, the Draft opened in the next: the card follows the Draft.
     {
-      turns: [turn("ask", false), turn("build", true), turn("open", false, ["web#11"])],
-      changes: [["web#11", "build"]],
+      turns: [turn("ask", false), turn("work", true), turn("open", false, ["web#11"])],
+      changes: [["web#11", "open"]],
+      began: [["web#11", "work"]],
       draftless: "open",
     },
+    // Asked to change it: the turn that pushed again carries the card down; talk leaves it there.
     {
-      turns: [turn("talk", false), turn("open", false, ["web#11"])],
-      changes: [["web#11", "open"]],
-      draftless: "open",
+      turns: [
+        turn("first", true, ["web#11"]),
+        turn("talk", false),
+        turn("fix", true, ["web#11"]),
+        turn("question", false),
+      ],
+      changes: [["web#11", "fix"]],
+      began: [["web#11", "first"]],
+      draftless: "question",
     },
     {
       turns: [
@@ -30,17 +39,15 @@ it("WSA123: A work card stands at the earliest turn that changed files after the
       ],
       changes: [
         ["web#11", "first"],
+        ["web#12", "open"],
+      ],
+      began: [
+        ["web#11", "first"],
         ["web#12", "second"],
       ],
       draftless: "open",
     },
-    {
-      turns: [turn("first", true, ["web#11"]), turn("talk", false), turn("more", true)],
-      changes: [["web#11", "first"]],
-      draftless: "more",
-    },
-    { turns: [turn("talk", false), turn("build", true)], changes: [], draftless: "build" },
-    // Back on #11 before the task: the task's Draft stands in its own turns, as its work did.
+    // Back on #11 before the task: the task's work begins in its own turns.
     {
       turns: [
         turn("first", true, ["web#11"]),
@@ -50,20 +57,23 @@ it("WSA123: A work card stands at the earliest turn that changed files after the
       ],
       changes: [
         ["web#11", "first"],
+        ["web#12", "open"],
+      ],
+      began: [
+        ["web#11", "first"],
         ["web#12", "brief"],
       ],
       draftless: "open",
     },
-    {
-      turns: [turn("first", true, ["web#11"]), turn("again", true), task("brief", true)],
-      changes: [["web#11", "first"]],
-      draftless: "brief",
-    },
-    { turns: [], changes: [], draftless: null },
+    { turns: [turn("talk", false), turn("work", true)], changes: [], began: [], draftless: "work" },
+    { turns: [], changes: [], began: [], draftless: null },
   ] as const;
-  for (const { turns, changes, draftless } of cases) {
+  for (const { turns, changes, began, draftless } of cases) {
     const placed = placeWork(turns);
-    expect([...placed.changes]).toEqual(changes);
-    expect(placed.draftless).toBe(draftless);
+    expect({
+      changes: [...placed.changes],
+      began: [...placed.began],
+      draftless: placed.draftless,
+    }).toEqual({ changes, began, draftless });
   }
 });

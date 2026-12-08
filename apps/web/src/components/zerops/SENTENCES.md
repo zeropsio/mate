@@ -1,4 +1,4 @@
-next: MN532
+next: MN533
 
 - MN529 — A menu row offers its project's page wherever it stands for its project (a group's head, a project with no Mate, a project's only Mate) and its Mate's settings wherever HQ lists the Mate and the reader may open it, so a project's only Mate offers both; breaks: a project's only Mate's row drops its project's page for its Mate's settings, or a Mate's row offers settings it cannot open
 - MN526 — A menu row's title line ends at rest with its time and no mark, under the mouse or the keyboard's focus with its marks in the time's place on that line, on touch with the time and the marks after it even while a keyboard moves the focus there, and a row with no control keeps its time; breaks: on a phone a mark covers the time, on a tablet with a keyboard the focus blanks the time before its marks, or a mark stands on a line of its own under the time
@@ -172,7 +172,6 @@ next: MN532
 - MN183 — Chat keeps each reader-visible Merge and Drop of a change it named once, in fact order, and draws none of them as a row: the change's box says how it stands; breaks: a merge is counted twice, a reader is told about a change they never saw, or a merge line lands under a turn it isn't about.
 - MN184 — Chat can open a Draft HQ answers to this reader, while a named write requires its offer; breaks: Open Draft links to a change HQ only answered as accepted.
 - MN185 — The project's addresses show the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.
-- MN186 — A turn that makes two drafts draws a work card for each, once per draft, and keeps them: a later turn that works on one of them draws none of its own; breaks: a card jumps down the conversation with every follow-up, or a Draft has two cards.
 - MN190 — A delivered conflict notice settles when HQ says its change merged or was dropped and uses the title when known and the number otherwise; breaks: a settled notice loses its change title
 - MN191 — The project's addresses distinguish an unmerged, merged and dropped change on the Preview; breaks: a dropped change on the Preview reads as merged
 - MN192 — A Mate's first Preview build has its own place standing; breaks: a Mate's first Preview build reads as an unknown Preview
@@ -315,3 +314,4 @@ next: MN532
 - MN528 — The Delete page lists the project's repositories as the Code tab lists them, and its setup files apart; breaks: Delete lists a utility's copy the Code tab never shows, or loses the setup files
 - MN530 — Where two changes on one Board share a number, each row names its repository beside the number, and a number only one repository has stays bare; breaks: the Merged lane shows #5 twice with nothing to tell the app's change from the docs' one
 - MN531 — A Mate whose run broke off before anyone asked it anything says on its menu row the line its card says, never Nothing asked yet; breaks: the menu reads Nothing asked yet beside a card that says its work stopped (2026-12-08)
+- MN532 — A turn draws the work cards placed at it, never every change it left: a Draft a later turn worked on again draws its one card at that later turn, and the turn that opened it draws only the others; breaks: a Draft has two cards, or its card stays above the turn that last worked on it

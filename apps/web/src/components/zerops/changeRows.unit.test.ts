@@ -129,7 +129,7 @@ function handover(
 }
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | return (outcome.cards ?? []).flatMap((own) => { → return outcome.changes.flatMap((own) => {
-it("MN186: A turn that makes two drafts draws a work card for each, once per draft, and keeps them: a later turn that works on one of them draws none of its own; breaks: a card jumps down the conversation with every follow-up, or a Draft has two cards.", () => {
+it("MN532: A turn draws the work cards placed at it, never every change it left: a Draft a later turn worked on again draws its one card at that later turn, and the turn that opened it draws only the others; breaks: a Draft has two cards, or its card stays above the turn that last worked on it", () => {
   const first = TurnId.make("two-drafts");
   const next = TurnId.make("update-one-draft");
   const { turns } = deriveConversationStructure({
@@ -148,15 +148,16 @@ it("MN186: A turn that makes two drafts draws a work card for each, once per dra
   const [turn, later] = turns;
   assert(turn !== undefined && later !== undefined);
   const { cards } = conversationWorkPlacement(turns, () => false);
-  const outcome = deriveOutcome({ turn, landed: [], later: [later], cards: cards.get(turn.key) });
-  assert(outcome !== null);
-  expect(resultRows(outcome)).toEqual([]);
-  expect(resultRows(outcome, twoDraftReport.facts).map((row) => row.change?.link)).toEqual([
-    { appId: "project", repo: "web", number: 5 },
-    { appId: "project", repo: "web", number: 6 },
-  ]);
-  const next6 = deriveOutcome({ turn: later, landed: [], cards: cards.get(later.key) });
-  expect(next6 === null ? [] : resultRows(next6, twoDraftReport.facts)).toEqual([]);
+  const drawn = (at: typeof turn, after: ReadonlyArray<typeof turn>) => {
+    const outcome = deriveOutcome({ turn: at, landed: [], later: after, cards: cards.get(at.key) });
+    return outcome === null
+      ? []
+      : resultRows(outcome, twoDraftReport.facts).map((row) => row.change?.link.number);
+  };
+  expect({ first: drawn(turn, [later]), later: drawn(later, []) }).toEqual({
+    first: [5],
+    later: [6],
+  });
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | if (opensNothing && service.word === DEV_SERVER_RUNS) continue; → if (opensNothing && service.word === "") continue;

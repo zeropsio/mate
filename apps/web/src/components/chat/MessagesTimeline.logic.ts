@@ -3793,6 +3793,20 @@ export function deriveMessagesTimelineRows(input: {
       });
     }
   };
+  // Each turn's worked time as it is drawn: a work's card says what all the turns it took worked.
+  const worked = new Map<string, number>();
+  const indexOf = (turnKey: string): number | undefined => {
+    const turn = turnByKey.get(turnKey);
+    return turn === undefined ? undefined : turnIndex.get(turn);
+  };
+  const cardWorkedMs = (turnKey: string): number => {
+    const from = indexOf(placement.since.get(turnKey) ?? turnKey) ?? 0;
+    const to = indexOf(turnKey) ?? from;
+    let total = 0;
+    for (let index = from; index <= to; index += 1)
+      total += worked.get(structure.turns[index]!.key) ?? 0;
+    return total;
+  };
   const emitTurnRows = (turn: ConversationTurn) => {
     if (foldedTurnKeys.has(turn.key)) return;
     const first = turn.stretches[0];
@@ -4143,6 +4157,7 @@ export function deriveMessagesTimelineRows(input: {
         ? {}
         : { answerTo: mateMessageSenderName(answer.message.mateAnswerTo) }),
     };
+    worked.set(turn.key, workedMs(status));
     // Who worked and for how long is said once, on the chat's last line,
     // where the Mate's face stands — the live edge while it works, the run's
     // end once it is over. A run with no chat keeps it as a line of its own.
@@ -4435,7 +4450,7 @@ export function deriveMessagesTimelineRows(input: {
         showAssistantMeta: !answer.message.streaming,
         ...(foldsFrom === undefined ? {} : { foldsFrom }),
         ...(change === undefined ? {} : { change }),
-        ...(result === null ? {} : { report: { ...result, workedMs: workedMs(status) } }),
+        ...(result === null ? {} : { report: { ...result, workedMs: cardWorkedMs(turn.key) } }),
       });
     }
     // A refusal about a change stands once under the answer, even if the Mate says nothing of it:

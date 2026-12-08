@@ -2686,7 +2686,7 @@ function laterClaims(turns: ReadonlyArray<ConversationTurn>): OutcomeLater {
 
 /**
  * Where the conversation's work cards stand (`placeWork`): the changes each turn's card carries,
- * by turn, and the turn that holds the card of work with no Draft yet.
+ * by turn, where their work began, and the turn that holds the card of work with no Draft yet.
  */
 export function conversationWorkPlacement(
   turns: ReadonlyArray<ConversationTurn>,
@@ -2694,6 +2694,8 @@ export function conversationWorkPlacement(
   changedFiles: (turn: ConversationTurn) => boolean,
 ): {
   readonly cards: ReadonlyMap<string, ReadonlyArray<ZeropsOperationPullRequest>>;
+  /** For each turn holding cards, the turn the earliest of their works began: what they took. */
+  readonly since: ReadonlyMap<string, string>;
   readonly draftless: string | null;
 } {
   const left = turns.map((turn) => turnChanges(turn));
@@ -2709,12 +2711,17 @@ export function conversationWorkPlacement(
   );
   const pulls = new Map(left.flat().map((pull) => [turnChangeKey(pull), pull] as const));
   const cards = new Map<string, ZeropsOperationPullRequest[]>();
+  const since = new Map<string, string>();
+  const order = new Map(turns.map((turn, index) => [turn.key, index] as const));
   for (const [key, turnKey] of placed.changes) {
     const pull = pulls.get(key);
     if (pull === undefined) continue;
     cards.set(turnKey, [...(cards.get(turnKey) ?? []), pull]);
+    const began = placed.began.get(key) ?? turnKey;
+    const held = since.get(turnKey);
+    if (held === undefined || order.get(began)! < order.get(held)!) since.set(turnKey, began);
   }
-  return { cards, draftless: placed.draftless };
+  return { cards, since, draftless: placed.draftless };
 }
 
 /** The steps its plan still had open when the run ended: its last plan's. */
