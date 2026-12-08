@@ -1,6 +1,6 @@
 /**
  * One Mate's face where no menu row hands its facts over — the top bar of its chat: read from the
- * same records the row reads (its activity, its link to HQ, whose it is, its change's review, its
+ * same records the row reads (its activity, its row's up, whose it is, its change's review, its
  * life), so the two wear the same face at the same moment (`mateFace`).
  */
 import {
@@ -10,6 +10,7 @@ import {
   shownHqAppChangesAtom,
   shownHqNavigationAtom,
 } from "@t3tools/client-runtime/data";
+import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
 import { readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
@@ -22,15 +23,20 @@ import type { MateFaceFacts } from "./mateFace.logic";
 import { mateIdentityPose, type ZeropsMateIdentity } from "./mateIdentities";
 import { useInventoryRead } from "./inventoryContext";
 import { useMateFaceWatch } from "./useMateMoments";
-import { useMateLinkedInHq } from "./useMenuMateReadings";
+import { useAccountOrgId, useProjection } from "./accountData";
 import { useNowMs } from "./useNowMs";
 import { useHqProjectPerson } from "./useZeropsMateOwners";
 
 const NO_ACTIVITY = Atom.make<ZeropsAgentActivity | undefined>(undefined);
+const NO_MATE_ROW = Atom.make<ReturnType<typeof mateRow.derive>>({
+  up: false,
+  version: undefined,
+  updateFailed: false,
+});
 
 export function useMateFaceFacts(
   environmentId: EnvironmentId,
-  mate: Pick<ZeropsMateIdentity, "projectId" | "connected" | "running" | "arrivingUntil"> | null,
+  mate: Pick<ZeropsMateIdentity, "projectId" | "connected" | "arrivingUntil"> | null,
 ): MateFaceFacts {
   const projectId = mate?.projectId;
   // The record its row reads (`mateActivityAtom`): what it does across its chats, HQ's word or
@@ -38,7 +44,12 @@ export function useMateFaceFacts(
   const activity = useAtomValue(
     projectId === undefined ? NO_ACTIVITY : mateActivityAtom(projectId),
   );
-  const linked = useMateLinkedInHq(projectId ?? "");
+  const orgId = useAccountOrgId();
+  const { up } = useProjection(
+    mateRow,
+    orgId === null || projectId === undefined ? null : { orgId, projectId },
+    NO_MATE_ROW,
+  );
   const mine = useHqProjectPerson(projectId ?? "")?.waitsOnViewer === true;
   const project = useInventoryRead()?.projects.find((entry) => entry.id === projectId);
   const groupId = readZeropsMembership(project).groupId;
@@ -71,8 +82,8 @@ export function useMateFaceFacts(
     connected,
   });
   return {
-    // Up as its row reads it (`mateAwake`): its container runs, or HQ holds its link open.
-    connected: connected || mate?.running === true || linked,
+    // Up as its row reads it (`mateRow.up`), or this tab holds its socket.
+    connected: connected || up,
     activity,
     reviewWaits,
     mine,

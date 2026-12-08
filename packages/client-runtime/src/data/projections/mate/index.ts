@@ -9,6 +9,7 @@ import type { MateReach } from "@t3tools/shared/mateReach";
 
 import { mateConversationOffers, mateDoors } from "../../../zerops/mateAccess.ts";
 import { placementsScope, type PlacementValue } from "../../families/hqNavigation.ts";
+import { projectsScope } from "../../families/project.ts";
 import type { Projection } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import { hqMateOverview, hqMatePresence } from "../hqMates.ts";
@@ -55,6 +56,26 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
       version: hqMateOverview.derive(read, key)?.identity?.serverVersion,
       updateFailed: placement.value.mate?.state === "update_failed",
     };
+  },
+  equals: sameValue,
+};
+
+/**
+ * Facts: `mate.connection` for every project the reader's menu can list as a Mate: those HQ places
+ * and those the organization's Zerops listing holds. Question: which of them are up, by project id
+ * (`mateRow.up`)? Demand: navigation and the organization's Zerops listing.
+ */
+export const mateUps: Projection<string, Readonly<Record<string, boolean>>> = {
+  name: "mateUps",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) => {
+    const ids = new Set([
+      ...read.members(placementsScope(orgId)).ids,
+      ...read.members(projectsScope(orgId)).ids,
+    ]);
+    return Object.fromEntries(
+      [...ids].map((projectId) => [projectId, mateRow.derive(read, { orgId, projectId }).up]),
+    );
   },
   equals: sameValue,
 };

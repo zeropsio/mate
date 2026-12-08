@@ -249,6 +249,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "mateAwake",
       "zeropsContainerOf",
       "mateRow",
+      "mateUps",
       "projectMates",
       "projectMatesOf",
       "mateSigners",
@@ -257,7 +258,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     derive: [],
     wireTypes: [],
-    read: "`mateRow`, `projectMates`, `mateSigners` or `readerReach` from `@t3tools/client-runtime/data/projections/mate`",
+    read: "`mateRow`, `mateUps`, `projectMates`, `mateSigners` or `readerReach` from `@t3tools/client-runtime/data/projections/mate`",
   },
   {
     concept: "Mate status and its words",

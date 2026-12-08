@@ -34,7 +34,6 @@ import * as DateTime from "effect/DateTime";
 
 import { scopedThreadKey, scopeThreadRef } from "../../environment/scoped.ts";
 import type { EnvironmentThreadShell } from "../../state/models.ts";
-import { mateAwake } from "./mate/mateUp.ts";
 import { mateStartQuestion } from "../../zerops/mateNextStep.ts";
 import { mateAnswerWaitLine } from "../../zerops/model/mateMessage.ts";
 import { matePose, type MatePoseFacts } from "../../zerops/matePose.ts";
@@ -355,18 +354,15 @@ export function restingWhenFree(face: MateMarkState): MateMarkState {
 }
 
 /**
- * The face of a Mate a surface lists, from the facts its menu row reads: awake as `mateAwake` says
- * (its container runs, or HQ holds its link open), then `mateFaceOf` — so a change's row, a card
- * and the menu never draw one Mate with two faces, whether or not this tab holds a socket to it.
+ * The face of a Mate a surface lists, from the facts its menu row reads: awake as its row says it
+ * is up (`mateRow.up`), then `mateFaceOf` — so a change's row, a card and the menu never draw one
+ * Mate with two faces, whether or not this tab holds a socket to it.
  */
 export function listedMateFace(
-  input: Omit<Parameters<typeof mateFaceOf>[0], "connected"> & {
-    readonly candidate: Parameters<typeof mateAwake>[0];
-    readonly hqLinked: boolean;
-  },
+  input: Omit<Parameters<typeof mateFaceOf>[0], "connected"> & { readonly up: boolean },
 ): MateMarkState {
-  const { candidate, hqLinked, ...facts } = input;
-  return mateFaceOf({ ...facts, connected: mateAwake(candidate, hqLinked) });
+  const { up, ...facts } = input;
+  return mateFaceOf({ ...facts, connected: up });
 }
 
 export function agentActivitySnippet(

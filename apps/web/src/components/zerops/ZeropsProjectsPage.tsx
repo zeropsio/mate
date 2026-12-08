@@ -33,6 +33,7 @@ import { useMateUpgradeRecovery, type UpgradeRecovery } from "~/zerops/useMateUp
 
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
+import { mateUps } from "@t3tools/client-runtime/data/projections/mate";
 import * as DateTime from "effect/DateTime";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { EnvironmentId } from "@t3tools/contracts";
@@ -148,7 +149,6 @@ import {
   useMateComingOf,
   useMateConversationsRead,
   useMateRowActivity,
-  useMatesLinkedInHq,
 } from "~/zerops/useMenuMateReadings";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 import { environmentSetupStep, ZeropsEnvironmentCreation } from "./ZeropsEnvironmentCreation";
@@ -705,6 +705,7 @@ export function useZeropsProjectConnection(): {
 }
 
 const NO_ROWS: ReadonlyArray<never> = [];
+const NO_UPS = Atom.make<ReturnType<typeof mateUps.derive>>({});
 
 /**
  * The overview's body: every project's card, or — on a project's own page (`project`) — that one
@@ -730,7 +731,8 @@ export function ZeropsProjectsContent({
   // A place's vault restarts what a change needs itself; a Mate's, opened from its card, is the
   // Mate's own panel, which tells the Mate (changing a value under a Mate at work and restarting
   // its services from outside would pull its ground away).
-  const placeVault = usePlaceVaultDrawer(useAccountOrgId(), mateVaultBody);
+  const accountOrgId = useAccountOrgId();
+  const placeVault = usePlaceVaultDrawer(accountOrgId, mateVaultBody);
   const { activeOrganization, organizationStatus, status, user } = useZeropsSession();
   const operations = useAccountOperations();
   const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
@@ -829,8 +831,8 @@ export function ZeropsProjectsContent({
         : inActivityOrder(listedTree, activityRankingKey.split("\n")),
     [listedTree, activityRankingKey],
   );
-  // Whom HQ holds linked: a Mate's face is awake as its menu row's is (`listedMateFace`).
-  const hqMates = useMatesLinkedInHq();
+  // Which Mates are up, as each one's menu row says (`mateRow.up`, `listedMateFace`).
+  const ups = useProjection(mateUps, accountOrgId, NO_UPS);
   // Whether a Mate's conversations are read: one with none says nothing was asked yet.
   const conversationsRead = useMateConversationsRead();
   // Whether each project row opens for this person, as the tree carries HQ's `person.entry`. A
@@ -1335,8 +1337,7 @@ export function ZeropsProjectsContent({
    */
   const mateFace = (candidate: ZeropsCandidatePresentation): MateMarkState => {
     return listedMateFace({
-      candidate,
-      hqLinked: hqMates.get(candidate.project.id)?.presence.online === true,
+      up: ups[candidate.project.id] === true,
       activity: activityOf(candidate),
       reviewWaits:
         waitsByMate[candidate.project.id]?.items.some(

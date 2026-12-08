@@ -1,3 +1,4 @@
+import { Atom } from "effect/reactivity";
 import {
   changeWorkKey,
   type PublicAddress,
@@ -31,6 +32,8 @@ import {
   mateHandOverOf,
 } from "@t3tools/client-runtime/data";
 import { useAccountOrgId } from "../../zerops/ZeropsAccountData";
+import { useProjection } from "../../zerops/accountData";
+import { mateRow, mateUps } from "@t3tools/client-runtime/data/projections/mate";
 import { mateStatusOf } from "@t3tools/client-runtime/data/mateStatus";
 /**
  * The left menu's projects: each a heading, then its Mates, each with its
@@ -188,7 +191,6 @@ import { MateDot } from "./MateDot";
 import { MateOwnerMark } from "./MateOwnerMark";
 import {
   activityMomentOf,
-  mateAwake,
   mateBirthFace,
   type ZeropsAgentActivity,
 } from "@t3tools/client-runtime/data";
@@ -203,12 +205,7 @@ import { useStopDeploymentDemand } from "~/zerops/accountForge";
 import { findInventoryProjectRef, useInventoryRead } from "~/zerops/inventoryContext";
 import { useNowMs } from "~/zerops/useNowMs";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
-import {
-  useMateAwayNow,
-  useMateOfflineSince,
-  useMateLinkedInHq,
-  useMatesLinkedInHq,
-} from "~/zerops/useMenuMateReadings";
+import { useMateAwayNow, useMateOfflineSince } from "~/zerops/useMenuMateReadings";
 
 import { usePendingSentAsk } from "~/zerops/sentAsk";
 import { comingMember, memberKeyOf, menuComingAtom, menuTreeAtom } from "~/zerops/menuRows";
@@ -729,6 +726,13 @@ function SidebarEmptyPlace({
 
 export const SidebarZeropsTree = memo(SidebarZeropsTreeView) as typeof SidebarZeropsTreeView;
 
+const NO_UPS = Atom.make<Readonly<Record<string, boolean>>>({});
+const NO_MATE_ROW = Atom.make<ReturnType<typeof mateRow.derive>>({
+  up: false,
+  version: undefined,
+  updateFailed: false,
+});
+
 function SidebarZeropsTreeView<T extends RosterCandidate>({
   candidates,
   onSelect,
@@ -854,7 +858,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     (showPlatformProjects && candidates.some(platformOnly))
       ? undefined
       : mateEnvironmentsEmptyReason(candidates, platformOnly);
-  const hqMates = useMatesLinkedInHq();
+  const ups = useProjection(mateUps, accountOrgId, NO_UPS);
   // Which projects a build or deploy runs on now, as Zerops says: the headings' indicator.
   const building = useBuildsUnderWay(
     useMemo(() => candidates.map((candidate) => candidate.project.id), [candidates]),
@@ -1354,7 +1358,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           projectName: groupName,
           environmentId: item.environmentId,
           owner: getOwner?.(item),
-          connected: mateAwake(item, hqMates.get(item.project.id)?.presence.online === true),
+          connected: ups[item.project.id] === true,
           activity: getActivity?.(item),
           reviewWaits: (changeCounts.get(item.project.id) ?? 0) > 0,
           mine: waitsOnViewer(item.project.id),
@@ -1789,7 +1793,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             actions={getMateActions?.(item, getActivity?.(item))}
             active={active}
             activity={keyedReadings ? undefined : getActivity?.(item)}
-            up={mateAwake(item, hqMates.get(item.project.id)?.presence.online === true)}
+            up={ups[item.project.id] === true}
             candidate={item}
             change={change}
             coming={getComing?.(item)}
@@ -1978,7 +1982,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       const life = mateRowLife(item.project, comingNow);
       const read = mateRowReading({
         name: entry.name,
-        connected: mateAwake(item, hqMates.get(item.project.id)?.presence.online === true),
+        connected: ups[item.project.id] === true,
         activity: live,
         reviewWaits: reviewWaits(item),
         mine: waitsOnViewer(item.project.id),
@@ -2023,10 +2027,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             : {
                 candidate: leadEntry.item,
                 activity: keyedReadings ? undefined : getActivity?.(leadEntry.item),
-                up: mateAwake(
-                  leadEntry.item,
-                  hqMates.get(leadEntry.item.project.id)?.presence.online === true,
-                ),
+                up: ups[leadEntry.item.project.id] === true,
                 coming: getComing?.(leadEntry.item),
                 conversationsRead: getConversationsRead?.(leadEntry.item) === true,
                 owner: keyedReadings ? undefined : getOwner?.(leadEntry.item),
@@ -2767,14 +2768,13 @@ function KeyedGroupRowWords<T extends RosterCandidate>(
   const activity = useProjectMateActivity(lead.candidate.project.id);
   const person = useHqProjectPerson(lead.candidate.project.id);
   const viewer = useZeropsSessionOptional()?.user?.id;
-  const linked = useMateLinkedInHq(lead.candidate.project.id);
   return (
     <GroupRowWords
       {...props}
       lead={{
         ...lead,
         activity,
-        up: lead.up || linked,
+        up: lead.up,
         owner: zeropsMateOwnerOf(person?.owner, viewer),
       }}
     />
@@ -3089,12 +3089,11 @@ function KeyedMateRow<T extends RosterCandidate>(props: Parameters<typeof MateRo
   const activity = useProjectMateActivity(props.candidate.project.id);
   const person = useHqProjectPerson(props.candidate.project.id);
   const viewer = useZeropsSessionOptional()?.user?.id;
-  const linked = useMateLinkedInHq(props.candidate.project.id);
   return (
     <MateRowView
       {...props}
       activity={activity}
-      up={props.up || linked}
+      up={props.up}
       noAccess={person?.entry === "none"}
       owner={zeropsMateOwnerOf(person?.owner, viewer)}
     />
@@ -3129,11 +3128,16 @@ export function MenuMateLine<T extends RosterCandidate>({
   const activity = useProjectMateActivity(candidate.project.id);
   const person = useHqProjectPerson(candidate.project.id);
   const viewer = useZeropsSessionOptional()?.user?.id;
-  const linked = useMateLinkedInHq(candidate.project.id);
+  const orgId = useAccountOrgId();
+  const { up } = useProjection(
+    mateRow,
+    orgId === null ? null : { orgId, projectId: candidate.project.id },
+    NO_MATE_ROW,
+  );
   const { view, second, askLine, draftOf, askChanged, known } = useMateRowState({
     candidate,
     activity,
-    up: mateAwake(candidate, linked),
+    up,
     coming,
     conversationsRead,
     owner: zeropsMateOwnerOf(person?.owner, viewer),
@@ -3419,7 +3423,7 @@ function MateRowView<T extends RosterCandidate>({
   readonly shape: MateShapeId;
   readonly active: boolean;
   readonly activity: ZeropsAgentActivity | undefined;
-  /** It is up, its face awake (`mateAwake`): its container runs, or its link to HQ is open. */
+  /** It is up, its face awake (`mateRow.up`): its container runs, or its link to HQ is open. */
   readonly up: boolean;
   /** Still coming up, or never came (`mateComing`): its one line says so. */
   readonly coming?: MateComing | undefined;

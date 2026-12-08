@@ -65,53 +65,6 @@ export function useHqMainChats(): (projectId: string) => ScopedThreadRef | undef
 }
 
 /**
- * Whether HQ last relayed that a Mate's link to it is open (HQ away says nothing of it): one answer per Mate, so a row redraws
- * when its own link opens or closes, not on every word HQ relays of any Mate.
- */
-export function useMateLinkedInHq(projectId: string): boolean {
-  return useAtomValue(mateLinkedInHqAtom(projectId));
-}
-
-const mateLinkedInHqAtom = Atom.family((projectId: string) =>
-  Atom.make((get) => {
-    return get(hqMatePresenceAtom(projectId))?.online === true;
-  }),
-);
-
-/**
- * Whom HQ relays as linked, for every Mate the menu shows (`mateAwake`'s second fact): the menu's
- * rows and the overview's faces read one map, which changes only when some Mate's link opens or
- * closes.
- */
-export function useMatesLinkedInHq(): ReadonlyMap<
-  string,
-  { readonly presence: import("@t3tools/shared/hqMates").MatePresence }
-> {
-  return useAtomValue(matesLinkedInHqAtom);
-}
-
-const matesLinkedInHqAtom = Atom.make((get) => {
-  const mates = new Map<
-    string,
-    { readonly presence: import("@t3tools/shared/hqMates").MatePresence }
-  >();
-  for (const id of get(shownAttentionProjectsAtom)) {
-    const presence = get(hqMatePresenceAtom(id));
-    if (presence !== null) mates.set(id, { presence });
-  }
-  return mates;
-}).pipe(
-  Atom.withEquality(
-    (
-      a: ReadonlyMap<string, { readonly presence: import("@t3tools/shared/hqMates").MatePresence }>,
-      b,
-    ) =>
-      a.size === b.size &&
-      [...a].every(([id, mate]) => b.get(id)?.presence.online === mate.presence.online),
-  ),
-);
-
-/**
  * A Mate's one answer, at rest — what its menu row reads (`mateActivityAtom`), with nothing only
  * true now, its time that answer's own; undefined where that answer is.
  */

@@ -9,7 +9,7 @@ export const OWNER_ON_ROW =
 
 /**
  * A Mate on its project's card, read as its row in the menu reads it: the one face (`mateFace`,
- * from the same facts — up as `mateAwake` says it, its activity, whose it is, its change's review,
+ * from the same facts — up as `mateRow.up` says it, its activity, whose it is, its change's review,
  * its life), the same owner's mark (`ownerBadge`), the same line 2 (`mateRowSecond`) and the same
  * right edge with its time. What waits on the viewer is
  * lifted with its buttons, answered in place (`CardMateWrite`).
@@ -57,10 +57,7 @@ import { mateFace } from "~/zerops/mateFace.logic";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useMateFaceWatch, useMateRestartSaid } from "~/zerops/useMateMoments";
 import { useMateNeedsYou, workAsksOf } from "~/zerops/useNeedsYou";
-import {
-  useMateAwayNow,
-  useMateOfflineSince,
-} from "~/zerops/useMenuMateReadings";
+import { useMateAwayNow, useMateOfflineSince } from "~/zerops/useMenuMateReadings";
 import { useNowMs, useSecondsNowMs } from "~/zerops/useNowMs";
 import { usePendingSentAsk } from "~/zerops/sentAsk";
 import { useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";

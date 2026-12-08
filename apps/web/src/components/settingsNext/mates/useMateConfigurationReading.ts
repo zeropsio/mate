@@ -11,7 +11,11 @@ import {
   shownHqMateIdentitiesAtom,
   shownHqMenuNavigationAtom,
 } from "@t3tools/client-runtime/data";
-import { mateRow, type MateRowFacts, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
+import {
+  mateRow,
+  type MateRowFacts,
+  type ProjectMate,
+} from "@t3tools/client-runtime/data/projections/mate";
 import { currentWorkLine } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import {

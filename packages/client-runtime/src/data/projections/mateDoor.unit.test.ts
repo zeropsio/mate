@@ -5,7 +5,7 @@ import type { ZeropsCandidateGroup } from "../../zerops/candidates.ts";
 import { MENU_LOADING, type MenuGroup, type MenuMate } from "./menuTree.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { makeAccountStore } from "../store.ts";
-import { readerReach } from "./mate/index.ts";
+import { mateRow, mateUps, readerReach } from "./mate/index.ts";
 import { mateAwake } from "./mate/mateUp.ts";
 import { projectMatesOf } from "./mate/projectMates.ts";
 
@@ -130,4 +130,30 @@ it("PJ+4: What the reader may do on a Mate is decided from HQ's entry and role, 
     ).toBe(false);
     registry.dispose();
   }
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | [...ids].map((projectId) => [projectId, mateRow.derive(read, { orgId, projectId }).up]), → [...ids].map((projectId) => [projectId, false]),
+it("PJ+5: The menu and the projects page read each Mate's up from its row, so the same Mate reads the same state on every surface; breaks: a Mate HQ holds linked reads up on its Mates row and stopped in the menu", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const presence = (online: boolean) =>
+    ({ presence: { online, since: "2026-12-08T10:00:00Z", overview: "none" } }) as const;
+  seedHqNavigation(store, "org", {
+    structure: {
+      apps: [],
+      ungrouped: [
+        { projectId: "linked", name: "Linked", mate: { face: "" } },
+        { projectId: "away", name: "Away", mate: { face: "" } },
+      ],
+    },
+    mates: { linked: presence(true), away: presence(false) },
+  });
+  const ups = registry.get(store.data.project(mateUps, "org"));
+  expect(ups).toEqual({ linked: true, away: false });
+  for (const projectId of ["linked", "away"]) {
+    expect(ups[projectId]).toBe(
+      registry.get(store.data.project(mateRow, { orgId: "org", projectId })).up,
+    );
+  }
+  registry.dispose();
 });

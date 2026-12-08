@@ -20,7 +20,7 @@ export interface MateFaceWatched {
 }
 
 export interface MateFaceFacts {
-  /** It is up (`mateAwake`): its container runs, or HQ holds its link open. */
+  /** It is up (`mateRow.up`): its container runs, or HQ holds its link open. */
   readonly connected: boolean;
   /** What the Mate does, across its chats (`mateActivityAtom`): HQ's word, or its socket's. */
   readonly activity: ZeropsAgentActivity | undefined;

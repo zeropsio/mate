@@ -92,7 +92,6 @@ export {
   type ThreadStatusPill,
   type ZeropsAgentActivity,
 } from "./projections/agentActivity.ts";
-export { mateAwake } from "./projections/mate/mateUp.ts";
 export { changeDiscussion, type ChangeDiscussionRead } from "./projections/changeDiscussion.ts";
 export { discussionDemand } from "./families/hqDiscussion.ts";
 export {
