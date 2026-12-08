@@ -107,3 +107,13 @@ export function useFixMates(
     });
   }, [candidates, groupId, mine, projectId, shells, visits]);
 }
+
+/**
+ * The Mate a project's page asks to fix a failing place, on Overview and Places alike: the first
+ * fix option whose Mate the person operates in HQ (`entry`); none while no place fails.
+ */
+export function useProjectFixer(groupId: string, failing: boolean): FixMateOption | undefined {
+  const options = useFixMates(failing ? { projectId: groupId, groupId } : undefined);
+  const personFacts = useAtomValue(shownHqPersonFactsAtom);
+  return options.find((option) => personFacts[option.mateProjectId]?.entry === "operates");
+}

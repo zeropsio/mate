@@ -78,6 +78,7 @@ export const owner: Props = {
   facts: {
     appId: "wizzard",
     availability: "known",
+    editAccess: true,
     people: {
       members: { known: true, status: "ready", refused: false, list: organizationMembers },
       grants: {

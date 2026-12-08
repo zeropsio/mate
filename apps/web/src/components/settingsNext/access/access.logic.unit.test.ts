@@ -131,6 +131,7 @@ it("SNX8: Access caps the grant list and offers its changes to Owners and Admins
           {
             ...harbor.facts,
             people: { ...input, grants, viewer: { membershipId: "viewer", roleCode } },
+            editAccess: manage,
             requests: { state: "known", requests: requestsOpen ? openRequests() : [] },
           },
           actions,
@@ -183,6 +184,7 @@ it("SNX11: Access waits for the request read and people together so existing req
       facts: {
         ...facts,
         people: { ...facts.people, viewer: { membershipId: "viewer", roleCode: "READ_ONLY" } },
+        editAccess: false,
         requests: { state: "reading" },
       },
       people: true,

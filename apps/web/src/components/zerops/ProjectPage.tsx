@@ -20,12 +20,10 @@ import {
 } from "~/components/settingsNext/overview/overview.logic";
 import { useSettingsPlaceRows } from "~/components/settingsNext/places/useSettingsPlaceRows";
 import { useAddMateDoor } from "~/zerops/addMateDoor";
-import { useFixMates } from "~/zerops/fixMates";
+import { useProjectFixer } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useAddMate } from "~/zerops/newMate";
-import { useOpenPutLive } from "~/zerops/putLive";
-import { useEnvironmentOffers } from "~/zerops/useAddEnvironment";
-import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
+import { useOpenPutLive, usePutLiveOffered } from "~/zerops/putLive";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useNeedsYou } from "~/zerops/useNeedsYou";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -139,21 +137,12 @@ function ProjectOverviewRead<T>({
       : members
           ?.toSorted((left, right) => needsSomeone(right) - needsSomeone(left))
           .slice(0, matesShown);
-  const env = useEnvironmentOffers()(groupId);
-  const { blocked } = useEnvironmentCreationActivity();
+  const canPutLive = usePutLiveOffered(groupId);
   const openPutLive = useOpenPutLive();
-  const canPutLive = !readOnly && env?.production === true && !blocked.has(groupId);
   const askFix = useAskMateToFix();
   const failing = placeRows.find(({ problem }) => problem !== undefined);
   const problem = failing?.problem;
-  const fixer = useFixMates(
-    problem === undefined ? undefined : { projectId: groupId, groupId },
-  ).find((option) =>
-    members?.some(
-      (member) =>
-        member.projectId === option.mateProjectId && member.placement?.person?.entry === "operates",
-    ),
-  );
+  const fixer = useProjectFixer(groupId, problem !== undefined);
   const releaseReading =
     !flow?.releasesKnown &&
     detail.read !== "read" &&

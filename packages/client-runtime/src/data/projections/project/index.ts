@@ -30,6 +30,7 @@ import {
 import { projectPlacesOf } from "./places.ts";
 
 export { projectList, type ProjectListRead } from "./projectList.ts";
+export { projectOffers, type ProjectOffersRead } from "./projectOffers.ts";
 
 /** One place of a project: Dev, a Stage or the Production, each named as HQ names it. */
 export type ProjectPlace =
