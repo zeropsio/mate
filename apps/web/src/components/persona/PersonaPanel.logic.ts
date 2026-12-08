@@ -111,9 +111,8 @@ function orgNote(org: OrgPersonaTemplatesInput): PersonaGroupNote | null {
 }
 
 /**
- * The templates a persona can start from, as the Persona sheet, the composer list and the add-Mate
- * dialog list them: Zerops's
- * by what they shape, then the organization's. `ref` marks the template the persona came from.
+ * The templates a persona can start from: Zerops's by what they shape, then the organization's.
+ * `ref` marks the template the persona came from.
  */
 export function personaTemplateGroups(
   premade: readonly PremadePersonaTemplate[],

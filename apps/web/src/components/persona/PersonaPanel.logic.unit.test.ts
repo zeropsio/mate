@@ -25,7 +25,7 @@ const input = {
 } as const;
 
 // witness: apps/web/src/components/persona/PersonaPanel.logic.ts | if (missingHere) { → if (missingHere && org.state === "ready") {
-it("PS+1: The selected Persona row keeps the Mate's saved name and text as templates load, fail, change or disappear.", () => {
+it("PS1: The selected Persona row keeps the Mate's saved name and text as templates load, fail, change or disappear.", () => {
   for (const [result, removed] of [
     [{ ...org, state: "loading" }, false],
     [{ ...org, state: "failed", failure: "HQ was unavailable" }, false],
@@ -60,7 +60,7 @@ it("PS+1: The selected Persona row keeps the Mate's saved name and text as templ
 });
 
 // witness: apps/web/src/components/persona/PersonaPanel.logic.ts | personaPatch: ownInUse ? { writtenPersona: text, persona: text } : { writtenPersona: text }, → personaPatch: { writtenPersona: text, persona: text },
-it("PS+2: Keeping or deleting the Mate's written persona moves the persona in use only while it is that text.", () => {
+it("PS2: Keeping or deleting the Mate's written persona moves the persona in use only while it is that text.", () => {
   const own = { name: "Short and Czech", instructions: "Answer in Czech." };
   const edited = { name: "Short and Czech", instructions: "Answer in Czech, in ten lines." };
   const settings = (persona: MatePersona | null, writtenPersona: typeof own | null | undefined) => {
