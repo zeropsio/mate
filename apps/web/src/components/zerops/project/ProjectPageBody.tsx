@@ -1,11 +1,15 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronRightIcon } from "lucide-react";
+import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
 import { Fragment, type ReactElement, type ReactNode } from "react";
 
 import { mateSettingsLocation } from "~/components/settingsNext/mates/mates.logic";
 import { OverviewStandInRow } from "~/components/settingsNext/overview/Overview";
-import type { SettingsPlaceRow } from "~/components/settingsNext/places/places.logic";
-import { Button } from "~/components/ui/button";
+import {
+  overviewPlaceAddresses,
+  type SettingsPlaceRow,
+} from "~/components/settingsNext/places/places.logic";
+import { MatePageLink, PlacePageLink } from "~/components/settingsNext/SettingsSubPage";
+import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Dot } from "~/components/ui/dot";
 import { Loading } from "~/components/ui/loading";
@@ -20,6 +24,7 @@ import type {
   ZeropsProjectsFlowProps,
 } from "../projects/ZeropsProjectsFlow";
 import { AddMateCard, ComingMateCard, MateCardStandIn, MateCards } from "../system/MateCard";
+import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 
 export function OverviewPlaces({
   groupId,
@@ -48,22 +53,26 @@ export function OverviewPlaces({
         />
       ) : (
         places.map((place) => (
-          <OverviewPlaceRow
-            key={place.id ?? place.kind}
-            groupId={groupId}
-            place={place}
-            putLive={
-              place.slot && onPutLive !== undefined ? (
-                <Button
-                  onClick={onPutLive}
-                  size="sm"
-                  variant={putLivePrimary ? "primary" : "secondary"}
-                >
-                  Put it live…
-                </Button>
-              ) : undefined
-            }
-          />
+          <Fragment key={place.id ?? place.kind}>
+            <OverviewPlaceRow
+              groupId={groupId}
+              place={place}
+              putLive={
+                place.slot && onPutLive !== undefined ? (
+                  <Button
+                    onClick={onPutLive}
+                    size="sm"
+                    variant={putLivePrimary ? "primary" : "secondary"}
+                  >
+                    Put it live…
+                  </Button>
+                ) : undefined
+              }
+            />
+            {place.slot || place.projectId === undefined ? null : (
+              <OverviewPlaceDoors groupId={groupId} place={place} projectId={place.projectId} />
+            )}
+          </Fragment>
         ))
       )}
     </Card>
@@ -137,6 +146,67 @@ function OverviewPlaceRow({
   );
 }
 
+/**
+ * A place's addresses and quick doors under its Overview row (Settings r5 §3): each address opens
+ * its site, the doors open the place's pages in Places (rule A).
+ */
+function OverviewPlaceDoors({
+  groupId,
+  place,
+  projectId,
+}: {
+  readonly groupId: string;
+  readonly place: SettingsPlaceRow;
+  readonly projectId: string;
+}) {
+  const { shown, more, offerDomain } = overviewPlaceAddresses(place, usePlaceAddresses(projectId));
+  const page = { groupId, place: projectId } as const;
+  return (
+    <div className="min-w-0 ps-8" data-overview-place-doors="">
+      {shown.map(({ key, host, line, door }) =>
+        door?.kind === "site" ? (
+          <Row externalHref={door.url} holdLine key={key} line={line} size="sm" title={host} />
+        ) : (
+          <Row
+            holdLine
+            key={key}
+            line={line}
+            meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
+            pressable
+            render={<PlacePageLink {...page} domain={host} sub="addresses" />}
+            size="sm"
+            title={host}
+          />
+        ),
+      )}
+      {more === 0 ? null : (
+        <Row
+          meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
+          pressable
+          render={<PlacePageLink {...page} />}
+          size="sm"
+          title={<Text variant="meta">+{more} more</Text>}
+        />
+      )}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1 px-3 py-1.5">
+        <InlineButton render={<PlacePageLink {...page} sub="addresses" />}>Addresses</InlineButton>
+        <Text aria-hidden="true" variant="meta">
+          ·
+        </Text>
+        <InlineButton render={<PlacePageLink {...page} sub="vault" />}>Vault</InlineButton>
+        {offerDomain ? (
+          <InlineButton
+            className="ms-auto"
+            render={<PlacePageLink {...page} intent="add-domain" sub="addresses" />}
+          >
+            Put it on your domain…
+          </InlineButton>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function OverviewMateCards({
   children,
   count,
@@ -169,12 +239,15 @@ export function OverviewMateRows<T>({
   props,
   keys,
   listed,
+  doors,
 }: {
   readonly entry: ProjectsFlowGroup<T> | undefined;
   readonly props: Pick<ZeropsProjectsFlowProps<T>, "renderMate" | "renderComingBirth">;
   readonly keys: ReadonlyArray<{ readonly key: string; readonly projectId: string | null }>;
   /** Whether the project listing has answered: a Mate it does not name yet is still read. */
   readonly listed: boolean;
+  /** A Mate card's quick doors, by its key and its Zerops project. */
+  readonly doors?: ((key: string, projectId: string) => ReactNode) | undefined;
 }) {
   const mates = entry === undefined ? [] : matesOf(entry);
   return keys.map(({ key, projectId }) => {
@@ -195,6 +268,7 @@ export function OverviewMateRows<T>({
           layout: "page-card",
           parts: [],
           press,
+          doors: doors?.(key, mate.mate.projectId),
         })}
       </Fragment>
     );
@@ -218,5 +292,35 @@ function ComingMate<T>({
       press={press}
       stopped={birth?.stopped ?? false}
     />
+  );
+}
+
+/** A Mate card's doors on the Overview (Settings r5 §3): its Draft's site, then its Vault page. */
+export function OverviewMateDoors({
+  draftUrl,
+  groupId,
+  mate,
+}: {
+  readonly draftUrl: string | undefined;
+  readonly groupId: string;
+  readonly mate: string;
+}) {
+  return (
+    <>
+      {draftUrl === undefined ? null : (
+        <>
+          <InlineButton render={<a href={draftUrl} rel="noreferrer" target="_blank" />}>
+            Open draft
+            <ArrowUpRightIcon aria-hidden="true" />
+          </InlineButton>
+          <Text aria-hidden="true" variant="meta">
+            ·
+          </Text>
+        </>
+      )}
+      <InlineButton render={<MatePageLink groupId={groupId} mate={mate} sub="vault" />}>
+        Vault
+      </InlineButton>
+    </>
   );
 }

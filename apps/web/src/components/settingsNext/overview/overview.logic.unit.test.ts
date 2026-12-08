@@ -19,7 +19,7 @@ import { NOW } from "~/design/time.fixtures";
 import { validateUsageSearch } from "~/routes/-usageSearch";
 import { settingsPlaceRow, type SettingsPlaceRow } from "../places/places.logic";
 import { OpenOverviewWork } from "./Overview";
-import { overviewNextStep } from "./overview.logic";
+import { mateDraftAddress, overviewNextStep } from "./overview.logic";
 
 const {
   props: { groupId },
@@ -248,4 +248,27 @@ it("SNPA16: An Overview step opens the named task or change sheet on its project
       `href="/group/wizzard/board?work=${encodeURIComponent(wait.sourceKey)}"`,
     );
   }
+});
+
+// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | (address) => address.mate?.projectId === mateProjectId && offered(address), → (address) => address.mate?.projectId === mateProjectId,
+it("SNPA+1: A Settings Overview Mate card opens its own Draft where that answers, else its Preview, and offers no draft while neither answers.", () => {
+  const address = (kind: string, projectId: string, answers: string, host: string) =>
+    ({
+      kind,
+      place: kind,
+      answers,
+      host,
+      url: `https://${host}`,
+      mate: { projectId, name: "Amos" },
+    }) as unknown as Parameters<typeof mateDraftAddress>[0][number];
+  const preview = address("preview", "amos", "serves", "pr.example");
+  const draft = address("draft", "amos", "serves", "draft.example");
+  expect(mateDraftAddress([preview, draft], "amos")?.host).toBe("draft.example");
+  expect(
+    mateDraftAddress([preview, address("draft", "amos", "empty", "cold.example")], "amos")?.host,
+  ).toBe("pr.example");
+  expect(mateDraftAddress([draft], "lark")).toBeUndefined();
+  expect(
+    mateDraftAddress([address("draft", "amos", "stopped", "x.example")], "amos"),
+  ).toBeUndefined();
 });

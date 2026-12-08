@@ -14,25 +14,35 @@ import {
 
 type AnchorProps = Omit<ComponentProps<typeof Link>, "from" | "params" | "search" | "to">;
 
-/** A row's way to one of a place's pages; a row renders it as its anchor. */
+/** A row's way to a place's page, or to one of its sub-pages; a row renders it as its anchor. */
 export function PlacePageLink({
   groupId,
   place,
   sub,
   domain,
+  intent,
   ...anchor
 }: AnchorProps & {
   readonly groupId: string;
   readonly place: string;
-  readonly sub: PlaceSubPage;
+  readonly sub?: PlaceSubPage;
   readonly domain?: SettingsSearch["domain"];
+  readonly intent?: SettingsSearch["intent"];
 }) {
-  return (
-    <Link
-      {...anchor}
-      {...placeLocation(groupId, place, sub, domain === undefined ? {} : { domain })}
-    />
-  );
+  if (sub === undefined)
+    return (
+      <Link
+        {...anchor}
+        params={{ groupId }}
+        search={{ tab: "places", place }}
+        to="/group/$groupId/settings"
+      />
+    );
+  const addresses = {
+    ...(domain === undefined ? {} : { domain }),
+    ...(intent === undefined ? {} : { intent }),
+  };
+  return <Link {...anchor} {...placeLocation(groupId, place, sub, addresses)} />;
 }
 
 /** A row's way to one of a Mate's pages; a row renders it as its anchor. */

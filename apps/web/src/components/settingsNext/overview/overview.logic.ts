@@ -1,4 +1,5 @@
 import { workReference, type NeedsYouItem } from "@t3tools/client-runtime/data";
+import { offered, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 
 type WaitingRelease = Extract<NeedsYouItem, { kind: "release-failed" }>;
 type WaitingWork = Extract<NeedsYouItem, { kind: "work" | "board" }>;
@@ -43,4 +44,18 @@ export function overviewNextStep(facts: {
   if (target === undefined) return { kind: "none" } as const;
   if (target.kind === "failed-release") return target;
   return { ...target, kind: ready === undefined ? "waiting" : "ready" } as const;
+}
+
+/**
+ * Where a Mate card's "Open draft ↗" goes: its own Draft where that answers, else its Preview;
+ * nothing while neither does.
+ */
+export function mateDraftAddress(
+  addresses: ReadonlyArray<AppAddress>,
+  mateProjectId: string,
+): AppAddress | undefined {
+  const own = addresses.filter(
+    (address) => address.mate?.projectId === mateProjectId && offered(address),
+  );
+  return own.find(({ kind }) => kind === "draft") ?? own.find(({ kind }) => kind === "preview");
 }

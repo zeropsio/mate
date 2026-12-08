@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronRightIcon } from "lucide-react";
+import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -11,6 +11,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { PAGE_GROUP, PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 import { MateCards, MateCardStandIn } from "~/components/zerops/system/MateCard";
 import { cn } from "~/lib/utils";
+import { previewWindowLocation } from "~/zerops/previewWindowLocation";
 
 export interface OverviewStep {
   readonly tone?: "attention" | "failed";
@@ -70,7 +71,18 @@ export function Overview({
         </Card>
       )}
       <section aria-labelledby="overview-places" className={PAGE_GROUP}>
-        <SectionHeader id="overview-places" title="Places" />
+        <SectionHeader
+          action={
+            <SectionLink
+              render={<Link {...previewWindowLocation(groupId)} rel="noreferrer" target="_blank" />}
+            >
+              Versions
+              <ArrowUpRightIcon aria-hidden="true" />
+            </SectionLink>
+          }
+          id="overview-places"
+          title="Places"
+        />
         {places}
       </section>
       {reading || mates != null ? (

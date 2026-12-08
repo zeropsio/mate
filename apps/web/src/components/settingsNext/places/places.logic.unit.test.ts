@@ -15,7 +15,13 @@ import { projectHomeFixtures } from "~/design/project-home.fixtures";
 import places from "~/design/settings-places.flow";
 import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 
-import { placeAddressRows, placesDraftRead, placesOffers, settingsPlaceRow } from "./places.logic";
+import {
+  overviewPlaceAddresses,
+  placeAddressRows,
+  placesDraftRead,
+  placesOffers,
+  settingsPlaceRow,
+} from "./places.logic";
 
 const reader = { kind: "settings", canAdd: false } as const;
 
@@ -185,4 +191,35 @@ it("SNL9: A place's live address opens its site only while its service answers, 
     ["web.example", { kind: "site", url: "https://web.example" }],
     ["api.example", undefined],
   ]);
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | offerDomain: read?.state === "ready" && read.domains.length === 0, → offerDomain: read?.domains.length === 0,
+it("SNL+1: A place's Overview block lists its first two addresses with its own domains first, counts the rest, and offers putting it on a domain only once its addresses are read without one.", () => {
+  const address = (host: string, ownDomain: boolean) => ({
+    service: "app",
+    serviceId: "app",
+    port: 80,
+    url: `https://${host}`,
+    host,
+    ownDomain,
+    state: "live" as const,
+  });
+  const zerops = [address("a.zerops.app", false), address("b.zerops.app", false)];
+  const place = settingsPlaceRow(production, { projectId: "production" });
+  const read = (state: "ready" | "reading", own: ReadonlyArray<ReturnType<typeof address>>) =>
+    ({
+      state,
+      domains: own.map(({ host, url }) => ({ domainName: host, url, face: "live" })),
+      addresses: [...own, ...zerops],
+    }) as unknown as Parameters<typeof overviewPlaceAddresses>[1];
+  const withDomain = overviewPlaceAddresses(place, read("ready", [address("shop.example", true)]));
+  expect([
+    withDomain.shown.map(({ host }) => host),
+    withDomain.more,
+    withDomain.offerDomain,
+  ]).toEqual([["shop.example", "a.zerops.app"], 1, false]);
+  const bare = overviewPlaceAddresses(place, read("ready", []));
+  expect([bare.shown.length, bare.more, bare.offerDomain]).toEqual([2, 0, true]);
+  expect(overviewPlaceAddresses(place, read("reading", [])).offerDomain).toBe(false);
+  expect(overviewPlaceAddresses(place, undefined).offerDomain).toBe(false);
 });

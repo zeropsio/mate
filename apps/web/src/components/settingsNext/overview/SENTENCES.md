@@ -12,3 +12,4 @@ next: SNPA17
 - SNPA13 — The Overview Usage link opens Usage scoped to the current project even when Limits is the saved view.
 - SNPA14 — One Overview Code row lists the repositories and opens the same project's Code tab.
 - SNPA16 — An Overview step opens the named task or change sheet on its project's Board.
+- SNPA+1 — A Settings Overview Mate card opens its own Draft where that answers, else its Preview, and offers no draft while neither answers.

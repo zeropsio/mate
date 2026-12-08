@@ -10,7 +10,10 @@ import {
   OverviewStepButton,
   type OverviewStep,
 } from "~/components/settingsNext/overview/Overview";
-import { overviewNextStep } from "~/components/settingsNext/overview/overview.logic";
+import {
+  mateDraftAddress,
+  overviewNextStep,
+} from "~/components/settingsNext/overview/overview.logic";
 import { useSettingsPlaceRows } from "~/components/settingsNext/places/useSettingsPlaceRows";
 import { useAddMateDoor } from "~/zerops/addMateDoor";
 import { useFixMates } from "~/zerops/fixMates";
@@ -24,7 +27,12 @@ import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useNeedsYou } from "~/zerops/useNeedsYou";
 import { useNowMs } from "~/zerops/useNowMs";
 import { OverviewCodeRow } from "./github/GithubRepoRows";
-import { OverviewMateCards, OverviewMateRows, OverviewPlaces } from "./project/ProjectPageBody";
+import {
+  OverviewMateCards,
+  OverviewMateDoors,
+  OverviewMateRows,
+  OverviewPlaces,
+} from "./project/ProjectPageBody";
 import { OverviewAccessView, useOverviewAccess } from "./projects/ProjectPeople";
 import { ProjectOverviewSpend } from "./projects/ProjectSpend";
 import type {
@@ -32,6 +40,7 @@ import type {
   ProjectsFlowGroup,
   ZeropsProjectsFlowProps,
 } from "./projects/ZeropsProjectsFlow";
+import { useApplicationAddresses } from "./system/useApplicationAddresses";
 import type { ApplicationPlaces } from "./system/useApplicationPlaces";
 import { ZeropsProjectsContent } from "./ZeropsProjectsPage";
 
@@ -93,6 +102,7 @@ function ProjectOverviewRead<T>({
   const { flow, groupRead, release, workReading, workRows } = application;
   const detail = useHeldHqAppDetail(groupId);
   const { rows: placeRows } = useSettingsPlaceRows(application, groupId);
+  const { addresses } = useApplicationAddresses(groupId, application);
   const tree = useAtomValue(menuTreeAtom);
   const members =
     projectMates(tree.groups, groupId) ?? (tree.undrawn.includes(groupId) ? NO_MATES : undefined);
@@ -248,6 +258,13 @@ function ProjectOverviewRead<T>({
           >
             <OverviewMateRows
               entry={entry}
+              doors={(key, projectId) => (
+                <OverviewMateDoors
+                  draftUrl={mateDraftAddress(addresses, projectId)?.url}
+                  groupId={groupId}
+                  mate={key}
+                />
+              )}
               keys={mates ?? NO_MATES}
               listed={application.listed}
               props={props}

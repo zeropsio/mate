@@ -305,6 +305,27 @@ export function placeAddressRows(
 /** An address routed or switched on that does not answer yet. */
 const PENDING_ADDRESS_WORD = "not answering yet";
 
+/** How many of a place's addresses its Overview block lists before "+n more". */
+const OVERVIEW_ADDRESSES = 2;
+
+/**
+ * A place's block on the Overview: its first addresses (own domains first), how many more its
+ * page holds, and whether to offer putting it on a domain, once its addresses are read without one.
+ */
+export function overviewPlaceAddresses(place: SettingsPlaceRow, read: PlaceAddresses | undefined) {
+  const rows = placeAddressRows(
+    read?.addresses ?? place.doors ?? [],
+    read?.domains ?? [],
+    place.answering,
+    true,
+  );
+  return {
+    shown: rows.slice(0, OVERVIEW_ADDRESSES),
+    more: Math.max(0, rows.length - OVERVIEW_ADDRESSES),
+    offerDomain: read?.state === "ready" && read.domains.length === 0,
+  };
+}
+
 function domainNeedsRecords(domain: AddressDomain) {
   return domain.face === "dns" || domain.face === "elsewhere";
 }

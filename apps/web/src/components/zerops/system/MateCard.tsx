@@ -35,22 +35,35 @@ export function MateCardStandIn() {
   );
 }
 
-/** One press to the Mate's settings, with the same height whether its line is present or absent. */
+/**
+ * One press to the Mate's settings, with the same height whether its line is present or absent.
+ * Its `doors` stand at the end of its first line, beside the press and never inside it.
+ */
 export function MateCard({
   name,
   face,
   line,
   press,
   coming,
+  doors,
 }: {
   readonly name: string;
   readonly face: ReactNode;
   readonly line?: ReactNode;
   readonly press: ReactElement;
   readonly coming?: "working" | "stopped";
+  readonly doors?: ReactNode;
 }) {
   return (
-    <li aria-busy={coming === "working" || undefined} className="min-w-0">
+    <li aria-busy={coming === "working" || undefined} className="relative min-w-0">
+      {doors == null ? null : (
+        <span
+          className="absolute end-3 top-2.5 z-10 flex items-center gap-x-1"
+          data-mate-card-doors=""
+        >
+          {doors}
+        </span>
+      )}
       <Card
         className={CARD}
         data-face-card-press=""
@@ -66,7 +79,14 @@ export function MateCard({
             {face}
           </span>
           <span className="grid min-w-0 gap-0.5">
-            <span className="truncate text-emphasis leading-5 font-medium text-foreground">
+            <span
+              // The doors stand over the card's end: its name stops short of them.
+              className={cn(
+                "truncate text-emphasis leading-5 font-medium text-foreground",
+                doors != null && "pe-36",
+              )}
+              data-mate-card-name=""
+            >
               {name}
             </span>
             {line == null ? null : (

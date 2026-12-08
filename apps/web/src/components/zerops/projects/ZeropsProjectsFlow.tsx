@@ -123,6 +123,8 @@ export type MateRenderOptions = {
   | {
       readonly layout: "page-card";
       readonly press: ReactElement;
+      /** Its quick doors at the end of its first line (Open draft ↗ · Vault). */
+      readonly doors?: ReactNode;
     }
 );
 
