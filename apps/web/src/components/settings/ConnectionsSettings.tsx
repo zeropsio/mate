@@ -11,7 +11,7 @@ import { Link } from "@tanstack/react-router";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
 
 const NONE = Atom.make(null);
-const UNREAD_PLACES = Atom.make<ProjectPlacesRead>({ read: "unread", places: [] });
+const UNREAD_PLACES = Atom.make<ProjectPlacesRead>({ read: "unread", places: [], delivered: [] });
 
 /**
  * Settings › Environments: every shared environment of every application, each Stage and the

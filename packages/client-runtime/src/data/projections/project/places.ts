@@ -7,7 +7,7 @@ import type { ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import type { ProjectPlace, ProjectPlacesRead } from "./index.ts";
 
-const UNREAD: ProjectPlacesRead = { read: "unread", places: [] };
+const UNREAD: ProjectPlacesRead = { read: "unread", places: [], delivered: [] };
 const DEV: ProjectPlace = { kind: "dev" };
 
 export function projectPlacesOf(
@@ -21,17 +21,24 @@ export function projectPlacesOf(
     environment: { readonly id: string; readonly name: string },
     kind: "stage" | "production",
   ): ProjectPlace => ({ kind, environmentId: environment.id, name: environment.name });
+  const stages = delivered.flatMap((environment) =>
+    environment.tier === "stage" ? [{ environment, stage: place(environment, "stage") }] : [],
+  );
+  const productions = [
+    ...delivered.flatMap((environment) =>
+      environment.tier === "production" ? [place(environment, "production")] : [],
+    ),
+    ...(outside === undefined ? [] : [place(outside, "production")]),
+  ];
   return {
     read: "answered",
-    places: [
-      DEV,
-      ...delivered.flatMap((environment) =>
-        environment.tier === "stage" ? [place(environment, "stage")] : [],
+    places: [DEV, ...stages.map(({ stage }) => stage), ...productions],
+    // A merge adds to main: a Stage that builds another branch never receives it.
+    delivered: [
+      ...stages.flatMap(({ environment, stage }) =>
+        environment.sources.includes("main") ? [stage] : [],
       ),
-      ...delivered.flatMap((environment) =>
-        environment.tier === "production" ? [place(environment, "production")] : [],
-      ),
-      ...(outside === undefined ? [] : [place(outside, "production")]),
+      ...productions,
     ],
   };
 }

@@ -13,13 +13,18 @@ const scope = hqAppsScope(ORG);
 const event = (store: AccountStore, streamEvent: StreamEvent) =>
   store.dispatch({ kind: "stream", key: scope, now: 0, event: streamEvent });
 
-const environment = (id: string, tier: "stage" | "production", order: number) => ({
+const environment = (
+  id: string,
+  tier: "stage" | "production",
+  order: number,
+  sources: ReadonlyArray<string> = ["main"],
+) => ({
   id: HqEnvironmentId.make(id),
   name: id,
   tier,
   target: { kind: "zerops" as const, projectId: ProjectId.make(id) },
   jobs: [],
-  sources: ["main"],
+  sources: [...sources],
   order,
   keyHeld: true,
   keyInvalid: false,
@@ -75,5 +80,20 @@ it("PJ266: A project's places are Dev, then each Stage in HQ's declared order, t
     "demo",
     "live",
   ]);
-  expect(placesOf("untold")).toEqual({ read: "unread", places: [] });
+  expect(placesOf("untold")).toEqual({ read: "unread", places: [], delivered: [] });
+});
+
+// witness: packages/client-runtime/src/data/projections/project/places.ts | environment.sources.includes("main") ? [stage] : [] → [stage]
+it("PJ+1: Where a merged change is delivered is each Stage that builds main, in HQ's order, then Production; a Stage that builds another branch is not one; breaks: Merge promises a Stage build where that Stage never receives main", () => {
+  const { delivered } = placesOf([
+    environment("live", "production", 4, ["release"]),
+    environment("beta", "stage", 3, ["beta"]),
+    environment("demo", "stage", 2),
+    environment("qa", "stage", 1, ["main", "beta"]),
+  ]);
+  expect(delivered.map((place) => (place.kind === "dev" ? "dev" : place.environmentId))).toEqual([
+    "qa",
+    "demo",
+    "live",
+  ]);
 });

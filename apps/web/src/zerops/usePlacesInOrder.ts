@@ -7,7 +7,7 @@ import { useMemo } from "react";
 
 import { useAccountOrgId, useProjection } from "./ZeropsAccountData";
 
-const UNREAD_PLACES = Atom.make<ProjectPlacesRead>({ read: "unread", places: [] });
+const UNREAD_PLACES = Atom.make<ProjectPlacesRead>({ read: "unread", places: [], delivered: [] });
 
 /**
  * Puts an application's place rows (keyed by HQ's environment id) in the project's one order of

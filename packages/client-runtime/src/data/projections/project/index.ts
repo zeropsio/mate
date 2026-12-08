@@ -60,6 +60,11 @@ export interface ProjectPlacesRead {
   /** Whether HQ has told the application's environments; an unread project lists no place. */
   readonly read: "unread" | "answered";
   readonly places: ReadonlyArray<ProjectPlace>;
+  /**
+   * View `delivered`: where a merged change is delivered, in the same order: each Stage that
+   * builds `main`, then Production. Dev is never one.
+   */
+  readonly delivered: ReadonlyArray<ProjectPlace>;
 }
 
 /**
@@ -203,9 +208,15 @@ export const projectPlaces: Projection<HqAppKey, ProjectPlacesRead> = {
   derive: projectPlacesOf,
   equals: (left, right) =>
     left.read === right.read &&
-    left.places.length === right.places.length &&
-    left.places.every((place, index) => samePlace(place, right.places[index])),
+    samePlaces(left.places, right.places) &&
+    samePlaces(left.delivered, right.delivered),
 };
+
+function samePlaces(left: ReadonlyArray<ProjectPlace>, right: ReadonlyArray<ProjectPlace>) {
+  return (
+    left.length === right.length && left.every((place, index) => samePlace(place, right[index]))
+  );
+}
 
 function samePlace(
   left: ProjectPlacesRead["places"][number],
