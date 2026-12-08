@@ -555,7 +555,10 @@ const stageSetup = {
 const wizzard = { ...example, places: [production], information: WeatherInformation, stageSetup };
 const runs = (said: string) => ({ kind: "runs", said }) as const;
 const lacks = { kind: "lacks" } as const;
-/** Harbor's places side by side: Production runs a cache neither Stage has, Juno's Dev a pool beside its computer. */
+/**
+ * Harbor's places side by side: Production runs a cache neither Stage has, Juno's Dev a pool
+ * beside its computer.
+ */
 const harborServices = (
   <ServicesByPlaceView
     spend={harborSpend}

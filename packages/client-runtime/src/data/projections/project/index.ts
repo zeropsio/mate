@@ -226,7 +226,8 @@ function placeTableProject(
  * computers, the services its recipe declares. Question: what does each place of this project
  * run, side by side, and where does each place's and each Mate's cost stand? Unread until HQ told
  * the environments and the Mates; none where fewer than two places run something. Demand:
- * navigation, the organization's Zerops listing, and each place's use while its band shows it.
+ * navigation, the project's `app-detail`, the organization's Zerops listing, and each place's use
+ * while its band shows it.
  */
 export const projectServicesByPlace: Projection<HqAppKey, ServicesByPlace | undefined> = {
   name: "projectServicesByPlace",

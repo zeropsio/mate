@@ -7,6 +7,7 @@ import {
 } from "@t3tools/client-runtime/data/projections/project";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { Atom } from "effect/reactivity";
+import type { ComponentProps } from "react";
 
 import { Card } from "~/components/ui/card";
 import { List } from "~/components/ui/list";
@@ -23,12 +24,10 @@ import {
 import { Text } from "~/components/ui/text";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 
-/** What each place and each Mate cost over the last 30 days, as the bands say it (`placeTotals`). */
-interface PlaceCosts {
-  readonly devUsd: number;
-  readonly byProject: Readonly<Record<string, number>>;
-  readonly byMate: Readonly<Record<string, number>>;
-}
+import type { PlacesView } from "./PlacesView";
+
+/** What each place and each Mate cost: the bands' own figures (`placeTotals`). */
+type Spend = ComponentProps<typeof PlacesView>["spend"];
 
 const NO_TABLE = Atom.make<ServicesByPlace | undefined>(undefined);
 
@@ -38,7 +37,7 @@ export function ServicesByPlaceRead({
   spend,
 }: {
   readonly groupId: string;
-  readonly spend: PlaceCosts | undefined;
+  readonly spend: Spend;
 }) {
   const orgId = useAccountOrgId();
   const table = useProjection(
@@ -50,7 +49,7 @@ export function ServicesByPlaceRead({
 }
 
 /** A column's cost: Dev's or its project's, none while it is not known. */
-function columnCost(column: ServicesByPlaceColumn, spend: PlaceCosts | undefined) {
+function columnCost(column: ServicesByPlaceColumn, spend: Spend) {
   const usd =
     spend === undefined || column.cost === undefined
       ? undefined
@@ -89,19 +88,10 @@ function CellWords({
 const mateCost = (
   row: ServicesByPlaceRow,
   column: ServicesByPlaceColumn | undefined,
-  spend: PlaceCosts | undefined,
+  spend: Spend,
 ) => (row.mate === undefined || column?.cost?.kind !== "dev" ? undefined : spend?.byMate[row.mate]);
 
 const COST_ROW = "Last 30 days";
-
-/** A row's name: a Mate's, or a service's hostname. */
-function RowTitle({ row }: { readonly row: ServicesByPlaceRow }) {
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      <Text variant="heading">{row.title}</Text>
-    </span>
-  );
-}
 
 /**
  * What each place runs, side by side: where Places is `@2xl` wide (the width at which its bands
@@ -113,7 +103,7 @@ export function ServicesByPlaceView({
   spend,
 }: {
   readonly table: ServicesByPlace;
-  readonly spend: PlaceCosts | undefined;
+  readonly spend: Spend;
 }) {
   const { columns, rows } = table;
   const costs = spend !== undefined;
@@ -132,7 +122,7 @@ export function ServicesByPlaceView({
               key={row.key}
             >
               <span className="flex min-w-0 items-center gap-2">
-                <RowTitle row={row} />
+                <Text variant="heading">{row.title}</Text>
                 {row.type === undefined ? null : <Text variant="note">{row.type}</Text>}
               </span>
               {row.cells.map((cell, at) => (
@@ -184,7 +174,7 @@ export function ServicesByPlaceView({
             {rows.map((row) => (
               <TableRow data-services-by-place-row={row.key} key={row.key}>
                 <TableCell className="align-top">
-                  <RowTitle row={row} />
+                  <Text variant="heading">{row.title}</Text>
                   {row.type === undefined ? null : (
                     <Text render={<div />} variant="note">
                       {row.type}

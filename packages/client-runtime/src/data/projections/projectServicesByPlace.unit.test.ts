@@ -32,7 +32,7 @@ const kinds = (table: ReturnType<typeof servicesByPlace>) =>
   ]);
 
 // witness: packages/client-runtime/src/data/projections/project/servicesByPlace.ts | ...new Set([...input.application, ...runs.flat().map(({ hostname }) => hostname)]), → ...new Set([...runs.flat().map(({ hostname }) => hostname), ...input.application]),
-it("PJ+1: Services by place sets each service of the application in its order beside what Dev, each Stage and Production run of it, and a dash where a place runs none; breaks: a service Stage lacks reads as running there, or the rows lose the application's order", () => {
+it("PJ264: Services by place sets each service of the application in its order beside what Dev, each Stage and Production run of it, and a dash where a place runs none; breaks: a service Stage lacks reads as running there, or the rows lose the application's order", () => {
   const dev: PlaceTableColumn = {
     key: "dev",
     title: "Dev",
@@ -64,7 +64,7 @@ it("PJ+1: Services by place sets each service of the application in its order be
 });
 
 // witness: packages/client-runtime/src/data/projections/project/servicesByPlace.ts | column.projects.some((project) => servicesOf(project).length > 0), → column.projects.some((project) => servicesOf(project).some(({ computer }) => !computer)),
-it("PJ+2: Services by place gives each Mate in Dev its own row reading its computer, and a place with no Zerops project a column with nothing in it; breaks: a team whose Mates run only their computers loses the table, or a Git Stage reads as running a service", () => {
+it("PJ265: Services by place gives each Mate in Dev its own row reading its computer, and a place with no Zerops project a column with nothing in it; breaks: a team whose Mates run only their computers loses the table, or a Git Stage reads as running a service", () => {
   const mates = ["rw", "dispo", "auto"];
   const table = servicesByPlace({
     application: ["api", "web"],

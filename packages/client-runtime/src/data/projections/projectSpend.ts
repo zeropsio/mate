@@ -400,7 +400,7 @@ export interface PlaceTotals {
   readonly devUsd: number;
   /** Each Stage's and Production's Zerops project, by its id. */
   readonly byProject: Readonly<Record<string, number>>;
-  /** Each Mate's own Zerops project, its compute alone, by its id; Dev's tokens stay in `devUsd`. */
+  /** Each Mate's own Zerops project, its compute alone, by its id; the tokens stay in `devUsd`. */
   readonly byMate: Readonly<Record<string, number>>;
 }
 
@@ -408,7 +408,8 @@ export interface PlaceTotals {
  * What each place of a project cost over the 30 days its Spend door says (`spendState`), from the
  * same compute read and tokens: each Stage and Production its project's compute, Dev its Mates'
  * compute with every model token, so the places add up to the door's figure, and each Mate its own
- * project's compute. Nothing until the door's figure is known: a viewer billing or HQ refuses sees no place's cost, never a zero.
+ * project's compute. Nothing until the door's figure is known: a viewer billing or HQ refuses sees
+ * no place's cost, never a zero.
  */
 export function placeTotals(
   parts: SpendParts,
