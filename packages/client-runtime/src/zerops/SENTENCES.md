@@ -1,4 +1,4 @@
-next: ZV571
+next: ZV572
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -398,3 +398,4 @@ next: ZV571
 - ZV568 — While a roll back goes out, the version slot holds the version on its way wearing the working mark, and Release holds only its steps; breaks: the chip shows the version on its way without the working mark, as if production already ran it
 - ZV569 — In a project with several Mates the pill names the current Mate in its part and the project in the project's, and the project's mark (its Mates' faces) stands for the project's name; breaks: the mark says nothing to a reader who cannot see the faces
 - ZV570 — However narrow the pill, the project's part holds its name or its mark, and after it the version or nothing: never an empty part and never a version alone; breaks: on a 390 phone with no version yet the project's part folds to an empty capsule cut by the pill's end
+- ZV571 — The place words name Dev, the Mates' own projects, apart from Draft, Preview, Stage and Production; breaks: the band holding each Mate's Draft and Preview reads as one of the places it holds or follows

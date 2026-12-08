@@ -39,8 +39,12 @@ export const PHASE_WORDS = {
   production: STOP_WORDS[3],
 } as const;
 
-/** The places by their own names, where a surface names the place rather than the stop. */
+/**
+ * The places by their own names, where a surface names the place rather than the stop. Dev is the
+ * place made of the Mates' own projects, each running its Mate's Draft and Preview.
+ */
 export const PLACE_WORDS = {
+  dev: "Dev",
   draft: "Draft",
   preview: "Preview",
   stage: "Stage",

@@ -12,6 +12,8 @@
 - An **environment** is a place an application's code runs. A Mate is for development, **stage**
   follows merged work, and **production** runs a release. A Mate's **Preview** runs the latest
   accepted version. Accept starts the **Preview build**.
+- **Dev** is the place made of the Mates' own Zerops projects; each runs its Mate's Draft and
+  Preview. Work moves Dev → Stage → Production.
 - A **dev pool** is the Zerops Swarm service a part's development runs in, beside the part's stage.
   A **dev service** is the older shape, one always-on container all branches share; existing ones
   keep working.

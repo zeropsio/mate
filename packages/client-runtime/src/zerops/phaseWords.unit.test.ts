@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { WORK_PLACE_WORDS, WORK_PRESS_WORDS } from "./phaseWords.ts";
+import { PLACE_WORDS, WORK_PLACE_WORDS, WORK_PRESS_WORDS } from "./phaseWords.ts";
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | first: "Not live yet", → first: "Production",
 it("ZV510: The place words distinguish Stage at the live version from first production", () => {
@@ -23,4 +23,11 @@ it("ZV510: The place words distinguish Stage at the live version from first prod
     "Not live yet",
     "Put it live…",
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/phaseWords.ts | dev: "Dev", → dev: "Draft",
+it("ZV571: The place words name Dev, the Mates' own projects, apart from Draft, Preview, Stage and Production; breaks: the band holding each Mate's Draft and Preview reads as one of the places it holds or follows", () => {
+  const places = ["dev", "draft", "preview", "stage", "production"] as const;
+  expect(Object.keys(PLACE_WORDS).toSorted()).toEqual([...places].toSorted());
+  expect(new Set(places.map((place) => PLACE_WORDS[place])).size).toBe(places.length);
 });
