@@ -29,6 +29,7 @@ import {
   TabletIcon,
   XIcon,
 } from "lucide-react";
+import { useLocation } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
@@ -424,8 +425,14 @@ function OverApp({ shown }: { readonly shown: BrowserOverApp }) {
   );
 }
 
-/** The browser full screen over the app, where a page without a side panel opened an address. */
+/**
+ * The browser full screen over the app, where a page without a side panel opened an address. It
+ * covers the page it was opened over: a press that opens another page (What changed's Draft, its
+ * base) ends it.
+ */
 export function BrowserOverAppHost() {
   const shown = useBrowserOverApp((state) => state.shown);
+  const pathname = useLocation({ select: (location) => location.pathname });
+  useEffect(() => useBrowserOverApp.getState().close(), [pathname]);
   return shown === null ? null : <OverApp key={shown.groupId} shown={shown} />;
 }

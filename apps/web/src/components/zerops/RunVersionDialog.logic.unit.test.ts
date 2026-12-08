@@ -1,6 +1,14 @@
+// @vitest-environment happy-dom
+
 import { runDialog, type RunDialog } from "@t3tools/client-runtime/zerops";
 import { ZeropsUserId, type ZeropsVersionRun } from "@t3tools/contracts";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { assert, expect, it } from "vite-plus/test";
+
+import { legacyStateElement } from "~/design/mount";
+import { runVersionFixtures } from "~/design/run-version.fixtures";
+import { RunVersionDialog } from "./RunVersionDialog";
 import { fullRunOffer, runVersionStartSteps } from "./RunVersionDialog.logic.ts";
 
 // witness: apps/web/src/components/zerops/RunVersionDialog.logic.ts | const current = phase === undefined ? -1 : RUN_PHASES.indexOf(phase); → const current = RUN_PHASES.indexOf(phase ?? "place");
@@ -111,5 +119,47 @@ it("MN225: The full dialog names holders by title and offers Run it again only a
       ]);
       expect(runDialog(state, { kind: "again" })).toEqual(freed ? { kind: "confirm" } : blocked);
     }
+  }
+});
+
+// witness: apps/web/src/components/zerops/RunVersionDialog.tsx | onOpenAddress(url); → onClose?.();
+it("MN+1: A running version's Open closes the run dialog and opens its address where the dialog's holder opens addresses", async () => {
+  const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
+    configurable: true,
+    value: true,
+  });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const opened: string[] = [];
+  let closed = 0;
+  try {
+    await act(() => {
+      root.render(
+        legacyStateElement(
+          createElement(RunVersionDialog, {
+            ...runVersionFixtures["H-running"],
+            onClose: () => {
+              closed += 1;
+            },
+            onOpenAddress: (url) => opened.push(url),
+          }),
+          { viewer: { user: null, activeOrganization: null } },
+        ),
+      );
+    });
+    const open = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (button) => button.textContent === "Open",
+    );
+    assert(open !== undefined, "the running version offers Open");
+    const address = open.parentElement?.querySelector("a")?.getAttribute("href");
+    await act(() => open.click());
+    expect(closed).toBe(1);
+    expect(opened).toEqual([address]);
+  } finally {
+    await act(() => root.unmount());
+    container.remove();
+    if (actFlag) Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", actFlag);
+    else Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   }
 });

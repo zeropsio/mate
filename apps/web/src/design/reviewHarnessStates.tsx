@@ -1076,8 +1076,7 @@ export function ChangeKitState({
       versionRuns={
         versionsOpen
           ? {
-              groupId: KIT_LINK.appId,
-              projectId: value.change.mateProjectId,
+              onOpenAddress: () => {},
               offer: (number) =>
                 runVersionOffer({
                   viewerId,

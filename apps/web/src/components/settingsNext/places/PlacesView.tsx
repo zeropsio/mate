@@ -279,8 +279,6 @@ function PlaceStandingRow({
     return (
       <Row
         {...shared}
-        control={control}
-        controlStays
         meta={
           <span className="flex items-center gap-3">
             {row.since}

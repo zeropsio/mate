@@ -319,3 +319,4 @@ next: MN538
 - MN535 — A change whose Work HQ has not said, or says is unknown, stands in no lane of the Board, while the changes whose Work is said keep theirs; breaks: an accepted change whose Work is not read yet reads In progress
 - MN536 — A task its Mate answered without a change says Replied at In progress in that stop's own ink, as the pill and the Board stand it, never the ink of what waits on the reader; breaks: the task's heading and capsule are amber while the pill shows the same task blue
 - MN537 — Delete names every repository it removes, with its role; breaks: Delete removes a utility's copy without saying it, or loses the setup files
+- MN+1 — A running version's Open closes the run dialog and opens its address where the dialog's holder opens addresses

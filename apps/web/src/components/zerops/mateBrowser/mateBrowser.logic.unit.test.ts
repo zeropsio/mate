@@ -1,5 +1,21 @@
+// @vitest-environment happy-dom
+
 import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/zerops";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { act, createElement, Fragment } from "react";
+import { createRoot } from "react-dom/client";
 import { expect, it } from "vite-plus/test";
+
+import { legacyStateElement } from "~/design/mount";
+import { useBrowserOverApp } from "~/zerops/browserOverApp";
+import { BrowserOverAppHost } from "./MateBrowser";
 
 import { previewFrameNavigation } from "~/zerops/previewFrame";
 import { browserVersions, browserView } from "./mateBrowser.logic";
@@ -107,5 +123,60 @@ it("MB+5: The browser frame uses the exact address when the service type is dyna
   const url = "https://sprig.example/notes?filter=recent%20picks#intro";
   for (const serviceType of ["alpine/nodejs@22", "php-nginx@8.4", undefined]) {
     expect(previewFrameNavigation({ url, serviceType, versionKey: "new" }, 1).src).toBe(url);
+  }
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/MateBrowser.tsx | useEffect(() => useBrowserOverApp.getState().close(), [pathname]); → useEffect(() => {}, [pathname]);
+it("MB+6: The browser over the app ends when a press opens another page under it.", async () => {
+  const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
+    configurable: true,
+    value: true,
+  });
+  const root = createRootRoute({
+    component: () =>
+      createElement(Fragment, null, createElement(Outlet), createElement(BrowserOverAppHost)),
+  });
+  const page = (path: string) => createRoute({ getParentRoute: () => root, path });
+  const router = createRouter({
+    routeTree: root.addChildren([
+      page("/group/$groupId/settings"),
+      page("/change/$groupId/$repository/$number"),
+    ]),
+    history: createMemoryHistory({ initialEntries: ["/group/sprig/settings?tab=places"] }),
+  });
+  const container = document.body.appendChild(document.createElement("div"));
+  const view = createRoot(container);
+  try {
+    await act(() => {
+      view.render(
+        legacyStateElement(createElement(RouterProvider, { router }), {
+          viewer: { user: null, activeOrganization: null },
+        }),
+      );
+    });
+    await act(() => useBrowserOverApp.getState().open("sprig", stage.url));
+    await act(() =>
+      router.navigate({
+        to: "/group/$groupId/settings",
+        params: { groupId: "sprig" },
+        search: { tab: "mates" },
+      }),
+    );
+    expect(useBrowserOverApp.getState().shown).toEqual({ groupId: "sprig", url: stage.url });
+
+    await act(() =>
+      router.navigate({
+        to: "/change/$groupId/$repository/$number",
+        params: { groupId: "sprig", repository: "web", number: "4" },
+      }),
+    );
+    expect(useBrowserOverApp.getState().shown).toBeNull();
+  } finally {
+    useBrowserOverApp.getState().close();
+    await act(() => view.unmount());
+    container.remove();
+    if (actFlag) Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", actFlag);
+    else Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   }
 });

@@ -333,6 +333,7 @@ function AdmittedChangeReview({
   const chatWorking = draftChatWorking(workLines, change.repo, change.number, (id) =>
     chatsWorking.has(id),
   );
+  const openAddress = useOpenAddressForMates();
   const versionRuns = useReviewVersionRuns({
     change,
     changes,
@@ -342,11 +343,13 @@ function AdmittedChangeReview({
     mateName,
     nameOf,
     address: hqAddress,
-    onOpenPanel: props.onClose,
+    onOpenAddress: (url) => {
+      props.onClose?.();
+      openAddress(change.appId, [change.mateProjectId], url);
+    },
   });
   const previews = useMatePreview(change.appId, change.mateProjectId);
   const openDraftSite = useOpenDraftSite(change.mateProjectId);
-  const openAddress = useOpenAddressForMates();
   const application = useApplicationPlaces(change.appId);
   const { addresses } = useApplicationAddresses(change.appId, application);
   const preview = reviewPreviewOf(link, previews);
@@ -582,12 +585,10 @@ const NO_RUNS: ReadonlyArray<ZeropsVersionRun> = [];
 type VersionSummary = ChangeReviewLook["versions"][number];
 
 interface ReviewVersionRuns {
-  readonly groupId: string;
-  readonly projectId: string;
   readonly offer: (number: number) => RunVersionOffer | null;
   readonly start: (version: VersionSummary) => void;
   readonly stop: (runId: string) => void;
-  readonly onOpenPanel?: (() => void) | undefined;
+  readonly onOpenAddress: (url: string) => void;
 }
 
 function useReviewVersionRuns({
@@ -599,7 +600,7 @@ function useReviewVersionRuns({
   mateName,
   nameOf,
   address,
-  onOpenPanel,
+  onOpenAddress,
 }: {
   readonly change: HqChange;
   readonly changes: HqAppDetailRead["changes"];
@@ -609,7 +610,7 @@ function useReviewVersionRuns({
   readonly mateName: string;
   readonly nameOf: (id: string) => string | undefined;
   readonly address: string | undefined;
-  readonly onOpenPanel: (() => void) | undefined;
+  readonly onOpenAddress: (url: string) => void;
 }) {
   const { environmentId, supported, runs } = source;
   const commands = useRunVersionCommands();
@@ -655,9 +656,7 @@ function useReviewVersionRuns({
   const reads = useRunVersionReads(requests);
   const isEligible = supported && runs !== undefined;
   const controls: ReviewVersionRuns = {
-    groupId: change.appId,
-    projectId: change.mateProjectId,
-    onOpenPanel,
+    onOpenAddress,
     offer: (number) => {
       const read = reads.forVersion({ link, version: number });
       const version =
@@ -754,6 +753,7 @@ function useReviewVersionRuns({
           mateName={mateName}
           nameOf={nameOf}
           onClose={() => setSelected(undefined)}
+          onOpenAddress={onOpenAddress}
           origin={thread === undefined ? undefined : ConversationId.make(thread.id)}
           viewerId={viewerId}
           problem={problem}
@@ -773,6 +773,7 @@ function LiveVersionRun({
   mateName,
   nameOf,
   onClose,
+  onOpenAddress,
   origin,
   viewerId,
   problem,
@@ -787,6 +788,7 @@ function LiveVersionRun({
   readonly mateName: string;
   readonly nameOf: (id: string) => string | undefined;
   readonly onClose: () => void;
+  readonly onOpenAddress: (url: string) => void;
   readonly origin: ConversationId | undefined;
   readonly viewerId: ZeropsUserId;
   readonly problem: string | undefined;
@@ -857,8 +859,6 @@ function LiveVersionRun({
     <RunVersionDialog
       state={state}
       version={version ?? summary}
-      groupId={change.appId}
-      projectId={projectId}
       mateName={mateName}
       viewerId={viewerId}
       runs={liveRuns}
@@ -885,6 +885,7 @@ function LiveVersionRun({
       replacement={replacement}
       stopFailure={stopFailure}
       onClose={() => dispatch({ kind: "close" })}
+      onOpenAddress={onOpenAddress}
       onAgain={() => dispatch({ kind: "again" })}
       onStop={(runId) => {
         setStopFailure(undefined);
@@ -968,9 +969,7 @@ function VersionRunPresses({
         <RunVersionOpen
           key={address.key}
           address={address}
-          groupId={controls.groupId}
-          projectId={controls.projectId}
-          onOpenPanel={controls.onOpenPanel}
+          onOpen={controls.onOpenAddress}
           size="sm"
         />
       ))}

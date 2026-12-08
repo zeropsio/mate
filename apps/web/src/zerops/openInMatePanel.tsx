@@ -1,7 +1,7 @@
 import { addressOpenTarget, type AppAddress } from "@t3tools/client-runtime/zerops";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useParams } from "@tanstack/react-router";
-import { createContext, useCallback, type ReactNode } from "react";
+import { useCallback } from "react";
 
 import { useRightPanelStore } from "../rightPanelStore";
 import { openBrowserOverApp } from "./browserOverApp";
@@ -11,9 +11,7 @@ import { useOpenMate } from "./useOpenMate";
 import { useEnvironmentProjectRef } from "./useZeropsFeeds";
 
 /** An address offered by the application, with the Mates that can show it in a panel. */
-export type OpenInMatePanel = (groupId: string, mates: ReadonlyArray<string>, url: string) => void;
-
-export const OpenInMatePanelContext = createContext<OpenInMatePanel | null>(null);
+type OpenInMatePanel = (groupId: string, mates: ReadonlyArray<string>, url: string) => void;
 
 function useCurrentConversation() {
   const conversation = useParams({
@@ -48,11 +46,6 @@ export function useOpenAddressForMates(): OpenInMatePanel {
     },
     [conversation, projectId],
   );
-}
-
-export function OpenInMatePanelProvider({ children }: { readonly children: ReactNode }) {
-  const open = useOpenAddressForMates();
-  return <OpenInMatePanelContext value={open}>{children}</OpenInMatePanelContext>;
 }
 
 /** Opens what a press on a draft opens (`draftOpening`) in the conversation's panel. */

@@ -64,7 +64,6 @@ import {
 import { RunningNowFixture } from "~/zerops/activity/useRunningNow";
 import type { ZeropsMateDirectory } from "~/zerops/mateIdentities";
 import { useNewMateDialog } from "~/zerops/newMate";
-import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
 import { recoveryOwnerOf, type RecoveryInvocation } from "~/zerops/recoveryOutcomes";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import { allCandidateListingAtom } from "~/zerops/useZeropsCandidates";
@@ -468,18 +467,16 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
         <AccountStoreContext value={account === null ? null : store}>
           <AccountDataContext value={account}>
             <AccountOperationsContext value={operations}>
-              <OpenInMatePanelContext value={ignore}>
-                <RunningNowFixture value={running === undefined ? null : (id) => running[id] ?? []}>
-                  <FixtureArrivals
-                    arrivals={arrivals}
-                    registry={registry}
-                    seeds={atomSeeds?.stopServices}
-                    store={store}
-                  >
-                    {view}
-                  </FixtureArrivals>
-                </RunningNowFixture>
-              </OpenInMatePanelContext>
+              <RunningNowFixture value={running === undefined ? null : (id) => running[id] ?? []}>
+                <FixtureArrivals
+                  arrivals={arrivals}
+                  registry={registry}
+                  seeds={atomSeeds?.stopServices}
+                  store={store}
+                >
+                  {view}
+                </FixtureArrivals>
+              </RunningNowFixture>
             </AccountOperationsContext>
           </AccountDataContext>
         </AccountStoreContext>

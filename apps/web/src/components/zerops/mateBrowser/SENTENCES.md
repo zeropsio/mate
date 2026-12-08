@@ -5,3 +5,4 @@ next: MB+
 - MB+3 — The Mate bar offers each version once, with every address it answers at, named without its host.
 - MB+4 — A static Preview, Stage or Production frame loads a distinct URL for each version and manual reload.
 - MB+5 — The browser frame uses the exact address when the service type is dynamic or unknown.
+- MB+6 — The browser over the app ends when a press opens another page under it.

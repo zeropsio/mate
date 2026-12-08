@@ -8,7 +8,6 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import type { ZeropsVersionRun } from "@t3tools/contracts";
 import { ExternalLinkIcon } from "lucide-react";
-import { use } from "react";
 
 import { Button, type ButtonSize } from "~/components/ui/button";
 import {
@@ -23,7 +22,6 @@ import {
 import { RealName } from "~/components/ui/real-name";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
-import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
 import { ProcessSteps } from "./primitives";
 import {
   fullRunOffer,
@@ -31,27 +29,17 @@ import {
   type RunVersionHolderReads,
 } from "./RunVersionDialog.logic";
 
+/** A running version's address: opened where its holder opens addresses, or in a new tab. */
 export function RunVersionOpen({
   address,
-  groupId,
-  projectId,
   size = "md",
-  onOpenPanel,
+  onOpen,
 }: {
   readonly address: AppAddress;
-  readonly groupId: string;
-  readonly projectId: string;
   readonly size?: ButtonSize;
-  readonly onOpenPanel?: (() => void) | undefined;
+  readonly onOpen: ((url: string) => void) | undefined;
 }) {
-  const openInPanel = use(OpenInMatePanelContext);
-  const open =
-    openInPanel === null
-      ? undefined
-      : () => {
-          onOpenPanel?.();
-          openInPanel(groupId, [projectId], address.url);
-        };
+  const open = onOpen === undefined ? undefined : () => onOpen(address.url);
   return (
     <span className="inline-flex shrink-0 items-center gap-1">
       <Button onClick={open} size={size} title={address.host} variant="secondary">
@@ -98,8 +86,6 @@ function warningWords(warning: RunWarning, mate: string) {
 export interface RunVersionDialogProps {
   readonly state: Exclude<RunDialog, { kind: "closed" }>;
   readonly version: RunVersionLabel;
-  readonly groupId: string;
-  readonly projectId: string;
   readonly mateName: string;
   readonly warnings: ReadonlyArray<RunWarning>;
   readonly runs: ReadonlyArray<ZeropsVersionRun>;
@@ -111,13 +97,13 @@ export interface RunVersionDialogProps {
   readonly onStop?: (runId: string) => void;
   readonly onAgain?: () => void;
   readonly onClose?: () => void;
+  /** Opens a running version's address; the dialog closes first. */
+  readonly onOpenAddress?: (url: string) => void;
 }
 
 export function RunVersionDialog({
   state,
   version,
-  groupId,
-  projectId,
   mateName,
   warnings,
   runs,
@@ -129,6 +115,7 @@ export function RunVersionDialog({
   onStop,
   onAgain,
   onClose,
+  onOpenAddress,
 }: RunVersionDialogProps) {
   const label = versionRunLabel({ ...version, title: `“${version.title}”` });
   const run =
@@ -206,9 +193,14 @@ export function RunVersionDialog({
           control={
             <RunVersionOpen
               address={address}
-              groupId={groupId}
-              projectId={projectId}
-              onOpenPanel={onClose}
+              onOpen={
+                onOpenAddress === undefined
+                  ? undefined
+                  : (url) => {
+                      onClose?.();
+                      onOpenAddress(url);
+                    }
+              }
               size="sm"
             />
           }
