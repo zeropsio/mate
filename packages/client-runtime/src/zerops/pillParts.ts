@@ -67,7 +67,6 @@ export interface PillLevelPart {
 
 export interface PillReleasePart {
   readonly id: "release";
-  readonly release: MateBarRelease;
   readonly slots: ReadonlyArray<PillSlot>;
 }
 
@@ -172,7 +171,7 @@ export function pillParts(input: {
       case "project":
         return project === null ? [] : [level("project", projectSlots(project, bar))];
       case "release":
-        return [{ id, release: bar.release, slots: releaseSlots(bar.release) }];
+        return [{ id, slots: releaseSlots(bar.release) }];
     }
   });
 }

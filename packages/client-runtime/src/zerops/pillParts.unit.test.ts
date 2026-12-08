@@ -89,7 +89,7 @@ it("ZV551: A project with no Mate yet stands no Mate part: the Board, the projec
 });
 
 // witness: packages/client-runtime/src/zerops/pillParts.ts |     ...figure("in-review-count", inReview), →     slot("in-review-count", String(inReview), null),
-it("ZV+1: While a Mate's first build runs, its pill names the Mate, In progress with its one work and In review with no figure, and the project ends at its name: nothing runs on production yet; breaks: In review shows a 0, or the project's part draws a version's chip holding its name", () => {
+it("ZV564: While a Mate's first build runs, its pill names the Mate, In progress with its one work and In review with no figure, and the project ends at its name: nothing runs on production yet; breaks: In review shows a 0, or the project's part draws a version's chip holding its name", () => {
   const parts = pillParts({
     here: "mate",
     mate: "Ugo",
@@ -113,7 +113,7 @@ it("ZV+1: While a Mate's first build runs, its pill names the Mate, In progress 
 });
 
 // witness: packages/client-runtime/src/zerops/pillParts.ts |     ...figure("in-progress-count", inProgress), →     ...figure("in-progress-count", inProgress + inReview),
-it("ZV+2: A Draft ready to accept counts once, at the stop its standing places it, and the other stop stands bare; breaks: a Draft at In review also lights In progress with a figure", () => {
+it("ZV565: A Draft ready to accept counts once, at the stop its standing places it, and the other stop stands bare; breaks: a Draft at In review also lights In progress with a figure", () => {
   const parts = pillParts({
     here: "mate",
     mate: "Ugo",
@@ -127,7 +127,7 @@ it("ZV+2: A Draft ready to accept counts once, at the stop its standing places i
 });
 
 // witness: packages/client-runtime/src/zerops/pillParts.ts | if (version === null) return [mark, named]; → if (version === null) return [mark, named, slot("version", name, "version")];
-it("ZV+3: A project with no Production version yet has no version slot: its part holds its name, and its mark in the name's place once the name gives way; breaks: the version's round chip stands at the pill's end holding the project's name", () => {
+it("ZV566: A project with no Production version yet has no version slot: its part holds its name, and its mark in the name's place once the name gives way; breaks: the version's round chip stands at the pill's end holding the project's name", () => {
   const parts = pillParts({ here: "project", mate: "Ugo", project: "t1", bar: bar({ board: 1 }) });
   expect(projectSlots(parts).map((slot) => [slot.id, slot.words, slot.comes, slot.goes])).toEqual([
     ["project-mark", "t1", "project-name", null],
@@ -136,7 +136,7 @@ it("ZV+3: A project with no Production version yet has no version slot: its part
 });
 
 // witness: packages/client-runtime/src/zerops/pillParts.ts | slot("version", version.tag, "version") → slot("version", name, "version")
-it("ZV+4: A project whose Production runs a version shows its name and then that version in the version slot, which gives way at the version's fold, and Release counts the merged changes waiting; breaks: the version slot holds the project's name", () => {
+it("ZV567: A project whose Production runs a version shows its name and then that version in the version slot, which gives way at the version's fold, and Release counts the merged changes waiting; breaks: the version slot holds the project's name", () => {
   const parts = pillParts({
     here: "mate",
     mate: "Rw",
@@ -157,7 +157,7 @@ it("ZV+4: A project whose Production runs a version shows its name and then that
 });
 
 // witness: packages/client-runtime/src/zerops/pillParts.ts | coming: version.coming }]; → coming: false }];
-it("ZV+5: While a roll back goes out, the version slot holds the version on its way wearing the working mark, and Release holds only its steps; breaks: the chip shows the version on its way without the working mark, as if production already ran it", () => {
+it("ZV568: While a roll back goes out, the version slot holds the version on its way wearing the working mark, and Release holds only its steps; breaks: the chip shows the version on its way without the working mark, as if production already ran it", () => {
   const parts = pillParts({
     here: "mate",
     mate: "Rw",
@@ -173,7 +173,7 @@ it("ZV+5: While a roll back goes out, the version slot holds the version on its 
 });
 
 // witness: packages/client-runtime/src/zerops/pillParts.ts | const mark = slot("project-mark", name, null, "project-name"); → const mark = slot("project-mark", "", null, "project-name");
-it("ZV+6: In a project with several Mates the pill names the current Mate in its part and the project in the project's, and the project's mark (its Mates' faces) stands for the project's name; breaks: the mark says nothing to a reader who cannot see the faces", () => {
+it("ZV569: In a project with several Mates the pill names the current Mate in its part and the project in the project's, and the project's mark (its Mates' faces) stands for the project's name; breaks: the mark says nothing to a reader who cannot see the faces", () => {
   const parts = pillParts({
     here: "board",
     mate: "Rw",
@@ -185,7 +185,7 @@ it("ZV+6: In a project with several Mates the pill names the current Mate in its
 });
 
 // witness: packages/client-runtime/src/zerops/pillParts.ts | slot("project-mark", name, null, "project-name") → slot("project-mark", name, null, "version")
-it("ZV+7: However narrow the pill, the project's part holds its name or its mark, and after it the version or nothing: never an empty part and never a version alone; breaks: on a 390 phone with no version yet the project's part folds to an empty capsule cut by the pill's end", () => {
+it("ZV570: However narrow the pill, the project's part holds its name or its mark, and after it the version or nothing: never an empty part and never a version alone; breaks: on a 390 phone with no version yet the project's part folds to an empty capsule cut by the pill's end", () => {
   const folds: ReadonlyArray<PillFoldId | null> = [null, ...PILL_FOLDS];
   const noVersion = projectSlots(
     pillParts({ here: "project", mate: "Ugo", project: "t1", bar: bar() }),

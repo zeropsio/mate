@@ -1,4 +1,4 @@
-next: ZV564
+next: ZV571
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -391,10 +391,10 @@ next: ZV564
 - ZV561 — A repository at its limit reads full, not near, and says what the limit does to a push; breaks: a repository whose pushes are already refused reads as only near its limit
 - ZV562 — The pill's project press says it opens the project's settings, named with the project and with or without the version production runs, never only the project's name it shows; breaks: the press "Watchlist" says "Watchlist" on hover and never where it leads
 - ZV563 — The pill's Board press says it opens the project's Board of all its tasks, with or without tasks nobody has taken, never only the word Board it shows; breaks: the press "Board" says "Board" on hover and never what it opens
-- ZV+1 — While a Mate's first build runs, its pill names the Mate, In progress with its one work and In review with no figure, and the project ends at its name: nothing runs on production yet; breaks: In review shows a 0, or the project's part draws a version's chip holding its name
-- ZV+2 — A Draft ready to accept counts once, at the stop its standing places it, and the other stop stands bare; breaks: a Draft at In review also lights In progress with a figure
-- ZV+3 — A project with no Production version yet has no version slot: its part holds its name, and its mark in the name's place once the name gives way; breaks: the version's round chip stands at the pill's end holding the project's name
-- ZV+4 — A project whose Production runs a version shows its name and then that version in the version slot, which gives way at the version's fold, and Release counts the merged changes waiting; breaks: the version slot holds the project's name
-- ZV+5 — While a roll back goes out, the version slot holds the version on its way wearing the working mark, and Release holds only its steps; breaks: the chip shows the version on its way without the working mark, as if production already ran it
-- ZV+6 — In a project with several Mates the pill names the current Mate in its part and the project in the project's, and the project's mark (its Mates' faces) stands for the project's name; breaks: the mark says nothing to a reader who cannot see the faces
-- ZV+7 — However narrow the pill, the project's part holds its name or its mark, and after it the version or nothing: never an empty part and never a version alone; breaks: on a 390 phone with no version yet the project's part folds to an empty capsule cut by the pill's end
+- ZV564 — While a Mate's first build runs, its pill names the Mate, In progress with its one work and In review with no figure, and the project ends at its name: nothing runs on production yet; breaks: In review shows a 0, or the project's part draws a version's chip holding its name
+- ZV565 — A Draft ready to accept counts once, at the stop its standing places it, and the other stop stands bare; breaks: a Draft at In review also lights In progress with a figure
+- ZV566 — A project with no Production version yet has no version slot: its part holds its name, and its mark in the name's place once the name gives way; breaks: the version's round chip stands at the pill's end holding the project's name
+- ZV567 — A project whose Production runs a version shows its name and then that version in the version slot, which gives way at the version's fold, and Release counts the merged changes waiting; breaks: the version slot holds the project's name
+- ZV568 — While a roll back goes out, the version slot holds the version on its way wearing the working mark, and Release holds only its steps; breaks: the chip shows the version on its way without the working mark, as if production already ran it
+- ZV569 — In a project with several Mates the pill names the current Mate in its part and the project in the project's, and the project's mark (its Mates' faces) stands for the project's name; breaks: the mark says nothing to a reader who cannot see the faces
+- ZV570 — However narrow the pill, the project's part holds its name or its mark, and after it the version or nothing: never an empty part and never a version alone; breaks: on a 390 phone with no version yet the project's part folds to an empty capsule cut by the pill's end
