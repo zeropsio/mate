@@ -72,7 +72,7 @@ it("SNP1: The project address defaults to Overview, keeps detail keys on their t
 });
 
 // witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | const menu = PROJECT_MENU.filter(({ verb }) => hqOffer(viewer.org, verb).kind === "allowed").map( → const menu = PROJECT_MENU.filter(({ verb }) => hqOffer(viewer.app, verb).kind === "allowed").map(
-it("SNP2: The project header draws the viewer’s actions and read-only state.", () => {
+it("SNP2: The project tab row draws the viewer’s actions and read-only state.", () => {
   const roles = [
     ["OWNER", false, ["rename", "delete"]],
     ["ADMIN", false, ["rename", "delete"]],

@@ -2,14 +2,11 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
-import { PageHeader } from "~/components/ui/page-header";
-import { Skeleton } from "~/components/ui/skeleton";
 import { Tab, TabPress, TabStrip } from "~/components/ui/tab-strip";
 import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame";
 import { ProjectOverview } from "~/components/zerops/ProjectPage";
 import { ProjectPagePill } from "~/components/zerops/ProjectPagePill";
 import { useAccessChanges } from "~/components/zerops/projects/ProjectPeople";
-import { PageTrail, usePageTrail } from "~/components/zerops/system";
 import {
   useApplicationPlaces,
   type ApplicationPlaces,
@@ -114,32 +111,25 @@ function ProjectSettings({
         }),
     },
   };
-  // The project's name and its Board stand in the pill; the trail keeps only Overview (I8).
-  const trail = usePageTrail({});
+  // The pill names the project and leads to its Overview: the page starts with its tabs, and
+  // the project's actions end the tab row (r5 §2).
   return (
     <>
       <div className="grid min-w-0 gap-4" data-zerops-surface="project-settings-next">
-        <PageHeader
-          actions={
-            <ZeropsProjectMenu
-              actions={header.menu.map((action) => actions[action])}
-              label="Project actions"
-            />
-          }
-          tag={header.readOnlyTag ? <Badge>You can read this project</Badge> : undefined}
-          title={
-            structure === null ? (
-              <span className="flex h-7 items-center">
-                <Skeleton className="h-4 w-40" />
-              </span>
-            ) : (
-              groupName
-            )
-          }
-          trail={<PageTrail trail={trail} />}
-        />
         <nav aria-label="Project tabs" className="min-w-0">
-          <TabStrip activeId={tab} items={TAB_ITEMS}>
+          <TabStrip
+            action={
+              <span className="flex items-center gap-2">
+                {header.readOnlyTag ? <Badge>You can read this project</Badge> : null}
+                <ZeropsProjectMenu
+                  actions={header.menu.map((action) => actions[action])}
+                  label="Project actions"
+                />
+              </span>
+            }
+            activeId={tab}
+            items={TAB_ITEMS}
+          >
             {TAB_ITEMS.map(({ id, label }) => (
               <Tab active={id === tab} key={id} size="md" tabId={id}>
                 <TabPress

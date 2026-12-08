@@ -61,23 +61,32 @@ it("SNP4: On a Mate's settings page the pill names that Mate, not the project's 
   expect(finch.here).toBe("Harbor shop");
 });
 
-// witness: apps/web/src/components/settingsNext/SettingsNext.tsx | const trail = usePageTrail({}); → const trail = usePageTrail({ here: groupName });
-it("SNP5: The project page's header and trail repeat no press the pill holds: no Board press, and the trail stops at Overview.", async () => {
+// witness: apps/web/src/components/settingsNext/SettingsNext.tsx | <nav aria-label="Project tabs" className="min-w-0"> → <h1>{groupName}</h1><nav aria-label="Project tabs" className="min-w-0">
+it("SNP5: The project page starts with its tabs and repeats nothing the pill holds: no project title, no trail and no Board press, its actions at the tab row's end.", async () => {
   const page = await drawn("overview-wizzard", (container) => {
     const surface = container.querySelector('[data-zerops-surface="project-settings-next"]');
     return {
+      first: surface?.firstElementChild?.getAttribute("aria-label"),
+      titles: surface?.querySelectorAll("h1").length,
+      trails: surface?.querySelectorAll('[aria-label="Breadcrumb"]').length,
       boardLinks: surface?.querySelectorAll('a[href$="/board"]').length,
-      steps: [...(surface?.querySelectorAll('[aria-label="Breadcrumb"] li') ?? [])].length,
-      projectStep: surface?.querySelector('[aria-label="Breadcrumb"] [aria-current="page"]'),
+      actions: surface?.querySelector('[aria-label="Project tabs"] [aria-label="Project actions"]')
+        ?.tagName,
     };
   });
-  expect(page).toEqual({ boardLinks: 0, steps: 1, projectStep: null });
+  expect(page).toEqual({
+    first: "Project tabs",
+    titles: 0,
+    trails: 0,
+    boardLinks: 0,
+    actions: "BUTTON",
+  });
 });
 
 // witness: apps/web/src/components/settingsNext/SettingsNext.tsx | {tab === "mates" && search.mate !== undefined ? ( → {tab === "mates" && search.mate !== undefined && search.mate === "" ? (
-it("SNP6: A Mate's page stands under the project's head with its tabs, Mates active, and its sub-pages open in that column with a trail back to the Mate.", async () => {
+it("SNP6: A Mate's page stands under the project's pill and tabs, Mates active, and its sub-pages open in that column with a trail back to the Mate.", async () => {
   const tabs = (container: HTMLElement) => ({
-    head: container.querySelector('[data-zerops-surface="project-settings-next"] h1')?.textContent,
+    head: pill(container).here,
     active: container.querySelector('[aria-label="Project tabs"] [data-active-tab="true"]')
       ?.textContent,
   });
