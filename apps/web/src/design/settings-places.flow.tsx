@@ -10,6 +10,7 @@ import {
   type PlaceInformationProps,
 } from "~/components/settingsNext/places/PlaceInformation";
 import type {
+  PlaceResources,
   SettingsPlaceRow,
   SettingsPlaceState,
 } from "~/components/settingsNext/places/places.logic";
@@ -352,6 +353,37 @@ const addressesLink = (domain?: string) => (
   <PlacePageLink domain={domain} groupId="weather" place="weather-stage" sub="addresses" />
 );
 const weatherVault = { kind: "edit", line: "1 value", link } as const;
+const weatherResources = {
+  kind: "known",
+  services: [
+    {
+      serviceId: "weather-app",
+      hostname: "app",
+      usage: {
+        containers: 1,
+        cores: { used: 0.12, limit: 1 },
+        memoryGb: { used: 0.41, limit: 1 },
+        diskGb: { used: 1.3, limit: 5 },
+      },
+    },
+    {
+      serviceId: "weather-db",
+      hostname: "db",
+      usage: {
+        containers: 1,
+        cores: { used: 0.04, limit: 1 },
+        memoryGb: { used: 0.88, limit: 1 },
+        diskGb: { used: 2.6, limit: 10 },
+      },
+    },
+  ],
+  total: {
+    containers: 2,
+    cores: { used: 0.16, limit: 2 },
+    memoryGb: { used: 1.29, limit: 2 },
+    diskGb: { used: 3.9, limit: 15 },
+  },
+} satisfies PlaceResources;
 const weatherAccess = {
   state: "known",
   repositories: [{ repo: "weather", access: "public", readers: [] }],
@@ -368,6 +400,7 @@ function WeatherInformation({
       {...props}
       addresses={weather}
       addressesLink={addressesLink}
+      resources={weatherResources}
       vault={vault}
     />
   );

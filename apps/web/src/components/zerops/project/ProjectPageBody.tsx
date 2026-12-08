@@ -9,6 +9,8 @@ import {
   placeKey,
   type SettingsPlaceRow,
 } from "~/components/settingsNext/places/places.logic";
+import { usePlaceResources } from "~/components/settingsNext/places/usePlaceResources";
+import { resourceLine } from "~/components/settingsNext/resources.logic";
 import { MatePageLink, PlacePageLink } from "~/components/settingsNext/SettingsSubPage";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -169,6 +171,7 @@ function OverviewPlaceDoors({
     usePlaceAddresses(opens ? projectId : undefined),
     opens,
   );
+  const resources = usePlaceResources(opens ? projectId : undefined);
   // A Zerops place's key in the URL is its project (`placeKey`).
   const page = { groupId, place: projectId } as const;
   return (
@@ -200,6 +203,17 @@ function OverviewPlaceDoors({
           title={<Text variant="meta">+{more} more</Text>}
         />
       )}
+      {resources?.kind === "known" ? (
+        <Text
+          className="block px-3 py-1.5"
+          data-overview-place-resources=""
+          truncate
+          render={<p />}
+          variant="meta"
+        >
+          {resourceLine(resources.total)}
+        </Text>
+      ) : null}
       {/* The doors are the line's small accents, at its size: the rows above lead. */}
       {opens ? (
         <div className="flex min-w-0 flex-wrap items-center gap-x-1 px-3 py-1.5 text-line">

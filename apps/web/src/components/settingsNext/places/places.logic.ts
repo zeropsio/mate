@@ -2,12 +2,14 @@ import type {
   AddressDomain,
   PlaceAddresses,
   PlaceDoor,
+  ProjectTopologySnapshot,
   SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
 import { offered } from "@t3tools/client-runtime/zerops/appAddresses";
 import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import type { GroupFlowStop } from "@t3tools/client-runtime/zerops/groupFlow";
 import { environmentTitle, placeLineAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
+import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology";
 import type { StageLine } from "@t3tools/client-runtime/zerops/work/stageLine";
 import { gitTokenGuide } from "@t3tools/shared/gitTokenGuide";
 import type { BadgeTone } from "~/components/ui/badge";
@@ -16,6 +18,8 @@ import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
 import { fixProblemOf, placeStateWord } from "~/components/zerops/SidebarProductionChip.logic";
 import { placeLineView } from "~/components/zerops/system/PlaceLine.logic";
 import type { FixProblem } from "~/zerops/fixRequest";
+
+import { resourceTotal } from "../resources.logic";
 
 type PlaceStanding = Pick<StageLine, "text" | "tone" | "checkFailed"> & {
   readonly byline?: string | undefined;
@@ -414,4 +418,42 @@ export function gitRepositoryReach(
     case undefined:
       return undefined;
   }
+}
+
+export type PlaceResources =
+  | {
+      readonly kind: "waiting";
+      readonly services: ReadonlyArray<{ readonly serviceId: string; readonly hostname: string }>;
+    }
+  | {
+      readonly kind: "known";
+      readonly services: ReadonlyArray<{
+        readonly serviceId: string;
+        readonly hostname: string;
+        readonly usage: ZeropsServiceUsage;
+      }>;
+      readonly total: ZeropsServiceUsage;
+    };
+
+/**
+ * A place's resources from its project's topology: each service's use over its limit and their
+ * total. A project the reader cannot read, or whose resources could not be read, has none: no
+ * zeros stand for what nobody read. A service with no container (a bucket, a shared disk) holds
+ * nothing to meter.
+ */
+export function placeResources(snapshot: ProjectTopologySnapshot): PlaceResources | undefined {
+  const view = snapshot.view;
+  if (view === undefined || view.services.length === 0) return undefined;
+  if (!view.usageRead) {
+    if (snapshot.error !== undefined) return undefined;
+    return {
+      kind: "waiting",
+      services: view.services.map(({ serviceId, hostname }) => ({ serviceId, hostname })),
+    };
+  }
+  const services = view.services.flatMap(({ serviceId, hostname, usage }) =>
+    usage === undefined ? [] : [{ serviceId, hostname, usage }],
+  );
+  if (services.length === 0) return undefined;
+  return { kind: "known", services, total: resourceTotal(services.map(({ usage }) => usage)) };
 }

@@ -3,6 +3,7 @@ import {
   type PlaceAddresses,
   type SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
+import { serviceDashboardUrl } from "@t3tools/client-runtime/zerops/gui";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, type ReactElement } from "react";
 
@@ -14,12 +15,14 @@ import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 
+import { ResourceMeters, ResourceMetersWaiting, ResourceRow } from "../ResourceMeters";
 import { PlacePageLink } from "../SettingsSubPage";
 import { useValues } from "../values/useValues";
 import { vaultCount, type ValuesPanelKind } from "../values/values.logic";
 import { ValuesRow } from "../values/ValuesVault";
 import { PlaceAddressRows } from "./PlaceAddressRows";
-import { gitRepositoryReach, type SettingsPlaceRow } from "./places.logic";
+import { gitRepositoryReach, type PlaceResources, type SettingsPlaceRow } from "./places.logic";
+import { usePlaceResources } from "./usePlaceResources";
 
 export interface PlaceInformationProps {
   readonly groupId: string;
@@ -67,6 +70,7 @@ function ZeropsPlaceInformation({
   const { read: opens } = useProjectCapabilities(projectId);
   const vault = useProjectVault(opens ? projectId : null);
   const values = useValues(opens ? { orgId, projectId } : null, vault);
+  const resources = usePlaceResources(opens ? projectId : undefined);
   return (
     <PlaceInformationRows
       {...props}
@@ -79,6 +83,7 @@ function ZeropsPlaceInformation({
           : undefined
       }
       onRetryAddresses={account?.retry}
+      resources={resources}
       vault={
         opens
           ? {
@@ -99,6 +104,7 @@ export function PlaceInformationRows({
   addressesLink,
   onRetryAddresses,
   vault,
+  resources,
 }: PlaceInformationProps & {
   readonly gitAccess?: SettingsAccessRead["stages"][string];
   readonly addresses?: PlaceAddresses | undefined;
@@ -111,6 +117,8 @@ export function PlaceInformationRows({
         readonly link: ReactElement;
       }
     | undefined;
+  /** Its services' CPU, RAM and Disk, where its project is read (`placeResources`). */
+  readonly resources?: PlaceResources | undefined;
 }) {
   const git = place.git;
   const gitPlace = git?.kind === "target";
@@ -158,8 +166,27 @@ export function PlaceInformationRows({
       {vault === undefined ? null : (
         <ValuesRow line={vault.line} render={vault.link} verb={vault.kind} />
       )}
+      {resources === undefined ? null : <PlaceResourceRows resources={resources} />}
     </>
   );
+}
+
+/** Each service's resources in the rows and words of a Mate's Computer row, ↗ to it on Zerops. */
+export function PlaceResourceRows({ resources }: { readonly resources: PlaceResources }) {
+  return resources.services.map((service) => (
+    <ResourceRow
+      data-place-resources={service.serviceId}
+      externalHref={serviceDashboardUrl(service.serviceId)}
+      key={service.serviceId}
+      title={service.hostname}
+    >
+      {"usage" in service ? (
+        <ResourceMeters live usage={service.usage} />
+      ) : (
+        <ResourceMetersWaiting label={`Reading ${service.hostname}`} />
+      )}
+    </ResourceRow>
+  ));
 }
 
 function BranchName({

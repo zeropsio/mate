@@ -1,15 +1,14 @@
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Dot } from "~/components/ui/dot";
-import { Meter } from "~/components/ui/meter";
 import { Row } from "~/components/ui/row";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Spinner } from "~/components/ui/spinner";
-import { Text } from "~/components/ui/text";
 import type { ZeropsMenuAction } from "~/components/zerops/ZeropsProjectMenu";
 import { cn } from "~/lib/utils";
 
-import { computerMeter, type MateComputerReading, type MateVersionRow } from "./mateLead.logic";
+import { ResourceMeters, ResourceMetersWaiting, ResourceRow } from "../ResourceMeters";
+import type { MateComputerReading, MateVersionRow } from "./mateLead.logic";
 
 const UPDATE_LABELS = {
   check: "Check for updates",
@@ -27,52 +26,16 @@ const LINE_INK = {
 const TITLE_LINE = "[--row-head-height:--spacing(7)]";
 // Each row holds one height in every state; the version line runs under the end slot.
 const VERSION_ROW = `h-16 ${TITLE_LINE}`;
-const COMPUTER_ROW = `h-18 ${TITLE_LINE}`;
 const UPDATE_WIDTH = "w-36";
-const METRIC_GRID =
-  "grid min-w-0 max-w-[35rem] grid-cols-[repeat(3,auto)] gap-2 sm:grid-cols-3 sm:gap-4";
 const NO_RECOVERY: ReadonlyArray<ZeropsMenuAction> = [];
-const METRICS = [
-  { label: "CPU", key: "cores", units: "" },
-  { label: "RAM", key: "memoryGb", units: " GB" },
-  { label: "Disk", key: "diskGb", units: " GB" },
-] as const;
 
 function ComputerLine({ reading }: { readonly reading: MateComputerReading }) {
   switch (reading.kind) {
     case "live":
     case "last":
-      return (
-        <div className={METRIC_GRID}>
-          {METRICS.map(({ label, key, units }) => {
-            const meter = computerMeter(reading.usage[key]);
-            return (
-              <div className="flex min-w-0 flex-col gap-1" key={key}>
-                <span className="whitespace-nowrap">
-                  {label}{" "}
-                  <span className={reading.kind === "live" ? "text-foreground" : undefined}>
-                    {meter.used}
-                  </span>
-                  {` / ${meter.limit}${units}`}
-                </span>
-                <Meter
-                  className="h-0.5"
-                  tone={reading.kind === "last" ? "neutral" : meter.tone}
-                  value={meter.fraction}
-                />
-              </div>
-            );
-          })}
-        </div>
-      );
+      return <ResourceMeters live={reading.kind === "live"} usage={reading.usage} />;
     case "waiting":
-      return (
-        <span aria-label="Reading the computer" className={METRIC_GRID}>
-          {METRICS.map(({ key }) => (
-            <Skeleton className="h-3 w-4/5" key={key} />
-          ))}
-        </span>
-      );
+      return <ResourceMetersWaiting label="Reading the computer" />;
     case "off":
       return (
         <span className="inline-flex items-center gap-1.5">
@@ -110,18 +73,6 @@ export function MateLeadCard({
   readonly onRetryComputer?: () => void;
 }) {
   const { press } = version;
-  const computerRow = {
-    className: COMPUTER_ROW,
-    "data-mate-lead-computer": "",
-    "data-reading": computer.kind,
-    size: "sm",
-    title: "Computer",
-    reading: (
-      <Text render={<div />} variant="meta">
-        <ComputerLine reading={computer} />
-      </Text>
-    ),
-  } as const;
   return (
     <Card data-mate-lead-card="">
       <Row
@@ -178,12 +129,8 @@ export function MateLeadCard({
           )
         }
       />
-      {version.compact === true ? null : computer.kind !== "failed" && computerUrl !== undefined ? (
-        <Row {...computerRow} externalHref={computerUrl} />
-      ) : (
-        <Row
-          {...computerRow}
-          controlStays
+      {version.compact === true ? null : (
+        <ResourceRow
           control={
             computer.kind === "failed" ? (
               <Button
@@ -195,7 +142,13 @@ export function MateLeadCard({
               </Button>
             ) : undefined
           }
-        />
+          data-mate-lead-computer=""
+          data-reading={computer.kind}
+          externalHref={computer.kind === "failed" ? undefined : computerUrl}
+          title="Computer"
+        >
+          <ComputerLine reading={computer} />
+        </ResourceRow>
       )}
     </Card>
   );
@@ -212,12 +165,9 @@ export function MateLeadCardSkeleton() {
         controlStays
         control={<Skeleton className={cn("h-7", UPDATE_WIDTH)} />}
       />
-      <Row
-        className={COMPUTER_ROW}
-        size="sm"
-        title={<Skeleton className="h-4 w-20" />}
-        reading={<ComputerLine reading={{ kind: "waiting" }} />}
-      />
+      <ResourceRow title={<Skeleton className="h-4 w-20" />}>
+        <ComputerLine reading={{ kind: "waiting" }} />
+      </ResourceRow>
     </Card>
   );
 }

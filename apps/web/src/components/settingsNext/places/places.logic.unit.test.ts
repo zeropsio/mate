@@ -14,6 +14,8 @@ import { ProjectHome } from "~/design/project-home.flow";
 import { projectHomeFixtures } from "~/design/project-home.fixtures";
 import places from "~/design/settings-places.flow";
 import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+import type { ProjectTopologySnapshot } from "@t3tools/client-runtime/data";
+import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
 
 import {
   overviewPlaceAddresses,
@@ -21,9 +23,12 @@ import {
   placeOf,
   placeSubPage,
   placesDraftRead,
+  placeResources,
   placesOffers,
   settingsPlaceRow,
 } from "./places.logic";
+import { resourceLine } from "../resources.logic";
+import { PlaceResourceRows } from "./PlaceInformation";
 
 const reader = { kind: "settings", canAdd: false } as const;
 
@@ -258,4 +263,78 @@ it("SNL12: A place's Addresses or Vault page waits only while the places are rea
   expect(placeSubPage("unavailable", [], "zerops-prod").kind).toBe("unavailable");
   expect(placeSubPage("known", listed, "zerops-deleted").kind).toBe("missing");
   expect(placeSubPage("known", listed, "hq-env-git-stage").kind).toBe("missing");
+});
+
+const service = (serviceId: string, hostname: string): ZeropsTopologyService => ({
+  serviceId,
+  hostname,
+  type: "nodejs@22",
+  status: "ACTIVE",
+  group: "runtimes",
+  transient: false,
+  routes: [],
+  ports: [],
+});
+const topology = (
+  services: ReadonlyArray<ZeropsTopologyService>,
+  usageRead: boolean,
+  error?: string,
+): ProjectTopologySnapshot => ({
+  view: { project: { id: "zerops-prod", name: "shop-prod" }, services, warnings: [], usageRead },
+  liveness: "live",
+  lastReadAt: undefined,
+  error,
+});
+
+// witness: apps/web/src/components/settingsNext/resources.logic.ts | used: a.used + b.used, → used: b.used,
+it("SNL+1: A place with two services shows each one's CPU, RAM and Disk used over its limit and the place's totals; breaks: a place card drops a service or the Overview shows one service's use as the place's", () => {
+  const api = {
+    ...service("svc-api", "api"),
+    usage: {
+      containers: 2,
+      cores: { used: 0.5, limit: 2 },
+      memoryGb: { used: 1.25, limit: 4 },
+      diskGb: { used: 3, limit: 10 },
+    },
+  };
+  const db = {
+    ...service("svc-db", "db"),
+    group: "data" as const,
+    usage: {
+      containers: 1,
+      cores: { used: 0.25, limit: 1 },
+      memoryGb: { used: 0.5, limit: 2 },
+      diskGb: { used: 7, limit: 20 },
+    },
+  };
+  const bucket = { ...service("svc-files", "files"), group: "infrastructure" as const };
+  const resources = placeResources(topology([api, db, bucket], true));
+  expect(resources?.kind).toBe("known");
+  if (resources?.kind !== "known") return;
+  expect(resources.services.map(({ hostname }) => hostname)).toEqual(["api", "db"]);
+  const card = renderToStaticMarkup(createElement(PlaceResourceRows, { resources }));
+  expect(card).toContain("svc-api");
+  expect(card).toContain("svc-db");
+  expect(card).toContain("1.25");
+  expect(card).toContain(" / 20 GB");
+  expect(resourceLine(resources.total)).toBe("CPU 0.75 / 3 · RAM 1.75 / 6 GB · Disk 10 / 30 GB");
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (snapshot.error !== undefined) return undefined; → if (snapshot.error === undefined) return undefined;
+it("SNL+2: A place's resources hold their room while they are read and stand absent, not as zeros, where the project is not read or its resources could not be read; breaks: a place the reader cannot read shows zero use", () => {
+  const services = [service("svc-api", "api")];
+  expect(placeResources(topology(services, false))).toEqual({
+    kind: "waiting",
+    services: [{ serviceId: "svc-api", hostname: "api" }],
+  });
+  expect(placeResources(topology(services, false, "Zerops refused the stats."))).toBeUndefined();
+  expect(placeResources(topology(services, true))).toBeUndefined();
+  expect(
+    placeResources({
+      view: undefined,
+      liveness: undefined,
+      lastReadAt: undefined,
+      error: undefined,
+    }),
+  ).toBeUndefined();
 });

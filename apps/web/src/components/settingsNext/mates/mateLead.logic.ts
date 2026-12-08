@@ -208,14 +208,3 @@ export function mateComputerReading({
   if (link === "away") return { kind: "unread" };
   return { kind: "waiting" };
 }
-
-export function computerMeter(pair: ZeropsServiceUsage["cores"]) {
-  const fraction = pair.limit > 0 ? pair.used / pair.limit : 0;
-  const tone = fraction >= 1 ? "danger" : fraction >= 0.85 ? "warning" : "neutral";
-  return {
-    used: String(Number(pair.used.toFixed(2))),
-    limit: String(pair.limit),
-    fraction,
-    tone,
-  } as const;
-}

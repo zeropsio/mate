@@ -4,9 +4,9 @@ import { expect, it } from "vite-plus/test";
 
 import { mateBehind, mateComputer, mateCurrent } from "~/design/project-settings-mates.fixtures";
 
+import { resourceMeter } from "../resources.logic";
 import { MateLeadCard } from "./MateLeadCard";
 import {
-  computerMeter,
   mateComputerReading,
   matePowerFailure,
   mateVersionRow,
@@ -142,6 +142,6 @@ it("SNM23: The Computer row distinguishes a live sample, its last sample, waitin
   expect(cards[4]).toContain("Not read");
   expect(cards[5]).toContain("Try again");
   expect(cards[5]).not.toContain(href);
-  const tones = [0.849, 0.85, 1].map((used) => computerMeter({ used, limit: 1 }).tone);
+  const tones = [0.849, 0.85, 1].map((used) => resourceMeter({ used, limit: 1 }).tone);
   expect(tones).toEqual(["neutral", "warning", "danger"]);
 });
