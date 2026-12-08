@@ -14,7 +14,6 @@ import type { ActivityProcess } from "./activity/dto.ts";
 import { servicePortOrigin } from "./containerAddress.ts";
 import { type ZeropsProject } from "./api/project.ts";
 import {
-  type ZeropsCurrentStat,
   type ZeropsService,
   type ZeropsServicePort,
   type ZeropsStatHistoryItem,
@@ -252,11 +251,6 @@ function serviceRoutes(
   return routes;
 }
 
-const EMPTY_PAIR: ZeropsStatPair = { used: 0, limit: 0 };
-
-const addPair = (left: ZeropsStatPair, right: ZeropsStatPair | undefined): ZeropsStatPair =>
-  right === undefined ? left : { used: left.used + right.used, limit: left.limit + right.limit };
-
 /** The history read's buckets per stack, in the order the platform returns them (oldest first). */
 function historyByStack(
   items: ReadonlyArray<ZeropsStatHistoryItem>,
@@ -275,32 +269,6 @@ function historyByStack(
       diskGb: { used: item.diskUsed ?? 0, limit: item.diskLimit ?? 0 },
     });
     byStack.set(item.serviceStackId, samples);
-  }
-  return byStack;
-}
-
-/**
- * Per-stack usage summed over the stack's containers. A container with a
- * dedicated core allocation reports it as `cpu`; a shared one as `vCpu` with
- * `cpu` at `0/0` — either way the cores it holds are the sum of both.
- */
-function usageByStack(
-  stats: ReadonlyArray<ZeropsCurrentStat>,
-): ReadonlyMap<string, ZeropsServiceUsage> {
-  const byStack = new Map<string, ZeropsServiceUsage>();
-  for (const stat of stats) {
-    const current = byStack.get(stat.serviceStackId) ?? {
-      containers: 0,
-      cores: EMPTY_PAIR,
-      memoryGb: EMPTY_PAIR,
-      diskGb: EMPTY_PAIR,
-    };
-    byStack.set(stat.serviceStackId, {
-      containers: current.containers + 1,
-      cores: addPair(addPair(current.cores, stat.cpu), stat.vCpu),
-      memoryGb: addPair(current.memoryGb, stat.ramGBytes),
-      diskGb: addPair(current.diskGb, stat.diskGBytes),
-    });
   }
   return byStack;
 }
@@ -378,11 +346,9 @@ export function projectTopology(
   project: ZeropsProject,
   services: ReadonlyArray<ZeropsService>,
   processes: ReadonlyArray<ActivityProcess>,
-  stats?: ReadonlyArray<ZeropsCurrentStat>,
   history?: ReadonlyArray<ZeropsStatHistoryItem>,
 ): ZeropsTopologyView {
   const inFlight = inFlightServiceIds(processes);
-  const usage = usageByStack(stats ?? []);
   const samples = historyByStack(history ?? []);
 
   const rows = services
@@ -406,7 +372,6 @@ export function projectTopology(
         ...withKey("createdAt", present(service.created)),
         ...withKey("updatedAt", present(service.lastUpdate)),
         ...withKey("deploy", serviceDeploy(service)),
-        ...withKey("usage", usage.get(service.id)),
         ...withKey("history", samples.get(service.id)),
         ...withKey("scaling", serviceScaling(service)),
       };
@@ -420,6 +385,7 @@ export function projectTopology(
     },
     services: rows,
     warnings: [],
-    usageRead: stats !== undefined,
+    // Use is joined by the projection that reads it (`inventoryTopology`).
+    usageRead: false,
   };
 }

@@ -25,12 +25,14 @@ import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { cardReady, type PlaceLine } from "../projects/projectCard.logic";
 import { useReleaseOfferFromWork, type ReleaseOffer } from "../ZeropsReleaseVerb";
 import { useAppWork } from "~/zerops/useAppWork";
+import { usePlacesInOrder } from "~/zerops/usePlacesInOrder";
 import type { ProductionChip } from "../SidebarProductionChip.logic";
 import { applicationPlaceFacts } from "./applicationPlaces.logic";
 import type { NextReleaseInput } from "./NextRelease";
 import { nextReleaseView } from "./NextRelease.logic";
 import { usePlaceLines } from "./usePlaceLines";
 
+const lineId = (line: { readonly projectId: string | undefined }) => line.projectId;
 const NO_LINES: ReadonlyMap<string, string | undefined> = new Map();
 const NO_CHIPS: ReadonlyMap<string, ProductionChip | undefined> = new Map();
 const NO_TIMES: ReadonlyMap<string, string> = new Map();
@@ -40,7 +42,7 @@ export interface ApplicationPlaces {
   readonly group: Pick<CanonicalGroup, "groupId" | "name" | "nameSource"> | undefined;
   /** The application's name; `undefined` while unread (a crumb waits for it, never its id). */
   readonly groupName: string | undefined;
-  /** Production first, then each stage: each a `PlaceLine`'s `line`. Empty while unread. */
+  /** Each Stage, then Production, in the project's one order (`projectPlaces`). Empty while unread. */
   readonly places: ReadonlyArray<PlaceLine>;
   /** Whether the organization's project listing has answered: what it names of Mates is read. */
   readonly listed: boolean;
@@ -90,13 +92,7 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
     [entry, read, deployments],
   );
   const lines = usePlaceLines(entry?.flow, facts);
-  const places = useMemo(
-    () => [
-      ...lines.filter((line) => line.kind === "production"),
-      ...lines.filter((line) => line.kind === "stage"),
-    ],
-    [lines],
-  );
+  const places = usePlacesInOrder(groupId, lines, lineId);
   const ready = entry === undefined ? undefined : cardReady(entry.flow);
   const onStage = stageCoversRelease(read);
   const next: NextReleaseInput | null =

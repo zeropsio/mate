@@ -1,4 +1,4 @@
-// Every way the internet reaches one place: the shapes `data/projections/applicationPlaces.ts`
+// Every way the internet reaches one place: the shapes `data/projections/place/applicationPlaces.ts`
 // derives and every surface that shows a place's addresses reads.
 
 /**

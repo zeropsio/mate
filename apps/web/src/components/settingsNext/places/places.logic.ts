@@ -3,38 +3,23 @@ import type {
   PlaceAddresses,
   PlaceDoor,
   PlaceSpendRead,
-  ProjectTopologySnapshot,
   SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
+import type { PlaceResources, ServiceMark } from "@t3tools/client-runtime/data/projections/place";
 import { offered, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import {
-  MATE_COMPUTER,
-  serviceScaling,
-  zeropsServiceRow,
-  zeropsTypeLabel,
-  zeropsTypeShort,
-} from "@t3tools/client-runtime/zerops/serviceMap";
-import { pairName, servicePairs } from "@t3tools/client-runtime/zerops/servicePairs";
 import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import type { GroupFlowStop } from "@t3tools/client-runtime/zerops/groupFlow";
 import { environmentTitle, placeLineAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
-import {
-  isPoolServiceType,
-  type ZeropsServiceUsage,
-  type ZeropsTopologyService,
-} from "@t3tools/client-runtime/zerops/topology";
+import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology";
 import type { StageLine } from "@t3tools/client-runtime/zerops/work/stageLine";
 import { gitTokenGuide } from "@t3tools/shared/gitTokenGuide";
 import type { BadgeTone } from "~/components/ui/badge";
 import { domainFaceWords, type FaceTone } from "~/components/zerops/addresses/addresses.logic";
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
-import { placeServiceTable, type PlaceServiceRow } from "~/components/zerops/place/place.logic";
 import { fixProblemOf, placeStateWord } from "~/components/zerops/SidebarProductionChip.logic";
 import { placeLineView } from "~/components/zerops/system/PlaceLine.logic";
 import type { FixProblem } from "~/zerops/fixRequest";
-
-import { resourceTotal } from "../resources.logic";
 
 type PlaceStanding = Pick<StageLine, "text" | "tone" | "checkFailed"> & {
   readonly byline?: string | undefined;
@@ -153,7 +138,10 @@ export function settingsPlaceRow(
     readonly withheld?: string | null | undefined;
     readonly gitBranch?: string | undefined;
     readonly gitTarget?: boolean | undefined;
-    readonly gitRepos?: ReadonlyArray<{ readonly repo: string; readonly url: string }> | undefined;
+    /** The project's repositories a Stage built from a branch builds from. */
+    readonly sourceRepos?:
+      | ReadonlyArray<{ readonly repo: string; readonly url: string }>
+      | undefined;
     readonly stage?: GroupFlowStop | undefined;
     /** Production's release where its place version is unread (`placeVersion` writes the rest). */
     readonly version?: string | undefined;
@@ -182,13 +170,10 @@ export function settingsPlaceRow(
           kind: input.gitTarget ? ("target" as const) : ("source" as const),
           branch: gitBranch,
           checkFailed: standing?.checkFailed,
+          // A Git Stage reads the repositories HQ says it delivers to, never the project's own.
           links: gitBranchLinks(
             gitBranch,
-            line.git === undefined
-              ? (input.gitRepos ?? [])
-              : line.git.repositories.flatMap(({ repo, confirmed }) =>
-                  confirmed === undefined ? [] : [{ repo, url: confirmed.remote.url }],
-                ),
+            input.gitTarget ? (line.git?.remotes ?? []) : (input.sourceRepos ?? []),
           ),
         };
   const deploying = stage?.state === "deploying" && line.dot === "releasing";
@@ -265,30 +250,8 @@ export function settingsPlaceRow(
   };
 }
 
-/** The bands of Places, in the order work moves through them; another Stage is offered last of the Stages. */
-const BAND_ORDER = ["dev", "stage", "stage-slot", "production"] as const;
-
+/** What a band of Places is drawn for: its mark. */
 export type PlaceBandKind = "dev" | "stage" | "production";
-
-export type PlaceBand<Row> =
-  | { readonly kind: "dev" }
-  | { readonly kind: "place"; readonly row: Row }
-  | { readonly kind: "stage-slot" };
-
-/**
- * Places' bands: Dev, each Stage, the offer of a Stage where there is one, then Production. Each
- * kind keeps the order its places are listed in.
- */
-export function placeBands<Row extends { readonly kind: "stage" | "production" }>(
-  rows: ReadonlyArray<Row>,
-  stageSlot: boolean,
-): ReadonlyArray<PlaceBand<Row>> {
-  return BAND_ORDER.flatMap((band): ReadonlyArray<PlaceBand<Row>> => {
-    if (band === "dev") return [{ kind: "dev" }];
-    if (band === "stage-slot") return stageSlot ? [{ kind: "stage-slot" }] : [];
-    return rows.filter(({ kind }) => kind === band).map((row) => ({ kind: "place", row }));
-  });
-}
 
 /**
  * A place's key in a Settings URL (`place`): its Zerops project, the id every door that opens one
@@ -503,13 +466,6 @@ function gitRepositoryReach(
   }
 }
 
-/**
- * What a service row's mark draws, in Dev and in every band: a Mate's own parts (its computer, its
- * Draft pools) by what they are, every other service by its kind (`serviceMark`), the project's
- * core by its own.
- */
-export type ServiceMark = "computer" | "pool" | "runtime" | "static" | "data" | "storage" | "core";
-
 /** One service as a Places list draws it, Dev's and every band's alike (`PlaceServiceList`). */
 export interface ServiceLine {
   readonly serviceId: string;
@@ -517,144 +473,10 @@ export interface ServiceLine {
   readonly mark: ServiceMark;
   /** Its hostname and type, said only where the name is pointed at; none for the core. */
   readonly kind: string | undefined;
-  /** How many containers it runs of what it may (`serviceScaling`). */
+  /** How many containers it runs of what it may. */
   readonly scaling: string | undefined;
   /** Its CPU, RAM and Disk, `waiting` while they are read; none where nobody read them. */
   readonly usage: ZeropsServiceUsage | "waiting" | undefined;
-}
-
-/** A service as a place's band names it: its hostname, the mark of its kind and its type's words. */
-interface PlaceService {
-  readonly serviceId: string;
-  readonly hostname: string;
-  readonly mark: ServiceMark;
-  readonly type: string;
-}
-
-export type PlaceResources =
-  | { readonly kind: "waiting"; readonly services: ReadonlyArray<PlaceService> }
-  | {
-      readonly kind: "known";
-      readonly services: ReadonlyArray<
-        PlaceService & {
-          readonly usage: ZeropsServiceUsage;
-          /** How many containers it runs, of its range or as HA (`serviceScaling`). */
-          readonly scaling: string | undefined;
-        }
-      >;
-      readonly total: ZeropsServiceUsage;
-    };
-
-/** A service's kind for its mark, read once for Dev and the bands. */
-function serviceMark(
-  service: Pick<ZeropsTopologyService, "type" | "group">,
-): Exclude<ServiceMark, "computer" | "pool" | "core"> {
-  if (zeropsTypeLabel(service.type).toLowerCase().startsWith("static")) return "static";
-  if (service.group === "data") return "data";
-  return service.group === "infrastructure" ? "storage" : "runtime";
-}
-
-const placeService = (service: ZeropsTopologyService): PlaceService => ({
-  serviceId: service.serviceId,
-  hostname: service.hostname,
-  mark: serviceMark(service),
-  type: zeropsTypeShort(service),
-});
-
-/**
- * A place's resources from its project's topology: each service's use over its limit and their
- * total. A project the reader cannot read, or whose resources could not be read, has none: no
- * zeros stand for what nobody read. A service with no container (a bucket, a shared disk) holds
- * nothing to meter.
- */
-export function placeResources(snapshot: ProjectTopologySnapshot): PlaceResources | undefined {
-  const view = snapshot.view;
-  if (view === undefined || view.services.length === 0) return undefined;
-  if (!view.usageRead) {
-    if (snapshot.error !== undefined) return undefined;
-    return { kind: "waiting", services: view.services.map(placeService) };
-  }
-  const services = view.services.flatMap((service) => {
-    const usage = service.usage;
-    if (usage === undefined) return [];
-    return [{ ...placeService(service), usage, scaling: serviceScaling(service) }];
-  });
-  if (services.length === 0) return undefined;
-  return { kind: "known", services, total: resourceTotal(services.map(({ usage }) => usage)) };
-}
-
-/**
- * One service of a Mate's own project as its block in Dev lists it. Its name reads a Mate's parts
- * by what they are ("Mate computer", "Draft pool", "Preview", with their part's name where it has
- * several), every other service by its hostname; its kind says "zcp · Zerops Control Plane".
- */
-export interface DevService extends ServiceLine {
-  readonly row: PlaceServiceRow;
-}
-
-const CONTROL_PLANE = "Zerops Control Plane";
-
-/**
- * A Mate's own project's services as Dev lists them, in the application's order: the Mate's
- * computer (zcp), its Draft pools, its Previews, then every other service in the project's order,
- * each named by what it is, with its scaling and its use (`placeResources`). None while the
- * services are not read or where Zerops refused them: an unreadable project lists nothing.
- */
-export function devServices(
-  snapshot: ProjectTopologySnapshot,
-): ReadonlyArray<DevService> | undefined {
-  const view = snapshot.view;
-  if (view === undefined || snapshot.servicesFailure !== undefined) return undefined;
-  const services = view.services;
-  const byHost = new Map(services.map((service) => [service.hostname, service]));
-  const pools = services.filter(({ type }) => isPoolServiceType(type)).map((s) => s.hostname);
-  const { devOf } = servicePairs({ services, pools });
-  const resources = placeResources(snapshot);
-  const usageOf = (serviceId: string): DevService["usage"] =>
-    resources?.kind === "waiting"
-      ? "waiting"
-      : resources?.services.find((service) => service.serviceId === serviceId)?.usage;
-  const { rows } = placeServiceTable({
-    code: [],
-    platform: services.map((service) => zeropsServiceRow(service, "service")),
-    notInZerops: [],
-    mates: true,
-  });
-  const previews = rows.filter(({ hostname }) => devOf.has(hostname)).length;
-  // A part of several reads with its part's name: "Preview · web", "Preview · api".
-  const partOf = (word: string, count: number, part: string) =>
-    count > 1 ? `${word} · ${part}` : word;
-  const listed = rows.flatMap((row) => {
-    const service = byHost.get(row.hostname);
-    const platform = row.platform;
-    if (service === undefined || platform === undefined) return [];
-    const dev = devOf.get(row.hostname);
-    const [rank, name, mark]: readonly [number, string, ServiceMark] = platform.isControlPlane
-      ? [0, MATE_COMPUTER, "computer"]
-      : pools.includes(row.hostname)
-        ? [1, partOf(`${PLACE_WORDS.draft} pool`, pools.length, pairName(row.hostname)), "pool"]
-        : dev !== undefined
-          ? [2, partOf(PLACE_WORDS.preview, previews, pairName(dev)), serviceMark(service)]
-          : [3, row.hostname, serviceMark(service)];
-    const type = platform.isControlPlane
-      ? CONTROL_PLANE
-      : (platform.typeShort ?? platform.typeLabel);
-    return [
-      {
-        rank,
-        service: {
-          row,
-          serviceId: service.serviceId,
-          name,
-          kind: `${row.hostname} · ${type}`,
-          mark,
-          scaling: serviceScaling(service),
-          usage: usageOf(service.serviceId),
-        },
-      },
-    ];
-  });
-  return listed.toSorted((left, right) => left.rank - right.rank).map(({ service }) => service);
 }
 
 /** One place a Mate's work is seen in Dev, titled as its row says it: `Draft #22`, `Preview`. */

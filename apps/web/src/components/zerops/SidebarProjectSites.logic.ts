@@ -16,10 +16,9 @@ import { hqOperationOf } from "@t3tools/client-runtime/data";
 import { buildWords, changeOnStage, comingLine } from "@t3tools/client-runtime/zerops";
 
 import type { HqJob, HqOperation } from "@t3tools/client-runtime/zerops/hq";
-import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 
 import { chipFace, type ChipDot, type ProductionChip } from "./SidebarProductionChip.logic";
-import type { HeadingLanding, HeadingLineInput } from "./SidebarHeadingLine.logic";
+import { stageWord, type HeadingLanding, type HeadingLineInput } from "./SidebarHeadingLine.logic";
 
 /** The tag's ink: red while production is down, amber for trouble, busy while moving, ok once landed. */
 export type SitesTone = "red" | "amber" | "busy" | "ok";
@@ -57,10 +56,6 @@ const status = (tone: SitesTone, word: string, sentence: string, section: string
 /** "fact · rest", the heading line's way of saying a fact and what follows it. */
 const sentenceOf = (fact: string, rest: string | undefined) =>
   rest === undefined || rest.length === 0 ? fact : `${fact} · ${rest}`;
-
-/** "Stage", or the stage's own name where the project has several. */
-const stageWord = (stages: HeadingLineInput["stages"], name: string) =>
-  stages.length > 1 ? environmentTitle("stage", name) : "Stage";
 
 /** The setups an application's operation runs that the tag says while they run. */
 const SETUP_KINDS = ["environment", "deploy_key"] as const;

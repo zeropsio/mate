@@ -84,7 +84,7 @@ export interface ReleaseOffer {
   readonly tag: string | undefined;
   /**
    * How many pieces of merged work it puts live, as HQ's application work counts them
-   * (`release.carries`): the one count of a release; `undefined` while HQ has not said.
+   * (`release.carries`); `undefined` while HQ has not said.
    */
   readonly carries?: number | undefined;
   /** The work it carries, by work key (`changeWorkKey`); `undefined` while HQ has not said. */

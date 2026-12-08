@@ -27,6 +27,23 @@ import {
   type PlaceTableColumn,
   type PlaceTableProject,
 } from "./servicesByPlace.ts";
+import { projectPlacesOf } from "./places.ts";
+
+/** One place of a project: Dev, a Stage or the Production, each named as HQ names it. */
+export type ProjectPlace =
+  | { readonly kind: "dev" }
+  | {
+      readonly kind: "stage" | "production";
+      /** HQ's environment id: the key every surface finds the place's line by. */
+      readonly environmentId: string;
+      readonly name: string;
+    };
+
+export interface ProjectPlacesRead {
+  /** Whether HQ has told the application's environments; an unread project lists no place. */
+  readonly read: "unread" | "answered";
+  readonly places: ReadonlyArray<ProjectPlace>;
+}
 
 /**
  * What a repository is to its project: the recipe's own setup files (`setup`), a copy of a
@@ -158,6 +175,30 @@ export const projectRepositories: Projection<HqAppKey, ProjectRepositories> = {
   equals: sameValue,
 };
 
+/**
+ * `project.places` · navigation (HQ's environments of the application) · which places the project
+ * has, in the one order work moves through them: Dev, then each Stage in HQ's order, then
+ * Production (an outside production included). Unread until HQ has told the environments.
+ */
+export const projectPlaces: Projection<HqAppKey, ProjectPlacesRead> = {
+  name: "projectPlaces",
+  keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
+  derive: projectPlacesOf,
+  equals: (left, right) =>
+    left.read === right.read &&
+    left.places.length === right.places.length &&
+    left.places.every((place, index) => samePlace(place, right.places[index])),
+};
+
+function samePlace(
+  left: ProjectPlacesRead["places"][number],
+  right: ProjectPlacesRead["places"][number] | undefined,
+) {
+  if (right === undefined || left.kind !== right.kind) return false;
+  if (left.kind === "dev" || right.kind === "dev") return true;
+  return left.environmentId === right.environmentId && left.name === right.name;
+}
+
 /** Where a column's 30 days' cost stands in the project's place totals (`placeTotals`). */
 export type ServicesByPlaceCost =
   | { readonly kind: "dev" }
@@ -233,7 +274,7 @@ export const projectServicesByPlace: Projection<HqAppKey, ServicesByPlace | unde
   name: "projectServicesByPlace",
   keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
   derive: (read, key) => {
-    const { environments, outside } = appEnvironments.derive(read, key);
+    const { environments } = appEnvironments.derive(read, key);
     const mates = projectMates.derive(read, { orgId: key.orgId, groupId: key.appId });
     if (environments === undefined || mates === undefined) return undefined;
     const records = recordsOf(read, key, ["recipe:stage", "recipe:production"]);
@@ -244,43 +285,40 @@ export const projectServicesByPlace: Projection<HqAppKey, ServicesByPlace | unde
         : [];
     });
     const mateIds = mates.flatMap(({ projectId }) => (projectId === null ? [] : [projectId]));
-    const place = (environment: (typeof environments)[number]): PlaceTableColumn => {
+    const delivered = new Map<string, (typeof environments)[number]>(
+      environments.map((environment) => [environment.id, environment]),
+    );
+    // The order is projectPlaces' answer; a place HQ delivers to outside Zerops has no environment
+    // here and runs nothing.
+    const columns = projectPlacesOf(read, key).places.flatMap((place): PlaceTableColumn[] => {
+      if (place.kind === "dev")
+        return mateIds.length === 0
+          ? []
+          : [
+              {
+                key: "dev",
+                title: PLACE_WORDS.dev,
+                projects: mateIds.map((projectId) => placeTableProject(read, key.orgId, projectId)),
+                onZerops: true,
+                cost: { kind: "dev" },
+              },
+            ];
+      const environment = delivered.get(place.environmentId);
       const projectId =
-        environment.target.kind === "zerops" ? environment.target.projectId : undefined;
-      return {
-        key: environment.id,
-        title: environmentTitle(environment.tier, environment.name),
-        projects: projectId === undefined ? [] : [placeTableProject(read, key.orgId, projectId)],
-        onZerops: projectId !== undefined,
-        cost: projectId === undefined ? undefined : { kind: "project", projectId },
-      };
-    };
-    const columns: ReadonlyArray<PlaceTableColumn> = [
-      ...(mateIds.length === 0
-        ? []
-        : [
-            {
-              key: "dev",
-              title: PLACE_WORDS.dev,
-              projects: mateIds.map((projectId) => placeTableProject(read, key.orgId, projectId)),
-              onZerops: true,
-              cost: { kind: "dev" } as const,
-            },
-          ]),
-      ...environments.filter(({ tier }) => tier === "stage").map(place),
-      ...environments.filter(({ tier }) => tier === "production").map(place),
-      ...(outside === undefined
-        ? []
-        : [
-            {
-              key: outside.id,
-              title: environmentTitle("production"),
-              projects: [],
-              onZerops: false,
-              cost: undefined,
-            },
-          ]),
-    ];
+        environment?.target.kind === "zerops" ? environment.target.projectId : undefined;
+      return [
+        {
+          key: place.environmentId,
+          title:
+            environment === undefined
+              ? environmentTitle(place.kind)
+              : environmentTitle(environment.tier, environment.name),
+          projects: projectId === undefined ? [] : [placeTableProject(read, key.orgId, projectId)],
+          onZerops: projectId !== undefined,
+          cost: projectId === undefined ? undefined : { kind: "project", projectId },
+        },
+      ];
+    });
     return setSideBySide({
       application: [...new Set(declared)],
       columns,

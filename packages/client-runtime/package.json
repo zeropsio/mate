@@ -408,6 +408,10 @@
       "types": "./src/data/projections/mate/index.ts",
       "default": "./src/data/projections/mate/index.ts"
     },
+    "./data/projections/place": {
+      "types": "./src/data/projections/place/index.ts",
+      "default": "./src/data/projections/place/index.ts"
+    },
     "./data/projections/project": {
       "types": "./src/data/projections/project/index.ts",
       "default": "./src/data/projections/project/index.ts"

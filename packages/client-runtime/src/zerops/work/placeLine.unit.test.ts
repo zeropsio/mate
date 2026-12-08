@@ -10,7 +10,7 @@ import { operationFailureWords } from "../hq/operationFailure.ts";
 import {
   failedProductionRelease,
   placeLine,
-  putLiveAddress,
+  placeLineAddress,
   type ProductionStandingInput,
 } from "./placeLine.ts";
 import type { StageLine, StageStanding } from "./stageLine.ts";
@@ -351,7 +351,7 @@ it("WSA86: Places word a structured operation failure through the operation's ow
   expect(line.details).toBe("Internal platform trace");
 });
 
-// witness: packages/client-runtime/src/zerops/work/placeLine.ts | return addresses[0]; → return addresses.at(-1);
+// witness: packages/client-runtime/src/zerops/work/placeLine.ts | return line.addresses.find(({ answers }) => offered({ place: line.kind, answers })); → return line.addresses.findLast(({ answers }) => offered({ place: line.kind, answers }));
 it("WSA152: A place's line stands at its first serving address in the projection's order, a stage's as production's; breaks: Places and the navigation show one stage at two different addresses", () => {
   const fallback = {
     url: "https://app-1234.prg1.zerops.app",
@@ -373,8 +373,8 @@ it("WSA152: A place's line stands at its first serving address in the projection
     board,
   );
   expect(stageLine?.address).toEqual({ url: own.url, host: "storefront.example" });
-  expect(putLiveAddress([fallback])?.url).toBe(fallback.url);
-  expect(putLiveAddress([])).toBeUndefined();
+  expect(placeLineAddress({ kind: "production", addresses: [fallback] })?.url).toBe(fallback.url);
+  expect(placeLineAddress({ kind: "production", addresses: [] })).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/work/stageLine.ts | job.service === repo && → true &&

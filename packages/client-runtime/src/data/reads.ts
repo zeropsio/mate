@@ -36,7 +36,7 @@ import {
   NOT_READ_ADDRESSES,
   projectAddresses,
   type ApplicationPlacesRead,
-} from "./projections/applicationPlaces.ts";
+} from "./projections/place/applicationPlaces.ts";
 import type { PlaceAddresses } from "../zerops/placeAddresses.ts";
 import { PROJECT_ROUTINGS_LISTING } from "./families/publicRouting.ts";
 import { creditForecast } from "./projections/creditForecast.ts";

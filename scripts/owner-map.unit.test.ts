@@ -128,7 +128,7 @@ it("GA35: A module other than an input's reader that reads the input is refused,
   ).toEqual(expected);
   expect(
     findings(
-      "packages/client-runtime/src/data/projections/applicationPlaces.ts",
+      "packages/client-runtime/src/data/projections/place/applicationPlaces.ts",
       addressRule.source,
     ),
   ).toEqual([]);

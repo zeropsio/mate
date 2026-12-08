@@ -245,25 +245,12 @@ export function productionStanding(input: ProductionStandingInput): ProductionSt
 
 type PlaceAddress = Pick<AppAddress, "url" | "part" | "answers">;
 
-/** Open the project's own domain when offered, otherwise its first address. */
-export function putLiveAddress(addresses: ReadonlyArray<{ readonly url: string }>) {
-  return addressLink(preferredAddress(addresses));
-}
-
-/** A place stands at its first address: `applicationPlaces` orders its own domains first. */
-function preferredAddress<Address extends { readonly url: string }>(
-  addresses: ReadonlyArray<Address>,
-): Address | undefined {
-  return addresses[0];
-}
-
+/** A place stands at its first offered address: `applicationPlaces` orders its own domains first. */
 export function placeLineAddress<Address extends PlaceAddress>(line: {
   readonly kind: "production" | "stage";
   readonly addresses: ReadonlyArray<Address>;
 }): Address | undefined {
-  return preferredAddress(
-    line.addresses.filter(({ answers }) => offered({ place: line.kind, answers })),
-  );
+  return line.addresses.find(({ answers }) => offered({ place: line.kind, answers }));
 }
 
 function addressLink(first: { readonly url: string } | undefined) {

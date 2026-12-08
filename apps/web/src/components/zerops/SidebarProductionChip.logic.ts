@@ -596,7 +596,7 @@ function chipWords(chip: ProductionChip): string {
 /**
  * The pill as D draws it: whether the place serves. A release that did not go out leaves
  * production serving the one before it, so production's pill stays neutral and the amber is the
- * release's own, on the heading's line (`headingLine`); a stage's failed deploy has no line and
+ * release's own, on the project's environment tag (`projectSitesStatus`); a stage's failed deploy
  * keeps its amber.
  */
 export function chipFace(chip: ProductionChip): ChipFace {

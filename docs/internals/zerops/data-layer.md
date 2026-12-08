@@ -190,11 +190,11 @@ load it shows no project rows and says so.
   The Board row and Work detail use its delivery line from HQ's work verdict and release selection.
   The Board's release count follows the selection's carried keys.
   Standing lines, address titles and phase tracks read it.
-- `packages/client-runtime/src/data/projections/applicationPlaces.ts` is the one rule for every
+- `packages/client-runtime/src/data/projections/place/applicationPlaces.ts` is the one rule for every
   place's addresses (live, pending, off) and every surface reads it. A custom route is live when
   its domain face is live; an active certificate still needs a passing DNS check. The address
   sheet and the places read the domain face from
-  `packages/client-runtime/src/data/projections/placeDomains.ts`.
+  `packages/client-runtime/src/data/projections/place/placeDomains.ts`.
 - Work detail and the Board read Production's domain faces, DNS advice and in-flight writes
   through the same address layer as Places. `domainOffer` takes Zerops' complete domain read and
   the address-management offer from the project role. A pending domain is visible to readers.

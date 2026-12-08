@@ -19,7 +19,6 @@ import { openBrowserOverApp } from "~/zerops/browserOverApp";
 import { SettingsPlatformLink } from "../SettingsPlatformLink";
 import type { PlaceInformationProps } from "./PlaceInformation";
 import {
-  placeBands,
   placeOf,
   placeSourceLine,
   type GitStageDelivery,
@@ -131,53 +130,54 @@ export function PlacesView({
       </section>
     );
   };
+  const stageSlotBand =
+    stageSetup === undefined ? null : (
+      <Section
+        data-settings-place-band="stage"
+        mark={<PlaceMark kind="stage" muted />}
+        title={PLACE_WORDS.stage}
+      >
+        <Card data-settings-stage-slot="" size="rows" variant="slot">
+          <Row
+            control={stageSetup.control}
+            controlStays
+            holdLine
+            line={
+              stageSetup.line ??
+              (hasStage
+                ? "Keep another copy"
+                : "A copy of Production to try changes on before they go live")
+            }
+            size="sm"
+            title={stageSlot}
+          />
+        </Card>
+      </Section>
+    );
+  // The places stand in the project's one order (`projectPlaces`): Dev, each Stage, Production.
+  // The offer of another Stage stands after the Stages.
+  const firstProduction = places.findIndex(({ kind }) => kind === "production");
   return (
     <div className="@container/places flex min-w-0 flex-col gap-8" data-settings-places="">
       {servicesByPlace}
-      {placeBands(places, stageSetup !== undefined).map((entry) =>
-        entry.kind === "place" ? (
-          band(entry.row)
-        ) : entry.kind === "dev" ? (
-          <section
-            className="grid min-w-0 grid-cols-1 gap-2"
-            data-settings-place-band="dev"
-            key="dev"
-          >
-            <SectionHeader
-              action={spentIn(spend?.devUsd)}
-              mark={<PlaceMark kind="dev" />}
-              title={PLACE_WORDS.dev}
-            />
-            <Card data-settings-drafts="" size="rows">
-              {mates}
-              {drafts}
-            </Card>
-          </section>
-        ) : stageSetup === undefined ? null : (
-          <Section
-            data-settings-place-band="stage"
-            key="stage-slot"
-            mark={<PlaceMark kind="stage" muted />}
-            title={PLACE_WORDS.stage}
-          >
-            <Card data-settings-stage-slot="" size="rows" variant="slot">
-              <Row
-                control={stageSetup.control}
-                controlStays
-                holdLine
-                line={
-                  stageSetup.line ??
-                  (hasStage
-                    ? "Keep another copy"
-                    : "A copy of Production to try changes on before they go live")
-                }
-                size="sm"
-                title={stageSlot}
-              />
-            </Card>
-          </Section>
-        ),
-      )}
+      <section className="grid min-w-0 grid-cols-1 gap-2" data-settings-place-band="dev">
+        <SectionHeader
+          action={spentIn(spend?.devUsd)}
+          mark={<PlaceMark kind="dev" />}
+          title={PLACE_WORDS.dev}
+        />
+        <Card data-settings-drafts="" size="rows">
+          {mates}
+          {drafts}
+        </Card>
+      </section>
+      {places.map((row, index) => (
+        <Fragment key={row.id ?? row.title}>
+          {index === firstProduction ? stageSlotBand : null}
+          {band(row)}
+        </Fragment>
+      ))}
+      {firstProduction < 0 ? stageSlotBand : null}
       {read === "reading" ? <Loading count={3} label="Reading places" shape="rows" /> : null}
     </div>
   );

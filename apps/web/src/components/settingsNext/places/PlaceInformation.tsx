@@ -1,3 +1,4 @@
+import type { PlaceResources } from "@t3tools/client-runtime/data/projections/place";
 import {
   settingsAccess,
   type PlaceAddresses,
@@ -12,6 +13,7 @@ import { useProjectVault } from "~/components/zerops/vault/VaultPanelContainer";
 import { useAccountDataOptional, useProjection } from "~/zerops/accountData";
 import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
+import { usePlaceResources } from "~/zerops/usePlaceResources";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 
 import { PlacePageLink } from "../SettingsSubPage";
@@ -23,10 +25,8 @@ import {
   gitStageDelivery,
   bandServiceRows,
   type GitStageDelivery,
-  type PlaceResources,
   type SettingsPlaceRow,
 } from "./places.logic";
-import { usePlaceResources } from "./usePlaceResources";
 import { usePlaceServiceSpend } from "./usePlaceServiceSpend";
 
 export interface PlaceInformationProps {
@@ -125,7 +125,7 @@ export function PlaceInformationRows({
   readonly addressesLink?: ((domain?: string) => ReactElement) | undefined;
   readonly onRetryAddresses?: (() => void) | undefined;
   readonly vault?: PlaceVaultDoor | undefined;
-  /** Its services' CPU, RAM and Disk, where its project is read (`placeResources`). */
+  /** Its services' CPU, RAM and Disk, where its project is read (`placeServices`). */
   readonly resources?: PlaceResources | undefined;
   /** What each of its services cost over the last 30 days (`placeSpend`). */
   readonly spend?: PlaceSpendRead | undefined;

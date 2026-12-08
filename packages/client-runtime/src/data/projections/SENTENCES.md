@@ -1,4 +1,4 @@
-next: PJ266
+next: PJ274
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -231,5 +231,13 @@ next: PJ266
 - PJ261 — The mine view is unread while HQ's person facts are, and once read lists only the Mates HQ says are the reader's; breaks: the Mine scope hides or shows a Mate before HQ has said whose it is
 - PJ262 — Whom a person may address is the mentionable view; who can be offered a task is the takers view; breaks: the composer offers an automated Mate or a colleague's Mate to mention, or the Board offers a task to a project that is not a Mate
 - PJ263 — The menu orders Mates by the moment the row shows: an application's lists draw its Mates latest moment first, one that never did anything after them in HQ's order; breaks: the menu's group and its Mates tab list one application's Mates in two orders
+- PJ266 — A project's places are Dev, then each Stage in HQ's declared order, then Production, whatever order HQ lists them in; breaks: Production or a later Stage stands above the Stage that feeds it
+- PJ267 — A place's resources list each service it meters with its use, and the place's total sums them all; a service with no container has no meter; breaks: a place card drops a service or the Overview shows one service's use as the place's
+- PJ268 — A place's resources hold their room while they are read and stand absent, not as zeros, where the project is not read or its resources could not be read; breaks: a place the reader cannot read shows zero use
+- PJ269 — A Mate's block in Dev lists its own project's services in the application's order, its computer, its Draft pools, its Previews, then the rest, its parts named Mate computer, Draft pool and Preview, told apart by their part where it has several, the rest by hostname, each with how it scales; breaks: the Preview stands above the Mate computer, or two Previews read alike
+- PJ270 — A service of a Mate's project whose use was not read shows no meters, never zeros; breaks: a Mate whose project's stats were refused shows empty meters for every service
+- PJ271 — A Mate whose project cannot be read lists no services in Dev; breaks: a refused project still lists the services held from an earlier read
+- PJ272 — A service of a Mate's project draws the same mark in Dev as the same kind of service in a band, and the Mate's computer and Draft pools draw what they are; breaks: a static Preview draws a server in Dev while a band draws a static service as a globe
+- PJ273 — A managed HA service reads its scaling as HA with its containers, in Dev and in a band alike; breaks: an HA database reads as a plain container count, as if one container failing took it down
 - PJ264 — Services by place sets each service of the application in its order beside what Dev, each Stage and Production run of it, and a dash where a place runs none; breaks: a service Stage lacks reads as running there, or the rows lose the application's order
 - PJ265 — Services by place gives each Mate in Dev its own row reading its computer, and a place with no Zerops project a column with nothing in it; breaks: a team whose Mates run only their computers loses the table, or a Git Stage reads as running a service

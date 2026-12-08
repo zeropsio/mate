@@ -44,8 +44,8 @@ the dependent code are not repeated here.
 
 - **The shared IPv4 is no field of any row; a project's zone answers on it while
   `publicIpV4Shared` is on**, and only on the project's IPv6 while it is off (2026-10-14).
-  Dependency: `packages/client-runtime/src/data/projections/placeDomains.ts` (`SHARED_IPV4`, `placeIps`),
-  `packages/client-runtime/src/data/projections/applicationPlaces.ts` (`dnsAdvice`).
+  Dependency: `packages/client-runtime/src/data/projections/place/placeDomains.ts` (`SHARED_IPV4`, `placeIps`),
+  `packages/client-runtime/src/data/projections/place/applicationPlaces.ts` (`dnsAdvice`).
   For a project of each kind:
 
   ```sh
@@ -57,7 +57,7 @@ the dependent code are not repeated here.
   rows carry no `isSynced`** (2026-11-17: the platform dropped `sync-public-*-routing`, and
   app.zerops.io's bundle no longer calls it). Dependencies:
   `packages/client-runtime/src/data/families/publicRouting.ts` (the row shape) and
-  `packages/client-runtime/src/data/projections/placeDomains.ts` (a domain's face from its DNS and
+  `packages/client-runtime/src/data/projections/place/placeDomains.ts` (a domain's face from its DNS and
   certificate states only):
 
   ```sh

@@ -18,12 +18,12 @@
  * A viewer the organization's routing search refuses reads the project's own listing instead:
  * `readsProject` asks the surface showing it to demand that listing.
  *
- * @module data/projections/applicationPlaces
+ * @module data/projections/place/applicationPlaces
  */
-import type { ZeropsProject } from "../../zerops/api/project.ts";
-import { isZcpService } from "../../zerops/candidates.ts";
-import { derivePublicRoutes, isPlatformSubdomain } from "../../zerops/publicRoutes.ts";
-import { isRuntimeService } from "../../zerops/topology.ts";
+import type { ZeropsProject } from "../../../zerops/api/project.ts";
+import { isZcpService } from "../../../zerops/candidates.ts";
+import { derivePublicRoutes, isPlatformSubdomain } from "../../../zerops/publicRoutes.ts";
+import { isRuntimeService } from "../../../zerops/topology.ts";
 import type {
   AddressDomain,
   PlaceAddresses,
@@ -31,23 +31,26 @@ import type {
   PlaceIps,
   PublicAddress,
   ZeropsAddress,
-} from "../../zerops/placeAddresses.ts";
-import type { ServiceValue } from "../../zerops/projectServices.ts";
-import { projectsScope } from "../families/project.ts";
-import { portRoutingsScope, type PublicPortRoutingValue } from "../families/publicPortRouting.ts";
+} from "../../../zerops/placeAddresses.ts";
+import type { ServiceValue } from "../../../zerops/projectServices.ts";
+import { projectsScope } from "../../families/project.ts";
+import {
+  portRoutingsScope,
+  type PublicPortRoutingValue,
+} from "../../families/publicPortRouting.ts";
 import {
   projectRoutingsScope,
   routingsScope,
   type PublicRoutingValue,
-} from "../families/publicRouting.ts";
-import { linkKeys } from "../model.ts";
-import type { Projection, ProjectionReads } from "../store.ts";
-import { appEnvironments } from "./appEnvironments.ts";
-import { sameValue } from "./equal.ts";
-import { scopeFreshness } from "./freshness.ts";
+} from "../../families/publicRouting.ts";
+import { linkKeys } from "../../model.ts";
+import type { Projection, ProjectionReads } from "../../store.ts";
+import { appEnvironments } from "../appEnvironments.ts";
+import { sameValue } from "../equal.ts";
+import { scopeFreshness } from "../freshness.ts";
 import { certificateServes, domainFace, placeIps } from "./placeDomains.ts";
-import type { ProjectKey } from "./processes.ts";
-import { projectServices } from "./services.ts";
+import type { ProjectKey } from "../processes.ts";
+import { projectServices } from "../services.ts";
 
 /**
  * Where the project's routings stand: the ones read, by id, or why there are none to show.

@@ -1,10 +1,4 @@
 /**
- * One application's places — production and each stage — as the left menu's chips read them
- * (`productionChip`, `stageStopChip`), from the same inputs the menu reads them from: the
- * platform's deployments and services, HQ's releases. Every surface that names a place (the
- * overview's card, the project page, a place's page, a Mate's panels) reads it from here, so they
- * say the same of one production.
- *
  * Pure: no React, no clock of its own.
  */
 import type { PublicAddress } from "@t3tools/client-runtime/data";
