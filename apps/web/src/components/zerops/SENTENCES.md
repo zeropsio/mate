@@ -323,3 +323,4 @@ next: MN545
 - MN541 — A place page's title says a change is ready to merge to nobody HQ does not ask to merge it; breaks: a colleague who may not merge reads 2 changes ready to merge above work only its merger merges
 - MN542 — A place shows the version it serves, also while a build runs; breaks: Production reads the version being built as the one it serves
 - MN543 — A place says only what the platform says until HQ answered its releases, also when HQ refused the read; breaks: a refused read is drawn as an answer with no failure and no roll back
+- MN+1 — A pointer on a ready Draft's Accept moves nothing on its card: the card keeps every element, class and word it had without the pointer, while an arrow draws from In progress to In review and lights In review; breaks: the hover regroups the path or swaps the line under it for a longer one, moving Accept from under the pointer so the hover ends and starts again

@@ -2,10 +2,11 @@
  * A change's card under its Mate's answer (`changeCard`): a picture of its site that opens it
  * beside the conversation, `#N` that opens its detail, its title, minimise and ···; its path, In
  * progress · In review · Merged · Live, each stop's phase in a tooltip; the line under the path,
- * which says what a hovered (or, on a phone, long-pressed) Accept or Merge does while the stops it
- * moves the card through stand in one tinted band; its presses; its check running in the card; and,
- * once merged, what comes next as quiet rows. Minimised, it is one row. What a press does is the
- * caller's.
+ * which says what a hovered (or, on a phone, long-pressed) Accept or Merge does while an arrow draws
+ * from where the card stands to where the press takes it and the stops it moves through stand in one
+ * tinted band; its presses; its check running in the card; and, once merged, what comes next as
+ * quiet rows. A hover only paints: nothing on the card moves or changes size. Minimised, it is one
+ * row. What a press does is the caller's.
  */
 import {
   CHANGE_CARD_WORDS,
@@ -166,7 +167,7 @@ function OpenCard({
   pressing = false,
   nowMs,
 }: DrawnProps) {
-  // The press hovered or long-pressed: the band and the line say where it takes the card.
+  // The press hovered or long-pressed: the arrow, the band and the line say where it takes the card.
   const [hovered, setHovered] = useState<ChangeCardPress | undefined>(undefined);
   const shown = pressing ? undefined : hovered;
   const run = model.run;
@@ -219,13 +220,20 @@ function OpenCard({
               tone={model.tone}
               toward={shown?.toward}
             />
-            <div className="min-h-5">
-              {shown?.leads === undefined ? (
-                run === undefined ? (
+            {/* The state word and each press's consequence share one cell, sized for the longest:
+                a hover only cross-fades them, so the presses under it never move. */}
+            <div className="grid min-h-5">
+              <LineLayer shown={shown?.leads === undefined}>
+                {run === undefined ? (
                   <Text variant={model.tone === "failed" ? "error" : "remark"}>{model.word}</Text>
-                ) : null
-              ) : (
-                <Leads press={shown} stop={model.tips[shown.toward ?? model.at]?.name ?? ""} />
+                ) : null}
+              </LineLayer>
+              {model.presses.map((press) =>
+                press.leads === undefined ? null : (
+                  <LineLayer key={press.act} shown={shown?.act === press.act}>
+                    <Leads press={press} stop={model.tips[press.toward ?? model.at]?.name ?? ""} />
+                  </LineLayer>
+                ),
               )}
             </div>
             {run === undefined ? null : (
@@ -425,7 +433,20 @@ function PathPress({
   );
 }
 
-/** The hovered press's consequence, where the state line stood: press → stop · what it does. */
+/** One of the line's stacked layers: the shown one fades in, the others stay, unseen, holding room. */
+function LineLayer({ shown, children }: { readonly shown: boolean; readonly children: ReactNode }) {
+  return (
+    <div
+      aria-hidden={shown ? undefined : true}
+      className="col-start-1 row-start-1 min-w-0 opacity-0 transition-opacity duration-120 ease-out data-shown:opacity-100 motion-reduce:transition-none"
+      data-shown={shown ? "" : undefined}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** A press's consequence, in the state line's place: press → stop · what it does. */
 function Leads({ press, stop }: { readonly press: ChangeCardPress; readonly stop: string }) {
   return (
     <Text variant="remark">
@@ -437,13 +458,32 @@ function Leads({ press, stop }: { readonly press: ChangeCardPress; readonly stop
   );
 }
 
-/** One stop on the path: its glyph and its name, its phase in a tooltip on hover or tap. */
+/**
+ * How a press's move fades in and out on the path: drawn in about 200 ms, gone in about 120, at
+ * once where the reader asks for less motion.
+ */
+const MOVE = "transition duration-120 ease-out motion-reduce:transition-none";
+
+/**
+ * The stops a press moves the card through share one tint, each stop and the connector between
+ * them its own piece of it: a stop rounds only where the band ends, so its pieces read as one.
+ */
+const BAND =
+  "data-band:bg-primary/10 data-band:duration-200 data-[band=start]:rounded-e-none data-[band=end]:rounded-s-none data-[band=mid]:rounded-none";
+
+/** Where a stop stands in the band of a press's move. */
+type BandPart = "start" | "mid" | "end" | "both";
+
+/**
+ * One stop on the path: its glyph and its name, its phase in a tooltip on hover or tap. A stop
+ * ahead holds its lit glyph under the hollow one, so lighting it only cross-fades the two.
+ */
 function PathStopMark({
   tip,
   at,
   tone,
   pulse,
-  ahead,
+  band,
   open,
   onOpenChange,
 }: {
@@ -451,12 +491,13 @@ function PathStopMark({
   readonly at: PathStop;
   readonly tone: ChangeCardModel["tone"];
   readonly pulse: boolean;
-  readonly ahead: boolean;
+  readonly band: BandPart | undefined;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
   const i = tip.stop;
-  const reached = i <= at || ahead;
+  const ahead = i > at;
+  const lit = band === undefined ? undefined : "";
   return (
     <Tooltip onOpenChange={onOpenChange} open={open}>
       <TooltipTrigger
@@ -464,28 +505,50 @@ function PathStopMark({
           <Button className="cursor-default" onClick={() => onOpenChange(!open)} variant="bare" />
         }
       >
-        <span className="flex items-center gap-1">
+        <span
+          className={cn("flex items-center gap-1 rounded-full px-1.5 py-0.5", MOVE, BAND)}
+          data-band={band}
+        >
           <span
             className={cn(
-              "flex",
+              "grid",
               i === at && pulse && "animate-status-pulse motion-reduce:animate-none",
             )}
           >
-            <StopGlyph
-              label={tip.name}
-              stop={(reached ? i + 1 : 0) as StopIndex}
-              tone={i === at ? glyphTone(tone) : ahead ? "own" : "muted"}
-            />
+            <span
+              className={cn(
+                "col-start-1 row-start-1 flex",
+                ahead && cn("data-lit:opacity-0 data-lit:duration-200", MOVE),
+              )}
+              data-lit={lit}
+            >
+              <StopGlyph
+                label={tip.name}
+                stop={(ahead ? 0 : i + 1) as StopIndex}
+                tone={i === at ? glyphTone(tone) : "muted"}
+              />
+            </span>
+            {ahead ? (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "col-start-1 row-start-1 flex opacity-0 data-lit:opacity-100 data-lit:duration-200",
+                  MOVE,
+                )}
+                data-lit={lit}
+              >
+                <StopGlyph label={tip.name} stop={(i + 1) as StopIndex} />
+              </span>
+            ) : null}
           </span>
           <span
             className={cn(
               "text-caption whitespace-nowrap",
               i === at
                 ? "font-medium text-foreground"
-                : ahead
-                  ? "text-foreground"
-                  : "text-muted-foreground",
+                : cn("text-muted-foreground data-lit:text-foreground data-lit:duration-200", MOVE),
             )}
+            data-lit={lit}
           >
             {tip.name}
           </span>
@@ -498,25 +561,51 @@ function PathStopMark({
   );
 }
 
-function Connector({ lit, dashed }: { readonly lit: boolean; readonly dashed: boolean }) {
+/**
+ * The line between two stops; on a press's move it carries the arrow, which draws from the stop it
+ * stands at toward the one the press takes it to (`arrow` counts its pieces from there, `head`
+ * marks the last of `head` pieces, where its point stands).
+ */
+function Connector({
+  walked,
+  band,
+  arrow,
+  head,
+}: {
+  readonly walked: boolean;
+  readonly band: boolean;
+  readonly arrow: number | undefined;
+  readonly head: number | undefined;
+}) {
   return (
     <span
       aria-hidden="true"
-      className={cn(
-        "w-3 shrink-0 sm:w-5",
-        dashed
-          ? "border-t border-dashed border-primary/60"
-          : lit
-            ? "h-px bg-foreground/35"
-            : "h-px bg-foreground/12",
-      )}
-    />
+      className={cn("relative flex w-3 shrink-0 items-center self-stretch sm:w-5", MOVE, BAND)}
+      data-band={band ? "mid" : undefined}
+    >
+      <span className={cn("h-px w-full", walked ? "bg-foreground/35" : "bg-foreground/12")} />
+      <span
+        className={cn(
+          "absolute inset-x-0 top-1/2 h-px origin-left scale-x-0 bg-foreground/70 opacity-0 data-arrow:scale-x-100 data-arrow:opacity-100 data-arrow:duration-200 data-[arrow=2]:delay-100",
+          MOVE,
+        )}
+        data-arrow={arrow}
+      />
+      <ChevronRightIcon
+        className={cn(
+          "absolute -right-1 top-1/2 size-3 -translate-y-1/2 text-foreground/70 opacity-0 data-head:opacity-100 data-[head=1]:delay-150 data-[head=2]:delay-250",
+          MOVE,
+        )}
+        data-head={head}
+      />
+    </span>
   );
 }
 
 /**
- * In progress · In review · Merged · Live, where it stands; with `toward`, the stops a hovered
- * press moves it through stand together in one tinted band.
+ * In progress · In review · Merged · Live, where it stands; with `toward`, the arrow draws from it
+ * to the stop a hovered press takes it to, and the stops it moves through stand in one tinted band.
+ * The move only paints: no stop, connector or line moves.
  */
 function Path({
   at,
@@ -532,56 +621,43 @@ function Path({
   readonly toward?: PathStop | undefined;
 }) {
   const [openTip, setOpenTip] = useState<PathStop | undefined>(undefined);
-  const inBand = (i: number) => toward !== undefined && i > at && i <= toward;
-  const mark = (tip: PhaseTip) => (
-    <PathStopMark
-      ahead={inBand(tip.stop)}
-      at={at}
-      key={tip.stop}
-      onOpenChange={(open) => setOpenTip(open ? tip.stop : undefined)}
-      open={openTip === tip.stop}
-      pulse={pulse}
-      tip={tip}
-      tone={tone}
-    />
-  );
-  const band = tips.filter((tip) => inBand(tip.stop));
-  const before = tips.filter((tip) => tip.stop <= at);
-  const after = tips.filter((tip) => tip.stop > at && !inBand(tip.stop));
-  const run = (group: ReadonlyArray<PhaseTip>, lit: boolean): ReactNode =>
-    group.map((tip, index) => (
-      <Fragment key={tip.stop}>
-        {index === 0 ? null : <Connector dashed={false} lit={lit} />}
-        {mark(tip)}
-      </Fragment>
-    ));
+  const to = toward !== undefined && toward > at ? toward : undefined;
+  const inBand = (i: number) => to !== undefined && i > at && i <= to;
+  const bandPart = (i: number): BandPart | undefined =>
+    to === undefined || !inBand(i)
+      ? undefined
+      : to === at + 1
+        ? "both"
+        : i === at + 1
+          ? "start"
+          : i === to
+            ? "end"
+            : "mid";
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-y-1" data-slot="path">
-      <span className="flex items-center gap-1.5 sm:gap-2">{run(before, true)}</span>
-      {band.length === 0 ? null : (
-        <>
-          <span className="flex items-center px-1.5 sm:px-2">
-            <Connector dashed lit={false} />
-          </span>
-          <span
-            className="-my-1 flex items-center gap-1.5 rounded-full bg-primary/10 px-2 py-1 ring-1 ring-primary/30 ring-inset sm:gap-2"
-            data-slot="path-band"
-          >
-            {band.map((tip, index) => (
-              <Fragment key={tip.stop}>
-                {index === 0 ? null : <Connector dashed lit={false} />}
-                {mark(tip)}
-              </Fragment>
-            ))}
-          </span>
-        </>
-      )}
-      {after.length === 0 ? null : (
-        <span className="flex items-center gap-1.5 ps-1.5 sm:gap-2 sm:ps-2">
-          <Connector dashed={false} lit={false} />
-          {run(after, false)}
-        </span>
-      )}
+    <div className="-ms-1.5 flex min-w-0 flex-wrap items-center gap-y-1" data-slot="path">
+      {tips.map((tip) => (
+        <Fragment key={tip.stop}>
+          {tip.stop === 0 ? null : (
+            <Connector
+              arrow={
+                to !== undefined && tip.stop > at && tip.stop <= to ? tip.stop - at : undefined
+              }
+              band={inBand(tip.stop - 1) && inBand(tip.stop)}
+              head={tip.stop === to ? to - at : undefined}
+              walked={tip.stop <= at}
+            />
+          )}
+          <PathStopMark
+            at={at}
+            band={bandPart(tip.stop)}
+            onOpenChange={(open) => setOpenTip(open ? tip.stop : undefined)}
+            open={openTip === tip.stop}
+            pulse={pulse}
+            tip={tip}
+            tone={tone}
+          />
+        </Fragment>
+      ))}
     </div>
   );
 }
