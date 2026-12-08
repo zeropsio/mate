@@ -184,12 +184,12 @@ it("PJ258: A Mate reads automated on its row by HQ's mark, so the menu, its card
   registry.dispose();
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/mateSignInAsk.ts | return container?.group === "connected" || standing.need === "first-sign-in"; → return true;
+// witness: packages/client-runtime/src/data/projections/mate/mateSignInAsk.ts | (container !== undefined && candidateContainerRuns(container)) || → container?.group === "connected" ||
 it("PJ259: A Mate asks the reader to sign in again only while its container runs, a first sign-in while it still comes up, and never one that waits on someone else; breaks: Add a Mate stays held on a sign-in to a Mate whose container is away", () => {
   const standing = (need: "first-sign-in" | "sign-in-again", waitsOnViewer = true) =>
     ({ kind: "needs-sign-in", need, canSignIn: true, waitsOnViewer, line: "Sign in" }) as const;
   const rows = [
-    [standing("sign-in-again"), { group: "connected" }, true],
+    [standing("sign-in-again"), { group: "ready" }, true],
     [standing("sign-in-again"), { group: "unavailable" }, false],
     [standing("sign-in-again"), undefined, false],
     [standing("first-sign-in"), { group: "unavailable" }, true],
