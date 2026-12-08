@@ -22,6 +22,7 @@ import {
   unnamedStandingReader,
 } from "@t3tools/client-runtime/zerops";
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
+import { toldByItsHolder } from "@t3tools/client-runtime/zerops/work/workStep";
 
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
@@ -74,7 +75,8 @@ export type BoardChangeMateOf = (projectId: string) =>
 /**
  * The application's changes as this reader's Board lists them, once HQ's standing of every open
  * one is read: open Drafts in `inProgress` and accepted changes in `inReview`, newest first in
- * each, the ones that ask the reader among them. A change merged or dropped is in neither. Merged
+ * each, the ones that ask the reader among them. A change merged or dropped is in neither, nor is
+ * a Draft another Draft holds (`toldByItsHolder`): its holder's row tells it. Merged
  * changes carry their production position for the ended lanes.
  */
 export function overviewSections(input: {
@@ -84,9 +86,7 @@ export function overviewSections(input: {
   readonly ladder?: ChangePlacement["ladder"];
   readonly workAsks?: ReadonlyMap<string, HqWorkAsk>;
 }) {
-  const active = (input.changes ?? []).filter(
-    (pull) => !pull.merged && (pull.heldBy === undefined || pull.acceptedVersion !== undefined),
-  );
+  const active = (input.changes ?? []).filter((pull) => !pull.merged && !toldByItsHolder(pull));
   const read = active.flatMap((pull) => {
     const mate = input.mateOf?.(pull.mateProjectId);
     const reader = {

@@ -310,9 +310,12 @@ type NamedChangeWork = Pick<HqChange, "repo" | "number"> &
 
 /**
  * A Draft another Draft holds (HQ's `heldBy`: its work was combined into that one) is told by its
- * holder: it stands as no row, wait or count of its own, wherever the Mate's work is counted.
+ * holder: it stands as no row, wait or count of its own, wherever the Mate's work is counted or
+ * listed (the pill, Needs you, the Board), whether or not it has an accepted version of its own.
  */
-export function toldByItsHolder(change: Pick<HqChange, "heldBy" | "standing">): boolean {
+export function toldByItsHolder(change: {
+  readonly [Field in "heldBy" | "standing"]?: HqChange[Field] | undefined;
+}): boolean {
   return change.heldBy !== undefined && change.standing?.draft != null;
 }
 

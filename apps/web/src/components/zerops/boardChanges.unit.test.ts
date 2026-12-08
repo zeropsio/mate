@@ -403,12 +403,17 @@ it("MN210: A change with failed GitHub checks or a failed Rebuild, or one whose 
   );
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | (pull) => !pull.merged && (pull.heldBy === undefined || pull.acceptedVersion !== undefined), → (pull) => !pull.merged,
-it("MN299: The Board hides a Draft held by a combination, and merged chat work joins existing ended lanes by its recorded release position; breaks: a combined Draft looks ready on its own or a chat change disappears after merge", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const active = (input.changes ?? []).filter((pull) => !pull.merged && !toldByItsHolder(pull)); → const active = (input.changes ?? []).filter((pull) => !pull.merged && (pull.heldBy === undefined || pull.acceptedVersion !== undefined));
+it("MN299: The Board hides a Draft another Draft holds, also one with an accepted version of its own and newer work on it, and merged chat work joins existing ended lanes by its recorded release position; breaks: a combined Draft reads In progress · Building on its own while its holder says it is part of it, or a chat change disappears after merge", () => {
   const [draft, change] = literals.author;
   const mergedAt = "2026-12-01T10:00:00Z";
   const timeline = [
-    { ...draft, heldBy: change.number },
+    {
+      ...draft,
+      ...standingLiterals.newerWorkAuthor,
+      acceptedVersion: change.acceptedVersion,
+      heldBy: change.number,
+    },
     change,
     { ...change, number: 30, mergedAt, state: "merged" as const },
     { ...change, number: 31, mergedAt, state: "merged" as const },
@@ -438,6 +443,7 @@ it("MN299: The Board hides a Draft held by a combination, and merged chat work j
     });
   const board = { state: "known", board: boardOf([], 0, {}) } as const;
   expect(numbers(sections(false).inReview)).toEqual([change.number]);
+  expect(sections(false).inProgress).toEqual([]);
   expect(boardLanes(board, sections(false), new Set()).lanes.map(({ id }) => id)).toEqual([
     "review",
   ]);
