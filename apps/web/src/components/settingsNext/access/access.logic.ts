@@ -5,7 +5,6 @@ import {
   type ReadAccessRead,
   type SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
-import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import type { ZeropsOrgRole } from "@t3tools/shared/zeropsRoles";
 
 import { mergingLine } from "~/components/zerops/projectMerging/projectMerging.logic";
@@ -55,6 +54,8 @@ export interface AccessFacts {
   readonly requests: ReadAccessRead;
   readonly changes: ReadonlyArray<AccessOperationRow>;
   readonly merging: Pick<AppMergers, "people" | "editable">;
+  /** HQ offers the reader to decide who reaches the project (`projectOffers`); unread: `undefined`. */
+  readonly editAccess: boolean | undefined;
 }
 
 export const addAccessKey = (projectId: string) => `add:${projectId}`;
@@ -203,9 +204,8 @@ export function projectAccessPanel(
     readonly invite: boolean;
   },
 ) {
-  const { people, appId, availability, offers, changes, requests, merging } = facts;
-  const viewer = viewerOffers({ activeOrganization: people.viewer ?? null });
-  const mayOffer = viewer.editAccess && availability === "known";
+  const { people, appId, availability, offers, changes, requests, merging, editAccess } = facts;
+  const mayOffer = editAccess === true && availability === "known";
   const canOfferGrants = mayOffer && actions.grants;
   const canOfferRequests = mayOffer && actions.requests;
   const scope = { appId, projectIds: people.projects.map(({ projectId }) => projectId) };
@@ -224,7 +224,7 @@ export function projectAccessPanel(
   const waitingForRequests =
     availability === "known" &&
     actions.requests &&
-    (!viewer.roleKnown ||
+    (editAccess === undefined ||
       (canOfferRequests && (requests.state === "unread" || requests.state === "reading")));
   const reading = table.kind === "reading" || waitingForRequests;
   const knownPeople = new Map(

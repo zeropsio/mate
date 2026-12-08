@@ -1,5 +1,6 @@
 import type { ProjectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import {
+  projectOffers,
   settingsAccess,
   type SettingsAccessKey,
   type SettingsAccessRead,
@@ -40,6 +41,7 @@ import type { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 import { addAccessKey } from "./access.logic";
 import { AccessView } from "./AccessView";
 
+const NO_OFFERS = Atom.make(projectOffers.unread);
 const UNREAD_ACCESS = Atom.make<SettingsAccessRead>({
   projects: {},
   stages: {},
@@ -62,6 +64,11 @@ export function AccessSection({
   const { base, projects, hidden } = useProjectAccessFacts(groupId);
   const { changes, onContinue, onDelete, saving, start, troubles, writable } = accessChanges;
   const orgId = useAccountOrgId();
+  const { editAccess } = useProjection(
+    projectOffers,
+    orgId === null ? null : { orgId, appId: groupId },
+    NO_OFFERS,
+  );
   const structure = useHqStructure();
   const app = structure?.apps.find(({ id }) => id === groupId);
   const places = useMemo(() => [...projects, ...hidden], [hidden, projects]);
@@ -125,6 +132,7 @@ export function AccessSection({
           availability:
             structure === null ? "reading" : app === undefined ? "unavailable" : "known",
           changes,
+          editAccess,
           merging,
           offers,
           people: { ...base, projects: places },

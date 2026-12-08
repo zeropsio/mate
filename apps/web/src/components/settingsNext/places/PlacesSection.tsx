@@ -15,16 +15,15 @@ import { ReadAccessAsk } from "~/components/zerops/projects/ReadAccessRequests";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { toastManager } from "~/lib/toasts";
 import { useAccountOrgId } from "~/zerops/accountData";
-import { useFixMates } from "~/zerops/fixMates";
+import { useProjectFixer } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { useProjectInventoryEntry } from "~/zerops/projectsInventory";
-import { useOpenPutLive } from "~/zerops/putLive";
+import { useOpenPutLive, usePutLiveOffered } from "~/zerops/putLive";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { useAppMergers } from "~/zerops/useAppMergers";
 import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
 import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
-import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 
@@ -60,8 +59,6 @@ export function PlacesSection({
   const orgId = useAccountOrgId();
   const app = useAppMergers(groupId);
   const structure = app.editable === true;
-  const fixer = useFixMates({ projectId: groupId, groupId })[0];
-  const mayAsk = useProjectCapabilities(fixer?.mateProjectId).operate;
   const askToFix = useAskMateToFix();
   const names = usePersonNames(orgId ?? undefined);
   const outsideControl = useAppOutsideProduction(groupId);
@@ -101,6 +98,10 @@ export function PlacesSection({
       : undefined;
   const stage = stageStanding(flow, undefined);
   const { rows, hiddenById, repairs, finishing } = useSettingsPlaceRows(application, groupId);
+  const fixer = useProjectFixer(
+    groupId,
+    rows.some(({ problem }) => problem !== undefined),
+  );
   const asks = useReadAccessRequests(hiddenById.size > 0);
   const production = groupFlow?.production;
   const stageSetup =
@@ -115,7 +116,7 @@ export function PlacesSection({
       : undefined;
   const outside = production?.kind === "outside";
   const outsideAddress = flow?.outside?.target;
-  const mayPutLive = environment.addable.production && available;
+  const mayPutLive = usePutLiveOffered(groupId);
   const outsideName =
     outsideControl.editable === true &&
     (production?.kind === "absent" || (outside && outsideAddress !== undefined))
@@ -198,7 +199,7 @@ export function PlacesSection({
           />
         }
         fixer={
-          fixer === undefined || !mayAsk
+          fixer === undefined
             ? undefined
             : {
                 mate: fixer.name,

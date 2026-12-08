@@ -51,7 +51,12 @@ export {
   type BoardWait,
   type BoardWaitsRead,
 } from "./projections/boardWaits.ts";
-export { projectList, type ProjectListRead } from "./projections/project/index.ts";
+export {
+  projectList,
+  projectOffers,
+  type ProjectListRead,
+  type ProjectOffersRead,
+} from "./projections/project/index.ts";
 export {
   needsYou,
   type NeedsYouItem,

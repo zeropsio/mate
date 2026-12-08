@@ -1,4 +1,4 @@
-import { projectList } from "@t3tools/client-runtime/data";
+import { projectList, projectOffers } from "@t3tools/client-runtime/data";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -17,10 +17,7 @@ import {
 } from "~/components/zerops/system/useApplicationPlaces";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
-import { useHqStructure } from "~/zerops/useHqOffers";
 import { useBoardNeedsYou } from "~/zerops/useNeedsYou";
-import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
-import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 
 import { AccessSection } from "./access/AccessSection";
@@ -50,6 +47,7 @@ const TABS = {
 } satisfies Record<SettingsTab, string>;
 const TAB_ITEMS = settingsTabs.map((id) => ({ id, label: TABS[id] }));
 const NO_PROJECTS = Atom.make(projectList.unread);
+const NO_OFFERS = Atom.make(projectOffers.unread);
 
 export function SettingsNext({
   groupId,
@@ -87,15 +85,17 @@ function ProjectSettings({
   const tab = search.tab ?? "overview";
   const application = useApplicationPlaces(groupId);
   useHqAppDetailHold([groupId]);
-  const structure = useHqStructure();
-  const app = structure?.apps.find(({ id }) => id === groupId);
   const orgId = useAccountOrgId();
   const groupName = useProjection(projectList, orgId, NO_PROJECTS).names[groupId];
-  const header = projectPageHeader({ app: app?.can, org: structure?.can });
+  const offers = useProjection(
+    projectOffers,
+    orgId === null ? null : { orgId, appId: groupId },
+    NO_OFFERS,
+  );
+  const header = projectPageHeader(offers);
   const waits = useBoardNeedsYou(groupId);
   const accessChanges = useAccessChanges();
-  const session = useZeropsSessionOptional();
-  const canDecideAccess = !header.readOnlyTag && viewerOffers(session).editAccess;
+  const canDecideAccess = !header.readOnlyTag && offers.editAccess === true;
   const requests = useReadAccessRequests(
     tab === "access" || (tab === "overview" && canDecideAccess),
     accessChanges.changes,

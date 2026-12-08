@@ -224,6 +224,29 @@ export const shownProjectName = (name: string | undefined): string => name ?? "U
 const offersSetUp = (placement: PlacementValue) =>
   placement.offers?.includes(HQ_OFFER_SET_UP_MATE) === true;
 
+/** The projects HQ places in an application, each with its placement and its kind there. */
+export function applicationPlacements(
+  id: string,
+  app: HqAppValue,
+  placements: ReadonlyMap<string, PlacementValue>,
+) {
+  return (
+    app.projectIds ??
+    [...placements].flatMap(([projectId, placed]) => (placed.appId === id ? [projectId] : []))
+  ).flatMap((projectId) => {
+    const placement = placements.get(projectId);
+    return placement === undefined
+      ? []
+      : [{ projectId, placement, kind: placement.kind ?? "unknown" }];
+  });
+}
+
+/** What the person may do with an application (`applicationOffers`), once its projects are read. */
+export const applicationCan = (
+  facts: ReturnType<typeof livePermissionFacts>,
+  appFacts: ApplicationFacts,
+) => decided(facts, applicationProjects(appFacts), (live) => applicationOffers(live, appFacts));
+
 function structureOf(
   read: ProjectionReads,
   orgId: string,
@@ -259,15 +282,7 @@ function structureOf(
           ),
         }),
     apps: listed(read, "hqApp", hqAppsScope(orgId)).map(({ id, value: app }) => {
-      const projects = (
-        app.projectIds ??
-        [...placements].flatMap(([projectId, placed]) => (placed.appId === id ? [projectId] : []))
-      ).flatMap((projectId) => {
-        const placement = placements.get(projectId);
-        return placement === undefined
-          ? []
-          : [{ projectId, placement, kind: placement.kind ?? "unknown" }];
-      });
+      const projects = applicationPlacements(id, app, placements);
       const appFacts: ApplicationFacts = applicationFacts(app, projects);
       // HQ's offer takes the place of Add only where no other Mate of the application needs it.
       const setUpOffered =
@@ -277,11 +292,7 @@ function structureOf(
         id,
         name: app.name ?? "Unknown",
         ...(setUpOffered ? { setUpOffered: true as const } : {}),
-        ...offered(
-          decided(facts, applicationProjects(appFacts), (live) =>
-            applicationOffers(live, appFacts),
-          ),
-        ),
+        ...offered(applicationCan(facts, appFacts)),
         ...(app.problems === undefined ? {} : { problems: app.problems }),
         ...(app.operation === undefined ? {} : { operation: app.operation }),
         // Deleting: as HQ lists it, then each project the person's own Zerops list shows deleting.
