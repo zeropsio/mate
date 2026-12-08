@@ -75,14 +75,14 @@ export interface BoardOffers {
 }
 
 /**
- * The Board protocol a Mate's server reads (`identity.board.protocol` its overview advertises, as
- * HQ relays it): from 1 it draws a board ask's card and keeps a taken task's conversation, from 2
+ * The Board protocol a Mate's server reads (`identity.board.protocol` its report advertises, as
+ * HQ relays it in the Mate's summary): from 1 it draws a board ask's card and keeps a taken task's conversation, from 2
  * also one of a task put on the Board directly. Not known yet, none (0).
  */
 function boardProtocol(read: ProjectionReads, projectId: string): number {
   const mate = read.fact("hqMate", projectId);
   if (mate.kind !== "known") return 0;
-  return mate.value.overview?.identity?.board?.protocol ?? 0;
+  return mate.value.overview.identity?.board?.protocol ?? 0;
 }
 
 export const boardOffers: Projection<

@@ -375,19 +375,6 @@ it("PJ216: Needs you lists what waits newest first, by when each began to ask; b
   });
   expect(read().items.map(({ sourceKey }) => sourceKey)).toEqual(["c:api:2", "t:label", "c:api:1"]);
 });
-// witness: packages/client-runtime/src/data/projections/needsYou.ts |       whole &&= hqMateAnswered.derive(read, { orgId, projectId }); →       whole &&= placement.kind === "known";
-it("PJ217: Needs you is whole only once HQ's placements and applications and each placed Mate's attention have answered; breaks: the menu's badge counts up as each Mate's read arrives", () => {
-  const { store, whole } = account();
-  const structure = {
-    apps: [],
-    ungrouped: [{ projectId, name: projectId, mate: { face: "" } }],
-  };
-  seedHqNavigation(store, orgId, { person, structure, attentionUnanswered: [projectId] });
-  expect(whole()).toBe(false);
-  seedHqNavigation(store, orgId, { person, structure, mates: { [projectId]: { presence } } });
-  expect(whole()).toBe(true);
-});
-
 // witness: packages/client-runtime/src/data/projections/needsYou.ts |         if (told !== undefined && toldByItsHolder(told)) continue; →         if (told === null) continue;
 it("PJ219: A Draft another Draft holds waits only through its holder: Needs you lists the holder's ask alone, so the indicator above the composer and the menu count it once, as the pill does; breaks: the indicator says In progress 4 while the pill says 3", () => {
   const { store, read } = account();

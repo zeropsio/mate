@@ -2,8 +2,9 @@ import { expect, it } from "vite-plus/test";
 
 import { EnvironmentId, ThreadId, type MateAttention } from "@t3tools/contracts";
 
-import { hqMateScope } from "../families/hqMate.ts";
-import { hqMateAttentionScope } from "../families/mateAttention.ts";
+import { hqMatesScope } from "../families/hqMate.ts";
+import { mateAttentionFamily } from "../families/mateAttention.ts";
+import { scopeOf } from "../families/spec.ts";
 import {
   emptyAccount,
   linkKeys,
@@ -18,8 +19,8 @@ import { mateAttention } from "./mateAttention.ts";
 
 const ORG = "org";
 const PROJECT = "ada";
-const MATE = hqMateScope(ORG, PROJECT);
-const RELAYED = hqMateAttentionScope(ORG, PROJECT);
+const MATE = hqMatesScope(ORG);
+const RELAYED = scopeOf(mateAttentionFamily, ORG);
 const environmentId = EnvironmentId.make("env");
 const main = ThreadId.make("main");
 const attention: MateAttention = {
@@ -32,7 +33,7 @@ const attention: MateAttention = {
   questions: [],
   truncated: false,
 };
-/** HQ's record of the Mate at one revision of its attention scope, as both families hold it. */
+/** HQ's summary of the Mate on one delivery of the navigation, as both families hold it. */
 const relayed = (revision: number, attentionState: "live" | "stored"): ReadonlyArray<Row> => {
   const hq = { kind: "hq", incarnation: "scope", revision } as const;
   return [
@@ -41,8 +42,12 @@ const relayed = (revision: number, attentionState: "live" | "stored"): ReadonlyA
       id: PROJECT,
       revision: hq,
       value: {
-        presence: { online: attentionState === "live", since: "2026-12-08T00:00:00.000Z" },
-        overview: null,
+        overview: {},
+        presence: {
+          online: attentionState === "live",
+          since: "2026-12-08T00:00:00.000Z",
+          overview: attentionState === "live" ? "live" : "stored",
+        },
         attention,
         attentionState,
       },
@@ -83,16 +88,6 @@ const apply = (state: AccountState, inputs: ReadonlyArray<AccountInput>) =>
   inputs.reduce((next, input) => reduceAccount(next, input).state, state);
 const read = (state: AccountState) =>
   mateAttention.derive(readsOfState(state), { orgId: ORG, projectId: PROJECT });
-
-// witness: packages/client-runtime/src/data/families/mateAttention.ts | released: "kept", →
-it("PJ89: A Mate's attention HQ relayed stays held after the menu lets its scope go; breaks: its menu row loses its last message until a reload", () => {
-  const left = apply(emptyAccount, [
-    ...hqOpen,
-    deliver(relayed(1, "live"), true),
-    { kind: "release", scopes: [RELAYED], now: 0 },
-  ]);
-  expect(read(left).attention).toEqual(attention);
-});
 
 // witness: packages/client-runtime/src/data/projections/mateAttention.ts | relayed.value.attentionState === "live" && → relayed.value.attentionState !== "none" &&
 it("PJ228: A Mate's attention is of now while HQ relays it live, and the same value HQ then only stored is shown but no longer of now; breaks: the menu shows a Mate HQ lost as working or waiting now", () => {

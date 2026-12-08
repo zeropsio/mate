@@ -1,9 +1,10 @@
 import { expect, it } from "vite-plus/test";
 
 import { EnvironmentId, type MateHealth } from "@t3tools/contracts";
-import { HQ_ATTENTION_HEALTH_KEY } from "@t3tools/shared/hqStream";
 
-import { hqMateHealthScope, mateHealthFamily } from "../families/mateHealth.ts";
+import { mateSummaryKeyOf } from "../families/hqMate.ts";
+import { mateHealthFamily } from "../families/mateHealth.ts";
+import { scopeOf } from "../families/spec.ts";
 import { emptyAccount, linkKeys, type AccountState, type StreamKey } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
@@ -12,7 +13,7 @@ import { mateHealth } from "./mateHealth.ts";
 
 const ORG = "org";
 const PROJECT = "ada";
-const RELAYED = hqMateHealthScope(ORG, PROJECT);
+const RELAYED = scopeOf(mateHealthFamily, ORG);
 const health: MateHealth = {
   source: { environmentId: EnvironmentId.make("env"), epoch: 1, incarnation: "run", revision: 7 },
   sampledAt: "2026-12-08T00:00:00.000Z",
@@ -32,7 +33,7 @@ const stream = (key: StreamKey, event: StreamEvent): AccountInput => ({
   now: 0,
   event,
 });
-/** HQ's health record of the Mate, read as the HQ adapter reads it, at one scope revision. */
+/** HQ's summary of the Mate on one navigation delivery, read as the HQ adapter reads it. */
 const relayed = (revision: number, healthState: "live" | "stored"): AccountInput => ({
   kind: "delivery",
   via: "hq-stream",
@@ -43,7 +44,22 @@ const relayed = (revision: number, healthState: "live" | "stored"): AccountInput
       family: "mateHealth",
       id: PROJECT,
       revision: { kind: "hq", incarnation: "scope", revision },
-      value: mateHealthFamily.hq!.decode({ health, healthState }, HQ_ATTENTION_HEALTH_KEY),
+      value: mateHealthFamily.hq!.decode(
+        {
+          identity: {},
+          main: null,
+          threads: null,
+          conversations: null,
+          crew: null,
+          logins: null,
+          presence: { online: true, since: "2026-12-08T00:00:00.000Z", overview: "live" },
+          health,
+          healthState,
+          attention: null,
+          attentionState: "none",
+        },
+        mateSummaryKeyOf(PROJECT),
+      ),
     } as Row,
   ],
   removals: [],
@@ -53,7 +69,7 @@ const apply = (state: AccountState, inputs: ReadonlyArray<AccountInput>) =>
 const read = (state: AccountState) =>
   mateHealth.derive(readsOfState(state), { orgId: ORG, projectId: PROJECT });
 
-// witness: packages/client-runtime/src/data/families/mateHealth.ts | return { health: relayed.health, live: relayed.healthState === "live" }; → return { health: relayed.health, live: relayed.healthState !== "none" };
+// witness: packages/client-runtime/src/data/families/mateHealth.ts | live: summary.healthState === "live" → live: summary.healthState !== "none"
 it("PJ229: A Mate's health is of now while HQ relays it live, and the same sample HQ then only stored is no longer of now; breaks: a strain warning speaks for a Mate HQ no longer hears", () => {
   const live = apply(emptyAccount, [
     stream(linkKeys.hq(ORG), { kind: "demand", demanded: true }),

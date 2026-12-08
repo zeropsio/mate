@@ -6,10 +6,17 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import { HqDirectGitTarget, HqEnvironmentIdentity } from "./hqEnvironment.ts";
 import { AgentUsageScope, AGENT_USAGE_REPORT_PROTOCOL } from "@t3tools/contracts";
 import { usageCanonical } from "./agentUsage.ts";
-import { MatePresence } from "./hqMates.ts";
+import { MatePresence, MateSummaryIdentity } from "./hqMates.ts";
 import { HqMergers } from "./hqMergers.ts";
 import { HqApplicationModes } from "./hqModes.ts";
-import { MateOverview } from "./mateLink.ts";
+import {
+  MateOverview,
+  OverviewConversations,
+  OverviewCrew,
+  OverviewLogins,
+  OverviewMain,
+  OverviewThreads,
+} from "./mateLink.ts";
 import { RecipeTierResponse } from "./hqRecipe.ts";
 import { HqDecision } from "./hqOffers.ts";
 import { AppReadValue } from "./hqAppReads.ts";
@@ -94,20 +101,22 @@ export const HqScope = Schema.Union([
   }),
 ]);
 export type HqScope = typeof HqScope.Type;
-export const HqCursor = Schema.Struct({
-  incarnation: Schema.String,
-  revision: Schema.Int.check(
-    Schema.isGreaterThanOrEqualTo(0),
-    Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER),
-  ),
-});
-export type HqCursor = typeof HqCursor.Type;
-
 /** An organisation's commit position, shared across HQ instances. */
 const HqCommitCursor = Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,18}$/u));
 export type HqCommitCursor = typeof HqCommitCursor.Type;
 const HqCommitScope = Schema.Union([NavigationScope, AppDetailScope, AppWorkScope]);
 export type HqCommitScope = typeof HqCommitScope.Type;
+/** The scopes HQ records commit positions for: a subscription of one follows scope positions. */
+export const hasScopePosition = (scope: HqScope): scope is HqCommitScope =>
+  scope.kind === "navigation" || scope.kind === "app-detail" || scope.kind === "app-work";
+
+/**
+ * A subscription's scope position (`zeropsio/mate-hq:spec/protocol.md` "Scope positions"): the
+ * `commitCursor` of the last complete delivery the client applied, or `0` while it holds none of
+ * the scope, which HQ answers with the whole scope.
+ */
+export const HQ_SCOPE_POSITION_NONE = "0";
+const HqScopePosition = Schema.String.check(Schema.isPattern(/^(?:0|[1-9][0-9]{0,18})$/u));
 
 /** The positions that include an accepted write, as named by HQ's answer. */
 export const HqWriteCommit = Schema.Struct({
@@ -124,13 +133,13 @@ export const HqValue = Schema.Struct({ key: Schema.String, value: Schema.Unknown
 export type HqValue = typeof HqValue.Type;
 export const HqSubscription = Schema.Struct({
   scope: HqScope,
-  cursor: Schema.optionalKey(HqCursor),
-  /** Keys retained by the renderer, for explicit removals after a Core incarnation changes. */
+  position: Schema.optionalKey(HqScopePosition),
+  /** Keys retained by the renderer: what HQ withdraws with `no-access` when the reader loses them. */
   knownKeys: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(10000))),
 }).check(
   Schema.makeFilter((subscription) =>
-    subscription.cursor !== undefined && subscription.knownKeys === undefined
-      ? "A resume needs retained keys to prove removals after journal eviction or Core restart"
+    subscription.position !== undefined && subscription.knownKeys === undefined
+      ? "A subscription naming a position needs the keys the renderer retains"
       : undefined,
   ),
 );
@@ -177,11 +186,13 @@ export const HqStreamRequest = Schema.Union([
 ]);
 export type HqStreamRequest = typeof HqStreamRequest.Type;
 
-/** Each message commits atomically. Missing or unreadable values never remove prior facts. */
+/**
+ * Each message commits atomically. Missing or unreadable values never remove prior facts. A
+ * complete delivery of a scope with positions carries `commitCursor`, the position it covers.
+ */
 export const HqScopeDelivery = Schema.Struct({
   type: Schema.Literals(["scope-reset", "scope-values"]),
   scope: HqScope,
-  ...HqCursor.fields,
   commitCursor: Schema.optionalKey(HqCommitCursor),
   values: Schema.Array(HqValue),
   removals: Schema.Array(HqRemoval),
@@ -226,7 +237,6 @@ export const HqScopeReady = Schema.Struct({
   core: Schema.Record(Schema.String, Schema.Unknown),
   type: Schema.Literal("scope-ready"),
   scope: HqScope,
-  ...HqCursor.fields,
 });
 export const HqMoveOffersMessage = Schema.Struct({
   type: Schema.Literal("move-offers"),
@@ -814,6 +824,28 @@ export const HqAttentionScopeValue = Schema.Struct({
   attentionState: Schema.Literals(["live", "stored", "none"]),
 });
 export type HqAttentionScopeValue = typeof HqAttentionScopeValue.Type;
+/** The navigation key of a Mate's summary: `mate:<projectId>`. */
+export const HQ_MATE_SUMMARY_PREFIX = "mate";
+
+/**
+ * A Mate's summary as navigation carries it to a subscription following scope positions
+ * (`mate:<projectId>`): the sections of its report the reader renders, `null` where the report
+ * holds none, and its presence, health and attention as HQ relays them.
+ */
+export const HqMateSummary = Schema.Struct({
+  identity: MateSummaryIdentity,
+  main: Schema.NullOr(OverviewMain),
+  threads: Schema.NullOr(OverviewThreads),
+  conversations: Schema.NullOr(OverviewConversations),
+  crew: Schema.NullOr(OverviewCrew),
+  logins: Schema.NullOr(OverviewLogins),
+  presence: MatePresence,
+  health: Schema.NullOr(MateHealth),
+  healthState: Schema.Literals(["live", "stored", "none"]),
+  attention: Schema.NullOr(HqAttentionValue),
+  attentionState: Schema.Literals(["live", "stored", "none"]),
+});
+export type HqMateSummary = typeof HqMateSummary.Type;
 /** The key of a Mate's health in its attention scope, for a reader that takes health apart. */
 export const HQ_ATTENTION_HEALTH_KEY = "health";
 /** A Mate's health as its own value: the sample, and whether HQ hears it from the Mate now. */

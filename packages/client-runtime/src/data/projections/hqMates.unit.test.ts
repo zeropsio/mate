@@ -2,7 +2,7 @@ import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 import { recorded } from "../__fixtures__/recorded.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
-import { hqMateScope } from "../families/hqMate.ts";
+import { hqMateReportScope } from "../families/hqMateReport.ts";
 import { hqAppFamily } from "../families/hqNavigation.ts";
 import { makeAccountStore } from "../store.ts";
 import { hqMateLinkRefusal, hqMateRefusal } from "./hqMates.ts";
@@ -17,7 +17,7 @@ it("PJ11: A Chief refusal that gives its owner's Zerops user id names that perso
   const refuse = (projectId: string, reason: string) =>
     store.dispatch({
       kind: "stream",
-      key: hqMateScope("org", projectId),
+      key: hqMateReportScope("org", projectId),
       now: 100,
       event: {
         kind: "fault",
@@ -50,7 +50,7 @@ it("PJ41: A generic refusal or a transient error from HQ does not claim who owns
     const store = makeAccountStore(registry);
     store.dispatch({
       kind: "stream",
-      key: hqMateScope("org", "hidden-chief"),
+      key: hqMateReportScope("org", "hidden-chief"),
       now: 100,
       event: {
         kind: "fault",

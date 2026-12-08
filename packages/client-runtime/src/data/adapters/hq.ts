@@ -2,15 +2,18 @@
  * HQ, our own source (`@t3tools/shared/hqStream`): one socket
  * per account, organization and renderer, carrying the scopes this renderer demands. The
  * organization's `navigation` scope is always demanded; it feeds every family whose records it
- * holds, one delivery committed together. Each Mate HQ places is observed through its own
- * `attention` scope, as part of the navigation; any other scope (an application's detail, a
- * change) is a detail a screen demands by its owner's id.
+ * holds, one delivery committed together, each Mate's summary (`mate:<projectId>`) among them. Any
+ * other scope (an application's detail, a change, the open Mate's report) is a detail a screen
+ * demands by its owner's id.
  *
- * HQ ends each socket as planned after its segment (`4410`), and so does an HQ stopping: the next
- * segment opens with a fresh ticket (a next that does not open is HQ restarting) and resumes each
- * scope from the cursor last committed, naming the keys this renderer
- * holds, so an unchanged scope sends nothing but its `scope-ready`. A delta that does not follow
- * the cursor is not committed: the scope is asked again whole.
+ * A scope with positions (navigation, an application's detail and Work) is subscribed naming the
+ * position of the last complete delivery applied, `0` before the first: HQ answers from the keys
+ * that moved after it, read from its durable change index. HQ ends each socket as planned after its
+ * segment (`4410`), and so does an HQ stopping or restarting: the next segment opens with a fresh
+ * ticket (a next that does not open is HQ restarting) and resumes each scope from its position,
+ * naming the keys this renderer holds, so an unchanged scope sends nothing but its `scope-ready`.
+ * A delivery that covers no position (a partial answer) ends following it: the scope is asked
+ * again from position 0, whole. Facts take HQ's deliveries in the order this link applies them.
  *
  * The adapter only translates and classifies: a scope HQ refuses is that scope's definitive
  * refusal; a socket the session no longer holds (`4401`) retries with a fresh session; HQ
@@ -23,10 +26,11 @@ import {
   APP_WORK_HISTORY_VERSION,
   APP_WORK_PROTOCOL,
   HQ_STREAM_FRAME_SCOPES,
+  HQ_SCOPE_POSITION_NONE,
+  hasScopePosition,
   hqScopeKey,
   hqStreamCloseFailure,
   HqStreamMessage,
-  type HqCursor,
   type HqScope,
   type HqScopeDelivery,
   type HqStreamRequest,
@@ -57,10 +61,9 @@ import {
   supportsHqCore,
 } from "../families/hqProtocol.ts";
 import { FAMILIES, forgottenOnRelease, scopeSpec } from "../families/index.ts";
-import { hqMateFamily } from "../families/hqMate.ts";
-import { placementsScope, type PlacementValue } from "../families/hqNavigation.ts";
+import { type PlacementValue } from "../families/hqNavigation.ts";
 import { scopeOf, type AnyFamilySpec, type ScopeOwner } from "../families/spec.ts";
-import { factKey, linkKeys, type LinkKey, type ScopeKey } from "../model.ts";
+import { factKey, linkKeys, type LinkKey, type Revision, type ScopeKey } from "../model.ts";
 import { hqDeliveryKey } from "../operations/applied.ts";
 import { sameValue } from "../projections/equal.ts";
 import { streamOf, type DeliveryScope, type RemovalInput, type Row } from "../reducer.ts";
@@ -211,6 +214,9 @@ function otherWorkScope({ appId, version }: AppWorkScope): AppWorkScope {
     : { kind: "app-work", appId };
 }
 
+/** The links made in this renderer: each orders its own deliveries (`lifetime`). */
+let lifetimes = 0;
+
 export function hqNavigationLink(options: {
   readonly orgId: string;
   readonly wire: HqWire;
@@ -221,7 +227,7 @@ export function hqNavigationLink(options: {
    * The person's access moved in the client's own Zerops data (`data/accountRuntime/accessChanges.ts`)
    * on these projects, or on their membership alone: the navigation, every organization-wide scope
    * and each held scope of those projects — their Mates', and those of the applications HQ places
-   * them in — are subscribed again whole, without their cursors, which HQ reads the person afresh
+   * them in — are subscribed again whole, from no position, which HQ reads the person afresh
    * for and answers with a baseline, so records withheld while the access was gone come back; a
    * refused one among them is asked again.
    */
@@ -236,7 +242,7 @@ export function hqNavigationLink(options: {
   ) => Effect.Effect<CompareResponse, StreamFault>;
   /** Tells HQ the reader saw these results of a Mate: on the open socket, else on the next. */
   readonly seen: (projectId: string, resultIds: ReadonlyArray<string>) => Effect.Effect<void>;
-  /** Ends the link's own holds (each Mate's attention). */
+  /** Ends the link: every scope it holds is let go and forgotten. */
   readonly stop: () => void;
   /** The same HQ reached anew (its session's API again): the next socket opens over it. */
   readonly rewire: (wire: HqWire) => void;
@@ -272,8 +278,23 @@ export function hqNavigationLink(options: {
       });
     }
   };
-  /** The cursor last committed of each HQ scope, by `hqScopeKey`, across segments and attempts. */
-  const cursors = new Map<string, HqCursor>();
+  /**
+   * The position of the last complete delivery applied of each HQ scope with positions, by
+   * `hqScopeKey`, across segments and attempts.
+   */
+  const positions = new Map<string, string>();
+  /**
+   * The order of HQ's deliveries as this link applies them: what orders the facts they carry. HQ
+   * answers every delivery from its records as they stand, so a later one is never older. Another
+   * link's facts are another lifetime's: only a baseline replaces them.
+   */
+  const lifetime = `${key}#${(lifetimes += 1)}`;
+  let applied = 0;
+  const appliedRevision = (incarnation: string): Revision => ({
+    kind: "hq",
+    incarnation,
+    revision: (applied += 1),
+  });
   /** Scopes whose next read must start afresh. */
   const refresh = new Set<ScopeKey>();
   const demands = makeDetailDemands({
@@ -286,10 +307,10 @@ export function hqNavigationLink(options: {
             const fed = fedBy(scope);
             store.dispatch({ kind: "release", scopes: fed, now });
             // What the release forgot is no longer held: the next hold asks HQ for it whole,
-            // never resuming from a cursor that says it is.
+            // never resuming from a position that says it is.
             const registered = detailOf(scope);
             if (registered !== null && fed.some(forgottenOnRelease))
-              cursors.delete(hqScopeKey(registered.wire));
+              positions.delete(hqScopeKey(registered.wire));
           } else
             for (const fed of fedBy(scope))
               store.dispatch({
@@ -304,8 +325,7 @@ export function hqNavigationLink(options: {
 
   /**
    * A detail store scope as HQ names it: its family's scope for the owner it is demanded for, and
-   * beside it the scope of each family riding the same kind of HQ scope without demanding one (a
-   * Mate's attention, relayed in HQ's record of that Mate).
+   * beside it the scope of each family riding the same kind of HQ scope without demanding one.
    */
   const detailOf = (scope: ScopeKey): Registered | null => {
     const spec = scopeSpec(scope);
@@ -329,58 +349,6 @@ export function hqNavigationLink(options: {
   /** The store scopes a demanded scope feeds: its own, and its riders'. */
   const fedBy = (scope: ScopeKey): ReadonlyArray<ScopeKey> =>
     detailOf(scope)?.families.map((family) => family.scope) ?? [scope];
-
-  /**
-   * Each Mate HQ places is observed while it is placed: navigation demand, held by the link
-   * itself, never by a screen.
-   */
-  const mateHolds = new Map<string, () => void>();
-  /** A hold's own demand moves the store, which asks again: that inner ask has nothing to add. */
-  let holding = false;
-  const holdPlacedMates = () => {
-    if (holding) return;
-    holding = true;
-    // Every Mate a navigation places is held in one publication, not one each.
-    const settle = store.gather();
-    try {
-      followPlacedMates();
-    } finally {
-      holding = false;
-      settle();
-    }
-  };
-  const followPlacedMates = () => {
-    const placed = new Set(
-      readsOfState(store.state())
-        .members(placementsScope(orgId))
-        .ids.filter((id) => {
-          const fact = store.state().facts.get(factKey("placement", id));
-          return (
-            fact?.content.kind === "value" && (fact.content.value as PlacementValue).mate != null
-          );
-        }),
-    );
-    for (const [projectId, release] of mateHolds)
-      if (!placed.has(projectId)) {
-        mateHolds.delete(projectId);
-        release();
-      }
-    let placedAfterRefusal = false;
-    for (const projectId of placed) {
-      if (mateHolds.has(projectId)) continue;
-      const scope = detailScopeOf(orgId, { family: hqMateFamily.family, ownerId: projectId });
-      mateHolds.set(projectId, demands.hold(scope));
-      // HQ refuses the attention of a Mate it does not place yet — its page, opened while it is
-      // born, asks before its project is attached: HQ placing it is the answer that lifts that.
-      const registered = detailOf(scope);
-      if (registered !== null && streamOf(store.state(), scope).phase === "refused") {
-        askAgain(registered, Effect.runSync(Clock.currentTimeMillis));
-        placedAfterRefusal = true;
-      }
-    }
-    if (placedAfterRefusal) wakeAttempt?.();
-  };
-  let stopHolding: (() => void) | null = null;
 
   /** The segment open now, if any: what a request is sent on. */
   let open: HqSegment | null = null;
@@ -447,27 +415,11 @@ export function hqNavigationLink(options: {
       refreshDetail(scope, now, "input-changed");
     }
   };
-  /**
-   * The scopes HQ refused, by key: asked again with `retry`, by the person, an access change or
-   * HQ placing the Mate.
-   */
+  /** The scopes HQ refused, by key: asked again with `retry`, by the person or an access change. */
   const refused = new Set<string>();
-  /** The scopes to read again on the open segment, by key: HQ placed the Mate. */
-  const reread = new Map<string, HqScope>();
-  /** Asks a held scope again: read again where it is asked, and its refusal reconsidered. */
-  const askAgain = (registered: Registered, now: number) => {
-    reread.set(hqScopeKey(registered.wire), registered.wire);
-    for (const { scope: fed } of registered.families)
-      if (streamOf(store.state(), fed).phase === "refused")
-        store.dispatch({ kind: "stream", key: fed, now, event: { kind: "input-changed" } });
-  };
 
   const attempt = (): Effect.Effect<never, StreamFault, Scope.Scope> =>
     Effect.gen(function* () {
-      stopHolding ??= (() => {
-        holdPlacedMates();
-        return store.subscribe(holdPlacedMates);
-      })();
       const signal = (target: LinkKey | ScopeKey, event: StreamEvent) =>
         Effect.map(Clock.currentTimeMillis, (now) =>
           store.dispatch({ kind: "stream", key: target, now, event }),
@@ -494,7 +446,7 @@ export function hqNavigationLink(options: {
       const answering = new Set<string>();
       const workBaselining = new Set<string>();
       const incompleteWork = new Set<string>();
-      /** The scopes HQ said changed, or HQ placing a Mate left to read again, not asked again yet. */
+      /** The scopes HQ said changed, not asked again yet. */
       const changed = new Map<string, HqScope>();
       /** Whether a socket of this attempt said anything yet. */
       let said = false;
@@ -514,7 +466,7 @@ export function hqNavigationLink(options: {
         }
       });
 
-      /** The keys this renderer holds of an HQ scope: what proves a removal on resume. */
+      /** The keys this renderer holds of an HQ scope: what HQ withdraws when the reader loses them. */
       const knownKeys = (registered: Registered): ReadonlyArray<string> => [
         ...new Set(
           registered.families.flatMap(({ spec, scope }) => {
@@ -524,14 +476,13 @@ export function hqNavigationLink(options: {
         ),
       ];
 
-      const subscription = (registered: Registered) => {
-        const cursor = cursors.get(hqScopeKey(registered.wire));
-        return {
-          scope: registered.wire,
-          ...(cursor === undefined ? {} : { cursor }),
-          knownKeys: knownKeys(registered),
-        };
-      };
+      const subscription = (registered: Registered) => ({
+        scope: registered.wire,
+        ...(hasScopePosition(registered.wire)
+          ? { position: positions.get(hqScopeKey(registered.wire)) ?? HQ_SCOPE_POSITION_NONE }
+          : {}),
+        knownKeys: knownKeys(registered),
+      });
       /** Asks HQ for registrations on a segment. */
       const subscribe = (segment: HqSegment, registrations: ReadonlyArray<Registered>) =>
         Effect.gen(function* () {
@@ -583,7 +534,7 @@ export function hqNavigationLink(options: {
           const scopeKey = hqScopeKey(registered.wire);
           if (registered.wire.kind === "app-work") {
             // Both versions replace the same facts. Only the version that committed them can resume.
-            cursors.delete(hqScopeKey(otherWorkScope(registered.wire)));
+            positions.delete(hqScopeKey(otherWorkScope(registered.wire)));
             workBaselining.add(scopeKey);
           }
           pendingChanges.delete(scopeKey);
@@ -596,26 +547,7 @@ export function hqNavigationLink(options: {
           const scopeKey = hqScopeKey(message.scope);
           const entry = subscribed.get(scopeKey);
           if (entry === undefined) return;
-          const cursor = cursors.get(scopeKey);
-          const follows =
-            message.type === "scope-reset" ||
-            (cursor !== undefined &&
-              cursor.incarnation === message.incarnation &&
-              message.revision === cursor.revision + 1);
-          if (!follows && !incompleteWork.has(scopeKey)) {
-            // A delta that does not follow what was committed: ask for the scope whole.
-            cursors.delete(scopeKey);
-            yield* resubscribe(entry.registered);
-            return;
-          }
-          const revision = {
-            kind: "hq",
-            incarnation:
-              message.scope.kind === "app-work"
-                ? protocolIdentity([message.incarnation, message.scope.version ?? null])
-                : message.incarnation,
-            revision: message.revision,
-          } as const;
+          const revision = appliedRevision(lifetime);
           const rows: Row[] = [];
           for (const { key: recordKey, value } of message.values) {
             if (supportsChanges !== true && isChangeDetail(message.scope, recordKey)) continue;
@@ -661,7 +593,7 @@ export function hqNavigationLink(options: {
             );
             if (changedSummary && !decodedSummary) {
               incompleteWork.add(scopeKey);
-              cursors.delete(scopeKey);
+              positions.delete(scopeKey);
             } else if (resets) {
               incompleteWork.delete(scopeKey);
             }
@@ -680,22 +612,23 @@ export function hqNavigationLink(options: {
           }
           const appId = message.scope.kind === "app-detail" ? message.scope.appId : null;
           const before = appId === null ? undefined : appChanges(appId);
-          const { commitCursor, scope, incarnation, revision: wireRevision } = message;
+          const { commitCursor, scope } = message;
+          const positioned = hasScopePosition(scope);
           store.dispatch({
             kind: "delivery",
             via: "hq-stream",
             scopes: entry.generations,
-            ...(commitCursor !== undefined &&
-            (scope.kind === "navigation" ||
-              scope.kind === "app-work" ||
-              scope.kind === "app-detail")
+            ...(commitCursor !== undefined && positioned
               ? { hq: { key: hqDeliveryKey(orgId, scope), cursor: commitCursor } }
               : {}),
             reset: message.type === "scope-reset",
             rows,
             removals,
           });
-          cursors.set(scopeKey, { incarnation, revision: wireRevision });
+          // A delivery that covers no position leaves no complete state at any: whole next.
+          if (positioned)
+            if (commitCursor === undefined) positions.delete(scopeKey);
+            else positions.set(scopeKey, commitCursor);
           if (appId !== null) {
             const after = appChanges(appId);
             if (before !== after)
@@ -705,10 +638,9 @@ export function hqNavigationLink(options: {
 
       /**
        * Asks HQ for registrations again, each on a new registration: a scope the person tried
-       * again, one whose retry came due, or one whose delta did not follow. A held scope is asked
-       * again by `subscribe` alone, never let go first, so HQ continues it from what it last sent
-       * this socket (`zeropsio/mate-hq:spec/protocol.md` "Order"); frames already in flight still
-       * have to follow the committed cursor in `deliver`.
+       * again, one whose retry came due, or one whose Work answer was incomplete. A held scope is
+       * asked again by `subscribe` alone, never let go first, naming its position
+       * (`zeropsio/mate-hq:spec/protocol.md` "Scope positions").
        */
       const again = (registrations: ReadonlyArray<Registered>) =>
         Effect.gen(function* () {
@@ -800,10 +732,6 @@ export function hqNavigationLink(options: {
                   return;
                 }
               }
-              cursors.set(scopeKey, {
-                incarnation: message.incarnation,
-                revision: message.revision,
-              });
               if (message.scope.kind === "navigation") {
                 const scope = hqProtocolScope(orgId);
                 store.dispatch({
@@ -816,18 +744,15 @@ export function hqNavigationLink(options: {
                       family: "hqProtocol",
                       id: orgId,
                       value: core,
-                      revision: {
-                        kind: "hq",
-                        // A Core declaration can change without a navigation revision moving.
-                        incarnation: protocolIdentity([
-                          message.incarnation,
+                      // A Core declaration is its own: another one replaces it, the same one stays.
+                      revision: appliedRevision(
+                        protocolIdentity([
                           core.build ?? null,
                           core.protocol ?? null,
                           core.appWork ?? null,
                           core.appWorkHistory ?? null,
                         ]),
-                        revision: message.revision,
-                      },
+                      ),
                     },
                   ],
                   removals: [],
@@ -977,8 +902,6 @@ export function hqNavigationLink(options: {
         const settle = store.gather();
         yield* again(fresh).pipe(Effect.ensuring(Effect.sync(settle)));
         const asking = new Set(fresh.map(({ wire }) => hqScopeKey(wire)));
-        for (const [scopeKey, scope] of reread) changed.set(scopeKey, scope);
-        reread.clear();
         // A scope asked on a new registration is read by that ask.
         for (const scopeKey of asking) changed.delete(scopeKey);
         if (open !== null) yield* askChanged(open);
@@ -1044,7 +967,7 @@ export function hqNavigationLink(options: {
         }),
       );
 
-      /** One segment: open, subscribe every scope from its cursor, read until it ends. */
+      /** One segment: open, subscribe every scope from its position, read until it ends. */
       const segment = (first: boolean) =>
         Effect.scoped(
           Effect.gen(function* () {
@@ -1078,7 +1001,7 @@ export function hqNavigationLink(options: {
             const reading = yield* Effect.forkScoped(
               Stream.runForEachArray(opened.messages, onMessages),
             );
-            // A new segment resumes every scope still observed from its cursor, in one ask.
+            // A new segment resumes every scope still observed from its position, in one ask.
             const resumed = [...subscribed.values()]
               .map(({ registered }) => registered)
               .filter((registered) => {
@@ -1094,7 +1017,6 @@ export function hqNavigationLink(options: {
             // This segment's subscriptions read every scope anew.
             answering.clear();
             changed.clear();
-            reread.clear();
             if (resumed.length > 0) {
               for (const registered of resumed) yield* register(registered);
               yield* subscribe(opened, resumed);
@@ -1117,7 +1039,7 @@ export function hqNavigationLink(options: {
         );
 
       return yield* segment(true).pipe(
-        // HQ ended the segment as planned: the next resumes from the committed cursors.
+        // HQ ended the segment as planned: the next resumes from the positions applied.
         Effect.andThen(Effect.forever(segment(false))),
         Effect.tapError((fault) =>
           Effect.sync(() => {
@@ -1186,12 +1108,12 @@ export function hqNavigationLink(options: {
               : true;
         if (!ofMoved) continue;
         // HQ reads the person afresh for a scope asked again, so a move is told by a `subscribe`:
-        // a `retry` answers only HQ's own change. It names no cursor, so HQ answers with the
-        // scope whole (`scope-reset`): a push from the cursor cannot restore what a denial purged.
+        // a `retry` answers only HQ's own change. It names position 0, so HQ answers with the
+        // scope whole: what moved since a later position cannot restore what a denial purged.
         // Without an open segment the next one asks every scope anew.
         if (open !== null) {
-          cursors.delete(hqScopeKey(scope));
-          if (scope.kind === "app-work") cursors.delete(hqScopeKey(otherWorkScope(scope)));
+          positions.delete(hqScopeKey(scope));
+          if (scope.kind === "app-work") positions.delete(hqScopeKey(otherWorkScope(scope)));
           refresh.add(registered.families[0]!.scope);
         }
         for (const { scope: fed } of registered.families)
@@ -1239,10 +1161,6 @@ export function hqNavigationLink(options: {
     stop: () => {
       if (stopped) return;
       stopped = true;
-      stopHolding?.();
-      stopHolding = null;
-      for (const release of mateHolds.values()) release();
-      mateHolds.clear();
       // Ending this owning HQ lifetime is distinct from a recoverable segment loss.
       const owned = new Set<ScopeKey>([...scopes, ...demands.scopes().flatMap(fedBy)]);
       for (const fact of store.state().facts.values())

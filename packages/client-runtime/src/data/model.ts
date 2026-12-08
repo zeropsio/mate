@@ -37,7 +37,10 @@ export type Revision =
   | { readonly kind: "mate-browser-frame"; readonly callId: string; readonly revision: number }
   /** A Zerops entity row's `_version`; `null` where the row carried none. */
   | { readonly kind: "zerops"; readonly version: number | null }
-  /** An HQ scope's revision, inside one incarnation of that scope (`@t3tools/shared/hqStream`). */
+  /**
+   * HQ's order of a value inside one incarnation: the HQ link's own order of the deliveries it
+   * applied (`data/adapters/hq`), or a reader's own sequence for what it reads of HQ.
+   */
   | { readonly kind: "hq"; readonly incarnation: string; readonly revision: number }
   /** The Mate adapter orders readings of one Mate in this tab by its own sequence. */
   | { readonly kind: "mate-link"; readonly sequence: number }

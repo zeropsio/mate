@@ -12,7 +12,6 @@ import {
   CHANGE_LINK,
   CHANGE_PRESSES,
   DRAFT_CHANGE,
-  INCARNATION,
   LATER_DRAFT_CHANGE,
   NAVIGATION,
   expectedChangeRecord,
@@ -23,7 +22,8 @@ import { recorded, recordedValue } from "../__fixtures__/recorded.ts";
 import { settle } from "../__fixtures__/zeropsWire.ts";
 import { hqAppDetailFamily, hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { changeReadOwner } from "../families/hqChangeRead.ts";
-import { hqMateScope } from "../families/hqMate.ts";
+import { hqMateFamily } from "../families/hqMate.ts";
+import { hqMateReportScope } from "../families/hqMateReport.ts";
 import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
 import type { Family } from "../model.ts";
 import { makeHqApi } from "../../zerops/hq/client.ts";
@@ -54,8 +54,6 @@ const opened = (orgId: string, reads: Pick<HqWire, "metadata"> = {}) =>
 const draftFrame = (changes: ReadonlyArray<unknown>, revision = 1) => ({
   type: revision === 1 ? ("scope-reset" as const) : ("scope-values" as const),
   scope: APPLICATION_DETAIL,
-  incarnation: INCARNATION,
-  revision,
   values: [{ key: "changes", value: changes }],
   removals: [],
 });
@@ -82,7 +80,13 @@ it("AD118: The recorded change stream frame decodes in full with its changes and
       ? { ...entry, value: entry.value.map(expectedChangeRecord) }
       : entry;
   });
-  expect({ ...frame, values }, name).toStrictEqual({ ...answer, values: expected });
+  // The client follows positions: HQ's `incarnation` and `revision` are not read.
+  const {
+    incarnation: _incarnation,
+    revision: _revision,
+    ...read
+  } = answer as Record<string, unknown>;
+  expect({ ...frame, values }, name).toStrictEqual({ ...read, values: expected });
 });
 
 // witness: packages/client-runtime/src/data/adapters/hq.ts | yield* Effect.logWarning("HQ sent an unreadable Mate entry", { projectId: id }); → return;
@@ -347,8 +351,6 @@ it.effect(
       const work = {
         type: "scope-reset" as const,
         scope: history,
-        incarnation: INCARNATION,
-        revision: 1,
         values: [
           {
             key: "work",
@@ -431,8 +433,6 @@ it.effect(
         const navigation = fixture.send({
           type: "scope-values",
           scope: NAVIGATION,
-          incarnation: INCARNATION,
-          revision: 2,
           commitCursor: cursor,
           values: [],
           removals: [],
@@ -441,7 +441,6 @@ it.effect(
         const changed = fixture.send({ ...draftFrame([accepted], 2), commitCursor: cursor });
         const workChanged = fixture.send({
           ...work,
-          revision: 2,
           commitCursor: "9007199254741000",
         });
         if (streamFirst) {
@@ -489,7 +488,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | message.type === "scope-reset" || → message.type === "scope-values" ||
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (decoded !== null) → if (decoded === null)
 it.effect(
   "AD1: Every record of HQ's first navigation delivery, as HQ sends it, is held when it arrives: the organization, HQ's status, each placed project, the update policy and the persona templates; none is dropped",
   () =>
@@ -533,7 +532,7 @@ it.effect(
       expect(streamOf(store.state(), hqAppsScope("v9")).phase).toBe("baselining");
       expect(fixture.sent[0]?.request).toEqual({
         type: "subscribe",
-        scopes: [{ scope: { kind: "navigation" }, knownKeys: [] }],
+        scopes: [{ scope: { kind: "navigation" }, position: "0", knownKeys: [] }],
       });
 
       yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
@@ -550,9 +549,9 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | message.revision === cursor.revision + 1 → message.revision === cursor.revision + 2
+// witness: packages/client-runtime/src/data/adapters/hq.ts | revision: (applied += 1), → revision: applied,
 it.effect(
-  "AD5: A navigation delivery that follows what is held (the same incarnation, the next revision), as HQ sends it after a persona template is saved, is committed: the template is held and every record of the first delivery stays",
+  "AD5: A navigation delivery after the first, as HQ sends it after a persona template is saved, is committed over what is held: the template is held and every record of the first delivery stays",
   () =>
     Effect.gen(function* () {
       const { store, fixture, link, fiber } = yield* opened("v9");
@@ -577,37 +576,6 @@ it.effect(
       ] as const) {
         expect(reads.fact(family, "v9").kind, family).toBe("known");
       }
-
-      link.stop();
-      yield* Fiber.interrupt(fiber);
-    }),
-);
-
-// witness: packages/client-runtime/src/data/adapters/hq.ts | message.revision === cursor.revision + 1 → message.revision >= cursor.revision
-it.effect(
-  "AD6: A navigation delivery that does not follow what is held, HQ's own delta arriving a second time, is never committed: HQ is asked for the navigation whole by one subscribe, with no cursor and no unsubscribe before it",
-  () =>
-    Effect.gen(function* () {
-      const { fixture, link, fiber } = yield* opened("v9");
-      yield* fixture.send(recorded("scope-reset", "mate-hq/navigation.scope-reset"));
-      yield* settle;
-      yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
-      yield* settle;
-      const delta = recorded("scope-values", "mate-hq/navigation.scope-values");
-      yield* fixture.send(delta);
-      yield* settle;
-
-      const before = fixture.sent.length;
-      yield* fixture.send(delta);
-      yield* settle;
-      const requests = fixture.sent.slice(before).map(({ request }) => request);
-      expect(requests).toHaveLength(1);
-      const [subscribe] = requests;
-      assert(subscribe?.type === "subscribe");
-      expect(subscribe.scopes).toHaveLength(1);
-      const entry = subscribe.scopes[0]!;
-      expect(entry.scope).toEqual({ kind: "navigation" });
-      expect("cursor" in entry).toBe(false);
 
       link.stop();
       yield* Fiber.interrupt(fiber);
@@ -645,6 +613,7 @@ it.effect(
       const { fixture, link, fiber } = yield* opened("v265");
       yield* fixture.send(recorded("scope-reset", "mate-hq/navigation.scope-reset.placed"));
       yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
+      const report = link.demandDetail({ family: "hqMateReport", ownerId: "v33" });
       yield* settle;
       const changedNavigation = recorded("scope-changed", "mate-hq/navigation.scope-changed");
       const attention = { kind: "attention", projectId: "v33", health: "apart" } as const;
@@ -672,18 +641,20 @@ it.effect(
         { type: "retry", scopes: [attention, { kind: "navigation" }] },
       ]);
 
+      report();
       link.stop();
       yield* Fiber.interrupt(fiber);
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | refresh.add(registered.families[0]!.scope); → askAgain(registered, now);
+// witness: packages/client-runtime/src/data/adapters/hq.ts | refresh.add(registered.families[0]!.scope); → void registered;
 it.effect(
   "AD73: A move of the person's access asks the navigation and the moved projects' held scopes again by one subscribe, never by retry, so HQ reads the person afresh; HQ's own change is still answered by retry",
   () =>
     Effect.gen(function* () {
       const { fixture, link, fiber } = yield* opened("v265");
       yield* fixture.send(recorded("scope-reset", "mate-hq/navigation.scope-reset.placed"));
+      const report = link.demandDetail({ family: "hqMateReport", ownerId: "v33" });
       yield* settle;
       const moved = [
         { kind: "navigation" },
@@ -698,7 +669,6 @@ it.effect(
       const [subscribe] = requests;
       assert(subscribe?.type === "subscribe");
       expect(subscribe.scopes.map(({ scope }) => scope)).toEqual(moved);
-      expect(subscribe.scopes.filter((entry) => "cursor" in entry)).toEqual([]);
 
       const changed = fixture.sent.length;
       yield* fixture.send(recorded("scope-changed", "mate-hq/navigation.scope-changed"));
@@ -707,18 +677,22 @@ it.effect(
         { type: "retry", scopes: [{ kind: "navigation" }] },
       ]);
 
+      report();
       link.stop();
       yield* Fiber.interrupt(fiber);
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | cursors.delete(hqScopeKey(scope)); → cursors.get(hqScopeKey(scope));
+// witness: packages/client-runtime/src/data/adapters/hq.ts | positions.delete(hqScopeKey(scope)); → positions.get(hqScopeKey(scope));
 it.effect(
-  "AD75: A move of the person's access asks each scope again whole, without its cursor, so records HQ withheld while the access was gone come back when it returns",
+  "AD75: A move of the person's access asks each scope again from position 0, never from the position applied, so records HQ withheld while the access was gone come back when it returns",
   () =>
     Effect.gen(function* () {
       const { store, fixture, link, fiber } = yield* opened("v9");
-      const reset = recorded("scope-reset", "mate-hq/navigation.scope-reset");
+      const reset = {
+        ...recorded("scope-reset", "mate-hq/navigation.scope-reset"),
+        commitCursor: "41",
+      };
       yield* fixture.send(reset);
       yield* settle;
       yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
@@ -729,14 +703,14 @@ it.effect(
       // The access goes: HQ's baseline removes the project.
       yield* fixture.send({
         ...reset,
-        revision: 2,
+        commitCursor: "42",
         values: reset.values.filter(({ key }) => key !== "project:v2"),
         removals: [{ key: "project:v2", reason: "no-access" }],
       });
       yield* settle;
       expect(placed()).toBe("withheld");
 
-      // It returns: the navigation is asked whole, and HQ's baseline naming the project restores it.
+      // It returns: the navigation is asked from position 0, and HQ's baseline naming the project restores it.
       const before = fixture.sent.length;
       link.accessChanged([]);
       yield* settle;
@@ -744,8 +718,8 @@ it.effect(
       const subscribe = requests.find(({ type }) => type === "subscribe");
       assert(subscribe?.type === "subscribe");
       expect(subscribe.scopes.map(({ scope }) => scope)).toEqual([{ kind: "navigation" }]);
-      expect("cursor" in subscribe.scopes[0]!).toBe(false);
-      yield* fixture.send({ ...reset, revision: 3 });
+      expect(subscribe.scopes[0]?.position).toBe("0");
+      yield* fixture.send({ ...reset, commitCursor: "43" });
       yield* settle;
       expect(placed()).toBe("known");
 
@@ -754,14 +728,14 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | ...(cursor === undefined ? {} : { cursor }), → ...(cursor !== undefined ? {} : { cursor }),
+// witness: packages/client-runtime/src/data/adapters/hq.ts | else positions.set(scopeKey, commitCursor); → else positions.delete(scopeKey);
 it.effect(
-  "AD8: When HQ ends a socket as planned, the next one resumes the navigation from the cursor of the last delivery HQ sent and names every record held, so an unchanged navigation is not sent again",
+  "AD8: When HQ ends a socket as planned, the next one resumes the navigation from the position of the last delivery applied and names every record held, so an unchanged navigation is not sent again",
   () =>
     Effect.gen(function* () {
       const { fixture, link, fiber } = yield* opened("v9");
       const reset = recorded("scope-reset", "mate-hq/navigation.scope-reset");
-      yield* fixture.send(reset);
+      yield* fixture.send({ ...reset, commitCursor: "41" });
       yield* settle;
       yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
       yield* settle;
@@ -771,7 +745,7 @@ it.effect(
       const [first] = fixture.sent.filter(({ segment }) => segment === 2);
       assert(first?.request.type === "subscribe");
       const entry = first.request.scopes.find(({ scope }) => scope.kind === "navigation");
-      expect(entry?.cursor).toEqual({ incarnation: reset.incarnation, revision: reset.revision });
+      expect(entry?.position).toBe("41");
       expect(entry?.knownKeys?.toSorted()).toEqual(
         ["org", "status", "project:v2", "auto-update-policy", "persona-templates"].toSorted(),
       );
@@ -781,9 +755,68 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (commitCursor === undefined) positions.delete(scopeKey); → if (commitCursor === undefined) void scopeKey;
+it.effect(
+  "AD+1: A delivery that names no position ends resuming from the one before it: the next socket asks the navigation from position 0",
+  () =>
+    Effect.gen(function* () {
+      const { fixture, link, fiber } = yield* opened("v9");
+      yield* fixture.send({
+        ...recorded("scope-reset", "mate-hq/navigation.scope-reset"),
+        commitCursor: "41",
+      });
+      yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
+      yield* settle;
+      yield* fixture.send(recorded("scope-values", "mate-hq/navigation.scope-values"));
+      yield* settle;
+
+      yield* fixture.endSegment;
+      yield* settle;
+      const [first] = fixture.sent.filter(({ segment }) => segment === 2);
+      assert(first?.request.type === "subscribe");
+      const entry = first.request.scopes.find(({ scope }) => scope.kind === "navigation");
+      expect(entry?.position).toBe("0");
+
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | yield* signal(scope, { kind: "baseline-committed" }); → yield* Effect.void;
+it.effect(
+  "AD+2: HQ answering a resumed navigation with its ready frame alone, nothing having moved since the position, keeps every record held and the navigation live, with no reset",
+  () =>
+    Effect.gen(function* () {
+      const { store, fixture, link, fiber } = yield* opened("v9");
+      const reset = recorded("scope-reset", "mate-hq/navigation.scope-reset");
+      const ready = recorded("scope-ready", "mate-hq/navigation.scope-ready");
+      yield* fixture.send({ ...reset, commitCursor: "41" });
+      yield* fixture.send(ready);
+      yield* settle;
+
+      yield* fixture.endSegment;
+      yield* settle;
+      yield* fixture.send(ready);
+      yield* settle;
+      const reads = readsOfState(store.state());
+      for (const [family, id] of [
+        ["hqOrganization", "v9"],
+        ["hqStatus", "v9"],
+        ["placement", "v2"],
+        ["hqAutoUpdatePolicy", "v9"],
+        ["hqPersonaTemplates", "v9"],
+      ] as const)
+        expect(reads.fact(family, id).kind, `${family} ${id}`).toBe("known");
+      expect(streamOf(store.state(), placementsScope("v9")).phase).toBe("live");
+
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/hq.ts | ? [{ ...registered, wire: { ...registered.wire, version: workVersion } }] → ? [registered]
 it.effect(
-  "AD125: An HQ that gains Work history sends the new scope without the latest-only cursor and its earlier releases reach the reader",
+  "AD125: An HQ that gains Work history sends the new scope from position 0, never from the latest-only scope's position, and its earlier releases reach the reader",
   () =>
     Effect.gen(function* () {
       const orgId = "org";
@@ -814,8 +847,7 @@ it.effect(
       const frame = {
         type: "scope-reset" as const,
         scope: latest,
-        incarnation: INCARNATION,
-        revision: 9,
+        commitCursor: "9",
         values: [{ key: "work", value: work }],
         removals: [],
       };
@@ -828,9 +860,9 @@ it.effect(
         );
       yield* fixture.send(first);
       yield* settle;
-      expect(subscriptions(1)).toEqual([{ scope: latest, knownKeys: [] }]);
+      expect(subscriptions(1)).toEqual([{ scope: latest, position: "0", knownKeys: [] }]);
       yield* fixture.send(frame);
-      yield* fixture.send({ ...first, scope: latest, revision: frame.revision });
+      yield* fixture.send({ ...first, scope: latest });
       yield* settle;
       expect(view().answer?.phases.live).toEqual([{ ...live, keys: null }]);
 
@@ -838,12 +870,12 @@ it.effect(
       yield* settle;
       yield* fixture.send(upgraded);
       yield* settle;
-      expect(subscriptions(2)).toEqual([{ scope: history, knownKeys: ["work"] }]);
+      expect(subscriptions(2)).toEqual([{ scope: history, position: "0", knownKeys: ["work"] }]);
       const groups = [{ ...live, keys: null }, earlier];
       yield* fixture.send({
         ...frame,
         scope: history,
-        revision: 1,
+        commitCursor: "10",
         values: [
           { key: "work", value: { ...work, phases: { ...work.phases, live: groups } } },
           {
@@ -881,12 +913,12 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const { store, fixture, link, fiber } = yield* opened("org");
-      const release = link.demandDetail({ family: "hqMate", ownerId: "v1" });
+      const release = link.demandDetail({ family: "hqMateReport", ownerId: "v1" });
       yield* settle;
       const before = fixture.sent.length;
       yield* fixture.send(recorded("scope-error", "mate-hq/attention.scope-error.forbidden"));
       yield* settle;
-      expect(streamOf(store.state(), hqMateScope("org", "v1"))).toMatchObject({
+      expect(streamOf(store.state(), hqMateReportScope("org", "v1"))).toMatchObject({
         phase: "refused",
         demanded: false,
         fault: { outcome: "authoritative-denial", code: "forbidden" },
@@ -909,13 +941,13 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const { store, fixture, link, fiber } = yield* opened("org");
-      const release = link.demandDetail({ family: "hqMate", ownerId: "v1" });
+      const release = link.demandDetail({ family: "hqMateReport", ownerId: "v1" });
       yield* settle;
       yield* fixture.send(
         recorded("scope-error", "mate-hq/attention.scope-error.chief-owner-required"),
       );
       yield* settle;
-      expect(streamOf(store.state(), hqMateScope("org", "v1"))).toMatchObject({
+      expect(streamOf(store.state(), hqMateReportScope("org", "v1"))).toMatchObject({
         phase: "refused",
         fault: { outcome: "authoritative-denial", code: "chief_owner_required", message: "v2" },
       });
@@ -944,9 +976,9 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | (fact.content.value as PlacementValue).mate != null → (fact.content.value as PlacementValue).mate == null
+// witness: packages/client-runtime/src/data/families/hqNavigation.ts | key.slice(prefix.length + 1) → key.slice(prefix.length)
 it.effect(
-  "AD13: Each application and project of HQ's first navigation delivery to a person who sees placed Mates, as HQ sends it, is held with its place: an application names its projects, a project its application, and HQ is asked for the attention of each Mate and of no other project",
+  "AD13: Each application and project of HQ's first navigation delivery to a person who sees placed Mates, as HQ sends it, is held with its place: an application names its projects, a project its application, and HQ is asked for the navigation alone, no Mate's own scope",
   () =>
     Effect.gen(function* () {
       const frame = recorded("scope-reset", "mate-hq/navigation.scope-reset.placed");
@@ -988,19 +1020,49 @@ it.effect(
       const scopes = fixture.sent.flatMap(({ request }) =>
         request.type === "subscribe" ? request.scopes.map(({ scope }) => scope) : [],
       );
-      expect(scopes.filter((scope) => scope.kind !== "attention")).toEqual([
-        { kind: "navigation" },
-      ]);
-      const attention = scopes
-        .filter((scope) => scope.kind === "attention")
-        .sort((a, b) => a.projectId.localeCompare(b.projectId));
-      expect(attention).toEqual(
-        ["v198", "v207", "v238", "v33", "v5", "v55"].map((projectId) => ({
-          kind: "attention",
-          projectId,
-          health: "apart",
-        })),
+      expect(scopes).toEqual([{ kind: "navigation" }]);
+
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/families/hqMate.ts | idOf: mateSummaryIdOf, → idOf: () => null,
+it.effect(
+  "AD+3: A Mate's summary on HQ's navigation, its `mate:` key as HQ sends it, is held as that Mate's state for the menu, its presence and identity as HQ summarised them, with no read of the Mate's own scope",
+  () =>
+    Effect.gen(function* () {
+      const { store, fixture, link, fiber } = yield* opened("v9");
+      const reset = recorded("scope-reset", "mate-hq/navigation.scope-reset");
+      const summary = {
+        identity: { environmentId: "v7", serverVersion: "v8" },
+        main: null,
+        threads: null,
+        conversations: null,
+        crew: null,
+        logins: null,
+        presence: { online: true, since: "2026-12-08T10:00:00Z", overview: "live" },
+        health: null,
+        healthState: "none",
+        attention: null,
+        attentionState: "none",
+      };
+      yield* fixture.send({
+        ...reset,
+        commitCursor: "41",
+        values: [...reset.values, { key: "mate:v2", value: summary }],
+      });
+      yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
+      yield* settle;
+
+      expect(readsOfState(store.state()).fact(hqMateFamily.family, "v2")).toMatchObject({
+        kind: "known",
+        value: { overview: { identity: summary.identity }, presence: summary.presence },
+      });
+      const scopes = fixture.sent.flatMap(({ request }) =>
+        request.type === "subscribe" ? request.scopes.map(({ scope }) => scope) : [],
       );
+      expect(scopes).toEqual([{ kind: "navigation" }]);
 
       link.stop();
       yield* Fiber.interrupt(fiber);
@@ -1060,19 +1122,13 @@ it.effect(
       const reset = recorded("scope-reset", "mate-hq/navigation.scope-reset.placed");
       const { store, fixture, link, fiber } = yield* opened("v265");
       yield* fixture.send(reset);
-      yield* fixture.send({
-        ...recorded("scope-ready", "mate-hq/navigation.scope-ready"),
-        incarnation: reset.incarnation,
-        revision: reset.revision,
-      });
+      yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
       yield* settle;
       const shop = reset.values.find(({ key }) => key === "app:v2")!.value as object;
-      const delivered = (revision: number) =>
+      const delivered = () =>
         fixture.send({
           type: "scope-values",
           scope: { kind: "navigation" },
-          incarnation: reset.incarnation,
-          revision,
           values: [{ key: "app:v2", value: { ...shop, environments: [gitEnvironment] } }],
           removals: [],
         });
@@ -1084,7 +1140,7 @@ it.effect(
             fact.content.kind === "value" &&
             JSON.stringify(fact.content.value).includes(gitRemote.url),
         );
-      yield* delivered(reset.revision + 1);
+      yield* delivered();
       yield* settle;
       expect(environments()["v2"]).toMatchObject([{ id: gitEnvironment.id }]);
 
@@ -1093,7 +1149,7 @@ it.effect(
       expect(holdsGit()).toBe(false);
 
       const release = link.demandDetail({ family: "hqAppDetail", ownerId: "v2" });
-      yield* delivered(reset.revision + 2);
+      yield* delivered();
       yield* settle;
       expect(environments()).toEqual({});
       expect(holdsGit()).toBe(false);
@@ -1138,9 +1194,9 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | yield* open.send({ type: "unsubscribe", scopes: [entry.registered.wire] }); → yield* Effect.void;
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (!ofMoved) continue; → if (false) continue;
 it.effect(
-  "AD81: A demotion and a give-back each ask HQ for the navigation alone by one subscribe; a Mate's attention is let go on the socket with its placement and asked again by one subscribe once HQ's answer places it again; breaks: a Mate HQ withheld stays asked, so HQ keeps reading the person for it, or one placed again never has its attention read",
+  "AD81: A demotion and a give-back each ask HQ for the navigation alone by one subscribe, never a held Mate's scope of a project that did not move, and HQ's answer asks nothing more; breaks: every move of a person's access reads again each Mate they hold open",
   () =>
     Effect.gen(function* () {
       const { fixture, link, fiber } = yield* opened("v9");
@@ -1148,9 +1204,9 @@ it.effect(
       const ready = recorded("scope-ready", "mate-hq/navigation.scope-ready");
       yield* fixture.send(reset);
       yield* fixture.send(ready);
+      const report = link.demandDetail({ family: "hqMateReport", ownerId: "v2" });
       yield* settle;
       const navigation = { kind: "navigation" };
-      const attention = { kind: "attention", projectId: "v2", health: "apart" };
       const asked = (from: number) =>
         fixture.sent
           .slice(from)
@@ -1167,30 +1223,23 @@ it.effect(
       expect(asked(demoted)).toEqual([{ type: "subscribe", scopes: [navigation] }]);
       yield* fixture.send({
         ...reset,
-        revision: 2,
         values: reset.values.filter(({ key }) => key !== "project:v2"),
         removals: [{ key: "project:v2", reason: "no-access" }],
       });
-      yield* fixture.send({ ...ready, revision: 2 });
+      yield* fixture.send(ready);
       yield* settle;
-      expect(asked(demoted)).toEqual([
-        { type: "subscribe", scopes: [navigation] },
-        { type: "unsubscribe", scopes: [attention] },
-      ]);
+      expect(asked(demoted)).toEqual([{ type: "subscribe", scopes: [navigation] }]);
 
-      // Given back: the navigation alone is asked; HQ's answer placing the Mate asks its attention.
+      // Given back: the navigation alone is asked, and its answer asks nothing more.
       const given = fixture.sent.length;
       link.accessChanged([]);
       yield* settle;
-      expect(asked(given)).toEqual([{ type: "subscribe", scopes: [navigation] }]);
-      yield* fixture.send({ ...reset, revision: 3 });
-      yield* fixture.send({ ...ready, revision: 3 });
+      yield* fixture.send(reset);
+      yield* fixture.send(ready);
       yield* settle;
-      expect(asked(given)).toEqual([
-        { type: "subscribe", scopes: [navigation] },
-        { type: "subscribe", scopes: [attention] },
-      ]);
+      expect(asked(given)).toEqual([{ type: "subscribe", scopes: [navigation] }]);
 
+      report();
       link.stop();
       yield* Fiber.interrupt(fiber);
     }),

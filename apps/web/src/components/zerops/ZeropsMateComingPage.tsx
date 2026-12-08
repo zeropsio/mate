@@ -782,7 +782,7 @@ function ExistingMateComingPage({
         { orgId, unobserved: HQ_UNFOLLOWED },
       );
       if (!current()) return;
-      account?.retryDetail({ family: "hqMate", ownerId: projectId });
+      account?.retryDetail({ family: "hqMateReport", ownerId: projectId });
       readAgain();
       const key = link.key ?? candidate?.key;
       if (key !== undefined) void connect({ key });

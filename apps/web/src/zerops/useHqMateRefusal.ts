@@ -11,7 +11,7 @@ export function useHqMateRefusal(projectId: string) {
   const orgId = account?.orgId;
   useEffect(() => {
     if (demandDetail === undefined || orgId == null) return;
-    return demandDetail({ family: "hqMate", ownerId: projectId });
+    return demandDetail({ family: "hqMateReport", ownerId: projectId });
   }, [demandDetail, orgId, projectId]);
   return useAtomValue(hqMateRefusalAtom(projectId));
 }

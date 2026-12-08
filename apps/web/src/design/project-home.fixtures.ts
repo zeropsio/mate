@@ -358,7 +358,7 @@ function overviewMateActivity(
     truncated: false,
   };
   return [
-    projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-mates:${projectId}`, [
+    projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-mates`, [
       {
         family: "hqMate",
         id: projectId,
@@ -405,7 +405,7 @@ function overviewMateActivity(
         },
       },
     ]),
-    projectFixtureBaseline(`hq:${projectFixtureOrg}:mate-attention:${projectId}`, [
+    projectFixtureBaseline(`hq:${projectFixtureOrg}:mate-attention`, [
       {
         family: "mateAttention",
         id: projectId,
@@ -659,11 +659,9 @@ function stoppedOverview(search: SettingsSearch = {}) {
         projectFixtureWeb(stage),
         projectFixtureWeb(eu),
       ],
-      routings: [
-        ...stops.map((stop) =>
-          overviewAddress(stop.project.id, stop.routes?.map((route) => route.host) ?? []),
-        ),
-      ],
+      routings: stops.map((stop) =>
+        overviewAddress(stop.project.id, stop.routes?.map((route) => route.host) ?? []),
+      ),
       stopServices: {
         [prod]: stopServices(prod, running),
         [stage]: stopServices(

@@ -9,8 +9,9 @@ import type { MateLiveView } from "@t3tools/shared/hqMates";
 import { HqNavigationEnvironments } from "@t3tools/shared/hqStream";
 import * as Schema from "effect/Schema";
 import type { HqStructure } from "../../zerops/hq/client.ts";
-import { hqMateScope } from "../families/hqMate.ts";
-import { hqMateAttentionScope } from "../families/mateAttention.ts";
+import { hqMateFamily, hqMatesScope } from "../families/hqMate.ts";
+import { mateAttentionFamily } from "../families/mateAttention.ts";
+import { scopeOf } from "../families/spec.ts";
 import {
   hqAppsScope,
   hqOrganizationScope,
@@ -44,11 +45,6 @@ export interface SeededHq {
   readonly mates?: Readonly<Record<string, MateLiveView>>;
   /** The attention HQ relays live of each of those Mates, by project. */
   readonly attention?: Readonly<Record<string, MateAttention>>;
-  /**
-   * Placed Mates whose attention HQ has not answered yet. Every other placed Mate's is answered —
-   * relayed where `mates` names it, else answered with nothing — as HQ's catchup answers each.
-   */
-  readonly attentionUnanswered?: ReadonlyArray<string>;
   readonly people?: Readonly<
     Record<string, { readonly name: string; readonly clientUserId?: string }>
   >;
@@ -79,6 +75,8 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     hqStatusScope(orgId),
     hqAppsScope(orgId),
     placementsScope(orgId),
+    hqMatesScope(orgId),
+    scopeOf(mateAttentionFamily, orgId),
   ];
   const live = (key: ScopeKey | ReturnType<typeof linkKeys.hq>) =>
     store.state().streams.get(key)?.phase === "live";
@@ -101,27 +99,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
             mate: { face: "" },
           })),
         });
-  // Each placed Mate HQ relays nothing of yet: its attention answered empty, as HQ's catchup does.
-  const quiet = [
-    ...(structure?.apps ?? []).flatMap((app) =>
-      app.projects.flatMap((project) => (project.mate == null ? [] : [project.projectId])),
-    ),
-    ...(structure?.ungrouped ?? []).map((project) => project.projectId),
-  ].filter(
-    (projectId) =>
-      seed.mates?.[projectId] === undefined &&
-      seed.attentionUnanswered?.includes(projectId) !== true,
-  );
-  const mates = [
-    ...Object.keys(seed.mates ?? {}).flatMap((projectId) => [
-      hqMateScope(orgId, projectId),
-      ...(seed.attention?.[projectId] === undefined
-        ? []
-        : [hqMateAttentionScope(orgId, projectId)]),
-    ]),
-    ...quiet.map((projectId) => hqMateScope(orgId, projectId)),
-  ];
-  const opening = [...navigation, ...mates].filter((scope) => !live(scope));
+  const opening = navigation.filter((scope) => !live(scope));
   for (const scope of opening) {
     event(scope, { kind: "demand", demanded: true });
     event(scope, { kind: "attempt" });
@@ -218,6 +196,25 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
         everSignedIn: {},
       },
     })),
+    ...Object.entries(seed.mates ?? {}).flatMap(([projectId, { presence, ...overview }]): Row[] => {
+      const attention = seed.attention?.[projectId];
+      return [
+        {
+          family: hqMateFamily.family,
+          id: projectId,
+          revision,
+          value: {
+            presence,
+            overview,
+            attention: attention ?? null,
+            attentionState: attention === undefined ? "none" : "live",
+          },
+        },
+        ...(attention === undefined
+          ? []
+          : [{ family: mateAttentionFamily.family, id: projectId, revision, value: attention }]),
+      ];
+    }),
   ];
   const navigationScopes = generations(navigation);
   store.dispatch({
@@ -230,50 +227,6 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
   });
   store.dispatch({ kind: "hq-ready", scopes: navigationScopes });
   if (seed.people !== undefined) seedMembers(store, orgId, seed.people);
-  for (const [projectId, mate] of Object.entries(seed.mates ?? {})) {
-    const { presence, ...overview } = mate;
-    const attention = seed.attention?.[projectId];
-    const scopes = generations([
-      hqMateScope(orgId, projectId),
-      ...(attention === undefined ? [] : [hqMateAttentionScope(orgId, projectId)]),
-    ]);
-    store.dispatch({
-      kind: "delivery",
-      via: "hq-stream",
-      scopes,
-      reset: true,
-      rows: [
-        {
-          family: "hqMate",
-          id: projectId,
-          revision,
-          value: {
-            presence,
-            overview: Object.keys(overview).length === 0 ? null : (overview as never),
-            attention: attention ?? null,
-            attentionState: attention === undefined ? "none" : "live",
-          },
-        },
-        ...(attention === undefined
-          ? []
-          : [
-              {
-                family: "mateAttention" as const,
-                id: projectId,
-                revision,
-                value: attention,
-              },
-            ]),
-      ],
-      removals: [],
-    });
-    store.dispatch({ kind: "hq-ready", scopes });
-  }
-  if (quiet.length > 0)
-    store.dispatch({
-      kind: "hq-ready",
-      scopes: generations(quiet.map((projectId) => hqMateScope(orgId, projectId))),
-    });
   for (const scope of opening) event(scope, { kind: "baseline-committed" });
   if (seed.live === false) {
     event(linkKeys.hq(orgId), {

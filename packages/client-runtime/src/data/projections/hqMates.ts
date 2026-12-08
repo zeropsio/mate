@@ -1,7 +1,8 @@
 /**
- * Each Mate HQ places, as HQ relays it: whether it is online and its last overview, by project.
- * A Mate HQ said nothing of yet is absent; one it relayed keeps its last word while HQ is away
- * (`hqLink`): HQ away says nothing of a Mate.
+ * Each Mate HQ places, as HQ relays it: whether it is online and its report's summary, by project,
+ * read from the navigation's `mate:<projectId>` key (`hqMate`). A Mate HQ said nothing of yet is
+ * absent; one it relayed keeps its last word while HQ is away (`hqLink`): HQ away says nothing of
+ * a Mate.
  *
  * @module data/projections/hqMates
  */
@@ -9,7 +10,8 @@ import type { MateLiveView } from "@t3tools/shared/hqMates";
 import type { HqPresence, Reachability } from "../../zerops/environments/index.ts";
 import type { HqLinkRefusal } from "../../zerops/hq/client.ts";
 
-import { hqMateScope } from "../families/hqMate.ts";
+import { hqMatesScope } from "../families/hqMate.ts";
+import { hqMateReportScope } from "../families/hqMateReport.ts";
 import {
   hqAppsScope,
   hqBirthsScope,
@@ -42,14 +44,18 @@ export const hqMates: Projection<string, HqMatesRead> = {
   equals: sameValue,
 };
 
-/** Whether HQ answered this target's attention demand, including a definitive refusal. */
+/**
+ * Whether HQ answered for this Mate: its summary on the navigation, or the answer to the open
+ * Mate's demand of its report (`hqMateReport`), a definitive refusal included.
+ */
 export const hqMateAnswered: Projection<MateProjectKey, boolean> = {
   name: "hqMateAnswered",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   derive: (read, { orgId, projectId }) => {
-    const scope = hqMateScope(orgId, projectId);
+    const scope = hqMateReportScope(orgId, projectId);
     return (
       read.fact("hqMate", projectId).kind === "known" ||
+      read.fact("hqMateReport", projectId).kind === "known" ||
       read.coverage(scope) === "complete" ||
       read.stream(scope).phase === "refused"
     );
@@ -61,16 +67,16 @@ export const hqMateAnswered: Projection<MateProjectKey, boolean> = {
  * Where HQ's index of the Mates the reader observes stands for the organization — whether it may
  * still name the project an environment's Mate serves:
  *
- * - `answered`: its placements are read whole and each placed Mate relayed the environment it
- *   serves, had its scope refused (that Mate is not the reader's to open), or never connected
- *   (`neverConnected`): an environment none of them names is none of its Mates. What it said so
- *   stands through a later outage.
+ * - `answered`: its placements and the Mates' summaries are read whole, and each placed Mate's
+ *   summary names the environment it serves, the navigation carries no summary of it (HQ relays
+ *   nothing of it to this reader), or it never connected (`neverConnected`): an environment none
+ *   of them names is none of its Mates. What it said so stands through a later outage.
  * - `slow`: that answer is not whole, and a scope it waits on is slow (`scopeSlow`): HQ's
  *   connection is open and the scope still waits past a first answer's patience — the menu's own
  *   word for HQ slow.
- * - `due`: that answer is not whole — placements unread or a row of them unknown, or a placed
- *   Mate relayed no environment (an overview without one, or none) — and nothing says HQ is slow.
- *   Its silence proves nothing; an outage is the menu's to say (`hqOutage`).
+ * - `due`: that answer is not whole — placements or summaries unread, a row of them unknown, or a
+ *   placed Mate's summary naming no environment — and nothing says HQ is slow. Its silence proves
+ *   nothing; an outage is the menu's to say (`hqOutage`).
  */
 export type HqIndexWord = "answered" | "slow" | "due";
 
@@ -79,8 +85,10 @@ export const hqIndexWord: Projection<string, HqIndexWord> = {
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
     const placements = placementsScope(orgId);
+    const summaries = hqMatesScope(orgId);
     const waiting: ScopeKey[] = [];
     if (read.coverage(placements) !== "complete") waiting.push(placements);
+    if (read.coverage(summaries) !== "complete") waiting.push(summaries);
     for (const projectId of read.members(placements).ids) {
       const placement = read.fact("placement", projectId);
       if (placement.kind !== "known") {
@@ -89,11 +97,9 @@ export const hqIndexWord: Projection<string, HqIndexWord> = {
       }
       if (placement.value.mate == null || neverConnected(read, projectId, placement.value.appId))
         continue;
-      const scope = hqMateScope(orgId, projectId);
-      if (read.stream(scope).phase === "refused") continue;
       const mate = read.fact("hqMate", projectId);
-      if (mate.kind === "known" && mate.value.overview?.identity?.environmentId != null) continue;
-      waiting.push(scope);
+      if (mate.kind !== "known" || mate.value.overview.identity?.environmentId != null) continue;
+      waiting.push(summaries);
     }
     if (waiting.length === 0) return "answered";
     return waiting.some((scope) => scopeSlow(read, scope)) ? "slow" : "due";
@@ -153,7 +159,7 @@ export const hqMateRefusal: Projection<
   name: "hqMateRefusal",
   keyOf: hqMateOverview.keyOf,
   derive: (read, { orgId, projectId }) => {
-    const stream = read.stream(hqMateScope(orgId, projectId));
+    const stream = read.stream(hqMateReportScope(orgId, projectId));
     return stream.phase === "refused" && stream.fault?.code === "chief_owner_required"
       ? { kind: "refused-role", chiefOwnerName: chiefOwnerName(read, orgId, stream.fault.message) }
       : null;

@@ -1,19 +1,27 @@
 /**
- * A Mate as HQ relays it: whether it is online, its last overview and its source attention
- * (`HqAttentionScopeValue`), read from the `attention` scope HQ keeps per project. It is observed
- * for each Mate HQ places, as part of the organization's navigation (HANDOFF §4.1); HQ never says
- * it is gone — a Mate with no report keeps what was last said.
+ * A Mate as HQ relays it to the menu: its summary (`HqMateSummary`), carried on the
+ * organization's navigation as its `mate:<projectId>` key for every Mate the reader may observe
+ * that has a stored report. A navigation that carries none for a Mate says HQ relays nothing of
+ * it to this reader.
  *
  * @module data/families/hqMate
  */
-import { HQ_ATTENTION_HEALTH_KEY, HqAttentionScopeValue } from "@t3tools/shared/hqStream";
+import type { MateLiveView, MatePresence } from "@t3tools/shared/hqMates";
+import { HQ_MATE_SUMMARY_PREFIX, HqMateSummary } from "@t3tools/shared/hqStream";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type { ScopeKey } from "../model.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
-type HqMateValue = HqAttentionScopeValue;
+/** A Mate's summary as its readers read it: its presence, the report sections HQ holds, its attention. */
+export interface HqMateValue {
+  readonly presence: MatePresence;
+  /** The sections of the Mate's report HQ holds, each absent where the Mate sent none. */
+  readonly overview: Omit<MateLiveView, "presence">;
+  readonly attention: HqMateSummary["attention"];
+  readonly attentionState: HqMateSummary["attentionState"];
+}
 
 declare module "../model.ts" {
   interface FamilyValues {
@@ -21,22 +29,44 @@ declare module "../model.ts" {
   }
 }
 
-const decodeMate = Schema.decodeUnknownOption(HqAttentionScopeValue);
+const decodeSummary = Schema.decodeUnknownOption(HqMateSummary);
+
+const valueOf = (summary: HqMateSummary): HqMateValue => {
+  const { presence, identity, main, threads, conversations, crew, logins } = summary;
+  return {
+    presence,
+    overview: {
+      identity,
+      ...(main === null ? {} : { main }),
+      ...(threads === null ? {} : { threads }),
+      ...(conversations === null ? {} : { conversations }),
+      ...(crew === null ? {} : { crew }),
+      ...(logins === null ? {} : { logins }),
+    },
+    attention: summary.attention,
+    attentionState: summary.attentionState,
+  };
+};
+
+/** The id a Mate's summary key names, `mate:<projectId>`; `null` for another key. */
+export const mateSummaryIdOf = (key: string): string | null =>
+  key.startsWith(`${HQ_MATE_SUMMARY_PREFIX}:`)
+    ? key.slice(HQ_MATE_SUMMARY_PREFIX.length + 1)
+    : null;
+export const mateSummaryKeyOf = (projectId: string): string =>
+  `${HQ_MATE_SUMMARY_PREFIX}:${projectId}`;
 
 export const hqMateFamily: FamilySpec<"hqMate"> = {
   family: "hqMate",
   authority: "hq",
-  scope: { source: "hq", suffix: "hq-mates", leaving: "removed", demand: "detail" },
+  scope: { source: "hq", suffix: "hq-mates", leaving: "removed", demand: "navigation" },
   hq: {
-    scope: "attention",
-    // The Mate's health, taken apart from its record, is `mateHealth`'s alone.
-    idOf: (key) => (key === HQ_ATTENTION_HEALTH_KEY ? null : key),
-    keyOf: (id) => id,
-    decode: (raw) => Option.getOrNull(decodeMate(raw)),
-    wireScope: (projectId) => ({ kind: "attention", projectId, health: "apart" }),
+    scope: "navigation",
+    idOf: mateSummaryIdOf,
+    keyOf: mateSummaryKeyOf,
+    decode: (raw) => Option.getOrNull(Option.map(decodeSummary(raw), valueOf)),
   },
 };
 
-/** One Mate's attention scope under the organization's HQ link. */
-export const hqMateScope = (orgId: string, projectId: string): ScopeKey =>
-  scopeOf(hqMateFamily, orgId, projectId);
+/** The Mates' summaries under the organization's HQ link. */
+export const hqMatesScope = (orgId: string): ScopeKey => scopeOf(hqMateFamily, orgId);

@@ -73,23 +73,17 @@ it.effect(
       yield* fixture.send({
         type: "scope-ready",
         scope: { kind: "navigation" },
-        incarnation: "v4",
-        revision: 1,
         core: HQ_CORE,
       });
       yield* fixture.send({
         type: "scope-reset",
         scope,
-        incarnation: "v5",
-        revision: 1,
         values: [{ key: "report", value: reportOf(query, "1") }],
         removals: [],
       });
       yield* fixture.send({
         type: "scope-ready",
         scope,
-        incarnation: "v5",
-        revision: 1,
         core: HQ_CORE,
       });
       yield* settle;
@@ -99,8 +93,6 @@ it.effect(
       yield* fixture.send({
         type: "scope-values",
         scope,
-        incarnation: "v5",
-        revision: 2,
         values: [{ key: "report", value: reportOf({ ...query, mateId: "v6" }, "2") }],
         removals: [],
       });

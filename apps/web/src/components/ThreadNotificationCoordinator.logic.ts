@@ -146,7 +146,7 @@ export function observedEnvironments(
 ): ReadonlySet<EnvironmentId> {
   const observed = new Set<EnvironmentId>(attention.map(({ source }) => source.environmentId));
   for (const view of mates?.values() ?? []) {
-    if (view.identity !== undefined) observed.add(view.identity.environmentId);
+    if (view.identity?.environmentId !== undefined) observed.add(view.identity.environmentId);
   }
   return observed;
 }

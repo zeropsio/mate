@@ -1,24 +1,16 @@
 /**
- * The Mates as HQ hands them to a reader on its structure socket (`mate-hq spec/protocol.md` § Live updates),
- * apart from the structure itself: each Mate the reader may observe (`observe_mate`) by its project, and the
- * people the reader's view names.
- *
- * - The snapshot carries {@link HqMatesSnapshot} beside the structure: every such Mate, whole.
- * - `{ type: "mate", projectId, value }` carries only what changed of one Mate — its presence or
- *   any of its overview's sections (`mateLink.ts`), each replaced whole — or `null` once the reader
- *   may no longer observe it.
- * - `{ type: "people", people }` replaces the people map.
+ * A Mate as HQ hands it to a reader: its presence, HQ's own, and the sections of its report the
+ * reader renders, carried on the organization's navigation as the Mate's summary
+ * (`zeropsio/mate-hq:spec/protocol.md` "Scope positions", the `mate:<projectId>` key).
  *
  * A Mate's presence is HQ's own: whether one of its links is open, since when, and where its
- * overview comes from. Names are Zerops', as HQ last read its organization's members; HQ keeps none.
- * The people are those the view names: the Mates' makers and stand-up askers, their logins'
- * signers, and whoever an `OWNER` entry names on the reader's projects — never a token.
+ * report comes from.
  *
  * @module hqMates
  */
 import * as Schema from "effect/Schema";
 
-import { MateOverviewSections } from "./mateLink.ts";
+import { OverviewIdentity, MateOverviewSections } from "./mateLink.ts";
 
 export const MatePresence = Schema.Struct({
   /** One of the Mate's links to HQ is open. */
@@ -38,43 +30,24 @@ export const MatePresence = Schema.Struct({
 });
 export type MatePresence = typeof MatePresence.Type;
 
-/** A Mate as a reader observes it: its presence, and its overview where HQ holds one. */
+/** The identity a reader reads of a Mate's report, each field absent where the Mate sent none. */
+export const MateSummaryIdentity = Schema.Struct({
+  environmentId: Schema.optionalKey(OverviewIdentity.fields.environmentId),
+  serverVersion: Schema.optionalKey(OverviewIdentity.fields.serverVersion),
+  runsWithoutSignIn: OverviewIdentity.fields.runsWithoutSignIn,
+  signIn: OverviewIdentity.fields.signIn,
+  board: OverviewIdentity.fields.board,
+});
+export type MateSummaryIdentity = typeof MateSummaryIdentity.Type;
+
+/** A Mate as a reader observes it: its presence, and the sections of its report HQ holds. */
 export const MateLiveView = Schema.Struct({
   presence: MatePresence,
-  ...MateOverviewSections.fields,
+  identity: Schema.optionalKey(MateSummaryIdentity),
+  main: MateOverviewSections.fields.main,
+  threads: MateOverviewSections.fields.threads,
+  logins: MateOverviewSections.fields.logins,
+  crew: MateOverviewSections.fields.crew,
+  conversations: MateOverviewSections.fields.conversations,
 });
 export type MateLiveView = typeof MateLiveView.Type;
-
-/** What changed of a Mate a reader observes: each part present is replaced whole. */
-export const MateLiveChange = Schema.Struct({
-  presence: Schema.optionalKey(MatePresence),
-  ...MateOverviewSections.fields,
-});
-export type MateLiveChange = typeof MateLiveChange.Type;
-
-/**
- * A person by their Zerops user id: their name, and their member id (`clientUser`) — what a
- * project's `userRoles` name them by, so an `OWNER` entry finds its person here.
- */
-export const HqPeople = Schema.Record(
-  Schema.String,
-  Schema.Struct({ name: Schema.String, clientUserId: Schema.optionalKey(Schema.String) }),
-);
-export type HqPeople = typeof HqPeople.Type;
-
-/** What a structure snapshot carries beside the structure. */
-const HqMatesSnapshot = Schema.Struct({
-  mates: Schema.Record(Schema.String, MateLiveView),
-  people: HqPeople,
-});
-type HqMatesSnapshot = typeof HqMatesSnapshot.Type;
-
-const HqMatesMessage = Schema.Union([
-  Schema.Struct({
-    type: Schema.Literal("mate"),
-    projectId: Schema.String,
-    value: Schema.NullOr(MateLiveChange),
-  }),
-  Schema.Struct({ type: Schema.Literal("people"), people: HqPeople }),
-]);
-type HqMatesMessage = typeof HqMatesMessage.Type;

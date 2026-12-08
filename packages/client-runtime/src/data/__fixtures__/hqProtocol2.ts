@@ -294,11 +294,8 @@ export const CHANGE_REFUSALS = {
 export const APPLICATION_DETAIL = { kind: "app-detail", appId: "shop" } as const;
 export const HQ_STANDING_UNAVAILABLE = { status: 503, body: { code: "zerops_unanswered" } };
 export const NAVIGATION = { kind: "navigation" } as const;
-export const INCARNATION = "hq-2";
 export const scopeReady = (scope: HqScope, protocol = 2) => ({
   type: "scope-ready" as const,
   scope,
-  incarnation: INCARNATION,
-  revision: 1,
   core: { ...PROTOCOL_2_CORE, protocol },
 });

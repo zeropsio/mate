@@ -6,12 +6,13 @@ import { crewRunStanding } from "../../zerops/crew/crewRunStanding.ts";
 import { mateSignInNeeded, type MateSignInStanding } from "../../zerops/mateSignIn.ts";
 import { toldByItsHolder } from "../../zerops/work/workStep.ts";
 import { appWorkRecordId } from "../families/hqAppWork.ts";
+import { hqMatesScope } from "../families/hqMate.ts";
 import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
 import type { ScopeKey } from "../model.ts";
 import type { Projection } from "../store.ts";
 import { boardWaitsOf } from "./boardWaits.ts";
 import { sameValue } from "./equal.ts";
-import { hqMateAnswered, hqMateOverview } from "./hqMates.ts";
+import { hqMateOverview } from "./hqMates.ts";
 import { matesAttention } from "./mateAttention.ts";
 import { mateSignIn } from "./mateSignIn.ts";
 import { zeropsViewerId } from "./zeropsPeople.ts";
@@ -96,8 +97,8 @@ interface NeedsYouList {
 export interface NeedsYouRead extends NeedsYouList {
   readonly byMate: Readonly<Record<string, NeedsYouList>>;
   /**
-   * Every read the count sums has answered: HQ's placements and applications, and each placed
-   * Mate's attention (`hqMateAnswered`). Before then the count is a part of the whole.
+   * Every read the count sums has answered: HQ's placements, applications and Mates' summaries,
+   * one navigation. Before then the count is a part of the whole.
    */
   readonly whole: boolean;
 }
@@ -151,13 +152,15 @@ export const needsYou: Projection<string, NeedsYouRead> = {
     const selectedMates = new Map<string, string>();
     const answered = (scope: ScopeKey) =>
       read.coverage(scope) !== "unknown" || read.stream(scope).phase === "refused";
-    let whole = answered(placementsScope(orgId)) && answered(hqAppsScope(orgId));
+    const whole =
+      answered(placementsScope(orgId)) &&
+      answered(hqAppsScope(orgId)) &&
+      answered(hqMatesScope(orgId));
     for (const projectId of read.members(placementsScope(orgId)).ids) {
       const placement = read.fact("placement", projectId);
       if (placement.kind !== "known") continue;
       const { appId, mate, person } = placement.value;
       if (mate == null) continue;
-      whole &&= hqMateAnswered.derive(read, { orgId, projectId });
       if (appId != null && mate.work != null)
         selectedMates.set(appWorkRecordId(appId, `work:${mate.work.key}`), projectId);
 

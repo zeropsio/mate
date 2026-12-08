@@ -103,7 +103,7 @@ function fixture(
               },
             },
           ]),
-          baseline(`hq:${orgId}:hq-mates:${projectId}`, [
+          baseline(`hq:${orgId}:hq-mates`, [
             {
               family: "hqMate",
               id: projectId,

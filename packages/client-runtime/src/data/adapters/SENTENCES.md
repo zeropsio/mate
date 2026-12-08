@@ -7,15 +7,17 @@ next: AD137
 - AD2 — The organization's GitHub apps, as HQ sends them, are held whole when a screen asks for them: each app, each installation and each repository with what uses it; HQ's answer is never refused as unreadable
 - AD3 — HQ's refusal of the organization's activity to a person it does not let read it, as HQ sends it, ends the read as denied: it waits for the person and is never asked again as an outage
 - AD4 — HQ's ready frame after its first navigation delivery, as HQ sends it, makes the navigation live and its Core declaration held as HQ declared it: the protocol, the build and both capabilities
-- AD5 — A navigation delivery that follows what is held (the same incarnation, the next revision), as HQ sends it after a persona template is saved, is committed: the template is held and every record of the first delivery stays
-- AD6 — A navigation delivery that does not follow what is held, HQ's own delta arriving a second time, is never committed: HQ is asked for the navigation whole by one subscribe, with no cursor and no unsubscribe before it
+- AD5 — A navigation delivery after the first, as HQ sends it after a persona template is saved, is committed over what is held: the template is held and every record of the first delivery stays
 - AD7 — HQ saying the navigation changed, as HQ sends it, is answered on the open socket by one retry naming the navigation; no value is assumed
-- AD8 — When HQ ends a socket as planned, the next one resumes the navigation from the cursor of the last delivery HQ sent and names every record held, so an unchanged navigation is not sent again
+- AD8 — When HQ ends a socket as planned, the next one resumes the navigation from the position of the last delivery applied and names every record held, so an unchanged navigation is not sent again
+- AD+1 — A delivery that names no position ends resuming from the one before it: the next socket asks the navigation from position 0
+- AD+2 — HQ answering a resumed navigation with its ready frame alone, nothing having moved since the position, keeps every record held and the navigation live, with no reset
 - AD9 — HQ's refusal of a Mate's attention to a person who may not see its project, as HQ sends it, ends that read as denied: the scope is let go on the socket and no longer demanded
 - AD10 — HQ's refusal of another person's Chief, as HQ sends it, ends that read as denied and keeps whose Chief it is: the owner's id HQ named stays on the refusal
 - AD11 — HQ's ping, as HQ sends it, is answered with a pong on the same socket, so HQ does not close the stream for silence
 - AD12 — HQ's 401 to a stream ticket asked with an ended session, as HQ sends it, when the session the account keeps is refused again, fails the socket's opening as HQ's refusal of the session, never as an outage
-- AD13 — Each application and project of HQ's first navigation delivery to a person who sees placed Mates, as HQ sends it, is held with its place: an application names its projects, a project its application, and HQ is asked for the attention of each Mate and of no other project
+- AD13 — Each application and project of HQ's first navigation delivery to a person who sees placed Mates, as HQ sends it, is held with its place: an application names its projects, a project its application, and HQ is asked for the navigation alone, no Mate's own scope
+- AD+3 — A Mate's summary on HQ's navigation, its `mate:` key as HQ sends it, is held as that Mate's state for the menu, its presence and identity as HQ summarised them, with no read of the Mate's own scope
 - AD15 — A Mate's conversation whose subscription drops resumes from its cursor, keeping what it held
 - AD16 — A reset makes a conversation forget what it held, then take the next snapshot whole
 - AD17 — A snapshot from another sequence space or an older epoch makes a conversation forget what it held first
@@ -69,13 +71,13 @@ next: AD137
 - AD72 — HQ's stream opened while the app loads is handed only to the client holding the session it was opened with, with everything received meanwhile in order; another session gets nothing and the socket closes
 - AD73 — A move of the person's access asks the navigation and the moved projects' held scopes again by one subscribe, never by retry, so HQ reads the person afresh; HQ's own change is still answered by retry
 - AD74 — The person's own membership leaving the organization reads their membership alone, never the projects or the member list, so their access moves to none
-- AD75 — A move of the person's access asks each scope again whole, without its cursor, so records HQ withheld while the access was gone come back when it returns
+- AD75 — A move of the person's access asks each scope again from position 0, never from the position applied, so records HQ withheld while the access was gone come back when it returns
 - AD76 — Members gone from a scope are verified by id until the first refusal of access; the rest are withheld without a read and the attempt ends once
 - AD77 — A refusal of access found verifying the absences of an attempt's own registration baselines does not end that attempt
 - AD78 — A membership its pushes keep fresh is read again under the next registration after the Zerops socket was lost, never on a cadence
 - AD79 — An attempt the adapter ends on a refusal of access has the person's membership read again by the next attempt, and no reading of their access is taken until it answers; breaks: the org role stays Basic user while Zerops says No access, so New project and the other role offers stay wrong, or one change is told to HQ twice
 - AD80 — Changes HQ reports while a retry is unanswered are asked again in one retry after its answer, never one retry each; breaks: a busy organisation's changes cost a read of the person each
-- AD81 — A demotion and a give-back each ask HQ for the navigation alone by one subscribe; a Mate's attention is let go on the socket with its placement and asked again by one subscribe once HQ's answer places it again; breaks: a Mate HQ withheld stays asked, so HQ keeps reading the person for it, or one placed again never has its attention read
+- AD81 — A demotion and a give-back each ask HQ for the navigation alone by one subscribe, never a held Mate's scope of a project that did not move, and HQ's answer asks nothing more; breaks: every move of a person's access reads again each Mate they hold open
 - AD82 — A member listed again while its row is still being read is not read a second time; once that read answered, the row is held; breaks: every repeated listing of a new process or project sends the same search again at once
 - AD83 — The person's membership read before Zerops answered the registration of the organization's memberships (the session's own `/user/info`) is read again once that registration lists it with another role, whichever of the two lands first, so a demotion landing between them reads No access although its frame never comes; breaks: a person demoted while the page loads keeps their old role, and HQ keeps showing them the Mates it showed before
 - AD84 — A detail asked to be read again as its read answers, before that read has ended, is read again at once; breaks: the ask starts no read, so the detail stands unanswered until its deadline passes ten seconds later and shows a failed read before its retry reads it
@@ -114,7 +116,7 @@ next: AD137
 - AD122 — An unreadable HQ answer passes on the read failure as reported, without offering a reload
 - AD123 — A call's browser evidence belongs to its own call and its newest revision, whatever order frames arrive in
 - AD124 — Opening a Mate by its project starts its door exchange while HQ navigation and the organization's service search are pending; breaks: no door request goes out before either answers.
-- AD125 — An HQ that gains Work history sends the new scope without the latest-only cursor and its earlier releases reach the reader
+- AD125 — An HQ that gains Work history sends the new scope from position 0, never from the latest-only scope's position, and its earlier releases reach the reader
 - AD126 — After a Zerops service read answers gone, a stale catalogue or another detail hold cannot read that service again in the session
 - AD127 — Navigation refreshes the Board only when HQ advances the application's Board revision
 - AD130 — A 20 s tab switch leaves HQ's silent segment open and a visible sleep wake closes it immediately as transient

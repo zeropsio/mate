@@ -113,7 +113,6 @@ it.effect(
         });
       const deliver = (
         wire: ReturnType<typeof hqFixtureWire>,
-        incarnation: string,
         revision: number,
         enabled: boolean,
       ) =>
@@ -121,8 +120,6 @@ it.effect(
           wire.send({
             type: "scope-reset",
             scope: { kind: "navigation" },
-            incarnation,
-            revision,
             values: [{ key: "auto-update-policy", value: { orgId: "org-a", enabled, revision } }],
             removals: [],
           }),
@@ -130,31 +127,29 @@ it.effect(
             type: "scope-ready",
             core: { protocol: 1, autoUpdatePolicy: 1 },
             scope: { kind: "navigation" },
-            incarnation,
-            revision,
           }),
         );
       yield* Effect.addFinalizer(() => Effect.sync(() => account.close()));
       account.show("org-a");
       account.showHq({ orgId: "org-a", ownerId: "old-project", wire: old.wire });
       yield* settle;
-      yield* deliver(old, "old-core", 8, false);
+      yield* deliver(old, 8, false);
       yield* settle;
       expect(current()).toMatchObject({
         policy: { kind: "known", enabled: false },
         editable: true,
       });
       account.showHq({ orgId: "org-a", ownerId: "new-project", wire: fresh.wire });
-      yield* deliver(old, "old-core", 9, false);
+      yield* deliver(old, 9, false);
       yield* settle;
       expect(current().editable).toBe(false);
-      yield* deliver(fresh, "new-core", 0, true);
+      yield* deliver(fresh, 0, true);
       yield* settle;
       expect(current()).toMatchObject({
         policy: { kind: "known", enabled: true },
         editable: true,
       });
-      yield* deliver(old, "old-core", 10, false);
+      yield* deliver(old, 10, false);
       yield* settle;
       expect(current()).toMatchObject({
         policy: { kind: "known", enabled: true },
