@@ -16,7 +16,6 @@ export type RepositoryUpkeepEntry =
   | "token"
   | "disconnect"
   | "unfollow"
-  | "limit"
   | "delete";
 
 /** The ordered upkeep offered for the facts and operations HQ gives this person. */
@@ -28,7 +27,6 @@ export function repositoryUpkeep({
   writes,
   press,
   actions,
-  limit,
 }: {
   readonly remote: RepoListEntry["remote"];
   readonly follows: RepoListEntry["follows"];
@@ -37,7 +35,6 @@ export function repositoryUpkeep({
   readonly writes: boolean;
   readonly press: RepoPress;
   readonly actions: RepoRowActions;
-  readonly limit: boolean;
 }): RepositoryUpkeepEntry[] {
   const entries: RepositoryUpkeepEntry[] = [];
   if (remote != null && destination !== null) entries.push("open");
@@ -55,7 +52,6 @@ export function repositoryUpkeep({
     entries.push("disconnect");
   if (writes && remote == null && follows !== undefined && actions.unfollow !== undefined)
     entries.push("unfollow");
-  if (limit) entries.push("limit");
   if (canDelete?.allow === true && actions.deleteRepository !== undefined) entries.push("delete");
   return entries;
 }
@@ -67,7 +63,6 @@ export function repositoryUpkeepGroups(
   const groups: RepositoryUpkeepEntry[][] = [
     ["open"],
     ["connect", "change", "token", "disconnect", "unfollow"],
-    ["limit"],
     ["delete"],
   ];
   return groups

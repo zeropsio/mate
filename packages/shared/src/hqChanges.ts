@@ -865,6 +865,13 @@ export const RepoListEntry = Schema.Struct({
   commitChanges: Schema.optionalKey(Schema.Record(Sha, RepoChangeRef)),
   /** Storage usage in bytes, absent while HQ has no figure for this repository. */
   usedBytes: Schema.optionalKey(Schema.Number),
+  /**
+   * Its cap in whole GiB, the quota Zerops bills and that quota's price per 30 days in dollars:
+   * HQ sends them with `usedBytes`, from the same read as its storage answer (`HqRepoStorage`).
+   */
+  capGiB: Schema.optionalKey(Schema.Number),
+  billedGiB: Schema.optionalKey(Schema.Number),
+  priceUsdPer30Days: Schema.optionalKey(Schema.Number),
   /** Where Git clones it, as HQ gives it; used as given (protocol §repos). */
   url: Schema.optionalKey(Schema.String),
   /**

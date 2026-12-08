@@ -13,5 +13,6 @@ export default {
     { id: "unavailable", label: "Repositories unavailable" },
     { id: "git-stage-readers", label: "Git Stage repository readers" },
     { id: "empty", label: "No repositories" },
+    { id: "almost-full", label: "Repository sizes, one nearly at its limit" },
   ],
 } as const satisfies FlowStates;

@@ -5,6 +5,7 @@
  * @module zerops/gitBrowse/home
  */
 import type { HqRepoStorage } from "@t3tools/contracts";
+import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { GitHome, GitHomeQuery } from "@t3tools/shared/hqGitBrowse/home";
 
 export const homeRead = { query: GitHomeQuery, value: GitHome, moving: true } as const;
@@ -55,6 +56,28 @@ export function currentStorage(
   };
 }
 
+/**
+ * A repository's storage as its list row carries it: HQ sends the usage, the cap and the bill
+ * together, and the cap's bytes are `capGiB × 2³⁰` (mate-hq `spec/protocol.md`, the storage
+ * answer's `limitBytes`). A row without them has no figure; the list never says whether it is large.
+ */
+export function listedStorage(
+  entry: Pick<RepoListEntry, "usedBytes" | "capGiB" | "billedGiB" | "priceUsdPer30Days">,
+): RepositoryStorageFacts {
+  if (entry.usedBytes === undefined || entry.capGiB === undefined) return undefined;
+  return {
+    usedBytes: entry.usedBytes,
+    limitBytes: entry.capGiB * 2 ** 30,
+    large: null,
+    routeBodyLimitBytes: null,
+    billedGiB: entry.billedGiB ?? null,
+    priceUsdPer30Days: entry.priceUsdPer30Days ?? null,
+  };
+}
+
+/** What HQ does at a repository's limit: a push that would pass it is refused whole, reads go on. */
+export const STORAGE_LIMIT_RULE = "At the limit a push is refused; reading still works.";
+
 /** Near the limit from this share of it on: the person still has room to act before a push fails. */
 const NEAR_LIMIT = 0.9;
 
@@ -87,12 +110,22 @@ export function repositoryStorage(storage: RepositoryStorageFacts) {
         : used >= storage.limitBytes * NEAR_LIMIT
           ? ("near" as const)
           : ("room" as const);
+  const of =
+    storage === undefined || used === null
+      ? null
+      : `${formatStorageBytes(used)} of ${formatStorageBytes(storage.limitBytes)}`;
   return {
-    line:
-      storage === undefined || used === null
-        ? "Git storage is not available yet."
-        : `Git storage: ${formatStorageBytes(used)} of ${formatStorageBytes(storage.limitBytes)}`,
+    line: of === null ? "Git storage is not available yet." : `Git storage: ${of}`,
     fill,
+    /** Its size where a list names it; `null` while HQ has not counted it. */
+    size: used === null ? null : formatStorageBytes(used),
+    /** What a list row says once it is near its limit or at it, before a push fails. */
+    attention:
+      fill === "near"
+        ? `Storage almost full: ${of}`
+        : fill === "full"
+          ? `Storage full: ${of}`
+          : null,
     large: storage?.large === true,
     hint:
       "Git storage includes history. This repository’s limit, set for your organization." +
@@ -103,9 +136,6 @@ export function repositoryStorage(storage: RepositoryStorageFacts) {
       storage?.billedGiB == null || storage.priceUsdPer30Days == null
         ? null
         : billedSaid(storage.billedGiB, storage.priceUsdPer30Days),
-    consequence:
-      fill === "near" || fill === "full"
-        ? "At the limit a push is refused; reading still works."
-        : null,
+    consequence: fill === "near" || fill === "full" ? STORAGE_LIMIT_RULE : null,
   };
 }

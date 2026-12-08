@@ -33,7 +33,7 @@ const actions: RepoRowActions = {
 };
 
 // witness: apps/web/src/components/zerops/github/repoUpkeep.logic.ts | writes && press === null && remote != null && actions.sendDisconnect !== undefined → press === null && remote != null && actions.sendDisconnect !== undefined
-it("MN82: A repository's upkeep menu offers each verb only to who may change remotes and only where the repository's remote makes it mean something, the storage limit to who may set it, and Delete to whom HQ allows it, and is absent when nothing is offered; breaks: a person who may not change remotes is offered Disconnect, or a repository with no remote has no way to be connected from its page", () => {
+it("MN82: A repository's upkeep menu offers each verb only to who may change remotes and only where the repository's remote makes it mean something, and Delete to whom HQ allows it, and is absent when nothing is offered; breaks: a person who may not change remotes is offered Disconnect, or a repository with no remote has no way to be connected from its page", () => {
   const rows: Array<{ input: Parameters<typeof repositoryUpkeep>[0]; entries: string[] }> = [
     {
       input: {
@@ -44,9 +44,8 @@ it("MN82: A repository's upkeep menu offers each verb only to who may change rem
         writes: true,
         press: null,
         actions,
-        limit: true,
       },
-      entries: ["connect", "limit", "delete"],
+      entries: ["connect", "delete"],
     },
     {
       input: {
@@ -57,9 +56,8 @@ it("MN82: A repository's upkeep menu offers each verb only to who may change rem
         writes: true,
         press: null,
         actions,
-        limit: true,
       },
-      entries: ["change", "unfollow", "limit", "delete"],
+      entries: ["change", "unfollow", "delete"],
     },
     {
       input: {
@@ -70,9 +68,8 @@ it("MN82: A repository's upkeep menu offers each verb only to who may change rem
         writes: true,
         press: null,
         actions,
-        limit: true,
       },
-      entries: ["open", "change", "disconnect", "limit"],
+      entries: ["open", "change", "disconnect"],
     },
     {
       input: {
@@ -83,9 +80,8 @@ it("MN82: A repository's upkeep menu offers each verb only to who may change rem
         writes: true,
         press: null,
         actions,
-        limit: true,
       },
-      entries: ["open", "change", "token", "disconnect", "limit"],
+      entries: ["open", "change", "token", "disconnect"],
     },
     {
       input: {
@@ -96,9 +92,8 @@ it("MN82: A repository's upkeep menu offers each verb only to who may change rem
         writes: true,
         press: "disconnecting",
         actions,
-        limit: true,
       },
-      entries: ["open", "limit", "delete"],
+      entries: ["open", "delete"],
     },
     {
       input: {
@@ -109,7 +104,6 @@ it("MN82: A repository's upkeep menu offers each verb only to who may change rem
         writes: false,
         press: null,
         actions,
-        limit: false,
       },
       entries: ["open"],
     },
@@ -122,7 +116,6 @@ it("MN82: A repository's upkeep menu offers each verb only to who may change rem
         writes: false,
         press: null,
         actions,
-        limit: false,
       },
       entries: [],
     },
@@ -135,7 +128,6 @@ it("MN82: A repository's upkeep menu offers each verb only to who may change rem
         writes: true,
         press: null,
         actions: { deleteRepository: async () => {} },
-        limit: false,
       },
       entries: ["connect", "delete"],
     },
@@ -144,17 +136,16 @@ it("MN82: A repository's upkeep menu offers each verb only to who may change rem
 });
 
 // witness: apps/web/src/components/zerops/github/repoUpkeep.logic.ts | .filter((group) => group.length > 0) → .map((group) => group)
-it("MN90: A repository's menu groups what it offers as the way out to its host, the remote's verbs, the storage limit and Delete, in that order, and holds no group nothing is offered in; breaks: a separator stands at the menu's start or end, or Delete stands among the remote's verbs", () => {
+it("MN90: A repository's menu groups what it offers as the way out to its host, the remote's verbs and Delete, in that order, and holds no group nothing is offered in; breaks: a separator stands at the menu's start or end, or Delete stands among the remote's verbs", () => {
   const rows: Array<{ entries: RepositoryUpkeepEntry[]; groups: RepositoryUpkeepEntry[][] }> = [
     {
-      entries: ["open", "change", "token", "disconnect", "limit", "delete"],
-      groups: [["open"], ["change", "token", "disconnect"], ["limit"], ["delete"]],
+      entries: ["open", "change", "token", "disconnect", "delete"],
+      groups: [["open"], ["change", "token", "disconnect"], ["delete"]],
     },
     { entries: ["connect", "delete"], groups: [["connect"], ["delete"]] },
     { entries: ["open"], groups: [["open"]] },
-    { entries: ["limit"], groups: [["limit"]] },
     { entries: [], groups: [] },
-    { entries: ["change", "unfollow", "limit"], groups: [["change", "unfollow"], ["limit"]] },
+    { entries: ["change", "unfollow"], groups: [["change", "unfollow"]] },
   ];
   for (const { entries, groups } of rows) expect(repositoryUpkeepGroups(entries)).toEqual(groups);
 });

@@ -6,7 +6,10 @@ import { SettingsNext } from "~/components/settingsNext/SettingsNext";
 import { defineFlow, type EvidenceFixture } from "./mount";
 import {
   diverged,
+  emptyRepository,
   gitStageAccess,
+  nearlyFull,
+  sized,
   synced,
   syncing,
   tokenRefused,
@@ -166,5 +169,6 @@ export default defineFlow(states, {
       gitStage: true,
     }),
     empty: fixture(wizzard, wizzardName, []),
+    "almost-full": fixture(harbor, harborName, [sized, emptyRepository, nearlyFull]),
   },
 });

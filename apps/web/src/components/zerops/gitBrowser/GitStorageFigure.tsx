@@ -1,8 +1,8 @@
 import type { GitBrowseView } from "@t3tools/client-runtime/data";
-import { currentStorage } from "@t3tools/client-runtime/zerops/gitBrowse/home";
+import { currentStorage, STORAGE_LIMIT_RULE } from "@t3tools/client-runtime/zerops/gitBrowse/home";
 import type { HqRepoStorage } from "@t3tools/contracts";
 import type { GitHomeAbout } from "@t3tools/shared/hqGitBrowse/home";
-import { useId, useState, type FormEvent, type RefObject } from "react";
+import { useId, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import {
@@ -19,16 +19,25 @@ import { GitRepositoryStorage } from "./GitRepositoryStorage";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
 
-/** The figure uses the same held storage read as the repository's limit form. */
+/**
+ * The figure uses the same held storage read as the repository's limit form. `limit` is the press
+ * that opens that form, offered to who may change it; they also read what Zerops bills for it.
+ */
 export function GitStorageFigure({
   storage,
   view,
+  limit = null,
+  priced = limit !== null,
 }: {
   readonly storage: GitHomeAbout["storage"];
   readonly view: GitBrowseView<HqRepoStorage>;
+  readonly limit?: ReactNode;
+  readonly priced?: boolean;
 }) {
   const read = view.state === "known" ? view.answer : null;
-  return <GitRepositoryStorage storage={currentStorage(storage, read)} />;
+  return (
+    <GitRepositoryStorage control={limit} priced={priced} storage={currentStorage(storage, read)} />
+  );
 }
 
 export function StorageLimit({
@@ -80,12 +89,12 @@ export function StorageLimit({
       <DialogHeader>
         <DialogTitle>Storage limit for {repo}</DialogTitle>
         <DialogDescription>
-          A push that would take {repo} past its limit is refused.
+          {STORAGE_LIMIT_RULE} Raising the limit costs nothing by itself.
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>
         <Card size="md" variant="inset">
-          <GitStorageFigure storage={storage} view={view} />
+          <GitStorageFigure priced storage={storage} view={view} />
         </Card>
         {capGiB === null && view.state === "unread" ? (
           <Loading label="The storage limit" shape="line" />

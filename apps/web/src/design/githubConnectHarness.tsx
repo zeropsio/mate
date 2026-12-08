@@ -229,6 +229,7 @@ function Upkeep({ kind }: { readonly kind: string }) {
         `[aria-label="More for ${current.name}"]`,
       );
       if (
+        !storage &&
         !opened.current.menu &&
         trigger !== null &&
         trigger.getAttribute("aria-expanded") !== null
@@ -237,12 +238,12 @@ function Upkeep({ kind }: { readonly kind: string }) {
         trigger.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
       }
       if (storage && !opened.current.limit) {
-        const item = Array.from(
-          document.querySelectorAll<HTMLElement>('[data-slot="menu-item"]'),
-        ).find((each) => each.textContent?.includes("Storage limit"));
-        if (item) {
+        const press = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
+          (each) => each.textContent === "Change limit…",
+        );
+        if (press) {
           opened.current.limit = true;
-          item.click();
+          press.click();
         }
       }
       if ((kind === "storage-refused" || kind === "storage-saving") && !opened.current.save) {
@@ -255,10 +256,10 @@ function Upkeep({ kind }: { readonly kind: string }) {
         }
       }
       if (
-        opened.current.menu &&
-        (!storage ||
-          (opened.current.limit &&
-            ((kind !== "storage-refused" && kind !== "storage-saving") || opened.current.save)))
+        storage
+          ? opened.current.limit &&
+            ((kind !== "storage-refused" && kind !== "storage-saving") || opened.current.save)
+          : opened.current.menu
       ) {
         observer.disconnect();
       }
@@ -337,7 +338,7 @@ function Upkeep({ kind }: { readonly kind: string }) {
       }
       onSetUpGithub={nothing}
     >
-      {({ menu, status, storage }) => (
+      {({ menu, status, storage, limit }) => (
         <section className="grid w-180 gap-3 rounded-card border bg-card p-4" data-harness="upkeep">
           <GitRepoHeading
             appId="tea"
@@ -354,7 +355,7 @@ function Upkeep({ kind }: { readonly kind: string }) {
           />
           <GitRepoFacts
             about={null}
-            storage={<GitStorageFigure storage={figure} view={storage} />}
+            storage={<GitStorageFigure limit={limit} storage={figure} view={storage} />}
           />
           {status}
         </section>

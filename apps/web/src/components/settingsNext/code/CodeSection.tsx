@@ -9,6 +9,7 @@ import {
   gitOverview,
   type GitOverviewRepository,
 } from "@t3tools/client-runtime/zerops";
+import { listedStorage, repositoryStorage } from "@t3tools/client-runtime/zerops/gitBrowse/home";
 import { Atom } from "effect/reactivity";
 import { ChevronRightIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -215,6 +216,7 @@ function CodeRow({
     held.kind !== "working" ? null : held.press.kind === "connect" ? "connecting" : "disconnecting";
   const state = repoState(entry, context);
   const opens = codeRowOpens(gitChangesStatus(ours?.changes ?? []));
+  const storage = repositoryStorage(listedStorage(entry));
   return (
     <li>
       <Row
@@ -223,9 +225,19 @@ function CodeRow({
             changes={opens.changes}
             readersLine={readersLine}
             state={press === null ? state : repoState(entry, { ...context, press })}
+            storage={storage}
           />
         }
-        meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
+        meta={
+          <>
+            {storage.size === null ? null : (
+              <Text render={<span />} variant="meta">
+                {storage.size}
+              </Text>
+            )}
+            <ChevronRightIcon aria-hidden="true" className="size-4" />
+          </>
+        }
         pressable
         render={<RepositoryPageLink groupId={groupId} query={opens.query} repo={entry.name} />}
         title={

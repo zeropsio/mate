@@ -5,6 +5,7 @@ import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vite-plus/test";
 
+import { GitStorageFigure } from "~/components/zerops/gitBrowser/GitStorageFigure";
 import { RepositoryUpkeepView } from "~/components/zerops/github/RepositoryUpkeep";
 import { stateElement } from "~/design/mount";
 import {
@@ -117,6 +118,60 @@ it("PCO8: A repository kept in Mate offers Connect to GitHub… in its page head
   }
 });
 
+// witness: apps/web/src/components/settingsNext/code/CodeRepoStatus.tsx | const details = [storage?.attention ?? undefined, changes, text, readersLine] → const details = [changes, text, readersLine]
+it('PCO+1: A Code row shows its repository\'s size, and from 90 % of its limit its line leads with "Storage almost full" and how much of the limit it holds; breaks: a repository nearly at its limit reads like any other until its push is refused.', async () => {
+  const container = await mount(stateElement(projectCode, "almost-full"));
+  try {
+    const lines = [...container.querySelectorAll('[data-zerops-surface="project-code"] li')].map(
+      (row) => row.textContent ?? "",
+    );
+    const rows = Object.fromEntries(
+      ["harbor-web", "harbor-infra", "harbor-media"].map((name) => [
+        name,
+        lines.find((line) => line.startsWith(name)),
+      ]),
+    );
+    expect(rows["harbor-web"]).toContain("1.68 GiB");
+    expect(rows["harbor-infra"]).toContain("0 B");
+    expect(rows["harbor-media"]).toContain("Storage almost full: 4.71 GiB of 5 GiB");
+    expect(rows["harbor-web"]).not.toContain("Storage almost full");
+    expect(rows["harbor-infra"]).not.toContain("Storage almost full");
+  } finally {
+    await unmountCode(container);
+  }
+});
+
+// witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | storage.offer.kind === "allowed" && storage.set !== undefined ? ( → storage.set !== undefined ? (
+it("PCO+2: A repository's About offers Change limit… beside its storage figure, with what Zerops bills for it per 30 days, to who may set its limit and to nobody else, and its dialog says the price and that a push at the limit is refused while reading works; breaks: a reader is offered a limit HQ refuses them, or who sets the limit does it without its price.", async () => {
+  for (const sets of [true, false]) {
+    const container = await renderAbout(sets);
+    try {
+      const about = container.querySelector("[data-about]")!;
+      const press = [...about.querySelectorAll("button")].find(
+        (each) => each.textContent === "Change limit…",
+      );
+      expect(press !== undefined, String(sets)).toBe(sets);
+      expect(about.textContent?.includes("$0.04 per 30 days"), String(sets)).toBe(sets);
+      const menu = container.querySelector<HTMLButtonElement>(
+        `[aria-label="More for ${weather.name}"]`,
+      );
+      if (menu !== null) await act(async () => menu.click());
+      expect(
+        [...document.querySelectorAll('[data-slot="menu-item"]')].some((item) =>
+          item.textContent?.includes("limit"),
+        ),
+      ).toBe(false);
+      if (press === undefined) continue;
+      await act(async () => press.click());
+      const dialog = document.querySelector('[role="dialog"]')?.textContent ?? "";
+      expect(dialog).toContain("$0.04 per 30 days");
+      expect(dialog).toContain("At the limit a push is refused; reading still works.");
+    } finally {
+      await unmountCode(container);
+    }
+  }
+});
+
 const roots = new WeakMap<
   HTMLElement,
   { unmount: () => void; flag: PropertyDescriptor | undefined }
@@ -162,6 +217,61 @@ async function renderHead(writes: boolean) {
       },
       writes,
       children: ({ menu, status }) => createElement("div", { "data-head": "" }, menu, status),
+    }),
+  );
+}
+
+/** The repository page's About as the frame places it: the figure with the upkeep's limit press. */
+async function renderAbout(sets: boolean) {
+  const GiB = 2 ** 30;
+  const usedBytes = 1_802_295_047;
+  return mount(
+    createElement(RepositoryUpkeepView, {
+      actions: {},
+      admin: sets,
+      apps: null,
+      dependencies: [],
+      entry: weather,
+      now: NOW,
+      onSetUpGithub: () => {},
+      orgId: "org",
+      orgName: "Org",
+      pressState: { kind: "none" },
+      project: "wizzard",
+      projectName: "Wizzard",
+      homeStorage: { usedBytes, limitBytes: 5 * GiB, large: true, routeBodyLimitBytes: null },
+      storage: {
+        view: {
+          state: "known",
+          answer: {
+            capGiB: 5,
+            usedBytes,
+            limitBytes: 5 * GiB,
+            billedGiB: 2,
+            priceUsdPer30Days: 0.04,
+          },
+          busy: false,
+          failed: false,
+        },
+        offer: sets ? { kind: "allowed" } : { kind: "refused", reason: "role" },
+        set: async () => {},
+      },
+      writes: sets,
+      children: ({ menu, storage, limit }) =>
+        createElement(
+          "div",
+          null,
+          menu,
+          createElement(
+            "div",
+            { "data-about": "" },
+            createElement(GitStorageFigure, {
+              limit,
+              storage: { usedBytes, limitBytes: 5 * GiB, large: true, routeBodyLimitBytes: null },
+              view: storage,
+            }),
+          ),
+        ),
     }),
   );
 }

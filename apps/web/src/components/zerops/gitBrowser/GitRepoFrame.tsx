@@ -314,7 +314,7 @@ export function GitRepoFrame({
       repo={repo}
       homeStorage={about?.storage}
     >
-      {({ menu, status, storage }) => (
+      {({ menu, status, storage, limit }) => (
         <div className="flex min-w-0 flex-col gap-12">
           <GitRepoHeading
             appId={appId}
@@ -359,7 +359,9 @@ export function GitRepoFrame({
                 about={
                   <GitRepoFacts
                     about={about}
-                    storage={<GitStorageFigure view={storage} storage={about?.storage} />}
+                    storage={
+                      <GitStorageFigure limit={limit} storage={about?.storage} view={storage} />
+                    }
                   />
                 }
               >

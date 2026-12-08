@@ -47,6 +47,36 @@ export const diverged = {
   mirror: { syncedAt, divergedSince: syncedAt },
 } satisfies RepoListEntry;
 
+/**
+ * Repositories as HQ lists them with their storage: production's 1.68 GiB repository, a new
+ * application's empty one (billed the smallest quota) and one at 4.71 GiB of its 5 GiB cap.
+ */
+export const sized = {
+  ...synced,
+  usedBytes: 1_802_295_047,
+  capGiB: 5,
+  billedGiB: 2,
+  priceUsdPer30Days: 0.04,
+} satisfies RepoListEntry;
+
+export const emptyRepository = {
+  ...weather,
+  name: "harbor-infra",
+  usedBytes: 0,
+  capGiB: 5,
+  billedGiB: 1,
+  priceUsdPer30Days: 0.02,
+} satisfies RepoListEntry;
+
+export const nearlyFull = {
+  ...weather,
+  name: "harbor-media",
+  usedBytes: 5_057_323_827,
+  capGiB: 5,
+  billedGiB: 5,
+  priceUsdPer30Days: 0.1,
+} satisfies RepoListEntry;
+
 export const gitStageAccess = {
   repositories: [
     { repo: synced.name, access: "listed", readers: ["ada-git", "bo-git"] },

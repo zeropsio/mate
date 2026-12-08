@@ -8,7 +8,6 @@ import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowUpRightIcon,
-  HardDriveIcon,
   KeyRoundIcon,
   Link2Icon,
   MoreHorizontalIcon,
@@ -74,6 +73,8 @@ type Slots = {
   readonly menu: ReactNode;
   readonly status: ReactNode;
   readonly storage: ReturnType<typeof useRepoStorage>["view"];
+  /** Change limit…, beside the storage figure, for who HQ lets set the limit; else `null`. */
+  readonly limit: ReactNode;
 };
 
 /** The page reads its existing application and navigation projections, never a second remote read. */
@@ -102,7 +103,7 @@ export function RepositoryUpkeep({
   const mirror = useGitMirrorApps(needsApps);
   const pressState = useRepoPress(git.orgId, appId, repo, entry);
   if (entry === undefined || flow === undefined)
-    return children({ menu: null, status: null, storage: storage.view });
+    return children({ menu: null, status: null, storage: storage.view, limit: null });
   return (
     <RepositoryUpkeepView
       entry={entry}
@@ -239,7 +240,6 @@ export function RepositoryUpkeepView({
     writes,
     press,
     actions,
-    limit: storage.offer.kind === "allowed" && storage.set !== undefined,
   });
   const groups = upkeep.repositoryUpkeepGroups(offered);
   const menuItem = (item: RepositoryUpkeepEntry) => {
@@ -286,13 +286,6 @@ export function RepositoryUpkeepView({
           <MenuItem onClick={() => open("unfollow", null)}>
             <UnlinkIcon aria-hidden="true" />
             Stop following…
-          </MenuItem>
-        );
-      case "limit":
-        return (
-          <MenuItem onClick={() => setPanel("limit")}>
-            <HardDriveIcon aria-hidden="true" />
-            Storage limit…
           </MenuItem>
         );
       case "delete":
@@ -473,7 +466,13 @@ export function RepositoryUpkeepView({
       )}
     </div>
   );
-  return children({ menu, status, storage: storage.view });
+  const limit =
+    storage.offer.kind === "allowed" && storage.set !== undefined ? (
+      <Button onClick={() => setPanel("limit")} size="xs" variant="secondary">
+        Change limit…
+      </Button>
+    ) : null;
+  return children({ menu, status, storage: storage.view, limit });
 }
 
 /** What a state's dot says where its colour is not seen. */
