@@ -6,7 +6,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ZeropsGroupPendingMember } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
-import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { useCallback, useMemo } from "react";
 
 import { useSharedBirths } from "./sharedBirths";
@@ -16,9 +15,8 @@ import { projectNameInApp } from "@t3tools/client-runtime/zerops";
 import { useInventoryRead } from "./inventoryContext";
 import { useAppsChanges } from "./projectFlows";
 import { useHqAppDetails } from "./useHqAppDetail";
-import { useAwaitsYourSignIn } from "./useSignInWaits";
+import { useAwaitsYourSignIn } from "./useAwaitsYourSignIn";
 import { heldRecipeState } from "./useZeropsGroupRecipe";
-import { useZeropsCandidates } from "./useZeropsCandidates";
 
 /** A project as the menu and the projects page draw it. */
 interface NewMateGateEntry {
@@ -47,10 +45,7 @@ export function useNewMateGate(): (entry: NewMateGateEntry) => string | null {
     [projects],
   );
   // A lone Mate waiting for the viewer's sign-in is why, in its own words, as its row says it.
-  const { listing } = useZeropsCandidates();
-  const awaitsYourSignIn = useAwaitsYourSignIn(
-    useMemo(() => heldCandidates(listing).rows, [listing]),
-  );
+  const awaitsYourSignIn = useAwaitsYourSignIn();
   const births = useSharedBirths();
   const birthOn = useCallback(
     (projectId: string) => births.some((birth) => birth.projectId === projectId),

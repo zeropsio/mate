@@ -243,6 +243,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     owner: [
       `${PROJECTIONS}/mate/index.ts`,
       `${PROJECTIONS}/mate/mateUp.ts`,
+      `${PROJECTIONS}/mate/mateSignInAsk.ts`,
       `${PROJECTIONS}/mate/projectMates.ts`,
     ],
     answer: [
@@ -251,6 +252,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "mateRow",
       "orgMateRows",
       "matePage",
+      "mateSignInAsks",
+      "asksViewerToSignIn",
       "projectMates",
       "projectMatesOf",
       "mateSigners",
@@ -259,7 +262,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     derive: [],
     wireTypes: [],
-    read: "`mateRow`, `orgMateRows`, `matePage`, `projectMates`, `mateSigners` or `readerReach` from `@t3tools/client-runtime/data/projections/mate`",
+    read: "`mateRow`, `orgMateRows`, `matePage`, `mateSignInAsks`, `projectMates`, `mateSigners` or `readerReach` from `@t3tools/client-runtime/data/projections/mate`",
   },
   {
     concept: "Mate status and its words",

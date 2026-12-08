@@ -47,7 +47,7 @@ import {
   type EnvironmentCreationChoice,
 } from "~/zerops/useEnvironmentCreation";
 import { useOpenMate } from "~/zerops/useOpenMate";
-import { useAwaitsYourSignIn } from "~/zerops/useSignInWaits";
+import { useAwaitsYourSignIn } from "~/zerops/useAwaitsYourSignIn";
 import { useTakenBotNames, useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
 import { useZeropsGroupRecipe } from "~/zerops/useZeropsGroupRecipe";
@@ -154,7 +154,7 @@ function NewMateDialog({
   });
   // Who sets the project up and writes its recipe: its Mates, listed and coming — one waiting for
   // the viewer's sign-in says so.
-  const awaitsYourSignIn = useAwaitsYourSignIn(candidates);
+  const awaitsYourSignIn = useAwaitsYourSignIn();
   const births = useSharedBirths();
   const mates = useMemo(
     () =>

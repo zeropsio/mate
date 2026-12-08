@@ -19,6 +19,9 @@ import { mateLink } from "../mateLinks.ts";
 import { mateSignersOf } from "../mateSignIn.ts";
 import { hqProjectPerson } from "../hqProjectPeople.ts";
 import { menuTree, type MenuMate } from "../menuTree.ts";
+import { mateDeletionOf, mateGoing } from "../mateDeletion.ts";
+import { mateSignIn } from "../mateSignIn.ts";
+import { asksViewerToSignIn } from "./mateSignInAsk.ts";
 import { mateAwake, zeropsContainerOf } from "./mateUp.ts";
 import { projectMatesOf } from "./projectMates.ts";
 
@@ -201,5 +204,39 @@ export const readerReaches: Projection<string, Readonly<Record<string, MateReach
         .members(placementsScope(orgId))
         .ids.map((projectId) => [projectId, readerReach.derive(read, { orgId, projectId })]),
     ),
+  equals: sameValue,
+};
+
+export interface MateSignInAsksKey {
+  readonly orgId: string;
+  /** The signed-in Zerops user. */
+  readonly viewer: string;
+}
+
+/**
+ * Facts: `mate.asksViewerToSignIn` for every Mate HQ places for the reader that the organization's
+ * Zerops listing holds and that is not on its way off Zerops. Question: which of them hold the
+ * reader on their sign-in, by project id? Demand: navigation and the organization's Zerops listing.
+ */
+export const mateSignInAsks: Projection<MateSignInAsksKey, Readonly<Record<string, true>>> = {
+  name: "mateSignInAsks",
+  keyOf: ({ orgId, viewer }) => `${orgId}/${viewer}`,
+  derive: (read, { orgId, viewer }) => {
+    const asks: Record<string, true> = {};
+    for (const projectId of read.members(placementsScope(orgId)).ids) {
+      const placement = read.fact("placement", projectId);
+      const project = read.fact("project", projectId);
+      if (placement.kind !== "known" || placement.value.mate == null || project.kind !== "known")
+        continue;
+      const deletion = mateDeletionOf({
+        operation: placement.value.operation ?? undefined,
+        status: project.value.status,
+      });
+      if (mateGoing(deletion)) continue;
+      const standing = mateSignIn.derive(read, { orgId, projectId, viewer });
+      if (asksViewerToSignIn(standing, zeropsContainerOf(read, projectId))) asks[projectId] = true;
+    }
+    return asks;
+  },
   equals: sameValue,
 };

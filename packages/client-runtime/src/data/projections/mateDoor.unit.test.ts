@@ -9,6 +9,7 @@ import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { mateLinkScope } from "../families/mateLink.ts";
 import { makeAccountStore } from "../store.ts";
 import { matePage, mateRow, orgMateRows, readerReach } from "./mate/index.ts";
+import { asksViewerToSignIn } from "./mate/mateSignInAsk.ts";
 import { mateAwake } from "./mate/mateUp.ts";
 import { projectMatesOf } from "./mate/projectMates.ts";
 
@@ -251,4 +252,19 @@ it("PJ+7: A Mate reads automated on its row by HQ's mark, so the menu, its card,
   const rows = registry.get(store.data.project(orgMateRows, "org"));
   expect([rows.auto?.automated, rows.rw?.automated]).toEqual([true, false]);
   registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateSignInAsk.ts | return container?.group === "connected" || standing.need === "first-sign-in"; → return true;
+it("PJ+8: A Mate asks the reader to sign in again only while its container runs, a first sign-in while it still comes up, and never one that waits on someone else; breaks: Add a Mate stays held on a sign-in to a Mate whose container is away", () => {
+  const standing = (need: "first-sign-in" | "sign-in-again", waitsOnViewer = true) =>
+    ({ kind: "needs-sign-in", need, canSignIn: true, waitsOnViewer, line: "Sign in" }) as const;
+  const rows = [
+    [standing("sign-in-again"), { group: "connected" }, true],
+    [standing("sign-in-again"), { group: "unavailable" }, false],
+    [standing("sign-in-again"), undefined, false],
+    [standing("first-sign-in"), { group: "unavailable" }, true],
+    [standing("first-sign-in", false), { group: "connected" }, false],
+  ] as const;
+  for (const [given, container, asks] of rows)
+    expect(asksViewerToSignIn(given, container)).toBe(asks);
 });
