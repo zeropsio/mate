@@ -13,7 +13,7 @@ const TEST_FILE_PATTERN =
 const EXTENSION_PATTERN = /\.[cm]?[jt]sx?$/u;
 
 const SUMMARY =
-  "packages/client-runtime/src/zerops imports nothing from data: a rule over values lives in zerops, a reader of the store in data (docs/internals/zerops/data-layer.md, Where a verdict lives).";
+  "packages/client-runtime/src/zerops imports nothing from data: a rule over values lives in zerops, a reader of the store in data (docs/internals/zerops/data-layer.md, Where a fact lives).";
 
 /** The repo-relative path of a covered module, or undefined outside the scope. */
 const coveredPath = (filename: string): string | undefined => {

@@ -1447,7 +1447,7 @@ export function stageInputSets(
       "imported.lock",
       ...manifests,
       ...OWNER_MAP.flatMap((row) => row.owner),
-      ...under(["apps/web", "packages", "oxlint-plugin-t3code"]),
+      ...under(["apps/web", "apps/mobile", "packages", "oxlint-plugin-t3code"]),
       ...graph.files.inputFiles(["scripts/check-owner-map.ts"], universe),
     ]),
   );

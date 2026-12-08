@@ -213,13 +213,15 @@ interface LedgerEntry {
 const WEB_CLIENT = "apps/web/";
 
 // Every ledger, read at build by every build: they ride in the kit's own chunk, never the app's.
-// `phases.json` is the data layer's migration record, not a guard's ledger.
+// `phases.json` is the data layer's migration record and `raw-reads.json` the owner map's count of
+// raw reads: neither is a guard's ledger.
 const ledgers: Readonly<Record<string, readonly LedgerEntry[]>> = import.meta.glob<
   readonly LedgerEntry[]
 >(
   [
     "../../../../../oxlint-plugin-t3code/exceptions/*.json",
     "!../../../../../oxlint-plugin-t3code/exceptions/phases.json",
+    "!../../../../../oxlint-plugin-t3code/exceptions/raw-reads.json",
   ],
   {
     eager: true,
