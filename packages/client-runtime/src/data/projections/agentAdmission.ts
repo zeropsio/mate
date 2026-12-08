@@ -46,10 +46,10 @@ import {
 import type { AgentAdmissionAttention } from "../../zerops/agentAdmissionAttention.ts";
 
 /**
- * Whether the viewer only reads along: a colleague's Mate as HQ records it, or a project they may
- * not operate. Admission's read-only, without its auth read.
+ * Whether the viewer only reads along: a colleague's Mate as HQ records it, or a Mate HQ says they
+ * do not operate (`mateReach`). Admission's read-only, without its auth read.
  */
-export function readsAlong(input: {
+function readsAlong(input: {
   readonly operate?: boolean | undefined;
   readonly owner?: { readonly mine: boolean } | null | undefined;
 }): boolean {
@@ -67,7 +67,7 @@ export function agentAdmission(input: {
   readonly read: Known<ZeropsAgentAuthSnapshot> | undefined;
   readonly providers: ReadonlyArray<ServerProvider>;
   readonly mateName: string;
-  /** Native project permission, from platformCapabilities; absent outside Zerops projects. */
+  /** Whether the viewer operates the Mate (`mateReach`, HQ's entry and role); absent outside Zerops projects. */
   readonly operate?: boolean | undefined;
   readonly refusalSource?: AgentAdmissionRefusal | undefined;
   readonly empty?: boolean;

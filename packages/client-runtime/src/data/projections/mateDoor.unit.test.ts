@@ -1,7 +1,11 @@
+import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 
 import type { ZeropsCandidateGroup } from "../../zerops/candidates.ts";
 import { MENU_LOADING, type MenuGroup, type MenuMate } from "./menuTree.ts";
+import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
+import { makeAccountStore } from "../store.ts";
+import { readerReach } from "./mate/index.ts";
 import { mateAwake } from "./mate/mateUp.ts";
 import { projectMatesOf } from "./mate/projectMates.ts";
 
@@ -97,5 +101,33 @@ it("PJ+2: A Mate whose container runs is up, whichever of HQ, Zerops or this tab
   ];
   for (const [container, hqLinked, up] of rows) {
     expect(mateAwake(container, hqLinked)).toBe(up);
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | doors: mateDoors(person?.entry, person?.role), → doors: mateDoors(person?.entry, undefined),
+it("PJ+4: What the reader may do on a Mate is decided from HQ's entry and role, the standing the Mate's own gate reads, and nothing is decided while HQ has not said; breaks: a Basic-user colleague HQ lets watch loses the Restart Zerops gives them, or a watcher is offered the operator's verbs", () => {
+  const cases = [
+    ["operates", "BASIC_USER", { read: true, work: true, administer: true, operate: true }],
+    ["watches", "BASIC_USER", { read: true, work: true, administer: true, operate: false }],
+    ["watches", "READ_ONLY", { read: true, work: false, administer: false, operate: false }],
+  ] as const;
+  for (const [entry, role, doors] of cases) {
+    const registry = AtomRegistry.make();
+    const store = makeAccountStore(registry);
+    seedHqNavigation(store, "org", {
+      structure: { apps: [], ungrouped: [{ projectId: "m", name: "M", mate: { face: "" } }] },
+      person: { mine: false, ownerUserId: null, waitsOnViewer: false, unseen: null, entry, role },
+    });
+    expect(registry.get(store.data.project(readerReach, { orgId: "org", projectId: "m" }))).toEqual(
+      {
+        said: true,
+        doors,
+        conversation: { read: true, live: true, write: entry === "operates" },
+      },
+    );
+    expect(
+      registry.get(store.data.project(readerReach, { orgId: "org", projectId: "elsewhere" })).said,
+    ).toBe(false);
+    registry.dispose();
   }
 });

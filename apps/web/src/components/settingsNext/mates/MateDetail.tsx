@@ -1,11 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { hqMateOverviewAtom, mateGoing } from "@t3tools/client-runtime/data";
-import type { ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
+import { readerReach, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
 import { mateOutOfCredit } from "@t3tools/client-runtime/data/mateStatus";
 import { readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
-import { AsyncResult } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { useNavigate } from "@tanstack/react-router";
 import { Suspense, type ReactElement } from "react";
 
@@ -25,6 +25,7 @@ import { mcpServersEnvironment } from "~/state/mcpServers";
 import { serverEnvironment } from "~/state/server";
 import { useMateScreenLease } from "~/zerops/accountEnvironments";
 import { useCrew } from "~/zerops/crew/useCrew";
+import { useProjection } from "~/zerops/accountData";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { useMutedMates } from "~/zerops/mutedMates";
 import { useOpenMate } from "~/zerops/useOpenMate";
@@ -60,6 +61,12 @@ import {
 import { ObserveLine } from "./ObserveCredentialControl";
 import { useMateConfigurationReading } from "./useMateConfigurationReading";
 import { useMateLead } from "./useMateLead";
+
+const NO_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
+  said: false,
+  doors: { read: false, work: false, administer: false, operate: false },
+  conversation: { read: false, write: false, live: false },
+});
 
 export function MateDetail({
   member,
@@ -110,7 +117,10 @@ export function MateDetail({
       ? []
       : actions.actionsFor(candidate, readZeropsMembership(candidate.project)).entries;
   const offers = matePageOffers(entries);
-  const reach = matePageReach(person?.entry, person?.role, mateGoing(deletion));
+  const reach = matePageReach(
+    useProjection(readerReach, orgId === null ? null : { orgId, projectId }, NO_REACH),
+    mateGoing(deletion),
+  );
   const { writable } = reach;
   // Its live rows read the Mate for whoever it opens for; its verbs stay `writable`'s.
   const controlsEnvironment = reach.live ? environmentId : undefined;

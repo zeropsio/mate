@@ -1,12 +1,11 @@
 import type { MateComing, MenuGroup, MenuMate, MenuTree } from "@t3tools/client-runtime/data";
 import type { MateLife } from "@t3tools/client-runtime/zerops";
-import { mateConversationOffers, mateDoors } from "@t3tools/client-runtime/zerops/mateAccess";
+import type { MateReachReading } from "@t3tools/client-runtime/data/projections/mate";
 import {
   mateStateMark,
   type MateChip,
   type MateListLine,
 } from "@t3tools/client-runtime/data/mateStatus";
-import type { HqMateEntry } from "@t3tools/shared/hqStream";
 
 import {
   mateLifeRowView,
@@ -190,17 +189,11 @@ export function settingsMateRowTime(
 }
 
 /**
- * What a Mate's page offers the person, by the Mate's doors (`mateDoors`) from HQ's entry and their
- * project role: its rows to whoever it opens for, Start, Restart and Update to whom Zerops gives
- * Full access, the Mate's own verbs (agent sign-in, Persona, Tools) to its operator alone.
+ * What a Mate's page offers the person, by the Mate's reach (`mateReach`, HQ's entry and role):
+ * its rows to whoever it opens for, Start, Restart and Update to whom Zerops gives Full access, the
+ * Mate's own verbs (agent sign-in, Persona, Tools) to its operator alone; nothing while deleting.
  */
-export function matePageReach(
-  entry: HqMateEntry | undefined,
-  role: string | undefined,
-  going: boolean,
-) {
-  const conversation = mateConversationOffers(entry);
-  const doors = mateDoors(entry, role);
+export function matePageReach({ conversation, doors }: MateReachReading, going: boolean) {
   return {
     openConversation: conversation.read && !going,
     power: doors.work,

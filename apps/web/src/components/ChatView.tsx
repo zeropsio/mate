@@ -1,4 +1,3 @@
-import { usePlatformCapabilities } from "../zerops/usePlatformCapabilities";
 import {
   useMateConversationOffers,
   useMateReach,
@@ -363,7 +362,7 @@ import type { ComposerPersonaInput } from "./persona/useComposerPersona";
 import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { mateSigners } from "@t3tools/client-runtime/data/projections/mate";
+import { mateSigners, readerReach } from "@t3tools/client-runtime/data/projections/mate";
 import { useMateStandUp } from "~/zerops/useMateStandUp";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
 import { ExpandedImageDialog } from "./chat/ExpandedImageDialog";
@@ -504,6 +503,11 @@ import {
 } from "./ConversationLazyPanels";
 import { Text } from "~/components/ui/text";
 
+const NO_READER_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
+  said: false,
+  doors: { read: true, work: true, administer: true, operate: true },
+  conversation: { read: false, write: false, live: false },
+});
 const NO_SIGNERS = Atom.make<ReturnType<typeof mateSigners.derive>>(undefined);
 const EMPTY_ACTIVITIES: OrchestrationThreadActivity[] = [];
 const EMPTY_PROVIDERS: ServerProvider[] = [];
@@ -620,7 +624,9 @@ function ConversationView(props: ChatViewProps) {
   const admissionSignersOrgId = useAccountOrgId();
   const admissionSigners = useProjection(
     mateSigners,
-    admissionSignersOrgId === null || admissionProject?.projectId === undefined ? null : { orgId: admissionSignersOrgId, projectId: admissionProject?.projectId },
+    admissionSignersOrgId === null || admissionProject?.projectId === undefined
+      ? null
+      : { orgId: admissionSignersOrgId, projectId: admissionProject?.projectId },
     NO_SIGNERS,
   );
   const conversationOffers = useMateConversationOffers(environmentId, admissionPeople?.entry);
@@ -2293,7 +2299,13 @@ function ConversationView(props: ChatViewProps) {
     admissionMate.kind === "mate" ? admissionMate.mate : undefined,
   );
   const pageMateName = admissionMate.kind === "mate" ? admissionMate.mate.name : undefined;
-  const nativeCapabilities = usePlatformCapabilities(environmentId);
+  const admissionReach = useProjection(
+    readerReach,
+    admissionSignersOrgId === null || admissionProject === null
+      ? null
+      : { orgId: admissionSignersOrgId, projectId: admissionProject.projectId },
+    NO_READER_REACH,
+  );
   const admissionOwner =
     zeropsViewerSubject === undefined
       ? undefined
@@ -2328,7 +2340,11 @@ function ConversationView(props: ChatViewProps) {
   }, [composerDraftTarget, composerRef, engineCards, setComposerDraftPrompt]);
   const admission = agentAdmission({
     environmentId,
-    operate: watching ? false : admissionProject === null ? undefined : nativeCapabilities.operate,
+    operate: watching
+      ? false
+      : admissionProject === null || !admissionReach.said
+        ? undefined
+        : admissionReach.doors.operate,
     instanceId: activeProviderInstanceId ?? activeThread?.modelSelection.instanceId,
     viewerSubject: zeropsViewerSubject,
     read: zeropsAgentAuthRead,

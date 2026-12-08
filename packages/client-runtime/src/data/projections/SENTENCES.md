@@ -223,3 +223,4 @@ next: PJ252
 - PJ+1 — A project's Mates are HQ's list in HQ's order, a Mate still being made included, and its automated Mates are members, marked by HQ's mark or their birth's plan; breaks: an automated Mate being made reads as a person's
 - PJ+2 — A Mate whose container runs is up, whichever of HQ, Zerops or this tab says so; breaks: a Mate HQ holds linked reads stopped because Zerops still lists its container as unavailable
 - PJ+3 — A running Mate whose last automatic update failed says Update failed and asks for attention, and a stopped one says it is stopped; breaks: a Mate HQ records a failed update reads calm
+- PJ+4 — What the reader may do on a Mate is decided from HQ's entry and role, the standing the Mate's own gate reads, and nothing is decided while HQ has not said; breaks: a Basic-user colleague HQ lets watch loses the Restart Zerops gives them, or a watcher is offered the operator's verbs

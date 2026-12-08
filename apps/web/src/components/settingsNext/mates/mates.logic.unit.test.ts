@@ -1,3 +1,4 @@
+import { mateConversationOffers, mateDoors } from "@t3tools/client-runtime/zerops/mateAccess";
 import {
   projectMoveOf,
   type MenuGroup,
@@ -101,6 +102,13 @@ function expectMatePhase(
   for (const text of surfaceTexts) expect(text.toLowerCase()).toContain(expected);
   return { surfaceTexts, oldMessage };
 }
+
+/** The Mate door's reach for an HQ entry and role (`mateReach`). */
+const reachOf = (entry: "operates" | "watches", role: string) => ({
+  said: true,
+  doors: mateDoors(entry, role),
+  conversation: mateConversationOffers(entry),
+});
 
 // witness: packages/client-runtime/src/data/projections/mateStatus.ts | ? `#${number} ${work.phase}` → ? work.phase
 it("SNM11: A ready Draft names HQ's selected change on the Overview card and Mates row.", () => {
@@ -491,18 +499,18 @@ it("SNM21: Only a Mate HQ lists without read access loses its settings door, lin
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | writable: doors.operate && !going, → writable: doors.read && !going,
 it("SNM8: A watcher can open the Mate's conversation without being offered write controls, and those controls and the conversation are disabled during deletion.", () => {
-  expect(matePageReach("watches", "ADMIN", false)).toMatchObject({
+  expect(matePageReach(reachOf("watches", "ADMIN"), false)).toMatchObject({
     openConversation: true,
     writable: false,
     readOnly: true,
     live: true,
   });
-  expect(matePageReach("operates", "BASIC_USER", false)).toMatchObject({
+  expect(matePageReach(reachOf("operates", "BASIC_USER"), false)).toMatchObject({
     openConversation: true,
     writable: true,
     readOnly: false,
   });
-  expect(matePageReach("operates", "BASIC_USER", true)).toMatchObject({
+  expect(matePageReach(reachOf("operates", "BASIC_USER"), true)).toMatchObject({
     openConversation: false,
     writable: false,
     live: false,
@@ -511,7 +519,7 @@ it("SNM8: A watcher can open the Mate's conversation without being offered write
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts |     power: doors.work, →     power: doors.read,
 it("SNM27: A Mate's page gives a Basic-user colleague Start, Restart and Update, which Zerops gives them, and a Read-only colleague neither; both read its rows and neither is offered the operator's verbs; breaks: a Basic-user colleague is left without the Restart Zerops gives them, or a Read-only colleague is offered Update", () => {
-  expect(matePageReach("watches", "BASIC_USER", false)).toEqual({
+  expect(matePageReach(reachOf("watches", "BASIC_USER"), false)).toEqual({
     openConversation: true,
     power: true,
     update: true,
@@ -519,7 +527,7 @@ it("SNM27: A Mate's page gives a Basic-user colleague Start, Restart and Update,
     readOnly: true,
     live: true,
   });
-  expect(matePageReach("watches", "READ_ONLY", false)).toEqual({
+  expect(matePageReach(reachOf("watches", "READ_ONLY"), false)).toEqual({
     openConversation: true,
     power: false,
     update: false,

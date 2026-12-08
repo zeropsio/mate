@@ -5,12 +5,16 @@
  *
  * @module data/projections/mate
  */
+import type { MateReach } from "@t3tools/shared/mateReach";
+
+import { mateConversationOffers, mateDoors } from "../../../zerops/mateAccess.ts";
 import { placementsScope, type PlacementValue } from "../../families/hqNavigation.ts";
 import type { Projection } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import { hqMateOverview, hqMatePresence } from "../hqMates.ts";
 import type { MateProjectKey } from "../mateAttention.ts";
 import { mateSignersOf } from "../mateSignIn.ts";
+import { hqProjectPerson } from "../hqProjectPeople.ts";
 import { menuTree, type MenuMate } from "../menuTree.ts";
 import { mateAwake, zeropsContainerOf } from "./mateUp.ts";
 import { projectMatesOf } from "./projectMates.ts";
@@ -88,4 +92,53 @@ export const mateSigners: Projection<MateProjectKey, PlacementValue["signedInNow
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   equals: sameValue,
   derive: mateSignersOf,
+};
+
+/** What the reader may do on a Mate. */
+export interface MateReachReading {
+  /** HQ has said the reader's entry on the Mate; until then nothing is judged. */
+  readonly said: boolean;
+  /** Its doors (`mateReach`): read, work, administer, operate. */
+  readonly doors: MateReach;
+  /** Its conversation: whether the reader reads it, writes in it, and sees it live. */
+  readonly conversation: {
+    readonly read: boolean;
+    readonly write: boolean;
+    readonly live: boolean;
+  };
+}
+
+/**
+ * Facts: `mate.reach`. Question: what may the reader do on this Mate? Decided from HQ's entry and
+ * the reader's role in HQ's person facts alone (`mateDoors`), the standing the Mate's own gate
+ * reads; the reader's Zerops roster plays no part. Demand: navigation.
+ */
+export const readerReach: Projection<MateProjectKey, MateReachReading> = {
+  name: "readerReach",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  derive: (read, key) => {
+    const person = hqProjectPerson.derive(read, key);
+    return {
+      said: person?.entry !== undefined,
+      doors: mateDoors(person?.entry, person?.role),
+      conversation: mateConversationOffers(person?.entry),
+    };
+  },
+  equals: sameValue,
+};
+
+/**
+ * Facts: `mate.reach` for every Mate HQ places for the reader. Question: what may the reader do on
+ * each of them, by project id? Demand: navigation.
+ */
+export const readerReaches: Projection<string, Readonly<Record<string, MateReachReading>>> = {
+  name: "readerReaches",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) =>
+    Object.fromEntries(
+      read
+        .members(placementsScope(orgId))
+        .ids.map((projectId) => [projectId, readerReach.derive(read, { orgId, projectId })]),
+    ),
+  equals: sameValue,
 };

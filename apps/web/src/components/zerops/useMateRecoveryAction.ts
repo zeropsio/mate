@@ -1,7 +1,8 @@
 import { createElement } from "react";
 import { useHeldZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
-import { resolveMateProjectRole } from "@t3tools/client-runtime/zerops/mateAccess";
-import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
+import { readerReach } from "@t3tools/client-runtime/data/projections/mate";
+import { Atom } from "effect/reactivity";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useRecoveryCommand, useRecoveryFeedback } from "~/zerops/recoveryOutcomes";
 import { RecoveryItems } from "./RecoveryOutcomes";
 import { mateProjectChangeOf } from "@t3tools/client-runtime/data";
@@ -9,19 +10,26 @@ import { mateProjectChangeLine } from "./SidebarMateRow.logic";
 import { Text } from "~/components/ui/text";
 import { Button } from "~/components/ui/button";
 
+const NO_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
+  said: false,
+  doors: { read: false, work: false, administer: false, operate: false },
+  conversation: { read: false, write: false, live: false },
+});
+
 /**
- * A Mate's held row and whether the viewer's role writes its project: its recovery verbs and its
- * Enable are offered only where it does.
+ * A Mate's held row and whether the viewer works on it (`mateReach`'s work door, HQ's word): its
+ * recovery verbs and its Enable are offered only where they do.
  */
 export function useMateWriteAccess(projectId: string | null) {
   const rows = useHeldZeropsDetailCandidates();
-  const viewer = useZeropsSessionOptional()?.activeOrganization;
   const candidate = rows.find((row) => row.project.id === projectId);
-  const role =
-    candidate === undefined || viewer == null
-      ? null
-      : resolveMateProjectRole({ project: candidate.project, viewer });
-  const writes = role !== null && role !== "READ_ONLY" && role !== "NO_ACCESS";
+  const orgId = useAccountOrgId();
+  const reach = useProjection(
+    readerReach,
+    orgId === null || projectId === null ? null : { orgId, projectId },
+    NO_REACH,
+  );
+  const writes = reach.said && reach.doors.work;
   return { rows, candidate, writes };
 }
 

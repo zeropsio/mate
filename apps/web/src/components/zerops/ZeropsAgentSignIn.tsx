@@ -1,3 +1,6 @@
+import { readerReach } from "@t3tools/client-runtime/data/projections/mate";
+import { Atom } from "effect/reactivity";
+import { useProjection } from "~/zerops/accountData";
 /**
  * The sign-in (`ZeropsAgentSignIn.logic.ts`), one module everywhere: in a Mate's arrival and its
  * empty conversation it stands in the stage's slot; wherever else a sign-in starts — the model
@@ -45,7 +48,6 @@ import { openCodeOffered } from "@t3tools/shared/openCodeKeyProviders";
 
 import { OpenCodeIcon } from "~/components/Icons";
 import { OpenCodeProviderKeys } from "../settings/OpenCodeProviderKeys";
-import { usePlatformCapabilities } from "../../zerops/usePlatformCapabilities";
 import { ZeropsAgentLogo } from "./ZeropsAgentLogo";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { Loading } from "../ui/loading";
@@ -98,6 +100,13 @@ import {
 } from "./ZeropsAgentSignIn.logic";
 import { AGENT_SIGN_IN_CARDS } from "@t3tools/client-runtime/zerops/agentSignIn";
 import { Separator } from "~/components/ui/separator";
+
+/** Before HQ says, every door is offered and the Mate's gate decides. */
+const NO_READER_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
+  said: false,
+  doors: { read: true, work: true, administer: true, operate: true },
+  conversation: { read: false, write: false, live: false },
+});
 
 const TerminalViewport = lazy(
   appChunk(() =>
@@ -937,9 +946,13 @@ export function ZeropsAgentSignIn({
     auth?.state === "known" &&
     auth.freshness.kind === "live";
   const codeField = environment?.serverConfig?.environment?.capabilities.agentLoginCode === true;
-  const capabilities = usePlatformCapabilities(environmentId);
-  // Offered until the role is known to forbid it, as every project control is; the server decides.
-  const keysReadOnly = capabilities.projectAccessKnown && !capabilities.operate;
+  const reach = useProjection(
+    readerReach,
+    project == null ? null : { orgId: project.orgId, projectId: project.projectId },
+    NO_READER_REACH,
+  );
+  // Offered until HQ says the reader does not operate this Mate (`readerReach`); its gate decides.
+  const keysReadOnly = reach.said && !reach.doors.operate;
   // Offered at once, not after OpenCode's first check (`openCodeOffered`).
   const hasOpenCode = openCodeOffered(environment?.serverConfig?.providers);
   const loginId = login?.id;

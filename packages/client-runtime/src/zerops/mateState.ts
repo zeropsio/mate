@@ -25,8 +25,13 @@ export interface MateContainerLevel {
 
 /** Who is looking, as much as their verbs need. */
 export interface MateViewerFacts {
-  /** Their effective role on its project (`resolveMateProjectRole`). */
+  /**
+   * Their effective role on a project HQ holds no Mate for (`resolveMateProjectRole`). On a Mate
+   * HQ places, `works` decides instead.
+   */
   readonly role: ZeropsOrgRole;
+  /** On a Mate HQ places: whether its work door opens for them (`mateReach`, HQ's entry and role). */
+  readonly works?: boolean | undefined;
   /** Whether it opens for them, as HQ says (`person.entry`); absent while it is not judged. */
   readonly visibility: MateVisibility | undefined;
   /** HQ's offers of its record and its place (`hqMateOffers`); absent while HQ has not said. */
@@ -199,7 +204,10 @@ export function mateState(facts: MateFacts): MateState {
     candidate.service !== undefined &&
     facts.arrival === "none";
   const reach = viewer === null ? null : projectReach(viewer.role);
-  const mayWork = reach === "work" || reach === "administer";
+  const mayWork =
+    candidate.project.hq !== undefined && viewer?.works !== undefined
+      ? viewer.works
+      : reach === "work" || reach === "administer";
   const operates =
     viewer !== null &&
     (candidate.project.hq === undefined

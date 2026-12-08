@@ -1,17 +1,16 @@
-/** Conversation permission is read from admission; signers never establish client permission. */
-import { readsAlong } from "@t3tools/client-runtime/data";
-import {
-  mateConversationOffers,
-  mateDoors,
-  OWN_MATE_REACH,
-} from "@t3tools/client-runtime/zerops/mateAccess";
+/**
+ * What the viewer may do on a Mate is the Mate door's answer (`mateReach`): HQ's entry and their
+ * role in HQ's person facts, the standing the Mate's own gate reads. Signers never establish it.
+ */
+import { readerReach } from "@t3tools/client-runtime/data/projections/mate";
+import { mateConversationOffers, OWN_MATE_REACH } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { HqMateEntry } from "@t3tools/shared/hqStream";
+import { Atom } from "effect/reactivity";
+
 import { useEnvironmentMateEntry } from "../state/session";
-import { usePlatformCapabilities } from "./usePlatformCapabilities";
-import { useHqProjectPerson, zeropsMateOwnerOf } from "./useZeropsMateOwners";
+import { useAccountOrgId, useProjection } from "./accountData";
 import { useEnvironmentProjectRef } from "./useZeropsFeeds";
-import { useZeropsSessionOptional } from "./ZeropsSessionProvider";
 
 export function useMateConversationOffers(
   environmentId: EnvironmentId | null,
@@ -20,47 +19,43 @@ export function useMateConversationOffers(
   return mateConversationOffers(useEnvironmentMateEntry(environmentId) ?? listedEntry);
 }
 
-function useMateReadAccess(environmentId: EnvironmentId | null) {
-  const viewerSubject = useZeropsSessionOptional()?.user?.id;
+/** A connection HQ admits nobody to (a local or desktop server): its person's own. */
+const UNSAID = Atom.make<ReturnType<typeof readerReach.derive>>({
+  said: false,
+  doors: OWN_MATE_REACH,
+  conversation: { read: false, write: false, live: false },
+});
+
+/**
+ * The Mate door's reach for this connection's Mate; unsaid for a connection HQ admits nobody to.
+ */
+function useConnectionReach(environmentId: EnvironmentId | null) {
+  const orgId = useAccountOrgId();
   const project = useEnvironmentProjectRef(environmentId);
-  const people = useHqProjectPerson(project?.projectId ?? "");
-  const owner = zeropsMateOwnerOf(people?.owner, viewerSubject);
-  const capabilities = usePlatformCapabilities(environmentId);
-  const offers = useMateConversationOffers(environmentId, people?.entry);
-  const watching = offers.read && !offers.write;
-  return {
-    watching,
-    readOnly:
-      watching ||
-      readsAlong({
-        operate: project === null ? undefined : capabilities.operate,
-        owner:
-          people?.owned === false
-            ? null
-            : owner === undefined
-              ? undefined
-              : { mine: owner.isViewer },
-      }),
-  };
+  return useProjection(
+    readerReach,
+    orgId === null || project === null ? null : { orgId, projectId: project.projectId },
+    UNSAID,
+  );
 }
 
 /** Whether the viewer watches this Mate: HQ lets them read its conversations and not write. */
 export function useMateWatching(environmentId: EnvironmentId | null): boolean {
-  return useMateReadAccess(environmentId).watching;
+  const { said, conversation } = useConnectionReach(environmentId);
+  return said && conversation.read && !conversation.write;
 }
 
+/** The viewer only reads this Mate once HQ has said they do not operate it. */
 export function useMateReadOnly(environmentId: EnvironmentId | null): boolean {
-  return useMateReadAccess(environmentId).readOnly;
+  const { said, doors } = useConnectionReach(environmentId);
+  return said && !doors.operate;
 }
 
 /**
- * What the viewer reaches in this Mate, by door (`mateDoors`): HQ's entry, from the live
- * connection or else the person facts, and their project role from the person facts. A connection
- * HQ admits nobody to is the person's own.
+ * What the viewer reaches in this Mate, by door: the Mate door's answer once HQ said it. Until
+ * then, and on a connection HQ admits nobody to, every door is offered and the Mate's gate decides.
  */
 export function useMateReach(environmentId: EnvironmentId | null) {
-  const project = useEnvironmentProjectRef(environmentId);
-  const person = useHqProjectPerson(project?.projectId ?? "");
-  const entry = useEnvironmentMateEntry(environmentId) ?? person?.entry;
-  return entry === undefined ? OWN_MATE_REACH : mateDoors(entry, person?.role);
+  const { said, doors } = useConnectionReach(environmentId);
+  return said ? doors : OWN_MATE_REACH;
 }
