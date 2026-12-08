@@ -678,7 +678,7 @@ it("SNM26: The same Mate state reads the same word on the left menu's row, the M
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | ?.members.filter((member) => member.kind === "mate"); → ?.members.filter((member) => member.kind === "mate" && !isAutomatedMate(member));
-it("SNM+1: The Mates tab and the Overview list the same Mates of a project, an automated Mate among them and marked automated on both; breaks: the Mates tab leaves out the automated Mate the Overview shows", () => {
+it("SNM+1: The project's Mates, which the Mates tab and the Overview both list, include its automated Mate, marked automated on both; breaks: the project's Mates leave out its automated Mate, or its row carries no automated mark", () => {
   const rw: MenuMate = {
     kind: "mate",
     key: "rw",
