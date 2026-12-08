@@ -53,7 +53,7 @@ it("GA25: A second cross-file definition of an exported client name is refused",
 });
 
 // witness: scripts/check-owner-map.ts | if (name === "Route" && fileRoutePath.test(path)) continue; → if (name === "Route") continue;
-it("GA+1: A page's route module may export `Route`, the name the router requires of every page, while any other client file exporting it is still a duplicate; breaks: a new page needs an allowance the gate refuses, or `Route` escapes the duplicate check outside the routes", () => {
+it("GA39: A page's route module may export `Route`, the name the router requires of every page, while any other client file exporting it is still a duplicate; breaks: a new page needs an allowance the gate refuses, or `Route` escapes the duplicate check outside the routes", () => {
   const route = "export const Route = createFileRoute()({});";
   const pages = new Map([
     ["apps/web/src/routes/_chat.group.$groupId.index.tsx", route],

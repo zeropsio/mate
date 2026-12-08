@@ -1,4 +1,4 @@
-next: MN518
+next: MN519
 
 - MN504 — A project's places stand a Mate's open change once, at the stop HQ's Work gives it: a Draft tried on its Mate's Preview is In progress until it is checked; breaks: the menu says In review while the Mate's bar says In progress, or one change stands twice
 - MN505 — A Backlog task's Take lists under each of the reader's Mates only its crews that can be given a task now, is a plain press only for one Mate with none, and every crew it lists starts with the values its menu says, the crew that ran last's; breaks: Take offers a crew with no lead or at work, hides a free one, or a crew starts with values the menu did not say
@@ -11,6 +11,7 @@ next: MN518
 - MN480 — The notice that HQ's open limit is reached stands until one of the Mate's changes merges or is dropped after it, and a change that ended before it lifts nothing; breaks: the conversation still tells the person to make room after they merged one
 - MN479 — A place's line says a fact once: a word its address's line already says is not said again as the place's status; breaks: a production something else deploys reads Production · outside Mate · Outside Mate
 - MN469 — Pressing a Mate makes its menu row current while the destination's route guard is pending.
+- MN518 — A group's address alone opens the group's own page and names no conversation; breaks: `/group/<id>` waits on a conversation it never named until the find patience ends.
 - MN363 — On a task card or sheet, the four-stop ladder follows the Work phase. Backlog leaves it unlit, failure keeps its phase, and a finished, stopped or dropped task has an outcome instead
 - MN364 — A merged task's line ends at Merged where nothing says it goes live — HQ has not answered its release, or its application has no production Mate delivers to — and keeps Live ahead of it while it waits for the next release; breaks: a task whose release nobody reports stands one stop short of Live forever
 - MN365 — A task waits on the reader, in the attention's ink and words, only where it asks them: its Mate's question to the person who put it, their crew's question to its taker, the need they put that broke; the same wait on someone else says whom, quietly; breaks: a reader is called to answer a colleague's question, or misses their own

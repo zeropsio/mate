@@ -43,6 +43,7 @@ import { Route as ProjectsProjectKeyDeleteRouteImport } from './routes/projects.
 import { Route as ChatMateProjectIdRouteImport } from './routes/_chat.mate.$projectId'
 import { Route as ChatDraftDraftIdRouteImport } from './routes/_chat.draft.$draftId'
 import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$environmentId.$threadId'
+import { Route as ChatGroupGroupIdIndexRouteImport } from './routes/_chat.group.$groupId.index'
 import { Route as ServiceStackServiceIdDeployAppVersionIdRouteImport } from './routes/service-stack.$serviceId.deploy.$appVersionId'
 import { Route as ChatMateNewBirthIdRouteImport } from './routes/_chat.mate.new.$birthId'
 import { Route as ChatGroupGroupIdSettingsRouteImport } from './routes/_chat.group.$groupId.settings'
@@ -222,6 +223,11 @@ const ChatEnvironmentIdThreadIdRoute =
     path: '/$environmentId/$threadId',
     getParentRoute: () => ChatRoute,
   } as any)
+const ChatGroupGroupIdIndexRoute = ChatGroupGroupIdIndexRouteImport.update({
+  id: '/group/$groupId/',
+  path: '/group/$groupId/',
+  getParentRoute: () => ChatRoute,
+} as any)
 const ServiceStackServiceIdDeployAppVersionIdRoute =
   ServiceStackServiceIdDeployAppVersionIdRouteImport.update({
     id: '/service-stack/$serviceId/deploy/$appVersionId',
@@ -296,6 +302,7 @@ export interface FileRoutesByFullPath {
   '/group/$groupId/settings': typeof ChatGroupGroupIdSettingsRoute
   '/mate/new/$birthId': typeof ChatMateNewBirthIdRoute
   '/service-stack/$serviceId/deploy/$appVersionId': typeof ServiceStackServiceIdDeployAppVersionIdRoute
+  '/group/$groupId/': typeof ChatGroupGroupIdIndexRoute
   '/change/$groupId/$repository/$number': typeof ChatChangeGroupIdRepositoryNumberRoute
 }
 export interface FileRoutesByTo {
@@ -337,6 +344,7 @@ export interface FileRoutesByTo {
   '/group/$groupId/settings': typeof ChatGroupGroupIdSettingsRoute
   '/mate/new/$birthId': typeof ChatMateNewBirthIdRoute
   '/service-stack/$serviceId/deploy/$appVersionId': typeof ServiceStackServiceIdDeployAppVersionIdRoute
+  '/group/$groupId': typeof ChatGroupGroupIdIndexRoute
   '/change/$groupId/$repository/$number': typeof ChatChangeGroupIdRepositoryNumberRoute
 }
 export interface FileRoutesById {
@@ -380,6 +388,7 @@ export interface FileRoutesById {
   '/_chat/group/$groupId/settings': typeof ChatGroupGroupIdSettingsRoute
   '/_chat/mate/new/$birthId': typeof ChatMateNewBirthIdRoute
   '/service-stack/$serviceId/deploy/$appVersionId': typeof ServiceStackServiceIdDeployAppVersionIdRoute
+  '/_chat/group/$groupId/': typeof ChatGroupGroupIdIndexRoute
   '/_chat/change/$groupId/$repository/$number': typeof ChatChangeGroupIdRepositoryNumberRoute
 }
 export interface FileRouteTypes {
@@ -423,6 +432,7 @@ export interface FileRouteTypes {
     | '/group/$groupId/settings'
     | '/mate/new/$birthId'
     | '/service-stack/$serviceId/deploy/$appVersionId'
+    | '/group/$groupId/'
     | '/change/$groupId/$repository/$number'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -464,6 +474,7 @@ export interface FileRouteTypes {
     | '/group/$groupId/settings'
     | '/mate/new/$birthId'
     | '/service-stack/$serviceId/deploy/$appVersionId'
+    | '/group/$groupId'
     | '/change/$groupId/$repository/$number'
   id:
     | '__root__'
@@ -506,6 +517,7 @@ export interface FileRouteTypes {
     | '/_chat/group/$groupId/settings'
     | '/_chat/mate/new/$birthId'
     | '/service-stack/$serviceId/deploy/$appVersionId'
+    | '/_chat/group/$groupId/'
     | '/_chat/change/$groupId/$repository/$number'
   fileRoutesById: FileRoutesById
 }
@@ -766,6 +778,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatEnvironmentIdThreadIdRouteImport
       parentRoute: typeof ChatRoute
     }
+    '/_chat/group/$groupId/': {
+      id: '/_chat/group/$groupId/'
+      path: '/group/$groupId'
+      fullPath: '/group/$groupId/'
+      preLoaderRoute: typeof ChatGroupGroupIdIndexRouteImport
+      parentRoute: typeof ChatRoute
+    }
     '/service-stack/$serviceId/deploy/$appVersionId': {
       id: '/service-stack/$serviceId/deploy/$appVersionId'
       path: '/service-stack/$serviceId/deploy/$appVersionId'
@@ -821,6 +840,7 @@ interface ChatRouteChildren {
   ChatGroupGroupIdBoardRoute: typeof ChatGroupGroupIdBoardRoute
   ChatGroupGroupIdSettingsRoute: typeof ChatGroupGroupIdSettingsRoute
   ChatMateNewBirthIdRoute: typeof ChatMateNewBirthIdRoute
+  ChatGroupGroupIdIndexRoute: typeof ChatGroupGroupIdIndexRoute
   ChatChangeGroupIdRepositoryNumberRoute: typeof ChatChangeGroupIdRepositoryNumberRoute
 }
 
@@ -834,6 +854,7 @@ const ChatRouteChildren: ChatRouteChildren = {
   ChatGroupGroupIdBoardRoute: ChatGroupGroupIdBoardRoute,
   ChatGroupGroupIdSettingsRoute: ChatGroupGroupIdSettingsRoute,
   ChatMateNewBirthIdRoute: ChatMateNewBirthIdRoute,
+  ChatGroupGroupIdIndexRoute: ChatGroupGroupIdIndexRoute,
   ChatChangeGroupIdRepositoryNumberRoute:
     ChatChangeGroupIdRepositoryNumberRoute,
 }
