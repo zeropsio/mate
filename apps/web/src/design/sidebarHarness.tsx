@@ -126,11 +126,7 @@ import { SidebarZeropsAccount } from "~/components/zerops/SidebarZeropsAccount";
 import { useWaitingNext } from "~/components/zerops/useSidebarWaiting";
 import type { MateDecision } from "~/components/zerops/mateDecision.logic";
 import type { SidebarCrewRead } from "~/components/zerops/crew/SidebarCrewMinis.logic";
-import {
-  SidebarAccountLine,
-  SidebarZeropsTree,
-  type SidebarProjectFlow,
-} from "~/components/zerops/SidebarZeropsTree";
+import { SidebarAccountLine, SidebarZeropsTree } from "~/components/zerops/SidebarZeropsTree";
 import { Sidebar, SidebarContent, SidebarProvider, useSidebar } from "~/components/ui/sidebar";
 import { SidebarStage } from "~/components/zerops/SidebarStage";
 import { useComposerDraftStore } from "~/composerDraftStore";
@@ -163,6 +159,8 @@ import {
   PLAN_CANDIDATES,
   PLAN_COLLAPSED,
   PLAN_FLOWS,
+  applicationFlowOfFixture,
+  type FlowFixture,
   PLAN_OWNERS,
 } from "./sidebarPlanFixtures";
 
@@ -801,7 +799,7 @@ const changes = (...subjects: ReadonlyArray<string>) => [
   },
 ];
 
-const FLOWS = new Map<string, SidebarProjectFlow>([
+const FLOWS = new Map<string, FlowFixture>([
   [
     "links",
     {
@@ -1122,7 +1120,7 @@ function stageComingSet() {
       },
     ],
     activity: new Map<string, ZeropsAgentActivity>(),
-    flows: new Map<string, SidebarProjectFlow>([
+    flows: new Map<string, FlowFixture>([
       [
         "harbor",
         {
@@ -1155,7 +1153,7 @@ function releaseMarkSet() {
     activity: new Map([
       [mateProjectId, activity({ id: mateProjectId, hours: 26 / 60, face: "idle" })],
     ]),
-    flows: new Map<string, SidebarProjectFlow>([
+    flows: new Map<string, FlowFixture>([
       [
         groupId,
         {
@@ -1266,7 +1264,7 @@ function rowRoomSet() {
         }),
       ],
     ]),
-    flows: new Map<string, SidebarProjectFlow>([
+    flows: new Map<string, FlowFixture>([
       ["orbit", calm],
       ["harbor", calm],
       ["beacon", calm],
@@ -1341,7 +1339,7 @@ function crewWaitsSet() {
       [gus, resting(gus, "Move the uploads to object storage")],
       [hal, resting(hal, "Split the checkout into steps")],
     ]),
-    flows: new Map<string, SidebarProjectFlow>([
+    flows: new Map<string, FlowFixture>([
       [
         "kiln",
         {
@@ -1464,7 +1462,7 @@ function mateLinesSet() {
         }),
       ],
     ]),
-    flows: new Map<string, SidebarProjectFlow>(),
+    flows: new Map<string, FlowFixture>(),
     owners: new Map<string, ZeropsMateOwner>([
       ["orchard-finch", viewer],
       ["orchard-lark", viewer],
@@ -1497,7 +1495,7 @@ const MENU_STATE = new URLSearchParams(location.search).get("state");
 const FIXTURES: {
   readonly candidates: ReadonlyArray<CandidateRow>;
   readonly activity: ReadonlyMap<string, ZeropsAgentActivity>;
-  readonly flows: ReadonlyMap<string, SidebarProjectFlow>;
+  readonly flows: ReadonlyMap<string, FlowFixture>;
   readonly owners: ReadonlyMap<string, ZeropsMateOwner>;
   readonly person?: SeededHq["person"];
   /** The crews its Mates hold, where the set has its own; else `CREWS`. */
@@ -1508,7 +1506,7 @@ const FIXTURES: {
   ? {
       candidates: comingMenu(COMING_PHASE).candidates,
       activity: new Map<string, ZeropsAgentActivity>(),
-      flows: new Map<string, SidebarProjectFlow>(),
+      flows: new Map<string, FlowFixture>(),
       owners: new Map<string, ZeropsMateOwner>([
         [
           "acme-fen",
@@ -1936,6 +1934,9 @@ function SidebarFrame({
                 setOpen(projectId);
               }}
               getFlow={(groupId) => FIXTURES.flows.get(groupId)}
+              getApplicationFlow={(groupId) =>
+                applicationFlowOfFixture(FIXTURES.flows.get(groupId))
+              }
               getOwner={(item) => FIXTURES.owners.get(item.project.id)}
               getCrew={(item) => (FIXTURES.crews ?? CREWS).get(item.project.id)}
               getMateActions={(item, live) => ({

@@ -127,6 +127,19 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
   },
   {
+    concept: "application flow",
+    owner: [`${PROJECTIONS}/applicationFlow.ts`, `${WEB}/zerops/applicationFlow.ts`],
+    answer: [
+      "applicationFlow",
+      "ApplicationFlow",
+      "UNREAD_APPLICATION_FLOW",
+      "applicationFlowAtom",
+      "shownApplicationFlowsAtom",
+    ],
+    derive: [],
+    read: "`applicationFlowAtom` or `shownApplicationFlowsAtom` from `zerops/applicationFlow.ts`",
+  },
+  {
     concept: "release failure",
     owner: [
       `${PROJECTIONS}/projectFlow.ts`,

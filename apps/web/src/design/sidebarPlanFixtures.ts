@@ -24,11 +24,19 @@ import {
   type CanonicalEnvironmentRow as EnvironmentRow,
   type FlowPullRequest,
   isPlatformSubdomain,
+  type Moved,
+  releaseContentsSummary,
 } from "@t3tools/client-runtime/zerops";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
+import {
+  type ApplicationFlow,
+  type PublicAddress,
+  UNREAD_APPLICATION_FLOW,
+  type ZeropsAgentActivity,
+} from "@t3tools/client-runtime/data";
+import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import type { SidebarProjectFlow } from "~/components/zerops/SidebarZeropsTree";
-import type { PublicAddress, ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -482,7 +490,56 @@ const waiting = (...subjects: ReadonlyArray<string>) => [
   },
 ];
 
-const flow = (input: Partial<SidebarProjectFlow>): SidebarProjectFlow => ({
+/**
+ * A design project's flow as its fixture writes it: the menu's own flow and what the store would
+ * answer as its application's flow (`applicationFlow`), which a design state has no store for.
+ */
+export interface FlowFixture extends SidebarProjectFlow {
+  readonly pullRequests: ReadonlyArray<FlowPullRequest>;
+  readonly merged?: ReadonlyArray<FlowPullRequest> | undefined;
+  readonly releaseContents?: ReadonlyArray<Moved> | undefined;
+  readonly releaseSummary?: ApplicationFlow["release"]["summary"];
+  readonly releaseTag?: string | undefined;
+  readonly releaseInFlight?: string | undefined;
+  readonly mateTier?: string | undefined;
+  readonly outside?: HqOutsideEnvironment | undefined;
+}
+
+/** The application's flow a fixture names: one stop per environment row, none deployed yet. */
+export function applicationFlowOfFixture(fixture: FlowFixture | undefined): ApplicationFlow {
+  if (fixture === undefined) return UNREAD_APPLICATION_FLOW;
+  const rows: ReadonlyArray<EnvironmentRow> = [...fixture.environments.values()];
+  const summary = fixture.releaseSummary ?? releaseContentsSummary(fixture.releaseContents ?? []);
+  return {
+    mateTier: fixture.mateTier,
+    pullRequests: fixture.pullRequests,
+    merged: fixture.merged ?? [],
+    mainStages: undefined,
+    stops: rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      tier: row.tier,
+      row,
+      deployment: undefined,
+      addresses: [],
+    })),
+    release: {
+      gate: fixture.releaseOffered ? { allowed: true } : { allowed: false, reason: "" },
+      suggestion: fixture.releaseTag ?? "",
+      waiting: summary.total,
+      summary: fixture.releaseSummary,
+      waitingAtLeast: summary.atLeast,
+      untold: fixture.releaseUntold ?? [],
+      inFlight: fixture.releaseInFlight,
+    },
+    mainHasCode: undefined,
+    mainHead: undefined,
+    unread: [],
+    outside: fixture.outside === undefined ? undefined : { addresses: [] },
+  };
+}
+
+const flow = (input: Partial<FlowFixture>): FlowFixture => ({
   pullRequests: [],
   environments: new Map(),
   releaseOffered: false,
@@ -490,7 +547,7 @@ const flow = (input: Partial<SidebarProjectFlow>): SidebarProjectFlow => ({
   ...input,
 });
 
-export const PLAN_FLOWS = new Map<string, SidebarProjectFlow>([
+export const PLAN_FLOWS = new Map<string, FlowFixture>([
   [
     "quillmark",
     flow({

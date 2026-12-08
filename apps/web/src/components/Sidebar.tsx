@@ -4,6 +4,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { ownChiefCandidateAtom } from "~/zerops/useZeropsCandidates";
 import { useOpenAskedTask } from "../zerops/useBoardTasks";
 import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
+import { shownApplicationFlowsAtom } from "~/zerops/applicationFlow";
 import { useAtomValue } from "@effect/atom-react";
 import { Building2Icon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
@@ -166,6 +167,12 @@ export default function Sidebar() {
   // run — drawn under the project as a timeline. What a release would put live
   // is no part of the menu: it is compared where a release is shown.
   const zeropsProjectFlows = useProjectFlows("every").flows;
+  // Each application's stops, changes and release, as the store answers them (`applicationFlow`).
+  const zeropsApplicationFlows = useAtomValue(shownApplicationFlowsAtom);
+  const zeropsApplicationFlow = useCallback(
+    (groupId: string) => zeropsApplicationFlows.get(groupId),
+    [zeropsApplicationFlows],
+  );
   const releaseApps = useReleaseOffers();
   const failedApps = useReleaseFailures();
   const zeropsSidebarFlow = useCallback(
@@ -173,24 +180,13 @@ export default function Sidebar() {
       const flow = zeropsProjectFlows.get(groupId);
       if (flow === undefined) return undefined;
       return {
-        pullRequests: flow.pullRequests,
         changeStandings: flow.changeStandings,
-        // The pull requests that have landed on `main`: without it `groupFlow`
-        // never sees a group's own merged code, so it read `main` as empty.
-        merged: flow.merged,
         environments: new Map(flow.environments.map((entry) => [entry.id, entry])),
-        ladder: flow.ladder,
         stageEnvironments: flow.stageEnvironments,
         releaseOffered: releaseApps.has(groupId),
         // How many changes it carries, HQ's one count of a release.
         releaseCarries: releaseApps.get(groupId),
-        // What a release would put in front of people: the count the
-        // chips' menus say waits for production.
-        releaseContents: flow.release.contents,
-        releaseSummary: flow.release.summary,
         releaseUntold: flow.release.untold,
-        mateTier: flow.mateTier,
-        outside: flow.outside,
         // Until HQ answers the releases, production's chip says only what the platform says.
         releasesRead: flow.releasesRead,
         // What the release that did not go through says, for the chip's fix.
@@ -202,10 +198,6 @@ export default function Sidebar() {
         // What the project menu's *Add stage* and *Put it live* are offered from.
         recipeRead: flow.recipeRead,
         recipeTiers: flow.recipeTiers,
-        // The version a release would tag.
-        releaseTag: flow.release.suggestion,
-        // The release on its way, which production's chip and menu say.
-        releaseInFlight: flow.release.inFlight,
       };
     },
     [failedApps, releaseApps, zeropsProjectFlows],
@@ -637,6 +629,7 @@ export default function Sidebar() {
               newProjectDoor={newProjectDoor}
               onNewProject={openNewProject}
               getFlow={zeropsSidebarFlowWithPages}
+              getApplicationFlow={zeropsApplicationFlow}
               getOwner={zeropsMateOwner}
               getMateActions={zeropsListedActions}
               getBirth={getBirth}

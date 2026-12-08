@@ -148,7 +148,7 @@ export const hqEnvironmentOffers = {
 >;
 
 /** The ids a navigation scope lists, each with its value. */
-export function listed<F extends "hqApp" | "placement">(
+function listed<F extends "hqApp" | "placement">(
   read: ProjectionReads,
   family: F,
   scope: Parameters<ProjectionReads["members"]>[0],
@@ -239,6 +239,19 @@ export function applicationPlacements(
       ? []
       : [{ projectId, placement, kind: placement.kind ?? "unknown" }];
   });
+}
+
+/** The projects HQ places in one application, from the organization's placements as listed. */
+export function placedInApplication(
+  read: ProjectionReads,
+  orgId: string,
+  appId: string,
+  app: HqAppValue,
+) {
+  const placements = new Map(
+    listed(read, "placement", placementsScope(orgId)).map(({ id, value }) => [id, value]),
+  );
+  return applicationPlacements(appId, app, placements);
 }
 
 /** What the person may do with an application (`applicationOffers`), once its projects are read. */

@@ -8,11 +8,11 @@
  * @module data/projections/applicationFlow
  */
 import type { DetailDemand } from "../demand.ts";
-import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
+import { hqAppsScope } from "../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { appEnvironments } from "./appEnvironments.ts";
 import { sameValue } from "./equal.ts";
-import { applicationPlacements, listed, placementName } from "./hqNavigation.ts";
+import { placedInApplication, placementName } from "./hqNavigation.ts";
 import { applicationPlaces } from "./place/applicationPlaces.ts";
 import { platformAccess } from "./platformAccess.ts";
 import { projectFlow } from "./projectFlow.ts";
@@ -126,10 +126,7 @@ function platformOf(
 function placedStops(read: ProjectionReads, orgId: string, appId: string) {
   const app = read.fact("hqApp", appId);
   if (app.kind !== "known") return [];
-  const placements = new Map(
-    listed(read, "placement", placementsScope(orgId)).map(({ id, value }) => [id, value]),
-  );
-  return applicationPlacements(appId, app.value, placements).flatMap(
+  return placedInApplication(read, orgId, appId, app.value).flatMap(
     ({ projectId, placement, kind }) => {
       const tier = STOP_TIER[kind];
       return tier === undefined ? [] : [{ projectId, tier, hqName: placement.name }];

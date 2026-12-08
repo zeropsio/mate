@@ -2258,7 +2258,6 @@ function standingMenu(state: "M-rows" | "M-app") {
     compare: noOperation,
   };
   const flow: SidebarProjectFlow = {
-    pullRequests: [],
     changeStandings: changes,
     environments: new Map(),
     releaseOffered: false,

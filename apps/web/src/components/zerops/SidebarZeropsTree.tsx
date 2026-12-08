@@ -10,7 +10,6 @@ import {
 import { rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
 import { useMateRow } from "~/zerops/useMateRow";
 import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
-import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import { KeptGitQuestions } from "./KeptGitQuestions";
 import { menuMateKeys, shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import { useCodeStandings } from "../../zerops/useCodeStandings";
@@ -95,9 +94,7 @@ import {
   projectNameInApp,
   stopServes,
   type CanonicalEnvironmentRow as EnvironmentRow,
-  type FlowPullRequest,
   type MateLineStanding,
-  type Moved,
   type GroupFlow,
   type GroupEnvironmentTier,
   type GroupFlowStop,
@@ -182,7 +179,7 @@ import { mateBirthFace, type ZeropsAgentActivity } from "@t3tools/client-runtime
 import { useBuildsUnderWay } from "~/zerops/ZeropsAccountData";
 import { type HqOutage } from "~/zerops/hqNavigation";
 import type { MateComing, MenuTree } from "@t3tools/client-runtime/data";
-import { shownApplicationFlowsAtom, useStopDeploymentsShown } from "~/zerops/projectFlows";
+import { useStopDeploymentsShown } from "~/zerops/projectFlows";
 import { useNeedsYou, useNeedsYouByMate } from "~/zerops/useNeedsYou";
 import { useStopDeploymentDemand } from "~/zerops/accountForge";
 import { findInventoryProjectRef, useInventoryRead } from "~/zerops/inventoryContext";
@@ -367,39 +364,19 @@ const NO_UNTOLD: ReadonlyArray<string> = [];
 const NO_COMING: ReadonlyArray<ZeropsGroupPendingMember> = [];
 
 /**
- * One project's flow, as the menu needs it: the open pull requests, each
- * declared environment's row by its Zerops project, and what production runs
- * and has waiting — as HQ tells it to the person. Nothing here merges or
+ * One project's flow, as the menu needs it beside its application's flow: each declared
+ * environment's row by its Zerops project, its changes' standings and its releases — as HQ tells
+ * it to the person. Nothing here merges or
  * releases: that is the review's (R1).
  */
 export interface SidebarProjectFlow {
-  readonly pullRequests: ReadonlyArray<FlowPullRequest>;
   readonly repos?: ReadonlyArray<import("@t3tools/shared/hqChanges").RepoListEntry> | undefined;
   readonly changeStandings?: ReadonlyArray<HqNavigationChange> | undefined;
   readonly environments: ReadonlyMap<string, EnvironmentRow>;
-  readonly ladder?: CanonicalProjectFlow["ladder"];
   readonly stageEnvironments?: ReadonlyArray<CanonicalProjectFlow["stageEnvironments"][number]>;
   readonly releaseOffered: boolean;
   /** How many changes the offered release carries (HQ's `release.carries`). */
   readonly releaseCarries?: number | undefined;
-  /**
-   * The pull requests that have landed on `main`, for `groupFlow`'s own next
-   * step — a Mate nobody has spoken to still reads as fresh once something of
-   * its has already merged. Absent where the caller has not wired it yet;
-   * `groupFlow` then falls back to a merged *code* pull request as its only
-   * proof that `main` has code.
-   */
-  readonly merged?: ReadonlyArray<FlowPullRequest> | undefined;
-  /**
-   * What a release would carry, per production service: how many changes wait
-   * for production, the count the production chip wears.
-   */
-  readonly releaseSummary?: ApplicationFlow["release"]["summary"];
-  readonly releaseContents?: ReadonlyArray<Moved> | undefined;
-  /** The Mate tier as `main` holds it, which pairs each Mate's previews (`servicePairs`). */
-  readonly mateTier?: string | undefined;
-  /** Its production deployed outside Mate, from its environment list (`ZeropsProjectFlow.outside`). */
-  readonly outside?: HqOutsideEnvironment | undefined;
   /** Production's services whose commit cannot be told: nothing is said to wait on them. */
   readonly releaseUntold?: ReadonlyArray<string> | undefined;
   /**
@@ -429,10 +406,6 @@ export interface SidebarProjectFlow {
   /** Whether the group's recipe is read, and the tiers it holds: the project menu's *Add* offers. */
   readonly recipeRead?: boolean | undefined;
   readonly recipeTiers?: ReadonlyArray<GroupEnvironmentTier> | undefined;
-  /** The version a release would tag. */
-  readonly releaseTag?: string | undefined;
-  /** The release tag on its way to production (`releaseInFlight`), which the chip says. */
-  readonly releaseInFlight?: string | undefined;
 }
 
 export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
@@ -500,6 +473,11 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
    * shape and simply carries none of what the flow says: no change row.
    */
   readonly getFlow?: ((groupId: string) => SidebarProjectFlow | undefined) | undefined;
+  /**
+   * The application's flow as the store answers it (`applicationFlow`): its stops, changes and
+   * release. Absent, or `undefined` for an application, the flow is unread.
+   */
+  readonly getApplicationFlow?: ((groupId: string) => ApplicationFlow | undefined) | undefined;
   readonly className?: string;
   /**
    * The listing is known and complete, and every row's presence is read
@@ -684,6 +662,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   getConversationsRead,
   getOwner,
   getFlow,
+  getApplicationFlow,
   complete,
   notice = null,
   reading = false,
@@ -1139,7 +1118,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   // What each stop runs, read once per render and handed to `groupFlow`, so
   // the chip and the page never read two different answers for one project.
   const deployments = useStopDeploymentsShown();
-  const flowsByApp = useAtomValue(shownApplicationFlowsAtom);
 
   // Until the rows below are drawn, the jump box finds nothing here.
   jumpIndex.current = EMPTY_JUMP_INDEX;
@@ -1369,7 +1347,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           (item) => getConversationsRead?.(item) === true,
           (projectId) => mateFacts[projectId],
         ),
-        flow: flowsByApp.get(id) ?? UNREAD_APPLICATION_FLOW,
+        flow: getApplicationFlow?.(id) ?? UNREAD_APPLICATION_FLOW,
         pending: group?.pending ?? [],
       }),
     );

@@ -25,7 +25,8 @@ import {
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { mateConversationsReadAtom } from "~/zerops/useMenuMateReadings";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
-import { applicationFlowAtom, type ProjectFlows } from "~/zerops/projectFlows";
+import { applicationFlowAtom } from "~/zerops/applicationFlow";
+import type { ProjectFlows } from "~/zerops/projectFlows";
 
 type Row = ProjectsFlowGroup<ZeropsCandidatePresentation>;
 
