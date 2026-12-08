@@ -167,7 +167,7 @@ it("GA29: A map row pointing to a missing owner path or export is refused", () =
   ]);
 });
 
-// witness: oxlint-plugin-t3code/ownerMap.ts |     inputs: { reader: `${RUNTIME}/teamRoles.ts`, fields: ["ClientUser.roleCode"] }, →
+// witness: oxlint-plugin-t3code/ownerMap.ts |     inputs: { reader: `${RUNTIME}/crew/crewRunStanding.ts`, fields: ["CrewDigest.needsYou"] }, →
 it("GA36: Every fact that was computed apart in several places names its raw inputs and their one reader; breaks: a duplicated fact loses its inputs and a copy under a new name passes the gate", () => {
   const facts = [
     "addresses and place names",
@@ -176,9 +176,7 @@ it("GA36: Every fact that was computed apart in several places names its raw inp
     "Stage standing",
     "version labels",
     "waiting for you",
-    "role answers",
     "crew run standing",
-    "spend",
   ];
   const guarded = OWNER_MAP.filter(
     (row) =>

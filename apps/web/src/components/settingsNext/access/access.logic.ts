@@ -5,12 +5,12 @@ import {
   type ReadAccessRead,
   type SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
-import type { ZeropsOrgRole } from "@t3tools/shared/zeropsRoles";
 
 import { mergingLine } from "~/components/zerops/projectMerging/projectMerging.logic";
 import {
   accessTable,
   CELL_WORDS,
+  projectPeopleList,
   cellChoices,
   type AccessCell,
   type AccessRow,
@@ -23,28 +23,6 @@ import {
 import type { AppMergers } from "~/zerops/useAppMergers";
 
 const SHOWN_GRANTS = 8;
-const ROLE_ROWS = [
-  {
-    role: "owners-admins",
-    title: "Owners and Admins",
-    line: "Change everything here and who reaches it",
-  },
-  {
-    role: "BASIC_USER",
-    title: "Works on every project",
-    line: "Change places and Mates, not access",
-  },
-  {
-    role: "READ_ONLY",
-    title: "Reads every project",
-    line: "Read places and Mates here",
-  },
-  {
-    role: "mate-owner",
-    title: "Mate owners",
-    line: "Reach the Mates they own here",
-  },
-] as const;
 
 export interface AccessFacts {
   readonly appId: string;
@@ -110,42 +88,17 @@ function offeredAdditions(
   });
 }
 
-function byRole(role: ZeropsOrgRole, row: AccessRow | undefined, hasPlaces: boolean) {
-  if (role === "OWNER" || role === "ADMIN") return "owners-admins";
-  if (role !== "NO_ACCESS") return row !== undefined || !hasPlaces ? role : null;
-  if (
-    row !== undefined &&
-    row.cells.every(({ level }) => level === "none" || level === "unknown" || level === "owner")
-  )
-    return "mate-owner";
-  return null;
-}
+type AccessTable = Extract<AccessTableView, { readonly kind: "table" }>;
 
 function accessPeople(
-  table: Extract<AccessTableView, { readonly kind: "table" }>,
+  table: AccessTable,
   offers: SettingsAccessRead["projects"],
   canOfferGrants: boolean,
   viewerUserId: string | null,
 ) {
-  const roles = Map.groupBy(
-    [
-      ...table.rows,
-      ...table.candidates.map((person) => ({
-        ...person,
-        key: person.clientUserId,
-        you: person.userId === viewerUserId,
-      })),
-    ],
-    (person) =>
-      byRole(
-        person.organizationRole,
-        "cells" in person ? person : undefined,
-        table.columns.length > 0,
-      ),
-  );
-  const granted = (roles.get(null) ?? [])
+  const list = projectPeopleList(table, viewerUserId);
+  const granted = list.granted
     .flatMap((person) => {
-      if (!("cells" in person)) return [];
       const places = table.columns.flatMap((column, index) => {
         const cell = person.cells[index]!;
         const reached = cell.level !== "none" && cell.level !== "unknown";
@@ -175,13 +128,9 @@ function accessPeople(
   const partial = table.columns.some(({ unread }) => unread);
   const additions = canOfferGrants ? offeredAdditions(table, offers) : [];
   const empty = granted.length === 0 && !partial;
-  const rolesShown = ROLE_ROWS.flatMap(({ role, title, line }) => {
-    const people = roles.get(role);
-    return people === undefined ? [] : [{ role, title, line, people }];
-  });
   return {
     kind: "ready" as const,
-    roles: rolesShown,
+    roles: list.groups,
     grants: granted.slice(0, SHOWN_GRANTS),
     more: granted.slice(SHOWN_GRANTS),
     partial,

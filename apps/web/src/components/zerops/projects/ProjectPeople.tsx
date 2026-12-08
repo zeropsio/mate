@@ -546,9 +546,9 @@ export function useProjectAccessFacts(groupId: string) {
 }
 
 /**
- * The Overview and Access tab read the same project grants (`overviewPeople`) and count the same
- * places' open read requests (`projectReadRequests`); `requests` is absent for a viewer who cannot
- * decide them.
+ * The Overview's Access row counts the list the Access tab draws (`projectPeopleList`) and the
+ * same places' open read requests (`projectReadRequests`); `requests` is absent for a viewer who
+ * cannot decide them.
  */
 export function useOverviewAccess(groupId: string, requests: ReadAccessRead | undefined) {
   const { projects, hidden, base } = useProjectAccessFacts(groupId);
