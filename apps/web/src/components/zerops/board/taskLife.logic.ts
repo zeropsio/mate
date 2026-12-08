@@ -29,7 +29,7 @@ export type WorkLineStops = ReturnType<typeof workLine>["stops"];
 
 /**
  * The Work section a piece of work stands in, as the Board places it, its box aside: where its
- * line is lit. Work whose state HQ leaves unsaid or unknown stands in Working on.
+ * line is lit. Work whose state HQ leaves unsaid or unknown stands in In progress.
  */
 export function workSection(step: Pick<WorkStep, "state" | "cell" | "waits">): WorkState {
   const { lane } = boardWorkPlacement(step.state, step);

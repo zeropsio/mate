@@ -369,9 +369,9 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   Drop ends a linked task when HQ includes `end-task` in the change's `may`. Preview progress matches
   the accepted version to the reported observation for its own repository, change and version.
   Per-work Stage reads HQ's Stage standing, activity and failure. Git Stage CI belongs to
-  the Work's repository and merge commit. Named standing supplies Stop pins. The shared Work
-  activity line uses the reported activity code and renders progress, its start and its reason
-  when HQ supplies those fields.
+  the Work's repository and merge commit. Named standing supplies Stop pins. Busy work shows
+  one activity line, the same on every surface, from one owner (d_72cf8dae). It uses the reported
+  activity code and renders progress, its start and its reason when HQ supplies those fields.
   The first reported failure supplies the status ahead of an ask or activity in the menu,
   conversation, Board and Work bars. In an offered release, a carried Work with HQ's Stage
   fix ask gives the affected Mate's recovery priority for readers who can write to that Mate.
