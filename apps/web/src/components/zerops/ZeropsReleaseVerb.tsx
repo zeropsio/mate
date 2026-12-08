@@ -47,7 +47,9 @@ export function useReleaseOfferFromWork(
 
 /**
  * The door to the next release's review where the projects page draws a project's next step:
- * the same review every other door opens (R1). `label` is the step's own words.
+ * the same review every other door opens (R1). `label` is the step's own words. The page draws it
+ * only where navigation offers the release (`releaseOffers`), so it holds no application's Work:
+ * the review it opens holds that.
  */
 export function ZeropsReleaseVerb({
   groupId,
@@ -56,17 +58,18 @@ export function ZeropsReleaseVerb({
   readonly groupId: string;
   readonly label: string;
 }) {
-  const release = useReleaseOffer(groupId);
-  if (!release.offered && !release.releasing) return null;
+  const { pending } = useFlowVerbs();
+  const openReview = useOpenReview();
+  const releasing = pending.has(flowVerbKey({ kind: "release", groupId }));
   // A card's own solid button, as a change's *Review* is beside it: one look for what waits on you.
   return (
     <Button
       data-zerops-primary-action={REVIEW_RELEASE_LABEL}
       onClick={(event) => {
-        release.onReview(event.currentTarget);
+        openReview({ kind: "release", groupId }, { from: event.currentTarget });
       }}
     >
-      {release.releasing ? flowVerbLabel("release", true) : label}
+      {releasing ? flowVerbLabel("release", true) : label}
     </Button>
   );
 }
