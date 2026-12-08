@@ -38,6 +38,7 @@ export function PlacesView({
   places,
   place,
   fixer,
+  mates,
   drafts,
   stageSetup,
   actions,
@@ -51,6 +52,8 @@ export function PlacesView({
   readonly fixer?:
     | { readonly mate: string; readonly ask: (problem: FixProblem) => void }
     | undefined;
+  /** Dev's Mates, each with its Drafts, Preview and services (`DevMates`). */
+  readonly mates?: ReactNode;
   /** How drafts start, at the foot of the Dev band. */
   readonly drafts: ReactNode;
   readonly stageSetup?: PlaceAction | undefined;
@@ -144,7 +147,14 @@ export function PlacesView({
               title={PLACE_WORDS.dev}
             />
             <Card data-settings-drafts="" size="rows">
-              <PlaceBandColumns start={drafts} />
+              <PlaceBandColumns
+                start={
+                  <>
+                    {mates}
+                    {drafts}
+                  </>
+                }
+              />
             </Card>
           </section>
         ) : stageSetup === undefined ? null : (

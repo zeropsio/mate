@@ -5,6 +5,8 @@ import type {
   PlaceTotals,
   SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
+import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
 import type { ComponentProps } from "react";
 
 import {
@@ -16,6 +18,9 @@ import type {
   SettingsPlaceRow,
   SettingsPlaceState,
 } from "~/components/settingsNext/places/places.logic";
+import { SettingsMateRow } from "~/components/settingsNext/mates/MatesView";
+import { DevMateBlock } from "~/components/settingsNext/places/DevMates";
+import { devServices, mateDevAddresses } from "~/components/settingsNext/places/places.logic";
 import { PlacePageLink } from "~/components/settingsNext/SettingsSubPage";
 import { PlacesDraftSettings } from "~/components/settingsNext/places/PlacesDraftSettings";
 import { PlacesView } from "~/components/settingsNext/places/PlacesView";
@@ -545,6 +550,95 @@ const harbor = {
   ),
 };
 
+const theoUse = (containers: number, cores: number, ram: number, disk: number) => ({
+  containers,
+  cores: { used: cores, limit: 2 },
+  memoryGb: { used: ram, limit: 3.375 },
+  diskGb: { used: disk, limit: 3 },
+});
+const theoService = (
+  serviceId: string,
+  hostname: string,
+  type: string,
+  service: Partial<ZeropsTopologyService>,
+): ZeropsTopologyService => ({
+  serviceId,
+  hostname,
+  type,
+  status: "ACTIVE",
+  group: "runtimes",
+  transient: false,
+  routes: [],
+  ports: [],
+  ...service,
+});
+// Theo's own project as Zahradnictvi's Dev read it: its computer, its Draft pool and its Preview.
+const theoServices = devServices("Theo", {
+  view: {
+    project: { id: "theo-project", name: "Zahradnictvi - Theo" },
+    services: [
+      theoService("theo-stage", "appstage", "bun@1.4", {
+        typeName: "Bun",
+        scaling: { containers: { min: 1, max: 10 } },
+        usage: { ...theoUse(1, 0.04, 0.04, 0), memoryGb: { used: 0.04, limit: 0.5 } },
+      }),
+      theoService("theo-zcp", "zcp", "zcp@1", {
+        group: "infrastructure",
+        usage: theoUse(1, 0.18, 0.68, 2.41),
+      }),
+      theoService("theo-pool", "apppool", "swarm@1", {
+        group: "infrastructure",
+        scaling: { containers: { min: 0, max: 3 } },
+        usage: { ...theoUse(3, 0.11, 0.16, 0.03), memoryGb: { used: 0.16, limit: 1.25 } },
+      }),
+    ],
+    warnings: [],
+    usageRead: true,
+  },
+  liveness: "live",
+  lastReadAt: undefined,
+  error: undefined,
+});
+const theoAddress = (place: "draft" | "preview", host: string, number?: number): AppAddress => ({
+  key: `${place}:${host}`,
+  host,
+  url: `https://${host}`,
+  place,
+  kind: place,
+  mate: { projectId: "theo-project", name: "Theo" },
+  ...(number === undefined ? {} : { change: { repo: "app", number } }),
+  answers: "serves",
+  tab: host,
+  line: [],
+  versionKey: undefined,
+});
+const theo = (
+  <DevMateBlock
+    addresses={mateDevAddresses(
+      [
+        theoAddress("preview", "appstage-3d28-3000.prg1.zerops.app"),
+        theoAddress("draft", "apppool-3d28-4001.prg1.zerops.app", 22),
+      ],
+      "theo-project",
+    )}
+    name="Theo"
+    row={
+      <SettingsMateRow
+        face={{ tint: "sky", state: "done" }}
+        meta="Claude Code signed in · v0.16.480"
+        name="Theo"
+        render={<a href="?state=dev-mates" />}
+        state={{
+          text: "#22 ready to accept",
+          mark: { kind: "change", stop: 2, tone: "own", dropped: false },
+        }}
+        time={<span className="text-foreground tabular-nums">$6.69</span>}
+      />
+    }
+    services={theoServices}
+  />
+);
+
 function PlacesFixture(props: ComponentProps<typeof PlacesView>) {
   return (
     <div className="grid min-h-full grid-cols-[minmax(0,1fr)] md:grid-cols-[435px_minmax(0,1fr)]">
@@ -597,6 +691,7 @@ export default defineFlow<
       ),
     },
     "harbor-failing": harbor,
+    "dev-mates": { ...wizzard, mates: theo },
     fresh: {
       ...example,
       places: [empty],

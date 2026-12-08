@@ -5,16 +5,24 @@ import type {
   ProjectTopologySnapshot,
   SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
-import { offered } from "@t3tools/client-runtime/zerops/appAddresses";
+import { offered, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+import { formatAmount, zeropsServiceRow } from "@t3tools/client-runtime/zerops/serviceMap";
+import { servicePairs } from "@t3tools/client-runtime/zerops/servicePairs";
 import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import type { GroupFlowStop } from "@t3tools/client-runtime/zerops/groupFlow";
 import { environmentTitle, placeLineAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
-import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology";
+import {
+  isPoolServiceType,
+  type ZeropsServiceUsage,
+  type ZeropsTopologyService,
+} from "@t3tools/client-runtime/zerops/topology";
 import type { StageLine } from "@t3tools/client-runtime/zerops/work/stageLine";
 import { gitTokenGuide } from "@t3tools/shared/gitTokenGuide";
 import type { BadgeTone } from "~/components/ui/badge";
 import { domainFaceWords } from "~/components/zerops/addresses/addresses.logic";
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
+import { possessive } from "~/components/zerops/MatePanelPlaces.logic";
+import { placeServiceTable, type PlaceServiceRow } from "~/components/zerops/place/place.logic";
 import { fixProblemOf, placeStateWord } from "~/components/zerops/SidebarProductionChip.logic";
 import { placeLineView } from "~/components/zerops/system/PlaceLine.logic";
 import type { FixProblem } from "~/zerops/fixRequest";
@@ -522,4 +530,119 @@ export function placeResources(snapshot: ProjectTopologySnapshot): PlaceResource
   );
   if (services.length === 0) return undefined;
   return { kind: "known", services, total: resourceTotal(services.map(({ usage }) => usage)) };
+}
+
+/** One service of a Mate's own project as its block in Dev lists it. */
+export interface DevService {
+  readonly row: PlaceServiceRow;
+  /** What it is to the Mate: "Theo's computer", "Draft pool of app", "Preview of app". */
+  readonly role: string | undefined;
+  /** How many containers it runs of what it may: "3 of 0–3 containers", "1 container, fixed". */
+  readonly scaling: string | undefined;
+  /** Its CPU, RAM and Disk, `waiting` while they are read; none where nobody read them. */
+  readonly usage: ZeropsServiceUsage | "waiting" | undefined;
+}
+
+const EN_DASH = "\u2013";
+const containers = (count: number) =>
+  `${String(count)} ${count === 1 ? "container" : "containers"}`;
+
+/**
+ * How a service scales, from its autoscaling envelope (`currentAutoscaling`): the containers it
+ * runs of the range it may run, "1 container, fixed" where the range does not move, its count
+ * alone where the platform states no range; none before either is read.
+ */
+export function serviceScaling(
+  service: Pick<ZeropsTopologyService, "usage" | "scaling">,
+): string | undefined {
+  const range = service.scaling?.containers;
+  const running = service.usage?.containers;
+  if (range === undefined) return running === undefined ? undefined : containers(running);
+  if (range.min === range.max) return `${containers(running ?? range.max)}, fixed`;
+  const span = `${formatAmount(range.min)}${EN_DASH}${formatAmount(range.max)} containers`;
+  return running === undefined ? span : `${String(running)} of ${span}`;
+}
+
+/** A Dev part's name: its dev service's hostname without `pool` or `dev`. */
+const partName = (dev: string) => dev.replace(/(?:pool|dev)$/u, "") || dev;
+
+/**
+ * A Mate's own project's services as Dev lists them, in the application's order: the Mate's
+ * computer (zcp), its Draft pools, its Previews, then every other service in the project's order,
+ * each with its role, its scaling and its use (`placeResources`). None while the services are not
+ * read or where Zerops refused them: an unreadable project lists nothing.
+ */
+export function devServices(
+  mate: string,
+  snapshot: ProjectTopologySnapshot,
+): ReadonlyArray<DevService> | undefined {
+  const view = snapshot.view;
+  if (view === undefined || snapshot.servicesFailure !== undefined) return undefined;
+  const services = view.services;
+  const byHost = new Map(services.map((service) => [service.hostname, service]));
+  const pools = services.filter(({ type }) => isPoolServiceType(type)).map((s) => s.hostname);
+  const { devOf } = servicePairs({ services, pools });
+  const resources = placeResources(snapshot);
+  const usageOf = (serviceId: string): DevService["usage"] =>
+    resources?.kind === "waiting"
+      ? "waiting"
+      : resources?.services.find((service) => service.serviceId === serviceId)?.usage;
+  const { rows } = placeServiceTable({
+    code: [],
+    platform: services.map((service) => zeropsServiceRow(service, "service")),
+    notInZerops: [],
+    mates: true,
+  });
+  const listed = rows.flatMap((row) => {
+    const service = byHost.get(row.hostname);
+    if (service === undefined) return [];
+    const dev = devOf.get(row.hostname);
+    const [rank, role]: readonly [number, string | undefined] = row.platform?.isControlPlane
+      ? [0, possessive(mate, "computer")]
+      : pools.includes(row.hostname)
+        ? [1, `Draft pool of ${partName(row.hostname)}`]
+        : dev !== undefined
+          ? [2, `Preview of ${partName(dev)}`]
+          : [3, undefined];
+    return [
+      {
+        rank,
+        service: {
+          row,
+          role,
+          scaling: serviceScaling(service),
+          usage: usageOf(service.serviceId),
+        },
+      },
+    ];
+  });
+  return listed.toSorted((left, right) => left.rank - right.rank).map(({ service }) => service);
+}
+
+/**
+ * Where a Mate's work is seen in Dev: each of its Drafts that answers, by its change, then its
+ * Preview, each once.
+ */
+export function mateDevAddresses(
+  addresses: ReadonlyArray<AppAddress>,
+  mateProjectId: string,
+): ReadonlyArray<{ readonly key: string; readonly title: string; readonly address: AppAddress }> {
+  const own = addresses.filter(
+    (address) => address.mate?.projectId === mateProjectId && offered(address),
+  );
+  const seen = new Set<string>();
+  return (["draft", "preview"] as const).flatMap((place) =>
+    own.flatMap((address) => {
+      if (address.place !== place || seen.has(address.url)) return [];
+      seen.add(address.url);
+      const number = address.change?.number;
+      const title =
+        place === "preview"
+          ? "Preview"
+          : number === undefined
+            ? "Draft"
+            : `Draft #${String(number)}`;
+      return [{ key: address.key, title, address }];
+    }),
+  );
 }

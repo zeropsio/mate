@@ -13,6 +13,7 @@ export default {
     { id: "wizzard-vault-reading", label: "An Owner's Vault arriving", shows: "running" },
     { id: "wizzard-vault-failed", label: "Production's Vault could not be read", shows: "running" },
     { id: "harbor-failing", label: "Production down beside two Stages", shows: "failing" },
+    { id: "dev-mates", label: "A Mate's Draft, Preview and services in Dev", shows: "running" },
     { id: "fresh", label: "Production is not live yet", shows: "not-deployed" },
     { id: "harbor-dns", label: "A place with a domain waiting for DNS", shows: "failing" },
     { id: "harbor-read-only", label: "A reader of a failing Production", shows: "failing" },

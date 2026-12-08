@@ -18,6 +18,7 @@ import type { PlaceAddresses, ProjectTopologySnapshot } from "@t3tools/client-ru
 import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
 
 import {
+  devServices,
   placeFirstAddresses,
   placeBands,
   placeOf,
@@ -479,4 +480,100 @@ it("SNL20: A Git Stage that delivers to several repositories says who can read e
   expect(stage?.querySelector("a[data-settings-place-standing]")).toBeNull();
   expect(readers).toHaveLength(2);
   expect(new Set(readers).size).toBe(2);
+});
+
+const theosProject = (usageRead: boolean, extra: Partial<ProjectTopologySnapshot> = {}) => {
+  const running = (containers: number) => ({
+    containers,
+    cores: { used: 0.1, limit: 1 },
+    memoryGb: { used: 0.2, limit: 0.5 },
+    diskGb: { used: 0.1, limit: 1 },
+  });
+  return {
+    ...topology(
+      [
+        { ...service("svc-db", "db"), type: "postgresql@16", group: "data" },
+        {
+          ...service("svc-stage", "appstage"),
+          scaling: { containers: { min: 1, max: 10 } },
+          usage: running(1),
+        },
+        {
+          ...service("svc-zcp", "zcp"),
+          type: "zcp@1",
+          group: "infrastructure",
+          usage: running(1),
+        },
+        {
+          ...service("svc-pool", "apppool"),
+          type: "swarm@1",
+          group: "infrastructure",
+          scaling: { containers: { min: 0, max: 3 } },
+          usage: running(3),
+        },
+        { ...service("svc-api", "api"), scaling: { containers: { min: 1, max: 1 } } },
+      ],
+      usageRead,
+    ),
+    ...extra,
+  } satisfies ProjectTopologySnapshot;
+};
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | return listed.toSorted((left, right) => left.rank - right.rank).map(({ service }) => service); → return listed.map(({ service }) => service);
+it("SNL+1: A Mate's block in Dev lists its own project's services in the application's order, its computer, its Draft pools, its Previews, then the rest, each with its role and how it scales; breaks: the Preview stands above the Mate's computer or a pool loses its role", () => {
+  const listed = devServices("Theo", theosProject(true));
+  expect(listed?.map(({ row, role, scaling }) => [row.hostname, role, scaling])).toEqual([
+    ["zcp", "Theo's computer", "1 container"],
+    ["apppool", "Draft pool of app", "3 of 0\u20133 containers"],
+    ["appstage", "Preview of app", "1 of 1\u201310 containers"],
+    ["db", undefined, undefined],
+    ["api", undefined, "1 container, fixed"],
+  ]);
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | resources?.kind === "waiting" → resources?.kind !== "known"
+it("SNL+2: A service of a Mate's project whose use was not read shows no meters, never zeros; breaks: a Mate whose project's stats were refused shows empty meters for every service", () => {
+  const refused = devServices("Theo", theosProject(false, { error: "Zerops refused the stats." }));
+  expect(refused?.map(({ usage }) => usage)).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ]);
+  const read = devServices("Theo", theosProject(true));
+  expect(
+    read?.map(({ row, usage }) => [
+      row.hostname,
+      typeof usage === "object" ? usage.containers : usage,
+    ]),
+  ).toEqual([
+    ["zcp", 1],
+    ["apppool", 3],
+    ["appstage", 1],
+    ["db", undefined],
+    ["api", undefined],
+  ]);
+  expect(devServices("Theo", theosProject(false))?.[0]?.usage).toBe("waiting");
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (view === undefined || snapshot.servicesFailure !== undefined) return undefined; → if (view === undefined) return undefined;
+it("SNL+3: A Mate whose project cannot be read lists no services in Dev; breaks: a refused project still lists the services held from an earlier read", () => {
+  expect(
+    devServices("Theo", {
+      view: undefined,
+      liveness: undefined,
+      lastReadAt: undefined,
+      error: undefined,
+    }),
+  ).toBeUndefined();
+  expect(
+    devServices(
+      "Theo",
+      theosProject(true, {
+        error: "Zerops refused the services list.",
+        servicesFailure: "Zerops refused the services list.",
+      }),
+    ),
+  ).toBeUndefined();
 });

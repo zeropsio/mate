@@ -414,6 +414,33 @@ export const leaseDevServersIn = (
   envelope?.leases?.find((lease) => lease.alias === alias)?.devServers;
 
 /**
+ * One service as a row of its own, whatever pairs it: the map folds a preview under its dev
+ * partner, while a Mate's own project lists each of its services (Places › Dev).
+ */
+export function zeropsServiceRow(
+  entry: ZeropsTopologyService,
+  kind: ZeropsServiceRowKind,
+): ZeropsServiceRow {
+  const isPool = isPoolServiceType(entry.type);
+  // A pool's ports are its slots', balanced over every container: nobody's workspace.
+  const portLabel = isPool ? undefined : zeropsPortLabel(entry);
+  const isControlPlane = isZcpServiceType(entry.type);
+  return {
+    isControlPlane,
+    kind,
+    service: entry,
+    statusLabel: zeropsStatusWord(entry.status),
+    statusNeedsWord: serviceStatusNeedsWord(entry),
+    typeLabel: zeropsTypeLabel(entry.type),
+    ...(isControlPlane ? {} : { typeShort: isPool ? POOL_TYPE_SHORT : zeropsTypeShort(entry) }),
+    ...(isControlPlane || portLabel === undefined ? {} : { portLabel }),
+    dashboardUrl: serviceDashboardUrl(entry.serviceId),
+    metrics: zeropsServiceMetrics(entry.usage, entry.scaling),
+    ...withKey("trends", zeropsUsageTrends(entry.history)),
+  };
+}
+
+/**
  * The map to render, or undefined when there is nothing to render at all —
  * `useProjectTopology` has not produced a view yet (no session, no resolved
  * project, or the first read still in flight).
@@ -443,26 +470,8 @@ export function buildZeropsServiceMap(
   // its real hostname, as every other service does.
   const isPart = (entry: ZeropsTopologyService): boolean =>
     isPoolServiceType(entry.type) || stageOf.has(entry.hostname);
-  const rowOf = (entry: ZeropsTopologyService): ZeropsServiceRow => {
-    const isPool = isPoolServiceType(entry.type);
-    const kind: ZeropsServiceRowKind = isPart(entry) ? "part" : "service";
-    // A pool's ports are its slots', balanced over every container: nobody's workspace.
-    const portLabel = isPool ? undefined : zeropsPortLabel(entry);
-    const isControlPlane = isZcpServiceType(entry.type);
-    return {
-      isControlPlane,
-      kind,
-      service: entry,
-      statusLabel: zeropsStatusWord(entry.status),
-      statusNeedsWord: serviceStatusNeedsWord(entry),
-      typeLabel: zeropsTypeLabel(entry.type),
-      ...(isControlPlane ? {} : { typeShort: isPool ? POOL_TYPE_SHORT : zeropsTypeShort(entry) }),
-      ...(isControlPlane || portLabel === undefined ? {} : { portLabel }),
-      dashboardUrl: serviceDashboardUrl(entry.serviceId),
-      metrics: zeropsServiceMetrics(entry.usage, entry.scaling),
-      ...withKey("trends", zeropsUsageTrends(entry.history)),
-    };
-  };
+  const rowOf = (entry: ZeropsTopologyService): ZeropsServiceRow =>
+    zeropsServiceRow(entry, isPart(entry) ? "part" : "service");
 
   // A dev pool is a runtime kind: it reads with the app's parts, never as infrastructure.
   const groupOf = (entry: ZeropsTopologyService): ZeropsTopologyGroup =>

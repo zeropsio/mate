@@ -286,6 +286,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "computeSpend",
       "placeSpend",
       "spendState",
+      "spendTotal",
       "joinSpend",
       "placeTotals",
       "spendPartsOf",

@@ -44,13 +44,14 @@ export interface PlaceServiceRow {
  * A place's services as one table: its code services first, in their order, each joined with the
  * platform's row of the same hostname; then every other service the platform lists there — a
  * database, a cache, a bucket — in the platform's order. The control plane is the Mate's, not the
- * place's.
+ * place's: it stands only where the place is a Mate's own project (`mates`), as its computer.
  */
 export function placeServiceRows(
   code: ReadonlyArray<StopServiceRow>,
   platform: ReadonlyArray<ZeropsServiceRow> | undefined,
+  mates = false,
 ): ReadonlyArray<PlaceServiceRow> {
-  const listed = (platform ?? []).filter((row) => !row.isControlPlane);
+  const listed = (platform ?? []).filter((row) => mates || !row.isControlPlane);
   const byHost = new Map(listed.map((row) => [row.service.hostname, row]));
   const codeHosts = new Set(code.map((row) => row.hostname));
   const of = (hostname: string, row: ZeropsServiceRow | undefined, own?: StopServiceRow) => ({
@@ -79,13 +80,15 @@ export function placeServiceTable(input: {
   readonly platform: ReadonlyArray<ZeropsServiceRow> | undefined;
   /** What the setup files declare and the stop's list lacks (`notInZerops`). */
   readonly notInZerops: ReadonlyArray<string>;
+  /** The place is a Mate's own project (Dev), whose control plane is the Mate's computer. */
+  readonly mates?: boolean;
 }): {
   readonly rows: ReadonlyArray<PlaceServiceRow>;
   readonly slots: ReadonlyArray<string>;
 } {
   const listed = new Set((input.platform ?? []).map((row) => row.service.hostname));
   const lacking = new Set(input.notInZerops.filter((hostname) => !listed.has(hostname)));
-  const rows = placeServiceRows(input.code, input.platform).map((row) => {
+  const rows = placeServiceRows(input.code, input.platform, input.mates).map((row) => {
     if (!lacking.has(row.hostname)) return row;
     const job = row.code?.job;
     const open = job !== undefined && (jobInFlight(job) || job.state === "unresolved");

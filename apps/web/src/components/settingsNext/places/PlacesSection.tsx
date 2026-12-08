@@ -28,6 +28,7 @@ import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 
+import { DevMates } from "./DevMates";
 import { PlaceInformation } from "./PlaceInformation";
 import { PlacesView } from "./PlacesView";
 import { placeSubPage, placesOffers, type SettingsPlaceRow } from "./places.logic";
@@ -205,6 +206,7 @@ export function PlacesSection({
         }
         groupId={groupId}
         information={PlaceInformation}
+        mates={<DevMates application={application} groupId={groupId} />}
         place={place}
         places={rows}
         read={application.groupRead}

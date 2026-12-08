@@ -202,6 +202,7 @@ export {
   spendPartsOf,
   spendProjectIdsOf,
   spendState,
+  spendTotal,
   tokenSpendQuery,
   usageCostsHidden,
   type ComputeSpendRead,
