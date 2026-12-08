@@ -34,6 +34,7 @@ import { CrewTryIt } from "../zerops/crew/CrewTryIt";
 import type { OutcomeModel } from "./conversation.logic";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import {
+  replyPictures,
   resultPictures,
   stripShowsFiles,
   resultRows,
@@ -578,13 +579,17 @@ function Report({
   const read = useRunResultFacts(outcome);
   const now = facts ?? read;
   const rows = useMemo(() => resultRows(outcome, now), [now, outcome]);
-  // The pictures the run took, once: none where its words show the ones the Mate chose.
+  // The pictures the run took, once: none where its words show the ones the Mate chose, and no
+  // page of a site whose change's card draws it (`replyPictures`).
   const hasWorkspace = files !== null;
   const pictures = useMemo(() => {
     if (wordsShowPictures || part === "work") return [];
     const all = resultPictures(outcome);
-    return hasWorkspace ? all : all.filter((picture) => picture.kind === "check");
-  }, [hasWorkspace, outcome, part, wordsShowPictures]);
+    return replyPictures(
+      hasWorkspace ? all : all.filter((picture) => picture.kind === "check"),
+      rows,
+    );
+  }, [hasWorkspace, outcome, part, rows, wordsShowPictures]);
   // What the result draws of them, for the work's steps to leave to it (`resultStripFiles`).
   const drawn = useMemo(() => stripShowsFiles(pictures), [pictures]);
   useEffect(() => {

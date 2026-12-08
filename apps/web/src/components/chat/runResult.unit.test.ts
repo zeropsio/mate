@@ -16,7 +16,13 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { expect, it } from "vite-plus/test";
 
-import { changeRow, chatStandingRow, type ResultFacts } from "./runResult.logic";
+import {
+  changeRow,
+  chatStandingRow,
+  replyPictures,
+  type ResultFacts,
+  type ResultPicture,
+} from "./runResult.logic";
 
 const reader = { mateName: "Opal", userId: "ada", person: () => "Ada", clock: () => "15:19" };
 
@@ -150,4 +156,31 @@ it("CS21: The author of a Draft HQ offers Accept and merge before Accept gets on
         }
       : accept?.kind,
   ).toEqual({ presses: [["accept-merge", "primary"]], quiet: ["ask-to-change", "drop"] });
+});
+
+// witness: apps/web/src/components/chat/runResult.logic.ts |   return rows.some((row) => row.change !== undefined) →   return rows.some((row) => row.change === undefined)
+it("CS+1: A reply whose run left a change draws no page its run checked under its words, only the files the Mate looked at: the change's card under it carries the site's one picture; breaks: the reply draws a small picture of the Draft's site and the card right under it draws the same site again", () => {
+  const draft = chatStandingRow(
+    navigationStandingLiteral(2, "Weather dashboard", standingLiterals.ready),
+    "app",
+    reader,
+  );
+  if (draft === null) throw new Error("no change row");
+  const pictures: ReadonlyArray<ResultPicture> = [
+    {
+      kind: "check",
+      key: "take-1",
+      src: "mate-asset:take-1",
+      caption: "/",
+      page: "apppool-3d0d-4001.prg1.zerops.app/",
+      device: null,
+      failed: false,
+      ratio: 1.6,
+      label: "/ in the browser",
+    },
+    { kind: "file", key: "file-1", path: "shots/home.png", name: "home.png", label: "home.png" },
+  ];
+  const keys = (rows: Parameters<typeof replyPictures>[1]) =>
+    replyPictures(pictures, rows).map(({ key }) => key);
+  expect([keys([draft]), keys([])]).toEqual([["file-1"], ["take-1", "file-1"]]);
 });

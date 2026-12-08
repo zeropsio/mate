@@ -1091,6 +1091,21 @@ export function resultPictures(outcome: OutcomeModel): ReadonlyArray<ResultPictu
 }
 
 /**
+ * The pictures under a reply's words. A run that left a change leaves its site to that change's
+ * card, whose preview is the site's one picture: the pages it checked stand there, and only the
+ * files the Mate looked at stand under the words. Layout only: which block draws the site, over
+ * the rows the reply already holds.
+ */
+export function replyPictures<Picture extends { readonly kind: "check" | "file" }>(
+  pictures: ReadonlyArray<Picture>,
+  rows: ReadonlyArray<{ readonly change?: object }>,
+): ReadonlyArray<Picture> {
+  return rows.some((row) => row.change !== undefined)
+    ? pictures.filter((picture) => picture.kind === "file")
+    : pictures;
+}
+
+/**
  * The words show a picture: the Mate chose what to show, and its result shows none again
  * (`TurnReport.wordsShowPictures`).
  */
