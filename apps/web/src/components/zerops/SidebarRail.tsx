@@ -64,7 +64,6 @@ import {
   ownerMark,
   type BadgeSeat,
 } from "./SidebarMateRow.logic";
-import { useCrewRows } from "./crew/SidebarCrewMinis";
 import { ProjectCluster } from "./SidebarProjectCluster";
 import {
   comingDot,
@@ -79,6 +78,7 @@ import {
 } from "./SidebarRail.logic";
 import { SidebarWaitingCount, type WaitLabels } from "./SidebarWaiting";
 import { isMateWait, type WaitingItem, type WaitingMateItem } from "~/zerops/waiting.logic";
+import { useMateWaits } from "~/zerops/useNeedsYou";
 import { Button } from "../ui/button";
 import { Text } from "~/components/ui/text";
 
@@ -143,24 +143,9 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
   const folds = useMenuFolds((state) => state.folds);
   const fold = useMenuFolds((state) => state.fold);
   const waitsOnViewer = useWaitsOnViewer();
-  // Each Mate's crew, as the menu's rows read it: a crew's question leads its project's faces. As a
-  // string, so the tiles are made again only when whose crew asks changed.
-  const crewRows = useCrewRows(
-    useMemo(
-      () =>
-        candidates.map((candidate) => ({
-          projectId: candidate.project.id,
-          mine: waitsOnViewer(candidate.project.id),
-          read: undefined,
-        })),
-      [candidates, waitsOnViewer],
-    ),
-  );
-  const crewAsking = [...crewRows]
-    .flatMap(([projectId, facts]) => (facts.asks ? [projectId] : []))
-    .join("\n");
+  // What waits on the reader through each Mate (`needsYou.byMate`): it leads its project's faces.
+  const mateWaits = useMateWaits();
   const mates = useMemo(() => {
-    const crewAsks = new Set(crewAsking.split("\n"));
     // Each Mate's own wait, the first the list says of it: what its conversation waits for.
     const waits = new Map<string, WaitingMateItem>();
     for (const item of waiting)
@@ -207,8 +192,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
           ...leadReading({
             projectId: id,
             activity,
-            waitsOnViewer: mine,
-            crewAsks: crewAsks.has(id),
+            waits: mateWaits(id),
             freeAutomated: mateAutomation(candidate.project.hq?.mate)?.task === null,
           }),
           waits: held,
@@ -226,7 +210,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
     activityOf,
     candidates,
     comingOf,
-    crewAsking,
+    mateWaits,
     ownerOf,
     projectName,
     shown,

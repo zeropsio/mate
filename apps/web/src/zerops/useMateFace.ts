@@ -1,22 +1,14 @@
 /**
  * One Mate's face where no menu row hands its facts over — the top bar of its chat: read from the
- * same records the row reads (its activity, its row's up, whose it is, its change's review, its
- * life), so the two wear the same face at the same moment (`mateFace`).
+ * same records the row reads (its activity, its row's up, whose it is, its changes waiting on the
+ * reader in Needs you, its life), so the two wear the same face at the same moment (`mateFace`).
  */
-import {
-  mateDeletionOfProject,
-  mateGoing,
-  changeWorkKey,
-  shownHqAppChangesAtom,
-  shownHqNavigationAtom,
-} from "@t3tools/client-runtime/data";
+import { mateDeletionOfProject, mateGoing } from "@t3tools/client-runtime/data";
 import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
 import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
-import { readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { useMemo } from "react";
 
 import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { mateActivityAtom } from "./mateActivityAtoms";
@@ -26,6 +18,7 @@ import { useInventoryRead } from "./inventoryContext";
 import { useMateFaceWatch } from "./useMateMoments";
 import { useAccountOrgId, useProjection } from "./accountData";
 import { useNowMs } from "./useNowMs";
+import { useMateWaitingChanges } from "./useNeedsYou";
 import { useHqProjectPerson } from "./useZeropsMateOwners";
 
 const NO_ACTIVITY = Atom.make<ZeropsAgentActivity | undefined>(undefined);
@@ -48,26 +41,8 @@ export function useMateFaceFacts(
   );
   const mine = useHqProjectPerson(projectId ?? "")?.waitsOnViewer === true;
   const project = useInventoryRead()?.projects.find((entry) => entry.id === projectId);
-  const groupId = readZeropsMembership(project).groupId;
-  const reviewWaitsAtom = useMemo(
-    () =>
-      Atom.make((get) => {
-        if (groupId === undefined || projectId === undefined) return false;
-        const asks = get(shownHqNavigationAtom).structure?.apps.find(
-          (app) => app.id === groupId,
-        )?.asks;
-        return (
-          asks !== undefined &&
-          (get(shownHqAppChangesAtom)[groupId] ?? []).some(
-            (change) =>
-              change.mateProjectId === projectId &&
-              Object.hasOwn(asks, changeWorkKey(change.repo, change.number)),
-          )
-        );
-      }),
-    [groupId, projectId],
-  );
-  const reviewWaits = useAtomValue(reviewWaitsAtom);
+  // Its changes that wait on the reader, as Needs you holds them for it.
+  const reviewWaits = useMateWaitingChanges(projectId).size > 0;
   const deleting = project !== undefined && mateGoing(mateDeletionOfProject(project));
   const nowMs = useNowMs();
   const connected = mate?.connected ?? false;
