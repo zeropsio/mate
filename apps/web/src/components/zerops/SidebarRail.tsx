@@ -78,7 +78,7 @@ import {
 } from "./SidebarRail.logic";
 import { SidebarWaitingCount, type WaitLabels } from "./SidebarWaiting";
 import { isMateWait, type WaitingItem, type WaitingMateItem } from "~/zerops/waiting.logic";
-import { useMateWaits } from "~/zerops/useNeedsYou";
+import { useNeedsYouByMate } from "~/zerops/useNeedsYou";
 import { Button } from "../ui/button";
 import { Text } from "~/components/ui/text";
 
@@ -144,7 +144,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
   const fold = useMenuFolds((state) => state.fold);
   const waitsOnViewer = useWaitsOnViewer();
   // What waits on the reader through each Mate (`needsYou.byMate`): it leads its project's faces.
-  const mateWaits = useMateWaits();
+  const needsByMate = useNeedsYouByMate();
   const mates = useMemo(() => {
     // Each Mate's own wait, the first the list says of it: what its conversation waits for.
     const waits = new Map<string, WaitingMateItem>();
@@ -192,7 +192,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
           ...leadReading({
             projectId: id,
             activity,
-            waits: mateWaits(id),
+            waits: needsByMate[id]?.count ?? 0,
             freeAutomated: mateAutomation(candidate.project.hq?.mate)?.task === null,
           }),
           waits: held,
@@ -210,7 +210,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
     activityOf,
     candidates,
     comingOf,
-    mateWaits,
+    needsByMate,
     ownerOf,
     projectName,
     shown,

@@ -13,7 +13,7 @@ import { useMemo } from "react";
 import { useSidebarReveal } from "~/zerops/sidebarReveal";
 import { useMateRowActivity } from "~/zerops/useMenuMateReadings";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
-import { useMateWaits } from "~/zerops/useNeedsYou";
+import { useNeedsYouByMate } from "~/zerops/useNeedsYou";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 
 import type { ClusterFace } from "./SidebarProjectCluster";
@@ -41,7 +41,7 @@ export function useProjectMarkFaces(
   const rows = useMemo(() => heldCandidates(listing).rows, [listing]);
   const order = useSidebarReveal((state) => state.mateOrder);
   const activityOf = useMateRowActivity(useMatesActivity(true));
-  const mateWaits = useMateWaits();
+  const needsByMate = useNeedsYouByMate();
   const mateRows = useProjection(orgMateRows, useAccountOrgId(), NO_MATE_ROWS);
   const members = useMemo(() => {
     const place = (projectId: string) => {
@@ -56,7 +56,7 @@ export function useProjectMarkFaces(
     leadReading({
       projectId: row.project.id,
       activity: activityOf(row),
-      waits: mateWaits(row.project.id),
+      waits: needsByMate[row.project.id]?.count ?? 0,
       freeAutomated: mateAutomation(row.project.hq?.mate)?.task === null,
     }),
   );
