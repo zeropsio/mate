@@ -320,7 +320,7 @@ it("CA34: The card and head count the same pieces, carrying forward work added a
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     (need) => need.taskId === task.id && REVIEW_WAIT.has(need.kind), →     (need) => REVIEW_WAIT.has(need.kind),
-it("CA52: A piece's sheet times its Built from its latest attempt's start to when it came to be accepted, and tells its history oldest first from its own moments; breaks: another piece's wait to be accepted ends this one's Built, so it reads built before it was", () => {
+it("CA52: A piece's sheet times its Worked step from its latest attempt's start to when it came to be accepted, and tells its history oldest first from its own moments; breaks: another piece's wait to be accepted ends this one's Worked step, so it reads built before it was", () => {
   const names = { builder: "Edda", lead: "Nell", mate: "Lark", person: "you" };
   const piece = task(2, "review", {
     source: "lead",

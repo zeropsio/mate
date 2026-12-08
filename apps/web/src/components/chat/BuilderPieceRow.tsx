@@ -1,14 +1,14 @@
 /**
  * A builder's piece in its own conversation, read from the crew's board the conversation carries
- * (`CrewTimelineContext`). Its Build counts the seconds while it builds.
+ * (`CrewTimelineContext`). Its Work counts the seconds while it builds.
  *
  * - One the person's message opened (`builderPieceProcess`) stands under the turn that message
- *   began: Build by the builder, its check on the builder's part, then Open a Draft by the Mate — a
+ *   began: Work by the builder, its check on the builder's part, then Open a Draft by the Mate — a
  *   builder opens no Draft. Its ··· holds Drop it (the crew's `discard`) until it lands, for a
  *   reader the crew's door lets. Once the Mate's open Draft carries it (`pieceDraft`), that Draft
  *   is its card (`ChangeWorkCard`): numbered, its Accept, the Draft's site and "Ask <builder> to
  *   change it" there.
- * - One it was handed (`handedPieceProcess`) stands at its chapter's foot as its own card: Build by
+ * - One it was handed (`handedPieceProcess`) stands at its chapter's foot as its own card: Work by
  *   the builder, then the person's Review. Its title opens its sheet; Accept adds it to the task's
  *   work (`land`), Open its site opens its sheet, and Ask <builder> to change it leaves the piece
  *   named in this conversation's composer.
@@ -86,7 +86,7 @@ export function BuilderPieceRow({
   const who = environmentId === null ? null : zeropsMateAt(directory, environmentId);
   const mate = who?.kind === "mate" ? who.mate : null;
   const builder = crew?.crewmate.profile ?? null;
-  // Build's time moves on by the second while the piece builds.
+  // Work's time moves on by the second while the piece builds.
   const nowMs = useSecondsNowMs(task !== undefined && builderPieceBuilds(task));
   const open = task !== undefined && !CREW_FINISHED_TASK_STATES.has(task.state);
   const { snapshot } = useCrewValue(environmentId);

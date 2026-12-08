@@ -238,8 +238,12 @@ export const NEED_WORDS = {
  */
 export const PROCESS_STEP_WORDS = {
   plan: "Plan",
-  build: "Build",
-  built: "Built",
+  /**
+   * The Mate's own step, making the change: the word its run says ("worked 6m"). Never "Build",
+   * which names a pipeline's build (`BUILD_PHASE_WORDS`, Stage build) in the same steps.
+   */
+  build: "Work",
+  built: "Worked",
   openDraft: "Open a Draft",
   draftOpened: "Draft opened",
   notDraftYet: WORK_GROUP_WORDS.notDraftYet,

@@ -63,7 +63,7 @@ const facts = (
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewWork.ts | if (proposed.length > 0) → if (proposed.length > 1)
-it("CA37: A run whose lead proposed its plan is the person's plan with every proposed piece and its builder; once accepted Plan stands done and Build holds one row per piece; breaks: the plan waits with no Accept, or a proposed piece is missing from it", () => {
+it("CA37: A run whose lead proposed its plan is the person's plan with every proposed piece and its builder; once accepted Plan stands done and Work holds one row per piece; breaks: the plan waits with no Accept, or a proposed piece is missing from it", () => {
   const proposed = crewWorkProcess(
     facts([task("t1", "proposed")], [need("plan", { handle: lead.handle })]),
   );
@@ -128,7 +128,7 @@ it("CA38: A piece waits on the person where the run's standing places it: a ques
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewWork.ts | (row) => row.kind === "question" && row.taskId === null && row.handle === leadRow?.handle, → (row) => row.kind === "question" && row.taskId !== null && row.handle === leadRow?.handle,
-it("CA39: The lead's own question for the person is a need of the step at work, under Plan while it plans and at the top of Build while pieces are built; breaks: the lead waits on the person and the card offers nothing to answer", () => {
+it("CA39: The lead's own question for the person is a need of the step at work, under Plan while it plans and at the top of Work while pieces are built; breaks: the lead waits on the person and the card offers nothing to answer", () => {
   const asks = need("question", { handle: lead.handle, text: "One flat fee or per item?" });
   const expected = {
     needs: [{ kind: "question", asker: { id: lead.handle }, question: { id: asks.id } }],
@@ -154,7 +154,7 @@ it("CA40: A run paused, at its limit, stopped or ended is no moment of the task'
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     inCode === total && →     inCode > 0 &&
-it("CA56: A running run with every piece in its Mate's code and nothing asked is built and waits for its finish: its lead's, with the person's Finish behind ··· as the way out, or with no lead the person's own step; one with a piece still to come builds on; breaks: Build spins with every piece in and nothing on the card ends the run", () => {
+it("CA56: A running run with every piece in its Mate's code and nothing asked is built and waits for its finish: its lead's, with the person's Finish behind ··· as the way out, or with no lead the person's own step; one with a piece still to come builds on; breaks: Work spins with every piece in and nothing on the card ends the run", () => {
   const may = { stop: true, finish: true };
   const led = crewWorkProcess(facts([task("t1", "landed"), task("t2", "landed")]));
   const building = crewWorkProcess(facts([task("t1", "landed"), task("t2", "working")]));

@@ -144,7 +144,7 @@ type WorkMoment =
   | { readonly at: "planning"; readonly needs?: ReadonlyArray<ProcessNeed> | undefined }
   /**
    * The crew's lead proposed a plan: the person accepts it. Proposed while the crew already
-   * builds, Build runs under it with the pieces under way (`built`).
+   * builds, Work runs under it with the pieces under way (`built`).
    */
   | {
       readonly at: "plan";
@@ -165,7 +165,7 @@ type WorkMoment =
       readonly needs?: ReadonlyArray<ProcessNeed> | undefined;
     }
   /**
-   * Built; the Mate is opening its Draft. A crew's run whose pieces are all in waits for its finish
+   * Worked; the Mate is opening its Draft. A crew's run whose pieces are all in waits for its finish
    * first: by its lead (`lead`), the person's Finish behind ··· only a fallback; with no lead, the
    * person's step (`person`). A crew run already finishing names none.
    */
@@ -290,7 +290,7 @@ export type WorkProcess = {
   /** The person whose steps the person's steps are: who accepts it. */
   readonly owner: ProcessPerson;
   readonly crew?: ProcessCrew | undefined;
-  /** A builder's own piece on its part: Build is the builder's, then its check on the part. */
+  /** A builder's own piece on its part: Work is the builder's, then its check on the part. */
   readonly part?: ProcessPart | undefined;
 } & WorkMoment;
 
@@ -870,7 +870,7 @@ const doneCount = (parts: ReadonlyArray<{ readonly state: string }>) =>
   parts.filter(({ state }) => state === "done").length;
 
 /**
- * What changed ›, on the step that stands for the work's code at each stop until it is live: Built
+ * What changed ›, on the step that stands for the work's code at each stop until it is live: Worked
  * on a Draft, Accepted, Merge, In main.
  */
 const whatChanged: ProcessPress = {
@@ -1038,7 +1038,7 @@ function acceptDraft(work: DraftWork, reader: ProcessReader, changer: string): P
 }
 
 /**
- * A builder's own piece through to its Draft: Build by the builder, its check on its part, then the
+ * A builder's own piece through to its Draft: Work by the builder, its check on its part, then the
  * Mate opens the Draft, and the Draft waits for the person's Accept. Its other moments are any
  * work's.
  */
@@ -1110,7 +1110,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
             time: reader.clock(plan.at),
           }),
         ];
-  /** Build's rows: the needs no piece holds first, then the pieces; of them only one opens. */
+  /** Work's rows: the needs no piece holds first, then the pieces; of them only one opens. */
   const buildRows = (
     pieces: ReadonlyArray<ProcessPiece>,
     needs: ReadonlyArray<ProcessNeed>,
@@ -1538,7 +1538,7 @@ function crewSetupSteps(
 }
 
 /**
- * A piece's own steps: Build by its builder, with the owner's Review ahead of it, then the owner's
+ * A piece's own steps: Work by its builder, with the owner's Review ahead of it, then the owner's
  * Review with Accept once built.
  */
 function pieceSteps(piece: PieceProcess, reader: ProcessReader): ReadonlyArray<ProcessStepView> {

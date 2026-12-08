@@ -60,7 +60,7 @@ const buildStep = (steps: ReadonlyArray<ProcessStepView>) => {
 };
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | look: index === 0 ? "primary" : "secondary", → look: index === 0 ? "secondary" : "primary",
-it("WSA97: A Draft ready to accept is its owner's step right after Built, with Accept as its one filled press; breaks: the person must look elsewhere to accept, or Accept reads as a side press", () => {
+it("WSA97: A Draft ready to accept is its owner's step right after Worked, with Accept as its one filled press; breaks: the person must look elsewhere to accept, or Accept reads as a side press", () => {
   const { steps, current } = processSteps(draft, reader(dana));
   expect(steps.map(({ kind }) => kind)).toEqual(["step", "person"]);
   expect(steps[0]).toMatchObject({ kind: "step", mark: "done" });

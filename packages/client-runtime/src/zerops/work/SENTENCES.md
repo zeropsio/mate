@@ -94,7 +94,7 @@ next: WSA156
 - WSA93 — Work progress follows the current check, Stage and carried release without borrowing steps from another release
 - WSA95 — A Down or Stopped Production line keeps its status and names the in-flight release and its requester beneath it
 - WSA96 — The Work ladder lights In progress, In review, Merged or Live at the phase HQ records. Backlog is unlit, a project without a Mate production release has three stops, and ended work has no ladder
-- WSA97 — A Draft ready to accept is its owner's step right after Built, with Accept as its one filled press; breaks: the person must look elsewhere to accept, or Accept reads as a side press
+- WSA97 — A Draft ready to accept is its owner's step right after Worked, with Accept as its one filled press; breaks: the person must look elsewhere to accept, or Accept reads as a side press
 - WSA98 — Someone else's Draft is a waiting step naming who it waits on, with no press; breaks: a colleague is offered Accept on work that is not theirs
 - WSA99 — Of a step's waiting rows only one opens: the piece the person began answering, else the one waiting longest; breaks: a newer ask jumps ahead of an older one, or a half-answered piece folds away
 - WSA100 — A failed check opens under its piece with a press asking its builder to fix it, and its step becomes the reader's; breaks: a failure waits unseen in a closed row
