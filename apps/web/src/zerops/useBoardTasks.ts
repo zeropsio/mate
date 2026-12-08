@@ -56,18 +56,15 @@ export interface TakenTaskConversation {
 const NO_TAKEN: ReadonlyMap<string, TakenTaskConversation> = new Map();
 
 /**
- * Each task the reader's Mates hold taken (HQ's navigation, `taken`) whose conversation one of the
- * Mate's rows this page's own socket holds carries (`mateTakenTasksAtom`), by the task: where its
- * conversation opens. A taken task none carries, or whose Mate this page is not linked to, has none.
+ * Each task the Board's rows name taken into a Mate (`mates`: those Mates' project ids, sorted and
+ * joined by ","), whose conversation one of the Mate's rows this page's own socket holds carries
+ * (`mateTakenTasksAtom`), by the task: where its conversation opens. A taken task none carries,
+ * or whose Mate this page is not linked to, has none.
  */
-export const takenConversationsAtom = Atom.make(
-  (get): ReadonlyMap<string, TakenTaskConversation> => {
-    const placements = get(hqPlacementsAtom);
-    if (placements === null) return NO_TAKEN;
+export const takenConversationsAtom = Atom.family((mates: string) =>
+  Atom.make((get): ReadonlyMap<string, TakenTaskConversation> => {
     const found = new Map<string, TakenTaskConversation>();
-    for (const [projectId, placement] of placements) {
-      const taken = placement.mate?.taken;
-      if (taken === undefined || taken.length === 0) continue;
+    for (const projectId of mates === "" ? [] : mates.split(",")) {
       const at = get(hqMateOverviewAtom(projectId))?.identity?.environmentId;
       if (at === undefined) continue;
       const environmentId = EnvironmentId.make(at);
@@ -78,22 +75,22 @@ export const takenConversationsAtom = Atom.make(
         });
     }
     return found.size === 0 ? NO_TAKEN : found;
-  },
-).pipe(
-  Atom.withEquality(
-    (
-      a: ReadonlyMap<string, TakenTaskConversation>,
-      b: ReadonlyMap<string, TakenTaskConversation>,
-    ) =>
-      a.size === b.size &&
-      [...a].every(([taskId, at]) => {
-        const other = b.get(taskId);
-        return (
-          other?.environmentId === at.environmentId && other.conversationId === at.conversationId
-        );
-      }),
+  }).pipe(
+    Atom.withEquality(
+      (
+        a: ReadonlyMap<string, TakenTaskConversation>,
+        b: ReadonlyMap<string, TakenTaskConversation>,
+      ) =>
+        a.size === b.size &&
+        [...a].every(([taskId, at]) => {
+          const other = b.get(taskId);
+          return (
+            other?.environmentId === at.environmentId && other.conversationId === at.conversationId
+          );
+        }),
+    ),
+    Atom.withLabel(`zerops:taken-conversations:${mates}`),
   ),
-  Atom.withLabel("zerops:taken-conversations"),
 );
 
 const mateMainAtom = Atom.family((environmentId: EnvironmentId) =>

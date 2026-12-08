@@ -377,7 +377,6 @@ function useTaskBoard(
   const takeCrews = useBoardTakeCrews(takeable);
   const crewGive = useBoardCrewGive(groupId);
   const openConversation = useOpenTaskConversation();
-  const takenConversations = useAtomValue(takenConversationsAtom);
   const [asking, setAsking] = useState<string | null>(null);
   // The task whose words stand open in its panel, edited or told, and whether a save went since.
   const [words, setWords] = useState<{
@@ -387,6 +386,20 @@ function useTaskBoard(
   } | null>(null);
   const setting = tasks.read.setting;
   const held = setting.state === "known" ? setting.held : null;
+  // Where the Board's taken tasks' conversations open, from the Mates its own rows name.
+  const takenConversations = useAtomValue(
+    takenConversationsAtom(
+      [
+        ...new Set(
+          held?.flatMap((task) =>
+            task.taker?.kind === "person" ? [task.taker.mateProjectId] : [],
+          ),
+        ),
+      ]
+        .sort()
+        .join(","),
+    ),
+  );
   const working = useMatesWorking(held, faces);
   // Whether each Mate a taken task's crew works in opens for the reader, as HQ says it.
   const crewMates = useMemo(
