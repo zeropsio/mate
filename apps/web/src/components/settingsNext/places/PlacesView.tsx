@@ -49,7 +49,7 @@ export function PlacesView({
   readonly fixer?:
     | { readonly mate: string; readonly ask: (problem: FixProblem) => void }
     | undefined;
-  /** Dev's Mates, each with its Drafts, Preview and services (`DevMates`). */
+  /** Dev's Mates, each its computer's row with its Drafts, Preview and other services (`DevMates`). */
   readonly mates?: ReactNode;
   /** How drafts start, at the foot of the Dev band. */
   readonly drafts: ReactNode;

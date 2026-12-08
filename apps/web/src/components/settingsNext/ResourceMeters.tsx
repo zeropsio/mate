@@ -46,7 +46,8 @@ export function ResourceMeters({
 /**
  * CPU, RAM and Disk as three bare meters, one per cell of a list's columns under the list's own
  * CPU · RAM · Disk head: the meter's colour says how full it is, and its figures, "RAM 0.68 of
- * 3.375 GB", stand in its tooltip. While the use is read, each cell holds its room.
+ * 3.375 GB", stand in its tooltip, which stands above a row's stretched link (a Mate's row in Dev).
+ * While the use is read, each cell holds its room.
  */
 export function ResourceMeterCells({ usage }: { readonly usage: ZeropsServiceUsage | "waiting" }) {
   return RESOURCE_METRICS.map(({ label, key, units }) => {
@@ -56,7 +57,12 @@ export function ResourceMeterCells({ usage }: { readonly usage: ZeropsServiceUsa
     return (
       <Tooltip key={key}>
         <TooltipTrigger
-          render={<span className="flex h-full min-w-0 items-center" data-resource-meter={key} />}
+          render={
+            <span
+              className="relative z-10 flex h-full min-w-0 items-center"
+              data-resource-meter={key}
+            />
+          }
         >
           <Meter className="w-full" label={figures} tone={meter.tone} value={meter.fraction} />
         </TooltipTrigger>

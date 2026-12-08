@@ -33,7 +33,8 @@ const MARK: Record<Exclude<ServiceMark, "computer">, typeof ServerIcon> = {
 
 /**
  * Every Places list's columns, Dev's and every band's, so meters and costs line up down the page:
- * mark · name · scaling · CPU · RAM · Disk · cost; Dev leads with a column for each Mate's face.
+ * mark · name · scaling · CPU · RAM · Disk · cost; Dev leads with a column for each Mate's face,
+ * whose name then spans the mark's and the name's columns.
  * Where Places is narrow the scaling stands under the name.
  */
 const COLUMNS = {
@@ -43,7 +44,7 @@ const COLUMNS = {
 
 /**
  * A Places list's grid under its one CPU, RAM and Disk head. `led` gives each row a leading
- * column, where Dev stands each Mate's face and indents its parts.
+ * column, where Dev stands each Mate's face on its computer's row and indents its other parts.
  */
 export function ServiceListGrid({
   led = false,
@@ -130,12 +131,35 @@ export function ServiceLineRow({
       <ServiceMarkTile mark={line.mark} />
       <span className="flex min-w-0 flex-col">
         <span className="flex min-w-0 text-body text-foreground">{name}</span>
-        {line.scaling === undefined ? null : (
-          <Text className="@2xl/places:hidden" truncate variant="meta">
-            {line.scaling}
-          </Text>
-        )}
+        <NarrowScaling scaling={line.scaling} />
       </span>
+      <ServiceFigures line={line} usd={usd} />
+    </Row>
+  );
+}
+
+/** A service's scaling under its name, where Places is too narrow for the scaling column. */
+export function NarrowScaling({ scaling }: { readonly scaling: string | undefined }) {
+  return scaling === undefined ? null : (
+    <Text className="@2xl/places:hidden" truncate variant="meta">
+      {scaling}
+    </Text>
+  );
+}
+
+/**
+ * A service's figures in a Places list's columns after its name: how it scales, its three bare
+ * meters and its cost; no meters where nobody read its use, no cost where billing named none.
+ */
+export function ServiceFigures({
+  line,
+  usd,
+}: {
+  readonly line: Pick<ServiceLine, "scaling" | "usage">;
+  readonly usd: number | undefined;
+}) {
+  return (
+    <>
       <Text className="hidden whitespace-nowrap @2xl/places:block" variant="meta">
         {line.scaling ?? ""}
       </Text>
@@ -151,7 +175,7 @@ export function ServiceLineRow({
           </span>
         )}
       </Text>
-    </Row>
+    </>
   );
 }
 

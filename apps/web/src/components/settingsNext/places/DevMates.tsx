@@ -8,12 +8,12 @@ import {
 import { Atom } from "effect/reactivity";
 import { useAccountDataOptional, useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { Link } from "@tanstack/react-router";
-import type { MateListLine } from "@t3tools/client-runtime/data/mateStatus";
 import { useCallback, useMemo, type ReactElement, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { MateAutomatedMark } from "~/components/zerops/MateAutomatedMark";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { useApplicationAddresses } from "~/components/zerops/system/useApplicationAddresses";
@@ -29,11 +29,13 @@ import type { MateFaceReading } from "../mates/MatesView";
 import { isComingMate, mateSettingsLocation } from "../mates/mates.logic";
 import { useSettingsMateRowReading } from "../mates/useMateConfigurationReading";
 import { devMateOf, mateDevAddresses, type DevAddress } from "./places.logic";
-import { ServiceLineRow, ServiceListGrid } from "./PlaceServiceList";
+import { NarrowScaling, ServiceFigures, ServiceLineRow, ServiceListGrid } from "./PlaceServiceList";
 
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
 const NO_SERVICES = Atom.make<ReadonlyArray<MateService> | undefined>(undefined);
 const READING_SPEND = Atom.make<PlaceSpendRead>({ kind: "reading" });
+/** A Mate whose computer is not among its services: its row keeps the columns, with no figures. */
+const NO_COMPUTER = { scaling: undefined, usage: undefined };
 
 /** Dev's Mates under one CPU · RAM · Disk head, in the columns every Places list shares. */
 export function DevMatesList({ children }: { readonly children: ReactNode }) {
@@ -45,34 +47,53 @@ export function DevMatesList({ children }: { readonly children: ReactNode }) {
 }
 
 /**
- * A Mate's line in Dev, pressed to its settings: its face, name and work, then where its work is
- * seen (its Drafts and Preview), each opened in its conversation's browser. Its parts follow as
- * `ServiceLineRow`s.
+ * A Mate's row in Dev is its computer: the Mate's face and name, pressed to its settings, then
+ * where its work is seen (its Drafts and Preview, each opened in its conversation's browser), then
+ * the computer's scaling, meters and cost. Pointing at the name says what the row runs: `Mate
+ * computer · zcp`. Its other parts follow as `ServiceLineRow`s.
  */
 export function DevMateLine({
   name,
   face,
-  state,
   automated,
   render,
   addresses,
   onOpen,
+  computer,
+  usd,
   chosen = false,
 }: {
   readonly name: string;
   readonly face: MateFaceReading;
-  readonly state: MateListLine;
   readonly automated: boolean;
   /** Its settings, where the reader may open them. */
   readonly render: ReactElement | undefined;
   readonly addresses: ReadonlyArray<DevAddress>;
   readonly onOpen: (address: DevAddress["address"]) => void;
+  /** Its computer among its project's services; none while they are read or where it runs none. */
+  readonly computer: MateService | undefined;
+  /** What its computer cost over the last 30 days, where billing answered. */
+  readonly usd: number | undefined;
   /** The Mate the address names (`devMateOf`): its block is brought into view. */
   readonly chosen?: boolean;
 }) {
   const showChosen = useCallback((element: HTMLElement | null) => {
     element?.scrollIntoView({ block: "start" });
   }, []);
+  const title = (
+    <Text render={<span />} variant="heading">
+      {name}
+    </Text>
+  );
+  const named =
+    computer === undefined ? (
+      title
+    ) : (
+      <Tooltip>
+        <TooltipTrigger render={<span className="relative z-10" />}>{title}</TooltipTrigger>
+        <TooltipPopup>{`${computer.name} · ${computer.hostname}`}</TooltipPopup>
+      </Tooltip>
+    );
   return (
     <Row
       className="relative items-center"
@@ -84,37 +105,38 @@ export function DevMateLine({
       <span className="flex items-center">
         <MateFace {...face} size={20} />
       </span>
-      <span className="col-span-6 flex min-w-0 items-baseline gap-2 @2xl/places:col-span-7">
-        {render === undefined ? (
-          <Text className="shrink-0" variant="heading">
-            {name}
-          </Text>
-        ) : (
-          // The name's link covers the whole line; the addresses stand above it.
-          <Button className="shrink-0 after:absolute after:inset-0" render={render} variant="bare">
-            <Text render={<span />} variant="heading">
-              {name}
-            </Text>
-          </Button>
-        )}
-        {automated ? <MateAutomatedMark /> : null}
-        <Text truncate variant="meta">
-          {state.text}
-        </Text>
-        {addresses.map(({ key, title, address }) => (
-          <Button
-            className="relative z-10 shrink-0"
-            data-settings-dev-address={address.place}
-            key={key}
-            onClick={() => onOpen(address)}
-            size="xs"
-            title={address.host}
-            variant="link"
-          >
-            {title}
-          </Button>
-        ))}
+      <span className="col-span-2 flex min-w-0 flex-col">
+        <span className="flex min-w-0 items-baseline gap-2">
+          {render === undefined ? (
+            <span className="shrink-0">{named}</span>
+          ) : (
+            // The link covers the row; the name's hover, the addresses and meters stand above it.
+            <Button
+              className="shrink-0 after:absolute after:inset-0"
+              render={render}
+              variant="bare"
+            >
+              {named}
+            </Button>
+          )}
+          {automated ? <MateAutomatedMark /> : null}
+          {addresses.map(({ key, title: addressTitle, address }) => (
+            <Button
+              className="relative z-10 shrink-0"
+              data-settings-dev-address={address.place}
+              key={key}
+              onClick={() => onOpen(address)}
+              size="xs"
+              title={address.host}
+              variant="link"
+            >
+              {addressTitle}
+            </Button>
+          ))}
+        </span>
+        <NarrowScaling scaling={computer?.scaling} />
       </span>
+      <ServiceFigures line={computer ?? NO_COMPUTER} usd={usd} />
     </Row>
   );
 }
@@ -153,6 +175,7 @@ function DevMate({
   );
   const spend = useProjection(placeSpend, project, READING_SPEND);
   const costs = useMemo(() => serviceCosts(spend), [spend]);
+  const computer = services?.find(({ mark }) => mark === "computer");
   const shown = useMemo(() => mateDevAddresses(addresses, projectId), [addresses, projectId]);
   const openMate = useOpenMate();
   // Settings holds no conversation: the Mate's opens, with its browser on the address.
@@ -167,28 +190,34 @@ function DevMate({
         addresses={shown}
         automated={reading.automated}
         chosen={chosen}
+        computer={computer}
         onOpen={openDraftSite}
-        face={reading.opens ? face : { ...face, state: "idle" }}
+        // Places says where a Mate runs, never how its work stands: its face is at rest.
+        face={{ ...face, state: "idle" }}
         render={reading.opens ? <Link {...mateSettingsLocation(groupId, member.key)} /> : undefined}
         name={name}
-        state={reading.state}
+        usd={computer === undefined ? undefined : costs?.get(computer.serviceId)}
       />
-      {(services ?? []).map((service) => (
-        <ServiceLineRow
-          data-settings-dev-service={service.hostname}
-          key={service.serviceId}
-          led
-          line={service}
-          usd={costs?.get(service.serviceId)}
-        />
-      ))}
+      {(services ?? []).flatMap((service) =>
+        service === computer
+          ? []
+          : [
+              <ServiceLineRow
+                data-settings-dev-service={service.hostname}
+                key={service.serviceId}
+                led
+                line={service}
+                usd={costs?.get(service.serviceId)}
+              />,
+            ],
+      )}
     </>
   );
 }
 
 /**
- * Dev's Mates, each with its line and its own project's parts; a Mate still coming has no project
- * to show yet.
+ * Dev's Mates, each its computer's row with its project's other parts under it; a Mate still
+ * coming has no project to show yet.
  */
 export function DevMates({
   groupId,

@@ -657,8 +657,8 @@ const use = (
   memoryGb: { used: ram, limit: ramLimit },
   diskGb: { used: disk, limit: diskLimit },
 });
-// A Mate's own project as Dev reads it (KRLS t1 and p2-team, read 8 Dec 2026): its computer, its
-// Draft pool and its Preview.
+// A Mate's own project as Dev reads it (KRLS t1 and p2-team, read 8 Dec 2026): its computer, on
+// the Mate's own row, then its Draft pool and its Preview.
 const part = (
   owner: string,
   hostname: string,
@@ -676,8 +676,8 @@ const computer = (owner: string, usage: MateService["usage"]) =>
     scaling: "1 container",
     usage,
   });
-const theoServices: ReadonlyArray<MateService> = [
-  computer("theo", use(1, [0.2, 2], [0.66, 3.5], [0.33, 2])),
+const theoComputer = computer("theo", use(1, [0.2, 2], [0.66, 3.5], [0.33, 2]));
+const theoParts: ReadonlyArray<MateService> = [
   part("theo", "apppool", {
     name: "Draft pool",
     kind: "apppool · dev pool",
@@ -723,32 +723,24 @@ const devMates = (
         theoAddress("Preview", "preview", "appstage-3d28-3000.prg1.zerops.app"),
       ]}
       automated={false}
-      face={{ tint: "sky", state: "done" }}
+      computer={theoComputer}
+      face={{ tint: "sky", state: "idle" }}
       onOpen={() => {}}
       render={<a href="?state=dev-mates" />}
       name="Theo"
-      state={{ text: "#22 ready to accept" }}
+      usd={0.0113}
     />
-    {theoServices.map((service, at) => (
-      <ServiceLineRow
-        key={service.serviceId}
-        led
-        line={service}
-        usd={[0.0113, 0.0038, 0.002][at]}
-      />
+    {theoParts.map((service, at) => (
+      <ServiceLineRow key={service.serviceId} led line={service} usd={[0.0038, 0.002][at]} />
     ))}
     <DevMateLine
       addresses={[]}
       automated
+      computer={computer("auto", use(1, [0.69, 2], [0.71, 5.5], [1, 2]))}
       face={{ tint: "olive", state: "idle" }}
       onOpen={() => {}}
       render={<a href="?state=dev-mates" />}
       name="Auto"
-      state={{ text: "No draft open" }}
-    />
-    <ServiceLineRow
-      led
-      line={computer("auto", use(1, [0.69, 2], [0.71, 5.5], [1, 2]))}
       usd={1.6208}
     />
   </DevMatesList>
