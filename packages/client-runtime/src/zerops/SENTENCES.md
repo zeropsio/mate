@@ -317,7 +317,7 @@ next: ZV582
 - ZV453 — A classic dev address on an open Draft's branch takes that Draft's identity while a pool Draft keeps its own address.
 - ZV456 — A deployed Preview, Stage or Production runtime serves when it is active.
 - ZV457 — A Preview, Stage or Production runtime waiting for its first deploy is empty.
-- ZV458 — An active runtime without a deployed version is empty.
+- ZV458 — An active runtime with no app version is empty.
 - ZV459 — A stopped runtime reports that it is stopped regardless of its version.
 - ZV460 — A dev address serves when its own copy reports a running server at that host.
 - ZV461 — A dev address with a known nonserving or absent listener is empty.

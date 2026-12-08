@@ -95,15 +95,13 @@ it("ZV457: A Preview, Stage or Production runtime waiting for its first deploy i
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/addressAnswers.ts | if (version == null || version.source === "NONE") return "empty"; → if (version == null) return "empty";
-it("ZV458: An active runtime without a deployed version is empty.", () => {
-  for (const activeAppVersion of [null, { id: "placeholder", source: "NONE" }]) {
-    expect(runtimeAnswers((runtime) => ({ ...runtime, activeAppVersion }))).toEqual([
-      "empty",
-      "empty",
-      "empty",
-    ]);
-  }
+// witness: packages/client-runtime/src/zerops/addressAnswers.ts | if (version == null) return "empty"; → if (version == null) return "unknown";
+it("ZV458: An active runtime with no app version is empty.", () => {
+  expect(runtimeAnswers((runtime) => ({ ...runtime, activeAppVersion: null }))).toEqual([
+    "empty",
+    "empty",
+    "empty",
+  ]);
   expect(runtimeAnswers(({ name, status }) => ({ name, status }))).toEqual([
     "empty",
     "empty",

@@ -276,7 +276,7 @@ it("PJ238: Among a place's own domains, and among its zerops.app hosts, the `web
 });
 
 // witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | const answers = serviceAnswers(service); → const answers = "serves";
-it("PJ+1: An address is open when it is routed live and its service serves: every address of a place says both; breaks: Places, the Mate page's open count or the Overview opens a site whose service is stopped or holds nothing", () => {
+it("PJ289: An address is open when it is routed live and its service serves: every address of a place says both; breaks: Places, the Mate page's open count or the Overview opens a site whose service is stopped or holds nothing", () => {
   const deployed = { id: "v1", source: "GIT" };
   const inputs = [
     ...liveZerops({
@@ -310,6 +310,32 @@ it("PJ+1: An address is open when it is routed live and its service serves: ever
     ["docs.example.com", "live", false],
     ["shop.example.com", "pending", false],
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/addressAnswers.ts | if (version.source === "NONE") return "unknown"; → if (version.source === "NONE") return "empty";
+it("PJ290: A project's address on a runtime started without code is open while its route is live: what serves there is a process started in it, which the platform does not report; breaks: a Mate's page, its project menu or a crew try finds no address while its Draft's dev server answers", () => {
+  const inputs = [
+    ...liveZerops({
+      running: [],
+      projects: [{ id: "p1", publicZone: ZONE, zeropsSubdomainHost: "3d95" }],
+      services: [
+        {
+          id: "s1",
+          projectId: "p1",
+          name: "appdev",
+          subdomainAccess: true,
+          ports: [{ port: 3000, scheme: "http" }],
+          activeAppVersion: { id: "placeholder", source: "NONE" },
+        },
+      ],
+    }),
+    ...routings({ r1: serving("p1", "s1", 3000, "appdev-3d95-3000.prg1.zerops.app", false) }),
+  ];
+  const place = placeAddressesOf(readsOfState(apply(emptyAccount, inputs)), {
+    orgId: ORG,
+    projectId: "p1",
+  });
+  expect(place.open.map(({ host }) => host)).toEqual(["appdev-3d95-3000.prg1.zerops.app"]);
 });
 
 const door = (

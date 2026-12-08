@@ -66,7 +66,10 @@ export function serviceAnswers(
   if (runtime.status === "STOPPED") return "stopped";
   if (runtime.status === "READY_TO_DEPLOY") return "empty";
   const version = runtime.activeAppVersion;
-  if (version == null || version.source === "NONE") return "empty";
+  if (version == null) return "empty";
+  // A runtime imported `startWithoutCode` runs holding the platform's `NONE` stamp: what serves
+  // there is a process started in it (a Mate's dev server), which the platform does not report.
+  if (version.source === "NONE") return "unknown";
   return runtime.status === "ACTIVE" ? "serves" : "unknown";
 }
 
