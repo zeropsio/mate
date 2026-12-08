@@ -278,7 +278,6 @@ next: ZV572
 - ZV396 — A personal credential without a signer opens the normal provider sign-in, while a recorded credential still requires confirmation to replace
 - ZV397 — A Codex call's tool item arguments are its input, as a Claude call's input is; breaks: a Codex Mate's open past HQ's limit shows no Open limit reached notice
 - ZV398 — A Draft a person dropped reads Dropped, as one its Mate dropped; breaks: the sheet of a Draft the person just dropped reads Change
-- ZV401 — A repository a person connected to GitHub, kept there or followed, is the application's code before any recipe names it, and the recipe's own repository never is; breaks: an application made without a recipe hides the repository its Mate works in, and the project page shows no Code row though GitHub is connected
 - ZV403 — The reader's move on a change is the press HQ names them for next, else, where the change asks them, the first press they may make that moves it on, never a review, a drop or Not now, and none where it asks someone else; breaks: a row tells a colleague to Accept it, or offers Drop it as the reader's next step
 - ZV432 — Application addresses use the phase names in ladder order with the reader's Mates first within each place.
 - ZV420 — An explicit hostname resolves only to the exact known application address.
@@ -399,3 +398,4 @@ next: ZV572
 - ZV569 — In a project with several Mates the pill names the current Mate in its part and the project in the project's, and the project's mark (its Mates' faces) stands for the project's name; breaks: the mark says nothing to a reader who cannot see the faces
 - ZV570 — However narrow the pill, the project's part holds its name or its mark, and after it the version or nothing: never an empty part and never a version alone; breaks: on a 390 phone with no version yet the project's part folds to an empty capsule cut by the pill's end
 - ZV571 — The place words name Dev, the Mates' own projects, apart from Draft, Preview, Stage and Production; breaks: the band holding each Mate's Draft and Preview reads as one of the places it holds or follows
+- ZV+1 — The project's repositories are every repository HQ holds, one no runtime builds from included, except the recipe's own and a utility's copy, which a person's GitHub connection lists again; breaks: the Code tab hides a repository the Delete page deletes with the project

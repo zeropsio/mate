@@ -5,9 +5,10 @@ import {
   operationFailureDetails,
   operationFailureWords,
   type AppEnvironmentsRead,
+  type HqAppDetailRead,
   type HqOperationStanding,
 } from "@t3tools/client-runtime/data";
-import { nameUnderApp, readBirthIntent } from "@t3tools/client-runtime/zerops";
+import { nameUnderApp, projectRepositories, readBirthIntent } from "@t3tools/client-runtime/zerops";
 import type { HqOperation, HqStructure } from "@t3tools/client-runtime/zerops/hq";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
@@ -489,15 +490,18 @@ export interface ApplicationHoldings {
   readonly openChanges: number;
 }
 
-export function applicationHoldings(detail: {
-  readonly repos:
-    | ReadonlyArray<{ readonly name: string; readonly canKeep?: { readonly allow: boolean } }>
-    | undefined;
-  readonly openChanges: ReadonlyArray<unknown> | undefined;
-}): ApplicationHoldings | undefined {
-  if (detail.repos === undefined || detail.openChanges === undefined) return undefined;
+/** The project's repositories as the Code tab lists them (`projectRepositories`), and its setup files. */
+export function applicationHoldings(
+  detail: Pick<HqAppDetailRead, "repos" | "recipes" | "openChanges">,
+): ApplicationHoldings | undefined {
+  const code = projectRepositories(detail);
+  if (code === undefined || detail.openChanges === undefined) return undefined;
+  const setup = detail.repos?.filter((repo) => repo.name === RECIPE_REPO) ?? [];
   return {
-    repos: detail.repos.map((repo) => ({ name: repo.name, canKeep: repo.canKeep?.allow === true })),
+    repos: [...code, ...setup].map((repo) => ({
+      name: repo.name,
+      canKeep: repo.canKeep?.allow === true,
+    })),
     openChanges: detail.openChanges.length,
   };
 }

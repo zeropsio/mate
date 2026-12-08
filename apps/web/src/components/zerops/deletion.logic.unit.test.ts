@@ -4,6 +4,7 @@ import { expect, it } from "vite-plus/test";
 
 import { landingAfterProjectDelete } from "./ZeropsDeleteMateDialog.logic.ts";
 import {
+  applicationHoldings,
   chooseDeletionFate,
   deletionOffer,
   deletionPageMate,
@@ -2147,4 +2148,31 @@ it("MN522: A Mate deleted before its project whose deletion HQ stops or ends fai
       started,
     ).kind,
   ).toBe("waiting");
+});
+
+// witness: apps/web/src/components/zerops/deletion.logic.ts | const code = projectRepositories(detail); → const code = detail.repos?.filter((repo) => repo.name !== RECIPE_REPO);
+it("MN+1: The Delete page lists the project's repositories as the Code tab lists them, and its setup files apart; breaks: Delete lists a utility's copy the Code tab never shows, or loses the setup files", () => {
+  const sha = "a".repeat(40);
+  const repo = (name: string) => ({ name, mainHead: sha, updatedAt: "2026-12-08T10:00:00Z" });
+  const holdings = applicationHoldings({
+    repos: [repo("app"), repo("docs"), repo("group"), repo("mailpit")],
+    recipes: {
+      stage: {
+        state: "present",
+        mainHead: sha,
+        importYaml: `services:
+  - hostname: appstage
+    type: nodejs@22
+    buildFromGit: https://hq.example.test/git/org/team/app.git
+  - hostname: mailpit
+    type: go@1
+    buildFromGit: https://github.com/zeropsio/recipe-mailpit
+`,
+      },
+      production: { state: "absent" },
+    },
+    openChanges: [],
+  });
+
+  expect(holdings?.repos.map(({ name }) => name)).toEqual(["app", "docs", "group"]);
 });
