@@ -1,4 +1,4 @@
-next: PJ250
+next: PJ252
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -218,4 +218,5 @@ next: PJ250
 - PJ246 — A Mate whose current Work is a task names that task on its Mates row and its Overview card, as a Mate on a change names its change; breaks: a Mate HQ has making a task shows a blank card
 - PJ247 — A Mate whose run a restart cut and left waiting for its person reads that restart and its error line alike from the engine row HQ relays and from the shell its socket follows; breaks: its card says its work stopped with no reason reported while HQ holds the restart (2026-12-08)
 - PJ248 — A Mate whose run a restart cut says that restart on its menu row and its card, apart from the error line the cut left and from a run that broke off with no reason told; breaks: the card says its conversation holds the error, or no reason reported, while HQ holds the restart (2026-12-08)
-- PJ+1 — A project's repositories are every repository HQ holds; unread reads as unread; breaks: Delete misses the setup repository or a utility copy it removes, or a project still being read draws as one with no repositories
+- PJ250 — A project's repositories are every repository HQ holds; unread reads as unread; breaks: Delete misses the setup repository or a utility copy it removes, or a project still being read draws as one with no repositories
+- PJ251 — The shown view leaves out the setup repository and an unconnected utility copy; breaks: Code hides a utility copy a person connected to GitHub, or lists the setup files as code

@@ -15,6 +15,9 @@
  * press, a card's starts with it, as every ask's does, and ends in what the card adds
  * (`footerEnd`: its *Not now*).
  */
+import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
+import { useProjection } from "~/zerops/accountData";
 import { Failure } from "~/components/ui/failure";
 import { useAtomValue } from "@effect/atom-react";
 import { shownHqListNavigationAtom, shownHqPersonFactsAtom } from "@t3tools/client-runtime/data";
@@ -40,7 +43,7 @@ import { Toggle } from "~/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { cn, randomUUID } from "~/lib/utils";
 import { useFixMates } from "~/zerops/fixMates";
-import { useHqAddress, useProjectFlows } from "~/zerops/projectFlows";
+import { useHqAddress } from "~/zerops/projectFlows";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
@@ -142,8 +145,11 @@ export function GithubConnectPicker({
     (id: string) => navigation.structure?.apps.find((app) => app.id === id)?.name,
     [navigation],
   );
-  const flow = useProjectFlows(useMemo(() => [project], [project])).flows.get(project);
-  const repos = flow?.codeRepos ?? flow?.repos;
+  const { shown: repos } = useProjection(
+    projectRepositories,
+    orgId === null ? null : { orgId, appId: project },
+    UNREAD_REPOSITORIES,
+  );
   const entry = repos?.find((each) => each.name === repo);
   const mates = useFixMates({ projectId: project, groupId: project });
   const people = useAtomValue(shownHqPersonFactsAtom);

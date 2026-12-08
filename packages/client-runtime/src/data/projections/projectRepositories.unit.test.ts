@@ -58,7 +58,7 @@ const answer = (state: AccountState) =>
   projectRepositories.derive(readsOfState(state), { orgId: ORG, appId: "shop" });
 
 // witness: packages/client-runtime/src/data/projections/project/index.ts | const all = repos.value.map( → const all = repos.value.filter((repo) => repo.name !== RECIPE_REPO).map(
-it("PJ+1: A project's repositories are every repository HQ holds; unread reads as unread; breaks: Delete misses the setup repository or a utility copy it removes, or a project still being read draws as one with no repositories", () => {
+it("PJ250: A project's repositories are every repository HQ holds; unread reads as unread; breaks: Delete misses the setup repository or a utility copy it removes, or a project still being read draws as one with no repositories", () => {
   const repos = [
     held("app", { remote: { url: "https://github.com/acme/app.git" } }),
     held("docs"),
@@ -87,4 +87,27 @@ it("PJ+1: A project's repositories are every repository HQ holds; unread reads a
   ]);
   expect(shown?.map(({ name }) => name)).toEqual(["app", "docs"]);
   expect(onGithub).toEqual(["acme/app"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/project/index.ts | (repo.role === "utility" && (repo.remote != null || repo.follows !== undefined)), → (repo.role === "utility" && repo.remote != null),
+it("PJ251: The shown view leaves out the setup repository and an unconnected utility copy; breaks: Code hides a utility copy a person connected to GitHub, or lists the setup files as code", () => {
+  const read = apply(emptyAccount, [
+    ...opened,
+    deliver([
+      row("repos", {
+        kind: "repos",
+        value: [
+          held("app"),
+          held(RECIPE_REPO),
+          held("mailpit", { follows: "https://github.com/acme/mailpit" }),
+        ],
+      } as Row["value"]),
+      row("recipe:stage", { kind: "recipe", value: stage } as Row["value"]),
+      row("recipe:production", { kind: "recipe", value: { state: "absent" } } as Row["value"]),
+    ]),
+  ]);
+  expect(answer(read).shown?.map(({ name, role }) => [name, role])).toEqual([
+    ["app", "project"],
+    ["mailpit", "utility"],
+  ]);
 });

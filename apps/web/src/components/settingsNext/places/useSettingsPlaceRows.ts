@@ -1,6 +1,7 @@
 import { zeropsProjectOf } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { placeLine } from "@t3tools/client-runtime/zerops/work/placeLine";
+import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { useMemo } from "react";
 
 import { BROUGHT_SHOWN, liveBrought } from "~/components/zerops/project/projectPage.logic";
@@ -8,6 +9,8 @@ import { useHiddenEnvironments } from "~/components/zerops/projects/ReadAccessRe
 import { useAddressTime } from "~/components/zerops/system/useAddressTime";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useWithheldStops } from "~/components/zerops/ZeropsGroupDetail";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useEnvironmentSetup } from "~/zerops/useEnvironmentSetup";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 
@@ -17,6 +20,12 @@ const reader = { kind: "settings", canAdd: false } as const;
 
 export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: string) {
   const { flow, groupFlow, productionChip, stageChips, down } = application;
+  const orgId = useAccountOrgId();
+  const { shown } = useProjection(
+    projectRepositories,
+    orgId === null ? null : { orgId, appId: groupId },
+    UNREAD_REPOSITORIES,
+  );
   const { withheldNotice } = useWithheldStops(undefined);
   // Place lines read the clock the person chose in Settings.
   const addressTime = useAddressTime();
@@ -98,7 +107,7 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
       projectId: withheld === null ? projectId : undefined,
       gitBranch: branch === "—" ? undefined : branch,
       gitTarget: target?.kind === "git",
-      gitRepos: flow?.codeRepos?.flatMap(({ name, remote }) =>
+      gitRepos: shown?.flatMap(({ name, remote }) =>
         remote == null ? [] : [{ repo: name, url: remote.url }],
       ),
       stage,

@@ -158,7 +158,7 @@ it("GA37: The owner map ledger admits new exceptions only for a name its base ma
 });
 
 // witness: oxlint-plugin-t3code/rules/owner-map.ts | if (owned !== family || path.startsWith(`${row.directory}/`)) continue; → if (owned !== family || path.startsWith("packages/")) continue;
-it("GA+6: A module outside an object's directory that reads its family is refused and told who owns it; breaks: a second projection works out the project's repositories from HQ's records and passes the gate", () => {
+it("GA46: A module outside an object's directory that reads its family is refused and told who owns it; breaks: a second projection works out the project's repositories from HQ's records and passes the gate", () => {
   const source = `
     export const repoCount = {
       derive: (read, key) => {

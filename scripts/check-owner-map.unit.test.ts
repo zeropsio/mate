@@ -229,7 +229,7 @@ const rawReadsOf = (files: ReadonlyArray<readonly [string, string]>, free = rawF
 };
 
 // witness: scripts/check-owner-map.ts | if (allowed !== undefined && total <= allowed) continue; → if (allowed !== undefined) continue;
-it("GA+1: A raw name's count in UI files may not rise against the base; breaks: an old file adds one more read of a raw atom, or a file split counts as a rise", () => {
+it("GA41: A raw name's count in UI files may not rise against the base; breaks: an old file adds one more read of a raw atom, or a file split counts as a rise", () => {
   const versions = "apps/web/src/components/MateVersions.tsx";
   const one = `import { hqMateVersionsAtom } from "${toStore}";
 export function MateVersions() { return <p>{hqMateVersionsAtom.rows.length}</p>; }`;
@@ -259,7 +259,7 @@ export function MateVersions() { return <p>{hqMateVersionsAtom.rows.length}</p>;
 });
 
 // witness: scripts/check-owner-map.ts | const allowed = Object.hasOwn(base, name) ? base[name]! : undefined; → const allowed = Object.hasOwn(base, name) ? base[name]! : Infinity;
-it("GA+2: A raw name the base does not hold is refused; breaks: a new component imports a wire type and passes", () => {
+it("GA42: A raw name the base does not hold is refused; breaks: a new component imports a wire type and passes", () => {
   const card = "apps/web/src/components/MateCard.tsx";
   const reads = rawReadsOf([
     [
@@ -272,7 +272,7 @@ export function MateCard({ mate }: { mate: MateRow }) { return <p>{mate.id}</p>;
 });
 
 // witness: scripts/check-owner-map.ts | path.startsWith("apps/mobile/src/"); → false;
-it("GA+3: A file that contains JSX is a UI file wherever it is; a mobile file is a UI file; breaks: a component outside the web's screen folders or a mobile screen reads raw data unseen", () => {
+it("GA43: A file that contains JSX is a UI file wherever it is; a mobile file is a UI file; breaks: a component outside the web's screen folders or a mobile screen reads raw data unseen", () => {
   const read = (from: string) =>
     `import { hqMateVersionsAtom } from "${"../".repeat(from.split("/").length - 1)}packages/client-runtime/src/data/hqAtoms.ts";`;
   const files = [
@@ -301,7 +301,7 @@ it("GA+3: A file that contains JSX is a UI file wherever it is; a mobile file is
 });
 
 // witness: scripts/check-owner-map.ts | if (doors.has(path) || freeNames.get(path)?.has(name) === true) return false; → if (doors.has(path) || freeNames.has(path)) return false;
-it("GA+4: Of the session's and the verbs' modules only the named exports are free; breaks: a session module's data hook passes as free, or a free name that is no export hides a typo", () => {
+it("GA44: Of the session's and the verbs' modules only the named exports are free; breaks: a session module's data hook passes as free, or a free name that is no export hides a typo", () => {
   const services = "apps/web/src/components/Services.tsx";
   const reads = rawReadsOf([
     [
@@ -317,7 +317,7 @@ export function Services() { return <p>{useAccountOrgId()}{useProjectServices().
 });
 
 // witness: scripts/check-owner-map.ts | if (typeDeclarations.has(declaration.type)) continue; → if (declaration.type !== "VariableDeclaration") continue;
-it("GA+7: A door exports only projections and interfaces; breaks: a door hands surfaces a helper to work an answer out again", () => {
+it("GA47: A door exports only projections and interfaces; breaks: a door hands surfaces a helper to work an answer out again", () => {
   const door = `${rawObjects[0]!.directory}/index.ts`;
   const answers = `import type { Projection } from "../../store.ts";
 export interface ProjectKey { readonly appId: string }

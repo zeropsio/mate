@@ -10,6 +10,9 @@
  * stays where the project page's tabs were. Esc closes the sheet and gives the keyboard back to
  * its row.
  */
+import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import {
   useEffect,
   useLayoutEffect,
@@ -80,6 +83,12 @@ export function BoardPage({
   const appIds = useMemo(() => [groupId], [groupId]);
   const { flows, groupsRead } = useProjectFlows(appIds);
   const flow = flows.get(groupId);
+  const orgId = useAccountOrgId();
+  const { onGithub } = useProjection(
+    projectRepositories,
+    orgId === null ? null : { orgId, appId: groupId },
+    UNREAD_REPOSITORIES,
+  );
   const { board, waits, pool, poolKnown, onOpenMate } = useAppBoard(groupId);
   // The Merged lane's heading offers the next release while one waits or is on its way.
   const release = useReleaseOffer(groupId, flow?.productionRelease);
@@ -178,7 +187,7 @@ export function BoardPage({
             changes={changes}
             groupId={groupId}
             name={name}
-            repos={flow?.codeRepos ?? flow?.repos}
+            onGithub={onGithub}
             sourcesPage={
               sources === null
                 ? undefined

@@ -2159,7 +2159,7 @@ it("MN522: A Mate deleted before its project whose deletion HQ stops or ends fai
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | badge: repo.role === "utility" ? "Utility copy" : "Repository", → badge: "Repository",
-it("MN+1: Delete names every repository it removes, with its role; breaks: Delete removes a utility's copy without saying it, or loses the setup files", () => {
+it("MN537: Delete names every repository it removes, with its role; breaks: Delete removes a utility's copy without saying it, or loses the setup files", () => {
   const sha = "a".repeat(40);
   const repo = (name: string, role: RepositoryRole) => ({
     name,
