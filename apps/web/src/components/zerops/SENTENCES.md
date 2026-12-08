@@ -1,4 +1,4 @@
-next: MN542
+next: MN544
 
 - MN529 — A menu row offers its project's page wherever it stands for its project (a group's head, a project with no Mate, a project's only Mate) and its Mate's settings wherever HQ lists the Mate and the reader may open it, so a project's only Mate offers both; breaks: a project's only Mate's row drops its project's page for its Mate's settings, or a Mate's row offers settings it cannot open
 - MN526 — A menu row's title line ends at rest with its time and no mark, under the mouse or the keyboard's focus with its marks in the time's place on that line, on touch with the time and the marks after it even while a keyboard moves the focus there, and a row with no control keeps its time; breaks: on a phone a mark covers the time, on a tablet with a keyboard the focus blanks the time before its marks, or a mark stands on a line of its own under the time
@@ -320,5 +320,5 @@ next: MN542
 - MN539 — A devstage Mate has its column in the access view: every Mate the Mate door lists for an application is a Mate column, whatever kind HQ places it as, and its stages and productions are places; breaks: a devstage Mate's people are counted as a place's, or a Mate drops out of Who has access
 - MN540 — A checked change reads Ready to merge only to its merger: a task whose change HQ asks the reader to merge says Ready to merge, and to anyone else it says its stop; breaks: every colleague reads Ready to merge on work only its merger may merge
 - MN541 — A place page's title says a change is ready to merge to nobody HQ does not ask to merge it; breaks: a colleague who may not merge reads 2 changes ready to merge above work only its merger merges
-- MN+1 — A place shows the version it serves, also while a build runs; breaks: Production reads the version being built as the one it serves
-- MN+2 — A place says only what the platform says until HQ answered its releases, also when HQ refused the read; breaks: a refused read is drawn as an answer with no failure and no roll back
+- MN542 — A place shows the version it serves, also while a build runs; breaks: Production reads the version being built as the one it serves
+- MN543 — A place says only what the platform says until HQ answered its releases, also when HQ refused the read; breaks: a refused read is drawn as an answer with no failure and no roll back

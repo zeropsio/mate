@@ -290,8 +290,8 @@ export function applicationPlaceFacts<T extends PlaceItem>(input: {
   const rollsBackTo = chip?.rollsBackTo;
   return {
     /**
-     * A place's name as every surface writes it: its project's name under the application (a
-     * devstage's Mate name), else the name HQ's environment row carries.
+     * A place's name in the menu's rows, jump box and stages' chip: its project's name under the
+     * application (a devstage's Mate name), else the name HQ's environment row carries.
      */
     nameOf,
     releases,

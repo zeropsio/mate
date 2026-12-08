@@ -40,12 +40,12 @@ const facts = (releasesRead: "unread" | "answered" | "refused") =>
   });
 
 // witness: apps/web/src/components/zerops/SidebarProductionChip.logic.ts | production.stop.served?.label → production.stop.version?.label
-it("MN+1: A place shows the version it serves, also while a build runs; breaks: Production reads the version being built as the one it serves", () => {
+it("MN542: A place shows the version it serves, also while a build runs; breaks: Production reads the version being built as the one it serves", () => {
   expect(facts("answered").chip?.version).toBe("v1");
 });
 
 // witness: apps/web/src/components/zerops/system/useApplicationPlaces.ts | read?.releasesRead !== "answered" → read?.releasesRead === "unread"
-it("MN+2: A place says only what the platform says until HQ answered its releases, also when HQ refused the read; breaks: a refused read is drawn as an answer with no failure and no roll back", () => {
+it("MN543: A place says only what the platform says until HQ answered its releases, also when HQ refused the read; breaks: a refused read is drawn as an answer with no failure and no roll back", () => {
   expect(facts("refused").releases.kind).toBe("waiting");
   expect(facts("answered").releases.kind).toBe("answered");
 });

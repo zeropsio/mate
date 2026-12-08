@@ -382,7 +382,7 @@ it("PJ94: A change HQ's held detail says merged is listed only as merged, never 
 });
 
 // witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | .has(group.groupId) === true → .has(group.groupId) === false
-it("PJ+1: Whether HQ answered the releases is unread, answered or refused; breaks: a read HQ refused waits forever as unread, or an unread one draws as answered with no releases", () => {
+it("PJ281: Whether HQ answered the releases is unread, answered or refused; breaks: a read HQ refused waits forever as unread, or an unread one draws as answered with no releases", () => {
   expect(join({}).get("g1")?.releasesRead).toBe("unread");
   expect(join({ releasesRefused: new Set(["g1"]) }).get("g1")?.releasesRead).toBe("refused");
   expect(join({ releases: new Map([["g1", []]]) }).get("g1")?.releasesRead).toBe("answered");
