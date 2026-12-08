@@ -27,7 +27,7 @@ import { useCallback, useMemo } from "react";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
 import { useStopPress, useStopPressStore } from "~/zerops/conversationStop";
-import { mateHeaderCues, mateRowCues } from "~/zerops/mateMoments.logic";
+import { mateFaceCues } from "~/zerops/mateFace.logic";
 import { hqPlacementKnownAtom } from "~/zerops/platformProjects";
 import { usePendingSentAsk } from "~/zerops/sentAsk";
 import { useAutomatedKey } from "~/zerops/useAutomationSettings";
@@ -166,16 +166,7 @@ export function useMateFaceLine<T extends CandidateRow>({
   });
   // What its face greets and plays: a restart, a move, an arrival, a turn's end.
   const face = {
-    cues: [
-      ...mateHeaderCues({
-        conversation: undefined,
-        restarting: watch.restarting,
-        backs: watch.watched.backs,
-        moved: watch.watched.moved,
-        arrived: watch.watched.arrived,
-      }),
-      ...mateRowCues(activity),
-    ],
+    cues: mateFaceCues(activity, watch.restarting, watch.watched),
     restarting: watch.restarting,
   };
   const retainedReply =
@@ -263,7 +254,7 @@ export function useMateFaceLine<T extends CandidateRow>({
     stop,
     outsideHq,
     noContainer: mateHasNoContainer(candidate),
-    mine: hqPeople?.waitsOnViewer,
+    mine: row.mine === undefined ? undefined : row.actsForViewer,
     startQuestion: activity?.asksFor === "start",
     asks,
     change: watch.updating || status?.kind === "limit" ? undefined : change,

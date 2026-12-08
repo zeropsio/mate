@@ -48,21 +48,29 @@ interface MateFaceRead {
 
 const UNWATCHED: MateFaceWatched = { backs: 0, moved: undefined, arrived: undefined };
 
+/** The events a face greets, the one that wins first: a restart, a move, an arrival, a turn's end. */
+export function mateFaceCues(
+  activity: ZeropsAgentActivity | undefined,
+  restarting: boolean,
+  watched: MateFaceWatched = UNWATCHED,
+): ReadonlyArray<MateFaceCue> {
+  return [
+    ...mateHeaderCues({
+      conversation: undefined,
+      restarting,
+      backs: watched.backs,
+      moved: watched.moved,
+      arrived: watched.arrived,
+    }),
+    ...mateRowCues(activity),
+  ];
+}
+
 export function mateFace(facts: MateFaceFacts): MateFaceRead {
   const { activity } = facts;
-  const watched = facts.watched ?? UNWATCHED;
   return {
     state: mateFaceOf(facts),
-    cues: [
-      ...mateHeaderCues({
-        conversation: undefined,
-        restarting: facts.restarting,
-        backs: watched.backs,
-        moved: watched.moved,
-        arrived: watched.arrived,
-      }),
-      ...mateRowCues(activity),
-    ],
+    cues: mateFaceCues(activity, facts.restarting, facts.watched),
     restarting: facts.restarting,
     known: activity !== undefined && activity.remembered !== true,
   };
