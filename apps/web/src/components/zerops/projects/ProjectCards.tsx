@@ -348,7 +348,8 @@ function useBoardWhileSeen(groupId: string, ahead: boolean) {
   const orgId = useAccountOrgId();
   const held = seen || heldAhead;
   const board = useAppTaskSource("hqAppTasks", held ? groupId : null).read.setting;
-  // Out of sight nobody waits for it: a card stands in there until seen, and paints with its Board.
+  // Out of sight nobody waits for it: a card holds its place there, unread and not busy, until
+  // seen, then stands in until it paints with its Board.
   const boardSaid =
     board.state === "known" || board.state === "failed" || board.state === "withheld";
   const answered = painted || orgId === null || waitedOut || (held && boardSaid);
@@ -415,7 +416,13 @@ function useBoardWhileSeen(groupId: string, ahead: boolean) {
       fadeFillOver(element);
     }
   }, [shown, element]);
-  return { ref, answered: shown, tasks: board.state === "known" ? board.held : null };
+  // `unread`: out of sight and outside the first row, nothing reads its Board yet.
+  return {
+    ref,
+    answered: shown,
+    unread: !held,
+    tasks: board.state === "known" ? board.held : null,
+  };
 }
 
 /** A stage the project does not have yet, as its card names it where one would stand. */
@@ -822,7 +829,14 @@ function ProjectCard<T>({
     ...mateWaits.filter((wait) => wait.kind === "review"),
   ];
   if (!board.answered)
-    return <ProjectCardStandIn id={cardId(group.groupId)} label={group.name} ref={board.ref} />;
+    return (
+      <ProjectCardStandIn
+        id={cardId(group.groupId)}
+        label={group.name}
+        ref={board.ref}
+        unread={board.unread}
+      />
+    );
   return (
     // A card: the project, its places, its Mates, its changes — one light surface on the page (the
     // owner, 2026-10-12: "design wise it still needs to be light and beutiful"), what waits on you

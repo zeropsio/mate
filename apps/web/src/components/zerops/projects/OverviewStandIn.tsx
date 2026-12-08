@@ -34,19 +34,23 @@ function TitleRow() {
 
 /**
  * One project card's box, its words grey. A card waiting for its detail stands in with it under the card's own name (`label`, `ref`, `id`).
+ * `unread`: the card is out of sight and nothing reads its detail until it comes near (`useBoardWhileSeen`):
+ * it holds its place as an empty box, neither busy nor grey, since nothing is on its way to it.
  */
 export function ProjectCardStandIn({
   label,
   id,
   ref,
+  unread = false,
 }: {
   readonly label?: string | undefined;
   readonly id?: string | undefined;
   readonly ref?: ((element: HTMLElement | null) => void) | undefined;
+  readonly unread?: boolean;
 }) {
   return (
     <div
-      aria-busy={label === undefined ? undefined : "true"}
+      aria-busy={label === undefined || unread ? undefined : "true"}
       aria-label={label}
       className={ROW_CARD}
       id={id}
@@ -54,21 +58,28 @@ export function ProjectCardStandIn({
       role={label === undefined ? undefined : "listitem"}
     >
       <Card className="min-h-0 w-full" variant="sheet">
-        <div className={cn(CARD_ROOM, "gap-3")}>
-          <div className="flex items-center gap-2.5 px-1">
-            <Skeleton className="size-8 shrink-0" shape="pill" />
-            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <Skeleton className="h-3.5 w-2/5" />
-              <Skeleton className="h-3 w-3/5" />
-            </div>
-          </div>
-          <div className="flex flex-col gap-2.5 px-1 pt-2 pb-2">
-            <Skeleton className="h-3 w-4/5" />
-            <Skeleton className="h-3 w-3/5" />
-            <Skeleton className="h-3 w-2/3" />
-          </div>
-        </div>
+        {unread ? null : <StandInWords />}
       </Card>
+    </div>
+  );
+}
+
+/** A card's words, grey. */
+function StandInWords() {
+  return (
+    <div className={cn(CARD_ROOM, "gap-3")}>
+      <div className="flex items-center gap-2.5 px-1">
+        <Skeleton className="size-8 shrink-0" shape="pill" />
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <Skeleton className="h-3.5 w-2/5" />
+          <Skeleton className="h-3 w-3/5" />
+        </div>
+      </div>
+      <div className="flex flex-col gap-2.5 px-1 pt-2 pb-2">
+        <Skeleton className="h-3 w-4/5" />
+        <Skeleton className="h-3 w-3/5" />
+        <Skeleton className="h-3 w-2/3" />
+      </div>
     </div>
   );
 }
