@@ -194,8 +194,9 @@ export const WORK_CARD_WORDS = {
 } as const;
 
 /**
- * Where a change stands as the person whose move it is reads it, in the work card's words: its
- * Accept or its Merge waits on them; none for any other move.
+ * Where a change stands while a colleague holds its move, in the work card's words: its Accept
+ * waits on its author; its Merge leaves it In review, since Ready to merge is only its merger's
+ * word, which HQ's ask gives them; none for any other move.
  */
 export function heldMoveStanding(move: HqChangeNext["move"] | undefined): string | undefined {
   switch (move) {
@@ -203,7 +204,7 @@ export function heldMoveStanding(move: HqChangeNext["move"] | undefined): string
     case "accept-merge":
       return WORK_CARD_WORDS.readyToAccept;
     case "merge":
-      return WORK_CARD_WORDS.readyToMerge;
+      return WORK_PHASE_WORDS[2];
     default:
       return undefined;
   }

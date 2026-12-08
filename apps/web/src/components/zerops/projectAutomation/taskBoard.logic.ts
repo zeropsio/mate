@@ -1289,7 +1289,7 @@ const saidOnce = (parts: ReadonlyArray<string | null | undefined>): string =>
  * already that person), then where its work stands in one quiet word — a change under way by its
  * Work's word, where its lane's heading does not say its hold; a merged one by where Stage stands
  * with it; a task by its card's word where it has one (`TaskLife.standing`). A change led by the
- * person it waits on says where it stands as they read it (`heldMoveStanding`). A failure says
+ * person it waits on says where it stands while they hold it (`heldMoveStanding`). A failure says
  * itself in its ink wherever it stands; a press of the reader's under way, its word.
  */
 export function rowLook(input: {
@@ -1316,7 +1316,7 @@ export function rowLook(input: {
     const landed = item.work === "merged" || item.work === "live" || item.work === "ended";
     const ongoing = status.kind === "building" || status.kind === "waiting";
     // A lead that already is the person it waits on says them once: its end draws no face, and
-    // says where the work stands as that person reads it, never words that name them again.
+    // says where the work stands while they hold it, never words that name them again.
     const lead = changeLead(item);
     const ledByHolder =
       holder.kind === "person" && lead.kind === "person" && lead.userId === holder.userId;

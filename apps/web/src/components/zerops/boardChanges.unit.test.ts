@@ -2,7 +2,6 @@ import { changeWorkKey } from "@t3tools/client-runtime/data";
 import { applicationLadder, flowChange } from "@t3tools/client-runtime/zerops";
 import {
   STOP_WORDS,
-  WORK_CARD_WORDS,
   WORK_PHASE_WORDS,
   workCellText,
 } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -681,7 +680,7 @@ it("MN473: A change on the Board leads with its Mate, in the needs mood where it
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | holder.kind === "person" && lead.kind === "person" && lead.userId === holder.userId; → false;
-it("MN494: A change on the Board ends in the needs-you dot where its move is the reader's; where its lead already is the person whose move it is, in no face and in where it stands as that person reads it, never in words that name them again; where it waits on someone its lead is not, in their face or the words that name them; in nobody's while its Mate or nobody holds it; breaks: a change that waits on the reader shows a colleague's face, or a row led by the colleague it waits on names them twice", () => {
+it("MN494: A change on the Board ends in the needs-you dot where its move is the reader's; where its lead already is the person whose move it is, in no face and in where it stands, In review while it waits on its merger, never in words that name them again; where it waits on someone its lead is not, in their face or the words that name them; in nobody's while its Mate or nobody holds it; breaks: a change that waits on the reader shows a colleague's face, or a row led by the colleague it waits on names them twice", () => {
   const authored = read(literals.author);
   const asking = [...authored.inProgress, ...authored.inReview].find(
     ({ button }) => button !== undefined,
@@ -716,7 +715,7 @@ it("MN494: A change on the Board ends in the needs-you dot where its move is the
     seat: end({ kind: "nobody", words: "Waits for a merger" }),
   }).toEqual({
     yours: { kind: "you" },
-    ledByColleague: { waits: null, word: WORK_CARD_WORDS.readyToMerge },
+    ledByColleague: { waits: null, word: WORK_PHASE_WORDS[2] },
     mate: null,
     seat: { waits: null, word: "Waits for Rhea" },
   });
