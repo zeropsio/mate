@@ -12,7 +12,8 @@ import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { useApplicationAddresses } from "~/components/zerops/system/useApplicationAddresses";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { menuTreeAtom } from "~/zerops/menuRows";
-import { useOpenDraftSite } from "~/zerops/openInMatePanel";
+import { openSiteInPanel } from "~/zerops/openInMatePanel";
+import { useOpenMate } from "~/zerops/useOpenMate";
 import {
   useHeldZeropsDetailCandidates,
   type ZeropsCandidatePresentation,
@@ -139,7 +140,13 @@ function DevMate({
   const spend = usePlaceServiceSpend(readable);
   const costs = useMemo(() => serviceCosts(spend), [spend]);
   const shown = useMemo(() => mateDevAddresses(addresses, projectId), [addresses, projectId]);
-  const openDraftSite = useOpenDraftSite(projectId);
+  const openMate = useOpenMate();
+  // Settings holds no conversation: the Mate's opens, with its browser on the address.
+  const openDraftSite = useCallback(
+    ({ url }: DevAddress["address"]) =>
+      openMate({ projectId }, (thread) => openSiteInPanel(thread, url)),
+    [openMate, projectId],
+  );
   return (
     <>
       <DevMateLine

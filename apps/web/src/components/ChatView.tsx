@@ -2996,7 +2996,7 @@ function ConversationView(props: ChatViewProps) {
     crewCopies,
     read: appAddressesRead,
     from: appAddressesFrom,
-  } = useConversationAddresses(activeThreadEnvironmentId, activeThreadId);
+  } = useConversationAddresses(activeThreadRef);
   // Browser opens on the address it last showed, or on the conversation's first.
   const addBrowserSurface = useCallback(() => {
     if (!activeThreadRef) return;

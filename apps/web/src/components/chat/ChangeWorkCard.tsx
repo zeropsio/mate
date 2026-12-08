@@ -266,14 +266,12 @@ function useChangePresses({
   const conversation = timeline?.threadRef;
   const draft = reviewed?.sites.draft;
   const preview = reviewed?.sites.previews[0];
-  const openDraftSite =
-    conversation == null || draft === undefined
+  const openSite = (site: { readonly url: string } | undefined) =>
+    conversation == null || site === undefined
       ? undefined
-      : () => openSiteInPanel(conversation, draft.url);
-  const openPreviewSite =
-    conversation == null || preview === undefined
-      ? undefined
-      : () => openSiteInPanel(conversation, preview.url);
+      : () => openSiteInPanel(conversation, site.url);
+  const openDraftSite = openSite(draft);
+  const openPreviewSite = openSite(preview);
   const write = (offered: ReadonlyArray<HqChangePress>) => {
     const action = reviewed?.actions.find(
       (candidate) => offered.includes(candidate.press as HqChangePress) && "write" in candidate,

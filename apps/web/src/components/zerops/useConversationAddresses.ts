@@ -1,5 +1,5 @@
 import { mateCopiesRead } from "@t3tools/client-runtime/zerops/serviceMap";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useMemo } from "react";
 
 import { useInventoryRead } from "~/zerops/inventoryContext";
@@ -15,10 +15,8 @@ import { useApplicationPlaces } from "./system/useApplicationPlaces";
  * A conversation's application addresses, read from where the conversation stands: its Mate's
  * project, and the Draft the conversation holds (`VersionsFrom`), which its browser opens on.
  */
-export function useConversationAddresses(
-  environmentId: EnvironmentId | null,
-  threadId: ThreadId | null,
-) {
+export function useConversationAddresses(thread: ScopedThreadRef | null) {
+  const environmentId = thread?.environmentId ?? null;
   const projectId = useEnvironmentProjectRef(environmentId)?.projectId;
   const project = useInventoryRead()?.projects.find(({ id }) => id === projectId);
   const groupId = project?.hq?.appId ?? undefined;
@@ -35,10 +33,10 @@ export function useConversationAddresses(
   );
   const from = useMemo(
     () =>
-      projectId === undefined || threadId === null
+      projectId === undefined || thread === null
         ? undefined
-        : { mateProjectId: projectId, conversationId: threadId },
-    [projectId, threadId],
+        : { mateProjectId: projectId, conversationId: thread.threadId },
+    [projectId, thread],
   );
   const application = useApplicationPlaces(groupId ?? "");
   return useApplicationAddresses(groupId, application, { conversation, from });

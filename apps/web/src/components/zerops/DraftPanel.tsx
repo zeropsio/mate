@@ -7,7 +7,7 @@ import { reviewAddresses } from "@t3tools/client-runtime/zerops/appAddresses";
 import { RotateCwIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useRightPanelStore, type RightPanelSurface } from "~/rightPanelStore";
-import { openAddress } from "~/zerops/openInMatePanel";
+import { useOpenAddress } from "~/zerops/openInMatePanel";
 import { useOpenReview } from "~/zerops/review";
 import { Button } from "~/components/ui/button";
 import { PanelBar } from "~/components/ui/panel-bar";
@@ -98,6 +98,7 @@ function LoadedDraft({
   const title = changeWorkTitle(pull);
   const draft =
     disposition === "open" ? reviewAddresses(addresses, change, { draft: true }).draft : undefined;
+  const openAddress = useOpenAddress();
   const openReview = useOpenReview();
   const handover = active
     ? draftPaneHandover(disposition, addresses, change, pull.acceptedVersion)
@@ -106,7 +107,7 @@ function LoadedDraft({
     if (handover === undefined) return;
     openAddress(surface.groupId, handover.url, threadRef);
     useRightPanelStore.getState().closeSurface(threadRef, surface.id);
-  }, [handover, surface.groupId, surface.id, threadRef]);
+  }, [handover, openAddress, surface.groupId, surface.id, threadRef]);
   const acceptedVersion =
     handover === undefined && pull.may?.includes("review")
       ? pull.acceptedVersion?.number

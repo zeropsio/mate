@@ -27,11 +27,15 @@ export function openSiteInPanel(conversation: ScopedThreadRef, url: string) {
   useRightPanelStore.getState().openSite(conversation, url);
 }
 
-/** Opens an offered address in its conversation's browser, or in the browser over the app. */
-export function openAddress(groupId: string, url: string, conversation: ScopedThreadRef | null) {
+function openAddress(groupId: string, url: string, conversation: ScopedThreadRef | null) {
   const target = addressOpenTarget(url, conversation, "open");
   if (target?.kind === "panel") openSiteInPanel(target.conversation, target.url);
   else if (target?.kind === "window") openBrowserOverApp(groupId, url);
+}
+
+/** Opens an offered address in its conversation's browser, or in the browser over the app. */
+export function useOpenAddress() {
+  return openAddress;
 }
 
 export function useOpenAddressForMates(): OpenInMatePanel {

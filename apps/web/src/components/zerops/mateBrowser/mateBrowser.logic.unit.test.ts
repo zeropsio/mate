@@ -55,7 +55,7 @@ const addresses = [production, stage, stageApi];
 const application = { kind: "application" } satisfies VersionsFrom;
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | const target = host === undefined ? firstAddress(addresses, from) : undefined; → const target = firstAddress(addresses, from);
-it("MB+1: The browser refuses an explicit host outside the application's known addresses instead of showing another address.", () => {
+it("MB1: The browser refuses an explicit host outside the application's known addresses instead of showing another address.", () => {
   expect(browserView(addresses, "elsewhere.example", "ready", application)).toEqual({
     kind: "unknown-host",
   });
@@ -66,7 +66,7 @@ it("MB+1: The browser refuses an explicit host outside the application's known a
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return offered(explicit) → return explicit.answers !== "stopped"
-it("MB+2: An explicit address of a known empty Preview shows why nothing runs there and opens no frame.", () => {
+it("MB2: An explicit address of a known empty Preview shows why nothing runs there and opens no frame.", () => {
   const preview: AppAddress = {
     key: "mika.sprig.example",
     host: "mika.sprig.example",
@@ -88,7 +88,7 @@ it("MB+2: An explicit address of a known empty Preview shows why nothing runs th
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | address.environmentId ?? address.projectId ?? null, → address.host,
-it("MB+3: The Mate bar offers each version once, with every address it answers at, named without its host.", () => {
+it("MB3: The Mate bar offers each version once, with every address it answers at, named without its host.", () => {
   expect(
     browserVersions(addresses).map(({ label, place, addresses }) => ({
       label,
@@ -102,7 +102,7 @@ it("MB+3: The Mate bar offers each version once, with every address it answers a
 });
 
 // witness: apps/web/src/zerops/previewFrame.ts | src.searchParams.set("_mate_preview", key); → src.searchParams.set("_mate_preview", previewKey(versionKey, 0));
-it("MB+4: A static Preview, Stage or Production frame loads a distinct URL for each version and manual reload.", () => {
+it("MB4: A static Preview, Stage or Production frame loads a distinct URL for each version and manual reload.", () => {
   for (const [place, serviceType] of [
     ["preview", "static"],
     ["stage", "ubuntu/nginx@latest"],
@@ -119,7 +119,7 @@ it("MB+4: A static Preview, Stage or Production frame loads a distinct URL for e
 });
 
 // witness: apps/web/src/zerops/previewFrame.ts | if (type !== "static" && type !== "nginx") → if (type === null)
-it("MB+5: The browser frame uses the exact address when the service type is dynamic or unknown.", () => {
+it("MB5: The browser frame uses the exact address when the service type is dynamic or unknown.", () => {
   const url = "https://sprig.example/notes?filter=recent%20picks#intro";
   for (const serviceType of ["alpine/nodejs@22", "php-nginx@8.4", undefined]) {
     expect(previewFrameNavigation({ url, serviceType, versionKey: "new" }, 1).src).toBe(url);
@@ -127,7 +127,7 @@ it("MB+5: The browser frame uses the exact address when the service type is dyna
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/MateBrowser.tsx | useEffect(() => useBrowserOverApp.getState().close(), [pathname]); → useEffect(() => {}, [pathname]);
-it("MB+6: The browser over the app ends when a press opens another page under it.", async () => {
+it("MB6: The browser over the app ends when a press opens another page under it.", async () => {
   const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
     configurable: true,

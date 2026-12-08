@@ -80,7 +80,7 @@ import { useMateHeaderCues } from "~/zerops/useMateMoments";
 import { useMateReach, useMateWatching } from "~/zerops/useMateReadOnly";
 import { useOpenReview } from "~/zerops/review";
 import { useOpenMate } from "~/zerops/useOpenMate";
-import { openAddress } from "~/zerops/openInMatePanel";
+import { useOpenAddress } from "~/zerops/openInMatePanel";
 import { useAppTaskSource, useBoardWaits } from "~/zerops/useTaskSourceSettings";
 
 import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
@@ -196,6 +196,7 @@ function MateWorkPopover({
 }) {
   const application = useApplicationPlaces(groupId);
   const { addresses } = useApplicationAddresses(groupId, application);
+  const openAddress = useOpenAddress();
   const navigate = useNavigate();
   const settings = mateSettingsOf(useAtomValue(menuTreeAtom).groups, groupId, mateProjectId);
   const sited = groups.map((group) => ({
