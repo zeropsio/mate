@@ -20,6 +20,7 @@ export const NO_MATE_ROW = Atom.make<MateRowFacts>({
   automated: false,
   moment: undefined,
   face: UNREAD_FACE,
+  application: undefined,
 });
 
 export const NO_MATE_ROWS = Atom.make<Readonly<Record<string, MateRowFacts>>>({});
@@ -43,4 +44,12 @@ export function rowTint(
 /** `mate.name` of `projectId` in the organization's rows, "Mate" where none is read. */
 export function rowName(rows: Readonly<Record<string, MateRowFacts>>, projectId: string): string {
   return rows[projectId]?.name ?? MATE_WORD;
+}
+
+/** `mate.application`'s id of `projectId` in the organization's rows; none where none is read. */
+export function rowAppId(
+  rows: Readonly<Record<string, MateRowFacts>>,
+  projectId: string,
+): string | undefined {
+  return rows[projectId]?.application?.id;
 }

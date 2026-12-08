@@ -224,6 +224,30 @@ it("PJ260: A Mate's row names it as its application shows it, and one HQ names n
   registry.dispose();
 });
 
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | application: appId == null ? undefined : { id: appId, name: named?.app }, → application: appId == null ? undefined : { id: appId, name: undefined },
+it("PJ+1: A Mate's row holds the application HQ places it in, by its id and name, and none for a Mate HQ holds in no application; breaks: the jump box, the rename check and the move dialog lose a Mate's application, or a Mate in no application is drawn inside one", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  seedHqNavigation(store, "org", {
+    structure: {
+      apps: [
+        {
+          id: "spn",
+          name: "SPN",
+          projects: [{ projectId: "rune", name: "SPN - Rune", kind: "mate", mate: { face: "" } }],
+        },
+      ],
+      ungrouped: [{ projectId: "anon", name: "Anon", mate: { face: "" } }],
+    },
+  });
+  const rows = registry.get(store.data.project(orgMateRows, "org"));
+  expect([rows.rune?.application, rows.anon?.application]).toEqual([
+    { id: "spn", name: "SPN" },
+    undefined,
+  ]);
+  registry.dispose();
+});
+
 const PERSON = { ownerUserId: null, waitsOnViewer: false, unseen: null } as const;
 
 // witness: packages/client-runtime/src/data/projections/mate/index.ts | if (placed.coverage === "unknown") return undefined; → if (placed.coverage === "unknown") return [];

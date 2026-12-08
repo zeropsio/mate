@@ -60,6 +60,16 @@ export interface MateRowFacts {
   readonly moment: number | undefined;
   /** `mate.face`: the tint and shape of the face HQ records for it. */
   readonly face: ZeropsMateFace;
+  /** `mate.application`: the application HQ places it in; none where HQ holds it in none. */
+  readonly application: MateApplication | undefined;
+}
+
+/** The application whose placement holds a Mate, as HQ holds it. */
+export interface MateApplication {
+  /** HQ's application id. */
+  readonly id: string;
+  /** Its name as HQ holds it; none while HQ's record of it is unread or names nothing. */
+  readonly name: string | undefined;
 }
 
 /** A Mate HQ places nowhere for the reader, or not yet read: up only by Zerops' word. */
@@ -72,14 +82,15 @@ const unplaced = (up: boolean, zeropsName: string): MateRowFacts => ({
   automated: false,
   moment: undefined,
   face: recordedMateFace(undefined),
+  application: undefined,
 });
 
 /**
  * Facts: `mate.is`, `mate.name`, `mate.connection`, `mate.serverVersion`, `mate.state`'s failed
- * update, `mate.automated`, `mate.activityAt`, `mate.face`. Question: is this project a Mate, what
- * is it called, is it up, which version did HQ last hear, did its automatic update fail, is it
- * automated, when did it last do something, which face does it wear? Demand: navigation and the
- * organization's Zerops listing.
+ * update, `mate.automated`, `mate.activityAt`, `mate.face`, `mate.application`. Question: is this
+ * project a Mate, what is it called, is it up, which version did HQ last hear, did its automatic
+ * update fail, is it automated, when did it last do something, which face does it wear, which
+ * application holds it? Demand: navigation and the organization's Zerops listing.
  */
 export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
   name: "mateRow",
@@ -92,9 +103,11 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
       return unplaced(mateAwake(container, false), zeropsName);
     const placement = read.fact("placement", key.projectId);
     if (placement.kind !== "known") return unplaced(mateAwake(container, false), zeropsName);
+    const named = placedMateName(read, key.projectId, zeropsName);
+    const appId = placement.value.appId;
     return {
       mate: placement.value.mate != null,
-      name: placedMateName(read, key.projectId, zeropsName)?.name || MATE_WORD,
+      name: named?.name || MATE_WORD,
       up: mateAwake(container, hqMatePresence.derive(read, key)?.online === true),
       version: hqMateOverview.derive(read, key)?.identity?.serverVersion,
       updateFailed: placement.value.mate?.state === "update_failed",
@@ -102,6 +115,7 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
       moment:
         placement.value.mate == null ? undefined : mateMomentOf(read, key, placement.value.mate),
       face: recordedMateFace(placement.value.mate?.face),
+      application: appId == null ? undefined : { id: appId, name: named?.app },
     };
   },
   equals: sameValue,
