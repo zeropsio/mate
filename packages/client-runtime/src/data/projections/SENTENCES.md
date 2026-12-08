@@ -1,4 +1,4 @@
-next: PJ246
+next: PJ247
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -214,3 +214,4 @@ next: PJ246
 - PJ243 — A place whose billing read is refused, or answered only part of its rows, has unknown service costs, never zero; breaks: a viewer billing refuses, or a cut-short answer, shows a service as costing $0.00
 - PJ244 — A project's compute spend adds the days of each of its Zerops projects' own reads, and reads on while one of them is unread; breaks: the Spend door shows part of a project's cost as its whole
 - PJ245 — Each place's 30 days, each Stage and Production its project's compute and Dev its Mates' compute with every model token, add up to the Spend door's figure, and no place has one while the door's figure is unknown; breaks: the bands on Places add up to more or less than the Spend door, or show $0.00 to a viewer billing refuses
+- PJ246 — A Mate whose current Work is a task names that task on its Mates row and its Overview card, as a Mate on a change names its change; breaks: a Mate HQ has making a task shows a blank card

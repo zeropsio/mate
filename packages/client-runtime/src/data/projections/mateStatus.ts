@@ -219,7 +219,7 @@ export type MateChip = {
   readonly needsAttention?: true;
   readonly stoppedReason?: string;
   readonly reportedError?: string;
-  /** The Mates list's one ranked line; absent while the Mate is calm with no change. */
+  /** The Mates list's one ranked line; absent while the Mate is calm with no Work. */
   readonly row?: MateListLine;
 };
 
@@ -323,33 +323,44 @@ export function mateComingChip(stopped: boolean, line: string | undefined): Mate
     : { label: "Being made", tone: "info", row: { text: "Being made" } };
 }
 
-function mateChangeChip(
+/**
+ * The Work HQ selected for a Mate, as its row's line: a change by its number and mark, a task by
+ * its title, which is all HQ's Work says of it.
+ */
+function mateWorkChip(
   work: NonNullable<ReturnType<typeof currentWorkLine>>,
-  number: number,
   waitsOnViewer: boolean,
 ): MateChip {
   const failed = work.tone === "failed";
   const busy = work.tone === "busy";
   const waits = work.asks && !busy;
-  const { stop } = work;
+  const { stop, number } = work;
+  const phase = work.phase.charAt(0).toUpperCase() + work.phase.slice(1);
   const text =
     stop === 1 && work.tone === "quiet" && !work.readyDraft && !waits
-      ? `Working on #${number}`
-      : showsWorkNumber(stop)
-        ? `#${number} ${work.phase}`
-        : work.phase.charAt(0).toUpperCase() + work.phase.slice(1);
+      ? `Working on ${number === undefined ? work.title : `#${number}`}`
+      : number === undefined
+        ? `${phase} · ${work.title}`
+        : showsWorkNumber(stop)
+          ? `#${number} ${work.phase}`
+          : phase;
+  const mark: MateListMark | undefined =
+    number !== undefined
+      ? {
+          kind: "change",
+          stop,
+          tone: failed ? "failed" : waits && waitsOnViewer ? "attention" : "own",
+          dropped: work.phase === DROPPED_WORD,
+        }
+      : failed
+        ? { kind: "dot", tone: "danger" }
+        : waits && waitsOnViewer
+          ? { kind: "dot", tone: "warning" }
+          : undefined;
   return {
     label: work.phase,
     tone: failed ? "danger" : busy ? "info" : waits || work.readyDraft ? "warning" : "neutral",
-    row: {
-      text,
-      mark: {
-        kind: "change",
-        stop,
-        tone: failed ? "failed" : waits && waitsOnViewer ? "attention" : "own",
-        dropped: work.phase === DROPPED_WORD,
-      },
-    },
+    row: { text, ...(mark !== undefined && { mark }) },
     ...((failed || waits) && { needsAttention: true }),
   };
 }
@@ -461,14 +472,8 @@ export function mateStateChip({
       needsAttention: true,
     });
   }
-  if (
-    work !== undefined &&
-    work.phase !== "" &&
-    work.repo !== undefined &&
-    work.number !== undefined &&
-    (failedRun === undefined || work.readyDraft)
-  ) {
-    return mateChangeChip(work, work.number, waitsOnViewer === true);
+  if (work !== undefined && work.phase !== "" && (failedRun === undefined || work.readyDraft)) {
+    return mateWorkChip(work, waitsOnViewer === true);
   }
   if (failedRun !== undefined) {
     const reportedError = failedRun.errorLine;
