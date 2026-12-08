@@ -11,6 +11,7 @@ import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   formatAmount,
   zeropsServiceRow,
+  zeropsTypeLabel,
   zeropsTypeShort,
 } from "@t3tools/client-runtime/zerops/serviceMap";
 import { pairName, servicePairs } from "@t3tools/client-runtime/zerops/servicePairs";
@@ -527,7 +528,7 @@ export type PlaceResources =
     };
 
 function serviceMark(service: Pick<ZeropsTopologyService, "type" | "group">): ServiceMark {
-  if (service.type.toLowerCase().startsWith("static")) return "static";
+  if (zeropsTypeLabel(service.type).toLowerCase().startsWith("static")) return "static";
   if (service.group === "data") return "data";
   return service.group === "infrastructure" ? "storage" : "runtime";
 }

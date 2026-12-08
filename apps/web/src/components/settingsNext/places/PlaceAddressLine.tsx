@@ -57,7 +57,10 @@ export function PlaceAddressLine({
       className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 px-2.5 py-1"
       data-settings-addresses=""
     >
-      <span className="flex min-w-0 flex-1 basis-60 items-center gap-2" data-place-address="">
+      <span
+        className="flex min-w-0 flex-1 basis-60 items-center gap-2 text-body"
+        data-place-address=""
+      >
         {failed ? (
           <>
             <Text truncate variant="error">
