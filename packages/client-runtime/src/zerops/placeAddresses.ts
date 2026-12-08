@@ -22,6 +22,9 @@ export interface PublicAddress {
   readonly state: PublicAddressState;
 }
 
+/** Where a place answers: what its rows show and open, whatever serves it (`applicationPlaces`). */
+export type PlaceDoor = Pick<PublicAddress, "service" | "url" | "host" | "ownDomain" | "state">;
+
 /**
  * How far a domain is from answering, in the order a new one goes through:
  * - `adding`: our own add, sent and not in the routings yet;

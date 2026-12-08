@@ -45,7 +45,7 @@
  * @module groupFlow
  */
 
-import type { PublicAddress } from "./placeAddresses.ts";
+import type { PlaceDoor } from "./placeAddresses.ts";
 import type { EnvironmentBirth } from "@t3tools/shared/hqDeploys";
 import type { HqNavigationReleaseOffer } from "@t3tools/shared/hqStream";
 import type { RoleProjectKind } from "@t3tools/shared/zeropsRoles";
@@ -62,7 +62,7 @@ import {
 import type { GroupEnvironmentTier } from "./groupEnvironments.ts";
 import type { ZeropsMateFace } from "./groups.ts";
 import type { DeployedVersion, EnvironmentRow, GroupRowTone } from "./groupRows.ts";
-import type { HqEnvironmentIdentity, HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
+import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 import { UNREAD_ENVIRONMENT_LINE, type HqJob, type UnreadEnvironment } from "./hq/environments.ts";
 import type { Shown } from "./knowledge/known.ts";
 import {
@@ -180,10 +180,10 @@ export interface GroupFlowInput {
   readonly unread?: ReadonlyArray<UnreadEnvironment>;
   /**
    * Its production environment of the `outside` kind (`ZeropsProjectFlow.outside`): somebody said
-   * its production is deployed outside Mate, at the target's address where one was given. HQ holds
-   * at most one production, so it stands only while there is no production here.
+   * its production is deployed outside Mate, answering at its place's doors (`applicationPlaces`).
+   * HQ holds at most one production, so it stands only while there is no production here.
    */
-  readonly outside?: Pick<HqOutsideEnvironment, "target"> | undefined;
+  readonly outside?: { readonly addresses: ReadonlyArray<GroupFlowAddress> } | undefined;
 }
 
 export interface GroupFlowMain {
@@ -241,7 +241,11 @@ export type GroupFlowProduction =
    * No production here: somebody said it is deployed outside Mate, so a merge
    * releases nothing and nothing waits for a release. A statement, never a deploy anyone here saw.
    */
-  | { readonly kind: "outside"; readonly address: string | null }
+  | {
+      readonly kind: "outside";
+      /** Its place's doors (`applicationPlaces`): the address somebody gave, where one was given. */
+      readonly addresses: ReadonlyArray<GroupFlowAddress>;
+    }
   /** HQ sent a production this build cannot read: it is there, and its standing is not told. */
   | { readonly kind: "unread"; readonly line: string }
   /** Its creation is under way and the listing does not hold it yet; nothing is offered. */
@@ -514,7 +518,7 @@ function productionOf(stop: GroupFlowStop | undefined, input: GroupFlowInput): G
     // A production of its own, held, unread or being made, wins over what somebody said.
     return input.outside == null
       ? { kind: "absent" }
-      : { kind: "outside", address: input.outside.target.address };
+      : { kind: "outside", addresses: input.outside.addresses };
   }
   if (stop.git !== undefined)
     return {
@@ -698,5 +702,5 @@ export function groupFlow(input: GroupFlowInput): GroupFlow {
   };
 }
 
-/** A place's public address (`applicationPlaces`), live or pending. */
-export type GroupFlowAddress = PublicAddress;
+/** A place's door (`applicationPlaces`), live or pending. */
+export type GroupFlowAddress = PlaceDoor;

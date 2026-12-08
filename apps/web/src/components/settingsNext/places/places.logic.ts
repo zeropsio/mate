@@ -1,6 +1,7 @@
 import type {
   AddressDomain,
   PlaceAddresses,
+  PlaceDoor,
   SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
 import { offered } from "@t3tools/client-runtime/zerops/appAddresses";
@@ -51,6 +52,11 @@ export interface SettingsPlaceRow {
    * place is down or hidden. Only their live addresses open the site.
    */
   readonly answering: ReadonlyArray<string>;
+  /**
+   * Where a place with no Zerops project answers (production outside Mate): its doors
+   * (`applicationPlaces`). A Zerops place lists its project's addresses instead.
+   */
+  readonly doors?: ReadonlyArray<PlaceDoor> | undefined;
   readonly git?: {
     readonly kind: "source" | "target";
     readonly branch: string;
@@ -83,6 +89,7 @@ export function settingsPlaceRow(
     readonly projectId: string | undefined;
     readonly standing?: PlaceStanding | undefined;
     readonly outside?: boolean | undefined;
+    readonly doors?: ReadonlyArray<PlaceDoor> | undefined;
     readonly slot?: boolean | undefined;
     readonly withheld?: string | null | undefined;
     readonly gitBranch?: string | undefined;
@@ -189,6 +196,7 @@ export function settingsPlaceRow(
             offered(address) && address.part !== undefined ? [address.part] : [],
           ),
     hidden: withheld != null,
+    ...(input.doors === undefined ? {} : { doors: input.doors }),
     ...(git === undefined ? {} : { git }),
     ...(input.slot ? { slot: true } : {}),
   };
@@ -258,12 +266,13 @@ type AddressDoor =
  * it is and, where its DNS records are missing, opens the addresses sheet at it.
  */
 export function placeAddressRows(
-  read: PlaceAddresses | undefined,
+  addresses: ReadonlyArray<PlaceDoor>,
+  domainsRead: ReadonlyArray<AddressDomain>,
   answering: ReadonlyArray<string>,
   canOpenDomains: boolean,
 ) {
-  const domains = new Map((read?.domains ?? []).map((domain) => [domain.url, domain]));
-  return (read?.addresses ?? [])
+  const domains = new Map(domainsRead.map((domain) => [domain.url, domain]));
+  return addresses
     .filter(({ state }) => state !== "off")
     .map((address) => {
       const domain = address.ownDomain ? domains.get(address.url) : undefined;

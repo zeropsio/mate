@@ -110,8 +110,17 @@ const NO_PRODUCTION: PlaceLine = {
 };
 /** Production deployed outside Mate, as the pages' own lines say it (`placeLines`). */
 const OUTSIDE_AT = "https://ledger.tea-shop.example";
+const OUTSIDE_DOORS = [
+  {
+    service: "main",
+    url: OUTSIDE_AT,
+    host: "ledger.tea-shop.example",
+    ownDomain: true,
+    state: "live",
+  },
+] as const;
 const OUTSIDE_PLACES = placeLines({
-  flow: { production: { kind: "outside", address: OUTSIDE_AT }, stages: [] },
+  flow: { production: { kind: "outside", addresses: OUTSIDE_DOORS }, stages: [] },
   addresses: harnessPlaceVersion({
     role: "production",
     outside: true,
@@ -356,7 +365,7 @@ function harnessLine(scenario: Scenario): ProjectLineView | undefined {
     production: live
       ? { kind: "live" }
       : scenario.productionOutside === true
-        ? { kind: "outside", address: OUTSIDE_AT }
+        ? { kind: "outside", addresses: OUTSIDE_DOORS }
         : { kind: "absent" },
     stages: places
       .filter((line) => line.kind === "stage" && line.projectId !== undefined)

@@ -389,7 +389,7 @@ const environment = (
  * routing not serving yet, production serves at its zerops.app address, and a second stage under
  * its own name. No Mate's listing holds any of the three projects.
  */
-const kanboard = (): ReadonlyArray<AccountInput> => {
+const kanboard = (outside?: { readonly address: string | null }): ReadonlyArray<AccountInput> => {
   const app = {
     id: "kanboard",
     name: "Kanboard",
@@ -397,9 +397,26 @@ const kanboard = (): ReadonlyArray<AccountInput> => {
     contents: { empty: false, deletingProjectIds: [] },
     projectIds: ["prod", "stage", "europe"],
     environments: [
-      environment("prod", "production", "production", ["release"], 1),
+      ...(outside === undefined
+        ? [environment("prod", "production", "production", ["release"], 1)]
+        : []),
       environment("stage", "stage", "kanboard-stage", ["main"], 2),
       environment("europe", "stage", "europe", ["europe"], 3),
+      ...(outside === undefined
+        ? []
+        : [
+            {
+              id: HqEnvironmentId.make("outside"),
+              tier: "production" as const,
+              name: "production",
+              target: {
+                kind: "outside" as const,
+                address: outside.address,
+                setBy: "u1",
+                setAt: "2026-12-01T23:28:00Z",
+              },
+            },
+          ]),
     ],
   } satisfies HqAppValue;
   return [
@@ -457,6 +474,27 @@ it("PJ+4: Every environment HQ records is a place with its project's live and pe
     },
     { environmentId: "europe", projectId: "europe", hosts: [] },
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | state: "live", → state: "pending",
+it("PJ+8: A production deployed outside Mate is a place whose one door is the address its person gave, their own domain, open; none where they gave none; breaks: Settings or the navigation shows no address for it, or shows it as not answering", () => {
+  const outsideOf = (address: string | null) =>
+    placesOf(kanboard({ address }))?.find(({ environmentId }) => environmentId === "outside");
+  expect(outsideOf("https://board.example.com")).toEqual({
+    environmentId: "outside",
+    projectId: undefined,
+    doors: [
+      {
+        service: "main",
+        url: "https://board.example.com",
+        host: "board.example.com",
+        ownDomain: true,
+        state: "live",
+      },
+    ],
+    readsProject: false,
+  });
+  expect(outsideOf(null)?.doors).toEqual([]);
 });
 
 // witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | bothRequired: ips.ownV4 === undefined && v4 !== undefined, → bothRequired: ips.ownV4 !== undefined && v4 !== undefined,

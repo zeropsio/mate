@@ -12,7 +12,8 @@
  * `projectAddresses` is one project's whole read, the addresses sheet's detail included (its own
  * domains and how far each is from answering, the switches, the IPs, the open ports);
  * `applicationPlaces` is the application's places, each with its doors: one address per service
- * it serves. Never a read of their own.
+ * it serves, or the person's own address where production is deployed outside Mate. Never a read
+ * of their own.
  *
  * A viewer the organization's routing search refuses reads the project's own listing instead:
  * `readsProject` asks the surface showing it to demand that listing.
@@ -26,6 +27,7 @@ import { isRuntimeService } from "../../zerops/topology.ts";
 import type {
   AddressDomain,
   PlaceAddresses,
+  PlaceDoor,
   PlaceIps,
   PublicAddress,
   ZeropsAddress,
@@ -482,20 +484,45 @@ export function placeDoors(addresses: ReadonlyArray<PublicAddress>): ReadonlyArr
   return addresses.filter((address) => doorOf.get(address.serviceId) === address);
 }
 
+/**
+ * The part an outside production's door names. Nothing of Zerops serves it, so it has no service of
+ * its own; it is the place's main part, as the place's version lines name it.
+ */
+const OUTSIDE_PART = "main";
+
+/**
+ * Production deployed outside Mate answers at the address the person gave HQ, a domain of their
+ * own, never a `*.zerops.app` host. Their word is the one source of it: Mate reads nothing that
+ * says otherwise, so it stands live.
+ */
+function outsideDoors(address: string | null): ReadonlyArray<PlaceDoor> {
+  return address === null
+    ? []
+    : [
+        {
+          service: OUTSIDE_PART,
+          url: address,
+          host: address.replace(/^https?:\/\//u, "").replace(/\/$/u, ""),
+          ownDomain: true,
+          state: "live",
+        },
+      ];
+}
+
 /** One place of an application: an HQ environment with where it answers. */
 export interface ApplicationPlace {
   /** HQ's id of the environment. */
   readonly environmentId: string;
-  /** Its Zerops project; absent where it is delivered to Git. */
+  /** Its Zerops project; absent where it is delivered to Git or deployed outside Mate. */
   readonly projectId: string | undefined;
-  /** Where it answers or is being made to (`placeDoors`). */
-  readonly doors: ReadonlyArray<PublicAddress>;
+  /** Where it answers or is being made to (`placeDoors`, `outsideDoors`). */
+  readonly doors: ReadonlyArray<PlaceDoor>;
   /** The project's routings are refused to the viewer: demand its own listing. */
   readonly readsProject: boolean;
 }
 
 export interface ApplicationPlacesRead {
-  /** In HQ's order of the environments; `undefined` until HQ told them. */
+  /** In HQ's order of the environments, an outside production last; `undefined` until HQ told them. */
   readonly places: ReadonlyArray<ApplicationPlace> | undefined;
 }
 
@@ -507,26 +534,40 @@ export const applicationPlaces: Projection<
   name: "applicationPlaces",
   keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
   derive: (read, key) => {
-    const { environments } = appEnvironments.derive(read, key);
+    const { environments, outside } = appEnvironments.derive(read, key);
     if (environments === undefined) return { places: undefined };
+    const outsidePlace: ReadonlyArray<ApplicationPlace> =
+      outside === undefined
+        ? []
+        : [
+            {
+              environmentId: outside.id,
+              projectId: undefined,
+              doors: outsideDoors(outside.target.address),
+              readsProject: false,
+            },
+          ];
     return {
-      places: environments.map((environment): ApplicationPlace => {
-        if (environment.target.kind !== "zerops")
+      places: [
+        ...environments.map((environment): ApplicationPlace => {
+          if (environment.target.kind !== "zerops")
+            return {
+              environmentId: environment.id,
+              projectId: undefined,
+              doors: [],
+              readsProject: false,
+            };
+          const projectId = environment.target.projectId;
+          const place = projectAddresses.derive(read, { orgId: key.orgId, projectId });
           return {
             environmentId: environment.id,
-            projectId: undefined,
-            doors: [],
-            readsProject: false,
+            projectId,
+            doors: placeDoors(place.addresses),
+            readsProject: place.readsProject,
           };
-        const projectId = environment.target.projectId;
-        const place = projectAddresses.derive(read, { orgId: key.orgId, projectId });
-        return {
-          environmentId: environment.id,
-          projectId,
-          doors: placeDoors(place.addresses),
-          readsProject: place.readsProject,
-        };
-      }),
+        }),
+        ...outsidePlace,
+      ],
     };
   },
   equals: sameValue,

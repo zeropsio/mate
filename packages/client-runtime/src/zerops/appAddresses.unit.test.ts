@@ -146,13 +146,23 @@ it("ZV447: A Stage with an active commit and no matching merge says main even wi
   expect(appAddresses({ places, mates: [], ...unreadServices })).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | production.kind === "outside" → production.kind === "outside" && production.address !== null
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | production.kind === "outside" → production.kind === "outside" && production.addresses.length > 0
 it("ZV448: Production outside Mate keeps its line with or without a declared address", () => {
   const url = "https://outside.sprig.example";
+  const door = {
+    service: "main",
+    url,
+    host: "outside.sprig.example",
+    ownDomain: true,
+    state: "live",
+  } as const;
   for (const address of [url, null]) {
     const places = appPlaceStops(
       {
-        groupFlow: { production: { kind: "outside", address }, stages: [] },
+        groupFlow: {
+          production: { kind: "outside", addresses: address === null ? [] : [door] },
+          stages: [],
+        },
         flow: undefined,
         productionSince: undefined,
       },

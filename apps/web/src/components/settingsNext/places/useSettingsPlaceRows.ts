@@ -96,6 +96,7 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
       ),
       stage,
       outside,
+      doors: isProduction && production?.kind === "outside" ? production.addresses : undefined,
       slot,
       standing,
       withheld,

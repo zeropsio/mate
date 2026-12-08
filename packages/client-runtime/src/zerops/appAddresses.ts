@@ -153,11 +153,7 @@ export function appPlaceStops(
             outside: true,
             projectId: undefined,
             name: undefined,
-            addresses:
-              production.address === null
-                ? []
-                : // Production outside Zerops answers at the person's own address, never `*.zerops.app`.
-                  [{ service: "main", url: production.address, ownDomain: true }],
+            addresses: production.addresses,
             versionKey: undefined,
           },
         ]

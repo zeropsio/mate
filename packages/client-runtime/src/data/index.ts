@@ -174,6 +174,7 @@ export type {
   DirectPort,
   DomainFace,
   PlaceAddresses,
+  PlaceDoor,
   PlaceIps,
   PublicAddress,
   PublicAddressState,

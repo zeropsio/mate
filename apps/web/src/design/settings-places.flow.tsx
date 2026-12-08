@@ -115,7 +115,17 @@ const outside: SettingsPlaceRow = {
   since: undefined,
   previewHost: undefined,
   brought: undefined,
-  answering: [],
+  // Its one door, as `applicationPlaces` gives an outside production the address somebody gave.
+  answering: ["main"],
+  doors: [
+    {
+      service: "main",
+      url: "https://external.example",
+      host: "external.example",
+      ownDomain: true,
+      state: "live",
+    },
+  ],
 };
 const empty: SettingsPlaceRow = {
   ...production,

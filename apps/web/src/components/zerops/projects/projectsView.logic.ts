@@ -647,7 +647,7 @@ export function groupFlowInputOf(input: {
     mainHead: undefined,
     pending: input.pending,
     unread: flow?.unreadEnvironments ?? [],
-    outside: flow?.outside,
+    outside: flow?.outside === undefined ? undefined : { addresses: addressesOf(flow.outside.id) },
   };
 }
 

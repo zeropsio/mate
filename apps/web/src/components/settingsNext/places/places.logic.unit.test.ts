@@ -13,7 +13,6 @@ import { legacyStateElement, stateElement } from "~/design/mount";
 import { ProjectHome } from "~/design/project-home.flow";
 import { projectHomeFixtures } from "~/design/project-home.fixtures";
 import places from "~/design/settings-places.flow";
-import { NOT_READ_ADDRESSES } from "@t3tools/client-runtime/data";
 import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 
 import { placeAddressRows, placesDraftRead, placesOffers, settingsPlaceRow } from "./places.logic";
@@ -175,13 +174,11 @@ it("SNL+1: A place's live address opens its site only while its service answers,
     ownDomain: true,
     state: "live" as const,
   });
-  const read = {
-    ...NOT_READ_ADDRESSES,
-    state: "ready" as const,
-    addresses: [live("web"), live("api")],
-  };
   expect(
-    placeAddressRows(read, row.answering, false).map(({ host, door }) => [host, door]),
+    placeAddressRows([live("web"), live("api")], [], row.answering, false).map(({ host, door }) => [
+      host,
+      door,
+    ]),
   ).toEqual([
     ["web.example", { kind: "site", url: "https://web.example" }],
     ["api.example", undefined],

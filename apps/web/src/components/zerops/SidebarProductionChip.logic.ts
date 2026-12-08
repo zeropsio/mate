@@ -33,10 +33,10 @@ import type { RepoListEntry } from "@t3tools/shared/hqChanges";
  * Pure: no React, no clock, no store.
  */
 import type {
+  GroupFlowAddress,
   GroupFlowProduction,
   ReleaseFailure,
   GroupFlowStop,
-  ZeropsPublicRoute,
 } from "@t3tools/client-runtime/zerops";
 import {
   cannotTellWhatRuns,
@@ -670,7 +670,7 @@ export interface ChipMenuStop {
   readonly note: string | undefined;
   /** What "Ask <your Mate> to fix it" writes, while it is broken. */
   readonly fix: FixProblem | undefined;
-  readonly routes: ReadonlyArray<ZeropsPublicRoute>;
+  readonly routes: ReadonlyArray<GroupFlowAddress>;
   /** Nothing is deployed there yet: its word says so, and it is one quiet row. */
   readonly empty?: true;
 }
@@ -855,7 +855,7 @@ export function productionMenu(input: {
   readonly failure: ReleaseFailure | undefined;
   /** The services the platform marks failed, while down. */
   readonly down: ReadonlyArray<string>;
-  readonly routes: ReadonlyArray<ZeropsPublicRoute>;
+  readonly routes: ReadonlyArray<GroupFlowAddress>;
   readonly nowMs: number;
   readonly environmentId?: string | undefined;
   readonly git?: ChipMenuStop["git"];
@@ -899,10 +899,10 @@ export function productionMenu(input: {
 
 /**
  * Production's menu where it is deployed outside Mate, at an address somebody gave: production's
- * row saying it is outside Mate, and that address its one link. No state, version or Zerops
- * project: nobody here read one, and nothing of it is managed here.
+ * row saying it is outside Mate, and its place's door its one link (`applicationPlaces`). No state,
+ * version or Zerops project: nobody here read one, and nothing of it is managed here.
  */
-export function outsideProductionMenu(address: string): ChipMenuModel {
+export function outsideProductionMenu(doors: ReadonlyArray<GroupFlowAddress>): ChipMenuModel {
   return {
     stops: [
       {
@@ -915,14 +915,7 @@ export function outsideProductionMenu(address: string): ChipMenuModel {
         tone: "muted",
         note: undefined,
         fix: undefined,
-        routes: [
-          {
-            service: "site",
-            port: /^http:/iu.test(address) ? 80 : 443,
-            url: address,
-            host: address.replace(/^https?:\/\//iu, "").replace(/\/$/u, ""),
-          },
-        ],
+        routes: doors,
       },
     ],
   };
@@ -944,7 +937,7 @@ export function stageMenu(input: {
     readonly chip: ProductionChip | undefined;
     /** The services the platform marks failed, while down. */
     readonly down: ReadonlyArray<string>;
-    readonly routes: ReadonlyArray<ZeropsPublicRoute>;
+    readonly routes: ReadonlyArray<GroupFlowAddress>;
   }>;
   /** Stages being created that the listing does not hold yet. */
   readonly creating: ReadonlyArray<{ readonly projectId: string; readonly name: string }>;

@@ -1709,13 +1709,13 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     // Its places — production, its stages, and every address each of its Mates has — behind the
     // globe; what goes wrong with them, or comes up, as the tag beside its changes (`ProjectSites`).
     // Deployed outside Mate, at an address somebody gave: that address is production's.
-    const outsideAddress =
-      projectFlow.production.kind === "outside" ? projectFlow.production.address : null;
+    const outsideDoors =
+      projectFlow.production.kind === "outside" ? projectFlow.production.addresses : [];
     const production =
       prodChip === undefined
-        ? outsideAddress === null
+        ? outsideDoors.length === 0
           ? undefined
-          : () => outsideProductionMenu(outsideAddress)
+          : () => outsideProductionMenu(outsideDoors)
         : (nowMs: number) =>
             productionMenu({
               chip: prodChip,

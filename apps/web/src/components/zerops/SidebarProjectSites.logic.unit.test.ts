@@ -67,8 +67,6 @@ const lapsed = { step: "grants", code: "token_expired", at: AT, origin: "zerops"
 function liveAddress(service: string, url: string): GroupFlowAddress {
   return {
     service,
-    serviceId: service,
-    port: 80,
     url,
     host: url.replace(/^https?:\/\//u, ""),
     ownDomain: false,
