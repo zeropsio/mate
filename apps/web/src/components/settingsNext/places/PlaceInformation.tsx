@@ -4,29 +4,24 @@ import {
   type PlaceSpendRead,
   type SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
-import { serviceDashboardUrl } from "@t3tools/client-runtime/zerops/gui";
-import { formatUsd } from "@t3tools/shared/usageFormat";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, type ReactElement, type ReactNode } from "react";
 
 import { Row } from "~/components/ui/row";
-import { SectionHeader } from "~/components/ui/section";
-import { Text } from "~/components/ui/text";
 import { useProjectVault } from "~/components/zerops/vault/VaultPanelContainer";
 import { useAccountDataOptional, useProjection } from "~/zerops/accountData";
 import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 
-import { ResourceMeters, ResourceMetersWaiting, ResourceRow } from "../ResourceMeters";
 import { PlacePageLink } from "../SettingsSubPage";
 import { useValues } from "../values/useValues";
-import { vaultCount, type ValuesPanelKind } from "../values/values.logic";
-import { ValuesRow } from "../values/ValuesVault";
-import { PlaceAddressRows } from "./PlaceAddressRows";
-import { PlaceBandColumns } from "./PlaceBandColumns";
+import { vaultCount } from "../values/values.logic";
+import { PlaceAddressLine, type PlaceVaultDoor } from "./PlaceAddressLine";
+import { PlaceServiceList } from "./PlaceServiceList";
 import {
   gitStageDelivery,
+  bandServiceRows,
   type GitStageDelivery,
   type PlaceResources,
   type SettingsPlaceRow,
@@ -129,45 +124,32 @@ export function PlaceInformationRows({
   readonly addresses?: PlaceAddresses | undefined;
   readonly addressesLink?: ((domain?: string) => ReactElement) | undefined;
   readonly onRetryAddresses?: (() => void) | undefined;
-  readonly vault?:
-    | {
-        readonly kind: ValuesPanelKind;
-        readonly line: string;
-        readonly link: ReactElement;
-      }
-    | undefined;
+  readonly vault?: PlaceVaultDoor | undefined;
   /** Its services' CPU, RAM and Disk, where its project is read (`placeResources`). */
   readonly resources?: PlaceResources | undefined;
   /** What each of its services cost over the last 30 days (`placeSpend`). */
   readonly spend?: PlaceSpendRead | undefined;
 }) {
   const git = place.git?.kind === "target" ? place.git : undefined;
+  const services = resources === undefined ? undefined : bandServiceRows(resources, spend);
   return (
-    <PlaceBandColumns
-      end={
-        git !== undefined ? (
-          <PlaceHostResources />
-        ) : resources === undefined ? undefined : (
-          <PlaceResourceRows resources={resources} spend={spend} />
-        )
-      }
-      start={
-        <>
-          {standing(git === undefined ? undefined : gitStageDelivery(git, gitAccess))}
-          {git === undefined ? (
-            <PlaceAddressRows
-              addressesLink={addressesLink}
-              onRetry={onRetryAddresses}
-              place={place}
-              read={addresses}
-            />
-          ) : null}
-          {vault === undefined ? null : (
-            <ValuesRow line={vault.line} render={vault.link} verb={vault.kind} />
-          )}
-        </>
-      }
-    />
+    <>
+      {standing(git === undefined ? undefined : gitStageDelivery(git, gitAccess))}
+      {git === undefined ? (
+        <PlaceAddressLine
+          addressesLink={addressesLink}
+          onRetry={onRetryAddresses}
+          place={place}
+          read={addresses}
+          vault={vault}
+        />
+      ) : (
+        <PlaceHostResources />
+      )}
+      {services === undefined || services.length === 0 ? null : (
+        <PlaceServiceList rows={services} />
+      )}
+    </>
   );
 }
 
@@ -181,66 +163,5 @@ function PlaceHostResources() {
       size="sm"
       title="Resources"
     />
-  );
-}
-
-/**
- * Each service's resources in the rows and words of a Mate's Computer row, ↗ to it on Zerops, ending
- * with what billing says it cost over the last 30 days. Where billing refused, failed or is still
- * read, no service names a cost and the list's head names no period: never a zero.
- */
-export function PlaceResourceRows({
-  resources,
-  spend,
-}: {
-  readonly resources: PlaceResources;
-  readonly spend?: PlaceSpendRead | undefined;
-}) {
-  const costs =
-    spend?.kind === "read"
-      ? new Map(spend.services.map(({ serviceId, usd }) => [serviceId, usd]))
-      : undefined;
-  return (
-    <>
-      <SectionHeader
-        action={
-          costs === undefined ? undefined : (
-            // Over the rows' costs, which stand before each row's arrow.
-            <Text className="me-7" variant="label">
-              Last 30 days
-            </Text>
-          )
-        }
-        className="mx-3 mt-1"
-        count={resources.services.length}
-        level={3}
-        size="panel"
-        title="Services"
-      />
-      {resources.services.map((service) => {
-        const usd = costs?.get(service.serviceId);
-        return (
-          <ResourceRow
-            data-place-resources={service.serviceId}
-            externalHref={serviceDashboardUrl(service.serviceId)}
-            key={service.serviceId}
-            meta={
-              usd === undefined ? undefined : (
-                <span className="text-foreground tabular-nums" data-place-service-spend="">
-                  {formatUsd(usd)}
-                </span>
-              )
-            }
-            title={service.hostname}
-          >
-            {"usage" in service ? (
-              <ResourceMeters live usage={service.usage} />
-            ) : (
-              <ResourceMetersWaiting label={`Reading ${service.hostname}`} />
-            )}
-          </ResourceRow>
-        );
-      })}
-    </>
   );
 }

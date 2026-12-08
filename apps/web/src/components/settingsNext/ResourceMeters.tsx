@@ -14,9 +14,9 @@ const METRIC_GRID =
   "grid min-w-0 max-w-[35rem] grid-cols-[repeat(3,auto)] gap-2 sm:grid-cols-3 sm:gap-4";
 
 /**
- * CPU, RAM and Disk, each used over its limit above its meter: a Mate's computer and a place's
- * services read through this one drawing. A sample that is not current (`live` false) keeps its
- * numbers in the muted ink and its meters neutral.
+ * CPU, RAM and Disk, each used over its limit above its meter: a Mate's computer reads through
+ * this drawing, a place's services through `ResourceMeterCells`. A sample that is not current
+ * (`live` false) keeps its numbers in the muted ink and its meters neutral.
  */
 export function ResourceMeters({
   usage,

@@ -2,12 +2,17 @@ import type {
   AddressDomain,
   PlaceAddresses,
   PlaceDoor,
+  PlaceSpendRead,
   ProjectTopologySnapshot,
   SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
 import { offered, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { formatAmount, zeropsServiceRow } from "@t3tools/client-runtime/zerops/serviceMap";
+import {
+  formatAmount,
+  zeropsServiceRow,
+  zeropsTypeShort,
+} from "@t3tools/client-runtime/zerops/serviceMap";
 import { pairName, servicePairs } from "@t3tools/client-runtime/zerops/servicePairs";
 import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import type { GroupFlowStop } from "@t3tools/client-runtime/zerops/groupFlow";
@@ -20,7 +25,7 @@ import {
 import type { StageLine } from "@t3tools/client-runtime/zerops/work/stageLine";
 import { gitTokenGuide } from "@t3tools/shared/gitTokenGuide";
 import type { BadgeTone } from "~/components/ui/badge";
-import { domainFaceWords } from "~/components/zerops/addresses/addresses.logic";
+import { domainFaceWords, type FaceTone } from "~/components/zerops/addresses/addresses.logic";
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
 import { placeServiceTable, type PlaceServiceRow } from "~/components/zerops/place/place.logic";
 import { fixProblemOf, placeStateWord } from "~/components/zerops/SidebarProductionChip.logic";
@@ -400,6 +405,12 @@ function placeAddressRows(
     .filter(({ state }) => state !== "off")
     .map((address) => {
       const domain = address.ownDomain ? domains.get(address.url) : undefined;
+      const face: AddressFace | undefined =
+        address.state === "live"
+          ? undefined
+          : domain === undefined
+            ? { word: PENDING_ADDRESS_WORD, tone: "busy" }
+            : domainFaceWords(domain.face);
       const door: AddressDoor | undefined =
         address.state === "live"
           ? answering.includes(address.service)
@@ -412,20 +423,27 @@ function placeAddressRows(
         key: address.url,
         host: address.host,
         line:
-          address.state === "live"
+          face === undefined
             ? address.service
             : domain === undefined
-              ? `${address.service} · ${PENDING_ADDRESS_WORD}`
-              : domainFaceWords(domain.face).word,
+              ? `${address.service} · ${face.word}`
+              : face.word,
+        face,
         door,
       };
     });
 }
 
+/** How far an address that does not answer yet is, in its tone. */
+interface AddressFace {
+  readonly word: string;
+  readonly tone: FaceTone;
+}
+
 /** An address routed or switched on that does not answer yet. */
 const PENDING_ADDRESS_WORD = "not answering yet";
 
-/** How many of a place's addresses its Overview block and its Places band list before "+n more". */
+/** How many of a place's addresses its Overview block lists before "+n more"; its band names the first. */
 const FIRST_ADDRESSES = 2;
 
 /**
@@ -457,25 +475,6 @@ function domainNeedsRecords(domain: AddressDomain) {
   return domain.face === "dns" || domain.face === "elsewhere";
 }
 
-export function placeAddressSummary(kind: SettingsPlaceRow["kind"], read: PlaceAddresses) {
-  if (read.state !== "ready") return undefined;
-  const off = read.zerops.filter(({ on }) => !on).length;
-  const ports = read.portsState === "ready" ? read.ports.length : 0;
-  return (
-    [
-      off === 0
-        ? undefined
-        : off === 1
-          ? "1 Zerops address is off"
-          : `${off} Zerops addresses are off`,
-      ports === 0 ? undefined : `${ports} ${ports === 1 ? "port" : "ports"} open`,
-    ]
-      .filter(Boolean)
-      .join(" · ") ||
-    (kind === "production" && read.domains.length === 0 ? "No domain of your own yet" : undefined)
-  );
-}
-
 function gitRepositoryReach(
   read: SettingsAccessRead["stages"][string],
   repo: string,
@@ -502,20 +501,43 @@ function gitRepositoryReach(
   }
 }
 
+/** What a service row's mark draws: the kind of service it is. */
+export type ServiceMark = "runtime" | "static" | "data" | "storage" | "core";
+
+/** A service as a place's band names it: its hostname, the mark of its kind and its type's words. */
+interface PlaceService {
+  readonly serviceId: string;
+  readonly hostname: string;
+  readonly mark: ServiceMark;
+  readonly type: string;
+}
+
 export type PlaceResources =
-  | {
-      readonly kind: "waiting";
-      readonly services: ReadonlyArray<{ readonly serviceId: string; readonly hostname: string }>;
-    }
+  | { readonly kind: "waiting"; readonly services: ReadonlyArray<PlaceService> }
   | {
       readonly kind: "known";
-      readonly services: ReadonlyArray<{
-        readonly serviceId: string;
-        readonly hostname: string;
-        readonly usage: ZeropsServiceUsage;
-      }>;
+      readonly services: ReadonlyArray<
+        PlaceService & {
+          readonly usage: ZeropsServiceUsage;
+          /** How many containers it runs, of its range or as HA (`serviceScaling`). */
+          readonly scale: string | undefined;
+        }
+      >;
       readonly total: ZeropsServiceUsage;
     };
+
+function serviceMark(service: Pick<ZeropsTopologyService, "type" | "group">): ServiceMark {
+  if (service.type.toLowerCase().startsWith("static")) return "static";
+  if (service.group === "data") return "data";
+  return service.group === "infrastructure" ? "storage" : "runtime";
+}
+
+const placeService = (service: ZeropsTopologyService): PlaceService => ({
+  serviceId: service.serviceId,
+  hostname: service.hostname,
+  mark: serviceMark(service),
+  type: zeropsTypeShort(service),
+});
 
 /**
  * A place's resources from its project's topology: each service's use over its limit and their
@@ -528,14 +550,13 @@ export function placeResources(snapshot: ProjectTopologySnapshot): PlaceResource
   if (view === undefined || view.services.length === 0) return undefined;
   if (!view.usageRead) {
     if (snapshot.error !== undefined) return undefined;
-    return {
-      kind: "waiting",
-      services: view.services.map(({ serviceId, hostname }) => ({ serviceId, hostname })),
-    };
+    return { kind: "waiting", services: view.services.map(placeService) };
   }
-  const services = view.services.flatMap(({ serviceId, hostname, usage }) =>
-    usage === undefined ? [] : [{ serviceId, hostname, usage }],
-  );
+  const services = view.services.flatMap((service) => {
+    const usage = service.usage;
+    if (usage === undefined) return [];
+    return [{ ...placeService(service), usage, scale: serviceScaling(service) }];
+  });
   if (services.length === 0) return undefined;
   return { kind: "known", services, total: resourceTotal(services.map(({ usage }) => usage)) };
 }
@@ -567,14 +588,15 @@ const containers = (count: number) =>
 
 /**
  * How a service scales, from its autoscaling envelope (`currentAutoscaling`): the containers it
- * runs of the range it may run ("3 of 0–3"), its count alone where the range does not move or the
- * platform states none; none before either is read.
+ * runs of the range it may run ("3 of 0–3"), a managed HA service's count ("HA · 3"), its count
+ * alone where the range does not move or the platform states none; none before either is read.
  */
 export function serviceScaling(
-  service: Pick<ZeropsTopologyService, "usage" | "scaling">,
+  service: Pick<ZeropsTopologyService, "usage" | "scaling" | "mode">,
 ): string | undefined {
   const range = service.scaling?.containers;
   const running = service.usage?.containers;
+  if (service.mode === "HA" && running !== undefined) return `HA \u00b7 ${String(running)}`;
   if (range === undefined) return running === undefined ? undefined : containers(running);
   if (range.min === range.max) return containers(running ?? range.max);
   const span = `${formatAmount(range.min)}${EN_DASH}${formatAmount(range.max)}`;
@@ -679,4 +701,54 @@ export function mateDevAddresses(
       return [{ key: address.key, title, address }];
     }),
   );
+}
+
+/** One row of a band's services list: a service, or the project's core where it costs. */
+export interface BandServiceRow {
+  readonly serviceId: string;
+  readonly name: string;
+  readonly mark: ServiceMark;
+  /** The hostname and type the name's tooltip says; none for the core. */
+  readonly type: string | undefined;
+  readonly scale: string | undefined;
+  /** Its CPU, RAM and Disk, `waiting` while they are read; none for the core. */
+  readonly usage: ZeropsServiceUsage | "waiting" | undefined;
+  /** What it cost over the last 30 days, where billing answered. */
+  readonly usd: number | undefined;
+}
+
+/**
+ * A band's services list: each metered service in the topology's order with its cost where billing
+ * answered, then the project's core only where it cost something; a free core is no row. Where
+ * billing refused, failed or is still read no row names a cost: never a zero.
+ */
+export function bandServiceRows(
+  resources: PlaceResources,
+  spend: PlaceSpendRead | undefined,
+): ReadonlyArray<BandServiceRow> {
+  const read = spend?.kind === "read" ? spend.services : [];
+  const costs = new Map(read.map(({ serviceId, usd }) => [serviceId, usd]));
+  const rows = resources.services.map((service): BandServiceRow => ({
+    serviceId: service.serviceId,
+    name: service.hostname,
+    mark: service.mark,
+    type: `${service.hostname} · ${service.type}`,
+    scale: "scale" in service ? service.scale : undefined,
+    usage: "usage" in service ? service.usage : "waiting",
+    usd: costs.get(service.serviceId),
+  }));
+  const core = read.find((service) => service.core && service.usd > 0);
+  if (core === undefined) return rows;
+  return [
+    ...rows,
+    {
+      serviceId: core.serviceId,
+      name: core.name ?? "core",
+      mark: "core",
+      type: undefined,
+      scale: undefined,
+      usage: undefined,
+      usd: core.usd,
+    },
+  ];
 }

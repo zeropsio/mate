@@ -3,7 +3,7 @@ import type { PlaceTotals } from "@t3tools/client-runtime/data";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { PHASE_WORDS, PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { formatUsd } from "@t3tools/shared/usageFormat";
-import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
+import { ArrowUpRightIcon } from "lucide-react";
 import { Fragment, useCallback, type ComponentType, type ReactNode } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
@@ -18,7 +18,6 @@ import type { FixProblem } from "~/zerops/fixRequest";
 import { previewWindowLocation } from "~/zerops/previewWindowLocation";
 
 import { SettingsPlatformLink } from "../SettingsPlatformLink";
-import { PlaceBandColumns } from "./PlaceBandColumns";
 import type { PlaceInformationProps } from "./PlaceInformation";
 import {
   placeBands,
@@ -71,7 +70,7 @@ export function PlacesView({
   const chosen = placeOf(places, place);
   // A place whose cost is not known says none: never a zero.
   const spentIn = (usd: number | undefined) =>
-    usd === undefined ? undefined : <PlaceSpend groupId={groupId} usd={usd} />;
+    usd === undefined ? undefined : <PlaceSpend usd={usd} />;
   const hasStage = places.some(({ kind }) => kind === "stage");
   const stageSlot = hasStage ? "Another Stage" : "No Stage";
   const band = (row: SettingsPlaceRow) => {
@@ -122,7 +121,7 @@ export function PlacesView({
           variant={row.slot ? "slot" : "default"}
         >
           {row.slot || row.hidden ? (
-            <PlaceBandColumns start={standing()} />
+            standing()
           ) : (
             <Information groupId={groupId} place={row} standing={standing} />
           )}
@@ -147,14 +146,8 @@ export function PlacesView({
               title={PLACE_WORDS.dev}
             />
             <Card data-settings-drafts="" size="rows">
-              <PlaceBandColumns
-                start={
-                  <>
-                    {mates}
-                    {drafts}
-                  </>
-                }
-              />
+              {mates}
+              {drafts}
             </Card>
           </section>
         ) : stageSetup === undefined ? null : (
@@ -165,22 +158,18 @@ export function PlacesView({
             title={PLACE_WORDS.stage}
           >
             <Card data-settings-stage-slot="" size="rows" variant="slot">
-              <PlaceBandColumns
-                start={
-                  <Row
-                    control={stageSetup.control}
-                    controlStays
-                    holdLine
-                    line={
-                      stageSetup.line ??
-                      (hasStage
-                        ? "Keep another copy"
-                        : "A copy of Production to try changes on before they go live")
-                    }
-                    size="sm"
-                    title={stageSlot}
-                  />
+              <Row
+                control={stageSetup.control}
+                controlStays
+                holdLine
+                line={
+                  stageSetup.line ??
+                  (hasStage
+                    ? "Keep another copy"
+                    : "A copy of Production to try changes on before they go live")
                 }
+                size="sm"
+                title={stageSlot}
               />
             </Card>
           </Section>
@@ -191,18 +180,13 @@ export function PlacesView({
   );
 }
 
-/** What a place cost over the last 30 days, opening Usage for the project. */
-function PlaceSpend({ groupId, usd }: { readonly groupId: string; readonly usd: number }) {
+/** What a place cost over the last 30 days, in its band's head beside its one outward link. */
+function PlaceSpend({ usd }: { readonly usd: number }) {
   return (
-    <Button
-      data-place-spend=""
-      render={<Link search={{ app: groupId }} to="/usage" />}
-      size="sm"
-      variant="ghost-muted"
-    >
-      <span className="text-foreground tabular-nums">{formatUsd(usd)}</span> last 30 days
-      <ChevronRightIcon aria-hidden="true" />
-    </Button>
+    <Text className="whitespace-nowrap px-2" data-place-spend="" variant="meta">
+      <span className="font-medium text-foreground tabular-nums">{formatUsd(usd)}</span> last 30
+      days
+    </Text>
   );
 }
 

@@ -25,11 +25,12 @@ import {
   placeSubPage,
   placesDraftRead,
   placeResources,
+  bandServiceRows,
   placesOffers,
   settingsPlaceRow,
 } from "./places.logic";
 import { resourceLine } from "../resources.logic";
-import { PlaceResourceRows } from "./PlaceInformation";
+import { PlaceServiceList } from "./PlaceServiceList";
 
 const reader = { kind: "settings", canAdd: false } as const;
 
@@ -155,14 +156,30 @@ it("SNL7: A Stage's version opens that Stage in the preview window.", () => {
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | canOpenDomains && domainNeedsRecords(domain) → canOpenDomains && !domainNeedsRecords(domain)
 it("SNL8: A pending domain opens its records on the place's Addresses page, while a live domain opens its site.", () => {
-  const container = document.createElement("div");
-  container.innerHTML = renderToStaticMarkup(stateElement(places, "harbor-failing"));
-  const addresses = '[data-settings-place="production"] [data-settings-addresses]';
-  const records = [
-    ...container.querySelectorAll(`${addresses} a[href*="domain="] [data-slot="row-title"]`),
-  ];
-  expect(records.map((row) => row.textContent)).toContain("www.harbor.example");
-  expect(container.querySelector(`${addresses} a[href="https://harbor.example"]`)).not.toBeNull();
+  const domain = (host: string, face: "live" | "dns") => ({
+    address: {
+      service: "web",
+      serviceId: "web",
+      port: 80,
+      url: `https://${host}`,
+      host,
+      ownDomain: true,
+      state: face === "live" ? ("live" as const) : ("pending" as const),
+    },
+    domain: { domainName: host, url: `https://${host}`, face },
+  });
+  const live = domain("shop.example", "live");
+  const pending = domain("www.shop.example", "dns");
+  const read = {
+    state: "ready",
+    addresses: [live.address, pending.address],
+    domains: [live.domain, pending.domain],
+  } as unknown as PlaceAddresses;
+  const row = { ...settingsPlaceRow(production, { projectId: "production" }), answering: ["web"] };
+  expect(placeFirstAddresses(row, read, true).shown.map(({ door }) => door)).toEqual([
+    { kind: "site", url: "https://shop.example" },
+    { kind: "dns", host: "www.shop.example" },
+  ]);
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | ? answering.includes(address.service) → ? true
@@ -291,7 +308,7 @@ const topology = (
 });
 
 // witness: apps/web/src/components/settingsNext/resources.logic.ts | used: a.used + b.used, → used: b.used,
-it("SNL13: A place with two services shows each one's CPU, RAM and Disk used over its limit and the place's totals; breaks: a place card drops a service or the Overview shows one service's use as the place's", () => {
+it("SNL13: A place with two services shows each one's CPU, RAM and Disk used over its limit, said by its meters, and the place's totals; breaks: a place card drops a service or the Overview shows one service's use as the place's", () => {
   const api = {
     ...service("svc-api", "api"),
     usage: {
@@ -316,12 +333,16 @@ it("SNL13: A place with two services shows each one's CPU, RAM and Disk used ove
   expect(resources?.kind).toBe("known");
   if (resources?.kind !== "known") return;
   expect(resources.services.map(({ hostname }) => hostname)).toEqual(["api", "db"]);
-  const card = renderToStaticMarkup(createElement(PlaceResourceRows, { resources }));
-  expect(card).toContain("svc-api");
-  expect(card).toContain("svc-db");
-  expect(card).toContain("1.25");
-  expect(card).toContain(" / 20 GB");
-  expect(card).toContain(" / 0.125 GB");
+  const container = document.createElement("div");
+  container.innerHTML = renderToStaticMarkup(
+    createElement(PlaceServiceList, { rows: bandServiceRows(resources, undefined) }),
+  );
+  const meters = (id: string) =>
+    [...container.querySelectorAll(`[data-place-service="${id}"] [role="meter"]`)].map((meter) =>
+      meter.getAttribute("aria-label"),
+    );
+  expect(meters("svc-api")).toEqual(["CPU 0.05 of 0.1", "RAM 1.25 of 4 GB", "Disk 3 of 10 GB"]);
+  expect(meters("svc-db")).toEqual(["CPU 0.1 of 0.2", "RAM 0.1 of 0.125 GB", "Disk 7 of 20 GB"]);
   expect(resourceLine(resources.total)).toBe(
     "CPU 0.15 / 0.3 · RAM 1.35 / 4.125 GB · Disk 10 / 30 GB",
   );
@@ -330,7 +351,7 @@ it("SNL13: A place with two services shows each one's CPU, RAM and Disk used ove
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (snapshot.error !== undefined) return undefined; → if (snapshot.error === undefined) return undefined;
 it("SNL14: A place's resources hold their room while they are read and stand absent, not as zeros, where the project is not read or its resources could not be read; breaks: a place the reader cannot read shows zero use", () => {
   const services = [service("svc-api", "api")];
-  expect(placeResources(topology(services, false))).toEqual({
+  expect(placeResources(topology(services, false))).toMatchObject({
     kind: "waiting",
     services: [{ serviceId: "svc-api", hostname: "api" }],
   });
@@ -371,46 +392,39 @@ it("SNL16: Places draws Dev first, then each Stage and the offer of another, the
   expect(order(false)).toEqual(["dev", "stage", "stage-eu", "production"]);
 });
 
-// witness: apps/web/src/components/settingsNext/places/PlaceInformation.tsx | resources === undefined ? undefined : ( → resources !== undefined ? undefined : (
-it("SNL17: Every place's band holds what runs there, its first two addresses with the rest counted, Domains and ports and its Vault in one column, and its services' resources in the other; breaks: a band drops its resources or lists every address", () => {
+// witness: apps/web/src/components/settingsNext/places/PlaceAddressLine.tsx | const count = shown.length + more; → const count = shown.length;
+it("SNL17: A Stage's or Production's band reads its version, then one address, its own domain first, with all its addresses counted and its Vault on that line, then its services; breaks: a band lists every address, counts only those it shows, or drops its Vault or its services", () => {
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(stateElement(places, "harbor-failing"));
   const band = (kind: string) => {
     const element = container.querySelector(`[data-settings-place-band="${kind}"]`);
-    const titles = (column: string) => [
-      ...(element?.querySelectorAll(`[${column}] [data-slot="row-title"]`) ?? []),
-    ];
     return {
-      start: titles("data-place-band-start").map((title) => title.textContent),
-      addresses: titles("data-place-band-start").filter((title) =>
-        title.closest("[data-settings-addresses]"),
+      version: element?.querySelector('[data-settings-place-standing] [data-slot="row-title"]')
+        ?.textContent,
+      address: element?.querySelector("[data-place-address]")?.textContent,
+      addresses: element?.querySelector("[data-place-addresses]")?.textContent,
+      vault: element?.querySelector('[data-place-vault][href*="sub=vault"]') !== null,
+      services: [...(element?.querySelectorAll("[data-place-service]") ?? [])].map((row) =>
+        row.getAttribute("data-place-service"),
       ),
-      vault: element?.querySelector('[data-place-band-start] a[href*="sub=vault"]'),
-      end: [...(element?.querySelectorAll("[data-place-band-end] [data-place-resources]") ?? [])],
     };
   };
-  const production = band("production");
-  expect(production.start[0]).toBe("v2.3.9");
-  expect(production.addresses.map((title) => title.textContent)).toEqual([
-    "harbor.example",
-    "www.harbor.example",
-    "+2 more",
-    "Domains and ports",
-  ]);
-  expect(production.vault).not.toBeNull();
-  expect(production.end.map((row) => row.getAttribute("data-place-resources"))).toEqual([
-    "harbor-web",
-    "harbor-api",
-  ]);
-  const stage = band("stage");
-  expect(stage.start[0]).toBe("main · 9c1e2a4");
-  expect(stage.end.map((row) => row.getAttribute("data-place-resources"))).toEqual([
-    "harbor-stage-web",
-  ]);
+  expect(band("production")).toEqual({
+    version: "v2.3.9",
+    address: "harbor.example",
+    addresses: "All 4 addresses",
+    vault: true,
+    services: ["harbor-web", "harbor-api", "harbor-core"],
+  });
+  expect(band("stage")).toMatchObject({
+    version: "main · 9c1e2a4",
+    vault: true,
+    services: ["harbor-stage-web"],
+  });
 });
 
-// witness: apps/web/src/components/settingsNext/places/PlaceInformation.tsx | const usd = costs?.get(service.serviceId); → const usd = costs?.get(service.serviceId) ?? 0;
-it("SNL18: Every place's band heads its 30 days' cost and each of its services ends with its own, under the list's period; a viewer Zerops refuses billing to sees no cost, no period and no zero, while the services and their meters stay; breaks: a viewer without billing reads $0.00 beside every service, or a band names no cost", () => {
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | usd: costs.get(service.serviceId), → usd: costs.get(service.serviceId) ?? 0,
+it("SNL18: Every place's band heads its 30 days' cost and each of its services ends with its own; a viewer Zerops refuses billing to sees no cost and no zero, while the services and their meters stay; breaks: a viewer without billing reads $0.00 beside every service, or a band names no cost", () => {
   const read = (state: "harbor-failing" | "harbor-no-billing") => {
     const container = document.createElement("div");
     container.innerHTML = renderToStaticMarkup(stateElement(places, state));
@@ -422,45 +436,41 @@ it("SNL18: Every place's band heads its 30 days' cost and each of its services e
       heads: ["dev", "stage", "production"].map((kind) =>
         usd(band(kind)?.querySelector("[data-place-spend]")),
       ),
-      services: [...(production?.querySelectorAll("[data-place-resources]") ?? [])].map((row) => [
-        row.getAttribute("data-place-resources"),
+      services: [...(production?.querySelectorAll("[data-place-service]") ?? [])].map((row) => [
+        row.getAttribute("data-place-service"),
         usd(row.querySelector("[data-place-service-spend]")) ?? null,
-        row.querySelectorAll("[data-resource-meters]").length,
+        row.querySelectorAll('[role="meter"]').length,
       ]),
-      period: production?.querySelectorAll(
-        '[data-place-band-end] [data-slot="section-header"] [data-variant="label"]',
-      ).length,
     };
   };
   expect(read("harbor-failing")).toEqual({
     heads: ["$6.69", "$0.45", "$12.40"],
     services: [
-      ["harbor-web", "$8.12", 1],
-      ["harbor-api", "$4.06", 1],
+      ["harbor-web", "$8.12", 3],
+      ["harbor-api", "$4.06", 3],
+      ["harbor-core", "$0.22", 0],
     ],
-    period: 1,
   });
   expect(read("harbor-no-billing")).toEqual({
     heads: [undefined, undefined, undefined],
     services: [
-      ["harbor-web", null, 1],
-      ["harbor-api", null, 1],
+      ["harbor-web", null, 3],
+      ["harbor-api", null, 3],
     ],
-    period: 0,
   });
 });
 
 // witness: apps/web/src/components/settingsNext/places/PlaceInformation.tsx | <PlaceHostResources /> → null
-it("SNL19: A Git Stage's band is one row of its standing and where it delivers, and its resources column says its Git host runs it, not Zerops; breaks: the Git Stage stands as a repository row without its standing, or its resources column stands empty as if nothing ran it", () => {
+it("SNL19: A Git Stage's band is one row of its standing and where it delivers, and a row says its Git host runs it, not Zerops; breaks: the Git Stage stands as a repository row without its standing, or nothing says what runs it", () => {
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(stateElement(places, "git-stage"));
   const band = container.querySelector('[data-settings-place-band="stage"]');
-  const start = [
-    ...(band?.querySelectorAll('[data-place-band-start] [data-slot="row-title"]') ?? []),
+  const standing = [
+    ...(band?.querySelectorAll('[data-settings-place-standing] [data-slot="row-title"]') ?? []),
   ].map((title) => title.textContent);
-  expect(start).toEqual(["CI passed."]);
-  expect(band?.querySelector("[data-place-band-end] [data-place-resources-host]")).not.toBeNull();
-  expect(band?.querySelector("[data-place-resources]")).toBeNull();
+  expect(standing).toEqual(["CI passed."]);
+  expect(band?.querySelector("[data-place-resources-host]")).not.toBeNull();
+  expect(band?.querySelector("[data-place-service]")).toBeNull();
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | reach: gitRepositoryReach(access, repo), → reach: undefined,
@@ -594,4 +604,66 @@ it("SNL23: A Mate whose project cannot be read lists no services in Dev; breaks:
       }),
     ),
   ).toBeUndefined();
+});
+
+// witness: apps/web/src/components/settingsNext/places/PlacesView.tsx | <Text className="whitespace-nowrap px-2" data-place-spend="" variant="meta"> → <Text className="whitespace-nowrap px-2" data-place-spend="" render={<a href="/usage" />} variant="meta">
+it("SNL+1: A band's head is its mark, its name, its 30 days' cost and its one outward link; breaks: a band's head offers a second door beside its place on Zerops", () => {
+  const container = document.createElement("div");
+  container.innerHTML = renderToStaticMarkup(stateElement(places, "harbor-failing"));
+  const head = (kind: string) =>
+    container.querySelector(`[data-settings-place-band="${kind}"] [data-slot="section-header"]`);
+  const doors = (kind: string) =>
+    [...(head(kind)?.querySelectorAll("a") ?? [])].map((link) => link.getAttribute("target"));
+  expect([doors("dev"), doors("stage"), doors("production")]).toEqual([[], ["_blank"], ["_blank"]]);
+  expect(head("production")?.querySelector("[data-place-spend]")).not.toBeNull();
+});
+
+// witness: apps/web/src/components/settingsNext/ResourceMeters.tsx | <Meter className="w-full" label={figures} tone={meter.tone} value={meter.fraction} /> → <Meter className="w-full" label={figures} tone={meter.tone} value={meter.fraction} />{figures}
+it("SNL+2: A Stage's or Production's service is one row of its mark, name, scaling, three bare meters under one CPU, RAM and Disk head per band and its cost; its numbers wait in the meters' tooltips and the whole row opens the service on Zerops; breaks: a row prints its numbers again, a band repeats the head per service, or a row opens nothing", () => {
+  const container = document.createElement("div");
+  container.innerHTML = renderToStaticMarkup(stateElement(places, "harbor-failing"));
+  const production = container.querySelector('[data-settings-place-band="production"]');
+  const web = production?.querySelector('[data-place-service="harbor-web"]');
+  expect(production?.querySelectorAll("[data-place-services-head]").length).toBe(1);
+  expect(web?.tagName).toBe("A");
+  expect(web?.getAttribute("href")).toContain("harbor-web");
+  expect(web?.querySelector('[role="meter"][aria-label="RAM 0.46 of 0.5 GB"]')).not.toBeNull();
+  expect(web?.textContent).not.toContain("0.46");
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | const core = read.find((service) => service.core && service.usd > 0); → const core = read.find((service) => service.core);
+it("SNL+3: A place's core is a row of its band, after its services, only where it cost something; breaks: every band shows a free core, or a paid core's cost is missing from its band", () => {
+  const resources = placeResources(
+    topology(
+      [
+        {
+          ...service("svc-api", "api"),
+          usage: {
+            containers: 1,
+            cores: { used: 0.1, limit: 1 },
+            memoryGb: { used: 0.2, limit: 1 },
+            diskGb: { used: 1, limit: 5 },
+          },
+        },
+      ],
+      true,
+    ),
+  );
+  if (resources === undefined) throw new Error("the resources are read");
+  const spend = (coreUsd: number) =>
+    ({
+      kind: "read",
+      services: [
+        { serviceId: "svc-api", name: "api", core: false, usd: 1.5 },
+        { serviceId: "svc-core", name: "core", core: true, usd: coreUsd },
+      ],
+      outsideServicesUsd: 0,
+    }) as const;
+  const rows = (coreUsd: number) =>
+    bandServiceRows(resources, spend(coreUsd)).map(({ serviceId, usd }) => [serviceId, usd]);
+  expect(rows(0)).toEqual([["svc-api", 1.5]]);
+  expect(rows(10)).toEqual([
+    ["svc-api", 1.5],
+    ["svc-core", 10],
+  ]);
 });

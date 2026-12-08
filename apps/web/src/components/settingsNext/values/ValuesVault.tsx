@@ -1,6 +1,4 @@
 import type { VaultScope, VaultValue } from "@t3tools/client-runtime/data";
-import { ChevronRightIcon } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -8,7 +6,6 @@ import { EmptyState } from "~/components/ui/empty";
 import { Failure } from "~/components/ui/failure";
 import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
-import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import { VaultPanelBody, type VaultPanelBodyProps } from "~/components/zerops/vault/VaultPanel";
@@ -17,31 +14,6 @@ import { vaultName } from "~/components/zerops/vault/vault.logic";
 import { showOf, usedByWords } from "~/components/zerops/vault/vaultGroups.logic";
 
 import { valuesPanel, valuesPresses, type ValuesPanel, type ValuesPanelKind } from "./values.logic";
-
-/**
- * A place's Vault row: a link to its Vault page in the column (rule A), a plain row while its
- * values are not offered yet.
- */
-export function ValuesRow({
-  line,
-  verb,
-  render,
-}: {
-  readonly line?: ReactNode;
-  readonly verb: ValuesPanelKind;
-  readonly render: ReactElement;
-}) {
-  const row = { holdLine: true, line, size: "sm", title: "Vault" } as const;
-  if (verb === "pending") return <Row {...row} />;
-  return (
-    <Row
-      {...row}
-      meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
-      pressable
-      render={render}
-    />
-  );
-}
 
 /** What a Vault page says under its trail. */
 export function valuesPageLine(verb: ValuesPanelKind): string {

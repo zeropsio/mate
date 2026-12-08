@@ -385,6 +385,9 @@ const weatherResources = {
     {
       serviceId: "weather-app",
       hostname: "app",
+      mark: "runtime",
+      type: "Node.js 22",
+      scale: "1 container",
       usage: {
         containers: 1,
         cores: { used: 0.12, limit: 1 },
@@ -395,6 +398,9 @@ const weatherResources = {
     {
       serviceId: "weather-db",
       hostname: "db",
+      mark: "data",
+      type: "PostgreSQL 16",
+      scale: "1 container",
       usage: {
         containers: 1,
         cores: { used: 0.04, limit: 1 },
@@ -416,11 +422,21 @@ const harborUsage = (cores: number, memoryGb: number, diskGb: number) => ({
   memoryGb: { used: memoryGb, limit: 0.5 },
   diskGb: { used: diskGb, limit: 1 },
 });
+const harborService = (serviceId: string, hostname: string, type: string, scale: string) =>
+  ({ serviceId, hostname, mark: "runtime", type, scale }) as const;
 const harborResources = {
   kind: "known",
   services: [
-    { serviceId: "harbor-web", hostname: "web", usage: harborUsage(0.2, 0.4, 0.3) },
-    { serviceId: "harbor-api", hostname: "api", usage: harborUsage(0.1, 0.2, 0.2) },
+    {
+      ...harborService("harbor-web", "web", "Static 1.0", "2 of 1–4"),
+      mark: "static",
+      // RAM near its limit: the meter's tone says it without numbers.
+      usage: { ...harborUsage(0.2, 0.46, 0.3), containers: 2 },
+    },
+    {
+      ...harborService("harbor-api", "api", "Bun 1.2", "1 container"),
+      usage: harborUsage(0.1, 0.2, 0.2),
+    },
   ],
   total: {
     containers: 2,
@@ -431,7 +447,13 @@ const harborResources = {
 } satisfies PlaceResources;
 const harborStageResources = {
   kind: "known",
-  services: [{ serviceId: "harbor-stage-web", hostname: "web", usage: harborUsage(0.04, 0.1, 0) }],
+  services: [
+    {
+      ...harborService("harbor-stage-web", "web", "Static 1.0", "1 container"),
+      mark: "static",
+      usage: harborUsage(0.04, 0.1, 0),
+    },
+  ],
   total: harborUsage(0.04, 0.1, 0),
 } satisfies PlaceResources;
 /** What each place of Harbor cost over the last 30 days. */
@@ -442,14 +464,20 @@ const harborSpend = {
 const harborServiceSpend = {
   kind: "read",
   services: [
-    { serviceId: "harbor-web", name: "web", usd: 8.12 },
-    { serviceId: "harbor-api", name: "api", usd: 4.06 },
+    { serviceId: "harbor-web", name: "web", core: false, usd: 8.12 },
+    { serviceId: "harbor-api", name: "api", core: false, usd: 4.06 },
+    // A Serious core costs: it is a row of the band.
+    { serviceId: "harbor-core", name: "core", core: true, usd: 0.22 },
   ],
-  outsideServicesUsd: 0.22,
+  outsideServicesUsd: 0,
 } satisfies PlaceSpendRead;
 const harborStageServiceSpend = {
   kind: "read",
-  services: [{ serviceId: "harbor-stage-web", name: "web", usd: 0.45 }],
+  services: [
+    { serviceId: "harbor-stage-web", name: "web", core: false, usd: 0.45 },
+    // A Lightweight core costs nothing: no row.
+    { serviceId: "harbor-stage-core", name: "core", core: true, usd: 0 },
+  ],
   outsideServicesUsd: 0,
 } satisfies PlaceSpendRead;
 const weatherAccess = {

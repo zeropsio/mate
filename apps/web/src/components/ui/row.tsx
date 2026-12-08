@@ -407,25 +407,32 @@ interface RowColumnsProps
   readonly columns: true;
   /** The row's cells, each placed in its list's columns by the list. */
   readonly children: ReactNode;
+  /** A page outside the app the whole row opens in a new tab; the row is pressable. */
+  readonly externalHref?: string | undefined;
 }
 
 function RowColumns({
   columns: _columns,
   className,
   render,
+  externalHref,
   pressable,
   picked,
   ground,
   ...props
 }: RowColumnsProps) {
+  const external = externalHref !== undefined;
   const defaultProps = {
-    className: cn(rowColumnsVariants({ pressable, picked, ground }), className),
+    className: cn(
+      rowColumnsVariants({ pressable: external ? true : pressable, picked, ground }),
+      className,
+    ),
     "data-slot": "row",
   };
   return useRender({
     defaultTagName: "div",
     props: mergeProps<"div">(defaultProps, props),
-    render,
+    render: external ? <a href={externalHref} rel="noopener noreferrer" target="_blank" /> : render,
   });
 }
 
