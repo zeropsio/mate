@@ -1,3 +1,4 @@
+import { chapterStanding } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { MateTaskSource } from "@t3tools/contracts";
 import type { HqAppTask, HqTaskProgressState } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
@@ -5,7 +6,7 @@ import { expect, it } from "vite-plus/test";
 import { chapterTaskKey } from "~/zerops/automatedMate.logic";
 import { taskSession } from "~/zerops/taskSession.logic";
 import { laneOf, laneState } from "./projectAutomation/taskBoard.logic";
-import { taskAskHeads, taskChapterPress, taskRecordStanding } from "./taskChapter.logic.ts";
+import { taskAskHeads, taskChapterPress } from "./taskChapter.logic.ts";
 
 // witness: apps/web/src/components/zerops/taskChapter.logic.ts | return session.answered === true && canMarkDone ? { kind: "done" } : null; → return session.answered === true ? { kind: "done" } : null;
 it("MN290: A task its Mate answered without a change offers its taker Mark done on its heading, and nobody else; breaks: a question task stays In progress with its only way to finish behind a hover menu, or a watcher is offered a press HQ refuses", () => {
@@ -126,9 +127,9 @@ it("MN429: A task a person took whose run in its chapter ended says Replied with
   });
 });
 
-// witness: apps/web/src/components/zerops/taskChapter.logic.ts | ? { words: TASK_REPLIED, tone: "review" as const } → ? { words: TASK_REPLIED, tone: "needs" as const }
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | if (task.answered === true) return at(WORK_CARD_WORDS.replied, STILL); → if (task.answered === true) return at(WORK_CARD_WORDS.replied, { tone: "attention", pulse: false });
 it("MN536: A task its Mate answered without a change says Replied at In progress in that stop's own ink, as the pill and the Board stand it, never the ink of what waits on the reader; breaks: the task's heading and capsule are amber while the pill shows the same task blue", () => {
-  const standing = taskRecordStanding({ status: "taken", answered: true });
+  const standing = chapterStanding({ status: "taken", answered: true });
   expect(
     standing === null
       ? null

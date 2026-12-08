@@ -155,6 +155,11 @@ export const WORK_CARD_WORDS = {
   planToAccept: "Plan to accept",
   /** A taken task waiting its turn behind the work under way. */
   upNext: "Up next",
+  /**
+   * What a taken task says once its Mate's run ended with no change of its own: its Mate replied,
+   * be it the answer or a question back, and the reader's Mark done waits.
+   */
+  replied: "Replied",
   number: (draft: number) => `#${String(draft)}`,
   /** The name of a change whose title nothing read yet says (`workTitleOf`). */
   change: (draft: number) => `Change #${String(draft)}`,

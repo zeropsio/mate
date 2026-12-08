@@ -50,6 +50,7 @@ import { WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import {
   chapterStanding,
+  type ChapterChange,
   type ChapterStanding,
 } from "@t3tools/client-runtime/zerops/work/workCard";
 import {
@@ -59,7 +60,7 @@ import {
   TAKEN_TASK_PRESSES,
 } from "./projectAutomation/taskBoard.logic";
 import { taskBarScope, taskCardKey, useTaskBarCard } from "./taskCardSight";
-import { taskChapterPress, taskRecordStanding } from "./taskChapter.logic";
+import { taskChapterPress } from "./taskChapter.logic";
 import { TaskOutcomeLine } from "./board/TaskLine";
 import { taskOutcome } from "./board/taskLife.logic";
 import {
@@ -193,7 +194,7 @@ interface TaskCardOrigin {
 export function TaskHeadingEnd({
   task,
   session,
-  standing = taskRecordStanding(session),
+  standing = taskStanding(session),
   acts,
   origin,
   parts,
@@ -483,7 +484,7 @@ function TaskBarWatch({
 export function MateTaskBarView({
   task,
   session = NOT_KNOWN,
-  standing = taskRecordStanding(session),
+  standing = taskStanding(session),
 }: {
   readonly task: MateTaskSource;
   readonly session?: TaskSession;
@@ -576,7 +577,15 @@ function useTaskHead({ task, taskId, environmentId, conversationId }: TaskHeadOf
 }
 
 /**
- * Where a task's chapter stands (`chapterStanding`): the moment of the change HQ links to it, as
+ * Where a task's chapter stands (`chapterStanding`): the moment of the change HQ links to it once
+ * read, else what its record says. A head or capsule given no standing reads its record's.
+ */
+function taskStanding(session: TaskSession, change?: ChapterChange): ChapterStanding | null {
+  return chapterStanding(session, change);
+}
+
+/**
+ * Where a task's chapter stands (`taskStanding`): the moment of the change HQ links to it, as
  * that change's work card reads it (`useChangeMoment`), else what its record says.
  */
 function useChapterStanding(
@@ -585,10 +594,7 @@ function useChapterStanding(
 ): { readonly standing: ChapterStanding | null; readonly worked: boolean } {
   const { process, reader } = useChangeMoment(environmentId, session.change);
   return useMemo(
-    () => ({
-      standing: chapterStanding(process, taskRecordStanding(session), reader, session.reach),
-      worked: process !== null,
-    }),
+    () => ({ standing: taskStanding(session, { process, reader }), worked: process !== null }),
     [process, reader, session],
   );
 }

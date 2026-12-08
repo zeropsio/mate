@@ -101,12 +101,6 @@ function countRecent(
 /** The Board's lanes. */
 export type Lane = "queued" | "progress" | "review" | "merged" | "live" | "done" | "stopped";
 
-/**
- * What a taken task says once its Mate's run ended with no change of its own: its Mate replied, be
- * it the answer or a question back, and the reader's Mark done waits.
- */
-export const TASK_REPLIED = "Replied";
-
 /** Backlog, the change phases, then the two outcomes for tasks that ended. */
 export const LANES: ReadonlyArray<{ readonly id: Lane; readonly name: string }> = [
   { id: "queued", name: WORK_PHASE_WORDS[0] },
@@ -694,7 +688,7 @@ export function boardOf(
             ? `Waits on ${personWords(task.source.putBy, context)}`
             : "Waits on a person"
           : answered
-            ? TASK_REPLIED
+            ? WORK_CARD_WORDS.replied
             : stateOf(
                 status,
                 holder,

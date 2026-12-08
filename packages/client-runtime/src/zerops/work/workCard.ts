@@ -14,15 +14,18 @@ import type { PressContext } from "../applicationLadder.ts";
 import { firstAcceptOf, offeredPressWords } from "./changeReviewOffers.ts";
 import { chatDraftlessWork, type MateWorkLine } from "../mateWork.ts";
 import type { StandingReader } from "../standingReader.ts";
+import { taskWorkStep, taskWorkWord, type TaskStatus } from "./taskWork.ts";
 import { WORK_ASK_PRESSES, type WorkStep } from "./workStep.ts";
 
 import {
+  FAILED_WORD,
   NEEDS_YOU_WORD,
   PLACE_WORDS,
   PROCESS_STEP_WORDS,
   showsWorkNumber,
   WORK_PHASE,
   WORK_PHASE_WORDS,
+  type WorkState,
   type WorkStop,
   WORK_CARD_WORDS,
   workCellText,
@@ -243,25 +246,93 @@ export interface ChapterStanding {
   readonly liveStop?: boolean | undefined;
 }
 
+/** A task's own record, where its chapter reads where it stands before a change of it is read. */
+export interface ChapterRecord {
+  /** Where its record says it stands; `null` until that is read. */
+  readonly status: TaskStatus | null;
+  /** HQ's Work state of the change linked to it, on its record. */
+  readonly linkedStanding?: WorkState | undefined;
+  /** Whether HQ says its work can reach Production, on its record; absent: not said. */
+  readonly reach?: HqWorkReach | undefined;
+  /** Its brief waits behind the turn under way on its Mate (`nextOnItsMate`). */
+  readonly briefQueued?: true;
+  /** Its Mate answered it without a change. */
+  readonly answered?: true;
+}
+
+/** A change's moment as a work card reads it, and whom for (`useChangeMoment`). */
+export interface ChapterChange {
+  readonly process: WorkProcess | null;
+  readonly reader: ProcessReader;
+}
+
+const RESTING = { tone: "quiet", pulse: false } as const;
+const STILL = { tone: "busy", pulse: false } as const;
+
+/** The ink of a task's record at each Work state: at work while making, still in review, then landed. */
+const RECORD_INK: Readonly<Record<WorkState, Pick<ChapterStanding, "tone" | "pulse">>> = {
+  notStarted: RESTING,
+  making: { tone: "busy", pulse: true },
+  checked: STILL,
+  merged: { tone: "ok", pulse: false },
+  live: { tone: "ok", pulse: false },
+  ended: RESTING,
+};
+
+/**
+ * Where a task stands by its own record, while no change of it is read: its Work as the one stop
+ * engine reads it (`taskWorkStep`), at the stop of its Work state and that stop's word. Its word
+ * is its record's own where the record says more: answered without a change (Replied, in its
+ * stop's still ink, as the pill and the Board stand it: only HQ's ask of the reader turns a stop
+ * amber, and HQ asks nothing of an answered task), failed, or its brief waits its turn (Up next).
+ * Work that ended has no stop and says how it ended.
+ */
+function recordStanding(task: ChapterRecord): ChapterStanding | null {
+  const { status } = task;
+  if (status === null) return null;
+  const step = taskWorkStep(status, task.linkedStanding);
+  const stop: WorkStop | null = WORK_PHASE[step.state];
+  const at = (word: string, ink: Pick<ChapterStanding, "tone" | "pulse">): ChapterStanding => ({
+    stop,
+    word,
+    ...ink,
+    waits: false,
+  });
+  if (task.answered === true) return at(WORK_CARD_WORDS.replied, STILL);
+  if (status === "failed") return at(FAILED_WORD, { tone: "failed", pulse: false });
+  if (stop === null)
+    return at(taskWorkWord(step), status === "done" ? { tone: "ok", pulse: false } : RESTING);
+  // A stop under way rests; work whose change is open for review stands still at its stop.
+  if (status === "stopping") return at(WORK_PHASE_WORDS[stop], RESTING);
+  if (status === "review") return at(WORK_PHASE_WORDS[stop], STILL);
+  if (step.state === "making" && task.briefQueued === true)
+    return at(WORK_CARD_WORDS.upNext, RESTING);
+  return at(WORK_PHASE_WORDS[stop], RECORD_INK[step.state]);
+}
+
 /**
  * Where a task's chapter stands: the moment of the change HQ links to the task, as that change's
  * card says it (`cardStanding`), once the change is read; until then, what the task's own record
- * says. So the head and its capsule read Ready to accept over a card that waits for Accept, never
- * the Board lane's In progress. Its line has a Live stop where HQ says the task's work can reach
- * Production (`workLiveStop`): the change's own answer once it is read, else the `reach` on the
- * task's record, which HQ gives a task with no change too.
+ * says (`recordStanding`). So the head and its capsule read Ready to accept over a card that waits
+ * for Accept, never the Board lane's In progress. Its line has a Live stop where HQ says the task's
+ * work can reach Production (`workLiveStop`): the change's own answer once it is read, else the
+ * `reach` on the task's record, which HQ gives a task with no change too.
  */
 export function chapterStanding(
-  change: WorkProcess | null,
-  record: ChapterStanding | null,
-  reader: ProcessReader,
-  reach: HqWorkReach | undefined,
+  task: ChapterRecord,
+  change?: ChapterChange,
 ): ChapterStanding | null {
-  if (change !== null && (record === null || (record.stop !== null && record.tone !== "failed")))
-    return { ...cardStanding(change, reader), liveStop: change.liveStop === true };
+  const record = recordStanding(task);
+  const process = change?.process ?? null;
+  if (
+    change !== undefined &&
+    process !== null &&
+    (record === null || (record.stop !== null && record.tone !== "failed"))
+  )
+    return { ...cardStanding(process, change.reader), liveStop: process.liveStop === true };
   return record === null
     ? null
-    : { ...record, liveStop: workLiveStop(record.stop === 4 ? "live" : undefined, reach) };
+    : { ...record, liveStop: workLiveStop(record.stop === 4 ? "live" : undefined, task.reach) };
 }
 
 /** How the card runs what HQ asks of the reader; its label is the ask's press (`WORK_ASK_PRESSES`). */
