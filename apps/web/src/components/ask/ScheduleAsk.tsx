@@ -14,6 +14,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { createContext, type ReactNode, use, useMemo, useState } from "react";
 
 import { useComposerDraftStore } from "~/composerDraftStore";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import type { ChatMessage } from "~/types";
 import { useAddAutomatedMates } from "~/zerops/newMate";
 import { useAddMateOffer } from "~/zerops/useHqOffers";
@@ -27,7 +28,7 @@ import { Fact, Facts } from "../ui/facts";
 import { Text } from "../ui/text";
 import { useAutomatedMateCount } from "../zerops/projectAutomation/ProjectAutomation";
 import { SourceForm, sourceFormTitle } from "../zerops/projectAutomation/TaskSourcesPage";
-import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
+import { Sheet, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from "../ui/sheet";
 import { AppSchedulesView, browserTimeZone } from "../zerops/projectAutomation/sourceForms";
 import { AskCard, AskFooter } from "./AskCard";
 import type { AskState } from "./ask.logic";
@@ -200,22 +201,27 @@ export function ScheduleFormSheet({
   readonly onClose: () => void;
   readonly children: ReactNode;
 }) {
+  const phone = useMediaQuery("max-sm");
   return (
-    <Dialog
+    <Sheet
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
       open
     >
-      <DialogPopup data-zerops-surface="schedule-ask-form">
-        <DialogHeader>
-          <DialogTitle>{sourceFormTitle("schedule")}</DialogTitle>
-        </DialogHeader>
-        <DialogPanel>
+      <SheetPopup
+        data-zerops-surface="schedule-ask-form"
+        grab={phone}
+        side={phone ? "bottom" : "right"}
+      >
+        <SheetHeader>
+          <SheetTitle>{sourceFormTitle("schedule")}</SheetTitle>
+        </SheetHeader>
+        <SheetPanel>
           <SourceForm kind="schedule">{children}</SourceForm>
-        </DialogPanel>
-      </DialogPopup>
-    </Dialog>
+        </SheetPanel>
+      </SheetPopup>
+    </Sheet>
   );
 }
 
