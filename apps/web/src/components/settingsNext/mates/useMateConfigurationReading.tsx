@@ -8,16 +8,12 @@ import {
   projectMoveOf,
   shownHqAppChangesAtom,
   shownHqMateDirectoryAtom,
-  shownHqMateIdentitiesAtom,
 } from "@t3tools/client-runtime/data";
 import { useMateRow } from "~/zerops/useMateRow";
 import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
 import { currentWorkLine } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
-import {
-  mateAgentSummary,
-  type MateSignInStanding,
-} from "@t3tools/client-runtime/zerops/mateSignIn";
+import type { MateSignInStanding } from "@t3tools/client-runtime/zerops/mateSignIn";
 import {
   mateComingChip,
   mateConnection,
@@ -78,7 +74,10 @@ export function useComingMateReading(member: ProjectMate) {
   return { name: shown.name, face, chip, line: reading?.row, birthId: birth?.id };
 }
 
-/** The page shows the Mate's state. Overview and the Mates row also name its selected Work. */
+/**
+ * The Mate's state: on its page alone; on the menu's row and Overview card also its selected Work
+ * (`chip`); on its Mates row only whether it can work (its `canWork`).
+ */
 export function useSettingsMateState(
   projectId: string,
   candidate: ZeropsCandidate | undefined,
@@ -183,7 +182,6 @@ export function useMateConfigurationReading(
   { page = false }: { readonly page?: boolean } = {},
 ) {
   const orgId = useAccountOrgId();
-  const identity = useAtomValue(shownHqMateIdentitiesAtom, (identities) => identities[projectId]);
   const activity = mateActivityAtom(projectId);
   const state = useAtomValue(activity, menuFaceOf);
   const pausedUntil = useAtomValue(activity, (reading) => reading?.pausedUntil);
@@ -218,7 +216,6 @@ export function useMateConfigurationReading(
   });
   return {
     orgId,
-    identity,
     name,
     face,
     person,
@@ -231,16 +228,15 @@ export function useMateConfigurationReading(
 }
 
 /**
- * A Mate's Mates row: its one ranked line, the same on its Overview card, and the facts under its
- * name — its owner, the agents signed in to it (`mateAgentSummary`) and the version HQ last heard
- * (`mateRow`).
+ * A Mate's Mates row: whether it can work, its one ranked line for the menu's row and its Overview
+ * card, and under its name its owner and the version HQ last heard (`mateRow`).
  */
 export function useSettingsMateRowReading(
   member: ProjectMate,
   projectId: string,
   candidate: ZeropsCandidate | undefined,
 ) {
-  const { name, face, person, chip, signIn, version } = useMateConfigurationReading(
+  const { name, face, person, chip, version } = useMateConfigurationReading(
     member,
     projectId,
     candidate,
@@ -251,7 +247,7 @@ export function useSettingsMateRowReading(
     name,
     face,
     reading: settingsMateRowReading(chip, member.visibility, person, member.automated, {
-      agents: mateAgentSummary(signIn),
+      canWork: chip.canWork,
       version,
     }),
   };

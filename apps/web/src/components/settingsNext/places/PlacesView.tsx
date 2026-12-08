@@ -35,7 +35,6 @@ export function PlacesView({
   place,
   fixer,
   mates,
-  drafts,
   stageSetup,
   actions,
   spend,
@@ -51,8 +50,6 @@ export function PlacesView({
     | undefined;
   /** Dev's Mates, each its computer's row with its Drafts, Preview and other services (`DevMates`). */
   readonly mates?: ReactNode;
-  /** How drafts start, at the foot of the Dev band. */
-  readonly drafts: ReactNode;
   readonly stageSetup?: PlaceAction | undefined;
   readonly actions?: (place: SettingsPlaceRow) => PlaceAction | undefined;
   /** What each place cost over the last 30 days (`placeTotals`); none where it is not known. */
@@ -165,10 +162,7 @@ export function PlacesView({
           mark={<PlaceMark kind="dev" />}
           title={PLACE_WORDS.dev}
         />
-        <Card data-settings-drafts="" size="rows">
-          {mates}
-          {drafts}
-        </Card>
+        <Card size="rows">{mates}</Card>
       </section>
       {places.map((row, index) => (
         <Fragment key={row.id ?? row.title}>

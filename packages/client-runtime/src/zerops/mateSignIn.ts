@@ -1,7 +1,6 @@
 import { ZeropsAgentId, type ZeropsLoginState } from "@t3tools/contracts";
 import type { HqMateEntry } from "@t3tools/shared/hqStream";
 import type { OverviewIdentity } from "@t3tools/shared/mateLink";
-import { ZEROPS_AGENT_NAMES } from "./agentSignIn.ts";
 
 interface MateSignInLogin {
   readonly state?: ZeropsLoginState | undefined;
@@ -145,27 +144,19 @@ export function mateSignInLine(standing: MateSignInStanding, asked: boolean): st
     : undefined;
 }
 
-const AGENT_LIST = new Intl.ListFormat("en-GB", { type: "conjunction" });
-
 /**
- * The agents a Mate runs on, in a few words: those a person signed in, those on an API key, an
- * agent ready without a sign-in, or none signed in while it needs a sign-in or has not given its
- * verdict; nothing while HQ's logins are unread or a working login is no agent's.
+ * Whether no agent is signed in to a Mate: it waits for a sign-in, or it has not given its verdict
+ * and HQ's login digest, once read, records no agent signed in or on an API key (a login with no
+ * recorded signer counts as none). A Mate that runs without a personal sign-in always has one.
  */
-export function mateAgentSummary(standing: MateSignInStanding): string | undefined {
-  if (mateSignInNeeded(standing)) return "No agent signed in";
-  const { signedInAgents, keyAgents = [] } = standing;
-  if (signedInAgents === undefined) return undefined;
-  const named = (ids: readonly ZeropsAgentId[]) =>
-    AGENT_LIST.format(ids.map((id) => ZEROPS_AGENT_NAMES[id]));
-  const parts = [
-    signedInAgents.length > 0 ? `${named(signedInAgents)} signed in` : undefined,
-    keyAgents.length > 0 ? `${named(keyAgents)} on an API key` : undefined,
-  ].filter((part) => part !== undefined);
-  if (parts.length > 0) return parts.join(", ");
-  if (standing.kind === "without-sign-in" && standing.agentReady)
-    return "Agent ready without sign-in";
-  return standing.kind === "unknown" ? "No agent signed in" : undefined;
+export function mateNoAgentSignedIn(standing: MateSignInStanding): boolean {
+  if (mateSignInNeeded(standing)) return true;
+  return (
+    standing.kind === "unknown" &&
+    standing.signedInAgents !== undefined &&
+    standing.signedInAgents.length === 0 &&
+    (standing.keyAgents ?? []).length === 0
+  );
 }
 
 /** The reason this Mate asks for a sign-in in places that show what needs the person's attention. */

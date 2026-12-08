@@ -1,8 +1,6 @@
 // @vitest-environment happy-dom
 
 import { placeLine, productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
-import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
-import { draftModeRows, type DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -21,7 +19,6 @@ import type { PlaceResources } from "@t3tools/client-runtime/data/projections/pl
 import {
   placeFirstAddresses,
   placeSubPage,
-  placesDraftRead,
   bandServiceRows,
   placesOffers,
   settingsPlaceRow,
@@ -57,22 +54,11 @@ it("SNL1: Settings renders Production and Stage standing in the place owner's wo
   );
 });
 
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | addStage: structure && stageAvailable === true → addStage: stageAvailable === true
-it("SNL2: Places offers Stage setup and Draft settings changes only to people who can change the project structure.", () => {
-  const drafts: DraftModeRows = { rows: [], newWorkStart: "ask", switch: undefined };
-
-  expect(placesOffers({ structure: true, stageAvailable: true, drafts })).toEqual({
-    addStage: true,
-    changeDrafts: true,
-  });
-  expect(placesOffers({ structure: false, stageAvailable: true, drafts })).toEqual({
-    addStage: false,
-    changeDrafts: false,
-  });
-  expect(placesOffers({ structure: true, stageAvailable: false })).toEqual({
-    addStage: false,
-    changeDrafts: false,
-  });
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | return { addStage: structure && stageAvailable === true }; → return { addStage: stageAvailable === true };
+it("SNL2: Places offers Stage setup only to people who can change the project structure.", () => {
+  expect(placesOffers({ structure: true, stageAvailable: true })).toEqual({ addStage: true });
+  expect(placesOffers({ structure: false, stageAvailable: true })).toEqual({ addStage: false });
+  expect(placesOffers({ structure: true, stageAvailable: false })).toEqual({ addStage: false });
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | href: git.links.length === 1 ? git.links[0]?.href : undefined, → href: git.links.length === 1 ? git.links[0]?.repository : undefined,
@@ -84,19 +70,6 @@ it("SNL3: A Git Stage opens its confirmed destination branch from its standing r
     "https://github.com/example/weather/tree/weather-stage",
   );
   expect(stage?.querySelector("[data-settings-addresses]")).toBeNull();
-});
-
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (settled || rows !== undefined) → if (rows !== undefined)
-it("SNL4: Draft settings wait for their first read, show when settings are unavailable, and name the chosen mode when it is known.", () => {
-  const { draftMode, automaticSteps } = draftModeLiterals.waiting;
-  const rows = draftModeRows(draftMode, automaticSteps);
-
-  expect(placesDraftRead({ rows: undefined, settled: false })).toEqual({ kind: "reading" });
-  expect(placesDraftRead({ rows: undefined, settled: true })).toEqual({ kind: "unavailable" });
-  expect(placesDraftRead({ rows, settled: true })).toMatchObject({
-    kind: "known",
-    mode: "straight-to-main",
-  });
 });
 
 // witness: apps/web/src/components/settingsNext/places/PlacesSection.tsx | onClick={() => setStageOpen(true)} → onClick={() => setStageOpen(false)}

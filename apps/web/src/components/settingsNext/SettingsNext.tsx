@@ -167,7 +167,9 @@ function ProjectSettings({
           sub={placeSubPages.find((id) => id === search.sub)}
         />
       ) : null}
-      {tab === "mates" && search.mate === undefined ? <MatesSection groupId={groupId} /> : null}
+      {tab === "mates" && search.mate === undefined ? (
+        <MatesSection groupId={groupId} ladder={application.flow?.ladder} />
+      ) : null}
       {tab === "mates" && search.mate !== undefined ? (
         // A Mate is a page of the Mates tab under the project's head (r5 §2).
         <MateSettingsPage

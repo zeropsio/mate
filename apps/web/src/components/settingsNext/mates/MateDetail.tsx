@@ -14,7 +14,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { Suspense, type ReactElement } from "react";
 
 import { McpPanel, MatePersonaSheet } from "~/components/ConversationLazyPanels";
-import { Badge } from "~/components/ui/badge";
 import { Card } from "~/components/ui/card";
 import { Loading } from "~/components/ui/loading";
 import { Section } from "~/components/ui/section";
@@ -34,7 +33,6 @@ import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { useMutedMates } from "~/zerops/mutedMates";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
-import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
@@ -98,7 +96,6 @@ export function MateDetail({
 }) {
   const activity = mateActivityAtom(projectId);
   const {
-    identity,
     name,
     face,
     person,
@@ -153,7 +150,6 @@ export function MateDetail({
   const connected = useEnvironment(controlsEnvironment ?? null)?.connection.phase === "connected";
   // The person's own Zerops session reads the project: what Zerops shows their role, the page shows.
   const platformAccess = useProjectCapabilities(reach.live ? projectId : undefined).read;
-  const addressRead = usePlaceAddresses(platformAccess ? projectId : undefined);
   const vault = useProjectVault(platformAccess && orgId !== null ? projectId : null);
   const values = useValues(
     page.sub === "vault" && platformAccess && orgId !== null ? { orgId, projectId } : null,
@@ -174,12 +170,10 @@ export function MateDetail({
     ? (actions.trouble ?? operationReason ?? "The operation stopped.")
     : undefined;
   const lead = useMateLead({
-    projectId,
     connection,
     environmentId: reach.live ? (environmentId ?? null) : null,
     name,
     version,
-    serviceId: candidate?.service?.id,
     stop,
     held:
       operationLine?.kind === "deleting" ||
@@ -200,16 +194,6 @@ export function MateDetail({
       standing.kind === "needs-sign-in" ||
       matePageHeading(chip, undefined, false, recovering).primary !== undefined,
   });
-  const addressLine =
-    addressRead.state === "ready" ? (
-      `${addressRead.open.length || "None"} open to the web`
-    ) : addressRead.state === "failed" ? (
-      <Badge dot tone="danger">
-        Couldn’t read the addresses
-      </Badge>
-    ) : (
-      <Loading shape="line" label="Reading addresses" />
-    );
   if (page.sub !== undefined) {
     const sub = page.sub;
     const body =
@@ -344,20 +328,8 @@ export function MateDetail({
         workspace={
           reach.live && (
             <MateWorkspace
-              name={name}
-              platformUrl={platformAccess ? identity?.projectUrl : undefined}
-              services={<DevMateLink groupId={page.groupId} mateProjectId={projectId} />}
+              runs={<DevMateLink groupId={page.groupId} mateProjectId={projectId} />}
               access={<ObserveLine projectId={projectId} />}
-              addresses={
-                platformAccess &&
-                orgId !== null && (
-                  <MateSettingRow
-                    title="Addresses"
-                    line={addressLine}
-                    render={pageLink("addresses")}
-                  />
-                )
-              }
               vault={
                 platformAccess &&
                 orgId !== null && (

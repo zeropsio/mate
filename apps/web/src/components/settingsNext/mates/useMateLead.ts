@@ -1,7 +1,5 @@
-import { serviceDashboardUrl } from "@t3tools/client-runtime/zerops/gui";
 import type { HqOperationStanding, MateProjectChange } from "@t3tools/client-runtime/data";
 import type { MateStopStanding } from "@t3tools/client-runtime/data/projections/mate";
-import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology";
 import type { ExecutionEnvironmentDescriptor, EnvironmentId } from "@t3tools/contracts";
 import { useState } from "react";
 
@@ -10,11 +8,8 @@ import { requestConfirmDialog } from "~/confirmDialog";
 import { useEnvironment } from "~/state/environments";
 import { mateUpdateQuestion, NEWEST_MATE_VERSION } from "~/zerops/mateUpdate";
 import { useMateUpdate } from "~/zerops/useMateUpdate";
-import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
-import { useProjectTopology } from "~/zerops/useProjectTopology";
 
 import {
-  mateComputerReading,
   matePowerFailure,
   mateUpdateOffer,
   mateUpdateRunning,
@@ -26,12 +21,10 @@ import {
 import type { MateConnection } from "@t3tools/client-runtime/data/mateStatus";
 
 export function useMateLead({
-  projectId,
   connection,
   environmentId,
   name,
   version: pageVersion,
-  serviceId,
   stop,
   held,
   operationStopped,
@@ -44,13 +37,11 @@ export function useMateLead({
   mayUpdate,
   headHasPrimary,
 }: {
-  readonly projectId: string;
   readonly connection: MateConnection | undefined;
   readonly environmentId: EnvironmentId | null;
   readonly name: string;
   /** Its version as its page reads it (`matePage`). */
   readonly version: string | undefined;
-  readonly serviceId: string | undefined;
   readonly stop: MateStopStanding | undefined;
   readonly held: boolean;
   readonly operationStopped: boolean;
@@ -68,8 +59,6 @@ export function useMateLead({
   const server =
     environment?.connection.phase === "connected" ? environment.serverConfig?.environment : null;
   const update = useMateUpdate(environmentId, server ?? null);
-  const { read: canOpenComputer } = useProjectCapabilities(projectId);
-  const topology = useProjectTopology(environmentId, { metrics: mayConnect ? "current" : false });
   // A stopped operation waits on End or Continue: nothing will read the Mate until then.
   const link: MateLeadLink =
     stop === "stopped"
@@ -127,18 +116,6 @@ export function useMateLead({
     compact: !mayConnect,
   });
 
-  const usage = topology.view?.services.find((service) => service.serviceId === serviceId)?.usage;
-  const holdingUpdate = update.state.phase === "updating" || mateUpdateRunning(answer);
-  const computerLink = holdingUpdate ? "waiting" : link;
-  const failed =
-    usage === undefined && (topology.error !== undefined || topology.view?.usageRead === true);
-  const computer = mateComputerReading({
-    link: computerLink,
-    usage,
-    last: useLastComputerReading(computerLink === "ready" ? usage : undefined),
-    failed,
-  });
-
   function check() {
     setJustChecked(true);
     void update.check();
@@ -167,23 +144,12 @@ export function useMateLead({
           !version.disabled &&
           !version.busy
         ? "version"
-        : computer.kind === "failed"
-          ? "computer"
-          : undefined;
+        : undefined;
   return {
-    computer,
-    computerUrl: canOpenComputer && serviceId ? serviceDashboardUrl(serviceId) : undefined,
     onCheck: check,
-    onRetryComputer: topology.again,
     onUpdate: server == null ? undefined : () => void askToUpdate(server),
     primary,
     recovery,
     version,
   } as const;
-}
-
-function useLastComputerReading(reading: ZeropsServiceUsage | undefined) {
-  const [last, setLast] = useState(reading);
-  if (reading !== undefined && reading !== last) setLast(reading);
-  return last;
 }

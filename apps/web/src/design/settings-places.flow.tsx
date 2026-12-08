@@ -19,7 +19,6 @@ import type {
 import { DevMateLine, DevMatesList } from "~/components/settingsNext/places/DevMates";
 import { ServiceLineRow } from "~/components/settingsNext/places/PlaceServiceList";
 import { PlacePageLink } from "~/components/settingsNext/SettingsSubPage";
-import { PlacesDraftSettings } from "~/components/settingsNext/places/PlacesDraftSettings";
 import { PlacesView } from "~/components/settingsNext/places/PlacesView";
 import { ServicesByPlaceView } from "~/components/settingsNext/places/ServicesByPlace";
 import { Button } from "~/components/ui/button";
@@ -356,23 +355,6 @@ const euAddresses: PlaceAddresses = opened({
   ],
 });
 const never = () => {};
-const draftSettings = {
-  ladder: undefined,
-  nameOf: () => undefined,
-  app: {
-    people: null,
-    modes: {
-      controls: { blocked: false, choose: never, setAutomatic: never, setNewWorkStart: never },
-      settled: true,
-      rows: {
-        rows: [{ mode: "step-by-step", chosen: true, offered: true, lowering: false }],
-        newWorkStart: "ask",
-        switch: undefined,
-      },
-    },
-  },
-} satisfies Omit<ComponentProps<typeof PlacesDraftSettings>, "change">;
-
 const link = <PlacePageLink groupId="weather" place="weather-stage" sub="vault" />;
 /** The place's Addresses page, on one domain where the row names it. */
 const addressesLink = (domain?: string) => (
@@ -541,7 +523,6 @@ function HarborInformation({
 const example = {
   groupId: "places-example",
   read: "known",
-  drafts: <PlacesDraftSettings {...draftSettings} change />,
   information: PlaceInformationRows,
 } satisfies Omit<ComponentProps<typeof PlacesView>, "places">;
 const stageSetup = {
@@ -631,23 +612,6 @@ const harbor = {
   spend: harborSpend,
   fixer: { mate: "Juno", ask: never },
   stageSetup,
-  drafts: (
-    <PlacesDraftSettings
-      {...draftSettings}
-      change
-      app={{
-        ...draftSettings.app,
-        modes: {
-          ...draftSettings.app.modes,
-          rows: {
-            ...draftSettings.app.modes.rows,
-            rows: [{ mode: "straight-to-main", chosen: true, offered: true, lowering: false }],
-            newWorkStart: "newest",
-          },
-        },
-      }}
-    />
-  ),
 };
 
 const use = (
@@ -788,19 +752,6 @@ export default defineFlow<
         />
       ),
     },
-    "drafts-unavailable": {
-      ...wizzard,
-      drafts: (
-        <PlacesDraftSettings
-          {...draftSettings}
-          app={{
-            ...draftSettings.app,
-            modes: { ...draftSettings.app.modes, rows: undefined },
-          }}
-          change={false}
-        />
-      ),
-    },
     "harbor-failing": harbor,
     "dev-mates": { ...wizzard, mates: devMates },
     fresh: {
@@ -826,7 +777,6 @@ export default defineFlow<
       fixer: undefined,
       information: (props) => <HarborInformation {...props} reader />,
       stageSetup: undefined,
-      drafts: <PlacesDraftSettings {...draftSettings} change={false} />,
     },
     "git-stage": {
       ...example,
@@ -852,16 +802,6 @@ export default defineFlow<
       ...example,
       read: "reading",
       places: [],
-      drafts: (
-        <PlacesDraftSettings
-          {...draftSettings}
-          app={{
-            ...draftSettings.app,
-            modes: { ...draftSettings.app.modes, rows: undefined, settled: false },
-          }}
-          change={false}
-        />
-      ),
     },
     outside: { ...example, places: [outside] },
     withheld: { ...example, places: [withheld], information: () => null },

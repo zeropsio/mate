@@ -5,7 +5,6 @@ import {
   type MateRestartTarget,
   type MateUpdateState,
 } from "@t3tools/client-runtime/data";
-import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology";
 import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
 
 export type MateLeadLink = "ready" | "waiting" | "stopped" | "away";
@@ -180,29 +179,4 @@ export function mateVersionRow({
         ? { line: `Start failed: ${failure.reason}`, tone: "failed", dot: true }
         : { line: failure.reason, tone: "failed", dot: false })),
   };
-}
-
-export type MateComputerReading =
-  | { readonly kind: "live" | "last"; readonly usage: ZeropsServiceUsage }
-  | { readonly kind: "waiting" | "off" | "unread" | "failed" };
-
-export function mateComputerReading({
-  link,
-  usage,
-  last,
-  failed,
-}: {
-  readonly link: MateLeadLink;
-  readonly usage?: ZeropsServiceUsage | undefined;
-  readonly last?: ZeropsServiceUsage | undefined;
-  readonly failed: boolean;
-}): MateComputerReading {
-  if (link === "ready") {
-    if (usage !== undefined) return { kind: "live", usage };
-    return failed ? { kind: "failed" } : { kind: "waiting" };
-  }
-  if (last !== undefined) return { kind: "last", usage: last };
-  if (link === "stopped") return { kind: "off" };
-  if (link === "away") return { kind: "unread" };
-  return { kind: "waiting" };
 }

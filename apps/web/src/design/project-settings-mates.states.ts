@@ -8,6 +8,8 @@ export default {
   states: [
     { shows: "list", id: "one", label: "One Mate" },
     { shows: "list", id: "many", label: "Several Mates" },
+    { shows: "list", id: "drafts-reader", label: "How drafts start, for a reader" },
+    { shows: "list", id: "drafts-unavailable", label: "Draft settings could not be read" },
     { shows: "list", id: "move-stopped", label: "Mate whose move stopped" },
     { shows: "list", id: "reader", label: "Mates with read access" },
     { shows: "list", id: "empty", label: "Project without Mates" },
@@ -44,7 +46,7 @@ export default {
     { shows: "mate-unavailable", id: "mate-no-access", label: "Mate with no access" },
     { shows: "mate-unavailable", id: "mate-unavailable", label: "Mate settings unavailable" },
 
-    leadState("lead-calm", "Mate current, computer live"),
+    leadState("lead-calm", "Mate current"),
     leadState("lead-checking", "Checking for updates"),
     leadState("lead-checked", "Checked and up to date"),
     leadState("lead-check-failed", "Update check failed"),
@@ -52,7 +54,6 @@ export default {
     leadState("lead-update-together", "Two updates available"),
     leadState("lead-updated", "Updated Mate answers"),
     leadState("lead-update-failed", "Mate update failed"),
-    leadState("lead-computer-failed", "Computer read failed"),
     leadState("lead-start-failed", "Start failed"),
   ],
 } as const;

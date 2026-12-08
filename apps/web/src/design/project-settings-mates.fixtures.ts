@@ -1,4 +1,3 @@
-import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology";
 import {
   ZeropsUserId,
   type ExecutionEnvironmentUpdate,
@@ -9,13 +8,6 @@ import {
 import type { MateListLine } from "@t3tools/client-runtime/data/mateStatus";
 
 import { fixtureNow } from "./mount";
-
-export const mateComputer = {
-  containers: 1,
-  cores: { used: 0.04, limit: 2 },
-  memoryGb: { used: 0.59, limit: 4 },
-  diskGb: { used: 3.1, limit: 5 },
-} satisfies ZeropsServiceUsage;
 
 export const mateCurrent = {
   installed: "0.16.111",
@@ -86,17 +78,8 @@ export const agentRowStates: ZeropsAgentAuthSnapshot = {
 export const automatedSpend = "$12.40 this month";
 
 export const mateListLines = {
-  ready: {
-    text: "#20 ready to merge",
-    mark: { kind: "change", stop: 2, tone: "own", dropped: false },
-  },
-  working: {
-    text: "Working on #21",
-    mark: { kind: "change", stop: 1, tone: "own", dropped: false },
-  },
   offline: { text: "Not answering", mark: { kind: "dot", tone: "warning" } },
-  needsYou: { text: "Needs you", mark: { kind: "dot", tone: "warning" } },
-  waitsOnOwner: { text: "Waits on Jan" },
+  noAgent: { text: "No agent signed in", mark: { kind: "dot", tone: "warning" } },
   listed: { text: "You have no access to it" },
   running: { text: "Running" },
   stopped: { text: "Stopped", mark: { kind: "dot", tone: "neutral" } },

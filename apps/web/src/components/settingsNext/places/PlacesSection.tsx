@@ -14,24 +14,20 @@ import { useProjectSpend } from "~/components/zerops/projects/ProjectSpend";
 import { ReadAccessAsk } from "~/components/zerops/projects/ReadAccessRequests";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { toastManager } from "~/lib/toasts";
-import { useAccountOrgId } from "~/zerops/accountData";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { useProjectInventoryEntry } from "~/zerops/projectsInventory";
 import { useOpenPutLive } from "~/zerops/putLive";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
-import { useAppMergers } from "~/zerops/useAppMergers";
 import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
 import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
 import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
-import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 
 import { DevMates } from "./DevMates";
 import { PlaceInformation } from "./PlaceInformation";
 import { PlacesView } from "./PlacesView";
 import { placeSubPage, placesOffers, type SettingsPlaceRow } from "./places.logic";
-import { PlacesDraftSettings } from "./PlacesDraftSettings";
 import { PlaceSubPage } from "./PlaceSubPage";
 import { ServicesByPlaceRead } from "./ServicesByPlace";
 import type { PlaceSubPageId, SettingsSearch } from "../settingsNext.logic";
@@ -57,12 +53,10 @@ export function PlacesSection({
   const { flow, groupFlow } = application;
   const [stageOpen, setStageOpen] = useState(false);
   const openPutLive = useOpenPutLive();
-  const orgId = useAccountOrgId();
-  const app = useAppMergers(groupId);
-  const structure = app.editable === true;
   const askToFix = useAskMateToFix();
-  const names = usePersonNames(orgId ?? undefined);
+  // Who says where production is deployed is whoever may change the project's structure.
   const outsideControl = useAppOutsideProduction(groupId);
+  const structure = outsideControl.editable === true;
   const environmentFacts = useApplicationEnvironmentFacts();
   const { blocked } = useEnvironmentCreationActivity();
   const environment = applicationEnvironments(
@@ -85,7 +79,6 @@ export function PlacesSection({
   const offers = placesOffers({
     structure,
     stageAvailable: environment.addable.stage && available,
-    drafts: app.modes.rows,
   });
   const addStage =
     offers.addStage && projectName !== undefined
@@ -192,14 +185,6 @@ export function PlacesSection({
     <>
       <PlacesWithSpend
         actions={actions}
-        drafts={
-          <PlacesDraftSettings
-            app={app}
-            change={offers.changeDrafts}
-            ladder={flow?.ladder}
-            nameOf={names}
-          />
-        }
         fixer={
           fixer === undefined
             ? undefined

@@ -37,3 +37,28 @@ export function draftModeRows(
 }
 
 export type DraftModeRows = NonNullable<ReturnType<typeof draftModeRows>>;
+
+/**
+ * How every Mate's drafts start, as one rule a project holds: reading until HQ's modes are first
+ * read, unavailable once HQ answered without them, else the chosen mode, changeable only by whoever
+ * may change the project's structure while a choice is left to make.
+ */
+export function draftRule({
+  rows,
+  settled,
+  structure,
+}: {
+  readonly rows: DraftModeRows | undefined;
+  readonly settled: boolean;
+  readonly structure: boolean;
+}) {
+  const chosen = rows?.rows.find(({ chosen }) => chosen);
+  if (rows !== undefined && chosen !== undefined) {
+    const open =
+      rows.newWorkStart !== undefined ||
+      rows.rows.some(({ offered, chosen }) => offered && !chosen);
+    return { kind: "known", mode: chosen.mode, rows, changeable: structure && open } as const;
+  }
+  if (settled || rows !== undefined) return { kind: "unavailable" } as const;
+  return { kind: "reading" } as const;
+}

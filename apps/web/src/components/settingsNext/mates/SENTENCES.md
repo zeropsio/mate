@@ -5,23 +5,22 @@ next: SNM34
 - SNM5 — A project move waiting for Continue shows a stopped state and its reason on the Mate, while an active move shows progress.
 - SNM6 — A Mate whose work stopped shows a reason in its row, and an automated Mate keeps the reported model error on its page.
 - SNM8 — A watcher can open the Mate's conversation without being offered write controls, and those controls and the conversation are disabled during deletion.
-- SNM11 — A ready Draft names HQ's selected change on the Overview card and Mates row.
-- SNM12 — A change being checked shows that phase on the Overview card and Mates row.
-- SNM13 — A change ready to merge shows that phase on the Overview card and Mates row.
-- SNM14 — A merged change shows that it is in main on the Overview card and Mates row.
+- SNM11 — A ready Draft names HQ's selected change on the Overview card and the menu's Mate row.
+- SNM12 — A change being checked shows that phase on the Overview card and the menu's Mate row.
+- SNM13 — A change ready to merge shows that phase on the Overview card and the menu's Mate row.
+- SNM14 — A merged change shows that it is in main on the Overview card and the menu's Mate row.
 - SNM15 — A Live change keeps its proved release tag even with an older ready standing.
 - SNM16 — The head of a Mate's chat popover opens that Mate's page on its project's Mates tab, naming it by the key the project's Mates list gives it, its birth's id while it has one; breaks: the head opens the Mates tab with no Mate on it.
 - SNM17 — A saved Mate settings link follows a move only when the Mate opens for that viewer in its new project.
-- SNM18 — A Mates row says Not answering only once HQ's presence has the Mate away past its grace, and never Connecting… or Updating…, which the Mate's own page says from this tab's link; breaks: a Mate this tab is not yet linked to, or sees updating, reads Connecting… or Updating… on its row instead of its Work.
+- SNM18 — A Mates row says Not answering only once HQ's presence has the Mate away past its grace, and never Connecting… or Updating…, which the Mate's own page says from this tab's link; breaks: a Mate this tab is not yet linked to, or sees updating, reads Connecting… or Updating… on its row instead of Running.
 - SNM19 — A Mate waiting for the reader keeps that action ahead of pause, failure and change, and a colleague sees a wait without an attention mark.
 - SNM21 — Only a Mate HQ lists without read access loses its settings door, line and owner, one not yet judged keeps them, and the viewer's own Mate reads as theirs, never as a colleague's.
 - SNM22 — Mate settings answers each update action in the version row with its own retry
-- SNM23 — The Computer row distinguishes a live sample, its last sample, waiting, Off, Not read and a failed read
 - SNM25 — The Tools summary names enabled tools the Mate's person added, excluding built-in, repository and disabled tools.
 - SNM26 — The same Mate state reads the same word on the left menu's row, the Mates row, the Mate's page and the projects screen's next step, for a stopped computer and for a run that broke off; breaks: one surface words the state its own way.
 - SNM27 — A Mate's page gives a Basic-user colleague Start, Restart and Update, which Zerops gives them, and a Read-only colleague neither; both read its rows and neither is offered the operator's verbs; breaks: a Basic-user colleague is left without the Restart Zerops gives them, or a Read-only colleague is offered Update
-- SNM29 — A running Mate's Mates row says its state beside its name even when calm, and under it whose it is, the agents signed in to it and its version, in that order; breaks: a calm Mate's row stands as a bare name.
+- SNM29 — A running Mate's Mates row says its state beside its name even when calm, and under it whose it is and its version, in that order; breaks: a calm Mate's row stands as a bare name.
 - SNM30 — A stopped Mate's Mates row says the menu's stopped words beside its name even while its last activity still says it works, and keeps its owner and recorded version under it; breaks: a stopped Mate reads Working on its Mates row.
-- SNM31 — An automated Mate's Mates row carries the automated mark and says its state beside its name, and under it that it is automated, the agents it runs on and its version, never a person as its owner; breaks: an automated Mate's row names whose it is.
-- SNM32 — A Mates row dates its Mate by its last word while it is up, a free automated Mate by its last task's end, and says no time while it is being deleted or still coming up, as its menu row does; breaks: a Mate being deleted reads its last activity's age on its Mates row.
-- SNM33 — A Mate whose change waits on the reader to reconnect GitHub carries the waiting mark its menu row wears on its Overview heading and Mates row, whoever its agent waits on, while its change mark keeps its stop's phase ink; a reader HQ does not ask sees no waiting mark; breaks: the Overview reads a change blocked by a disconnected GitHub without the amber the menu shows
+- SNM31 — An automated Mate's Mates row carries the automated mark and says its state beside its name, and under it that it is automated and its version, never a person as its owner; breaks: an automated Mate's row names whose it is.
+- SNM33 — A Mate whose change waits on the reader to reconnect GitHub carries the waiting mark its menu row wears on its Overview heading, whoever its agent waits on, while its change mark keeps its stop's phase ink; a reader HQ does not ask sees no waiting mark; breaks: the Overview reads a change blocked by a disconnected GitHub without the amber the menu shows
+- SNM+1 — A Mates row says only whether its Mate can work: one on a change, asked for an answer, working or with failed Work reads Running, a calm one with no agent signed in reads No agent signed in, and Not answering, Stopped and Work stopped · out of credit stand as on its menu row; breaks: a Mates row reads a change's phase, Needs you or Working.

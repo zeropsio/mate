@@ -16,7 +16,7 @@ import { projectLimitError } from "../mateLimit.ts";
 import type { AgentAdmissionAttention } from "../../../zerops/agentAdmissionAttention.ts";
 import type { currentWorkLine } from "../../../zerops/mateLine.ts";
 import { mateStartQuestion } from "../../../zerops/mateNextStep.ts";
-import type { MateSignInStanding } from "../../../zerops/mateSignIn.ts";
+import { mateNoAgentSignedIn, type MateSignInStanding } from "../../../zerops/mateSignIn.ts";
 import type { MateStopStanding } from "./index.ts";
 import {
   DROPPED_WORD,
@@ -391,8 +391,32 @@ function mateWorkChip(
   };
 }
 
-/** A placed Mate's state on the Mates list and its page: one word, its tone and its row's line. */
-export function mateStateChip({
+/**
+ * A placed Mate's state on its rows and its page: one word, its tone and its row's line, and
+ * `canWork`, whether it can work as its Mates row says it: its state with no Work, ask or run of
+ * its own (Running, Stopped, Not answering, Work stopped · out of credit), and No agent signed in
+ * where a calm Mate has none.
+ */
+export function mateStateChip(
+  facts: Parameters<typeof placedStateChip>[0],
+): MateChip & { readonly canWork: MateChip } {
+  const calm = placedStateChip({
+    ...facts,
+    work: undefined,
+    working: false,
+    needsInput: false,
+    workFailures: undefined,
+  });
+  return {
+    ...placedStateChip(facts),
+    canWork:
+      calm.row === undefined && mateNoAgentSignedIn(facts.signIn)
+        ? mateNotice({ label: "No agent signed in", tone: "warning", needsAttention: true })
+        : calm,
+  };
+}
+
+function placedStateChip({
   name,
   operation,
   stop,

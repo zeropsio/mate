@@ -1,17 +1,8 @@
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
-import { mateBehind, mateComputer, mateCurrent } from "~/design/project-settings-mates.fixtures";
+import { mateBehind, mateCurrent } from "~/design/project-settings-mates.fixtures";
 
-import { resourceMeter } from "../resources.logic";
-import { MateLeadCard } from "./MateLeadCard";
-import {
-  mateComputerReading,
-  matePowerFailure,
-  mateVersionRow,
-  mateVersionStanding,
-} from "./mateLead.logic";
+import { matePowerFailure, mateVersionRow, mateVersionStanding } from "./mateLead.logic";
 
 // witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | press: "retry-check", → press: "retry-update",
 it("SNM22: Mate settings answers each update action in the version row with its own retry", () => {
@@ -106,44 +97,4 @@ it("SNM22: Mate settings answers each update action in the version row with its 
     dot: false,
     disabled: true,
   });
-});
-
-// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | if (last !== undefined) return { kind: "last", usage: last }; → if (last !== undefined) return { kind: "live", usage: last };
-it("SNM23: The Computer row distinguishes a live sample, its last sample, waiting, Off, Not read and a failed read", () => {
-  const reads = [
-    mateComputerReading({ link: "ready", usage: mateComputer, failed: false }),
-    mateComputerReading({ link: "waiting", last: mateComputer, failed: false }),
-    mateComputerReading({ link: "waiting", failed: false }),
-    mateComputerReading({ link: "stopped", failed: false }),
-    mateComputerReading({ link: "away", failed: false }),
-    mateComputerReading({ link: "ready", failed: true }),
-  ];
-  expect(reads.map(({ kind }) => kind)).toEqual([
-    "live",
-    "last",
-    "waiting",
-    "off",
-    "unread",
-    "failed",
-  ]);
-  const href = "https://app.zerops.io/service/example";
-  const cards = reads.map((computer) =>
-    renderToStaticMarkup(
-      createElement(MateLeadCard, {
-        version: { title: "Mate", press: "check" },
-        computer,
-        computerUrl: href,
-      }),
-    ),
-  );
-  expect(cards[0]).toContain("CPU");
-  expect(cards[0]).toContain(href);
-  expect(cards[1]).toContain("0.59");
-  expect(cards[2]?.match(/data-slot="skeleton"/gu)).toHaveLength(3);
-  expect(cards[3]).toContain("Off");
-  expect(cards[4]).toContain("Not read");
-  expect(cards[5]).toContain("Try again");
-  expect(cards[5]).not.toContain(href);
-  const tones = [0.849, 0.85, 1].map((used) => resourceMeter({ used, limit: 1 }).tone);
-  expect(tones).toEqual(["neutral", "warning", "danger"]);
 });

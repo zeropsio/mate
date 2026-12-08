@@ -1,7 +1,9 @@
 import type { ComponentProps } from "react";
 
 import { MateLeadCard } from "~/components/settingsNext/mates/MateLeadCard";
+import { MatesDraftRule } from "~/components/settingsNext/mates/MatesDraftRule";
 import type { MateChip } from "@t3tools/client-runtime/data/mateStatus";
+import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import { DevMateLink, MatePageLink } from "~/components/settingsNext/SettingsSubPage";
 import {
   MateHowItWorks,
@@ -36,7 +38,6 @@ import {
   automatedKey,
   automatedSpend,
   mateAgents,
-  mateComputer,
   mateListLines,
   stoppedWork,
 } from "./project-settings-mates.fixtures";
@@ -89,10 +90,32 @@ function row({
 const amosRow = {
   name: "Amos",
   face: amos,
-  state: mateListLines.ready,
-  meta: "Yours · Claude Code signed in · v0.16.480",
-  time: "1h",
+  state: mateListLines.running,
+  meta: "Yours · v0.16.480",
 };
+const draftRows: DraftModeRows = {
+  rows: [
+    { mode: "step-by-step", chosen: true, offered: true, lowering: false },
+    { mode: "accept-and-merge", chosen: false, offered: true, lowering: false },
+  ],
+  newWorkStart: "ask",
+  switch: undefined,
+};
+type DraftRule = ComponentProps<typeof MatesDraftRule>["app"]["modes"]["rule"];
+const draftsChangeable: DraftRule = {
+  kind: "known",
+  mode: "step-by-step",
+  rows: draftRows,
+  changeable: true,
+};
+function drafts(rule: DraftRule = draftsChangeable) {
+  const controls = { blocked: false, choose: noop, setAutomatic: noop, setNewWorkStart: noop };
+  const rows = rule.kind === "known" ? rule.rows : undefined;
+  const modes = { controls, rows, rule };
+  return (
+    <MatesDraftRule app={{ people: null, modes }} ladder={undefined} nameOf={() => undefined} />
+  );
+}
 const pax = { tint: "coral", state: "idle" } as const;
 function vault() {
   return (
@@ -105,13 +128,11 @@ function vault() {
 }
 
 function Sections({
-  name = "Amos",
   automated = false,
   reader = false,
   needsSignIn = false,
   connected = true,
 }: {
-  readonly name?: string;
   readonly automated?: boolean;
   readonly reader?: boolean;
   readonly needsSignIn?: boolean;
@@ -152,17 +173,8 @@ function Sections({
       workspace={
         !reader && (
           <MateWorkspace
-            name={name}
-            platformUrl="https://app.zerops.io/project/workspace"
-            addresses={
-              <MateSettingRow
-                title="Addresses"
-                line="2 open to the web"
-                render={<MatePageLink groupId="harbor" mate="harbor-finch" sub="addresses" />}
-              />
-            }
             vault={vault()}
-            services={<DevMateLink groupId="harbor" mateProjectId="workspace" />}
+            runs={<DevMateLink groupId="harbor" mateProjectId="workspace" />}
             access={
               <ObserveLineBody
                 authorize={() => undefined}
@@ -197,17 +209,9 @@ const readerVersion = { title: "Mate 0.16.111", compact: true } as const;
 
 function lead({
   version = readyVersion,
-  computer = { kind: "live", usage: mateComputer },
   ...props
 }: Partial<ComponentProps<typeof MateLeadCard>> = {}) {
-  return (
-    <MateLeadCard
-      computerUrl="https://app.zerops.io/service/example"
-      computer={computer}
-      version={version}
-      {...props}
-    />
-  );
+  return <MateLeadCard version={version} {...props} />;
 }
 
 function body(props?: Parameters<typeof lead>[0], sections?: ComponentProps<typeof Sections>) {
@@ -244,7 +248,7 @@ export default defineFlow<
   ),
   frame: "page",
   states: {
-    one: show({ kind: "list", rows: [row(amosRow)], add }),
+    one: show({ kind: "list", rows: [row(amosRow)], add, drafts: drafts() }),
     many: show({
       kind: "list",
       rows: [
@@ -252,51 +256,32 @@ export default defineFlow<
           name: "Wren",
           face: { tint: "olive", state: "closed" },
           state: mateListLines.offline,
-          meta: "Yours · Claude Code signed in · v0.16.480",
-          time: "3d",
+          meta: "Yours · v0.16.480",
         }),
         row(amosRow),
         row({
           name: "Juno",
           face: { tint: "sky", state: "idle" },
-          state: mateListLines.needsYou,
-          meta: "Yours · Claude Code and Codex signed in · v0.16.480",
-          time: "now",
+          state: mateListLines.noAgent,
+          meta: "Yours · v0.16.480",
         }),
         row({
           name: "Finch",
-          face: { tint: "amber", state: "idle" },
-          state: mateListLines.working,
-          meta: "Jonah’s · Claude Code signed in · v0.16.470",
-          time: "4m",
-        }),
-        row({
-          name: "Lark",
-          face: { tint: "violet", state: "idle" },
-          state: mateListLines.waitsOnOwner,
-          meta: "Jan’s · Codex signed in · v0.16.480",
-          time: "2h",
-        }),
-        row({
-          name: "Pip",
-          face: { tint: "coral", state: "idle" },
+          face: { tint: "amber", state: "working" },
           state: mateListLines.running,
-          meta: "Anya’s · Claude Code signed in · v0.16.480",
-          time: "5d",
+          meta: "Jonah’s · v0.16.470",
         }),
         row({
           name: "Moss",
           face: { tint: "slate", state: "closed" },
           state: mateListLines.stopped,
-          meta: "Petr’s · No agent signed in · v0.16.477",
-          time: "12d",
+          meta: "Petr’s · v0.16.477",
         }),
         row({
           name: "Auto",
-          face: { tint: "amber", state: "idle" },
-          state: mateListLines.working,
-          meta: "Automated · Agent ready without sign-in · v0.16.480",
-          time: "now",
+          face: { tint: "amber", state: "closed" },
+          state: mateListLines.workStopped,
+          meta: "Automated · v0.16.480",
           automated: true,
         }),
         row({
@@ -307,6 +292,18 @@ export default defineFlow<
         }),
       ],
       add,
+      drafts: drafts(),
+    }),
+    "drafts-reader": show({
+      kind: "list",
+      rows: [row(amosRow)],
+      drafts: drafts({ ...draftsChangeable, changeable: false }),
+    }),
+    "drafts-unavailable": show({
+      kind: "list",
+      rows: [row(amosRow)],
+      add,
+      drafts: drafts({ kind: "unavailable" }),
     }),
     "move-stopped": show({
       kind: "list",
@@ -318,8 +315,8 @@ export default defineFlow<
         }),
       ],
       add,
+      drafts: drafts(),
     }),
-
     reader: show({
       kind: "list",
       rows: [
@@ -334,10 +331,10 @@ export default defineFlow<
           name: "Finch",
           face: { tint: "amber", state: "idle" },
           state: mateListLines.running,
-          meta: "Jonah’s · Claude Code signed in · v0.16.480",
-          time: "20m",
+          meta: "Jonah’s · v0.16.480",
         }),
       ],
+      drafts: drafts({ ...draftsChangeable, changeable: false }),
     }),
     "mate-page": show(detail),
     "agent-states": show({
@@ -384,7 +381,6 @@ export default defineFlow<
       chip: { label: "Updating…", tone: "info", powerDisabled: true },
       children: body({
         version: { ...version("Updating to 0.16.112…", "update"), busy: true },
-        computer: { kind: "last", usage: mateComputer },
       }),
     }),
     connecting: show({
@@ -392,7 +388,6 @@ export default defineFlow<
       chip: { label: "Connecting…", tone: "info" },
       children: body({
         version: { ...heldVersion, line: undefined },
-        computer: { kind: "waiting" },
       }),
     }),
     "not-answering": show({
@@ -400,7 +395,6 @@ export default defineFlow<
       chip: { label: "Not answering", kind: "not-answering", tone: "warning" },
       children: body({
         version: { ...heldVersion, line: undefined },
-        computer: { kind: "unread" },
       }),
     }),
     paused: show({
@@ -412,7 +406,7 @@ export default defineFlow<
       chip: { label: "Deleting…", tone: "info", powerDisabled: true },
       openConversation: undefined,
       offers: {},
-      children: lead({ version: heldVersion, computer: { kind: "last", usage: mateComputer } }),
+      children: lead({ version: heldVersion }),
     }),
     coming: show({
       kind: "detail",
@@ -423,10 +417,9 @@ export default defineFlow<
       power: { ...restart, onSelect: undefined },
       children: lead({
         version: { title: "Mate", line: "Creating its workspace" },
-        computer: { kind: "waiting" },
       }),
     }),
-    empty: show({ kind: "list", rows: [], add }),
+    empty: show({ kind: "list", rows: [], add, drafts: drafts() }),
     reading: show({ kind: "loading", add }),
     "hq-unavailable": show({
       kind: "failure",
@@ -453,7 +446,7 @@ export default defineFlow<
     restarting: show({
       ...detail,
       chip: { label: "Restarting…", tone: "info", powerDisabled: true },
-      children: body({ version: heldVersion, computer: { kind: "last", usage: mateComputer } }),
+      children: body({ version: heldVersion }),
     }),
     "restart-failed": show({
       ...detail,
@@ -465,7 +458,6 @@ export default defineFlow<
           tone: "failed",
           disabled: true,
         },
-        computer: { kind: "unread" },
       }),
     }),
     stopped: show({
@@ -473,7 +465,7 @@ export default defineFlow<
       chip: { label: "Stopped", kind: "stopped", tone: "neutral" },
       power: { label: "Start", onSelect: noop },
       offers: { ...offers, stop: undefined },
-      children: body({ version: heldVersion, computer: { kind: "off" } }, { connected: false }),
+      children: body({ version: heldVersion }, { connected: false }),
     }),
     "sign-in-needed": show({
       ...detail,
@@ -495,7 +487,7 @@ export default defineFlow<
       chip: running,
       automated: true,
       offers: { ...offers, handOver: undefined },
-      children: body(undefined, { name: "Pax", automated: true }),
+      children: body(undefined, { automated: true }),
     }),
     "deletion-stopped": show({
       ...detail,
@@ -506,7 +498,6 @@ export default defineFlow<
       recovering: true,
       children: lead({
         version: { title: "Mate 0.16.111", line: "Sign in again to continue", tone: "failed" },
-        computer: { kind: "last", usage: mateComputer },
         recovery: [
           act("end-deletion", "End deletion"),
           act("continue-operation", "Continue deletion"),
@@ -520,7 +511,6 @@ export default defineFlow<
       recovering: true,
       children: body({
         version: { title: "Mate 0.16.111", line: moveStopped.stoppedReason, tone: "failed" },
-        computer: { kind: "last", usage: mateComputer },
         recovery: [act("end-move", "End move"), act("continue-move", "Continue move")],
       }),
     }),
@@ -531,7 +521,7 @@ export default defineFlow<
       chip: stoppedWork.chip,
       automated: true,
       offers: { ...offers, handOver: undefined },
-      children: body(undefined, { name: stoppedWork.name, automated: true }),
+      children: body(undefined, { automated: true }),
     }),
     "lead-calm": show(detail),
     "lead-checking": show({
@@ -587,10 +577,6 @@ export default defineFlow<
         },
       }),
     }),
-    "lead-computer-failed": show({
-      ...detail,
-      children: body({ computer: { kind: "failed" }, primary: "computer" }),
-    }),
     "lead-start-failed": show({
       ...detail,
       chip: { label: "Stopped", kind: "stopped", tone: "neutral" },
@@ -604,7 +590,6 @@ export default defineFlow<
           dot: true,
           disabled: true,
         },
-        computer: { kind: "off" },
       }),
     }),
   },

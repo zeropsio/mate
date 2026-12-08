@@ -26,6 +26,5 @@ export default {
     },
     { id: "outside", label: "Production outside Mate", shows: "outside" },
     ...readingAndSetup.map((state) => ({ ...state, shows: "other" as const })),
-    { id: "drafts-unavailable", label: "Draft settings could not be read", shows: "running" },
   ],
 } as const;

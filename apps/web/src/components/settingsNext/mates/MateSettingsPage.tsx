@@ -127,7 +127,6 @@ function ComingMatePage({ member }: { readonly member: ProjectMate }) {
           line: actions.trouble ?? line ?? "Setting up…",
           ...((actions.trouble !== null || chip.needsAttention) && { tone: "failed" }),
         }}
-        computer={{ kind: "waiting" }}
         recovery={offers.recovery}
       />
     </MatesView>

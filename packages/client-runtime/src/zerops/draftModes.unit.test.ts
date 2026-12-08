@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { draftModeLiterals, newWorkStartLiteral } from "./__fixtures__/draftModes.ts";
-import { draftModeRows } from "./draftModes.ts";
+import { draftModeRows, draftRule, type DraftModeRows } from "./draftModes.ts";
 
 // witness: packages/client-runtime/src/zerops/draftModes.ts | chosen: mode === draftMode.value → chosen: false
 it("ZV273: The settings list all four HQ choices in order and mark the one HQ holds, so an available choice is not mistaken for the saved one", () => {
@@ -69,4 +69,36 @@ it("ZV314: The new work setting shows the value HQ holds and stays absent until 
   expect(draftModeRows(draftMode, automaticSteps)?.newWorkStart).toBeUndefined();
   expect(draftModeRows(draftMode, automaticSteps, newWorkStartLiteral)?.newWorkStart).toBe("ask");
   expect(draftModeRows(draftMode, automaticSteps, { value: "main" })?.newWorkStart).toBe("main");
+});
+
+// witness: packages/client-runtime/src/zerops/draftModes.ts | changeable: structure && open → changeable: open
+it("ZV+1: How drafts start is changeable only by whoever may change the project's structure, and only while a choice is left to make; breaks: a reader is offered to change how drafts start.", () => {
+  const open: DraftModeRows = {
+    rows: [{ mode: "step-by-step", chosen: true, offered: true, lowering: false }],
+    newWorkStart: "ask",
+    switch: undefined,
+  };
+  const changeable = (structure: boolean, rows: DraftModeRows) => {
+    const rule = draftRule({ rows, settled: true, structure });
+    return rule.kind === "known" && rule.changeable;
+  };
+  expect(changeable(true, open)).toBe(true);
+  expect(changeable(false, open)).toBe(false);
+  expect(changeable(true, { ...open, newWorkStart: undefined })).toBe(false);
+});
+
+// witness: packages/client-runtime/src/zerops/draftModes.ts | if (settled || rows !== undefined) → if (rows !== undefined)
+it("ZV+2: How drafts start waits for its first read, says when draft settings are unavailable, and names the chosen mode once known; breaks: draft settings that failed to read stay Reading.", () => {
+  const { draftMode, automaticSteps } = draftModeLiterals.waiting;
+  const rows = draftModeRows(draftMode, automaticSteps);
+  expect(draftRule({ rows: undefined, settled: false, structure: true })).toEqual({
+    kind: "reading",
+  });
+  expect(draftRule({ rows: undefined, settled: true, structure: true })).toEqual({
+    kind: "unavailable",
+  });
+  expect(draftRule({ rows, settled: true, structure: true })).toMatchObject({
+    kind: "known",
+    mode: "straight-to-main",
+  });
 });

@@ -1,5 +1,4 @@
-import type { MateComing, MenuGroup, MenuMate, MenuTree } from "@t3tools/client-runtime/data";
-import type { MateLife } from "@t3tools/client-runtime/zerops";
+import type { MenuGroup, MenuMate, MenuTree } from "@t3tools/client-runtime/data";
 import type { MateReachReading } from "@t3tools/client-runtime/data/projections/mate";
 import {
   mateStateMark,
@@ -7,12 +6,6 @@ import {
   type MateListLine,
 } from "@t3tools/client-runtime/data/mateStatus";
 
-import {
-  mateLifeRowView,
-  mateRowTime,
-  type MateAutomationLine,
-  type MateRowView,
-} from "~/components/zerops/SidebarMateRow.logic";
 import type { ZeropsMenuSeparator } from "~/components/zerops/ZeropsProjectMenu";
 import type { AddMateDoor } from "~/zerops/addMateDoor";
 
@@ -135,16 +128,20 @@ function mateRowOwner(
 }
 
 /**
- * A Mates row: its state in the chip's words (its ranked line, else its one word), and under its
- * name whose it is (`mateRowOwner`), the agents it runs on and its version.
- * `line` is the ranked line alone, which the Overview card says too.
+ * A Mates row: beside its name whether it can work (`mateStateChip`'s `canWork`, in its ranked line's words,
+ * else its one word), under it whose it is (`mateRowOwner`) and its version. `line` is the Mate's
+ * ranked line with its Work, which its menu row and Overview card say.
  */
 export function settingsMateRowReading(
   chip: MateChip,
   visibility: MenuMate["visibility"],
   owner: Parameters<typeof mateRowOwner>[0],
   automated: boolean,
-  facts: { readonly agents?: string | undefined; readonly version?: string | undefined } = {},
+  facts: {
+    /** Whether it can work; a Mate still being made has only its one chip. */
+    readonly canWork?: typeof chip | undefined;
+    readonly version?: string | undefined;
+  } = {},
 ): {
   readonly opens: boolean;
   readonly automated: boolean;
@@ -158,34 +155,18 @@ export function settingsMateRowReading(
     const line = { text: "You have no access to it" };
     return { opens, automated, line, state: line, meta: undefined };
   }
-  const { agents, version } = facts;
+  const { canWork = chip, version } = facts;
   const meta = [
     mateRowOwner(owner, automated),
-    agents,
     version === undefined || version.startsWith("v") ? version : `v${version}`,
   ].filter((part) => part !== undefined);
   return {
     opens,
     automated,
     line: chip.row,
-    state: chip.row ?? { text: chip.label },
+    state: canWork.row ?? { text: canWork.label },
     meta: meta.length === 0 ? undefined : meta.join(" · "),
   };
-}
-
-/**
- * When a Mates row dates its Mate: its menu row's time from the same reading (`mateRowReading`)
- * in the same life (`mateRowLife`), none while it is deleted or still coming; a free automated
- * Mate's by its last task's end (`mateAutomation`).
- */
-export function settingsMateRowTime(
-  read: MateRowView,
-  life: MateLife,
-  coming: MateComing | undefined,
-  at: string | undefined,
-  automated: MateAutomationLine | undefined,
-) {
-  return mateRowTime({ view: mateLifeRowView(read, life, coming), at, automated });
 }
 
 /**

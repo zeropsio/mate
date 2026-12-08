@@ -3,7 +3,6 @@ import type { ReactElement, ReactNode } from "react";
 import { Badge } from "~/components/ui/badge";
 import { Loading } from "~/components/ui/loading";
 
-import { SettingsPlatformLink } from "../SettingsPlatformLink";
 import type { MateSubPage } from "../settingsNext.logic";
 import { MateSettingRow, MateSettingsSection } from "./MatesView";
 
@@ -88,32 +87,29 @@ export function MateHowItWorks({
   );
 }
 
+/**
+ * What the Mate keeps of its own Zerops project: its Vault, where it runs, which is its block in
+ * Places › Dev with its computer, Draft and Preview (`DevMateLink`), and its Stage and Production
+ * access.
+ */
 export function MateWorkspace({
-  name,
-  platformUrl,
-  addresses,
   vault,
-  services,
+  runs,
   access,
 }: {
-  readonly name: string;
-  readonly platformUrl?: string | undefined;
-  readonly addresses?: ReactNode;
   readonly vault?: ReactNode;
-  /** Its services' one home: the Mate's block in Places › Dev (`DevMateLink`). */
-  readonly services: ReactElement;
+  readonly runs: ReactElement;
   /** The stage and production access line. */
   readonly access?: ReactNode;
 }) {
   return (
-    <MateSettingsSection
-      title="Workspace"
-      line={`${name}’s own Zerops project, where its Draft and Preview run`}
-      action={platformUrl === undefined ? undefined : <SettingsPlatformLink href={platformUrl} />}
-    >
-      {addresses}
+    <MateSettingsSection title="Workspace">
       {vault}
-      <MateSettingRow title="Services" line="In Places" render={services} />
+      <MateSettingRow
+        title="Where it runs"
+        line="Its computer, Draft and Preview · Places › Dev"
+        render={runs}
+      />
       {access !== undefined && <MateSettingRow title="Stage and production access" line={access} />}
     </MateSettingsSection>
   );

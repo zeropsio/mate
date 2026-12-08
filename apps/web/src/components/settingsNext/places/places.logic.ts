@@ -8,7 +8,6 @@ import type {
 } from "@t3tools/client-runtime/data/projections/place";
 import { offered, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import type { GroupFlowStop } from "@t3tools/client-runtime/zerops/groupFlow";
 import { environmentTitle, placeLineAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology";
@@ -289,39 +288,15 @@ export function placeSubPage(
   return { kind: "missing" } as const;
 }
 
-export function placesDraftRead({
-  rows,
-  settled,
-}: {
-  readonly rows: DraftModeRows | undefined;
-  readonly settled: boolean;
-}) {
-  const chosen = rows?.rows.find(({ chosen }) => chosen);
-  if (rows !== undefined && chosen !== undefined) {
-    return { kind: "known", mode: chosen.mode, rows } as const;
-  }
-  if (settled || rows !== undefined) return { kind: "unavailable" } as const;
-  return { kind: "reading" } as const;
-}
-
-/** Apply the structure owner's permission to the Stage and Drafts offers. */
+/** Stage setup is offered only to whoever may change the project's structure. */
 export function placesOffers({
   structure,
   stageAvailable,
-  drafts,
 }: {
   readonly structure: boolean;
   readonly stageAvailable?: boolean | undefined;
-  readonly drafts?: DraftModeRows | undefined;
 }) {
-  return {
-    addStage: structure && stageAvailable === true,
-    changeDrafts:
-      structure &&
-      drafts !== undefined &&
-      (drafts.newWorkStart !== undefined ||
-        drafts.rows.some(({ offered, chosen }) => offered && !chosen)),
-  };
+  return { addStage: structure && stageAvailable === true };
 }
 
 export function placePlaceholder(

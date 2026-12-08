@@ -7,8 +7,7 @@ import { Spinner } from "~/components/ui/spinner";
 import type { ZeropsMenuAction } from "~/components/zerops/ZeropsProjectMenu";
 import { cn } from "~/lib/utils";
 
-import { ResourceMeters, ResourceMetersWaiting, ResourceRow } from "../ResourceMeters";
-import type { MateComputerReading, MateVersionRow } from "./mateLead.logic";
+import type { MateVersionRow } from "./mateLead.logic";
 
 const UPDATE_LABELS = {
   check: "Check for updates",
@@ -29,48 +28,22 @@ const VERSION_ROW = `h-16 ${TITLE_LINE}`;
 const UPDATE_WIDTH = "w-36";
 const NO_RECOVERY: ReadonlyArray<ZeropsMenuAction> = [];
 
-function ComputerLine({ reading }: { readonly reading: MateComputerReading }) {
-  switch (reading.kind) {
-    case "live":
-    case "last":
-      return <ResourceMeters live={reading.kind === "live"} usage={reading.usage} />;
-    case "waiting":
-      return <ResourceMetersWaiting label="Reading the computer" />;
-    case "off":
-      return (
-        <span className="inline-flex items-center gap-1.5">
-          <Dot hollow size="sm" /> Off
-        </span>
-      );
-    case "unread":
-      return "Not read";
-    case "failed":
-      return (
-        <span className="inline-flex items-center gap-1.5 text-status-failed-text">
-          <Dot size="sm" tone="danger" /> Couldn't read the computer
-        </span>
-      );
-  }
-}
-
+/**
+ * The Mate's version and its update, at the head of its page. Its computer, Draft and Preview
+ * stand in Places › Dev.
+ */
 export function MateLeadCard({
   version,
-  computer,
-  computerUrl,
   recovery = NO_RECOVERY,
   primary,
   onCheck,
   onUpdate,
-  onRetryComputer,
 }: {
   readonly version: MateVersionRow;
-  readonly computer: MateComputerReading;
-  readonly computerUrl?: string | undefined;
   readonly recovery?: ReadonlyArray<ZeropsMenuAction>;
-  readonly primary?: "version" | "computer" | undefined;
+  readonly primary?: "version" | undefined;
   readonly onCheck?: () => void;
   readonly onUpdate?: (() => void) | undefined;
-  readonly onRetryComputer?: () => void;
 }) {
   const { press } = version;
   return (
@@ -129,27 +102,6 @@ export function MateLeadCard({
           )
         }
       />
-      {version.compact === true ? null : (
-        <ResourceRow
-          control={
-            computer.kind === "failed" ? (
-              <Button
-                size="sm"
-                onClick={onRetryComputer}
-                variant={primary === "computer" ? "primary" : "secondary"}
-              >
-                Try again
-              </Button>
-            ) : undefined
-          }
-          data-mate-lead-computer=""
-          data-reading={computer.kind}
-          externalHref={computer.kind === "failed" ? undefined : computerUrl}
-          title="Computer"
-        >
-          <ComputerLine reading={computer} />
-        </ResourceRow>
-      )}
     </Card>
   );
 }
@@ -165,9 +117,6 @@ export function MateLeadCardSkeleton() {
         controlStays
         control={<Skeleton className={cn("h-7", UPDATE_WIDTH)} />}
       />
-      <ResourceRow title={<Skeleton className="h-4 w-20" />}>
-        <ComputerLine reading={{ kind: "waiting" }} />
-      </ResourceRow>
     </Card>
   );
 }

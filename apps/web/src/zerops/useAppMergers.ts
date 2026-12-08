@@ -13,6 +13,7 @@ import {
   sameMergers,
   type MembersRead,
 } from "@t3tools/client-runtime/data";
+import { draftRule } from "@t3tools/client-runtime/zerops/draftModes";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { Atom } from "effect/reactivity";
 import { useState } from "react";
@@ -37,8 +38,13 @@ export interface AppMergers {
   readonly press: MergingPress;
   /** Sets who merges; `onSaved` once HQ answered. Absent outside an account. */
   readonly save: ((people: MergersPeople, onSaved: () => void) => void) | undefined;
-  /** The draft controls on the same section. Their write state lasts across closing it. */
-  readonly modes: ReturnType<typeof useAppDraftModes> & { readonly settled: boolean };
+  /**
+   * The draft controls on the same section, and how every Mate's drafts start (`draftRule`). Their
+   * write state lasts across closing it.
+   */
+  readonly modes: ReturnType<typeof useAppDraftModes> & {
+    readonly rule: ReturnType<typeof draftRule>;
+  };
 }
 
 const IDLE: MergingPress = { kind: "idle" };
@@ -78,16 +84,18 @@ export function useAppMergers(appId: string): AppMergers {
         },
       );
   };
+  const editable = offer.kind === "unknown" ? undefined : offer.kind === "allowed";
+  const settled =
+    navigation !== null &&
+    (navigation.unavailableReason !== undefined || hqNavigationAnswered(navigation));
   return {
     people: held === undefined ? undefined : shownMergers(held, answer),
-    editable: offer.kind === "unknown" ? undefined : offer.kind === "allowed",
+    editable,
     press,
     save: operations === null || orgId === null ? undefined : save,
     modes: {
       ...modes,
-      settled:
-        navigation !== null &&
-        (navigation.unavailableReason !== undefined || hqNavigationAnswered(navigation)),
+      rule: draftRule({ rows: modes.rows, settled, structure: editable === true }),
     },
   };
 }

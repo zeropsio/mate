@@ -42,25 +42,22 @@ export function MateRowMark({ mark }: { readonly mark: NonNullable<MateListLine[
 }
 
 /**
- * A Mate in the Mates list: its face, its name with its state in the chip's words, the time as its
- * menu row dates it, and under the name whose it is, its agents and its version.
+ * A Mate in the Mates list: its face, its name with whether it can work beside it, and under the
+ * name whose it is and its version.
  */
 export function SettingsMateRow({
   name,
   face,
   state,
   meta,
-  time,
   automated = false,
   render,
 }: {
   readonly name: string;
   readonly face: MateFaceReading;
   readonly state: MateListLine;
-  /** Owner · agents · version (`settingsMateRowReading`). */
+  /** Owner · version (`settingsMateRowReading`). */
   readonly meta?: string | undefined;
-  /** When it last did something, as its menu row says it. */
-  readonly time?: ReactNode;
   /** An automated Mate carries its mark after the name, as on its Overview card. */
   readonly automated?: boolean | undefined;
   readonly render?: ReactElement | undefined;
@@ -106,15 +103,10 @@ export function SettingsMateRow({
           {meta}
         </Text>
       )}
-      {time !== undefined && (
-        <Text variant="meta" className="col-start-3 row-span-2 row-start-1 whitespace-nowrap">
-          {time}
-        </Text>
-      )}
       {render && (
         <ChevronRightIcon
           aria-hidden="true"
-          className="col-start-4 row-span-2 row-start-1 size-4 text-muted-foreground"
+          className="col-start-3 row-span-2 row-start-1 size-4 text-muted-foreground"
         />
       )}
     </Row>
@@ -124,7 +116,7 @@ export function SettingsMateRow({
 export function MateRows({ children }: { readonly children: ReactNode }) {
   return (
     <Card size="rows">
-      <div className="grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_auto_1rem] gap-x-3 [--row-pad-x:--spacing(2.5)] [--row-pad-y:--spacing(2)]">
+      <div className="grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_1rem] gap-x-3 [--row-pad-x:--spacing(2.5)] [--row-pad-y:--spacing(2)]">
         {children}
       </div>
     </Card>
@@ -180,6 +172,8 @@ export type MatesViewProps =
       readonly kind: "list";
       readonly rows: ReadonlyArray<ReactNode>;
       readonly add?: ReactNode;
+      /** How every Mate's drafts start, under the list (`MatesDraftRule`). */
+      readonly drafts?: ReactNode;
     }
   | { readonly kind: "loading"; readonly add?: ReactNode }
   | {
@@ -249,6 +243,7 @@ export function MatesView(props: MatesViewProps) {
             <MateRows>{props.rows}</MateRows>
           )}
         </Section>
+        {props.drafts}
       </div>
     );
   }

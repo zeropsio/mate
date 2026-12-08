@@ -1,96 +1,44 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
-import { useMateRow } from "~/zerops/useMateRow";
-import type { MateComing } from "@t3tools/client-runtime/data";
 import {
   projectMatesInOrder,
   type ProjectMate,
 } from "@t3tools/client-runtime/data/projections/mate";
-import { matePoseOf } from "@t3tools/client-runtime/zerops";
+import type { ApplicationLadder } from "@t3tools/client-runtime/zerops";
 import { Atom } from "effect/reactivity";
 import { memo, type ReactElement } from "react";
 
-import { CardMateSlot } from "~/components/zerops/projects/overviewSlots";
-import {
-  mateAutomation,
-  mateRowLife,
-  mateRowReading,
-} from "~/components/zerops/SidebarMateRow.logic";
-import { useClientSettings } from "~/hooks/useSettings";
 import { useAccountDataOptional, useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useAddMateDoor } from "~/zerops/addMateDoor";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAddMate } from "~/zerops/newMate";
-import { useMateAwayNow, useMateComingOf, useMateOfflineSince } from "~/zerops/useMenuMateReadings";
-import { useNowMs } from "~/zerops/useNowMs";
-import { useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";
-import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
+import { useAppMergers } from "~/zerops/useAppMergers";
+import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import {
   useHeldZeropsDetailCandidates,
   type ZeropsCandidatePresentation,
 } from "~/zerops/useZeropsCandidates";
 
+import { MatesDraftRule } from "./MatesDraftRule";
 import { AddMateButton, MatesView, SettingsMateRow } from "./MatesView";
 import {
   isComingMate,
   mateSettingsLocation,
   mateTabOffers,
   settingsMateRowReading,
-  settingsMateRowTime,
 } from "./mates.logic";
 import { useComingMateReading, useSettingsMateRowReading } from "./useMateConfigurationReading";
-
-/** When the Mate last did something (`mateRow.moment`), as its menu row dates it (`mateRowTime`): none while it is deleted or still coming. */
-function MateRowTime({
-  candidate,
-  coming,
-  name,
-}: {
-  readonly candidate: ZeropsCandidatePresentation;
-  readonly coming: MateComing | undefined;
-  readonly name: string;
-}) {
-  const projectId = candidate.project.id;
-  const activity = useProjectMateActivity(projectId);
-  const { up, moment, deleting } = useMateRow(projectId);
-  const offlineSince = useMateOfflineSince(projectId, candidate.key);
-  const awayNowMs = useMateAwayNow(offlineSince);
-  const nowMs = useNowMs();
-  const mine = useHqProjectPerson(projectId)?.waitsOnViewer === true;
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const life = mateRowLife(deleting, coming);
-  const read = mateRowReading({
-    name,
-    connected: up,
-    offlineSince,
-    nowMs: awayNowMs,
-    timestampFormat,
-    activity,
-    mine,
-    pose: matePoseOf(candidate, nowMs, life),
-  });
-  const time = settingsMateRowTime(
-    read,
-    life,
-    coming,
-    moment === undefined ? undefined : new Date(moment).toISOString(),
-    mateAutomation(candidate.project.hq?.mate),
-  );
-  return <CardMateSlot slot={time.slot} at={time.at} />;
-}
 
 const ExistingMateRow = memo(function ExistingMateRow({
   member,
   groupId,
   projectId,
   candidate,
-  comingOf,
 }: {
   readonly member: ProjectMate;
   readonly groupId: string;
   readonly projectId: string;
   readonly candidate: ZeropsCandidatePresentation | undefined;
-  readonly comingOf: (candidate: ZeropsCandidatePresentation) => MateComing | undefined;
 }) {
   const { name, face, reading } = useSettingsMateRowReading(member, projectId, candidate);
   return (
@@ -100,11 +48,6 @@ const ExistingMateRow = memo(function ExistingMateRow({
       state={reading.state}
       meta={reading.meta}
       automated={reading.automated}
-      time={
-        reading.opens && candidate !== undefined ? (
-          <MateRowTime candidate={candidate} coming={comingOf(candidate)} name={name} />
-        ) : undefined
-      }
       render={reading.opens ? <Link {...mateSettingsLocation(groupId, member.key)} /> : undefined}
     />
   );
@@ -133,7 +76,14 @@ function ComingMateRow({
 
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
 
-export function MatesSection({ groupId }: { readonly groupId: string }) {
+export function MatesSection({
+  groupId,
+  ladder,
+}: {
+  readonly groupId: string;
+  /** The application's ladder, which words how its drafts start. */
+  readonly ladder: ApplicationLadder | undefined;
+}) {
   const tree = useAtomValue(menuTreeAtom);
   const orgId = useAccountOrgId();
   // In the order the menu's group draws them (`projectMatesInOrder`).
@@ -146,7 +96,8 @@ export function MatesSection({ groupId }: { readonly groupId: string }) {
   const retry = useAccountDataOptional()?.retry;
   const addMate = useAddMate();
   const candidates = useHeldZeropsDetailCandidates();
-  const comingOf = useMateComingOf(candidates);
+  const app = useAppMergers(groupId);
+  const names = usePersonNames(orgId ?? undefined);
   const offers = mateTabOffers(door.kind);
   const add = offers.addMate && <AddMateButton onSelect={() => addMate(groupId)} />;
 
@@ -179,9 +130,15 @@ export function MatesSection({ groupId }: { readonly groupId: string }) {
         groupId={groupId}
         projectId={member.projectId}
         candidate={candidates.find((row) => row.project.id === member.projectId)}
-        comingOf={comingOf}
       />
     );
   }
-  return <MatesView kind="list" rows={members.map(row)} add={add} />;
+  return (
+    <MatesView
+      kind="list"
+      rows={members.map(row)}
+      add={add}
+      drafts={<MatesDraftRule app={app} ladder={ladder} nameOf={names} />}
+    />
+  );
 }
