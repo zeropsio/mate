@@ -417,8 +417,8 @@ export function stopInk(stop: StopIndex, tone: StopGlyphTone = "own"): string {
 
 /**
  * A work's lead: the glyph of the stop it stands at, in that stop's ink, or the failed ink where it
- * failed and muted where it is stopped. `label` is
- * the stop's name from its owner; it is what a screen reader says.
+ * failed and muted where it is stopped. `label` is the stop's name from its owner; it is what a
+ * screen reader says.
  */
 function StopGlyph({
   stop,
