@@ -286,7 +286,7 @@ export function placeBands<Row extends { readonly kind: "stage" | "production" }
 /**
  * A place's key in a Settings URL (`place`): its Zerops project, the id every door that opens one
  * of its pages knows, or HQ's row id for a place with no Zerops project. HQ's environment id is
- * never the Zerops project's, so every writer and reader of `place` goes through this key.
+ * never the Zerops project's, so every writer and reader of a place's `place` goes through this key; a Mate's block in Dev is named by the Mate's own project (`devMateOf`).
  */
 export function placeKey(row: Pick<SettingsPlaceRow, "id" | "projectId">) {
   return row.projectId ?? row.id;

@@ -102,7 +102,7 @@ it("SNP2: The project page offers the viewer’s project actions and draws its r
 });
 
 // witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | search: { tab: "places", place: mateProjectId }, → search: { tab: "places", mate: mateProjectId },
-it("SNP+1: A Mate page's Services press opens Places at that Mate's block in Dev, which the Dev band finds by the Mate's own Zerops project; breaks: the press lands on the top of Places, or on the Mates tab, instead of the Mate's block", () => {
+it("SNP9: A Mate page's Services press opens Places at that Mate's block in Dev, which the Dev band finds by the Mate's own Zerops project; breaks: the press lands on the top of Places, or on the Mates tab, instead of the Mate's block", () => {
   const mates = [
     { key: "harbor-amos", projectId: "project-amos" },
     { key: "harbor-theo", projectId: "project-theo" },

@@ -48,7 +48,6 @@ export function PlacePageLink({
   return <Link {...anchor} {...placeLocation(groupId, place, sub, addresses)} />;
 }
 
-/** A row's way to one of a Mate's pages; a row renders it as its anchor. */
 /** A Mate's block in Places › Dev, where its services live. */
 export function DevMateLink({
   groupId,
@@ -61,6 +60,7 @@ export function DevMateLink({
   return <Link {...anchor} {...devMateLocation(groupId, mateProjectId)} />;
 }
 
+/** A row's way to one of a Mate's pages; a row renders it as its anchor. */
 export function MatePageLink({
   groupId,
   mate,
