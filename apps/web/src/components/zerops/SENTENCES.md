@@ -129,7 +129,7 @@ next: MN523
 - MN108 — the live warning says only that it goes offline at once for good; breaks: the warning promises backups for services without them
 - MN109 — End on a Mate's row names the project for a project's deletion, and the Mate for its own deletion or restart; breaks: a person ends the whole project deletion thinking only the Mate's ends.
 - MN113 — A task's row carries its change's handoff to a person even without a pull request; breaks: work that needs a person looks ready for review
-- MN114 — Sites keeps a pool workspace address only for a Draft HQ shows; breaks: an unrelated pool address appears in the site's list.
+- MN114 — The project's addresses keep a pool workspace address only for a Draft HQ shows; breaks: an unrelated pool address appears among them.
 - MN115 — A Mate's row whose latest ask is another Mate's message leads it with that Mate's name alone, never with the person as its asker, while the person's own ask is still led by them; breaks: the row reads "You: <Mate>: …" as if the person had written another Mate's words
 - MN116 — A delivered check notice names which checks failed, whether the change has a title or only a number; breaks: a Preview build failure looks like a GitHub failure
 - MN118 — A Mate's bare change number links to the one change carrying it in its application, while unknown or repository-ambiguous numbers stay text; breaks: a person opens the wrong review or a number that names no held change.
@@ -140,7 +140,7 @@ next: MN523
 - MN130 — A failed Put it live keeps the project HQ says it could not place, and names none when HQ omits it; breaks: its production row cannot identify the project involved.
 - MN133 — A place's address that names no place of its project says so once HQ told the project's environments and the inventory is read, and waits until both are; breaks: a removed place's link, or an address this version has no page for, stands in with a skeleton forever
 - MN434 — An accepted Draft pane hands over to an offered Preview of its accepted version.
-- MN135 — Sites lists a Mate's paired build as Preview on its own address; breaks: the Draft and Preview addresses trade roles
+- MN135 — The project's addresses list a Mate's paired build as Preview on its own address; breaks: the Draft and Preview addresses trade roles
 - MN137 — A gone project's deletion page returns to the Overview and its button says Overview, and a page that refuses the deletion goes Back where there is a page to go back to and to the Overview otherwise; breaks: the gone project's button opens the gone project's own page before it, or names a place it does not open.
 - MN138 — A project deletion HQ stopped names the person it waits for by what HQ calls them, the live page and the design flow alike, and says the person who started it while HQ has not said; breaks: a stopped deletion waits for an unnamed person whom HQ has named, or the design flow shows a name the live page never would.
 - MN139 — A repository's Delete says what stays on the host of the remote HQ records for it, or of the one it follows, and nothing where its code goes nowhere; breaks: a GitLab repository's Delete says it stays on GitHub.
@@ -169,16 +169,16 @@ next: MN523
 - MN182 — The overview, menu and chat use the strip's standing phrase and offers for each HQ answer in their given order; breaks: the overview says ready to merge above a strip that says it conflicts.
 - MN183 — Chat keeps each reader-visible Merge and Drop of a change it named once, in fact order, and draws none of them as a row: the change's box says how it stands; breaks: a merge is counted twice, a reader is told about a change they never saw, or a merge line lands under a turn it isn't about.
 - MN184 — Chat can open a Draft HQ answers to this reader, while a named write requires its offer; breaks: Open Draft links to a change HQ only answered as accepted.
-- MN185 — Sites shows the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.
+- MN185 — The project's addresses show the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.
 - MN186 — A turn that makes two drafts draws a work card for each, once per draft, and keeps them: a later turn that works on one of them draws none of its own; breaks: a card jumps down the conversation with every follow-up, or a Draft has two cards.
 - MN190 — A delivered conflict notice settles when HQ says its change merged or was dropped and uses the title when known and the number otherwise; breaks: a settled notice loses its change title
-- MN191 — Sites distinguishes an unmerged, merged and dropped change on the Preview; breaks: a dropped change on the Preview reads as merged
+- MN191 — The project's addresses distinguish an unmerged, merged and dropped change on the Preview; breaks: a dropped change on the Preview reads as merged
 - MN192 — A Mate's first Preview build has its own place standing; breaks: a Mate's first Preview build reads as an unknown Preview
-- MN193 — Sites names the change running on a work Preview for its author and a colleague without an Accepted version; breaks: a colleague's Preview loses the draft title
+- MN193 — The project's addresses name the change running on a work Preview for its author and a colleague without an Accepted version; breaks: a colleague's Preview loses the draft title
 - MN194 — An unpassed Preview can show only the failure recorded for the active deploy of that part; breaks: the Preview shows a failure recorded for another deploy of that part
 - MN195 — An unknown or absent Preview answer leaves an address with no standing detail; breaks: an unread Preview reads as a Mate's first build
-- MN196 — Sites keeps the Preview when a Draft's pool lease is released
-- MN197 — Unsaved files or unpushed commits keep the running Draft in Sites; breaks: a Draft holding only unpushed commits leaves Sites
+- MN196 — The project's addresses keep the Preview when a Draft's pool lease is released
+- MN197 — Unsaved files or unpushed commits keep the running Draft among the project's addresses; breaks: a Draft holding only unpushed commits leaves them
 - MN201 — Each change that asks this reader appears once on the Board, in the lane of its stop, marked as the reader's; breaks: the reader sees the same change twice, or misses the one that asks them
 - MN202 — While HQ's standing of any open change is unread, the Board lists none of them; breaks: the Board says nothing asks the reader while the change that does is still loading
 - MN205 — A change and the task it became are one row, in the lane of its stop, and the task leaves the lane it stood in; a question to the reader stands in its own task's lane; breaks: the reader sees a task and its change as two pieces of work, or a question to them drawn apart from its work
@@ -205,7 +205,7 @@ next: MN523
 - MN240 — Git settles and leaves out a listed project whose change offer is unstated; breaks: the page never settles
 - MN243 — The work sheet's Accept under Now presses the first Accept HQ offers, and plain Accept reads Accept only where Accept and merge comes first; breaks: the Accept under Now and Accept only invert against HQ's order
 - MN244 — A watcher gets the change presses HQ offers even when they cannot write in the conversation
-- MN246 — Sites keeps the Preview HQ names when the Mate has no local part pair yet
+- MN246 — The project's addresses keep the Preview HQ names when the Mate has no local part pair yet
 - MN248 — The version check and run address the selected change's repository and its accepted tree
 - MN249 — A Merge or Drop in the transcript also settles the repair notice for that exact change, and draws no row of its own: the change's box says how it ended
 - MN250 — A face in the Board's head shows its automated Mate free to take the next task only when it is: one at work, on a task, or asking never reads free; breaks: the Board says a Mate is free while HQ will hand it nothing, so a queued task looks stuck for no reason
@@ -228,7 +228,7 @@ next: MN523
 - MN271 — A production release that carries several changes names their count, and a retry of the same set points to the release it retries
 - MN274 — A completed rollback appears in the conversation of work that it removes
 - MN275 — A release ask describes a previous success in the past tense and names a rollback as a rollback
-- MN279 — Sites shows a running address matched to an open Draft while the platform routes are still being read
+- MN279 — The project's addresses show a running address matched to an open Draft while the platform routes are still being read
 - MN280 — A linked Mate waits for a complete shell and its project before preparing a first conversation
 - MN281 — A lost link or a blocked Mate takes the page during first conversation preparation
 - MN282 — A linked Mate that needs sign-in offers it with the prepared draft before handing the viewer over
@@ -250,8 +250,8 @@ next: MN523
 - MN304 — Each ladder address names its place and the version that runs there
 - MN306 — The result box names HQ's merge recipient when Ask is offered and opens Review for the same change.
 - MN307 — The result names your setting from matching detail and keeps navigation's press while it reads.
-- MN454 — Sites shows a busy Stage tag when another merged change deploys to an already serving Stage
-- MN455 — Sites shows which merged change a Stage did not take, with HQ's reason, while the previous version serves
+- MN454 — The project row's places tag shows Stage busy when another merged change deploys to an already serving Stage
+- MN455 — The project row's places tag names which merged change a Stage did not take, with HQ's reason, while the previous version serves
 - MN314 — The turn result shows the reported Preview build progress with Stop and View when the reader can stop it.
 - MN315 — The turn result shows the failed Preview's reason and offers Review for that change.
 - MN316 — A ready Draft stays neutral in the turn result.

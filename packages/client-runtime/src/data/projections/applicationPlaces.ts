@@ -9,7 +9,7 @@
  * - `pending`: routed, or its service's switch is on, and nothing serves it yet;
  * - `off`: its service serves the web with the switch off; the address turning it on publishes.
  *
- * `projectAddresses` is one project's whole read, the addresses sheet's detail included (its own
+ * `projectAddresses` is one project's whole read, the Addresses page's detail included (its own
  * domains and how far each is from answering, the switches, the IPs, the open ports);
  * `applicationPlaces` is the application's places, each with its doors: one address per service
  * it serves, or the person's own address where production is deployed outside Mate. Never a read
@@ -418,7 +418,7 @@ export const NOT_READ_ADDRESSES: PlaceAddresses = {
   readsProject: false,
 };
 
-/** One project's addresses by the one rule, with the addresses sheet's detail of them. */
+/** One project's addresses by the one rule, with the Addresses page's detail of them. */
 export const projectAddresses: Projection<ProjectKey, PlaceAddresses> = {
   name: "projectAddresses",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,

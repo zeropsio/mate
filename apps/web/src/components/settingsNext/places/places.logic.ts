@@ -267,7 +267,7 @@ type AddressDoor =
 /**
  * A place's addresses as the projection says them (`applicationPlaces`), one row each: a live one
  * opens its site while its service answers (`answering`), an own domain still coming says how far
- * it is and, where its DNS records are missing, opens the addresses sheet at it.
+ * it is and, where its DNS records are missing, opens the place's Addresses page at it.
  */
 export function placeAddressRows(
   addresses: ReadonlyArray<PlaceDoor>,
