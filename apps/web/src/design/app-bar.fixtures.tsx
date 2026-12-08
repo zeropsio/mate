@@ -383,13 +383,7 @@ const stage = (
   panelOpen: false,
   panelShortcut: "⌥⌘B",
   matePopover: (
-    <MatePopover
-      groups={groupsOf(bar)}
-      mateName={(rest.mate ?? LARK).name}
-      onMarkUnread={nothing}
-      onSettings={nothing}
-      onStartFresh={nothing}
-    />
+    <MatePopover groups={groupsOf(bar)} mateName={(rest.mate ?? LARK).name} onSettings={nothing} />
   ),
   crewPopover: crewPopoverOf(bar, (rest.mate ?? LARK).name),
   panelMenu: (
@@ -445,9 +439,7 @@ export function harnessAppBar({
     project,
     panelOpen: false,
     panelShortcut: "⌥⌘B",
-    matePopover: (
-      <MatePopover groups={[]} mateName={mate.name} onSettings={nothing} onStartFresh={nothing} />
-    ),
+    matePopover: <MatePopover groups={[]} mateName={mate.name} onSettings={nothing} />,
     crewPopover: null,
     panelMenu: <SurfaceMenuItems actions={PAGES} />,
     onBoard: nothing,
@@ -474,9 +466,7 @@ export function harnessPagePill({
     project: { ...SHOP, name: projectName },
     panelOpen: false,
     matePopover:
-      mate === null ? null : (
-        <MatePopover groups={[]} mateName={mate.name} onSettings={nothing} onStartFresh={null} />
-      ),
+      mate === null ? null : <MatePopover groups={[]} mateName={mate.name} onSettings={nothing} />,
     crewPopover: null,
     panelMenu: null,
     onBoard: nothing,

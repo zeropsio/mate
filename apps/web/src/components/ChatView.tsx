@@ -1,5 +1,9 @@
 import { usePlatformCapabilities } from "../zerops/usePlatformCapabilities";
-import { useMateConversationOffers, useMateReach } from "../zerops/useMateReadOnly";
+import {
+  useMateConversationOffers,
+  useMateReach,
+  useMateReadOnly,
+} from "../zerops/useMateReadOnly";
 import { useBranchAdvice } from "./useBranchAdvice";
 import { isUsageLimitError } from "@t3tools/client-runtime/data";
 import { zeropsCommands } from "../state/zeropsCommands";
@@ -1267,9 +1271,13 @@ function ConversationView(props: ChatViewProps) {
     if (serverThreadKey === null || !completedAt) return;
     markThreadVisited(serverThreadKey, completedAt);
   }, [completedAt, markThreadVisited, serverThreadKey]);
-  const markConversationUnread = useCallback(() => {
-    if (serverThreadKey !== null) markThreadUnread(serverThreadKey, completedAt);
-  }, [completedAt, markThreadUnread, serverThreadKey]);
+  // A Mate's reply marks the conversation unread from its own words on (`markThreadUnread`).
+  const markUnreadFrom = useCallback(
+    (at: string) => {
+      if (serverThreadKey !== null) markThreadUnread(serverThreadKey, at);
+    },
+    [markThreadUnread, serverThreadKey],
+  );
   useEffect(() => {
     setMountedTerminalThreadKeys((currentThreadIds) => {
       const nextThreadIds = reconcileMountedTerminalThreadIds({
@@ -1576,6 +1584,14 @@ function ConversationView(props: ChatViewProps) {
   });
   // Who lives here as the directory reads it: the composer says nothing until it is known.
   const whoLivesHereKind = useZeropsMate(environmentId).kind;
+  // A Mate's own start-over, its owner's as its server rules: a colleague reading along or a
+  // crewmate's conversation archives nothing. It stands under Compact in the context meter.
+  const mateReadOnly = useMateReadOnly(environmentId);
+  const startsFresh =
+    !watching &&
+    whoLivesHereKind === "mate" &&
+    (activeThreadShell?.crew ?? null) === null &&
+    !mateReadOnly;
   const mateLinkVoice = useMateVoice();
   // Out of reach while its link is down and its notice speaks: a live card holds where the Mate
   // was last heard and says what the notice says (Milo's stress run 6: "Thinking", its clock
@@ -6015,8 +6031,6 @@ function ConversationView(props: ChatViewProps) {
               terminalOpens && activeProject !== null ? toggleTerminalVisibility : undefined
             }
             onNewThreadInProject={handleNewThreadInActiveProject}
-            onMarkUnread={completedAt ? markConversationUnread : undefined}
-            onStartFresh={handed.startFreshConversation}
             {...(activeDraftLogicalProjectKey
               ? { onOpenProjectSettings: handleOpenDraftProjectSettings }
               : {})}
@@ -6062,6 +6076,7 @@ function ConversationView(props: ChatViewProps) {
                     onOpenAgents: panelDraws({ kind: "agents" }, reach)
                       ? addAgentsSurface
                       : undefined,
+                    onMarkUnreadFrom: serverThreadKey === null ? undefined : markUnreadFrom,
                     working: dockModel,
                     afterTurnWork: activeBackgroundLiveness,
                     endNotice,
@@ -6484,6 +6499,9 @@ function ConversationView(props: ChatViewProps) {
                               composerImagesRef={composerImagesRef}
                               composerTerminalContextsRef={composerTerminalContextsRef}
                               onCompactContext={handed.compactContext}
+                              onStartFresh={
+                                startsFresh ? () => void handed.startFreshConversation() : undefined
+                              }
                               onSend={handed.send}
                               onInterrupt={onInterrupt}
                               backgroundWork={composerBackgroundWork}

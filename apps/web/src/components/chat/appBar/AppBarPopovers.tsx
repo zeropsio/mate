@@ -27,14 +27,7 @@ import {
   type MateBarSeat,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import { WORK_CARD_WORDS, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import {
-  ArchiveIcon,
-  ArrowUpRightIcon,
-  ChevronRightIcon,
-  MailIcon,
-  PanelRightIcon,
-  UsersIcon,
-} from "lucide-react";
+import { ArrowUpRightIcon, ChevronRightIcon, PanelRightIcon, UsersIcon } from "lucide-react";
 import { Fragment } from "react";
 
 import { SettingsPopoverHead } from "~/components/settingsNext/SettingsPopoverHead";
@@ -110,19 +103,14 @@ export function MatePopover({
   mateName,
   groups,
   onSettings = null,
-  onMarkUnread,
-  onStartFresh = null,
 }: {
   readonly mateName: string;
   readonly groups: ReadonlyArray<MatePopoverGroup>;
   /** Opens the Mate's settings page; `null` where its project's Mates do not list it. */
   readonly onSettings?: (() => void) | null;
-  readonly onMarkUnread?: (() => void) | undefined;
-  readonly onStartFresh?: (() => void) | null;
 }) {
   const anySite = groups.some((group) => group.rows.some((row) => row.onSite !== null));
   const anyRow = groups.some((group) => group.rows.length > 0);
-  const anyPress = onMarkUnread !== undefined || onStartFresh !== null;
   return (
     <div
       aria-label={MATE_BAR_WORDS.mateSaid(mateName)}
@@ -270,34 +258,7 @@ export function MatePopover({
           </section>
         );
       })}
-      {anyPress ? (
-        <>
-          {anyRow ? (
-            <div className="mx-3">
-              <Separator />
-            </div>
-          ) : null}
-          {onMarkUnread === undefined ? null : (
-            <PopoverClose
-              onClick={onMarkUnread}
-              render={<Button className="mx-3 justify-self-start" size="sm" variant="ghost" />}
-            >
-              <MailIcon aria-hidden="true" />
-              {MATE_BAR_WORDS.markUnread}
-            </PopoverClose>
-          )}
-          {onStartFresh === null ? null : (
-            <PopoverClose
-              data-zerops-start-fresh
-              onClick={onStartFresh}
-              render={<Button className="mx-3 justify-self-start" size="sm" variant="ghost" />}
-            >
-              <ArchiveIcon aria-hidden="true" />
-              {MATE_BAR_WORDS.startFresh}
-            </PopoverClose>
-          )}
-        </>
-      ) : anyRow ? null : (
+      {anyRow ? null : (
         <Text className="mx-3 px-2 py-1.5" render={<p />} variant="description">
           {WORK_EMPTY_WORDS.draft}
         </Text>

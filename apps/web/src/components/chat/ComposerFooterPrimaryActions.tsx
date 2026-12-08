@@ -32,6 +32,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   onPreviousPendingQuestion: () => void;
   onInterrupt: () => void;
   onCompactContext?: (() => void) | undefined;
+  onStartFresh?: (() => void) | undefined;
   compactDisabled: boolean;
   compactDisabledReason: string | null;
 }) {
@@ -44,6 +45,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
           autoCompactSetting={props.autoCompactSetting}
           modelDisplayName={props.activeThreadModelDisplayName}
           onCompact={props.onCompactContext}
+          onStartFresh={props.onStartFresh}
           compactDisabled={props.compactDisabled}
           compactDisabledReason={props.compactDisabledReason}
         />

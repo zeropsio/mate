@@ -131,7 +131,6 @@ export function MateAppBarStandIn({
           crewmateHandle={null}
           environmentId={environmentId}
           mate={mate}
-          onStartFresh={null}
           sidePanel={NO_SIDE_PANEL}
           threadId={null}
           watching={watching}
@@ -190,16 +189,12 @@ function MateWorkPopover({
   mateName,
   groups,
   threadRef,
-  onMarkUnread,
-  onStartFresh,
 }: {
   readonly groupId: string;
   readonly mateProjectId: string;
   readonly mateName: string;
   readonly groups: ReadonlyArray<{ readonly stop: 1 | 2; readonly rows: ReadonlyArray<WorkRow> }>;
   readonly threadRef: ScopedThreadRef | null;
-  readonly onMarkUnread: (() => void) | undefined;
-  readonly onStartFresh: (() => void) | null;
 }) {
   const application = useApplicationPlaces(groupId);
   const { addresses } = useApplicationAddresses(groupId, application);
@@ -220,9 +215,7 @@ function MateWorkPopover({
     <MatePopover
       groups={sited}
       mateName={mateName}
-      onMarkUnread={onMarkUnread}
       onSettings={settings === null ? null : () => void navigate(settings)}
-      onStartFresh={onStartFresh}
     />
   );
 }
@@ -417,7 +410,6 @@ export function MateAppBarOffChat({
       environmentId={environmentId}
       here={here}
       mate={mate}
-      onStartFresh={null}
       threadId={mainThread ?? null}
       watching={watching}
     />
@@ -432,8 +424,6 @@ export function MateAppBar({
   watching,
   here = "mate",
   sidePanel = null,
-  onMarkUnread,
-  onStartFresh,
 }: {
   readonly environmentId: EnvironmentId;
   /** The conversation the bar stands over; off a chat, the Mate's main conversation. */
@@ -449,9 +439,6 @@ export function MateAppBar({
   readonly here?: PillHere;
   /** The side panel's pages; without them (off a conversation) no side panel press stands. */
   readonly sidePanel?: AppBarSidePanel | null;
-  readonly onMarkUnread?: (() => void) | undefined;
-  /** Archive the Mate's conversation and start a fresh one; `null` where this person may not. */
-  readonly onStartFresh: (() => void) | null;
 }) {
   const navigate = useNavigate();
   const openReview = useOpenReview();
@@ -696,20 +683,13 @@ export function MateAppBar({
         mate={mateBarFace}
         matePopover={
           groupId === null || mate.projectId === undefined ? (
-            <MatePopover
-              groups={groups}
-              mateName={mate.name}
-              onMarkUnread={onMarkUnread}
-              onStartFresh={onStartFresh}
-            />
+            <MatePopover groups={groups} mateName={mate.name} />
           ) : (
             <MateWorkPopover
               groupId={groupId}
               groups={groups}
               mateName={mate.name}
               mateProjectId={mate.projectId}
-              onMarkUnread={onMarkUnread}
-              onStartFresh={onStartFresh}
               threadRef={threadRef}
             />
           )

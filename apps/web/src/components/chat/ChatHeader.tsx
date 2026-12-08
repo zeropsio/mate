@@ -10,12 +10,11 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { ArchiveIcon, ChevronDownIcon, EllipsisIcon, PanelBottomIcon } from "lucide-react";
+import { ChevronDownIcon, EllipsisIcon, PanelBottomIcon } from "lucide-react";
 import {
   memo,
   useCallback,
@@ -64,7 +63,6 @@ import {
   WorkspaceBreadcrumbSeparator,
 } from "../WorkspaceBreadcrumb";
 import { cn } from "~/lib/utils";
-import { useMateReadOnly } from "~/zerops/useMateReadOnly";
 import { usePanelDraws } from "./conversationWatch";
 import { useIsMobile, useMediaQuery } from "~/hooks/useMediaQuery";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
@@ -102,9 +100,6 @@ interface ChatHeaderProps {
   terminalOpen?: boolean;
   onToggleTerminal?: (() => void) | undefined;
   onNewThreadInProject: () => void;
-  onMarkUnread?: (() => void) | undefined;
-  /** Archives the Mate's conversation and opens a fresh one in its place. */
-  onStartFresh: () => void;
   onOpenProjectSettings?: (() => void) | undefined;
   onRunProjectScript: (script: ProjectScript) => void;
   onAddProjectScript: (input: NewProjectScriptInput) => Promise<ProjectScriptActionResult>;
@@ -166,21 +161,6 @@ export function shouldShowOpenInPicker(input: {
 }
 
 /**
- * Starting over in a Chief's chat, spelled out in the header's menu: the chat
- * on screen is archived and a fresh, empty one takes its place — the one
- * action in the header a second click does not undo, so it is never a bare
- * glyph. A Mate's is its popover's last press (`MatePopover`).
- */
-function StartFreshMenuItem({ onStartFresh }: { readonly onStartFresh: () => void }) {
-  return (
-    <MenuItem data-zerops-start-fresh onClick={onStartFresh}>
-      <ArchiveIcon />
-      {MATE_BAR_WORDS.startFresh}
-    </MenuItem>
-  );
-}
-
-/**
  * Who heads a conversation's header: a Mate's line of conversations once the directory names the
  * Mate; upstream's breadcrumb where nobody lives; until the directory says, the strip's place held
  * empty — never the breadcrumb, to flip from. A Chief's is its conversation's title alone, and
@@ -220,8 +200,6 @@ export const ChatHeader = memo(function ChatHeader({
   terminalOpen = false,
   onToggleTerminal,
   onNewThreadInProject,
-  onMarkUnread,
-  onStartFresh,
   onOpenProjectSettings,
   onRunProjectScript,
   onAddProjectScript,
@@ -320,7 +298,6 @@ export const ChatHeader = memo(function ChatHeader({
   // A crewmate's chat is headed by the crewmate, and it is the crew engine's:
   // no rename, no archive, no new session, no commit from here.
   const crewOrigin = activeThreadShell?.crew ?? null;
-  const mateReadOnly = useMateReadOnly(activeThreadEnvironmentId);
   const overviewDraws = usePanelDraws({ kind: "overview" });
   // A Mate's chat is headed by what the Mate is on in it — the subject its
   // row shows for the main chat (`agentActivity.ts`): the last task as the
@@ -487,13 +464,8 @@ export const ChatHeader = memo(function ChatHeader({
   // project needs.
   const showProjectScripts =
     !watching && whoLivesHere.kind === "nobody" && activeProjectScripts !== undefined;
-  // A Mate's own start-over — its owner's, as its server rules: a colleague reading along archives
-  // nothing. Under the app bar it is the Mate's popover's last press; a Chief's is in the header's
-  // menu, beside upstream's project actions on a narrow header.
-  const startsFresh = !watching && mate !== undefined && crewOrigin === null && !mateReadOnly;
-  const freshInMenu = startsFresh && lead !== "strip";
   const projectActionsInMenu = actionsCollapsed && (showProjectScripts || showOpenInPicker);
-  const menuShown = freshInMenu || projectActionsInMenu || terminalInMenu;
+  const menuShown = projectActionsInMenu || terminalInMenu;
   if (!menuShown && actionsOpen) setActionsOpen(false);
   // The chat's title as it is renamed: under a Mate — whose line says what the
   // chat is about only on hover — over the line from the Mate's name, on the
@@ -613,8 +585,6 @@ export const ChatHeader = memo(function ChatHeader({
                   crewmateHandle={crewOrigin?.crewmate ?? null}
                   environmentId={activeThreadEnvironmentId}
                   mate={mate}
-                  onMarkUnread={onMarkUnread}
-                  onStartFresh={startsFresh ? onStartFresh : null}
                   sidePanel={sidePanel}
                   threadId={isServerThread ? activeThreadId : null}
                   watching={watching}
@@ -729,12 +699,6 @@ export const ChatHeader = memo(function ChatHeader({
                     <PanelBottomIcon />
                     {terminalOpen ? "Hide terminal" : "Terminal"}
                   </MenuItem>
-                </>
-              ) : null}
-              {freshInMenu ? (
-                <>
-                  {projectActionsInMenu || terminalInMenu ? <MenuSeparator /> : null}
-                  <StartFreshMenuItem onStartFresh={onStartFresh} />
                 </>
               ) : null}
             </MenuPopup>

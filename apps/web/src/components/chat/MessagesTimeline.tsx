@@ -187,6 +187,8 @@ interface MessagesTimelineProps {
   helperGroups?: ReadonlyMap<string, HelperGroup>;
   helpersWaitOn?: string | null;
   onOpenAgents?: (() => void) | undefined;
+  /** Marks the conversation unread from a Mate's reply: absent where nothing can be marked. */
+  onMarkUnreadFrom?: ((at: string) => void) | undefined;
   /** What runs now in the live turn: deploys, helpers, the task list, background tasks. */
   working?: DockModel | null;
   /** The server's word on work that outlived the turn, while it runs on. */
@@ -353,6 +355,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   helperGroups,
   helpersWaitOn,
   onOpenAgents = NOOP_OPEN_AGENTS,
+  onMarkUnreadFrom,
   working: workingNow = null,
   afterTurnWork = null,
   endNotice = null,
@@ -999,6 +1002,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       asker,
       agentPanelModel: agentPanelModel ?? EMPTY_AGENT_PANEL_MODEL,
       onOpenAgents,
+      onMarkUnreadFrom,
       onSteerQueuedMessage,
       steerQueuedMessageShortcutLabel,
       queueBlockedByAnswer,
@@ -1045,6 +1049,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       asker,
       agentPanelModel,
       onOpenAgents,
+      onMarkUnreadFrom,
       onSteerQueuedMessage,
       steerQueuedMessageShortcutLabel,
       queueBlockedByAnswer,

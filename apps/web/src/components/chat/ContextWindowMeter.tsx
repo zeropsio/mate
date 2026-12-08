@@ -1,8 +1,9 @@
+import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { Button } from "../ui/button";
 import { type ContextWindowSnapshot, formatContextWindowTokens } from "~/lib/contextWindow";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { formatContextWindowCompactionMessage } from "./ContextWindowMeter.logic";
-import { Minimize2Icon } from "lucide-react";
+import { ArchiveIcon, Minimize2Icon } from "lucide-react";
 import { Meter } from "~/components/ui/meter";
 import { cn } from "~/lib/utils";
 import { Text } from "~/components/ui/text";
@@ -30,10 +31,19 @@ export function ContextWindowMeter(props: {
   compact?: boolean | undefined;
   modelDisplayName?: string | null;
   onCompact?: (() => void) | undefined;
+  /** Archives the Mate's conversation and opens a fresh one: under Compact, its stronger step. */
+  onStartFresh?: (() => void) | undefined;
   compactDisabled?: boolean | undefined;
   compactDisabledReason?: string | null | undefined;
 }) {
-  const { usage, modelDisplayName, onCompact, compactDisabled, compactDisabledReason } = props;
+  const {
+    usage,
+    modelDisplayName,
+    onCompact,
+    onStartFresh,
+    compactDisabled,
+    compactDisabledReason,
+  } = props;
   // Beside Send a pie alone read as progress or a warning (run 2): it says what it measures.
   const label = props.compact === true ? null : meterLabel(usage);
   const usedPercentage = formatPercentage(usage.usedPercentage);
@@ -54,7 +64,7 @@ export function ContextWindowMeter(props: {
       <PopoverTrigger
         openOnHover
         delay={150}
-        closeDelay={onCompact ? 150 : 0}
+        closeDelay={onCompact || onStartFresh ? 150 : 0}
         render={
           <Button
             size={label === null ? "icon-sm" : "sm"}
@@ -177,6 +187,18 @@ export function ContextWindowMeter(props: {
                 </div>
               ) : null}
             </>
+          ) : null}
+          {onStartFresh ? (
+            <Button
+              className="w-full justify-center"
+              data-zerops-start-fresh
+              onClick={onStartFresh}
+              size="sm"
+              variant="ghost"
+            >
+              <ArchiveIcon aria-hidden="true" />
+              {MATE_BAR_WORDS.startFresh}
+            </Button>
           ) : null}
         </div>
       </PopoverPopup>

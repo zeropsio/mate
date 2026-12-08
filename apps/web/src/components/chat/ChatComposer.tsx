@@ -480,6 +480,8 @@ interface ChatComposerProps {
 
   // Callbacks
   onCompactContext: () => void;
+  /** Archives the Mate's conversation for a fresh one; absent where this person may not. */
+  onStartFresh?: (() => void) | undefined;
   onSend: (e?: { preventDefault: () => void }, intent?: ComposerSubmissionIntent) => void;
   /** Whether this composer's send would go now: told as it changes, and false once it unmounts. */
   onSendableChange?: (sendable: boolean) => void;
@@ -581,6 +583,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerImagesRef,
     composerTerminalContextsRef,
     onCompactContext,
+    onStartFresh,
     onSend,
     onInterrupt,
     backgroundWork,
@@ -3531,6 +3534,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       onInterrupt={handleInterruptPrimaryAction}
                       compactDisabled={compactDisabled || noProviderAvailable || isSendBusy}
                       compactDisabledReason={resolvedCompactDisabledReason}
+                      onStartFresh={onStartFresh}
                       {...(compactCommandAvailable
                         ? { onCompactContext: compactThreadContext }
                         : {})}
