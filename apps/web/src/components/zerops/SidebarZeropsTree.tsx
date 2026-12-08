@@ -266,6 +266,7 @@ import { withStopPress } from "~/zerops/conversationStop.logic";
 import {
   menuEmptyOffer,
   rowGear,
+  rowTagsBefore,
   rowTitleEnd,
   sidebarMateKey,
   type MenuEmptyOffer,
@@ -4046,16 +4047,32 @@ function MateSlot({
  * The end of its title line is one room, sized from the row's controls (`rowBoxStyle`):
  * `--menu-verbs-room` is what they cover — 28 px each and the fade before them under a mouse, 44 px
  * each and 8 px apart on touch, where no fade is drawn — and `--menu-end-w` what the time and they
- * take together, as `rowTitleEnd` places them: the time's width at rest, the wider of the two where
- * the controls stand in the time's place, both on touch. The places' tag stands before that room and
- * the title's meta holds it, so neither the time nor the tag lies under a control.
+ * take together, as `rowTagsBefore` says per pointer (`rowBoxStyle`). The places' tag stands before
+ * that room and the title's meta holds it, so neither the time nor the tag lies under a control.
  */
 const ROW_BOX =
-  "group/sidebar-row relative grid grid-cols-[3.625rem_minmax(0,1fr)_auto] @container/menu-row [--menu-verbs-room:calc(var(--menu-verbs-n,0)*1.75rem_+_min(var(--menu-verbs-n,0),1)*1rem)] pointer-coarse:[--menu-verbs-room:calc(var(--menu-verbs-n,0)*2.75rem_+_max(var(--menu-verbs-n,0)_-_1,0)*0.5rem)] [--menu-end-w:var(--menu-time-w,0px)] pointer-fine:hover:[--menu-end-w:max(var(--menu-time-w,0px),var(--menu-verbs-room))] pointer-fine:has-focus-visible:[--menu-end-w:max(var(--menu-time-w,0px),var(--menu-verbs-room))] pointer-fine:has-data-popup-open:[--menu-end-w:max(var(--menu-time-w,0px),var(--menu-verbs-room))] pointer-coarse:[--menu-end-w:calc(var(--menu-time-w,0px)_+_var(--menu-verbs-room))] data-tags:[&_[data-slot=row-meta]]:min-w-[calc(var(--menu-end-w)+var(--menu-tags-w,0px))] data-tags:[&_[data-slot=row-meta]]:justify-end";
+  "group/sidebar-row relative grid grid-cols-[3.625rem_minmax(0,1fr)_auto] @container/menu-row [--menu-verbs-room:calc(var(--menu-verbs-n,0)*1.75rem_+_min(var(--menu-verbs-n,0),1)*1rem)] pointer-coarse:[--menu-verbs-room:calc(var(--menu-verbs-n,0)*2.75rem_+_max(var(--menu-verbs-n,0)_-_1,0)*0.5rem)] [--menu-end-w:var(--menu-end-rest)] pointer-fine:hover:[--menu-end-w:var(--menu-end-hover)] pointer-fine:has-focus-visible:[--menu-end-w:var(--menu-end-focus)] pointer-fine:has-data-popup-open:[--menu-end-w:var(--menu-end-focus)] pointer-coarse:[--menu-end-w:var(--menu-end-touch)] data-tags:[&_[data-slot=row-meta]]:min-w-[calc(var(--menu-end-w)+var(--menu-tags-w,0px))] data-tags:[&_[data-slot=row-meta]]:justify-end";
 
-/** A row's box carries how many controls end its title line: none, the ⚙, or Stop and the ⚙. */
+/** The room the time and the controls take at the title line's end, by what the tag stands before. */
+const END_ROOM: Record<ReturnType<typeof rowTagsBefore>, string> = {
+  time: "var(--menu-time-w,0px)",
+  "wider-of-time-and-controls": "max(var(--menu-time-w,0px),var(--menu-verbs-room))",
+  "time-and-controls": "calc(var(--menu-time-w,0px) + var(--menu-verbs-room))",
+};
+
+const END_ROOMS = {
+  "--menu-end-rest": END_ROOM[rowTagsBefore("rest")],
+  "--menu-end-hover": END_ROOM[rowTagsBefore("hover")],
+  "--menu-end-focus": END_ROOM[rowTagsBefore("focus")],
+  "--menu-end-touch": END_ROOM[rowTagsBefore("touch")],
+};
+
+/**
+ * A row's box carries how many controls end its title line (none, the ⚙, or Stop and the ⚙) and the
+ * room they and the time take under each pointer (`ROW_BOX`).
+ */
 function rowBoxStyle(controls: 0 | 1 | 2): CSSProperties {
-  return { "--menu-verbs-n": controls } as CSSProperties;
+  return { "--menu-verbs-n": controls, ...END_ROOMS } as CSSProperties;
 }
 
 /**

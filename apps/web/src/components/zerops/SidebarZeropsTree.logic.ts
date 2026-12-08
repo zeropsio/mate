@@ -88,6 +88,25 @@ export function rowTitleEnd(
   }
 }
 
+/**
+ * What a project's places' tag stands before at the end of its row's title line, so nothing there
+ * lies under it: the time alone at rest; the wider of the time and the controls (with the fade before
+ * them) where the controls stand in the time's place; the time and all of the row's controls, Stop
+ * and ⚙, on touch, where they stand after it.
+ */
+export function rowTagsBefore(
+  pointer: RowPointer,
+): "time" | "wider-of-time-and-controls" | "time-and-controls" {
+  switch (rowTitleEnd(true, pointer)) {
+    case "time":
+      return "time";
+    case "controls":
+      return "wider-of-time-and-controls";
+    case "time-then-controls":
+      return "time-and-controls";
+  }
+}
+
 /** What the menu's empty place draws: "No Mate yet", and New project under it. */
 export type MenuEmptyOffer =
   | { readonly kind: "nothing" }
