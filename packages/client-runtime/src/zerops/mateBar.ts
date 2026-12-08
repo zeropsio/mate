@@ -1,9 +1,9 @@
 /**
- * What a Mate's app bar says, part by part: the Board's tasks nobody has taken, the Mate's work at
- * In progress and In review as the rows its popover lists (HQ's Work of its Drafts and of its tasks
- * with no Draft yet, its crew's run and builders' pieces included), the taken tasks waiting their turn on it, its crews as one cluster of their
- * crewmates and each crew's line-up, the version production runs, and the release waiting for
- * production.
+ * What a Mate's app bar says, part by part: the tasks the Board's Backlog files, the Mate's work at
+ * In progress and In review as the rows its popover lists (its Drafts, HQ's Work of its tasks with
+ * no Draft yet, its crew's run and builders' pieces included), the taken tasks waiting their turn
+ * on it, its crews as one cluster of their crewmates and each crew's line-up, the version
+ * production runs, and the release waiting for production.
  *
  * Pure: the pill and its popovers draw this answer and compute none of it. A stop's count is the
  * number of its rows, and neither stands before the reads it comes from are whole.
@@ -150,7 +150,7 @@ export type MateBarOpen =
   | { readonly kind: "crew-run" }
   /** A builder's own piece: its builder's conversation. */
   | { readonly kind: "piece"; readonly taskId: string }
-  /** A started task with no Draft yet: the task on the Board. */
+  /** A task HQ holds as the Mate's Work with no Draft yet: the task on the Board. */
   | { readonly kind: "task"; readonly taskId: string };
 
 /** One work of the Mate's, as its popover lists it and its stop counts it. */
