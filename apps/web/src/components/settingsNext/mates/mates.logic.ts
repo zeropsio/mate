@@ -1,4 +1,5 @@
-import type { MenuGroup, MenuMate, MenuTree } from "@t3tools/client-runtime/data";
+import type { MateComing, MenuGroup, MenuMate, MenuTree } from "@t3tools/client-runtime/data";
+import type { MateLife } from "@t3tools/client-runtime/zerops";
 import { mateConversationOffers, mateDoors } from "@t3tools/client-runtime/zerops/mateAccess";
 import {
   mateStateMark,
@@ -7,6 +8,12 @@ import {
 } from "@t3tools/client-runtime/data/mateStatus";
 import type { HqMateEntry } from "@t3tools/shared/hqStream";
 
+import {
+  mateLifeRowView,
+  mateRowTime,
+  type MateAutomationLine,
+  type MateRowView,
+} from "~/components/zerops/SidebarMateRow.logic";
 import type { ZeropsMenuSeparator } from "~/components/zerops/ZeropsProjectMenu";
 import type { AddMateDoor } from "~/zerops/addMateDoor";
 
@@ -159,6 +166,21 @@ export function settingsMateRowReading(
     state: chip.row ?? { text: chip.label },
     meta: meta.length === 0 ? undefined : meta.join(" · "),
   };
+}
+
+/**
+ * When a Mates row dates its Mate: its menu row's time from the same reading (`mateRowReading`)
+ * in the same life (`mateRowLife`), none while it is deleted or still coming; a free automated
+ * Mate's by its last task's end (`mateAutomation`).
+ */
+export function settingsMateRowTime(
+  read: MateRowView,
+  life: MateLife,
+  coming: MateComing | undefined,
+  at: string | undefined,
+  automated: MateAutomationLine | undefined,
+) {
+  return mateRowTime({ view: mateLifeRowView(read, life, coming), at, automated });
 }
 
 /**

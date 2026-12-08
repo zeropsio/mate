@@ -1,15 +1,30 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
-import { menuFaceOf, type MenuMate } from "@t3tools/client-runtime/data";
+import { type MateComing, type MenuMate } from "@t3tools/client-runtime/data";
+import { matePoseOf } from "@t3tools/client-runtime/zerops";
+import { candidateContainerRuns } from "@t3tools/client-runtime/zerops/candidates";
 import { memo, type ReactElement } from "react";
 
 import { CardMateSlot } from "~/components/zerops/projects/overviewSlots";
-import { mateAutomation, mateRowTime, mateRowView } from "~/components/zerops/SidebarMateRow.logic";
+import {
+  mateAutomation,
+  mateRowLife,
+  mateRowReading,
+} from "~/components/zerops/SidebarMateRow.logic";
+import { useClientSettings } from "~/hooks/useSettings";
 import { useAccountDataOptional } from "~/zerops/accountData";
 import { useAddMateDoor } from "~/zerops/addMateDoor";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAddMate } from "~/zerops/newMate";
+import {
+  useMateAwayNow,
+  useMateComingOf,
+  useMateLinkedInHq,
+  useMateOfflineSince,
+} from "~/zerops/useMenuMateReadings";
+import { useNowMs } from "~/zerops/useNowMs";
 import { useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";
+import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
 import {
   useHeldZeropsDetailCandidates,
   type ZeropsCandidatePresentation,
@@ -22,22 +37,46 @@ import {
   mateTabOffers,
   projectMates,
   settingsMateRowReading,
+  settingsMateRowTime,
 } from "./mates.logic";
 import { useComingMateReading, useSettingsMateRowReading } from "./useMateConfigurationReading";
 
-/** When the Mate last did something, as its menu row dates it (`mateRowView`, `mateRowTime`). */
+/** When the Mate last did something: the menu row's own time (`mateRowReading`, `mateRowTime`), none while it is deleted or still coming, a free automated Mate's last task's end. */
 function MateRowTime({
-  projectId,
+  candidate,
+  coming,
   name,
-  hqMate,
 }: {
-  readonly projectId: string;
+  readonly candidate: ZeropsCandidatePresentation;
+  readonly coming: MateComing | undefined;
   readonly name: string;
-  readonly hqMate: Parameters<typeof mateAutomation>[0];
 }) {
+  const projectId = candidate.project.id;
   const activity = useProjectMateActivity(projectId);
-  const view = mateRowView(activity, menuFaceOf(activity), name);
-  const time = mateRowTime({ view, at: activity?.at, automated: mateAutomation(hqMate) });
+  const linkedInHq = useMateLinkedInHq(projectId);
+  const offlineSince = useMateOfflineSince(projectId, candidate.key);
+  const awayNowMs = useMateAwayNow(offlineSince);
+  const nowMs = useNowMs();
+  const mine = useHqProjectPerson(projectId)?.waitsOnViewer === true;
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const life = mateRowLife(candidate.project, coming);
+  const read = mateRowReading({
+    name,
+    connected: candidateContainerRuns(candidate) || linkedInHq,
+    offlineSince,
+    nowMs: awayNowMs,
+    timestampFormat,
+    activity,
+    mine,
+    pose: matePoseOf(candidate, nowMs, life),
+  });
+  const time = settingsMateRowTime(
+    read,
+    life,
+    coming,
+    activity?.at,
+    mateAutomation(candidate.project.hq?.mate),
+  );
   return <CardMateSlot slot={time.slot} at={time.at} />;
 }
 
@@ -46,11 +85,13 @@ const ExistingMateRow = memo(function ExistingMateRow({
   groupId,
   projectId,
   candidate,
+  comingOf,
 }: {
   readonly member: MenuMate;
   readonly groupId: string;
   readonly projectId: string;
   readonly candidate: ZeropsCandidatePresentation | undefined;
+  readonly comingOf: (candidate: ZeropsCandidatePresentation) => MateComing | undefined;
 }) {
   const { name, face, reading } = useSettingsMateRowReading(member, projectId, candidate);
   return (
@@ -61,8 +102,8 @@ const ExistingMateRow = memo(function ExistingMateRow({
       meta={reading.meta}
       automated={reading.automated}
       time={
-        reading.opens ? (
-          <MateRowTime projectId={projectId} name={name} hqMate={member.placement?.mate} />
+        reading.opens && candidate !== undefined ? (
+          <MateRowTime candidate={candidate} coming={comingOf(candidate)} name={name} />
         ) : undefined
       }
       render={reading.opens ? <Link {...mateSettingsLocation(groupId, member.key)} /> : undefined}
@@ -102,6 +143,7 @@ export function MatesSection({ groupId }: { readonly groupId: string }) {
   const retry = useAccountDataOptional()?.retry;
   const addMate = useAddMate();
   const candidates = useHeldZeropsDetailCandidates();
+  const comingOf = useMateComingOf(candidates);
   const offers = mateTabOffers(door.kind);
   const add = offers.addMate && <AddMateButton onSelect={() => addMate(groupId)} />;
 
@@ -136,6 +178,7 @@ export function MatesSection({ groupId }: { readonly groupId: string }) {
         groupId={groupId}
         projectId={member.projectId}
         candidate={candidates.find((row) => row.project.id === member.projectId)}
+        comingOf={comingOf}
       />
     );
   }

@@ -27,7 +27,13 @@ import {
   mateBirthMenuOffers,
   mateMenuOffers,
 } from "~/components/zerops/mateActions/mateMenu.logic";
-import { mateMoveLine, mateRowView, mateStopLine } from "~/components/zerops/SidebarMateRow.logic";
+import {
+  mateAutomation,
+  mateMoveLine,
+  mateRowView,
+  mateStopLine,
+  type MateRowView,
+} from "~/components/zerops/SidebarMateRow.logic";
 import { MateCard } from "~/components/zerops/system/MateCard";
 import { stoppedWork } from "~/design/project-settings-mates.fixtures";
 import { addMateDoor } from "~/zerops/addMateDoor";
@@ -43,6 +49,7 @@ import {
   mateTabOffers,
   projectMates,
   settingsMateRowReading,
+  settingsMateRowTime,
 } from "./mates.logic";
 import { SettingsMateRow } from "./MatesView";
 
@@ -686,7 +693,7 @@ it("SNM28: The project's Mates, which the Mates tab and the Overview both list, 
 const colleague = { mine: false, owner: { called: "Jonah" } } as const;
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | state: chip.row ?? { text: chip.label }, → state: chip.row ?? { text: "" },
-it("SNM+1: A running Mate's Mates row says its state beside its name even when calm, and under it whose it is, the agents signed in to it and its version, in that order; breaks: a calm Mate's row stands as a bare name.", () => {
+it("SNM29: A running Mate's Mates row says its state beside its name even when calm, and under it whose it is, the agents signed in to it and its version, in that order; breaks: a calm Mate's row stands as a bare name.", () => {
   const running = mateStateChip(runningMate);
   const agents = mateAgentSummary({
     kind: "signed-in",
@@ -706,7 +713,7 @@ it("SNM+1: A running Mate's Mates row says its state beside its name even when c
 });
 
 // witness: packages/client-runtime/src/data/projections/mateStatus.ts | if (stop !== undefined) { → if (stop !== undefined && !working) {
-it("SNM+2: A stopped Mate's Mates row says the menu's stopped words beside its name even while its last activity still says it works, and keeps its owner and recorded version under it; breaks: a stopped Mate reads Working on its Mates row.", () => {
+it("SNM30: A stopped Mate's Mates row says the menu's stopped words beside its name even while its last activity still says it works, and keeps its owner and recorded version under it; breaks: a stopped Mate reads Working on its Mates row.", () => {
   const stopped = mateStateChip({ ...runningMate, running: false, working: true, stop: "stopped" });
   const menu = mateStopLine("stopped");
   const reading = settingsMateRowReading(stopped, "open", colleague, false, {
@@ -723,7 +730,7 @@ it("SNM+2: A stopped Mate's Mates row says the menu's stopped words beside its n
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | !automated && owner?.mine === false && owner.owner !== null → owner?.mine === false && owner.owner !== null
-it("SNM+3: An automated Mate's Mates row carries the automated mark and says its state beside its name, and under it only the agents signed in to it and its version, never a person as its owner; breaks: an automated Mate's row names whose it is.", () => {
+it("SNM31: An automated Mate's Mates row carries the automated mark and says its state beside its name, and under it only the agents signed in to it and its version, never a person as its owner; breaks: an automated Mate's row names whose it is.", () => {
   const running = mateStateChip(runningMate);
   const agents = mateAgentSummary({
     kind: "signed-in",
@@ -737,4 +744,39 @@ it("SNM+3: An automated Mate's Mates row carries the automated mark and says its
   expect(reading.automated).toBe(true);
   expect(reading.state.text).toBe(running.label);
   expect(reading.meta?.split(" · ")).toEqual([agents, "v0.16.506"]);
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | return mateRowTime({ view: mateLifeRowView(read, life, coming), at, automated }); → return mateRowTime({ view: read, at, automated });
+it("SNM32: A Mates row dates its Mate by its last word while it is up, a free automated Mate by its last task's end, and says no time while it is being deleted or still coming up, as its menu row does; breaks: a Mate being deleted reads its last activity's age on its Mates row.", () => {
+  const rested: MateRowView = {
+    state: "idle",
+    face: "idle",
+    slot: { kind: "age" },
+    dot: undefined,
+    unseen: false,
+    strongName: false,
+    ask: "Add a heart button",
+    reply: undefined,
+  };
+  const at = "2026-12-06T10:00:00.000Z";
+  expect(settingsMateRowTime(rested, "up", undefined, at, undefined)).toEqual({
+    slot: { kind: "age" },
+    at,
+  });
+  const endedAt = "2026-12-07T08:00:00.000Z";
+  const free = mateAutomation({
+    automated: true,
+    task: { title: "Prices per 100 g", ended: "merged", endedAt },
+  });
+  expect(settingsMateRowTime(rested, "up", undefined, at, free)).toEqual({
+    slot: { kind: "age" },
+    at: endedAt,
+  });
+  expect(settingsMateRowTime(rested, "deleting", undefined, at, undefined).slot).toEqual({
+    kind: "none",
+  });
+  const coming = { kind: "coming", line: "Creating its computer" } as const;
+  expect(settingsMateRowTime(rested, "coming", coming, at, undefined).slot).toEqual({
+    kind: "none",
+  });
 });
