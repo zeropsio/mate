@@ -8,7 +8,7 @@
  * card. A change HQ reports stands at the moment its facts say (`changeWorkProcess`).
  */
 import type { HqChange, HqChangeNext, HqChangePress } from "@t3tools/shared/hqChanges";
-import type { HqWork, HqWorkAsk, HqWorkReach, HqWorkState } from "@t3tools/shared/hqWork";
+import type { HqWork, HqWorkAsk, HqWorkReach } from "@t3tools/shared/hqWork";
 
 import type { PressContext } from "../applicationLadder.ts";
 import { firstAcceptOf, offeredPressWords } from "./changeReviewOffers.ts";
@@ -20,34 +20,33 @@ import {
   NEEDS_YOU_WORD,
   PLACE_WORDS,
   PROCESS_STEP_WORDS,
-  PLACE_STATE_WORDS,
   showsWorkNumber,
+  WORK_PHASE,
   WORK_PHASE_WORDS,
   type WorkStop,
   WORK_CARD_WORDS,
+  workCellText,
+  workPhaseLine,
   workWordWithoutTurn,
 } from "../phaseWords.ts";
 import { BUILD_PHASE_WORDS } from "../buildWords.ts";
 import { workLiveStop } from "./workLadder.ts";
 import {
-  draftAcceptor,
-  heldDraftWords,
   processSteps,
   type ProcessAccept,
   type ProcessCheckPart,
   type ProcessPullRequest,
   type ProcessStage,
-  holdTitle,
   type ProcessCrew,
   type ProcessMate,
   type ProcessPerson,
   type ProcessHold,
   type ProcessWho,
-  whoIsReader,
   type ProcessPress,
   type ProcessReader,
   type ProcessSaid,
   type PieceProcess,
+  type ProcessWorkStep,
   type WorkProcess,
 } from "./processSteps.ts";
 
@@ -164,12 +163,13 @@ function standing(
 
 const owns = (person: ProcessPerson, reader: ProcessReader) => person.id === reader.person.id;
 
-/** Whom a step HQ names someone for waits on, by name: a person, the work's Mate, or a role's words. */
-const whoName = (who: ProcessWho, mate: ProcessMate): string =>
-  who.kind === "person" ? who.person.name : who.kind === "mate" ? mate.name : who.words;
-
-/** Where the work stands for this reader: its stop, the card's word and whether its step is theirs. */
-export function workStanding(process: WorkProcess, reader: ProcessReader): WorkStanding {
+/**
+ * Where the work stands for this reader. Once HQ stands it: the stop its Work state lights (the
+ * one `WORK_PHASE` that `workLine` lights) and its Work step's word, ink and turn (`workStep`), a
+ * merge this tab pressed running in place until HQ's step says so. Before HQ stands it, work its
+ * Mate still builds or left short of a Draft stands In progress in the conversation's own words.
+ */
+export function cardStanding(process: WorkProcess, reader: ProcessReader): WorkStanding {
   const mine = owns(process.owner, reader);
   const yours = (word: string) =>
     mine
@@ -196,50 +196,35 @@ export function workStanding(process: WorkProcess, reader: ProcessReader): WorkS
         : standing(1, WORK_PHASE_WORDS[1], "busy", { pulse: true });
     case "left":
       return yours(NEEDS_YOU_WORD);
-    case "draft": {
-      // Its word is its Accept step's: whose it is is `draftAcceptor`'s, read once.
-      const acceptor = draftAcceptor(process, reader);
-      switch (acceptor.kind) {
-        case "reader":
-          return standing(1, WORK_CARD_WORDS.readyToAccept, "attention", { waits: true });
-        case "person":
-          return standing(1, WORK_CARD_WORDS.waitsOn(acceptor.person.name), "busy");
-        case "held":
-          return standing(1, heldDraftWords(acceptor.by), "busy");
-        case "nobody":
-          return standing(1, WORK_PHASE_WORDS[1], "busy");
-      }
-    }
-    case "checking":
     case "checked":
-      if (process.hold !== undefined) {
-        const waits = whoIsReader(process.hold.who, reader);
-        return standing(
-          2,
-          holdTitle(process.hold),
-          process.hold.failed ? "failed" : waits ? "attention" : "busy",
-          { waits },
-        );
-      }
-      if (process.at === "checking")
-        return standing(2, WORK_CARD_WORDS.checking, "busy", { pulse: true });
-      // Merging, it stays In review until main holds it.
-      if (process.merging === true)
-        return standing(2, WORK_CARD_WORDS.merging, "busy", { pulse: true });
-      // Its word is its Merge step's: whoever merges it, not whoever authored it.
-      return whoIsReader(process.merger, reader)
-        ? standing(2, WORK_CARD_WORDS.readyToMerge, "attention", { waits: true })
-        : standing(2, WORK_CARD_WORDS.waitsOn(whoName(process.merger, process.mate)), "busy");
-    case "merging":
-      return standing(2, WORK_CARD_WORDS.merging, "busy", { pulse: true });
-    case "merged":
-      // The change stays Merged while the release that carries it goes out.
-      return process.release?.state === "running"
-        ? standing(3, PLACE_STATE_WORDS.releasing, "busy", { pulse: true })
-        : standing(3, WORK_PHASE_WORDS[3], "ok");
-    case "live":
-      return standing(4, WORK_PHASE_WORDS[4], "ok");
+      return process.merging === true
+        ? stepStanding({
+            state: process.step.state,
+            word: workCellText("C11", { mate: process.mate.name }).word,
+            tone: "busy",
+            waits: false,
+          })
+        : stepStanding(process.step);
+    default:
+      return stepStanding(process.step);
   }
+}
+
+/** A step HQ stands: its state's stop, its shortest words, and its ink from its tone and turn. */
+function stepStanding(step: ProcessWorkStep): WorkStanding {
+  const stop = WORK_PHASE[step.state];
+  const tone: WorkStanding["tone"] =
+    step.tone === "failed"
+      ? "failed"
+      : step.waits
+        ? "attention"
+        : step.tone === "busy" || stop < 3
+          ? "busy"
+          : "ok";
+  return standing(stop, workPhaseLine(step), tone, {
+    pulse: step.tone === "busy",
+    waits: step.waits,
+  });
 }
 
 /**
@@ -260,7 +245,7 @@ export interface ChapterStanding {
 
 /**
  * Where a task's chapter stands: the moment of the change HQ links to the task, as that change's
- * card says it (`workStanding`), once the change is read; until then, what the task's own record
+ * card says it (`cardStanding`), once the change is read; until then, what the task's own record
  * says. So the head and its capsule read Ready to accept over a card that waits for Accept, never
  * the Board lane's In progress. Its line has a Live stop where HQ says the task's work can reach
  * Production (`workLiveStop`): the change's own answer once it is read, else the `reach` on the
@@ -273,7 +258,7 @@ export function chapterStanding(
   reach: HqWorkReach | undefined,
 ): ChapterStanding | null {
   if (change !== null && (record === null || (record.stop !== null && record.tone !== "failed")))
-    return { ...workStanding(change, reader), liveStop: change.liveStop === true };
+    return { ...cardStanding(change, reader), liveStop: change.liveStop === true };
   return record === null
     ? null
     : { ...record, liveStop: workLiveStop(record.stop === 4 ? "live" : undefined, reach) };
@@ -450,7 +435,7 @@ export const crewNameOf = (process: WorkProcess): string | undefined =>
 
 /** The head of a work's card: who leads it, its title, its number, its line with its word. */
 export function workCardHead(card: WorkCardInput, reader: ProcessReader): WorkCardHead {
-  const at = workStanding(card.process, reader);
+  const at = cardStanding(card.process, reader);
   const chat = card.place === "chat";
   // A numbered card says where it stands wherever it is: a chapter's head may be a screen above.
   const line = chat || card.draft !== undefined ? at : undefined;
@@ -536,7 +521,7 @@ const heldBy = (process: WorkProcess): ProcessHold | undefined =>
  * filled press, or the need of the row that waits on them.
  */
 export function foldedWork(card: WorkCardInput, reader: ProcessReader): FoldedWork {
-  const at = workStanding(card.process, reader);
+  const at = cardStanding(card.process, reader);
   const hold = heldBy(card.process);
   const head = workCardHead(card, reader);
   const view = processSteps(card.process, reader);
@@ -557,11 +542,7 @@ export function foldedWork(card: WorkCardInput, reader: ProcessReader): FoldedWo
     tone: at.tone === "failed" ? "failed" : "own",
     title: card.title,
     tag: showsWorkNumber(at.stop) ? head.tag : undefined,
-    word:
-      end.kind === "press" &&
-      (hold !== undefined || at.word === WORK_CARD_WORDS.waitsOn(card.process.owner.name))
-        ? at.word
-        : undefined,
+    word: end.kind === "press" && (hold !== undefined || !at.waits) ? at.word : undefined,
     end,
     waits: at.waits,
   };
@@ -633,8 +614,11 @@ export interface WorkNextRelease {
 /** A change as HQ reports it, in the facts its card draws. */
 export interface WorkChangeFacts {
   readonly number: number;
-  /** Where HQ stands its work; absent or unknown until HQ's verdict is read: it stands nowhere. */
-  readonly work: HqWorkState | "unknown" | undefined;
+  /**
+   * HQ's Work step of it (`changeWorkStep`): where HQ stands its work, in its cell's words. A state
+   * absent or unknown until HQ's verdict is read stands nowhere.
+   */
+  readonly step: Omit<ProcessWorkStep, "state"> & { readonly state: WorkStep["state"] };
   /** Whether HQ says its work can reach Production (`reach`): its line's Live stop. */
   readonly reach?: HqWorkReach | undefined;
   /** How long its Mate built it, where the conversation knows. */
@@ -678,10 +662,11 @@ export interface WorkChangeFacts {
  * has no steps.
  */
 export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): WorkProcess | null {
+  const { state } = change.step;
   const work = {
     process: "work",
     ...frame,
-    liveStop: workLiveStop(change.work, change.reach),
+    liveStop: workLiveStop(state, change.reach),
   } as const;
   const record = change.record ?? {};
   const accepted = acceptedOf(record, change.person);
@@ -690,18 +675,22 @@ export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): Wo
   const stage = workStage(record.work);
   const release = carryingRelease(record.work, change.nextRelease);
   const checking = change.check.some((part) => part.state !== "done");
-  switch (change.work) {
+  switch (state) {
     // A work HQ has not stood anywhere draws no stop and no step.
     case undefined:
     case "unknown":
     case "notStarted":
     case "ended":
       return null;
+  }
+  const step: ProcessWorkStep = { ...change.step, state };
+  switch (state) {
     case "making":
       // Accepted, it stands at its check: running, or stopped where HQ holds it.
       return accepted !== undefined && (checking || change.hold !== undefined)
         ? {
             ...work,
+            step,
             at: "checking",
             accepted,
             check: change.check,
@@ -710,6 +699,7 @@ export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): Wo
           }
         : {
             ...work,
+            step,
             at: "draft",
             tookMs: change.builtMs,
             draft: change.number,
@@ -724,6 +714,7 @@ export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): Wo
       if (checkRuns && change.hold === undefined && !merging)
         return {
           ...work,
+          step,
           at: "checking",
           // Checked with no accept HQ recorded: done, by nobody named, at no time.
           accepted: accepted ?? {},
@@ -732,6 +723,7 @@ export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): Wo
         };
       return {
         ...work,
+        step,
         at: "checked",
         accepted: accepted ?? {},
         ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
@@ -744,6 +736,7 @@ export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): Wo
     case "merged":
       return {
         ...work,
+        step,
         at: "merged",
         ...(change.mergedAt == null ? {} : { inMainAt: change.mergedAt }),
         ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
@@ -755,6 +748,7 @@ export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): Wo
         ? null
         : {
             ...work,
+            step,
             at: "live",
             ...(change.mergedAt == null ? {} : { inMainAt: change.mergedAt }),
             ...(change.mergedOnGithub === true ? { onGithub: true } : {}),

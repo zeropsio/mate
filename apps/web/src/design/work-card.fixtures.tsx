@@ -6,7 +6,17 @@ import type { ReactElement } from "react";
 import { TaskChapterView } from "~/components/zerops/MateTaskCard";
 import { FoldedWorkRow, UpNextRow, WorkCard } from "~/components/zerops/process/WorkCard";
 
-import { at, crew, dana, eddaMate, lark, pax, readerAt, theo } from "./process-block.fixtures";
+import {
+  at,
+  crew,
+  dana,
+  eddaMate,
+  hqStep,
+  lark,
+  pax,
+  readerAt,
+  theo,
+} from "./process-block.fixtures";
 
 /** One state's column: the chapter heads, cards and folded rows it stands, top to bottom. */
 export interface WorkCardColumn {
@@ -131,6 +141,7 @@ const theme = "Sort the guestbook's entries newest first";
 const brokenOnMain = {
   process: {
     ...work,
+    step: hqStep("checked", "no longer builds on main", { tone: "failed", waits: true }),
     at: "checking",
     accepted: { by: dana, at: at("14:20") },
     check: [{ name: "Preview", state: "failed" }],
@@ -143,7 +154,12 @@ const brokenOnMain = {
   },
 } as const satisfies Pick<WorkCardInput, "process">;
 
-const draft = { ...work, at: "draft", site: "open-draft-site" } as const;
+const draft = {
+  ...work,
+  step: hqStep("making", "ready to accept", { waits: true }),
+  at: "draft",
+  site: "open-draft-site",
+} as const;
 export const workCardStates = {
   "p2-asked": { rows: [card("footer", building(footer, 40_000), dropAsk)] },
   "p7-taken": {
@@ -269,6 +285,7 @@ export const workCardStates = {
         draft: 10,
         process: {
           ...work,
+          step: hqStep("merged", "in main"),
           at: "merged",
           inMainAt: at("11:30"),
           onGithub: true,
@@ -284,6 +301,10 @@ export const workCardStates = {
         draft: 9,
         process: {
           ...work,
+          step: hqStep("checked", "accepted by Dana Novak", {
+            summary: "ready to merge",
+            waits: true,
+          }),
           at: "checked",
           accepted: { by: dana, at: at("13:20") },
           checkTookMs: 160_000,

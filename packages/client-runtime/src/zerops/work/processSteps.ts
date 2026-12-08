@@ -139,6 +139,19 @@ export interface ProcessAcceptedPlan {
   readonly at: string;
 }
 
+/**
+ * HQ's Work step of a change, as its line stands it: its Work state, which lights the line's stop,
+ * and its cell's word, ink and turn (`workStep`). Every moment HQ stands carries it.
+ */
+export interface ProcessWorkStep {
+  readonly state: "making" | "checked" | "merged" | "live";
+  readonly word: string;
+  readonly summary?: string | undefined;
+  readonly tone: "busy" | "failed" | "quiet";
+  /** Its step is the reader's turn. */
+  readonly waits: boolean;
+}
+
 type WorkMoment =
   /** The crew's lead writes its plan; a question it asks the person stands under Plan. */
   | { readonly at: "planning"; readonly needs?: ReadonlyArray<ProcessNeed> | undefined }
@@ -184,6 +197,7 @@ type WorkMoment =
   /** A Draft that waits for the person's Accept. */
   | {
       readonly at: "draft";
+      readonly step: ProcessWorkStep;
       readonly tookMs?: number | undefined;
       readonly draft: number;
       /**
@@ -202,6 +216,7 @@ type WorkMoment =
   /** Accepted: its check runs. */
   | {
       readonly at: "checking";
+      readonly step: ProcessWorkStep;
       /** Who accepted it; none where a rule did: no act is put on a person who did not do it. */
       readonly accepted: {
         readonly by?: ProcessPerson | undefined;
@@ -214,6 +229,7 @@ type WorkMoment =
   /** Its check passed: it waits for its merger. */
   | {
       readonly at: "checked";
+      readonly step: ProcessWorkStep;
       /** Who accepted it; none where a rule did: no act is put on a person who did not do it. */
       readonly accepted: {
         readonly by?: ProcessPerson | undefined;
@@ -232,12 +248,14 @@ type WorkMoment =
   /** Merged: GitHub's checks run before it is in main. */
   | {
       readonly at: "merging";
+      readonly step: ProcessWorkStep;
       readonly merge: { readonly by: ProcessPerson; readonly at: string };
       readonly githubChecks: ReadonlyArray<ProcessCheckPart>;
     }
   /** In main and built on Stage: it goes out with the next release. */
   | {
       readonly at: "merged";
+      readonly step: ProcessWorkStep;
       /** When main took it, once its change says (HQ may call it merged a moment before). */
       readonly inMainAt?: string | undefined;
       /** It reached main through GitHub (its pull request merged there): GitHub is the step's actor. */
@@ -254,6 +272,7 @@ type WorkMoment =
     }
   | {
       readonly at: "live";
+      readonly step: ProcessWorkStep;
       readonly inMainAt?: string | undefined;
       /** It reached main through GitHub (its pull request merged there): GitHub is the step's actor. */
       readonly onGithub?: boolean | undefined;
@@ -906,7 +925,7 @@ function checked(parts: number, tookMs: number | undefined): StepOf<"step"> {
 }
 
 /** A hold's words as a step's title: HQ says them in lower case, within a line. */
-export function holdTitle(hold: ProcessHold): string {
+function holdTitle(hold: ProcessHold): string {
   return hold.word.charAt(0).toUpperCase() + hold.word.slice(1);
 }
 
@@ -994,7 +1013,7 @@ export function draftAcceptor(work: DraftWork, reader: ProcessReader): DraftAcce
 }
 
 /** A Draft another Draft holds, in the words its relation has everywhere (`baseNote`). */
-export const heldDraftWords = (by: number): string => baseNoteSummary(baseNote({ heldBy: by }));
+const heldDraftWords = (by: number): string => baseNoteSummary(baseNote({ heldBy: by }));
 
 /**
  * The Accept step on a Draft, by who takes it (`draftAcceptor`): the reader's block with HQ's

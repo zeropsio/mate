@@ -153,8 +153,6 @@ export const WORK_CARD_WORDS = {
   readyToMerge: "Ready to merge",
   waitsOn: (name: string) => `Waits on ${name}`,
   planToAccept: "Plan to accept",
-  checking: CHECKING_WORD,
-  merging: WORK_GROUP_WORDS.merging,
   /** A taken task waiting its turn behind the work under way. */
   upNext: "Up next",
   number: (draft: number) => `#${String(draft)}`,
@@ -338,6 +336,15 @@ export function workPhase(standing: {
   readonly summary?: string | undefined;
 }): string {
   return standing.summary ?? workWordWithoutTurn(standing.word);
+}
+
+/** Where a work stands in its shortest words (`workPhase`), as a line that starts with them says it. */
+export function workPhaseLine(standing: {
+  readonly word: string;
+  readonly summary?: string | undefined;
+}): string {
+  const words = workPhase(standing);
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 type CellText = {

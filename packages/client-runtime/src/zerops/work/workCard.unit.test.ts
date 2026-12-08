@@ -6,6 +6,7 @@ import {
   type ProcessMate,
   type ProcessPerson,
   type ProcessReader,
+  type ProcessWorkStep,
   type WorkProcess,
 } from "./processSteps.ts";
 import type { MateWorkLine } from "../mateWork.ts";
@@ -20,7 +21,7 @@ import {
   openedPullRequest,
   previewCheckSteps,
   workCardHead,
-  workStanding,
+  cardStanding,
   workHold,
   changeWorkPeople,
   draftAccepts,
@@ -39,11 +40,19 @@ const reader = (person: ProcessPerson): ProcessReader => ({
   clock: (iso) => iso.slice(11, 16),
 });
 
+/** HQ's Work step of a change for the case's reader, in the words `workStep` gives it. */
+const hq = (
+  state: ProcessWorkStep["state"],
+  word = "",
+  more: Partial<Omit<ProcessWorkStep, "state" | "word">> = {},
+): ProcessWorkStep => ({ state, word, tone: "quiet", waits: false, ...more });
+
 const request = { mate: lark, owner: dana, title: "Tidy the footer links" } as const;
 const draft: WorkProcess = {
   process: "work",
   mate: lark,
   owner: dana,
+  step: hq("making", "ready to accept", { waits: true }),
   at: "draft",
   tookMs: 380_000,
   draft: 11,
@@ -72,16 +81,17 @@ it("WSA109: A chat request is a piece of work only once its Mate changes code: I
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | first !== undefined → first === undefined
 it("WSA110: A folded card ends in the step's word, or where the step is the reader's in that step's one filled press; a merged change ends in the release it goes out in; breaks: an older chapter hides that #9 waits for Merge, or a merged change reads as live", () => {
-  const checked: WorkProcess = {
+  const checked = (step: ProcessWorkStep): WorkProcess => ({
     process: "work",
     mate: lark,
     owner: dana,
+    step,
     at: "checked",
     accepted: { by: dana, at: "2026-12-06T13:20:00Z" },
     checkTookMs: 160_000,
     checkParts: 3,
     merger: { kind: "person", person: dana },
-  };
+  });
   const card = (process: WorkProcess): WorkCardInput => ({
     place: "chapter",
     title: "Show care tips on each plant",
@@ -89,14 +99,25 @@ it("WSA110: A folded card ends in the step's word, or where the step is the read
     process,
   });
   const ends = [
-    { process: checked, person: dana, end: { kind: "press", press: { act: "merge" } } },
-    { process: checked, person: rhea, end: { kind: "word", text: "Waits on Dana" } },
+    {
+      process: checked(
+        hq("checked", "accepted by Dana", { summary: "ready to merge", waits: true }),
+      ),
+      person: dana,
+      end: { kind: "press", press: { act: "merge" } },
+    },
+    {
+      process: checked(hq("checked", "waits for Dana")),
+      person: rhea,
+      end: { kind: "word", text: "Waits for Dana" },
+    },
     { process: draft, person: dana, end: { kind: "press", press: { act: "accept-draft" } } },
     {
       process: {
         process: "work",
         mate: lark,
         owner: dana,
+        step: hq("making", "checking", { tone: "busy" }),
         at: "checking",
         accepted: { by: dana, at: "2026-12-06T13:20:00Z" },
         check: [{ name: "Build", state: "running" }],
@@ -109,6 +130,7 @@ it("WSA110: A folded card ends in the step's word, or where the step is the read
         process: "work",
         mate: lark,
         owner: dana,
+        step: hq("merged", "in main"),
         at: "merged",
         inMainAt: "2026-12-06T11:30:00Z",
         release: { tag: "v0.4.2", state: "ready" },
@@ -233,7 +255,7 @@ it("WSA125: An accepted change HQ says no longer builds on main stops at its fai
       { mate: lark, owner: dana },
       {
         number: 9,
-        work: "making",
+        step: { ...step, state: "making" },
         record: { acceptedVersion: { acceptedAt: "2026-12-06T12:38:00Z" } },
         check: [{ name: "Preview", state: "failed" }],
         merger: { kind: "person", person: dana },
@@ -274,7 +296,7 @@ it("WSA126: A task chapter reads its linked change's phase and words while open.
   };
   const facts = {
     number: 23,
-    work: "making",
+    step: hq("making", "ready to accept", { waits: true }),
     check: [],
     merger: { kind: "person", person: dana },
   } as const;
@@ -282,22 +304,25 @@ it("WSA126: A task chapter reads its linked change's phase and words while open.
   const cases = [
     { change: facts, at: [1, "Ready to accept", "attention"] },
     {
-      change: { ...facts, record, check: [{ name: "Preview", state: "running" }] },
-      at: [2, "Checking", "busy"],
+      change: {
+        ...facts,
+        step: hq("checked", "accepted by Dana", { summary: "ready to merge", waits: true }),
+        record,
+      },
+      at: [2, "Ready to merge", "attention"],
     },
-    { change: { ...facts, work: "checked", record }, at: [2, "Ready to merge", "attention"] },
     {
-      change: { ...facts, work: "merged", mergedAt: "2026-12-06T13:00:00Z" },
-      at: [3, "Merged", "ok"],
+      change: { ...facts, step: hq("merged", "in main"), mergedAt: "2026-12-06T13:00:00Z" },
+      at: [3, "In main", "ok"],
     },
     {
       change: {
         ...facts,
-        work: "live",
+        step: hq("live", "live in v1.4.0"),
         mergedAt: "2026-12-06T13:00:00Z",
         live: { tag: "v1.4.0" },
       },
-      at: [4, "Live", "ok"],
+      at: [4, "Live in v1.4.0", "ok"],
     },
     { change: null, at: [1, "In progress", "busy"] },
   ] as const;
@@ -306,6 +331,29 @@ it("WSA126: A task chapter reads its linked change's phase and words while open.
     const standing = chapterStanding(process, lane, reader(dana), undefined);
     expect([standing?.stop, standing?.word, standing?.tone]).toEqual(at);
   }
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   const stop = WORK_PHASE[step.state]; →   const stop = step.tone === "busy" && step.state === "making" ? 2 : WORK_PHASE[step.state];
+it("WSA163: An accepted Draft whose HQ Work state is still making stands In progress on its card while its check runs, at the stop HQ's Work state lights, as its Board row does; breaks: the card reads In review over a Board row that stands in In progress", () => {
+  const process = changeWorkProcess(
+    { mate: lark, owner: dana },
+    {
+      number: 23,
+      step: hq("making", "checking · 1 of 3", { tone: "busy" }),
+      record: { acceptedVersion: { acceptedAt: "2026-12-06T12:38:00Z" } },
+      check: [{ name: "Preview", state: "running" }],
+      merger: { kind: "person", person: dana },
+    },
+  );
+  if (process === null) throw new Error("no moment");
+  const at = cardStanding(process, reader(dana));
+  expect([process.at, at.stop, at.stopName, at.word, at.pulse]).toEqual([
+    "checking",
+    1,
+    "In progress",
+    "Checking · 1 of 3",
+    true,
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | : { ...record, liveStop: workLiveStop(record.stop === 4 ? "live" : undefined, reach) }; → : { ...record, liveStop: workLiveStop(undefined, undefined) };
@@ -322,7 +370,7 @@ it("WSA161: A task's chapter heading has a Live stop wherever HQ says its work c
     { mate: lark, owner: dana },
     {
       number: 23,
-      work: "making",
+      step: hq("making"),
       check: [],
       merger: { kind: "person", person: dana },
       reach: reaches,
@@ -346,7 +394,7 @@ it("WSA149: An accepted change whose Preview check still runs stands at its chec
       { mate: lark, owner: dana },
       {
         number: 31,
-        work: "checked",
+        step: hq("checked"),
         record: { ...change, acceptedVersion: { acceptedAt: "2026-12-06T15:02:00Z" } },
         check: previewCheck(change.previewBuild),
         merger: { kind: "role", words: "a merger" },
@@ -385,7 +433,7 @@ it("WSA149: An accepted change whose Preview check still runs stands at its chec
 it("WSA130: An accepted change's card carries the pull request its Accept opened on GitHub as a done row named by its number, with no time where HQ gives none, and none once GitHub closed it; breaks: the card goes from Accepted straight to Checked over an open pull request", () => {
   const facts = {
     number: 12,
-    work: "checked",
+    step: hq("checked"),
     record: { acceptedVersion: { acceptedAt: "2026-12-06T15:02:00Z" } },
     check: [{ name: "Preview", state: "done" }],
     merger: { kind: "person", person: dana },
@@ -416,7 +464,7 @@ it("WSA131: A merged change's Stage build row stands as HQ's work row says Stage
       { mate: lark, owner: dana },
       {
         number: 23,
-        work: "merged",
+        step: hq("merged"),
         mergedAt: "2026-12-06T15:19:00Z",
         record: { work },
         check: [],
@@ -438,33 +486,6 @@ it("WSA131: A merged change's Stage build row stands as HQ's work row says Stage
   ]).toEqual(["running", "failed", "done", null]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |       return process.release?.state === "running" →       return process.release?.state === "failed"
-it("WSA133: A merged change remains at Merged while the release that carries it runs and says Releasing while that run is underway", () => {
-  const merged = (release?: { readonly tag: string; readonly state: "ready" | "running" }) =>
-    workStanding(
-      {
-        process: "work",
-        mate: lark,
-        owner: dana,
-        at: "merged",
-        inMainAt: "2026-12-06T15:19:00Z",
-        ...(release === undefined ? {} : { release }),
-      },
-      reader(dana),
-    );
-  expect(
-    [
-      merged(),
-      merged({ tag: "v0.1.7", state: "ready" }),
-      merged({ tag: "v0.1.7", state: "running" }),
-    ].map((at) => [at.stop, at.word, at.tone, at.pulse]),
-  ).toEqual([
-    [3, "Merged", "ok", false],
-    [3, "Merged", "ok", false],
-    [3, "Releasing", "busy", true],
-  ]);
-});
-
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     ? { at: build.at } →     ? { by: { id: "sam", name: "Sam" }, at: build.at }
 it("WSA117: While the check its Accept started runs, the Accepted row names nobody until HQ records who accepted, and then that person; breaks: the Accepted row wears the Mate that runs the check, or whoever HQ names next", () => {
   const acceptedOf = (record: WorkChangeRecord) => {
@@ -472,7 +493,7 @@ it("WSA117: While the check its Accept started runs, the Accepted row names nobo
       { mate: lark, owner: dana },
       {
         number: 12,
-        work: "making",
+        step: hq("making"),
         record,
         person: (id) => (id === "dana" ? "Dana" : undefined),
         check: [{ name: "Preview", state: "running" }],
@@ -509,7 +530,7 @@ it("WSA151: A Draft its Mate added work to after its Accept stands at its Accept
       { mate: lark, owner: dana },
       {
         number: 12,
-        work: "making",
+        step: hq("making"),
         record: {
           acceptedVersion: { acceptedBy: "dana", acceptedAt: "2026-01-15T08:20:00.000Z" },
           standing: { draft: { kind: "ready" }, change: { kind: "newer-work" } },
@@ -647,7 +668,7 @@ it("WSA119: A checked change GitHub's lost connection holds draws that hold on i
       { mate: lark, owner: named.owner },
       {
         number: 22,
-        work: "checked",
+        step,
         record: { acceptedVersion: { acceptedAt: "2026-12-06T12:38:00Z" } },
         check: [{ name: "Preview", state: "done" }],
         merger: named.merger,
@@ -660,7 +681,7 @@ it("WSA119: A checked change GitHub's lost connection holds draws that hold on i
     );
     expect({
       label,
-      waits: workStanding(process, reader(named.reader)).waits,
+      waits: cardStanding(process, reader(named.reader)).waits,
       press: hold?.kind === "person" ? hold.presses[0]?.label : undefined,
       actor: hold?.kind === "step" ? hold.actor : undefined,
     }).toEqual({
@@ -691,7 +712,10 @@ it("WSA136: A change whose merge is under way, pressed or HQ merging it, stands 
         ]);
   expect(
     stepsOf(
-      changeWorkProcess({ mate: lark, owner: dana }, { ...facts, work: "checked", merging: true }),
+      changeWorkProcess(
+        { mate: lark, owner: dana },
+        { ...facts, step: hq("checked"), merging: true },
+      ),
     ),
   ).toEqual([
     ["step", "accepted", "done", "15:02"],
@@ -699,7 +723,7 @@ it("WSA136: A change whose merge is under way, pressed or HQ merging it, stands 
     ["step", "merge", "running", undefined],
   ]);
   expect(
-    stepsOf(changeWorkProcess({ mate: lark, owner: dana }, { ...facts, work: "merged" })),
+    stepsOf(changeWorkProcess({ mate: lark, owner: dana }, { ...facts, step: hq("merged") })),
   ).toEqual([["step", "in-main", "done", undefined]]);
 });
 
@@ -709,7 +733,7 @@ it("WSA137: Where HQ offers a Draft's reader both Accept and Accept and merge, t
     { mate: lark, owner: dana },
     {
       number: 13,
-      work: "making",
+      step: hq("making"),
       check: [],
       merger: { kind: "person", person: dana },
       site: "open-draft-site",
@@ -740,62 +764,57 @@ it("WSA139: A numbered work card is headed by the work's title and its number in
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     : (mergeNamed?.who ?? { kind: "role", words: ROLE_ACTORS.mergers }); →     : (mergeNamed?.who ?? { kind: "person", person: owner });
 it("WSA142: A checked change names as its merger only the reader HQ offers Merge or the person HQ names next to merge; with neither it waits on a merger, never on a merge candidate or its author; breaks: Dana's card reads Waits on Rhea, a person HQ never asked to merge it", () => {
-  const word = (merge: boolean, next: HqChangeNext | null) => {
+  const merger = (merge: boolean, next: HqChangeNext | null) => {
     const change = { authorUserId: "rhea", next, mergeCandidates: ["sam"] };
-    const people = changeWorkPeople(
+    return changeWorkPeople(
       change,
       { accept: false, merge, waits: false },
       {
         mateName: "Lark",
         userId: "dana",
-        person: (id) => ({ ada: "Ada", sam: "Sam", rhea: "Rhea" })[id],
+        person: (id) => ({ ada: "Ada", dana: "Dana", sam: "Sam", rhea: "Rhea" })[id],
       },
-    );
-    const process = changeWorkProcess(
-      { mate: lark, owner: people.owner },
-      {
-        number: 9,
-        work: "checked",
-        record: { acceptedVersion: { acceptedAt: "2026-12-06T13:20:00Z" } },
-        check: [{ name: "Preview", state: "done" }],
-        merger: people.merger,
-      },
-    );
-    if (process === null) throw new Error("no moment");
-    return workStanding(process, reader(people.reader)).word;
+    ).merger;
   };
   expect([
-    word(true, null),
-    word(false, null),
-    word(false, { who: ["ada"], move: "merge" }),
-  ]).toEqual(["Ready to merge", "Waits on a merger", "Waits on Ada"]);
+    merger(true, null),
+    merger(false, null),
+    merger(false, { who: ["ada"], move: "merge" }),
+  ]).toEqual([
+    { kind: "person", person: dana },
+    { kind: "role", words: "a merger" },
+    { kind: "person", person: { id: "ada", name: "Ada" } },
+  ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |       return whoIsReader(process.merger, reader) →       return mine
-it("WSA155: A checked change reads Ready to merge only for the one who merges it, and Waits on that person for its author under a merge limit, as its Merge step names them; breaks: Rhea's card says Ready to merge over a Merge step that waits on Dana", () => {
-  const word = (merge: boolean) => {
-    const people = changeWorkPeople(
-      { authorUserId: "rhea", next: merge ? null : { who: ["dana"], move: "merge" } },
-      { accept: false, merge, waits: false },
-      { mateName: "Lark", userId: "rhea", person: (id) => (id === "dana" ? "Dana" : "Rhea") },
-    );
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |     if (merge !== undefined || ask === "merge" || canMerge) { →     if (merge !== undefined || ask === "merge" || canMerge || askedOf !== undefined) {
+it("WSA155: A checked change reads Ready to merge only for the one who merges it, and Waits for that person for its author under a merge limit, as HQ's Work step names them; breaks: Rhea's card says Ready to merge over a Merge step that waits on Dana", () => {
+  const stands = (change: Parameters<typeof changeWorkStep>[0], person: ProcessPerson) => {
+    const step = changeWorkStep(change, {
+      mateName: "Lark",
+      userId: person.id,
+      person: (id) => ({ ada: "Ada", dana: "Dana", rhea: "Rhea" })[id],
+    });
     const process = changeWorkProcess(
-      { mate: lark, owner: people.owner },
+      { mate: lark, owner: rhea },
       {
         number: 9,
-        work: "checked",
+        step,
         record: { acceptedVersion: { acceptedAt: "2026-12-06T13:20:00Z" } },
         check: [{ name: "Preview", state: "done" }],
-        merger: people.merger,
+        merger: { kind: "role", words: "a merger" },
       },
     );
     if (process === null) throw new Error("no moment");
-    const at = workStanding(process, reader(rhea));
-    return [at.word, at.waits];
+    const at = cardStanding(process, reader(person));
+    return [at.stop, at.word, at.waits];
   };
-  expect([word(true), word(false)]).toEqual([
-    ["Ready to merge", true],
-    ["Waits on Dana", false],
+  expect([
+    stands(navigationStandingLiteral(9, "Footer", standingLiterals.mergeableAuthor), dana),
+    stands(navigationStandingLiteral(9, "Footer", standingLiterals.mergeableAuthorHasAsked), rhea),
+  ]).toEqual([
+    [2, "Ready to merge", true],
+    [2, "Waits for Ada", false],
   ]);
 });
 
@@ -805,7 +824,7 @@ it("WSA144: A work's sheet offers What changed once, as its own section: the ste
     { mate: lark, owner: dana },
     {
       number: 9,
-      work: "merged",
+      step: hq("merged"),
       check: [{ name: "Preview", state: "done" }],
       merger: { kind: "person", person: dana },
     },

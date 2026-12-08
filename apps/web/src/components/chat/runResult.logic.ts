@@ -585,8 +585,8 @@ function changeWork(
     facts: {
       number: change.number,
       builtMs,
-      // Where its work stands is the Work step's (`workStep`), read once.
-      work: step.state,
+      // Where its work stands, and in which words, is the Work step's (`workStep`), read once.
+      step,
       ...(change.work?.reach === undefined ? {} : { reach: change.work.reach }),
       record: change,
       person: reader.person,

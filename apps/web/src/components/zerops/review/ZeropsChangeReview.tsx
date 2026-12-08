@@ -48,7 +48,6 @@ import {
   previewCheckSteps,
   workHold,
   workSaid,
-  workStanding,
   type WorkChangeFacts,
 } from "@t3tools/client-runtime/zerops/work/workCard";
 import { workLine } from "@t3tools/client-runtime/zerops/work/workLadder";
@@ -1344,7 +1343,7 @@ export function ChangeReviewView({
       },
       {
         number: change.number,
-        work: workState,
+        step: hqStep,
         ...(change.work?.reach === undefined ? {} : { reach: change.work.reach }),
         builtMs: props.builtMs,
         record: change,
@@ -1417,8 +1416,8 @@ export function ChangeReviewView({
   // HQ's Work gave the reader a step this read of the change cannot press yet: read it again,
   // the step's presses waiting until it is here.
   const behind = !moved && stepAheadOfRead(steps, writes, firstAccept);
-  // Its stop as the work's card stands it (`workStanding`): one moment, one line.
-  const at = process === undefined ? stopAt.at : workStanding(process, reader).stop - 1;
+  // Its stop is the one HQ's Work state lights, as the work's card stands it: one moment, one line.
+  const at = stopAt.at;
   const tone: StopsTone = copy.tone === "failed" || hold?.failed === true ? "danger" : "neutral";
   const line =
     stopAt.stops.length === 0

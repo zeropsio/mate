@@ -17,7 +17,7 @@ import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import { blockingHolds, changeReference } from "./baseNote.ts";
 import { failureWords } from "./buildWords.ts";
-import { workPhase } from "./phaseWords.ts";
+import { workPhaseLine } from "./phaseWords.ts";
 import {
   changePastActor,
   changeStatusWord,
@@ -396,7 +396,7 @@ export function standingTitle(
   step: WorkStep,
   draftLabel: ChangeStandingLine["draftLabel"],
 ): string {
-  return capital(workPhase(step)) || (draftLabel ?? "Change");
+  return workPhaseLine(step) || (draftLabel ?? "Change");
 }
 
 function standingSheetWords(

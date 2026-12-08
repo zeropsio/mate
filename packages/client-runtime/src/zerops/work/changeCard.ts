@@ -3,7 +3,7 @@
  * In review · Merged · Live), the line under the path, the reader's presses with how far each moves
  * it and what it does, its check while it runs, what it offers once merged, and each stop's phase
  * as its tooltip says it. One derivation over the moment `changeWorkProcess` stood and the stop
- * `workStanding` gave it; the card draws this answer and decides nothing.
+ * `cardStanding` gave it; the card draws this answer and decides nothing.
  */
 import { elapsedWords } from "@t3tools/shared/timeWords";
 
@@ -22,7 +22,7 @@ import {
   type ProcessReader,
   type WorkProcess,
 } from "./processSteps.ts";
-import { crewNameOf, workStanding, type WorkStanding } from "./workCard.ts";
+import { cardStanding, crewNameOf, type WorkStanding } from "./workCard.ts";
 
 /** A stop on the card's path, from 0: In progress, In review, Merged, Live. */
 export type PathStop = 0 | 1 | 2 | 3;
@@ -259,7 +259,7 @@ export function changeCard(
   reader: ProcessReader,
   facts: ChangeCardFacts,
 ): ChangeCardModel {
-  const standing = workStanding(process, reader);
+  const standing = cardStanding(process, reader);
   const at = Math.min(3, Math.max(0, standing.stop - 1)) as PathStop;
   const crewName = crewNameOf(process);
   const base = {

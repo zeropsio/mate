@@ -4,7 +4,7 @@ import type { WorkProcess } from "@t3tools/client-runtime/zerops/work/processSte
 import { ChangeCard } from "~/components/zerops/process/ChangeCard";
 
 import { defineFlow } from "./mount";
-import { at, crew, dana, lark, readerAt } from "./process-block.fixtures";
+import { at, crew, dana, hqStep, lark, readerAt } from "./process-block.fixtures";
 import states from "./change-card.states";
 
 /** Dana reads every state at 16:40, so its clock reads the same on every look. */
@@ -38,6 +38,7 @@ interface CardState {
 
 const ready: WorkProcess = {
   ...work,
+  step: hqStep("making", "ready to accept", { waits: true }),
   at: "draft",
   draft: NUMBER,
   tookMs: 193_000,
@@ -79,6 +80,7 @@ function ChangeCardView({
 
 const checked: WorkProcess = {
   ...work,
+  step: hqStep("checked", "accepted by Dana Novak", { summary: "ready to merge", waits: true }),
   at: "checked",
   accepted: { by: dana, at: at("16:31") },
   checkTookMs: 160_000,
@@ -92,6 +94,9 @@ const githubDisconnected = (
 ) =>
   ({
     ...checked,
+    step: hqStep("checked", "can’t merge · GitHub disconnected", {
+      waits: who.kind === "person",
+    }),
     hold: {
       word: "can’t merge · GitHub disconnected",
       failed: false,
@@ -113,12 +118,13 @@ export default defineFlow(states, {
     "ready-long-name": { process: { ...ready, mate: { ...lark, name: "Bartholomew-Maximilian" } } },
     "crew-draft": { process: { ...ready, crew } },
     "no-site": {
-      process: { ...work, at: "merged", inMainAt: at("16:31") },
+      process: { ...work, step: hqStep("merged", "in main"), at: "merged", inMainAt: at("16:31") },
       siteless: true,
     },
     checking: {
       process: {
         ...work,
+        step: hqStep("making", "checking · 1 of 2", { tone: "busy" }),
         at: "checking",
         accepted: { by: dana, at: at("16:39") },
         check: [
@@ -127,9 +133,17 @@ export default defineFlow(states, {
         ],
       },
     },
-    held: { process: { ...ready, accepts: [], heldBy: 5 } },
+    held: {
+      process: { ...ready, step: hqStep("making", "ready to accept"), accepts: [], heldBy: 5 },
+    },
     checked: { process: checked },
-    "checked-any-merger": { process: { ...checked, merger: { kind: "role", words: "a merger" } } },
+    "checked-any-merger": {
+      process: {
+        ...checked,
+        step: hqStep("checked", "accepted by Dana Novak"),
+        merger: { kind: "role", words: "a merger" },
+      },
+    },
     "github-disconnected": { process: githubDisconnected(you) },
     "github-disconnected-member": {
       process: githubDisconnected({ kind: "role", words: "an Owner or Admin" }),
@@ -137,6 +151,7 @@ export default defineFlow(states, {
     failed: {
       process: {
         ...work,
+        step: hqStep("making", "Preview build failed", { tone: "failed", waits: true }),
         at: "checking",
         accepted: { by: dana, at: at("16:31") },
         check: [{ name: "app", state: "failed" }],
@@ -148,10 +163,13 @@ export default defineFlow(states, {
         },
       },
     },
-    merged: { process: { ...work, at: "merged", inMainAt: at("16:31") } },
+    merged: {
+      process: { ...work, step: hqStep("merged", "in main"), at: "merged", inMainAt: at("16:31") },
+    },
     "merged-production": {
       process: {
         ...work,
+        step: hqStep("merged", "in main"),
         at: "merged",
         inMainAt: at("16:31"),
         stage: "done",
@@ -162,6 +180,7 @@ export default defineFlow(states, {
     "merged-releasing": {
       process: {
         ...work,
+        step: hqStep("merged", "in main"),
         at: "merged",
         inMainAt: at("16:31"),
         release: { tag: "v0.2.0", state: "running" },
@@ -169,9 +188,18 @@ export default defineFlow(states, {
       facts: facts({ production: true, release: undefined }),
     },
     live: {
-      process: { ...work, at: "live", inMainAt: at("16:31"), live: { tag: "v0.2.0" } },
+      process: {
+        ...work,
+        step: hqStep("live", "live in v0.2.0"),
+        at: "live",
+        inMainAt: at("16:31"),
+        live: { tag: "v0.2.0" },
+      },
       facts: facts({ production: true, release: undefined }),
     },
-    minimised: { process: { ...work, at: "merged", inMainAt: at("16:31") }, minimised: true },
+    minimised: {
+      process: { ...work, step: hqStep("merged", "in main"), at: "merged", inMainAt: at("16:31") },
+      minimised: true,
+    },
   },
 });

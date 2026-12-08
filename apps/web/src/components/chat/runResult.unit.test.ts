@@ -13,7 +13,7 @@ import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
   changeWorkProcess,
   workCardHead,
-  workStanding,
+  cardStanding,
 } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
@@ -62,7 +62,7 @@ function cardStop(changes: NonNullable<ResultFacts["changes"]>, number: number) 
     work.facts,
   );
   if (process === null) return null;
-  const { stop, stopName } = workStanding(process, {
+  const { stop, stopName } = cardStanding(process, {
     person: work.reader,
     now: 0,
     clock: () => "",
@@ -89,7 +89,7 @@ it("CS28: An open change's card in the conversation stands where the Work verdic
   expect(cardStop(changes, 3)).toEqual({ stop: 2, stopName: "In review" });
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts |       work: step.state, →       work: step.state ?? "making",
+// witness: apps/web/src/components/chat/runResult.logic.ts |       step, →       step: { ...step, state: step.state ?? "making" },
 it("CS29: An open change whose Work verdict is not read yet draws no stop and no step on its card, never In progress; breaks: an accepted Draft reads In progress with an Accept nobody may press until its detail arrives", () => {
   expect(cardStop({ groupId: "app", rows: [acceptedNavigation], reader }, 3)).toBeNull();
 });

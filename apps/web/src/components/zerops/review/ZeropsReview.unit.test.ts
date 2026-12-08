@@ -857,7 +857,7 @@ it("RV44: A press of a change's steps runs HQ's pinned offer for its act, Merge 
     { mate: { id: "m", name: "Wren", tint: "violet" }, owner: dana },
     {
       number: 7,
-      work: "checked",
+      step: { state: "checked", word: "", tone: "quiet", waits: false },
       record: { acceptedVersion: { acceptedBy: dana.id, acceptedAt: "2026-11-29T08:15:00Z" } },
       check: [{ name: "Preview", state: "done" }],
       merger: { kind: "person", person: dana },

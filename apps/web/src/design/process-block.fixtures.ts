@@ -5,6 +5,7 @@ import type {
   ProcessPiece,
   ProcessReader,
   ProcessSaid,
+  ProcessWorkStep,
   WorkProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 
@@ -22,6 +23,13 @@ export const theo: ProcessMate = { id: "theo", name: "Theo", tint: "sky" };
 export const pax: ProcessMate = { id: "pax", name: "Pax", tint: "coral" };
 export const eddaMate: ProcessMate = { id: "edda", name: "Edda", tint: "amber" };
 export const crew = { name: "Feature crew", lead: nell, builders: [theo, pax, eddaMate] };
+
+/** HQ's Work step of a state's change, for Dana, in the words `workStep` gives it. */
+export const hqStep = (
+  state: ProcessWorkStep["state"],
+  word: string,
+  more: Partial<Omit<ProcessWorkStep, "state" | "word">> = {},
+): ProcessWorkStep => ({ state, word, tone: "quiet", waits: false, ...more });
 
 /** Dana reads every state at a fixed moment, so waits read the same on every look. */
 export const at = (time: string) => `2026-12-06T${time}:00Z`;
@@ -106,6 +114,7 @@ export const processBlockStates = {
   "p3-draft": {
     process: {
       ...work,
+      step: hqStep("making", "ready to accept", { waits: true }),
       at: "draft",
       tookMs: 380_000,
       draft: 11,
@@ -282,6 +291,7 @@ export const processBlockStates = {
   "p58-accepted": {
     process: {
       ...crewWork,
+      step: hqStep("making", "checking", { tone: "busy" }),
       at: "checking",
       accepted,
       pullRequest,
@@ -296,6 +306,7 @@ export const processBlockStates = {
   "p59-checking": {
     process: {
       ...crewWork,
+      step: hqStep("making", "checking", { tone: "busy" }),
       at: "checking",
       accepted,
       pullRequest,
@@ -310,6 +321,7 @@ export const processBlockStates = {
   "p60-checked": {
     process: {
       ...crewWork,
+      step: hqStep("checked", "accepted by Dana Novak", { summary: "ready to merge", waits: true }),
       at: "checked",
       accepted,
       pullRequest,
@@ -322,6 +334,7 @@ export const processBlockStates = {
   "p61-merging": {
     process: {
       ...crewWork,
+      step: hqStep("checked", "merging", { tone: "busy" }),
       at: "merging",
       merge: { by: dana, at: at("15:20") },
       githubChecks: [
@@ -335,6 +348,7 @@ export const processBlockStates = {
   "p62-merged": {
     process: {
       ...crewWork,
+      step: hqStep("merged", "in main"),
       at: "merged",
       inMainAt: at("15:26"),
       onGithub: true,
@@ -404,6 +418,7 @@ export const processBlockStates = {
   "p68-live": {
     process: {
       ...crewWork,
+      step: hqStep("live", "live in v0.4.2"),
       at: "live",
       inMainAt: at("15:26"),
       onGithub: true,
