@@ -215,7 +215,7 @@ const crossingOf = (method: string, path: string) =>
 
 // witness: packages/client-runtime/src/data/adapters/hqMateTicket.ts | held.hq === hq && now() - held.at < PRIMED_TICKET_MS → held.hq === hq && now() - held.at > PRIMED_TICKET_MS
 it.effect(
-  "AD+1: Opening one Mate sends HQ only the crossings the data-path ledger lists for it: one ticket, asked ahead and taken by the attempt, one Board read across the pill's stand-in and conversation, one record per open change; breaks: an opening asks HQ again for a ticket, the Board or a change nobody needs anew",
+  "AD144: Opening one Mate sends HQ only the crossings the data-path ledger lists for it: one ticket, asked ahead and taken by the attempt, one Board read across the pill's stand-in and conversation, one record per open change; breaks: an opening asks HQ again for a ticket, the Board or a change nobody needs anew",
   () =>
     Effect.gen(function* () {
       const orgId = "org";

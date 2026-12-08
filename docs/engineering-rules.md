@@ -58,7 +58,7 @@ that repository, or from GitHub.
     inputs, tested on a table of literals; surfaces render its answer;
   - an asynchronous flow: events with typed receipts; a waiter waits on the receipt, never sleeps
     or polls;
-  - a fact another part needs: read from its one owner; no copy kept in sync;
+  - a fact another part needs: read from its one owner on one data path, which names its need (the sentence that reads it), that owner, the trigger that starts it and its bound, each gesture's crossings counted in the repository's data-path ledger; a link event never triggers a read, and no copy is kept in sync;
   - shared database capacity: one pool per kind of waiter, chosen by the door that admits the work, with no pool choice at call sites;
   - a list across many owners that no owner's read answers at its scale: one projection, a read-only index of the owners' keys, codes and times, built only from the owners' reads and replaced whole per scope at the owners' recorded version; readers take its text from the owners, and no decision reads it;
   - a message between systems: a typed contract in its owning spec, tested on recordings;
@@ -151,9 +151,9 @@ each break is caught once, at the cheapest level that can see it.
 - **A line is written outside code only when code and tests cannot say it and a named reader acts
   on it:** a contract between separately released parts; which system owns a fact or a decision,
   and why; a trust boundary; a term; a fact about a platform we do not own; steps a person
-  performs; a rule that binds changes not yet written; a limit the system deliberately keeps.
-  Never what one function, module, screen or flow does (that is the code, or a test's sentence),
-  and never a list the code or the tests already hold.
+  performs; a rule that binds changes not yet written; a limit the system deliberately keeps; a
+  flow's data paths, in a ledger that only shrinks. Never what one function, module or screen
+  does (that is the code, or a test's sentence), and never a list the code or tests already hold.
 - **A spec is the contract of one seam** between separately released parts, in the repository of
   the side that owns it. It holds only what the other side is built against: messages, values,
   refusals, version rules. It changes first, the sides follow, and recordings hold it. Behaviour
