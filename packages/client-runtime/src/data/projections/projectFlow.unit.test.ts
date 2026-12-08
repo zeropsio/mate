@@ -23,7 +23,10 @@ const key = {
 };
 
 /** Production "prod" of application "shop" running web at v1.2.3, beside an application "other". */
-function fixture(productionTag = "v1.2.3") {
+function fixture(
+  productionTag = "v1.2.3",
+  releaseOffers?: Parameters<typeof seedHqNavigation>[2]["releaseOffers"],
+) {
   const registry = AtomRegistry.make();
   const store = mountRoster(
     registry,
@@ -48,6 +51,7 @@ function fixture(productionTag = "v1.2.3") {
     },
   );
   seedHqNavigation(store, "org", {
+    ...(releaseOffers === undefined ? {} : { releaseOffers }),
     structure: {
       ungrouped: [],
       apps: [
@@ -283,20 +287,25 @@ it("PJ51: An accepted release keeps production releasing until HQ publishes its 
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/projectFlow.ts | key.permission === undefined ? [] : [[appId, key.permission]] → key.review === undefined ? [] : [[appId, key.permission]]
+// witness: packages/client-runtime/src/data/projections/projectFlow.ts | permissions: new Map([[appId, permission]]), → permissions: new Map(key.review === undefined ? [] : [[appId, permission]]),
 it("PJ173: A flow read without planning a release carries HQ's answer to whether the person may release; breaks: Review release is offered on no page but the release's own review", () => {
-  const { store } = fixture();
-  const permission = (answer: { readonly allowed: true } | undefined) =>
-    projectFlow.derive(readsOfState(store.state()), { ...key, permission: answer })?.release
-      .permission;
-  expect(permission({ allowed: true })).toEqual({ allowed: true });
-  expect(permission(undefined)).toBeUndefined();
+  const offered = fixture("v1.2.3", {
+    shop: {
+      gate: { allow: true },
+      head: SHA,
+      suggestion: "v1.2.4",
+      summary: { subjects: [], total: 0, changeCount: 0, more: 0, atLeast: false },
+      inFlight: null,
+    },
+  });
+  expect(offered.read()?.release.permission).toEqual({ allowed: true });
+  expect(fixture().read()?.release.permission).toMatchObject({ allowed: false });
 });
 
 // witness: packages/client-runtime/src/data/families/hqNavigation.ts | row.releaseOffer === undefined → row.releaseOffer === null
 it("PJ192: An application read that leaves its release offer unsaid keeps the release offered until HQ withdraws it", () => {
   const { registry, store } = fixture("v0.1.0");
-  const atom = store.data.project(projectFlow, { ...key, permission: { allowed: true } });
+  const atom = store.data.project(projectFlow, key);
   const read = () => registry.get(atom)!;
   const { change } = Schema.decodeUnknownSync(ChangeMetadataResponse)(
     recordedValue("GET /api/apps/:appId/changes/:repo/:n/metadata 200", "mate-hq/change.merged"),

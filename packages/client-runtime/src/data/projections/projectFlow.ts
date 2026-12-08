@@ -13,6 +13,7 @@ import {
 } from "../../zerops/work/placeLine.ts";
 import { knownPresentation } from "../../zerops/knowledge/presentation.ts";
 import { hqRefusalWords } from "../../zerops/hq/index.ts";
+import { releaseGateOf } from "../../zerops/appOffers.ts";
 import type { GroupStopProject } from "../../zerops/groupDeploys.ts";
 import type { ZeropsOrganization } from "../../zerops/api/account.ts";
 import { hqAppsScope } from "../families/hqNavigation.ts";
@@ -101,11 +102,6 @@ interface ProjectFlowKey {
   readonly appId: string;
   readonly hqAddress: string | undefined;
   readonly viewer: ZeropsOrganization | undefined;
-  /**
-   * HQ's rule for this person releasing the application, in its words; `undefined` while it is not
-   * decided. On every flow, planned or not: each door to a release asks it.
-   */
-  readonly permission?: ZeropsProjectFlow["release"]["permission"];
   readonly review?: { readonly live: ReleaseLive } | undefined;
 }
 
@@ -234,6 +230,13 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       const accepted = acceptedReleaseOf(read.operation(requestId));
       if (accepted?.orgId === orgId) acceptedRelease = accepted.tag;
     }
+    // HQ's rule for this person releasing the application, in its words, with who merges by name
+    // where its merge limit holds a release: on every flow, as each door to a release asks it.
+    const people = zeropsPeople(read, orgId);
+    const permission = releaseGateOf(app, {
+      mergers: app.mergers ?? undefined,
+      nameOf: (userId) => people.get(userId)?.called,
+    });
     const flow = joinProjectFlows({
       groups: [{ groupId: appId }],
       navigationOffers: { [appId]: app.releaseOffer },
@@ -244,7 +247,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       repos: new Map(detail.repos === undefined ? [] : [[appId, detail.repos]]),
       recipes: new Map(recipe === undefined ? [] : [[appId, recipe]]),
       review: key.review !== undefined,
-      permissions: new Map(key.permission === undefined ? [] : [[appId, key.permission]]),
+      permissions: new Map([[appId, permission]]),
       live: new Map(key.review === undefined ? [] : [[appId, key.review.live]]),
       changes: changes ?? null,
       changesFailure: unavailable ? HQ_CHANGES_UNANSWERED : undefined,

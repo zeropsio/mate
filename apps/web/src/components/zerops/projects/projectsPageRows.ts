@@ -3,12 +3,7 @@ import { mateStatusOf, mateStatusWords } from "@t3tools/client-runtime/data/mate
 import { formatDayAwareTimestamp, formatUpcomingTimestamp } from "~/timestampFormat";
 /** Projects presentation joins each row's keyed owner evidence, independently of its neighbors. */
 import { useAtomValue } from "@effect/atom-react";
-import {
-  applicationPlacesAtom,
-  accountReadsAtom,
-  projectSummary,
-  mateSignIn,
-} from "@t3tools/client-runtime/data";
+import { accountReadsAtom, projectSummary, mateSignIn } from "@t3tools/client-runtime/data";
 import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
 import { groupFlow, type CanonicalGroupTreeView } from "@t3tools/client-runtime/zerops";
 import { changeStandingLine, type StandingReader } from "@t3tools/client-runtime/zerops";
@@ -30,7 +25,7 @@ import {
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { mateConversationsReadAtom } from "~/zerops/useMenuMateReadings";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
-import type { ProjectFlows, useStopDeploymentsShown } from "~/zerops/projectFlows";
+import { applicationFlowAtom, type ProjectFlows } from "~/zerops/projectFlows";
 
 type Row = ProjectsFlowGroup<ZeropsCandidatePresentation>;
 
@@ -49,7 +44,6 @@ export function overviewStandingRows(
 interface ProjectsRowsInput {
   readonly groups: CanonicalGroupTreeView<ZeropsCandidatePresentation>["groups"];
   readonly flows: ProjectFlows;
-  readonly deployments: ReturnType<typeof useStopDeploymentsShown>;
   readonly lines: ReadonlyMap<string, string | undefined>;
 }
 
@@ -98,10 +92,8 @@ export function projectsRowsAtom(input: ProjectsRowsInput, viewer?: string) {
         groupFlowInputOf({
           groupId: group.groupId,
           members,
-          flow: reads,
-          deployments: input.deployments,
+          flow: get(applicationFlowAtom(group.groupId)),
           pending: group.pending,
-          places: get(applicationPlacesAtom(group.groupId)).places,
         }),
       );
       const statuses = environments.flatMap(({ item }, index) => {
@@ -181,11 +173,11 @@ export function projectsRowsAtom(input: ProjectsRowsInput, viewer?: string) {
 }
 
 export function useProjectsPageRows(input: ProjectsRowsInput): ReadonlyArray<Row> {
-  const { groups, flows, deployments, lines } = input;
+  const { groups, flows, lines } = input;
   const viewer = useZeropsSessionOptional()?.user?.id;
   const atom = useMemo(
-    () => projectsRowsAtom({ groups, flows, deployments, lines }, viewer),
-    [groups, flows, deployments, lines, viewer],
+    () => projectsRowsAtom({ groups, flows, lines }, viewer),
+    [groups, flows, lines, viewer],
   );
   return useAtomValue(atom);
 }

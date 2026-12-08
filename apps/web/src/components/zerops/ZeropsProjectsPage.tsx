@@ -1523,7 +1523,6 @@ export function ZeropsProjectsContent({
   const flowGroups = useProjectsPageRows({
     groups: projectGroups,
     flows: projectFlow,
-    deployments,
     lines: groupLines,
   });
   // The overview's filter (`overviewKeeps`): what waits on the viewer is the menu's own list

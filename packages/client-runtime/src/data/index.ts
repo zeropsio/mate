@@ -675,6 +675,12 @@ export {
   projectApplications,
   projectSummary,
 } from "./projections/projectFlow.ts";
+export {
+  applicationFlow,
+  UNREAD_APPLICATION_FLOW,
+  type ApplicationFlow,
+  type ApplicationFlowKey,
+} from "./projections/applicationFlow.ts";
 
 export { hqProjectPerson } from "./projections/hqProjectPeople.ts";
 export * from "./families/mateEngine.ts";

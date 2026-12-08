@@ -5,8 +5,6 @@
  */
 
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
-import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
-import type { UnreadEnvironment } from "@t3tools/client-runtime/zerops/hq";
 import { mateParts, type MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 import {
   deployWord,
@@ -14,37 +12,29 @@ import {
   STAGE_SETTING_UP,
   firstDeployTone,
   hasMate,
-  projectNameInApp,
-  releaseContentsSummary,
-  type CanonicalEnvironmentRow as EnvironmentRow,
   type FlowPullRequest,
-  type Moved,
-  type GroupEnvironmentTier,
   type GroupFlowComing,
   type GroupFlowInput,
   type GroupFlowPreview,
   type GroupFlowStop,
   type GroupFlowStopState,
   type GroupRowTone,
-  type PlatformService,
-  type ReleaseGate,
-  type ZeropsEnvironmentRole,
   type ZeropsEnvironmentServices,
   type ZeropsGroupPendingMember,
   type ZeropsPublicRoute,
 } from "@t3tools/client-runtime/zerops";
-import {
-  CHECKING_WHAT_RUNS,
-  NOTHING_DEPLOYED,
-  type Deployment,
-} from "@t3tools/client-runtime/zerops/flow";
+import { CHECKING_WHAT_RUNS, NOTHING_DEPLOYED } from "@t3tools/client-runtime/zerops/flow";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
-import { activityOfNow, mateFaceFor, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
+import {
+  activityOfNow,
+  mateFaceFor,
+  type ApplicationFlow,
+  type ZeropsAgentActivity,
+} from "@t3tools/client-runtime/data";
 import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
-import type { ApplicationPlace } from "@t3tools/client-runtime/data/projections/place";
 import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
 import {
   COMING_UP_LINE,
@@ -383,12 +373,7 @@ export function stopLine(stop: GroupFlowStop): {
 
 /** One Zerops project of a group, as the page already holds it. */
 interface GroupMemberFacts {
-  readonly projectStatus?: string | undefined;
-  readonly services?: ReadonlyArray<PlatformService> | undefined;
   readonly projectId: string;
-  readonly role: ZeropsEnvironmentRole | undefined;
-  /** Its name under its application (`projectNameInApp`). */
-  readonly name: string;
   /** Present where a Mate lives (`mateRow.mate`). */
   readonly mate:
     | {
@@ -433,10 +418,7 @@ type GroupMemberCandidate = ZeropsCandidate & {
  * that no activity is known to mean nobody has spoken to it.
  */
 export function groupMemberFactsOf<T extends GroupMemberCandidate>(
-  environments: ReadonlyArray<{
-    readonly item: T;
-    readonly role: ZeropsEnvironmentRole | undefined;
-  }>,
+  environments: ReadonlyArray<{ readonly item: T }>,
   activityOf: (item: T) => ZeropsAgentActivity | undefined,
   conversationsRead: (item: T) => boolean,
   /** Each project's row (`mateRow`), by its id; none while unread. */
@@ -444,16 +426,12 @@ export function groupMemberFactsOf<T extends GroupMemberCandidate>(
     projectId: string,
   ) => Pick<MateRowFacts, "mate" | "up" | "actsForViewer" | "name"> | undefined,
 ): ReadonlyArray<GroupMemberFacts> {
-  return environments.map(({ item, role }) => {
+  return environments.map(({ item }) => {
     const activity = activityOfNow(activityOf(item));
     const row = rowOf(item.project.id);
     const connected = row?.up === true;
     return {
-      projectStatus: item.project.status,
-      services: item.services?.statuses,
       projectId: item.project.id,
-      role,
-      name: projectNameInApp(item.project),
       mate:
         row?.mate === true
           ? {
@@ -479,31 +457,6 @@ export function groupMemberFactsOf<T extends GroupMemberCandidate>(
       controlPlane: item.service?.name,
     };
   });
-}
-
-/** The part of a group's project flow `groupFlow` reads. */
-export interface GroupFlowReads {
-  /** The Mate tier as `main` holds it (`servicePairs`); `undefined` while unread. */
-  readonly mateTier?: string | undefined;
-  readonly environments: ReadonlyArray<EnvironmentRow>;
-  readonly ladder?: { readonly mainStages: ReadonlyArray<Pick<EnvironmentRow, "id">> } | undefined;
-  /** Environments HQ sent that this build cannot read; absent where the menu holds none. */
-  readonly unreadEnvironments?: ReadonlyArray<UnreadEnvironment>;
-  readonly pullRequests: ReadonlyArray<FlowPullRequest>;
-  readonly merged: ReadonlyArray<FlowPullRequest>;
-  readonly release: {
-    readonly gate: ReleaseGate;
-    readonly suggestion: string;
-    /** The release on its way; the menu, which is told only whether Release is offered, has none. */
-    readonly inFlight?: string | undefined;
-    /** What it would put live, per comparison HQ answered (`Moved`). */
-    readonly contents: ReadonlyArray<Moved>;
-    readonly summary?: GroupFlowInput["release"]["summary"];
-    /** Production's services whose commit cannot be told. */
-    readonly untold: ReadonlyArray<string>;
-  };
-  /** Its production deployed outside Mate, from its environment list (`ZeropsProjectFlow.outside`). */
-  readonly outside?: HqOutsideEnvironment | undefined;
 }
 
 /**
@@ -532,57 +485,23 @@ function mateRowParts(
   };
 }
 
-/** A release is not offered on a flow nobody has read: there is no gate to open. */
-const FLOW_NOT_READ: ReleaseGate = {
-  allowed: false,
-  reason: "This project has not been read yet.",
-};
-
-const STOP_TIER: Partial<Record<ZeropsEnvironmentRole, GroupEnvironmentTier>> = {
-  stage: "stage",
-  prod: "production",
-};
-
-/** What `groupFlow` is told of a release: how many changes it would put live, and how sure. */
-function releaseInputOf(release: GroupFlowReads["release"]): GroupFlowInput["release"] {
-  const { total, atLeast } = release.summary ?? releaseContentsSummary(release.contents);
-  return {
-    gate: release.gate,
-    suggestion: release.suggestion,
-    waiting: total,
-    summary: release.summary,
-    waitingAtLeast: atLeast,
-    untold: release.untold,
-    inFlight: release.inFlight,
-  };
-}
-
 /**
- * `groupFlow`'s input, from what the page holds: the group tree's members and
- * its creations under way, the account-wide project flow (`undefined` while
- * unread) and the platform's pushed deployments.
+ * `groupFlow`'s input: the application's flow as the store answers it (`applicationFlow`), with the
+ * group tree's Mates and its creations under way.
  *
- * What `main` holds is not read here (`mainHasCode`, `mainHead` stay
- * `undefined`), nor anywhere else: a merged code change is the page's one
- * proof of code.
+ * What `main` holds is not read (`mainHasCode`, `mainHead` stay `undefined`), here or anywhere
+ * else: a merged code change is the page's one proof of code.
  */
 export function groupFlowInputOf(input: {
   readonly groupId: string;
   readonly members: ReadonlyArray<GroupMemberFacts>;
-  readonly flow: GroupFlowReads | undefined;
-  /** `undefined` where the platform's pushed answer is not held at all: every stop unread. */
-  readonly deployments: ReadonlyMap<string, Shown<Deployment>> | undefined;
+  readonly flow: ApplicationFlow;
   /** The group's creations under way (the group tree's `pending`). */
   readonly pending: ReadonlyArray<ZeropsGroupPendingMember>;
-  /** The application's places (`applicationPlaces`); `undefined` while HQ has not told them. */
-  readonly places: ReadonlyArray<ApplicationPlace> | undefined;
 }): GroupFlowInput {
-  const { flow } = input;
-  // A stop's addresses are its place's doors: HQ says which places exist, the projection where each answers.
-  const addressesOf = (environmentId: string | undefined) =>
-    input.places?.find((place) => place.environmentId === environmentId)?.doors ?? [];
-  const listedIds = new Set(input.members.map((member) => member.projectId));
+  const { mateTier, ...flow } = input.flow;
   return {
+    ...flow,
     groupId: input.groupId,
     mates: input.members.flatMap((member) =>
       member.mate === undefined
@@ -591,7 +510,7 @@ export function groupFlowInputOf(input: {
             {
               projectId: member.projectId,
               name: member.mate.name,
-              ...mateRowParts(member, flow?.mateTier),
+              ...mateRowParts(member, mateTier),
               waiting: member.mate.waiting,
               ...(member.mate.failed === true ? { failed: true } : {}),
               ...(member.mate.working === true ? { working: true } : {}),
@@ -601,57 +520,7 @@ export function groupFlowInputOf(input: {
             },
           ],
     ),
-    pullRequests: flow?.pullRequests ?? [],
-    merged: flow?.merged ?? [],
-    mainStages: flow?.ladder?.mainStages,
-    stops: [
-      ...input.members.flatMap((member) => {
-        const tier = member.role === undefined ? undefined : STOP_TIER[member.role];
-        if (tier === undefined) return [];
-        const row = flow?.environments.find(
-          (entry) => entry.target.kind === "zerops" && entry.target.projectId === member.projectId,
-        );
-        return [
-          {
-            id: row?.id ?? member.projectId,
-            projectStatus: member.projectStatus,
-            services: member.services,
-            name: row?.name ?? member.name,
-            tier,
-            row,
-            deployment: input.deployments?.get(member.projectId),
-            addresses: addressesOf(row?.id),
-          },
-        ];
-      }),
-      // An environment HQ records that no member of the group tree stands for — delivered to a Git
-      // branch, or a Zerops project the account does not list — is its row alone, as the project's
-      // *Environments* draws it.
-      ...(flow?.environments ?? []).flatMap((row) => {
-        const { target } = row;
-        if (target.kind === "zerops" && listedIds.has(target.projectId)) return [];
-        return [
-          {
-            id: row.id,
-            name: row.name,
-            tier: row.tier,
-            row,
-            deployment:
-              target.kind === "zerops" ? input.deployments?.get(target.projectId) : undefined,
-            addresses: addressesOf(row.id),
-          },
-        ];
-      }),
-    ],
-    release:
-      flow === undefined
-        ? { gate: FLOW_NOT_READ, suggestion: "", waiting: 0, waitingAtLeast: false, untold: [] }
-        : releaseInputOf(flow.release),
-    mainHasCode: undefined,
-    mainHead: undefined,
     pending: input.pending,
-    unread: flow?.unreadEnvironments ?? [],
-    outside: flow?.outside === undefined ? undefined : { addresses: addressesOf(flow.outside.id) },
   };
 }
 

@@ -7,7 +7,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   accountReadsAtom,
+  applicationFlow,
   appEnvironments,
+  demandOf,
+  UNREAD_APPLICATION_FLOW,
+  type AccountReads,
+  type ApplicationFlow,
+  type ApplicationFlowKey,
   shownHqAppChangesAtom,
   shownHqNavigationAtom,
   type AppEnvironmentsRead,
@@ -66,12 +72,10 @@ import {
   type ReleaseLive,
   type ReleasePlan,
 } from "@t3tools/client-runtime/data";
-import { releaseGateOf } from "@t3tools/client-runtime/zerops/appOffers";
 import { useHqAppDetailHold, useHqAppRecipes, useHqAppReleases } from "./useHqAppDetail";
 import { useReleaseComparisons } from "./useReleaseComparisons";
 import { useProjection, useProjectsServices } from "./ZeropsAccountData";
 import { useZeropsSession } from "./ZeropsSessionProvider";
-import { usePersonNames } from "./useZeropsMateOwners";
 
 export type {
   CanonicalProjectFlow as ZeropsProjectFlow,
@@ -116,6 +120,48 @@ const NO_APPS: ReadonlyArray<string> = [];
 
 /** The applications a surface draws: those named, or every one HQ's navigation lists. */
 export type FlowApps = ReadonlyArray<string> | "every";
+
+/**
+ * One application's flow as `groupFlow` reads it (`applicationFlow`), in the organization the
+ * mounted account shows: what each of its stops names to read is held while a surface draws it.
+ */
+export const applicationFlowAtom = Atom.family((appId: string) => {
+  const keyOf = (account: AccountReads | null): ApplicationFlowKey | null =>
+    account === null || account.organization === null
+      ? null
+      : {
+          organization: account.organization,
+          appId,
+          hqAddress: configuredHq().address,
+          viewer: account.viewer,
+        };
+  const demand = Atom.make((get) => {
+    const account = get(accountReadsAtom);
+    const key = keyOf(account);
+    if (account === null || key === null) return;
+    for (const read of get(account.data.project(demandOf(applicationFlow), key)))
+      get.onObserved(() => account.demandDetail(read));
+  });
+  return Atom.make((get): ApplicationFlow => {
+    get(demand);
+    const account = get(accountReadsAtom);
+    const key = keyOf(account);
+    return account === null || key === null
+      ? UNREAD_APPLICATION_FLOW
+      : get(account.data.project(applicationFlow, key));
+  }).pipe(Atom.withLabel(`data:application-flow:${appId}`));
+});
+
+/** Every application's flow in the organization shown, by application id (`applicationFlowAtom`). */
+export const shownApplicationFlowsAtom = Atom.make(
+  (get): ReadonlyMap<string, ApplicationFlow> =>
+    new Map(
+      (get(shownHqNavigationAtom).structure?.apps ?? []).map((app) => [
+        app.id,
+        get(applicationFlowAtom(app.id)),
+      ]),
+    ),
+).pipe(Atom.withLabel("data:shown-application-flows"));
 
 /** The address of the HQ this build names. */
 export function useHqAddress(): string {
@@ -340,19 +386,6 @@ export function useCompactProjectFlows(
   const navigation = useFlowNavigation(orgId ?? null);
   const hqAddress = navigation.hqAddress;
   const appKey = apps === "every" ? null : apps.join("\n");
-  // HQ's rule for this person releasing each application, in its words; who merges, by name, where
-  // a release to Git is held by the application's merge limit. On every flow, whether or not its
-  // page plans a release: each door to one asks it (`releaseOffered`).
-  const hqStructure = useAtomValue(hqNavigationAtom);
-  const told = hqStructure.orgId === orgId ? hqStructure.structure?.apps : undefined;
-  const nameOf = usePersonNames(orgId);
-  const permissions = useMemo(
-    () =>
-      new Map(
-        (told ?? []).map((app) => [app.id, releaseGateOf(app, { mergers: app.mergers, nameOf })]),
-      ),
-    [nameOf, told],
-  );
   const atom = useMemo(
     () =>
       Atom.make((get): ProjectFlows => {
@@ -380,7 +413,6 @@ export function useCompactProjectFlows(
               appId,
               hqAddress,
               viewer: session.activeOrganization ?? undefined,
-              permission: permissions.get(appId),
               review: reviews?.get(appId),
             }),
           );
@@ -403,7 +435,6 @@ export function useCompactProjectFlows(
       session.activeOrganization,
       hqAddress,
       appKey,
-      permissions,
       reviews,
       navigation,
     ],

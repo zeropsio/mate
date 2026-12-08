@@ -2,7 +2,8 @@ import { Atom } from "effect/reactivity";
 import {
   changeWorkKey,
   type PublicAddress,
-  shownApplicationPlacesAtom,
+  type ApplicationFlow,
+  UNREAD_APPLICATION_FLOW,
   workReference,
   type NeedsYouItem,
 } from "@t3tools/client-runtime/data";
@@ -181,7 +182,7 @@ import { mateBirthFace, type ZeropsAgentActivity } from "@t3tools/client-runtime
 import { useBuildsUnderWay } from "~/zerops/ZeropsAccountData";
 import { type HqOutage } from "~/zerops/hqNavigation";
 import type { MateComing, MenuTree } from "@t3tools/client-runtime/data";
-import { useStopDeploymentsShown } from "~/zerops/projectFlows";
+import { shownApplicationFlowsAtom, useStopDeploymentsShown } from "~/zerops/projectFlows";
 import { useNeedsYou, useNeedsYouByMate } from "~/zerops/useNeedsYou";
 import { useStopDeploymentDemand } from "~/zerops/accountForge";
 import { findInventoryProjectRef, useInventoryRead } from "~/zerops/inventoryContext";
@@ -313,11 +314,7 @@ import {
   type SidebarJumpIndex,
 } from "./JumpBox.logic";
 import { movedAnnouncement, useProjectReorder } from "./SidebarProjectReorder";
-import {
-  groupFlowInputOf,
-  groupMemberFactsOf,
-  type GroupFlowReads,
-} from "./projects/projectsView.logic";
+import { groupFlowInputOf, groupMemberFactsOf } from "./projects/projectsView.logic";
 import type { HeadingLineInput } from "./SidebarHeadingLine.logic";
 
 /** What the client holds per environment, when it holds anything. */
@@ -364,31 +361,6 @@ function groupIdOf(
   )?.id;
 }
 
-/**
- * One project's flow as `groupFlowInputOf` reads it — the projects page's
- * own input — from what the menu holds. Only whether a release is offered
- * reaches this menu, not the gate's reason; `groupFlow` decides on the
- * former alone. The release on its way does, so production says it.
- */
-function groupFlowReadsOf(flow: SidebarProjectFlow): GroupFlowReads {
-  return {
-    mateTier: flow.mateTier,
-    environments: [...flow.environments.values()],
-    ladder: flow.ladder,
-    pullRequests: flow.pullRequests,
-    merged: flow.merged ?? [],
-    outside: flow.outside,
-    release: {
-      gate: flow.releaseOffered ? { allowed: true } : { allowed: false, reason: "" },
-      suggestion: flow.releaseTag ?? "",
-      inFlight: flow.releaseInFlight,
-      contents: flow.releaseContents ?? [],
-      summary: flow.releaseSummary,
-      untold: flow.releaseUntold ?? [],
-    },
-  };
-}
-
 /** No production service whose commit cannot be told. */
 const NO_UNTOLD: ReadonlyArray<string> = [];
 /** No Mate HQ is making here. */
@@ -405,7 +377,7 @@ export interface SidebarProjectFlow {
   readonly repos?: ReadonlyArray<import("@t3tools/shared/hqChanges").RepoListEntry> | undefined;
   readonly changeStandings?: ReadonlyArray<HqNavigationChange> | undefined;
   readonly environments: ReadonlyMap<string, EnvironmentRow>;
-  readonly ladder?: GroupFlowReads["ladder"];
+  readonly ladder?: CanonicalProjectFlow["ladder"];
   readonly stageEnvironments?: ReadonlyArray<CanonicalProjectFlow["stageEnvironments"][number]>;
   readonly releaseOffered: boolean;
   /** How many changes the offered release carries (HQ's `release.carries`). */
@@ -422,7 +394,7 @@ export interface SidebarProjectFlow {
    * What a release would carry, per production service: how many changes wait
    * for production, the count the production chip wears.
    */
-  readonly releaseSummary?: GroupFlowReads["release"]["summary"];
+  readonly releaseSummary?: ApplicationFlow["release"]["summary"];
   readonly releaseContents?: ReadonlyArray<Moved> | undefined;
   /** The Mate tier as `main` holds it, which pairs each Mate's previews (`servicePairs`). */
   readonly mateTier?: string | undefined;
@@ -1167,7 +1139,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   // What each stop runs, read once per render and handed to `groupFlow`, so
   // the chip and the page never read two different answers for one project.
   const deployments = useStopDeploymentsShown();
-  const placesByApp = useAtomValue(shownApplicationPlacesAtom);
+  const flowsByApp = useAtomValue(shownApplicationFlowsAtom);
 
   // Until the rows below are drawn, the jump box finds nothing here.
   jumpIndex.current = EMPTY_JUMP_INDEX;
@@ -1397,10 +1369,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           (item) => getConversationsRead?.(item) === true,
           (projectId) => mateFacts[projectId],
         ),
-        flow: flow === undefined ? undefined : groupFlowReadsOf(flow),
-        deployments,
+        flow: flowsByApp.get(id) ?? UNREAD_APPLICATION_FLOW,
         pending: group?.pending ?? [],
-        places: placesByApp.get(id)?.places,
       }),
     );
     // Production and its stages are the project's places: what goes wrong with them rises to its

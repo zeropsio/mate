@@ -148,7 +148,7 @@ export const hqEnvironmentOffers = {
 >;
 
 /** The ids a navigation scope lists, each with its value. */
-function listed<F extends "hqApp" | "placement">(
+export function listed<F extends "hqApp" | "placement">(
   read: ProjectionReads,
   family: F,
   scope: Parameters<ProjectionReads["members"]>[0],

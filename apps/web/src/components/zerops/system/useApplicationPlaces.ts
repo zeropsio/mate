@@ -6,8 +6,8 @@ import {
 /**
  * One application's places and its next release, read through the same data-layer hooks the
  * overview reads every application with, for one: the Mates' listing, the inventory's groups, the
- * application's flow, the platform's deployments — joined into its row (`useProjectsPageRows`) and
- * said by the overview card's own place line.
+ * application's flow (`applicationFlow`) — read into its row (`useProjectsPageRows`) — and the
+ * platform's deployments, said by the overview card's own place line.
  */
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { CanonicalGroup, GroupFlow } from "@t3tools/client-runtime/zerops";
@@ -95,7 +95,7 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
   );
   const flows = useCompactProjectFlows(useMemo(() => (groupId === "" ? [] : [groupId]), [groupId]));
   const deployments = useStopDeploymentsShown();
-  const rows = useProjectsPageRows({ groups, flows, deployments, lines: NO_LINES });
+  const rows = useProjectsPageRows({ groups, flows, lines: NO_LINES });
   const entry = rows[0];
   const read = flows.flows.get(groupId);
   const work = useAppWork(groupId || null);
