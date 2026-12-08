@@ -1,6 +1,7 @@
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
+import { makeHqApi } from "../../zerops/hq/client.ts";
 import {
   hqAppsScope,
   placementsScope,
@@ -268,6 +269,81 @@ it("AD141: An application's Board demanded again at the Board revision its held 
     expect(sentAt).toEqual([17, 18]);
     conversation();
   } finally {
+    sources.close();
+    store.close();
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}?with=review`, → `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}`,
+it("AD145: A chapter naming a task the Board's read does not hold reads that task's own record once, never the whole Board again, and a done task whose change is still open reads In review; breaks: each chapter of an older task reads the whole Board a second time, or shows Done while its change waits for review", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  /** What HQ was asked, as its paths and queries. */
+  const asked: Array<string> = [];
+  const old = { ...task("old", "done", 7), endedAt: "2026-11-01T12:00:00Z" };
+  // HQ as S20a states it: the detail reads `review` for a done task with an open change only to a
+  // reader that says `with=review`; an id the application holds no task for is `task_not_found`.
+  const api = makeHqApi({
+    address: "https://hq.invalid",
+    orgId: APP.orgId,
+    fetch: (input) => {
+      const url = new URL(input);
+      asked.push(`${url.pathname}${url.search}`);
+      if (url.pathname === `/api/apps/${APP.appId}/tasks`)
+        return Promise.resolve(Response.json({ tasks: [task("live", "queued", 1)] }));
+      if (url.pathname === `/api/apps/${APP.appId}/tasks/old`)
+        return Promise.resolve(
+          Response.json({
+            task: {
+              ...old,
+              state: url.searchParams.getAll("with").includes("review") ? "review" : "done",
+            },
+          }),
+        );
+      return Promise.resolve(
+        Response.json({ code: "not_found", reason: "task_not_found" }, { status: 404 }),
+      );
+    },
+    accessToken: () => Promise.reject(new Error("v6")),
+    openSocket: () => {
+      throw new Error("v7");
+    },
+    now: () => 0,
+    kept: {
+      read: () => ({ token: "v8", expiresAtMs: Number.MAX_SAFE_INTEGER }),
+      keep: () => {},
+      forget: () => {},
+    },
+  });
+  const sources = makeTaskSourceSettings({ store, api, makeId: () => "v5" });
+  const fact = <F extends "hqAppTasks" | "hqAppNamedTasks">(family: F) =>
+    readsOfState(store.state()).fact(family, settingId(APP));
+  const board = sources.demandApp("hqAppTasks", APP);
+  const chapters = [sources.wantTask(APP, "old"), sources.wantTask(APP, "gone")];
+  try {
+    await until(store, () => fact("hqAppTasks").kind === "known");
+    const named = sources.demandApp("hqAppNamedTasks", APP);
+    await until(store, () => {
+      const held = fact("hqAppNamedTasks");
+      return held.kind === "known" && held.value.asked.length > 0;
+    });
+    const held = fact("hqAppNamedTasks");
+    expect(held.kind === "known" ? held.value : null).toEqual({
+      asked: ["gone", "old"],
+      tasks: [{ ...old, state: "review" }],
+    });
+    expect(asked.filter((path) => path.startsWith(`/api/apps/${APP.appId}/tasks?`))).toHaveLength(
+      1,
+    );
+    expect(asked.filter((path) => path.startsWith(`/api/apps/${APP.appId}/tasks/`)).sort()).toEqual(
+      [
+        `/api/apps/${APP.appId}/tasks/gone?with=review`,
+        `/api/apps/${APP.appId}/tasks/old?with=review`,
+      ],
+    );
+    named();
+  } finally {
+    for (const release of chapters) release();
+    board();
     sources.close();
     store.close();
   }

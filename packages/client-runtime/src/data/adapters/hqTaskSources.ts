@@ -66,6 +66,7 @@ type TaskSourceApi = TaskSourceWrites &
     | "webhooks"
     | "schedules"
     | "appTasks"
+    | "appTask"
     | "github"
     | "snoozes"
   >;
@@ -158,12 +159,13 @@ export function makeTaskSourceSettings(options: {
           return api.appTasks(appId, signal);
         case "hqAppNamedTasks": {
           const asked = "appId" in key ? namedAsk(key) : [];
-          if (asked.length === 0) return Promise.resolve({ asked: [], tasks: [] });
-          // HQ answers its Board beside them: only the tasks asked are kept, the Board's read holds the rest.
-          return api.appTasks(appId, signal, asked).then((tasks) => ({
-            asked,
-            tasks: tasks.filter((task) => asked.includes(task.id)),
-          }));
+          // Each task by its own record (S20a detail), never the whole Board again beside it.
+          return Promise.all(asked.map((taskId) => api.appTask(appId, taskId, signal))).then(
+            (answers) => ({
+              asked,
+              tasks: answers.filter((task): task is HqAppTask => task !== null),
+            }),
+          );
         }
       }
     };

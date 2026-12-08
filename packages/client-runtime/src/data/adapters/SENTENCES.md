@@ -1,4 +1,4 @@
-next: AD145
+next: AD146
 
 - AD128 — An inventory reread refreshes projects and services once on their open receiver and keeps demanded details live
 - AD129 — A project's membership pushes list a birth and let its owner's deletion end an unopened arrival, even before its first row is read
@@ -130,3 +130,4 @@ next: AD145
 - AD141 — An application's Board demanded again at the Board revision its held read was sent at is not read again, and is read again once the revision moves; breaks: each opening of a Mate, its pill handed from the stand-in to the conversation, reads the whole Board two or three times
 - AD142 — A change's record asked before its application's change list arrived is read once: the list's arrival does not send the read again; breaks: each opening of a Mate with an open change asks HQ for that change twice
 - AD144 — Opening one Mate sends HQ only the crossings the data-path ledger lists for it: one ticket, asked ahead and taken by the attempt, one Board read across the pill's stand-in and conversation, one record per open change; breaks: an opening asks HQ again for a ticket, the Board or a change nobody needs anew
+- AD145 — A chapter naming a task the Board's read does not hold reads that task's own record once, never the whole Board again, and a done task whose change is still open reads In review; breaks: each chapter of an older task reads the whole Board a second time, or shows Done while its change waits for review
