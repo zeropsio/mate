@@ -77,22 +77,24 @@ const offers = {
 } as const;
 
 function row({
-  state = "mate-page",
+  opens = "mate-page",
   ...props
 }: Omit<ComponentProps<typeof SettingsMateRow>, "render"> & {
-  readonly state?: string | null;
+  readonly opens?: string | null;
 }) {
-  return state === null ? (
+  return opens === null ? (
     <SettingsMateRow {...props} key={props.name} />
   ) : (
-    <SettingsMateRow {...props} key={props.name} render={<a href={`?state=${state}`} />} />
+    <SettingsMateRow {...props} key={props.name} render={<a href={`?state=${opens}`} />} />
   );
 }
 
 const amosRow = {
   name: "Amos",
   face: amos,
-  line: mateListLines.ready,
+  state: mateListLines.ready,
+  meta: "Claude Code signed in · v0.16.480",
+  time: "1h",
 };
 const pax = { tint: "coral", state: "idle" } as const;
 function vault() {
@@ -255,38 +257,59 @@ export default defineFlow<
         row({
           name: "Wren",
           face: { tint: "olive", state: "closed" },
-          line: mateListLines.offline,
+          state: mateListLines.offline,
+          meta: "Claude Code signed in · v0.16.480",
+          time: "3d",
         }),
         row(amosRow),
         row({
           name: "Juno",
           face: { tint: "sky", state: "idle" },
-          line: mateListLines.needsYou,
+          state: mateListLines.needsYou,
+          meta: "Claude Code and Codex signed in · v0.16.480",
+          time: "now",
         }),
         row({
           name: "Finch",
           face: { tint: "amber", state: "idle" },
-          line: mateListLines.working,
-          owner: "Jonah’s",
-          version: "0.16.470",
+          state: mateListLines.working,
+          meta: "Jonah’s · Claude Code signed in · v0.16.470",
+          time: "4m",
         }),
         row({
           name: "Lark",
           face: { tint: "violet", state: "idle" },
-          line: mateListLines.waitsOnOwner,
-          owner: "Jan’s",
+          state: mateListLines.waitsOnOwner,
+          meta: "Jan’s · Codex signed in · v0.16.480",
+          time: "2h",
+        }),
+        row({
+          name: "Pip",
+          face: { tint: "coral", state: "idle" },
+          state: mateListLines.running,
+          meta: "Anya’s · Claude Code signed in · v0.16.480",
+          time: "5d",
+        }),
+        row({
+          name: "Moss",
+          face: { tint: "slate", state: "closed" },
+          state: mateListLines.stopped,
+          meta: "Petr’s · v0.16.477",
+          time: "12d",
         }),
         row({
           name: "Auto",
           face: { tint: "amber", state: "idle" },
-          line: mateListLines.working,
+          state: mateListLines.working,
+          meta: "Claude Code signed in · v0.16.480",
+          time: "now",
           automated: true,
         }),
         row({
           name: "Orin",
           face: { tint: "slate", state: "waking" },
-          line: { text: "Being made" },
-          state: "coming",
+          state: { text: "Being made" },
+          opens: "coming",
         }),
       ],
       add,
@@ -296,8 +319,8 @@ export default defineFlow<
       rows: [
         row({
           ...amosRow,
-          line: mateListLines.moveStopped,
-          state: "move-stopped-detail",
+          state: mateListLines.moveStopped,
+          opens: "move-stopped-detail",
         }),
       ],
       add,
@@ -306,14 +329,20 @@ export default defineFlow<
     reader: show({
       kind: "list",
       rows: [
-        row({ ...amosRow, state: "read-only" }),
+        row({ ...amosRow, opens: "read-only" }),
         row({
           name: "Wren",
           face: { tint: "olive", state: "idle" },
-          line: mateListLines.listed,
-          state: null,
+          state: mateListLines.listed,
+          opens: null,
         }),
-        row({ name: "Finch", face: { tint: "amber", state: "idle" } }),
+        row({
+          name: "Finch",
+          face: { tint: "amber", state: "idle" },
+          state: mateListLines.running,
+          meta: "Jonah’s · Claude Code signed in · v0.16.480",
+          time: "20m",
+        }),
       ],
     }),
     "mate-page": show(detail),

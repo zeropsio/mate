@@ -99,6 +99,8 @@ export const mateListLines = {
   needsYou: { text: "Needs you", mark: { kind: "dot", tone: "warning" } },
   waitsOnOwner: { text: "Waits on Jan" },
   listed: { text: "You have no access to it" },
+  running: { text: "Running" },
+  stopped: { text: "Stopped", mark: { kind: "dot", tone: "neutral" } },
   moveStopped: {
     text: "Moving stopped: your Zerops sign-in ran out",
     mark: { kind: "dot", tone: "warning" },

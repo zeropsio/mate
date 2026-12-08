@@ -1,8 +1,11 @@
 import type { MenuGroup, MenuMate, MenuTree } from "@t3tools/client-runtime/data";
 import { mateConversationOffers, mateDoors } from "@t3tools/client-runtime/zerops/mateAccess";
-import { mateStateMark, type MateChip } from "@t3tools/client-runtime/data/mateStatus";
+import {
+  mateStateMark,
+  type MateChip,
+  type MateListLine,
+} from "@t3tools/client-runtime/data/mateStatus";
 import type { HqMateEntry } from "@t3tools/shared/hqStream";
-import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 
 import type { ZeropsMenuSeparator } from "~/components/zerops/ZeropsProjectMenu";
 import type { AddMateDoor } from "~/zerops/addMateDoor";
@@ -112,24 +115,11 @@ export function matePageOffers<Action extends OfferedAction>(
   };
 }
 
-/** Versions compared within this project, from HQ's own reported identities. */
-export function projectMateVersionsBehind(
-  members: ReadonlyArray<MenuMate>,
-  versions: Readonly<Record<string, string | undefined>>,
-): ReadonlyMap<string, string> {
-  const known = new Map<string, string>();
-  let latest: string | undefined;
-  for (const { projectId } of members) {
-    if (projectId === null) continue;
-    const version = versions[projectId];
-    if (version === undefined || parseSemver(version) === null) continue;
-    known.set(projectId, version);
-    if (latest === undefined || compareSemverVersions(version, latest) > 0) latest = version;
-  }
-  if (latest === undefined) return known;
-  return new Map([...known].filter(([, version]) => compareSemverVersions(version, latest) < 0));
-}
-
+/**
+ * A Mates row: its state in the chip's words (its ranked line, else its one word), and under its
+ * name whose it is (a colleague's only), the agents signed in to it and its version.
+ * `line` is the ranked line alone, which the Overview card says too.
+ */
 export function settingsMateRowReading(
   chip: MateChip,
   visibility: MenuMate["visibility"],
@@ -140,20 +130,34 @@ export function settingsMateRowReading(
       }
     | undefined,
   automated: boolean,
-) {
+  facts: { readonly agents?: string | undefined; readonly version?: string | undefined } = {},
+): {
+  readonly opens: boolean;
+  readonly automated: boolean;
+  readonly line: MateListLine | undefined;
+  readonly state: MateListLine;
+  readonly meta: string | undefined;
+} {
   // The page refuses only a Mate HQ lists to this viewer; an unjudged one is never closed on a guess.
   const opens = visibility !== "listed";
   if (!opens) {
-    return { opens, automated, line: { text: "You have no access to it" }, owner: undefined };
+    const line = { text: "You have no access to it" };
+    return { opens, automated, line, state: line, meta: undefined };
   }
+  const { agents, version } = facts;
+  const meta = [
+    !automated && owner?.mine === false && owner.owner !== null
+      ? `${owner.owner.called}’s`
+      : undefined,
+    agents,
+    version === undefined || version.startsWith("v") ? version : `v${version}`,
+  ].filter((part) => part !== undefined);
   return {
     opens,
     automated,
     line: chip.row,
-    owner:
-      !automated && owner?.mine === false && owner.owner !== null
-        ? `${owner.owner.called}’s`
-        : undefined,
+    state: chip.row ?? { text: chip.label },
+    meta: meta.length === 0 ? undefined : meta.join(" · "),
   };
 }
 

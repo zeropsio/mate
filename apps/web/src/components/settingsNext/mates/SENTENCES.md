@@ -15,7 +15,6 @@ next: SNM29
 - SNM17 — A saved Mate settings link follows a move only when the Mate opens for that viewer in its new project.
 - SNM18 — A Mates row says Not answering only once HQ's presence has the Mate away past its grace, and never Connecting… or Updating…, which the Mate's own page says from this tab's link; breaks: a Mate this tab is not yet linked to, or sees updating, reads Connecting… or Updating… on its row instead of its Work.
 - SNM19 — A Mate waiting for the reader keeps that action ahead of pause, failure and change, and a colleague sees a wait without an attention mark.
-- SNM20 — A Mate is behind only when its recorded version sorts below a known version in the same project.
 - SNM21 — Only a Mate HQ lists without read access loses its settings door, line and owner, one not yet judged keeps them, and the viewer's own Mate omits the owner.
 - SNM22 — Mate settings answers each update action in the version row with its own retry
 - SNM23 — The Computer row distinguishes a live sample, its last sample, waiting, Off, Not read and a failed read
@@ -24,3 +23,6 @@ next: SNM29
 - SNM26 — The same Mate state reads the same word on the left menu's row, the Mates row, the Mate's page and the projects screen's next step, for a stopped computer and for a run that broke off; breaks: one surface words the state its own way.
 - SNM27 — A Mate's page gives a Basic-user colleague Start, Restart and Update, which Zerops gives them, and a Read-only colleague neither; both read its rows and neither is offered the operator's verbs; breaks: a Basic-user colleague is left without the Restart Zerops gives them, or a Read-only colleague is offered Update
 - SNM28 — The project's Mates, which the Mates tab and the Overview both list, include its automated Mate, marked automated on both; breaks: the project's Mates leave out its automated Mate, or its row carries no automated mark
+- SNM+1 — A running Mate's Mates row says its state beside its name even when calm, and under it whose it is, the agents signed in to it and its version, in that order; breaks: a calm Mate's row stands as a bare name.
+- SNM+2 — A stopped Mate's Mates row says the menu's stopped words beside its name even while its last activity still says it works, and keeps its owner and recorded version under it; breaks: a stopped Mate reads Working on its Mates row.
+- SNM+3 — An automated Mate's Mates row carries the automated mark and says its state beside its name, and under it only the agents signed in to it and its version, never a person as its owner; breaks: an automated Mate's row names whose it is.

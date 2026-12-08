@@ -41,83 +41,80 @@ export function MateRowMark({ mark }: { readonly mark: NonNullable<MateListLine[
   );
 }
 
+/**
+ * A Mate in the Mates list: its face, its name with its state in the chip's words, the time as its
+ * menu row dates it, and under the name whose it is, its agents and its version.
+ */
 export function SettingsMateRow({
   name,
   face,
-  line,
-  owner,
-  version,
+  state,
+  meta,
+  time,
   automated = false,
   render,
 }: {
   readonly name: string;
   readonly face: MateFaceReading;
-  readonly line?: MateListLine | undefined;
+  readonly state: MateListLine;
+  /** Owner · agents · version (`settingsMateRowReading`). */
+  readonly meta?: string | undefined;
+  /** When it last did something, as its menu row says it. */
+  readonly time?: ReactNode;
   /** An automated Mate carries its mark after the name, as on its Overview card. */
   readonly automated?: boolean | undefined;
-  /** Whose it is, where it is a colleague's. */
-  readonly owner?: string | undefined;
-  readonly version?: string | undefined;
   readonly render?: ReactElement | undefined;
 }) {
-  const hasLine = line !== undefined || owner !== undefined;
+  const hasMeta = meta !== undefined;
   return (
     <Row
       columns
       render={render}
       pressable={render !== undefined}
-      className="h-14 grid-rows-2 items-center @2xl:h-12 @2xl:grid-rows-1"
+      className="h-14 grid-rows-2 items-center"
       data-slot="settings-mate-row"
     >
-      <span className="col-start-1 row-span-2 row-start-1 @2xl:row-span-1">
+      <span className="col-start-1 row-span-2 row-start-1">
         <MateFace {...face} size={32} />
       </span>
       <span
         className={cn(
-          "col-start-2 row-start-1 flex min-w-0 items-center gap-1.5 @2xl:row-span-1",
-          !hasLine && "row-span-2",
+          "col-start-2 row-start-1 flex min-w-0 items-center gap-2",
+          !hasMeta && "row-span-2",
         )}
       >
-        <Text variant="heading" truncate>
+        <Text variant="heading" truncate className="max-w-1/2 shrink-0">
           {name}
         </Text>
         {automated && <MateAutomatedMark />}
-      </span>
-      {hasLine && (
         <Text
           variant="remark"
-          className="col-start-2 row-start-2 flex min-w-0 items-center gap-1.5 @2xl:col-start-3 @2xl:row-start-1"
-          data-slot="settings-mate-line"
+          className="flex min-w-0 items-center gap-1.5"
+          data-slot="settings-mate-state"
         >
-          {line?.mark && <MateRowMark mark={line.mark} />}
-          <span className="truncate">
-            {line?.text}
-            {owner && (
-              <span className="@2xl:hidden">
-                {line && " · "}
-                {owner}
-              </span>
-            )}
-          </span>
+          {state.mark && <MateRowMark mark={state.mark} />}
+          <span className="truncate">{state.text}</span>
+        </Text>
+      </span>
+      {hasMeta && (
+        <Text
+          variant="remark"
+          truncate
+          className="col-start-2 row-start-2"
+          data-slot="settings-mate-meta"
+        >
+          {meta}
         </Text>
       )}
-      {owner && (
-        <Text variant="remark" truncate className="col-start-4 row-start-1 hidden @2xl:block">
-          {owner}
-        </Text>
-      )}
-      {version && (
-        <Text variant="meta" truncate className="col-start-5 row-start-1 hidden @2xl:block">
-          {version}
+      {time !== undefined && (
+        <Text variant="meta" className="col-start-3 row-span-2 row-start-1 whitespace-nowrap">
+          {time}
         </Text>
       )}
       {render && (
         <ChevronRightIcon
           aria-hidden="true"
-          className={cn(
-            "col-start-3 row-start-1 size-4 text-muted-foreground @2xl:col-start-6 @2xl:row-span-1",
-            !hasLine && "row-span-2",
-          )}
+          className="col-start-4 row-span-2 row-start-1 size-4 text-muted-foreground"
         />
       )}
     </Row>
@@ -127,7 +124,7 @@ export function SettingsMateRow({
 export function MateRows({ children }: { readonly children: ReactNode }) {
   return (
     <Card size="rows">
-      <div className="grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_1rem] gap-x-3 [--row-pad-x:--spacing(2.5)] [--row-pad-y:--spacing(2)] @2xl:grid-cols-[2rem_minmax(0,1fr)_minmax(0,2fr)_minmax(0,8rem)_minmax(0,6rem)_1rem]">
+      <div className="grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_auto_1rem] gap-x-3 [--row-pad-x:--spacing(2.5)] [--row-pad-y:--spacing(2)]">
         {children}
       </div>
     </Card>

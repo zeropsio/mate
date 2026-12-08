@@ -17,7 +17,10 @@ import {
   candidateContainerRuns,
   type ZeropsCandidate,
 } from "@t3tools/client-runtime/zerops/candidates";
-import type { MateSignInStanding } from "@t3tools/client-runtime/zerops/mateSignIn";
+import {
+  mateAgentSummary,
+  type MateSignInStanding,
+} from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateStopStanding } from "@t3tools/client-runtime/zerops/mateState";
 import {
   mateComingChip,
@@ -36,6 +39,7 @@ import {
   mateRestartLine,
 } from "~/components/zerops/SidebarMateRow.logic";
 import { useClientSettings } from "~/hooks/useSettings";
+import { hqMateVersionsAtom } from "~/state/zerops";
 import { formatUpcomingTimestamp } from "~/timestampFormat";
 import { useAccountOrgId } from "~/zerops/accountData";
 import { mateAwaySettling } from "~/zerops/lastKnownMate.logic";
@@ -219,22 +223,29 @@ export function useMateConfigurationReading(
   };
 }
 
-/** A Mate's one ranked line, the same on its Mates row and its Overview card. */
+/**
+ * A Mate's Mates row: its one ranked line, the same on its Overview card, and the facts under its
+ * name — its owner, the agents signed in to it (`mateAgentSummary`) and the version HQ recorded.
+ */
 export function useSettingsMateRowReading(
   member: MenuMate,
   projectId: string,
   candidate: ZeropsCandidate | undefined,
 ) {
-  const { name, face, person, chip } = useMateConfigurationReading(
+  const { name, face, person, chip, signIn } = useMateConfigurationReading(
     member,
     projectId,
     candidate,
     undefined,
     undefined,
   );
+  const version = useAtomValue(hqMateVersionsAtom, (versions) => versions[projectId]);
   return {
     name,
     face,
-    reading: settingsMateRowReading(chip, member.visibility, person, isAutomatedMate(member)),
+    reading: settingsMateRowReading(chip, member.visibility, person, isAutomatedMate(member), {
+      agents: mateAgentSummary(signIn),
+      version,
+    }),
   };
 }
