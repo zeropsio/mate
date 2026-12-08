@@ -787,6 +787,8 @@ export interface HqApi {
   readonly decideProposal: HqChiefCalls["decideProposal"];
   /** Records that the person was shown a hidden value (`chief.ts`). */
   readonly recordReveal: HqChiefCalls["recordReveal"];
+  /** What HQ offers the viewer on each Vault id named (`chief.ts`). */
+  readonly vaultOffers: HqChiefCalls["vaultOffers"];
   readonly autoUpdatePolicy: (signal?: AbortSignal) => Promise<HqAutoUpdatePolicy>;
   readonly setAutoUpdatePolicy: (enabled: boolean) => Promise<HqAutoUpdatePolicy>;
   /**

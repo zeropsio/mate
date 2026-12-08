@@ -333,6 +333,7 @@ export { restartWay } from "./operations/mateRestart.ts";
 export { OperationStopped, runToEnd, type RunToEnd } from "./operations/runToEnd.ts";
 export { REVEAL_UNRECORDABLE, PROPOSAL_DECIDED_ELSEWHERE } from "./operations/hqChief.ts";
 export { readProposalDecisions } from "./adapters/hqProposalDecisions.ts";
+export { readVaultOffers } from "./adapters/hqVaultOffers.ts";
 export { recordedEnvironment } from "./projections/recordedEnvironment.ts";
 export { operationProgress } from "./projections/operation.ts";
 export type { OperationProgress } from "../zerops/operationProgress.ts";

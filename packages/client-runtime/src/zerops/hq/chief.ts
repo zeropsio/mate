@@ -11,6 +11,9 @@
  *   written once, `outcome` once after `approved`, and anything else is HQ's `409`.
  * - `POST /api/reveals` → `204` once HQ recorded, in the organization's activity, that the person
  *   was shown a hidden value. The project ID is the activity entry's subject.
+ * - `POST /api/vault/offers {projectId, editable}` → for each Zerops Vault id the client names with
+ *   its editability, whether HQ offers the viewer editing it and showing its hidden value, read
+ *   {@link VAULT_OFFER_IDS_PER_READ} ids at a time.
  *
  * @module hq/chief
  */
@@ -59,6 +62,15 @@ export interface HqRevealRecord {
   readonly key: string;
 }
 
+/** What HQ offers the viewer on one Vault id: editing it, and showing its hidden value. */
+export const HqVaultOffer = Schema.Struct({ edit: Schema.Boolean, reveal: Schema.Boolean });
+export type HqVaultOffer = typeof HqVaultOffer.Type;
+
+const VaultOffersAnswer = Schema.Struct({ values: Schema.Record(Schema.String, HqVaultOffer) });
+
+/** How many ids one offers read names: 2,000 ids of 128 characters stay within HQ's 512 KiB body. */
+const VAULT_OFFER_IDS_PER_READ = 2000;
+
 /** How many proposals one read names: HQ refuses more. */
 const PROPOSAL_IDS_PER_READ = 100;
 
@@ -75,6 +87,12 @@ export interface HqChiefCalls {
   ) => Promise<HqProposalDecision>;
   /** Records that the person was shown a hidden value; resolves once HQ kept the record. */
   readonly recordReveal: (reveal: HqRevealRecord) => Promise<void>;
+  /** HQ's offers for each id of `editable`, which maps a Vault id to its editability. */
+  readonly vaultOffers: (
+    projectId: string,
+    editable: Readonly<Record<string, boolean>>,
+    signal?: AbortSignal,
+  ) => Promise<Readonly<Record<string, HqVaultOffer>>>;
 }
 
 /** The client's session call (`makeHqApi`'s `authorized`) and its schema read (`decoded`). */
@@ -90,6 +108,7 @@ export function makeChiefCalls({ authorized, decoded }: HqChiefTransport): HqChi
   const readRegistration = decoded(HqChiefRegistration, "Chief's registration");
   const readDecisions = decoded(DecisionsAnswer, "Chief's decisions");
   const readDecision = decoded(HqProposalDecision, "a decision on a proposal");
+  const readOffers = decoded(VaultOffersAnswer, "the Vault's offers");
   return {
     setChief: async (projectId) =>
       readRegistration(
@@ -126,6 +145,27 @@ export function makeChiefCalls({ authorized, decoded }: HqChiefTransport): HqChi
       ),
     recordReveal: async (reveal) => {
       await authorized("/api/reveals", { method: "POST", body: JSON.stringify(reveal) }, true);
+    },
+    vaultOffers: async (projectId, editable, signal) => {
+      const entries = Object.entries(editable);
+      const batches: Array<Record<string, boolean>> = [];
+      for (let start = 0; start < entries.length; start += VAULT_OFFER_IDS_PER_READ)
+        batches.push(Object.fromEntries(entries.slice(start, start + VAULT_OFFER_IDS_PER_READ)));
+      const answers = await Promise.all(
+        batches.map(
+          async (batch) =>
+            (
+              await readOffers(
+                await authorized("/api/vault/offers", {
+                  method: "POST",
+                  body: JSON.stringify({ projectId, editable: batch }),
+                  ...(signal === undefined ? {} : { signal }),
+                }),
+              )
+            ).values,
+        ),
+      );
+      return Object.assign({}, ...answers);
     },
   };
 }

@@ -80,6 +80,11 @@ export {
 export { EMPTY_REGISTRY, registryFromHq, type ZeropsRegistry } from "./registry.ts";
 
 export { selectGitCredentials, type GitCredentialSnapshot } from "./gitCredentialStore.ts";
-export { HqProposalDecision, type HqProposalDecisionWrite, type HqRevealRecord } from "./chief.ts";
+export {
+  HqProposalDecision,
+  type HqVaultOffer,
+  type HqProposalDecisionWrite,
+  type HqRevealRecord,
+} from "./chief.ts";
 
 export { problemPresentation, problemSaid, problemsFix, unverifiedStops } from "./problems.ts";
