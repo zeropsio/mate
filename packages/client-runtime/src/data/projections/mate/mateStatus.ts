@@ -281,7 +281,7 @@ export function mateConnection({
   return offlineSince === undefined && connected ? "online" : "connecting";
 }
 
-/** The attention mark of a Mate's state, the same on its page's head and its Mates row. */
+/** The attention mark of a Mate's state on its page's head. */
 export function mateStateMark({ kind, tone }: MateChip) {
   return kind === "stopped"
     ? "neutral"

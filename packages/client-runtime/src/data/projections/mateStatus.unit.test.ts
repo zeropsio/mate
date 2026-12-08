@@ -45,7 +45,7 @@ it("PJ248: A Mate whose run a restart cut says that restart on its menu row and 
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | if (work !== undefined && work.phase !== "" && (failedRun === undefined || work.readyDraft)) { → if (work !== undefined && work.phase !== "" && work.number !== undefined && (failedRun === undefined || work.readyDraft)) {
-it("PJ246: A Mate whose current Work is a task names that task on its Mates row and its Overview card, as a Mate on a change names its change; breaks: a Mate HQ has making a task shows a blank card", () => {
+it("PJ246: A Mate whose current Work is a task names that task on its menu row and its Overview card, as a Mate on a change names its change; breaks: a Mate HQ has making a task shows a blank card", () => {
   const work = (key: string, title: string) =>
     currentWorkLine(
       {

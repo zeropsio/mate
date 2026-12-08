@@ -289,7 +289,7 @@ function SettingsOverviewMateCard({
 
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
 
-/** The card says the Mates row's one ranked line (`useSettingsMateRowReading`). */
+/** The card says the Mate's one ranked line (`useSettingsMateRowReading`), as its menu row does. */
 function ListedOverviewMateCard({
   candidate,
   member,

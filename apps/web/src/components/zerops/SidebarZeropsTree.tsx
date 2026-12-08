@@ -3604,7 +3604,7 @@ function withProjectParts(
 }
 
 /**
- * The one line under a Mate's name: its ranked line (`mate.line`) in the words its Mates row says
+ * The one line under a Mate's name: its ranked line (`mate.line`) in the words its Overview card says
  * (`MateRowStateLine`); where its state ranks none, as `mateLineOf` chose it — at rest, its last
  * message. A Mate still coming up says only that.
  */

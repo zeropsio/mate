@@ -270,8 +270,8 @@ interface MateRowStateLineProps {
 
 /**
  * A Mate's ranked line (`mate.line`) on a list other than its Mates tab — the menu's row and its
- * group's lead: the very words its Mates row says (`useSettingsMateRowReading`), drawn by `render`;
- * where its state ranks none, `rest`. A Mate its application's list does not hold says `rest`.
+ * group's lead: the line its Overview card says (`useSettingsMateRowReading`'s `line`), drawn by
+ * `render`; where its state ranks none, `rest`. A Mate its application's list does not hold says `rest`.
  */
 export function MateRowStateLine({ projectId, groupId, ...line }: MateRowStateLineProps) {
   const orgId = useAccountOrgId();
