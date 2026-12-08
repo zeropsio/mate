@@ -207,3 +207,41 @@ it("SP10: A declined ACP call carries the refusal's words its agent was told as 
     failed: true,
   });
 });
+
+// witness: apps/server/src/spi/toolCall.ts | const named = whole === undefined ? rawInput.arguments : (rawInput.Arguments ?? {}); → const named = rawInput.arguments;
+it("SP11: An MCP call Antigravity names whole in its input is that server's tool, and its input is the tool's arguments alone; breaks: a Zerops call reaches the client wrapped in its server and tool names, so a Draft the Mate opens is never recognized and gets no card", () => {
+  // Antigravity's `call_mcp_tool` for zcp's open-change, as the adapter publishes it.
+  const opened = {
+    eventId: "evt-1",
+    provider: "antigravity",
+    threadId: "thread-1",
+    createdAt: "2026-12-08T10:01:12Z",
+    type: "item.completed",
+    itemId: "call-1",
+    payload: {
+      itemType: "command_execution",
+      status: "completed",
+      title: "zerops_workflow",
+      data: {
+        toolCallId: "call-1",
+        kind: "execute",
+        title: "zerops_workflow",
+        rawInput: {
+          ServerName: "zerops",
+          ToolName: "zerops_workflow",
+          Arguments: { action: "open-change", branch: "feat/hours", title: "Show opening hours" },
+        },
+      },
+    },
+  } as unknown as SpiEvent;
+  const read = readToolCall(opened);
+  expect(
+    read.kind === "toolCall"
+      ? { name: read.call.name, server: read.call.server, arguments: read.call.arguments }
+      : read.kind,
+  ).toEqual({
+    name: "zerops_workflow",
+    server: "zerops",
+    arguments: { action: "open-change", branch: "feat/hours", title: "Show opening hours" },
+  });
+});

@@ -432,19 +432,29 @@ interface AcpNamed {
   readonly arguments?: unknown;
 }
 
-/** The MCP tool an input names with its server: `{server, toolName | tool | name, arguments?}`. */
+/**
+ * The MCP tool an input names with its server: `{server, toolName | tool | name, arguments?}`, or
+ * as Antigravity asks for a configured server's tool (`call_mcp_tool`),
+ * `{ServerName, ToolName, Arguments?}`. Antigravity's input is the call's name whole, so what it
+ * holds beside the name is the tool's arguments, none where it names none.
+ */
 const mcpToolOfInput = (rawInput: unknown): AcpNamed | undefined => {
   if (!isRecord(rawInput)) return undefined;
-  const server = readString(rawInput.server) ?? readString(rawInput.serverName);
+  const whole = readString(rawInput.ServerName);
+  const server = whole ?? readString(rawInput.server) ?? readString(rawInput.serverName);
   const tool =
-    readString(rawInput.toolName) ?? readString(rawInput.tool) ?? readString(rawInput.name);
+    (whole === undefined ? undefined : readString(rawInput.ToolName)) ??
+    readString(rawInput.toolName) ??
+    readString(rawInput.tool) ??
+    readString(rawInput.name);
   if (server === undefined || tool === undefined || server.length === 0 || tool.length === 0) {
     return undefined;
   }
+  const named = whole === undefined ? rawInput.arguments : (rawInput.Arguments ?? {});
   return {
     name: tool,
     server,
-    ...(rawInput.arguments !== undefined ? { arguments: rawInput.arguments } : {}),
+    ...(named !== undefined ? { arguments: named } : {}),
   };
 };
 
