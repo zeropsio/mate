@@ -206,6 +206,41 @@ export function settingsPlaceRow(
   };
 }
 
+/**
+ * A place's key in a Settings URL (`place`): its Zerops project, the id every door that opens one
+ * of its pages knows, or HQ's row id for a place with no Zerops project. HQ's environment id is
+ * never the Zerops project's, so every writer and reader of `place` goes through this key.
+ */
+export function placeKey(row: Pick<SettingsPlaceRow, "id" | "projectId">) {
+  return row.projectId ?? row.id;
+}
+
+/** The place a Settings URL names, among the places Places lists. */
+export function placeOf<Row extends Pick<SettingsPlaceRow, "id" | "projectId">>(
+  rows: ReadonlyArray<Row>,
+  place: string | undefined,
+) {
+  return place === undefined ? undefined : rows.find((row) => placeKey(row) === place);
+}
+
+/**
+ * What a place's Addresses or Vault page stands on: the place and its Zerops project, or why there
+ * is none to show. A place that is not listed once the places are read (hidden, deleted, or with no
+ * Zerops project) is not here; it never reads on.
+ */
+export function placeSubPage(
+  read: "reading" | "known" | "unavailable",
+  rows: ReadonlyArray<SettingsPlaceRow>,
+  place: string,
+) {
+  const row = placeOf(rows, place);
+  if (row?.projectId !== undefined)
+    return { kind: "known", row, projectId: row.projectId } as const;
+  if (read === "unavailable") return { kind: "unavailable" } as const;
+  if (read === "reading" && row === undefined) return { kind: "reading" } as const;
+  return { kind: "missing" } as const;
+}
+
 export function placesDraftRead({
   rows,
   settled,

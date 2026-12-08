@@ -260,8 +260,9 @@ export function projectFixtureEnvironment(
   order = 1,
   jobs: ReadonlyArray<HqNavigationJob> = [],
 ): HqNavigationEnvironment {
+  // HQ mints an environment's id apart from its Zerops project's, as it does live.
   return {
-    id: HqEnvironmentId.make(projectId),
+    id: HqEnvironmentId.make(`env-${projectId}`),
     target: { kind: "zerops", projectId: ProjectId.make(projectId) },
     tier,
     name,

@@ -18,6 +18,8 @@ import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import {
   overviewPlaceAddresses,
   placeAddressRows,
+  placeOf,
+  placeSubPage,
   placesDraftRead,
   placesOffers,
   settingsPlaceRow,
@@ -227,4 +229,33 @@ it("SNL+1: A place's Overview block lists its first two addresses with its own d
   expect(overviewPlaceAddresses(place, read("reading", []), true).offerDomain).toBe(false);
   expect(overviewPlaceAddresses(place, undefined, true).offerDomain).toBe(false);
   expect(overviewPlaceAddresses(place, read("ready", []), false).offerDomain).toBe(false);
+});
+
+// HQ mints its environment ids apart from the Zerops project ids (`gen_random_uuid()`).
+const listed = [
+  settingsPlaceRow({ ...production, projectId: "hq-env-production" }, { projectId: "zerops-prod" }),
+  settingsPlaceRow(
+    { ...production, kind: "stage", name: "stage", projectId: "hq-env-git-stage" },
+    { projectId: undefined },
+  ),
+];
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | rows.find((row) => placeKey(row) === place) → rows.find((row) => row.id === place)
+it("SNL+2: A place and its Addresses and Vault pages open from its Zerops project, the id every door that opens them knows, while HQ's environment id differs; breaks: on production every place's Addresses and Vault page reads forever", () => {
+  const [prod, gitStage] = listed;
+  expect(placeOf(listed, "zerops-prod")).toBe(prod);
+  expect(placeOf(listed, "hq-env-git-stage")).toBe(gitStage);
+  expect(placeSubPage("known", listed, "zerops-prod")).toEqual({
+    kind: "known",
+    row: prod,
+    projectId: "zerops-prod",
+  });
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (read === "reading" && row === undefined) return { kind: "reading" } as const; → if (row === undefined) return { kind: "reading" } as const;
+it("SNL+3: A place's Addresses or Vault page waits only while the places are read, says when they could not be read, and says the place is not here once they are read without it; breaks: a link to a hidden or deleted place reads forever", () => {
+  expect(placeSubPage("reading", [], "zerops-prod").kind).toBe("reading");
+  expect(placeSubPage("unavailable", [], "zerops-prod").kind).toBe("unavailable");
+  expect(placeSubPage("known", listed, "zerops-deleted").kind).toBe("missing");
+  expect(placeSubPage("known", listed, "hq-env-git-stage").kind).toBe("missing");
 });

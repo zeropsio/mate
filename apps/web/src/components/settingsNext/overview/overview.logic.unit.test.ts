@@ -139,7 +139,7 @@ it("SNPA2: Overview marks a down place as failed and opens its Places row.", () 
   expect(html).toContain(place.text);
   expect(html).toContain('data-slot="stop-glyph" data-stop="4"');
   expect(html).toContain('data-slot="dot" data-tone="danger"');
-  expect(html).toContain('href="/group/wizzard/settings?tab=places&amp;place=example-production"');
+  expect(html).toContain('href="/group/wizzard/settings?tab=places&amp;place=platform-project"');
 });
 
 // witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | : place.text; → : place.reason;

@@ -17,6 +17,7 @@ export type RepositoryQuery = Omit<GitSearch, "tab" | "filter" | "appId" | "repo
 
 export interface SettingsSearch extends RepositoryQuery {
   readonly tab?: Exclude<SettingsTab, "overview">;
+  /** A place under Places, by its key (`placeKey`): its Zerops project, else HQ's row id. */
   readonly place?: string;
   readonly mate?: string;
   readonly sub?: MateSubPage | PlaceSubPageId;

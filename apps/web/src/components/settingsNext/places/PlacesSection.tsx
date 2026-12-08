@@ -32,7 +32,7 @@ import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { projectMates } from "../mates/mates.logic";
 import { PlaceInformation } from "./PlaceInformation";
 import { PlacesView } from "./PlacesView";
-import { placesOffers, type SettingsPlaceRow } from "./places.logic";
+import { placeSubPage, placesOffers, type SettingsPlaceRow } from "./places.logic";
 import { PlacesDraftSettings } from "./PlacesDraftSettings";
 import { PlaceSubPage } from "./PlaceSubPage";
 import type { PlaceSubPageId, SettingsSearch } from "../settingsNext.logic";
@@ -183,8 +183,8 @@ export function PlacesSection({
       <PlaceSubPage
         addresses={addresses}
         groupId={groupId}
-        projectId={place}
-        row={rows.find(({ id }) => id === place)}
+        page={placeSubPage(application.groupRead, rows, place)}
+        place={place}
         sub={sub}
       />
     );

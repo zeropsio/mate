@@ -18,7 +18,7 @@ import { previewWindowLocation } from "~/zerops/previewWindowLocation";
 import { mateSettingsLocation } from "../mates/mates.logic";
 import { SettingsPlatformLink } from "../SettingsPlatformLink";
 import type { PlaceInformationProps } from "./PlaceInformation";
-import type { SettingsPlaceRow } from "./places.logic";
+import { placeOf, type SettingsPlaceRow } from "./places.logic";
 
 type PlacesRead = "reading" | "known" | "unavailable";
 type PlaceAction = { readonly control?: ReactNode; readonly line?: ReactNode };
@@ -54,13 +54,14 @@ export function PlacesView({
   if (read === "unavailable") {
     return <Failure cause="Couldn't read this project's places" size="line" />;
   }
+  const chosen = placeOf(places, place);
   const hasStage = places.some(({ kind }) => kind === "stage");
   const stageSlot = hasStage ? "Another Stage" : "No Stage";
   return (
     <div className="@container/places min-w-0" data-settings-places="">
       <div className="grid min-w-0 items-start gap-x-6 gap-y-8 @2xl/places:grid-cols-2">
         {places.map((row) => {
-          const selected = row.id !== undefined && row.id === place;
+          const selected = row === chosen;
           const gitPlace = row.git?.kind === "target";
           const repository = gitPlace && row.git?.links.length === 1 ? row.git.links[0] : undefined;
           return (

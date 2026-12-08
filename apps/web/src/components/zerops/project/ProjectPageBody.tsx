@@ -6,6 +6,7 @@ import { mateSettingsLocation } from "~/components/settingsNext/mates/mates.logi
 import { OverviewStandInRow } from "~/components/settingsNext/overview/Overview";
 import {
   overviewPlaceAddresses,
+  placeKey,
   type SettingsPlaceRow,
 } from "~/components/settingsNext/places/places.logic";
 import { MatePageLink, PlacePageLink } from "~/components/settingsNext/SettingsSubPage";
@@ -100,6 +101,7 @@ function OverviewPlaceRow({
       ? undefined
       : place.text;
   const door = putLive === undefined;
+  const key = placeKey(place);
   const kind = place.slot ? place.text : place.version;
   return (
     <Row
@@ -136,7 +138,7 @@ function OverviewPlaceRow({
         door ? (
           <Link
             params={{ groupId }}
-            search={place.id === undefined ? { tab: "places" } : { tab: "places", place: place.id }}
+            search={key === undefined ? { tab: "places" } : { tab: "places", place: key }}
             to="/group/$groupId/settings"
           />
         ) : undefined
@@ -167,6 +169,7 @@ function OverviewPlaceDoors({
     usePlaceAddresses(opens ? projectId : undefined),
     opens,
   );
+  // A Zerops place's key in the URL is its project (`placeKey`).
   const page = { groupId, place: projectId } as const;
   return (
     <div className="min-w-0 ps-8" data-overview-place-doors="">
