@@ -1,6 +1,6 @@
 /**
  * A project's app bar: reads what each part says from its one owner (HQ's tasks and application
- * work, the Mate's standing, its crew's run, the release offer), asks `mateBar` for the answer,
+ * work, the Mate's crews and their run, the release offer), asks `mateBar` for the answer,
  * and wires each part's press as `pillParts` answers for where the person stands (`here`). With a
  * current Mate it is `MateAppBar`; without one, `ProjectAppBar`. It decides nothing itself.
  */
@@ -11,7 +11,6 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { appWorkActiveRows, appWorkIsReading } from "@t3tools/client-runtime/data";
-import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops";
 import { crewMenuFailureWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { builderPieces } from "@t3tools/client-runtime/zerops/crew/builderWork";
 import { crewSeatOpens } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
@@ -24,7 +23,6 @@ import {
   type MateBarCrew,
   type MateBarCrewInput,
   type MateBarRow,
-  type MateBarWork,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import { releaseMeterOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type { PillHere } from "@t3tools/client-runtime/zerops/pillParts";
@@ -48,10 +46,6 @@ import { useProjectMarkFaces } from "~/components/zerops/useProjectMarkFaces";
 import { useApplicationAddresses } from "~/components/zerops/system/useApplicationAddresses";
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import type { MateFaceProps } from "~/components/zerops/primitives";
-import {
-  useZeropsMateStanding,
-  type MateStandingLine,
-} from "~/components/zerops/SidebarProjectReview.logic";
 import { panelDraws, panelLaunches } from "~/components/zerops/panelDoors.logic";
 import { useReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import {
@@ -292,13 +286,6 @@ function MateCrewPopover({
   return <CrewPopover {...popover} crewmate={presses} />;
 }
 
-/** Where a standing line stands on the pill: In progress (1), In review (2), or not there. */
-function barStop(line: MateStandingLine): 1 | 2 | null {
-  // Where HQ stands its Work, as the Board lights it; before HQ's Work is read, at no stop.
-  const state = line.step.state;
-  return state === "making" ? 1 : state === "checked" ? 2 : null;
-}
-
 /**
  * What the project's own parts read and where they go, with or without a Mate: the Board's tasks,
  * the live version and the release offer, and the presses to the Board, the project's page (its
@@ -370,8 +357,8 @@ export function ProjectAppBar({
   const bar = mateBar({
     mateProjectId: "",
     tasks: parts.tasks,
-    works: [],
     openWork: parts.openWork,
+    changes: [],
     builderWork: [],
     crews: [],
     live: parts.live,
@@ -453,13 +440,13 @@ export function MateAppBar({
   const faceFacts = useMateFaceFacts(environmentId, mate);
   const projectParts = useProjectParts(groupId);
   const tasks = projectParts.tasks;
-  const standing = useZeropsMateStanding(mate, "pill");
   const { snapshot } = useCrew(environmentId);
   const reviewer = useCrewReviewer(mate.projectId);
   const crews = useCrewsOfMate(environmentId);
   // The Mate's open Drafts and their branches, as the conversation already holds its application;
   // `undefined` until the application is read, when its Drafts and their standing are.
-  const openDrafts = useHeldHqAppDetail(groupId).openChanges;
+  const detail = useHeldHqAppDetail(groupId);
+  const openDrafts = detail.openChanges;
   const drafts = groupId === null ? NO_DRAFTS : openDrafts;
   // Each builder's own piece, from the person's message until it lands, then while its Draft is open.
   const pieces = useMemo(
@@ -482,14 +469,6 @@ export function MateAppBar({
   const openMate = useOpenMate();
   const openTask = useOpenAskedTask();
 
-  const lines = useMemo(
-    () =>
-      standing.rows.flatMap((line) => {
-        const stop = barStop(line);
-        return stop === null ? [] : [{ line, stop }];
-      }),
-    [standing.rows],
-  );
   const card = run.card;
   const crewAtWork = card !== null && AT_WORK.has(card.phase);
   const runTask = useCrewRunTask(environmentId, snapshot?.run ?? null);
@@ -536,18 +515,9 @@ export function MateAppBar({
   const bar = mateBar({
     mateProjectId: mate.projectId ?? "",
     tasks,
-    works:
-      drafts === undefined
-        ? null
-        : lines.map(({ line, stop }): MateBarWork => ({
-            change: { repo: line.repository, number: line.number },
-            title: line.title,
-            stop,
-            waits: line.asks,
-            need: line.asks ? (line.need ?? NEEDS_YOU_WORD) : null,
-            failed: line.step.tone === "failed",
-          })),
     openWork: projectParts.openWork,
+    // A Draft another Draft holds stands as no row; unread while the application's Drafts are.
+    changes: groupId === null ? [] : (detail.changes ?? null),
     builderWork: pieces,
     crews: crewsInput,
     live: projectParts.live,

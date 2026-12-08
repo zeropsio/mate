@@ -254,11 +254,8 @@ export function mateWorkStandingRows(
 
 const NO_ROWS: ReadonlyArray<MateStandingLine> = [];
 
-/** The chat's two doors read one Mate's admitted rows from the mounted account. */
-export function useZeropsMateStanding(
-  mate: ZeropsMateIdentity | undefined,
-  surface: "strip" | "pill" = "strip",
-) {
+/** The chat's strip reads one Mate's admitted rows from the mounted account. */
+export function useZeropsMateStanding(mate: ZeropsMateIdentity | undefined) {
   const session = useZeropsSessionOptional();
   const userId = session?.user?.id;
   const account = useAccountDataOptional();
@@ -290,8 +287,8 @@ export function useZeropsMateStanding(
   );
   const changes = useAtomValue(changesAtom);
   const hqLive = useAtomValue(shownHqNavigationAtom, (read) => read.link.kind === "live");
-  // The strip names who writes on each Draft; the pill reads none of the Mate's copies.
-  const report = useHqAppMateWork(surface === "pill" ? undefined : groupId)[projectId ?? ""];
+  // The strip names who writes on each Draft.
+  const report = useHqAppMateWork(groupId)[projectId ?? ""];
   const appIds = useMemo(() => (groupId === undefined ? [] : [groupId]), [groupId]);
   const detailRead = useHqAppDetails(appIds)[groupId ?? ""];
   const detail = detailRead?.failure === null ? detailRead.changes : undefined;
@@ -316,9 +313,7 @@ export function useZeropsMateStanding(
       changes?.filter((change) => change.mateProjectId === projectId) ??
       [];
     const asks = workAsksOf(waits);
-    return surface === "pill"
-      ? mateStandingRows(mateChanges, reader, undefined, previews, asks)
-      : mateWorkStandingRows(mateChanges, reader, mateWorkRows(report?.work), previews, asks);
+    return mateWorkStandingRows(mateChanges, reader, mateWorkRows(report?.work), previews, asks);
   }, [
     changes,
     detail,
@@ -327,7 +322,6 @@ export function useZeropsMateStanding(
     previews,
     projectId,
     report?.work,
-    surface,
     timestampFormat,
     userId,
     waits,

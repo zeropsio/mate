@@ -17,6 +17,7 @@ import {
   type MateBarTask,
 } from "./mateBar.ts";
 import { crewSeatOpens } from "./crew/crewLineUp.ts";
+import { standingLiterals } from "./standingLiterals.ts";
 import { crewAsking } from "./crew/crewRunStanding.ts";
 
 const LARK = "lark-project";
@@ -66,8 +67,8 @@ const crewOf = (
 const input = (extra: Partial<MateBarInput>): MateBarInput => ({
   mateProjectId: LARK,
   tasks: [],
-  works: [],
   openWork: [],
+  changes: [],
   builderWork: [],
   crews: [],
   live: "v0.4.1",
@@ -120,15 +121,15 @@ describe("mateBar", () => {
             change: { repo: "shop", number: 12 },
           }),
         ],
-        openWork: [held("wrap"), held("pot"), held("address")],
-        works: [
-          {
+        openWork: [
+          held("wrap"),
+          held("pot"),
+          held("address"),
+          held("tips", {
             change: { repo: "shop", number: 12 },
-            title: "tips",
-            stop: 2,
-            waits: true,
-            need: "Merge",
-          },
+            state: "checked",
+            ask: { kind: "merge", since: "2026-12-08T10:00:00Z" },
+          }),
         ],
         crews: [
           crewOf(
@@ -181,15 +182,13 @@ describe("mateBar", () => {
     });
     const bar = mateBar(
       input({
-        openWork: [held("wrap")],
-        works: [
-          {
+        openWork: [
+          held("wrap"),
+          held("pot", {
             change: { repo: "shop", number: 15 },
             title: "pot size",
-            stop: 1,
-            waits: true,
-            need: "Accept",
-          },
+            ask: { kind: "accept", since: "2026-12-08T10:00:00Z" },
+          }),
         ],
         builderWork: [piece("sort"), piece("pot", { repo: "shop", number: 15 })],
       }),
@@ -223,6 +222,37 @@ describe("mateBar", () => {
     ).toEqual([["Add a 404 page", true, true, "Try again"]]);
     // The Mate with nothing HQ holds open lists nothing, whatever its copies keep.
     expect(mateBar(input({ mateProjectId: "rhea-project" })).inProgress).toEqual([]);
+  });
+
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |     if (stop === undefined || change === null || work.mate !== mateProjectId) return []; →     if (stop === undefined || change === null) return [];
+  it("ZV+2: A Mate's open work is the open Work rows HQ lists for it: its Drafts stand at their Work state's stop with HQ's ask of the reader as their word, and another Mate's Draft or a Draft another Draft holds stands nowhere on its pill; breaks: the pill counts a colleague's Mate's Draft as this Mate's, or a held Draft beside its holder, and says In review 2 while the Board's In review holds 1", () => {
+    const bar = mateBar(
+      input({
+        openWork: [
+          held("menu", { change: { repo: "shop", number: 3 }, title: "Menu" }),
+          held("faq", {
+            change: { repo: "shop", number: 7 },
+            title: "FAQ",
+            state: "checked",
+            ask: { kind: "merge", since: "2026-12-08T10:00:00Z" },
+          }),
+          held("footer", {
+            change: { repo: "shop", number: 9 },
+            title: "Footer",
+            state: "checked",
+            mate: "moss-project",
+          }),
+          held("hours", { change: { repo: "shop", number: 11 }, title: "Hours", state: "checked" }),
+        ],
+        changes: [
+          { repo: "shop", number: 11, heldBy: 7, standing: standingLiterals.working.standing },
+        ],
+      }),
+    );
+    expect({
+      inProgress: bar.inProgress?.map(({ title, waits }) => [title, waits]),
+      inReview: bar.inReview?.map(({ title, waits }) => [title, waits]),
+    }).toEqual({ inProgress: [["Menu", false]], inReview: [["FAQ", true]] });
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts |       .sort((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind]) →       .sort(() => 0)
@@ -386,8 +416,8 @@ describe("mateBar", () => {
     });
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts |   const whole = tasks !== null && works !== null && input.openWork !== null && crews !== null; →   const whole = true;
-  it("ZV541: A Mate's app bar counts its stops only once its tasks, its works, HQ's open Work and every crew's feed are read, and its Board only once its tasks are; breaks: the pill says one number and then another while a conversation opens", () => {
+  // witness: packages/client-runtime/src/zerops/mateBar.ts | tasks !== null && input.openWork !== null && input.changes !== null && crews !== null; → true;
+  it("ZV541: A Mate's app bar counts its stops only once its tasks, HQ's open Work and every crew's feed are read, and its Board only once its tasks are; breaks: the pill says one number and then another while a conversation opens", () => {
     const started = task("wrap", { state: "working", taker: takenInto(LARK), startedAt: "t" });
     expect(mateBar(input({ tasks: [started], crews: null }))).toMatchObject({
       board: 0,
@@ -395,7 +425,6 @@ describe("mateBar", () => {
       inReview: null,
     });
     expect(mateBar(input({ tasks: null }))).toMatchObject({ board: null, inProgress: null });
-    expect(mateBar(input({ tasks: [started], works: null })).inProgress).toBeNull();
     expect(mateBar(input({ tasks: [started], openWork: null })).inProgress).toBeNull();
     expect(mateBar(input({ tasks: [started], openWork: [held("wrap")] })).inProgress?.length).toBe(
       1,

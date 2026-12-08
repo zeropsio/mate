@@ -1,7 +1,7 @@
 /**
  * What a Mate's app bar says, part by part: the tasks the Board's Backlog files, the Mate's work at
- * In progress and In review as the rows its popover lists (its Drafts, HQ's Work of its tasks with
- * no Draft yet, its crew's run and builders' pieces included), the taken tasks waiting their turn
+ * In progress and In review as the rows its popover lists (the open Work HQ lists as the Mate's, its
+ * Drafts and its tasks with no Draft yet, its crew's run and builders' pieces included), the taken tasks waiting their turn
  * on it, its crews as one cluster of their crewmates and each crew's line-up, the version
  * production runs, and the release waiting for production.
  *
@@ -25,22 +25,10 @@ import {
 } from "./crew/crewLineUp.ts";
 import { FAILED_WORD, NEEDS_YOU_WORD } from "./phaseWords.ts";
 import { taskNotStarted } from "./work/taskWork.ts";
-import { workNeedWord } from "./work/workStep.ts";
+import { workNeedWord, workUntoldByHolders, type WorkHolderChange } from "./work/workStep.ts";
 
 /** The two stops a Mate's own work stands at on the pill: In progress (1) and In review (2). */
 export type BarStop = 1 | 2;
-
-/** One of the Mate's open works with a Work key (a Draft, a change), as its standing places it. */
-export interface MateBarWork {
-  readonly change: { readonly repo: string; readonly number: number };
-  readonly title: string;
-  readonly stop: BarStop;
-  /** It waits on the reader. */
-  readonly waits: boolean;
-  /** What it needs of the reader, as one word ("Answer", "Accept", "Merge"); `null`: nothing. */
-  readonly need: string | null;
-  readonly failed?: boolean | undefined;
-}
 
 /** A task of the application as the bar reads it. */
 export type MateBarTask = Pick<
@@ -126,13 +114,17 @@ export interface MateBarInput {
   readonly mateProjectId: string;
   /** The application's tasks; `null` until read. */
   readonly tasks: ReadonlyArray<MateBarTask> | null;
-  /** The Mate's works with a Draft or change, by their standing; `null` until read. */
-  readonly works: ReadonlyArray<MateBarWork> | null;
   /**
-   * HQ's open Work of the application, In progress and In review; `null` until read. Its tasks with
-   * no Draft yet are the Mate's own rows: the Mate's copies and branches are never a row.
+   * HQ's open Work of the application, In progress and In review; `null` until read. The rows HQ
+   * lists as the Mate's are its own work, a Draft or a task with no Draft yet: the Mate's copies
+   * and branches are never a row.
    */
   readonly openWork: ReadonlyArray<MateBarHqWork> | null;
+  /**
+   * The application's changes; `null` until read. A Draft another Draft holds stands as no row:
+   * its holder's row tells it, on the pill as on the Board.
+   */
+  readonly changes: ReadonlyArray<WorkHolderChange> | null;
   /** Its builders' own pieces on their way to a Draft and those its open Drafts carry. */
   readonly builderWork: ReadonlyArray<MateBarBuilderPiece>;
   /** The Mate's crews in the order they were made; `null` until each one's feed is read. */
@@ -379,7 +371,7 @@ export function mateBarLineUp(
 }
 
 export function mateBar(input: MateBarInput): MateBar {
-  const { mateProjectId, tasks, works, crews } = input;
+  const { mateProjectId, tasks, crews } = input;
   const crew = crews === null ? null : crewsOf(crews, input.builderWork);
   const run = crew?.crews.find((row) => row.doing.kind === "at-work");
   const runDoing = run?.doing.kind === "at-work" ? run.doing : null;
@@ -404,26 +396,30 @@ export function mateBar(input: MateBarInput): MateBar {
   });
   const mine = (tasks ?? []).filter((task) => task.taker?.mateProjectId === mateProjectId);
   const runTask = mine.find((task) => runDoing?.task.id != null && task.id === runDoing.task.id);
-  const drafted = (works ?? []).map((work): MateBarRow => {
-    const row = {
-      key: keyOf(work.change),
-      title: work.title,
-      note: null,
-      stop: work.stop,
-      number: work.change.number,
-      ...(work.failed === true ? { failed: true } : {}),
-      open: { kind: "change", ...work.change },
-    } as const;
-    const word = rowWord(work.need, work.failed === true);
-    if (sameChange(runTask?.change, work.change)) return runRow(row, work.waits, word);
-    const piece = input.builderWork.find((each) => sameChange(each.draft, work.change));
-    return {
-      ...row,
-      waits: work.waits,
-      word,
-      crew: piece === undefined ? null : pieceCrew(piece),
-    };
-  });
+  // The Mate's Drafts and changes are the open Work rows HQ lists as its own, at their state's stop,
+  // with HQ's ask of the reader.
+  const drafted = workUntoldByHolders(input.openWork ?? [], input.changes ?? []).flatMap(
+    (work): ReadonlyArray<MateBarRow> => {
+      const stop = STOP_OF[work.state];
+      const change = work.change;
+      if (stop === undefined || change === null || work.mate !== mateProjectId) return [];
+      const failed = work.failed.length > 0;
+      const waits = work.ask !== null;
+      const row = {
+        key: keyOf(change),
+        title: work.title,
+        note: null,
+        stop,
+        number: change.number,
+        ...(failed ? { failed: true } : {}),
+        open: { kind: "change", ...change },
+      } as const;
+      const word = rowWord(work.ask === null ? null : workNeedWord(work.ask.kind), failed);
+      if (sameChange(runTask?.change, change)) return [runRow(row, waits, word)];
+      const piece = input.builderWork.find((each) => sameChange(each.draft, change));
+      return [{ ...row, waits, word, crew: piece === undefined ? null : pieceCrew(piece) }];
+    },
+  );
   // HQ holds a task taken into the Mate as its Work in making before it starts; it waits its turn
   // as the "+N", never as a row.
   const upNext = tasks === null ? [] : upNextOnMate(tasks, mateProjectId);
@@ -449,12 +445,12 @@ export function mateBar(input: MateBarInput): MateBar {
     return [runRow({ ...row, open: { kind: "crew-run" } }, asks, word)];
   });
   // The row the crew's run works: its task's Draft, else its task's own row.
+  const runChange = runTask?.change ?? null;
   const runCarrier =
     runTask === undefined
       ? null
-      : runTask.change != null &&
-          (works ?? []).some((work) => sameChange(runTask.change, work.change))
-        ? keyOf(runTask.change)
+      : runChange !== null && drafted.some((row) => row.key === keyOf(runChange))
+        ? keyOf(runChange)
         : started.some((row) => row.key === `task:${runTask.id}`)
           ? `task:${runTask.id}`
           : null;
@@ -493,7 +489,8 @@ export function mateBar(input: MateBarInput): MateBar {
   );
   // The Board's Backlog, as the Board files it: nobody has taken a task HQ holds not started.
   const untaken = (tasks ?? []).filter((task) => taskNotStarted(task));
-  const whole = tasks !== null && works !== null && input.openWork !== null && crews !== null;
+  const whole =
+    tasks !== null && input.openWork !== null && input.changes !== null && crews !== null;
   // The row the crew's run works leads In progress.
   const runKey = runAlone[0]?.key ?? runCarrier;
   const atStop1 = [
