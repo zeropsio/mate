@@ -7,6 +7,7 @@
 import {
   hqAppDetail,
   hqAppDetails,
+  type DetailDemand,
   type HqAppDetailRead,
   type HqAppFailure,
 } from "@t3tools/client-runtime/data";
@@ -15,8 +16,9 @@ import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import type { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { Release } from "@t3tools/shared/hqRelease";
 import { Atom } from "effect/reactivity";
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
 
+import { useDetailHolds } from "./useDetailHolds";
 import { useAccountDataOptional, useAccountOrgId, useProjection } from "./ZeropsAccountData";
 
 const NOT_READ: HqAppDetailRead = {
@@ -38,42 +40,11 @@ const NONE_ATOM = Atom.make(NONE);
  * Holds each application's detail while the caller — a detail surface — is drawn with it: one
  * joining or leaving takes or lets go of its own hold only, never the others'.
  */
-export function useHqAppDetailHold(
-  appIds: ReadonlyArray<string>,
-  family: "hqAppDetail" | "hqAppWork" = "hqAppDetail",
-): void {
-  const demandDetail = useAccountDataOptional()?.demandDetail;
-  const holds = useRef<{
-    readonly demandDetail: typeof demandDetail;
-    readonly family?: typeof family;
-    readonly released: Map<string, () => void>;
-  }>({ demandDetail: undefined, released: new Map() });
-  const key = appIds.join("\n");
-  useEffect(() => {
-    // Another account's observation: every hold moves to it.
-    if (holds.current.demandDetail !== demandDetail || holds.current.family !== family) {
-      for (const release of holds.current.released.values()) release();
-      holds.current = { demandDetail, family, released: new Map() };
-    }
-    const { released } = holds.current;
-    const drawn = new Set(key === "" ? [] : key.split("\n"));
-    for (const [appId, release] of released)
-      if (!drawn.has(appId)) {
-        release();
-        released.delete(appId);
-      }
-    if (demandDetail === undefined) return;
-    for (const ownerId of drawn)
-      if (!released.has(ownerId)) released.set(ownerId, demandDetail({ family, ownerId }));
-  }, [demandDetail, family, key]);
-  useEffect(
-    () => () => {
-      for (const release of holds.current.released.values()) release();
-      holds.current = { demandDetail: undefined, released: new Map() };
-    },
-    [],
-  );
+export function useHqAppDetailHold(appIds: ReadonlyArray<string>): void {
+  useDetailHolds(appIds, appDetailDemand);
 }
+
+const appDetailDemand = (ownerId: string): DetailDemand => ({ family: "hqAppDetail", ownerId });
 
 /** One application's detail, held while the caller is drawn; not read without one. */
 export function useHqAppDetail(appId: string | null): HqAppDetailRead {

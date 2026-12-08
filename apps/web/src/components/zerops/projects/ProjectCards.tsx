@@ -31,7 +31,6 @@ import {
 } from "react";
 
 import { Link } from "@tanstack/react-router";
-import { useHqAppDetailHold, useHqAppDetails } from "~/zerops/useHqAppDetail";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { rememberOverviewCards } from "~/zerops/overviewCardCount";
@@ -321,27 +320,24 @@ export function PlaceDot({ dot }: { readonly dot: PlaceLineData["dot"] }) {
   return <Badge aria-label={word} dot tone={tone} />;
 }
 
-/** How long a card waits for its detail before it paints what it has: HQ may not answer. */
-const DETAIL_PATIENCE_MS = 3_000;
+/** How long a card waits for its Board before it paints what it has: HQ may not answer. */
+const BOARD_PATIENCE_MS = 3_000;
 
 /**
- * Holds the project's detail — its releases, its merged changes — while its card is on screen or
- * one card's width from it: what production's release brought and where each merged change went
- * are read for the cards a person can see, never for the whole organization at once.
+ * Reads the project's Board while its card is on screen or one card's width from it: its tasks are
+ * read for the cards a person can see, never for the whole organization at once. The card holds no
+ * application's detail: what it draws is navigation's, read for every project.
  *
- * `answered` once HQ said the detail, or why not, or past its patience: until then the card stands
- * in, so it paints once, whole (the onboarding run's card said "No changes yet" and grew 106 px a
- * frame later). Outside an account there is no detail to wait for.
+ * `answered` once HQ said the Board's tasks, or why not, or past its patience: until then the card
+ * stands in, so its In progress and Backlog paint with the rest of it, once, whole (`tasks`: `null`
+ * until HQ said them, and where the reader may not read the Board or the read failed). Outside an
+ * account there is nothing to wait for.
  *
- * `ahead`: the card is among the first row's, which are certain to be seen: it holds its detail
- * from mount, so the read starts under the overview's wait rather than at its reveal. Held once,
- * it stays held while mounted, as a seen card does: a reorder must not release it and read again.
- *
- * Its Board's tasks are read beside the detail and answered with it (`tasks`: `null` until HQ
- * said them, and where the reader may not read the Board or the read failed), so its In progress
- * and Backlog paint with the rest of the card.
+ * `ahead`: the card is among the first row's, which are certain to be seen: it reads its Board from
+ * mount, so the read starts under the overview's wait rather than at its reveal. Read once, it stays
+ * read while mounted, as a seen card does: a reorder must not release it and read again.
  */
-function useDetailWhileSeen(groupId: string, ahead: boolean) {
+function useBoardWhileSeen(groupId: string, ahead: boolean) {
   // The element the card stands as — its stand-in, then itself: watched whichever it is.
   const [element, ref] = useState<HTMLElement | null>(null);
   const [seen, setSeen] = useState(false);
@@ -351,23 +347,17 @@ function useDetailWhileSeen(groupId: string, ahead: boolean) {
   const [waitedOut, setWaitedOut] = useState(false);
   const [painted, setPainted] = useState(false);
   const orgId = useAccountOrgId();
-  const appIds = useMemo(() => [groupId], [groupId]);
-  const read = useHqAppDetails(appIds)[groupId];
   const held = seen || heldAhead;
   const board = useAppTaskSource("hqAppTasks", held ? groupId : null).read.setting;
-  // Out of sight nobody waits for it: a card painted there takes its Board's rows once seen.
+  // Out of sight nobody waits for it: a card stands in there until seen, and paints with its Board.
   const boardSaid =
-    !held || board.state === "known" || board.state === "failed" || board.state === "withheld";
-  const answered =
-    painted ||
-    orgId === null ||
-    waitedOut ||
-    ((read?.read === "read" || (read?.failure ?? null) !== null) && boardSaid);
-  // Painted once, a card stays painted: letting its detail go off screen takes nothing back.
+    board.state === "known" || board.state === "failed" || board.state === "withheld";
+  const answered = painted || orgId === null || waitedOut || (held && boardSaid);
+  // Painted once, a card stays painted: letting its Board go off screen takes nothing back.
   if (answered && !painted) setPainted(true);
   useEffect(() => {
     if (answered || !seen) return;
-    const timer = setTimeout(() => setWaitedOut(true), DETAIL_PATIENCE_MS);
+    const timer = setTimeout(() => setWaitedOut(true), BOARD_PATIENCE_MS);
     return () => clearTimeout(timer);
   }, [answered, seen]);
   useEffect(() => {
@@ -377,7 +367,7 @@ function useDetailWhileSeen(groupId: string, ahead: boolean) {
       // A busy page gets several of its reports in one call, oldest first: the last says where it
       // stands now. Read first, a card mounted out of sight under the overview's wait stood in
       // for good once it came into sight (State Smoke, 2026-10-27).
-      // Once seen, a card keeps its detail while it is on the page: scrolling it out of sight and
+      // Once seen, a card keeps its Board while it is on the page: scrolling it out of sight and
       // back must not drop it to its stand-in and read it again.
       (records) => {
         if (records.at(-1)?.isIntersecting === true) setSeen(true);
@@ -393,7 +383,6 @@ function useDetailWhileSeen(groupId: string, ahead: boolean) {
       observer.disconnect();
     };
   }, [element, root, seen]);
-  useHqAppDetailHold(held ? appIds : NO_GROUPS);
   // When it was first answered, perhaps out of sight under the overview's wait: the row's wait
   // counts from there.
   const answeredAt = useRef<number | undefined>(undefined);
@@ -429,8 +418,6 @@ function useDetailWhileSeen(groupId: string, ahead: boolean) {
   }, [shown, element]);
   return { ref, answered: shown, tasks: board.state === "known" ? board.held : null };
 }
-
-const NO_GROUPS: ReadonlyArray<string> = [];
 
 /** A stage the project does not have yet, as its card names it where one would stand. */
 const NEW_STAGE: PlaceLineData = {
@@ -753,7 +740,7 @@ function ProjectCard<T>({
   readonly ahead: boolean;
 }) {
   const { group, flow } = entry;
-  const { tasks: boardTasks, ...detail } = useDetailWhileSeen(group.groupId, ahead);
+  const { tasks: boardTasks, ...detail } = useBoardWhileSeen(group.groupId, ahead);
   const quiet = entry.line ?? props.heldWords?.(group.groupId);
   const ready = cardReady(flow);
   const releaseDoor = props.renderReleaseVerb?.(entry);

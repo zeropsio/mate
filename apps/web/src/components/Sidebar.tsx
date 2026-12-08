@@ -31,7 +31,6 @@ import {
 import { newMateView } from "../zerops/newMate";
 import { useNewProjectDoor } from "../zerops/addMateDoor";
 import { useReleaseOffers } from "~/zerops/useAppWork";
-import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 import { useCreations } from "../zerops/creations";
 import { newProjectView } from "../zerops/newProjectBirth";
 import { sharedBirthPresentation, useSharedBirths } from "../zerops/sharedBirths";
@@ -290,10 +289,6 @@ export default function Sidebar() {
   }, [isMobile, router, setOpenMobile]);
   useOverviewKey(zeropsSignedIn ? navigateToZeropsProjects : undefined);
   const zeropsMenuProjects = useMenuProjects();
-  useHqAppDetailHold(
-    zeropsMenuProjects.map(({ id }) => id),
-    "hqAppWork",
-  );
   // The Overview row: lit while the overview is open, its line the organization in one sentence.
   const zeropsOverviewOpen = useLocation({ select: (location) => location.pathname === "/zerops" });
   // While the menu is still reading, the line says nothing rather than "No projects yet".
