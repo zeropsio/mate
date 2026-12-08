@@ -26,6 +26,7 @@ import {
 } from "@t3tools/client-runtime/zerops/topology";
 import { useMemo } from "react";
 
+import { appAddressesRead } from "./appAddressesRead.logic";
 import { useProjectsServiceValues } from "./ZeropsAccountData";
 import { useMateCrewSnapshots } from "./crew/useCrew";
 import { useHqAppDetailHold } from "./useHqAppDetail";
@@ -267,16 +268,20 @@ export function useAppAddresses(
     services,
     stops,
   ]);
-  const read: AppAddressesRead =
-    groupId === undefined
-      ? conversation !== undefined && conversation.topology === undefined
-        ? "reading"
-        : "ready"
-      : groupRead === "unavailable"
-        ? "unavailable"
-        : groupRead === "reading" || standing.detailReading
-          ? "reading"
-          : "ready";
+  const read = appAddressesRead({
+    groupId,
+    groupRead,
+    detailReading: standing.detailReading,
+    ...(conversation === undefined
+      ? {}
+      : {
+          conversation: {
+            topologyRead: conversation.topology !== undefined,
+            readsCopies: mateFacts.some(({ sitesReadLeases }) => sitesReadLeases),
+            copies: conversation.copies?.copies.state,
+          },
+        }),
+  });
   const from = useMemo<VersionsFrom>(() => {
     if (source === undefined) return { kind: "application" };
     const { mateProjectId, conversationId } = source;
