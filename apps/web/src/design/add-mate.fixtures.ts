@@ -93,7 +93,11 @@ const commits: ReadonlyArray<Commit> = [
     {
       family: "hqOrganization",
       id: orgId,
-      value: { build: "dev", viewer: { firstSignedInAt: null, founder: false } },
+      value: {
+        build: "dev",
+        viewer: { firstSignedInAt: null, founder: false },
+        ungroupedMates: [],
+      },
       revision: hqRevision,
     },
   ]),

@@ -707,7 +707,7 @@ export const HqNavigationBirthStart = Schema.Struct({ startedAt: Schema.String }
 
 /**
  * One of an application's Mates as navigation lists it (`mates`, spec/protocol.md): HQ's one list
- * of them, each once, the reader's own Chief never among them.
+ * of them, each once, the reader's own Chief never among them (`HqNavigationUngroupedMate` lists it).
  */
 export const HqNavigationAppMate = Schema.Struct({
   /** Its birth's id where it has one, else its project's: the key it is drawn under. */
@@ -724,6 +724,19 @@ export const HqNavigationAppMate = Schema.Struct({
   bornAt: Schema.String,
 });
 export type HqNavigationAppMate = typeof HqNavigationAppMate.Type;
+
+/**
+ * One of the reader's Mates no application's `mates` lists, as navigation's organization lists it
+ * (`ungroupedMates`, spec/protocol.md): every Mate HQ holds or makes in no application, and the
+ * reader's own Chief wherever it stands. With the applications' lists, every Mate the reader sees,
+ * once.
+ */
+export const HqNavigationUngroupedMate = Schema.Struct({
+  ...HqNavigationAppMate.fields,
+  /** The reader's own Chief; absent on every other Mate. */
+  chief: Schema.optionalKey(Schema.Boolean),
+});
+export type HqNavigationUngroupedMate = typeof HqNavigationUngroupedMate.Type;
 
 export const HqNavigationApp = Schema.Struct({
   problems: Schema.optionalKey(Schema.Array(HqProblem)),

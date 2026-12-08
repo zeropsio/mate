@@ -1,11 +1,10 @@
 /**
  * The menu's one tree: HQ's records of the organization, each member naming its project id, by
  * which the menu's rows join the person's own Zerops roster. HQ decides what the person sees: its
- * applications are the groups, its environments, Mates and open births their members; its
- * Mates and births in no application are the ungrouped ones; a Chief is placed by HQ's own Chief
- * fields. A birth
- * and the Mate born of it are one member, keyed by the birth from its first frame to long after its
- * hello, so a new Mate's row is never drawn twice and never changes key. The roster never removes a
+ * applications are the groups, its environments, Mates and open births their members; the Mates
+ * it lists in no application (`ungroupedMates`) are the ungrouped ones, but the reader's own Chief
+ * it marks there, which the menu's header draws. Every Mate is HQ's list's member, under the key HQ
+ * gives it, so the menu draws no Mate HQ does not list. The roster never removes a
  * member: one whose project it does not list yet keeps its place. A roster project HQ names
  * nowhere is a Platform project. HQ listing nothing for the person that the tree draws or HQ still
  * makes or places is the account's first run (`listsNothing`), so the menu and the first run are one
@@ -20,7 +19,7 @@
  *
  * @module data/projections/menuTree
  */
-import type { HqHiddenEnvironment } from "@t3tools/shared/hqStream";
+import type { HqHiddenEnvironment, HqNavigationAppMate } from "@t3tools/shared/hqStream";
 
 import { readBirthIntent, type BirthIntent } from "../../zerops/birthIntent.ts";
 import { mateEntryVisibility, type MateVisibility } from "../../zerops/mateAccess.ts";
@@ -39,7 +38,6 @@ import { streamTrouble } from "../streamMachine.ts";
 import { sameValue } from "./equal.ts";
 import { hqLinkOf } from "./hqLink.ts";
 import { hqPersonFacts } from "./hqNavigation.ts";
-import { zeropsViewerId } from "./zeropsPeople.ts";
 
 /** A Mate HQ holds, or one it is making: its open birth, its placement from the hello on, or both. */
 export interface MenuMate {
@@ -110,10 +108,7 @@ export interface MenuTree {
   readonly state: MenuTreeState;
   /** HQ's applications, newest first, each with its members. */
   readonly groups: ReadonlyArray<MenuGroup>;
-  /**
-   * HQ's Mates and births in no application, by their clock — and those whose application HQ no
-   * longer lists, so a Mate is never lost with its application's record.
-   */
+  /** The Mates HQ lists in no application (`ungroupedMates`), in its order, its Chief held out. */
   readonly ungrouped: ReadonlyArray<MenuMate>;
   /** Roster projects HQ names nowhere, newest first. */
   readonly platform: ReadonlyArray<ProjectValue>;
@@ -183,31 +178,29 @@ function listed<F extends "hqApp" | "placement" | "hqBirth">(
   return records;
 }
 
-/** Older first by HQ's time, then by key: a time unsaid sorts as the earliest. */
-const byClock = (left: MenuMate, right: MenuMate) =>
-  (left.bornAt ?? "").localeCompare(right.bornAt ?? "") || left.key.localeCompare(right.key);
-
 const TIER_RANK = { stage: 0, production: 1 } as const;
 
 /**
- * The Mates of an application, as HQ lists them (`mates`): its one list, each once, the reader's
- * own Chief held out by HQ. A member's birth and placement are HQ's records it names; a placement
- * that records no Mate is no Mate's, so an open birth on a plain project is drawn from its birth.
+ * Mates as HQ lists them, an application's (`mates`) or the reader's in none (`ungroupedMates`):
+ * its one list, each once, in its order. A member's birth and placement are HQ's records it names; a
+ * placement that records no Mate is no Mate's, so an open birth on a plain project is drawn from its
+ * birth.
  */
-function listedMatesOf(
-  app: HqAppValue,
-  inApp: ReadonlyArray<{ readonly id: string; readonly value: PlacementValue }>,
+function matesListed(
+  mates: ReadonlyArray<HqNavigationAppMate>,
+  births: ReadonlyArray<HqBirthValue>,
+  placements: ReadonlyArray<{ readonly id: string; readonly value: PlacementValue }>,
   visibilityOf: (projectId: string | null) => MenuMate["visibility"],
 ): ReadonlyArray<MenuMate> {
-  return (app.mates ?? []).map((mate): MenuMate => {
+  return mates.map((mate): MenuMate => {
     const birth =
       mate.birthId === undefined
         ? null
-        : ((app.births ?? []).find((candidate) => candidate.id === mate.birthId) ?? null);
+        : (births.find((candidate) => candidate.id === mate.birthId) ?? null);
     const placement =
       mate.projectId === null
         ? null
-        : (inApp.find(({ id, value }) => id === mate.projectId && value.mate != null)?.value ??
+        : (placements.find(({ id, value }) => id === mate.projectId && value.mate != null)?.value ??
           null);
     return {
       kind: "mate",
@@ -222,73 +215,6 @@ function listedMatesOf(
     };
   });
 }
-
-/**
- * The Mates in no application, for which HQ sends no list: each birth in no application joined to
- * the placement of its Mate (`mate.birthId`) or of its project, and each placement no birth holds,
- * one member each, with no Chief among them (`heldOutChief`). The applications' Mates are HQ's
- * (`listedMatesOf`).
- */
-function looseMatesOf(
-  births: ReadonlyArray<HqBirthValue>,
-  placements: ReadonlyArray<{ readonly id: string; readonly value: PlacementValue }>,
-  visibilityOf: (projectId: string | null) => MenuMate["visibility"],
-  viewer: string | undefined,
-): ReadonlyArray<MenuMate> {
-  const taken = new Set<string>();
-  const born = births.map((birth): MenuMate => {
-    const placed = placements.find(
-      ({ id, value }) =>
-        value.mate?.birthId === birth.id ||
-        (value.mate != null && birth.projectId != null && id === birth.projectId),
-    );
-    if (placed !== undefined) taken.add(placed.id);
-    const projectId = placed?.id ?? birth.projectId ?? null;
-    const intent = readBirthIntent(birth.intent);
-    return {
-      kind: "mate",
-      key: birth.id,
-      projectId,
-      bornAt: birth.startedAt,
-      birth,
-      intent,
-      placement: placed?.value ?? null,
-      automated: (placed?.value.mate?.automated ?? intent?.automated) === true,
-      visibility: visibilityOf(projectId),
-    };
-  });
-  const recorded = placements.flatMap(({ id, value }): ReadonlyArray<MenuMate> =>
-    taken.has(id) || value.mate == null
-      ? []
-      : [
-          {
-            kind: "mate",
-            key: value.mate.birthId ?? id,
-            projectId: id,
-            bornAt: value.mate.bornAt,
-            birth: null,
-            intent: undefined,
-            placement: value,
-            automated: value.mate.automated === true,
-            visibility: visibilityOf(id),
-          },
-        ],
-  );
-  return [...born, ...recorded].filter((member) => !heldOutChief(member, viewer)).sort(byClock);
-}
-
-/**
- * Whether a Mate in no application is a Chief no menu list holds, by HQ's Chief fields alone: the
- * viewer's own Chief (`person.chief: "mine"`, or a Chief birth the viewer made), which the menu's
- * header draws, and another person's placed Chief. Another person's Chief birth is a member: HQ
- * sends one only while it is unregistered, for whoever its project reaches to continue it. While the
- * viewer is unread, a Chief birth is held out: it may be their own.
- */
-const heldOutChief = (member: MenuMate, viewer: string | undefined): boolean => {
-  if (member.placement?.person?.chief === "mine") return true;
-  if (member.birth?.chief === true) return viewer === undefined || member.birth.madeBy === viewer;
-  return member.placement?.person?.chief !== undefined;
-};
 
 export const menuTree: Projection<string, MenuTree> = {
   name: "menuTree",
@@ -313,11 +239,17 @@ export const menuTree: Projection<string, MenuTree> = {
     const placements = listed(read, "placement", placementsScope(orgId));
     const apps = listed(read, "hqApp", appsScope);
     const births = listed(read, "hqBirth", hqBirthsScope(orgId));
-    if (placements === undefined || apps === undefined || births === undefined)
+    const organization = read.fact("hqOrganization", orgId);
+    if (
+      placements === undefined ||
+      apps === undefined ||
+      births === undefined ||
+      organization.kind !== "known" ||
+      organization.value.ungroupedMates === undefined
+    )
       return withVisibilities(unanswered(read, orgId));
+    const { ungroupedMates } = organization.value;
     const ungroupedBirths = births.map(({ value }) => value);
-    const viewer = zeropsViewerId(read, orgId);
-    const listedApps = new Set(apps.map(({ id }) => id));
     // Every project HQ's navigation names, whatever it says of it.
     const named = new Set<string>([
       ...placements.map(({ id }) => id),
@@ -347,7 +279,7 @@ export const menuTree: Projection<string, MenuTree> = {
           };
         });
       const targets = new Set(environments.flatMap(({ projectId }) => projectId ?? []));
-      const mates = listedMatesOf(app, inApp, visibilityOf);
+      const mates = matesListed(app.mates ?? [], app.births ?? [], inApp, visibilityOf);
       const held = new Set(mates.flatMap(({ projectId }) => projectId ?? []));
       const others = inApp
         .filter(({ id: projectId }) => !targets.has(projectId) && !held.has(projectId))
@@ -381,11 +313,12 @@ export const menuTree: Projection<string, MenuTree> = {
         (right.createdAt ?? "").localeCompare(left.createdAt ?? "") ||
         left.id.localeCompare(right.id),
     );
-    const loose = looseMatesOf(
+    // The reader's own Chief is the menu's header, never a member.
+    const ungrouped = matesListed(
+      ungroupedMates.filter((mate) => mate.chief !== true),
       ungroupedBirths,
-      placements.filter(({ value }) => value.appId == null || !listedApps.has(value.appId)),
+      placements,
       visibilityOf,
-      viewer,
     );
     const scope = projectsScope(orgId);
     const platform: ProjectValue[] = [];
@@ -412,7 +345,7 @@ export const menuTree: Projection<string, MenuTree> = {
     return withVisibilities({
       state: "known",
       groups,
-      ungrouped: loose,
+      ungrouped,
       platform,
       undrawn: appsComplete ? apps.flatMap(({ id }) => (drawn.has(id) ? [] : [id])) : [],
       listsNothing:

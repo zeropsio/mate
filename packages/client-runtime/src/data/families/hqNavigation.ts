@@ -1,6 +1,6 @@
 /**
  * What HQ's one `navigation` scope holds of the organization, as fact families: the organization's
- * own record (`hqOrganization`), how its HQ stands (`hqStatus`, apart: it ticks), its applications (`hqApp`), where HQ places each project and what
+ * own record with the reader's Mates in no application (`hqOrganization`), how its HQ stands (`hqStatus`, apart: it ticks), its applications (`hqApp`), where HQ places each project and what
  * it computed of the reader for it (`placement`), a Mate's work inventory apart from it
  * (`mateInventory`: it moves while the Mate works, its placement does not), and its open births in
  * no application (`hqBirth`). HQ names people by Zerops user id. One delivery commits the scope's
@@ -16,6 +16,7 @@ import {
   HqPersonFacts as HqPersonFactsSchema,
   HqNavigationMate,
   HqNavigationBirthStart,
+  HqNavigationUngroupedMate,
 } from "@t3tools/shared/hqStream";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import * as Option from "effect/Option";
@@ -44,8 +45,16 @@ const Viewer = Schema.Struct({
   founder: Schema.Boolean,
 });
 
-/** The Core the organization runs and the reader's first sign-in as HQ records it. */
-const Organization = Schema.Struct({ build: Schema.String, viewer: Viewer });
+/**
+ * The Core the organization runs, the reader's first sign-in as HQ records it, and the reader's
+ * Mates no application lists, their own Chief marked (`HqNavigationUngroupedMate`).
+ */
+const Organization = Schema.Struct({
+  build: Schema.String,
+  viewer: Viewer,
+  /** Absent from an HQ whose navigation does not list them yet ("when installed"). */
+  ungroupedMates: Schema.optionalKey(Schema.Array(HqNavigationUngroupedMate)),
+});
 export type HqOrganizationValue = typeof Organization.Type;
 
 /** How the organization's HQ stands (`HqNavigationStatus`): its parts. */

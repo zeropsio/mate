@@ -34,6 +34,10 @@ export const projectFixtureOrg = "studio-fixture";
 const hqVersion = { kind: "hq", incarnation: "fixture", revision: 1 } as const;
 const zeropsVersion = { kind: "zerops", version: 1 } as const;
 const createdAt = "2026-11-25T10:00:00.000Z";
+const fixtureOrganization: Organization = {
+  build: "fixture",
+  viewer: { firstSignedInAt: null, founder: false },
+};
 
 export function projectFixtureBaseline(
   scope: Baseline["scope"],
@@ -83,16 +87,20 @@ export function matePlacement(
  * HQ's list of an application's Mates (`mates`), as HQ lists them: each Mate its births make,
  * then each placed Mate no birth holds.
  */
-function matesListed(app: App, placements: ReadonlyArray<Placement>): App["mates"] {
+function matesListed(
+  appId: string | null,
+  births: ReadonlyArray<Birth>,
+  placements: ReadonlyArray<Placement>,
+): NonNullable<App["mates"]> {
   const placed = placements.filter(
     (placement) =>
-      placement.appId === app.id &&
+      placement.appId === appId &&
       placement.mate != null &&
       placement.kind !== "stage" &&
       placement.kind !== "production",
   );
   const taken = new Set<string>();
-  const born = (app.births ?? []).map((birth) => {
+  const born = births.map((birth) => {
     const mate = placed.find(
       (placement) => birth.projectId != null && placement.projectId === birth.projectId,
     );
@@ -228,7 +236,10 @@ export function projectEvidence({
                 apps.map((value) => ({
                   family: "hqApp",
                   id: value.id,
-                  value: { ...value, mates: value.mates ?? matesListed(value, placements) },
+                  value: {
+                    ...value,
+                    mates: value.mates ?? matesListed(value.id, value.births ?? [], placements),
+                  },
                   revision: hqVersion,
                 })),
               ),
@@ -251,14 +262,29 @@ export function projectEvidence({
                 })),
               ),
             ]),
-        ...(organization === undefined
+        ...(organization === undefined && apps === undefined
           ? []
           : [
               projectFixtureBaseline(`hq:${orgId}:hq-organization`, [
                 {
                   family: "hqOrganization",
                   id: orgId,
-                  value: organization,
+                  value: {
+                    ...(organization ?? fixtureOrganization),
+                    // HQ lists the Mates it holds or makes in no application, the reader's own
+                    // Chief marked.
+                    ungroupedMates:
+                      organization?.ungroupedMates ??
+                      matesListed(null, births, placements).map((mate) =>
+                        placements.some(
+                          (placement) =>
+                            placement.projectId === mate.projectId &&
+                            placement.person?.chief === "mine",
+                        )
+                          ? { ...mate, chief: true }
+                          : mate,
+                      ),
+                  },
                   revision: hqVersion,
                 },
               ]),

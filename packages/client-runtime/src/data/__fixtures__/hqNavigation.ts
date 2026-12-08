@@ -170,7 +170,18 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
       family: "hqOrganization",
       id: orgId,
       revision,
-      value: { build: "", viewer: { firstSignedInAt: null, founder: false } },
+      value: {
+        build: "",
+        viewer: { firstSignedInAt: null, founder: false },
+        // HQ lists the Mates it places in no application (`ungroupedMates`); a seed holds no Chief.
+        ungroupedMates: (structure?.ungrouped ?? []).map((project) => ({
+          key: project.mate.birthId ?? project.projectId,
+          projectId: project.projectId,
+          automated: project.mate.automated === true,
+          coming: false,
+          bornAt: "1970-01-01T00:00:00.000Z",
+        })),
+      },
     },
     {
       family: "hqStatus",

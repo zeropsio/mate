@@ -69,12 +69,7 @@ function treeOf(
       scopes: generations,
       reset: true,
       rows: [
-        {
-          family: "hqOrganization",
-          id: ORG,
-          revision,
-          value: { build: "b1", viewer: { firstSignedInAt: null, founder: false } },
-        },
+        ...(records.some((row) => row.family === "hqOrganization") ? [] : [org([])]),
         { family: "hqStatus", id: ORG, revision, value: { parts: { quarantined: [] } } },
         ...records,
       ],
@@ -89,12 +84,12 @@ function treeOf(
   return menuTree.derive(readsOfState(state), ORG);
 }
 
-/** One of an application's Mates as HQ lists it (`mates`). */
+/** One Mate as HQ lists it, an application's (`mates`) or one in none (`ungroupedMates`). */
 const listing = (
   key: string,
   projectId: string | null,
   bornAt: string,
-  more: { readonly birthId?: string; readonly automated?: boolean } = {},
+  more: { readonly birthId?: string; readonly automated?: boolean; readonly chief?: true } = {},
 ) => ({
   key,
   projectId,
@@ -102,7 +97,18 @@ const listing = (
   coming: more.birthId !== undefined,
   bornAt,
   ...(more.birthId === undefined ? {} : { birthId: more.birthId }),
+  ...(more.chief === undefined ? {} : { chief: more.chief }),
 });
+
+/** The organization's record, listing these Mates in no application (`ungroupedMates`). */
+function org(ungroupedMates: ReadonlyArray<ReturnType<typeof listing>>): Row {
+  return {
+    family: "hqOrganization",
+    id: ORG,
+    revision,
+    value: { build: "b1", viewer: { firstSignedInAt: null, founder: false }, ungroupedMates },
+  };
+}
 
 const app = (
   id: string,
@@ -179,19 +185,30 @@ const birth = (
   },
 });
 
-// witness: packages/client-runtime/src/data/projections/menuTree.ts | key: value.mate.birthId ?? id, → key: id,
+// witness: packages/client-runtime/src/data/projections/menuTree.ts | key: mate.key, → key: mate.projectId ?? mate.key,
 it("PJ113: A birth and the Mate born of it are one member under the birth's id, before and after the hello; breaks: a new Mate's row is drawn twice or changes key", () => {
   const born = "2026-11-01T10:02:00.000Z";
   const keys = (tree: ReturnType<typeof treeOf>) =>
     tree.ungrouped.map((member) => [member.key, member.projectId, member.placement !== null]);
+  const started = "2026-11-01T10:00:00.000Z";
   // Its birth alone, before Zerops made its project.
-  expect(keys(treeOf([birth("b1", null)]))).toEqual([["b1", null, false]]);
+  expect(
+    keys(treeOf([birth("b1", null), org([listing("b1", null, started, { birthId: "b1" })])])),
+  ).toEqual([["b1", null, false]]);
   // The hello: HQ places its project while its birth is still open.
-  expect(keys(treeOf([birth("b1", "quinn"), placed("quinn", null, born, "b1")]))).toEqual([
-    ["b1", "quinn", true],
-  ]);
+  expect(
+    keys(
+      treeOf([
+        birth("b1", "quinn"),
+        placed("quinn", null, born, "b1"),
+        org([listing("b1", "quinn", started, { birthId: "b1" })]),
+      ]),
+    ),
+  ).toEqual([["b1", "quinn", true]]);
   // Its birth ended: the Mate alone, under the same key.
-  expect(keys(treeOf([placed("quinn", null, born, "b1")]))).toEqual([["b1", "quinn", true]]);
+  expect(
+    keys(treeOf([placed("quinn", null, born, "b1"), org([listing("b1", "quinn", born)])])),
+  ).toEqual([["b1", "quinn", true]]);
 });
 
 // witness: packages/client-runtime/src/data/projections/menuTree.ts | (right.createdAt ?? "").localeCompare(left.createdAt ?? "") || → (left.createdAt ?? "").localeCompare(right.createdAt ?? "") ||
@@ -227,9 +244,13 @@ it("PJ114: Groups are HQ's applications in their creation order and members keep
   expect(order(treeOf(records, [{ id: "bea" }, { id: "ann" }, { id: "zed" }]))).toEqual(first);
 });
 
-// witness: packages/client-runtime/src/data/projections/menuTree.ts | placements.filter(({ value }) => value.appId == null || !listedApps.has(value.appId)), → placements.filter(({ id, value }) => (value.appId == null || !listedApps.has(value.appId)) && read.fact("project", id).kind === "known"),
+// witness: packages/client-runtime/src/data/projections/menuTree.ts | ungroupedMates.filter((mate) => mate.chief !== true), → ungroupedMates.filter((mate) => mate.chief !== true && read.fact("project", mate.projectId ?? "").kind === "known"),
 it("PJ116: A member HQ sends stays drawn until HQ removes it. The roster lacking its project, the person's membership, or an absence being verified never takes it away; breaks: a just-made Mate vanishes until search lists it, or rows leave, return and leave during a demotion", () => {
-  const justMade = treeOf([placed("quinn", null, "2026-11-01T10:02:00.000Z")], [{ id: "ada" }]);
+  const records = [
+    placed("quinn", null, "2026-11-01T10:02:00.000Z"),
+    org([listing("quinn", "quinn", "2026-11-01T10:02:00.000Z")]),
+  ];
+  const justMade = treeOf(records, [{ id: "ada" }]);
   expect(justMade.ungrouped.map((member) => [member.key, member.projectId])).toEqual([
     ["quinn", "quinn"],
   ]);
@@ -237,7 +258,6 @@ it("PJ116: A member HQ sends stays drawn until HQ removes it. The roster lacking
 
   // A demotion to No access as it arrived live: the person's membership, the roster's empty
   // answer, the two by-id reads of the project refused; then HQ's no-access removal.
-  const records = [placed("quinn", null, "2026-11-01T10:02:00.000Z")];
   const roster = projectsScope(ORG);
   const steps: ReadonlyArray<ReadonlyArray<AccountInput>> = [
     membershipInputs("NO_ACCESS", false, 2),
@@ -268,19 +288,22 @@ it("PJ116: A member HQ sends stays drawn until HQ removes it. The roster lacking
     via: "hq-stream",
     scopes: generations,
     reset: false,
-    rows: [],
+    rows: [{ ...org([]), revision: { ...revision, revision: 2 } }],
     removals: [{ family: "placement", id: "quinn" }],
   };
   expect(members([...steps.flat(), removal])).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/data/projections/menuTree.ts | if (member.birth?.chief === true) return viewer === undefined || member.birth.madeBy === viewer; → if (member.birth?.chief === true) return true;
-it("PJ117: The viewer's own Chief and another person's registered Chief are no members of the menu, and a Chief birth another person left for whoever its project reaches is one; breaks: the own Chief is listed beside the header, or a colleague's unfinished Chief cannot be continued from the menu", () => {
+// witness: packages/client-runtime/src/data/projections/menuTree.ts | ungroupedMates.filter((mate) => mate.chief !== true), → ungroupedMates,
+it("PJ+1: The Mates in no application are those HQ lists there, but the reader's own Chief HQ marks among them, which the menu's header draws; breaks: the own Chief is listed beside the header, or the menu draws a Mate HQ does not list", () => {
   const tree = treeOf([
     placed("own", null, "2026-10-01T00:00:00.000Z", undefined, "mine"),
     placed("theirs", null, "2026-10-02T00:00:00.000Z", undefined, "another"),
-    birth("b-mine", "making", { madeBy: "user", chiefRegistered: false }),
     birth("b-left", "left", { madeBy: "colleague", chiefRegistered: false }),
+    org([
+      listing("own", "own", "2026-10-01T00:00:00.000Z", { chief: true }),
+      listing("b-left", "left", "2026-11-01T10:00:00.000Z", { birthId: "b-left" }),
+    ]),
   ]);
   expect(tree.ungrouped.map((member) => member.key)).toEqual(["b-left"]);
   expect([...menuPlacedProjectIds(tree)]).toEqual([]);
@@ -357,7 +380,10 @@ it("PJ155: An application is a group of the menu only when it has a member the p
 
 // witness: packages/client-runtime/src/data/projections/menuTree.ts | placements.length === 0 && → read.members(projectsScope(orgId)).ids.length === 0 &&
 it("PJ122: HQ listing nothing for the person is their first run, and it moves only with HQ's frames: the roster emptied by a demotion before HQ's word, or still empty when HQ lists the person's Mates again after access is given back, never decides it; breaks: the menu hides at a demotion before HQ removes its rows, or stays behind the first run after a give-back", () => {
-  const records = [placed("quinn", null, "2026-11-01T10:02:00.000Z")];
+  const records = [
+    placed("quinn", null, "2026-11-01T10:02:00.000Z"),
+    org([listing("quinn", "quinn", "2026-11-01T10:02:00.000Z")]),
+  ];
   const roster = projectsScope(ORG);
   // HQ's answer to the subscribe Zerops' access event makes: its reset of the person's navigation
   // at a newer revision, removing what the person no longer sees of the keys the web knew, then
@@ -375,12 +401,9 @@ it("PJ122: HQ listing nothing for the person is their first run, and it moves on
         scopes: generations,
         reset: true,
         rows: [
-          {
-            family: "hqOrganization",
-            id: ORG,
-            revision: revisionAt,
-            value: { build: "b1", viewer: { firstSignedInAt: null, founder: false } },
-          },
+          ...(rows.some((row) => row.family === "hqOrganization")
+            ? []
+            : [{ ...org([]), revision: revisionAt }]),
           {
             family: "hqStatus",
             id: ORG,
@@ -591,7 +614,10 @@ it("PJ127: A Mate member of the menu opens when HQ's entry says the person opera
     } as Row;
   };
   const seen = (entry: HqPersonFacts["entry"] | undefined) => {
-    const tree = treeOf([entered(entry)]);
+    const tree = treeOf([
+      entered(entry),
+      org([listing("quinn", "quinn", "2026-11-01T10:02:00.000Z")]),
+    ]);
     return [
       tree.ungrouped.map((member) => [member.key, member.visibility]),
       menuMateVisibilities(tree).get("quinn"),
@@ -611,7 +637,7 @@ it("PJ127: A Mate member of the menu opens when HQ's entry says the person opera
   expect(menuMateVisibilities(tree).get("v2")).toBe("open");
 });
 
-// witness: packages/client-runtime/src/data/projections/menuTree.ts | : (inApp.find(({ id, value }) => id === mate.projectId && value.mate != null)?.value ?? → : (inApp.find(({ id }) => id === mate.projectId)?.value ??
+// witness: packages/client-runtime/src/data/projections/menuTree.ts | : (placements.find(({ id, value }) => id === mate.projectId && value.mate != null)?.value ?? → : (placements.find(({ id }) => id === mate.projectId)?.value ??
 it("PJ140: An open birth on a project HQ holds with no Mate is that project's member, drawn from its birth with no placement, and no plain row stands beside it; breaks: a setup stopped early reads as No Mate yet and its Continue and Delete cannot be reached", () => {
   const shop = app("shop", "2026-10-01T00:00:00.000Z");
   const held = placed("plain", "shop", "2026-11-01T10:02:00.000Z");
