@@ -27,7 +27,6 @@ import { isTokenMember, mateMemberName } from "@t3tools/client-runtime/zerops/ma
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import {
   asOrgRole,
-  isMateKind,
   effectiveRole,
   projectReach,
   type ProjectReach,
@@ -37,6 +36,7 @@ import {
 } from "@t3tools/shared/zeropsRoles";
 
 import { memberPicture } from "@t3tools/client-runtime/zerops/memberPicture";
+import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 
 export interface ProjectPeopleInput {
   /** The organization's member list as the data layer holds it. */
@@ -51,6 +51,8 @@ export interface ProjectPeopleInput {
   readonly projects: ReadonlyArray<{
     readonly projectId: string;
     readonly kind: RoleProjectKind;
+    /** A Mate's column: HQ holds its Mate record, as the Mate door lists it (`appAccessProjects`). */
+    readonly mate: boolean;
     /** The project's own name, for a kind the group has several of. */
     readonly name?: string;
     /** Zerops does not list it to the viewer (HQ's `hiddenEnvironments`): its people are not read. */
@@ -327,13 +329,13 @@ export function projectPeople(input: ProjectPeopleInput): ProjectPeopleView {
     return { kind: "reading" };
   }
   // A Mate's grants count once read; until then its owner stands for it.
-  const mates = input.projects.flatMap(({ projectId, kind, name }) =>
-    isMateKind(kind) ? [{ projectId, label: name ?? "Mate" }] : [],
+  const mates = input.projects.flatMap(({ projectId, mate, name }) =>
+    mate ? [{ projectId, label: name ?? MATE_WORD }] : [],
   );
 
-  const mateOwners = input.projects.flatMap(({ projectId, kind }) => {
+  const mateOwners = input.projects.flatMap(({ projectId, mate }) => {
     const owner = input.owners[projectId];
-    return isMateKind(kind) && owner != null ? [owner] : [];
+    return mate && owner != null ? [owner] : [];
   });
   const { editAccess } = viewerOffers({ activeOrganization: input.viewer ?? null });
 
@@ -348,10 +350,8 @@ export function projectPeople(input: ProjectPeopleInput): ProjectPeopleView {
         ?.roleCode;
     const roleOn = (projectId: string) => effectiveRole(grantOf(projectId), role);
     // Whose a Mate is, as HQ records it: never a Zerops OWNER override, which is only a role.
-    const owned = input.projects.flatMap(({ projectId, kind }) =>
-      isMateKind(kind) && userId !== undefined && input.owners[projectId] === userId
-        ? [projectId]
-        : [],
+    const owned = input.projects.flatMap(({ projectId, mate }) =>
+      mate && userId !== undefined && input.owners[projectId] === userId ? [projectId] : [],
     );
     const onPlaces = places.map((place) => ({
       place,

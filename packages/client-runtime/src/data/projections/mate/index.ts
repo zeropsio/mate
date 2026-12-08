@@ -189,6 +189,30 @@ export const orgProjectMates: Projection<
   equals: sameValue,
 };
 
+/** One Mate column of an application's access view. */
+export interface AccessMate {
+  readonly projectId: string;
+  /** `mate.name`, its row's. */
+  readonly name: string;
+}
+
+/**
+ * Facts: `project.mates`' access view. Question: which of the application's Mates has a column in
+ * who has access, and what is it called? Each listed Mate with a project, whatever kind HQ places it
+ * as; none while HQ's list is unread. Demand: navigation.
+ */
+export const accessMates: Projection<ProjectMatesKey, ReadonlyArray<AccessMate>> = {
+  name: "accessMates",
+  keyOf: ({ orgId, groupId }) => `${orgId}/${groupId}`,
+  derive: (read, key) =>
+    (projectMates.derive(read, key) ?? []).flatMap(({ projectId }): ReadonlyArray<AccessMate> =>
+      projectId === null
+        ? []
+        : [{ projectId, name: mateRow.derive(read, { orgId: key.orgId, projectId }).name }],
+    ),
+  equals: sameValue,
+};
+
 /**
  * Facts: `mate.mine`. Question: which projects HQ places for the reader are theirs, by HQ's person
  * facts? Unread (undefined) while HQ's person facts are: no surface guesses either way meanwhile.

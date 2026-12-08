@@ -320,3 +320,4 @@ next: MN539
 - MN536 — A task its Mate answered without a change says Replied at In progress in that stop's own ink, as the pill and the Board stand it, never the ink of what waits on the reader; breaks: the task's heading and capsule are amber while the pill shows the same task blue
 - MN537 — Delete names every repository it removes, with its role; breaks: Delete removes a utility's copy without saying it, or loses the setup files
 - MN538 — A running version's Open closes the run dialog and opens its address where the dialog's holder opens addresses
+- MN+1 — A devstage Mate has its column in the access view: every Mate the Mate door lists for an application is a Mate column, whatever kind HQ places it as, and its stages and productions are places; breaks: a devstage Mate's people are counted as a place's, or a Mate drops out of Who has access

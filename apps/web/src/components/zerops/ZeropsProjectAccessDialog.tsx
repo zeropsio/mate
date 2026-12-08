@@ -38,7 +38,7 @@ export function ZeropsProjectAccessDialog({
         </DialogHeader>
         <DialogPanel>
           {group === undefined ? (
-            <ProjectAccess heading={false} kind="mate" name={name} projectId={projectId} />
+            <ProjectAccess heading={false} name={name} projectId={projectId} />
           ) : (
             <PlaceAccess
               groupId={group.groupId}
