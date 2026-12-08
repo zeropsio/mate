@@ -12,6 +12,7 @@ import {
   deletionReturn,
   deletionWaitingPerson,
   deletionParts,
+  firstMatesStanding,
   deletionStandingWords,
   deletionStart,
   partStateWords,
@@ -19,6 +20,7 @@ import {
   deletionReview,
   deletionChoiceAgain,
   everythingStays,
+  type DeletionBirth,
   type DeletionEnvironment,
   type DeletionProject,
   type DeletionChoice,
@@ -92,6 +94,10 @@ const bakery = (more: Partial<DeletionProject> = {}): DeletionProject => ({
   deletion: deletion(),
   ...more,
 });
+const birth = (
+  projectId: string | null,
+  deletes: DeletionBirth["deletes"] = "birth",
+): DeletionBirth => ({ id: `birth-${projectId ?? "new"}`, projectId, name: "Bran", deletes });
 const zeropsRefusal = {
   step: "delete_project",
   code: "insufficientPermissions",
@@ -137,7 +143,7 @@ it("MN83: A Mate's or a project's Delete offers exactly what the person may dele
       { mate: MATE, project: bakery({ placements: [...bakery().placements, plain] }) },
       "project",
     ],
-    ["a birth", { mate: MATE, project: bakery({ births: [null] }) }, "mate"],
+    ["a birth", { mate: MATE, project: bakery({ births: [birth(null)] }) }, "mate"],
     ["no project", { mate: MATE }, "mate"],
     [
       "not organization Admin",
@@ -203,7 +209,7 @@ it("MN83: A Mate's or a project's Delete offers exactly what the person may dele
       "failed, another birth",
       {
         mate: MATE,
-        project: bakery({ births: [null], deletion: deletion({ failure: zeropsRefusal }) }),
+        project: bakery({ births: [birth(null)], deletion: deletion({ failure: zeropsRefusal }) }),
       },
       "mate",
     ],
@@ -250,7 +256,7 @@ it("MN83: A Mate's or a project's Delete offers exactly what the person may dele
     ],
     [
       "Mate is birth",
-      { mate: MATE, project: bakery({ placements: [], births: [MATE.projectId] }) },
+      { mate: MATE, project: bakery({ placements: [], births: [birth(MATE.projectId)] }) },
       "project",
     ],
   ];
@@ -334,8 +340,7 @@ it("MN110: An Admin who cannot press Delete again sees a failed project deletion
         steps: [mateStep],
       }),
       kind: "form",
-      expectedMate: undefined,
-      blocked: true,
+      expectedMate: MATE,
     },
     {
       project: bakery({
@@ -345,7 +350,6 @@ it("MN110: An Admin who cannot press Delete again sees a failed project deletion
       }),
       kind: "standing",
       expectedMate: undefined,
-      blocked: false,
     },
     {
       project: bakery({
@@ -355,27 +359,23 @@ it("MN110: An Admin who cannot press Delete again sees a failed project deletion
       }),
       past: "op-1",
       kind: "form",
-      expectedMate: undefined,
-      blocked: true,
+      expectedMate: MATE,
     },
     {
       project: bakery({ deleteApp: false, deletion: failed, steps: [mateStep] }),
       kind: "standing",
       expectedMate: undefined,
-      blocked: false,
     },
     {
       project: bakery({ deletion: failed, steps: [mateStep] }),
       kind: "form",
       expectedMate: MATE,
-      blocked: false,
     },
     {
       project: bakery({ deletion: retryable, steps: [mateStep] }),
       past: "op-1",
       kind: "form",
       expectedMate: MATE,
-      blocked: false,
     },
   ] as const;
   for (const row of projectCases) {
@@ -392,12 +392,10 @@ it("MN110: An Admin who cannot press Delete again sees a failed project deletion
     if (state.kind === "form") {
       expect(state.offer.mate).toEqual(row.expectedMate);
       const current = review(state.project, state.offer.mate);
-      expect(current.missing).toBe(
-        row.blocked ? "A Mate still works on this project. Delete it first." : null,
-      );
+      expect(current.missing).toBeNull();
       expect(
         deletionStart({ orgId: "org", id: "new", offer: state.offer, review: current })?.kind,
-      ).toBe(row.blocked ? undefined : "start-app-deletion");
+      ).toBe("start-app-deletion");
     } else if (state.kind === "standing") {
       expect(state.offer.deletion).toEqual(row.project.deletion);
     }
@@ -514,11 +512,11 @@ it("MN85: A project's Delete opens only once HQ has said its holdings, something
   const project = bakery({ environments: [stage("Z_STAGE"), production("live")] });
   const cases = [
     {
-      label: "other Mate",
-      project: bakery({ births: [null] }),
+      label: "birth HQ is busy with",
+      project: bakery({ births: [birth(null, null)] }),
       held: holdings,
       selected: choice(),
-      missing: "A Mate still works on this project. Delete it first.",
+      missing: "HQ is setting up or deleting Bran. Delete opens once it is done.",
       ready: false,
     },
     {
@@ -956,8 +954,8 @@ it("MN112: an unreadable Stage keeps the project in the menu, as does an unreada
   expect(hiddenReview.becomes.place).toBe("menu");
 });
 
-// witness: apps/web/src/components/zerops/deletion.logic.ts | if (offer.kind === "project" && !input.project.deleteApp) → if (offer.kind === "project" && false)
-it("MN91: A project's deletion page shows what the person may do there: its form to an Owner or an Admin, with the project's last Mate when it is given one; why not to anyone else or for a Mate that is not its last; HQ's run, wait or stop to every reader; and that the project is gone once HQ holds it no more; breaks: a Member's address opens a form HQ then refuses, or a stopped deletion is hidden from a colleague.", () => {
+// witness: apps/web/src/components/zerops/deletion.logic.ts | if (offer.kind !== "project" || !project.deleteApp) → if (offer.kind !== "project")
+it("MN91: A project's deletion page shows what the person may do there: its form to an Owner or an Admin, with the Mate it was opened from when that Mate works on the project, other Mates or none; why not to anyone else; HQ's run, wait or stop to every reader; and that the project is gone once HQ holds it no more; breaks: a Member's address opens a form HQ then refuses, an Admin's page over a project with several Mates refuses the deletion, or a stopped deletion is hidden from a colleague.", () => {
   const empty = bakery({ placements: [], environments: [] });
   const waiting = deletion({
     failure: { ...zeropsRefusal, code: "token_expired", origin: "hq" },
@@ -979,7 +977,7 @@ it("MN91: A project's deletion page shows what the person may do there: its form
         ],
       }),
       mate: MATE,
-      kind: "refused",
+      kind: "form",
     },
     { read: true, project: bakery({ deleteApp: false }), mate: MATE, kind: "refused" },
     {
@@ -1018,9 +1016,10 @@ it("MN91: A project's deletion page shows what the person may do there: its form
     });
     expect(state.kind).toBe(row.kind);
     if ("held" in row)
-      expect(state.kind === "form" && review(state.project, undefined).missing).toBe(
-        "A Mate still works on this project. Delete it first.",
-      );
+      expect(state.kind === "form" && review(state.project, undefined).start).toMatchObject({
+        kind: "start-app-deletion",
+        mate: MATE.projectId,
+      });
     if ("past" in row) expect(state.kind === "form" && state.offer.kind).toBe("project");
   }
 });
@@ -1692,7 +1691,7 @@ it("MN102: Delete again starts from what the stopped deletion named: each part i
   expect(special.repoFates.toString).toBe("goes");
 });
 
-// witness: apps/web/src/components/zerops/deletion.logic.ts | const switchable = mate !== undefined && parts.length === 0 && repos.length === 0; → const switchable = false;
+// witness: apps/web/src/components/zerops/deletion.logic.ts | const switchable = mates.length > 0 && parts.length === 0 && repos.length === 0; → const switchable = false;
 it("MN103: The setup files of a project whose only code they are, with nothing of it staying in Zerops, can be set to stay, and the last Mate's Delete is then the Mate's own deletion keeping the project under Git, Kept code; breaks: a person cannot delete only the last Mate of a project without a code repository.", () => {
   const project = bakery({
     placements: [{ projectId: "Z_RYE", kind: "mate", name: "Rye", deletable: true }],
@@ -2051,4 +2050,101 @@ it("MN137: A gone project's deletion page returns to the Overview and its button
 it("MN138: A project deletion HQ stopped names the person it waits for by what HQ calls them, the live page and the design flow alike, and says the person who started it while HQ has not said; breaks: a stopped deletion waits for an unnamed person whom HQ has named, or the design flow shows a name the live page never would.", () => {
   expect(deletionWaitingPerson("Theo")).toBe("Theo");
   expect(deletionWaitingPerson(undefined)).toBe("the person who started it");
+});
+
+const mateDeletion = (operation: Partial<HqOperation>) =>
+  hqOperationOf(
+    { id: "m", kind: "mate_deletion", phase: "accepted", at: AT, acceptedAt: AT, ...operation },
+    "mate_deletion",
+  );
+
+// witness: apps/web/src/components/zerops/deletion.logic.ts | if (placement === undefined && birth === undefined) continue; → if (placement === undefined || birth === undefined) continue;
+it("MN521: A project's deletion page lists every Mate that works on the project under Mates as going, the one it was opened from included, opens Delete once the project's name is typed, and its press deletes the other Mates by their own Deletes and sends the project's deletion, naming the page's Mate, only once HQ holds none of them; breaks: a project with several Mates cannot be deleted, or the project's deletion is sent while another Mate still holds it and HQ refuses it.", () => {
+  const oat = { projectId: "Z_OAT", kind: "mate", name: "bakery - Oat", deletable: true };
+  const spelt = { projectId: "Z_SPELT", kind: "devstage", name: "Spelt", deletable: true };
+  const project = bakery({ placements: [...bakery().placements, oat, spelt] });
+  const state = deletionPageState({ structureRead: true, project, mate: MATE });
+  if (state.kind !== "form") throw new Error("expected the form");
+  expect(state.offer.mate).toEqual(MATE);
+  const typed = review(project, MATE);
+  const mates = typed.rows.filter((row) => row.kind === "mate");
+  expect(mates.map((row) => [row.id, row.title, row.fate])).toEqual([
+    ["Z_RYE", "Rye", "goes"],
+    ["Z_OAT", "Oat", "goes"],
+    ["Z_SPELT", "Spelt", "goes"],
+  ]);
+  for (const name of ["Rye", "Oat", "Spelt"])
+    expect(
+      typed.goes?.some((line) => line.startsWith(name)),
+      name,
+    ).toBe(true);
+  expect([typed.missing, typed.ready]).toEqual([null, true]);
+  expect(review(project, MATE, choice({}, {}, "")).ready).toBe(false);
+  expect(typed.first).toEqual([
+    { id: "Z_OAT", name: "Oat", body: { kind: "start-mate-deletion", projectId: "Z_OAT" } },
+    { id: "Z_SPELT", name: "Spelt", body: { kind: "start-mate-deletion", projectId: "Z_SPELT" } },
+  ]);
+  expect(
+    deletionStart({ orgId: "org", id: "op", offer: state.offer, review: typed }),
+  ).toMatchObject({ kind: "start-app-deletion", mate: MATE.projectId, stages: ["Z_STAGE"] });
+
+  const started = [
+    { id: "Z_OAT", name: "Oat", started: "m-oat" },
+    { id: "Z_SPELT", name: "Spelt", started: "m-spelt" },
+  ];
+  const going = (id: string) => mateDeletion({ id });
+  const deleting = bakery({
+    placements: [
+      ...bakery().placements,
+      { ...oat, mateDeletion: going("m-oat") },
+      { ...spelt, mateDeletion: going("m-spelt") },
+    ],
+  });
+  expect(firstMatesStanding(deleting, started).kind).toBe("waiting");
+  const oatGone = bakery({ placements: [...bakery().placements, spelt] });
+  expect(firstMatesStanding(oatGone, started).kind).toBe("waiting");
+  expect(firstMatesStanding(bakery(), started).kind).toBe("gone");
+
+  const own = review(project, undefined);
+  expect(own.first.map((mate) => mate.id)).toEqual(["Z_OAT", "Z_SPELT"]);
+  expect(own.start).toMatchObject({ kind: "start-app-deletion", mate: "Z_RYE" });
+  const born = review(bakery({ births: [birth(null)] }), MATE);
+  expect(born.first).toEqual([
+    {
+      id: "birth:birth-new",
+      name: "Bran",
+      body: { kind: "delete-birth", appId: "app-bakery", birthId: "birth-new" },
+    },
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/deletion.logic.ts | (mate.started === undefined || deletion.id === mate.started) → (mate.started === undefined || deletion.id !== mate.started)
+it("MN522: A Mate deleted before its project whose deletion HQ stops or ends failed fails the press naming that Mate, and the project's deletion is not sent, while a failure of that Mate older than the press is not taken for it; breaks: the project's deletion goes on beside a Mate that stayed, or the failure does not say which Mate stayed.", () => {
+  const oat = { projectId: "Z_OAT", kind: "mate", name: "Oat", deletable: true };
+  const started = [{ id: "Z_OAT", name: "Oat", started: "m-oat" }];
+  const refused = mateDeletion({ id: "m-oat", failure: zeropsRefusal });
+  const failed = firstMatesStanding(
+    bakery({ placements: [...bakery().placements, { ...oat, mateDeletion: refused }] }),
+    started,
+  );
+  expect(failed.kind).toBe("failed");
+  expect(failed.kind === "failed" && failed.line).toContain("Oat");
+  const stopped = mateDeletion({
+    id: "m-oat",
+    failure: { ...zeropsRefusal, code: "token_expired", origin: "hq" },
+    continueBy: "person",
+  });
+  expect(
+    firstMatesStanding(
+      bakery({ placements: [...bakery().placements, { ...oat, mateDeletion: stopped }] }),
+      started,
+    ).kind,
+  ).toBe("failed");
+  const older = mateDeletion({ id: "m-old", failure: zeropsRefusal });
+  expect(
+    firstMatesStanding(
+      bakery({ placements: [...bakery().placements, { ...oat, mateDeletion: older }] }),
+      started,
+    ).kind,
+  ).toBe("waiting");
 });

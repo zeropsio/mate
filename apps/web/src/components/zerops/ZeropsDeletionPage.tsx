@@ -64,6 +64,7 @@ import {
   deletionReturn,
   deletionStandingWords,
   deletionWaitingPerson,
+  firstMatesStanding,
   partStateWords,
   type ApplicationHoldings,
   type DeletionChoice,
@@ -91,6 +92,7 @@ const NO_ENVIRONMENTS = Atom.make<AppEnvironmentsRead>({ environments: undefined
 export function ZeropsDeletionPage({
   state,
   mate,
+  tintOf,
   holdings,
   pending,
   error,
@@ -103,15 +105,16 @@ export function ZeropsDeletionPage({
   initial,
 }: {
   readonly state: ReturnType<typeof deletionPageState>;
-  /** The last Mate, which goes first; absent: the project's own Delete. */
+  /** The Mate the page was opened from, which the project's deletion names; absent: none. */
   readonly mate?:
     | {
         readonly projectId: string;
         readonly name: string;
         readonly services: number | undefined;
-        readonly tint: MateTintId;
       }
     | undefined;
+  /** Each Mate's tint by its row id, as every surface draws it. */
+  readonly tintOf: (id: string) => MateTintId;
   readonly holdings: ApplicationHoldings | undefined;
   readonly pending: boolean;
   /** Why the last press did not start; `null` where it did not fail. */
@@ -266,8 +269,8 @@ export function ZeropsDeletionPage({
           )
         }
         lead={
-          row.kind === "mate" && mate !== undefined ? (
-            <MateFace size={32} state="idle" tint={mate.tint} />
+          row.kind === "mate" ? (
+            <MateFace size={32} state="idle" tint={tintOf(row.id)} />
           ) : (
             <LogoTile>
               {row.kind === "stage" ? (
@@ -303,7 +306,10 @@ export function ZeropsDeletionPage({
       )}
     </div>
   );
-  const zerops = review.rows.filter((row) => row.kind !== "code" && row.kind !== "setup");
+  const mates = review.rows.filter((row) => row.kind === "mate");
+  const zerops = review.rows.filter(
+    (row) => row.kind !== "mate" && row.kind !== "code" && row.kind !== "setup",
+  );
   const code = review.rows.filter((row) => row.kind === "code" || row.kind === "setup");
   const canDelete = review.ready && !pending;
   return (
@@ -316,6 +322,13 @@ export function ZeropsDeletionPage({
           role="alert"
           size="line"
         />
+      )}
+      {mates.length === 0 ? null : (
+        <Section title="Mates">
+          <Card variant="flat">
+            <List>{mates.map(renderRow)}</List>
+          </Card>
+        </Section>
       )}
       <Section title="Project parts">
         {project.environmentRecordsRead ? null : (
@@ -451,22 +464,19 @@ export function ZeropsDeletionPageContainer({
     past,
   });
   const holdings = applicationHoldings(useHqAppDetail(appId));
-  const face =
-    mateId === undefined || candidate === undefined
-      ? undefined
-      : (identities[mateId] ?? birthFaceOf(structure, mateId));
+  const tints = assignCandidateMateTints(candidates);
+  const tintOf = (id: string): MateTintId =>
+    (identities[id] ?? birthFaceOf(structure, id))?.tint ?? tints.get(id) ?? "slate";
   const mate =
-    mateId === undefined || state.kind !== "form" || state.offer.mate === undefined
+    state.kind !== "form" || state.offer.mate === undefined
       ? undefined
       : {
-          projectId: mateId,
-          name: mateName,
-          services: candidate === undefined ? undefined : deleteMateServiceCount(candidate),
-          tint:
-            face?.tint ??
-            (candidate === undefined
-              ? ("slate" as const)
-              : (assignCandidateMateTints(candidates).get(mateId) ?? "slate")),
+          projectId: state.offer.mate.projectId,
+          name: state.offer.mate.name,
+          services:
+            candidate === undefined || candidate.project.id !== state.offer.mate.projectId
+              ? undefined
+              : deleteMateServiceCount(candidate),
         };
   const failedFormId = state.kind === "form" ? state.failedDeletion?.id : undefined;
   const formId = failedFormId ?? past;
@@ -543,9 +553,73 @@ export function ZeropsDeletionPageContainer({
       },
     );
   };
+  /**
+   * The Mates a press deletes first, with the review whose start follows once none of them stands
+   * in HQ's structure. The chain lives in this tab: a person who leaves before it ends has those
+   * Mates deleted and the project still standing, with its page offering the rest.
+   */
+  const [chain, setChain] = useState<{
+    readonly orgId: string;
+    readonly formId: string | undefined;
+    readonly mates: ReadonlyArray<{
+      readonly id: string;
+      readonly name: string;
+      readonly started?: string;
+    }>;
+    readonly review: ReturnType<typeof deletionReview>;
+  }>();
   const confirm = (review: ReturnType<typeof deletionReview>) => {
-    if (orgId === undefined || state.kind !== "form" || pressingRef.current || formAccepted) return;
-    const previous = startId.current?.formId === formId ? (startId.current?.start ?? null) : null;
+    if (
+      orgId === undefined ||
+      state.kind !== "form" ||
+      pressingRef.current ||
+      formAccepted ||
+      chain !== undefined
+    )
+      return;
+    if (review.first.length === 0) {
+      sendStart(review, formId);
+      return;
+    }
+    if (!review.ready) return;
+    settle(
+      (async () => {
+        const mates: Array<{
+          readonly id: string;
+          readonly name: string;
+          readonly started?: string;
+        }> = [];
+        for (const mate of review.first) {
+          if (mate.body === undefined) {
+            mates.push({
+              id: mate.id,
+              name: mate.name,
+              ...(mate.running === undefined ? {} : { started: mate.running }),
+            });
+            continue;
+          }
+          const id = randomUUID();
+          try {
+            await submit({ ...mate.body, orgId, id });
+          } catch (cause) {
+            throw new Error(
+              `${mate.name} was not deleted · ${zeropsErrorMessage(cause)} ${state.project.name} stays.`,
+              { cause },
+            );
+          }
+          mates.push({ id: mate.id, name: mate.name, started: id });
+        }
+        if (active.current) setChain({ orgId, formId, mates, review });
+      })(),
+    );
+  };
+  const sendStart = (
+    review: ReturnType<typeof deletionReview>,
+    startFormId: string | undefined,
+  ) => {
+    if (orgId === undefined || state.kind !== "form") return;
+    const previous =
+      startId.current?.formId === startFormId ? (startId.current?.start ?? null) : null;
     let start = deletionStart({
       orgId,
       id: previous?.id ?? randomUUID(),
@@ -555,12 +629,12 @@ export function ZeropsDeletionPageContainer({
     if (start === undefined) return;
     if (previous !== null && !sameDeletionStart(previous, start))
       start = { ...start, id: randomUUID() };
-    startId.current = { formId, start };
+    startId.current = { formId: startFormId, start };
     const accepted = start;
     settle(
       submit(accepted).then(async (requestId) => {
         if (!active.current) return;
-        setAcceptedForm({ orgId, formId });
+        setAcceptedForm({ orgId, formId: startFormId });
         const controller = new AbortController();
         wait.current = controller;
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]);
@@ -605,14 +679,27 @@ export function ZeropsDeletionPageContainer({
     else void navigate({ to });
   };
   const back = () => goTo(canGoBack ? "back" : "/zerops");
+  const chainStanding =
+    chain === undefined || chain.orgId !== orgId || structure === null
+      ? undefined
+      : firstMatesStanding(project, chain.mates);
+  useEffect(() => {
+    if (chain === undefined || chainStanding === undefined || chainStanding.kind === "waiting")
+      return;
+    setChain(undefined);
+    if (chainStanding.kind === "failed") setError(chainStanding.line);
+    else if (chain.review.start === undefined) back();
+    else sendStart(chain.review, chain.formId);
+  }, [back, chain, chainStanding, sendStart]);
   return (
     <ZeropsHostedFrame bar={false} width="column">
       <ZeropsDeletionPage
         key={failedFormId === undefined ? `past:${past ?? "first"}` : `failed:${failedFormId}`}
         state={state}
         mate={mate}
+        tintOf={tintOf}
         holdings={holdings}
-        pending={pressing || (state.kind === "form" && formAccepted)}
+        pending={pressing || chain !== undefined || (state.kind === "form" && formAccepted)}
         error={error}
         waiting={waiting}
         initial={failedFormId === undefined ? againChoice : undefined}

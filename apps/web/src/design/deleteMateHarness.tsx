@@ -640,10 +640,10 @@ function Harness() {
                       projectId: QUINN.project.id,
                       name: QUINN.project.name,
                       services: deleteMateServiceCount(QUINN),
-                      tint: "sky",
                     }
                   : undefined
               }
+              tintOf={() => "sky"}
               canGoBack
               onAgain={() => {}}
               onCancel={() => {}}
