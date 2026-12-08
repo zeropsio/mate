@@ -13,10 +13,9 @@ import { useMemo } from "react";
 import { useSidebarReveal } from "~/zerops/sidebarReveal";
 import { useMateRowActivity } from "~/zerops/useMenuMateReadings";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
-import { useWaitsOnViewer } from "~/zerops/useZeropsMateOwners";
+import { useMateWaits } from "~/zerops/useNeedsYou";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 
-import { useCrewRows } from "./crew/SidebarCrewMinis";
 import type { ClusterFace } from "./SidebarProjectCluster";
 import { mateAutomation } from "./SidebarMateRow.logic";
 
@@ -42,7 +41,7 @@ export function useProjectMarkFaces(
   const rows = useMemo(() => heldCandidates(listing).rows, [listing]);
   const order = useSidebarReveal((state) => state.mateOrder);
   const activityOf = useMateRowActivity(useMatesActivity(true));
-  const waitsOnViewer = useWaitsOnViewer();
+  const mateWaits = useMateWaits();
   const mateRows = useProjection(orgMateRows, useAccountOrgId(), NO_MATE_ROWS);
   const members = useMemo(() => {
     const place = (projectId: string) => {
@@ -53,23 +52,11 @@ export function useProjectMarkFaces(
       .filter((row) => groupId !== null && rowAppId(mateRows, row.project.id) === groupId)
       .sort((left, right) => place(left.project.id) - place(right.project.id));
   }, [groupId, mateRows, order, rows]);
-  const crewRows = useCrewRows(
-    useMemo(
-      () =>
-        members.map((row) => ({
-          projectId: row.project.id,
-          mine: waitsOnViewer(row.project.id),
-          read: undefined,
-        })),
-      [members, waitsOnViewer],
-    ),
-  );
   const readings = members.map((row) =>
     leadReading({
       projectId: row.project.id,
       activity: activityOf(row),
-      waitsOnViewer: waitsOnViewer(row.project.id),
-      crewAsks: crewRows.get(row.project.id)?.asks === true,
+      waits: mateWaits(row.project.id),
       freeAutomated: mateAutomation(row.project.hq?.mate)?.task === null,
     }),
   );

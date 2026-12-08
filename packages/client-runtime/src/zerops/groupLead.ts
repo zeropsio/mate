@@ -5,13 +5,12 @@
  *
  * Pure: no React, no store, no clock.
  */
-import { asksPerson, type ThreadStatusKind } from "@t3tools/shared/threadStatus";
+import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 
 /**
- * One Mate's reading for its project's lead, from what its row reads: its activity, whether HQ
- * says it waits on the viewer, whether its crew asks the viewer, and whether it is an automated
- * Mate with no task. Its own question counts only where it waits on the viewer; work waiting to
- * land never does (Review holds it).
+ * One Mate's reading for its project's lead, from what its row reads: its activity, how much of
+ * Needs you waits on the reader through it (`needsYou.byMate`), and whether it is an automated
+ * Mate with no task.
  */
 export function leadReading(input: {
   readonly projectId: string;
@@ -22,8 +21,8 @@ export function leadReading(input: {
         readonly runSince?: string | undefined;
       }
     | undefined;
-  readonly waitsOnViewer: boolean;
-  readonly crewAsks: boolean;
+  /** Its Needs-you count (`needsYou.byMate[projectId].count`): its questions, its crew's, its work's. */
+  readonly waits: number;
   /** An automated Mate with no task: at rest, it never outranks another Mate's news. */
   readonly freeAutomated: boolean;
 }): LeadReading {
@@ -31,9 +30,7 @@ export function leadReading(input: {
   const working = activity?.kind === "working";
   return {
     projectId: input.projectId,
-    asksViewer:
-      (activity !== undefined && asksPerson(activity.kind) && input.waitsOnViewer) ||
-      input.crewAsks,
+    asksViewer: input.waits > 0,
     at: activity?.at,
     working,
     runSince: activity?.runSince,
@@ -44,10 +41,7 @@ export function leadReading(input: {
 /** One Mate of a group as its lead is chosen: what it asks of the viewer, and when it acted. */
 export interface LeadReading {
   readonly projectId: string;
-  /**
-   * It asks something the viewer can answer — an approval, an input, a plan, its own or its
-   * crew's. A colleague's Mate waiting on its person is not this.
-   */
+  /** Needs you holds something of it for the reader. A colleague's Mate waiting on its person is not this. */
   readonly asksViewer: boolean;
   /** When it last did something (`ZeropsAgentActivity.at`): since when an ask waits. */
   readonly at: string | undefined;
@@ -61,8 +55,8 @@ export interface LeadReading {
 interface GroupLead {
   /** Whose face leads the cluster, whose time the row shows and whose words its line says. */
   readonly lead: string | undefined;
-  /** The asks the viewer can answer, oldest first: the first leads, the rest are "· N more". */
-  readonly asks: ReadonlyArray<string>;
+  /** The lead waits on the reader: the count beside its line is the application's Needs you less it. */
+  readonly asks: boolean;
 }
 
 function timeOf(at: string | undefined): number {
@@ -76,11 +70,10 @@ function timeOf(at: string | undefined): number {
  * An automated Mate waiting for a task leads only where no other Mate has words.
  */
 export function groupLead(readings: ReadonlyArray<LeadReading>): GroupLead {
-  const asks = readings
+  const [oldest] = readings
     .filter((reading) => reading.asksViewer)
-    .sort((left, right) => timeOf(left.at) - timeOf(right.at))
-    .map((reading) => reading.projectId);
-  if (asks.length > 0) return { lead: asks[0], asks };
+    .sort((left, right) => timeOf(left.at) - timeOf(right.at));
+  if (oldest !== undefined) return { lead: oldest.projectId, asks: true };
   const newest = (pick: (reading: LeadReading) => number) =>
     readings.reduce<LeadReading | undefined>(
       (best, reading) =>
@@ -97,7 +90,7 @@ export function groupLead(readings: ReadonlyArray<LeadReading>): GroupLead {
     newest((reading) => (reading.waitsForTask === true ? -Infinity : timeOf(reading.at))) ??
     newest((reading) => timeOf(reading.at)) ??
     readings[0];
-  return { lead: lead?.projectId, asks };
+  return { lead: lead?.projectId, asks: false };
 }
 
 /** How many faces a group's avatar holds whole; past them, how many more. */

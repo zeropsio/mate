@@ -3,7 +3,6 @@ import {
   changeWorkKey,
   type PublicAddress,
   shownApplicationPlacesAtom,
-  shownHqNavigationAtom,
   workReference,
   type NeedsYouItem,
 } from "@t3tools/client-runtime/data";
@@ -206,7 +205,7 @@ import type { MateComing, MenuTree } from "@t3tools/client-runtime/data";
 import { mateFace } from "~/zerops/mateFace.logic";
 import { useMateFaceWatch, useMateRestartSaid } from "~/zerops/useMateMoments";
 import { useStopDeploymentsShown } from "~/zerops/projectFlows";
-import { useNeedsYou } from "~/zerops/useNeedsYou";
+import { useMateWaits, useNeedsYou, workAsksOf } from "~/zerops/useNeedsYou";
 import { useStopDeploymentDemand } from "~/zerops/accountForge";
 import { findInventoryProjectRef, useInventoryRead } from "~/zerops/inventoryContext";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -788,8 +787,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   useLayoutEffect(() => () => lendComing({}), [lendComing]);
   const viewer = useZeropsSessionOptional()?.user?.id;
   const person = useHqPersonNames(accountOrgId ?? undefined);
-  const navigationApps = useAtomValue(shownHqNavigationAtom, (read) => read.structure?.apps);
   const { items: needsItems } = useNeedsYou();
+  const mateWaits = useMateWaits();
   const needsByApp = useMemo(() => {
     const apps = new Map<string, Array<Extract<NeedsYouItem, { appId: string }>>>();
     for (const item of needsItems) {
@@ -1766,7 +1765,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       sites,
     });
     // One Mate's row, as its project's (solo), under its open group (kid), or in no project.
-    const workAsks = navigationApps?.find((app) => app.id === id)?.asks;
+    // The Work asks of the reader as Needs you holds them for this application.
+    const workAsks = Object.fromEntries(workAsksOf(appWaits));
     const standingOf = (item: T) =>
       currentWorkLine(item.project.hq?.mate, changesByMate.get(item.project.id) ?? [], workAsks, {
         mateName: rowName(mateFacts, item.project.id),
@@ -1946,8 +1946,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       leadReading({
         projectId: item.project.id,
         activity: getActivity?.(item),
-        waitsOnViewer: waitsOnViewer(item.project.id),
-        crewAsks: crewRows.get(item.project.id)?.asks === true,
+        waits: mateWaits(item.project.id),
         freeAutomated: mateAutomation(item.project.hq?.mate)?.task === null,
       }),
     );
@@ -2017,7 +2016,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     if (current) bandKey = `group:${id}`;
     const row = (
       <ProjectGroupRow
-        asksMore={Math.max(0, asks.length - 1)}
+        asksMore={asks ? Math.max(0, appWaits.length - 1) : 0}
         current={current}
         faces={faces}
         groupId={id}
@@ -2037,7 +2036,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                 reviewWaits: reviewWaits(leadEntry.item),
                 change: leadStanding,
                 tint: faceOf(leadEntry.item.project).tint,
-                asks: asks.length > 0,
+                asks,
               }
         }
         mates={mateCount}

@@ -9,7 +9,6 @@ import {
   shownHqAppChangesAtom,
   shownHqMateDirectoryAtom,
   shownHqMateIdentitiesAtom,
-  shownHqMenuNavigationAtom,
 } from "@t3tools/client-runtime/data";
 import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
 import {
@@ -33,7 +32,7 @@ import {
 } from "@t3tools/client-runtime/data/mateStatus";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import {
   mateDeletionLine,
@@ -50,6 +49,7 @@ import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { comingMember } from "~/zerops/menuRows";
 import { sharedBirthPresentation, useSharedBirths } from "~/zerops/sharedBirths";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
+import { useMateNeedsYou, workAsksOf } from "~/zerops/useNeedsYou";
 import { useMateUpdating } from "~/zerops/useMateMoments";
 import {
   useMateAwayNow,
@@ -108,9 +108,9 @@ export function useSettingsMateState(
   const changes = useAtomValue(shownHqAppChangesAtom, (apps) =>
     appId == null || !showsWork ? undefined : apps[appId],
   );
-  const asks = useAtomValue(shownHqMenuNavigationAtom, ({ structure }) =>
-    !showsWork ? undefined : structure?.apps.find(({ id }) => id === appId)?.asks,
-  );
+  // Its Work asks of the reader as Needs you holds them for it.
+  const waits = useMateNeedsYou(projectId);
+  const asks = useMemo(() => Object.fromEntries(workAsksOf(waits)), [waits]);
   const userId = useZeropsSessionOptional()?.user?.id;
   const person = usePersonNames(useAccountOrgId() ?? undefined);
   const work = !showsWork

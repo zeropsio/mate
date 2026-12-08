@@ -22,25 +22,28 @@ it("ZV530: A project's faces lead with its working Mate while that Mate's run st
   expect(groupLead([idle, working, timed]).lead).toBe("timed");
 });
 
-// witness: packages/client-runtime/src/zerops/groupLead.ts | (activity !== undefined && asksPerson(activity.kind) && input.waitsOnViewer) || → (activity !== undefined && asksPerson(activity.kind)) ||
-it("ZV531: A Mate's own question leads its project's faces only where it waits on the viewer, its crew's question always, and an automated Mate with no task never outranks another Mate's words; breaks: a colleague's Mate waiting on its person leads the reader's project, or a free automated Mate's last words lead", () => {
+// witness: packages/client-runtime/src/zerops/groupLead.ts | asksViewer: input.waits > 0, → asksViewer: input.waits >= 0,
+it("ZV531: A Mate leads its project's faces only while Needs you holds something of it for the reader (its question, its crew's, its work's), the oldest first, and an automated Mate with no task never outranks another Mate's words; breaks: a colleague's Mate waiting on its person leads the reader's project, or a free automated Mate's last words lead", () => {
   const reading = (projectId: string, extra: Partial<Parameters<typeof leadReading>[0]> = {}) =>
     leadReading({
       projectId,
       activity: { kind: "idle", at: "2026-12-01T10:00:00.000Z" },
-      waitsOnViewer: true,
-      crewAsks: false,
+      waits: 0,
       freeAutomated: false,
       ...extra,
     });
   const colleagues = reading("colleagues", {
     activity: { kind: "input", at: "2026-12-01T07:00:00.000Z" },
-    waitsOnViewer: false,
   });
   const quiet = reading("quiet", { activity: { kind: "idle", at: "2026-12-01T08:00:00.000Z" } });
-  expect(groupLead([quiet, colleagues]).lead).toBe("quiet");
-  expect(groupLead([quiet, colleagues]).asks).toEqual([]);
-  expect(groupLead([quiet, reading("crew", { crewAsks: true })]).lead).toBe("crew");
+  expect(groupLead([quiet, colleagues])).toEqual({ lead: "quiet", asks: false });
+  const crew = reading("crew", { waits: 1 });
+  const older = reading("older", {
+    waits: 2,
+    activity: { kind: "idle", at: "2026-12-01T06:00:00.000Z" },
+  });
+  expect(groupLead([quiet, crew])).toEqual({ lead: "crew", asks: true });
+  expect(groupLead([quiet, crew, older]).lead).toBe("older");
   const free = reading("free", {
     activity: { kind: "idle", at: "2026-12-01T11:00:00.000Z" },
     freeAutomated: true,
