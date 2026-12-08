@@ -113,8 +113,9 @@ export function MateCard({
       </Card>
       {below ? (
         // Under the name's column: 16 px edge, 40 px face and 12 px gap, less the rows' own 6 px.
+        // Only the lines' links take the press; the rest of each line still opens the card.
         <div
-          className="pointer-events-none relative z-10 col-start-1 row-start-2 min-w-0 ps-15.5 pe-1.5 pb-1.5 *:pointer-events-auto"
+          className="pointer-events-none relative z-10 col-start-1 row-start-2 min-w-0 ps-15.5 pe-1.5 pb-1.5 [&_a]:pointer-events-auto"
           data-mate-card-addresses=""
         >
           {addresses}

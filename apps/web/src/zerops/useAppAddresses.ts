@@ -47,6 +47,8 @@ export interface AddressConversation {
 export interface AppMateAddressRead {
   readonly sites: ReadonlyArray<MateAddressSite>;
   readonly routesRead: boolean;
+  /** The Mate's open Drafts (`mateAddressSites`), `undefined` while HQ's history is unread. */
+  readonly drafts: ReturnType<typeof mateAddressSites>["drafts"] | undefined;
   readonly yourApp: MateAddressFacts["yourApp"];
   readonly runs: ReturnType<typeof versionRunsOf>;
 }
@@ -217,6 +219,7 @@ export function useAppAddresses(
       mateReads.set(mate.projectId, {
         sites,
         routesRead: mate.routes !== undefined,
+        drafts: mate.yourApp?.history === undefined ? undefined : drafts,
         yourApp: mate.yourApp,
         runs: versionRuns,
       });

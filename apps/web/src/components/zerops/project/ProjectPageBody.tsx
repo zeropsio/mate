@@ -463,7 +463,7 @@ const ANSWER_WORDS: Record<Answers, string | undefined> = {
 /**
  * A Mate card's addresses on the Overview (`mateCardAddresses`), one line each as Production's
  * under its row: each open Draft, else that none is open; each Preview, else that none is yet.
- * A line opens its site only while it answers. Nothing while the Mate's routes are unread.
+ * A line opens its site only while it answers. Nothing while the Mate's routes or Drafts are unread.
  */
 export function overviewMateAddresses(lines: ReturnType<typeof mateCardAddresses>): ReactNode {
   return lines === undefined ? undefined : <MateCardAddressLines lines={lines} />;
@@ -480,13 +480,23 @@ function MateCardAddressLines({
       {drafts.length === 0 ? (
         <AddressLine label={PLACE_WORDS.draft} words="No draft open" />
       ) : (
-        drafts.map(({ number, host, href }) => (
+        drafts.map(({ repo, repoShown, number, host, href }) => (
           <AddressLine
             host={host}
             href={href}
-            key={`draft:${number}`}
-            label={`${PLACE_WORDS.draft} #${number}`}
-            words={href === undefined ? "Not answering" : ANSWER_WORDS.serves}
+            key={`draft:${repo}#${number}`}
+            label={
+              repoShown === undefined
+                ? `${PLACE_WORDS.draft} #${number}`
+                : `${PLACE_WORDS.draft} #${number} · ${repoShown}`
+            }
+            words={
+              host === undefined
+                ? NO_ADDRESS
+                : href === undefined
+                  ? "Not answering"
+                  : ANSWER_WORDS.serves
+            }
           />
         ))
       )}

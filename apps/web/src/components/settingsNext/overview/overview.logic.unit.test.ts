@@ -281,38 +281,74 @@ const draftSite = (number: number, host: string) =>
   }) as unknown as Site;
 const preview = address("preview", "serves", "appstage.example", { part: "appstage" });
 
-// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (!drafts.has(key) && isBrowsableUrl(site.url)) → if (drafts.has(key) && isBrowsableUrl(site.url))
-it("SNPA+1: A Settings Overview Mate card opens its open Draft's site only while it answers, and names a Draft that does not answer as open.", () => {
+type OpenDraft = NonNullable<
+  NonNullable<Parameters<typeof mateCardAddresses>[1]>["drafts"]
+>[number];
+const open = (number: number, repo = "weather") => ({ repo, number }) as unknown as OpenDraft;
+
+// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | host: address?.host ?? (site?.url === undefined ? undefined : new URL(site.url).hostname), → host: address?.host,
+it("SNPA20: A Settings Overview Mate card lists each open Draft once, opening its site only while it answers, naming one that does not answer, one with no address, and the repository where its Drafts span several.", () => {
   const answering = address("draft", "serves", "draft-12.example", {
     change: { repo: "weather", number: 12 },
   });
   const sites = [draftSite(12, "draft-12.example"), draftSite(14, "draft-14.example")];
-  const lines = mateCardAddresses([answering, preview], { routesRead: true, sites }, "amos");
-  expect(lines?.drafts).toEqual([
-    { place: "draft", number: 12, host: "draft-12.example", href: "https://draft-12.example" },
-    { place: "draft", number: 14, host: "draft-14.example", href: undefined },
-  ]);
-  expect(mateCardAddresses([answering], { routesRead: true, sites: [] }, "lark")?.drafts).toEqual(
-    [],
+  const lines = mateCardAddresses(
+    [answering, preview],
+    { routesRead: true, sites, drafts: [open(12), open(14), open(15)] },
+    "amos",
   );
+  const draft = { place: "draft", repo: "weather", repoShown: undefined };
+  expect(lines?.drafts).toEqual([
+    { ...draft, number: 12, host: "draft-12.example", href: "https://draft-12.example" },
+    { ...draft, number: 14, host: "draft-14.example", href: undefined },
+    { ...draft, number: 15, host: undefined, href: undefined },
+  ]);
+  const twoRepos = mateCardAddresses(
+    [],
+    { routesRead: true, sites: [], drafts: [open(1), open(1, "api")] },
+    "amos",
+  );
+  expect(twoRepos?.drafts.map(({ repo, number, repoShown }) => [repo, number, repoShown])).toEqual([
+    ["weather", 1, "weather"],
+    ["api", 1, "api"],
+  ]);
 });
 
-// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (read === undefined || !read.routesRead) return undefined; → if (read === undefined) return undefined;
-it("SNPA+2: A Settings Overview Mate card with no Draft open says so and keeps its Preview, and claims neither while its routes are unread.", () => {
-  const lines = mateCardAddresses([preview], { routesRead: true, sites: [] }, "amos");
+// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (read === undefined || !read.routesRead || read.drafts === undefined) return undefined; → if (read === undefined || !read.routesRead || read.drafts === undefined || read.sites.length === 0) return undefined;
+it("SNPA21: A Settings Overview Mate card says no Draft is open only when the Mate has none, keeps its Preview, and claims neither while its routes or its Drafts are unread.", () => {
+  const lines = mateCardAddresses([preview], { routesRead: true, sites: [], drafts: [] }, "amos");
   expect(lines?.drafts).toEqual([]);
   expect(lines?.previews.map(({ host }) => host)).toEqual(["appstage.example"]);
-  expect(mateCardAddresses([preview], { routesRead: false, sites: [] }, "amos")).toBeUndefined();
+  // An open Draft whose site is not known yet (its copies unread) is still open.
+  expect(
+    mateCardAddresses([preview], { routesRead: true, sites: [], drafts: [open(2)] }, "amos")
+      ?.drafts,
+  ).toEqual([
+    {
+      place: "draft",
+      repo: "weather",
+      number: 2,
+      repoShown: undefined,
+      host: undefined,
+      href: undefined,
+    },
+  ]);
+  expect(
+    mateCardAddresses([preview], { routesRead: false, sites: [], drafts: [] }, "amos"),
+  ).toBeUndefined();
+  expect(
+    mateCardAddresses([preview], { routesRead: true, sites: [], drafts: undefined }, "amos"),
+  ).toBeUndefined();
   expect(mateCardAddresses([preview], undefined, "amos")).toBeUndefined();
 });
 
 // witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | href: shown !== undefined && offered(shown) ? shown.url : undefined, → href: shown?.url,
-it("SNPA+3: A Settings Overview Mate card opens each Preview part's first address while it answers and names a stopped one without opening it.", () => {
+it("SNPA22: A Settings Overview Mate card opens each Preview part's first address while it answers and names a stopped one without opening it.", () => {
   const stopped = address("preview", "stopped", "apistage.example", { part: "apistage" });
   const second = address("preview", "serves", "apistage-2.example", { part: "apistage" });
   const lines = mateCardAddresses(
     [preview, stopped, second],
-    { routesRead: true, sites: [] },
+    { routesRead: true, sites: [], drafts: [] },
     "amos",
   );
   expect(lines?.previews).toEqual([
@@ -370,14 +406,14 @@ it("SNPA19: The Overview's Dev row names the project's Mates and its open Drafts
 });
 
 // witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (site.kind === "preview" && site.url === undefined && !previews.has(site.service)) → if (site.kind === "preview" && site.url !== undefined && !previews.has(site.service))
-it("SNPA+4: A Settings Overview Mate card names a Preview whose service has no public route as its Preview with no address, not as no Preview yet.", () => {
+it("SNPA23: A Settings Overview Mate card names a Preview whose service has no public route as its Preview with no address, not as no Preview yet.", () => {
   const routeless = {
     kind: "preview",
     key: "preview:appstage",
     service: "appstage",
     url: undefined,
   } as unknown as Site;
-  const lines = mateCardAddresses([], { routesRead: true, sites: [routeless] }, "amos");
+  const lines = mateCardAddresses([], { routesRead: true, sites: [routeless], drafts: [] }, "amos");
   expect(lines?.previews).toEqual([
     { place: "preview", part: undefined, host: undefined, href: undefined, answers: undefined },
   ]);

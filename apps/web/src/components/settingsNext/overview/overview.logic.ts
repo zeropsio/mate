@@ -58,8 +58,12 @@ export function overviewNextStep(facts: {
 export type MateCardAddress =
   | {
       readonly place: "draft";
+      readonly repo: string;
       readonly number: number;
-      readonly host: string;
+      /** Its repository, where the Mate's open Drafts span more than one. */
+      readonly repoShown: string | undefined;
+      /** None where no web address reaches it. */
+      readonly host: string | undefined;
       /** Its site, only while it answers (`offered`). */
       readonly href: string | undefined;
     }
@@ -90,15 +94,17 @@ export function overviewDevLine(facts: {
 }
 
 /**
- * A Mate card's addresses on the Overview, as Sites and the Versions bar read them
- * (`appAddresses`, its sites from `mateParts`): each open Draft once, by its change, opening its
- * site while it answers; then each Preview part once, by its first address, or with none where its
- * service has no public route. Empty `drafts` means no Draft is open, empty `previews` no Preview
- * yet; `undefined` while the Mate's routes are unread, so no card claims either before it knows.
+ * A Mate card's addresses on the Overview. Its open Drafts are the owner's (`mateAddressSites`'
+ * `drafts`), each once, with its address as Sites and the Versions bar read it (`appAddresses`,
+ * its sites from `mateParts`): opening its site while it answers, named while it does not, or
+ * with no address where none reaches it. Then each Preview part once, by its first address, or
+ * with none where its service has no public route. Empty `drafts` means no Draft is open, empty
+ * `previews` no Preview yet; `undefined` while the Mate's routes or its Drafts are unread, so no
+ * card claims either before it knows.
  */
 export function mateCardAddresses(
   addresses: ReadonlyArray<AppAddress>,
-  read: Pick<AppMateAddressRead, "sites" | "routesRead"> | undefined,
+  read: Pick<AppMateAddressRead, "sites" | "routesRead" | "drafts"> | undefined,
   mateProjectId: string,
 ):
   | {
@@ -106,33 +112,30 @@ export function mateCardAddresses(
       readonly previews: ReadonlyArray<Extract<MateCardAddress, { place: "preview" }>>;
     }
   | undefined {
-  if (read === undefined || !read.routesRead) return undefined;
+  if (read === undefined || !read.routesRead || read.drafts === undefined) return undefined;
   const own = addresses.filter((address) => address.mate?.projectId === mateProjectId);
-  const drafts = new Map<string, Extract<MateCardAddress, { place: "draft" }>>();
-  // `appAddresses` keeps a Draft's address only while it answers; its site still says it is open.
-  for (const address of own) {
-    const { kind, change, host } = address;
-    if (kind !== "draft" || change === undefined) continue;
-    const key = `${change.repo}#${change.number}`;
-    if (!drafts.has(key))
-      drafts.set(key, {
-        place: "draft",
-        number: change.number,
-        host,
-        href: offered(address) ? address.url : undefined,
-      });
-  }
-  for (const site of read.sites) {
-    if (site.kind !== "draft" || site.url === undefined) continue;
-    const key = `${site.change.repo}#${site.change.number}`;
-    if (!drafts.has(key) && isBrowsableUrl(site.url))
-      drafts.set(key, {
-        place: "draft",
-        number: site.change.number,
-        host: new URL(site.url).hostname,
-        href: undefined,
-      });
-  }
+  const repos = new Set(read.drafts.map(({ repo }) => repo));
+  const drafts = read.drafts.map(({ repo, number }) => {
+    const isIt = (change: { readonly repo: string; readonly number: number } | undefined) =>
+      change?.repo === repo && change.number === number;
+    // `appAddresses` keeps a Draft's address only while it answers; its site still names it.
+    const address = own.find(({ kind, change }) => kind === "draft" && isIt(change));
+    const site = read.sites.find(
+      (site) =>
+        site.kind === "draft" &&
+        isIt(site.change) &&
+        site.url !== undefined &&
+        isBrowsableUrl(site.url),
+    );
+    return {
+      place: "draft",
+      repo,
+      number,
+      repoShown: repos.size > 1 ? repo : undefined,
+      host: address?.host ?? (site?.url === undefined ? undefined : new URL(site.url).hostname),
+      href: address !== undefined && offered(address) ? address.url : undefined,
+    } as const;
+  });
   const previews = new Map<string, AppAddress | undefined>();
   for (const address of own) {
     const part = address.part ?? address.host;
@@ -144,7 +147,7 @@ export function mateCardAddresses(
       previews.set(site.service, undefined);
   const several = previews.size > 1;
   return {
-    drafts: [...drafts.values()],
+    drafts,
     previews: [...previews].map(([part, shown]) => ({
       place: "preview",
       part: several ? part : undefined,
