@@ -282,43 +282,11 @@ export function deployPermission(
     : ALLOW;
 }
 
-/** Where an application releases to: its Zerops production project, a Git production, or none. */
+/** An application's production: its Zerops project, a Git production, or none. */
 export type ReleaseProduction =
   | { readonly kind: "zerops"; readonly projectId: string }
   | { readonly kind: "git" }
   | null;
-
-/**
- * Releasing: to Git by whoever merges; to Zerops by Basic user or above on the production. Where
- * the application limits who merges (`mergers`), the same people release to either: a person the
- * limit holds is refused `not_app_merger`, after the role that would otherwise release.
- */
-export function releasePermission(
-  facts: PermissionFacts,
-  projectIds: ReadonlyArray<string>,
-  production: ReleaseProduction,
-  mergers?: MergeLimit | null,
-): Decision {
-  if (production?.kind === "git") {
-    const read = appPermission(facts, "read_app", projectIds);
-    if (!read.allow) return read;
-    const member = facts.member!;
-    if (!developsIn(facts, member, projectIds)) return refuse("not_releaser");
-    return mergers != null && !mergesWithin(member, mergers) ? refuse("not_app_merger") : ALLOW;
-  }
-  const seen = appPermission(
-    facts,
-    "read_app",
-    production === null ? projectIds : [...projectIds, production.projectId],
-  );
-  if (!seen.allow) return seen;
-  if (production === null) return refuse("no_production");
-  const member = facts.member!;
-  const listed = facts.project(production.projectId) !== undefined;
-  if (listed && works(roleOn(facts, member, production.projectId)))
-    return mergers != null && !mergesWithin(member, mergers) ? refuse("not_app_merger") : ALLOW;
-  return !listed && writer(member) ? refuse("project_gone") : refuse("not_releaser");
-}
 
 /**
  * Deleting a stage's or a production's Zerops project with its application: an admin of that

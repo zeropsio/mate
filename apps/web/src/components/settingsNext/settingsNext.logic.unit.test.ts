@@ -97,6 +97,7 @@ it("SNP2: The project page offers the viewer’s project actions and draws its r
       actions,
       readOnlyTag,
     });
+    expect(projectPageHeader({ ...viewer, mayRelease: true }).readOnlyTag).toBe(false);
   }
   expect(projectPageHeader({})).toEqual({ actions: [], readOnlyTag: false });
 });

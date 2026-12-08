@@ -45,7 +45,6 @@ export type HqMoveRefusals = typeof HqMoveRefusals.Type;
 export type HqApplicationVerb =
   | "add_mate"
   | "structure"
-  | "release"
   | "add_stage"
   | "add_production"
   | "add_git_environment";
@@ -66,9 +65,13 @@ export type HqOfferState =
   | { readonly kind: "refused"; readonly reason: string }
   | { readonly kind: "unknown" };
 
-/** One verb's state, from its `can` record as last read. */
-export function hqOffer(can: HqOffers | undefined, verb: string): HqOfferState {
-  const decision = can?.[verb];
+/** One decision's state: HQ's gate as it streams it, or unknown where it said none. */
+export function hqDecisionState(decision: HqDecision | undefined): HqOfferState {
   if (decision === undefined) return { kind: "unknown" };
   return decision.allow ? { kind: "allowed" } : { kind: "refused", reason: decision.reason };
+}
+
+/** One verb's state, from its `can` record as last read. */
+export function hqOffer(can: HqOffers | undefined, verb: string): HqOfferState {
+  return hqDecisionState(can?.[verb]);
 }

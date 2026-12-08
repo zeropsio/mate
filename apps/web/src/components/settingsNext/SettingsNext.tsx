@@ -1,4 +1,4 @@
-import { projectList, projectOffers } from "@t3tools/client-runtime/data";
+import { projectList, projectOffers, projectRelease } from "@t3tools/client-runtime/data";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -48,6 +48,7 @@ const TABS = {
 const TAB_ITEMS = settingsTabs.map((id) => ({ id, label: TABS[id] }));
 const NO_PROJECTS = Atom.make(projectList.unread);
 const NO_OFFERS = Atom.make(projectOffers.unread);
+const NO_RELEASE = Atom.make(projectRelease.unread);
 
 export function SettingsNext({
   groupId,
@@ -92,7 +93,12 @@ function ProjectSettings({
     orgId === null ? null : { orgId, appId: groupId },
     NO_OFFERS,
   );
-  const header = projectPageHeader(offers);
+  const release = useProjection(
+    projectRelease,
+    orgId === null ? null : { orgId, appId: groupId },
+    NO_RELEASE,
+  );
+  const header = projectPageHeader({ ...offers, mayRelease: release.known && !release.refused });
   const waits = useBoardNeedsYou(groupId);
   const accessChanges = useAccessChanges();
   const canDecideAccess = !header.readOnlyTag && offers.editAccess === true;

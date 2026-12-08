@@ -54,7 +54,6 @@ import {
   mateRecordPermission,
   taskEditable,
   operateMatePermission,
-  releasePermission,
   releaseTaskPermission,
   stopTaskPermission,
   structurePermission,
@@ -378,8 +377,6 @@ function decide(call: PermissionCall, facts: PermissionFacts): Decision {
       return changePermission(facts, call.verb, call.projectIds);
     case "deployPermission":
       return deployPermission(facts, call.verb, call.projectId, call.productionMergers);
-    case "releasePermission":
-      return releasePermission(facts, call.projectIds, call.production, call.mergers);
     case "detachPermission":
       return detachPermission(facts, call.projectId, call.held);
     case "deleteProjectPermission":
