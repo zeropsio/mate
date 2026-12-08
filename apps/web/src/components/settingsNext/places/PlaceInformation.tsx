@@ -62,26 +62,31 @@ function ZeropsPlaceInformation({
   const { groupId } = props;
   const account = useAccountDataOptional();
   const addresses = usePlaceAddresses(projectId);
-  const { read: canReadAddresses } = useProjectCapabilities(projectId);
-  const vault = useProjectVault(projectId);
-  const values = useValues({ orgId, projectId }, vault);
+  // The place's pages open only where the reader's Zerops role reads its project.
+  const { read: opens } = useProjectCapabilities(projectId);
+  const vault = useProjectVault(opens ? projectId : null);
+  const values = useValues(opens ? { orgId, projectId } : null, vault);
   return (
     <PlaceInformationRows
       {...props}
       addresses={addresses}
       addressesLink={
-        canReadAddresses
+        opens
           ? (domain) => (
               <PlacePageLink domain={domain} groupId={groupId} place={projectId} sub="addresses" />
             )
           : undefined
       }
       onRetryAddresses={account?.retry}
-      vault={{
-        kind: values.kind,
-        line: vaultCount(vault),
-        link: <PlacePageLink groupId={groupId} place={projectId} sub="vault" />,
-      }}
+      vault={
+        opens
+          ? {
+              kind: values.kind,
+              line: vaultCount(vault),
+              link: <PlacePageLink groupId={groupId} place={projectId} sub="vault" />,
+            }
+          : undefined
+      }
     />
   );
 }
@@ -98,11 +103,13 @@ export function PlaceInformationRows({
   readonly addresses?: PlaceAddresses | undefined;
   readonly addressesLink?: ((domain?: string) => ReactElement) | undefined;
   readonly onRetryAddresses?: (() => void) | undefined;
-  readonly vault?: {
-    readonly kind: ValuesPanelKind;
-    readonly line: string;
-    readonly link: ReactElement;
-  };
+  readonly vault?:
+    | {
+        readonly kind: ValuesPanelKind;
+        readonly line: string;
+        readonly link: ReactElement;
+      }
+    | undefined;
 }) {
   const git = place.git;
   const gitPlace = git?.kind === "target";

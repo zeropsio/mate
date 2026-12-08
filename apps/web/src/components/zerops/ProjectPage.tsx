@@ -29,7 +29,7 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { OverviewCodeRow } from "./github/GithubRepoRows";
 import {
   OverviewMateCards,
-  OverviewMateDoors,
+  overviewMateDoors,
   OverviewMateRows,
   OverviewPlaces,
 } from "./project/ProjectPageBody";
@@ -258,13 +258,14 @@ function ProjectOverviewRead<T>({
           >
             <OverviewMateRows
               entry={entry}
-              doors={(key, projectId) => (
-                <OverviewMateDoors
-                  draftUrl={mateDraftAddress(addresses, projectId)?.url}
-                  groupId={groupId}
-                  mate={key}
-                />
-              )}
+              doors={(key, projectId, opens) =>
+                overviewMateDoors({
+                  draftUrl: mateDraftAddress(addresses, projectId)?.url,
+                  groupId,
+                  mate: key,
+                  vault: opens,
+                })
+              }
               keys={mates ?? NO_MATES}
               listed={application.listed}
               props={props}

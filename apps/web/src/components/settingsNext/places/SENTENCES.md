@@ -8,4 +8,4 @@ next: SNL10
 - SNL7 — A Stage's version opens that Stage in the preview window.
 - SNL9 — A place's live address opens its site only while its service answers, as the navigation opens it; breaks: Settings opens the site of a stopped service that answers nothing
 - SNL8 — A pending domain opens its records on the place's Addresses page, while a live domain opens its site.
-- SNL+1 — A place's Overview block lists its first two addresses with its own domains first, counts the rest, and offers putting it on a domain only once its addresses are read without one.
+- SNL+1 — A place's Overview block lists its first two addresses with its own domains first, counts the rest, and offers putting it on a domain only once its addresses are read without one and only to a reader whose role reads the project.

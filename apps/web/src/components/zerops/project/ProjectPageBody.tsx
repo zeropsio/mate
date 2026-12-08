@@ -25,6 +25,7 @@ import type {
 } from "../projects/ZeropsProjectsFlow";
 import { AddMateCard, ComingMateCard, MateCardStandIn, MateCards } from "../system/MateCard";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
+import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 
 export function OverviewPlaces({
   groupId,
@@ -148,7 +149,8 @@ function OverviewPlaceRow({
 
 /**
  * A place's addresses and quick doors under its Overview row (Settings r5 §3): each address opens
- * its site, the doors open the place's pages in Places (rule A).
+ * its site, the doors open the place's pages in Places (rule A). The place's pages are offered as
+ * Places offers them: only where the reader's Zerops role reads its project.
  */
 function OverviewPlaceDoors({
   groupId,
@@ -159,13 +161,20 @@ function OverviewPlaceDoors({
   readonly place: SettingsPlaceRow;
   readonly projectId: string;
 }) {
-  const { shown, more, offerDomain } = overviewPlaceAddresses(place, usePlaceAddresses(projectId));
+  const { read: opens } = useProjectCapabilities(projectId);
+  const { shown, more, offerDomain } = overviewPlaceAddresses(
+    place,
+    usePlaceAddresses(opens ? projectId : undefined),
+    opens,
+  );
   const page = { groupId, place: projectId } as const;
   return (
     <div className="min-w-0 ps-8" data-overview-place-doors="">
       {shown.map(({ key, host, line, door }) =>
         door?.kind === "site" ? (
           <Row externalHref={door.url} holdLine key={key} line={line} size="sm" title={host} />
+        ) : !opens ? (
+          <Row holdLine key={key} line={line} size="sm" title={host} />
         ) : (
           <Row
             holdLine
@@ -189,21 +198,25 @@ function OverviewPlaceDoors({
         />
       )}
       {/* The doors are the line's small accents, at its size: the rows above lead. */}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-1 px-3 py-1.5 text-line">
-        <InlineButton render={<PlacePageLink {...page} sub="addresses" />}>Addresses</InlineButton>
-        <Text aria-hidden="true" variant="meta">
-          ·
-        </Text>
-        <InlineButton render={<PlacePageLink {...page} sub="vault" />}>Vault</InlineButton>
-        {offerDomain ? (
-          <InlineButton
-            className="ms-auto"
-            render={<PlacePageLink {...page} intent="add-domain" sub="addresses" />}
-          >
-            Put it on your domain…
+      {opens ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1 px-3 py-1.5 text-line">
+          <InlineButton render={<PlacePageLink {...page} sub="addresses" />}>
+            Addresses
           </InlineButton>
-        ) : null}
-      </div>
+          <Text aria-hidden="true" variant="meta">
+            ·
+          </Text>
+          <InlineButton render={<PlacePageLink {...page} sub="vault" />}>Vault</InlineButton>
+          {offerDomain ? (
+            <InlineButton
+              className="ms-auto"
+              render={<PlacePageLink {...page} intent="add-domain" sub="addresses" />}
+            >
+              Put it on your domain…
+            </InlineButton>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -247,8 +260,11 @@ export function OverviewMateRows<T>({
   readonly keys: ReadonlyArray<{ readonly key: string; readonly projectId: string | null }>;
   /** Whether the project listing has answered: a Mate it does not name yet is still read. */
   readonly listed: boolean;
-  /** A Mate card's quick doors, by its key and its Zerops project. */
-  readonly doors?: ((key: string, projectId: string) => ReactNode) | undefined;
+  /**
+   * A Mate card's quick doors, by its key, its Zerops project and whether its pages open to the
+   * reader (their Zerops role reads its project, as on the Mate's own page).
+   */
+  readonly doors?: ((key: string, projectId: string, opens: boolean) => ReactNode) | undefined;
 }) {
   const mates = entry === undefined ? [] : matesOf(entry);
   return keys.map(({ key, projectId }) => {
@@ -264,16 +280,31 @@ export function OverviewMateRows<T>({
         press={press}
       />
     ) : (
-      <Fragment key={key}>
-        {props.renderMate(mate.item, {
-          layout: "page-card",
-          parts: [],
-          press,
-          doors: doors?.(key, mate.mate.projectId),
-        })}
-      </Fragment>
+      <OverviewMateCard
+        key={key}
+        projectId={mate.mate.projectId}
+        render={(opens) =>
+          props.renderMate(mate.item, {
+            layout: "page-card",
+            parts: [],
+            press,
+            doors: doors?.(key, mate.mate.projectId, opens),
+          })
+        }
+      />
     );
   });
+}
+
+/** A Mate's card on the Overview, told whether the reader's Zerops role reads its project. */
+function OverviewMateCard({
+  projectId,
+  render,
+}: {
+  readonly projectId: string;
+  readonly render: (opens: boolean) => ReactNode;
+}) {
+  return render(useProjectCapabilities(projectId).read);
 }
 
 function ComingMate<T>({
@@ -296,32 +327,42 @@ function ComingMate<T>({
   );
 }
 
-/** A Mate card's doors on the Overview (Settings r5 §3): its Draft's site, then its Vault page. */
-export function OverviewMateDoors({
+/**
+ * A Mate card's doors on the Overview (Settings r5 §3): its Draft's site, then its Vault page where
+ * it opens to the reader; nothing where neither stands.
+ */
+export function overviewMateDoors({
   draftUrl,
   groupId,
   mate,
+  vault,
 }: {
   readonly draftUrl: string | undefined;
   readonly groupId: string;
   readonly mate: string;
-}) {
+  readonly vault: boolean;
+}): ReactNode {
+  if (draftUrl === undefined && !vault) return undefined;
+  const draft =
+    draftUrl === undefined ? null : (
+      <InlineButton render={<a href={draftUrl} rel="noreferrer" target="_blank" />}>
+        Open draft
+        <ArrowUpRightIcon aria-hidden="true" />
+      </InlineButton>
+    );
   return (
     <>
-      {draftUrl === undefined ? null : (
-        <>
-          <InlineButton render={<a href={draftUrl} rel="noreferrer" target="_blank" />}>
-            Open draft
-            <ArrowUpRightIcon aria-hidden="true" />
-          </InlineButton>
-          <Text aria-hidden="true" variant="meta">
-            ·
-          </Text>
-        </>
-      )}
-      <InlineButton render={<MatePageLink groupId={groupId} mate={mate} sub="vault" />}>
-        Vault
-      </InlineButton>
+      {draft}
+      {draft !== null && vault ? (
+        <Text aria-hidden="true" variant="meta">
+          ·
+        </Text>
+      ) : null}
+      {vault ? (
+        <InlineButton render={<MatePageLink groupId={groupId} mate={mate} sub="vault" />}>
+          Vault
+        </InlineButton>
+      ) : null}
     </>
   );
 }

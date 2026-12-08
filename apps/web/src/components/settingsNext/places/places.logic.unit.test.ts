@@ -193,8 +193,8 @@ it("SNL9: A place's live address opens its site only while its service answers, 
   ]);
 });
 
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | offerDomain: read?.state === "ready" && read.domains.length === 0, → offerDomain: read?.domains.length === 0,
-it("SNL+1: A place's Overview block lists its first two addresses with its own domains first, counts the rest, and offers putting it on a domain only once its addresses are read without one.", () => {
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | offerDomain: opens && read?.state === "ready" && read.domains.length === 0, → offerDomain: read?.state === "ready" && read.domains.length === 0,
+it("SNL+1: A place's Overview block lists its first two addresses with its own domains first, counts the rest, and offers putting it on a domain only once its addresses are read without one and only to a reader whose role reads the project.", () => {
   const address = (host: string, ownDomain: boolean) => ({
     service: "app",
     serviceId: "app",
@@ -212,14 +212,19 @@ it("SNL+1: A place's Overview block lists its first two addresses with its own d
       domains: own.map(({ host, url }) => ({ domainName: host, url, face: "live" })),
       addresses: [...own, ...zerops],
     }) as unknown as Parameters<typeof overviewPlaceAddresses>[1];
-  const withDomain = overviewPlaceAddresses(place, read("ready", [address("shop.example", true)]));
+  const withDomain = overviewPlaceAddresses(
+    place,
+    read("ready", [address("shop.example", true)]),
+    true,
+  );
   expect([
     withDomain.shown.map(({ host }) => host),
     withDomain.more,
     withDomain.offerDomain,
   ]).toEqual([["shop.example", "a.zerops.app"], 1, false]);
-  const bare = overviewPlaceAddresses(place, read("ready", []));
+  const bare = overviewPlaceAddresses(place, read("ready", []), true);
   expect([bare.shown.length, bare.more, bare.offerDomain]).toEqual([2, 0, true]);
-  expect(overviewPlaceAddresses(place, read("reading", [])).offerDomain).toBe(false);
-  expect(overviewPlaceAddresses(place, undefined).offerDomain).toBe(false);
+  expect(overviewPlaceAddresses(place, read("reading", []), true).offerDomain).toBe(false);
+  expect(overviewPlaceAddresses(place, undefined, true).offerDomain).toBe(false);
+  expect(overviewPlaceAddresses(place, read("ready", []), false).offerDomain).toBe(false);
 });

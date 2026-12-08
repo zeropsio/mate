@@ -311,18 +311,24 @@ const OVERVIEW_ADDRESSES = 2;
 /**
  * A place's block on the Overview: its first addresses (own domains first), how many more its
  * page holds, and whether to offer putting it on a domain, once its addresses are read without one.
+ * The place's Addresses page is offered only where it opens to the reader (`opens`, their Zerops
+ * role reads the project, as on Places).
  */
-export function overviewPlaceAddresses(place: SettingsPlaceRow, read: PlaceAddresses | undefined) {
+export function overviewPlaceAddresses(
+  place: SettingsPlaceRow,
+  read: PlaceAddresses | undefined,
+  opens: boolean,
+) {
   const rows = placeAddressRows(
     read?.addresses ?? place.doors ?? [],
     read?.domains ?? [],
     place.answering,
-    true,
+    opens,
   );
   return {
     shown: rows.slice(0, OVERVIEW_ADDRESSES),
     more: Math.max(0, rows.length - OVERVIEW_ADDRESSES),
-    offerDomain: read?.state === "ready" && read.domains.length === 0,
+    offerDomain: opens && read?.state === "ready" && read.domains.length === 0,
   };
 }
 
