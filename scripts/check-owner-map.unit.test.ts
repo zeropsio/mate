@@ -175,7 +175,6 @@ it("GA36: Every fact that was computed apart in several places names its raw inp
     "release failure",
     "Stage standing",
     "version labels",
-    "Mate status",
     "waiting for you",
     "role answers",
     "crew run standing",
