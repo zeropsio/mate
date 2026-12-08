@@ -5,7 +5,6 @@
   {"path":"apps/web/src/design/automatedHarness.tsx","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This design page was written by hand before flows were data.","expires":"surface:automated"},
   {"path":"apps/web/src/design/automationSettingsHarness.tsx","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This design page was written by hand before flows were data.","expires":"surface:automation"},
   {"path":"apps/web/src/design/boardHarness.tsx","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This design page was written by hand before flows were data.","expires":"surface:board"},
-  {"path":"apps/web/src/design/browserHarness.tsx","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This design page was written by hand before flows were data.","expires":"surface:browser"},
   {"path":"apps/web/src/design/cardStates.tsx","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This support module belongs to the hand-written working flow.","expires":"surface:working"},
   {"path":"apps/web/src/design/changeFaceHarness.tsx","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This design page was written by hand before flows were data.","expires":"surface:face"},
   {"path":"apps/web/src/design/changeHarness.tsx","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This design page was written by hand before flows were data.","expires":"surface:change"},

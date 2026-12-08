@@ -44,22 +44,25 @@ function openWithPanel(panel: unknown) {
   return useRightPanelStore.getState().byThreadKey[threadKey];
 }
 
-// witness: apps/web/src/zerops/openInMatePanel.tsx | useRightPanelStore.getState().openService(conversation, service, url); → useRightPanelStore.getState().open(conversation, "browser");
-it("RP11: Opening a Draft's site focuses the browser tab at that address beside the conversation and reuses an existing tab for the same site.", () => {
-  const service = "draft-copy.example";
-  const url = "https://draft-copy.example/";
-  openWithPanel({
-    isOpen: true,
-    activeSurfaceId: git.id,
-    surfaces: [git, { id: "service:Draft #7", kind: "browser", service: "Draft #7", url }],
-  });
+// witness: apps/web/src/zerops/openInMatePanel.tsx | useRightPanelStore.getState().openSite(conversation, url); → useRightPanelStore.getState().open(conversation, "browser");
+it("RP11: Opening a site focuses the conversation's one browser tab at that address, and opening another site shows it in the same tab.", () => {
+  const draft = "https://draft-copy.example/";
+  const stage = "https://stage.example/";
+  openWithPanel({ isOpen: true, activeSurfaceId: git.id, surfaces: [git] });
 
-  openSiteInPanel(ref, service, url);
-
+  openSiteInPanel(ref, draft);
   expect(useRightPanelStore.getState().byThreadKey[threadKey]).toEqual({
     isOpen: true,
-    activeSurfaceId: "service:draft-copy.example",
-    surfaces: [git, { id: "service:draft-copy.example", kind: "browser", service, url }],
+    activeSurfaceId: "browser",
+    surfaces: [git, { id: "browser", kind: "browser", url: draft }],
+  });
+
+  useRightPanelStore.getState().open(ref, "git");
+  openSiteInPanel(ref, stage);
+  expect(useRightPanelStore.getState().byThreadKey[threadKey]).toEqual({
+    isOpen: true,
+    activeSurfaceId: "browser",
+    surfaces: [git, { id: "browser", kind: "browser", url: stage }],
   });
 });
 
@@ -108,8 +111,7 @@ it("RP3: Unknown and malformed saved tabs are discarded while every readable tab
   const surfaces = [
     { id: "files", kind: "files" },
     { id: "agents", kind: "agents" },
-    { id: "browser", kind: "browser" },
-    { id: "service:app", kind: "browser", service: "app", url: "https://app.example" },
+    { id: "browser", kind: "browser", url: "https://app.example" },
     { id: "mac", kind: "mac" },
     { id: "data", kind: "data" },
     { id: "data:db", kind: "data", service: "db" },
@@ -142,6 +144,7 @@ it("RP3: Unknown and malformed saved tabs are discarded while every readable tab
     surfaces: [
       { id: "future", kind: "future" },
       zerops,
+      { id: "service:app", kind: "browser", service: "app", url: "https://app.example" },
       { id: "change:g:app:3", kind: "change", groupId: "g", repository: "app" },
       { id: "change:g:app:4", kind: "change", groupId: "g", repository: "app", number: 5 },
       ...surfaces,

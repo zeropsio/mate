@@ -196,7 +196,7 @@ export function ServiceBrowserScope({
       if (threadRef === null) return null;
       const address = addressAtUrl(addresses, url);
       if (address === undefined || !offered(address)) return null;
-      return () => useRightPanelStore.getState().openService(threadRef, address.key, url);
+      return () => useRightPanelStore.getState().openSite(threadRef, url);
     },
     [addresses, threadRef],
   );

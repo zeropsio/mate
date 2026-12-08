@@ -9,7 +9,7 @@ export function useOpenCopyAddress(thread: ScopedThreadRef | null) {
   return useCallback(
     (address: AppAddress) => {
       if (thread !== null) {
-        useRightPanelStore.getState().openService(thread, address.host, address.url);
+        useRightPanelStore.getState().openSite(thread, address.url);
         return;
       }
       window.open(address.url, "_blank", "noopener,noreferrer");

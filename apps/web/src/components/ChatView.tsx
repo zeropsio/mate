@@ -155,11 +155,7 @@ import { useTheme } from "../hooks/useTheme";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "../rightPanelLayout";
-import {
-  isRightPanelSite,
-  resolveRightPanelAvailability,
-  type RightPanelLauncherKind,
-} from "../rightPanelKinds";
+import { resolveRightPanelAvailability, type RightPanelLauncherKind } from "../rightPanelKinds";
 import {
   selectThreadRightPanelState,
   type RightPanelSurface,
@@ -172,7 +168,7 @@ import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { RightPanelBoundary } from "./RightPanelBoundary";
 import { RightPanelTabs, surfaceActions } from "./RightPanelTabs";
 import { conversationPanelWidth } from "./chat/conversationPanelStandIn.logic";
-import { ServiceBrowserPanels } from "./ServiceBrowserPanel";
+import { PanelBrowser } from "./zerops/mateBrowser/PanelBrowser";
 import { DraftPanels } from "./zerops/DraftPanel";
 import { MateTaskBar } from "./zerops/MateTaskCard";
 import { useConversationAddresses } from "./zerops/useConversationAddresses";
@@ -492,7 +488,6 @@ import { Button } from "./ui/button";
 import { useAssetUrls } from "../assets/assetUrls";
 import {
   AgentsPanel,
-  ZeropsBrowserSurface,
   ZeropsMacSurface,
   ZeropsGitSurface,
   ZeropsDataPanel,
@@ -3000,9 +2995,9 @@ function ConversationView(props: ChatViewProps) {
     changes: addressChanges,
     crewCopies,
     read: appAddressesRead,
-  } = useConversationAddresses(activeThreadEnvironmentId);
-  // Browser opens its own view and nothing else: each public address opens
-  // as its own tab only when a person picks it (the header's links, the view's list).
+    from: appAddressesFrom,
+  } = useConversationAddresses(activeThreadEnvironmentId, activeThreadId);
+  // Browser opens on the address it last showed, or on the conversation's first.
   const addBrowserSurface = useCallback(() => {
     if (!activeThreadRef) return;
     useRightPanelStore.getState().open(activeThreadRef, "browser");
@@ -5666,11 +5661,11 @@ function ConversationView(props: ChatViewProps) {
       chief: chiefConversation,
       surfaces: rightPanelState.surfaces,
     });
-    // A site's tab is the site alone, drawn by `ServiceBrowserPanels`: no page and no head over it.
+    // The browser is its site under its Mate bar, drawn by `PanelBrowser`: no page and no head over it.
     const rightPanelPageBody =
       activeRightPanelSurface &&
       activeRightPanelSurface.kind !== "draft" &&
-      !isRightPanelSite(activeRightPanelSurface) ? (
+      activeRightPanelSurface.kind !== "browser" ? (
         <Suspense fallback={<Loading label="The panel" shape="room" />}>
           {(() => {
             switch (activeRightPanelSurface.kind) {
@@ -5712,13 +5707,6 @@ function ConversationView(props: ChatViewProps) {
                         ? focusHelperAsk
                         : undefined
                     }
-                  />
-                );
-              case "browser":
-                return (
-                  <ZeropsBrowserSurface
-                    addresses={appAddresses}
-                    threadRef={zeropsChrome.threadRef}
                   />
                 );
               case "mac":
@@ -5944,14 +5932,16 @@ function ConversationView(props: ChatViewProps) {
           activeSurfaceId={activeRightPanelSurface?.id ?? null}
           threadRef={threadRef}
         />
-        <ServiceBrowserPanels
+        <PanelBrowser
           key={activeThreadKey}
+          threadRef={threadRef}
           surfaces={rightPanelState.surfaces}
           activeSurfaceId={activeRightPanelSurface?.id ?? null}
           addresses={appAddresses}
           crewCopies={crewCopies}
           read={appAddressesRead}
-          viewGroupId={viewGroupId}
+          from={appAddressesFrom}
+          groupId={viewGroupId}
         />
       </RightPanelTabs>
     );

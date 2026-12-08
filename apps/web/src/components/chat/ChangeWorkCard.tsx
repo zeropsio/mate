@@ -269,11 +269,11 @@ function useChangePresses({
   const openDraftSite =
     conversation == null || draft === undefined
       ? undefined
-      : () => openSiteInPanel(conversation, draft.key, draft.url);
+      : () => openSiteInPanel(conversation, draft.url);
   const openPreviewSite =
     conversation == null || preview === undefined
       ? undefined
-      : () => openSiteInPanel(conversation, preview.key, preview.url);
+      : () => openSiteInPanel(conversation, preview.url);
   const write = (offered: ReadonlyArray<HqChangePress>) => {
     const action = reviewed?.actions.find(
       (candidate) => offered.includes(candidate.press as HqChangePress) && "write" in candidate,

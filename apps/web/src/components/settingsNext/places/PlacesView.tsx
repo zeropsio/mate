@@ -1,9 +1,8 @@
-import { Link } from "@tanstack/react-router";
 import type { PlaceTotals } from "@t3tools/client-runtime/data";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { PHASE_WORDS, PLACE_STOP, PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { formatUsd } from "@t3tools/shared/usageFormat";
-import { ArrowUpRightIcon } from "lucide-react";
+import { ArrowUpRightIcon, GlobeIcon } from "lucide-react";
 import { Fragment, useCallback, type ComponentType, type ReactNode } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
@@ -15,7 +14,7 @@ import { Section, SectionHeader } from "~/components/ui/section";
 import { StopGlyph } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import type { FixProblem } from "~/zerops/fixRequest";
-import { previewWindowLocation } from "~/zerops/previewWindowLocation";
+import { openBrowserOverApp } from "~/zerops/browserOverApp";
 
 import { SettingsPlatformLink } from "../SettingsPlatformLink";
 import type { PlaceInformationProps } from "./PlaceInformation";
@@ -228,7 +227,7 @@ function PlaceStandingRow({
         Ask {fixer.mate} to fix it
       </Button>
     ));
-  const host = control == null ? row.previewHost : undefined;
+  const site = control == null ? row.previewUrl : undefined;
   const title = row.hidden ? row.title : (row.version ?? row.text);
   const standing =
     row.state === "running"
@@ -273,29 +272,27 @@ function PlaceStandingRow({
     title,
   } as const;
   // A Git Stage's row opens the branch it delivers to, unless it offers a control.
-  const branch = control == null && host === undefined ? delivery?.href : undefined;
+  const branch = control == null && site === undefined ? delivery?.href : undefined;
   if (branch !== undefined) return <Row {...shared} externalHref={branch} />;
-  return (
-    <Row
-      {...shared}
-      control={control}
-      controlStays
-      meta={
-        row.since === undefined && host === undefined ? undefined : (
+  if (site !== undefined)
+    // Its version in the browser over Settings, in this window.
+    return (
+      <Row
+        {...shared}
+        control={control}
+        controlStays
+        meta={
           <span className="flex items-center gap-3">
             {row.since}
-            {host === undefined ? null : <ArrowUpRightIcon aria-hidden="true" className="size-4" />}
+            <GlobeIcon aria-hidden="true" className="size-4" />
           </span>
-        )
-      }
-      pressable={host !== undefined}
-      render={
-        host === undefined ? undefined : (
-          <Link {...previewWindowLocation(groupId, host)} rel="noreferrer" target="_blank" />
-        )
-      }
-    />
-  );
+        }
+        onClick={() => openBrowserOverApp(groupId, site)}
+        pressable
+        render={<button type="button" />}
+      />
+    );
+  return <Row {...shared} control={control} controlStays meta={row.since} />;
 }
 
 /**

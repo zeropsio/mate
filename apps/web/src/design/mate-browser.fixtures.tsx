@@ -1,0 +1,158 @@
+import type { AddressPlace, AppAddress } from "@t3tools/client-runtime/zerops";
+
+import type { MateBrowser, MateBrowserProps } from "~/components/zerops/mateBrowser/MateBrowser";
+
+type BrowserProps = MateBrowserProps;
+
+/**
+ * A version's page: on a dev server the static preview page at `<name>.localhost`, so each address
+ * answers at its own host; elsewhere the address itself, which draws nothing.
+ */
+function frameAt(place: AddressPlace, host: string): string {
+  const page = new URL("./browser-preview.htm?no-inline", import.meta.url);
+  const loopback = page.hostname === "localhost" || page.hostname === "127.0.0.1";
+  if (!loopback) return `https://${host}/`;
+  page.hostname = `${host.split(".")[0]}.localhost`;
+  page.searchParams.set("site", place);
+  return page.href;
+}
+
+function address(
+  tab: Omit<AppAddress, "answers" | "key" | "kind" | "url"> & {
+    readonly answers?: AppAddress["answers"];
+  },
+): AppAddress {
+  const url = frameAt(tab.place, tab.host);
+  const host = new URL(url).hostname;
+  return { answers: "serves", ...tab, host, key: host, kind: tab.place, url };
+}
+
+const wren = { projectId: "nextstore-wren", name: "Wren" };
+const finch = { projectId: "nextstore-finch", name: "Finch" };
+
+const draft = address({
+  host: "appdev-2-3000.nextstore.example",
+  place: "draft",
+  mate: wren,
+  change: { repo: "web", number: 2 },
+  tab: "In progress #2",
+  line: ["In progress", "Show delivery estimates", "#2", "temporary"],
+  versionKey: "web:2",
+});
+const preview = address({
+  host: "preview.nextstore.example",
+  place: "preview",
+  mate: wren,
+  change: { repo: "web", number: 1 },
+  tab: "In review · Wren v3",
+  line: ["In review", "Add a guestbook page", "version 3", "accepted 08:15"],
+  versionKey: "web:1:3",
+});
+const finchPreview = address({
+  host: "finch.nextstore.example",
+  place: "preview",
+  mate: finch,
+  tab: "In review · Finch v1",
+  line: ["In review", "Improve the delivery form", "version 1", "accepted 12:50"],
+  versionKey: "web:22:1",
+});
+const stage = address({
+  host: "stage.nextstore.example",
+  place: "stage",
+  projectId: "nextstore-stage",
+  tab: "Merged",
+  line: ["Merged", "Polish the checkout", "merged 10:43"],
+  versionKey: "23cd1ca",
+});
+const production = address({
+  host: "nextstore.example",
+  place: "production",
+  projectId: "nextstore-production",
+  tab: "Live v1.4.2",
+  line: ["Live", "v1.4.2", "09:20"],
+  versionKey: "v1.4.2",
+});
+const all = [draft, preview, finchPreview, stage, production];
+const twoAddresses = [
+  draft,
+  preview,
+  { ...stage, tab: `${stage.tab} · ${stage.host}` },
+  address({
+    ...stage,
+    host: "api-stage.nextstore.example",
+    tab: "Merged · api-stage.nextstore.example",
+  }),
+  production,
+];
+const emptyPreview: AppAddress = {
+  ...address({
+    host: "mika.nextstore.example",
+    place: "preview",
+    mate: { projectId: "nextstore-mika", name: "Mika" },
+    tab: "In review · Mika",
+    line: ["In review", "nothing accepted yet"],
+    versionKey: undefined,
+  }),
+  answers: "empty",
+};
+
+const ignore = () => {};
+
+function browserProps(
+  addresses: ReadonlyArray<AppAddress>,
+  url: string | undefined,
+  { read = "ready", panel = true }: { read?: BrowserProps["read"]; panel?: boolean } = {},
+): BrowserProps & { readonly panel: boolean } {
+  return {
+    addresses,
+    read,
+    from: { kind: "conversation", mateProjectId: wren.projectId, draftHost: draft.host },
+    url,
+    onShow: ignore,
+    groupId: "nextstore",
+    panel,
+    ...(panel ? {} : { onClose: ignore }),
+  };
+}
+
+/**
+ * Each state inside the app's own layout: the browser beside a conversation, or over Settings,
+ * where an address opens with no side panel for it. The flow names the browser it draws.
+ */
+export function mateBrowserFixtures(Browser: typeof MateBrowser) {
+  /** The browser at the side panel's default width beside an empty conversation, or over the app. */
+  function BrowserStage({ panel, ...props }: BrowserProps & { readonly panel: boolean }) {
+    if (!panel) return <Browser {...props} />;
+    return (
+      <div className="flex h-full w-full justify-end bg-muted/40">
+        <div className="h-full w-[540px] border-s border-rule">
+          <Browser {...props} />
+        </div>
+      </div>
+    );
+  }
+  function fixture(...args: Parameters<typeof browserProps>) {
+    return {
+      kind: "evidence" as const,
+      props: { children: <BrowserStage {...browserProps(...args)} /> },
+      evidence: { viewer: { user: null, activeOrganization: null } },
+      route: {
+        path: "/group/$groupId/settings" as const,
+        entry: "/group/nextstore/settings?tab=places" as const,
+      },
+    };
+  }
+
+  return {
+    draft: fixture(all, draft.url),
+    stage: fixture(all, stage.url),
+    production: fixture(all, production.url),
+    "several-addresses": fixture(twoAddresses, stage.url),
+    "over-app": fixture(all, draft.url, { panel: false }),
+    "empty-preview": fixture([emptyPreview, stage, production], emptyPreview.url),
+    "unknown-host": fixture(all, "https://other.example/"),
+    reading: fixture([], undefined, { read: "reading" }),
+    empty: fixture([], undefined),
+    unavailable: fixture([], undefined, { read: "unavailable" }),
+  };
+}

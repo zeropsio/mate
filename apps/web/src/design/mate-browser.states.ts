@@ -1,0 +1,16 @@
+export default {
+  title: "Browser",
+  area: "Panels",
+  states: [
+    { id: "draft", label: "A Draft beside its conversation", shows: "target" },
+    { id: "stage", label: "Switched to Stage in place", shows: "target" },
+    { id: "production", label: "Production with its release", shows: "target" },
+    { id: "several-addresses", label: "A Stage answering at two addresses", shows: "target" },
+    { id: "over-app", label: "Full screen over the app", shows: "target" },
+    { id: "empty-preview", label: "A link to an empty Preview", shows: "closed-address" },
+    { id: "unknown-host", label: "An address outside the application", shows: "unknown-host" },
+    { id: "reading", label: "Addresses arriving", shows: "reading" },
+    { id: "empty", label: "No addresses", shows: "empty" },
+    { id: "unavailable", label: "Application unavailable", shows: "unavailable" },
+  ],
+} as const;

@@ -97,8 +97,7 @@ export const RIGHT_PANEL_KIND_META = {
       shortcut: "B",
       unavailableHint: "Available in a Zerops project.",
     },
-    // Its list of sites and an open site fill the panel, with no head over either (the owner,
-    // 2026-10-18).
+    // The site under its Mate bar fills the panel, with no head over it (the owner, 2026-10-18).
     page: null,
     availability: (input) => input.zeropsProject,
   },
@@ -247,16 +246,6 @@ export function rightPanelPageHead(
     title: page.title,
     line: page.line(name),
   };
-}
-
-/**
- * A site's tab is the site itself, edge to edge under its own address row (`ServiceBrowserPanels`),
- * in place of the Browser's list of sites.
- */
-export function isRightPanelSite(
-  surface: RightPanelSurface,
-): surface is Extract<RightPanelSurface, { readonly url: string }> {
-  return surface.kind === "browser" && "url" in surface;
 }
 
 export type RightPanelLauncherKind = {

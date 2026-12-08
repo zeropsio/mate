@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import type { MenuMate, PlaceSpendRead } from "@t3tools/client-runtime/data";
 import type { MateListLine } from "@t3tools/client-runtime/data/mateStatus";
-import { ArrowUpRightIcon } from "lucide-react";
 import { useCallback, useMemo, type ReactElement, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -13,6 +12,7 @@ import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { useApplicationAddresses } from "~/components/zerops/system/useApplicationAddresses";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { menuTreeAtom } from "~/zerops/menuRows";
+import { useOpenDraftSite } from "~/zerops/openInMatePanel";
 import {
   useHeldZeropsDetailCandidates,
   type ZeropsCandidatePresentation,
@@ -37,7 +37,8 @@ export function DevMatesList({ children }: { readonly children: ReactNode }) {
 
 /**
  * A Mate's line in Dev, pressed to its settings: its face, name and work, then where its work is
- * seen (its Drafts and Preview ↗). Its parts follow as `ServiceLineRow`s.
+ * seen (its Drafts and Preview), each opened in its conversation's browser. Its parts follow as
+ * `ServiceLineRow`s.
  */
 export function DevMateLine({
   name,
@@ -46,6 +47,7 @@ export function DevMateLine({
   automated,
   render,
   addresses,
+  onOpen,
   chosen = false,
 }: {
   readonly name: string;
@@ -55,6 +57,7 @@ export function DevMateLine({
   /** Its settings, where the reader may open them. */
   readonly render: ReactElement | undefined;
   readonly addresses: ReadonlyArray<DevAddress>;
+  readonly onOpen: (address: DevAddress["address"]) => void;
   /** The Mate the address names (`devMateOf`): its block is brought into view. */
   readonly chosen?: boolean;
 }) {
@@ -94,12 +97,12 @@ export function DevMateLine({
             className="relative z-10 shrink-0"
             data-settings-dev-address={address.place}
             key={key}
-            render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
+            onClick={() => onOpen(address)}
             size="xs"
+            title={address.host}
             variant="link"
           >
             {title}
-            <ArrowUpRightIcon aria-hidden="true" />
           </Button>
         ))}
       </span>
@@ -136,12 +139,14 @@ function DevMate({
   const spend = usePlaceServiceSpend(readable);
   const costs = useMemo(() => serviceCosts(spend), [spend]);
   const shown = useMemo(() => mateDevAddresses(addresses, projectId), [addresses, projectId]);
+  const openDraftSite = useOpenDraftSite(projectId);
   return (
     <>
       <DevMateLine
         addresses={shown}
         automated={reading.automated}
         chosen={chosen}
+        onOpen={openDraftSite}
         face={reading.opens ? face : { ...face, state: "idle" }}
         render={reading.opens ? <Link {...mateSettingsLocation(groupId, member.key)} /> : undefined}
         name={name}

@@ -39,7 +39,7 @@ const production: SettingsPlaceRow = {
   text: "Running",
   version: "v0.1.0",
   since: "23:37",
-  previewHost: "weather-example.prg1.zerops.app",
+  previewUrl: "https://weather-example.prg1.zerops.app",
   brought: "Brought an almanac theme · Build the weather dashboard · Set up the pooled parts",
   answering: ["weather", "web", "api"],
 };
@@ -50,7 +50,7 @@ const failed: SettingsPlaceRow = {
   text: "Down · the last deploy failed",
   version: "v2.3.9",
   since: "14:02",
-  previewHost: undefined,
+  previewUrl: undefined,
   reason: "The web service failed its health check",
   problem: { what: "Production deploy failed", ask: "Find out why and fix it." },
 };
@@ -62,7 +62,7 @@ const stage: SettingsPlaceRow = {
   kind: "stage",
   brought: undefined,
   since: "Dec 6",
-  previewHost: "web-harbor-stage.zerops.app",
+  previewUrl: "https://web-harbor-stage.zerops.app",
   version: "main · 9c1e2a4",
   git: {
     kind: "source",
@@ -85,7 +85,7 @@ const stageEu: SettingsPlaceRow = {
   state: "other",
   tone: "warning",
   text: "Deploying main · 9c1e2b1",
-  previewHost: undefined,
+  previewUrl: undefined,
 };
 const gitStage: SettingsPlaceRow = {
   ...stage,
@@ -95,7 +95,7 @@ const gitStage: SettingsPlaceRow = {
   tone: "neutral",
   text: "CI passed.",
   since: undefined,
-  previewHost: undefined,
+  previewUrl: undefined,
   version: undefined,
   git: {
     kind: "target",
@@ -137,7 +137,7 @@ const outside: SettingsPlaceRow = {
   text: "Mate doesn’t release here",
   version: undefined,
   since: undefined,
-  previewHost: undefined,
+  previewUrl: undefined,
   brought: undefined,
   // Its one door, as `applicationPlaces` gives an outside production the address somebody gave.
   answering: ["main"],
@@ -161,7 +161,7 @@ const empty: SettingsPlaceRow = {
   reason: "Nothing has been put live",
   version: undefined,
   since: undefined,
-  previewHost: undefined,
+  previewUrl: undefined,
   brought: undefined,
   slot: true,
 };
@@ -681,6 +681,7 @@ const devMates = (
       ]}
       automated={false}
       face={{ tint: "sky", state: "done" }}
+      onOpen={() => {}}
       render={<a href="?state=dev-mates" />}
       name="Theo"
       state={{ text: "#22 ready to accept" }}
@@ -697,6 +698,7 @@ const devMates = (
       addresses={[]}
       automated
       face={{ tint: "olive", state: "idle" }}
+      onOpen={() => {}}
       render={<a href="?state=dev-mates" />}
       name="Auto"
       state={{ text: "No draft open" }}

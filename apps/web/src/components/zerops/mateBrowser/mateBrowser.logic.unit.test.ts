@@ -1,0 +1,111 @@
+import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/zerops";
+import { expect, it } from "vite-plus/test";
+
+import { previewFrameNavigation } from "~/zerops/previewFrame";
+import { browserVersions, browserView } from "./mateBrowser.logic";
+
+const production: AppAddress = {
+  key: "sprig.example",
+  host: "sprig.example",
+  url: "https://sprig.example",
+  place: "production",
+  kind: "production",
+  environmentId: "sprig-production",
+  answers: "unknown",
+  tab: "Live v1.8.0",
+  line: ["Live", "v1.8.0"],
+  versionKey: "v1.8.0",
+};
+const stage: AppAddress = {
+  key: "stage.sprig.example",
+  host: "stage.sprig.example",
+  url: "https://stage.sprig.example",
+  place: "stage",
+  kind: "stage",
+  environmentId: "sprig-stage",
+  answers: "unknown",
+  tab: "Merged · stage.sprig.example",
+  line: ["Merged", "Add a guestbook"],
+  versionKey: "0ca11ab",
+};
+const stageApi: AppAddress = {
+  ...stage,
+  key: "api-stage.sprig.example",
+  host: "api-stage.sprig.example",
+  url: "https://api-stage.sprig.example",
+  tab: "Merged · api-stage.sprig.example",
+};
+const addresses = [production, stage, stageApi];
+const application = { kind: "application" } satisfies VersionsFrom;
+
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | const target = host === undefined ? firstAddress(addresses, from) : undefined; → const target = firstAddress(addresses, from);
+it("MB+1: The browser refuses an explicit host outside the application's known addresses instead of showing another address.", () => {
+  expect(browserView(addresses, "elsewhere.example", "ready", application)).toEqual({
+    kind: "unknown-host",
+  });
+  expect(browserView(addresses, undefined, "ready", application)).toEqual({
+    kind: "target",
+    target: stage,
+  });
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return offered(explicit) → return explicit.answers !== "stopped"
+it("MB+2: An explicit address of a known empty Preview shows why nothing runs there and opens no frame.", () => {
+  const preview: AppAddress = {
+    key: "mika.sprig.example",
+    host: "mika.sprig.example",
+    url: "https://mika.sprig.example",
+    place: "preview",
+    kind: "preview",
+    mate: { projectId: "sprig-mika", name: "Mika" },
+    answers: "empty",
+    tab: "In review · Mika",
+    line: ["In review", "nothing accepted yet"],
+    versionKey: undefined,
+  };
+  for (const read of ["ready", "reading"] as const) {
+    expect(browserView([...addresses, preview], preview.host, read, application)).toEqual({
+      kind: "closed-address",
+      message: "Nothing runs on Mika's Preview yet: nothing accepted yet.",
+    });
+  }
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | address.environmentId ?? address.projectId ?? null, → address.host,
+it("MB+3: The Mate bar offers each version once, with every address it answers at, named without its host.", () => {
+  expect(
+    browserVersions(addresses).map(({ label, place, addresses }) => ({
+      label,
+      place,
+      hosts: addresses.map(({ host }) => host),
+    })),
+  ).toEqual([
+    { label: "Live v1.8.0", place: "production", hosts: ["sprig.example"] },
+    { label: "Merged", place: "stage", hosts: ["stage.sprig.example", "api-stage.sprig.example"] },
+  ]);
+});
+
+// witness: apps/web/src/zerops/previewFrame.ts | src.searchParams.set("_mate_preview", key); → src.searchParams.set("_mate_preview", previewKey(versionKey, 0));
+it("MB+4: A static Preview, Stage or Production frame loads a distinct URL for each version and manual reload.", () => {
+  for (const [place, serviceType] of [
+    ["preview", "static"],
+    ["stage", "ubuntu/nginx@latest"],
+    ["production", "alpine/static"],
+  ]) {
+    const page = `https://${place}.sprig.example/notes?lang=en`;
+    const address = { url: `${page}#intro`, serviceType, versionKey: "old" };
+    expect(previewFrameNavigation(address, 0).src).toBe(`${page}&_mate_preview=old.0#intro`);
+
+    const updated = { ...address, versionKey: "new" };
+    expect(previewFrameNavigation(updated, 0).src).toBe(`${page}&_mate_preview=new.0#intro`);
+    expect(previewFrameNavigation(updated, 1).src).toBe(`${page}&_mate_preview=new.1#intro`);
+  }
+});
+
+// witness: apps/web/src/zerops/previewFrame.ts | if (type !== "static" && type !== "nginx") → if (type === null)
+it("MB+5: The browser frame uses the exact address when the service type is dynamic or unknown.", () => {
+  const url = "https://sprig.example/notes?filter=recent%20picks#intro";
+  for (const serviceType of ["alpine/nodejs@22", "php-nginx@8.4", undefined]) {
+    expect(previewFrameNavigation({ url, serviceType, versionKey: "new" }, 1).src).toBe(url);
+  }
+});

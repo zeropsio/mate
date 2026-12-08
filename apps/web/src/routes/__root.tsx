@@ -37,6 +37,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { APP_BASE_NAME, APP_DISPLAY_NAME, APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppDisplayName } from "../branding.logic";
 import { AppSidebarLayout } from "../components/AppSidebarLayout";
+import { BrowserOverAppHost } from "../components/zerops/mateBrowser/MateBrowser";
 import { CommandPalette } from "../components/CommandPalette";
 import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
 import { ProviderUpdatePrimaryNotification } from "../components/ProviderUpdatePrimaryNotification";
@@ -357,6 +358,8 @@ function SignedInRootRouteView() {
           <ChiefSetupHost />
           <PutLiveHost />
           <PipelineDialogHost />
+          {/* An address opened where no conversation has a side panel for it. */}
+          <BrowserOverAppHost />
         </CommandPalette>
       </ZeropsReviewProvider>
     </AgentAdmissionComposition>

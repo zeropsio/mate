@@ -13,6 +13,7 @@ import { legacyStateElement, stateElement } from "~/design/mount";
 import { ProjectHome } from "~/design/project-home.flow";
 import { projectHomeFixtures } from "~/design/project-home.fixtures";
 import places from "~/design/settings-places.flow";
+import { useBrowserOverApp } from "~/zerops/browserOverApp";
 import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import type { PlaceAddresses, ProjectTopologySnapshot } from "@t3tools/client-runtime/data";
 import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
@@ -114,9 +115,9 @@ it("SNL6: Add a Stage opens that project's Stage setup over Places and closing i
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   try {
-    const { props, evidence } = projectHomeFixtures["places-wizzard"];
+    const { props, evidence, route } = projectHomeFixtures["places-wizzard"];
     await act(() => {
-      root.render(legacyStateElement(createElement(ProjectHome, props), evidence));
+      root.render(legacyStateElement(createElement(ProjectHome, props), evidence, route));
     });
     const placesTab = container.querySelector("[data-settings-places]");
     expect(placesTab).not.toBeNull();
@@ -142,16 +143,32 @@ it("SNL6: Add a Stage opens that project's Stage setup over Places and closing i
   }
 });
 
-// witness: apps/web/src/components/settingsNext/places/PlacesView.tsx | previewWindowLocation(groupId, host) → previewWindowLocation(groupId)
-it("SNL7: A Stage's version opens that Stage in the preview window.", () => {
-  const container = document.createElement("div");
-  container.innerHTML = renderToStaticMarkup(stateElement(places, "harbor-failing"));
-  const link = container.querySelector(
-    '[data-settings-place="stage"] a[data-settings-place-standing]',
-  );
-  expect(link?.getAttribute("href")).toBe(
-    "/view/places-example?from=application&at=web-harbor-stage.zerops.app",
-  );
+// witness: apps/web/src/components/settingsNext/places/PlacesView.tsx | onClick={() => openBrowserOverApp(groupId, site)} → onClick={() => openBrowserOverApp(groupId)}
+it("SNL7: A Stage's version opens that Stage in the browser over the app, in this window.", async () => {
+  const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
+    configurable: true,
+    value: true,
+  });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  try {
+    await act(() => root.render(stateElement(places, "harbor-failing")));
+    const version = container.querySelector<HTMLButtonElement>(
+      '[data-settings-place="stage"] button[data-settings-place-standing]',
+    );
+    await act(() => version?.click());
+    expect(useBrowserOverApp.getState().shown).toEqual({
+      groupId: "places-example",
+      url: "https://web-harbor-stage.zerops.app",
+    });
+  } finally {
+    useBrowserOverApp.getState().close();
+    await act(() => root.unmount());
+    container.remove();
+    if (actFlag) Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", actFlag);
+    else Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  }
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | canOpenDomains && domainNeedsRecords(domain) → canOpenDomains && !domainNeedsRecords(domain)

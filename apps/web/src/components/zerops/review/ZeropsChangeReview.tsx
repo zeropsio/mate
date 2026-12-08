@@ -523,7 +523,7 @@ function AdmittedChangeReview({
       }}
       onOpenPreview={(address) => {
         props.onClose?.();
-        openAddress(change.appId, [change.mateProjectId], address.key, address.url);
+        openAddress(change.appId, [change.mateProjectId], address.url);
       }}
       onOpenRun={
         runRef === undefined

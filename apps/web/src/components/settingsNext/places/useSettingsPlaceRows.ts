@@ -138,7 +138,7 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
             tone: "warning" as const,
             version: undefined,
             since: undefined,
-            previewHost: undefined,
+            previewUrl: undefined,
             problem: undefined,
           },
         ]

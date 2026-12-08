@@ -51,8 +51,7 @@ export function useDraftAddresses(
           return draws({ kind: "browser", url: href })
             ? {
                 ...link,
-                open: () =>
-                  useRightPanelStore.getState().openService(threadRef, site.service, href),
+                open: () => useRightPanelStore.getState().openSite(threadRef, href),
               }
             : { kind: "unavailable" };
         }

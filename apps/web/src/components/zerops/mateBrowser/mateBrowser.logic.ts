@@ -1,0 +1,111 @@
+import {
+  addressAt,
+  firstAddress,
+  offered,
+  type AddressPlace,
+  type AppAddress,
+  type VersionsFrom,
+} from "@t3tools/client-runtime/zerops";
+import type { AppAddressesRead } from "~/zerops/useAppAddresses";
+
+/**
+ * One version the Mate bar switches to: a place's version, a Mate's Draft or Preview, a run, each
+ * with every address it answers at (a Stage's app and its api).
+ */
+export interface BrowserVersion {
+  readonly key: string;
+  /** Its tab's name, without the host a tab adds where several addresses share one name. */
+  readonly label: string;
+  readonly place: AddressPlace;
+  readonly addresses: ReadonlyArray<AppAddress>;
+}
+
+const versionKey = (address: AppAddress) =>
+  JSON.stringify([
+    address.kind,
+    address.environmentId ?? address.projectId ?? null,
+    address.mate?.projectId ?? null,
+    address.change?.number ?? null,
+  ]);
+
+/** `appAddresses` names a tab by its host after its version where several share the version's name. */
+const versionLabel = ({ tab, host }: AppAddress) => {
+  const suffix = ` · ${host}`;
+  return tab.endsWith(suffix) ? tab.slice(0, -suffix.length) : tab;
+};
+
+/** The offered addresses as versions, in the addresses' own order (the ladder's, the reader's Mates first). */
+export function browserVersions(
+  addresses: ReadonlyArray<AppAddress>,
+): ReadonlyArray<BrowserVersion> {
+  const versions = new Map<string, { -readonly [K in keyof BrowserVersion]: BrowserVersion[K] }>();
+  for (const address of addresses) {
+    if (!offered(address)) continue;
+    const key = versionKey(address);
+    const version = versions.get(key);
+    if (version === undefined)
+      versions.set(key, {
+        key,
+        label: versionLabel(address),
+        place: address.place,
+        addresses: [address],
+      });
+    else version.addresses = [...version.addresses, address];
+  }
+  return [...versions.values()];
+}
+
+/** The version an address answers for. */
+export function versionOf(
+  versions: ReadonlyArray<BrowserVersion>,
+  address: AppAddress,
+): BrowserVersion | undefined {
+  return versions.find(({ key }) => key === versionKey(address));
+}
+
+export type BrowserView =
+  | { readonly kind: "target"; readonly target: AppAddress }
+  | { readonly kind: "closed-address"; readonly message: string }
+  | { readonly kind: "reading" | "unknown-host" | "empty" | "unavailable" };
+
+function closedAddressMessage(address: AppAddress): string {
+  if (address.answers === "stopped") return `${address.tab} is stopped.`;
+  if (address.answers === "pending") return `${address.host} isn’t answering yet.`;
+  if (address.kind === "preview" && address.mate !== undefined) {
+    const detail = address.line.slice(1).join(" · ");
+    const subject = `Nothing runs on ${address.mate.name}'s Preview yet`;
+    return detail === "" ? `${subject}.` : `${subject}: ${detail}.`;
+  }
+  return `Nothing runs at ${address.host} yet.`;
+}
+
+/**
+ * What the browser shows for the host it was opened on: that address, why it shows nothing, or,
+ * opened on none, the first address for where it was opened from (`firstAddress`).
+ */
+export function browserView(
+  addresses: ReadonlyArray<AppAddress>,
+  host: string | undefined,
+  read: AppAddressesRead,
+  from: VersionsFrom,
+): BrowserView {
+  if (read === "unavailable") return { kind: "unavailable" };
+  const explicit = host === undefined ? undefined : addressAt(addresses, host);
+  if (explicit !== undefined)
+    return offered(explicit)
+      ? { kind: "target", target: explicit }
+      : { kind: "closed-address", message: closedAddressMessage(explicit) };
+  const target = host === undefined ? firstAddress(addresses, from) : undefined;
+  if (target !== undefined) return { kind: "target", target };
+  if (read === "reading") return { kind: "reading" };
+  return { kind: host === undefined ? "empty" : "unknown-host" };
+}
+
+/** The widths a person tries the site at: a phone's, a tablet's, or the whole room. */
+export const DEVICE_WIDTHS = {
+  phone: 390,
+  tablet: 768,
+  web: undefined,
+} as const satisfies Record<string, number | undefined>;
+
+export type DeviceWidth = keyof typeof DEVICE_WIDTHS;

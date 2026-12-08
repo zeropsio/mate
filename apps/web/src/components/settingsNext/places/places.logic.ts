@@ -61,7 +61,7 @@ export interface SettingsPlaceRow {
   readonly reason?: string | undefined;
   readonly version?: string | undefined;
   readonly since?: string | undefined;
-  readonly previewHost?: string | undefined;
+  readonly previewUrl?: string | undefined;
   readonly brought?: string | undefined;
   readonly down?: boolean | undefined;
   readonly problem?: FixProblem | undefined;
@@ -247,7 +247,7 @@ export function settingsPlaceRow(
           .join(" · ") || undefined,
     version,
     since: version === undefined ? undefined : since,
-    previewHost: state === "running" ? placeLineAddress(line)?.host : undefined,
+    previewUrl: state === "running" ? placeLineAddress(line)?.url : undefined,
     brought: withheld != null ? undefined : input.brought,
     down: fix?.chip.state === "down",
     problem,

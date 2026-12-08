@@ -598,9 +598,11 @@ function surfaceTitle(
       // One word for them everywhere: the card says "helpers" (run 11).
       return "Helpers";
     case "browser": {
-      if (!("service" in surface)) return "Browser";
-      const address = addresses === undefined ? undefined : addressAtUrl(addresses, surface.url);
-      return address?.tab ?? surface.service;
+      const address =
+        addresses === undefined || surface.url === undefined
+          ? undefined
+          : addressAtUrl(addresses, surface.url);
+      return address?.tab ?? "Browser";
     }
     case "mac":
       return "Mac";

@@ -7,7 +7,6 @@ import {
   type RunWarning,
 } from "@t3tools/client-runtime/zerops";
 import type { ZeropsVersionRun } from "@t3tools/contracts";
-import { Link, useParams } from "@tanstack/react-router";
 import { ExternalLinkIcon } from "lucide-react";
 import { use } from "react";
 
@@ -24,9 +23,7 @@ import {
 import { RealName } from "~/components/ui/real-name";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
-import { resolveThreadRouteRef } from "~/threadRoutes";
 import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
-import { previewWindowLocation } from "~/zerops/previewWindowLocation";
 import { ProcessSteps } from "./primitives";
 import {
   fullRunOffer,
@@ -47,36 +44,17 @@ export function RunVersionOpen({
   readonly size?: ButtonSize;
   readonly onOpenPanel?: (() => void) | undefined;
 }) {
-  const thread = useParams({
-    strict: false,
-    shouldThrow: false,
-    select: resolveThreadRouteRef,
-  });
   const openInPanel = use(OpenInMatePanelContext);
   const open =
-    thread == null || openInPanel === null
+    openInPanel === null
       ? undefined
       : () => {
           onOpenPanel?.();
-          openInPanel(groupId, [projectId], address.tab, address.url);
+          openInPanel(groupId, [projectId], address.url);
         };
   return (
     <span className="inline-flex shrink-0 items-center gap-1">
-      <Button
-        onClick={open}
-        render={
-          open === undefined ? (
-            <Link
-              {...previewWindowLocation(groupId, address.host)}
-              rel="noreferrer"
-              target="_blank"
-            />
-          ) : undefined
-        }
-        size={size}
-        title={address.host}
-        variant="secondary"
-      >
+      <Button onClick={open} size={size} title={address.host} variant="secondary">
         Open
       </Button>
       <Button
