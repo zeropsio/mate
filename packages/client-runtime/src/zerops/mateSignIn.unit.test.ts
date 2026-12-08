@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts";
 import { loginSeat, signInIdentity, standInSeat } from "@t3tools/shared/mateSignInAnswer";
 import { mateAgentAuthSnapshot } from "./agentLogin.ts";
+import { ZEROPS_AGENT_NAMES } from "./agentSignIn.ts";
 import { mateAgentSummary, mateSignInStanding } from "./mateSignIn.ts";
 
 const needed = { signIn: "needed", runsWithoutSignIn: false } as const;
@@ -24,15 +25,15 @@ const input = {
 const signedOut = { state: "not-authorized", token: false, signedInBy: null } as const;
 const authorized = { ...signedOut, state: "authorized" } as const;
 
-// witness: packages/client-runtime/src/zerops/mateSignIn.ts | if (signIn === undefined) return UNKNOWN_MATE_SIGN_IN; → if (signIn === undefined && input.logins === undefined) return UNKNOWN_MATE_SIGN_IN;
+// witness: packages/client-runtime/src/zerops/mateSignIn.ts | if (signIn === undefined) → if (signIn === undefined && input.logins === undefined)
 it("ZV515: An unread Mate sign-in verdict stays unknown even when a login row has arrived", () => {
   expect(
     mateSignInStanding({
       ...input,
       identity: {},
       logins: { "claude-code": { ...authorized, signedInBy: "owner" } },
-    }),
-  ).toEqual({ kind: "unknown" });
+    }).kind,
+  ).toBe("unknown");
 });
 
 // witness: packages/client-runtime/src/zerops/mateSignIn.ts | if (input.automated) → if (input.automated && input.identity?.runsWithoutSignIn)
@@ -121,9 +122,37 @@ it("ZV522: A Mate's sign-in summary names agents with a current personal signer 
 
 // witness: packages/client-runtime/src/zerops/mateSignIn.ts | standing.kind === "without-sign-in" && standing.agentReady → standing.kind === "without-sign-in" && !standing.agentReady
 it("ZV523: A Mate that can run without a personal sign-in shows its agent readiness when it has no signed-in agents", () => {
-  const ready = { kind: "without-sign-in", agentReady: true, signedInAgents: [] } as const;
+  const ready = {
+    kind: "without-sign-in",
+    agentReady: true,
+    signedInAgents: [],
+    keyAgents: [],
+  } as const;
   expect(mateAgentSummary(ready)).toBeDefined();
   expect(mateAgentSummary({ ...ready, agentReady: false })).toBeUndefined();
+  expect(mateAgentSummary({ kind: "unknown" })).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/mateSignIn.ts | agentReady: runsWithoutSignIn === true, → agentReady: false,
+it("ZV+1: A Mate's agent summary names the agents on an API key, an automated Mate's agent ready without a sign-in, and that no agent is signed in while the Mate waits for a sign-in or has not given its verdict; breaks: a Mate on a key, an automated Mate or a Mate waiting for a sign-in or its verdict shows no agents on its Mates row", () => {
+  const key = { ...authorized, token: true, present: true } as const;
+  const onKey = mateAgentSummary(
+    mateSignInStanding({ ...input, identity: signedIn, logins: { cursor: key } }),
+  );
+  expect(onKey).toContain(ZEROPS_AGENT_NAMES.cursor);
+  const automated = mateSignInStanding({
+    ...input,
+    automated: true,
+    identity: { signIn: "not-needed", runsWithoutSignIn: true },
+    logins: {},
+  });
+  expect(mateAgentSummary(automated)).toBeDefined();
+  const waiting = mateSignInStanding({ ...input, logins: { codex: signedOut } });
+  expect(waiting.kind).toBe("needs-sign-in");
+  expect(mateAgentSummary(waiting)).toBeDefined();
+  const unread = mateSignInStanding({ ...input, identity: {}, logins: { codex: signedOut } });
+  expect(unread.kind).toBe("unknown");
+  expect(mateAgentSummary(unread)).toBeDefined();
   expect(mateAgentSummary({ kind: "unknown" })).toBeUndefined();
 });
 

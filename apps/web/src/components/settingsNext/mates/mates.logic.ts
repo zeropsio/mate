@@ -123,19 +123,35 @@ export function matePageOffers<Action extends OfferedAction>(
 }
 
 /**
+ * Whose a Mate is, as its Mates row says it: the viewer's own, a colleague's by what they are
+ * called, nobody's while HQ names no owner, and an automated Mate as automated, never a person's.
+ * Nothing while HQ has not said, or names an owner the member list does not.
+ */
+function mateRowOwner(
+  owner:
+    | {
+        readonly mine: boolean | undefined;
+        readonly owned?: boolean | undefined;
+        readonly owner: { readonly called: string } | null;
+      }
+    | undefined,
+  automated: boolean,
+) {
+  if (automated) return "Automated";
+  if (owner?.mine === true) return "Yours";
+  if (owner?.owner != null) return `${owner.owner.called}’s`;
+  return owner?.owned === false ? "No owner" : undefined;
+}
+
+/**
  * A Mates row: its state in the chip's words (its ranked line, else its one word), and under its
- * name whose it is (a colleague's only), the agents signed in to it and its version.
+ * name whose it is (`mateRowOwner`), the agents it runs on and its version.
  * `line` is the ranked line alone, which the Overview card says too.
  */
 export function settingsMateRowReading(
   chip: MateChip,
   visibility: MenuMate["visibility"],
-  owner:
-    | {
-        readonly mine: boolean | undefined;
-        readonly owner: { readonly called: string } | null;
-      }
-    | undefined,
+  owner: Parameters<typeof mateRowOwner>[0],
   automated: boolean,
   facts: { readonly agents?: string | undefined; readonly version?: string | undefined } = {},
 ): {
@@ -153,9 +169,7 @@ export function settingsMateRowReading(
   }
   const { agents, version } = facts;
   const meta = [
-    !automated && owner?.mine === false && owner.owner !== null
-      ? `${owner.owner.called}’s`
-      : undefined,
+    mateRowOwner(owner, automated),
     agents,
     version === undefined || version.startsWith("v") ? version : `v${version}`,
   ].filter((part) => part !== undefined);

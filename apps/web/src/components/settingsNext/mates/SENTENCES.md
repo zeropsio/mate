@@ -15,7 +15,7 @@ next: SNM33
 - SNM17 — A saved Mate settings link follows a move only when the Mate opens for that viewer in its new project.
 - SNM18 — A Mates row says Not answering only once HQ's presence has the Mate away past its grace, and never Connecting… or Updating…, which the Mate's own page says from this tab's link; breaks: a Mate this tab is not yet linked to, or sees updating, reads Connecting… or Updating… on its row instead of its Work.
 - SNM19 — A Mate waiting for the reader keeps that action ahead of pause, failure and change, and a colleague sees a wait without an attention mark.
-- SNM21 — Only a Mate HQ lists without read access loses its settings door, line and owner, one not yet judged keeps them, and the viewer's own Mate omits the owner.
+- SNM21 — Only a Mate HQ lists without read access loses its settings door, line and owner, one not yet judged keeps them, and the viewer's own Mate reads as theirs, never as a colleague's.
 - SNM22 — Mate settings answers each update action in the version row with its own retry
 - SNM23 — The Computer row distinguishes a live sample, its last sample, waiting, Off, Not read and a failed read
 - SNM24 — The Workspace keeps the last named services when their list read fails, with a retry instead of healthy service links, while a usage failure alone leaves the list available.
@@ -25,5 +25,5 @@ next: SNM33
 - SNM28 — The project's Mates, which the Mates tab and the Overview both list, include its automated Mate, marked automated on both; breaks: the project's Mates leave out its automated Mate, or its row carries no automated mark
 - SNM29 — A running Mate's Mates row says its state beside its name even when calm, and under it whose it is, the agents signed in to it and its version, in that order; breaks: a calm Mate's row stands as a bare name.
 - SNM30 — A stopped Mate's Mates row says the menu's stopped words beside its name even while its last activity still says it works, and keeps its owner and recorded version under it; breaks: a stopped Mate reads Working on its Mates row.
-- SNM31 — An automated Mate's Mates row carries the automated mark and says its state beside its name, and under it only the agents signed in to it and its version, never a person as its owner; breaks: an automated Mate's row names whose it is.
+- SNM31 — An automated Mate's Mates row carries the automated mark and says its state beside its name, and under it that it is automated, the agents it runs on and its version, never a person as its owner; breaks: an automated Mate's row names whose it is.
 - SNM32 — A Mates row dates its Mate by its last word while it is up, a free automated Mate by its last task's end, and says no time while it is being deleted or still coming up, as its menu row does; breaks: a Mate being deleted reads its last activity's age on its Mates row.

@@ -7,6 +7,8 @@ interface MateSignInLogin {
   readonly state?: ZeropsLoginState | undefined;
   readonly token: boolean;
   readonly signedInBy: string | null;
+  /** Its credential is there (`LoginDigest.present`); a row that does not say counts as there. */
+  readonly present?: boolean | undefined;
 }
 
 function loginAuthorized(login: MateSignInLogin): boolean {
@@ -38,18 +40,17 @@ interface SignInStandingBase {
   readonly line: string;
 }
 
+/** The agents a person signed in, and those that run on an API key, which is nobody's sign-in. */
+interface MateAgentLogins {
+  readonly signedInAgents: readonly ZeropsAgentId[];
+  readonly keyAgents: readonly ZeropsAgentId[];
+}
+
 export type MateSignInStanding =
-  | { readonly kind: "unknown" }
-  | {
-      readonly kind: "without-sign-in";
-      readonly agentReady: boolean;
-      readonly signedInAgents: readonly ZeropsAgentId[];
-    }
-  | {
-      readonly kind: "signed-in";
-      readonly viewerCanRun: boolean;
-      readonly signedInAgents: readonly ZeropsAgentId[];
-    }
+  /** The Mate has not given its verdict; HQ's login digest, once read, still names who signed in. */
+  | ({ readonly kind: "unknown" } & Partial<MateAgentLogins>)
+  | ({ readonly kind: "without-sign-in"; readonly agentReady: boolean } & MateAgentLogins)
+  | ({ readonly kind: "signed-in"; readonly viewerCanRun: boolean } & MateAgentLogins)
   | (SignInStandingBase & {
       readonly kind: "signing-in" | "needs-sign-in";
       readonly need: "first-sign-in" | "sign-in-again";
@@ -68,23 +69,29 @@ export function mateSignInStanding(input: {
   readonly logins: Readonly<Record<string, MateSignInLogin>> | undefined;
   readonly signingIn: boolean;
 }): MateSignInStanding {
-  if (input.automated) return { kind: "without-sign-in", agentReady: false, signedInAgents: [] };
-  const { signIn, runsWithoutSignIn } = input.identity ?? {};
-  if (signIn === undefined) return UNKNOWN_MATE_SIGN_IN;
-
   const logins = Object.entries(input.logins ?? {});
+  const agents = (holds: (login: MateSignInLogin) => boolean) =>
+    logins.flatMap(([id, login]) => (isZeropsAgentId(id) && holds(login) ? [id] : []));
+  const agentLogins: MateAgentLogins = {
+    signedInAgents: agents((login) => mateLoginSigner(login) !== null),
+    keyAgents: agents((login) => login.token && login.present !== false),
+  };
+  const { signIn, runsWithoutSignIn } = input.identity ?? {};
+  // An automated Mate never asks for a person's sign-in; its agent is ready when the Mate says so.
+  if (input.automated)
+    return { kind: "without-sign-in", agentReady: runsWithoutSignIn === true, ...agentLogins };
+  if (signIn === undefined)
+    return input.logins === undefined ? UNKNOWN_MATE_SIGN_IN : { kind: "unknown", ...agentLogins };
+
   if (signIn === "not-needed" || runsWithoutSignIn === true) {
-    const signedInAgents = logins.flatMap(([id, login]) =>
-      isZeropsAgentId(id) && mateLoginSigner(login) !== null ? [id] : [],
-    );
     if (runsWithoutSignIn === true)
-      return { kind: "without-sign-in", agentReady: true, signedInAgents };
+      return { kind: "without-sign-in", agentReady: true, ...agentLogins };
     return {
       kind: "signed-in",
       viewerCanRun: logins.some(
         ([, login]) => loginAuthorized(login) && (login.token || login.signedInBy === input.viewer),
       ),
-      signedInAgents,
+      ...agentLogins,
     };
   }
 
@@ -123,14 +130,25 @@ export function mateSignInLine(standing: MateSignInStanding, asked: boolean): st
 
 const AGENT_LIST = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
+/**
+ * The agents a Mate runs on, in a few words: those a person signed in, those on an API key, an
+ * agent ready without a sign-in, or none signed in while it needs a sign-in or has not given its
+ * verdict; nothing while HQ's logins are unread or a working login is no agent's.
+ */
 export function mateAgentSummary(standing: MateSignInStanding): string | undefined {
-  if ("signedInAgents" in standing && standing.signedInAgents.length > 0) {
-    const agents = standing.signedInAgents.map((id) => ZEROPS_AGENT_NAMES[id]);
-    return `${AGENT_LIST.format(agents)} signed in`;
-  }
+  if (mateSignInNeeded(standing)) return "No agent signed in";
+  const { signedInAgents, keyAgents = [] } = standing;
+  if (signedInAgents === undefined) return undefined;
+  const named = (ids: readonly ZeropsAgentId[]) =>
+    AGENT_LIST.format(ids.map((id) => ZEROPS_AGENT_NAMES[id]));
+  const parts = [
+    signedInAgents.length > 0 ? `${named(signedInAgents)} signed in` : undefined,
+    keyAgents.length > 0 ? `${named(keyAgents)} on an API key` : undefined,
+  ].filter((part) => part !== undefined);
+  if (parts.length > 0) return parts.join(", ");
   if (standing.kind === "without-sign-in" && standing.agentReady)
     return "Agent ready without sign-in";
-  return undefined;
+  return standing.kind === "unknown" ? "No agent signed in" : undefined;
 }
 
 /** The reason this Mate asks for a sign-in in places that show what needs the person's attention. */

@@ -93,7 +93,7 @@ const amosRow = {
   name: "Amos",
   face: amos,
   state: mateListLines.ready,
-  meta: "Claude Code signed in · v0.16.480",
+  meta: "Yours · Claude Code signed in · v0.16.480",
   time: "1h",
 };
 const pax = { tint: "coral", state: "idle" } as const;
@@ -258,7 +258,7 @@ export default defineFlow<
           name: "Wren",
           face: { tint: "olive", state: "closed" },
           state: mateListLines.offline,
-          meta: "Claude Code signed in · v0.16.480",
+          meta: "Yours · Claude Code signed in · v0.16.480",
           time: "3d",
         }),
         row(amosRow),
@@ -266,7 +266,7 @@ export default defineFlow<
           name: "Juno",
           face: { tint: "sky", state: "idle" },
           state: mateListLines.needsYou,
-          meta: "Claude Code and Codex signed in · v0.16.480",
+          meta: "Yours · Claude Code and Codex signed in · v0.16.480",
           time: "now",
         }),
         row({
@@ -294,14 +294,14 @@ export default defineFlow<
           name: "Moss",
           face: { tint: "slate", state: "closed" },
           state: mateListLines.stopped,
-          meta: "Petr’s · v0.16.477",
+          meta: "Petr’s · No agent signed in · v0.16.477",
           time: "12d",
         }),
         row({
           name: "Auto",
           face: { tint: "amber", state: "idle" },
           state: mateListLines.working,
-          meta: "Claude Code signed in · v0.16.480",
+          meta: "Automated · Agent ready without sign-in · v0.16.480",
           time: "now",
           automated: true,
         }),

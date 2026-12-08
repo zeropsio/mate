@@ -518,7 +518,7 @@ it("SNM19: A Mate waiting for the reader keeps that action ahead of pause, failu
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | const opens = visibility !== "listed"; → const opens = visibility === "open";
-it("SNM21: Only a Mate HQ lists without read access loses its settings door, line and owner, one not yet judged keeps them, and the viewer's own Mate omits the owner.", () => {
+it("SNM21: Only a Mate HQ lists without read access loses its settings door, line and owner, one not yet judged keeps them, and the viewer's own Mate reads as theirs, never as a colleague's.", () => {
   const chip = mateStateChip({ ...runningMate, connection: "not-answering" });
   const person = {
     mine: false,
@@ -529,10 +529,9 @@ it("SNM21: Only a Mate HQ lists without read access loses its settings door, lin
     meta: expect.stringContaining(person.owner.called),
     line: chip.row,
   });
-  expect(
-    settingsMateRowReading(chip, "open", { ...person, mine: true }, false).meta,
-  ).toBeUndefined();
-  expect(settingsMateRowReading(chip, "open", person, true).meta).toBeUndefined();
+  const own = settingsMateRowReading(chip, "open", { mine: true, owner: null }, false).meta;
+  expect(own).toBeDefined();
+  expect(own).not.toContain(person.owner.called);
   const listed = settingsMateRowReading(chip, "listed", person, false, { version: "0.16.480" });
   expect(listed).toMatchObject({
     opens: false,
@@ -699,6 +698,7 @@ it("SNM29: A running Mate's Mates row says its state beside its name even when c
     kind: "signed-in",
     viewerCanRun: true,
     signedInAgents: ["claude-code", "codex"],
+    keyAgents: [],
   });
   const reading = settingsMateRowReading(running, "open", colleague, false, {
     agents,
@@ -729,13 +729,14 @@ it("SNM30: A stopped Mate's Mates row says the menu's stopped words beside its n
   ]);
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | !automated && owner?.mine === false && owner.owner !== null → owner?.mine === false && owner.owner !== null
-it("SNM31: An automated Mate's Mates row carries the automated mark and says its state beside its name, and under it only the agents signed in to it and its version, never a person as its owner; breaks: an automated Mate's row names whose it is.", () => {
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | if (automated) return "Automated"; → if (automated && owner?.owner == null) return "Automated";
+it("SNM31: An automated Mate's Mates row carries the automated mark and says its state beside its name, and under it that it is automated, the agents it runs on and its version, never a person as its owner; breaks: an automated Mate's row names whose it is.", () => {
   const running = mateStateChip(runningMate);
   const agents = mateAgentSummary({
-    kind: "signed-in",
-    viewerCanRun: true,
-    signedInAgents: ["claude-code"],
+    kind: "without-sign-in",
+    agentReady: true,
+    signedInAgents: [],
+    keyAgents: [],
   });
   const reading = settingsMateRowReading(running, "open", colleague, true, {
     agents,
@@ -743,7 +744,10 @@ it("SNM31: An automated Mate's Mates row carries the automated mark and says its
   });
   expect(reading.automated).toBe(true);
   expect(reading.state.text).toBe(running.label);
-  expect(reading.meta?.split(" · ")).toEqual([agents, "v0.16.506"]);
+  const [whose, ...rest] = reading.meta?.split(" · ") ?? [];
+  expect(whose).toBeDefined();
+  expect(whose).not.toContain(colleague.owner.called);
+  expect(rest).toEqual([agents, "v0.16.506"]);
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | return mateRowTime({ view: mateLifeRowView(read, life, coming), at, automated }); → return mateRowTime({ view: read, at, automated });
