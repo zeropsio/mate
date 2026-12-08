@@ -1,4 +1,4 @@
-next: GA48
+next: GA49
 
 - GA1 — A required CI job cannot run a command outside the landing gate's stage table
 - GA2 — A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta
@@ -47,4 +47,4 @@ next: GA48
 - GA45 — A rebase adds both branches' changes to a raw name's count and drops a name both bring to zero; breaks: a rebase keeps one side's count and banks the other side's lowered uses
 - GA46 — A module outside an object's directory that reads its family is refused and told who owns it; breaks: a second projection works out the project's repositories from HQ's records and passes the gate
 - GA47 — A door exports only projections and interfaces; breaks: a door hands surfaces a helper to work an answer out again
-- GA+1 — A declared owner's answers are no raw names and its own files are no UI files; breaks: an owner row the map declares is refused as a new raw name, or the owner's reads of its inputs count against the surfaces
+- GA48 — A declared owner's answers are no raw names and its own files are no UI files; breaks: an owner row the map declares is refused as a new raw name, or the owner's reads of its inputs count against the surfaces

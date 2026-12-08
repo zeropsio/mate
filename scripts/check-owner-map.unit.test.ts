@@ -319,7 +319,7 @@ export function Services() { return <p>{useAccountOrgId()}{useProjectServices().
 });
 
 // witness: scripts/check-owner-map.ts | if (ownerAnswers.get(path)?.has(name) === true) return false; → if (ownerAnswers.get(path)?.has(name) === false) return false;
-it("GA+1: A declared owner's answers are no raw names and its own files are no UI files; breaks: an owner row the map declares is refused as a new raw name, or the owner's reads of its inputs count against the surfaces", () => {
+it("GA48: A declared owner's answers are no raw names and its own files are no UI files; breaks: an owner row the map declares is refused as a new raw name, or the owner's reads of its inputs count against the surfaces", () => {
   const owner = "apps/web/src/components/mateLine.ts";
   const files = [
     [
