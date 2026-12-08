@@ -1,6 +1,6 @@
 import { serviceDashboardUrl } from "@t3tools/client-runtime/zerops/gui";
 import type { HqOperationStanding, MateProjectChange } from "@t3tools/client-runtime/data";
-import type { MateStopStanding } from "@t3tools/client-runtime/zerops/mateState";
+import type { MateStopStanding } from "@t3tools/client-runtime/data/projections/mate";
 import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology";
 import type { ExecutionEnvironmentDescriptor, EnvironmentId } from "@t3tools/contracts";
 import { useState } from "react";

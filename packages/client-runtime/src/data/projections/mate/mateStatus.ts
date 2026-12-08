@@ -17,7 +17,7 @@ import type { AgentAdmissionAttention } from "../../../zerops/agentAdmissionAtte
 import type { currentWorkLine } from "../../../zerops/mateLine.ts";
 import { mateStartQuestion } from "../../../zerops/mateNextStep.ts";
 import type { MateSignInStanding } from "../../../zerops/mateSignIn.ts";
-import type { MateStopStanding } from "../../../zerops/mateState.ts";
+import type { MateStopStanding } from "./index.ts";
 import {
   DROPPED_WORD,
   NEEDS_YOU_WORD,

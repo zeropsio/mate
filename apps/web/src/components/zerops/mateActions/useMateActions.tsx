@@ -61,7 +61,8 @@ import {
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { heldOf } from "@t3tools/client-runtime/zerops/hq";
-import { mateStartOwner, type MateContainerLevel } from "@t3tools/client-runtime/zerops/mateState";
+import { mateStartOwner } from "@t3tools/client-runtime/data/mateState";
+import type { MateContainerLevel } from "@t3tools/client-runtime/zerops/environments";
 import { useRouter } from "@tanstack/react-router";
 import {
   useCallback,

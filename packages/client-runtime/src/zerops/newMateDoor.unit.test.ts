@@ -194,6 +194,7 @@ it("ZV29: A project's Mates are its listed Mates in the listing's order, then th
 
   const mates = newMateDoorMates({
     birthOn: () => false,
+    stopped: () => false,
     environments: [
       listed("cleo-project", "mate", "Cleo"),
       listed("stage-project", "stage"),
@@ -227,7 +228,12 @@ it("ZV166: The Add a Mate door names no Mate with no container as setting its pr
   const door = (birthOn: (projectId: string) => boolean) =>
     newMateDoor({
       ...doorInput,
-      mates: newMateDoorMates({ environments: [{ item }], pending: [], birthOn }),
+      mates: newMateDoorMates({
+        environments: [{ item }],
+        pending: [],
+        birthOn,
+        stopped: () => false,
+      }),
     });
   expect(door(() => false)).toMatchObject({ kind: "closed", action: undefined });
   expect(door(() => true)).toMatchObject({

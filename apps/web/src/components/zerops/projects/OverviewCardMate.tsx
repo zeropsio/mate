@@ -31,7 +31,6 @@ import { mateSignInLine, mateSignInNeeded } from "@t3tools/client-runtime/zerops
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import { mateHasNoContainer } from "@t3tools/client-runtime/zerops/candidates";
-import { mateStopStanding } from "@t3tools/client-runtime/zerops/mateState";
 import {
   mateDeletionOfProject,
   mateGoing,
@@ -163,11 +162,11 @@ export function OverviewCardMate({
   const mine = people?.waitsOnViewer === true;
   const orgId = useAccountOrgId();
   // Up as its Mates row and menu row read it (`mateRow.up`).
-  const { up, automated: markedAutomated } = useProjection(
-    mateRow,
-    orgId === null ? null : { orgId, projectId },
-    NO_MATE_ROW,
-  );
+  const {
+    up,
+    automated: markedAutomated,
+    stop,
+  } = useProjection(mateRow, orgId === null ? null : { orgId, projectId }, NO_MATE_ROW);
   const offlineSince = useMateOfflineSince(projectId, candidate.key);
   const awayNowMs = useMateAwayNow(cardPress === undefined ? offlineSince : undefined);
   const nowMs = useNowMs();
@@ -287,7 +286,7 @@ export function OverviewCardMate({
     projectChange: mateProjectChangeOf(candidate.project.hq?.operation),
     handOver: mateHandOverOf(candidate.project),
     restarting: restartSaid,
-    stop: mateStopStanding(candidate),
+    stop,
     outsideHq,
     noContainer: mateHasNoContainer(candidate),
     mine: people?.waitsOnViewer,

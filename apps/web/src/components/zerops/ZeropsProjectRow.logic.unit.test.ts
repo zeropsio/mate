@@ -1,6 +1,6 @@
 import { NOT_SET_UP_LINE, waitingWords } from "@t3tools/client-runtime/data";
 import { mateHasNoContainer } from "@t3tools/client-runtime/zerops/candidates";
-import { mateState } from "@t3tools/client-runtime/zerops/mateState";
+import { mateState } from "@t3tools/client-runtime/data/mateState";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
@@ -79,7 +79,7 @@ it("MN10: A Mate the person may see but not open offers no verb, not even a rest
   const { verbs } = mateState({
     candidate: running,
     level: { level: "ready", overdue: false },
-    arrival: "none",
+    coming: undefined,
     deletionGoing: false,
     placementKnown: false,
     viewer: { role: "READ_ONLY", visibility: "listed", offers: undefined, handsOver: false },
@@ -121,17 +121,19 @@ it("MN66: A stopped project's row offers Start only to a person who operates it;
   expect(action(false)).toBe("none");
 });
 
-// witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | if (startsAgain(candidate.service)) { → if (false) {
+// witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | if (input.stop === "starting") { → if (false) {
 it("MN77: A Mate whose container starts again after a stop reads Starting… on its projects-screen line, as its menu row does, and one never deployed before reads Coming up; breaks: its card says Coming up. A few minutes. beside a menu row that says Starting… (live check, 2026-11-24)", () => {
-  const starting = (activeAppVersion: { readonly id: string } | null): ZeropsRowCandidate => ({
+  const starting: ZeropsRowCandidate = {
     ...running,
     group: "provisioning",
-    service: { id: "s-zcp", name: "zcp", status: "STARTING", activeAppVersion },
-  });
-  const detail = (candidate: ZeropsRowCandidate) =>
-    deriveZeropsRowPresentation(row(candidate, every, "open")).detail;
-  expect(detail(starting({ id: "v1" }))).toBe("Starting…");
-  expect(detail(starting(null))).toBe("Coming up. A few minutes.");
+    service: { id: "s-zcp", name: "zcp", status: "STARTING" },
+  };
+  // Its row says it starts again where its container ran before (`mateRow.stop`), nothing where
+  // it never deployed.
+  const detail = (stop: ZeropsRowInput["stop"]) =>
+    deriveZeropsRowPresentation({ ...row(starting, every, "open"), stop }).detail;
+  expect(detail("starting")).toBe("Starting…");
+  expect(detail(undefined)).toBe("Coming up. A few minutes.");
 });
 
 // witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | return coming?.kind === "coming"; → return coming?.kind === "failed";
@@ -531,7 +533,10 @@ it("MN254: A Mate container on a project HQ holds no record of offers Set up Mat
     ["a setup coming", row({ coming: { kind: "coming", line: "Setting up" } }), "not-in-hq"],
     [
       "leaving Zerops",
-      row({ candidate: { ...running, project: { ...running.project, status: "DELETING" } } }),
+      row({
+        candidate: { ...running, project: { ...running.project, status: "DELETING" } },
+        deleting: true,
+      }),
       "not-in-hq",
     ],
     ["awaits Enable", row({ health: "predates-mate", mateFlag: false }), "enable"],
@@ -543,7 +548,7 @@ it("MN254: A Mate container on a project HQ holds no record of offers Set up Mat
     mateState({
       candidate: running,
       level: { level: "ready", overdue: false },
-      arrival: "none",
+      coming: undefined,
       deletionGoing: false,
       placementKnown: true,
       viewer: { role: "READ_ONLY", visibility: "open", offers: undefined, handsOver: false },

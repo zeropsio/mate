@@ -356,10 +356,6 @@
       "types": "./src/zerops/mateAccess.ts",
       "default": "./src/zerops/mateAccess.ts"
     },
-    "./zerops/mateState": {
-      "types": "./src/zerops/mateState.ts",
-      "default": "./src/zerops/mateState.ts"
-    },
     "./zerops/keptSessions": {
       "types": "./src/zerops/keptSessions.ts",
       "default": "./src/zerops/keptSessions.ts"
@@ -403,6 +399,10 @@
     "./data/mateStatus": {
       "types": "./src/data/projections/mate/mateStatus.ts",
       "default": "./src/data/projections/mate/mateStatus.ts"
+    },
+    "./data/mateState": {
+      "types": "./src/data/projections/mate/mateState.ts",
+      "default": "./src/data/projections/mate/mateState.ts"
     },
     "./data/projections/mate": {
       "types": "./src/data/projections/mate/index.ts",

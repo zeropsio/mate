@@ -19,6 +19,8 @@
  * changing under the person paints the view's last frame, never a loading pane.
  */
 import { useSharedBirths } from "~/zerops/sharedBirths";
+import { NO_MATE_ROWS, rowStopped } from "~/zerops/mateRowFallback";
+import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { generateBotName, newMateTint, recordedMateFace } from "@t3tools/client-runtime/zerops";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
@@ -28,7 +30,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { InlineButton } from "../ui/button";
 import { usePreloadMateViews } from "~/zerops/usePreloadMateViews";
 import { useContext, useMemo, useState } from "react";
-import { AccountDataContext } from "../../zerops/accountData";
+import { AccountDataContext, useAccountOrgId, useProjection } from "../../zerops/accountData";
 
 import { useThreadDetail, useThreadStatus } from "~/state/entities";
 import { randomUUID } from "~/lib/utils";
@@ -156,6 +158,7 @@ function NewMateDialog({
   // the viewer's sign-in says so.
   const awaitsYourSignIn = useAwaitsYourSignIn();
   const births = useSharedBirths();
+  const rows = useProjection(orgMateRows, useAccountOrgId(), NO_MATE_ROWS);
   const mates = useMemo(
     () =>
       project === undefined
@@ -165,8 +168,9 @@ function NewMateDialog({
             pending: project.group.pending,
             awaitsYourSignIn,
             birthOn: (projectId) => births.some((birth) => birth.projectId === projectId),
+            stopped: (projectId) => rowStopped(rows, projectId),
           }),
-    [awaitsYourSignIn, births, project],
+    [awaitsYourSignIn, births, project, rows],
   );
   const openMate = useOpenMate();
   // Only a first candidate: the form offers it once every name is read and it is still free.

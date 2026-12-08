@@ -1362,7 +1362,11 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           activity: getActivity?.(item),
           reviewWaits: (changeCounts.get(item.project.id) ?? 0) > 0,
           mine: waitsOnViewer(item.project.id),
-          pose: matePoseOf(item, minuteMs, mateRowLife(item.project, getComing?.(item))),
+          pose: matePoseOf(
+            item,
+            minuteMs,
+            mateRowLife(mateFacts[item.project.id]?.deleting === true, getComing?.(item)),
+          ),
         }),
       );
     }
@@ -1981,7 +1985,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       const { item } = entry;
       const live = getActivity?.(item);
       const comingNow = getComing?.(item);
-      const life = mateRowLife(item.project, comingNow);
+      const life = mateRowLife(mateFacts[item.project.id]?.deleting === true, comingNow);
       const read = mateRowReading({
         name: entry.name,
         connected: mateFacts[item.project.id]?.up === true,
@@ -3069,11 +3073,7 @@ function typedIntoField(target: EventTarget | null): boolean {
 
 import { mateHasNoContainer } from "@t3tools/client-runtime/zerops/candidates";
 import { NO_CONTAINER_LINE, NOT_IN_HQ_LINE } from "./ZeropsProjectRow.logic";
-import {
-  mateArrivalOf,
-  mateState,
-  mateStopStanding,
-} from "@t3tools/client-runtime/zerops/mateState";
+import { mateState } from "@t3tools/client-runtime/data/mateState";
 import { sidebarMenuShown } from "./SidebarStage";
 
 /** Memoised (`mateRowPropsEqual`): only the rows whose own props changed redraw with the tree. */
@@ -3196,7 +3196,7 @@ function useMateRowState<T extends RosterCandidate>({
   const { deleting, outsideHq } = mateState({
     candidate,
     level: undefined,
-    arrival: mateArrivalOf(coming),
+    coming,
     deletionGoing: mateGoing(deletion),
     placementKnown: placedKnown,
     viewer: null,
@@ -3212,7 +3212,7 @@ function useMateRowState<T extends RosterCandidate>({
   const offlineSince = useMateOfflineSince(candidate.project.id, candidate.key);
   const awayNowMs = useMateAwayNow(offlineSince);
   // Waking while it comes up and arrives (`mateFaceFor`).
-  const life = mateRowLife(candidate.project, coming);
+  const life = mateRowLife(deleting, coming);
   const pose = matePoseOf(candidate, nowMs, life);
   // A Stop pressed in this tab reads as stopping at once, before the Mate's row says so.
   const stopPress = useStopPress(activity?.threadKey);
@@ -3325,6 +3325,14 @@ function useMateRowState<T extends RosterCandidate>({
   const hq = candidate.project.hq;
   const linkedStanding = useMateTaskChangeStanding(hq?.appId ?? null, hq?.mate?.task);
   const automated = mateAutomation(hq?.mate, automatedKey, inReview, linkedStanding);
+  // Its row (`mateRow`): where its computer stands in a stop and a start, and when it last did
+  // something.
+  const orgId = useAccountOrgId();
+  const { stop, moment } = useProjection(
+    mateRow,
+    orgId === null ? null : { orgId, projectId: candidate.project.id },
+    NO_MATE_ROW,
+  );
   // The one line under the name, its last message (`mateRowSecond`).
   const second = mateRowSecond({
     view,
@@ -3335,7 +3343,7 @@ function useMateRowState<T extends RosterCandidate>({
     projectChange: mateProjectChangeOf(candidate.project.hq?.operation),
     handOver: mateHandOverOf(candidate.project),
     restarting: restartSaid,
-    stop: mateStopStanding(candidate),
+    stop,
     outsideHq,
     noContainer: mateHasNoContainer(candidate),
     mine: hqPeople?.waitsOnViewer,

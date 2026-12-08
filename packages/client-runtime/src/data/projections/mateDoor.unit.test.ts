@@ -4,6 +4,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { ZeropsCandidateGroup } from "../../zerops/candidates.ts";
 import { initialContainer, initialEnvironment } from "../../zerops/environments/index.ts";
+import { liveZerops, ORG } from "../__fixtures__/account.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { mateLinkScope } from "../families/mateLink.ts";
 import { makeAccountStore } from "../store.ts";
@@ -352,4 +353,67 @@ it("PJ263: The menu orders Mates by the moment the row shows: an application's l
     registry.get(store.data.project(mateRow, { orgId: "org", projectId: "late" })).moment,
   ).toBe(Date.parse("2026-12-05T10:00:00.000Z"));
   registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | const stop = mateStopStanding(container ?? {}); → const stop = mateStopStanding({ project: container?.project });
+it("PJ+1: A Mate's row says its computer starts again only where its container ran before, and stopped where Zerops stopped its project, so its card, menu row and Add a Mate say it alike; breaks: a Mate starting again after a stop reads Coming up on its card beside a menu row that says Starting…", () => {
+  const stop = (
+    project: string,
+    service: { readonly status: string; readonly activeAppVersion: { id: string } | null },
+  ) => {
+    const registry = AtomRegistry.make();
+    const store = makeAccountStore(registry);
+    liveZerops({
+      projects: [{ id: "m", status: project }],
+      services: [{ id: "s", projectId: "m", base: "zcp@1", ...service }],
+      running: [],
+    }).forEach(store.dispatch);
+    const row = registry.get(store.data.project(mateRow, { orgId: ORG, projectId: "m" }));
+    registry.dispose();
+    return row.stop;
+  };
+  expect(stop("ACTIVE", { status: "STARTING", activeAppVersion: { id: "v1" } })).toBe("starting");
+  expect(stop("ACTIVE", { status: "STARTING", activeAppVersion: null })).toBeUndefined();
+  expect(stop("ACTIVE", { status: "STOPPED", activeAppVersion: { id: "v1" } })).toBe("stopped");
+  expect(stop("STOPPED", { status: "ACTIVE", activeAppVersion: { id: "v1" } })).toBe("stopped");
+  expect(stop("ACTIVE", { status: "ACTIVE", activeAppVersion: { id: "v1" } })).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | deleting: deleting(placement.value.operation ?? undefined), → deleting: deleting(),
+it("PJ+2: A Mate's row reads deleting while HQ's deletion of it runs or Zerops lists its project DELETING, so its menu row, its find in the jump box, its card and its Set up say it alike; breaks: a Mate HQ is deleting wears its conversation's face in the jump box and a folded group", () => {
+  const at = "2026-11-23T10:00:00.000Z";
+  const deleting = (status: string, hqDeletes: boolean) => {
+    const registry = AtomRegistry.make();
+    const store = makeAccountStore(registry);
+    liveZerops({ projects: [{ id: "m", status }], running: [] }).forEach(store.dispatch);
+    seedHqNavigation(store, ORG, {
+      structure: {
+        apps: [],
+        ungrouped: [
+          {
+            projectId: "m",
+            name: "M",
+            mate: { face: "" },
+            ...(hqDeletes
+              ? {
+                  operation: {
+                    id: "op-1",
+                    kind: "mate_deletion",
+                    phase: "delete_requested",
+                    at,
+                    acceptedAt: at,
+                  },
+                }
+              : {}),
+          },
+        ],
+      },
+    });
+    const row = registry.get(store.data.project(mateRow, { orgId: ORG, projectId: "m" }));
+    registry.dispose();
+    return row.deleting;
+  };
+  expect(deleting("ACTIVE", true)).toBe(true);
+  expect(deleting("DELETING", false)).toBe(true);
+  expect(deleting("ACTIVE", false)).toBe(false);
 });

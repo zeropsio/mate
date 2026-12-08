@@ -6,12 +6,11 @@ import { expect, it } from "vite-plus/test";
 import type { ZeropsCandidate } from "./candidates.ts";
 import type { ContainerLevel } from "./environments/containerMachine.ts";
 import {
-  mateArrivalOf,
   mateStartOwner,
   mateState,
   type MateFacts,
   type MateViewerFacts,
-} from "./mateState.ts";
+} from "../data/projections/mate/mateState.ts";
 
 const ALLOWED: HqOfferState = { kind: "allowed" };
 const REFUSED: HqOfferState = { kind: "refused", reason: "not yours" };
@@ -41,14 +40,14 @@ const OWNER: MateViewerFacts = {
 const facts = (over: Partial<MateFacts> = {}): MateFacts => ({
   candidate: RUNNING,
   level: { level: "ready", overdue: false },
-  arrival: "none",
+  coming: undefined,
   deletionGoing: false,
   placementKnown: true,
   viewer: OWNER,
   ...over,
 });
 
-// witness: packages/client-runtime/src/zerops/mateState.ts | assign: viewer?.handsOver === true && candidate.project.hq?.mate?.automated !== true, → assign: viewer?.handsOver === true,
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | assign: viewer?.handsOver === true && candidate.project.hq?.mate?.automated !== true, → assign: viewer?.handsOver === true,
 it("ZV513: An automated Mate offers no hand over; breaks: an organization admin is invited to give an automated Mate to a person", () => {
   const rows = [
     { automated: false, handsOver: true, offered: true },
@@ -69,7 +68,7 @@ it("ZV513: An automated Mate offers no hand over; breaks: an organization admin 
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateState.ts | return going || PROJECT_GOING_STATUSES.has(status); → return PROJECT_GOING_STATUSES.has(status);
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | return going || PROJECT_GOING_STATUSES.has(status); → return PROJECT_GOING_STATUSES.has(status);
 it("ZV155: A Mate whose deletion HQ runs is not offered Delete again while the listing still holds it; breaks: a second Delete pressed on a Mate whose first one is under way", () => {
   expect(mateState(facts()).verbs.delete).toBe(true);
   const asked = mateState(facts({ deletionGoing: true }));
@@ -77,7 +76,7 @@ it("ZV155: A Mate whose deletion HQ runs is not offered Delete again while the l
   expect(asked.verbs.delete).toBe(false);
 });
 
-// witness: packages/client-runtime/src/zerops/mateState.ts | facts.arrival === "none"; → false;
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | arrival === "none"; → false;
 it("ZV157: A Mate the platform is deleting, or one HQ's current placement does not hold while no birth or press brings it up, is read so and offers no verb at all: the first has no menu, the second's only leads to its project in Zerops; breaks: a Mate whose row reads Deleting… or Not in this HQ still offers Restart and Delete in its menu", () => {
   const { hq: _placed, ...unplacedProject } = RUNNING.project;
   const unplaced: ZeropsCandidate = { ...RUNNING, project: unplacedProject };
@@ -106,7 +105,7 @@ it("ZV157: A Mate the platform is deleting, or one HQ's current placement does n
       { deleting: false, outsideHq: false, menu: "verbs" },
     ],
     [
-      { candidate: unplaced, arrival: "failed" },
+      { candidate: unplaced, coming: { kind: "failed" } },
       { deleting: false, outsideHq: false, menu: "verbs" },
     ],
   ];
@@ -123,7 +122,7 @@ it("ZV157: A Mate the platform is deleting, or one HQ's current placement does n
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateState.ts | record?.edit.kind === "allowed" && mate; → record?.edit.kind === "allowed" && mate && candidate.creationFailed === undefined;
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | record?.edit.kind === "allowed" && mate; → record?.edit.kind === "allowed" && mate && candidate.creationFailed === undefined;
 it("ZV158: Delete, Change face and Move are offered only where HQ offers the viewer the Mate's record (edit_mate_record), drawn held while HQ has not said, and Leave as HQ offers its detach; Rename only to its project's OWNER or ADMIN, Hand over only to an organization owner or admin; breaks: a project admin HQ refuses the record is offered Delete", () => {
   const roles: Readonly<Record<ZeropsOrgRole, boolean>> = {
     OWNER: true,
@@ -193,7 +192,7 @@ it("ZV158: Delete, Change face and Move are offered only where HQ offers the vie
       mateState(
         facts({
           candidate: failed,
-          arrival: "failed",
+          coming: { kind: "failed" },
           viewer: { ...OWNER, offers: { held: true, edit, detach: ALLOWED, setUp: ALLOWED } },
         }),
       ).verbs.delete,
@@ -201,13 +200,14 @@ it("ZV158: Delete, Change face and Move are offered only where HQ offers the vie
   }
   for (const offers of [{ held: false, createRecord: ALLOWED } as const, undefined]) {
     expect(
-      mateState(facts({ candidate: failed, arrival: "failed", viewer: { ...OWNER, offers } })).verbs
-        .delete,
+      mateState(
+        facts({ candidate: failed, coming: { kind: "failed" }, viewer: { ...OWNER, offers } }),
+      ).verbs.delete,
     ).toBe(false);
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateState.ts | : mayWork && viewer.visibility === "open"); → : mayWork);
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | : mayWork && viewer.visibility === "open"); → : mayWork);
 it("ZV159: Start, Stop and Restart are offered only to a viewer who may operate the Mate, never to one who may only see it or whose role only reads its project, nor to a viewer the surface does not know; breaks: a Read-only viewer's menu or Mate page offers Restart", () => {
   const roles: Readonly<Record<ZeropsOrgRole, boolean>> = {
     OWNER: true,
@@ -259,14 +259,14 @@ const plainViewer = (role: ZeropsOrgRole): MateViewerFacts => ({
   handsOver: false,
 });
 
-// witness: packages/client-runtime/src/zerops/mateState.ts | ? facts.placementKnown && mayWork → ? facts.placementKnown
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | ? facts.placementKnown && mayWork → ? facts.placementKnown
 it("ZV173: A Read-only person is offered no Start on a stopped project HQ does not place; breaks: a person Zerops refuses is offered a write on a plain project", () => {
   const state = mateState(facts({ candidate: STOPPED_PLAIN, viewer: plainViewer("READ_ONLY") }));
   expect(state.operates).toBe(false);
   expect(state.verbs.start).toBe(false);
 });
 
-// witness: packages/client-runtime/src/zerops/mateState.ts | ? facts.placementKnown && mayWork → ? false
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | ? facts.placementKnown && mayWork → ? false
 it("ZV174: An Owner is offered Start on a stopped project HQ does not place, which has no entry from HQ; breaks: an Owner cannot start their own plain project", () => {
   const state = mateState(facts({ candidate: STOPPED_PLAIN, viewer: plainViewer("OWNER") }));
   expect(state.operates).toBe(true);
@@ -274,7 +274,7 @@ it("ZV174: An Owner is offered Start on a stopped project HQ does not place, whi
   expect(mateStartOwner(STOPPED_PLAIN)).toBe("zerops");
 });
 
-// witness: packages/client-runtime/src/zerops/mateState.ts | ? facts.placementKnown && mayWork → ? mayWork
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | ? facts.placementKnown && mayWork → ? mayWork
 it("ZV175: Before HQ's first answer, and on a placed Mate whose entry has not arrived, nobody is offered a write that needs a role, an Owner included; breaks: a Read-only person is offered Start for as long as HQ takes to answer", () => {
   const before = mateState(
     facts({ candidate: STOPPED_PLAIN, placementKnown: false, viewer: plainViewer("OWNER") }),
@@ -290,7 +290,7 @@ it("ZV175: Before HQ's first answer, and on a placed Mate whose entry has not ar
   expect([unentered.operates, unentered.verbs.start]).toEqual([false, false]);
 });
 
-// witness: packages/client-runtime/src/zerops/mateState.ts | (level === undefined || !COMING_UP.has(level.level) || level.overdue), → (level === undefined || !COMING_UP.has(level.level) || true),
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | (level === undefined || !COMING_UP.has(level.level) || level.overdue), → (level === undefined || !COMING_UP.has(level.level) || true),
 it("ZV160: Restart is offered on an active project and container unless the platform or our own verb is already bringing it up and has not run past its cap, and Start only on a stopped Mate the platform is not moving; breaks: the menu offers a second Restart while the first is still coming up", () => {
   const restarts: Readonly<Record<ContainerLevel["level"], boolean>> = {
     unknown: true,
@@ -380,7 +380,7 @@ it("ZV160: Restart is offered on an active project and container unless the plat
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateState.ts | !isStopped(candidate) && → true &&
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | !isStopped(candidate) && → true &&
 it("ZV176: Stop is offered on a running project that holds its Mate container, never where that container is stopped, where the platform is starting or stopping either, or where the project holds no container; breaks: a Mate whose container is stopped offers Stop beside Start", () => {
   const { service: _service, ...containerless } = RUNNING;
   for (const [project, service, stop] of [
@@ -403,18 +403,13 @@ it("ZV176: Stop is offered on a running project that holds its Mate container, n
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateState.ts | if (facts.arrival === "coming") return state("setup", { ...NO_VERBS, delete: remove }); → if (false) return state("setup", { ...NO_VERBS, delete: remove });
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | if (arrival === "coming") return state("setup", { ...NO_VERBS, delete: remove }); → if (false) return state("setup", { ...NO_VERBS, delete: remove });
 it("ZV161: A Mate whose shared birth is open holds its birth's own menu, one still coming up holds Delete alone, and one whose container has no deployment has failed and offers no Start and no Redeploy; breaks: a Mate whose setup stalls offers Restart beside Delete, or a browser deploys a birth HQ owns", () => {
-  expect(mateArrivalOf(undefined)).toBe("none");
-  expect(mateArrivalOf({ kind: "coming", birth: { attention: false } })).toBe("birth");
-  expect(mateArrivalOf({ kind: "coming" })).toBe("coming");
-  expect(mateArrivalOf({ kind: "failed" })).toBe("failed");
-
-  const birth = mateState(facts({ arrival: "birth" }));
+  const birth = mateState(facts({ coming: { kind: "coming", birth: { attention: false } } }));
   expect(birth.menu).toBe("birth");
   expect(birth.verbs.restart).toBe(false);
 
-  const coming = mateState(facts({ arrival: "coming" }));
+  const coming = mateState(facts({ coming: { kind: "coming" } }));
   expect(coming.menu).toBe("setup");
   expect(
     Object.entries(coming.verbs).filter(([, verb]) => verb !== false && verb !== "no"),
@@ -425,7 +420,7 @@ it("ZV161: A Mate whose shared birth is open holds its birth's own menu, one sti
     group: "unavailable" as const,
     service: { id: "s-zcp", name: "zcp", status: "READY_TO_DEPLOY" },
   };
-  const failed = mateState(facts({ candidate: noDeploy, arrival: "failed" }));
+  const failed = mateState(facts({ candidate: noDeploy, coming: { kind: "failed" } }));
   expect(failed.verbs.start).toBe(false);
   expect(Object.keys(failed.verbs)).not.toContain("redeploy");
 });

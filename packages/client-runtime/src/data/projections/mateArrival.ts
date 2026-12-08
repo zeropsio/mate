@@ -14,7 +14,7 @@ import {
 } from "../../zerops/environments/reachability.ts";
 import type { MateLink } from "../../zerops/environments/mateLink.ts";
 import type { MateRecovery } from "./mateRecovery.ts";
-import { startsAgain } from "../../zerops/mateState.ts";
+import { startsAgain } from "./mate/mateState.ts";
 import type { ActivityProcess } from "../../zerops/activity/dto.ts";
 import type { ReachabilityAction } from "../../zerops/environments/index.ts";
 import type { ZeropsProjectCreation } from "../../zerops/projectCreation.ts";

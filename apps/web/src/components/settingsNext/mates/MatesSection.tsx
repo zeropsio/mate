@@ -52,13 +52,13 @@ function MateRowTime({
 }) {
   const projectId = candidate.project.id;
   const activity = useProjectMateActivity(projectId);
-  const { up, moment } = useMateRow(projectId);
+  const { up, moment, deleting } = useMateRow(projectId);
   const offlineSince = useMateOfflineSince(projectId, candidate.key);
   const awayNowMs = useMateAwayNow(offlineSince);
   const nowMs = useNowMs();
   const mine = useHqProjectPerson(projectId)?.waitsOnViewer === true;
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const life = mateRowLife(candidate.project, coming);
+  const life = mateRowLife(deleting, coming);
   const read = mateRowReading({
     name,
     connected: up,

@@ -6,6 +6,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ZeropsGroupPendingMember } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
+import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { useCallback, useMemo } from "react";
 
 import { useSharedBirths } from "./sharedBirths";
@@ -17,6 +18,8 @@ import { useAppsChanges } from "./projectFlows";
 import { useHqAppDetails } from "./useHqAppDetail";
 import { useAwaitsYourSignIn } from "./useAwaitsYourSignIn";
 import { heldRecipeState } from "./useZeropsGroupRecipe";
+import { useAccountOrgId, useProjection } from "./accountData";
+import { NO_MATE_ROWS, rowStopped } from "./mateRowFallback";
 
 /** A project as the menu and the projects page draw it. */
 interface NewMateGateEntry {
@@ -47,6 +50,8 @@ export function useNewMateGate(): (entry: NewMateGateEntry) => string | null {
   // A lone Mate waiting for the viewer's sign-in is why, in its own words, as its row says it.
   const awaitsYourSignIn = useAwaitsYourSignIn();
   const births = useSharedBirths();
+  // A stopped Mate is why, as its row says it (`mateRow.stop`).
+  const rows = useProjection(orgMateRows, useAccountOrgId(), NO_MATE_ROWS);
   const birthOn = useCallback(
     (projectId: string) => births.some((birth) => birth.projectId === projectId),
     [births],
@@ -63,11 +68,12 @@ export function useNewMateGate(): (entry: NewMateGateEntry) => string | null {
           pending: group.pending,
           awaitsYourSignIn,
           birthOn,
+          stopped: (projectId) => rowStopped(rows, projectId),
         }),
         changes: changes.get(group.groupId)?.pullRequests,
         mateName: (projectId) => mateNames.get(projectId),
       });
     },
-    [awaitsYourSignIn, birthOn, changes, details, mateNames],
+    [awaitsYourSignIn, birthOn, changes, details, mateNames, rows],
   );
 }

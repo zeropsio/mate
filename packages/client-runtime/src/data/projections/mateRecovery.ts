@@ -11,7 +11,8 @@ import { projectRestarts } from "./restartEvidence.ts";
 import { sameValue } from "./equal.ts";
 import { projectProcesses, type ProjectKey } from "./processes.ts";
 import { projectStanding, type ProjectStanding } from "./projects.ts";
-import { mateStopStanding, type MateStopStanding } from "../../zerops/mateState.ts";
+import type { MateStopStanding } from "./mate/index.ts";
+import { mateStopStanding } from "./mate/mateState.ts";
 
 export interface MateRecovery {
   readonly standing: ProjectStanding;

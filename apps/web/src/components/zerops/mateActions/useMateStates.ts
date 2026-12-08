@@ -5,19 +5,15 @@
  * holds no Mate for, and their visibility. The menu and the Mate's page read each Mate's state through it.
  */
 import { useAtomValue } from "@effect/atom-react";
-import { readerReaches } from "@t3tools/client-runtime/data/projections/mate";
+import { readerReaches, type MateState } from "@t3tools/client-runtime/data/projections/mate";
+import { mateState } from "@t3tools/client-runtime/data/mateState";
 import {
   mateDeletionOfProject,
   mateGoing,
   shownMateVisibilitiesAtom,
 } from "@t3tools/client-runtime/data";
 import { resolveMateProjectRole } from "@t3tools/client-runtime/zerops/mateAccess";
-import {
-  mateArrivalOf,
-  mateState,
-  type MateContainerLevel,
-  type MateState,
-} from "@t3tools/client-runtime/zerops/mateState";
+import type { MateContainerLevel } from "@t3tools/client-runtime/zerops/environments";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { handsOverMates } from "@t3tools/shared/zeropsRoles";
 import { Atom } from "effect/reactivity";
@@ -73,7 +69,7 @@ export function useMateStates(
       return mateState({
         candidate,
         level: levels.get(candidate.key),
-        arrival: mateArrivalOf(comingOf(candidate)),
+        coming: comingOf(candidate),
         deletionGoing: mateGoing(mateDeletionOfProject(candidate.project)),
         placementKnown,
         viewer:

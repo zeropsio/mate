@@ -251,6 +251,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
         mate: mateOf(project.mate),
         person: seed.person ?? PERSON,
         everSignedIn: {},
+        ...(project.operation === undefined ? {} : { operation: project.operation }),
       },
     })),
     ...Object.entries(seed.mates ?? {}).flatMap(([projectId, { presence, ...overview }]): Row[] => {

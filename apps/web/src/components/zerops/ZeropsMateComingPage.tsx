@@ -1,4 +1,4 @@
-import type { MateContainerLevel } from "@t3tools/client-runtime/zerops/mateState";
+import type { MateContainerLevel } from "@t3tools/client-runtime/zerops/environments";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useMateRecovery } from "~/zerops/useMateRecovery";
 import { useHqMateRefusal } from "~/zerops/useHqMateRefusal";

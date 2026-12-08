@@ -3,9 +3,19 @@
  * reads, and each machine's own level, which a Mate's state reads (`mateState`). Pure.
  */
 import type { ZeropsContainerHealth } from "../containerHealth.ts";
-import type { MateContainerLevel } from "../mateState.ts";
-import { unansweredSinceUp, type ContainerMachine, type MateFlag } from "./containerMachine.ts";
+import {
+  unansweredSinceUp,
+  type ContainerLevel,
+  type ContainerMachine,
+  type MateFlag,
+} from "./containerMachine.ts";
 import type { TargetKey } from "./exchange.ts";
+
+/** The container machine's level for a Mate's target, and whether its cap ran out. */
+export interface MateContainerLevel {
+  readonly level: ContainerLevel["level"];
+  readonly overdue: boolean;
+}
 
 export interface ContainerSnapshot {
   /** The row vocabulary of each target's container; absent until something was read. */

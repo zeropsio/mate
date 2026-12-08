@@ -21,6 +21,8 @@ export const NO_MATE_ROW = Atom.make<MateRowFacts>({
   moment: undefined,
   face: UNREAD_FACE,
   application: undefined,
+  stop: undefined,
+  deleting: false,
 });
 
 export const NO_MATE_ROWS = Atom.make<Readonly<Record<string, MateRowFacts>>>({});
@@ -52,4 +54,12 @@ export function rowAppId(
   projectId: string,
 ): string | undefined {
   return rows[projectId]?.application?.id;
+}
+
+/** `mate.state`'s stop of `projectId` in the organization's rows: its computer is stopped. */
+export function rowStopped(
+  rows: Readonly<Record<string, MateRowFacts>>,
+  projectId: string,
+): boolean {
+  return rows[projectId]?.stop === "stopped";
 }

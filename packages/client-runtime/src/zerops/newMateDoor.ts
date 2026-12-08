@@ -10,7 +10,6 @@ import { unnamedStandingReader } from "./standingReader.ts";
 import { changeWorkStep } from "./work/workStep.ts";
 import { mateHasNoContainer, type ZeropsCandidate } from "./candidates.ts";
 import { crewPossessive } from "./crew/phrases.ts";
-import { mateStopStanding } from "./mateState.ts";
 
 /**
  * A Mate's automatic proposal of the recipe's missing tiers (`isRecipeProposal`) that conflicts
@@ -212,6 +211,8 @@ export function newMateDoorMates(input: {
   readonly awaitsYourSignIn?: ((item: ZeropsCandidate) => boolean) | undefined;
   /** HQ holds an open birth on the project. */
   readonly birthOn: (projectId: string) => boolean;
+  /** Its computer is stopped, as its Mate row says it (`mateRow.stop`). */
+  readonly stopped: (projectId: string) => boolean;
 }): ReadonlyArray<NewMateDoorMate> {
   const listed = input.environments.flatMap(({ item }) =>
     hasMate(item)
@@ -223,7 +224,7 @@ export function newMateDoorMates(input: {
               ? { noContainer: true as const }
               : {}),
             ...(input.awaitsYourSignIn?.(item) === true ? { awaitsYourSignIn: true as const } : {}),
-            ...(mateStopStanding(item) === "stopped" ? { stopped: true as const } : {}),
+            ...(input.stopped(item.project.id) ? { stopped: true as const } : {}),
           },
         ]
       : [],

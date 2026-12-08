@@ -18,7 +18,6 @@ import {
   mateAgentSummary,
   type MateSignInStanding,
 } from "@t3tools/client-runtime/zerops/mateSignIn";
-import { mateStopStanding } from "@t3tools/client-runtime/zerops/mateState";
 import {
   mateComingChip,
   mateConnection,
@@ -144,7 +143,8 @@ export function useSettingsMateState(
     mateProjectChangeLine(projectChange) ??
     mateHandOverLine(mateHandOverOf(operation)) ??
     mateMoveLine(projectMoveOf(operation), candidate?.project.name ?? name);
-  const stop = candidate === undefined ? undefined : mateStopStanding(candidate);
+  // Where its computer stands in a stop and a start, as its row says it (`mateRow.stop`).
+  const { stop } = useMateRow(projectId);
   const chip = mateStateChip({
     name,
     operation: inFlight,

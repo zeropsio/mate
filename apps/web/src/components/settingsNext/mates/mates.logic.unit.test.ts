@@ -9,7 +9,7 @@ import {
 import { currentWorkLine } from "@t3tools/client-runtime/zerops";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { mateAgentSummary, UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
-import { mateState, type MateViewerFacts } from "@t3tools/client-runtime/zerops/mateState";
+import { mateState, type MateViewerFacts } from "@t3tools/client-runtime/data/mateState";
 import {
   mateConnection,
   mateStateChip,
@@ -358,7 +358,7 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
                 state: mateState({
                   candidate,
                   level: undefined,
-                  arrival: "none",
+                  coming: undefined,
                   deletionGoing: false,
                   placementKnown: true,
                   viewer,

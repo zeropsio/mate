@@ -886,14 +886,17 @@ export function ZeropsProjectsContent({
       visibility === "listed" ? projectPeople[candidate.project.id]?.owner?.called : undefined;
     const waiting = candidate.group !== "connected" && waitedOn(candidate);
     const mateFlag = candidateMateFlags.get(candidate.key);
+    const state = stateOf(candidate);
     return {
-      outsideHq: stateOf(candidate).outsideHq,
+      outsideHq: state.outsideHq,
+      deleting: state.deleting,
+      stop: mateFacts[candidate.project.id]?.stop,
       candidate,
       coming: comingOf(candidate),
       health: candidateHealth.get(candidate.key),
       ...(mateFlag === undefined ? {} : { mateFlag }),
       waiting,
-      can: mateRowCan(mateOffersOf(candidate.project.id), stateOf(candidate).operates),
+      can: mateRowCan(mateOffersOf(candidate.project.id), state.operates),
       plainEvidence,
       ...(role === undefined ? {} : { role }),
       ...(visibility === undefined ? {} : { visibility }),

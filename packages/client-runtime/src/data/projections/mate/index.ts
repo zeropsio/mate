@@ -29,6 +29,7 @@ import { mateSignIn } from "./mateSignIn.ts";
 import { asksViewerToSignIn } from "./mateSignInAsk.ts";
 import { mateMomentOf } from "./mateMoment.ts";
 import { placedMateName } from "./mateName.ts";
+import { mateStopStanding } from "./mateState.ts";
 import { mateAwake, zeropsContainerOf } from "./mateUp.ts";
 import { projectMatesOf } from "./projectMates.ts";
 
@@ -62,6 +63,60 @@ export interface MateRowFacts {
   readonly face: ZeropsMateFace;
   /** `mate.application`: the application HQ places it in; none where HQ holds it in none. */
   readonly application: MateApplication | undefined;
+  /**
+   * `mate.state`'s stop: where its computer stands in a stop and a start, as Zerops lists its
+   * project and container (`mateStopStanding`); absent while it runs, comes up the first time, or
+   * Zerops lists no such project to the reader.
+   */
+  readonly stop: MateStopStanding | undefined;
+  /**
+   * `mate.operation`'s deletion: it is on its way off Zerops, HQ's deletion of it runs or waits for
+   * its maker, or Zerops says its project goes (`mateGoing`).
+   */
+  readonly deleting: boolean;
+}
+
+/** Where a Mate's computer stands in a stop and a start, as the platform says it. */
+export type MateStopStanding = "stopping" | "stopped" | "starting";
+
+/** A verb of HQ's: offered, held while HQ has not said or does not answer (drawn, not pressable), or not drawn. */
+export type HqVerb = "offered" | "held" | "no";
+
+export interface MateVerbs {
+  readonly start: boolean;
+  /** Stopping its whole project, its computer and every service beside it, until Start. */
+  readonly stop: boolean;
+  readonly restart: boolean;
+  /** Renaming the Mate and its Zerops project through HQ. */
+  readonly rename: boolean;
+  readonly face: HqVerb;
+  /** Handing a personal Mate over: an organization owner's or admin's. */
+  readonly assign: boolean;
+  /** Who reaches its project: anyone may look. */
+  readonly access: boolean;
+  readonly move: HqVerb;
+  readonly leave: HqVerb;
+  /** Taking it off Zerops: where HQ offers the viewer its record (`edit_mate_record`). */
+  readonly delete: boolean;
+}
+
+export interface MateState {
+  /** On its way off Zerops: HQ's deletion of it runs, or the platform says so. */
+  readonly deleting: boolean;
+  /** HQ's current placement holds no record of it, and nothing is bringing it up. */
+  readonly outsideHq: boolean;
+  /**
+   * Whether the viewer may run its Zerops verbs (Enable, Start, Stop, Restart): their role works
+   * there and, on a project HQ places, HQ's entry opens it. Before HQ's first answer, nobody.
+   */
+  readonly operates: boolean;
+  /**
+   * What its menu holds: nothing (`none`), its shared birth's own entries (`birth`), the way to its
+   * project in Zerops alone where HQ holds no record of it (`outside`), Delete alone while it comes
+   * up (`setup`), or its verbs (`verbs`).
+   */
+  readonly menu: "none" | "birth" | "outside" | "setup" | "verbs";
+  readonly verbs: MateVerbs;
 }
 
 /** The application whose placement holds a Mate, as HQ holds it. */
@@ -73,7 +128,11 @@ export interface MateApplication {
 }
 
 /** A Mate HQ places nowhere for the reader, or not yet read: up only by Zerops' word. */
-const unplaced = (up: boolean, zeropsName: string): MateRowFacts => ({
+const unplaced = (
+  up: boolean,
+  zeropsName: string,
+  zerops: Pick<MateRowFacts, "stop" | "deleting">,
+): MateRowFacts => ({
   mate: false,
   name: zeropsName || MATE_WORD,
   up,
@@ -83,6 +142,7 @@ const unplaced = (up: boolean, zeropsName: string): MateRowFacts => ({
   moment: undefined,
   face: recordedMateFace(undefined),
   application: undefined,
+  ...zerops,
 });
 
 /**
@@ -99,10 +159,16 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
     const container = zeropsContainerOf(read, key.projectId);
     const project = read.fact("project", key.projectId);
     const zeropsName = project.kind === "known" ? (project.value.name?.trim() ?? "") : "";
+    // Where its computer stands in a stop and a start, as Zerops lists its project and container.
+    const stop = mateStopStanding(container ?? {});
+    // On its way off Zerops: HQ's deletion of it where HQ places it, or Zerops' word on its project.
+    const deleting = (operation?: Parameters<typeof mateDeletionOf>[0]["operation"]) =>
+      mateGoing(mateDeletionOf({ operation, status: container?.project.status }));
     if (!read.members(placementsScope(key.orgId)).ids.includes(key.projectId))
-      return unplaced(mateAwake(container, false), zeropsName);
+      return unplaced(mateAwake(container, false), zeropsName, { stop, deleting: deleting() });
     const placement = read.fact("placement", key.projectId);
-    if (placement.kind !== "known") return unplaced(mateAwake(container, false), zeropsName);
+    if (placement.kind !== "known")
+      return unplaced(mateAwake(container, false), zeropsName, { stop, deleting: deleting() });
     const named = placedMateName(read, key.projectId, zeropsName);
     const appId = placement.value.appId;
     return {
@@ -116,6 +182,8 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
         placement.value.mate == null ? undefined : mateMomentOf(read, key, placement.value.mate),
       face: recordedMateFace(placement.value.mate?.face),
       application: appId == null ? undefined : { id: appId, name: named?.app },
+      stop,
+      deleting: deleting(placement.value.operation ?? undefined),
     };
   },
   equals: sameValue,

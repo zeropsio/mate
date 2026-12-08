@@ -39,11 +39,8 @@ import {
   type MateVisibility,
 } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { ZeropsContainerHealth } from "@t3tools/client-runtime/zerops/containerHealth";
-import {
-  mateDeleting,
-  mateStartOwner,
-  startsAgain,
-} from "@t3tools/client-runtime/zerops/mateState";
+import type { MateStopStanding } from "@t3tools/client-runtime/data/projections/mate";
+import { mateStartOwner } from "@t3tools/client-runtime/data/mateState";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import { MATE_STOP_WORDS } from "@t3tools/client-runtime/data/mateStatus";
 import { mateProjectChangeLine } from "./SidebarMateRow.logic";
@@ -76,6 +73,10 @@ export interface ZeropsRowInput {
   readonly plainEvidence?: PlainProjectEvidence | undefined;
   /** HQ's current placement holds no record of it and no birth or press brings it up (`mateState`). */
   readonly outsideHq?: boolean;
+  /** On its way off Zerops (`mateState`): nothing is offered on it. */
+  readonly deleting?: boolean;
+  /** Where its computer stands in a stop and a start, as its row says it (`mateRow.stop`). */
+  readonly stop?: MateStopStanding | undefined;
   readonly candidate: ZeropsRowCandidate;
   /** Absent = the health probe has not answered yet. */
   readonly health: ZeropsContainerHealth | undefined;
@@ -478,7 +479,7 @@ export function deriveZeropsRowPresentation(input: ZeropsRowInput): ZeropsRowPre
       };
     }
     // A container that ran before starts again, as its menu row says it: never "Coming up".
-    if (startsAgain(candidate.service)) {
+    if (input.stop === "starting") {
       return {
         status: { label: "Starting", pulse: true, tone: "busy" },
         detail: MATE_STOP_WORDS.starting,
@@ -662,7 +663,7 @@ export function deriveZeropsRowAction(input: ZeropsRowInput): ZeropsRowAction {
   if (input.outsideHq && !awaitsEnable(input)) {
     // Its container stands already: taking it in is the plain project's Set up Mate. Not on a
     // project on its way off Zerops.
-    return plainSetUpOffered(input, role) && !mateDeleting(candidate.project.status, false)
+    return plainSetUpOffered(input, role) && input.deleting !== true
       ? { kind: "set-up-mate", label: "Set up Mate" }
       : { kind: "not-in-hq" };
   }

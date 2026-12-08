@@ -41,10 +41,8 @@ import {
   restingWhenFree,
   type ZeropsAgentActivity,
 } from "@t3tools/client-runtime/data";
-import { mateDeleting, type MateStopStanding } from "@t3tools/client-runtime/zerops/mateState";
+import type { MateStopStanding } from "@t3tools/client-runtime/data/projections/mate";
 import {
-  mateDeletionOfProject,
-  mateGoing,
   operationFailureWords,
   type MateComing,
   type MateDeletion,
@@ -888,16 +886,11 @@ function mateLifeOf(coming: MateComing | undefined): MateLife {
 
 /**
  * Where a listed Mate is in its life, the one answer its row, its find in the jump box and its
- * face on a folded group wear: on its way off Zerops (`mateDeleting`, as `mateState` reads it)
+ * face on a folded group wear: on its way off Zerops (`mateRow.deleting`, as `mateState` reads it)
  * before anything of its coming up (`mateLifeOf`).
  */
-export function mateRowLife(
-  project: Parameters<typeof mateDeletionOfProject>[0],
-  coming: MateComing | undefined,
-): MateLife {
-  return mateDeleting(project.status, mateGoing(mateDeletionOfProject(project)))
-    ? "deleting"
-    : mateLifeOf(coming);
+export function mateRowLife(deleting: boolean, coming: MateComing | undefined): MateLife {
+  return deleting ? "deleting" : mateLifeOf(coming);
 }
 
 /** What a row reads (`mateRowReading`) becomes in its life (`mateRowLife`). */
@@ -1478,7 +1471,7 @@ export function mateRowSecond(input: {
   readonly handOver?: MateHandOver | undefined;
   /** Its container is restarting (`mateRestartSaid`), whoever restarted it. */
   readonly restarting?: boolean | undefined;
-  /** Where its computer stands in a stop and a start (`mateStopStanding`); absent: it runs. */
+  /** Where its computer stands in a stop and a start (`mateRow.stop`); absent: it runs. */
   readonly stop?: MateStopStanding | undefined;
   readonly outsideHq: boolean;
   /**

@@ -7,9 +7,12 @@ import {
   type MateDeletion,
   type SharedBirth,
 } from "@t3tools/client-runtime/data";
-import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
+import type {
+  MateRowFacts,
+  MateState,
+  MateVerbs,
+} from "@t3tools/client-runtime/data/projections/mate";
 import type { ZeropsMembership } from "@t3tools/client-runtime/zerops";
-import type { MateState, MateVerbs } from "@t3tools/client-runtime/zerops/mateState";
 
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 import { HAND_OVER_VERB } from "~/zerops/mateHandOver.logic";
