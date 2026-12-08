@@ -250,7 +250,7 @@ function OpenCard({
               </div>
             )}
             {model.presses.length === 0 ? null : (
-              <div className="flex gap-2 @max-md:*:flex-1">
+              <div className="flex flex-wrap gap-2">
                 {model.presses.map((press) => (
                   <PathPress
                     disabled={pressing}
@@ -386,6 +386,8 @@ function PathPress({
   };
   return (
     <Button
+      // On a narrow card Accept and Merge share the row; the quiet press takes a line of its own.
+      className={press.look === "quiet" ? "@max-md:basis-full" : "@max-md:flex-1"}
       disabled={disabled}
       onBlur={() => onHover(undefined)}
       onClick={() => {

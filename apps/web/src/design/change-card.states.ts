@@ -5,6 +5,7 @@ export default {
   states: [
     { id: "ready", label: "Ready: Accept, and Merge for who may merge" },
     { id: "ready-no-merge", label: "Ready for who may not merge: Accept only" },
+    { id: "ready-long-name", label: "Ready, a long Mate name: Ask to change on its own line" },
     { id: "crew-draft", label: "A crew's Draft: its crew named after the title" },
     { id: "no-site", label: "Its review read, no site to show: no picture" },
     { id: "checking", label: "Accepted: its check runs in the card" },

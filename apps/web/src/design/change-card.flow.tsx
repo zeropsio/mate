@@ -110,6 +110,7 @@ export default defineFlow(states, {
     "ready-no-merge": {
       process: { ...ready, accepts: [{ act: "accept-draft", label: "Accept" }] },
     },
+    "ready-long-name": { process: { ...ready, mate: { ...lark, name: "Bartholomew-Maximilian" } } },
     "crew-draft": { process: { ...ready, crew } },
     "no-site": {
       process: { ...work, at: "merged", inMainAt: at("16:31") },
