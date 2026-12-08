@@ -246,10 +246,7 @@ type MateListMark =
 
 export interface MateListLine {
   readonly text: string;
-  /**
-   * The line on a row whose title names its change by number already (the menu's `#N` beside the
-   * name): the same standing without the number. Absent where `text` names no change number.
-   */
+  /** The same standing without its change's number, for a row whose title already shows the `#N` chip (the menu's Mate row). Absent where `text` names no change number. */
   readonly unnumbered?: string;
   readonly mark?: MateListMark;
 }

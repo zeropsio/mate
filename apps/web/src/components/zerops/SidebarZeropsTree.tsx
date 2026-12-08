@@ -2680,6 +2680,7 @@ function GroupRowWords<T extends RosterCandidate>({
               <MateSecondLine
                 projectId={lead.candidate.project.id}
                 groupId={lead.groupId}
+                titleNamesNumber={false}
                 candidate={lead.candidate}
                 askChanged={state.askChanged}
                 askLine={state.askLine}
@@ -3083,6 +3084,7 @@ export function MenuMateLine<T extends RosterCandidate>({
       <MateSecondLine
         projectId={candidate.project.id}
         groupId={undefined}
+        titleNamesNumber={false}
         candidate={candidate}
         askChanged={askChanged}
         askLine={askLine}
@@ -3504,6 +3506,7 @@ function MateRowView<T extends RosterCandidate>({
               <MateSecondLine
                 projectId={candidate.project.id}
                 groupId={settingsGroupId}
+                titleNamesNumber={true}
                 candidate={candidate}
                 askChanged={askChanged}
                 askLine={askLine}
@@ -3609,12 +3612,15 @@ function MateSecondLine({
   projectId,
   groupId,
   candidate,
+  titleNamesNumber,
   ...last
 }: {
   readonly projectId: string;
   /** HQ's application that lists it (`settingsGroupId`); none: only its last message. */
   readonly groupId: string | undefined;
   readonly candidate: RosterCandidate;
+  /** The row's title shows its change's `#N` chip (the Mate's own row): the line leaves it out. */
+  readonly titleNamesNumber: boolean;
 } & Parameters<typeof MateLastLine>[0]) {
   const rest = <MateLastLine {...last} />;
   if (last.second.kind === "coming") return rest;
@@ -3635,8 +3641,7 @@ function MateSecondLine({
           )}
           data-zerops-surface="sidebar-mate-state"
         >
-          {/* The title's chip names its change by `#N`: the line says only where it stands. */}
-          {line.unnumbered ?? line.text}
+          {titleNamesNumber ? (line.unnumbered ?? line.text) : line.text}
         </span>
       )}
     />
