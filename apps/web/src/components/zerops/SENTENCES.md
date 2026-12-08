@@ -320,3 +320,4 @@ next: MN540
 - MN537 — Delete names every repository it removes, with its role; breaks: Delete removes a utility's copy without saying it, or loses the setup files
 - MN538 — A running version's Open closes the run dialog and opens its address where the dialog's holder opens addresses
 - MN539 — A devstage Mate has its column in the access view: every Mate the Mate door lists for an application is a Mate column, whatever kind HQ places it as, and its stages and productions are places; breaks: a devstage Mate's people are counted as a place's, or a Mate drops out of Who has access
+- MN+1 — A checked change reads Ready to merge only to its merger: a task whose change HQ asks the reader to merge says Ready to merge, and to anyone else it says its stop; breaks: every colleague reads Ready to merge on work only its merger may merge

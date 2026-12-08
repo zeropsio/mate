@@ -435,7 +435,7 @@ export interface BoardContext {
   readonly viewerId?: string | undefined;
   readonly answers?: ReadonlyArray<BoardWait> | undefined;
   readonly waitingTasks?: ReadonlySet<string> | undefined;
-  /** HQ's Work asks of the reader, by Work key (`workAsksOf`): a task's is its `t:<task>` key's. */
+  /** HQ's Work asks of the reader, by Work key (`workAsksOf`): a task's is its own Work's key's. */
   readonly asks?: ReadonlyMap<string, { readonly kind: keyof typeof WORK_ASK_PRESSES }> | undefined;
   /** What every surface calls a person, by their Zerops user id. */
   readonly personName?: (userId: string) => string | undefined;
@@ -652,7 +652,8 @@ export function boardOf(
       (holder?.kind === "person" ? holder.mate : holder?.name) ?? undefined,
     );
     const waits = context.waitingTasks?.has(task.id) ?? step.waits;
-    const need = context.asks?.get(taskWorkKey(task.id))?.kind;
+    // HQ's ask of the task's own Work: its change's once a Draft of it exists.
+    const need = context.asks?.get(task.work?.key ?? taskWorkKey(task.id))?.kind;
     const work = step.state;
     const lane = workLane(status, work);
     const changeKeys = (

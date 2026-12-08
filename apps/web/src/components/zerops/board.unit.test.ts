@@ -1,6 +1,7 @@
 import {
   NEEDS_YOU_WORD,
   STOP_WORDS,
+  WORK_CARD_WORDS,
   WORK_PHASE_WORDS,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
@@ -1174,4 +1175,27 @@ it("MN505: A Backlog task's Take lists under each of the reader's Mates only its
       budget: null,
     },
   });
+});
+
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |         : row.need === "merge" →         : row.need !== "fix"
+it("MN+1: A checked change reads Ready to merge only to its merger: a task whose change HQ asks the reader to merge says Ready to merge, and to anyone else it says its stop; breaks: every colleague reads Ready to merge on work only its merger may merge", () => {
+  const checked = task({
+    id: "r",
+    state: "review",
+    mate: sol,
+    change: { repo: "shop", number: 4 },
+    work: shopWork,
+  });
+  const words = (asks?: BoardContext["asks"]) => {
+    const row = boardOf([checked], NOW, {
+      appId: "shop",
+      viewerId: "u-mara",
+      ...(asks === undefined ? {} : { asks }),
+    }).lanes.review[0];
+    return row === undefined
+      ? null
+      : taskLife({ proposal: null, row, holder: null, mood: null }).words;
+  };
+  expect(words(new Map([[shopWork.key, { kind: "merge" }]]))).toBe(WORK_CARD_WORDS.readyToMerge);
+  expect(words()).toBe(WORK_PHASE_WORDS[2]);
 });

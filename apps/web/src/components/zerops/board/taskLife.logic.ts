@@ -15,6 +15,7 @@ import {
   WORK_CARD_WORDS,
   WORK_ENDED_WORD,
   WORK_PHASE,
+  WORK_PHASE_WORDS,
   type WorkStop,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { boardWorkPlacement } from "@t3tools/client-runtime/zerops/work/boardWorkPlacement";
@@ -72,6 +73,7 @@ export type TaskLifeRow = Pick<
   | "linkedStanding"
   | "change"
   | "asks"
+  | "need"
   | "broken"
   | "needs"
   | "origin"
@@ -379,9 +381,12 @@ function standingOf(
       };
     }
     case "review":
-      return row.linkedStanding === "checked"
-        ? { words: WORK_CARD_WORDS.readyToMerge, fact: change, standing: true }
-        : { words: WORK_CARD_WORDS.readyToAccept, tone: "neutral", fact: change, standing: true };
+      // Checked, it reads Ready to merge only to whom HQ asks to merge it; to anyone else, its stop.
+      return row.linkedStanding !== "checked"
+        ? { words: WORK_CARD_WORDS.readyToAccept, tone: "neutral", fact: change, standing: true }
+        : row.need === "merge"
+          ? { words: WORK_CARD_WORDS.readyToMerge, fact: change, standing: true }
+          : { words: WORK_PHASE_WORDS[2], fact: change };
     case "stopping":
       return { words: "Stopping", tone: "neutral", fact: null };
     case "starting":
