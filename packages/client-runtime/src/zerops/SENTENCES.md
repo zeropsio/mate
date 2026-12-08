@@ -341,6 +341,7 @@ next: ZV556
 - ZV482 — A merged change reads the build and failure of its matching Stage deploy
 - ZV483 — A Try reports the accepted version's title, uses different build words and pins Stop to that version
 - ZV488 — A Preview, Stage or Production address carries the type of the service its route names.
+- ZV+1 — A Stage or Production address whose routing does not serve yet answers nothing, however its service runs, and stays out of the open addresses; breaks: a switch just turned on opens a place at an address that answers nothing
 - ZV489 — An Acceptance claims Preview only for the change and version HQ observes on this Mate
 - ZV490 — A mergeable accepted version away from its Preview keeps its merge standing and says where it no longer runs
 - ZV492 — A merged change names Stage only for a matching deploy to a Stage that follows main

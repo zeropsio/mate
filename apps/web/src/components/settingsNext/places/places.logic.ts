@@ -3,7 +3,7 @@ import type {
   PlaceAddresses,
   SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
-import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+import { offered } from "@t3tools/client-runtime/zerops/appAddresses";
 import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import type { GroupFlowStop } from "@t3tools/client-runtime/zerops/groupFlow";
 import { environmentTitle, placeLineAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
@@ -46,7 +46,11 @@ export interface SettingsPlaceRow {
   readonly brought?: string | undefined;
   readonly down?: boolean | undefined;
   readonly problem?: FixProblem | undefined;
-  readonly addresses: ReadonlyArray<AppAddress>;
+  /**
+   * The services whose door answers (`offered`), as the navigation opens them: none while the
+   * place is down or hidden. Only their live addresses open the site.
+   */
+  readonly answering: ReadonlyArray<string>;
   readonly git?: {
     readonly kind: "source" | "target";
     readonly branch: string;
@@ -178,7 +182,12 @@ export function settingsPlaceRow(
     brought: withheld != null ? undefined : input.brought,
     down: fix?.chip.state === "down",
     problem,
-    addresses: withheld == null ? line.addresses : [],
+    answering:
+      withheld != null || fix?.chip.state === "down"
+        ? []
+        : line.addresses.flatMap((address) =>
+            offered(address) && address.part !== undefined ? [address.part] : [],
+          ),
     hidden: withheld != null,
     ...(git === undefined ? {} : { git }),
     ...(input.slot ? { slot: true } : {}),
@@ -234,7 +243,7 @@ export function placePlaceholder(
     state: "other",
     tone: "warning",
     text,
-    addresses: [],
+    answering: [],
     hidden,
   };
 }
@@ -245,10 +254,14 @@ type AddressDoor =
 
 /**
  * A place's addresses as the projection says them (`applicationPlaces`), one row each: a live one
- * opens its site, an own domain still coming says how far it is and, where its DNS records are
- * missing, opens the addresses sheet at it.
+ * opens its site while its service answers (`answering`), an own domain still coming says how far
+ * it is and, where its DNS records are missing, opens the addresses sheet at it.
  */
-export function placeAddressRows(read: PlaceAddresses | undefined, canOpenDomains: boolean) {
+export function placeAddressRows(
+  read: PlaceAddresses | undefined,
+  answering: ReadonlyArray<string>,
+  canOpenDomains: boolean,
+) {
   const domains = new Map((read?.domains ?? []).map((domain) => [domain.url, domain]));
   return (read?.addresses ?? [])
     .filter(({ state }) => state !== "off")
@@ -256,7 +269,9 @@ export function placeAddressRows(read: PlaceAddresses | undefined, canOpenDomain
       const domain = address.ownDomain ? domains.get(address.url) : undefined;
       const door: AddressDoor | undefined =
         address.state === "live"
-          ? { kind: "site", url: address.url }
+          ? answering.includes(address.service)
+            ? { kind: "site", url: address.url }
+            : undefined
           : domain !== undefined && canOpenDomains && domainNeedsRecords(domain)
             ? { kind: "dns", host: domain.domainName }
             : undefined;

@@ -9,8 +9,8 @@ import { emptyAccount, type AccountState, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
-import { applicationPlaces, dnsAdvice, projectAddresses } from "./applicationPlaces.ts";
-import type { PlaceIps } from "../../zerops/placeAddresses.ts";
+import { applicationPlaces, dnsAdvice, placeDoors, projectAddresses } from "./applicationPlaces.ts";
+import type { PlaceIps, PublicAddress } from "../../zerops/placeAddresses.ts";
 
 const V6 = "2001:db8:4a7:1d::1";
 const SHARED = "93.185.106.128";
@@ -110,8 +110,8 @@ it("PJ+1: An address a serving routing reaches is live; one only routed, or only
   ];
   expect(addressesOf(inputs, "p1").map(({ host, state }) => ({ host, state }))).toEqual([
     { host: "api.example.com", state: "pending" },
-    { host: "api-3d96-3000.prg1.zerops.app", state: "pending" },
     { host: "web-3d96-4001.prg1.zerops.app", state: "live" },
+    { host: "api-3d96-3000.prg1.zerops.app", state: "pending" },
   ]);
 });
 
@@ -183,6 +183,103 @@ it("PJ+3: A place's own domain comes before its zerops.app addresses, whichever 
     { host: "shop.example.com", ownDomain: true },
     { host: "api-24cb-3000.prg1.zerops.app", ownDomain: false },
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | Number(right.service === PLACE_SERVICE) - Number(left.service === PLACE_SERVICE) || → Number(left.service === PLACE_SERVICE) - Number(right.service === PLACE_SERVICE) ||
+it("PJ+6: Among a place's own domains, and among its zerops.app hosts, the `web` service's come first; breaks: Production opens its API instead of its storefront", () => {
+  const inputs = [
+    ...liveZerops({
+      running: [],
+      projects: [
+        { id: "p1", publicZone: "fte2334ab.prg1-zerops.zone", zeropsSubdomainHost: "24cb" },
+      ],
+      services: [
+        {
+          id: "s1",
+          projectId: "p1",
+          name: "api",
+          subdomainAccess: true,
+          ports: [{ port: 3000, scheme: "http" }],
+        },
+        {
+          id: "s2",
+          projectId: "p1",
+          name: "web",
+          subdomainAccess: true,
+          ports: [{ port: 80, scheme: "http" }],
+        },
+      ],
+    }),
+    ...routings({
+      r1: serving("p1", "s1", 3000, "api.example.com"),
+      r2: serving("p1", "s2", 80, "shop.example.com"),
+      r3: serving("p1", "s1", 3000, "api-24cb-3000.prg1.zerops.app", false),
+      r4: serving("p1", "s2", 80, "web-24cb.prg1.zerops.app", false),
+    }),
+  ];
+  expect(addressesOf(inputs, "p1").map(({ host }) => host)).toEqual([
+    "shop.example.com",
+    "api.example.com",
+    "web-24cb.prg1.zerops.app",
+    "api-24cb-3000.prg1.zerops.app",
+  ]);
+});
+
+const door = (
+  serviceId: string,
+  host: string,
+  state: PublicAddress["state"],
+  port = 80,
+): PublicAddress => ({
+  service: serviceId,
+  serviceId,
+  port,
+  url: `https://${host}`,
+  host,
+  ownDomain: !host.endsWith(".zerops.app"),
+  state,
+});
+
+// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | if (held === undefined || (held.state === "pending" && address.state === "live")) → if (held === undefined)
+it("PJ+7: A place has one door per service: its first live address, else its first pending one; breaks: one service lists two doors, or a place opens an address that does not answer while another does", () => {
+  const table: ReadonlyArray<
+    readonly [string, ReadonlyArray<PublicAddress>, ReadonlyArray<string>]
+  > = [
+    [
+      "an own domain beside its zerops.app host",
+      [door("web", "shop.example", "live"), door("web", "web-1.prg1.zerops.app", "live")],
+      ["shop.example live"],
+    ],
+    [
+      "two ports of one service",
+      [
+        door("web", "web-1-80.prg1.zerops.app", "live"),
+        door("web", "web-1-8080.prg1.zerops.app", "live", 8080),
+      ],
+      ["web-1-80.prg1.zerops.app live"],
+    ],
+    [
+      "an own domain waiting for DNS beside a serving host",
+      [door("web", "shop.example", "pending"), door("web", "web-1.prg1.zerops.app", "live")],
+      ["web-1.prg1.zerops.app live"],
+    ],
+    [
+      "a switch just turned on",
+      [door("web", "web-1.prg1.zerops.app", "pending")],
+      ["web-1.prg1.zerops.app pending"],
+    ],
+    [
+      "an offer and two services",
+      [
+        door("web", "shop.example", "live"),
+        door("api", "api-1.prg1.zerops.app", "live"),
+        door("admin", "admin-1.prg1.zerops.app", "off"),
+      ],
+      ["shop.example live", "api-1.prg1.zerops.app live"],
+    ],
+  ];
+  for (const [, addresses, doors] of table)
+    expect(placeDoors(addresses).map(({ host, state }) => `${host} ${state}`)).toEqual(doors);
 });
 
 // witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | if ([...byUrl.values()].some((address) => address.serviceId === service.id)) continue; → if ([...byUrl.values()].some((address) => address.serviceId !== service.id)) continue;
@@ -339,13 +436,13 @@ const placesOf = (inputs: ReadonlyArray<AccountInput>) =>
     appId: "kanboard",
   }).places;
 
-// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | addresses: place.addresses.filter((address) => address.state !== "off"), → addresses: place.addresses.filter((address) => address.state === "live"),
+// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | doors: placeDoors(place.addresses), → doors: placeDoors(place.addresses).filter((address) => address.state === "live"),
 it("PJ+4: Every environment HQ records is a place with its project's live and pending addresses, whether or not a listing holds its project; breaks: Stage's switched-on address is missing from the navigation", () => {
   expect(
-    placesOf(kanboard())?.map(({ environmentId, projectId, addresses }) => ({
+    placesOf(kanboard())?.map(({ environmentId, projectId, doors }) => ({
       environmentId,
       projectId,
-      hosts: addresses.map(({ host, state }) => `${host} ${state}`),
+      hosts: doors.map(({ host, state }) => `${host} ${state}`),
     })),
   ).toEqual([
     {
@@ -359,15 +456,6 @@ it("PJ+4: Every environment HQ records is a place with its project's live and pe
       hosts: ["kanboard-3d96-4001.prg1.zerops.app pending"],
     },
     { environmentId: "europe", projectId: "europe", hosts: [] },
-  ]);
-});
-
-// witness: packages/client-runtime/src/data/projections/applicationPlaces.ts | name: environmentTitle(environment.tier, environment.name), → name: environment.name,
-it("PJ+5: A place carries its environment's name: Production, Stage for the stage HQ named after its application, else its own name; breaks: a stage reads its HQ slug", () => {
-  expect(placesOf(kanboard())?.map(({ tier, name }) => ({ tier, name }))).toEqual([
-    { tier: "production", name: "Production" },
-    { tier: "stage", name: "Stage" },
-    { tier: "stage", name: "Europe" },
   ]);
 });
 

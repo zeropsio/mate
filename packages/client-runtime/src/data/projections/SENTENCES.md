@@ -30,7 +30,8 @@ next: PJ234
 - PJ+2 — A web service whose switch is off is offered, after every address that serves or is coming, at the address turning it on publishes; breaks: an offer stands as a place's address
 - PJ+3 — A place's own domain comes before its zerops.app addresses, whichever service sorts first; breaks: a place row shows the platform's host while it has a domain of its own
 - PJ+4 — Every environment HQ records is a place with its project's live and pending addresses, whether or not a listing holds its project; breaks: Stage's switched-on address is missing from the navigation
-- PJ+5 — A place carries its environment's name: Production, Stage for the stage HQ named after its application, else its own name; breaks: a stage reads its HQ slug
+- PJ+6 — Among a place's own domains, and among its zerops.app hosts, the `web` service's come first; breaks: Production opens its API instead of its storefront
+- PJ+7 — A place has one door per service: its first live address, else its first pending one; breaks: one service lists two doors, or a place opens an address that does not answer while another does
 - PJ27 — An organization no top-up verified, holding its one free project, needs credit before another project; a verified organization needs none
 - PJ28 — A person's role on a project, where the project names one, replaces their organization role there
 - PJ29 — New project and a Chief are offered to an organization's Owner, its Admin and a member Zerops lets create projects, and to nobody else

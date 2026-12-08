@@ -434,6 +434,31 @@ it("ZV488: A Preview, Stage or Production address carries the type of the servic
   ).toEqual(["alpine/nginx@1.26", "alpine/static", "ubuntu/nginx@latest"]);
 });
 
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | const answers = state === "pending" && offered({ place, answers: served }) ? "pending" : served; → const answers = served;
+it("ZV+1: A Stage or Production address whose routing does not serve yet answers nothing, however its service runs, and stays out of the open addresses; breaks: a switch just turned on opens a place at an address that answers nothing", () => {
+  const services = {
+    [stageRead.project.id]: [stageRead.runtime],
+    [productionRead.project.id]: [productionRead.runtime],
+  };
+  const addresses = appAddresses({
+    places: [
+      production,
+      {
+        ...stage,
+        addresses: stage.addresses.map((address) => ({ ...address, state: "pending" as const })),
+      },
+    ],
+    mates: [],
+    services,
+    formatMoment,
+  });
+  expect(addresses.map(({ place, answers }) => [place, answers])).toEqual([
+    ["stage", "pending"],
+    ["production", "serves"],
+  ]);
+  expect(addressGroups(addresses).map(({ title }) => title)).toEqual([PHASE_WORDS.production]);
+});
+
 // witness: packages/client-runtime/src/zerops/addressFirst.ts | address.host === host → host.startsWith(address.host)
 it("ZV420: An explicit hostname resolves only to the exact known application address.", () => {
   const addresses = appAddresses({ places: [production], mates: [], ...unreadServices });

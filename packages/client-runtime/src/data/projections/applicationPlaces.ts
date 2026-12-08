@@ -11,8 +11,8 @@
  *
  * `projectAddresses` is one project's whole read, the addresses sheet's detail included (its own
  * domains and how far each is from answering, the switches, the IPs, the open ports);
- * `applicationPlaces` is the application's places, each named as every surface names it
- * (`environmentTitle`) with its addresses. Never a read of their own.
+ * `applicationPlaces` is the application's places, each with its doors: one address per service
+ * it serves. Never a read of their own.
  *
  * A viewer the organization's routing search refuses reads the project's own listing instead:
  * `readsProject` asks the surface showing it to demand that listing.
@@ -23,7 +23,6 @@ import type { ZeropsProject } from "../../zerops/api/project.ts";
 import { isZcpService } from "../../zerops/candidates.ts";
 import { derivePublicRoutes, isPlatformSubdomain } from "../../zerops/publicRoutes.ts";
 import { isRuntimeService } from "../../zerops/topology.ts";
-import { environmentTitle } from "../../zerops/work/placeLine.ts";
 import type {
   AddressDomain,
   PlaceAddresses,
@@ -127,8 +126,15 @@ function serves(routing: PublicRoutingValue, ips: PlaceIps): boolean {
 
 const reachable = (service: ServiceValue) => service.isSystem !== true && !isZcpService(service);
 
+/**
+ * A place serving a backend and a storefront stands at the storefront: a service named `web` comes
+ * before the others' addresses of the same kind.
+ */
+const PLACE_SERVICE = "web";
+
 const byOwnThenServiceThenPort = (left: PublicAddress, right: PublicAddress) =>
   Number(right.ownDomain) - Number(left.ownDomain) ||
+  Number(right.service === PLACE_SERVICE) - Number(left.service === PLACE_SERVICE) ||
   left.service.localeCompare(right.service, "en") ||
   left.port - right.port;
 
@@ -139,8 +145,8 @@ const STATE_ORDER = { live: 0, pending: 1, off: 2 } as const;
  * where it serves, pending where it does not; a service's switch only corroborates publication,
  * so its zerops.app address without a serving routing is pending (including the gap between a
  * routing's delete and the switch's off push). A web service reached by none, its switch off, is
- * offered at the address turning it on publishes. Own domains first, then by service and port;
- * the off ones last.
+ * offered at the address turning it on publishes. Own domains first, then the `web` service's,
+ * then by service and port; the off ones last.
  */
 export function publicAddresses(
   project: ZeropsProject,
@@ -460,19 +466,30 @@ export const projectAddresses: Projection<ProjectKey, PlaceAddresses> = {
   equals: sameValue,
 };
 
-/** One place of an application: an HQ environment, named, with where it answers. */
+/**
+ * A place's doors: one address per service, its first live one, else its first pending one, in
+ * the projection's order. A second port or the platform's host beside an own domain is the same
+ * page, not another door.
+ */
+export function placeDoors(addresses: ReadonlyArray<PublicAddress>): ReadonlyArray<PublicAddress> {
+  const doorOf = new Map<string, PublicAddress>();
+  for (const address of addresses) {
+    if (address.state === "off") continue;
+    const held = doorOf.get(address.serviceId);
+    if (held === undefined || (held.state === "pending" && address.state === "live"))
+      doorOf.set(address.serviceId, address);
+  }
+  return addresses.filter((address) => doorOf.get(address.serviceId) === address);
+}
+
+/** One place of an application: an HQ environment with where it answers. */
 export interface ApplicationPlace {
   /** HQ's id of the environment. */
   readonly environmentId: string;
-  readonly tier: "production" | "stage";
-  /** The place's name as every surface says it: Production, Stage, or a stage's own name. */
-  readonly name: string;
   /** Its Zerops project; absent where it is delivered to Git. */
   readonly projectId: string | undefined;
-  /** How far its project's addresses are read (`PlaceAddresses.state`); `ready` for a Git place. */
-  readonly state: PlaceAddresses["state"];
-  /** Where it answers or is being made to: live and pending, own domains first. */
-  readonly addresses: ReadonlyArray<PublicAddress>;
+  /** Where it answers or is being made to (`placeDoors`). */
+  readonly doors: ReadonlyArray<PublicAddress>;
   /** The project's routings are refused to the viewer: demand its own listing. */
   readonly readsProject: boolean;
 }
@@ -482,7 +499,7 @@ export interface ApplicationPlacesRead {
   readonly places: ReadonlyArray<ApplicationPlace> | undefined;
 }
 
-/** An application's places, from HQ's environments, each with its project's addresses. */
+/** An application's places, from HQ's environments, each with its project's doors. */
 export const applicationPlaces: Projection<
   { readonly orgId: string; readonly appId: string },
   ApplicationPlacesRead
@@ -494,26 +511,19 @@ export const applicationPlaces: Projection<
     if (environments === undefined) return { places: undefined };
     return {
       places: environments.map((environment): ApplicationPlace => {
-        const named = {
-          environmentId: environment.id,
-          tier: environment.tier,
-          name: environmentTitle(environment.tier, environment.name),
-        };
         if (environment.target.kind !== "zerops")
           return {
-            ...named,
+            environmentId: environment.id,
             projectId: undefined,
-            state: "ready",
-            addresses: [],
+            doors: [],
             readsProject: false,
           };
         const projectId = environment.target.projectId;
         const place = projectAddresses.derive(read, { orgId: key.orgId, projectId });
         return {
-          ...named,
+          environmentId: environment.id,
           projectId,
-          state: place.state,
-          addresses: place.addresses.filter((address) => address.state !== "off"),
+          doors: placeDoors(place.addresses),
           readsProject: place.readsProject,
         };
       }),

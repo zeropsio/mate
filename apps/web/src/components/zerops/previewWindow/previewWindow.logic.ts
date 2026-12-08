@@ -14,6 +14,7 @@ export type PreviewWindowView =
 
 function closedAddressMessage(address: AppAddress): string {
   if (address.answers === "stopped") return `${address.tab} is stopped.`;
+  if (address.answers === "pending") return `${address.host} isn’t answering yet.`;
   if (address.kind === "preview" && address.mate !== undefined) {
     const detail = address.line.slice(1).join(" · ");
     const subject = `Nothing runs on ${address.mate.name}'s Preview yet`;

@@ -134,7 +134,7 @@ export interface GroupFlowStopInput {
     | undefined;
   /** The platform's pushed answer (`ZeropsProjectFlowValue.deployments`); `undefined` unread. */
   readonly deployment: Shown<Deployment> | undefined;
-  /** Its place's addresses, live and pending, own domains first (`applicationPlaces`). */
+  /** Its place's doors, one per service, live or pending (`placeDoors`). */
   readonly addresses: ReadonlyArray<GroupFlowAddress>;
 }
 
@@ -213,7 +213,7 @@ export interface GroupFlowStop {
   readonly activeWhileDeploying?: Extract<Deployment, { readonly kind: "running" }>;
   /** What feeds it — `main` for a stage, `release` for a production; `undefined` undeclared. */
   readonly source: string | undefined;
-  /** Its place's addresses, live and pending, own domains first (`applicationPlaces`). */
+  /** Its place's doors, one per service, live or pending (`placeDoors`). */
   readonly addresses: ReadonlyArray<GroupFlowAddress>;
   /** The runtime answer while the flow names nothing, or while its read failed. */
   readonly readLine?: string;

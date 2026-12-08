@@ -13,7 +13,10 @@ import { legacyStateElement, stateElement } from "~/design/mount";
 import { ProjectHome } from "~/design/project-home.flow";
 import { projectHomeFixtures } from "~/design/project-home.fixtures";
 import places from "~/design/settings-places.flow";
-import { placesDraftRead, placesOffers, settingsPlaceRow } from "./places.logic";
+import { NOT_READ_ADDRESSES } from "@t3tools/client-runtime/data";
+import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+
+import { placeAddressRows, placesDraftRead, placesOffers, settingsPlaceRow } from "./places.logic";
 
 const reader = { kind: "settings", canAdd: false } as const;
 
@@ -142,4 +145,45 @@ it("SNL8: A pending domain opens its records in the Addresses sheet, while a liv
   const records = [...container.querySelectorAll(`${addresses} button [data-slot="row-title"]`)];
   expect(records.map((row) => row.textContent)).toContain("www.harbor.example");
   expect(container.querySelector(`${addresses} a[href="https://harbor.example"]`)).not.toBeNull();
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | ? answering.includes(address.service) → ? true
+it("SNL+1: A place's live address opens its site only while its service answers, as the navigation opens it; breaks: Settings opens the site of a stopped service that answers nothing", () => {
+  const door = (part: string, answers: AppAddress["answers"]): AppAddress => ({
+    key: part,
+    host: `${part}.example`,
+    url: `https://${part}.example`,
+    place: "production",
+    kind: "production",
+    part,
+    answers,
+    tab: "Production",
+    line: [],
+    versionKey: undefined,
+  });
+  const row = settingsPlaceRow(
+    { ...production, addresses: [door("web", "serves"), door("api", "stopped")] },
+    { projectId: "production" },
+  );
+  expect(row.answering).toEqual(["web"]);
+  const live = (service: string) => ({
+    service,
+    serviceId: service,
+    port: 80,
+    url: `https://${service}.example`,
+    host: `${service}.example`,
+    ownDomain: true,
+    state: "live" as const,
+  });
+  const read = {
+    ...NOT_READ_ADDRESSES,
+    state: "ready" as const,
+    addresses: [live("web"), live("api")],
+  };
+  expect(
+    placeAddressRows(read, row.answering, false).map(({ host, door }) => [host, door]),
+  ).toEqual([
+    ["web.example", { kind: "site", url: "https://web.example" }],
+    ["api.example", undefined],
+  ]);
 });

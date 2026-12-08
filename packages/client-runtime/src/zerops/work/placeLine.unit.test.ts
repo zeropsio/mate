@@ -361,18 +361,18 @@ it("WSA+2: A place's line stands at its first serving address in the projection'
   const own = { ...fallback, url: "https://storefront.example/" };
   const api = { ...own, url: "https://api.example/", part: "api" };
   const stopped = { ...own, url: "https://stopped.example/", answers: "stopped" } as const;
-  // `applicationPlaces` order: own domains first, then by service.
-  const addresses = [stopped, api, own, fallback];
+  // `applicationPlaces` order: own domains first, the `web` service's before the others'.
+  const addresses = [stopped, own, api, fallback];
   const line = placeLine(
     { kind: "production", standing: { chip: { state: "ok", version: tag } }, addresses },
     board,
   );
-  expect(line?.address).toEqual({ url: api.url, host: "api.example" });
+  expect(line?.address).toEqual({ url: own.url, host: "storefront.example" });
   const stageLine = placeLine(
     { kind: "stage", standing: { kind: "same", place, tag }, addresses },
     board,
   );
-  expect(stageLine?.address).toEqual({ url: api.url, host: "api.example" });
+  expect(stageLine?.address).toEqual({ url: own.url, host: "storefront.example" });
   expect(putLiveAddress([fallback])?.url).toBe(fallback.url);
   expect(putLiveAddress([])).toBeUndefined();
 });

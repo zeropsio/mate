@@ -3,7 +3,6 @@ import type {
   PlaceAddresses,
   SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
-import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import type { ComponentProps } from "react";
 
 import {
@@ -35,7 +34,7 @@ const production: SettingsPlaceRow = {
   since: "23:37",
   previewHost: "weather-example.prg1.zerops.app",
   brought: "Brought an almanac theme · Build the weather dashboard · Set up the pooled parts",
-  addresses: [],
+  answering: ["weather", "web", "api"],
 };
 const failed: SettingsPlaceRow = {
   ...production,
@@ -104,17 +103,6 @@ const gitStage: SettingsPlaceRow = {
     ],
   },
 };
-const outsideAddress: AppAddress = {
-  key: "outside-web",
-  place: "production",
-  kind: "production",
-  host: "external.example",
-  url: "https://external.example",
-  answers: "unknown",
-  tab: "Production",
-  line: [],
-  versionKey: undefined,
-};
 const outside: SettingsPlaceRow = {
   ...production,
   id: "outside-production",
@@ -127,7 +115,7 @@ const outside: SettingsPlaceRow = {
   since: undefined,
   previewHost: undefined,
   brought: undefined,
-  addresses: [outsideAddress],
+  answering: [],
 };
 const empty: SettingsPlaceRow = {
   ...production,
@@ -229,20 +217,20 @@ const harborAddresses: PlaceAddresses = {
       state: "pending",
     },
     {
-      service: "api",
-      serviceId: "api",
-      port: 3000,
-      url: "https://api-harbor.zerops.app",
-      host: "api-harbor.zerops.app",
-      ownDomain: false,
-      state: "live",
-    },
-    {
       service: "web",
       serviceId: "web",
       port: 3000,
       url: "https://web-harbor.zerops.app",
       host: "web-harbor.zerops.app",
+      ownDomain: false,
+      state: "live",
+    },
+    {
+      service: "api",
+      serviceId: "api",
+      port: 3000,
+      url: "https://api-harbor.zerops.app",
+      host: "api-harbor.zerops.app",
       ownDomain: false,
       state: "live",
     },

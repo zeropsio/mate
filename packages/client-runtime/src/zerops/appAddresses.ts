@@ -40,7 +40,11 @@ type PreviewPlacement =
 
 export type AddressPlace = keyof typeof addressRoleTitle;
 export type AddressKind = AddressPlace | "running" | "crew";
-export type Answers = "serves" | "unknown" | "empty" | "stopped";
+/**
+ * Whether an address answers: its service serves, is unread, holds nothing or is stopped, or its
+ * routing does not serve yet (`pending`, `applicationPlaces`), whatever its service does.
+ */
+export type Answers = "serves" | "unknown" | "empty" | "stopped" | "pending";
 
 export interface AppAddress {
   readonly key: string;
@@ -80,7 +84,8 @@ type AddressStop = Extract<AddressVersion, { role: "production" | "stage" }> & {
   readonly projectId: string | undefined;
   readonly name: string | undefined;
   readonly addresses: ReadonlyArray<
-    Pick<GroupFlowAddress, "service" | "url"> & Partial<Pick<GroupFlowAddress, "ownDomain">>
+    Pick<GroupFlowAddress, "service" | "url"> &
+      Partial<Pick<GroupFlowAddress, "ownDomain" | "state">>
   >;
   readonly versionKey: string | undefined;
 };
@@ -533,7 +538,9 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
       service,
       projectId,
       routePort,
+      state,
     }: Pick<GroupFlowAddress, "service" | "url"> &
+      Partial<Pick<GroupFlowAddress, "state">> &
       Pick<AddressSite, "routePort"> & { readonly projectId: string | undefined },
     address: Omit<AppAddress, "key" | "host" | "url" | "answers" | "line" | "serviceType">,
     version: AddressVersion,
@@ -541,7 +548,9 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
     const host = isBrowsableUrl(url) ? new URL(url).hostname : undefined;
     if (host === undefined || byHost.has(host)) return;
     const { place } = address;
-    const answers = answersOf({ place, projectId, service, host, routePort }, input);
+    const served = answersOf({ place, projectId, service, host, routePort }, input);
+    // A routing that does not serve yet answers nothing, however its service runs.
+    const answers = state === "pending" && offered({ place, answers: served }) ? "pending" : served;
     if (place === "draft" && !offered({ place, answers })) return;
     const line = answerLine(version, answers, versionLine(version, input.formatMoment));
     const serviceType =

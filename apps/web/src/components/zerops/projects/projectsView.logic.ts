@@ -574,9 +574,9 @@ export function groupFlowInputOf(input: {
   readonly places: ReadonlyArray<ApplicationPlace> | undefined;
 }): GroupFlowInput {
   const { flow } = input;
-  // A stop's addresses are its place's: HQ says which places exist, the projection where each answers.
+  // A stop's addresses are its place's doors: HQ says which places exist, the projection where each answers.
   const addressesOf = (environmentId: string | undefined) =>
-    input.places?.find((place) => place.environmentId === environmentId)?.addresses ?? [];
+    input.places?.find((place) => place.environmentId === environmentId)?.doors ?? [];
   const listedIds = new Set(input.members.map((member) => member.projectId));
   return {
     groupId: input.groupId,
