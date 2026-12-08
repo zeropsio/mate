@@ -433,3 +433,43 @@ it("SNL26: A place's core is a row of its band, after its services, only where i
     ["svc-core", 1000],
   ]);
 });
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | service.core ? "core" : "storage", → "core",
+it("SNL29: A billed service the topology meters nothing for, other than the core, is a row of its band under the storage mark, and what no listed service holds is one Other row; breaks: a paid bucket reads as the project's core", () => {
+  const usage = {
+    containers: 1,
+    cores: { used: 0.1, limit: 1 },
+    memoryGb: { used: 0.2, limit: 1 },
+    diskGb: { used: 1, limit: 5 },
+  };
+  const resources: PlaceResources = {
+    kind: "known",
+    services: [
+      {
+        serviceId: "svc-api",
+        hostname: "api",
+        mark: "runtime",
+        type: "Node.js 22",
+        scaling: "1 container",
+        usage,
+      },
+    ],
+    total: usage,
+  };
+  const rows = bandServiceRows(resources, {
+    kind: "read",
+    totalCents: 225,
+    services: [
+      { serviceId: "svc-api", name: "api", core: false, cents: 150 },
+      { serviceId: "svc-core", name: "core", core: true, cents: 20 },
+      { serviceId: "svc-files", name: "files", core: false, cents: 50 },
+    ],
+    otherCents: 5,
+  });
+  expect(rows.map(({ name, mark, cents }) => [name, mark, cents])).toEqual([
+    ["api", "runtime", 150],
+    ["core", "core", 20],
+    ["files", "storage", 50],
+    ["Other", "core", 5],
+  ]);
+});

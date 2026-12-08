@@ -226,7 +226,7 @@ it("PJ249: A place's service costs name which one is its project's core, the sys
 });
 
 // witness: packages/client-runtime/src/data/projections/place/placeSpend.ts | parts[at] = (parts[at] ?? 0) + 1; → parts[at] = parts[at] ?? 0;
-it("PJ+1: A place's services as shown add up to its total as shown: the total is rounded to the cent once and its services take their cents by largest remainder; breaks: Places says a place cost $0.39 over services that read $0.19 and $0.19", () => {
+it("PJ291: A place's services as shown add up to its total as shown: the total is rounded to the cent once and its services take their cents by largest remainder; breaks: Places says a place cost $0.39 over services that read $0.19 and $0.19", () => {
   const place = placeSpend.derive(
     readsOf([
       ...placeServices,

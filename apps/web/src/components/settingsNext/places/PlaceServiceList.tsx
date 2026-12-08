@@ -181,8 +181,9 @@ export function ServiceFigures({
 }
 
 /**
- * A band's services as plain rows under one CPU, RAM and Disk head; the core and what the place
- * cost outside its listed services are rows only where they cost a cent.
+ * A band's services as plain rows under one CPU, RAM and Disk head; a billed service with nothing
+ * to meter (the core, a bucket or a shared disk) and what the place cost outside its listed
+ * services are rows only where they cost a cent.
  */
 export function PlaceServiceList({ rows }: { readonly rows: ReadonlyArray<BandServiceRow> }) {
   return (

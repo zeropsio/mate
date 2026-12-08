@@ -51,7 +51,7 @@ export type PlaceSpendRead =
        * or withholds them, when the total stands alone.
        */
       readonly services: ReadonlyArray<ServiceSpend> | undefined;
-      /** What the place cost outside the services its owner lists: services gone since, or none. */
+      /** What the place cost outside the services its owner lists: services gone since and rows with no service. */
       readonly otherCents: number;
     };
 

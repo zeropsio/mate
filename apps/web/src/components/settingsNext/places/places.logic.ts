@@ -449,14 +449,16 @@ export interface BandServiceRow extends ServiceLine {
   readonly cents: number | undefined;
 }
 
-/** The row of what a place cost outside the services its owner lists: services gone since. */
+/** The row of what a place cost outside the services its owner lists: services gone since and rows with no service. */
 const OTHER_SPEND = "other-spend";
 
 /**
  * A band's services list: each metered service in the topology's order with its cents where
- * billing answered, then the project's core and what the place cost outside its listed services,
- * each only where it cost a cent, so the rows add up to the band's total. Where billing refused,
- * failed or is still read no row names a cost: never a zero.
+ * billing answered, then each billed service the topology meters nothing for (the project's core,
+ * a service with no container such as a bucket or a shared disk) under its own mark, then what the
+ * place cost outside its listed services; each of those only where it cost a cent, so the rows add
+ * up to the band's total. Where billing refused, failed or is still read no row names a cost: never
+ * a zero.
  */
 export function bandServiceRows(
   resources: PlaceResources,
@@ -475,10 +477,15 @@ export function bandServiceRows(
   }));
   if (read?.services === undefined) return rows;
   const shown = new Set(rows.map(({ serviceId }) => serviceId));
-  const unmetered = (serviceId: string, name: string, cents: number): BandServiceRow => ({
+  const unmetered = (
+    serviceId: string,
+    name: string,
+    mark: ServiceMark,
+    cents: number,
+  ): BandServiceRow => ({
     serviceId,
     name,
-    mark: "core",
+    mark,
     kind: undefined,
     scaling: undefined,
     usage: undefined,
@@ -489,8 +496,18 @@ export function bandServiceRows(
     ...read.services.flatMap((service) =>
       shown.has(service.serviceId) || service.cents === 0
         ? []
-        : [unmetered(service.serviceId, service.name, service.cents)],
+        : [
+            // Once its use is read, the topology meters every service that holds a container
+            // (`placeResourcesOf`): any other billed service is the core or a storage.
+            unmetered(
+              service.serviceId,
+              service.name,
+              service.core ? "core" : "storage",
+              service.cents,
+            ),
+          ],
     ),
-    ...(read.otherCents === 0 ? [] : [unmetered(OTHER_SPEND, "Other", read.otherCents)]),
+    // What no service of the owner's list holds opens nothing on Zerops, as the core does not.
+    ...(read.otherCents === 0 ? [] : [unmetered(OTHER_SPEND, "Other", "core", read.otherCents)]),
   ];
 }
