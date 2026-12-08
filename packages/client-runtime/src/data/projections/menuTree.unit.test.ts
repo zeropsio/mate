@@ -295,7 +295,7 @@ it("PJ116: A member HQ sends stays drawn until HQ removes it. The roster lacking
 });
 
 // witness: packages/client-runtime/src/data/projections/menuTree.ts | ungroupedMates.filter((mate) => mate.chief !== true), → ungroupedMates,
-it("PJ+1: The Mates in no application are those HQ lists there, but the reader's own Chief HQ marks among them, which the menu's header draws; breaks: the own Chief is listed beside the header, or the menu draws a Mate HQ does not list", () => {
+it("PJ275: The Mates in no application are those HQ lists there, but the reader's own Chief HQ marks among them, which the menu's header draws; breaks: the own Chief is listed beside the header, or the menu draws a Mate HQ does not list", () => {
   const tree = treeOf([
     placed("own", null, "2026-10-01T00:00:00.000Z", undefined, "mine"),
     placed("theirs", null, "2026-10-02T00:00:00.000Z", undefined, "another"),

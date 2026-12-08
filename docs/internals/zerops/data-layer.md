@@ -153,8 +153,9 @@ keys, never from a copy of its own.
 
 The menu draws one tree made of HQ's records only (`menuTree`): HQ's applications are its groups,
 their environments, placed projects, Mates and open births their members and, as their presses, the
-stages and productions HQ holds a setup press of and lists no project of yet; its Mates and births
-in no application are the ungrouped ones, its Chiefs placed by HQ's Chief fields. Add environment, Put it
+stages and productions HQ holds a setup press of and lists no project of yet; the Mates it
+lists in no application (`ungroupedMates`) are the ungrouped ones, but the reader's own Chief it
+marks there, which the menu's header draws. Add environment, Put it
 live and New Mate read their group from it as the menu and the projects page do. Each member is joined by
 project id to the person's Zerops roster, which adds facts and never removes a member. A birth and
 the Mate born of it are one member under one key, the birth's id, from its first frame on. A roster
