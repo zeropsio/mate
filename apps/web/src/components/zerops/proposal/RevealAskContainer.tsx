@@ -20,6 +20,7 @@ import {
   type MembersRead,
   type ProjectGrantsRead,
 } from "@t3tools/client-runtime/data";
+import { placeKind, type PlaceKind } from "@t3tools/client-runtime/data/projections/place";
 import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
@@ -29,7 +30,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { HQ_UNFOLLOWED, useAccountOperationsOptional } from "~/zerops/accountOperations";
-import { useEnvironmentTier } from "~/zerops/environmentTier";
 import { useProposalDecision } from "~/zerops/proposalRecord";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useAccountDataOptional, useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
@@ -52,6 +52,7 @@ import {
 
 const UNREAD_VAULT = Atom.make(NOT_READ_VAULT);
 const UNDECIDED = Atom.make<boolean | undefined>(undefined);
+const NO_PLACE_KIND = Atom.make<PlaceKind | null>(null);
 const UNREAD_GRANTS = Atom.make<Readonly<Record<string, ProjectGrantsRead>>>({});
 const UNREAD_MEMBERS = Atom.make<MembersRead>({
   fact: { kind: "unknown" },
@@ -81,7 +82,6 @@ export function RevealAsk({
     home?.projectId,
     proposal.kind,
   );
-  const tier = useEnvironmentTier(proposal.projectId);
   const nameOf = usePersonNames(home?.orgId);
   const viewer = useZeropsSessionOptional()?.user?.id;
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -104,6 +104,7 @@ export function RevealAsk({
     [home, proposal.projectId],
   );
   const operates = useProjection(projectOperator, target, UNDECIDED);
+  const tier = useProjection(placeKind, target, NO_PLACE_KIND);
   // Someone else's to reveal: the viewer cannot work there, or Zerops refused their role.
   const others =
     target !== null && (operates === false || phase.kind === "refused") ? target : null;

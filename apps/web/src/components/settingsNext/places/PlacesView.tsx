@@ -20,7 +20,6 @@ import { SettingsPlatformLink } from "../SettingsPlatformLink";
 import type { PlaceInformationProps } from "./PlaceInformation";
 import {
   placeOf,
-  placeSourceLine,
   type GitStageDelivery,
   type PlaceBandKind,
   type SettingsPlaceRow,
@@ -246,7 +245,7 @@ function PlaceStandingRow({
   const source = row.git?.kind === "source" ? row.git : undefined;
   const line = [
     delivery === undefined ? undefined : <GitDeliveryLine delivery={delivery} />,
-    source === undefined ? undefined : placeSourceLine(source),
+    source?.source,
     source?.checkFailed === true ? <Text variant="error">CI failed</Text> : undefined,
     said ? (
       row.state === "failing" ? (

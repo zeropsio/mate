@@ -20,7 +20,6 @@ import type { PlaceResources } from "@t3tools/client-runtime/data/projections/pl
 
 import {
   placeFirstAddresses,
-  placeOf,
   placeSubPage,
   placesDraftRead,
   bandServiceRows,
@@ -271,24 +270,15 @@ it("SNL10: A place's Overview block lists its first two addresses with its own d
 
 // HQ mints its environment ids apart from the Zerops project ids (`gen_random_uuid()`).
 const listed = [
-  settingsPlaceRow({ ...production, projectId: "hq-env-production" }, { projectId: "zerops-prod" }),
+  settingsPlaceRow(
+    { ...production, projectId: "hq-env-production" },
+    { projectId: "zerops-prod", answer: { key: "zerops-prod", source: undefined } },
+  ),
   settingsPlaceRow(
     { ...production, kind: "stage", name: "stage", projectId: "hq-env-git-stage" },
-    { projectId: undefined },
+    { projectId: undefined, answer: { key: "hq-env-git-stage", source: undefined } },
   ),
 ];
-
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | rows.find((row) => placeKey(row) === place) → rows.find((row) => row.id === place)
-it("SNL11: A place and its Addresses and Vault pages open from its Zerops project, the id every door that opens them knows, while HQ's environment id differs; breaks: on production every place's Addresses and Vault page reads forever", () => {
-  const [prod, gitStage] = listed;
-  expect(placeOf(listed, "zerops-prod")).toBe(prod);
-  expect(placeOf(listed, "hq-env-git-stage")).toBe(gitStage);
-  expect(placeSubPage("known", listed, "zerops-prod")).toEqual({
-    kind: "known",
-    row: prod,
-    projectId: "zerops-prod",
-  });
-});
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (read === "reading" && row === undefined) return { kind: "reading" } as const; → if (row === undefined) return { kind: "reading" } as const;
 it("SNL12: A place's Addresses or Vault page waits only while the places are read, says when they could not be read, and says the place is not here once they are read without it; breaks: a link to a hidden or deleted place reads forever", () => {

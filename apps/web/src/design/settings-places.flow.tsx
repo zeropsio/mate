@@ -31,6 +31,7 @@ import states from "./settings-places.states";
 
 const production: SettingsPlaceRow = {
   id: "production",
+  key: "platform-production",
   projectId: "platform-production",
   kind: "production",
   title: "Production",
@@ -57,6 +58,7 @@ const failed: SettingsPlaceRow = {
 const stage: SettingsPlaceRow = {
   ...production,
   id: "stage",
+  key: "platform-stage",
   projectId: "platform-stage",
   title: "Stage",
   kind: "stage",
@@ -64,22 +66,12 @@ const stage: SettingsPlaceRow = {
   since: "Dec 6",
   previewUrl: "https://web-harbor-stage.zerops.app",
   version: "main · 9c1e2a4",
-  git: {
-    kind: "source",
-    branch: "harbor-stage",
-    links: [
-      {
-        repo: "harbor",
-        host: "GitHub",
-        href: "https://github.com/example/harbor/tree/harbor-stage",
-        repository: "https://github.com/example/harbor",
-      },
-    ],
-  },
+  git: { kind: "source", branch: "harbor-stage", source: "harbor-stage branch", links: [] },
 };
 const stageEu: SettingsPlaceRow = {
   ...stage,
   id: "stage-eu",
+  key: "platform-stage-eu",
   projectId: "platform-stage-eu",
   title: "Stage EU",
   state: "other",
@@ -90,6 +82,7 @@ const stageEu: SettingsPlaceRow = {
 const gitStage: SettingsPlaceRow = {
   ...stage,
   id: "git-stage",
+  key: "git-stage",
   projectId: undefined,
   state: "other",
   tone: "neutral",
@@ -130,6 +123,7 @@ const gitStageRepositories: SettingsPlaceRow = {
 const outside: SettingsPlaceRow = {
   ...production,
   id: "outside-production",
+  key: "outside-production",
   reason: "Outside Mate",
   projectId: undefined,
   state: "outside",
@@ -154,6 +148,7 @@ const outside: SettingsPlaceRow = {
 const empty: SettingsPlaceRow = {
   ...production,
   id: undefined,
+  key: undefined,
   projectId: undefined,
   state: "not-deployed",
   tone: "neutral",
@@ -168,6 +163,7 @@ const empty: SettingsPlaceRow = {
 const withheld: SettingsPlaceRow = {
   ...empty,
   id: "production",
+  key: "production",
   slot: false,
   state: "other",
   tone: "warning",

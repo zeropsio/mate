@@ -42,6 +42,7 @@ import {
   type ProjectGrantsRead,
 } from "@t3tools/client-runtime/data";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { placeKind, type PlaceKind } from "@t3tools/client-runtime/data/projections/place";
 import type { HqOperation, HqProposalEffect } from "@t3tools/client-runtime/zerops/hq";
 import type { ZeropsOperation, ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 import { useAtomValue } from "@effect/atom-react";
@@ -61,7 +62,6 @@ import {
   useProposalOperationId,
   type ProposalDecision,
 } from "~/zerops/proposalRecord";
-import { useEnvironmentTier } from "~/zerops/environmentTier";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useClientSettings } from "~/hooks/useSettings";
@@ -106,6 +106,7 @@ const UNKNOWN_PERSON = Atom.make<HqProjectPeople | undefined>(undefined);
 const NO_EFFECT = Atom.make<HqOperation | undefined>(undefined);
 const NO_OWN_EFFECT = Atom.make<ProposalOperation | undefined>(undefined);
 const UNDECIDED = Atom.make<boolean | undefined>(undefined);
+const NO_PLACE_KIND = Atom.make<PlaceKind | null>(null);
 
 const UNREAD = Atom.make(NOT_READ_VAULT);
 
@@ -242,8 +243,7 @@ function Proposal({
   );
   const stage = proposalCardStage({ kind: proposal.kind, decision, runningHere, sending });
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
-  // Where it acts, and who decided it when: the card's chip and its settled line.
-  const tier = useEnvironmentTier(proposal.projectId);
+  // Who decided it when: the card's settled line.
   const nameOf = usePersonNames(home?.orgId);
   const viewer = useZeropsSessionOptional()?.user?.id;
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -276,6 +276,8 @@ function Proposal({
   );
   const operatesHome = useProjection(projectOperator, home ?? null, UNDECIDED);
   const operatesTarget = useProjection(projectOperator, target, UNDECIDED);
+  // Where it acts: the card's chip.
+  const tier = useProjection(placeKind, target, NO_PLACE_KIND);
   const readOnlyReason = readOnlyChief
     ? person?.chief === undefined
       ? "Finding this Mate's Chief…"

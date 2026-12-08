@@ -141,6 +141,7 @@ it("SNPA2: Overview marks a down place as failed and opens its Places row.", () 
     { ...running, dot: "down", trouble: true },
     {
       projectId: "platform-project",
+      answer: { key: "platform-project", source: undefined },
       fix: { chip: { label: "prod", state: "down" }, failure, down: ["web"] },
     },
   );

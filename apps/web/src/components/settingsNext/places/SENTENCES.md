@@ -9,7 +9,6 @@ next: SNL29
 - SNL9 — A place's live address opens its site only while its service answers, as the navigation opens it; breaks: Settings opens the site of a stopped service that answers nothing
 - SNL8 — A pending domain opens its records on the place's Addresses page, while a live domain opens its site.
 - SNL10 — A place's Overview block lists its first two addresses with its own domains first, counts the rest, and offers putting it on a domain only once its addresses are read without one and only to a reader whose role reads the project.
-- SNL11 — A place and its Addresses and Vault pages open from its Zerops project, the id every door that opens them knows, while HQ's environment id differs; breaks: on production every place's Addresses and Vault page reads forever
 - SNL12 — A place's Addresses or Vault page waits only while the places are read, says when they could not be read, and says the place is not here once they are read without it; breaks: a link to a hidden or deleted place reads forever
 - SNL15 — A Stage delivered to a Git branch reads on Places as that branch and the address it is pushed to, never as a row of the project's repository that feeds it; breaks: the Stage shows the repository's name where Overview and the pill show its branch
 - SNL17 — A Stage's or Production's band reads its version, then one address, its own domain first, with all its addresses counted and its Vault on that line, then its services; breaks: a band lists every address, counts only those it shows, or drops its Vault or its services

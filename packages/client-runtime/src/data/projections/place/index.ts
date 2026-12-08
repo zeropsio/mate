@@ -5,11 +5,15 @@
  *
  * @module data/projections/place
  */
-import type { Projection } from "../../store.ts";
+import type { CanonicalHqEnvironment } from "../../../zerops/hq/environments.ts";
+import type { Projection, ProjectionReads } from "../../store.ts";
+import { appEnvironments } from "../appEnvironments.ts";
 import { sameValue } from "../equal.ts";
 import { inventoryTopology } from "../inventoryTopology.ts";
+import { projectRepositories } from "../project/index.ts";
 import type { PlatformAccessKey } from "../platformAccess.ts";
 import type { ZeropsServiceUsage } from "../../../zerops/topology.ts";
+import { hqAppsScope } from "../../families/hqNavigation.ts";
 import { usageOwnerOf } from "../../families/usage.ts";
 import type { DetailDemand } from "../../demand.ts";
 import type { ProjectKey } from "../processes.ts";
@@ -17,6 +21,123 @@ import { mateServicesOf, placeResourcesOf } from "./placeServices.ts";
 import { spendOfPlace, type PlaceSpendRead, type ServiceSpend } from "./placeSpend.ts";
 
 export type { PlaceSpendRead, ServiceSpend };
+
+/** What a place's line says of the place itself: the key a URL names it by, and what it is built from. */
+export interface PlaceAnswer {
+  /**
+   * `place.key`: its Zerops project, else HQ's environment id. Every door that opens one of the
+   * place's pages writes it and every page reads its place by it; HQ's environment id is never the
+   * Zerops project's.
+   */
+  readonly key: string;
+  /**
+   * A Stage built from a branch: the branch its version row names, with the repositories it builds
+   * from where it builds from several.
+   */
+  readonly source: string | undefined;
+}
+
+/** An application's places as their lines say them: its Production, and each Stage by HQ's id. */
+export interface PlaceAnswersRead {
+  readonly production: PlaceAnswer | undefined;
+  readonly stages: Readonly<Record<string, PlaceAnswer>>;
+}
+
+/** A Stage's source line: its branch, and its repositories where it builds from several. */
+function sourceLine(branch: string, repositories: ReadonlyArray<{ readonly name: string }>) {
+  return repositories.length > 1
+    ? `${branch} branch in ${repositories.map(({ name }) => name).join(", ")}`
+    : `${branch} branch`;
+}
+
+/**
+ * `place.key`, `place.version`'s source · HQ's environments of the application and its
+ * repositories · each place's key, and for a Stage deployed to a Zerops project the branch it is
+ * built from, with the project's repositories where it builds from several; empty until HQ told
+ * the environments.
+ */
+export const placeAnswers: Projection<
+  { readonly orgId: string; readonly appId: string },
+  PlaceAnswersRead
+> = {
+  name: "placeAnswers",
+  keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
+  derive: (read, key) => {
+    const { environments, outside } = appEnvironments.derive(read, key);
+    const repositories = projectRepositories.derive(read, key).shown ?? [];
+    let production: PlaceAnswer | undefined =
+      outside === undefined ? undefined : { key: outside.id, source: undefined };
+    const stages: Record<string, PlaceAnswer> = {};
+    for (const environment of environments ?? []) {
+      const zerops =
+        environment.target.kind === "zerops" ? environment.target.projectId : undefined;
+      const branch = environment.sources.join(" + ");
+      const line: PlaceAnswer = {
+        key: zerops ?? environment.id,
+        source:
+          environment.tier === "stage" && zerops !== undefined && branch !== ""
+            ? sourceLine(branch, repositories)
+            : undefined,
+      };
+      if (environment.tier === "production") production = line;
+      else stages[environment.id] = line;
+    }
+    return { production, stages };
+  },
+  equals: sameValue,
+};
+
+/** A Stage or Production, as HQ's environment names its tier. */
+export type PlaceKind = CanonicalHqEnvironment["tier"];
+
+/** An application's HQ environments that are Zerops projects, in HQ's order. */
+function zeropsEnvironments(read: ProjectionReads, orgId: string, appId: string) {
+  return (appEnvironments.derive(read, { orgId, appId }).environments ?? []).filter(
+    (environment): environment is CanonicalHqEnvironment => environment.target.kind === "zerops",
+  );
+}
+
+/**
+ * `place.kind` of a Zerops project · HQ's environments of the organization's applications · Stage
+ * or Production, as the HQ environment that targets the project names it; `null` for any other
+ * project, and before HQ says. The one tier rule outside an application's flow (`groupFlow`).
+ */
+export const placeKind: Projection<
+  { readonly orgId: string; readonly projectId: string },
+  PlaceKind | null
+> = {
+  name: "placeKind",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  derive: (read, { orgId, projectId }) => {
+    for (const appId of read.members(hqAppsScope(orgId)).ids) {
+      const found = zeropsEnvironments(read, orgId, appId).find(
+        ({ target }) => target.kind === "zerops" && target.projectId === projectId,
+      );
+      if (found !== undefined) return found.tier;
+    }
+    return null;
+  },
+  equals: sameValue,
+};
+
+/** An application's Production where it is a Zerops project, as HQ's environment says it. */
+export type ProductionPlace = CanonicalHqEnvironment;
+
+/**
+ * `project.production` as a Zerops place · the application's HQ environments · the environment
+ * HQ names the application's Production, with its jobs and rollout, where it is a Zerops project;
+ * none while HQ has not said, and where Production is elsewhere or absent.
+ */
+export const productionPlace: Projection<
+  { readonly orgId: string; readonly appId: string },
+  ProductionPlace | undefined
+> = {
+  name: "productionPlace",
+  keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
+  derive: (read, { orgId, appId }) =>
+    zeropsEnvironments(read, orgId, appId).find(({ tier }) => tier === "production"),
+  equals: sameValue,
+};
 
 /**
  * What a service row's mark draws, in Dev and in every band: a Mate's own parts (its computer, its

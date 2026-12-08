@@ -1,7 +1,11 @@
 import { zeropsProjectOf } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { placeLine } from "@t3tools/client-runtime/zerops/work/placeLine";
-import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import {
+  placeAnswers,
+  type PlaceAnswersRead,
+} from "@t3tools/client-runtime/data/projections/place";
+import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 
 import { BROUGHT_SHOWN, liveBrought } from "~/components/zerops/project/projectPage.logic";
@@ -10,7 +14,6 @@ import { useAddressTime } from "~/components/zerops/system/useAddressTime";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useWithheldStops } from "~/components/zerops/ZeropsGroupDetail";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useEnvironmentSetup } from "~/zerops/useEnvironmentSetup";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { usePlacesInOrder } from "~/zerops/usePlacesInOrder";
@@ -18,14 +21,15 @@ import { usePlacesInOrder } from "~/zerops/usePlacesInOrder";
 import { placePlaceholder, settingsPlaceRow } from "./places.logic";
 
 const reader = { kind: "settings", canAdd: false } as const;
+const UNTOLD_LINES = Atom.make<PlaceAnswersRead>({ production: undefined, stages: {} });
 const rowId = (row: { readonly id: string | undefined }) => row.id;
 export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: string) {
   const { flow, groupFlow, productionChip, stageChips, down } = application;
   const orgId = useAccountOrgId();
-  const { shown } = useProjection(
-    projectRepositories,
+  const answers = useProjection(
+    placeAnswers,
     orgId === null ? null : { orgId, appId: groupId },
-    UNREAD_REPOSITORIES,
+    UNTOLD_LINES,
   );
   const { withheldNotice } = useWithheldStops(undefined);
   // Place lines read the clock the person chose in Settings.
@@ -107,12 +111,11 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
       projectId: withheld === null ? projectId : undefined,
       gitBranch: branch === "—" ? undefined : branch,
       gitTarget: target?.kind === "git",
-      sourceRepos:
-        target?.kind === "git"
+      answer: isProduction
+        ? answers.production
+        : line.projectId === undefined
           ? undefined
-          : shown?.flatMap(({ name, remote }) =>
-              remote == null ? [] : [{ repo: name, url: remote.url }],
-            ),
+          : answers.stages[line.projectId],
       stage,
       outside,
       doors: isProduction && production?.kind === "outside" ? production.addresses : undefined,

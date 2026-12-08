@@ -5,12 +5,17 @@
  * current Mate it is `MateAppBar`; without one, `ProjectAppBar`. It decides nothing itself.
  */
 import { useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { appWorkActiveRows, appWorkIsReading } from "@t3tools/client-runtime/data";
+import {
+  productionPlace,
+  type ProductionPlace,
+} from "@t3tools/client-runtime/data/projections/place";
 import { crewMenuFailureWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { builderPieces } from "@t3tools/client-runtime/zerops/crew/builderWork";
 import { crewSeatOpens } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
@@ -67,7 +72,7 @@ import { mateProjectPage, type ZeropsMateIdentity } from "~/zerops/mateIdentitie
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
-import { useAppsEnvironments } from "~/zerops/projectFlows";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useMateMainConversation, useOpenAskedTask } from "~/zerops/useBoardTasks";
 import { useMateFaceFacts } from "~/zerops/useMateFace";
 import { useMateHeaderCues } from "~/zerops/useMateMoments";
@@ -144,6 +149,8 @@ export interface AppBarSidePanel {
 }
 
 /** A crew run that works now, or is getting ready to: its faces stand on the pill. */
+const NO_PRODUCTION = Atom.make<ProductionPlace | undefined>(undefined);
+
 const AT_WORK = new Set([
   "starting",
   "late",
@@ -307,11 +314,11 @@ function useProjectParts(groupId: string | null) {
     return [...making, ...checked];
   }, [groupId, work]);
   const offer = useReleaseOffer(groupId ?? "");
-  const environments = useAppsEnvironments(
-    useMemo(() => (groupId === null ? [] : [groupId]), [groupId]),
-  );
-  const production = (groupId === null ? undefined : environments[groupId])?.environments?.find(
-    (environment) => environment.tier === "production",
+  const orgId = useAccountOrgId();
+  const production = useProjection(
+    productionPlace,
+    orgId === null || groupId === null ? null : { orgId, appId: groupId },
+    NO_PRODUCTION,
   );
   return {
     tasks,

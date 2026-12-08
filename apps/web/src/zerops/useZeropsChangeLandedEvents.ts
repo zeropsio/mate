@@ -49,7 +49,7 @@ import { useAccountDataOptional } from "./accountData";
 import { usePlaceAddresses } from "./usePlaceAddresses";
 import {
   useAppsChanges,
-  useAppsEnvironments,
+  useProductionPlace,
   useCompactProjectFlows,
   useHqAddress,
 } from "./projectFlows";
@@ -376,9 +376,7 @@ export function useAppOfProject(projectId: string | undefined): string | undefin
 export function useAppReleaseEnded(groupId: string | undefined): ReadonlyArray<ReleaseEndedEvent> {
   const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
   const flow = useCompactProjectFlows(appIds).flows.get(groupId ?? "");
-  const production = useAppsEnvironments(appIds)[groupId ?? ""]?.environments?.find(
-    (environment) => environment.tier === "production",
-  );
+  const production = useProductionPlace(groupId);
   const events = useMemo(() => {
     if (flow?.releasesRead !== "answered") return NO_ENDS;
     const reads = { environmentInputs: flow.environmentInputs, stalled: flow.release.stalled };

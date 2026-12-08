@@ -13,7 +13,6 @@ import { OverviewStandInRow } from "~/components/settingsNext/overview/Overview"
 import type { mateCardAddresses } from "~/components/settingsNext/overview/overview.logic";
 import {
   placeFirstAddresses,
-  placeKey,
   type SettingsPlaceRow,
 } from "~/components/settingsNext/places/places.logic";
 import { resourceLine } from "~/components/settingsNext/resources.logic";
@@ -174,7 +173,7 @@ function OverviewPlaceRow({
       ? undefined
       : place.text;
   const door = putLive === undefined;
-  const key = placeKey(place);
+  const key = place.key;
   const kind = place.slot ? place.text : place.version;
   return (
     <Row
@@ -245,7 +244,7 @@ function OverviewPlaceDoors({
     opens,
   );
   const resources = usePlaceResources(opens ? projectId : undefined);
-  // A Zerops place's key in the URL is its project (`placeKey`).
+  // A Zerops place's key in the URL is its project (`placeAnswers`).
   const page = { groupId, place: projectId } as const;
   const totals = [
     placeSpendLine(usd),

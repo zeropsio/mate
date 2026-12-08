@@ -5,6 +5,7 @@ import type {
   SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
 import type {
+  PlaceAnswer,
   PlaceResources,
   PlaceSpendRead,
   ServiceMark,
@@ -41,6 +42,8 @@ interface GitBranchLink {
 
 export interface SettingsPlaceRow {
   readonly id: string | undefined;
+  /** The key a URL names the place by (`placeAnswers`); none for a Production not put live yet. */
+  readonly key: string | undefined;
   readonly projectId: string | undefined;
   readonly title: string;
   readonly kind: PlaceLine["kind"];
@@ -67,6 +70,9 @@ export interface SettingsPlaceRow {
   readonly git?: {
     readonly kind: "source" | "target";
     readonly branch: string;
+    /** A Stage built from a branch: its line naming the branch and its repositories (`placeAnswers`). */
+    readonly source?: string | undefined;
+    /** Where a Stage delivered to Git is pushed. */
     readonly links: ReadonlyArray<GitBranchLink>;
     readonly checkFailed?: true | undefined;
   };
@@ -123,17 +129,13 @@ export function gitStageDelivery(
   };
 }
 
-/** A Stage built from a branch names it in its version row, with its repositories where it builds from several. */
-export function placeSourceLine(git: NonNullable<SettingsPlaceRow["git"]>) {
-  const repos = git.links.map(({ repo }) => repo);
-  return repos.length > 1 ? `${git.branch} branch in ${repos.join(", ")}` : `${git.branch} branch`;
-}
-
 /** Present the owner's standing and use the shared inventory line where it answers alone. */
 export function settingsPlaceRow(
   line: PlaceLine,
   input: {
     readonly projectId: string | undefined;
+    /** The place's line as the place directory answers it (`placeAnswers`). */
+    readonly answer?: PlaceAnswer | undefined;
     readonly standing?: PlaceStanding | undefined;
     readonly outside?: boolean | undefined;
     readonly doors?: ReadonlyArray<PlaceDoor> | undefined;
@@ -141,10 +143,6 @@ export function settingsPlaceRow(
     readonly withheld?: string | null | undefined;
     readonly gitBranch?: string | undefined;
     readonly gitTarget?: boolean | undefined;
-    /** The project's repositories a Stage built from a branch builds from. */
-    readonly sourceRepos?:
-      | ReadonlyArray<{ readonly repo: string; readonly url: string }>
-      | undefined;
     readonly stage?: GroupFlowStop | undefined;
     readonly since?: string | undefined;
     readonly brought?: string | undefined;
@@ -167,16 +165,21 @@ export function settingsPlaceRow(
   const git =
     gitBranch === undefined || withheld != null
       ? undefined
-      : {
-          kind: input.gitTarget ? ("target" as const) : ("source" as const),
-          branch: gitBranch,
-          checkFailed: standing?.checkFailed,
-          // A Git Stage reads the repositories HQ says it delivers to, never the project's own.
-          links: gitBranchLinks(
-            gitBranch,
-            input.gitTarget ? (line.git?.remotes ?? []) : (input.sourceRepos ?? []),
-          ),
-        };
+      : input.gitTarget
+        ? {
+            kind: "target" as const,
+            branch: gitBranch,
+            checkFailed: standing?.checkFailed,
+            // A Git Stage reads the repositories HQ says it delivers to, never the project's own.
+            links: gitBranchLinks(gitBranch, line.git?.remotes ?? []),
+          }
+        : {
+            kind: "source" as const,
+            branch: gitBranch,
+            source: input.answer?.source,
+            checkFailed: standing?.checkFailed,
+            links: [],
+          };
   const deploying = stage?.state === "deploying" && line.dot === "releasing";
   const deployingText = deploying
     ? [
@@ -197,6 +200,7 @@ export function settingsPlaceRow(
       : undefined;
   return {
     id: line.projectId ?? (outside ? "outside-production" : undefined),
+    key: input.answer?.key,
     projectId,
     title: environmentTitle(line.kind, line.name),
     kind: line.kind,
@@ -253,20 +257,14 @@ export function settingsPlaceRow(
 export type PlaceBandKind = "dev" | "stage" | "production";
 
 /**
- * A place's key in a Settings URL (`place`): its Zerops project, the id every door that opens one
- * of its pages knows, or HQ's row id for a place with no Zerops project. HQ's environment id is
- * never the Zerops project's, so every writer and reader of a place's `place` goes through this key; a Mate's block in Dev is named by the Mate's own project (`devMateOf`).
+ * The place a Settings URL names by its key (`placeAnswers`), among the places Places lists; a Mate's
+ * block in Dev is named by the Mate's own project (`devMateOf`).
  */
-export function placeKey(row: Pick<SettingsPlaceRow, "id" | "projectId">) {
-  return row.projectId ?? row.id;
-}
-
-/** The place a Settings URL names, among the places Places lists. */
-export function placeOf<Row extends Pick<SettingsPlaceRow, "id" | "projectId">>(
+export function placeOf<Row extends Pick<SettingsPlaceRow, "key">>(
   rows: ReadonlyArray<Row>,
   place: string | undefined,
 ) {
-  return place === undefined ? undefined : rows.find((row) => placeKey(row) === place);
+  return place === undefined ? undefined : rows.find((row) => row.key === place);
 }
 
 /** The Mate whose block in Dev a Settings URL names: a Mate's own Zerops project is its key there. */
@@ -338,6 +336,7 @@ export function placePlaceholder(
 ): SettingsPlaceRow {
   return {
     id,
+    key: id,
     projectId: undefined,
     title: environmentTitle(kind),
     kind,

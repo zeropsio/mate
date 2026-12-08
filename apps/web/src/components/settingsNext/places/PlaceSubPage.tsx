@@ -24,7 +24,7 @@ export function PlaceSubPage({
   addresses,
 }: {
   readonly groupId: string;
-  /** The place's key in the URL (`placeKey`). */
+  /** The place's key in the URL (`placeAnswers`). */
   readonly place: string;
   readonly page: ReturnType<typeof placeSubPage>;
   readonly sub: PlaceSubPageId;

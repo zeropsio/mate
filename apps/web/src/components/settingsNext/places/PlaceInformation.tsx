@@ -79,7 +79,7 @@ function ZeropsPlaceInformation({
   const account = useAccountDataOptional();
   const addresses = usePlaceAddresses(projectId);
   // The place's pages open only where the reader's Zerops role reads its project; the project is
-  // the place's key in their URL (`placeKey`).
+  // the place's key in their URL (`placeAnswers`).
   const { read: opens } = useProjectCapabilities(projectId);
   const vault = useProjectVault(opens ? projectId : null);
   const values = useValues(opens ? { orgId, projectId } : null, vault);

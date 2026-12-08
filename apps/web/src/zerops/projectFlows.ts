@@ -15,6 +15,7 @@ import {
   projectFlow,
   projectApplications,
 } from "@t3tools/client-runtime/data";
+import { productionPlace } from "@t3tools/client-runtime/data/projections/place";
 import type { CanonicalHqEnvironment } from "@t3tools/client-runtime/zerops/hq";
 import { hqOfferWords } from "@t3tools/client-runtime/zerops/hq";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
@@ -162,6 +163,18 @@ export function useChangePlacement(appId: string | undefined, projectId?: string
   return useMemo(
     () => ({ previews, ladder: applicationLadder(read), environments: read.environments }),
     [previews, read],
+  );
+}
+
+const NO_PRODUCTION = Atom.make<CanonicalHqEnvironment | undefined>(undefined);
+
+/** The application's Production where it is a Zerops project (`productionPlace`), with its jobs and rollout. */
+export function useProductionPlace(appId: string | null | undefined) {
+  const orgId = useAccountOrgId();
+  return useProjection(
+    productionPlace,
+    orgId === null || appId == null ? null : { orgId, appId },
+    NO_PRODUCTION,
   );
 }
 

@@ -15,6 +15,7 @@ import {
   placeDoors,
   projectAddresses,
 } from "./place/applicationPlaces.ts";
+import { placeKind, placeAnswers, productionPlace } from "./place/index.ts";
 import type { PlaceIps, PublicAddress } from "../../zerops/placeAddresses.ts";
 
 const V6 = "2001:db8:4a7:1d::1";
@@ -451,6 +452,61 @@ const kanboard = (outside?: { readonly address: string | null }): ReadonlyArray<
     }),
   ];
 };
+
+// witness: packages/client-runtime/src/data/projections/place/index.ts | ({ target }) => target.kind === "zerops" && target.projectId === projectId, → ({ target }) => target.kind === "zerops",
+it("PJ+1: A Zerops project is a Stage or the Production only as the HQ environment that targets it names it, and an application whose Production is outside Mate has no Production project; breaks: an ask on a Stage reads as one on Production, or an ask on a Mate's own project reads as one on a shared place", () => {
+  const inMate = readsOfState(apply(emptyAccount, kanboard()));
+  const outside = readsOfState(apply(emptyAccount, kanboard({ address: "kanboard.example.test" })));
+  const kindOf = (projectId: string) => placeKind.derive(inMate, { orgId: ORG, projectId });
+  expect(["prod", "stage", "europe", "mate"].map(kindOf)).toEqual([
+    "production",
+    "stage",
+    "stage",
+    null,
+  ]);
+  const production = (reads: typeof inMate) =>
+    productionPlace.derive(reads, { orgId: ORG, appId: "kanboard" })?.id;
+  expect([production(inMate), production(outside)]).toEqual(["prod", undefined]);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/index.ts | key: zerops ?? environment.id, → key: environment.id,
+it("PJ+2: A place and its pages open by its Zerops project, the id every door that opens them knows, while HQ's environment id differs, and by HQ's id where it has no Zerops project; breaks: on production every place's Addresses and Vault page reads forever", () => {
+  // HQ mints its environment ids apart from the Zerops project ids (`gen_random_uuid()`).
+  const app = {
+    id: "shop",
+    name: "Shop",
+    createdAt: "2026-12-01T23:28:00Z",
+    contents: { empty: false, deletingProjectIds: [] },
+    projectIds: ["zerops-prod", "zerops-stage"],
+    environments: [
+      {
+        ...environment("hq-env-prod", "production", "production", ["release"], 1),
+        target: { kind: "zerops" as const, projectId: ProjectId.make("zerops-prod") },
+      },
+      {
+        ...environment("hq-env-stage", "stage", "stage", ["main"], 2),
+        target: { kind: "zerops" as const, projectId: ProjectId.make("zerops-stage") },
+      },
+    ],
+  } satisfies HqAppValue;
+  const linesOf = (inputs: ReadonlyArray<AccountInput>, appId: string) =>
+    placeAnswers.derive(readsOfState(apply(emptyAccount, inputs)), { orgId: ORG, appId });
+  const shop = linesOf(
+    baselined(hqAppsScope(ORG), [{ family: "hqApp", id: app.id, value: app }], {
+      kind: "hq",
+      incarnation: "test",
+      revision: 1,
+    }),
+    "shop",
+  );
+  expect([shop.production?.key, shop.stages["hq-env-stage"]?.key]).toEqual([
+    "zerops-prod",
+    "zerops-stage",
+  ]);
+  expect(linesOf(kanboard({ address: "kanboard.example.test" }), "kanboard").production?.key).toBe(
+    "outside",
+  );
+});
 
 const placesOf = (inputs: ReadonlyArray<AccountInput>) =>
   applicationPlaces.derive(readsOfState(apply(emptyAccount, inputs)), {
