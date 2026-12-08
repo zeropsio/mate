@@ -160,6 +160,8 @@ const placeServices = liveZerops({
     id,
     projectId: PLACE,
     name: id.slice("svc-".length),
+    // Zerops lists a project's core as its system service.
+    ...(id === "svc-core" ? { isSystem: true } : {}),
   })),
 });
 const SEARCH = "POST /transaction-debit/group-by-search 200";
@@ -212,6 +214,21 @@ it("PJ242: A place's service costs are billing's 30 days grouped by service, nam
     ],
     sum: total.usd.reduce((sum, usd) => sum + usd, 0).toFixed(6),
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | core: service.isSystem === true, → core: false,
+it("PJ+1: A place's service costs name which one is its project's core, the system service its topology leaves out; breaks: Places never shows what a paid core costs, or shows a runtime as the core", () => {
+  const byService = placeSpendFamily.sampled!.decode(
+    recordedValue(SEARCH, "zerops/place-spend.by-service"),
+  );
+  const place = placeSpend.derive(readsOf([...placeServices, placeRead(byService)]), {
+    orgId: "org",
+    projectId: PLACE,
+  });
+  if (place.kind !== "read") throw new Error("the read is held");
+  expect(place.services.filter((service) => service.core).map((service) => service.name)).toEqual([
+    "core",
+  ]);
 });
 
 // witness: packages/client-runtime/src/data/families/placeSpend.ts | (listing.totalHits == null || listing.totalHits <= listing.items.length), → (listing.totalHits == null || listing.totalHits >= listing.items.length),

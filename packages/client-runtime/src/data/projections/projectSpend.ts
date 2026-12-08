@@ -145,6 +145,8 @@ export interface ServiceSpend {
   readonly serviceId: string;
   /** The service owner's name for it; `null` for a service billed in the window but gone since. */
   readonly name: string | null;
+  /** Whether it is the project's core, the system service the place's topology leaves out. */
+  readonly core: boolean;
   readonly usd: number;
 }
 
@@ -190,11 +192,12 @@ export const placeSpend: Projection<ProjectKey, PlaceSpendRead> = {
         ...services.map((service) => ({
           serviceId: service.id,
           name: service.name,
+          core: service.isSystem === true,
           usd: spend.byService[service.id] ?? 0,
         })),
         ...Object.entries(spend.byService)
           .filter(([serviceId]) => !listed.has(serviceId))
-          .map(([serviceId, usd]) => ({ serviceId, name: null, usd })),
+          .map(([serviceId, usd]) => ({ serviceId, name: null, core: false, usd })),
       ],
       outsideServicesUsd: spend.outsideServices,
     };
