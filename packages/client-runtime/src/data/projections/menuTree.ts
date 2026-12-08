@@ -3,7 +3,7 @@
  * which the menu's rows join the person's own Zerops roster. HQ decides what the person sees: its
  * applications are the groups, its environments, Mates and open births their members; the Mates
  * it lists in no application (`ungroupedMates`) are the ungrouped ones, but the reader's own Chief
- * it marks there, which the menu's header draws. Every Mate is HQ's list's member, under the key HQ
+ * it marks there, which the menu's header alone draws, even where an application places it. Every Mate is HQ's list's member, under the key HQ
  * gives it, so the menu draws no Mate HQ does not list. The roster never removes a
  * member: one whose project it does not list yet keeps its place. A roster project HQ names
  * nowhere is a Platform project. HQ listing nothing for the person that the tree draws or HQ still
@@ -77,7 +77,10 @@ export interface MenuEnvironment {
   readonly placement: PlacementValue | null;
 }
 
-/** A project HQ places in an application that is neither one of its Mates nor its environments. */
+/**
+ * A project HQ places in an application that is neither its environment nor a Mate any of HQ's
+ * lists holds (the reader's own Chief placed there is listed in `ungroupedMates`, for the header).
+ */
 export interface MenuPlaced {
   readonly kind: "placed";
   /** Its project id. */
@@ -264,6 +267,9 @@ export const menuTree: Projection<string, MenuTree> = {
       ...placements.map(({ id }) => id),
       ...ungroupedBirths.flatMap((birth) => (birth.projectId == null ? [] : [birth.projectId])),
     ]);
+    // The projects of the Mates HQ lists in no application's list, its marked Chief among them
+    // wherever it is placed: each is drawn there (or by the header), never as a plain member.
+    const listedUngrouped = new Set(ungroupedMates.flatMap(({ projectId }) => projectId ?? []));
     const groups = apps.flatMap(({ id, value: app }): ReadonlyArray<MenuGroup> => {
       const inApp = placements.filter(({ value }) => value.appId === id);
       for (const birth of app.births ?? []) if (birth.projectId != null) named.add(birth.projectId);
@@ -291,7 +297,10 @@ export const menuTree: Projection<string, MenuTree> = {
       const mates = matesListed(app.mates ?? [], app.births ?? [], inApp, visibilityOf, app.name);
       const held = new Set(mates.flatMap(({ projectId }) => projectId ?? []));
       const others = inApp
-        .filter(({ id: projectId }) => !targets.has(projectId) && !held.has(projectId))
+        .filter(
+          ({ id: projectId }) =>
+            !targets.has(projectId) && !held.has(projectId) && !listedUngrouped.has(projectId),
+        )
         .sort((left, right) => left.id.localeCompare(right.id))
         .map(({ id: projectId, value }): MenuPlaced => ({
           kind: "placed",

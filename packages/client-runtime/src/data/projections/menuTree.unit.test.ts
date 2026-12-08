@@ -339,6 +339,26 @@ it("PJ275: The Mates in no application are those HQ lists there, but the reader'
   expect([...menuPlacedProjectIds(tree)]).toEqual([]);
 });
 
+// witness: packages/client-runtime/src/data/projections/menuTree.ts | !targets.has(projectId) && !held.has(projectId) && !listedUngrouped.has(projectId), → !targets.has(projectId) && !held.has(projectId),
+it("PJ+1: The reader's own Chief that an application places is no member of that application's group: HQ lists it among the Mates in no application, marked, for the menu's header alone; breaks: the menu draws the Chief twice, its header and a row in its application's group", () => {
+  const tree = treeOf([
+    app("chiefs", "2026-10-01T00:00:00.000Z"),
+    app(
+      "work",
+      "2026-10-02T00:00:00.000Z",
+      [],
+      [listing("ada", "ada", "2026-10-03T00:00:00.000Z")],
+    ),
+    placed("own", "chiefs", "2026-10-01T00:00:00.000Z", undefined, "mine"),
+    placed("ada", "work", "2026-10-03T00:00:00.000Z"),
+    org([listing("own", "own", "2026-10-01T00:00:00.000Z", { chief: true })]),
+  ]);
+  expect(tree.groups.map((group) => [group.id, group.members.map((member) => member.key)])).toEqual(
+    [["work", ["ada"]]],
+  );
+  expect(tree.ungrouped).toEqual([]);
+});
+
 // witness: packages/client-runtime/src/data/projections/menuTree.ts | ? apps.flatMap(({ id }) => (drawn.has(id) ? [] : [id])) → ? apps.flatMap(({ id }) => (drawn.has(id) ? [id] : []))
 it("PJ118: An application HQ lists that the tree draws no group for is named undrawn, and a drawn one never is; breaks: a project page opened on it waits forever, or a drawn project's page says it is left out", () => {
   const tree = treeOf([
