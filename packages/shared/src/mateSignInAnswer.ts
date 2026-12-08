@@ -5,9 +5,9 @@ import {
   type ZeropsLogin,
 } from "@t3tools/contracts";
 
-import { standsInForSignIn, type OpenCodeProviderFields } from "./openCodeKeyProviders.ts";
+import { openCodeRunsOnKey, type OpenCodeProviderFields } from "./openCodeKeyProviders.ts";
 import type { ReadState } from "./readState.ts";
-import { classifyZeropsAgentAuth } from "./zeropsAgentAuth.ts";
+import { classifyZeropsAgentAuth, isAgentWithoutSignInReady } from "./zeropsAgentAuth.ts";
 
 export type SignInSeat = "yes" | "no" | "pending";
 
@@ -40,6 +40,28 @@ export function tokenSeat(agent: Pick<ZeropsAgentAuth, "state" | "verification">
   const status = agent.verification?.status;
   if (status === "checking") return "pending";
   return status === "authenticated" ? "yes" : "no";
+}
+
+/**
+ * Whether an instance stands in for the person's sign-in, so a Mate may run on it before they
+ * sign in to an agent of their own: a ready agent Mate signs nobody in to
+ * (`isAgentWithoutSignInReady`), OpenCode only on a model key the person set (`openCodeRunsOnKey`)
+ * or once they chose it as the Mate's default model. OpenCode's free models never stand in by
+ * being there: they are listed with no account, sooner or later as OpenCode starts, and nothing
+ * may start on them until the person chooses them. Every surface that says whether the Mate is
+ * signed in reads the Mate's answer this feeds (`signInIdentity`), never this.
+ */
+export function standsInForSignIn(
+  provider: OpenCodeProviderFields,
+  /** The Mate's default model (its settings' `defaultModelSelection`). */
+  defaultModel: Pick<ModelSelection, "instanceId"> | null | undefined,
+): boolean {
+  return (
+    isAgentWithoutSignInReady(provider) &&
+    (provider.driver !== "opencode" ||
+      openCodeRunsOnKey([provider]) ||
+      provider.instanceId === defaultModel?.instanceId)
+  );
 }
 
 export function standInSeat(

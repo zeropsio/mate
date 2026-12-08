@@ -23,11 +23,7 @@ import {
   type ServerSettingsPatch,
 } from "@t3tools/contracts";
 
-import {
-  isAgentWithoutSignInReady,
-  isProviderReadyToRun,
-  type ProviderReadinessFields,
-} from "./zeropsAgentAuth.ts";
+import { isProviderReadyToRun, type ProviderReadinessFields } from "./zeropsAgentAuth.ts";
 
 /**
  * A model an organization may pick for its automated Mates (Settings › Automation), as models.dev
@@ -154,7 +150,7 @@ export function openCodeOffered(
 /**
  * Whether a Mate's OpenCode runs on a model key the person set: ready to run, and serving a model
  * of a key-signed provider. That key is a sign-in the person made, as an agent's own sign-in is;
- * OpenCode on its free models alone is not, until the person chooses them (`openCodeChosen`).
+ * OpenCode on its free models alone is not, until the person chooses them (`standsInForSignIn`).
  */
 export function openCodeRunsOnKey(
   providers: ReadonlyArray<OpenCodeProviderFields> | undefined,
@@ -188,55 +184,22 @@ export function openCodeFreeModelSelection(
 }
 
 /**
- * Whether the Mate's default model is a ready OpenCode instance's: its person chose to run it on
- * OpenCode (`openCodeFreeModelSelection`), as a key they set signs it in (`openCodeRunsOnKey`).
+ * Whether the Mate's default model is one of OpenCode's free models: a model no key signs, on an
+ * OpenCode instance the Mate lists — the person's choice as the settings hold it, ready or not.
+ * Whether that choice signs the Mate in is the Mate's own answer (`mateSignInAnswer`), never this.
  */
-export function openCodeChosen(
-  providers: ReadonlyArray<OpenCodeProviderFields> | undefined,
-  defaultModel: Pick<ModelSelection, "instanceId"> | null | undefined,
-): boolean {
-  return (providers ?? []).some(
-    (provider) =>
-      provider.driver === "opencode" &&
-      provider.instanceId === defaultModel?.instanceId &&
-      isProviderReadyToRun(provider),
-  );
-}
-
-/**
- * Whether the Mate's default model is one of a ready OpenCode instance's free models: its person
- * chose them (`openCodeFreeModelSelection`), rather than a model a key of theirs runs.
- */
-export function openCodeFreeModelChosen(
-  providers: ReadonlyArray<OpenCodeProviderFields> | undefined,
+export function openCodeFreeModelSelected(
+  providers: ReadonlyArray<Pick<OpenCodeProviderFields, "driver" | "instanceId">> | undefined,
   defaultModel: ModelSelection | null | undefined,
 ): boolean {
   return (
     defaultModel !== null &&
     defaultModel !== undefined &&
-    openCodeChosen(providers, defaultModel) &&
-    openCodeKeyProviderOfModel(defaultModel.model) === undefined
-  );
-}
-
-/**
- * Whether an instance stands in for the person's sign-in, so a Mate may run on it before they
- * sign in to an agent of their own: a ready agent Mate signs nobody in to
- * (`isAgentWithoutSignInReady`), OpenCode only on a model key the person set (`openCodeRunsOnKey`)
- * or once they chose it as the Mate's default model (`openCodeChosen`). OpenCode's free models
- * never stand in by being there: they are listed with no account, sooner or later as OpenCode
- * starts, and nothing may start on them until the person chooses them.
- */
-export function standsInForSignIn(
-  provider: OpenCodeProviderFields,
-  /** The Mate's default model (its settings' `defaultModelSelection`). */
-  defaultModel: Pick<ModelSelection, "instanceId"> | null | undefined,
-): boolean {
-  return (
-    isAgentWithoutSignInReady(provider) &&
-    (provider.driver !== "opencode" ||
-      openCodeRunsOnKey([provider]) ||
-      openCodeChosen([provider], defaultModel))
+    openCodeKeyProviderOfModel(defaultModel.model) === undefined &&
+    (providers ?? []).some(
+      (provider) =>
+        provider.driver === "opencode" && provider.instanceId === defaultModel.instanceId,
+    )
   );
 }
 

@@ -29,10 +29,10 @@ import {
   loginSeat,
   signInIdentity,
   standInSeat,
+  standsInForSignIn,
   tokenSeat,
   type SignInSeat,
 } from "./mateSignInAnswer.ts";
-import { standsInForSignIn } from "./openCodeKeyProviders.ts";
 import { conversationOfBranch, type ZeropsConversationCandidate } from "./primaryConversation.ts";
 import { nextReadState } from "./readState.ts";
 import { THEME_COLOR_ROLES, ZEROPS_THEME, type ThemeColorRole } from "./themePalettes.ts";
@@ -609,7 +609,7 @@ it("SH12: A Zerops project placed without a Mate offers exactly its deletion wit
   }
 });
 
-// witness: packages/shared/src/openCodeKeyProviders.ts | (provider.driver !== "opencode" || → (true ||
+// witness: packages/shared/src/mateSignInAnswer.ts | (provider.driver !== "opencode" || → (true ||
 it("SH11: OpenCode stands in for a person's sign-in only on a model key they set or once they chose it as the Mate's default model, never on its free models alone; breaks: a new Mate starts on a free model before its person signs in", () => {
   const ready = (driver: string, models: ReadonlyArray<string>) => ({
     instanceId: ProviderInstanceId.make(driver),

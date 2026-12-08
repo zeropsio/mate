@@ -39,7 +39,7 @@ import {
   type ServerProvider,
   type ZeropsAgentId,
 } from "@t3tools/contracts";
-import { standsInForSignIn } from "@t3tools/shared/openCodeKeyProviders";
+import { standsInForSignIn } from "@t3tools/shared/mateSignInAnswer";
 import { selectionWithPreferredEffort } from "@t3tools/shared/zeropsEffort";
 
 /**

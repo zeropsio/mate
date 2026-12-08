@@ -194,7 +194,7 @@ export const isProviderReadyToRun = (provider: ProviderReadinessFields): boolean
  * models with no account: ready to run, and its sign-in read as signed in. A driver that says
  * `ready` with a sign-in it could not read (`unknown`) never counts. The
  * agents people sign in to never count here: the agent-auth feed answers for them. Whether one
- * stands in for the person's sign-in is `standsInForSignIn` (`openCodeKeyProviders`): OpenCode on
+ * stands in for the person's sign-in is `standsInForSignIn` (`mateSignInAnswer`): OpenCode on
  * its free models alone does not.
  */
 export const isAgentWithoutSignInReady = (provider: ProviderReadinessFields): boolean =>

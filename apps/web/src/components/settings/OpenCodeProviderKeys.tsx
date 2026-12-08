@@ -11,7 +11,7 @@ import type {
 import {
   defaultOpenCodeInstance,
   OPENCODE_KEY_PROVIDERS,
-  openCodeFreeModelChosen,
+  openCodeFreeModelSelected,
   openCodeFreeModelSelection,
   openCodeInstancePatch,
   openCodeKeyIsSet,
@@ -20,6 +20,8 @@ import {
   withoutOpenCodeKey,
 } from "@t3tools/shared/openCodeKeyProviders";
 import { useId, useState } from "react";
+import { useMateSignIn } from "~/zerops/useMateSignIn";
+import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 
 import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { useEnvironment } from "../../state/environments";
@@ -52,6 +54,8 @@ export function OpenCodeProviderKeys({
 }) {
   const settings = useEnvironmentSettings(environmentId);
   const providers = useEnvironment(environmentId)?.serverConfig?.providers;
+  const project = useZeropsEnvironmentProject(environmentId);
+  const signIn = useMateSignIn(project?.projectId);
   const instance = defaultOpenCodeInstance(settings);
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
     reportFailure: false,
@@ -66,13 +70,17 @@ export function OpenCodeProviderKeys({
   };
   const writeInstance = (next: ProviderInstanceConfig) =>
     write(openCodeInstancePatch(settings, next), "The key could not be saved.");
-  const chosen = openCodeFreeModelChosen(providers, settings.defaultModelSelection);
+  const chosen = openCodeFreeModelSelected(providers, settings.defaultModelSelection);
   const free = chosen ? settings.defaultModelSelection : openCodeFreeModelSelection(providers);
+  // Whether the choice signs the Mate in is the Mate's own answer, which the row and the Mates tab
+  // read too; an environment with no Mate has no sign-in for it to stand in for.
+  const signsIn = project === undefined || (signIn.kind === "without-sign-in" && signIn.agentReady);
   return (
     <div className="grid gap-2" data-opencode-provider-keys>
       {configuredRows || free === null || free === undefined ? null : (
         <OpenCodeFreeModelsRow
           chosen={chosen}
+          signsIn={signsIn}
           modelName={
             providers
               ?.find((provider) => provider.instanceId === free.instanceId)
@@ -107,17 +115,20 @@ export function OpenCodeProviderKeys({
 
 /**
  * OpenCode's free models: chosen, one is the Mate's default model (`openCodeFreeModelSelection`),
- * which signs a Mate nobody signed in (`mateSignInStanding`) and starts its conversations on it;
+ * in use once the Mate says it signs it in (`signsIn`) and starts its conversations on it;
  * stopped, the Mate has no default model again.
  */
 function OpenCodeFreeModelsRow({
   chosen,
+  signsIn,
   modelName,
   readOnly,
   onChoose,
   onStop,
 }: {
   readonly chosen: boolean;
+  /** The Mate's answer: it runs without a sign-in (`mateSignInStanding`). */
+  readonly signsIn: boolean;
   readonly modelName: string;
   readonly readOnly: boolean;
   /** Resolves with the failure's words, or null once the server took the write. */
@@ -143,7 +154,10 @@ function OpenCodeFreeModelsRow({
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <p className="min-w-0 text-caption leading-4">
           <span className="font-medium text-foreground">Free models</span>
-          <span className="text-muted-foreground"> · {shownChosen ? "in use" : "no key"}</span>
+          <span className="text-muted-foreground">
+            {" · "}
+            {shownChosen ? (signsIn ? "in use" : "waiting for OpenCode") : "no key"}
+          </span>
         </p>
         {readOnly ? null : shownChosen ? (
           <Button
@@ -171,7 +185,9 @@ function OpenCodeFreeModelsRow({
       </div>
       <Text render={<p />} variant="note">
         {shownChosen
-          ? `New conversations start on ${modelName}. Nothing is billed.`
+          ? signsIn
+            ? `New conversations start on ${modelName}. Nothing is billed.`
+            : `New conversations start on ${modelName} once OpenCode answers. Nothing is billed.`
           : `Runs OpenCode on its free models, ${modelName} first. Nothing is billed.`}
       </Text>
       {error === null ? null : <Failure cause={error} role="alert" size="line" />}

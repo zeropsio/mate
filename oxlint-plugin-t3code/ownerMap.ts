@@ -143,6 +143,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${PROJECTIONS}/mateSignIn.ts`,
       `${SHARED}/mateSignInAnswer.ts`,
       "apps/server/src/zerops/hqOverview/mateOverviewFeed.ts",
+      // Starts the Mate's first conversation on the stand-in the Mate's answer counts.
+      "apps/server/src/zerops/ZeropsBootstrapModel.ts",
     ],
     answer: [
       "agentSignInStanding",
@@ -151,7 +153,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "zeropsAgentUnavailableReason",
       "zeropsLoginUnavailableReason",
     ],
-    derive: ["signInIdentity"],
+    derive: ["signInIdentity", "standInSeat", "standsInForSignIn"],
     inputs: { reader: `${PROJECTIONS}/mateSignIn.ts`, fields: ["OverviewLogins.signedInNow"] },
     wireTypes: ["OverviewLogins"],
   },
