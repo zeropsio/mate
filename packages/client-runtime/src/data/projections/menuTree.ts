@@ -3,8 +3,9 @@
  * which the menu's rows join the person's own Zerops roster. HQ decides what the person sees: its
  * applications are the groups, its environments, Mates and open births their members; the Mates
  * it lists in no application (`ungroupedMates`) are the ungrouped ones, but the reader's own Chief
- * it marks there, which the menu's header alone draws, even where an application places it. Every Mate is HQ's list's member, under the key HQ
- * gives it, so the menu draws no Mate HQ does not list. The roster never removes a
+ * it marks there, which the menu's header alone draws, even where an application places it.
+ * Every Mate is HQ's list's member, under the key HQ gives it, so the menu draws no Mate HQ does
+ * not list. The roster never removes a
  * member: one whose project it does not list yet keeps its place. A roster project HQ names
  * nowhere is a Platform project. HQ listing nothing for the person that the tree draws or HQ still
  * makes or places is the account's first run (`listsNothing`), so the menu and the first run are one

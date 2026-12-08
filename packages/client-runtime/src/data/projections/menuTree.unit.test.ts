@@ -340,7 +340,7 @@ it("PJ275: The Mates in no application are those HQ lists there, but the reader'
 });
 
 // witness: packages/client-runtime/src/data/projections/menuTree.ts | !targets.has(projectId) && !held.has(projectId) && !listedUngrouped.has(projectId), → !targets.has(projectId) && !held.has(projectId),
-it("PJ+1: The reader's own Chief that an application places is no member of that application's group: HQ lists it among the Mates in no application, marked, for the menu's header alone; breaks: the menu draws the Chief twice, its header and a row in its application's group", () => {
+it("PJ280: The reader's own Chief that an application places is no member of that application's group: HQ lists it among the Mates in no application, marked, for the menu's header alone; breaks: the menu draws the Chief twice, its header and a row in its application's group", () => {
   const tree = treeOf([
     app("chiefs", "2026-10-01T00:00:00.000Z"),
     app(
