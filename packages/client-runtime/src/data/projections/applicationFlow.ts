@@ -8,6 +8,7 @@
  * @module data/projections/applicationFlow
  */
 import type { DetailDemand } from "../demand.ts";
+import { PROJECT_ROUTINGS_LISTING } from "../families/publicRouting.ts";
 import { hqAppsScope } from "../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { appEnvironments } from "./appEnvironments.ts";
@@ -139,12 +140,9 @@ function stopsOf(
   read: ProjectionReads,
   key: ApplicationFlowKey,
   flow: ReturnType<typeof projectFlow.derive>,
+  addressesOf: (environmentId: string | undefined) => GroupFlowStopInput["addresses"],
 ): ReadonlyArray<{ readonly stop: GroupFlowStopInput; readonly projectId: string | undefined }> {
   const orgId = key.organization.organizationId;
-  const places = applicationPlaces.derive(read, { orgId, appId: key.appId }).places;
-  // A stop's addresses are its place's doors: HQ says which places exist, the projection where each answers.
-  const addressesOf = (environmentId: string | undefined) =>
-    places?.find((place) => place.environmentId === environmentId)?.doors ?? [];
   const rows = flow?.environments ?? [];
   const targeted = new Set<string>(
     rows.flatMap(({ target }) => (target.kind === "zerops" ? [target.projectId] : [])),
@@ -209,10 +207,10 @@ export const applicationFlow: Projection<ApplicationFlowKey, ApplicationFlow> = 
     if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return UNREAD_APPLICATION_FLOW;
     const flow = projectFlow.derive(read, { orgId, appId, hqAddress, viewer });
     const outside = flow?.outside;
-    const placeDoors = (environmentId: string) =>
-      applicationPlaces
-        .derive(read, { orgId, appId })
-        .places?.find((place) => place.environmentId === environmentId)?.doors ?? [];
+    const { places } = applicationPlaces.derive(read, { orgId, appId });
+    // A stop's addresses are its place's doors: HQ says which places exist, the projection where each answers.
+    const placeDoors = (environmentId: string | undefined) =>
+      places?.find((place) => place.environmentId === environmentId)?.doors ?? [];
     const release = flow?.release;
     const summary =
       release === undefined
@@ -223,7 +221,7 @@ export const applicationFlow: Projection<ApplicationFlowKey, ApplicationFlow> = 
       pullRequests: flow?.pullRequests ?? [],
       merged: flow?.merged ?? [],
       mainStages: flow?.ladder.mainStages,
-      stops: stopsOf(read, key, flow).map(({ stop }) => stop),
+      stops: stopsOf(read, key, flow, placeDoors).map(({ stop }) => stop),
       release:
         release === undefined || summary === undefined
           ? { gate: FLOW_NOT_READ, suggestion: "", waiting: 0, waitingAtLeast: false, untold: [] }
@@ -259,6 +257,14 @@ export const applicationFlow: Projection<ApplicationFlowKey, ApplicationFlow> = 
       const stop = stopKeyOf(read, key, projectId);
       if (stop !== null) reads.push(...(stopRuns.demand?.(read, stop) ?? []));
     }
+    // A place whose routings are refused to the viewer answers its doors from its project's listing.
+    for (const place of applicationPlaces.derive(read, { orgId, appId: key.appId }).places ?? [])
+      if (place.readsProject && place.projectId !== undefined)
+        reads.push({
+          family: "publicRouting",
+          listing: PROJECT_ROUTINGS_LISTING,
+          ownerId: place.projectId,
+        });
     return reads;
   },
 };

@@ -356,8 +356,6 @@ export {
   projectProcessesAtom,
   projectServicesAtom,
   projectAddressesAtom,
-  applicationPlacesAtom,
-  shownApplicationPlacesAtom,
   creditForecastAtom,
   creditReadGenerationAtom,
   balanceReadGenerationAtom,

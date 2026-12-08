@@ -31,11 +31,7 @@ import { ROUTE_PROJECT, type ProjectValue } from "./families/project.ts";
 import { ROUTE_SERVICE, ROUTE_SERVICES } from "./families/service.ts";
 import { projectServices, projectsServices } from "./projections/services.ts";
 import type { ProjectServices } from "../zerops/projectServices.ts";
-import {
-  addressesOfPlace,
-  applicationPlaces,
-  type ApplicationPlacesRead,
-} from "./projections/place/applicationPlaces.ts";
+import { addressesOfPlace } from "./projections/place/applicationPlaces.ts";
 import { NOT_READ_ADDRESSES, type PlaceAddresses } from "../zerops/placeAddresses.ts";
 import { PROJECT_ROUTINGS_LISTING } from "./families/publicRouting.ts";
 import { creditForecast } from "./projections/creditForecast.ts";
@@ -218,22 +214,6 @@ export const projectServicesAtom = Atom.family((projectId: string) =>
     if (account === null || account.orgId === null) return NOT_READ_SERVICES;
     return get(account.data.project(projectServices, { orgId: account.orgId, projectId }));
   }).pipe(Atom.withLabel(`data:project-services:${projectId}`)),
-);
-
-const NOT_READ_PLACES: ApplicationPlacesRead = { places: undefined };
-
-/** One application's places and their addresses as the mounted account holds them. */
-export const applicationPlacesAtom = Atom.family((appId: string) =>
-  Atom.make((get): ApplicationPlacesRead => {
-    const account = get(accountReadsAtom);
-    if (account === null || account.orgId === null) return NOT_READ_PLACES;
-    const read = get(account.data.project(applicationPlaces, { orgId: account.orgId, appId }));
-    // A place whose routings are refused to the viewer holds its project's own listing.
-    for (const place of read.places ?? [])
-      if (place.readsProject && place.projectId !== undefined)
-        get(projectAddressesAtom(place.projectId));
-    return read;
-  }).pipe(Atom.withLabel(`data:application-places:${appId}`)),
 );
 
 /** One project's addresses, with its fallback listing held while a consumer reads it. */
@@ -517,17 +497,6 @@ export const shownHqNavigationAtom = Atom.make(
     return { ...get(account.data.project(hqNavigation, account.orgId)), orgId: account.orgId };
   },
 ).pipe(Atom.withLabel("data:shown-hq-navigation"));
-
-/** Every application's places in the organization shown, by application id. */
-export const shownApplicationPlacesAtom = Atom.make(
-  (get): ReadonlyMap<string, ApplicationPlacesRead> =>
-    new Map(
-      (get(shownHqNavigationAtom).structure?.apps ?? []).map((app) => [
-        app.id,
-        get(applicationPlacesAtom(app.id)),
-      ]),
-    ),
-).pipe(Atom.withLabel("data:shown-application-places"));
 
 const NO_MATES: HqMatesRead = { mates: {} };
 
