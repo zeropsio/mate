@@ -310,8 +310,7 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   their waiting counts from `needsYou`. Each shows the organization,
   application or Mate slice it can open. Details supply titles and destinations for those keys.
   Older named reads supply their title while Work is unavailable. A failed production release asks the requester named on the release
-  standing. Its Board link goes to the Production line. Production and Stage read the existing
-  application place facts and Work verdicts above the Board's person filter. Production's release
+  standing. Its Board link goes to the Production line. Production and Stage read their place's line (`placeLine`) and Work verdicts above the Board's person filter. Production's release
   press and the menu's release mark read the available offer independently of the asks.
 - The place door's `placeLine` projection is each application's one answer for its places: each
   Stage's and Production's chip, how it serves, its failed services, when it took what it runs,

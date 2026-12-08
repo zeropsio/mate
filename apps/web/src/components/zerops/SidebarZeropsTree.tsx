@@ -350,7 +350,6 @@ function groupIdOf(
   )?.id;
 }
 
-/** No production service whose commit cannot be told. */
 /** No Mate HQ is making here. */
 const NO_COMING: ReadonlyArray<ZeropsGroupPendingMember> = [];
 
@@ -1400,7 +1399,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         services: item?.services?.statuses,
         building: placeOf(stop)?.building === true,
         routes: stop.addresses.filter(({ state }) => state === "live").length,
-        addressPending: item?.addresses?.some(({ state }) => state === "pending"),
+        addressPending: placeOf(stop)?.addressPending,
       };
     };
     const comingOf = (tier: "stage" | "production", stop: GroupFlowStop): StopComing | undefined =>

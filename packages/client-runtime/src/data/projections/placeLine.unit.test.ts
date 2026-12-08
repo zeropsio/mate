@@ -49,12 +49,12 @@ const deployingLine = (releasesRead: "unread" | "answered" | "refused") =>
   });
 
 // witness: packages/client-runtime/src/data/projections/place/placeLine.ts | production.stop.served?.label → production.stop.version?.label
-it("PJ+1: A place shows the version it serves, also while a build runs; breaks: Production reads the version being built as the one it serves", () => {
+it("PJ293: A place shows the version it serves, also while a build runs; breaks: Production reads the version being built as the one it serves", () => {
   expect(deployingLine("answered").production?.version).toBe("v1");
 });
 
 // witness: packages/client-runtime/src/data/projections/place/placeLine.ts | read?.releasesRead !== "answered" → read?.releasesRead === "unread"
-it("PJ+2: A place says only what the platform says until HQ answered its releases, also when HQ refused the read; breaks: a refused read is drawn as an answer with no failure and no roll back", () => {
+it("PJ294: A place says only what the platform says until HQ answered its releases, also when HQ refused the read; breaks: a refused read is drawn as an answer with no failure and no roll back", () => {
   expect(deployingLine("refused").releases.kind).toBe("waiting");
   expect(deployingLine("answered").releases.kind).toBe("answered");
 });
@@ -86,6 +86,6 @@ const failedDeployChip = (releaseFailed: boolean) =>
   }).production?.state;
 
 // witness: packages/client-runtime/src/data/projections/place/placeLine.ts | if (input.releaseFailed) return chipOf("prod", "failed", → if (input.releaseFailed || production.kind === "deploy-failed") return chipOf("prod", "failed",
-it("PJ+3: Production's chip says failed only where HQ says its last release ended without landing, as Overview reads it; breaks: a production whose last release landed wears an amber failed chip in the menu because a platform deploy on it failed, while Overview says nothing failed", () => {
+it("PJ295: Production's chip says failed only where HQ says its last release ended without landing, as Overview reads it; breaks: a production whose last release landed wears an amber failed chip in the menu because a platform deploy on it failed, while Overview says nothing failed", () => {
   expect([failedDeployChip(false), failedDeployChip(true)]).toEqual(["ok", "failed"]);
 });
