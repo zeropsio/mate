@@ -1177,6 +1177,94 @@ function releaseMarkSet() {
 }
 
 /**
+ * `?state=row-room`: what ends a menu row's title line, each in its own room. Orbit's one Mate
+ * offers its settings and its project's page; Harbor's head its page and each of its Mates its
+ * settings; Beacon's one Mate has an unseen result beside a failed production's tag; Lighthouse's
+ * name is long enough that its failed production's tag folds to its dot before the name gives way.
+ */
+function rowRoomSet() {
+  const orbit = group("orbit", "Orbit");
+  const harbor = group("harbor", "Harbor");
+  const beacon = group("beacon", "Beacon");
+  const lighthouse = group("lighthouse", "Lighthouse inventory ledger");
+  // Production down: its one serving runtime failed (`stopServing`).
+  const down = (id: string, placement: HqPlacement): CandidateRow => {
+    const stop = candidate(id, "production", placement, { container: false });
+    return {
+      ...stop,
+      services: {
+        hostnames: ["app"],
+        deployedAt: hoursAgo(3),
+        deployable: [],
+        statuses: [{ hostname: "app", status: "ACTION_FAILED", runtime: true }],
+      },
+    } as CandidateRow;
+  };
+  const calm = { pullRequests: [], environments: new Map(), releaseOffered: false };
+  return {
+    candidates: [
+      candidate("orbit-ugo", "Ugo", orbit.mate()),
+      candidate("harbor-ada", "Ada", harbor.mate()),
+      candidate("harbor-ben", "Ben", harbor.mate()),
+      candidate("harbor-cy", "Cy", harbor.mate()),
+      candidate("beacon-red", "Red", beacon.mate()),
+      down("beacon-prod", beacon.stop("production")),
+      candidate("lighthouse-kim", "Kim", lighthouse.mate()),
+      down("lighthouse-prod", lighthouse.stop("production")),
+    ],
+    activity: new Map([
+      [
+        "orbit-ugo",
+        activity({
+          id: "orbit-ugo",
+          subject: "The weather board is a Draft",
+          face: "idle",
+          hours: 50,
+        }),
+      ],
+      [
+        "harbor-ada",
+        activity({ id: "harbor-ada", subject: "Ports listed", face: "idle", hours: 3 }),
+      ],
+      [
+        "harbor-ben",
+        activity({ id: "harbor-ben", subject: "Tide tables", face: "idle", hours: 30 }),
+      ],
+      ["harbor-cy", activity({ id: "harbor-cy", subject: "Berth map", face: "idle", hours: 52 })],
+      [
+        "beacon-red",
+        activity({
+          id: "beacon-red",
+          subject: "Should the red stay?",
+          face: "idle",
+          hours: 96,
+          unread: true,
+        }),
+      ],
+      [
+        "lighthouse-kim",
+        activity({
+          id: "lighthouse-kim",
+          subject: "Stock counts",
+          face: "idle",
+          hours: 5,
+          unread: true,
+        }),
+      ],
+    ]),
+    flows: new Map<string, SidebarProjectFlow>([
+      ["orbit", calm],
+      ["harbor", calm],
+      ["beacon", calm],
+      ["lighthouse", calm],
+    ]),
+    owners: new Map<string, ZeropsMateOwner>(),
+    active: "harbor-ada",
+    collapsed: [],
+  };
+}
+
+/**
  * `?state=crew-waits`: crews standing idle on the viewer. Fen's own Draft is ready and four of its
  * crew of seven hold a finished piece for the viewer's review; Gus's crew has one question; Hal's
  * crew has a check that fails. Their faces wear their marks; each Mate's line stays its last
@@ -1438,14 +1526,16 @@ const FIXTURES: {
           ? crewWaitsSet()
           : MENU_STATE === "release-mark"
             ? releaseMarkSet()
-            : {
-                candidates: CANDIDATES,
-                activity: ACTIVITY,
-                flows: FLOWS,
-                owners: OWNERS,
-                active: "links-enzo",
-                collapsed: [],
-              };
+            : MENU_STATE === "row-room"
+              ? rowRoomSet()
+              : {
+                  candidates: CANDIDATES,
+                  activity: ACTIVITY,
+                  flows: FLOWS,
+                  owners: OWNERS,
+                  active: "links-enzo",
+                  collapsed: [],
+                };
 
 const activityOfCandidate = (item: CandidateRow) => FIXTURES.activity.get(item.project.id);
 
