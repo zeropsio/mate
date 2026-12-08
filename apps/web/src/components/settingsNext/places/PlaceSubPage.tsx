@@ -67,14 +67,9 @@ export function PlaceSubPage({
       ) : sub === "addresses" ? (
         <PlaceAddressesPage
           domain={addresses.domain}
-          groupId={groupId}
           intent={addresses.intent}
           orgId={orgId}
-          place={
-            known.row.kind === "production" || known.row.kind === "stage"
-              ? { name: known.row.title, kind: known.row.kind }
-              : undefined
-          }
+          place={{ name: known.row.title, kind: known.row.kind }}
           projectId={known.projectId}
         />
       ) : (
