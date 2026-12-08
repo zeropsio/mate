@@ -1,12 +1,16 @@
 /**
  * What a surface reads from the project's door before the account is read: each view unread.
  */
-import { projectList } from "@t3tools/client-runtime/data";
+import { projectList, projectOffers, projectRelease } from "@t3tools/client-runtime/data";
 import type { ProjectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
 
 import { useAccountOrgId, useProjection } from "./accountData";
-import { UNREAD_PROJECT_LIST } from "~/zerops/projectFallback";
+import {
+  UNREAD_PROJECT_LIST,
+  UNREAD_PROJECT_OFFERS,
+  UNREAD_PROJECT_RELEASE,
+} from "~/zerops/projectFallback";
 
 export const UNREAD_REPOSITORIES = Atom.make<ProjectRepositories>({
   all: undefined,
@@ -23,4 +27,24 @@ export function useProjectName(groupId: string | null | undefined): string | und
 /** Every project's name by its id, as HQ holds them (`projectList`). */
 export function useProjectNamesById(): Readonly<Record<string, string>> {
   return useProjection(projectList, useAccountOrgId(), UNREAD_PROJECT_LIST).names;
+}
+
+/** What the reader may do on the application's page, as HQ offers it (`projectOffers`). */
+export function useProjectOffers(appId: string) {
+  const orgId = useAccountOrgId();
+  return useProjection(
+    projectOffers,
+    orgId === null || appId === "" ? null : { orgId, appId },
+    UNREAD_PROJECT_OFFERS,
+  );
+}
+
+/** The application's next release as HQ offers it to the reader (`projectRelease`). */
+export function useProjectRelease(appId: string) {
+  const orgId = useAccountOrgId();
+  return useProjection(
+    projectRelease,
+    orgId === null || appId === "" ? null : { orgId, appId },
+    UNREAD_PROJECT_RELEASE,
+  );
 }

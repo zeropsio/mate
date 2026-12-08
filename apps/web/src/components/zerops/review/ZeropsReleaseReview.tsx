@@ -87,7 +87,6 @@ import type { ReleaseServicePlan } from "@t3tools/shared/hqRelease";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useAppWork } from "~/zerops/useAppWork";
-import { useReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import {
   NO_ANSWER_IN_TIME,
@@ -179,7 +178,7 @@ import { Button, InlineButton } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
 import { GitBrowserLink, gitCodeLink } from "../gitBrowser/GitBrowserLink";
 import { Text } from "~/components/ui/text";
-import { useProjectName } from "~/zerops/projectDoor";
+import { useProjectName, useProjectRelease } from "~/zerops/projectDoor";
 
 type ReleaseTarget = Extract<ReviewTarget, { readonly kind: "release" | "rollback" }>;
 
@@ -356,7 +355,7 @@ function ReleaseData({
 }) {
   const verbs = useFlowVerbs();
   const work = useAppWork(flow.groupId);
-  const offered = useReleaseOffer(flow.groupId).offered;
+  const offered = useProjectRelease(flow.groupId).offered;
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const releaseAnswer = work.answer?.release;
   const candidate = releaseAnswer?.candidate ?? undefined;
