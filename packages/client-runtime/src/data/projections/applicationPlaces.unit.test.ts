@@ -9,14 +9,9 @@ import { emptyAccount, type AccountState, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
-import {
-  applicationPlaces,
-  dnsAdvice,
-  placeDoors,
-  projectAddresses,
-} from "./place/applicationPlaces.ts";
+import { applicationPlaces, placeAddressesOf, placeDoors } from "./place/applicationPlaces.ts";
 import { placeKind, placeAnswers, productionPlace } from "./place/index.ts";
-import type { PlaceIps, PublicAddress } from "../../zerops/placeAddresses.ts";
+import { dnsAdvice, type PlaceIps, type PublicAddress } from "../../zerops/placeAddresses.ts";
 
 const V6 = "2001:db8:4a7:1d::1";
 const SHARED = "93.185.106.128";
@@ -75,8 +70,7 @@ const serving = (
 });
 
 const addressesOf = (inputs: ReadonlyArray<AccountInput>, projectId: string) =>
-  projectAddresses.derive(readsOfState(apply(emptyAccount, inputs)), { orgId: ORG, projectId })
-    .addresses;
+  placeAddressesOf(readsOfState(apply(emptyAccount, inputs)), { orgId: ORG, projectId }).addresses;
 
 // witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | state: "pending", → state: "live",
 it("PJ234: An address a serving routing reaches is live; one only routed, or only its service's switch names, is pending; breaks: a place shows an address that answers nothing as open, or one surface says live where another says not yet", () => {
@@ -119,6 +113,41 @@ it("PJ234: An address a serving routing reaches is live; one only routed, or onl
     { host: "web-3d96-4001.prg1.zerops.app", state: "live" },
     { host: "api-3d96-3000.prg1.zerops.app", state: "pending" },
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | open: addresses.filter((address) => address.state === "live"), → open: addresses.filter((address) => address.state !== "off"),
+it("PJ+2: A Mate's open addresses are counted and offered by one rule: the place's open addresses are the ones a routing serves, and a count of them is their number; breaks: a surface counts or offers an address that answers nothing as open", () => {
+  const inputs = [
+    ...liveZerops({
+      running: [],
+      projects: [
+        { id: "p1", publicZone: "fte2334ab.prg1-zerops.zone", zeropsSubdomainHost: "3d98" },
+      ],
+      services: [
+        {
+          id: "s1",
+          projectId: "p1",
+          name: "web",
+          subdomainAccess: true,
+          ports: [{ port: 4001, scheme: "http" }],
+        },
+        {
+          id: "s2",
+          projectId: "p1",
+          name: "api",
+          subdomainAccess: true,
+          ports: [{ port: 3000, scheme: "http" }],
+        },
+      ],
+    }),
+    ...routings({ r1: serving("p1", "s1", 4001, "web-3d98-4001.prg1.zerops.app", false) }),
+  ];
+  const place = placeAddressesOf(readsOfState(apply(emptyAccount, inputs)), {
+    orgId: ORG,
+    projectId: "p1",
+  });
+  expect(place.addresses.map(({ state }) => state).sort()).toEqual(["live", "pending"]);
+  expect(place.open.map(({ host }) => host)).toEqual(["web-3d98-4001.prg1.zerops.app"]);
 });
 
 // witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | state: "off" }); → state: "pending" });
@@ -559,7 +588,7 @@ it("PJ240: A production deployed outside Mate is a place whose one door is the a
   expect(outsideOf(null)?.doors).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | bothRequired: ips.ownV4 === undefined && v4 !== undefined, → bothRequired: ips.ownV4 !== undefined && v4 !== undefined,
+// witness: packages/client-runtime/src/zerops/placeAddresses.ts | bothRequired: ips.ownV4 === undefined && v4 !== undefined, → bothRequired: ips.ownV4 !== undefined && v4 !== undefined,
 it("PJ25: On the shared IPv4 a domain needs both its A and its AAAA record, or one CNAME", () => {
   expect(dnsAdvice("shop.com", IPS)).toEqual({
     records: [
@@ -608,7 +637,7 @@ it("PJ26: A domain may point only at a web port, and only a port the service may
     ...routings({}),
     ...baselined(portRoutingsScope(ORG), []),
   ];
-  const shown = projectAddresses.derive(readsOfState(apply(emptyAccount, inputs)), {
+  const shown = placeAddressesOf(readsOfState(apply(emptyAccount, inputs)), {
     orgId: ORG,
     projectId: "p1",
   });

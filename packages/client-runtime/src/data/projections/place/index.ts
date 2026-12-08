@@ -17,7 +17,9 @@ import { hqAppsScope } from "../../families/hqNavigation.ts";
 import { usageOwnerOf } from "../../families/usage.ts";
 import type { DetailDemand } from "../../demand.ts";
 import type { ProjectKey } from "../processes.ts";
+import type { PlaceAddresses, PlaceDoor } from "../../../zerops/placeAddresses.ts";
 import { settingsAccess } from "../settingsAccess.ts";
+import { placeAddressesOf } from "./applicationPlaces.ts";
 import { placeReadersOf } from "./placeReaders.ts";
 import { mateServicesOf, placeResourcesOf } from "./placeServices.ts";
 import { spendOfPlace, type PlaceSpendRead, type ServiceSpend } from "./placeSpend.ts";
@@ -260,5 +262,30 @@ export const placeReaders: Projection<PlaceReadersKey, PlaceReaders> = {
   keyOf: ({ orgId, appId, stageIds }) => JSON.stringify([orgId, appId, stageIds]),
   derive: (read, { orgId, appId, stageIds }) =>
     placeReadersOf(settingsAccess.derive(read, { orgId, appId, projectIds: [], stageIds }).stages),
+  equals: sameValue,
+};
+
+/** One place of an application: an HQ environment with where it answers. */
+export interface ApplicationPlace {
+  /** HQ's id of the environment. */
+  readonly environmentId: string;
+  /** Its Zerops project; absent where it is delivered to Git or deployed outside Mate. */
+  readonly projectId: string | undefined;
+  /** Where it answers or is being made to (`placeDoors`, `outsideDoors`). */
+  readonly doors: ReadonlyArray<PlaceDoor>;
+  /** The project's routings are refused to the viewer: demand its own listing. */
+  readonly readsProject: boolean;
+}
+
+/**
+ * `place.addresses` · the project's services and the organization's routings (a viewer refused
+ * them demands the project's own listing, `readsProject`) · every address of the place and where
+ * it stands, the Addresses page's detail of them, the open ones (a routing serves them) that every
+ * surface counts and offers, and whether a domain of its own is worth offering.
+ */
+export const placePage: Projection<ProjectKey, PlaceAddresses> = {
+  name: "placePage",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  derive: placeAddressesOf,
   equals: sameValue,
 };

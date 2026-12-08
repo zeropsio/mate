@@ -1,14 +1,14 @@
 /**
- * A project's addresses while the surface showing them is drawn, as the account's store derives
- * them by the one rule (`applicationPlaces`): no read of its own. Where the organization's routings
+ * A project's addresses while the surface showing them is drawn, as the place's door answers them
+ * (`placePage`): no read of its own. Where the organization's routings
  * are refused to the viewer, the surface holds that project's own listing while it is drawn.
  */
 import {
   NOT_READ_ADDRESSES,
   PROJECT_ROUTINGS_LISTING,
-  projectAddresses,
   type PlaceAddresses,
 } from "@t3tools/client-runtime/data";
+import { placePage } from "@t3tools/client-runtime/data/projections/place";
 import { Atom } from "effect/reactivity";
 
 import { useAccountDataOptional, useDetailDemand, useProjection } from "./ZeropsAccountData";
@@ -29,7 +29,7 @@ export function usePlaceAddresses(projectId: string | undefined): PlaceAddresses
   const account = useAccountDataOptional();
   const orgId = account?.orgId ?? null;
   const place = useProjection(
-    projectAddresses,
+    placePage,
     orgId === null || projectId === undefined ? null : { orgId, projectId },
     NOT_READ,
   );

@@ -1,6 +1,6 @@
 /**
  * The addresses page fed from the account, drawn in Settings' column under its place or Mate
- * (`?sub=addresses`): it shows that place as `projectAddresses` (`applicationPlaces.ts`) reads it,
+ * (`?sub=addresses`): it shows that place as `placePage` (the place door) reads it,
  * holding what the projection needs that nothing else holds — the project's own routings listing
  * where the organization's are refused to the viewer, and billing's add-ons for the own IPv4's
  * price — only while it stands.
@@ -12,11 +12,11 @@
  */
 import {
   NOT_READ_ADDRESSES,
-  projectAddresses,
   PROJECT_ROUTINGS_LISTING,
   type PlaceAddresses,
   type Projection,
 } from "@t3tools/client-runtime/data";
+import { placePage } from "@t3tools/client-runtime/data/projections/place";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { Atom } from "effect/reactivity";
@@ -170,7 +170,7 @@ export function PlaceAddressesPage({
   const shownKey = `${orgId}/${projectId}/${intent ?? ""}/${domain ?? ""}`;
   const { operate, administer } = useProjectCapabilities(projectId);
   const again = useAccountDataOptional()?.retry;
-  const read = useProjection(projectAddresses, key, NOT_READ);
+  const read = useProjection(placePage, key, NOT_READ);
   useDetailDemand("publicRouting", PROJECT_ROUTINGS_LISTING, read.readsProject ? projectId : null);
   useDetailDemand("projectAddons", undefined, administer ? orgId : null);
   const facts = useProjection(placeFacts, key, NO_FACTS);

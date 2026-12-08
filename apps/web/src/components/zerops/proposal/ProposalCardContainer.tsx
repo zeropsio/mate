@@ -16,7 +16,6 @@ import {
   NOT_READ_VAULT,
   PROJECT_ROUTINGS_LISTING,
   NOT_READ_ADDRESSES,
-  projectAddresses,
   vaultAtom,
   vaultRestarts,
   type VaultChange,
@@ -41,6 +40,7 @@ import {
   type PlaceAddresses,
   type ProjectGrantsRead,
 } from "@t3tools/client-runtime/data";
+import { placePage } from "@t3tools/client-runtime/data/projections/place";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { placeKind, type PlaceKind } from "@t3tools/client-runtime/data/projections/place";
 import type { HqOperation, HqProposalEffect } from "@t3tools/client-runtime/zerops/hq";
@@ -319,7 +319,7 @@ function Proposal({
         : { orgId: home.orgId, projectId: proposal.projectId },
     [home, proposal, stage],
   );
-  const place = useProjection(projectAddresses, domainPlace, UNREAD_ADDRESSES);
+  const place = useProjection(placePage, domainPlace, UNREAD_ADDRESSES);
   // Its records and their state come with the addresses: a conversation opening waits for them.
   useTimelineRowReading(domainPlace !== null && place.state === "reading");
   useDetailDemand(

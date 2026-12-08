@@ -33,11 +33,10 @@ import { projectServices, projectsServices } from "./projections/services.ts";
 import type { ProjectServices } from "../zerops/projectServices.ts";
 import {
   applicationPlaces,
-  NOT_READ_ADDRESSES,
-  projectAddresses,
   type ApplicationPlacesRead,
 } from "./projections/place/applicationPlaces.ts";
-import type { PlaceAddresses } from "../zerops/placeAddresses.ts";
+import { placePage } from "./projections/place/index.ts";
+import { NOT_READ_ADDRESSES, type PlaceAddresses } from "../zerops/placeAddresses.ts";
 import { PROJECT_ROUTINGS_LISTING } from "./families/publicRouting.ts";
 import { creditForecast } from "./projections/creditForecast.ts";
 import {
@@ -242,7 +241,7 @@ export const projectAddressesAtom = Atom.family((projectId: string) => {
   const source = Atom.make((get): PlaceAddresses => {
     const account = get(accountReadsAtom);
     if (account === null || account.orgId === null) return NOT_READ_ADDRESSES;
-    return get(account.data.project(projectAddresses, { orgId: account.orgId, projectId }));
+    return get(account.data.project(placePage, { orgId: account.orgId, projectId }));
   });
   const readsProject = Atom.make((get) => get(source).readsProject).pipe(
     Atom.withEquality((left, right) => left === right),

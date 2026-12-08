@@ -202,7 +202,7 @@ export function MateDetail({
   });
   const addressLine =
     addressRead.state === "ready" ? (
-      `${addressRead.addresses.filter(({ state }) => state === "live").length || "None"} open to the web`
+      `${addressRead.open.length || "None"} open to the web`
     ) : addressRead.state === "failed" ? (
       <Badge dot tone="danger">
         Couldn’t read the addresses

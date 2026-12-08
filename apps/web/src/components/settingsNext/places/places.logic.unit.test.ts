@@ -232,7 +232,7 @@ it("SNL9: A place's live address opens its site only while its service answers, 
   ]);
 });
 
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | offerDomain: opens && read?.state === "ready" && read.domains.length === 0, → offerDomain: read?.state === "ready" && read.domains.length === 0,
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | offerDomain: opens && read?.lacksOwnDomain === true, → offerDomain: read?.lacksOwnDomain === true,
 it("SNL10: A place's Overview block lists its first two addresses with its own domains first, counts the rest, and offers putting it on a domain only once its addresses are read without one and only to a reader whose role reads the project.", () => {
   const address = (host: string, ownDomain: boolean) => ({
     service: "app",
@@ -250,6 +250,7 @@ it("SNL10: A place's Overview block lists its first two addresses with its own d
       state,
       domains: own.map(({ host, url }) => ({ domainName: host, url, face: "live" })),
       addresses: [...own, ...zerops],
+      lacksOwnDomain: state === "ready" && own.length === 0,
     }) as unknown as Parameters<typeof placeFirstAddresses>[1];
   const withDomain = placeFirstAddresses(
     place,

@@ -470,8 +470,7 @@ function ZeropsProjectStopDetailPage({
     kind: stop?.tier ?? "production",
     name: stop?.name,
   });
-  const { addresses } = addressRead;
-  const routes = useMemo(() => addresses.filter(({ state }) => state === "live"), [addresses]);
+  const { addresses, open: routes } = addressRead;
   const offers = useMemo(() => addresses.filter(({ state }) => state === "off"), [addresses]);
   const route = useEnableRoute();
   const inventory = useInventoryRead();

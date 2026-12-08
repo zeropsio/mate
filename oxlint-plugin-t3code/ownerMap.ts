@@ -256,7 +256,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     answer: [
       "applicationPlaces",
-      "projectAddresses",
       "appAddresses",
       "placeLine",
       "environmentTitle",

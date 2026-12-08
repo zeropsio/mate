@@ -3,7 +3,6 @@
  * no longer carries (P2) — Roll back to the release before, its history on the Production page, and
  * its addresses: *Put it on your domain* while it has none of its own, *Manage addresses* after.
  */
-import { lacksOwnDomain } from "@t3tools/client-runtime/data";
 import type { CanonicalGroup } from "@t3tools/client-runtime/zerops";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef } from "react";
@@ -85,7 +84,7 @@ export function CardGroupMenu({
           ...(orgId === null || !manageAddresses || !production.runs
             ? []
             : [
-                lacksOwnDomain(place)
+                place.lacksOwnDomain
                   ? {
                       id: "add-domain",
                       label: "Put it on your domain",

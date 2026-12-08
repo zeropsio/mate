@@ -107,9 +107,7 @@ export function ReleaseOfferAsk({
   const mates = useZeropsReviewMates(groupId);
   const openReview = useOpenReview();
   const live = productionRelease(flow);
-  const host = usePlaceAddresses(live?.projectId).addresses.find(
-    ({ state }) => state === "live",
-  )?.host;
+  const host = usePlaceAddresses(live?.projectId).open[0]?.host;
   const offer = flow?.release;
   const view = releaseOfferView({
     params: proposal.params,

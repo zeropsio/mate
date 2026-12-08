@@ -426,7 +426,7 @@ export function placeFirstAddresses(
   return {
     shown: rows.slice(0, FIRST_ADDRESSES),
     more: Math.max(0, rows.length - FIRST_ADDRESSES),
-    offerDomain: opens && read?.state === "ready" && read.domains.length === 0,
+    offerDomain: opens && read?.lacksOwnDomain === true,
   };
 }
 

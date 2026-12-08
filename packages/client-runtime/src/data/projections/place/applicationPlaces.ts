@@ -9,8 +9,9 @@
  * - `pending`: routed, or its service's switch is on, and nothing serves it yet;
  * - `off`: its service serves the web with the switch off; the address turning it on publishes.
  *
- * `projectAddresses` is one project's whole read, the Addresses page's detail included (its own
- * domains and how far each is from answering, the switches, the IPs, the open ports);
+ * `placeAddressesOf` (the door's `placePage`) is one project's whole read, the Addresses page's
+ * detail included (its own domains and how far each is from answering, the switches, the IPs, the
+ * open ports), and its `open` addresses: the live ones, which every surface counts and offers;
  * `applicationPlaces` is the application's places, each with its doors: one address per service
  * it serves, or the person's own address where production is deployed outside Mate. Never a read
  * of their own.
@@ -24,13 +25,14 @@ import type { ZeropsProject } from "../../../zerops/api/project.ts";
 import { isZcpService } from "../../../zerops/candidates.ts";
 import { derivePublicRoutes, isPlatformSubdomain } from "../../../zerops/publicRoutes.ts";
 import { isRuntimeService } from "../../../zerops/topology.ts";
-import type {
-  AddressDomain,
-  PlaceAddresses,
-  PlaceDoor,
-  PlaceIps,
-  PublicAddress,
-  ZeropsAddress,
+import {
+  NOT_READ_ADDRESSES,
+  type AddressDomain,
+  type PlaceAddresses,
+  type PlaceDoor,
+  type PlaceIps,
+  type PublicAddress,
+  type ZeropsAddress,
 } from "../../../zerops/placeAddresses.ts";
 import type { ServiceValue } from "../../../zerops/projectServices.ts";
 import { projectsScope } from "../../families/project.ts";
@@ -50,6 +52,7 @@ import { sameValue } from "../equal.ts";
 import { scopeFreshness } from "../freshness.ts";
 import { certificateServes, domainFace, placeIps } from "./placeDomains.ts";
 import type { ProjectKey } from "../processes.ts";
+import type { ApplicationPlace } from "./index.ts";
 import { projectServices } from "../services.ts";
 
 /**
@@ -212,77 +215,11 @@ export function publicAddresses(
   );
 }
 
-/** A place read in full that holds no domain of its own: a domain is worth offering. */
-export function lacksOwnDomain(place: PlaceAddresses): boolean {
-  return place.state === "ready" && place.domains.length === 0;
-}
-
 /** Where a client connects to an open port. */
 function portAddress(port: PublicPortRoutingValue, ips: PlaceIps): string | undefined {
   if (port.publicIpType === "IP_V6")
     return ips.v6 === undefined ? undefined : `[${ips.v6}]:${port.publicPort}`;
   return ips.ownV4 === undefined ? undefined : `${ips.ownV4}:${port.publicPort}`;
-}
-
-export interface DnsRecord {
-  readonly type: "A" | "AAAA" | "CNAME";
-  /** The record's name: the domain itself, in full. */
-  readonly name: string;
-  readonly value: string;
-}
-
-/**
- * The records a domain needs at the person's DNS provider. An A at the project's own IPv4, else
- * at the region's shared one, and an AAAA at its IPv6: the pair works for a domain and for any
- * subdomain of it. On the shared IPv4 the AAAA is required, not only advised: the shared address
- * tells its projects' domains apart by it.
- *
- * `cname` is the one-record way, at the project's zone: for a subdomain, or an apex where the DNS
- * provider flattens CNAMEs. The zone answers on the project's IPv6, and on the shared IPv4 only
- * while that is included in it (`ipv4`); with an IPv4 of the project's own, whether the zone
- * answers there is unread, so no CNAME is offered.
- *
- * A wildcard (`*.shop.com`) takes the same records under its own name, and its certificate a
- * CNAME more: `_acme-challenge.shop.com` at `shop.com.zerops.zone`, Zerops' DNS-01 answer.
- */
-export function dnsAdvice(
-  domainName: string,
-  ips: PlaceIps,
-): {
-  readonly records: ReadonlyArray<DnsRecord>;
-  /** Both records are needed: the A points at the shared IPv4. */
-  readonly bothRequired: boolean;
-  readonly cname?: DnsRecord & { readonly ipv4: boolean };
-  readonly certificate?: DnsRecord;
-} {
-  const v4 = ips.ownV4 ?? ips.sharedV4;
-  const records: DnsRecord[] = [];
-  if (v4 !== undefined) records.push({ type: "A", name: domainName, value: v4 });
-  if (ips.v6 !== undefined) records.push({ type: "AAAA", name: domainName, value: ips.v6 });
-  const wildcardOf = domainName.startsWith("*.") ? domainName.slice(2) : undefined;
-  return {
-    records,
-    bothRequired: ips.ownV4 === undefined && v4 !== undefined,
-    ...(ips.zone !== undefined && (ips.zoneHasSharedV4 || ips.ownV4 === undefined)
-      ? {
-          cname: {
-            type: "CNAME" as const,
-            name: domainName,
-            value: ips.zone,
-            ipv4: ips.zoneHasSharedV4,
-          },
-        }
-      : {}),
-    ...(wildcardOf === undefined
-      ? {}
-      : {
-          certificate: {
-            type: "CNAME" as const,
-            name: `_acme-challenge.${wildcardOf}`,
-            value: `${wildcardOf}.zerops.zone`,
-          },
-        }),
-  };
 }
 
 /**
@@ -402,74 +339,54 @@ function portsOf(
   return { portsState: "ready", ports };
 }
 
-const NOTHING = {
-  addresses: [],
-  domains: [],
-  zerops: [],
-  ips: { zoneHasSharedV4: false },
-  portsState: "reading",
-  ports: [],
-  webTargets: [],
-  portTargets: [],
-  nothingDeployed: false,
-} satisfies Omit<PlaceAddresses, "state" | "readsProject">;
-
-/** A project's addresses before anything of them is read, and outside an account. */
-export const NOT_READ_ADDRESSES: PlaceAddresses = {
-  state: "reading",
-  ...NOTHING,
-  readsProject: false,
-};
-
-/** One project's addresses by the one rule, with the Addresses page's detail of them. */
-export const projectAddresses: Projection<ProjectKey, PlaceAddresses> = {
-  name: "projectAddresses",
-  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
-  derive: (read, key) => {
-    const services = projectServices.derive(read, key);
-    const routings = projectRoutings(read, key);
-    const readsProject = routings.readsProject;
-    const project = read.fact("project", key.projectId);
-    // Deleted, taken from the viewer, or missing from the organization's whole roster: nothing
-    // of it will be read here.
-    const unseen =
-      project.kind === "deleted" ||
-      project.kind === "withheld" ||
-      (project.kind === "unknown" && read.coverage(projectsScope(key.orgId)) === "complete");
-    if (services.unavailableReason !== undefined || routings.kind === "failed" || unseen)
-      return { state: "failed", ...NOTHING, readsProject };
-    if (services.services === undefined || routings.kind !== "read" || project.kind !== "known")
-      return { state: "reading", ...NOTHING, readsProject };
-    const row = project.value as ZeropsProject;
-    const ips = placeIps(row);
-    const names = new Map(services.services.map((service) => [service.id, service.name]));
-    const live = services.services.filter(reachable);
-    const runtimes = live.filter(isRuntimeService);
-    const addresses = publicAddresses(
-      row,
-      services.services,
-      routings.rows.map(({ value }) => value),
-    );
-    return {
-      state: routings.complete ? "ready" : "reading",
-      addresses,
-      domains: domainsOf(routings.rows, names, ips),
-      zerops: zeropsSwitches(services.services, addresses),
-      ips,
-      ...portsOf(read, key, names, ips),
-      webTargets: live.flatMap((service) => webPorts(service).map((port) => choice(service, port))),
-      portTargets: live.flatMap((service) =>
-        (service.ports ?? [])
-          .filter((port) => port.portRouting === true)
-          .map((port) => choice(service, port)),
-      ),
-      readsProject,
-      nothingDeployed:
-        runtimes.length > 0 && runtimes.every((service) => service.activeAppVersion === null),
-    };
-  },
-  equals: sameValue,
-};
+/** One project's addresses by the one rule, with the Addresses page's detail of them (`placePage`). */
+export function placeAddressesOf(read: ProjectionReads, key: ProjectKey): PlaceAddresses {
+  const services = projectServices.derive(read, key);
+  const routings = projectRoutings(read, key);
+  const readsProject = routings.readsProject;
+  const project = read.fact("project", key.projectId);
+  // Deleted, taken from the viewer, or missing from the organization's whole roster: nothing
+  // of it will be read here.
+  const unseen =
+    project.kind === "deleted" ||
+    project.kind === "withheld" ||
+    (project.kind === "unknown" && read.coverage(projectsScope(key.orgId)) === "complete");
+  if (services.unavailableReason !== undefined || routings.kind === "failed" || unseen)
+    return { ...NOT_READ_ADDRESSES, state: "failed", readsProject };
+  if (services.services === undefined || routings.kind !== "read" || project.kind !== "known")
+    return { ...NOT_READ_ADDRESSES, readsProject };
+  const row = project.value as ZeropsProject;
+  const ips = placeIps(row);
+  const names = new Map(services.services.map((service) => [service.id, service.name]));
+  const live = services.services.filter(reachable);
+  const runtimes = live.filter(isRuntimeService);
+  const addresses = publicAddresses(
+    row,
+    services.services,
+    routings.rows.map(({ value }) => value),
+  );
+  const domains = domainsOf(routings.rows, names, ips);
+  const state = routings.complete ? "ready" : "reading";
+  return {
+    state,
+    addresses,
+    open: addresses.filter((address) => address.state === "live"),
+    lacksOwnDomain: state === "ready" && domains.length === 0,
+    domains,
+    zerops: zeropsSwitches(services.services, addresses),
+    ips,
+    ...portsOf(read, key, names, ips),
+    webTargets: live.flatMap((service) => webPorts(service).map((port) => choice(service, port))),
+    portTargets: live.flatMap((service) =>
+      (service.ports ?? [])
+        .filter((port) => port.portRouting === true)
+        .map((port) => choice(service, port)),
+    ),
+    readsProject,
+    nothingDeployed:
+      runtimes.length > 0 && runtimes.every((service) => service.activeAppVersion === null),
+  };
+}
 
 /**
  * A place's doors: one address per service, its first live one, else its first pending one, in
@@ -512,18 +429,6 @@ function outsideDoors(address: string | null): ReadonlyArray<PlaceDoor> {
       ];
 }
 
-/** One place of an application: an HQ environment with where it answers. */
-export interface ApplicationPlace {
-  /** HQ's id of the environment. */
-  readonly environmentId: string;
-  /** Its Zerops project; absent where it is delivered to Git or deployed outside Mate. */
-  readonly projectId: string | undefined;
-  /** Where it answers or is being made to (`placeDoors`, `outsideDoors`). */
-  readonly doors: ReadonlyArray<PlaceDoor>;
-  /** The project's routings are refused to the viewer: demand its own listing. */
-  readonly readsProject: boolean;
-}
-
 export interface ApplicationPlacesRead {
   /** In HQ's order of the environments, an outside production last; `undefined` until HQ told them. */
   readonly places: ReadonlyArray<ApplicationPlace> | undefined;
@@ -561,7 +466,7 @@ export const applicationPlaces: Projection<
               readsProject: false,
             };
           const projectId = environment.target.projectId;
-          const place = projectAddresses.derive(read, { orgId: key.orgId, projectId });
+          const place = placeAddressesOf(read, { orgId: key.orgId, projectId });
           return {
             environmentId: environment.id,
             projectId,

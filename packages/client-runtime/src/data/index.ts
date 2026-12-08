@@ -172,15 +172,11 @@ export { servicesScope } from "./families/service.ts";
 export { PROJECT_ROUTINGS_LISTING } from "./families/publicRouting.ts";
 export {
   applicationPlaces,
-  dnsAdvice,
-  lacksOwnDomain,
-  NOT_READ_ADDRESSES,
-  projectAddresses,
-  type ApplicationPlace,
   type ApplicationPlacesRead,
-  type DnsRecord,
 } from "./projections/place/applicationPlaces.ts";
+export { dnsAdvice, NOT_READ_ADDRESSES } from "../zerops/placeAddresses.ts";
 export type {
+  DnsRecord,
   AddressDomain,
   DirectPort,
   DomainFace,

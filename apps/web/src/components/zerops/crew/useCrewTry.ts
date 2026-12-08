@@ -71,8 +71,7 @@ export function useCrewTry(
   );
   const projectId = mate?.projectId;
   const mateName = mate?.name;
-  const { addresses } = usePlaceAddresses(projectId);
-  const routes = useMemo(() => addresses.filter(({ state }) => state === "live"), [addresses]);
+  const { open: routes } = usePlaceAddresses(projectId);
   const inventory = useHqAppMateWork(mate?.groupId)[projectId ?? ""]?.work;
   const runCommand = useAtomCommand(crewCommands.command, { reportFailure: false });
   const thread = useParams({ strict: false, select: resolveThreadRouteRef });

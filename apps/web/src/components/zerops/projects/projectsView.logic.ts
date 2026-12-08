@@ -44,11 +44,11 @@ import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { activityOfNow, mateFaceFor, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
+import type { ApplicationPlace } from "@t3tools/client-runtime/data/projections/place";
 import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
 import {
   COMING_UP_LINE,
   NOT_SET_UP_LINE,
-  type ApplicationPlace,
   type MenuTreeState,
   type PublicAddress,
 } from "@t3tools/client-runtime/data";

@@ -51,9 +51,7 @@ export function ZeropsProjectMenu({
   readonly enablingServiceId?: string | null;
 }): ReactNode {
   const addressRead = usePlaceAddresses(projectId);
-  const routes = addressRead.bound
-    ? addressRead.addresses.filter(({ state }) => state === "live")
-    : undefined;
+  const routes = addressRead.bound ? addressRead.open : undefined;
   const offers = addressRead.addresses.filter(({ state }) => state === "off");
   if (actions.length === 0 && routes === undefined && projectId === undefined) return null;
   return (

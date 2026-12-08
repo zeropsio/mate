@@ -183,8 +183,16 @@ const addresses: PlaceAddresses = {
   portTargets: [],
   readsProject: false,
   nothingDeployed: false,
+  open: [],
+  lacksOwnDomain: true,
 };
-const weather: PlaceAddresses = {
+/** A fixture's open addresses: the live ones, as `placePage` publishes them. */
+const opened = (place: PlaceAddresses): PlaceAddresses => ({
+  ...place,
+  open: place.addresses.filter(({ state }) => state === "live"),
+  lacksOwnDomain: place.domains.length === 0,
+});
+const weather: PlaceAddresses = opened({
   ...addresses,
   addresses: [
     {
@@ -212,7 +220,7 @@ const weather: PlaceAddresses = {
       ],
     },
   ],
-};
+});
 const ownDomain: AddressDomain = {
   routingId: "domain",
   domainName: "harbor.example",
@@ -224,7 +232,7 @@ const ownDomain: AddressDomain = {
   resolvedIps: ["192.0.2.10"],
   nameServers: [],
 };
-const harborAddresses: PlaceAddresses = {
+const harborAddresses: PlaceAddresses = opened({
   ...addresses,
   addresses: [
     {
@@ -292,8 +300,8 @@ const harborAddresses: PlaceAddresses = {
       hosts: [{ port: 3000, host: "api-harbor.zerops.app", url: "https://api-harbor.zerops.app" }],
     },
   ],
-};
-const stageAddresses: PlaceAddresses = {
+});
+const stageAddresses: PlaceAddresses = opened({
   ...addresses,
   addresses: [
     {
@@ -321,8 +329,8 @@ const stageAddresses: PlaceAddresses = {
       ],
     },
   ],
-};
-const euAddresses: PlaceAddresses = {
+});
+const euAddresses: PlaceAddresses = opened({
   ...addresses,
   addresses: [
     {
@@ -346,7 +354,7 @@ const euAddresses: PlaceAddresses = {
       ],
     },
   ],
-};
+});
 const never = () => {};
 const draftSettings = {
   ladder: undefined,

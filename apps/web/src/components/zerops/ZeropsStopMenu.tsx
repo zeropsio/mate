@@ -57,7 +57,7 @@ export function ZeropsStopMenu({
   const addressRead = usePlaceAddresses(projectId);
   const openAddresses = useOpenAddresses();
   const orgId = useAccountOrgId();
-  const routes = addressRead.addresses.filter(({ state }) => state === "live");
+  const routes = addressRead.open;
   // `v1.4.0 · 77ab0e1 · tagged by ada` — the whole of what one row abbreviates.
   const version = stop.version;
   const detail =

@@ -115,7 +115,7 @@ const dbPort = {
   address: "[2001:db8:4a7:1d::1]:6432",
 } as const;
 
-const addresses: PlaceAddresses = {
+const placeAddresses: Omit<PlaceAddresses, "open" | "lacksOwnDomain"> = {
   state: "ready",
   domains: [
     domain("rt-blog", "blog.example", "dns", blogDns),
@@ -148,6 +148,11 @@ const addresses: PlaceAddresses = {
   readsProject: false,
   nothingDeployed: false,
 };
+const addresses: PlaceAddresses = {
+  ...placeAddresses,
+  open: placeAddresses.addresses.filter(({ state }) => state === "live"),
+  lacksOwnDomain: false,
+};
 
 const none: PlaceAddresses = {
   state: "reading",
@@ -161,6 +166,8 @@ const none: PlaceAddresses = {
   portTargets: [],
   readsProject: false,
   nothingDeployed: false,
+  open: [],
+  lacksOwnDomain: false,
 };
 
 const ownV4 = { ...addresses.ips, ownV4: "203.0.113.24" };
