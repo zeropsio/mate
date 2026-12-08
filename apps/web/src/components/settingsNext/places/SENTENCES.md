@@ -13,3 +13,4 @@ next: SNL15
 - SNL12 — A place's Addresses or Vault page waits only while the places are read, says when they could not be read, and says the place is not here once they are read without it; breaks: a link to a hidden or deleted place reads forever
 - SNL13 — A place with two services shows each one's CPU, RAM and Disk used over its limit and the place's totals; breaks: a place card drops a service or the Overview shows one service's use as the place's
 - SNL14 — A place's resources hold their room while they are read and stand absent, not as zeros, where the project is not read or its resources could not be read; breaks: a place the reader cannot read shows zero use
+- SNL+1 — A Stage delivered to a Git branch reads on Places as that branch and the address it is pushed to, never as a row of the project's repository that feeds it; breaks: the Stage shows the repository's name where Overview and the pill show its branch

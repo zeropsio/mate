@@ -96,7 +96,7 @@ const gitStage: SettingsPlaceRow = {
     branch: "weather-stage",
     links: [
       {
-        repo: "weather",
+        repo: "issues",
         host: "GitHub",
         href: "https://github.com/example/weather/tree/weather-stage",
         repository: "https://github.com/example/weather",
@@ -386,7 +386,7 @@ const weatherResources = {
 } satisfies PlaceResources;
 const weatherAccess = {
   state: "known",
-  repositories: [{ repo: "weather", access: "public", readers: [] }],
+  repositories: [{ repo: "issues", access: "public", readers: [] }],
 } satisfies NonNullable<SettingsAccessRead["stages"][string]>;
 
 function WeatherInformation({

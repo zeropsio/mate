@@ -86,6 +86,30 @@ function gitBranchLinks(
   });
 }
 
+/**
+ * A place's Git rows, each opening its branch: a Stage built from a branch names it, with its
+ * repository where it builds from several; a Stage delivered to a branch names it and the address
+ * it is pushed to, never the project's repository that feeds it.
+ */
+export function placeGitRows(git: NonNullable<SettingsPlaceRow["git"]>) {
+  if (git.links.length === 0) {
+    return [
+      { key: git.branch, branch: git.branch, href: undefined, label: "branch", reachOf: undefined },
+    ];
+  }
+  return git.links.map(({ repo, repository, href }) => {
+    const pushed = git.kind === "target";
+    const address = repository.replace(/^https?:\/\//u, "");
+    return {
+      key: repo,
+      branch: git.branch,
+      href,
+      label: pushed ? address : git.links.length === 1 ? "branch" : repo,
+      reachOf: pushed ? repo : undefined,
+    };
+  });
+}
+
 /** Present the owner's standing and use the shared inventory line where it answers alone. */
 export function settingsPlaceRow(
   line: PlaceLine,

@@ -21,7 +21,12 @@ import { useValues } from "../values/useValues";
 import { vaultCount, type ValuesPanelKind } from "../values/values.logic";
 import { ValuesRow } from "../values/ValuesVault";
 import { PlaceAddressRows } from "./PlaceAddressRows";
-import { gitRepositoryReach, type PlaceResources, type SettingsPlaceRow } from "./places.logic";
+import {
+  gitRepositoryReach,
+  placeGitRows,
+  type PlaceResources,
+  type SettingsPlaceRow,
+} from "./places.logic";
 import { usePlaceResources } from "./usePlaceResources";
 
 export interface PlaceInformationProps {
@@ -124,37 +129,30 @@ export function PlaceInformationRows({
   const gitPlace = git?.kind === "target";
   return (
     <>
-      {git === undefined ? null : git.links.length === 0 ? (
-        <Row
-          holdLine
-          line={git.checkFailed === true ? <Text variant="error">CI failed</Text> : undefined}
-          size="sm"
-          title={<BranchName branch={git.branch} />}
-        />
-      ) : (
-        git.links.map(({ repo, href }) => (
-          <Row
-            externalHref={href}
-            holdLine
-            key={repo}
-            line={
-              git.checkFailed === true ? (
-                <Text variant="error">CI failed</Text>
-              ) : gitPlace ? (
-                gitRepositoryReach(gitAccess, repo)
-              ) : undefined
-            }
-            size="sm"
-            title={
-              gitPlace ? (
-                repo
-              ) : (
-                <BranchName branch={git.branch} repo={git.links.length === 1 ? undefined : repo} />
-              )
-            }
-          />
-        ))
-      )}
+      {git === undefined
+        ? null
+        : placeGitRows(git).map(({ key, branch, label, href, reachOf }) => {
+            const row = {
+              holdLine: true,
+              line:
+                git.checkFailed === true ? (
+                  <Text variant="error">CI failed</Text>
+                ) : reachOf === undefined ? undefined : (
+                  gitRepositoryReach(gitAccess, reachOf)
+                ),
+              size: "sm",
+              title: (
+                <>
+                  {branch} <Text variant="remark">{label}</Text>
+                </>
+              ),
+            } as const;
+            return href === undefined ? (
+              <Row key={key} {...row} />
+            ) : (
+              <Row externalHref={href} key={key} {...row} />
+            );
+          })}
       {gitPlace ? null : (
         <PlaceAddressRows
           addressesLink={addressesLink}
@@ -187,18 +185,4 @@ export function PlaceResourceRows({ resources }: { readonly resources: PlaceReso
       )}
     </ResourceRow>
   ));
-}
-
-function BranchName({
-  branch,
-  repo,
-}: {
-  readonly branch: string;
-  readonly repo?: string | undefined;
-}) {
-  return (
-    <>
-      {branch} <Text variant="remark">{repo ?? "branch"}</Text>
-    </>
-  );
 }
