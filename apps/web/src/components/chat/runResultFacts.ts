@@ -9,7 +9,6 @@
  */
 import {
   chatDraftlessWork,
-  projectNameInApp,
   workGoesLive,
   type MateWorkLine,
   type ZeropsProject,
@@ -31,14 +30,12 @@ import type {
 import { changeWorkProcess } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 import { createContext, useContext, useMemo, useState } from "react";
 
 import { useCrew } from "../../zerops/crew/useCrew";
 import { useInventoryRead } from "../../zerops/inventoryContext";
-import { useAccountOrgId, useProjection } from "../../zerops/accountData";
-import { NO_MATE_ROW } from "../../zerops/mateRowFallback";
+import { useMateRow } from "../../zerops/useMateRow";
 import { useDetailDemand, useProjectServices } from "../../zerops/ZeropsAccountData";
 import { useThreadDetail } from "../../state/entities";
 import { formatShortTimestamp } from "../../timestampFormat";
@@ -173,12 +170,7 @@ export function useRunMate() {
 export function useMateGroup(projectId: string | undefined) {
   const inventory = useInventoryRead();
   const project = inventory?.projects.find((entry) => entry.id === projectId);
-  const orgId = useAccountOrgId();
-  const groupId = useProjection(
-    mateRow,
-    orgId === null || projectId === undefined ? null : { orgId, projectId },
-    NO_MATE_ROW,
-  ).application?.id;
+  const groupId = useMateRow(projectId).application?.id;
   return { project, groupId };
 }
 
@@ -269,7 +261,7 @@ export function useMateChanges(
   const userId = session?.user?.id;
   const person = useHqPersonNames(session?.activeOrganization?.id);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const mateName = project === undefined ? "Mate" : projectNameInApp(project);
+  const mateName = useMateRow(project?.id).name;
   return useMemo<ResultFacts["changes"]>(
     () =>
       groupId === undefined || rows === undefined

@@ -7,7 +7,8 @@ import {
   type MateDeletion,
   type SharedBirth,
 } from "@t3tools/client-runtime/data";
-import { projectNameInApp, type ZeropsMembership } from "@t3tools/client-runtime/zerops";
+import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
+import type { ZeropsMembership } from "@t3tools/client-runtime/zerops";
 import type { MateState, MateVerbs } from "@t3tools/client-runtime/zerops/mateState";
 
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
@@ -164,7 +165,8 @@ export function mateMenuOffers(
     readonly orgId: string | undefined;
     readonly state: Pick<MateState, "menu" | "operates" | "verbs">;
   },
-  display?: { readonly serverVersion: string | undefined },
+  /** Its row (`mateRow`): the name its Delete says, the server version HQ last heard. */
+  row: Pick<MateRowFacts, "name" | "version">,
 ): { readonly setupOnly: boolean; readonly entries: ReadonlyArray<MateMenuOffer> } {
   const { orgId, state } = viewer;
   const { key, project } = candidate;
@@ -234,7 +236,7 @@ export function mateMenuOffers(
   const deleteAction: MateMenuAction | undefined = verbs.delete
     ? {
         id: "delete",
-        label: deleteMateVerb(projectNameInApp(project)),
+        label: deleteMateVerb(row.name),
         variant: "destructive",
         disabled: busy,
         intent: { kind: "delete", candidate },
@@ -339,12 +341,12 @@ export function mateMenuOffers(
   }
   if (deleteAction !== undefined)
     entries.push({ id: "delete-apart", separator: true }, deleteAction);
-  if (display?.serverVersion !== undefined) {
+  if (row.version !== undefined) {
     entries.push(
       { id: "version", separator: true },
       {
         id: "server-version",
-        label: `Server ${display.serverVersion}`,
+        label: `Server ${row.version}`,
         disabled: true,
         intent: { kind: "none" },
       },

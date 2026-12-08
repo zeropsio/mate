@@ -38,6 +38,7 @@ import { streamTrouble } from "../streamMachine.ts";
 import { sameValue } from "./equal.ts";
 import { hqLinkOf } from "./hqLink.ts";
 import { hqPersonFacts } from "./hqNavigation.ts";
+import { listedMateName } from "./mate/mateName.ts";
 
 /** A Mate HQ holds, or one it is making: its open birth, its placement from the hello on, or both. */
 export interface MenuMate {
@@ -54,6 +55,11 @@ export interface MenuMate {
   readonly intent: BirthIntent | undefined;
   /** HQ's placement of its project; `null` before the hello. */
   readonly placement: PlacementValue | null;
+  /**
+   * `mate.name` as HQ's tree names it (`listedMateName`): what a Mate still being made is called.
+   * A placed Mate's screens read its row's (`mateRow.name`).
+   */
+  readonly name: string;
   /** `mate.automated`: HQ's mark, its Mate record's or while it has none its birth's plan. */
   readonly automated: boolean;
   /** Whether it opens for the person or is only listed, as HQ says; never a filter. */
@@ -191,6 +197,7 @@ function matesListed(
   births: ReadonlyArray<HqBirthValue>,
   placements: ReadonlyArray<{ readonly id: string; readonly value: PlacementValue }>,
   visibilityOf: (projectId: string | null) => MenuMate["visibility"],
+  appName: string | undefined,
 ): ReadonlyArray<MenuMate> {
   return mates.map((mate): MenuMate => {
     const birth =
@@ -202,14 +209,16 @@ function matesListed(
         ? null
         : (placements.find(({ id, value }) => id === mate.projectId && value.mate != null)?.value ??
           null);
+    const intent = birth === null ? undefined : readBirthIntent(birth.intent);
     return {
       kind: "mate",
       key: mate.key,
       projectId: mate.projectId,
       bornAt: mate.bornAt,
       birth,
-      intent: birth === null ? undefined : readBirthIntent(birth.intent),
+      intent,
       placement,
+      name: listedMateName(intent, placement, appName),
       automated: mate.automated,
       visibility: visibilityOf(mate.projectId),
     };
@@ -279,7 +288,7 @@ export const menuTree: Projection<string, MenuTree> = {
           };
         });
       const targets = new Set(environments.flatMap(({ projectId }) => projectId ?? []));
-      const mates = matesListed(app.mates ?? [], app.births ?? [], inApp, visibilityOf);
+      const mates = matesListed(app.mates ?? [], app.births ?? [], inApp, visibilityOf, app.name);
       const held = new Set(mates.flatMap(({ projectId }) => projectId ?? []));
       const others = inApp
         .filter(({ id: projectId }) => !targets.has(projectId) && !held.has(projectId))
@@ -319,6 +328,7 @@ export const menuTree: Projection<string, MenuTree> = {
       ungroupedBirths,
       placements,
       visibilityOf,
+      undefined,
     );
     const scope = projectsScope(orgId);
     const platform: ProjectValue[] = [];

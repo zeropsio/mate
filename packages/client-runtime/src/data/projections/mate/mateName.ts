@@ -1,4 +1,7 @@
+import type { BirthIntent } from "../../../zerops/birthIntent.ts";
 import { nameUnderApp } from "../../../zerops/groups.ts";
+import { MATE_WORD } from "../../../zerops/mateWord.ts";
+import type { PlacementValue } from "../../families/hqNavigation.ts";
 import type { ProjectionReads } from "../../store.ts";
 
 /** A placed project's name as a Mate goes by it, with the application it is named under. */
@@ -34,4 +37,17 @@ export function placedMateName(
   if (app.kind !== "known") return { name: whole, app: undefined, settled: false };
   const appName = app.value.name?.trim() || undefined;
   return { name: nameUnderApp(whole, appName), app: appName, settled: true };
+}
+
+/**
+ * `mate.name` of a Mate as HQ's tree lists it, one still being made included: the name its birth
+ * was asked for, else HQ's name for its project, under its application's name `appName`; the one
+ * word "Mate" where neither names it.
+ */
+export function listedMateName(
+  intent: BirthIntent | undefined,
+  placement: PlacementValue | null,
+  appName: string | undefined,
+): string {
+  return nameUnderApp(intent?.placement.name ?? placement?.name ?? MATE_WORD, appName);
 }

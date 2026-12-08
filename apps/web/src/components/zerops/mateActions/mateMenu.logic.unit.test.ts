@@ -13,6 +13,7 @@ const mate: ZeropsCandidatePresentation = {
 const tags = { groupId: "app-1" };
 const noBirths = { open: [], candidates: [] };
 const noDeletion = { kind: "none" } as const;
+const row = { name: "Rook", version: undefined };
 const viewer = {
   orgId: "org-1",
   state: {
@@ -59,10 +60,15 @@ it("MMO1: While a Mate's deletion waits for its maker, only the maker's Continue
     [{ ...deletion, yours: false }, ["end-deletion"]],
   ];
   for (const [standing, ids] of cases) {
-    const menu = mateMenuOffers(mate, tags, standing, noBirths, null, {
-      ...viewer,
-      state: { ...viewer.state, menu: "none" },
-    });
+    const menu = mateMenuOffers(
+      mate,
+      tags,
+      standing,
+      noBirths,
+      null,
+      { ...viewer, state: { ...viewer.state, menu: "none" } },
+      row,
+    );
     expect(menu.setupOnly).toBe(true);
     expect(menu.entries.map(({ id }) => id)).toEqual(ids);
   }
@@ -85,7 +91,7 @@ it("MMO2: End for a waiting restart in the Mate's menu targets that restart on t
       },
     },
   };
-  const { entries } = mateMenuOffers(candidate, tags, noDeletion, noBirths, null, viewer);
+  const { entries } = mateMenuOffers(candidate, tags, noDeletion, noBirths, null, viewer, row);
   expect(entries.find(({ id }) => id === "end-restart")).toMatchObject({
     variant: "destructive",
     disabled: false,
@@ -118,10 +124,15 @@ it("MMO3: A birth's offered project deletion opens the bound project's deletion 
     state: "failed",
     offers: ["delete_project"],
   };
-  const menu = mateMenuOffers(mate, tags, noDeletion, { open: [birth], candidates: [mate] }, null, {
-    ...viewer,
-    state: { ...viewer.state, menu: "birth" },
-  });
+  const menu = mateMenuOffers(
+    mate,
+    tags,
+    noDeletion,
+    { open: [birth], candidates: [mate] },
+    null,
+    { ...viewer, state: { ...viewer.state, menu: "birth" } },
+    row,
+  );
   expect(menu.setupOnly).toBe(true);
   expect(menu.entries).toMatchObject([
     {
@@ -137,7 +148,8 @@ it("MMO3: A birth's offered project deletion opens the bound project's deletion 
 it("MMO4: A Mate keeps Restart and Stop visible but disabled while a restart runs, above the quiet verbs", () => {
   const candidate = { ...mate, project: { ...mate.project, hq: { ...app, operation: restart } } };
   const menu = mateMenuOffers(candidate, tags, noDeletion, noBirths, null, viewer, {
-    serverVersion: "1.2.3",
+    name: "Rook",
+    version: "1.2.3",
   });
   expect(menu.setupOnly).toBe(false);
   expect(

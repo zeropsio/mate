@@ -1,9 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
-import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
-import { type MateComing } from "@t3tools/client-runtime/data";
+import { useMateRow } from "~/zerops/useMateRow";
+import type { MateComing } from "@t3tools/client-runtime/data";
 import {
-  mateRow,
   projectMatesInOrder,
   type ProjectMate,
 } from "@t3tools/client-runtime/data/projections/mate";
@@ -40,7 +39,6 @@ import {
   settingsMateRowTime,
 } from "./mates.logic";
 import { useComingMateReading, useSettingsMateRowReading } from "./useMateConfigurationReading";
-import { useProjectName } from "~/zerops/projectDoor";
 
 /** When the Mate last did something (`mateRow.moment`), as its menu row dates it (`mateRowTime`): none while it is deleted or still coming. */
 function MateRowTime({
@@ -54,12 +52,7 @@ function MateRowTime({
 }) {
   const projectId = candidate.project.id;
   const activity = useProjectMateActivity(projectId);
-  const orgId = useAccountOrgId();
-  const { up, moment } = useProjection(
-    mateRow,
-    orgId === null ? null : { orgId, projectId },
-    NO_MATE_ROW,
-  );
+  const { up, moment } = useMateRow(projectId);
   const offlineSince = useMateOfflineSince(projectId, candidate.key);
   const awayNowMs = useMateAwayNow(offlineSince);
   const nowMs = useNowMs();
@@ -119,14 +112,12 @@ const ExistingMateRow = memo(function ExistingMateRow({
 
 function ComingMateRow({
   member,
-  groupName,
   render,
 }: {
   readonly member: ProjectMate;
-  readonly groupName: string | undefined;
   readonly render: ReactElement;
 }) {
-  const { name, face, chip } = useComingMateReading(member, groupName);
+  const { name, face, chip } = useComingMateReading(member);
   const row = settingsMateRowReading(chip, member.visibility, undefined, member.automated);
   return (
     <SettingsMateRow
@@ -151,7 +142,6 @@ export function MatesSection({ groupId }: { readonly groupId: string }) {
     orgId === null ? null : { orgId, groupId },
     NO_PROJECT_MATES,
   );
-  const groupName = useProjectName(groupId);
   const door = useAddMateDoor()(groupId);
   const retry = useAccountDataOptional()?.retry;
   const addMate = useAddMate();
@@ -179,9 +169,7 @@ export function MatesSection({ groupId }: { readonly groupId: string }) {
   function row(member: ProjectMate) {
     const render = <Link {...mateSettingsLocation(groupId, member.key)} />;
     if (isComingMate(member)) {
-      return (
-        <ComingMateRow key={member.key} member={member} groupName={groupName} render={render} />
-      );
+      return <ComingMateRow key={member.key} member={member} render={render} />;
     }
     if (member.projectId === null) return null;
     return (

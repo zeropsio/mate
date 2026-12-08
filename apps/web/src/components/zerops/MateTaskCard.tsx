@@ -44,7 +44,8 @@ import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useHqPersonNames, usePersonNames, useViewerCalled } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
-import { projectNameInApp, STOP_WORDS, zeropsAccountDisplay } from "@t3tools/client-runtime/zerops";
+import { STOP_WORDS, zeropsAccountDisplay } from "@t3tools/client-runtime/zerops";
+import { useMateRow } from "~/zerops/useMateRow";
 import { WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import {
@@ -633,15 +634,15 @@ function usePutOrigin(task: MateTaskSource): TaskCardOrigin | undefined {
   const named = usePersonNames(session?.activeOrganization?.id);
   const { listing } = useZeropsCandidates();
   const openConversation = useOpenTaskConversation();
+  const mate = useMateRow(task.kind === "conversation" ? task.mateProjectId : undefined);
   if (task.kind !== "conversation" && task.kind !== "board") return undefined;
-  const mate =
-    task.kind === "board"
-      ? undefined
-      : heldCandidates(listing).rows.find((row) => row.project.id === task.mateProjectId)?.project;
+  const held =
+    task.kind === "conversation" &&
+    heldCandidates(listing).rows.some((row) => row.project.id === task.mateProjectId);
   const origin = putOrigin(task, {
     viewerId: session?.user?.id,
     personName,
-    mateName: () => (mate === undefined ? undefined : projectNameInApp(mate)),
+    mateName: () => (held ? mate.name : undefined),
   });
   const { conversation } = origin;
   return {

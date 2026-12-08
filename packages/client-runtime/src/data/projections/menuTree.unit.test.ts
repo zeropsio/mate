@@ -211,6 +211,36 @@ it("PJ113: A birth and the Mate born of it are one member under the birth's id, 
   ).toEqual([["b1", "quinn", true]]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mate/mateName.ts | return nameUnderApp(intent?.placement.name ?? placement?.name ?? MATE_WORD, appName); → return intent?.placement.name ?? placement?.name ?? MATE_WORD;
+it("PJ+1: A Mate HQ is still making goes by the name its birth asked for, read under its application's name; breaks: the menu, the Mates tab and the coming page name a new Mate by its project's whole name", () => {
+  const making = birth("b-quinn", null).value as object;
+  const asked = {
+    ...making,
+    intent: {
+      projectName: "orchard - Quinn",
+      recipe: { kind: "none" },
+      agents: ["claude-code"],
+      standUp: true,
+      automated: false,
+      placement: { role: "dev", name: "orchard - Quinn", chief: false },
+      location: null,
+      userRoles: [],
+    },
+  };
+  const orchard = app(
+    "orchard",
+    "2026-10-01T00:00:00.000Z",
+    [],
+    [listing("b-quinn", null, "2026-11-01T10:00:00.000Z", { birthId: "b-quinn" })],
+  );
+  const records = [
+    { ...orchard, value: { ...(orchard.value as object), births: [asked] } },
+    { ...birth("b-quinn", null), value: asked },
+  ] as ReadonlyArray<Row>;
+  const member = treeOf(records).groups[0]?.members[0];
+  expect(member?.kind === "mate" ? member.name : undefined).toBe("Quinn");
+});
+
 // witness: packages/client-runtime/src/data/projections/menuTree.ts | (right.createdAt ?? "").localeCompare(left.createdAt ?? "") || → (left.createdAt ?? "").localeCompare(right.createdAt ?? "") ||
 it("PJ114: Groups are HQ's applications in their creation order and members keep HQ's order from the first frame; breaks: the menu reorders when the roster or a Mate arrives", () => {
   const records = [
@@ -558,6 +588,7 @@ it("PJ125: An application whose stages and productions the person reaches none o
     birth: null,
     intent: undefined,
     placement: null,
+    name: "Mate",
     automated: false,
     visibility: "open",
   };

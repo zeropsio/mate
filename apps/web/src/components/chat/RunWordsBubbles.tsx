@@ -1,7 +1,7 @@
 import { use } from "react";
 
 import { useKnownMate } from "../../zerops/useZeropsMates";
-import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
+import { useMateRow } from "~/zerops/useMateRow";
 import { Bubble, META } from "./RunBubble";
 import { TypingDots } from "./RunTypingDots";
 import { DisclosureButton, OpensMark, OpensWhole, useDisclosure } from "./RunDisclosure";
@@ -14,8 +14,6 @@ import { noteText, thinkingLine } from "./runCard.logic";
 import { useEngineLiveMessage, useEngineLiveMessages } from "./useEngineLiveMessage";
 import { TimelineRowCtx } from "./timelineContext";
 import { InSlotContext } from "./runCardContext";
-import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
-import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 
 // ---------------------------------------------------------------------------
 // The Mate's words and thoughts
@@ -141,14 +139,7 @@ export function ThoughtBubble({
   const messages = useEngineLiveMessages(recorded);
   const ctx = use(TimelineRowCtx);
   const knownMate = useKnownMate(ctx.activeThreadEnvironmentId);
-  const orgId = useAccountOrgId();
-  const quiet = useProjection(
-    mateRow,
-    orgId === null || knownMate?.projectId === undefined
-      ? null
-      : { orgId, projectId: knownMate.projectId },
-    NO_MATE_ROW,
-  ).automated;
+  const quiet = useMateRow(knownMate?.projectId).automated;
   const disclosure = useDisclosure();
   const text = messages.map((message) => message.text).join("\n\n");
   if (text.trim().length === 0) return null;

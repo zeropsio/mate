@@ -6,7 +6,8 @@ import {
   workReference,
   type NeedsYouItem,
 } from "@t3tools/client-runtime/data";
-import { NO_MATE_ROW, rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
+import { rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
+import { useMateRow } from "~/zerops/useMateRow";
 import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import { KeptGitQuestions } from "./KeptGitQuestions";
@@ -34,7 +35,6 @@ import {
 import { useAccountOrgId } from "../../zerops/ZeropsAccountData";
 import { useProjection } from "../../zerops/accountData";
 import {
-  mateRow,
   orgMateOrder,
   orgMateRows,
   type MateRowFacts,
@@ -814,9 +814,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     menu.groups.map((group) => [
       group.id,
       group.members.flatMap((member) =>
-        member.kind === "mate" && member.placement === null
-          ? [comingMember(member, group.name)]
-          : [],
+        member.kind === "mate" && member.placement === null ? [comingMember(member)] : [],
       ),
     ]),
   );
@@ -842,7 +840,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           );
   const selectedMate = settingsMember?.projectId ?? settingsMember?.key ?? activeProjectId;
   const ungroupedComing = menu.ungrouped.flatMap((member) =>
-    member.placement === null ? [comingMember(member, undefined)] : [],
+    member.placement === null ? [comingMember(member)] : [],
   );
   const makingMates = useAtomValue(menuComingAtom);
   // A listed Mate's key is its member's in the tree (`menuMateKeys`): its birth's while HQ holds
@@ -1427,6 +1425,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           (item) => getActivity?.(item),
           () => false,
           waitsOnViewer,
+          (projectId) => rowName(mateFacts, projectId),
         ),
         flow: flow === undefined ? undefined : groupFlowReadsOf(flow),
         deployments,
@@ -3127,12 +3126,7 @@ export function MenuMateLine<T extends RosterCandidate>({
   const activity = useProjectMateActivity(candidate.project.id);
   const person = useHqProjectPerson(candidate.project.id);
   const viewer = useZeropsSessionOptional()?.user?.id;
-  const orgId = useAccountOrgId();
-  const { up } = useProjection(
-    mateRow,
-    orgId === null ? null : { orgId, projectId: candidate.project.id },
-    NO_MATE_ROW,
-  );
+  const { up } = useMateRow(candidate.project.id);
   const { view, second, askLine, draftOf, askChanged, known } = useMateRowState({
     candidate,
     activity,
@@ -3193,7 +3187,7 @@ function useMateRowState<T extends RosterCandidate>({
   readonly inReview?: number | undefined;
   readonly change?: MateLineStanding | undefined;
 }) {
-  const name = projectNameInApp(candidate.project);
+  const { name } = useMateRow(candidate.project.id);
   // Its state (`mateState`): on its way off Zerops, as HQ's navigation shows its deletion to every
   // device (`mateDeletionOf`), it says so in its last line, shows no Stop or settings mark and does
   // not open, until HQ releases it; a failed one says so there; outside HQ it says so.
@@ -3352,12 +3346,7 @@ function useMateRowState<T extends RosterCandidate>({
   });
   // Its time slot: when it last did something (`mateRow.moment`), the moment its group orders it
   // by; a free automated Mate's, when its last task ended (`mateRowTime`).
-  const orgId = useAccountOrgId();
-  const { moment } = useProjection(
-    mateRow,
-    orgId === null ? null : { orgId, projectId: candidate.project.id },
-    NO_MATE_ROW,
-  );
+  const { moment } = useMateRow(candidate.project.id);
   const time = mateRowTime({
     view,
     at: moment === undefined ? undefined : new Date(moment).toISOString(),
@@ -3511,12 +3500,7 @@ function MateRowView<T extends RosterCandidate>({
     inReview,
     change,
   });
-  const orgId = useAccountOrgId();
-  const { automated } = useProjection(
-    mateRow,
-    orgId === null ? null : { orgId, projectId: candidate.project.id },
-    NO_MATE_ROW,
-  );
+  const { automated } = useMateRow(candidate.project.id);
   const workStop = change?.stop ?? null;
   const workTone = change?.tone === "failed" ? "failed" : "own";
   const warmIntent = useWarmIntent(activity?.threadKey);

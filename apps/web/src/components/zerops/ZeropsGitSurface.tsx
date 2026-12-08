@@ -15,8 +15,6 @@ import { projectRepositories } from "@t3tools/client-runtime/data/projections/pr
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import type { FlowPullRequest, GitBlock } from "@t3tools/client-runtime/zerops";
-import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
-import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import { usePlatformCapabilities } from "../../zerops/usePlatformCapabilities";
 import { useHqProjectPerson, zeropsMateOwnerOf } from "../../zerops/useZeropsMateOwners";
@@ -35,6 +33,7 @@ import { useZeropsSessionOptional } from "../../zerops/ZeropsSessionProvider";
 import { useGitMirrorApps } from "../../zerops/useGitMirrorApps";
 import { useGitTargetOperations } from "../../zerops/useGitTargetOperations";
 import { useNowMs } from "../../zerops/useNowMs";
+import { useMateRow } from "../../zerops/useMateRow";
 import { GitMirrorDialog } from "./GitMirrorDialog";
 import { mirrorAuthorityLine, repoState } from "./gitMirror.logic";
 import { landedChangeWords, mateLineInput } from "./matePanels.logic";
@@ -61,11 +60,7 @@ export function ZeropsGitSurface({
 
   const mateProject = inventory?.projects.find((entry) => entry.id === projectRef?.projectId);
   const orgId = useAccountOrgId();
-  const mateRowFacts = useProjection(
-    mateRow,
-    orgId === null || mateProject === undefined ? null : { orgId, projectId: mateProject.id },
-    NO_MATE_ROW,
-  );
+  const mateRowFacts = useMateRow(mateProject?.id);
   const groupId = mateRowFacts.application?.id;
   /**
    * The Mate this panel belongs to, by the name every other surface calls it —

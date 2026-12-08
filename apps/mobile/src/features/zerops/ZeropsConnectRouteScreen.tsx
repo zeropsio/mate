@@ -31,7 +31,8 @@ import {
 import { useZeropsCandidates } from "./useZeropsCandidates";
 import { useZeropsData } from "./ZeropsAccountEnvironmentProvider";
 import { useAccountData } from "./ZeropsAccountData";
-import { projectNameInApp } from "@t3tools/client-runtime/zerops";
+import { orgMateRows, type MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
+import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { useZeropsSession } from "./ZeropsSessionProvider";
 
 type ZeropsConnectSurfaceProps = {
@@ -41,6 +42,8 @@ type ZeropsConnectSurfaceProps = {
 
 function CandidateRow(props: {
   readonly candidate: MobileCandidate;
+  /** Its Mate's name (`mateRow.name`). */
+  readonly name: string;
   readonly presentation: ZeropsCandidatePresentation;
   readonly opened: boolean;
   readonly busy: boolean;
@@ -54,7 +57,7 @@ function CandidateRow(props: {
       <View className="flex-row items-start justify-between gap-4">
         <View className="min-w-0 flex-1 gap-1">
           <Text className="font-t3-bold text-base text-foreground" numberOfLines={2}>
-            {projectNameInApp(props.candidate.project)}
+            {props.name}
           </Text>
           <Text className="text-sm text-foreground-muted" numberOfLines={2}>
             {props.candidate.service?.name ?? "Zerops project"}
@@ -275,6 +278,7 @@ function ListingNotice(props: { readonly notice: CandidatesNotice; readonly onRe
 
 /** No Mate judged: no account, or none of its Mates read yet. */
 const NOT_JUDGED: Readonly<Record<string, MateVisibility>> = {};
+const NO_MATE_ROWS: Readonly<Record<string, MateRowFacts>> = {};
 
 function ProjectPickerSurface(props: { readonly onDone: (environmentId: EnvironmentId) => void }) {
   const {
@@ -312,6 +316,25 @@ function ProjectPickerSurface(props: { readonly onDone: (environmentId: Environm
     [registry, visibilitiesAtom],
   );
   const visibilities = useSyncExternalStore(subscribeVisibilities, readVisibilities);
+  // Each Mate's name as the Mate door says it (`orgMateRows`).
+  const orgId = accountData?.orgId ?? null;
+  const mateRowsAtom = useMemo(
+    () =>
+      accountData === null || orgId === null ? null : accountData.data.project(orgMateRows, orgId),
+    [accountData, orgId],
+  );
+  const subscribeMateRows = useCallback(
+    (listener: () => void) =>
+      registry === null || mateRowsAtom === null
+        ? () => undefined
+        : registry.subscribe(mateRowsAtom, listener),
+    [registry, mateRowsAtom],
+  );
+  const readMateRows = useCallback(
+    () => (registry === null || mateRowsAtom === null ? NO_MATE_ROWS : registry.get(mateRowsAtom)),
+    [registry, mateRowsAtom],
+  );
+  const mateRows = useSyncExternalStore(subscribeMateRows, readMateRows);
   const visibilityOf = useCallback(
     (candidate: MobileCandidate): MateVisibility | undefined => visibilities[candidate.project.id],
     [visibilities],
@@ -467,6 +490,7 @@ function ProjectPickerSurface(props: { readonly onDone: (environmentId: Environm
                   candidate={candidate}
                   disabled={isConnecting}
                   key={candidate.key}
+                  name={mateRows[candidate.project.id]?.name ?? MATE_WORD}
                   presentation={presentation}
                   opened={openedProjectId === candidate.project.id}
                   onPress={() => {

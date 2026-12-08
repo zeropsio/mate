@@ -25,11 +25,7 @@ import {
   type MenuTree,
   type MenuTreeState,
 } from "@t3tools/client-runtime/data";
-import {
-  nameUnderApp,
-  readMateFace,
-  type ZeropsGroupPendingMember,
-} from "@t3tools/client-runtime/zerops";
+import { readMateFace, type ZeropsGroupPendingMember } from "@t3tools/client-runtime/zerops";
 import { placedMenuRows, placedNames } from "@t3tools/client-runtime/zerops/hq";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import { Atom } from "effect/reactivity";
@@ -64,19 +60,15 @@ export const menuComingAtom = Atom.make((get): boolean => menuComing(get(menuTre
  * A Mate of the tree that no row draws, as its group draws it: its birth's id is its key from the
  * first frame, its project's once HQ names one, its clock HQ's, failed once HQ says its birth failed.
  */
-export function comingMember(
-  member: MenuMate,
-  groupName: string | undefined,
-): ZeropsGroupPendingMember {
+export function comingMember(member: MenuMate): ZeropsGroupPendingMember {
   const face = readMateFace(member.birth?.face ?? member.placement?.mate?.face ?? "");
   const startedAt = member.bornAt === undefined ? Number.NaN : Date.parse(member.bornAt);
   const role = member.intent?.placement.role;
-  const name = member.intent?.placement.name ?? member.placement?.name ?? "Mate";
   return {
     projectId: member.projectId ?? member.key,
     ...(member.birth === null ? {} : { intent: member.birth.id }),
     kind: role === "stage" || role === "devstage" ? "devstage" : "mate",
-    name: groupName === undefined ? name : nameUnderApp(name, groupName),
+    name: member.name,
     ...(Number.isNaN(startedAt) ? {} : { startedAt }),
     ...(member.birth?.state === "failed" ? { failed: true } : {}),
     ...(face?.tint === undefined || face.shape === undefined

@@ -440,6 +440,8 @@ export function groupMemberFactsOf<T extends GroupMemberCandidate>(
   conversationsRead: (item: T) => boolean,
   /** Whether a project's Mate waits on the viewer, as HQ says it (`waitsOnViewer`). */
   waitsOnViewer: (projectId: string) => boolean,
+  /** A project's Mate's name, as its row says it (`mateRow.name`). */
+  mateName: (projectId: string) => string,
 ): ReadonlyArray<GroupMemberFacts> {
   return environments.map(({ item, role }) => {
     const activity = activityOfNow(activityOf(item));
@@ -453,7 +455,7 @@ export function groupMemberFactsOf<T extends GroupMemberCandidate>(
       name: projectNameInApp(item.project),
       mate: hasMate(item)
         ? {
-            name: projectNameInApp(item.project),
+            name: mateName(item.project.id),
             // Waiting on an answer: its conversation's question. A change of its waiting for
             // review wears the same face (`mateFaceOf`) and is the flow's own step — *Review* —
             // never "waiting on an answer". Another's Mate waits on its owner, not the viewer.

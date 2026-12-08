@@ -18,6 +18,8 @@ import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
+import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
+import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import type { ProjectsFlowGroup } from "./ZeropsProjectsFlow";
 import { groupNameUnread } from "../ZeropsGroupTree.logic";
 import {
@@ -75,6 +77,10 @@ export function projectsRowsAtom(input: ProjectsRowsInput, viewer?: string) {
           account?.orgId != null &&
           get(account.data.project(hqProjectPerson, { orgId: account.orgId, projectId }))
             ?.waitsOnViewer === true,
+        (projectId) =>
+          account?.orgId == null
+            ? MATE_WORD
+            : get(account.data.project(mateRow, { orgId: account.orgId, projectId })).name,
       );
       const app =
         account?.orgId == null

@@ -253,6 +253,8 @@ function placedMate(candidate: CandidateRow, birthId?: string): MenuMate {
     birth: null,
     intent: undefined,
     placement,
+    // Its project is named by its bot alone, so its name under Acme Docs is that.
+    name: candidate.project.name,
     automated: false,
     visibility: "open",
   };
@@ -268,6 +270,7 @@ function quinnMember(phase: ComingPhase, quinn: CandidateRow | undefined): MenuM
       bornAt: QUINN_BORN,
       birth: phase === "stopped" ? QUINN_STOPPED_BIRTH : quinnBirth(null),
       intent: QUINN_INTENT,
+      name: "Quinn",
       placement: null,
       automated: false,
       visibility: "open",
@@ -281,6 +284,7 @@ function quinnMember(phase: ComingPhase, quinn: CandidateRow | undefined): MenuM
       bornAt: QUINN_BORN,
       birth: quinnBirth(quinn.project.id),
       intent: QUINN_INTENT,
+      name: "Quinn",
       placement: placementOf(quinn, QUINN_BIRTH_ID),
       automated: false,
       visibility: "open",

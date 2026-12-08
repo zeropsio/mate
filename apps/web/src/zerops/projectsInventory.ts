@@ -49,7 +49,7 @@ const appOf = (group: MenuGroup) => ({
 /** The Mates HQ is making that no placement holds yet, under their application's name. */
 const comingOf = (group: MenuGroup): ReadonlyArray<ZeropsGroupPendingMember> =>
   group.members.flatMap((member) =>
-    member.kind === "mate" && member.placement === null ? [comingMember(member, group.name)] : [],
+    member.kind === "mate" && member.placement === null ? [comingMember(member)] : [],
   );
 
 function shapedTree(

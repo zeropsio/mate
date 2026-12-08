@@ -10,7 +10,7 @@ import {
   type AppEnvironmentsRead,
 } from "@t3tools/client-runtime/data";
 import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
-import { NO_MATE_ROWS, rowAppId, rowFace } from "~/zerops/mateRowFallback";
+import { NO_MATE_ROWS, rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
 /**
  * What can be done to a Mate, from wherever a Mate is listed.
  *
@@ -53,7 +53,6 @@ import {
   buildCanonicalGroupTree,
   hasMate,
   kindOfRole,
-  projectNameInApp,
   rankZeropsCandidateForListing,
   readZeropsMembership,
   renamedProjectName,
@@ -383,7 +382,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
       return {
         project,
         offer: deletionOffer({
-          mate: { projectId: candidate.project.id, name: projectNameInApp(candidate.project) },
+          mate: { projectId: candidate.project.id, name: rowName(mateRows, candidate.project.id) },
           project,
         }),
       };
@@ -1078,7 +1077,10 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
         { open: births, candidates },
         busyKey,
         { orgId: activeOrganization?.id, state: stateOf(candidate) },
-        { serverVersion: mateRows[candidate.project.id]?.version },
+        {
+          name: rowName(mateRows, candidate.project.id),
+          version: mateRows[candidate.project.id]?.version,
+        },
       );
       return {
         setupOnly,
@@ -1122,7 +1124,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
     dialog?.kind === "end-operation"
       ? mateOperationEndTargetName(
           dialog.operationKind,
-          projectNameInApp(dialog.candidate.project),
+          rowName(mateRows, dialog.candidate.project.id),
           mateRows[dialog.candidate.project.id]?.application?.name,
         )
       : undefined;
@@ -1185,7 +1187,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
       {dialog?.kind === "restart" ? (
         <RestartMateConfirmation
           projectId={dialog.candidate.project.id}
-          name={projectNameInApp(dialog.candidate.project)}
+          name={rowName(mateRows, dialog.candidate.project.id)}
           pending={press.pending}
           error={press.error}
           onCancel={close}
@@ -1197,7 +1199,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
       {dialog?.kind === "stop" ? (
         <StopMateConfirmation
           projectId={dialog.candidate.project.id}
-          name={projectNameInApp(dialog.candidate.project)}
+          name={rowName(mateRows, dialog.candidate.project.id)}
           pending={press.pending}
           error={press.error}
           onCancel={close}
@@ -1208,7 +1210,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
       ) : null}
       {dialog?.kind === "rename" ? (
         <ZeropsRenameDialog
-          initialValue={projectNameInApp(dialog.candidate.project)}
+          initialValue={rowName(mateRows, dialog.candidate.project.id)}
           pending={press.pending}
           error={press.error}
           key={`rename-agent:${dialog.candidate.key}`}
@@ -1220,10 +1222,10 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
           onSubmit={(name) => rename(dialog.candidate, name, true)}
           open
           submitLabel="Rename"
-          title={`Rename ${projectNameInApp(dialog.candidate.project)}`}
+          title={`Rename ${rowName(mateRows, dialog.candidate.project.id)}`}
           validate={(value) =>
             validateBotName(value, taken, {
-              current: projectNameInApp(dialog.candidate.project),
+              current: rowName(mateRows, dialog.candidate.project.id),
               appName: mateRows[dialog.candidate.project.id]?.application?.name,
             })
           }
@@ -1235,7 +1237,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
           // The face it wears now, a write landed since the dialog opened included.
           face={rowFace(mateRows, dialog.candidate.project.id)}
           key={`face:${dialog.candidate.key}`}
-          name={projectNameInApp(dialog.candidate.project)}
+          name={rowName(mateRows, dialog.candidate.project.id)}
           onCancel={() => {
             setDialog({ ...dialog, closing: true });
           }}
@@ -1255,7 +1257,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
       {dialog?.kind === "access" ? (
         <ZeropsProjectAccessDialog
           key={`access:${dialog.candidate.key}`}
-          name={projectNameInApp(dialog.candidate.project)}
+          name={rowName(mateRows, dialog.candidate.project.id)}
           onClose={close}
           projectId={dialog.candidate.project.id}
         />
@@ -1295,7 +1297,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
             assign(dialog.candidate, ownerUserId);
           }}
           pending={press.pending}
-          projectName={projectNameInApp(dialog.candidate.project)}
+          projectName={rowName(mateRows, dialog.candidate.project.id)}
         />
       ) : null}
       {dialog?.kind === "move" && movingCandidate !== undefined ? (
@@ -1329,7 +1331,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
             move(movingCandidate, membership);
           }}
           open
-          name={projectNameInApp(movingCandidate.project)}
+          name={rowName(mateRows, movingCandidate.project.id)}
         />
       ) : null}
       {dialog?.kind === "delete" ? (
@@ -1337,7 +1339,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
           error={press.error}
           failed={failedDeletion}
           key={`delete:${dialog.candidate.key}`}
-          name={projectNameInApp(dialog.candidate.project)}
+          name={rowName(mateRows, dialog.candidate.project.id)}
           onCancel={close}
           onConfirm={() => {
             deleteMate(dialog.candidate);
@@ -1348,8 +1350,8 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
           open
           pending={press.pending}
           words={deleteMateWords({
-            name: projectNameInApp(dialog.candidate.project),
-            environment: projectNameInApp(dialog.candidate.project),
+            name: rowName(mateRows, dialog.candidate.project.id),
+            environment: rowName(mateRows, dialog.candidate.project.id),
             services: deleteMateServiceCount(dialog.candidate),
             owner: colleagueOf(dialog.candidate),
             stays: mateStays,

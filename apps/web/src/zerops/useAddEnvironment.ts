@@ -32,7 +32,7 @@ function usePendingEnvironments(): ReadonlyMap<string, ReadonlyArray<HeldEnviron
           group.id,
           group.members.flatMap((member): ReadonlyArray<HeldEnvironment> => {
             if (member.kind !== "mate" || member.placement !== null) return [];
-            const coming = comingMember(member, group.name);
+            const coming = comingMember(member);
             return coming.kind === "devstage" ? [{ id: coming.projectId, tier: "stage" }] : [];
           }),
         ]),

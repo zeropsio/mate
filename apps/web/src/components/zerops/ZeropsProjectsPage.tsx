@@ -994,7 +994,7 @@ export function ZeropsProjectsContent({
       <ZeropsProjectMenu
         actions={menu?.entries ?? []}
         enablingServiceId={route.enablingServiceId}
-        label={`More for ${projectNameInApp(candidate.project)}`}
+        label={`More for ${mate ? rowName(mateFacts, candidate.project.id) : projectNameInApp(candidate.project)}`}
         projectId={setupOnly ? undefined : candidate.project.id}
         onEnableRoute={(offer) => {
           void route.enable(candidate.project.id, offer.serviceId);

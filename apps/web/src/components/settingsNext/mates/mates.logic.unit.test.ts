@@ -179,6 +179,7 @@ it("SNM16: The head of a Mate's chat popover opens that Mate's page on its proje
     birth: null,
     intent: undefined,
     placement: null,
+    name: "Amos",
     automated: false,
     visibility: "open",
   };
@@ -210,6 +211,7 @@ it("SNM17: A saved Mate settings link follows a move only when the Mate opens fo
     birth: null,
     intent: undefined,
     placement: { mate: {}, appId: "garden" },
+    name: "Amos",
     automated: false,
     visibility: "open",
   };
@@ -362,6 +364,7 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
                   viewer,
                 }),
               },
+              { name: "Mate", version: undefined },
             ).entries.filter((entry) => "intent" in entry);
       const page = matePageOffers(entries);
       expect([

@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Navigate, useNavigate } from "@tanstack/react-router";
-
 import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 
@@ -22,7 +21,6 @@ import { MatesView } from "./MatesView";
 import { matePageOffers, mateSettingsLocation, mateSettingsTarget } from "./mates.logic";
 import { useComingMateReading } from "./useMateConfigurationReading";
 import type { MateSubPage, SettingsSearch } from "../settingsNext.logic";
-import { useProjectName } from "~/zerops/projectDoor";
 
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
 
@@ -47,7 +45,6 @@ export function MateSettingsPage({
     orgId === null ? null : { orgId, groupId },
     NO_PROJECT_MATES,
   )?.find((mate) => mate.key === mateKey);
-  const projectName = useProjectName(groupId);
   const organization = useZeropsSessionOptional()?.activeOrganization?.name;
   switch (target.kind) {
     case "moved":
@@ -84,7 +81,7 @@ export function MateSettingsPage({
       );
     case "coming":
       if (member === undefined) return <MatesView kind="mate-loading" />;
-      return <ComingMatePage member={member} projectName={projectName} />;
+      return <ComingMatePage member={member} />;
     case "mate":
       if (member === undefined) return <MatesView kind="mate-loading" />;
       return (
@@ -101,16 +98,10 @@ export function MateSettingsPage({
   }
 }
 
-function ComingMatePage({
-  member,
-  projectName,
-}: {
-  readonly member: ProjectMate;
-  readonly projectName: string | undefined;
-}) {
+function ComingMatePage({ member }: { readonly member: ProjectMate }) {
   const navigate = useNavigate();
   const openMate = useOpenMate();
-  const { name, face, chip, line, birthId } = useComingMateReading(member, projectName);
+  const { name, face, chip, line, birthId } = useComingMateReading(member);
   const actions = useMateActions(useZeropsContainers());
   const offers = matePageOffers(birthId === undefined ? [] : actions.birthActionsFor(birthId));
   const { projectId } = member;

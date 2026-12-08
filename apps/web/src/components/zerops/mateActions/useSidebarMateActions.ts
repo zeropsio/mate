@@ -1,12 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
 import { shownMateActionTargetsAtom, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
-import { projectNameInApp } from "@t3tools/client-runtime/zerops";
+import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { useCallback, useMemo, useState } from "react";
 
 import { toastManager } from "~/lib/toasts";
 import { useUiStateStore } from "~/uiStateStore";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useStopConversation } from "~/zerops/conversationStop";
+import { NO_MATE_ROWS, rowName } from "~/zerops/mateRowFallback";
 import { useMutedMates } from "~/zerops/mutedMates";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 
@@ -80,6 +82,7 @@ export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadSh
   const markThreadVisited = useUiStateStore((store) => store.markThreadVisited);
   const stopConversation = useStopConversation();
   const targets = useAtomValue(shownMateActionTargetsAtom);
+  const mateRows = useProjection(orgMateRows, useAccountOrgId(), NO_MATE_ROWS);
   const [completedAtOf] = useState(createCompletedAtReader);
   const completedAt = useMemo(() => completedAtOf(threads), [completedAtOf, threads]);
   const [readActions] = useState(createActionReader);
@@ -116,7 +119,7 @@ export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadSh
                   if (answer.kind === "refused") {
                     toastManager.add({
                       type: "error",
-                      title: `Could not stop ${projectNameInApp(candidate.project)}`,
+                      title: `Could not stop ${rowName(mateRows, candidate.project.id)}`,
                       description: answer.reason,
                     });
                   }
@@ -128,6 +131,7 @@ export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadSh
       completedAt,
       markThreadUnread,
       markThreadVisited,
+      mateRows,
       muted,
       readActions,
       stopConversation,

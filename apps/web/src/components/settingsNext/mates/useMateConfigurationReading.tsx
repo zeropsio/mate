@@ -10,13 +10,8 @@ import {
   shownHqMateDirectoryAtom,
   shownHqMateIdentitiesAtom,
 } from "@t3tools/client-runtime/data";
-import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
-import {
-  mateRow,
-  projectMates,
-  type MateRowFacts,
-  type ProjectMate,
-} from "@t3tools/client-runtime/data/projections/mate";
+import { useMateRow } from "~/zerops/useMateRow";
+import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
 import { currentWorkLine } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import {
@@ -61,12 +56,6 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 
 import { settingsMateRowReading } from "./mates.logic";
 
-/** One placed Mate's row facts from the Mate directory (`mateRow`). */
-function useMateRow(projectId: string): MateRowFacts {
-  const orgId = useAccountOrgId();
-  return useProjection(mateRow, orgId === null ? null : { orgId, projectId }, NO_MATE_ROW);
-}
-
 type ConfigurationStatus = {
   readonly connection: MateConnection | undefined;
   /** Up as the Mate's row says it (`mateRow.up`). */
@@ -77,10 +66,10 @@ type ConfigurationStatus = {
   readonly page: boolean;
 };
 
-export function useComingMateReading(member: ProjectMate, groupName: string | undefined) {
+export function useComingMateReading(member: ProjectMate) {
   const birth = useSharedBirths().find((reading) => reading.id === member.key);
   const reading = birth === undefined ? undefined : sharedBirthPresentation(birth);
-  const shown = comingMember(member, groupName);
+  const shown = comingMember(member);
   const face = {
     tint: shown.face?.tint ?? "slate",
     shape: shown.face?.shape,
