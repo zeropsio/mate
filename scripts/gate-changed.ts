@@ -1604,6 +1604,10 @@ const gateStageTable = {
       c.ci ? [] : ["--base", c.comparison!],
     ),
   ],
+  // Unscoped: a need names a sentence any unit's list may retire.
+  "data-paths": (c: StageContext): GateStage[] => [
+    nodeCheck("data paths", "scripts/check-data-paths.ts", c.ci ? [] : ["--base", c.comparison!]),
+  ],
   "owner-map": (c: StageContext): GateStage[] =>
     c.ci || c.touched.has("owner map")
       ? [

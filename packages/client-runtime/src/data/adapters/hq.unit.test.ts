@@ -1,4 +1,7 @@
+// @effect-diagnostics nodeBuiltinImport:off -- reads the repository's data-path ledger.
 import { assert, expect, it } from "@effect/vitest";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
 import { ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
 import { HqScopeDelivery } from "@t3tools/shared/hqStream";
 import * as Deferred from "effect/Deferred";
@@ -38,6 +41,10 @@ import { makeAccountStore, readsOfState } from "../store.ts";
 import { STREAM_POLICY } from "../streamMachine.ts";
 import { superviseLink } from "../supervisor.ts";
 import { classifyHqClose, hqNavigationLink, type HqWire } from "./hq.ts";
+import { mateTicketIssuer } from "./hqMateTicket.ts";
+import { makeTaskSourceSettings } from "./hqTaskSources.ts";
+import { makeHqWire } from "./hqWire.ts";
+import { settingId, settingScope } from "../families/hqTaskSources.ts";
 import { standingLiterals } from "../../zerops/standingLiterals.ts";
 
 const opened = (orgId: string, reads: Pick<HqWire, "metadata"> = {}) =>
@@ -172,6 +179,151 @@ it.effect(
       });
       expect(sent).toEqual([owner]);
       release();
+      link.stop();
+    }),
+);
+
+/** A gesture's crossings as `scripts/data-paths-ledger.json` lists them. */
+interface LedgerGesture {
+  readonly crossings: Readonly<Record<string, { readonly count: number; readonly per?: string }>>;
+}
+const dataPathLedger = JSON.parse(
+  NodeFS.readFileSync(
+    NodePath.join(import.meta.dirname, "../../../../../scripts/data-paths-ledger.json"),
+    "utf8",
+  ),
+) as Readonly<Record<string, LedgerGesture>>;
+
+/** What the ledger lets one gesture send, for this many of each `per`. */
+const ledgerCrossings = (gesture: string, per: Readonly<Record<string, number>>) =>
+  Object.fromEntries(
+    Object.entries(dataPathLedger[gesture]!.crossings).map(([crossing, line]) => [
+      crossing,
+      line.count * (line.per === undefined ? 1 : per[line.per]!),
+    ]),
+  );
+
+/** An HQ request as the ledger names its crossing. */
+const crossingOf = (method: string, path: string) =>
+  `${method} ${path
+    .replace(/^\/api\/mates\/[^/]+\/ticket$/u, "/api/mates/:projectId/ticket")
+    .replace(/^\/api\/apps\/[^/]+\/tasks$/u, "/api/apps/:appId/tasks")
+    .replace(
+      /^\/api\/apps\/[^/]+\/changes\/[^/]+\/[^/]+\/metadata$/u,
+      "/api/apps/:appId/changes/:repo/:number/metadata",
+    )}`;
+
+// witness: packages/client-runtime/src/data/adapters/hqMateTicket.ts | held.hq === hq && now() - held.at < PRIMED_TICKET_MS → held.hq === hq && now() - held.at > PRIMED_TICKET_MS
+it.effect(
+  "AD+1: Opening one Mate sends HQ only the crossings the data-path ledger lists for it: one ticket, asked ahead and taken by the attempt, one Board read across the pill's stand-in and conversation, one record per open change; breaks: an opening asks HQ again for a ticket, the Board or a change nobody needs anew",
+  () =>
+    Effect.gen(function* () {
+      const orgId = "org";
+      const projectId = "mate";
+      const at = Date.parse("2026-12-08T10:00:00Z");
+      const second = { ...DRAFT_CHANGE, number: 8, branch: "mate/mate-1/8" };
+      const review = {
+        mergeBase: null,
+        files: [],
+        filesTruncated: false,
+        conflictPaths: [],
+        commits: [],
+        commitsTruncated: false,
+      };
+      const crossed: Record<string, number> = {};
+      const api = makeHqApi({
+        orgId,
+        address: "https://hq.example",
+        now: () => at,
+        accessToken: async () => ({ token: "person-token", expiresAt: "2026-12-09T10:00:00Z" }),
+        kept: {
+          read: () => ({ token: "session", expiresAtMs: at + 3_600_000 }),
+          keep: () => undefined,
+          forget: () => undefined,
+        },
+        openSocket: () => {
+          throw new Error("The navigation socket is the fixture's");
+        },
+        fetch: async (url, init) => {
+          const path = new URL(url).pathname;
+          const crossing = crossingOf(init?.method ?? "GET", path);
+          crossed[crossing] = (crossed[crossing] ?? 0) + 1;
+          if (path.endsWith("/ticket"))
+            return Response.json({
+              ticket: "ticket",
+              expiresIn: 60,
+              origin: "https://mate.example",
+              grantSeconds: 3600,
+              entry: "operates",
+            });
+          if (path.endsWith("/tasks")) return Response.json({ tasks: [] });
+          const number = Number(path.split("/").at(-2));
+          return Response.json({ change: number === 8 ? second : DRAFT_CHANGE, review });
+        },
+      });
+      const { open: _open, ...reads } = makeHqWire(api);
+      const { store, fixture, link } = yield* opened(orgId, reads);
+      const app = recordedValue("scope-values", "mate-hq/navigation.birth.running");
+      assert(typeof app === "object" && app !== null && "values" in app);
+      assert(Array.isArray(app.values));
+      const recordedApp = app.values.find((entry: { key: string }) => entry.key === "app:v1").value;
+      yield* fixture.send({
+        type: "scope-reset",
+        scope: NAVIGATION,
+        values: [
+          { key: "app:shop", value: { ...recordedApp, id: "shop", births: [], boardRevision: 17 } },
+        ],
+        removals: [],
+      });
+      yield* fixture.send(scopeReady(NAVIGATION));
+      yield* settle;
+
+      const tickets = mateTicketIssuer(
+        () => api,
+        () => at,
+      );
+      tickets.prime({ orgId, projectId });
+      const board = makeTaskSourceSettings({ store, api, makeId: () => "v5" });
+      const key = { orgId, appId: "shop" };
+      const boardHeld = () =>
+        Effect.promise(
+          () =>
+            new Promise<void>((resolve) => {
+              const check = () => {
+                if (
+                  streamOf(store.state(), settingScope("hqAppTasks", key)).phase !== "live" ||
+                  readsOfState(store.state()).fact("hqAppTasks", settingId(key)).kind !== "known"
+                )
+                  return;
+                unsubscribe();
+                resolve();
+              };
+              const unsubscribe = store.subscribe(check);
+              check();
+            }),
+        );
+      const standIn = board.demandApp("hqAppTasks", key);
+      const records = [DRAFT_CHANGE, second].map((change) =>
+        link.demandDetail({
+          family: "hqChangeMetadata",
+          ownerId: changeReadOwner({ link: { ...CHANGE_LINK, number: change.number } }),
+        }),
+      );
+      yield* settle;
+      yield* fixture.send(draftFrame([DRAFT_CHANGE, second]));
+      yield* fixture.send(scopeReady(APPLICATION_DETAIL));
+      yield* settle;
+      yield* tickets.issue({ orgId, projectId });
+      yield* boardHeld();
+      standIn();
+      const conversation = board.demandApp("hqAppTasks", key);
+      yield* boardHeld();
+      yield* settle;
+
+      expect(crossed).toEqual(ledgerCrossings("open-one-mate", { "open change": 2 }));
+      conversation();
+      for (const release of records) release();
+      board.close();
       link.stop();
     }),
 );

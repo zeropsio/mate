@@ -370,6 +370,9 @@ jobs:
       - name: Reconcile guard exceptions
         run: node scripts/gate-changed.ts --stage guard-ledgers
 
+      - name: Check the data-path ledger
+        run: node scripts/gate-changed.ts --stage data-paths
+
       - name: Check concept owners and duplicate code
         run: node scripts/gate-changed.ts --stage owner-map
 

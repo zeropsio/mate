@@ -1,0 +1,30 @@
+{
+  "open-one-mate": {
+    "trigger": "The person opens one Mate: its ticket asked ahead and by the attempt, its pill drawn by the stand-in and then by the conversation, the review of each open change.",
+    "case": "packages/client-runtime/src/data/adapters/hq.unit.test.ts",
+    "crossings": {
+      "POST /api/mates/:projectId/ticket": {
+        "count": 1,
+        "need": "apps/server/src/auth:AU10",
+        "owner": "HQ",
+        "bound": "one ticket per connection",
+        "decision": "d_bead8d50f48f350a0c4370d34deabc32"
+      },
+      "GET /api/apps/:appId/tasks": {
+        "count": 1,
+        "need": "packages/client-runtime/src/data/adapters:AD141",
+        "owner": "HQ",
+        "bound": "the application's Board at its revision",
+        "decision": "d_bead8d50f48f350a0c4370d34deabc32"
+      },
+      "GET /api/apps/:appId/changes/:repo/:number/metadata": {
+        "count": 1,
+        "per": "open change",
+        "need": "packages/client-runtime/src/data/adapters:AD142",
+        "owner": "HQ",
+        "bound": "one change's record",
+        "decision": "d_bead8d50f48f350a0c4370d34deabc32"
+      }
+    }
+  }
+}

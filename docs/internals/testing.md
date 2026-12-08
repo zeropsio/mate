@@ -13,9 +13,9 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   case is retired forward: one commit, on a card naming
   its id, removes the id from `SENTENCES.md` and deletes the case; it is never skipped or retried.
 - The gate (`scripts/gate-changed.ts`) and CI's required jobs run the same stage table. T1, the
-  sentence check, guard ledgers and the repository guards cover every diff. A builder gate can
-  reuse T1 and unit witness replay from a completed receipt in the same worktree when their inputs
-  and toolchain match. The landing runs its own T1 and witness replay. Other stages run when
+  sentence check, guard ledgers, the data-path ledger and the repository guards cover every diff.
+  A builder gate can reuse T1 and unit witness replay from a completed receipt in the same
+  worktree when their inputs and toolchain match. The landing runs its own T1 and witness replay. Other stages run when
   the diff touches their inputs: these include workflow schema, lockfile policy, release smoke,
   typecheck, the runtime cycle ratchet, the engine state shapes, the web build with kit render,
   and the server pack. A part built to land with others as one whole runs `--item`: the sentence
@@ -27,6 +27,10 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   `node scripts/check-owner-map.ts --print-baseline` lists the current findings. The gate refuses
   added allowances and allowances that no longer correspond to a duplicate.
   The clone check uses literal design state ids to distinguish rows in the kit's state manifests.
+- `scripts/data-paths-ledger.json` lists each gesture's crossings (engineering rules §2) and
+  `scripts/check-data-paths.ts` holds it: a line grows only with a decision id of its own, and a
+  change that removes a crossing lowers its line. The gesture's T1 case (`case`) compares what the
+  gesture sends with its lines.
 
 - Unit files are `*.unit.test.ts` directly beside a `SENTENCES.md`. `scripts/check-sentences.ts`,
   always in the gate, holds the list's format, the mapping of ids to cases, witness lines and
