@@ -1115,8 +1115,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       window.removeEventListener("blur", onBlur);
     };
   }, [activeProjectId]);
-  // What each stop runs, read once per render and handed to `groupFlow`, so
-  // the chip and the page never read two different answers for one project.
+  // What each stop runs as the platform pushed it, for the places' chips (`applicationPlaceFacts`).
   const deployments = useStopDeploymentsShown();
 
   // Until the rows below are drawn, the jump box finds nothing here.
