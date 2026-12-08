@@ -149,10 +149,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
             threadId: item.sourceKey,
             ...(kind === "failed"
               ? {
-                  text:
-                    activity === undefined
-                      ? undefined
-                      : mateStoppedLine(activity.errorLine, asking.name),
+                  text: activity === undefined ? undefined : mateStoppedLine(activity, asking.name),
                   error: activity?.errorLine,
                 }
               : { text: activity?.question ?? activity?.snippet }),

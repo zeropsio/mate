@@ -2061,7 +2061,10 @@ const WAIT_ALL: ReadonlyArray<WaitingItem> | null =
             shape: "gem",
             face: "idle",
             kind: "failed",
-            text: mateStoppedLine("The stage build failed: EXPO_TOKEN is missing.", "Fen"),
+            text: mateStoppedLine(
+              { errorLine: "The stage build failed: EXPO_TOKEN is missing." },
+              "Fen",
+            ),
             error: "The stage build failed: EXPO_TOKEN is missing.",
             environmentId: "env-fen",
             threadId: "t-fen",

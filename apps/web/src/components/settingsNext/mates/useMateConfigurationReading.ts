@@ -119,8 +119,9 @@ export function useSettingsMateState(
       menuFaceOf(reading) === "sleep" &&
       (reading?.usageLimited === true || reading?.pausedUntil !== undefined),
   );
-  const errorLine = useAtomValue(activity, (reading) =>
-    reading?.kind === "failed" ? reading.errorLine : undefined,
+  // A run that broke off: its error line and the restart that cut it (`mateStoppedLine`).
+  const failedRun = useAtomValue(activity, (reading) =>
+    reading?.kind === "failed" ? reading : undefined,
   );
   const operation = { hq: { operation: placement?.operation } };
   const deletion = mateDeletionOf({
@@ -152,7 +153,7 @@ export function useSettingsMateState(
     waitsOnViewer: personFacts?.waitsOnViewer,
     owner: personFacts?.owner?.called,
     paused,
-    failedRun: activityKind === "failed" ? { errorLine } : undefined,
+    failedRun,
     workFailures: current?.failed,
   });
   return {

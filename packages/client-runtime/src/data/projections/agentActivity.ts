@@ -2,9 +2,11 @@
 import {
   MATE_ANSWER_WAIT_MS,
   ThreadId,
+  TurnId,
   type BackgroundWork,
   type ConversationRow,
   type EnvironmentId,
+  type MateInterruption,
   type OrchestrationLatestTurn,
   type OrchestrationSession,
   type ThreadLiveStep,
@@ -675,6 +677,24 @@ const firstLine = (text: string): string | undefined =>
     .find((line) => line.length > 0);
 
 /**
+ * The restart that cut a row's last run and left it waiting for its person, as the interruption a
+ * shell carries of the same cut: the row's run is its turn, the restart its run's end names (a
+ * plain restart where the end names none). A run the Mate carries on by itself, or one already
+ * continued, is no such interruption.
+ */
+export function rowInterruption(row: ConversationRow): MateInterruption | null {
+  const run = row.latestRun;
+  const end = run?.end;
+  if (run == null || end?.kind !== "cut-by-restart") return null;
+  if (end.continuedBy !== null || end.notContinued === undefined) return null;
+  return {
+    turnId: TurnId.make(run.id),
+    restart: end.restart ?? { cause: "restarted", at: null },
+    continuation: "manual",
+  };
+}
+
+/**
  * What an engine Mate is up to in one conversation, from its row and this device's visit; its
  * usage limit is the row's own pause (`projectMateLimit`), or the one `limit` holds of it.
  */
@@ -714,6 +734,7 @@ export function rowAgentActivity(
   const errorLine = state.kind === "failed" ? firstLine(state.errorLine) : undefined;
   return {
     threadId,
+    interruption: rowInterruption(row),
     kind,
     status: threadStatusPill({ kind, toneId: toneIdForKind(kind) }),
     face: mateMarkStateForThread(kind, usageLimited),

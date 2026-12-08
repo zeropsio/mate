@@ -7,11 +7,13 @@ import {
   TurnId,
   type ConversationRow,
   type MateAttention,
+  type OrchestrationThreadShell,
 } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 
 import { mateFaceOf, type AgentActivityThread } from "./agentActivity.ts";
 import { projectMateActivity, type MateActivityInput } from "./mateActivity.ts";
+import { overlayEngineRow } from "./mateEngine.ts";
 
 const environmentId = EnvironmentId.make("environment");
 const threadId = ThreadId.make("conversation");
@@ -129,4 +131,55 @@ it("PJ202: When newer attention says a Mate has stopped, a running shell, engine
 it("PJ203: A working Mate keeps its working face while its change waits for the reader's review.", () => {
   const activity = projectMateActivity(input);
   expect(mateFaceOf({ connected: true, activity, reviewWaits: true, mine: true })).toBe("working");
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | interruption: rowInterruption(row), → interruption: null,
+it("PJ+1: A Mate whose run a restart cut and left waiting for its person reads that restart and its error line alike from the engine row HQ relays and from the shell its socket follows; breaks: its card says its work stopped with no reason reported while HQ holds the restart (2026-12-08)", () => {
+  const errorLine = "The Mate restarted. The run was cut and not continued.";
+  const restart = { cause: "restarted", at: "2026-11-16T22:16:57.620Z" } as const;
+  const cut: ConversationRow = {
+    ...engineRow,
+    state: { kind: "failed", errorLine },
+    activeRunId: null,
+    runStatus: "ready",
+    latestRun: {
+      id: RunId.make("conversation/r/2"),
+      end: {
+        kind: "cut-by-restart",
+        continuedBy: null,
+        restart,
+        notContinued: "its question waits for your answer",
+      },
+      endedAt: since,
+      turnState: "interrupted",
+    },
+    subject: null,
+  };
+  const v1 = { ...chat, latestTurn: null } as unknown as OrchestrationThreadShell;
+  const stopped: MateActivityInput = {
+    ...input,
+    attention: {
+      ...input.attention,
+      attention: {
+        ...attention,
+        working: 0,
+        waiting: 1,
+        questions: [{ threadId, kind: "failed", turnId: TurnId.make("conversation/r/2") }],
+      },
+    },
+    overview: { ...overview, conversations: [cut] },
+    shell: { ...overlayEngineRow(v1, cut), environmentId },
+  };
+  const reads = [stopped, { ...stopped, followed: false }].map((each) => {
+    const activity = projectMateActivity(each);
+    return {
+      kind: activity?.kind,
+      errorLine: activity?.errorLine,
+      restart: activity?.interruption?.restart,
+    };
+  });
+  expect(reads).toEqual([
+    { kind: "failed", errorLine, restart },
+    { kind: "failed", errorLine, restart },
+  ]);
 });

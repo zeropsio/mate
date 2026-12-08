@@ -75,6 +75,7 @@ import {
   readMateMessageSent,
   type MateMessageSent,
 } from "../../zerops/model/mateMessage.ts";
+import { rowInterruption } from "./agentActivity.ts";
 import { sameValue } from "./equal.ts";
 import { liveRunActivity } from "../liveRunActivity.ts";
 
@@ -2039,7 +2040,8 @@ export function overlayEngineRow(
       activeTurnId: (held === undefined
         ? (row.activeRunId ?? null)
         : held.activeTurnId) as OrchestrationSession["activeTurnId"],
-      interruption: null,
+      // A restart that cut its run and left it waiting for its person, as a V1 session says one.
+      interruption: rowInterruption(row),
       lastError: row.state.kind === "failed" ? row.state.errorLine : null,
       updatedAt: iso(row.at),
     },

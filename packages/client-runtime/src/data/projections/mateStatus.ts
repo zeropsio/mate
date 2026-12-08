@@ -88,11 +88,19 @@ export function mateOutOfCredit(error: string | undefined): boolean {
   return error !== undefined && /^Payment Required: You have exhausted your budget\b/i.test(error);
 }
 
+/** A run that broke off: its error's first line where one was told, the restart that cut it where one did. */
+export interface MateStoppedRun {
+  readonly errorLine?: string | undefined;
+  readonly interruption?: MateInterruption | null | undefined;
+}
+
 /**
- * Why a Mate's run broke off, as its menu row and its card both say it: a refusal in its own words,
- * never a provider's raw error, which only its conversation and its page show.
+ * Why a Mate's run broke off, as its menu row and its card both say it: the restart that cut it, a
+ * refusal in its own words, never a provider's raw error, which only its conversation and its page
+ * show.
  */
-function mateStoppedReason(error: string | undefined, mateName: string): string {
+function mateStoppedReason({ errorLine: error, interruption }: MateStoppedRun, mateName: string) {
+  if (interruption != null) return mateRestartWords(mateName, interruption);
   if (error === undefined) return "No reason reported";
   if (mateOutOfCredit(error)) return "out of credit";
   const words = mateFailureWords(error, undefined, mateName);
@@ -100,18 +108,21 @@ function mateStoppedReason(error: string | undefined, mateName: string): string 
 }
 
 /** A Mate whose run broke off, in the one line its menu row and its card share. */
-export function mateStoppedLine(error: string | undefined, mateName: string): string {
-  return `${WORK_STOPPED} · ${mateStoppedReason(error, mateName)}`;
+export function mateStoppedLine(run: MateStoppedRun, mateName: string): string {
+  return `${WORK_STOPPED} · ${mateStoppedReason(run, mateName)}`;
 }
 
-/** A Mate whose computer stopped or restarted under its turn, and when, where that is known. */
+/**
+ * A Mate whose computer stopped or restarted under its turn, and when, where that is known and the
+ * surface hands in its clock.
+ */
 export function mateRestartWords(
   name: string,
   interruption: MateInterruption,
-  past: MateStatusClock["past"],
+  past?: MateStatusClock["past"],
 ): string {
   const verb = interruption.restart.cause === "stopped" ? "stopped" : "restarted";
-  return interruption.restart.at === null
+  return interruption.restart.at === null || past === undefined
     ? `${name} ${verb}`
     : `${name} ${verb} at ${past(interruption.restart.at)}`;
 }
@@ -168,8 +179,9 @@ export function mateStatusOf(
         : {}),
     };
   }
-  if (activity?.interruption?.continuation === "manual") {
-    return { kind: "interrupted", severity: "attention", interruption: activity.interruption };
+  const interruption = activity?.interruption;
+  if (interruption?.continuation === "manual") {
+    return { kind: "interrupted", severity: "attention", interruption };
   }
   if (activity?.kind === "failed") return { kind: "broken", severity: "danger" };
   return null;
@@ -396,7 +408,7 @@ export function mateStateChip({
   readonly owner?: string | undefined;
   readonly paused?: boolean | undefined;
   readonly pauseTime?: string | undefined;
-  readonly failedRun?: { readonly errorLine: string | undefined } | undefined;
+  readonly failedRun?: MateStoppedRun | undefined;
   readonly workFailures?: HqCurrentWork["failed"] | undefined;
 }): MateChip {
   const operationText = operation?.text;
@@ -482,11 +494,11 @@ export function mateStateChip({
         label: WORK_STOPPED,
         tone: "danger",
         needsAttention: true,
-        stoppedReason: mateStoppedReason(reportedError, name),
+        stoppedReason: mateStoppedReason(failedRun, name),
         ...(reportedError && { reportedError }),
       },
       // The menu row says a broken-off run in these same words.
-      mateStoppedLine(reportedError, name),
+      mateStoppedLine(failedRun, name),
     );
   }
   if (workFailures !== undefined && workFailures.length > 0) {

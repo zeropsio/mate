@@ -1,4 +1,5 @@
 import { expect, it } from "vite-plus/test";
+import { TurnId } from "@t3tools/contracts";
 
 import { currentWorkLine } from "../../zerops/mateLine.ts";
 import { UNKNOWN_MATE_SIGN_IN } from "../../zerops/mateSignIn.ts";
@@ -20,11 +21,27 @@ it("PJ230: A Mate whose run broke off says one line on its menu row and its card
     "Payment Required: You have exhausted your budget. Please add funds to continue using the API.";
   const unknown = "The requested model is unavailable for this account.";
   for (const error of [spent, unknown, undefined]) {
-    const line = mateStoppedLine(error, auto.name);
+    const line = mateStoppedLine({ errorLine: error }, auto.name);
     expect(mateStateChip({ ...auto, failedRun: { errorLine: error } }).row?.text).toBe(line);
     if (error !== undefined) expect(line).not.toContain(error);
   }
-  expect(mateStoppedLine(spent, auto.name)).not.toBe(mateStoppedLine(unknown, auto.name));
+  expect(mateStoppedLine({ errorLine: spent }, auto.name)).not.toBe(
+    mateStoppedLine({ errorLine: unknown }, auto.name),
+  );
+});
+
+// witness: packages/client-runtime/src/data/projections/mateStatus.ts | if (interruption != null) return mateRestartWords(mateName, interruption); → if (interruption != null && error === undefined) return mateRestartWords(mateName, interruption);
+it("PJ+2: A Mate whose run a restart cut says that restart on its menu row and its card, apart from the error line the cut left and from a run that broke off with no reason told; breaks: the card says its conversation holds the error, or no reason reported, while HQ holds the restart (2026-12-08)", () => {
+  const errorLine = "The Mate restarted. The run was cut and not continued.";
+  const interruption = {
+    turnId: TurnId.make("conversation/r/2"),
+    restart: { cause: "restarted", at: "2026-11-16T22:16:57.620Z" },
+    continuation: "manual",
+  } as const;
+  const cut = mateStoppedLine({ errorLine, interruption }, auto.name);
+  expect(mateStateChip({ ...auto, failedRun: { errorLine, interruption } }).row?.text).toBe(cut);
+  expect(cut).not.toBe(mateStoppedLine({ errorLine }, auto.name));
+  expect(cut).not.toBe(mateStoppedLine({ errorLine: undefined }, auto.name));
 });
 
 // witness: packages/client-runtime/src/data/projections/mateStatus.ts | if (work !== undefined && work.phase !== "" && (failedRun === undefined || work.readyDraft)) { → if (work !== undefined && work.phase !== "" && work.number !== undefined && (failedRun === undefined || work.readyDraft)) {

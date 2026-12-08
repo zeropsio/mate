@@ -214,7 +214,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
           waits: held,
           line:
             held ??
-            (failed ? mateStoppedLine(activity.errorLine, name) : undefined) ??
+            (failed ? mateStoppedLine(activity, name) : undefined) ??
             answerAwaitedWords(activity) ??
             activity?.snippet ??
             activity?.subject ??
@@ -261,7 +261,7 @@ function RailMateTip({ mate }: { readonly mate: RailMate }) {
   const asked = activity?.task ?? activity?.subject;
   const answer =
     mate.waits ??
-    (activity?.kind === "failed" ? mateStoppedLine(activity.errorLine, mate.name) : undefined) ??
+    (activity?.kind === "failed" ? mateStoppedLine(activity, mate.name) : undefined) ??
     activity?.question ??
     answerAwaitedWords(activity) ??
     activity?.snippet ??

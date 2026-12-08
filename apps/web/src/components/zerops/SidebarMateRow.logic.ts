@@ -423,7 +423,7 @@ export function mateRowView(
       // Its card's words for the run that broke off (`mateStoppedLine`), never a raw error.
       return view({
         kind: "words",
-        text: mateStoppedLine(activity.errorLine, name),
+        text: mateStoppedLine(activity, name),
         tone: activity.errorLine === undefined ? "muted" : "failed",
       });
     case "unread":

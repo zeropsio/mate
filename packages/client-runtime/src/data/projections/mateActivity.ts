@@ -204,10 +204,12 @@ export function projectMateActivity(input: MateActivityInput): ZeropsAgentActivi
     stopping,
     ...rest
   } = read;
+  const told = question?.interruption;
   const activity: ZeropsAgentActivity = {
     ...rest,
     subject: !working && underWay(read.kind) ? read.task : read.subject,
-    interruption: question?.interruption,
+    // The restart attention names; else, while it stands stopped, the one its words' source names.
+    ...(told === undefined && kind === "failed" ? {} : { interruption: told }),
     kind,
     status: threadStatusPill({ kind, toneId: toneIdForKind(kind) }),
     face: mateMarkStateForThread(
