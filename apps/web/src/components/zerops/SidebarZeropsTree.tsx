@@ -2662,14 +2662,18 @@ export function SidebarHqStatus({
  * (`readMenuRowsMemory`), no more than a screen holds, so the rows that replace them take their
  * places; one where nothing is remembered. They do not move: a stand-in that sweeps would run for
  * as long as HQ is slow. The boot frame (index.html) paints the same rows in the same place.
+ * Named and marked busy as the kit's `Loading` is, so assistive technology and a browser look
+ * know the Mates are still on their way.
  */
 function MenuSkeleton({ className }: { readonly className?: string | undefined }) {
   const orgId = useZeropsSessionOptional()?.activeOrganization?.id;
   const [rows] = useState(() => loadingMenuRows(orgId));
   return (
     <div
-      aria-hidden="true"
+      aria-busy="true"
+      aria-label="Mates"
       className={className}
+      role="status"
       data-zerops-surface="sidebar-environments-skeleton"
     >
       {Array.from({ length: rows }, (_, at) => (

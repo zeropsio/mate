@@ -1543,7 +1543,7 @@ const CONTROLS = new URLSearchParams(location.search).get("inset");
 
 /**
  * `?reload=1500`: a reload, as the app's menu goes through it (`menuRows`) — HQ's first answer
- * coming for that many ms, then answered; until then no row. Each
+ * coming for that many ms, then answered; until then the menu's loading rows (`MenuSkeleton`). Each
  * row's top at the first frame and once HQ answered are on `window.__menuReload`, for the audit
  * browser.
  */
@@ -1807,6 +1807,7 @@ function SidebarFrame({
               candidates={RELOAD_MS === null ? candidates : reloaded.rows}
               className="mb-2"
               complete={RELOAD_MS === null || reloaded.complete}
+              reading={RELOAD_MS !== null && !reloaded.complete}
               getActivity={coming?.activity ?? activityOfCandidate}
               getConversationsRead={(item) => item.group === "connected"}
               getComing={coming?.coming}
