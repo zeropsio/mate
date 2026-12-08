@@ -83,8 +83,8 @@ const input = (extra: Partial<MateBarInput>): MateBarInput => ({
 });
 
 describe("mateBar", () => {
-  // witness: packages/client-runtime/src/zerops/mateBar.ts | (task) => UNTAKEN.has(task.state) && (task.taker ?? null) === null, → (task) => UNTAKEN.has(task.state) || task.state === "taken",
-  it("ZV524: A Mate's app bar counts on the Board only the tasks nobody has taken; breaks: the Board's figure counts what waits on the person, or a task already taken into a Mate", () => {
+  // witness: packages/client-runtime/src/zerops/mateBar.ts | filter((task) => taskNotStarted(task)); → filter((task) => task.state === "queued" || task.state === "held");
+  it("ZV524: A Mate's app bar counts on the Board exactly the tasks the Board's Backlog files, by HQ's verdict on a task's work where HQ gives one, else by its own record, so never a task taken into a Mate; breaks: the pill says Board 2 while the Backlog shows 1, counting a queued task whose work already went live, or counts a task already taken into a Mate", () => {
     const bar = mateBar(
       input({
         tasks: [
@@ -94,6 +94,11 @@ describe("mateBar", () => {
           task("d", { state: "taken", taker: takenInto("moss-project"), startedAt: "t" }),
           task("e", { state: "done" }),
           task("f", { state: "working", taker: { kind: "pool", mateProjectId: "wren" } }),
+          // Never taken, and its linked change already went out: Live, not the Backlog.
+          task("g", {
+            state: "queued",
+            work: { key: "c:shop:26", title: "g", state: "live", stands: null },
+          }),
         ],
       }),
     );

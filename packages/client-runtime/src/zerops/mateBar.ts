@@ -24,6 +24,7 @@ import {
   type CrewLineUpReader,
 } from "./crew/crewLineUp.ts";
 import { FAILED_WORD, NEEDS_YOU_WORD } from "./phaseWords.ts";
+import { taskNotStarted } from "./work/taskWork.ts";
 import { workNeedWord } from "./work/workStep.ts";
 
 /** The two stops a Mate's own work stands at on the pill: In progress (1) and In review (2). */
@@ -44,7 +45,7 @@ export interface MateBarWork {
 /** A task of the application as the bar reads it. */
 export type MateBarTask = Pick<
   HqAppTask,
-  "id" | "title" | "state" | "startedAt" | "taker" | "change"
+  "id" | "title" | "state" | "startedAt" | "taker" | "change" | "work"
 >;
 
 /**
@@ -207,7 +208,7 @@ export type MateBarRelease =
   | { readonly kind: "failed"; readonly tag: string | null };
 
 export interface MateBar {
-  /** Tasks on the Board nobody has taken; `null` until the tasks are read. */
+  /** The tasks the Board's Backlog files (`taskNotStarted`); `null` until the tasks are read. */
   readonly board: number | null;
   /** The works at In progress, the crew's run first; `null` until every read they need is whole. */
   readonly inProgress: ReadonlyArray<MateBarRow> | null;
@@ -220,8 +221,6 @@ export interface MateBar {
   readonly release: MateBarRelease;
 }
 
-/** States of a task nobody holds, still to be done. */
-const UNTAKEN = new Set<HqAppTask["state"]>(["queued", "held"]);
 /** Where HQ's Work state stands a work on the pill. */
 const STOP_OF: Partial<Record<MateBarHqWork["state"], BarStop>> = { making: 1, checked: 2 };
 
@@ -488,9 +487,8 @@ export function mateBar(input: MateBarInput): MateBar {
         ]
       : [],
   );
-  const untaken = (tasks ?? []).filter(
-    (task) => UNTAKEN.has(task.state) && (task.taker ?? null) === null,
-  );
+  // The Board's Backlog, as the Board files it: nobody has taken a task HQ holds not started.
+  const untaken = (tasks ?? []).filter((task) => taskNotStarted(task));
   const whole = tasks !== null && works !== null && input.openWork !== null && crews !== null;
   // The row the crew's run works leads In progress.
   const runKey = runAlone[0]?.key ?? runCarrier;

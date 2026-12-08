@@ -16,11 +16,11 @@ import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import { nextOnItsMate, type HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 
+import { recordStatus } from "@t3tools/client-runtime/zerops/work/taskWork";
 import { taskChain } from "./automatedMate.logic";
 import {
   isLiveStatus,
   isStoppableStatus,
-  recordStatus,
   releasedStatus,
   taskWorkChange,
   taskWorkStanding,

@@ -49,6 +49,27 @@ export function taskWorkStep(
   return { ...step, state };
 }
 
+/**
+ * Where a task stands by its own record (`HqAppTask`), as HQ's Board says it: `review` is HQ's for a
+ * done or taken task while a change linked to it is open (`with=review`).
+ */
+export function recordStatus(task: Pick<HqAppTask, "state">): TaskStatus {
+  return task.state === "assigned" ? "starting" : task.state;
+}
+
+/**
+ * Whether nobody has started a task, as the Board files it: by HQ's verdict on its work where HQ
+ * gives one (a task never taken whose linked change went out is live, not waiting), else by its
+ * own record. Only such a task is one to give a crew.
+ */
+export function taskNotStarted(
+  task: Pick<HqAppTask, "state"> & {
+    readonly work?: Pick<NonNullable<HqAppTask["work"]>, "state"> | undefined;
+  },
+): boolean {
+  return taskWorkStep(recordStatus(task), task.work?.state).state === "notStarted";
+}
+
 /** Task receipts use the same phase heading as their lane. */
 export function taskWorkWord(step: ReturnType<typeof taskWorkStep>): string {
   if (step.state === "merged") return PHASE_WORDS.stage;
