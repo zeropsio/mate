@@ -273,6 +273,26 @@ export function MateCard({ mate }: { mate: MateRow }) { return <p>{mate.id}</p>;
   expect(checkRawReads(reads, {}, { MateRow: 1 })).toHaveLength(1);
 });
 
+// witness: scripts/check-owner-map.ts | if (key === "typeAnnotation") return false; → if (key === "typeAnnotation") return true;
+it("GA+1: A top-level binding's type annotation names the types it holds, never bindings it declares, so a plain type another binding's annotation names stays plain; breaks: a type turns raw the moment a raw value's annotation names it, and every surface that draws it is refused as a new raw read", () => {
+  const stop = "packages/client-runtime/src/zerops/stop.ts";
+  const card = "apps/web/src/components/StopCard.tsx";
+  const reads = rawReadsOf([
+    [
+      stop,
+      `import type { MateRow } from "../../../contracts/src/mate.ts";
+export interface Stop { readonly word: string }
+export const STOP_OF: Record<MateRow["id"], Stop> = {};`,
+    ],
+    [
+      card,
+      `import type { Stop } from "../../../../packages/client-runtime/src/zerops/stop.ts";
+export function StopCard({ stop }: { stop: Stop }) { return <p>{stop.word}</p>; }`,
+    ],
+  ]);
+  expect(reads.counts.get("Stop")).toBeUndefined();
+});
+
 // witness: scripts/check-owner-map.ts | path.startsWith("apps/mobile/src/"); → false;
 it("GA43: A file that contains JSX is a UI file wherever it is; a mobile file is a UI file; breaks: a component outside the web's screen folders or a mobile screen reads raw data unseen", () => {
   const read = (from: string) =>

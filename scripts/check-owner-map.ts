@@ -490,6 +490,8 @@ function declaresSchema(parsed: Parsed, source: string): boolean {
 
 function bindingNames(pattern: AstNode, names: string[] = []): string[] {
   walk(pattern, (node, parent, key) => {
+    // A binding's type annotation names the types it holds, not bindings it declares.
+    if (key === "typeAnnotation") return false;
     if (node.type === "Identifier" && !(key === "key" && parent?.shorthand !== true))
       names.push(node.name as string);
     return node.type !== "AssignmentPattern" || key !== "right";
