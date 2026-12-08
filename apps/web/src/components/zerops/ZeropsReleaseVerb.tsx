@@ -1,4 +1,6 @@
-import type { AppWorkRead } from "@t3tools/client-runtime/data";
+import { projectRelease } from "@t3tools/client-runtime/data";
+import { Atom } from "effect/reactivity";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useCallback, useMemo } from "react";
 import { flowVerbKey, flowVerbLabel } from "@t3tools/client-runtime/zerops";
@@ -7,37 +9,40 @@ import { useFlowVerbs } from "~/zerops/flowVerbs";
 import { REVIEW_RELEASE_LABEL, useOpenReview } from "~/zerops/review";
 import { Button } from "../ui/button";
 
-/** The release the flow offers on a group, read the way the menu row reads it. */
-export function useReleaseOffer(groupId: string, standing?: ProductionStandingInput): ReleaseOffer {
-  return useReleaseOfferFromWork(groupId, useAppWork(groupId), standing);
-}
+const NO_RELEASE = Atom.make(projectRelease.unread);
 
-export function useReleaseOfferFromWork(
-  groupId: string,
-  work: AppWorkRead,
-  standing: ProductionStandingInput | undefined,
-): ReleaseOffer {
+/**
+ * The next release of a group as HQ's navigation offers it (`projectRelease`): one offered state
+ * and one count for the menu, the pill and the Work panel. Which work it carries is Work's
+ * (`release.carries`).
+ */
+export function useReleaseOffer(groupId: string, standing?: ProductionStandingInput): ReleaseOffer {
   const { pending } = useFlowVerbs();
   const openReview = useOpenReview();
+  const orgId = useAccountOrgId();
+  const release = useProjection(
+    projectRelease,
+    orgId === null || groupId === "" ? null : { orgId, appId: groupId },
+    NO_RELEASE,
+  );
+  const carriedKeys = useAppWork(groupId || null).answer?.release.carries;
   const onReview = useCallback(
     (from: HTMLElement) => {
       openReview({ kind: "release", groupId }, { from });
     },
     [groupId, openReview],
   );
-  const answer = work.answer?.release;
-  const carriedKeys = answer?.carries;
   const carried = useMemo(
     () => (carriedKeys == null ? undefined : new Set(carriedKeys)),
     [carriedKeys],
   );
-  const inFlight = answer?.inFlight ?? standing?.inFlight ?? undefined;
+  const inFlight = release.inFlight ?? standing?.inFlight ?? undefined;
   return {
-    offered: work.releaseAction === "release",
-    reason: answer === undefined || answer.gate === "open" ? undefined : "Release is unavailable",
+    offered: release.offered,
+    reason: release.refused ? "Release is unavailable" : undefined,
     releasing: inFlight !== undefined || pending.has(flowVerbKey({ kind: "release", groupId })),
-    tag: answer?.tag ?? undefined,
-    carries: answer?.carries?.length,
+    tag: release.suggestion ?? undefined,
+    carries: release.known ? release.count : undefined,
     carried,
     inFlight,
     standing,
@@ -83,8 +88,8 @@ export interface ReleaseOffer {
   /** The version it would cut, where the flow suggested one. */
   readonly tag: string | undefined;
   /**
-   * How many pieces of merged work it puts live, as HQ's application work counts them
-   * (`release.carries`); `undefined` while HQ has not said.
+   * How many changes it puts live, as HQ's release offer counts them (`projectRelease`): the one
+   * count of a release; `undefined` while HQ has not said.
    */
   readonly carries?: number | undefined;
   /** The work it carries, by work key (`changeWorkKey`); `undefined` while HQ has not said. */

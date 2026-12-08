@@ -1,0 +1,80 @@
+/**
+ * An application's next release as HQ's navigation offers it (`releaseOffer`): whether the reader
+ * may release now, how many changes it carries and the release on its way. The one home of
+ * `project.release` on the web; the menu, the pill, the Work panel and the review read it.
+ *
+ * @module data/projections/project/projectRelease
+ */
+import { hqAppsScope } from "../../families/hqNavigation.ts";
+import type { Projection, ProjectionReads } from "../../store.ts";
+import { sameValue } from "../equal.ts";
+
+export interface ProjectReleaseRead {
+  /** HQ said of the application's next release (its `releaseOffer` is present). */
+  readonly known: boolean;
+  /** HQ's gate lets the reader release now and no release is on its way. */
+  readonly offered: boolean;
+  /** HQ's gate is closed for the reader: the release is not theirs to make now. */
+  readonly refused: boolean;
+  /** How many changes the next release carries (HQ's `summary.changeCount`). */
+  readonly count: number;
+  /** The release on its way to production, by its tag. */
+  readonly inFlight: string | null;
+  /** The version HQ suggests the next release cuts. */
+  readonly suggestion: string | null;
+}
+
+const UNREAD: ProjectReleaseRead = {
+  known: false,
+  offered: false,
+  refused: false,
+  count: 0,
+  inFlight: null,
+  suggestion: null,
+};
+
+function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
+  const app = read.fact("hqApp", appId);
+  // Until HQ said of the application, or while it offers no release, nothing is offered: `known` says which.
+  if (app.kind !== "known") return UNREAD;
+  const offer = app.value.releaseOffer;
+  if (offer == null) return UNREAD;
+  return {
+    known: true,
+    offered: offer.gate.allow && offer.inFlight === null,
+    refused: !offer.gate.allow,
+    count: offer.summary.changeCount,
+    inFlight: offer.inFlight,
+    suggestion: offer.suggestion,
+  };
+}
+
+/**
+ * Facts `project.release` · May the reader release this application now, and what does it carry?
+ * · Demand: navigation (key: the organization and the application).
+ */
+export const projectRelease = {
+  name: "projectRelease",
+  keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
+  derive: (read, { appId }) => releaseOf(read, appId),
+  equals: sameValue,
+  /** What a surface draws before an account or an organization is in view. */
+  unread: UNREAD,
+} satisfies Projection<{ readonly orgId: string; readonly appId: string }, ProjectReleaseRead> & {
+  readonly unread: ProjectReleaseRead;
+};
+
+/**
+ * View: the organization's applications whose next release the reader may make now, each with
+ * its count — offers, never waits on them. Demand: navigation (key: the organization).
+ */
+export const releaseOffers: Projection<string, ReadonlyArray<readonly [string, number]>> = {
+  name: "releaseOffers",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) =>
+    read.members(hqAppsScope(orgId)).ids.flatMap((appId) => {
+      const release = releaseOf(read, appId);
+      return release.offered ? [[appId, release.count] as const] : [];
+    }),
+  equals: sameValue,
+};

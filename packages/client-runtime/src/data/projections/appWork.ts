@@ -1,8 +1,6 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-import { releasePermission } from "@t3tools/shared/zeropsPermissions";
 import { APP_WORK_PROTOCOL } from "@t3tools/shared/hqStream";
 import { changeWorkKey, workReference, type HqWork, type HqWorkRow } from "@t3tools/shared/hqWork";
-import { mayCreateProjects } from "@t3tools/shared/zeropsRoles";
 import type { ChangeLink, HqChange } from "@t3tools/shared/hqChanges";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 
@@ -10,23 +8,15 @@ import { changePastActor, stageWorkStatus } from "../../zerops/changeStatus.ts";
 import type { FlowPullRequest } from "../../zerops/projectFlow.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { changeReadOwner } from "../families/hqChangeRead.ts";
-import { hqAppsScope, type HqAppValue } from "../families/hqNavigation.ts";
 import { hqProtocolOf } from "../families/hqProtocol.ts";
-import type { Projection, ProjectionReads } from "../store.ts";
+import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { scopeFreshness } from "./freshness.ts";
 import { hqAppDetail } from "./hqAppDetail.ts";
 import { hqChangeMetadata } from "./hqChangeMetadata.ts";
 import { hqMateOverview } from "./hqMates.ts";
 import { mateRow } from "./mate/index.ts";
-import {
-  applicationFacts,
-  applicationProjects,
-  decided,
-  livePermissionFacts,
-} from "./permissionFacts.ts";
 import { zeropsPeople, zeropsViewerId } from "./zeropsPeople.ts";
-import { platformMembership } from "./platformCapabilities.ts";
 
 export type AppWorkRow = Omit<HqWorkRow, "state"> & {
   readonly state: HqWorkRow["state"] | "unknown";
@@ -70,8 +60,6 @@ function unreadRow(key: string, live?: HqWork["live"]): AppWorkRow {
 export interface AppWorkRead {
   readonly answer?: HqWork;
   readonly rows: ReadonlyMap<string, AppWorkRow>;
-  readonly releaseAction?: "release" | "put-live";
-  readonly mayRelease?: boolean;
   readonly unavailable: boolean;
   readonly reconnecting: boolean;
 }
@@ -177,66 +165,6 @@ export function appWorkActiveRows(work: AppWorkRead) {
     notStarted: appWorkRows(work, work.answer?.notStarted),
   };
 }
-
-/** The application's facts, and whether the viewer may release it to its production now. */
-function releaseStanding(read: ProjectionReads, orgId: string, app: HqAppValue) {
-  const facts = applicationFacts(
-    app,
-    (app.projectIds ?? []).map((projectId) => ({ projectId, kind: "" })),
-  );
-  const mayRelease =
-    facts.production === null
-      ? undefined
-      : decided(livePermissionFacts(read, orgId), applicationProjects(facts), (role) =>
-          releasePermission(role, facts.projectIds, facts.production, facts.mergers),
-        )?.allow;
-  return { facts, mayRelease };
-}
-
-/** The application Work's release action and the reader's permission for it, read independently of its rows. */
-function appWorkRelease(read: ProjectionReads, orgId: string, appId: string) {
-  const summary = read.fact("hqAppWork", appWorkRecordId(appId, "work"));
-  if (summary.kind !== "known" || summary.value.kind !== "summary") return undefined;
-  const { candidate, gate, reason } = summary.value.value.release;
-  const app = read.fact("hqApp", appId);
-  if (app.kind !== "known" || candidate === null) return undefined;
-
-  const standing = releaseStanding(read, orgId, app.value);
-  const { facts } = standing;
-  let releaseAction: AppWorkRead["releaseAction"];
-  let mayRelease: boolean | undefined;
-  if (gate === "open" && facts.production !== null) {
-    mayRelease = standing.mayRelease;
-    if (mayRelease === true) releaseAction = "release";
-  } else if (reason === "first-setup" && facts.production === null) {
-    const { viewer } = platformMembership.derive(read, orgId);
-    mayRelease = viewer === undefined ? undefined : mayCreateProjects(viewer);
-    if (mayRelease === true) releaseAction = "put-live";
-  }
-  return { releaseAction, mayRelease };
-}
-
-/**
- * The applications whose next release the viewer may make now, each with how many changes it
- * carries: offers, never waits on them. Read from navigation's `releaseOffer` — its gate, its
- * release in flight and its summary's count, HQ's offer for every application — so the menu and
- * the overview hold no application's Work for it.
- */
-export const releaseOffers: Projection<string, ReadonlyArray<readonly [string, number]>> = {
-  name: "releaseOffers",
-  keyOf: (orgId) => orgId,
-  derive: (read, orgId) =>
-    read.members(hqAppsScope(orgId)).ids.flatMap((appId) => {
-      const app = read.fact("hqApp", appId);
-      if (app.kind !== "known") return [];
-      const offer = app.value.releaseOffer;
-      if (offer == null || !offer.gate.allow || offer.inFlight !== null) return [];
-      return releaseStanding(read, orgId, app.value).mayRelease === true
-        ? [[appId, offer.summary.changeCount] as const]
-        : [];
-    }),
-  equals: sameValue,
-};
 
 /** HQ's verdict on a named change's Work, as its own record carries it: its title and standing. */
 export type NamedWork = NonNullable<HqChange["work"]>;
@@ -382,7 +310,6 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
         });
       }
 
-      const { releaseAction, mayRelease } = appWorkRelease(read, orgId, appId) ?? {};
       const admitted = (keys: ReadonlyArray<string>) => keys.filter((key) => !withdrawn.has(key));
       return {
         answer:
@@ -403,8 +330,6 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
                 },
               },
         rows,
-        ...(releaseAction === undefined ? {} : { releaseAction }),
-        ...(mayRelease === undefined ? {} : { mayRelease }),
         unavailable,
         reconnecting: freshness.reconnecting,
       };
