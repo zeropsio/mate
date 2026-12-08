@@ -1425,7 +1425,7 @@ export function ChangeReviewView({
       : {
           stops: stopAt.stops.map((stop) => stop.name),
           at,
-          tone: workLineTone(at, {
+          tone: workLineTone({
             waits,
             failed: copy.tone === "failed" || hold?.failed === true,
           }),

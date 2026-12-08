@@ -9,11 +9,24 @@ import {
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
-import { Dot, type DotTone } from "./dot";
+import { Dot } from "./dot";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./tooltip";
 
-/** A stop's ink: the dot tones but `current`, which only a corner mark takes. */
-export type StopsTone = Exclude<DotTone, "current">;
+/**
+ * What a line says over its phase: `danger` where it failed, `warning` where it waits on the
+ * reader; any other tone leaves the lit stop in its phase ink (`litInk`).
+ */
+export type StopsTone = "neutral" | "warning" | "danger";
+
+/**
+ * The lit stop's ink, on a work's line of the ladder stops (`at` 0 is In progress): the failed or
+ * the attention ink where its tone says so, else the one phase ink of the stop it stands at.
+ */
+export function litInk(at: number, tone: StopsTone): string {
+  if (tone === "danger") return TONE_INK.failed;
+  if (tone === "warning") return TONE_INK.attention;
+  return STOP_INK[Math.min(Math.max(at + 1, 1), 4) as StopIndex];
+}
 
 /** The track between two stops: walked, or still ahead. */
 function Track({ walked }: { readonly walked: boolean }) {
@@ -37,14 +50,16 @@ function Mark({
   readonly tone: StopsTone;
   readonly pulse: boolean;
 }) {
-  if (index === at) return <Dot pulse={pulse} size="md" tone={tone} />;
+  if (index === at)
+    return <Dot className={litInk(at, tone)} pulse={pulse} size="md" tone="current" />;
   return index < at ? <Dot size="sm" tone="neutral" /> : <Dot hollow size="sm" tone="neutral" />;
 }
 
 /**
- * A thing's way through a fixed run of stops, drawn as one line: the stops it passed filled, the
- * one it stands at lit in its state's tone (breathing while work runs there, still with reduced
- * motion), those still ahead hollow. Each mark names its stop on hover; `labelled` names every
+ * A work's way through the ladder stops (`STOP_WORDS`, or its first three where nothing goes
+ * live), drawn as one line: the stops it passed filled, the one it stands at lit in that stop's
+ * phase ink, or the failed or attention ink its tone says (breathing while work runs there, still
+ * with reduced motion), those still ahead hollow. Each mark names its stop on hover; `labelled` names every
  * stop under its mark instead, where there is room (an opened panel), the one it stands at in the
  * attention ink where it waits on the reader (`warning`); `said` names the whole line
  * in one tooltip instead, where a row has room for no more (a list row: where it stands, whose,
@@ -301,7 +316,7 @@ function LabelledStops({
           style={placed(at, count)}
         >
           <span className="flex size-2 items-center justify-center">
-            <Dot pulse={pulse} size="md" tone={tone} />
+            <Dot className={litInk(at, tone)} pulse={pulse} size="md" tone="current" />
           </span>
         </span>
       )}

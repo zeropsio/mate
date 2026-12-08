@@ -74,8 +74,8 @@ at Merged, Production at Live.
   release by its version and lists the #N of the changes it carries. The one rule is
   `showsWorkNumber`, and the one format `WORK_CARD_WORDS.number`, in `phaseWords.ts`.
 - Each of the four stops has one colour, its phase ink, from one owner, `stopInk` in the web's
-  `components/ui/stops.tsx`: the stop glyph and the #N beside it wear it on every surface that
-  shows a phase. Only the failed ink and the reader's attention ink stand over it.
+  `components/ui/stops.tsx`: the stop glyph, a ladder's lit stop and the #N beside them wear it
+  on every surface that shows a phase. Only the failed ink and the reader's attention ink stand over it.
 
 The shared runtime terms — project, thread, turn and provider — live in the
 [internal glossary](../glossary.md). User-facing words live in the [design guide](design-system.md).

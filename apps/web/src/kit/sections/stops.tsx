@@ -18,17 +18,17 @@ function StopsSpecimens() {
           <Specimen label="at={-1}" note="Backlog">
             <Stops at={-1} stops={STOP_WORDS} words="2nd in line" />
           </Specimen>
-          <Specimen label='at={0} tone="info" pulse' note="Work running at the stop">
-            <Stops at={0} pulse stops={STOP_WORDS} tone="info" words="Sol is at work" />
+          <Specimen label="at={0} pulse" note="Work running at the stop, in its phase ink">
+            <Stops at={0} pulse stops={STOP_WORDS} words="Sol is at work" />
           </Specimen>
           <Specimen label='at={1} tone="warning" strong' note="It waits on the reader">
             <Stops at={1} stops={STOP_WORDS} strong tone="warning" words="Needs you" />
           </Specimen>
-          <Specimen label='at={3} tone="success"' note="The last stop">
-            <Stops at={3} stops={STOP_WORDS} tone="success" words="Live" />
+          <Specimen label="at={3}" note="The last stop, in Live's ink">
+            <Stops at={3} stops={STOP_WORDS} words="Live" />
           </Specimen>
           <Specimen label="Three stops" note="A run that ends a stop earlier">
-            <Stops at={2} stops={STOP_WORDS.slice(0, 3)} tone="success" words="Merged" />
+            <Stops at={2} stops={STOP_WORDS.slice(0, 3)} words="Merged" />
           </Specimen>
         </SpecimenGrid>
       </SpecimenBlock>
@@ -80,7 +80,7 @@ function StopsSpecimens() {
         <SpecimenGrid size="md">
           <Specimen label="labelled" note="An opened task's head">
             <div className="w-80">
-              <Stops at={2} labelled stops={STOP_WORDS} tone="info" />
+              <Stops at={2} labelled stops={STOP_WORDS} />
             </div>
           </Specimen>
         </SpecimenGrid>

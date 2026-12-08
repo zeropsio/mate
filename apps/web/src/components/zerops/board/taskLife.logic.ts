@@ -48,8 +48,11 @@ const A_PERSON = "a person";
 /** A held task's words while the tasks it needs still run. */
 const WAITS_FOR_OTHERS = "Waits for other tasks";
 
-/** A stop's ink: grey at rest, blue at work or to look at, green landed, amber for the reader, red failed. */
-export type TaskLifeTone = "neutral" | "info" | "success" | "warning" | "danger";
+/**
+ * What a task's line says over its stop's phase ink (`StopsTone`): amber where it waits on the
+ * reader, red where it failed; otherwise its stop wears its phase ink.
+ */
+export type TaskLifeTone = "neutral" | "warning" | "danger";
 
 /**
  * A proposal its Mate made in a conversation, before the Board holds it: still asked, its put
@@ -315,10 +318,10 @@ function standingOf(
   // Merged: its change, and where it stands on Stage; a failed Stage build in the failure's ink.
   const merged = (fact: string | null): Pick<Standing, "fact" | "tone"> =>
     stage === null || stage === undefined
-      ? { fact, tone: "success" }
+      ? { fact, tone: "neutral" }
       : {
           fact: change === null ? stage.words : `${change} · ${stage.words}`,
-          tone: stage.failed ? "danger" : "success",
+          tone: stage.failed ? "danger" : "neutral",
         };
   const name = holder ?? (row.holder?.kind === "pool" ? row.holder.name : row.holder?.mate) ?? null;
   const mate = name ?? "Its Mate";
@@ -378,11 +381,11 @@ function standingOf(
     case "review":
       return row.linkedStanding === "checked"
         ? { words: WORK_CARD_WORDS.readyToMerge, fact: change, standing: true }
-        : { words: WORK_CARD_WORDS.readyToAccept, tone: "info", fact: change, standing: true };
+        : { words: WORK_CARD_WORDS.readyToAccept, tone: "neutral", fact: change, standing: true };
     case "stopping":
       return { words: "Stopping", tone: "neutral", fact: null };
     case "starting":
-      return { words: `${mate} is starting`, tone: "info", pulse: true, fact: null };
+      return { words: `${mate} is starting`, tone: "neutral", pulse: true, fact: null };
     case "taken":
     case "working": {
       const crew = row.crew;
@@ -390,7 +393,7 @@ function standingOf(
         const taker = row.holder?.kind === "person" ? row.holder.name : null;
         switch (crew.state) {
           case "working":
-            return { words: "Crew at work", tone: "info", pulse: true, fact: null };
+            return { words: "Crew at work", tone: "neutral", pulse: true, fact: null };
           case "waiting":
             return taker === "you"
               ? {
@@ -430,14 +433,14 @@ function standingOf(
       if (atWork)
         return {
           words: `${mate} is at work`,
-          tone: "info",
+          tone: "neutral",
           pulse: true,
           fact: spentSoFar(row.cost),
         };
       const who = whose(row.holder, holder);
       return {
         words: who === null ? "Taken" : `With ${who}`,
-        tone: "info",
+        tone: "neutral",
         fact: null,
       };
     }
@@ -451,14 +454,14 @@ function standingOf(
         ),
       };
     case "live":
-      return { words: "Live", tone: "success", fact: change };
+      return { words: "Live", tone: "neutral", fact: change };
     case "merged":
     case "final":
       return { words: "Merged", ...merged(change) };
     case "closed":
       return { words: DROPPED_WORD, tone: "neutral", fact: row.why };
     case "done":
-      return { words: WORK_ENDED_WORD, tone: "success", fact: null };
+      return { words: WORK_ENDED_WORD, tone: "neutral", fact: null };
     case "failed":
       return { words: FAILED_WORD, tone: "danger", fact: row.why };
     case "stopped":
@@ -512,7 +515,7 @@ export function taskLife(input: TaskLifeInput): TaskLife {
     phase: WORK_PHASE[row.work],
     outcome: row.work === "ended" ? taskOutcome(row.status, row.why, row.time, row.endedAt) : null,
     words: standing.words,
-    tone: standing.tone ?? workLineTone(line.at, { waits: standing.yours === true, failed: false }),
+    tone: standing.tone ?? workLineTone({ waits: standing.yours === true, failed: false }),
     pulse: standing.pulse === true,
     yours: standing.yours === true,
     waiting: standing.waiting === true,

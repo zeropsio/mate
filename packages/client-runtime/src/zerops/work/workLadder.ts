@@ -264,15 +264,16 @@ export function workLine(state: WorkState, goesLive: boolean) {
 }
 
 /**
- * The tone a work's line is lit in at its stop: the attention ink while it waits on the
- * reader, failed where it failed, quiet before anyone took it, done from Merged on, else busy.
+ * What a work's line says over the phase ink of its stop: the attention ink while it waits on the
+ * reader, failed where it failed; otherwise nothing, and the stop wears its phase ink.
  */
-export function workLineTone(
-  at: number,
-  { waits, failed }: { readonly waits: boolean; readonly failed: boolean },
-): "neutral" | "info" | "success" | "warning" | "danger" {
+export function workLineTone({
+  waits,
+  failed,
+}: {
+  readonly waits: boolean;
+  readonly failed: boolean;
+}): "neutral" | "warning" | "danger" {
   if (failed) return "danger";
-  if (waits) return "warning";
-  if (at < 0) return "neutral";
-  return at >= 2 ? "success" : "info";
+  return waits ? "warning" : "neutral";
 }

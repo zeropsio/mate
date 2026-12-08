@@ -27,7 +27,7 @@ import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSte
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
-import { Stops, type StopsTone } from "~/components/ui/stops";
+import { litInk, Stops, type StopsTone } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
@@ -288,6 +288,17 @@ function WorkMenu({ items }: { readonly items: ReadonlyArray<WorkSheetMenuItem> 
   );
 }
 
+/**
+ * The ink of the stop its sheet's line lights (`litInk`), which the change's #N in its facts wears;
+ * none where the sheet draws no line.
+ */
+const SheetPhaseInk = createContext<string | undefined>(undefined);
+
+/** The ink the change's #N wears in its sheet's facts: its line's lit stop's. */
+export function useSheetPhaseInk(): string | undefined {
+  return useContext(SheetPhaseInk);
+}
+
 export function WorkSheet({
   frame = "sheet",
   title,
@@ -372,7 +383,9 @@ export function WorkSheet({
       )}
       {taskState}
       {holders === undefined ? null : (
-        <div className="flex min-w-0 items-center gap-2.5">{holders}</div>
+        <SheetPhaseInk.Provider value={line === undefined ? undefined : litInk(line.at, line.tone)}>
+          <div className="flex min-w-0 items-center gap-2.5">{holders}</div>
+        </SheetPhaseInk.Provider>
       )}
     </header>
   );

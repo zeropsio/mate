@@ -36,11 +36,14 @@ import { ProcessBlock } from "./ProcessBlock";
 
 const NO_MENU: ReadonlyArray<WorkCardMenuItem> = [];
 
-/** The ink of the stop a work or a task's chapter stands at on its line. */
+/**
+ * What a work's or a task chapter's line says over its stop's phase ink: the attention ink where
+ * it waits on the reader, the failed ink where it failed; any other standing keeps the phase ink.
+ */
 export const STOPS_TONE: Readonly<Record<ChapterStanding["tone"], StopsTone>> = {
-  busy: "info",
+  busy: "neutral",
   attention: "warning",
-  ok: "success",
+  ok: "neutral",
   quiet: "neutral",
   failed: "danger",
 };

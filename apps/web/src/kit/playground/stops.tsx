@@ -7,8 +7,6 @@ import { variantsOf } from "../specimenLabel";
 const AT = ["-1", "0", "1", "2", "3"] as const;
 const TONES = variantsOf<StopsTone>({
   neutral: true,
-  info: true,
-  success: true,
   warning: true,
   danger: true,
 });
@@ -19,7 +17,11 @@ export default definePlayground({
   imports: 'import { Stops } from "~/components/ui/stops";',
   controls: {
     at: { kind: "enum", options: AT, note: "the stop it stands at; -1 before the first" },
-    tone: { kind: "enum", options: TONES, note: "its state's ink at that stop" },
+    tone: {
+      kind: "enum",
+      options: TONES,
+      note: "the failed or waiting ink over the stop's phase ink",
+    },
     pulse: { kind: "boolean", note: "breathes while work runs there" },
     strong: { kind: "boolean", note: "its words wait on the reader" },
     labelled: { kind: "boolean", note: "every stop named under its mark" },
@@ -27,7 +29,7 @@ export default definePlayground({
   },
   initial: {
     at: "0",
-    tone: "info",
+    tone: "neutral",
     pulse: true,
     strong: false,
     labelled: false,
