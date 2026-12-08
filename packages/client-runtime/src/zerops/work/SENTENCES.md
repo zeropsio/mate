@@ -69,7 +69,6 @@ next: WSA163
 - WSA85 — A release sees Git Stage CI only when that Stage carries every repository and commit in the release
 - WSA86 — Places word a structured operation failure through the operation's own reason
 - WSA152 — A place's line stands at its first serving address in the projection's order, a stage's as production's; breaks: Places and the navigation show one stage at two different addresses
-- WSA88 — Board Work retains its HQ lane and shares waiting groups across equivalent cells
 - WSA89 — Unknown Work carries no presses even when an older Ready read still has offers
 - WSA90 — Merged Work reads a Git Stage check only for its own repository and commit
 - WSA95 — A Down or Stopped Production line keeps its status and names the in-flight release and its requester beneath it

@@ -155,10 +155,6 @@
       "types": "./src/zerops/index.ts",
       "default": "./src/zerops/index.ts"
     },
-    "./zerops/work/boardWorkPlacement": {
-      "types": "./src/zerops/work/boardWorkPlacement.ts",
-      "default": "./src/zerops/work/boardWorkPlacement.ts"
-    },
     "./zerops/work/changeCard": {
       "types": "./src/zerops/work/changeCard.ts",
       "default": "./src/zerops/work/changeCard.ts"

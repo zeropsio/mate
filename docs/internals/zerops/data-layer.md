@@ -353,8 +353,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   It reads each Mate's selected Work and the ask for that key from the same answer. The Mate menu
   line and the composer's Work row both use `workStep`. The release row uses the current offer
   and its carried keys to show the reader's work with this Mate.
-- The Board, overview, menu, composer and chat outcome use the Work words from `workStep`.
-  `boardWorkPlacement` takes its lane from HQ's Work state and its group from the Work cell.
+- The Board, overview, menu, composer and chat outcome use the Work words from `workStep`. The
+  Board's open lanes are HQ's Work state.
 - Boxed work is drawn once. A clash keeps HQ's lane and has its own cell without adding to the
   In review count. Disconnected works in one repository share a row and reconnect step. Outside
   Production opens the Merged lane as a closed In main fold. Live groups follow HQ's release
