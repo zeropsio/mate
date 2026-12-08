@@ -255,7 +255,7 @@ export interface ChapterStanding {
   readonly tone: WorkStanding["tone"] | "quiet";
   readonly pulse: boolean;
   readonly waits: boolean;
-  /** Whether its line has a Live stop (`workLiveStop`); none where no change stands for it. */
+  /** Whether its line has a Live stop (`workLiveStop`). */
   readonly liveStop?: boolean | undefined;
 }
 
@@ -263,16 +263,21 @@ export interface ChapterStanding {
  * Where a task's chapter stands: the moment of the change HQ links to the task, as that change's
  * card says it (`workStanding`), once the change is read; until then, what the task's own record
  * says. So the head and its capsule read Ready to accept over a card that waits for Accept, never
- * the Board lane's In progress.
+ * the Board lane's In progress. Its line has a Live stop where HQ says the task's work can reach
+ * Production (`workLiveStop`): the change's own answer once it is read, else the `reach` on the
+ * task's record, which HQ gives a task with no change too.
  */
 export function chapterStanding(
   change: WorkProcess | null,
   record: ChapterStanding | null,
   reader: ProcessReader,
+  reach: HqWorkReach | undefined,
 ): ChapterStanding | null {
-  return change === null || (record !== null && (record.stop === null || record.tone === "failed"))
-    ? record
-    : workStanding(change, reader);
+  if (change !== null && (record === null || (record.stop !== null && record.tone !== "failed")))
+    return { ...workStanding(change, reader), liveStop: change.liveStop === true };
+  return record === null
+    ? null
+    : { ...record, liveStop: workLiveStop(record.stop === 4 ? "live" : undefined, reach) };
 }
 
 /** How the card runs what HQ asks of the reader; its label is the ask's press (`WORK_ASK_PRESSES`). */

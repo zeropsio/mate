@@ -54,6 +54,8 @@ export interface TaskSession {
   /** Not known: nothing is said. */
   readonly status: TaskStatus | null;
   readonly linkedStanding?: WorkState | undefined;
+  /** Whether HQ says the task's work can reach Production, on its record; absent: not said. */
+  readonly reach?: NonNullable<HqAppTask["work"]>["reach"];
   readonly detail?: string | null | undefined;
   readonly endedAt?: string | undefined;
   /** HQ's task, to stop it by. */
@@ -168,6 +170,7 @@ export function taskSession(input: TaskSessionInput): TaskSession {
   return {
     status: shown,
     ...(linkedStanding === undefined ? {} : { linkedStanding }),
+    ...(record?.work?.reach === undefined ? {} : { reach: record.work.reach }),
     ...(record?.detail == null ? {} : { detail: record.detail }),
     ...(endedAt == null ? {} : { endedAt }),
     ...(briefQueued ? { briefQueued: true as const } : {}),

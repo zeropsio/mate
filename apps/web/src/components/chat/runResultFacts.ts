@@ -310,7 +310,6 @@ export function useChangeMoment(
 ): {
   readonly process: WorkProcess | null;
   readonly reader: ProcessReader;
-  readonly liveStop: boolean;
 } {
   const projectId = useMateOfEnvironment(environmentId)?.projectId;
   const { project, groupId } = useMateGroup(projectId);
@@ -345,8 +344,7 @@ export function useChangeMoment(
     () => ({ person, now, clock: clock ?? ((iso) => iso) }),
     [clock, now, person],
   );
-  // Without a change HQ has said nothing of its reach: its line has no Live stop.
-  return { process, reader, liveStop: process?.liveStop === true };
+  return { process, reader };
 }
 
 const NO_READER: ProcessPerson = { id: "", name: "You" };

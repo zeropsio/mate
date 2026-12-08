@@ -268,7 +268,7 @@ it("WSA125: An accepted change HQ says no longer builds on main stops at its fai
   }
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | return change === null || (record !== null && (record.stop === null || record.tone === "failed")) → return change === null || record !== null
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | if (change !== null && (record === null || (record.stop !== null && record.tone !== "failed"))) → if (change !== null && record === null)
 it("WSA126: A task chapter reads its linked change's phase and words while open. A task outcome or failure keeps its own standing", () => {
   // What the Board lane said of the task live: In progress, its Mate at work.
   const lane: ChapterStanding = {
@@ -309,9 +309,40 @@ it("WSA126: A task chapter reads its linked change's phase and words while open.
   ] as const;
   for (const { change, at } of cases) {
     const process = change === null ? null : changeWorkProcess({ mate: lark, owner: dana }, change);
-    const standing = chapterStanding(process, lane, reader(dana));
+    const standing = chapterStanding(process, lane, reader(dana), undefined);
     expect([standing?.stop, standing?.word, standing?.tone]).toEqual(at);
   }
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | : { ...record, liveStop: workLiveStop(record.stop === 4 ? "live" : undefined, reach) }; → : { ...record, liveStop: workLiveStop(undefined, undefined) };
+it("WSA+1: A task's chapter heading has a Live stop wherever HQ says its work can reach Production, from its change once read and from its own record before, and keeps it at Live; breaks: an In progress task with no Draft yet draws 3 stops where its Board sheet draws 4, or a live task's heading drops the Live stop it stands at", () => {
+  const record = (stop: 1 | 4): ChapterStanding => ({
+    stop,
+    word: stop === 1 ? "In progress" : "Live",
+    tone: stop === 1 ? "busy" : "ok",
+    pulse: false,
+    waits: false,
+  });
+  const reaches = { production: true } as const;
+  const making = changeWorkProcess(
+    { mate: lark, owner: dana },
+    {
+      number: 23,
+      work: "making",
+      check: [],
+      merger: { kind: "person", person: dana },
+      reach: reaches,
+    },
+  );
+  const cases = [
+    { change: null, at: record(1), reach: reaches, live: true },
+    { change: null, at: record(1), reach: { production: false }, live: false },
+    { change: null, at: record(1), reach: undefined, live: false },
+    { change: null, at: record(4), reach: undefined, live: true },
+    { change: making, at: record(1), reach: undefined, live: true },
+  ] as const;
+  for (const { change, at, reach, live } of cases)
+    expect(chapterStanding(change, at, reader(dana), reach)?.liveStop).toBe(live);
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |       if (change.checkRuns === true && change.hold === undefined && change.merging !== true) →       if (false)

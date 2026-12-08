@@ -583,14 +583,14 @@ function useChapterStanding(
   session: TaskSession,
   environmentId: EnvironmentId,
 ): { readonly standing: ChapterStanding | null; readonly worked: boolean } {
-  const { process, reader, liveStop } = useChangeMoment(environmentId, session.change);
-  return useMemo(() => {
-    const standing = chapterStanding(process, taskRecordStanding(session), reader);
-    return {
-      standing: standing === null ? null : { ...standing, liveStop },
+  const { process, reader } = useChangeMoment(environmentId, session.change);
+  return useMemo(
+    () => ({
+      standing: chapterStanding(process, taskRecordStanding(session), reader, session.reach),
       worked: process !== null,
-    };
-  }, [liveStop, process, reader, session]);
+    }),
+    [process, reader, session],
+  );
 }
 
 /**
