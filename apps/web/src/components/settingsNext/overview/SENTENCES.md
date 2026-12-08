@@ -1,4 +1,4 @@
-next: SNPA18
+next: SNPA20
 
 - SNPA11 — A Settings Overview Mate card opens that Mate's detail using its key.
 - SNPA1 — Project Overview offers the first next step in priority order only when the viewer can act on it.
@@ -13,3 +13,5 @@ next: SNPA18
 - SNPA14 — One Overview Code row lists the repositories and opens the same project's Code tab.
 - SNPA16 — An Overview step opens the named task or change sheet on its project's Board.
 - SNPA17 — A Settings Overview Mate card opens its own Draft where that answers, else its Preview, and offers no draft while neither answers.
+- SNPA18 — Overview lists its places in the order work moves through them: Dev, then each Stage, then Production; breaks: Production stands above the Stage that feeds it
+- SNPA19 — The Overview's Dev row names the project's Mates and its open Drafts, says what Dev cost over the last 30 days and opens Places; a cost not known stands absent, never as zero; breaks: a viewer without billing reads $0.00 for Dev

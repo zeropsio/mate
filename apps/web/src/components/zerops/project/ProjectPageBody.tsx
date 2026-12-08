@@ -1,10 +1,14 @@
 import { Link } from "@tanstack/react-router";
+import type { PlaceTotals } from "@t3tools/client-runtime/data";
+import { PHASE_WORDS, PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { formatUsd } from "@t3tools/shared/usageFormat";
 import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
 import { Fragment, type ReactElement, type ReactNode } from "react";
 
 import { mateSettingsLocation } from "~/components/settingsNext/mates/mates.logic";
 import { OverviewStandInRow } from "~/components/settingsNext/overview/Overview";
 import {
+  placeBands,
   placeFirstAddresses,
   placeKey,
   type SettingsPlaceRow,
@@ -31,17 +35,23 @@ import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 
 export function OverviewPlaces({
+  dev,
   groupId,
   onPutLive,
   places,
   putLivePrimary,
   read,
+  spend,
 }: {
+  /** What runs in Dev (`overviewDevLine`); none while the Mates are read. */
+  readonly dev: string | undefined;
   readonly groupId: string;
   readonly onPutLive: (() => void) | undefined;
   readonly places: ReadonlyArray<SettingsPlaceRow>;
   readonly putLivePrimary: boolean;
   readonly read: "reading" | "known" | "unavailable";
+  /** What each place cost over the last 30 days (`placeTotals`); none where it is not known. */
+  readonly spend: PlaceTotals | undefined;
 }) {
   return (
     <Card data-zerops-surface="overview-places" size="rows">
@@ -49,37 +59,96 @@ export function OverviewPlaces({
         <Loading label="Places" shape="rows">
           <OverviewStandInRow lead />
           <OverviewStandInRow lead />
+          <OverviewStandInRow lead />
         </Loading>
-      ) : places.length === 0 ? (
-        <Row
-          size="sm"
-          title={read === "unavailable" ? "Places are unavailable" : "No places yet"}
-        />
+      ) : read === "unavailable" && places.length === 0 ? (
+        // An unreadable project says so alone: nothing of it, Dev included, is known.
+        <Row size="sm" title="Places are unavailable" />
       ) : (
-        places.map((place) => (
-          <Fragment key={place.id ?? place.kind}>
-            <OverviewPlaceRow
-              groupId={groupId}
-              place={place}
-              putLive={
-                place.slot && onPutLive !== undefined ? (
-                  <Button
-                    onClick={onPutLive}
-                    size="sm"
-                    variant={putLivePrimary ? "primary" : "secondary"}
-                  >
-                    Put it live…
-                  </Button>
-                ) : undefined
-              }
-            />
-            {place.slot || place.projectId === undefined ? null : (
-              <OverviewPlaceDoors groupId={groupId} place={place} projectId={place.projectId} />
-            )}
-          </Fragment>
-        ))
+        // In the order work moves through them, as Places draws its bands (`placeBands`).
+        placeBands(places, false).map((band) =>
+          band.kind === "dev" ? (
+            <OverviewDevRow groupId={groupId} key="dev" line={dev} usd={spend?.devUsd} />
+          ) : band.kind === "place" ? (
+            <Fragment key={band.row.id ?? band.row.kind}>
+              <OverviewPlaceRow
+                groupId={groupId}
+                place={band.row}
+                putLive={
+                  band.row.slot && onPutLive !== undefined ? (
+                    <Button
+                      onClick={onPutLive}
+                      size="sm"
+                      variant={putLivePrimary ? "primary" : "secondary"}
+                    >
+                      Put it live…
+                    </Button>
+                  ) : undefined
+                }
+              />
+              {band.row.slot || band.row.projectId === undefined ? null : (
+                <OverviewPlaceDoors
+                  groupId={groupId}
+                  place={band.row}
+                  projectId={band.row.projectId}
+                  usd={spend?.byProject[band.row.projectId]}
+                />
+              )}
+            </Fragment>
+          ) : null,
+        )
       )}
     </Card>
+  );
+}
+
+/** What a place cost over the last 30 days, at the head of its line under its row. */
+function placeSpendLine(usd: number | undefined) {
+  return usd === undefined ? undefined : `${formatUsd(usd)} last 30 days`;
+}
+
+/**
+ * The Overview's Dev row: what runs there and what it cost, opening Places, whose first band is
+ * Dev.
+ */
+function OverviewDevRow({
+  groupId,
+  line,
+  usd,
+}: {
+  readonly groupId: string;
+  readonly line: string | undefined;
+  readonly usd: number | undefined;
+}) {
+  const spent = placeSpendLine(usd);
+  return (
+    <>
+      <Row
+        data-overview-place="dev"
+        lead={<StopGlyph label={PHASE_WORDS.draft} stop={1} tone="own" />}
+        line={line}
+        meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
+        pressable
+        render={
+          <Link params={{ groupId }} search={{ tab: "places" }} to="/group/$groupId/settings" />
+        }
+        size="sm"
+        title={PLACE_WORDS.dev}
+      />
+      {spent === undefined ? null : (
+        <div className="min-w-0 ps-8">
+          <Text
+            className="block px-3 py-1.5"
+            data-overview-place-spend=""
+            truncate
+            render={<p />}
+            variant="meta"
+          >
+            {spent}
+          </Text>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -160,10 +229,12 @@ function OverviewPlaceDoors({
   groupId,
   place,
   projectId,
+  usd,
 }: {
   readonly groupId: string;
   readonly place: SettingsPlaceRow;
   readonly projectId: string;
+  readonly usd: number | undefined;
 }) {
   const { read: opens } = useProjectCapabilities(projectId);
   const { shown, more, offerDomain } = placeFirstAddresses(
@@ -174,6 +245,10 @@ function OverviewPlaceDoors({
   const resources = usePlaceResources(opens ? projectId : undefined);
   // A Zerops place's key in the URL is its project (`placeKey`).
   const page = { groupId, place: projectId } as const;
+  const totals = [
+    placeSpendLine(usd),
+    resources?.kind === "known" ? resourceLine(resources.total) : undefined,
+  ].filter((part) => part !== undefined);
   return (
     <div className="min-w-0 ps-8" data-overview-place-doors="">
       {shown.map(({ key, host, line, door }) =>
@@ -203,7 +278,7 @@ function OverviewPlaceDoors({
           title={<Text variant="meta">+{more} more</Text>}
         />
       )}
-      {resources?.kind === "known" ? (
+      {totals.length === 0 ? null : (
         <Text
           className="block px-3 py-1.5"
           data-overview-place-resources=""
@@ -211,9 +286,9 @@ function OverviewPlaceDoors({
           render={<p />}
           variant="meta"
         >
-          {resourceLine(resources.total)}
+          {totals.join(" · ")}
         </Text>
-      ) : null}
+      )}
       {/* The doors are the line's small accents, at its size: the rows above lead. */}
       {opens ? (
         <div className="flex min-w-0 flex-wrap items-center gap-x-1 px-3 py-1.5 text-line">

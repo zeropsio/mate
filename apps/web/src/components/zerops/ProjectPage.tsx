@@ -12,6 +12,7 @@ import {
 } from "~/components/settingsNext/overview/Overview";
 import {
   mateDraftAddress,
+  overviewDevLine,
   overviewNextStep,
 } from "~/components/settingsNext/overview/overview.logic";
 import { useSettingsPlaceRows } from "~/components/settingsNext/places/useSettingsPlaceRows";
@@ -34,7 +35,7 @@ import {
   OverviewPlaces,
 } from "./project/ProjectPageBody";
 import { OverviewAccessView, useOverviewAccess } from "./projects/ProjectPeople";
-import { ProjectOverviewSpend } from "./projects/ProjectSpend";
+import { ProjectSpendRowView, useProjectSpend } from "./projects/ProjectSpend";
 import type {
   ProjectPageSlot,
   ProjectsFlowGroup,
@@ -232,6 +233,7 @@ function ProjectOverviewRead<T>({
       break;
   }
   const reading = type.kind === "reading";
+  const spend = useProjectSpend({ appId: groupId });
   const repos = flow?.codeRepos ?? flow?.repos;
   const now = useNowMs(repos?.some(({ remote }) => remote?.expiresAt != null) ?? false);
   return (
@@ -275,15 +277,17 @@ function ProjectOverviewRead<T>({
       }
       places={
         <OverviewPlaces
+          dev={overviewDevLine({ mates: mateCount, openDrafts: detail.openChanges?.length })}
           groupId={groupId}
           onPutLive={canPutLive ? () => openPutLive(groupId) : undefined}
           places={placeRows}
           putLivePrimary={step === undefined && (mateCount ?? 0) > 0}
           read={reading ? "reading" : groupRead}
+          spend={spend.places}
         />
       }
       reading={reading}
-      spend={<ProjectOverviewSpend appId={groupId} />}
+      spend={<ProjectSpendRowView appId={groupId} retry={spend.retry} state={spend.state} />}
       step={step}
     />
   );

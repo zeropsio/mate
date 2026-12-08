@@ -321,11 +321,6 @@ export function useAutomatedSpend(
   return useMemo(() => automatedSpendByMate(read), [read]);
 }
 
-export function ProjectOverviewSpend(input: ProjectSpendInput) {
-  const { state, retry } = useProjectSpend(input);
-  return <ProjectSpendRowView appId={input.appId} retry={retry} state={state} />;
-}
-
 export function ProjectSpendRowView({
   appId,
   state,

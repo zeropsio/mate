@@ -10,7 +10,7 @@ import { OverviewMateRows, OverviewPlaces } from "~/components/zerops/project/Pr
 import { FRESH, type Item } from "~/components/zerops/projects/flowTestFixtures";
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
 import { OverviewAccessView } from "~/components/zerops/projects/ProjectPeople";
-import { ProjectOverviewSpend } from "~/components/zerops/projects/ProjectSpend";
+import { ProjectSpendRowView } from "~/components/zerops/projects/ProjectSpend";
 import { MateCard } from "~/components/zerops/system/MateCard";
 import { legacyStateElement } from "~/design/mount";
 import { synced, tokenRefused, weather } from "~/design/project-code.fixtures";
@@ -19,7 +19,7 @@ import { NOW } from "~/design/time.fixtures";
 import { validateUsageSearch } from "~/routes/-usageSearch";
 import { settingsPlaceRow, type SettingsPlaceRow } from "../places/places.logic";
 import { OpenOverviewWork } from "./Overview";
-import { mateDraftAddress, overviewNextStep } from "./overview.logic";
+import { mateDraftAddress, overviewDevLine, overviewNextStep } from "./overview.logic";
 
 const {
   props: { groupId },
@@ -115,13 +115,22 @@ const failure = {
 } as const;
 
 function overviewPlaces(...places: SettingsPlaceRow[]) {
+  return overviewPlacesWith({}, ...places);
+}
+
+function overviewPlacesWith(
+  facts: Partial<Pick<Parameters<typeof OverviewPlaces>[0], "dev" | "spend">>,
+  ...places: SettingsPlaceRow[]
+) {
   return inProject(
     createElement(OverviewPlaces, {
+      dev: facts.dev,
       groupId,
       onPutLive: undefined,
       places,
       putLivePrimary: false,
       read: "known",
+      spend: facts.spend,
     }),
   );
 }
@@ -220,9 +229,9 @@ it("SNPA12: The Overview Access row opens the same project's Access tab.", () =>
 
 // witness: apps/web/src/components/zerops/projects/ProjectSpend.tsx | <Link search={{ app: appId }} to="/usage" /> → <Link to="/usage" />
 it("SNPA13: The Overview Usage link opens Usage scoped to the current project even when Limits is the saved view.", () => {
-  expect(inProject(createElement(ProjectOverviewSpend, { appId: groupId }))).toContain(
-    'href="/usage?app=wizzard"',
-  );
+  expect(
+    inProject(createElement(ProjectSpendRowView, { appId: groupId, state: { kind: "loading" } })),
+  ).toContain('href="/usage?app=wizzard"');
   const search = validateUsageSearch({ app: groupId });
   expect(search).toEqual({ app: groupId });
   expect(readUsagePagePreferences(search.app).metric).toBe("cost");
@@ -271,4 +280,40 @@ it("SNPA17: A Settings Overview Mate card opens its own Draft where that answers
   expect(
     mateDraftAddress([address("draft", "amos", "stopped", "x.example")], "amos"),
   ).toBeUndefined();
+});
+
+// witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | placeBands(places, false).map((band) => → [{ kind: "dev" as const }, ...places.map((row) => ({ kind: "place" as const, row }))].map((band) =>
+it("SNPA18: Overview lists its places in the order work moves through them: Dev, then each Stage, then Production; breaks: Production stands above the Stage that feeds it", () => {
+  const production = settingsPlaceRow(running, {
+    projectId: "production-project",
+    version: "v2.3.9",
+  });
+  const stage = settingsPlaceRow(
+    { ...running, kind: "stage", name: "Stage EU" },
+    { projectId: "stage-project" },
+  );
+  const html = overviewPlacesWith({ dev: "1 Mate" }, production, stage);
+  const dev = html.indexOf('data-overview-place="dev"');
+  expect(dev).toBeGreaterThan(-1);
+  expect(dev).toBeLessThan(html.indexOf("Stage EU"));
+  expect(html.indexOf("Stage EU")).toBeLessThan(html.indexOf("v2.3.9"));
+});
+
+// witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | <OverviewDevRow groupId={groupId} key="dev" line={dev} usd={spend?.devUsd} /> → <OverviewDevRow groupId={groupId} key="dev" line={dev} usd={spend?.devUsd ?? 0} />
+it("SNPA19: The Overview's Dev row names the project's Mates and its open Drafts, says what Dev cost over the last 30 days and opens Places; a cost not known stands absent, never as zero; breaks: a viewer without billing reads $0.00 for Dev", () => {
+  expect(overviewDevLine({ mates: undefined, openDrafts: 1 })).toBeUndefined();
+  expect(overviewDevLine({ mates: 1, openDrafts: undefined })).toBe("1 Mate");
+  expect(overviewDevLine({ mates: 4, openDrafts: 0 })).toBe("4 Mates");
+  expect(overviewDevLine({ mates: 1, openDrafts: 1 })).toBe("1 Mate · 1 Draft open");
+  expect(overviewDevLine({ mates: 3, openDrafts: 2 })).toBe("3 Mates · 2 Drafts open");
+  const dev = "1 Mate · 1 Draft open";
+  const spent = overviewPlacesWith({ dev, spend: { devUsd: 6.69, byProject: {} } });
+  expect(spent).toContain(dev);
+  expect(spent).toContain("$6.69");
+  expect(spent).toMatch(
+    /<a\b[^>]*href="\/group\/wizzard\/settings\?tab=places"[^>]*data-overview-place="dev"|data-overview-place="dev"[^>]*href="\/group\/wizzard\/settings\?tab=places"/u,
+  );
+  const unknown = overviewPlacesWith({ dev });
+  expect(unknown).toContain(dev);
+  expect(unknown).not.toContain("$");
 });

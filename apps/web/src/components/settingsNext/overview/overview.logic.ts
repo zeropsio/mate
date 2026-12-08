@@ -1,5 +1,6 @@
 import { workReference, type NeedsYouItem } from "@t3tools/client-runtime/data";
 import { offered, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 
 type WaitingRelease = Extract<NeedsYouItem, { kind: "release-failed" }>;
 type WaitingWork = Extract<NeedsYouItem, { kind: "work" | "board" }>;
@@ -44,6 +45,22 @@ export function overviewNextStep(facts: {
   if (target === undefined) return { kind: "none" } as const;
   if (target.kind === "failed-release") return target;
   return { ...target, kind: ready === undefined ? "waiting" : "ready" } as const;
+}
+
+/**
+ * What the Overview's Dev row says runs there: the project's Mates, then its open Drafts while one
+ * is. Nothing while the Mates are read; the Drafts' part waits for HQ's read of them.
+ */
+export function overviewDevLine(facts: {
+  readonly mates: number | undefined;
+  readonly openDrafts: number | undefined;
+}) {
+  if (facts.mates === undefined) return undefined;
+  const mates =
+    facts.mates === 0 ? "No Mates yet" : `${facts.mates} ${facts.mates === 1 ? "Mate" : "Mates"}`;
+  if (facts.openDrafts === undefined || facts.openDrafts === 0) return mates;
+  const drafts = `${facts.openDrafts} ${PLACE_WORDS.draft}${facts.openDrafts === 1 ? "" : "s"}`;
+  return `${mates} · ${drafts} open`;
 }
 
 /**

@@ -9,8 +9,11 @@
   faces, Code names its repositories and Spend shows the last 30 days. The two desktop doors share
   the Mate columns. At 390 px the step action sits below its text and all three doors share one
   card.
-- `state=overview-harbor` prioritizes “Production is down” and “Ask Juno to fix it”. The three
-  Places rows lead with the Live or Merged phase mark. Production says “Down · the last deploy
+- `state=overview-harbor` prioritizes “Production is down” and “Ask Juno to fix it”. Places lists
+  Dev, then each Stage, then Production. Dev leads with the In progress mark, names its Mates
+  and open Drafts, says its cost for the last 30 days and opens Places. The Stage and Production
+  rows lead with the Merged or Live phase mark, each with its cost at the head of its totals
+  line. Production says “Down · the last deploy
   failed” and Stage EU names the deploying branch and commit. Look for one standing on each Mate
   card and one Code door with the repository that needs attention first.
 - `state=overview-fresh` has “Not live yet” on the Production row and one dashed “Add a Mate” slot.
