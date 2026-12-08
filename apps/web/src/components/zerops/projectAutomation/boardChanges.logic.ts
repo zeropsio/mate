@@ -1,6 +1,7 @@
 import {
   changeWorkKey,
   workReleaseStanding,
+  type AppWorkRow,
   type ReleaseStanding,
 } from "@t3tools/client-runtime/data";
 import { workSection } from "../board/taskLife.logic";
@@ -60,6 +61,22 @@ interface LandedBoardRow extends BoardChangeRow {
   readonly release: ReleaseStanding;
 }
 
+/** HQ's `app-work` rows by Work key (`changeWorkKey`), as far as the open application holds them. */
+export type WorkRows = ReadonlyMap<string, Pick<AppWorkRow, "busy" | "failed">>;
+
+/**
+ * A change's Work with the builds its `app-work` row records: HQ says which Preview, Stage or
+ * release build runs or failed only there, never on the change's own verdict.
+ */
+export function withWorkBuilds<Work extends object>(
+  work: Work | undefined,
+  row: Pick<AppWorkRow, "busy" | "failed"> | undefined,
+) {
+  return work === undefined || row === undefined
+    ? work
+    : { ...work, busy: row.busy, failed: row.failed };
+}
+
 export type BoardChangeMateOf = (projectId: string) =>
   | {
       readonly name: string;
@@ -76,8 +93,9 @@ export type BoardChangeMateOf = (projectId: string) =>
  * The application's changes as this reader's Board lists them, once HQ's standing of every open
  * one is read: open Drafts in `inProgress` and accepted changes in `inReview`, newest first in
  * each, the ones that ask the reader among them. A change merged or dropped is in neither, nor is
- * a Draft another Draft holds (`toldByItsHolder`): its holder's row tells it. Merged
- * changes carry their production position for the ended lanes.
+ * a Draft another Draft holds (`toldByItsHolder`): its holder's row tells it. Merged changes
+ * carry their production position for the ended lanes, where their Stage or release build stands
+ * by their `app-work` row (`workRows`), and HQ's ask of the reader.
  */
 export function overviewSections(input: {
   readonly changes: ReadonlyArray<FlowPullRequest> | undefined;
@@ -85,6 +103,7 @@ export function overviewSections(input: {
   readonly reader: Omit<StandingReader, "mateName">;
   readonly ladder?: ChangePlacement["ladder"];
   readonly workAsks?: ReadonlyMap<string, HqWorkAsk>;
+  readonly workRows?: WorkRows;
 }) {
   const active = (input.changes ?? []).filter((pull) => !pull.merged && !toldByItsHolder(pull));
   const read = active.flatMap((pull) => {
@@ -156,6 +175,9 @@ export function overviewSections(input: {
     if (!pull.merged) return [];
     const release = workReleaseStanding(pull.work);
     if (release === undefined) return [];
+    const key = changeWorkKey(pull.repository, pull.number);
+    const work = withWorkBuilds(pull.work, input.workRows?.get(key));
+    const ask = input.workAsks?.get(key);
     return [
       {
         pull,
@@ -171,14 +193,15 @@ export function overviewSections(input: {
             title: pull.title,
             state: "merged",
             standing: pull.standing,
-            work: pull.work,
+            work,
           },
           unnamedStandingReader,
           { ladder: input.ladder },
         ),
         next: undefined,
         button: undefined,
-        tone: workRungTone(flowWorkStep(pull)),
+        tone: workRungTone(flowWorkStep({ ...pull, work })),
+        ...(ask === undefined ? {} : { need: ask.kind }),
         release,
       },
     ];

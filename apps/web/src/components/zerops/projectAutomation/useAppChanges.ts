@@ -11,6 +11,7 @@ import { useChangePlacement, useHqAddress } from "~/zerops/projectFlows";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { workAsksOf } from "~/zerops/useNeedsYou";
+import { useHeldAppWork } from "~/zerops/useAppWork";
 
 import { applicationChangeStandings } from "../SidebarProjectReview.logic";
 import { overviewSections } from "./boardChanges.logic";
@@ -67,7 +68,13 @@ export function useAppChanges(
     return (projectId: string) => mates.get(projectId);
   }, [appName, faceOf, members]);
   const changes = detail.changes;
-  const stages = useMemo(() => boardStagesOf(changes, placement), [changes, placement]);
+  // The Board's own read holds the application's Work (`useTaskBoard`): its rows say which build
+  // of a change runs or failed.
+  const workRows = useHeldAppWork(groupId).rows;
+  const stages = useMemo(
+    () => boardStagesOf(changes, placement, workRows),
+    [changes, placement, workRows],
+  );
   const reading = detail.read !== "read" && detail.failure === null;
   const sections = useMemo(
     () =>
@@ -78,6 +85,7 @@ export function useAppChanges(
               flowChange(change, address),
             ),
             workAsks: workAsksOf(waits),
+            workRows,
             mateOf,
             ladder: placement.ladder,
             reader: {
@@ -86,7 +94,18 @@ export function useAppChanges(
               clock: (at) => formatShortTimestamp(at, timestampFormat),
             },
           }),
-    [address, changes, mateOf, person, placement.ladder, reading, timestampFormat, user?.id, waits],
+    [
+      address,
+      changes,
+      mateOf,
+      person,
+      placement.ladder,
+      reading,
+      timestampFormat,
+      user?.id,
+      waits,
+      workRows,
+    ],
   );
   return { sections, stages, mateOf, goesLive: workGoesLive(placement.ladder) };
 }

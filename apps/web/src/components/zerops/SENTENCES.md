@@ -1,4 +1,4 @@
-next: MN533
+next: MN535
 
 - MN529 — A menu row offers its project's page wherever it stands for its project (a group's head, a project with no Mate, a project's only Mate) and its Mate's settings wherever HQ lists the Mate and the reader may open it, so a project's only Mate offers both; breaks: a project's only Mate's row drops its project's page for its Mate's settings, or a Mate's row offers settings it cannot open
 - MN526 — A menu row's title line ends at rest with its time and no mark, under the mouse or the keyboard's focus with its marks in the time's place on that line, on touch with the time and the marks after it even while a keyboard moves the focus there, and a row with no control keeps its time; breaks: on a phone a mark covers the time, on a tablet with a keyboard the focus blanks the time before its marks, or a mark stands on a line of its own under the time
@@ -315,3 +315,5 @@ next: MN533
 - MN530 — Where two changes on one Board share a number, each row names its repository beside the number, and a number only one repository has stays bare; breaks: the Merged lane shows #5 twice with nothing to tell the app's change from the docs' one
 - MN531 — A Mate whose run broke off before anyone asked it anything says on its menu row the line its card says, never Nothing asked yet; breaks: the menu reads Nothing asked yet beside a card that says its work stopped (2026-12-08)
 - MN532 — A turn draws the work cards placed at it, never every change it left: a Draft a later turn worked on again draws its one card at that later turn, and the turn that opened it draws only the others; breaks: a Draft has two cards, or its card stays above the turn that last worked on it
+- MN533 — A merged change whose Stage build HQ's Work row says failed stands on the Board as failed, in the failure's ink, though the change's own record names no failure; breaks: a merged change that failed on Stage reads as quiet merged work on the Board while every other surface says it failed
+- MN534 — A merged change whose failure HQ asks the reader to fix ends its Board row in the press that asks its Mate to fix it; breaks: the reader sees a failed merged change on the Board with no way to act on it

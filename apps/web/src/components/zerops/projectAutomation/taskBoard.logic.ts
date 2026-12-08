@@ -36,7 +36,7 @@ import { changeRoutePath, type HqChange } from "@t3tools/shared/hqChanges";
 import { nextOnItsMate, type HqAppTask, type HqTaskProgress } from "@t3tools/shared/hqIntake";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
-import { taskWorkKey } from "@t3tools/shared/hqWork";
+import { changeWorkKey, taskWorkKey } from "@t3tools/shared/hqWork";
 import type { WORK_ASK_PRESSES } from "@t3tools/client-runtime/zerops/work/workStep";
 import type {
   BoardTaskOffer,
@@ -70,7 +70,12 @@ import {
 } from "~/zerops/taskStatus";
 
 import { lineChangeKey } from "../system/projectLine.logic";
-import type { BoardChangeOverview, BoardChangeRow } from "./boardChanges.logic";
+import {
+  withWorkBuilds,
+  type BoardChangeOverview,
+  type BoardChangeRow,
+  type WorkRows,
+} from "./boardChanges.logic";
 import type { BoardView, Predicted } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 import {
@@ -769,6 +774,20 @@ export interface BoardChangeItem {
   readonly heldByLane?: true;
 }
 
+/**
+ * The ask of HQ's a change's row answers with its own press, the reader's: Let its Mate try again
+ * on a failed task's `retry`, Ask its Mate to fix it on a merged change's `fix` (its Stage or
+ * release build failed). Every other move is pressed in the change's review, which the row opens.
+ */
+export function changeRowAsk(
+  item: Pick<BoardChangeItem, "change" | "task" | "work">,
+): "retry" | "fix" | null {
+  const { need } = item.change;
+  if (need === "retry" && item.task?.status === "failed") return "retry";
+  if (need === "fix" && item.work === "merged") return "fix";
+  return null;
+}
+
 /** A row waits on someone: a change whose ask is the reader's, or a task that asks or is held. */
 const waitsOnSomeone = (item: BoardItem): boolean =>
   item.kind === "change"
@@ -795,14 +814,22 @@ export function laneHold(items: ReadonlyArray<BoardItem>): SharedHold | undefine
 
 export type BoardStages = ReadonlyMap<string, ChangeStatus>;
 
-/** Stage standing by change, shared by task-backed and standalone rows. */
+/**
+ * Stage standing by change, shared by task-backed and standalone rows, with the Stage build each
+ * change's `app-work` row records (`withWorkBuilds`).
+ */
 export function boardStagesOf(
   changes: ReadonlyArray<HqChange> | undefined,
   placement: ChangePlacement,
+  workRows?: WorkRows,
 ): BoardStages {
   const stages = new Map<string, ChangeStatus>();
   for (const change of changes ?? []) {
-    const status = stageWorkStatus(change, placement);
+    const work = withWorkBuilds(
+      change.work,
+      workRows?.get(changeWorkKey(change.repo, change.number)),
+    );
+    const status = stageWorkStatus({ ...change, work }, placement);
     if (status === undefined) continue;
     const key = lineChangeKey({ repository: change.repo, number: change.number });
     stages.set(key, status);

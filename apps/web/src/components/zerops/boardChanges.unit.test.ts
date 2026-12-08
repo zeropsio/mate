@@ -4,6 +4,7 @@ import {
   STOP_WORDS,
   WORK_CARD_WORDS,
   WORK_PHASE_WORDS,
+  workCellText,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   navigationStandingLiteral,
@@ -15,13 +16,18 @@ import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
 
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
-import { overviewSections, type BoardChangeRow } from "./projectAutomation/boardChanges.logic";
+import {
+  overviewSections,
+  type BoardChangeRow,
+  type WorkRows,
+} from "./projectAutomation/boardChanges.logic";
 import type { BoardView } from "./projectAutomation/boardView";
 import {
   boardLanes,
   changeLead,
   boardOf,
   boardStagesOf,
+  changeRowAsk,
   rowLook,
   taskStageWords,
   type BoardItem,
@@ -68,7 +74,7 @@ function stageLines(
   const changes = source.map((change) => ({
     ...change,
     work: {
-      key: `c:${change.repo}:${change.number}`,
+      key: changeWorkKey(change.repo, change.number),
       title: "Work title",
       state: "merged" as const,
       stands: {
@@ -78,19 +84,25 @@ function stageLines(
         liveIn: null,
         since: null,
       },
-      busy:
-        environments !== undefined && (change.number === 31 || change.number === 32)
-          ? ["stage" as const]
-          : [],
-      failed: environments !== undefined && change.number === 34 ? ["stage" as const] : [],
     },
   }));
+  // Which build runs or failed is said only by each change's `app-work` row.
+  const workRows: WorkRows = new Map(
+    source.map(({ repo, number }) => [
+      changeWorkKey(repo, number),
+      {
+        busy: environments !== undefined && (number === 31 || number === 32) ? ["stage"] : [],
+        failed: environments !== undefined && number === 34 ? ["stage"] : [],
+      },
+    ]),
+  );
   const ladder = applicationLadder({ environments });
-  const stages = boardStagesOf(changes, { ladder, environments });
+  const stages = boardStagesOf(changes, { ladder, environments }, workRows);
   const sections = overviewSections({
     changes: changes.map((change) => flowChange(change, "https://hq.example")),
     reader: { person: () => undefined, clock: (at) => at },
     ladder,
+    workRows,
   });
   const now = Date.parse("2026-01-20T08:15:00Z");
   const board = boardOf([stageTask], now, { released: () => "waiting" });
@@ -146,6 +158,57 @@ it("MN322: The Board marks a failed Stage deploy on its own merged change with i
   if (failure?.kind !== "failed") throw new Error("Missing failed Stage job");
   expect(lines.get(34)?.word?.text).toContain(failure.reason);
   expect(lines.get(34)?.word?.tone).toBe("failed");
+});
+
+/**
+ * A merged change as HQ says it: its own record names no failure, and HQ's `app-work` row says
+ * Stage and its release failed, with a fix asked of the reader.
+ */
+function failedOnStage() {
+  const change = boardStageEvidence.changes.find(({ number }) => number === 34)!;
+  const key = changeWorkKey(change.repo, change.number);
+  const ask = { kind: "fix", since: change.updatedAt } as const;
+  const merged: HqChange = {
+    ...change,
+    work: {
+      key,
+      title: change.title,
+      state: "merged",
+      stands: { stage: false, release: "carried", reason: null, liveIn: null, since: null },
+      ask,
+    },
+  };
+  const workRows: WorkRows = new Map([[key, { busy: [], failed: ["stage", "release"] }]]);
+  const sections = overviewSections({
+    changes: [flowChange(merged, "https://hq.example")],
+    workAsks: new Map([[key, ask]]),
+    workRows,
+    mateOf: () => ({ name: "Red" }),
+    reader: { userId: "dana", person: () => undefined, clock: (at) => at },
+  });
+  const now = Date.parse(change.updatedAt);
+  const { lanes } = boardLanes(
+    { state: "known", board: boardOf([], now, {}) },
+    sections,
+    new Set(),
+    now,
+    boardStagesOf([merged], {}, workRows),
+  );
+  const item = lanes.flatMap(({ items }) => items).find(({ key: row }) => row === "web#34");
+  if (item?.kind !== "change") throw new Error("Missing merged change #34");
+  return item;
+}
+
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts |     const work = withWorkBuilds(pull.work, input.workRows?.get(key)); →     const work = pull.work;
+it("MN533: A merged change whose Stage build HQ's Work row says failed stands on the Board as failed, in the failure's ink, though the change's own record names no failure; breaks: a merged change that failed on Stage reads as quiet merged work on the Board while every other surface says it failed", () => {
+  const look = rowLook({ item: failedOnStage(), age: "" });
+  expect(look.ink).toBe("failed");
+  expect(look.word).toEqual({ text: workCellText("M2", { mate: "Red" }).word, tone: "failed" });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   if (need === "fix" && item.work === "merged") return "fix"; →   if (need === "fix" && item.work === "live") return "fix";
+it("MN534: A merged change whose failure HQ asks the reader to fix ends its Board row in the press that asks its Mate to fix it; breaks: the reader sees a failed merged change on the Board with no way to act on it", () => {
+  expect(changeRowAsk(failedOnStage())).toBe("fix");
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |         ongoing ? null : (change.waitsOnAuthor ?? change.next), →         change.waitsOnAuthor ?? change.next,

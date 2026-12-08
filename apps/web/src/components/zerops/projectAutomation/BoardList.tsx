@@ -34,7 +34,7 @@ import {
 } from "react";
 
 import type { BoardFace } from "~/zerops/useBoardTasks";
-import { useAskMateToFix } from "~/zerops/fixRequest";
+import { useAskMateToFix, type FixProblem } from "~/zerops/fixRequest";
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
 import { cn } from "~/lib/utils";
@@ -79,6 +79,7 @@ import {
   activeTask,
   boardLanes,
   changeLead,
+  changeRowAsk,
   pickedVersion,
   rowLead,
   rowLook,
@@ -749,12 +750,13 @@ function ChangeItem({
       : lead.kind === "person"
         ? { kind: "person", name: lead.name, mate: null }
         : null;
+  const ask = changeRowAsk(item);
   return (
     <BoardItemRow
       end={
-        task?.status === "failed" && change.need === "retry" && mate !== undefined ? (
-          <RetryChangeTask change={change} mateName={mate.name} task={task} />
-        ) : null
+        ask === null || mate === undefined ? null : (
+          <AskChangeMate ask={ask} item={item} mateName={mate.name} />
+        )
       }
       lead={
         stopLead(lead, look) ?? (
@@ -779,16 +781,35 @@ function ChangeItem({
   );
 }
 
-/** HQ's Work retry ask opens the affected Mate's composer with the failure and branch. */
-function RetryChangeTask({
-  change: { pull },
+/** What a change row's press (`changeRowAsk`) writes into its Mate's composer: the failure. */
+function changeAskProblem(ask: "retry" | "fix", item: BoardChangeItem): FixProblem {
+  const { change, task } = item;
+  if (ask === "retry" && task !== null)
+    return {
+      what: `The task “${task.title}” failed.`,
+      at: task.endedAt,
+      error: task.why ?? undefined,
+      ask: "Find out why and try the task again.",
+    };
+  const status = item.stage ?? change.status;
+  return {
+    what: `The merged change ${change.numberLabel} “${change.title}” failed: ${status.word}.`,
+    error: status.build?.kind === "failed" ? (status.build.reason ?? undefined) : undefined,
+    ask: "Find out why and fix it.",
+  };
+}
+
+/** HQ's Work ask on a change's row opens the affected Mate's composer with the failure and branch. */
+function AskChangeMate({
+  ask,
+  item,
   mateName,
-  task,
 }: {
-  readonly change: BoardChangeItem["change"];
+  readonly ask: "retry" | "fix";
+  readonly item: BoardChangeItem;
   readonly mateName: string;
-  readonly task: BoardRow;
 }) {
+  const { pull } = item.change;
   const person = useHqProjectPerson(pull.mateProjectId);
   const conversation = useMateConversationOffers(null, person?.entry);
   const askMateToFix = useAskMateToFix();
@@ -797,25 +818,16 @@ function RetryChangeTask({
     <Button
       className="max-w-40 wrap-anywhere whitespace-normal"
       onClick={() =>
-        askMateToFix(
-          pull.mateProjectId,
-          {
-            what: `The task “${task.title}” failed.`,
-            at: task.endedAt,
-            error: task.why ?? undefined,
-            ask: "Find out why and try the task again.",
-          },
-          {
-            branch: pull.branch,
-            repositoryUrl: pull.repositoryUrl,
-            about: { kind: "change", repo: pull.repository, number: pull.number },
-          },
-        )
+        askMateToFix(pull.mateProjectId, changeAskProblem(ask, item), {
+          branch: pull.branch,
+          repositoryUrl: pull.repositoryUrl,
+          about: { kind: "change", repo: pull.repository, number: pull.number },
+        })
       }
       size="sm"
       variant="secondary"
     >
-      {WORK_ASK_PRESSES.retry.label(mateName)}
+      {WORK_ASK_PRESSES[ask].label(mateName)}
     </Button>
   );
 }
