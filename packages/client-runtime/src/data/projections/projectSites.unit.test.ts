@@ -85,7 +85,7 @@ const sites = (input: {
 const lapsed = { step: "grants", code: "token_expired", at: AT, origin: "zerops" };
 
 // witness: packages/client-runtime/src/data/projections/project/projectSites.ts | standing === "going" || standing === "waiting" → standing === "going"
-it("PJ+1: A project's menu row says Setting up while HQ's frame shows its application adding a stage or a production or setting up a deploy key, open or waiting on its maker, and says nothing of it once it failed, or of none; breaks: a second device's menu shows no stage being added", () => {
+it("PJ296: A project's menu row says Setting up while HQ's frame shows its application adding a stage or a production or setting up a deploy key, open or waiting on its maker, and says nothing of it once it failed, or of none; breaks: a second device's menu shows no stage being added", () => {
   const cases: ReadonlyArray<readonly [HqOperation | null, string | undefined]> = [
     [operation("environment"), "An environment is being set up"],
     [
@@ -104,7 +104,7 @@ it("PJ+1: A project's menu row says Setting up while HQ's frame shows its applic
 });
 
 // witness: packages/client-runtime/src/data/projections/project/projectSites.ts | const held = input.releasing && → const held = false &&
-it("PJ+2: A project's menu row says nothing of Production deploying while HQ's Put it live of the project runs, and says it otherwise; breaks: the row grows a Deploying tag while the release says itself in the pill and on the Board", () => {
+it("PJ297: A project's menu row says nothing of Production deploying while HQ's Put it live of the project runs, and says it otherwise; breaks: the row grows a Deploying tag while the release says itself in the pill and on the Board", () => {
   const deploying = { production: stop("prod", "Production"), building: true };
   expect({
     releasing: sites({ ...deploying, releasing: true }).tag?.word,
@@ -115,7 +115,7 @@ it("PJ+2: A project's menu row says nothing of Production deploying while HQ's P
 const qa = stop("qa", "QA");
 
 // witness: packages/client-runtime/src/data/projections/project/projectSites.ts | busy ??= tagOf("busy", "Deploying on Stage", words.line, section); → if (state.kind === "waiting") busy ??= tagOf("busy", "Deploying on Stage", words.line, section);
-it("PJ+3: The project row's places tag shows Stage busy when another merged change deploys to an already serving Stage", () => {
+it("PJ298: The project row's places tag shows Stage busy when another merged change deploys to an already serving Stage", () => {
   for (const state of ["queued", "building"] as const) {
     const { tag } = sites({ stages: [qa], jobs: { qa: [mergeJob({ state })] } });
     expect(tag?.tone, state).toBe("busy");
@@ -127,7 +127,7 @@ it("PJ+3: The project row's places tag shows Stage busy when another merged chan
 });
 
 // witness: packages/client-runtime/src/data/projections/project/projectSites.ts | if (state.kind === "failed") return tagOf("amber", words.title, words.line, section); → if (state.kind === "failed") return tagOf("amber", words.title, words.title, section);
-it("PJ+4: The project row's places tag names which merged change a Stage did not take, with HQ's reason, while the previous version serves", () => {
+it("PJ299: The project row's places tag names which merged change a Stage did not take, with HQ's reason, while the previous version serves", () => {
   const reason = "The build command exited with code 1.";
   const failed = mergeJob({ state: "failed", reason, endedAt: AT });
   // A merge HQ named no change for (main moved on GitHub) says nothing.
@@ -143,7 +143,7 @@ it("PJ+4: The project row's places tag names which merged change a Stage did not
 });
 
 // witness: packages/client-runtime/src/data/projections/project/projectSites.ts | !sameChange(job.change, leave) → true
-it("PJ+5: A project's row's places tag leaves a merged change's Stage deploy to the row's own Work when that Work is the change, and still says a Stage deploy of another merged change; breaks: a project's only Mate's row says Stage didn't take its change twice, in its line and in its places tag", () => {
+it("PJ300: A project's row's places tag leaves a merged change's Stage deploy to the row's own Work when that Work is the change, and still says a Stage deploy of another merged change; breaks: a project's only Mate's row says Stage didn't take its change twice, in its line and in its places tag", () => {
   const failed = mergeJob({ state: "failed", reason: "exit 1", endedAt: AT });
   const besideOf = (jobs: ReadonlyArray<HqJob>, number: number) =>
     sites({ stages: [qa], jobs: { qa: jobs } }).besideWork.find(

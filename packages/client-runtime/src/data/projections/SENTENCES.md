@@ -1,4 +1,4 @@
-next: PJ296
+next: PJ301
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -260,8 +260,8 @@ next: PJ296
 - PJ293 — A place shows the version it serves, also while a build runs; breaks: Production reads the version being built as the one it serves
 - PJ294 — A place says only what the platform says until HQ answered its releases, also when HQ refused the read; breaks: a refused read is drawn as an answer with no failure and no roll back
 - PJ295 — Production's chip says failed only where HQ says its last release ended without landing, as Overview reads it; breaks: a production whose last release landed wears an amber failed chip in the menu because a platform deploy on it failed, while Overview says nothing failed
-- PJ+1 — A project's menu row says Setting up while HQ's frame shows its application adding a stage or a production or setting up a deploy key, open or waiting on its maker, and says nothing of it once it failed, or of none; breaks: a second device's menu shows no stage being added
-- PJ+2 — A project's menu row says nothing of Production deploying while HQ's Put it live of the project runs, and says it otherwise; breaks: the row grows a Deploying tag while the release says itself in the pill and on the Board
-- PJ+3 — The project row's places tag shows Stage busy when another merged change deploys to an already serving Stage
-- PJ+4 — The project row's places tag names which merged change a Stage did not take, with HQ's reason, while the previous version serves
-- PJ+5 — A project's row's places tag leaves a merged change's Stage deploy to the row's own Work when that Work is the change, and still says a Stage deploy of another merged change; breaks: a project's only Mate's row says Stage didn't take its change twice, in its line and in its places tag
+- PJ296 — A project's menu row says Setting up while HQ's frame shows its application adding a stage or a production or setting up a deploy key, open or waiting on its maker, and says nothing of it once it failed, or of none; breaks: a second device's menu shows no stage being added
+- PJ297 — A project's menu row says nothing of Production deploying while HQ's Put it live of the project runs, and says it otherwise; breaks: the row grows a Deploying tag while the release says itself in the pill and on the Board
+- PJ298 — The project row's places tag shows Stage busy when another merged change deploys to an already serving Stage
+- PJ299 — The project row's places tag names which merged change a Stage did not take, with HQ's reason, while the previous version serves
+- PJ300 — A project's row's places tag leaves a merged change's Stage deploy to the row's own Work when that Work is the change, and still says a Stage deploy of another merged change; breaks: a project's only Mate's row says Stage didn't take its change twice, in its line and in its places tag
