@@ -579,8 +579,8 @@ function Report({
   const read = useRunResultFacts(outcome);
   const now = facts ?? read;
   const rows = useMemo(() => resultRows(outcome, now), [now, outcome]);
-  // The pictures the run took, once: none where its words show the ones the Mate chose, and no
-  // page of a site whose change's card draws it (`replyPictures`).
+  // The pictures the run took, once: none where its words show the ones the Mate chose, and only
+  // the files the Mate looked at where the run left a change, whose card draws its site (`replyPictures`).
   const hasWorkspace = files !== null;
   const pictures = useMemo(() => {
     if (wordsShowPictures || part === "work") return [];
