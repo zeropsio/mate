@@ -84,7 +84,6 @@ import { Loading } from "~/components/ui/loading";
 import { Skeleton } from "~/components/ui/skeleton";
 import type { ReleaseServicePlan } from "@t3tools/shared/hqRelease";
 
-import { putLiveAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useAppWork } from "~/zerops/useAppWork";
@@ -1129,7 +1128,8 @@ export interface ReleaseReviewViewProps {
   readonly production?:
     | {
         readonly at: string | undefined;
-        readonly addresses: ReadonlyArray<Pick<GroupFlowAddress, "service" | "url">>;
+        /** Production's doors (`placeDoors`): its first is where it is opened. */
+        readonly addresses: ReadonlyArray<Pick<GroupFlowAddress, "service" | "url" | "host">>;
         readonly parts: ReadonlyArray<{
           readonly hostname: string;
           readonly version: string | undefined;
@@ -1443,7 +1443,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         (outcome.kind === "failed" ? outcome.problems : props.problems));
   const fix = problemsFix(problems ?? NO_PROBLEMS) ?? model.verdict.fix;
 
-  const open = putLiveAddress(props.production === undefined ? [] : props.production.addresses);
+  const open = props.production?.addresses[0];
   const liveAt =
     props.started?.liveAt ??
     newestEnd(props.progress) ??

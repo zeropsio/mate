@@ -1494,7 +1494,7 @@ const THREE = {
   listed: ["app", "api", "worker"],
   production: {
     at: undefined,
-    addresses: [{ service: "app", url: "https://beviro.app" }],
+    addresses: [{ service: "app", url: "https://beviro.app", host: "beviro.app" }],
     parts: [
       { hostname: "app", version: "v0.1.56" },
       { hostname: "api", version: "v0.1.56" },
@@ -1535,7 +1535,7 @@ const KEY_RELEASE = {
   services: ["api", "shop"],
   production: {
     at: undefined,
-    addresses: [{ service: "shop", url: "https://shop.acme.example" }],
+    addresses: [{ service: "shop", url: "https://shop.acme.example", host: "shop.acme.example" }],
     parts: [
       { hostname: "api", version: "v0.1.56" },
       { hostname: "shop", version: "v0.1.56" },
@@ -1623,7 +1623,7 @@ const PLANT = {
   replaces: { kind: "release", tag: "v0.4.1" },
   production: {
     at: minutesAgo(60 * 24 * 3),
-    addresses: [{ service: "web", url: "https://plantshop.example" }],
+    addresses: [{ service: "web", url: "https://plantshop.example", host: "plantshop.example" }],
     parts: [
       { hostname: "web", version: "v0.4.1" },
       { hostname: "api", version: "v0.4.1" },
@@ -1770,7 +1770,7 @@ function Release({
       hasStage
       production={{
         at: minutesAgo(60 * 24 * 4),
-        addresses: [{ service: "app", url: "https://beviro.app" }],
+        addresses: [{ service: "app", url: "https://beviro.app", host: "beviro.app" }],
         parts: [
           { hostname: "app", version: "v0.1.56" },
           { hostname: "api", version: "v0.1.56" },

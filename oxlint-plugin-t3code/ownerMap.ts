@@ -329,7 +329,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "placeLine",
       "environmentTitle",
       "placeLineAddress",
-      "putLiveAddress",
     ],
     derive: [],
     restricted: ["derivePublicRoutes"],
