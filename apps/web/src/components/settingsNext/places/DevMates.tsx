@@ -26,7 +26,7 @@ import { MateRowGrid, SettingsMateRow } from "../mates/MatesView";
 import { mateSettingsLocation, projectMates } from "../mates/mates.logic";
 import { useSettingsMateRowReading } from "../mates/useMateConfigurationReading";
 import { ResourceMeters, ResourceMetersWaiting } from "../ResourceMeters";
-import { devServices, mateDevAddresses, type DevService } from "./places.logic";
+import { devServices, mateDevAddresses, type DevAddress, type DevService } from "./places.logic";
 import { usePlaceTopology } from "./usePlaceResources";
 
 const READING_COMPUTE = Atom.make<ComputeSpendRead>({ kind: "reading" });
@@ -41,7 +41,7 @@ export function DevMateBlock({
   readonly name: string;
   /** The Mates tab's row (`SettingsMateRow`), its project's last 30 days at its end. */
   readonly row: ReactNode;
-  readonly addresses: ReturnType<typeof mateDevAddresses>;
+  readonly addresses: ReadonlyArray<DevAddress>;
   /** None where the project is not read or Zerops refused its services. */
   readonly services: ReadonlyArray<DevService> | undefined;
 }) {
@@ -143,9 +143,7 @@ function DevMate({
           state={reading.state}
           time={
             total === undefined ? undefined : (
-              <span className="text-foreground tabular-nums" title="Last 30 days on Zerops">
-                {total}
-              </span>
+              <span className="text-foreground tabular-nums">{total}</span>
             )
           }
         />

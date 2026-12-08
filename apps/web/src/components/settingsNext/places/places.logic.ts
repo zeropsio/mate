@@ -6,6 +6,7 @@ import type {
   SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
 import { offered, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { formatAmount, zeropsServiceRow } from "@t3tools/client-runtime/zerops/serviceMap";
 import { servicePairs } from "@t3tools/client-runtime/zerops/servicePairs";
 import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
@@ -619,6 +620,13 @@ export function devServices(
   return listed.toSorted((left, right) => left.rank - right.rank).map(({ service }) => service);
 }
 
+/** One place a Mate's work is seen in Dev, titled as its row says it: `Draft #22`, `Preview`. */
+export interface DevAddress {
+  readonly key: string;
+  readonly title: string;
+  readonly address: AppAddress;
+}
+
 /**
  * Where a Mate's work is seen in Dev: each of its Drafts that answers, by its change, then its
  * Preview, each once.
@@ -626,7 +634,7 @@ export function devServices(
 export function mateDevAddresses(
   addresses: ReadonlyArray<AppAddress>,
   mateProjectId: string,
-): ReadonlyArray<{ readonly key: string; readonly title: string; readonly address: AppAddress }> {
+): ReadonlyArray<DevAddress> {
   const own = addresses.filter(
     (address) => address.mate?.projectId === mateProjectId && offered(address),
   );
@@ -637,11 +645,9 @@ export function mateDevAddresses(
       seen.add(address.url);
       const number = address.change?.number;
       const title =
-        place === "preview"
-          ? "Preview"
-          : number === undefined
-            ? "Draft"
-            : `Draft #${String(number)}`;
+        place === "draft" && number !== undefined
+          ? `${PLACE_WORDS.draft} #${String(number)}`
+          : PLACE_WORDS[place];
       return [{ key: address.key, title, address }];
     }),
   );
