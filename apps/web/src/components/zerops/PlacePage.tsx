@@ -1386,7 +1386,7 @@ export function ZeropsStopPane({
         </>
       }
       summary={
-        // An address is reached through Sites: beside that door the line prints none.
+        // The place's own line under its name, its address with it.
         <PlaceLine density="header" line={headerLine} />
       }
       title={placeName}

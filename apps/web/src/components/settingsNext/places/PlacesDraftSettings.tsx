@@ -44,7 +44,7 @@ export function PlacesDraftSettings({
       </Text>
     );
   if (!canChange) return <Row holdLine line={line} size="sm" title="How drafts start" />;
-  // A closed set of choices: it unfolds under its row and saves on choice (rule C).
+  // A closed set of choices: it unfolds under its row and saves on choice (rule B).
   return (
     <Collapsible>
       <Row

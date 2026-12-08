@@ -712,7 +712,7 @@ export const ChatHeader = memo(function ChatHeader({
                 // A Chief's way out is its organization: the overview's cards beside it.
                 <ChiefOverviewButton threadRef={activeThreadRef} />
               ) : projectPage?.kind === "none" ? (
-                // Only a Mate in no project: a project's page and its Sites carry the way there.
+                // Only a Mate in no project: a project's page carries the way there.
                 <ZeropsProjectLink projectUrl={mate.projectUrl} />
               ) : null}
             </ConversationOpeningWaits>

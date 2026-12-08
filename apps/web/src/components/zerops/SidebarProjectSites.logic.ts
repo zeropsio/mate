@@ -1,6 +1,5 @@
 /**
- * A project's places on its row: the environment tag that speaks only when a place is not calm,
- * and the globe's shortcut to production.
+ * A project's places on its row: the environment tag that speaks only when a place is not calm.
  *
  * The tag says one thing, the highest of: production down; an environment that did not come up;
  * a Stage deploy or release that failed; a release going out or Production deploying;

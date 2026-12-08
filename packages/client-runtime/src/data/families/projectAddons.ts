@@ -1,8 +1,8 @@
 /**
  * The organization's project add-ons as billing offers them (`GET /billing/client/{id}/available-
  * addons`, its `projectAddons`): for each project, its own IPv4 — whether it is on, its price per
- * 30 days, and the end of the period it is paid for. Sampled while the addresses sheet shows a
- * place, read again on every new demand; a viewer billing refuses sees no price.
+ * 30 days, and the end of the period it is paid for. Sampled while a place's Addresses page is
+ * shown, read again on every new demand; a viewer billing refuses sees no price.
  *
  * @module data/families/projectAddons
  */

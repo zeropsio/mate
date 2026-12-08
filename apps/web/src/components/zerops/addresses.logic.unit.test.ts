@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { zeropsSwitch } from "./addresses/addresses.logic";
 
 // witness: apps/web/src/components/zerops/addresses/addresses.logic.ts | hosts: checked ? address.hosts : [] → hosts: address.hosts
-it("MN511: Every Zerops web service has one Addresses switch and shows each of its published hosts only while the switch is on; breaks: turning off a service leaves links for its ports open in the sheet", () => {
+it("MN511: Every Zerops web service has one Addresses switch and shows each of its published hosts only while the switch is on; breaks: turning off a service leaves links for its ports open on its Addresses page", () => {
   const web = {
     on: true,
     hosts: [

@@ -305,8 +305,8 @@ function barStop(line: MateStandingLine): 1 | 2 | null {
 
 /**
  * What the project's own parts read and where they go, with or without a Mate: the Board's tasks,
- * the live version and the release offer, and the presses to the Board, the project's page, its
- * places and the release's review.
+ * the live version and the release offer, and the presses to the Board, the project's page (its
+ * Overview, where its places stand) and the release's review.
  */
 function useProjectParts(groupId: string | null) {
   const navigate = useNavigate();

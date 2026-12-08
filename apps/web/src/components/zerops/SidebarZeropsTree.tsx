@@ -1041,8 +1041,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   const drawnOrders = useRef(new Map<string, ReadonlyArray<string>>());
   const orderWaits = useRef(false);
   const [, drawWaitingOrder] = useState(0);
-  // Over the list is what its own boxes hold. A row's menu or the Sites popover is the list's
-  // own but drawn elsewhere: closed by a click outside, the list never hears the pointer leave.
+  // Over the list is what its own boxes hold. A row's menu is the list's own but drawn
+  // elsewhere: closed by a click outside, the list never hears the pointer leave.
   // So while held, and only then, the page's next pointerover outside the list lets go.
   const [holdOrder] = useState(() => {
     const release = () => {

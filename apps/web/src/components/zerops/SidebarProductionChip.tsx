@@ -1,5 +1,5 @@
 /**
- * A stop's dot as the globe's popover (`SidebarProjectSites.tsx`) and the jump box draw it.
+ * A stop's dot as a project row's places tag (`SidebarProjectSites.tsx`) and the jump box draw it.
  *
  * What a place says is `SidebarProductionChip.logic.ts`'s; this draws its dot.
  */

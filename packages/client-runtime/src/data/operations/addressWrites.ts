@@ -1,5 +1,5 @@
 /**
- * A place's addresses written at Zerops, as the addresses sheet asks: a domain added or removed,
+ * A place's addresses written at Zerops, as its Addresses page asks: a domain added or removed,
  * its DNS looked up again, a service's zerops.app address switched, a port opened, changed or
  * closed, and the project's own IPv4 asked for.
  *

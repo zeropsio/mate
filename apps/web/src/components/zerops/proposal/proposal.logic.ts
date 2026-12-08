@@ -281,7 +281,7 @@ export interface DomainProposalState {
 
 /**
  * The records an approved domain still needs at the person's DNS provider: those of its domains
- * waiting for DNS or pointing elsewhere, as the addresses sheet lists them. Nothing once each
+ * waiting for DNS or pointing elsewhere, as a place's Addresses page lists them. Nothing once each
  * answers, or while the project's IP addresses are unread.
  */
 export function domainProposalRecords(
