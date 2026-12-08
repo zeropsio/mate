@@ -231,6 +231,11 @@ export type MateChip = {
   readonly needsAttention?: true;
   readonly stoppedReason?: string;
   readonly reportedError?: string;
+  /**
+   * It cannot work until someone acts on it: stopped, failed, not answering, signed out, paused or
+   * its work broke off. A Mate that waits for an answer, or whose change waits, still can.
+   */
+  readonly cannotWork?: true;
   /** The Mates list's one ranked line; absent while the Mate is calm with no Work. */
   readonly row?: MateListLine;
 };
@@ -335,7 +340,10 @@ function mateNotice(chip: MateChip, line?: string): MateChip {
 /** A Mate HQ is still making, or whose making stopped, with the line its making says. */
 export function mateComingChip(stopped: boolean, line: string | undefined): MateChip {
   return stopped
-    ? mateNotice({ label: "Setup stopped", tone: "danger", needsAttention: true }, line)
+    ? mateNotice(
+        { label: "Setup stopped", tone: "danger", needsAttention: true, cannotWork: true },
+        line,
+      )
     : { label: "Being made", tone: "info", row: { text: "Being made" } };
 }
 
@@ -414,7 +422,12 @@ export function mateStateChip(
     ...placedStateChip(facts),
     canWork:
       calm.row === undefined && mateNoAgentSignedIn(facts.signIn)
-        ? mateNotice({ label: "No agent signed in", tone: "warning", needsAttention: true })
+        ? mateNotice({
+            label: "No agent signed in",
+            tone: "warning",
+            needsAttention: true,
+            cannotWork: true,
+          })
         : calm,
   };
 }
@@ -464,6 +477,7 @@ function placedStateChip({
           tone: "warning",
           powerDisabled: true,
           needsAttention: true,
+          cannotWork: true,
           stoppedReason: operationText,
         },
         operationText,
@@ -478,7 +492,7 @@ function placedStateChip({
           tone: failed ? "danger" : "info",
           ...(operation.kind === "restart-failed" && { kind: "restart-failed" }),
           ...(!failed && operation.kind !== "moved" && { powerDisabled: true }),
-          ...(failed && { needsAttention: true }),
+          ...(failed && { needsAttention: true, cannotWork: true }),
           ...(operationText !== label && { detail: operationText }),
         },
         operationText,
@@ -489,11 +503,18 @@ function placedStateChip({
     return mateNotice({
       label: MATE_STOP_WORDS[stop],
       tone: "neutral",
-      ...(stop === "stopped" ? { kind: "stopped", needsAttention: true } : { powerDisabled: true }),
+      ...(stop === "stopped"
+        ? { kind: "stopped", needsAttention: true, cannotWork: true }
+        : { powerDisabled: true }),
     });
   }
   if (updateFailed === true) {
-    return mateNotice({ label: "Update failed", tone: "danger", needsAttention: true });
+    return mateNotice({
+      label: "Update failed",
+      tone: "danger",
+      needsAttention: true,
+      cannotWork: true,
+    });
   }
   if (connection === "updating") return { label: "Updating…", tone: "info", powerDisabled: true };
   if (connection === "connecting") return { label: "Connecting…", tone: "info" };
@@ -503,11 +524,12 @@ function placedStateChip({
       kind: "not-answering",
       tone: "warning",
       needsAttention: true,
+      cannotWork: true,
     });
   }
   if (signIn.kind === "signing-in") return mateNotice({ label: "Signing in", tone: "info" });
   if (signIn.kind === "needs-sign-in") {
-    return mateNotice({ label: "Needs sign-in", tone: "warning" });
+    return mateNotice({ label: "Needs sign-in", tone: "warning", cannotWork: true });
   }
   if (needsInput) {
     return waitsOnViewer
@@ -529,6 +551,7 @@ function placedStateChip({
       label: pauseTime === undefined ? "Paused" : `Paused until ${pauseTime}`,
       tone: "warning",
       needsAttention: true,
+      cannotWork: true,
     });
   }
   if (work !== undefined && work.phase !== "" && (failedRun === undefined || work.readyDraft)) {
@@ -541,6 +564,7 @@ function placedStateChip({
         label: WORK_STOPPED,
         tone: "danger",
         needsAttention: true,
+        cannotWork: true,
         stoppedReason: mateStoppedReason(failedRun, name),
         ...(reportedError && { reportedError }),
       },
@@ -553,6 +577,7 @@ function placedStateChip({
       label: WORK_STOPPED,
       tone: "danger",
       needsAttention: true,
+      cannotWork: true,
       stoppedReason: workFailures.map((failure) => WORK_FAILURE_WORDS[failure]).join(" · "),
     });
   }

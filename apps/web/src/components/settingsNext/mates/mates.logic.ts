@@ -140,7 +140,8 @@ function mateRowOwner(
 /**
  * A Mates row: beside its name whether it can work (`mateStateChip`'s `canWork`, in its ranked line's words,
  * else its one word), under it whose it is (`mateRowOwner`) and its version. `line` is the Mate's
- * ranked line with its Work, which its menu row and Overview card say.
+ * ranked line with its Work, which its menu row says. `cannotWork` is that same `canWork`'s
+ * (`MateChip.cannotWork`) where the row opens: the Overview's Mates door counts it.
  */
 export function settingsMateRowReading(
   chip: MateChip,
@@ -160,12 +161,13 @@ export function settingsMateRowReading(
   readonly line: MateListLine | undefined;
   readonly state: MateListLine;
   readonly meta: string | undefined;
+  readonly cannotWork: boolean;
 } {
   // The page refuses only a Mate HQ lists to this viewer; an unjudged one is never closed on a guess.
   const opens = visibility !== "listed";
   if (!opens) {
     const line = { text: "You have no access to it" };
-    return { opens, automated, line, state: line, meta: undefined };
+    return { opens, automated, line, state: line, meta: undefined, cannotWork: false };
   }
   const { canWork = chip, version, name } = facts;
   const meta = [
@@ -178,6 +180,7 @@ export function settingsMateRowReading(
     line: chip.row,
     state: canWork.row ?? { text: canWork.label },
     meta: meta.length === 0 ? undefined : meta.join(" · "),
+    cannotWork: canWork.cannotWork === true,
   };
 }
 
