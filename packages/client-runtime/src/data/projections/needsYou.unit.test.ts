@@ -22,7 +22,7 @@ import {
 import type { ScopeKey } from "../model.ts";
 import type { Row } from "../reducer.ts";
 import { makeAccountStore, type AccountStore } from "../store.ts";
-import { needsYou } from "./needsYou.ts";
+import { needsYou } from "./viewer/needsYou.ts";
 
 const orgId = "org";
 const appId = "shop";
@@ -81,7 +81,7 @@ const person = {
   waitsOnViewer: true,
 } as const;
 
-// witness: packages/client-runtime/src/data/projections/needsYou.ts | const asks = Object.entries(app.asks ?? {}); → const asks = Object.entries({ ...Object.fromEntries((app.changes ?? []).filter((change) => change.asks).map((change) => [`c:${change.repo}:${change.number}`, { kind: "review", since: change.updatedAt } as const])), ...app.asks });
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | const asks = Object.entries(app.asks ?? {}); → const asks = Object.entries({ ...Object.fromEntries((app.changes ?? []).filter((change) => change.asks).map((change) => [`c:${change.repo}:${change.number}`, { kind: "review", since: change.updatedAt } as const])), ...app.asks });
 it("PJ204: Needs you follows navigation Work asks even when another Work has review standing and a null ask", () => {
   const { store, read } = account();
   const pulled = {
@@ -150,7 +150,7 @@ it("PJ204: Needs you follows navigation Work asks even when another Work has rev
   expect(read()).toEqual({ items, count: 1, byMate: { [projectId]: { items, count: 1 } } });
 });
 
-// witness: packages/client-runtime/src/data/projections/needsYou.ts | if (seen.has(sourceKey)) continue; → if (seen.has(sourceKey) && need === "broken-need") continue;
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (seen.has(sourceKey)) continue; → if (seen.has(sourceKey) && need === "broken-need") continue;
 it("PJ205: Needs you lists a Board-only ask once and counts a Board ask shared with Work once", () => {
   const { store, read } = account();
   app(store, {
@@ -179,7 +179,7 @@ it("PJ205: Needs you lists a Board-only ask once and counts a Board ask shared w
   expect(byMate).toEqual({});
 });
 
-// witness: packages/client-runtime/src/data/projections/needsYou.ts | for (const question of current.attention.questions) → for (const question of current.attention.questions.slice(0, 1))
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | for (const question of current.attention.questions) → for (const question of current.attention.questions.slice(0, 1))
 it("PJ206: Needs you lists each keyed conversation question even when Mate reports a longer waiting count", () => {
   const { store, read } = account();
   const turn = TurnId.make("asked");
@@ -264,7 +264,7 @@ it("PJ207: Needs you shows the crew question and the ready task once each", () =
   expect(read()).toEqual({ items, count: 2, byMate: { [projectId]: { items, count: 2 } } });
 });
 
-// witness: packages/client-runtime/src/data/projections/needsYou.ts | if (mateSignInNeeded(signIn) && signIn.waitsOnViewer) → if (mateSignInNeeded(signIn))
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (mateSignInNeeded(signIn) && signIn.waitsOnViewer) → if (mateSignInNeeded(signIn))
 it("PJ208: Needs you lists a Mate sign-in only for the person the sign-in waits on", () => {
   const { store, read } = account();
   for (const input of membershipInputs("OWNER")) store.dispatch(input);
@@ -293,7 +293,7 @@ it("PJ208: Needs you lists a Mate sign-in only for the person the sign-in waits 
   expect(read()).toEqual({ items: [], count: 0, byMate: {} });
 });
 
-// witness: packages/client-runtime/src/data/projections/needsYou.ts | tag: board.failed.tag, → tag: board.failed.key,
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | tag: board.failed.tag, → tag: board.failed.key,
 it("PJ209: Needs you never lists a ready release, and lists a failed release for the person who pressed Release", () => {
   const { store, read } = account();
   const work = {
@@ -368,7 +368,7 @@ it("PJ209: Needs you never lists a ready release, and lists a failed release for
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/needsYou.ts |     items.sort(newestFirst); →     items.sort((left, right) => newestFirst(right, left));
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |     items.sort(newestFirst); →     items.sort((left, right) => newestFirst(right, left));
 it("PJ216: Needs you lists what waits newest first, by when each began to ask; breaks: a Mate's oldest Draft leads its rows while the pill and the indicator above the composer lead with its newest", () => {
   const { store, read } = account();
   app(store, {
@@ -380,7 +380,7 @@ it("PJ216: Needs you lists what waits newest first, by when each began to ask; b
   });
   expect(read().items.map(({ sourceKey }) => sourceKey)).toEqual(["c:api:2", "t:label", "c:api:1"]);
 });
-// witness: packages/client-runtime/src/data/projections/needsYou.ts | const fact = read.stream(hqAppWorkScope(orgId, appId)).demanded → const fact = true
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | const fact = read.stream(hqAppWorkScope(orgId, appId)).demanded → const fact = true
 it("PJ231: Needs you takes a waiting Work's phase from its Mate's current Work in navigation while no open surface holds the application's Work, and from the Work row only while one does; breaks: the menu holds every application's Work to mark what waits, or marks it from a left application's stale row", () => {
   const { store, read } = account();
   const ask = { kind: "accept", since: at } as const;
@@ -457,7 +457,7 @@ it("PJ231: Needs you takes a waiting Work's phase from its Mate's current Work i
   expect(read().items).toEqual([fromNavigation]);
 });
 
-// witness: packages/client-runtime/src/data/projections/needsYou.ts | mate === undefined ? (current?.projectId ?? told?.mateProjectId ?? null) : mate; → mate === undefined ? (current?.projectId ?? null) : mate;
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | mate === undefined ? (current?.projectId ?? told?.mateProjectId ?? null) : mate; → mate === undefined ? (current?.projectId ?? null) : mate;
 it("PJ233: Needs you lists a waiting change that is not its Mate's current Work with that Mate from navigation's change, which carries no Work phase; breaks: the change waits in the count but on no Mate's row, card or conversation unless every application's Work is held", () => {
   const { store, read } = account();
   const ask = { kind: "accept", since: at } as const;
