@@ -12,6 +12,7 @@ import {
   projectNameInApp,
   readZeropsMembership,
 } from "@t3tools/client-runtime/zerops";
+import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
 import { crewRunStanding } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
@@ -139,14 +140,22 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
       if (item.kind === "mate") {
         const kind = waitingKindOf(item.question);
         const activity = view?.activity?.threadId === item.sourceKey ? view.activity : undefined;
+        const asking = mate(kind);
         return {
           key,
           kind,
           mate: {
-            ...mate(kind),
+            ...asking,
             threadId: item.sourceKey,
-            text:
-              kind === "failed" ? activity?.errorLine : (activity?.question ?? activity?.snippet),
+            ...(kind === "failed"
+              ? {
+                  text:
+                    activity === undefined
+                      ? undefined
+                      : mateStoppedLine(activity.errorLine, asking.name),
+                  error: activity?.errorLine,
+                }
+              : { text: activity?.question ?? activity?.snippet }),
             ...(activity?.asksFor === "start" ? { startQuestion: true as const } : {}),
           },
         };

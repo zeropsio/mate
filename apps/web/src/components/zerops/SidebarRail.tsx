@@ -14,6 +14,7 @@
  */
 import { useAtomValue } from "@effect/atom-react";
 import { shownHqPersonFactsAtom } from "@t3tools/client-runtime/data";
+import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { Atom } from "effect/reactivity";
 import {
@@ -213,7 +214,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
           waits: held,
           line:
             held ??
-            (failed ? activity?.errorLine : undefined) ??
+            (failed ? mateStoppedLine(activity.errorLine, name) : undefined) ??
             answerAwaitedWords(activity) ??
             activity?.snippet ??
             activity?.subject ??
@@ -260,7 +261,7 @@ function RailMateTip({ mate }: { readonly mate: RailMate }) {
   const asked = activity?.task ?? activity?.subject;
   const answer =
     mate.waits ??
-    (activity?.kind === "failed" ? activity.errorLine : undefined) ??
+    (activity?.kind === "failed" ? mateStoppedLine(activity.errorLine, mate.name) : undefined) ??
     activity?.question ??
     answerAwaitedWords(activity) ??
     activity?.snippet ??

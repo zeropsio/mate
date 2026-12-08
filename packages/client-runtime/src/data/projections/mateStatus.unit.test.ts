@@ -14,7 +14,7 @@ const auto = {
 } as const;
 
 // witness: packages/client-runtime/src/data/projections/mateStatus.ts | return words === error ? "its conversation holds the error" : words; → return words;
-it("PJ+1: A Mate whose run broke off says one line on its menu row and its card, a spent provider budget apart from other errors and never a provider's raw error; breaks: the menu shows Payment Required: … where the card says out of credit", () => {
+it("PJ230: A Mate whose run broke off says one line on its menu row and its card, a spent provider budget apart from other errors and never a provider's raw error; breaks: the menu shows Payment Required: … where the card says out of credit", () => {
   const spent =
     "Payment Required: You have exhausted your budget. Please add funds to continue using the API.";
   const unknown = "The requested model is unavailable for this account.";

@@ -1,4 +1,4 @@
-next: PJ230
+next: PJ231
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -200,4 +200,4 @@ next: PJ230
 - PJ227 — A project's Overview and its Board's head say one spend of one period in the same figure, under a cent and in thousands too; breaks: the Board or Settings says $0.00 or $1234.50 where the Overview says <$0.01 or $1,234.50
 - PJ228 — A Mate's attention is of now while HQ relays it live, and the same value HQ then only stored is shown but no longer of now; breaks: the menu shows a Mate HQ lost as working or waiting now
 - PJ229 — A Mate's health is of now while HQ relays it live, and the same sample HQ then only stored is no longer of now; breaks: a strain warning speaks for a Mate HQ no longer hears
-- PJ+1 — A Mate whose run broke off says one line on its menu row and its card, a spent provider budget apart from other errors and never a provider's raw error; breaks: the menu shows Payment Required: … where the card says out of credit
+- PJ230 — A Mate whose run broke off says one line on its menu row and its card, a spent provider budget apart from other errors and never a provider's raw error; breaks: the menu shows Payment Required: … where the card says out of credit

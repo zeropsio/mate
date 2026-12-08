@@ -48,6 +48,7 @@ import { RegistryContext } from "@effect/atom-react";
 import { AtomRegistry } from "effect/reactivity";
 
 import { accountReadsAtom, makeAccountStore } from "@t3tools/client-runtime/data";
+import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
 import {
   fixtureOrganization,
   seedHqNavigation,
@@ -1967,7 +1968,8 @@ const WAIT_ALL: ReadonlyArray<WaitingItem> | null =
             shape: "gem",
             face: "idle",
             kind: "failed",
-            text: "The stage build failed: EXPO_TOKEN is missing.",
+            text: mateStoppedLine("The stage build failed: EXPO_TOKEN is missing.", "Fen"),
+            error: "The stage build failed: EXPO_TOKEN is missing.",
             environmentId: "env-fen",
             threadId: "t-fen",
           },

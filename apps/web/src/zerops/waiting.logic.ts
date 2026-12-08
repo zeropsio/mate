@@ -56,8 +56,10 @@ export interface WaitingMate {
   readonly shape: MateShapeId;
   readonly face: MateMarkState;
   readonly kind: WaitingKind;
-  /** Its words for it: the question, the plan, the error, the change's title, the sign-in. */
+  /** Its words for it: the question, the plan, its stopped line, the change's title, the sign-in. */
   readonly text?: string | undefined;
+  /** The raw error its run broke off on, for the fix request it sends; never shown as its line. */
+  readonly error?: string | undefined;
   readonly startQuestion?: true;
   /** What its sign-in needs: its first, while it is set up, or again, its agent's sign-in gone. */
   readonly signInNeed?: Extract<NeedsYouItem, { readonly kind: "sign-in" }>["need"] | undefined;

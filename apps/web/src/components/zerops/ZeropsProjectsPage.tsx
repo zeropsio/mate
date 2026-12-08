@@ -2317,7 +2317,7 @@ export function ZeropsProjectsContent({
               } else if (wait.ask === "failed") {
                 askToFix(wait.mate.projectId, {
                   what: `${wait.mate.name} failed`,
-                  error: wait.mate.text,
+                  error: wait.mate.error,
                   ask: "Find out why, fix it, and carry on.",
                 });
               } else openMateById(wait.mate.projectId);
