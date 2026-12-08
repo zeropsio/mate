@@ -32,7 +32,6 @@ import { taskSession } from "../../zerops/taskSession.logic.ts";
 import { taskBeside } from "./board/boardAsk.logic.ts";
 import { usageMateTasks } from "../usage/usageAutomated.logic.ts";
 import { boardHead } from "./projectAutomation/boardHead.logic.ts";
-import { pageTrail } from "./system/Crumbs.logic.ts";
 
 const NOW = Date.parse("2026-11-27T12:00:00Z");
 const NOW_ISO = "2026-11-27T12:00:00Z";
@@ -1122,14 +1121,6 @@ it("MN502: The Board mounts the project's pill standing on the Board: with the p
   const skye = { environmentId: "env-skye", mate: { name: "Skye", projectId: "p-skye" } };
   expect(boardHead(skye).bar).toEqual({ kind: "mate", here: "board", mate: skye });
   expect(boardHead(undefined).bar).toEqual({ kind: "project", here: "board" });
-});
-
-// witness: apps/web/src/components/zerops/system/Crumbs.logic.ts | : [overview, { label: here, to: undefined }]; → : [{ ...overview, to: undefined }];
-it("MN503: The Board's trail is Overview, which opens, then Board, and names no project: the pill's project part is its way up; breaks: the Board offers the way to its project twice, or its trail ends at Overview", () => {
-  expect(pageTrail(boardHead(undefined).trail)).toEqual([
-    { label: "Overview", to: { kind: "overview" } },
-    { label: "Board", to: undefined },
-  ]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/takeMenu.logic.ts |   crew.current && crew.line.kind === "give" && crew.line.off === null; →   crew.current && crew.line.kind === "give";

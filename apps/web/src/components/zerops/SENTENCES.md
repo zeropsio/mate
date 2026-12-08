@@ -1,4 +1,4 @@
-next: MN524
+next: MN525
 
 - MN520 — Every HQ standing that once had its own phrase stands in one work cell, and the review sheet's title, the strip's word and the Mate row's title are that cell's word; breaks: the review sheet says Conflicts with main while the strip says clashes with main
 - MN505 — A Backlog task's Take lists under each of the reader's Mates only its crews that can be given a task now, is a plain press only for one Mate with none, and every crew it lists starts with the values its menu says, the crew that ran last's; breaks: Take offers a crew with no lead or at work, hides a free one, or a crew starts with values the menu did not say
@@ -301,7 +301,7 @@ next: MN524
 - MN498 — A crewmate's persona is offered wherever its Mate keeps one, crewmates with none yet included, and not where the Mate reports its crewmates without one; breaks: a Mate whose crewmates have no persona yet never offers one, or an older Mate is sent a persona it refuses
 - MN500 — A task its taker still holds whose every Draft closed unmerged is its own work again, as HQ's verdict names it: its row names no Draft, its own sheet opens and Mark done is its taker's next move, while a task whose Draft is open keeps that Draft's sheet; breaks: a task whose Draft was dropped stands In progress forever behind a dropped Draft's sheet that offers no press
 - MN502 — The Board mounts the project's pill standing on the Board: with the project's current Mate where there is one, so its Mate part goes back to that Mate's conversation in one press, and without a Mate part where there is none; breaks: the Board has no way back to the Mate the person opened last, or lights the Mate instead of the Board
-- MN503 — The Board's trail is Overview, which opens, then Board, and names no project: the pill's project part is its way up; breaks: the Board offers the way to its project twice, or its trail ends at Overview
+- MN524 — The Board's head under its pill draws no trail and no title, and offers Task sources and New task: the pill already names the project and the Board, and its project part is the way up; breaks: the Board says its way up and its name again under the pill, or its head loses the way to its task sources or to a new task
 - MN511 — Every Zerops web service has one Addresses switch and shows each of its published hosts only while the switch is on; breaks: turning off a service leaves links for its ports open on its Addresses page
 - MN514 — Under Mine, Alt+Shift+Up and Alt+Shift+Down move a project past the drawn neighbour and leave every project Mine hides at its place in the Custom order; breaks: a move under Mine writes only the drawn projects and Everyone loses the hidden ones' arrangement
 - MN515 — The panel offers a colleague every page their project role opens and no other, by the panel's + and the app bar's side panel press alike; breaks: a Basic-user colleague's bar ends at the project, or a Read-only colleague is offered Files

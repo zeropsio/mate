@@ -1,12 +1,13 @@
 /**
  * An application's Board on its own page, `/group/$groupId/board`: the project's pill standing on
- * the Board over it (`boardHead`), then the title and New task, with
- * the pool under them where an automated Mate works it (`PoolLine`), then the whole
- * Board (`ProjectAutomation`). The work picked in `?work=<Work key>` (HQ's: `t:<task>`, or
+ * the Board over it (`boardHead`), then the head, which, like the project page's, repeats neither
+ * the way up nor the name the pill already gives: the pool where an automated Mate works it
+ * (`PoolLine`) and Task sources and New task at its end. Then the whole Board
+ * (`ProjectAutomation`). The work picked in `?work=<Work key>` (HQ's: `t:<task>`, or
  * `c:<repo>:<n>` once it made a change in Mate) opens in its one sheet over the page (`WorkSheet`), which never moves for it:
  * the task's own before any change, the change's with the task's facts and folds, so a link or reload
- * restores it. The page stands in the project page's column, centred at its width, so its trail and
- * title stay where the project page's were. Esc closes the sheet and gives the keyboard back to
+ * restores it. The page stands in the project page's column, centred at its width, so its head
+ * stays where the project page's tabs were. Esc closes the sheet and gives the keyboard back to
  * its row.
  */
 import {
@@ -30,9 +31,8 @@ import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { AppBarSeat, MateAppBarOffChat, ProjectAppBar } from "~/components/chat/appBar/MateAppBar";
 
 import { Button } from "../../ui/button";
-import { PageHeader } from "../../ui/page-header";
+import { Text } from "../../ui/text";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
-import { PageTrail, usePageTrail } from "../system";
 import { githubConnectLocation } from "../gitMirror.logic";
 import { useCurrentMate } from "../useCurrentMate";
 import { useGroupName } from "../ZeropsGroupDetail";
@@ -77,7 +77,6 @@ export function BoardPage({
 }) {
   const name = useGroupName(groupId);
   const head = boardHead(useCurrentMate(groupId, undefined));
-  const trail = usePageTrail(head.trail);
   const appIds = useMemo(() => [groupId], [groupId]);
   const { flows, groupsRead } = useProjectFlows(appIds);
   const flow = flows.get(groupId);
@@ -218,7 +217,6 @@ export function BoardPage({
           onWork(null);
         }}
         taskSheet={LiveTaskSheet}
-        trail={<PageTrail trail={trail} />}
       />
     </ZeropsHostedFrame>
   );
@@ -226,7 +224,6 @@ export function BoardPage({
 
 /** The page drawn: its head, the list, and the picked work's sheet over it. */
 export function BoardPageView({
-  trail,
   newTask,
   pool,
   list,
@@ -237,10 +234,9 @@ export function BoardPageView({
   wide,
   onClose,
 }: {
-  readonly trail: ReactNode;
-  /** The New task action (`NewBoardTask`). */
+  /** The head's actions: Task sources and New task (`NewBoardTask`). */
   readonly newTask: ReactNode;
-  /** The line under the title: the Board's pool (`PoolLine`). */
+  /** The head's line: the Board's pool (`PoolLine`). */
   readonly pool?: ReactNode;
   /** The Board's list with its task sources. */
   readonly list: ReactNode;
@@ -315,12 +311,35 @@ export function BoardPageView({
       }}
     >
       <div className={`mx-auto flex w-full min-w-0 flex-col gap-6 ${COLUMN}`}>
-        <PageHeader actions={newTask} line={pool} title="Board" trail={trail} />
+        <BoardPageHead actions={newTask} pool={pool} />
         <div className="flex min-w-0 flex-col" ref={body}>
           {list}
         </div>
       </div>
       {sheet}
+    </div>
+  );
+}
+
+/**
+ * The Board's head under its pill: the pool, then the Board's actions at the line's end. No trail
+ * and no title: the pill names the project and the Board, and its project part is the way up.
+ */
+export function BoardPageHead({
+  pool,
+  actions,
+}: {
+  /** The Board's pool (`PoolLine`); absent where no automated Mate works the Board. */
+  readonly pool?: ReactNode;
+  /** Task sources and New task (`NewBoardTask`). */
+  readonly actions: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-8 min-w-0 items-start gap-3">
+      <Text className="min-w-0 flex-1" render={<div />} variant="description">
+        {pool}
+      </Text>
+      <div className="flex min-h-8 shrink-0 items-center gap-2">{actions}</div>
     </div>
   );
 }

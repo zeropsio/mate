@@ -3530,7 +3530,6 @@ function BoardMergedTask() {
       list={<ProjectAutomationView board={board} />}
       newTask={null}
       onClose={() => setSelected(null)}
-      trail={null}
       wide={wide}
     />
   );

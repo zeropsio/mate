@@ -1,8 +1,8 @@
 /**
- * What heads the Board's page (the navigation canvas's frame C): the project's pill standing on the
- * Board, with the project's current Mate where there is one (I2) and without a Mate's part where
- * there is none (I6), and a trail that holds only what the pill does not (I8): Overview, then the
- * Board. The pill's project part is the way up to the project's page, so the trail names no project.
+ * The pill that heads the Board's page (the navigation canvas's frame C): the project's, standing on
+ * the Board, with the project's current Mate where there is one (I2) and without a Mate's part where
+ * there is none (I6). The pill names the project and the Board and its project part is the way up,
+ * so the page under it has no trail and no title of its own.
  *
  * Pure: no React.
  */
@@ -15,17 +15,13 @@ export type BoardBar<Mate> =
 
 /**
  * @param current the project's current Mate (`useCurrentMate`), undefined where there is none
- * @returns the pill to mount and the trail's input (`pageTrail`)
+ * @returns the pill to mount
  */
-export function boardHead<Mate>(current: Mate | undefined): {
-  readonly bar: BoardBar<Mate>;
-  readonly trail: { readonly here: string };
-} {
+export function boardHead<Mate>(current: Mate | undefined): { readonly bar: BoardBar<Mate> } {
   return {
     bar:
       current === undefined
         ? { kind: "project", here: "board" }
         : { kind: "mate", here: "board", mate: current },
-    trail: { here: "Board" },
   };
 }

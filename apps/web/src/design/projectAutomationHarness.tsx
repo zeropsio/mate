@@ -41,7 +41,6 @@ import type { SourceControls } from "~/components/zerops/projectAutomation/board
 import { PlusIcon } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { Dialog } from "~/components/ui/dialog";
-import { PageHeader } from "~/components/ui/page-header";
 import type { BoardChangeRow } from "~/components/zerops/projectAutomation/boardChanges.logic";
 import type {
   BoardChangesView,
@@ -49,9 +48,8 @@ import type {
   BoardView,
 } from "~/components/zerops/projectAutomation/boardView";
 import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
-import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
+import { BoardPageHead, BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
 import { useWorkSheetWide } from "~/components/zerops/review/WorkSheet";
-import { Crumbs } from "~/components/zerops/system";
 import { Page } from "~/components/ui/page";
 import { boardOf, type BoardContext } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
@@ -2822,8 +2820,8 @@ function SourceFormFor({ kind }: { readonly kind: SourceKind }) {
 }
 
 /**
- * The Board's head as its page draws it: its title, New task, and its crew under it — with none,
- * nothing under them — its room held while the lanes read.
+ * The Board's head as its page draws it: its crew, then New task — with no crew, New task alone —
+ * its room held while the lanes read.
  */
 function BoardHead({
   board,
@@ -2835,21 +2833,20 @@ function BoardHead({
   readonly working?: (projectId: string) => boolean;
 }) {
   return (
-    <PageHeader
+    <BoardPageHead
       actions={
         <Button size="sm" variant="secondary">
           <PlusIcon aria-hidden="true" />
           New task
         </Button>
       }
-      line={
+      pool={
         pool.length === 0 ? undefined : board.read.state === "reading" ? (
           <PoolLineHeld />
         ) : (
           <PoolLine board={board} onOpenMate={nothing} pool={pool} workingOf={at} />
         )
       }
-      title="Board"
     />
   );
 }
@@ -2917,15 +2914,6 @@ function BoardPageAt({
             onClose={() => {
               setSelected(null);
             }}
-            trail={
-              <Crumbs
-                trail={[
-                  { label: "Overview", onClick: nothing },
-                  { label: "Plant shop", onClick: nothing },
-                  { label: "Board" },
-                ]}
-              />
-            }
           />
         </Page>
       </div>

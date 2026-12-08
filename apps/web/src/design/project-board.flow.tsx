@@ -4,7 +4,6 @@ import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame
 import { BoardPage, BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
 import { TaskSourcesView } from "~/components/zerops/projectAutomation/TaskSourcesPage";
 import { useWorkSheetWide } from "~/components/zerops/review/WorkSheet";
-import { PageTrail } from "~/components/zerops/system/Crumbs";
 
 import { defineFlow } from "./mount";
 import {
@@ -33,7 +32,6 @@ function ProjectBoardState(props: ProjectBoardProps | ReaderBoardProps) {
         }
         newTask={null}
         onClose={() => {}}
-        trail={<PageTrail trail={[{ label: "Overview" }, { label: "Board" }]} />}
       />
     </ZeropsHostedFrame>
   );
