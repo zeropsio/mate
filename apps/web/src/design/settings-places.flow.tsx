@@ -106,6 +106,23 @@ const gitStage: SettingsPlaceRow = {
     ],
   },
 };
+// The same Stage pushed to two repositories, each read by different people.
+const gitStageRepositories: SettingsPlaceRow = {
+  ...gitStage,
+  git: {
+    kind: "target",
+    branch: "weather-stage",
+    links: [
+      ...(gitStage.git?.links ?? []),
+      {
+        repo: "forecast",
+        host: "GitHub",
+        href: "https://github.com/example/forecast/tree/weather-stage",
+        repository: "https://github.com/example/forecast",
+      },
+    ],
+  },
+};
 const outside: SettingsPlaceRow = {
   ...production,
   id: "outside-production",
@@ -432,6 +449,13 @@ const weatherAccess = {
   state: "known",
   repositories: [{ repo: "issues", access: "public", readers: [] }],
 } satisfies NonNullable<SettingsAccessRead["stages"][string]>;
+const weatherRepositoriesAccess = {
+  state: "known",
+  repositories: [
+    ...weatherAccess.repositories,
+    { repo: "forecast", access: "listed", readers: ["ada", "bo"] },
+  ],
+} satisfies NonNullable<SettingsAccessRead["stages"][string]>;
 
 function WeatherInformation({
   vault = weatherVault,
@@ -606,6 +630,16 @@ export default defineFlow<
           <WeatherInformation {...props} />
         ) : (
           <PlaceInformationRows {...props} gitAccess={weatherAccess} />
+        ),
+    },
+    "git-stage-repositories": {
+      ...example,
+      places: [production, gitStageRepositories],
+      information: (props) =>
+        props.place.git === undefined ? (
+          <WeatherInformation {...props} />
+        ) : (
+          <PlaceInformationRows {...props} gitAccess={weatherRepositoriesAccess} />
         ),
     },
     reading: {

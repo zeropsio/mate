@@ -6,7 +6,7 @@ import { formatUsd } from "@t3tools/shared/usageFormat";
 import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
 import { Fragment, useCallback, type ComponentType, type ReactNode } from "react";
 
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
@@ -251,7 +251,7 @@ function PlaceStandingRow({
   // A place built from a branch names it in its line, ahead of its standing.
   const source = row.git?.kind === "source" ? row.git : undefined;
   const line = [
-    delivery?.line,
+    delivery === undefined ? undefined : <GitDeliveryLine delivery={delivery} />,
     source === undefined ? undefined : placeSourceLine(source),
     source?.checkFailed === true ? <Text variant="error">CI failed</Text> : undefined,
     said ? (
@@ -276,7 +276,8 @@ function PlaceStandingRow({
               {part}
             </Fragment>
           )),
-    lineWraps: row.state === "failing",
+    // A failure, and a delivery to several repositories, read whole.
+    lineWraps: row.state === "failing" || (delivery?.repositories.length ?? 0) > 1,
     size: "sm",
     title,
   } as const;
@@ -303,5 +304,39 @@ function PlaceStandingRow({
         )
       }
     />
+  );
+}
+
+/**
+ * Where a Git Stage delivers: its branch on each repository with who can read it. With one
+ * repository the whole row opens its branch; with several each address opens its own.
+ */
+function GitDeliveryLine({ delivery }: { readonly delivery: GitStageDelivery }) {
+  const { branch, repositories } = delivery;
+  const [only] = repositories;
+  if (only === undefined) return <>Delivers to the {branch} branch</>;
+  if (repositories.length === 1)
+    return (
+      <>
+        Delivers to {branch} on {only.address}
+        {only.reach === undefined ? null : ` · ${only.reach}`}
+      </>
+    );
+  return (
+    <>
+      Delivers to {branch} on{" "}
+      {repositories.map(({ address, href, reach }, index) => (
+        <Fragment key={href}>
+          {index === 0 ? null : ", "}
+          <InlineButton
+            render={<a href={href} rel="noopener noreferrer" target="_blank" />}
+            tone="muted"
+          >
+            {address}
+          </InlineButton>
+          {reach === undefined ? null : ` (${reach})`}
+        </Fragment>
+      ))}
+    </>
   );
 }

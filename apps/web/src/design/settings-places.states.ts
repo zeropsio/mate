@@ -18,6 +18,11 @@ export default {
     { id: "harbor-read-only", label: "A reader of a failing Production", shows: "failing" },
     { id: "harbor-no-billing", label: "A viewer Zerops refuses billing to", shows: "failing" },
     { id: "git-stage", label: "Stage delivered to a Git branch", shows: "other" },
+    {
+      id: "git-stage-repositories",
+      label: "Stage delivered to a Git branch on two repositories",
+      shows: "other",
+    },
     { id: "outside", label: "Production outside Mate", shows: "outside" },
     ...readingAndSetup.map((state) => ({ ...state, shows: "other" as const })),
     { id: "drafts-unavailable", label: "Draft settings could not be read", shows: "running" },

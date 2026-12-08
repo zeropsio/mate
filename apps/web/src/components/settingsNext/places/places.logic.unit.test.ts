@@ -78,7 +78,7 @@ it("SNL2: Places offers Stage setup and Draft settings changes only to people wh
   });
 });
 
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | href: only?.href, → href: only?.repository,
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | href: git.links.length === 1 ? git.links[0]?.href : undefined, → href: git.links.length === 1 ? git.links[0]?.repository : undefined,
 it("SNL3: A Git Stage opens its confirmed destination branch from its standing row.", () => {
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(stateElement(places, "git-stage"));
@@ -345,7 +345,7 @@ it("SNL14: A place's resources hold their room while they are read and stand abs
   ).toBeUndefined();
 });
 
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | git.links.map(({ repository }) => repository.replace(/^https?:\/\//u, "")) → git.links.map(({ repo }) => repo)
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | address: repository.replace(/^https?:\/\//u, ""), → address: repo,
 it("SNL15: A Stage delivered to a Git branch reads on Places as that branch and the address it is pushed to, never as a row of the project's repository that feeds it; breaks: the Stage shows the repository's name where Overview and the pill show its branch", () => {
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(stateElement(places, "git-stage"));
@@ -460,4 +460,23 @@ it("SNL+1: A Git Stage's band is one row of its standing and where it delivers, 
   expect(start).toEqual(["CI passed."]);
   expect(band?.querySelector("[data-place-band-end] [data-place-resources-host]")).not.toBeNull();
   expect(band?.querySelector("[data-place-resources]")).toBeNull();
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | reach: gitRepositoryReach(access, repo), → reach: undefined,
+it("SNL+2: A Git Stage that delivers to several repositories says who can read each one and opens each one's branch from its address; breaks: a Stage pushed to two repositories drops their readers and links", () => {
+  const container = document.createElement("div");
+  container.innerHTML = renderToStaticMarkup(stateElement(places, "git-stage-repositories"));
+  const stage = container.querySelector('[data-settings-place-row="stage"]');
+  const line = stage?.querySelector('[data-settings-place-standing] [data-slot="row-line"]');
+  // Each address is followed by who can read that repository.
+  const readers = [...(line?.textContent ?? "").matchAll(/\(([^)]+)\)/gu)].map(
+    ([, words]) => words,
+  );
+  expect([...(line?.querySelectorAll("a") ?? [])].map((a) => a.getAttribute("href"))).toEqual([
+    "https://github.com/example/weather/tree/weather-stage",
+    "https://github.com/example/forecast/tree/weather-stage",
+  ]);
+  expect(stage?.querySelector("a[data-settings-place-standing]")).toBeNull();
+  expect(readers).toHaveLength(2);
+  expect(new Set(readers).size).toBe(2);
 });

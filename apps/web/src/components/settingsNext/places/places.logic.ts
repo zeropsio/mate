@@ -86,33 +86,37 @@ function gitBranchLinks(
   });
 }
 
-/** Where a Git Stage delivers, said in its standing row's line, and the branch that row opens. */
+/** Where a Git Stage delivers, said in its standing row's line. */
 export interface GitStageDelivery {
-  readonly line: string;
+  readonly branch: string;
+  /** Each repository it is pushed to: its address, the branch there and who can read it. */
+  readonly repositories: ReadonlyArray<{
+    readonly address: string;
+    readonly href: string;
+    readonly reach: string | undefined;
+  }>;
+  /** The branch the row opens, where it delivers to one repository. */
   readonly href: string | undefined;
 }
 
 /**
- * Where a Stage delivered to a Git branch delivers: the branch and the address of each repository
- * it is pushed to, never the project's repository that feeds it, with who can read the one
- * repository and its branch to open. A Stage built from a branch names it in its version row instead.
+ * Where a Stage delivered to a Git branch delivers: the branch and each repository address it is
+ * pushed to with who can read it, never the project's repository that feeds it, and the branch the
+ * row opens when it delivers to one repository. A Stage built from a branch names it in its version
+ * row instead.
  */
 export function gitStageDelivery(
   git: NonNullable<SettingsPlaceRow["git"]>,
   access: SettingsAccessRead["stages"][string],
 ): GitStageDelivery {
-  const only = git.links.length === 1 ? git.links[0] : undefined;
-  const addresses = git.links.map(({ repository }) => repository.replace(/^https?:\/\//u, ""));
   return {
-    line: [
-      addresses.length === 0
-        ? `Delivers to the ${git.branch} branch`
-        : `Delivers to ${git.branch} on ${addresses.join(", ")}`,
-      only === undefined ? undefined : gitRepositoryReach(access, only.repo),
-    ]
-      .filter(Boolean)
-      .join(" · "),
-    href: only?.href,
+    branch: git.branch,
+    repositories: git.links.map(({ repo, repository, href }) => ({
+      address: repository.replace(/^https?:\/\//u, ""),
+      href,
+      reach: gitRepositoryReach(access, repo),
+    })),
+    href: git.links.length === 1 ? git.links[0]?.href : undefined,
   };
 }
 
