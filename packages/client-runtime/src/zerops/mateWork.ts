@@ -4,7 +4,7 @@ export type MateWorkLine = HqMateWork["lines"][number];
 type WorkLine = MateWorkLine;
 
 /** Work a Mate holds that no change carries yet: files unsaved or commits unpushed, or a live writer. */
-export function isUnattachedWork(line: WorkLine): boolean {
+function isUnattachedWork(line: WorkLine): boolean {
   return (
     line.change === undefined &&
     (line.unsaved > 0 || line.unpushed > 0 || line.writes !== undefined)

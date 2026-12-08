@@ -424,12 +424,16 @@ export function mateBar(input: MateBarInput): MateBar {
       crew: piece === undefined ? null : pieceCrew(piece),
     };
   });
-  // A task HQ holds as the Mate's Work with no Draft yet is a row of its own, with HQ's ask of the
-  // reader and its failure: its crew builds it.
+  // HQ holds a task taken into the Mate as its Work in making before it starts; it waits its turn
+  // as the "+N", never as a row.
+  const upNext = tasks === null ? [] : upNextOnMate(tasks, mateProjectId);
+  const waitingTurn = new Set(upNext.map((task) => task.id));
+  // A started task HQ holds as the Mate's Work with no Draft yet is a row of its own, with HQ's ask
+  // of the reader and its failure: its crew builds it.
   const started = (input.openWork ?? []).flatMap((work): ReadonlyArray<MateBarRow> => {
     const stop = STOP_OF[work.state];
     if (stop === undefined || work.task === null || work.change !== null) return [];
-    if (work.mate !== mateProjectId) return [];
+    if (work.mate !== mateProjectId || waitingTurn.has(work.task)) return [];
     const failed = work.failed.length > 0;
     const asks = work.ask !== null;
     const row = {
@@ -516,7 +520,7 @@ export function mateBar(input: MateBarInput): MateBar {
     inReview: whole
       ? [...started.filter((row) => row.stop === 2), ...drafted.filter((row) => row.stop === 2)]
       : null,
-    queued: tasks === null ? 0 : upNextOnMate(tasks, mateProjectId).length,
+    queued: upNext.length,
     crew,
     version: input.live,
     release,

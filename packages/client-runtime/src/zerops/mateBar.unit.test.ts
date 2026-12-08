@@ -120,7 +120,7 @@ describe("mateBar", () => {
             change: { repo: "shop", number: 12 },
           }),
         ],
-        openWork: [held("wrap")],
+        openWork: [held("wrap"), held("pot"), held("address")],
         works: [
           {
             change: { repo: "shop", number: 12 },
@@ -202,8 +202,8 @@ describe("mateBar", () => {
     expect(bar.inReview).toEqual([]);
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts |     if (work.mate !== mateProjectId) return []; →     if (work.mate === null) return [];
-  it("ZV+1: A Mate's app bar lists at In progress only the work HQ holds as that Mate's: a task HQ holds in progress with no Draft yet stands with HQ's ask of the reader as its word, failed or not and whatever the task's own state, while another Mate's task stands nowhere; breaks: the pill drops a failed task HQ keeps in progress with a retry asked of the reader, or counts another Mate's work as its own", () => {
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |     if (work.mate !== mateProjectId || waitingTurn.has(work.task)) return []; →     if (work.mate === null || waitingTurn.has(work.task)) return [];
+  it("ZV575: A Mate's app bar lists at In progress only the work HQ holds as that Mate's: a task HQ holds in progress with no Draft yet stands with HQ's ask of the reader as its word, failed or not and whatever the task's own state, while another Mate's task stands nowhere; breaks: the pill drops a failed task HQ keeps in progress with a retry asked of the reader, or counts another Mate's work as its own", () => {
     const bar = mateBar(
       input({
         // The task's own state says it failed; HQ keeps its Work in progress, asking for a retry.
