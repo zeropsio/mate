@@ -105,7 +105,7 @@ export function appPlaceStops(
 ): ReadonlyArray<AddressStop> {
   if (groupFlow === undefined) return [];
   const place = (stop: GroupFlowStop, role: "production" | "stage"): ReadonlyArray<AddressStop> => {
-    if (stop.git !== undefined || stop.state === "empty") return [];
+    if (stop.state === "empty") return [];
     const environment = flow?.environments.find(({ id }) => id === stop.id);
     const version = placeVersion(
       stop,

@@ -167,6 +167,53 @@ it("ZV447: A Stage with an active commit and no matching merge says main even wi
   expect(appAddresses({ places, mates: [], ...unreadServices })).toEqual([]);
 });
 
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | if (stop.state === "empty") return []; → if (stop.git !== undefined || stop.state === "empty") return [];
+it("ZV+1: A Stage that delivers to a Git branch stands with the version it serves wherever the application's places stand, like any Stage; breaks: the Browser, the pill and the panel skip a Git Stage that Places lists", () => {
+  const places = appPlaceStops(
+    {
+      groupFlow: {
+        production: { kind: "absent" },
+        stages: [
+          {
+            id: stageId,
+            name: "stage",
+            source: "main",
+            state: "deployed",
+            version: commitVersion(activeSha),
+            served: commitVersion(activeSha),
+            addresses: [],
+            git: {
+              kind: "git",
+              standing: "pushed",
+              line: "Pushed to main",
+              version: activeSha,
+              activeVersion: activeSha,
+              queuedVersion: undefined,
+              previousVersion: undefined,
+              repositories: [],
+              remotes: [],
+              pushed: 1,
+              total: 1,
+              lastPushed: new Map(),
+              nextActor: "none",
+              nextAction: "",
+              blocked: false,
+              recheck: false,
+              release: { allowed: false, reason: undefined, actions: [] },
+            },
+          },
+        ],
+      },
+      flow: undefined,
+      productionSince: undefined,
+    },
+    () => "Stage",
+  );
+  expect(placeVersionLines(places, formatMoment)).toMatchObject([
+    { line: ["Merged", "main", "13d1c00"] },
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | production.kind === "outside" → production.kind === "outside" && production.addresses.length > 0
 it("ZV448: Production outside Mate keeps its line with or without a declared address", () => {
   const url = "https://outside.sprig.example";
