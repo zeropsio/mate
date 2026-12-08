@@ -6,3 +6,4 @@ next: MB7
 - MB4 — A static Preview, Stage or Production frame loads a distinct URL for each version and manual reload.
 - MB5 — The browser frame uses the exact address when the service type is dynamic or unknown.
 - MB6 — The browser over the app ends when a press opens another page under it.
+- MB+1 — The width switcher offers only the device widths the frame shows at their real size, and none where fewer than two fit, so a side panel narrower than a tablet offers no width.

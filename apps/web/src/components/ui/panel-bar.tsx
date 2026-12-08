@@ -12,7 +12,8 @@ import { cn } from "~/lib/utils";
  * parts, a rule under it parting it from what it heads.
  * - `size`: `md` (40 px) for tools, `lg` (44) for a row of tabs (`TabStrip`).
  * - `edge`: `bottom` heads a pane; `top` is the pane's foot, the rule over it; `none` where the
- *   rule would double another (a foot right under its pane's head).
+ *   rule would double another (a foot right under its pane's head); `frame` heads a frame that
+ *   starts right under it (a site), so beside the conversation too it keeps its rule and no gap.
  * Beside the conversation, under its side-panel page's head (`RightPanelShell` inline), the bar
  * reads as part of that head: no rule, 36 px, 12 px over what follows.
  */
@@ -24,6 +25,7 @@ const panelBarVariants = cva("flex min-w-0 shrink-0 items-center gap-2 px-3", {
       bottom:
         "border-b border-rule in-data-[preview-panel-mode=inline]:mb-3 in-data-[preview-panel-mode=inline]:h-9 in-data-[preview-panel-mode=inline]:border-transparent",
       top: "border-t border-rule",
+      frame: "border-b border-rule",
       none: "",
     },
   },

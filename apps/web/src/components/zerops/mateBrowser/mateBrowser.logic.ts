@@ -101,11 +101,23 @@ export function browserView(
   return { kind: host === undefined ? "empty" : "unknown-host" };
 }
 
-/** The widths a person tries the site at: a phone's, a tablet's, or the whole room. */
+/** The widths a person tries the site at, narrowest first: a phone's, a tablet's, a desktop's. */
 export const DEVICE_WIDTHS = {
   phone: 390,
   tablet: 768,
-  web: undefined,
-} as const satisfies Record<string, number | undefined>;
+  desktop: 1024,
+} as const satisfies Record<string, number>;
 
 export type DeviceWidth = keyof typeof DEVICE_WIDTHS;
+
+/**
+ * The widths a frame `room` px wide shows at their real size, narrowest first. The widest of them
+ * is the room itself, so fewer than two leave nothing to choose: a side panel narrower than a
+ * tablet offers none.
+ */
+export function deviceWidthsFor(room: number): ReadonlyArray<DeviceWidth> {
+  const fits = (Object.keys(DEVICE_WIDTHS) as DeviceWidth[]).filter(
+    (each) => DEVICE_WIDTHS[each] <= room,
+  );
+  return fits.length < 2 ? [] : fits;
+}

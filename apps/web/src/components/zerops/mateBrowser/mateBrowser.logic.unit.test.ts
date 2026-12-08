@@ -18,7 +18,7 @@ import { useBrowserOverApp } from "~/zerops/browserOverApp";
 import { BrowserOverAppHost } from "./MateBrowser";
 
 import { previewFrameNavigation } from "~/zerops/previewFrame";
-import { browserVersions, browserView } from "./mateBrowser.logic";
+import { browserVersions, browserView, deviceWidthsFor } from "./mateBrowser.logic";
 
 const production: AppAddress = {
   key: "sprig.example",
@@ -85,6 +85,14 @@ it("MB2: An explicit address of a known empty Preview shows why nothing runs the
       message: "Nothing runs on Mika's Preview yet: nothing accepted yet.",
     });
   }
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return fits.length < 2 ? [] : fits; → return fits;
+it("MB+1: The width switcher offers only the device widths the frame shows at their real size, and none where fewer than two fit, so a side panel narrower than a tablet offers no width.", () => {
+  // The side panel's default width, a widened panel, a full window at 1440.
+  expect(deviceWidthsFor(540)).toEqual([]);
+  expect(deviceWidthsFor(800)).toEqual(["phone", "tablet"]);
+  expect(deviceWidthsFor(1440)).toEqual(["phone", "tablet", "desktop"]);
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | address.environmentId ?? address.projectId ?? null, → address.host,
