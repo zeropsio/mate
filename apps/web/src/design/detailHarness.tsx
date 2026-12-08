@@ -160,7 +160,7 @@ const TAGS: ReadonlyMap<string, ReadonlyArray<string>> = new Map([[sha("3f9c1b2e
 const RELEASE_WAITING: ReleaseOffer = {
   offered: true,
   releasing: false,
-  failed: false,
+  failed: undefined,
   tag: "v1.5.0",
   reason: undefined,
   onReview: () => {},
@@ -170,7 +170,7 @@ const RELEASE_WAITING: ReleaseOffer = {
 const RELEASE_NONE: ReleaseOffer = {
   offered: false,
   releasing: false,
-  failed: false,
+  failed: undefined,
   tag: undefined,
   reason: undefined,
   onReview: () => {},
@@ -228,7 +228,6 @@ const READY_TWO: CardReady = {
   atLeast: false,
   stage: undefined,
   from: undefined,
-  failed: false,
 };
 
 /** Two open changes on their way to a stage: one ready to merge. */
@@ -676,13 +675,12 @@ const MERGED_THREE = [
   change(29, "Show the delivery estimate on the product page", "p-raya", 5, true),
 ];
 
-const READY_THREE_FAILED: CardReady = {
+const READY_THREE: CardReady = {
   count: 3,
   changeCount: 3,
   atLeast: false,
   stage: undefined,
   from: "v0.1.13",
-  failed: true,
 };
 
 /** v0.1.14 on its way over Acme's releases: it carries two of the three merged changes. */
@@ -802,7 +800,7 @@ const TEASHOP_WAITING = [
 const TEASHOP_BEHIND: ReleaseOffer = {
   offered: true,
   releasing: false,
-  failed: false,
+  failed: undefined,
   tag: "v0.1.14",
   reason: undefined,
   onReview: () => {},
@@ -2085,8 +2083,8 @@ function HarnessStates() {
             platformServices: ACME_SERVICES.filter((row) => row.service.hostname !== "db"),
             access: { summary: ACME_PEOPLE, view: ACME_ACCESS },
             mayRunAgain: true,
-            release: { ...RELEASE_WAITING, tag: "v0.1.16" },
-            ready: READY_THREE_FAILED,
+            release: { ...RELEASE_WAITING, tag: "v0.1.16", failed: "v0.1.15" },
+            ready: READY_THREE,
             next: MERGED_THREE,
             liveBy: "Dana K.",
           }}

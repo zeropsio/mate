@@ -1,5 +1,4 @@
-import { projectRelease } from "@t3tools/client-runtime/data";
-import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { useProjectRelease } from "~/zerops/projectDoor";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useCallback, useMemo } from "react";
 import { flowVerbKey, flowVerbLabel } from "@t3tools/client-runtime/zerops";
@@ -7,7 +6,6 @@ import type { ProductionStandingInput } from "@t3tools/client-runtime/zerops/wor
 import { useFlowVerbs } from "~/zerops/flowVerbs";
 import { REVIEW_RELEASE_LABEL, useOpenReview } from "~/zerops/review";
 import { Button } from "../ui/button";
-import { UNREAD_PROJECT_RELEASE } from "~/zerops/projectFallback";
 
 /**
  * The next release of a group as HQ's navigation offers it (`projectRelease`): one offered state
@@ -17,12 +15,7 @@ import { UNREAD_PROJECT_RELEASE } from "~/zerops/projectFallback";
 export function useReleaseOffer(groupId: string, standing?: ProductionStandingInput): ReleaseOffer {
   const { pending } = useFlowVerbs();
   const openReview = useOpenReview();
-  const orgId = useAccountOrgId();
-  const release = useProjection(
-    projectRelease,
-    orgId === null || groupId === "" ? null : { orgId, appId: groupId },
-    UNREAD_PROJECT_RELEASE,
-  );
+  const release = useProjectRelease(groupId);
   const carriedKeys = useAppWork(groupId || null).answer?.release.carries;
   const onReview = useCallback(
     (from: HTMLElement) => {
@@ -39,7 +32,7 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
     offered: release.offered,
     reason: release.refused ? "Release is unavailable" : undefined,
     releasing: inFlight !== undefined || pending.has(flowVerbKey({ kind: "release", groupId })),
-    failed: release.failed !== null,
+    failed: release.failed ?? undefined,
     tag: release.suggestion ?? undefined,
     carries: release.known ? release.count : undefined,
     carried,
@@ -84,8 +77,11 @@ export interface ReleaseOffer {
   readonly offered: boolean;
   /** A release is on its way: its review shows how far it got. */
   readonly releasing: boolean;
-  /** Production's last release ended without landing (`projectRelease.failed`), for every reader. */
-  readonly failed: boolean;
+  /**
+   * The tag of Production's last release where it ended without landing (`projectRelease.failed`),
+   * for every reader; `undefined` where it landed.
+   */
+  readonly failed: string | undefined;
   /** The version it would cut, where the flow suggested one. */
   readonly tag: string | undefined;
   /**

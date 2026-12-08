@@ -355,7 +355,7 @@ function ReleaseData({
 }) {
   const verbs = useFlowVerbs();
   const work = useAppWork(flow.groupId);
-  const offered = useProjectRelease(flow.groupId).offered;
+  const { offered, failed } = useProjectRelease(flow.groupId);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const releaseAnswer = work.answer?.release;
   const candidate = releaseAnswer?.candidate ?? undefined;
@@ -386,14 +386,15 @@ function ReleaseData({
     repositories: flow.release.repositories ?? new Map(),
     tags: versionTags,
   });
-  // When releases first become known, "See why" follows the same failure as the Next Release bar.
+  // When releases first become known, "See why" follows the release HQ says ended without landing
+  // (`project.release` `failed`), the one the Next Release bar says failed.
   // "Review a new release" returns to the offer.
   const [reopened, setReopened] = useState<string | null | undefined>(undefined);
   if (reopened === undefined && flow.releasesRead === "answered")
     setReopened(
       flow.release.git !== undefined || releaseAnswer?.inFlight != null || made !== undefined
         ? null
-        : (flow.releaseFailure?.tag ?? null),
+        : failed,
     );
   const stoppedBefore = reopened === null ? undefined : reopened;
   const follows = releaseFollows({

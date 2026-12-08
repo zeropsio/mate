@@ -152,7 +152,6 @@ const ready = (count: number): CardReady => ({
   atLeast: false,
   stage: undefined,
   from: "v0.1.3",
-  failed: false,
 });
 
 const project = (
@@ -170,7 +169,7 @@ const project = (
           release: {
             offered: true,
             releasing: false,
-            failed: false,
+            failed: undefined,
             tag: "v0.1.4",
             reason: undefined,
             onReview: () => {},

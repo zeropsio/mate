@@ -327,7 +327,7 @@ function useProjectParts(groupId: string | null) {
     release: {
       offered: offer.offered,
       releasing: offer.releasing,
-      failed: offer.failed,
+      failed: offer.failed !== undefined,
       carries: offer.carries ?? 0,
       tag: offer.inFlight ?? offer.tag ?? null,
       progress: releaseMeterOf(production?.jobs ?? [], offer.inFlight ?? null),

@@ -100,7 +100,7 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
   const read = flows.flows.get(groupId);
   const work = useAppWork(groupId || null);
   const release = useReleaseOffer(groupId, read?.productionRelease);
-  const releaseFailed = release.failed;
+  const releaseFailed = release.failed !== undefined;
   const facts = useMemo(
     () =>
       entry === undefined

@@ -1277,7 +1277,7 @@ export function ZeropsStopPane({
   // A release that created nothing it needed: the panel says it once, and its way out is the
   // next release's card in its ordinary form — no pill, no verb, saying it again.
   const reviewNext = !down && verdict.reviewNext === true;
-  const nextReady = reviewNext && ready?.failed === true ? { ...ready, failed: false } : ready;
+  const nextRelease = reviewNext ? { ...release, failed: undefined } : release;
   const releasingNow = production && (releasing !== undefined || release.releasing);
   const laterLine = releasingNow ? laterChangesLine(laterChanges) : undefined;
   const runs = view.version?.label;
@@ -1496,8 +1496,8 @@ export function ZeropsStopPane({
                 <PlaceNextRelease
                   creates={releasingNow ? undefined : createsFirstLine(notInZerops)}
                   from={from}
-                  ready={nextReady}
-                  release={release}
+                  ready={ready}
+                  release={nextRelease}
                 >
                   {nextRows}
                 </PlaceNextRelease>

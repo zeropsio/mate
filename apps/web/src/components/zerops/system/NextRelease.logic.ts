@@ -54,9 +54,11 @@ function readyFacts(ready: CardReady | undefined, onStage: boolean | undefined):
 }
 
 /**
- * The next release's state. `release`: whether the flow offers one, one is on its way, and the tag
+ * The next release's state. `release`: whether the flow offers one, one is on its way, the tag
  * on its way to production (`ReleaseOffer.inFlight`, HQ's `release.inFlight` — never the next
- * patch it would suggest); `ready`: `cardReady(flow)`; `onStage`: whether the stage runs
+ * patch it would suggest), and the tag of the last one that ended without landing
+ * (`ReleaseOffer.failed`, `project.release`): the one answer to whether it failed, the flow's
+ * `standing` giving only its words; `ready`: `cardReady(flow)`; `onStage`: whether the stage runs
  * every change it carries (`undefined` while unread, or where there is no stage).
  */
 export function nextReleaseView(input: {
@@ -65,6 +67,8 @@ export function nextReleaseView(input: {
     readonly releasing: boolean;
     readonly inFlight?: string | undefined;
     readonly standing?: ProductionStandingInput | undefined;
+    /** The last release that ended without landing (`ReleaseOffer.failed`); `undefined` where none did. */
+    readonly failed?: string | undefined;
     /** How many changes it carries (`ReleaseOffer.carries`). */
     readonly carries?: number | undefined;
   };
@@ -90,10 +94,12 @@ export function nextReleaseView(input: {
   }
   if (!release.offered) return { kind: "none" };
   const title = readyForProductionWords(release.carries);
-  const standing = productionStanding(
-    release.standing ?? (ready?.failed === true ? { outcome: { kind: "failed" } } : {}),
-  );
-  if (standing.kind === "failed" || standing.kind === "stalled")
+  if (release.failed !== undefined) {
+    const told = productionStanding(release.standing ?? {});
+    const standing =
+      told.kind === "failed" || told.kind === "stalled"
+        ? told
+        : productionStanding({ tag: release.failed, outcome: { kind: "failed" } });
     return {
       kind: "failed",
       pill: standing.text,
@@ -101,6 +107,7 @@ export function nextReleaseView(input: {
       facts: ready?.from === undefined ? [] : [`${ready.from} still runs`],
       verb: "See why",
     };
+  }
   return {
     kind: "ready",
     title,
@@ -125,6 +132,5 @@ export function readyOfFlow(flow: ZeropsProjectFlow): CardReady | undefined {
     atLeast: summary.atLeast,
     stage: flow.ladder.mainStages[0]?.name,
     from: flow.releases.find((release) => release.standing === "live")?.tag,
-    failed: flow.releaseFailure !== undefined,
   };
 }

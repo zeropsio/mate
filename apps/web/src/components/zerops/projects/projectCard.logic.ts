@@ -415,8 +415,6 @@ export interface CardReady {
   readonly stage: string | undefined;
   /** What production runs now; `undefined` where nothing is released yet. */
   readonly from: string | undefined;
-  /** Production's last release failed: it still runs `from`. */
-  readonly failed: boolean;
 }
 
 /**
@@ -436,7 +434,6 @@ export function cardReady(flow: Pick<GroupFlow, "production" | "mainStages" | "m
     atLeast: releaseSummary.atLeast,
     stage: flow.mainStages?.[0]?.name,
     from: production.stop.version?.label,
-    failed: production.kind === "deploy-failed",
   } satisfies CardReady;
 }
 

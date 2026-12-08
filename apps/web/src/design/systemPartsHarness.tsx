@@ -143,7 +143,7 @@ const PLACES: ReadonlyArray<{ readonly label: string; readonly line: PlaceLineDa
 const offer = (over: Partial<ReleaseOffer>): ReleaseOffer => ({
   offered: true,
   releasing: false,
-  failed: false,
+  failed: undefined,
   tag: "v0.1.4",
   reason: undefined,
   onReview: () => acted.push("review-release"),
@@ -155,7 +155,6 @@ const READY: CardReady = {
   atLeast: false,
   stage: "Stage",
   from: "v0.1.3",
-  failed: false,
 };
 
 // ---- changes -----------------------------------------------------------------------------------
@@ -385,7 +384,7 @@ function Harness() {
               ready={READY}
               release={offer({ releasing: true, inFlight: "v0.1.4", tag: "v0.1.5" })}
             />
-            <NextRelease ready={{ ...READY, failed: true }} release={offer({})} />
+            <NextRelease ready={READY} release={offer({ failed: "v0.1.4" })} />
             <NextRelease ready={undefined} release={offer({ offered: false })} />
           </Surface>
           <Surface label="block (place page) · NextBlock for Stage" width={720}>
