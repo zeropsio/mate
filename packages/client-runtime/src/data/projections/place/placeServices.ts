@@ -5,7 +5,8 @@
  */
 import { PLACE_WORDS } from "../../../zerops/phaseWords.ts";
 import {
-  formatAmount,
+  MATE_COMPUTER,
+  serviceScaling,
   zeropsServiceRow,
   zeropsTypeLabel,
   zeropsTypeShort,
@@ -76,29 +77,6 @@ export function placeResourcesOf(snapshot: ProjectTopologySnapshot): PlaceResour
   return { kind: "known", services, total: usageTotal(services.map(({ usage }) => usage)) };
 }
 
-const EN_DASH = "–";
-const containers = (count: number) =>
-  `${String(count)} ${count === 1 ? "container" : "containers"}`;
-
-/**
- * How a service scales, from its autoscaling envelope: the containers it runs of the range it may
- * run ("3 of 0–3"), a managed HA service's count ("HA · 3"), its count alone where the range does
- * not move or the platform states none; none before either is read.
- */
-function serviceScaling(
-  service: Pick<ZeropsTopologyService, "usage" | "scaling" | "mode">,
-): string | undefined {
-  const range = service.scaling?.containers;
-  const running = service.usage?.containers;
-  if (service.mode === "HA" && running !== undefined) return `HA · ${String(running)}`;
-  if (range === undefined) return running === undefined ? undefined : containers(running);
-  if (range.min === range.max) return containers(running ?? range.max);
-  const span = `${formatAmount(range.min)}${EN_DASH}${formatAmount(range.max)}`;
-  return running === undefined ? `${span} containers` : `${String(running)} of ${span}`;
-}
-
-/** A Mate's zcp service, as d_899b1717 names it: the hostname and the type only point there. */
-const MATE_COMPUTER = "Mate computer";
 const CONTROL_PLANE = "Zerops Control Plane";
 
 /**

@@ -215,7 +215,7 @@ it("PJ+7: A service of a Mate's project draws the same mark in Dev as the same k
   ).toEqual(["static", "data"]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/placeServices.ts | if (service.mode === "HA" && running !== undefined) → if (service.mode === "NON_HA" && running !== undefined)
+// witness: packages/client-runtime/src/zerops/serviceMap.ts | if (service.mode === "HA" && → if (service.mode === "NON_HA" &&
 it("PJ+8: A managed HA service reads its scaling as HA with its containers, in Dev and in a band alike; breaks: an HA database reads as a plain container count, as if one container failing took it down", () => {
   const snapshot = topology(
     [
