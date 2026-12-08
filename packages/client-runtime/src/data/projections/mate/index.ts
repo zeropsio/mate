@@ -34,15 +34,22 @@ export interface MateRowFacts {
   readonly version: string | undefined;
   /** `mate.state` is `update_failed`: the last automatic update named a version it failed to start. */
   readonly updateFailed: boolean;
+  /** `mate.automated`: HQ marks it automated, a member of its project the organization's key runs. */
+  readonly automated: boolean;
 }
 
 /** A Mate HQ places nowhere for the reader, or not yet read: up only by Zerops' word. */
-const unplaced = (up: boolean): MateRowFacts => ({ up, version: undefined, updateFailed: false });
+const unplaced = (up: boolean): MateRowFacts => ({
+  up,
+  version: undefined,
+  updateFailed: false,
+  automated: false,
+});
 
 /**
- * Facts: `mate.connection`, `mate.serverVersion`, `mate.state`'s failed update. Question: is this
- * Mate up, which version did HQ last hear, did its automatic update fail? Demand: navigation and
- * the organization's Zerops listing.
+ * Facts: `mate.connection`, `mate.serverVersion`, `mate.state`'s failed update, `mate.automated`.
+ * Question: is this Mate up, which version did HQ last hear, did its automatic update fail, is it
+ * automated? Demand: navigation and the organization's Zerops listing.
  */
 export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
   name: "mateRow",
@@ -57,6 +64,7 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
       up: mateAwake(container, hqMatePresence.derive(read, key)?.online === true),
       version: hqMateOverview.derive(read, key)?.identity?.serverVersion,
       updateFailed: placement.value.mate?.state === "update_failed",
+      automated: placement.value.mate?.automated === true,
     };
   },
   equals: sameValue,

@@ -162,7 +162,11 @@ export function OverviewCardMate({
   const mine = people?.waitsOnViewer === true;
   const orgId = useAccountOrgId();
   // Up as its Mates row and menu row read it (`mateRow.up`).
-  const { up } = useProjection(mateRow, orgId === null ? null : { orgId, projectId }, NO_MATE_ROW);
+  const { up, automated: markedAutomated } = useProjection(
+    mateRow,
+    orgId === null ? null : { orgId, projectId },
+    NO_MATE_ROW,
+  );
   const offlineSince = useMateOfflineSince(projectId, candidate.key);
   const awayNowMs = useMateAwayNow(cardPress === undefined ? offlineSince : undefined);
   const nowMs = useNowMs();
@@ -373,7 +377,7 @@ export function OverviewCardMate({
         <MateDeletionWaitingWords userId={second.waitsOn} />
       ) : undefined))
     );
-  const mark = candidate.project.hq?.mate?.automated === true ? <MateAutomatedMark /> : undefined;
+  const mark = markedAutomated ? <MateAutomatedMark /> : undefined;
   const stamp = (
     <MateRowTime dot={view.dot}>
       <CardMateSlot at={time.at} slot={time.slot} />
@@ -421,7 +425,12 @@ function SettingsOverviewMateCard({
   return <ListedOverviewMateCard {...card} candidate={candidate} member={member} />;
 }
 
-const NO_MATE_ROW = Atom.make({ up: false, version: undefined, updateFailed: false });
+const NO_MATE_ROW = Atom.make({
+  up: false,
+  version: undefined,
+  updateFailed: false,
+  automated: false,
+});
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
 
 /** The card says the Mates row's one ranked line (`useSettingsMateRowReading`). */

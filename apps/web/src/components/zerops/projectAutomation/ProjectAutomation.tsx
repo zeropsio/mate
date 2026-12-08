@@ -60,6 +60,9 @@ import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { hqPlacementsAtom } from "~/state/zerops";
 import { useNowMs } from "~/zerops/useNowMs";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { projectMates } from "@t3tools/client-runtime/data/projections/mate";
+import { Atom } from "effect/reactivity";
 import { useAtomValue } from "@effect/atom-react";
 
 import { Button } from "../../ui/button";
@@ -293,6 +296,8 @@ const WITHHELD = { state: "withheld" } as const;
  * as a list, for how many rows the board will hold while it reads; and whether the listing is
  * read whole, so a pool of none is known to be none.
  */
+const NO_MATES = Atom.make<ReturnType<typeof projectMates.derive>>(undefined);
+
 function usePool(groupId: string): {
   readonly pool: ReadonlyArray<PoolMate>;
   readonly live: ReadonlyMap<string, HqNavigationMateTask>;
@@ -304,17 +309,19 @@ function usePool(groupId: string): {
   const held = useMemo(() => heldCandidates(listing), [listing]);
   const candidates = held.rows;
   const tints = useMemo(() => assignCandidateMateTints(candidates), [candidates]);
-  const automated = useMemo(
-    () =>
-      candidates
-        .filter(
-          (candidate) =>
-            candidate.project.hq?.appId === groupId &&
-            candidate.project.hq.mate?.automated === true,
-        )
-        .sort((a, b) => projectNameInApp(a.project).localeCompare(projectNameInApp(b.project))),
-    [candidates, groupId],
-  );
+  // The application's automated Mates are HQ's list (`projectMates`), each drawn from its row.
+  const orgId = useAccountOrgId();
+  const members = useProjection(projectMates, orgId === null ? null : { orgId, groupId }, NO_MATES);
+  const automated = useMemo(() => {
+    const ids = new Set(
+      (members ?? []).flatMap((member) =>
+        member.automated && member.projectId !== null ? [member.projectId] : [],
+      ),
+    );
+    return candidates
+      .filter((candidate) => ids.has(candidate.project.id))
+      .sort((a, b) => projectNameInApp(a.project).localeCompare(projectNameInApp(b.project)));
+  }, [candidates, members]);
   const pool = automated.map((candidate) => {
     const tint = tints.get(candidate.project.id) ?? "slate";
     return {
@@ -337,7 +344,7 @@ function usePool(groupId: string): {
       ),
     [automated],
   );
-  return { pool, live, tasks, complete: held.complete };
+  return { pool, live, tasks, complete: held.complete && members !== undefined };
 }
 
 /**

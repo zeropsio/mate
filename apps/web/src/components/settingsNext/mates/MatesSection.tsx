@@ -40,7 +40,12 @@ import {
 } from "./mates.logic";
 import { useComingMateReading, useSettingsMateRowReading } from "./useMateConfigurationReading";
 
-const NO_MATE_ROW = Atom.make({ up: false, version: undefined, updateFailed: false });
+const NO_MATE_ROW = Atom.make({
+  up: false,
+  version: undefined,
+  updateFailed: false,
+  automated: false,
+});
 
 /** When the Mate last did something: the menu row's own time (`mateRowReading`, `mateRowTime`), none while it is deleted or still coming, a free automated Mate's last task's end. */
 function MateRowTime({

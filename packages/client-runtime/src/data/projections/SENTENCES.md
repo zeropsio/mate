@@ -226,3 +226,4 @@ next: PJ252
 - PJ+4 — What the reader may do on a Mate is decided from HQ's entry and role, the standing the Mate's own gate reads, and nothing is decided while HQ has not said; breaks: a Basic-user colleague HQ lets watch loses the Restart Zerops gives them, or a watcher is offered the operator's verbs
 - PJ+5 — The menu and the projects page read each Mate's up from its row, so the same Mate reads the same state on every surface; breaks: a Mate HQ holds linked reads up on its Mates row and stopped in the menu
 - PJ+6 — A Mate's page reads the version its own server answers while this tab reads it, its row the one HQ last heard; breaks: a Mate just updated reads its old version on its own page until HQ hears it
+- PJ+7 — A Mate reads automated on its row by HQ's mark, so the menu, its card, its chat and Usage mark it alike; breaks: an automated Mate HQ places reads as a person's Mate that waits for a sign-in

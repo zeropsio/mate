@@ -234,3 +234,21 @@ it("PJ+6: A Mate's page reads the version its own server answers while this tab 
   expect(registry.get(store.data.project(mateRow, key)).version).toBe("0.16.400");
   registry.dispose();
 });
+
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | automated: placement.value.mate?.automated === true, → automated: false,
+it("PJ+7: A Mate reads automated on its row by HQ's mark, so the menu, its card, its chat and Usage mark it alike; breaks: an automated Mate HQ places reads as a person's Mate that waits for a sign-in", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  seedHqNavigation(store, "org", {
+    structure: {
+      apps: [],
+      ungrouped: [
+        { projectId: "auto", name: "Auto", mate: { face: "", automated: true } },
+        { projectId: "rw", name: "Rw", mate: { face: "" } },
+      ],
+    },
+  });
+  const rows = registry.get(store.data.project(orgMateRows, "org"));
+  expect([rows.auto?.automated, rows.rw?.automated]).toEqual([true, false]);
+  registry.dispose();
+});

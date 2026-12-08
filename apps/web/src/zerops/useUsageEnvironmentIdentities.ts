@@ -8,6 +8,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { shownHqProjectPeopleAtom } from "@t3tools/client-runtime/data";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
+import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
+import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 
 import {
@@ -30,6 +32,9 @@ import {
 import { useDiscoveryStatus } from "./useDiscoveryStatus";
 import { useZeropsCandidates } from "./useZeropsCandidates";
 import { useZeropsSession } from "./ZeropsSessionProvider";
+import { useProjection } from "./ZeropsAccountData";
+
+const NO_MATE_ROWS = Atom.make<ReturnType<typeof orgMateRows.derive>>({});
 
 const NONE: UsageEnvironmentIdentities = new Map();
 
@@ -62,6 +67,7 @@ export function useUsageEnvironmentIdentities(): {
           ? "failed"
           : "loading";
   const projectPeople = useAtomValue(shownHqProjectPeopleAtom);
+  const mateRows = useProjection(orgMateRows, currentOrgId, NO_MATE_ROWS);
   const viewerUserId = session.user?.id ?? null;
   const identities = useMemo(
     () =>
@@ -71,9 +77,10 @@ export function useUsageEnvironmentIdentities(): {
             registeredOrigins: registeredZeropsOrigins(environments),
             owners: projectPeople,
             viewerUserId,
+            rows: mateRows,
           })
         : NONE,
-    [signedIn, sameOrg, listing, environments, projectPeople, viewerUserId],
+    [signedIn, sameOrg, listing, environments, projectPeople, viewerUserId, mateRows],
   );
   const owners = usageOwnersStatus({
     session: session.status,

@@ -362,7 +362,12 @@ import type { ComposerPersonaInput } from "./persona/useComposerPersona";
 import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { mateSigners, readerReach } from "@t3tools/client-runtime/data/projections/mate";
+import {
+  mateRow,
+  mateSigners,
+  readerReach,
+  type MateRowFacts,
+} from "@t3tools/client-runtime/data/projections/mate";
 import { useMateStandUp } from "~/zerops/useMateStandUp";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
 import { ExpandedImageDialog } from "./chat/ExpandedImageDialog";
@@ -507,6 +512,12 @@ const NO_READER_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
   said: false,
   doors: { read: true, work: true, administer: true, operate: true },
   conversation: { read: false, write: false, live: false },
+});
+const NO_MATE_ROW = Atom.make<MateRowFacts>({
+  up: false,
+  version: undefined,
+  updateFailed: false,
+  automated: false,
 });
 const NO_SIGNERS = Atom.make<ReturnType<typeof mateSigners.derive>>(undefined);
 const EMPTY_ACTIVITIES: OrchestrationThreadActivity[] = [];
@@ -1644,12 +1655,19 @@ function ConversationView(props: ChatViewProps) {
     [activeThreadMessages],
   );
   // An automated Mate runs on the organization's key: no agent a person signs in is offered.
-  const automatedHere =
-    activeThreadEnvironmentId !== null &&
-    (() => {
-      const at = zeropsMateAt(zeropsMates, activeThreadEnvironmentId);
-      return at.kind === "mate" && at.mate.automated === true;
-    })();
+  const activeMate =
+    activeThreadEnvironmentId === null
+      ? undefined
+      : zeropsMateAt(zeropsMates, activeThreadEnvironmentId);
+  const automatedHere = useProjection(
+    mateRow,
+    admissionSignersOrgId === null ||
+      activeMate?.kind !== "mate" ||
+      activeMate.mate.projectId === undefined
+      ? null
+      : { orgId: admissionSignersOrgId, projectId: activeMate.mate.projectId },
+    NO_MATE_ROW,
+  ).automated;
   // The task an automated Mate's turn works, which heads its conversation and its composer; a
   // person's Mate is one long conversation that takes task after task, headed as any chat.
   const activeThreadTask = useMemo(
@@ -2052,10 +2070,17 @@ function ConversationView(props: ChatViewProps) {
   const ownMate = useZeropsMate(environmentId);
   // Put on board, from Send's menu or `/board`: a person's own Mate's chat (never a crewmate's, nor
   // an automated Mate's), in an application whose Board the rule lets them put on.
+  const ownMateAutomated = useProjection(
+    mateRow,
+    admissionSignersOrgId === null ||
+      ownMate.kind !== "mate" ||
+      ownMate.mate.projectId === undefined
+      ? null
+      : { orgId: admissionSignersOrgId, projectId: ownMate.mate.projectId },
+    NO_MATE_ROW,
+  ).automated;
   const boardMateProjectId =
-    ownMate.kind === "mate" &&
-    ownMate.mate.automated !== true &&
-    (activeThreadShell?.crew ?? null) === null
+    ownMate.kind === "mate" && !ownMateAutomated && (activeThreadShell?.crew ?? null) === null
       ? ownMate.mate.projectId
       : undefined;
   const boardApp = useApplicationOfProject(boardMateProjectId);
@@ -3114,7 +3139,13 @@ function ConversationView(props: ChatViewProps) {
   // Choosing and writing it are its operator's (`mateReach`): anyone else reads it.
   const mayChangePersona = reach.operate;
   const personaMateName = personaMate?.name ?? null;
-  const personaMateAutomated = personaMate?.automated === true;
+  const personaMateAutomated = useProjection(
+    mateRow,
+    admissionSignersOrgId === null || personaMate?.projectId === undefined
+      ? null
+      : { orgId: admissionSignersOrgId, projectId: personaMate.projectId },
+    NO_MATE_ROW,
+  ).automated;
   const personaAvailable = !activeEnvironmentUnavailable && mateAwayWords === null;
   const composerPersona = useMemo<ComposerPersonaInput | undefined>(
     () =>
@@ -6650,7 +6681,7 @@ function ConversationView(props: ChatViewProps) {
 
       {personaMate !== null && reach.read ? (
         <ConversationPersonaSheet
-          automated={personaMate.automated === true}
+          automated={personaMateAutomated}
           environmentId={environmentId}
           mate={personaMate.name}
           threadKey={routeThreadKey}

@@ -28,6 +28,7 @@ import {
 import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
 import { settingId } from "../families/hqTaskSources.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
+import { mateRow } from "./mate/index.ts";
 import { sameValue } from "./equal.ts";
 import { decided, livePermissionFacts } from "./permissionFacts.ts";
 
@@ -109,7 +110,7 @@ export const boardOffers: Projection<
             {
               projectId,
               ownerUserId: placement.person?.ownerUserId ?? undefined,
-              automated: placement.mate.automated === true,
+              automated: mateRow.derive(read, { orgId, projectId }).automated,
               boardProtocol: boardProtocol(read, projectId),
             },
           ],

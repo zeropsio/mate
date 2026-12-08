@@ -59,7 +59,12 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 
 import { settingsMateRowReading } from "./mates.logic";
 
-const NO_MATE_ROW = Atom.make<MateRowFacts>({ up: false, version: undefined, updateFailed: false });
+const NO_MATE_ROW = Atom.make<MateRowFacts>({
+  up: false,
+  version: undefined,
+  updateFailed: false,
+  automated: false,
+});
 
 /** One placed Mate's row facts from the Mate directory (`mateRow`). */
 function useMateRow(projectId: string): MateRowFacts {

@@ -731,6 +731,7 @@ const NO_MATE_ROW = Atom.make<ReturnType<typeof mateRow.derive>>({
   up: false,
   version: undefined,
   updateFailed: false,
+  automated: false,
 });
 
 function SidebarZeropsTreeView<T extends RosterCandidate>({
@@ -3498,6 +3499,12 @@ function MateRowView<T extends RosterCandidate>({
     inReview,
     change,
   });
+  const orgId = useAccountOrgId();
+  const { automated } = useProjection(
+    mateRow,
+    orgId === null ? null : { orgId, projectId: candidate.project.id },
+    NO_MATE_ROW,
+  );
   const workStop = change?.stop ?? null;
   const workTone = change?.tone === "failed" ? "failed" : "own";
   const warmIntent = useWarmIntent(activity?.threadKey);
@@ -3718,7 +3725,7 @@ function MateRowView<T extends RosterCandidate>({
             {kid || (project !== undefined && !sameName(project, name)) ? null : (
               <ProjectNameMarks />
             )}
-            {candidate.project.hq?.mate?.automated === true ? <MateAutomatedMark /> : null}
+            {automated ? <MateAutomatedMark /> : null}
             {workStop === null ? null : (
               <span className="flex shrink-0 items-center gap-1">
                 <StopGlyph label={WORK_PHASE_WORDS[workStop]} stop={workStop} tone={workTone} />

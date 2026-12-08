@@ -3,7 +3,7 @@
  * automated Mates. A screen demands what it shows, and an intake's secret lives only while the
  * screen that set it stays open.
  */
-import { useInventoryCandidates } from "./inventoryContext";
+import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import {
   appIntake,
   orgAiKeys,
@@ -18,6 +18,8 @@ import { automatedKeyState, type AutomatedKeyState } from "./automatedMate.logic
 import { useSettingsReadHost } from "./accountSettingsReads";
 import { useHqDetailTarget } from "./useHqDetailTarget";
 import { useAccountOrgId, useAccountStoreForAdapters, useProjection } from "./ZeropsAccountData";
+
+const NO_MATE_ROWS = Atom.make<ReturnType<typeof orgMateRows.derive>>({});
 
 const KEYS_UNREAD = Atom.make<OrgAiKeysRead>({
   keys: { state: "unread" },
@@ -99,8 +101,8 @@ export function useAutomatedKey(): AutomatedKeyState {
  * keys themselves when they open.
  */
 export function useHoldAutomatedKey(): void {
-  const listsAutomated = useInventoryCandidates().some(
-    (candidate) => candidate.project.hq?.mate?.automated === true,
-  );
+  const listsAutomated = Object.values(
+    useProjection(orgMateRows, useAccountOrgId(), NO_MATE_ROWS),
+  ).some((row) => row.automated);
   useOrgAiKeys(listsAutomated);
 }

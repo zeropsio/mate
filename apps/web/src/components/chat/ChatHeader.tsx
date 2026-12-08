@@ -66,6 +66,16 @@ import { cn } from "~/lib/utils";
 import { usePanelDraws } from "./conversationWatch";
 import { useIsMobile, useMediaQuery } from "~/hooks/useMediaQuery";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
+import { mateRow, type MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
+import { Atom } from "effect/reactivity";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+
+const NO_MATE_ROW = Atom.make<MateRowFacts>({
+  up: false,
+  version: undefined,
+  updateFailed: false,
+  automated: false,
+});
 
 interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
@@ -261,6 +271,12 @@ export const ChatHeader = memo(function ChatHeader({
   // share and leaves out what only one of them has.
   const whoLivesHere = useZeropsMate(activeThreadEnvironmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
+  const orgId = useAccountOrgId();
+  const { automated } = useProjection(
+    mateRow,
+    orgId === null || mate?.projectId === undefined ? null : { orgId, projectId: mate.projectId },
+    NO_MATE_ROW,
+  );
   // Whether its project has a page, known from who the Mate is on the first frame.
   const projectPage = mate === undefined || mate.chief === true ? undefined : mateProjectPage(mate);
   const lead = headerLead(whoLivesHere.kind, { chief: mate?.chief });
@@ -355,7 +371,7 @@ export const ChatHeader = memo(function ChatHeader({
     threadRef: isServerThread && crewOrigin === null ? activeThreadRef : null,
     projectCwd: activeProjectCwd,
     onStartRename: startRename,
-    automatedMate: mate?.automated === true,
+    automatedMate: automated,
   });
   const titleButtonRef = useRef<HTMLButtonElement | null>(null);
   const titleMenuTimerRef = useRef<number | null>(null);

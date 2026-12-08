@@ -13,6 +13,16 @@ import { noteText, thinkingLine } from "./runCard.logic";
 import { useEngineLiveMessage, useEngineLiveMessages } from "./useEngineLiveMessage";
 import { TimelineRowCtx } from "./timelineContext";
 import { InSlotContext } from "./runCardContext";
+import { mateRow, type MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
+import { Atom } from "effect/reactivity";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+
+const NO_MATE_ROW = Atom.make<MateRowFacts>({
+  up: false,
+  version: undefined,
+  updateFailed: false,
+  automated: false,
+});
 
 // ---------------------------------------------------------------------------
 // The Mate's words and thoughts
@@ -137,7 +147,15 @@ export function ThoughtBubble({
 }) {
   const messages = useEngineLiveMessages(recorded);
   const ctx = use(TimelineRowCtx);
-  const quiet = useKnownMate(ctx.activeThreadEnvironmentId)?.automated === true;
+  const knownMate = useKnownMate(ctx.activeThreadEnvironmentId);
+  const orgId = useAccountOrgId();
+  const quiet = useProjection(
+    mateRow,
+    orgId === null || knownMate?.projectId === undefined
+      ? null
+      : { orgId, projectId: knownMate.projectId },
+    NO_MATE_ROW,
+  ).automated;
   const disclosure = useDisclosure();
   const text = messages.map((message) => message.text).join("\n\n");
   if (text.trim().length === 0) return null;

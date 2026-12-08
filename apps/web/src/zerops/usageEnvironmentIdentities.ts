@@ -1,4 +1,5 @@
 /** Current-owner attribution and stable HQ app identity for current Mate labels and quota presentation. */
+import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
 import type { HqMateOwner, HqProjectPeople, HqNavigationRead } from "@t3tools/client-runtime/data";
 import { hasMate, projectNameInApp } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
@@ -65,18 +66,20 @@ export function usageEnvironmentIdentities(input: {
   readonly owners: Readonly<Record<string, Pick<HqProjectPeople, "owner" | "owned">>>;
   /** The signed-in Zerops user's id; null when nobody is. */
   readonly viewerUserId: string | null;
+  /** Each Mate's row by project (`orgMateRows`): whether HQ marks it automated. */
+  readonly rows: Readonly<Record<string, Pick<MateRowFacts, "automated">>>;
 }): UsageEnvironmentIdentities {
   const identities = new Map<EnvironmentId, UsageEnvironmentIdentity>();
   for (const candidate of input.candidates) {
     const environmentId = rowEnvironment(candidate, input.registeredOrigins);
     if (environmentId === undefined || identities.has(environmentId) || !hasMate(candidate))
       continue;
-    if (candidate.project.hq?.mate?.automated === true) {
+    if (input.rows[candidate.project.id]?.automated === true) {
       identities.set(environmentId, {
         mateName: projectNameInApp(candidate.project),
-        projectId: candidate.project.hq.appId,
+        projectId: candidate.project.hq?.appId ?? null,
         ownerState: "known",
-        projectName: candidate.project.hq.appName?.trim() || null,
+        projectName: candidate.project.hq?.appName?.trim() || null,
         owner: AUTOMATED_MATES_OWNER,
         mateProjectId: candidate.project.id,
       });
