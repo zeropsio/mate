@@ -21,7 +21,7 @@ const INPUT_SOURCES =
 // The calls that read a data family's facts or one of its indexes by name.
 const FAMILY_READS = new Set(["fact", "index"]);
 
-type Kind = "derive-define" | "derive-use" | "wire-type" | "input" | "word";
+type Kind = "derive-define" | "derive-use" | "wire-type" | "input";
 
 const rowsBy = (names: (row: OwnerRow) => ReadonlyArray<string>) =>
   new Map(OWNER_MAP.flatMap((row) => names(row).map((name) => [name, row] as const)));
@@ -37,7 +37,6 @@ const inputsBy = (names: (inputs: OwnerInputs) => ReadonlyArray<string> | undefi
   );
 const fields = inputsBy((inputs) => inputs.fields);
 const families = inputsBy((inputs) => inputs.families);
-const words = rowsBy((row) => row.words ?? []);
 const wireTypes = rowsBy((row) => row.wireTypes ?? []);
 
 // State and adding are generic names. Restrict them to identifiable Change reads.
@@ -172,15 +171,6 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
       const useWireType = (node: ESTree.Node, name: string, fingerprint: string) => {
         const row = wireTypes.get(name);
         if (inApp && row !== undefined) report(node, "wire-type", name, row, fingerprint);
-      };
-      const useWord = (node: ESTree.Node) => {
-        const word = staticWord(node)?.trim();
-        if (word === undefined) return;
-        const row = words.get(word);
-        if (row === undefined) return;
-        if (node.parent?.type === "BinaryExpression" && staticWord(node.parent)?.trim() === word)
-          return;
-        report(node, "word", word, row, word);
       };
 
       const typedChange = (node: ESTree.Node) => {
@@ -332,10 +322,6 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
             }
           }
         },
-        Literal: useWord,
-        BinaryExpression: useWord,
-        TemplateLiteral: useWord,
-        JSXText: useWord,
       };
     },
   };

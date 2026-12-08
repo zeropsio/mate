@@ -43,7 +43,9 @@ that repository, or from GitHub.
   column, file or cache for a fact that has an owner is a defect, in whichever system it sits.
   Readers go through the owner. A projection (below) is not a second owner: it holds keys, codes and times only.
 - **One derivation per verdict.** A domain answer (an owner, a role, an access decision, the state
-  of a change) is computed in one place; consumers read that answer and never recompute it.
+  of a change) is computed in one place; consumers read that answer and never recompute it. Its
+  owner is the one function that answers it from the object's key and reads its own inputs; a
+  formula that a caller feeds with inputs the caller picked is not an owner.
 - **One responsibility, nothing beyond it.** A function, action or component answers for what it
   does and for nothing outside it. What another part's action or a person's own choice leads to (a
   reload, a deploy, a restart, a press) is never prepared for, guarded against or recovered from in

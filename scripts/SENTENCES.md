@@ -40,3 +40,8 @@ next: GA41
 - GA38 — A whole's part checks its items with the sentences, touched files, owner map, typecheck and T1's cases of the units its change reaches; breaks: a part runs the landing's stages or misses a unit importing its change
 - GA39 — A page's route module may export `Route`, the name the router requires of every page, while any other client file exporting it is still a duplicate; breaks: a new page needs an allowance the gate refuses, or `Route` escapes the duplicate check outside the routes
 - GA40 — A tooltip that only says its press's visible words again, in any case or spacing, is refused, while one that says where the press leads, adds its key, stands over an icon press whose name only a screen reader reads, or opens on its owner's own condition passes; breaks: the pill's Board press lands a tooltip that says "board" over its word Board
+- GA+1 — A raw name's count in UI files may not rise against the base; breaks: an old file adds one more read of a raw atom, or a file split counts as a rise
+- GA+2 — A raw name the base does not hold is refused; breaks: a new component imports a wire type and passes
+- GA+3 — A file that contains JSX is a UI file wherever it is; a mobile file is a UI file; breaks: a component outside the web's screen folders or a mobile screen reads raw data unseen
+- GA+4 — Of the session's and the verbs' modules only the named exports are free; breaks: a session module's data hook passes as free, or a free name that is no export hides a typo
+- GA+5 — A rebase adds both branches' changes to a raw name's count and drops a name both bring to zero; breaks: a rebase keeps one side's count and banks the other side's lowered uses
