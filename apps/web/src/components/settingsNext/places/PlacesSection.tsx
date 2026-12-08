@@ -3,11 +3,10 @@ import { placeSpendTotals } from "@t3tools/client-runtime/data/projections/place
 import { stageStanding } from "@t3tools/client-runtime/data";
 import { placeLine } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { Atom } from "effect/reactivity";
-import { useMemo, useState, type ComponentProps } from "react";
+import { useMemo, type ComponentProps } from "react";
 import { Button } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
 import { Spinner } from "~/components/ui/spinner";
-import { EnvironmentSetUpSheet } from "~/components/zerops/EnvironmentSetUpSheet";
 import {
   ALREADY_LIVE_ELSEWHERE,
   OutsideProductionForm,
@@ -15,13 +14,10 @@ import {
 import { useProjectSpend } from "~/components/zerops/projects/ProjectSpend";
 import { ReadAccessAsk } from "~/components/zerops/projects/ReadAccessRequests";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
-import { toastManager } from "~/lib/toasts";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
-import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
-import { useProjectInventoryEntry } from "~/zerops/projectsInventory";
-import { useOpenPutLive } from "~/zerops/putLive";
+import { useOpenAddStage, useOpenPutLive } from "~/zerops/placeSheet";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
 import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
@@ -54,7 +50,8 @@ export function PlacesSection({
   readonly addresses: Pick<SettingsSearch, "domain" | "intent">;
 }) {
   const { flow, groupFlow } = application;
-  const [stageOpen, setStageOpen] = useState(false);
+  // Both open their sheet over Places (`PlaceSheetHost`).
+  const openAddStage = useOpenAddStage();
   const openPutLive = useOpenPutLive();
   const askToFix = useAskMateToFix();
   // Who says where production is deployed is whoever may change the project's structure.
@@ -83,16 +80,15 @@ export function PlacesSection({
     structure,
     stageAvailable: environment.addable.stage && available,
   });
-  const addStage =
-    offers.addStage && projectName !== undefined
-      ? {
-          control: (
-            <Button onClick={() => setStageOpen(true)} size="sm" variant="secondary">
-              Add a Stage…
-            </Button>
-          ),
-        }
-      : undefined;
+  const addStage = offers.addStage
+    ? {
+        control: (
+          <Button onClick={() => openAddStage(groupId)} size="sm" variant="secondary">
+            Add a Stage…
+          </Button>
+        ),
+      }
+    : undefined;
   const stage = stageStanding(flow, undefined);
   const { rows, hiddenById, repairs, finishing } = useSettingsPlaceRows(application, groupId);
   const [fixer] = useFixMates(
@@ -185,41 +181,31 @@ export function PlacesSection({
     );
   }
   return (
-    <>
-      <PlacesWithSpend
-        actions={actions}
-        fixer={
-          fixer === undefined
-            ? undefined
-            : {
-                mate: fixer.name,
-                ask: (problem) => askToFix(fixer.mateProjectId, problem),
-              }
-        }
-        groupId={groupId}
-        information={PlaceInformation}
-        mates={<DevMates application={application} groupId={groupId} place={place} />}
-        place={place}
-        places={rows}
-        read={application.groupRead}
-        stageSetup={
-          addStage ??
-          (stageSetup?.tier === "stage"
-            ? { line: stageSetup.text }
-            : stage?.kind === "none" && !rows.some(({ kind }) => kind === "stage")
-              ? {}
-              : undefined)
-        }
-      />
-      {stageOpen && projectName !== undefined ? (
-        <SettingsStageSheet
-          close={() => setStageOpen(false)}
-          flow={flow}
-          groupId={groupId}
-          projectName={projectName}
-        />
-      ) : null}
-    </>
+    <PlacesWithSpend
+      actions={actions}
+      fixer={
+        fixer === undefined
+          ? undefined
+          : {
+              mate: fixer.name,
+              ask: (problem) => askToFix(fixer.mateProjectId, problem),
+            }
+      }
+      groupId={groupId}
+      information={PlaceInformation}
+      mates={<DevMates application={application} groupId={groupId} place={place} />}
+      place={place}
+      places={rows}
+      read={application.groupRead}
+      stageSetup={
+        addStage ??
+        (stageSetup?.tier === "stage"
+          ? { line: stageSetup.text }
+          : stage?.kind === "none" && !rows.some(({ kind }) => kind === "stage")
+            ? {}
+            : undefined)
+      }
+    />
   );
 }
 
@@ -249,33 +235,6 @@ function PlacesWithSpend(
       {...props}
       servicesByPlace={<ServicesByPlaceRead groupId={props.groupId} spend={spend} />}
       spend={spend}
-    />
-  );
-}
-
-function SettingsStageSheet({
-  groupId,
-  projectName,
-  flow,
-  close,
-}: {
-  readonly groupId: string;
-  readonly projectName: string;
-  readonly flow: ZeropsProjectFlow | undefined;
-  readonly close: () => void;
-}) {
-  const entry = useProjectInventoryEntry(groupId);
-  return (
-    <EnvironmentSetUpSheet
-      close={close}
-      environments={entry?.environments ?? []}
-      flow={flow}
-      group={{ groupId, name: projectName }}
-      onResult={(run) => {
-        if (run.kind === "refused" && run.reason !== null)
-          toastManager.add({ type: "error", title: run.reason });
-      }}
-      role="stage"
     />
   );
 }

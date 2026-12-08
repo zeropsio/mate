@@ -16,7 +16,7 @@ import { usePlatformCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useProjectsPageRows } from "./projects/projectsPageRows";
 import { useProjectsInventory } from "~/zerops/projectsInventory";
-import { creationHandoff, hqOperationOf, NOT_READ_INVENTORY } from "@t3tools/client-runtime/data";
+import { hqOperationOf, NOT_READ_INVENTORY } from "@t3tools/client-runtime/data";
 import { applicationOperationsAtom } from "~/zerops/useEnvironmentOperation";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { writeTrouble } from "~/zerops/zeropsWrite";
@@ -53,7 +53,7 @@ import { menuTreeAtom } from "~/zerops/menuRows";
 import { useViewerWaits } from "~/components/zerops/useSidebarWaiting";
 import { isSignInAgain, waitingGroupId, waitingProjectId } from "~/zerops/waiting.logic";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
-import { useAddEnvironment, useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
+import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
 import { useProjectOrderOptions } from "~/zerops/projectOrderPreference";
 import { normalizeOrigin, type ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
@@ -70,13 +70,8 @@ import {
 } from "@t3tools/client-runtime/zerops/knowledge";
 import { heldCandidates, STILL_READING_HOLD_MS } from "@t3tools/client-runtime/zerops/projections";
 import { newMateView, useAddMate } from "~/zerops/newMate";
-import {
-  closeEnvironmentSetUpLocation,
-  parseEnvironmentSetUp,
-  type EnvironmentSetUpForm,
-} from "~/zerops/setUpEnvironment";
 import { environmentDoorLabel, PUT_LIVE_AFTER_CREATION, putLiveOf } from "~/zerops/putLive.logic";
-import { useOpenPutLive } from "~/zerops/putLive";
+import { useOpenAddStage, useOpenPutLive } from "~/zerops/placeSheet";
 import { useAccountFirstRun } from "~/zerops/firstRun";
 import { FirstRunScreen } from "./projects/FirstRun";
 import { NoMateProjects, useNoMateProjects } from "./NoMateProjects";
@@ -148,7 +143,6 @@ import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 import { environmentSetupStep, ZeropsEnvironmentCreation } from "./ZeropsEnvironmentCreation";
 import { Failure } from "../ui/failure";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
-import { EnvironmentSetUpSheet } from "./EnvironmentSetUpSheet";
 import { ZeropsProjectMenu, type ZeropsMenuEntry } from "./ZeropsProjectMenu";
 import { GitMirrorDialog } from "./GitMirrorDialog";
 import { ZeropsProjectRenameMenu } from "./ZeropsProjectRenameMenu";
@@ -158,11 +152,7 @@ import { useMateStates } from "./mateActions/useMateStates";
 import { useMateOffers, useOrgOffers } from "~/zerops/useHqOffers";
 import { useEnvironmentSetup } from "~/zerops/useEnvironmentSetup";
 import { useFlowVerbs } from "~/zerops/flowVerbs";
-import {
-  useCompactProjectFlows,
-  useProjectFlows,
-  useStopDeploymentsShown,
-} from "~/zerops/projectFlows";
+import { useCompactProjectFlows, useStopDeploymentsShown } from "~/zerops/projectFlows";
 import { REVIEW_RELEASE_LABEL, useOpenReview } from "~/zerops/review";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useCreateMateBirth, useSendMateSetUp } from "~/zerops/useCreateMateBirth";
@@ -709,13 +699,11 @@ const APP_MATES_UNREAD = Atom.make<ReturnType<typeof orgProjectMates.derive>>(un
  */
 export function ZeropsProjectsContent({
   search,
-  setUp,
   onShow,
   project,
   painted = true,
 }: {
   readonly search: ProjectsSearch;
-  readonly setUp?: EnvironmentSetUpForm | undefined;
   readonly onShow?: ((show: OverviewShow | undefined) => void) | undefined;
   readonly project?: ProjectPageSlot | undefined;
   /** The page shows it now, past the overview's one wait (`overviewPaints`). */
@@ -1290,8 +1278,6 @@ export function ZeropsProjectsContent({
   // Which tiers HQ offers this person to add to the group (`add_stage` / `add_production`).
   const environmentFacts = useApplicationEnvironmentFacts();
 
-  // Only the standalone Projects route supplies the setup address.
-  const creationRequest = painted ? setUp : undefined;
   // Why Add a Mate stands off, where that is known before the press (`newMateGate`): HQ refusing
   // the person a Mate here, or the project's setup files not ready for another.
   const addMateGate = useNewMateGate();
@@ -1308,10 +1294,6 @@ export function ZeropsProjectsContent({
       ),
     });
   };
-  const requestedGroup =
-    creationRequest === undefined
-      ? undefined
-      : groupTree.groups.find((entry) => entry.group.groupId === creationRequest.groupId);
 
   // Every group's flow — its declared environments and what they run, what
   // is waiting to land, what was released — read while the page is drawn.
@@ -1347,41 +1329,6 @@ export function ZeropsProjectsContent({
   const navigate = useNavigate();
   const groupDeploys = projectFlow.flows;
   const applicationOperations = useAtomValue(applicationOperationsAtom);
-  // A production just added is the intent to release (P7): the application whose production came
-  // up waits here until HQ holds it and the gate says whether its first release is the person's to
-  // review, which then opens by itself (`creationHandoff`). The gate is the release offer's: nothing
-  // is compared meanwhile.
-  const [handoffTo, rememberReleaseIntent] = useState<{
-    readonly orgId: string;
-    readonly groupId: string;
-    readonly operationId: string;
-  } | null>(null);
-  const handoffFlows = useProjectFlows(
-    useMemo(() => (handoffTo === null ? [] : [handoffTo.groupId]), [handoffTo]),
-  ).flows;
-  useEffect(() => {
-    if (handoffTo === null) return;
-    if (handoffTo.orgId !== activeOrganization?.id) {
-      rememberReleaseIntent(null);
-      return;
-    }
-    const operation = applicationOperations.get(handoffTo.groupId);
-    if (operation?.id === handoffTo.operationId) {
-      const { kind } = hqOperationOf(operation, "environment");
-      if (kind === "failed") rememberReleaseIntent(null);
-      return;
-    }
-    const flow = handoffFlows.get(handoffTo.groupId);
-    if (flow === undefined) return;
-    const verdict = creationHandoff({
-      // The application holds one production: the one its `environment` operation made.
-      hasProduction: flow.environments.some((entry) => entry.tier === "production"),
-      gate: flow.release.gate,
-    });
-    if (verdict === "wait") return;
-    rememberReleaseIntent(null);
-    if (verdict === "open") openReview({ kind: "release", groupId: handoffTo.groupId });
-  }, [activeOrganization?.id, applicationOperations, handoffFlows, handoffTo, openReview]);
 
   /**
    * The environment row of one Zerops project, when HQ records it as one of an
@@ -1412,8 +1359,8 @@ export function ZeropsProjectsContent({
   // A Mate is asked for over whatever is on screen (`ZeropsNewMateHost`), from here as from the
   // left menu, and the person lands on it.
   const addMate = useAddMate();
-  const addEnvironment = useAddEnvironment();
-  // Production is put live in one step, over this page (`PutLiveHost`).
+  // A Stage is added and production put live each in one step, over this page (`PlaceSheetHost`).
+  const openAddStage = useOpenAddStage();
   const openPutLive = useOpenPutLive();
   // Each application's environment operation, as HQ's navigation shows it to every device: a
   // stage or a production added (`environment`), or its deploy key set up (`deploy_key`).
@@ -1964,7 +1911,7 @@ export function ZeropsProjectsContent({
               label: "Add stage",
               disabled: creationBlocked,
               onSelect: () => {
-                addEnvironment(group.groupId, "stage");
+                openAddStage(group.groupId);
               },
             },
           ]
@@ -2333,35 +2280,6 @@ export function ZeropsProjectsContent({
           }}
         />
       ) : null}
-      {creationRequest === undefined || requestedGroup === undefined ? null : (
-        <EnvironmentSetUpSheet
-          close={creationRequest.close}
-          environments={requestedGroup.environments}
-          fallbackFocus={() =>
-            document
-              .getElementById(`project-${creationRequest.groupId}`)
-              ?.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]') ?? null
-          }
-          flow={groupDeploys.get(creationRequest.groupId)}
-          group={requestedGroup.group}
-          key={`${creationRequest.groupId}:${creationRequest.role}`}
-          onResult={(run) => {
-            if (run.kind === "refused") {
-              if (run.reason !== null) setToolError(run.reason);
-            } else if (run.kind === "born") {
-              setConnectError(null);
-            } else if (creationRequest.role === "prod" && activeOrganization !== null) {
-              rememberReleaseIntent({
-                orgId: activeOrganization.id,
-                groupId: creationRequest.groupId,
-                operationId: run.operationId,
-              });
-            }
-          }}
-          onStart={() => setToolError(null)}
-          role={creationRequest.role}
-        />
-      )}
       {/* A running stage has its progress on the project's Stage line. */}
       {environmentSetups.map(({ group, operation, standing }) =>
         project === undefined &&
@@ -2386,7 +2304,9 @@ export function ZeropsProjectsContent({
               const again = creationStartAgain(operation, creationNames[operation.id]);
               return again === undefined
                 ? undefined
-                : () => addEnvironment(group.groupId, again === "prod" ? "production" : "stage");
+                : again === "prod"
+                  ? () => openPutLive(group.groupId)
+                  : () => openAddStage(group.groupId);
             })()}
             {...(standing.kind !== "waiting" || activeOrganization === null
               ? {}
@@ -2469,16 +2389,6 @@ export function ZeropsProjectsPage({ inPanel = false }: { readonly inPanel?: boo
   // The same page is the signed-in door at `/`, so the search is read loosely
   // and through the route's own parser.
   const routeSearch = parseProjectsSearch(useSearch({ strict: false }));
-  const setupSearch = useSearch({
-    from: "/zerops",
-    shouldThrow: false,
-    select: (search) => search.setUp,
-  });
-  const setup = inPanel ? undefined : parseEnvironmentSetUp(setupSearch);
-  const navigate = useNavigate();
-  const closeSetup = useCallback(() => {
-    void navigate(closeEnvironmentSetUpLocation);
-  }, [navigate]);
   // In a conversation's panel the address is the conversation's: the filter is the panel's own
   // (the owner, 2026-10-12: "filtering here redirects me to the standalone page").
   const [panelShow, setPanelShow] = useState<OverviewShow | undefined>(undefined);
@@ -2532,7 +2442,6 @@ export function ZeropsProjectsPage({ inPanel = false }: { readonly inPanel?: boo
           onShow={inPanel ? setPanelShow : undefined}
           painted={paints}
           search={search}
-          setUp={setup === undefined ? undefined : { ...setup, close: closeSetup }}
         />
       </div>
     </ZeropsHostedFrame>

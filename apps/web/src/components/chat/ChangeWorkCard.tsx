@@ -34,8 +34,8 @@ import { useContext, useMemo, useState } from "react";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useHqAddress } from "../../zerops/projectFlows";
-import { useOpenPutLive } from "../../zerops/putLive";
-import { useAddEnvironment, useEnvironmentOffers } from "../../zerops/useAddEnvironment";
+import { useOpenAddStage, useOpenPutLive } from "../../zerops/placeSheet";
+import { useEnvironmentOffers } from "../../zerops/useAddEnvironment";
 import { useChangeReviewPress } from "../../zerops/changeActs";
 import { openSiteInPanel } from "../../zerops/openInMatePanel";
 import { useOpenReview, type ReviewTarget } from "../../zerops/review";
@@ -398,16 +398,19 @@ function useChangeCardFacts(change: ChangeOfRow): ChangeCardFacts {
   );
 }
 
-/** What the card's offers after a merge open: the put-live sheet, its release, a Stage's form. */
+/**
+ * What the card's offers after a merge open, over the conversation: the put-live sheet, its
+ * release, the Stage sheet.
+ */
 function useOnOffer(appId: string) {
   const openPutLive = useOpenPutLive();
-  const addEnvironment = useAddEnvironment();
+  const openAddStage = useOpenAddStage();
   const openReview = useOpenReview();
   return (act: ChangeCardOffer["act"]) => {
     if (act === "put-live") openPutLive(appId);
     else if (act === "release" || act === "open-release")
       openReview({ kind: "release", groupId: appId });
-    else addEnvironment(appId, "stage");
+    else openAddStage(appId);
   };
 }
 

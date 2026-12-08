@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
+import { stageSheet, stageSheetNow } from "../../zerops/addStage.logic.ts";
 import { putLiveOf, putLiveSheet, putLiveSheetNow } from "../../zerops/putLive.logic.ts";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic.ts";
@@ -105,4 +106,29 @@ it("MN73: A Put it live waiting on a lost answer can be ended by whoever HQ offe
     appId: "app-1",
   });
   expect(endOperationIntent(putLiveOf(waiting(["continue"])), "org-1", "app-1")).toBeUndefined();
+});
+
+// witness: apps/web/src/zerops/addStage.logic.ts | if (input.otherSetup) return → if (input.otherSetup && input.going) return
+it("MN+1: The Stage sheet names the services and running copies the project's Stage setup file makes, and its button waits while another setup runs on the application; breaks: a press HQ refuses with operation_in_flight is offered, or the sheet counts copies the Stage does not run", () => {
+  const yaml = [
+    "services:",
+    "  - hostname: app",
+    "    type: bun@1.4",
+    "    minContainers: 2",
+    "  - hostname: db",
+    "    type: postgresql@18",
+  ].join("\n");
+  const model = stageSheet({ project: "Shop", recipe: "present", yaml });
+  expect(model.stage.creates?.map(({ hostname }) => hostname)).toEqual(["app", "db"]);
+  expect(model.stage.costs).toContain("3 running copies");
+  const idle = {
+    pressedHere: false,
+    going: false,
+    otherSetup: false,
+    zeropsStage: true,
+    waits: undefined,
+    refused: undefined,
+  };
+  expect(stageSheetNow(model, idle).hold).toBeUndefined();
+  expect(stageSheetNow(model, { ...idle, otherSetup: true }).hold).toBeDefined();
 });

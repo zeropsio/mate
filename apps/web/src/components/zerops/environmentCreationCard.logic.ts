@@ -1,7 +1,6 @@
 import { hqOperationOf, type Projection } from "@t3tools/client-runtime/data";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
-import type { EnvironmentSetUp } from "~/zerops/setUpEnvironment";
 
 /** The name on this account's original Create request, looked up by the HQ operation's id. */
 export const environmentCreationNames: Projection<
@@ -25,7 +24,7 @@ export const environmentCreationNames: Projection<
 export function creationStartAgain(
   operation: HqOperation,
   requestedName: string | undefined,
-): EnvironmentSetUp["role"] | undefined {
+): "stage" | "prod" | undefined {
   if (requestedName === undefined || hqOperationOf(operation, "environment").kind !== "failed")
     return undefined;
   if (operation.tier === "stage") return "stage";

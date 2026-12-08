@@ -1,10 +1,10 @@
 /**
- * What every door to *Add stage* and *Add production* asks: which tiers HQ offers this person to
- * add to an application (`environmentOffersOf`), and the address of the Projects setup form.
+ * What every door to *Add a Stage* and *Put it live* asks: which tiers HQ offers this person to add
+ * to an application (`environmentOffersOf`), and the facts its environments are told from. Each
+ * door opens its sheet over the page it stands on (`placeSheet.ts`).
  */
 import { useAtomValue } from "@effect/atom-react";
 import { NOT_READ_INVENTORY } from "@t3tools/client-runtime/data";
-import { useNavigate } from "@tanstack/react-router";
 import {
   listedEnvironmentsOf,
   type ApplicationEnvironmentFacts,
@@ -17,7 +17,6 @@ import { environmentOffersOf } from "@t3tools/client-runtime/zerops/addEnvironme
 import { useHeldInventory } from "./inventoryContext";
 import { comingMember, menuTreeAtom } from "./menuRows";
 import type { ZeropsProjectFlow } from "./projectFlows";
-import { environmentSetUpLocation } from "./setUpEnvironment";
 
 /**
  * The stages of each application being set up, as the menu's tree holds them (`menuTree`): its
@@ -93,16 +92,5 @@ export function useEnvironmentOffers(): (
     (groupId) =>
       environmentOffersOf(navigation.structure?.apps.find((app) => app.id === groupId)?.can),
     [navigation],
-  );
-}
-
-/** Opens the creation form for a stage or a production of an application, on the projects page. */
-export function useAddEnvironment(): (groupId: string, tier: HeldEnvironment["tier"]) => void {
-  const navigate = useNavigate();
-  return useCallback(
-    (groupId, tier) => {
-      void navigate(environmentSetUpLocation(groupId, tier));
-    },
-    [navigate],
   );
 }

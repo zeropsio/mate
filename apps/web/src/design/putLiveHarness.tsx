@@ -2,7 +2,8 @@
  * *Put it live*: HQ's run as one wait row, step by step; a run that stopped, or waits for its
  * review or its maker. `?sheet=1` opens the sheet over them: `&shape=small` or
  * `&shape=available` with who production is for answered, `&recipe=loading` while the setup files
- * are read, `&busy=1` pressed.
+ * are read, `&busy=1` pressed. `?sheet=stage` opens the same frame's *Add a Stage* content instead,
+ * with `&recipe=loading` and `&busy=1` alike.
  *
  * Served by the dev server at `/design-put-live.html` (`?theme=dark`). Fixtures only: nothing
  * here ships, and no route imports this module.
@@ -15,8 +16,10 @@ import { createRoot } from "react-dom/client";
 
 import { PutLiveRow } from "~/components/zerops/ProductionRun";
 import { ZeropsEnvironmentCreation } from "~/components/zerops/ZeropsEnvironmentCreation";
-import { PutLiveFrame } from "~/components/zerops/PutLiveHost";
+import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
 import { PutLiveSheet } from "~/components/zerops/PutLiveSheet";
+import { StageSheet } from "~/components/zerops/StageSheet";
+import { stageSheet, stageSheetNow } from "~/zerops/addStage.logic";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import {
   putLiveServices,
@@ -30,6 +33,7 @@ import "../index.css";
 
 const params = new URLSearchParams(location.search);
 const SHEET = params.get("sheet") === "1";
+const STAGE_SHEET = params.get("sheet") === "stage";
 const ASKED_SHAPE = params.get("shape");
 const SHAPE: ProductionShape | undefined =
   ASKED_SHAPE === "small" || ASKED_SHAPE === "available" ? ASKED_SHAPE : undefined;
@@ -50,6 +54,19 @@ const TIER = [
   "    profile: oltp-staging",
   "  - hostname: cache",
   "    type: valkey:ha@7.2",
+  "  - hostname: storage",
+  "    type: object-storage",
+  "    objectStorageSize: 1",
+].join("\n");
+/** An invented stage tier: one copy of each part, as recipes write a stage. */
+const STAGE_TIER = [
+  "services:",
+  "  - hostname: app",
+  "    type: bun@1.4",
+  "    buildFromGit: https://hq.example.test/git/o-1/g-1/app.git",
+  "    zeropsSetup: app",
+  "  - hostname: db",
+  "    type: postgresql@18",
   "  - hostname: storage",
   "    type: object-storage",
   "    objectStorageSize: 1",
@@ -201,16 +218,38 @@ function Harness() {
           </section>
         ))}
       </div>
-      <PutLiveFrame onClose={noop} open={SHEET}>
-        <PutLiveSheet
-          model={BUSY ? putLiveSheetUnderWay(model, { pressedHere: true }) : model}
-          onShape={setShape}
-          onSetUpYourself={noop}
-          onAlreadyLive={BUSY ? undefined : noop}
-          onPutLive={noop}
-          onSeeCode={noop}
-        />
-      </PutLiveFrame>
+      <PlaceSheetDialog onClose={noop} open={SHEET || STAGE_SHEET}>
+        {STAGE_SHEET ? (
+          <StageSheet
+            model={stageSheetNow(
+              stageSheet({
+                project: "Cookbook",
+                recipe: RECIPE_READING ? "loading" : "present",
+                yaml: RECIPE_READING ? undefined : STAGE_TIER,
+              }),
+              {
+                pressedHere: BUSY,
+                going: false,
+                otherSetup: false,
+                zeropsStage: true,
+                waits: undefined,
+                refused: undefined,
+              },
+            )}
+            onAdd={noop}
+            onSetUpYourself={BUSY ? undefined : noop}
+          />
+        ) : (
+          <PutLiveSheet
+            model={BUSY ? putLiveSheetUnderWay(model, { pressedHere: true }) : model}
+            onShape={setShape}
+            onSetUpYourself={noop}
+            onAlreadyLive={BUSY ? undefined : noop}
+            onPutLive={noop}
+            onSeeCode={noop}
+          />
+        )}
+      </PlaceSheetDialog>
     </TooltipProvider>
   );
 }

@@ -1,0 +1,50 @@
+/**
+ * Adding a place to an application across the app: which application's sheet is open, and for
+ * which place — *Put it live* (production, `putLive.logic.ts`) or *Add a Stage* (`addStage.logic.ts`).
+ * Either sheet opens over whatever is on screen — the conversation, a review, Places, the
+ * overview — and the address stays the page's; its press is one start at HQ, and how that run
+ * stands is the application's navigation operation, on every device. Nothing of it is kept in the
+ * tab or the browser. None outlives its account: another account on the tab starts with no sheet
+ * open.
+ */
+import { useCallback } from "react";
+import { create } from "zustand";
+
+import { onAccountLifetimeClose } from "./accountLifetime";
+
+/**
+ * The sheet, asked for a project from its own doors. A change never asks for production's: its
+ * door is its review's Merge (the owner, 2026-10-18).
+ */
+export interface PlaceSheetAsk {
+  readonly groupId: string;
+  readonly place: "production" | "stage";
+}
+
+interface PlaceSheetState {
+  readonly asked: PlaceSheetAsk | null;
+  readonly ask: (ask: PlaceSheetAsk) => void;
+  readonly close: () => void;
+}
+
+export const usePlaceSheet = create<PlaceSheetState>((set) => ({
+  asked: null,
+  ask: (ask) => set({ asked: ask }),
+  close: () => set({ asked: null }),
+}));
+
+onAccountLifetimeClose(() => {
+  usePlaceSheet.setState({ asked: null });
+});
+
+/** Opens *Put it live* from a project's own door: what is merged goes live. */
+export function useOpenPutLive(): (groupId: string) => void {
+  const ask = usePlaceSheet((state) => state.ask);
+  return useCallback((groupId) => ask({ groupId, place: "production" }), [ask]);
+}
+
+/** Opens *Add a Stage* from any door to it: a work card's offer, Places, the overview. */
+export function useOpenAddStage(): (groupId: string) => void {
+  const ask = usePlaceSheet((state) => state.ask);
+  return useCallback((groupId) => ask({ groupId, place: "stage" }), [ask]);
+}

@@ -49,7 +49,7 @@ import { SlowRpcRequestToastCoordinator } from "../components/SlowRpcRequestToas
 import { ZeropsHostedLanding } from "../components/zerops/landing/ZeropsHostedLanding";
 import { ZeropsNewMateHost } from "../components/zerops/ZeropsNewMateHost";
 import { ZeropsOrganizationChoicePage } from "../components/zerops/ZeropsOrganizationScope";
-import { PutLiveHost } from "../components/zerops/PutLiveHost";
+import { PlaceSheetHost } from "../components/zerops/PlaceSheetHost";
 import { ZeropsNewProjectCleanup } from "../components/zerops/ZeropsNewProjectHost";
 import { ChiefSetupHost } from "../components/zerops/chief/ChiefSetupHost";
 import { Button } from "../components/ui/button";
@@ -378,7 +378,7 @@ function SignedInRootRouteView() {
           <ZeropsNewMateHost />
           <ZeropsNewProjectCleanup />
           <ChiefSetupHost />
-          <PutLiveHost />
+          <PlaceSheetHost />
           <PipelineDialogHost />
           {/* An address opened where no conversation has a side panel for it. */}
           <BrowserOverAppHost />

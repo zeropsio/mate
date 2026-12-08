@@ -12,7 +12,7 @@ import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLin
  * Stage stays a later choice, from the project.
  *
  * Pure: what is offered, what the sheet says, and where HQ's run of it stands. The one start is
- * the host's (`PutLiveHost`); HQ makes production and releases to it as its `put_live` operation.
+ * the host's (`PlaceSheetHost`); HQ makes production and releases to it as its `put_live` operation.
  */
 import {
   hqOperationOf,
@@ -37,8 +37,8 @@ import {
 export const PUT_LIVE_AFTER_CREATION = "Another environment is being set up first.";
 
 /**
- * What a project's door to an environment it lacks says: production's puts the app live, in one
- * step (`PutLiveHost`); a stage's adds it, from the project's form.
+ * What a project's door to an environment it lacks says: production's puts the app live, a stage's
+ * adds it, each in one step over the page (`PlaceSheetHost`).
  */
 export function environmentDoorLabel(tier: "stage" | "production", name: string): string {
   return tier === "production" ? "Put it live" : `Add ${name.toLocaleLowerCase()}`;
@@ -444,7 +444,7 @@ const COPIES_FOR_CUSTOMERS = 2;
  * Elasticsearch's at 3). Storage's highly available variants are left uncounted: what the sources
  * say of them disagrees, so the sheet claims no number for them.
  */
-function highlyAvailableCopies(type: string): number | undefined {
+export function highlyAvailableCopies(type: string): number | undefined {
   return /^(?:seaweedfs|shared-storage)\b/u.test(type) ? undefined : 3;
 }
 

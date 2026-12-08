@@ -462,7 +462,6 @@ export function ZeropsEnvironmentCreationDialog({
   open,
   onOpenChange,
   landsElsewhere = false,
-  fallbackFocus,
   ...form
 }: ZeropsEnvironmentCreationFormProps & {
   readonly open: boolean;
@@ -473,11 +472,8 @@ export function ZeropsEnvironmentCreationDialog({
    * other caller keeps the person where they were, the focus back where it came from.
    */
   readonly landsElsewhere?: boolean;
-  /** A surviving control for the same project when navigation removed the opener. */
-  readonly fallbackFocus?: (() => HTMLElement | null) | undefined;
 }) {
   const added = useRef(false);
-  const opener = useRef(typeof document === "undefined" ? null : document.activeElement);
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogPopup
@@ -487,13 +483,7 @@ export function ZeropsEnvironmentCreationDialog({
         size={form.role === "dev" ? "sm" : "default"}
         // Refused, the footer's Close is its one way out: never a second one in its corner.
         showCloseButton={form.closed === undefined}
-        finalFocus={() => {
-          if (added.current) return false;
-          if (opener.current?.isConnected && opener.current !== document.body) return true;
-          const fallback = fallbackFocus?.();
-          fallback?.scrollIntoView({ block: "nearest", inline: "nearest" });
-          return fallback ?? true;
-        }}
+        finalFocus={() => !added.current}
       >
         <ZeropsEnvironmentCreationForm
           {...form}

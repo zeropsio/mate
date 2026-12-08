@@ -1,10 +1,4 @@
 import { RegistryContext } from "@effect/atom-react";
-import {
-  createMemoryHistory,
-  createRootRoute,
-  createRoute,
-  createRouter,
-} from "@tanstack/react-router";
 import { accountReadsAtom, makeAccountStore, readsOfState } from "@t3tools/client-runtime/data";
 import { fixtureOrganization, ORG, seedHqNavigation } from "@t3tools/client-runtime/data/fixtures";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
@@ -13,15 +7,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
-import {
-  closeEnvironmentSetUpLocation,
-  environmentSetUpLocation,
-  environmentSetUpSearch,
-  parseEnvironmentSetUp,
-} from "~/zerops/setUpEnvironment";
 import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
 import { creationStartAgain, environmentCreationNames } from "./environmentCreationCard.logic.ts";
-import { parseProjectsSearch } from "./projects/projectsView.logic";
 
 const appId = "shop";
 const at = "2026-12-05T12:00:00.000Z";
@@ -107,35 +94,4 @@ it("MN467: Add stage and production stay disabled when Projects is mounted again
   showOperation(failed);
   expect(mountAddActions()).toEqual(new Set());
   registry.dispose();
-});
-
-// witness: apps/web/src/zerops/setUpEnvironment.ts | setUp: `${groupId}:${role}`, → group: groupId,
-it("MN468: Add stage in the menu beside Chief's Overview opens the named setup form on Projects, and closing it replaces the address; breaks: Chief takes the request before Projects opens", async () => {
-  const root = createRootRoute();
-  const chief = createRoute({ getParentRoute: () => root, path: "/chief" });
-  const projects = createRoute({
-    getParentRoute: () => root,
-    path: "/zerops",
-    validateSearch: (raw: Record<string, unknown>) => ({
-      ...parseProjectsSearch(raw),
-      ...environmentSetUpSearch(raw),
-    }),
-  });
-  const history = createMemoryHistory({ initialEntries: ["/chief"] });
-  const router = createRouter({ routeTree: root.addChildren([chief, projects]), history });
-  await router.load();
-  expect(router.state.matches.at(-1)?.routeId).toBe("/chief");
-
-  await router.navigate(environmentSetUpLocation(appId, "stage"));
-  const destination = router.state.matches.at(-1);
-  expect(destination?.routeId).toBe("/zerops");
-  const search = destination?.search ?? {};
-  expect(parseEnvironmentSetUp("setUp" in search ? search.setUp : undefined)).toEqual({
-    groupId: appId,
-    role: "stage",
-  });
-
-  await router.navigate(closeEnvironmentSetUpLocation);
-  expect(router.state.location.href).toBe("/zerops");
-  expect(history.length).toBe(2);
 });

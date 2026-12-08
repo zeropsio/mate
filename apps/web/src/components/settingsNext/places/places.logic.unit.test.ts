@@ -12,6 +12,7 @@ import { ProjectHome } from "~/design/project-home.flow";
 import { projectHomeFixtures } from "~/design/project-home.fixtures";
 import places from "~/design/settings-places.flow";
 import { useBrowserOverApp } from "~/zerops/browserOverApp";
+import { usePlaceSheet } from "~/zerops/placeSheet";
 import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import type { PlaceAddresses } from "@t3tools/client-runtime/data";
 import type { PlaceResources } from "@t3tools/client-runtime/data/projections/place";
@@ -72,8 +73,8 @@ it("SNL3: A Git Stage opens its confirmed destination branch from its standing r
   expect(stage?.querySelector("[data-settings-addresses]")).toBeNull();
 });
 
-// witness: apps/web/src/components/settingsNext/places/PlacesSection.tsx | onClick={() => setStageOpen(true)} → onClick={() => setStageOpen(false)}
-it("SNL6: Add a Stage opens that project's Stage setup over Places and closing it leaves Places open.", async () => {
+// witness: apps/web/src/components/settingsNext/places/PlacesSection.tsx | onClick={() => openAddStage(groupId)} → onClick={() => openPutLive(groupId)}
+it("SNL+1: Add a Stage asks for that project's Stage sheet over Places, and Places stays open behind it; breaks: the press opens Put it live, another project's sheet, or leaves Places", async () => {
   const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
     configurable: true,
@@ -91,18 +92,13 @@ it("SNL6: Add a Stage opens that project's Stage setup over Places and closing i
     const addStage = container.querySelector<HTMLButtonElement>(
       "[data-settings-stage-slot] button",
     );
-    expect(addStage).toBeDefined();
+    expect(addStage).not.toBeNull();
     await act(() => addStage?.click());
 
-    const dialog = document.querySelector('[role="dialog"]');
-    expect(dialog?.querySelector("h2")?.textContent).toBe("Add a stage to Wizzard");
-    expect(container.querySelector("[data-settings-places]")).toBe(placesTab);
-    await act(() =>
-      dialog?.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click(),
-    );
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(usePlaceSheet.getState().asked).toEqual({ groupId: props.groupId, place: "stage" });
     expect(container.querySelector("[data-settings-places]")).toBe(placesTab);
   } finally {
+    usePlaceSheet.getState().close();
     await act(() => root.unmount());
     container.remove();
     if (actFlag) Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", actFlag);
