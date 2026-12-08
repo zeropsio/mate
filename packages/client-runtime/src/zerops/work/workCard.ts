@@ -5,7 +5,8 @@
  * head is `processSteps`', whose person's step a folded row carries small with its one press.
  *
  * A chat request becomes a work only once its Mate changes code (`chatWorkCard`): talk makes no
- * card. A change HQ reports stands at the moment its facts say (`changeWorkProcess`).
+ * card. A change HQ reports stands at the moment its facts say (`workMoment`), assembled once from
+ * HQ's record (`changeWorkProcess`, `changeWork.ts`).
  */
 import type { HqChange, HqChangeNext, HqChangePress } from "@t3tools/shared/hqChanges";
 import type { HqWork, HqWorkAsk, HqWorkReach } from "@t3tools/shared/hqWork";
@@ -732,7 +733,7 @@ export interface WorkChangeFacts {
  * taking its time once the change says it. `null` for a change that ended or never started: it
  * has no steps.
  */
-export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): WorkProcess | null {
+export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProcess | null {
   const { state } = change.step;
   const work = {
     process: "work",

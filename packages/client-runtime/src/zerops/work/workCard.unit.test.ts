@@ -13,7 +13,7 @@ import type { MateWorkLine } from "../mateWork.ts";
 import { navigationStandingLiteral, standingLiterals } from "../standingLiterals.ts";
 import {
   chapterStanding,
-  changeWorkProcess,
+  workMoment,
   chatWorkCard,
   draftlessWorkCards,
   foldedWork,
@@ -250,7 +250,7 @@ it("WSA125: An accepted change HQ says no longer builds on main stops at its fai
       mateName: "Opal",
       who: { kind: "person", person: step.waits ? dana : rhea },
     });
-    const process = changeWorkProcess(
+    const process = workMoment(
       { mate: lark, owner: dana },
       {
         number: 9,
@@ -320,7 +320,7 @@ it("WSA126: A task chapter reads its linked change's phase and words while open.
     { change: null, at: [1, "In progress", "busy"] },
   ] as const;
   for (const { change, at } of cases) {
-    const process = change === null ? null : changeWorkProcess({ mate: lark, owner: dana }, change);
+    const process = change === null ? null : workMoment({ mate: lark, owner: dana }, change);
     const standing = chapterStanding(
       task,
       process === null ? undefined : { process, reader: reader(dana) },
@@ -331,7 +331,7 @@ it("WSA126: A task chapter reads its linked change's phase and words while open.
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |   const stop = WORK_PHASE[step.state]; →   const stop = step.tone === "busy" && step.state === "making" ? 2 : WORK_PHASE[step.state];
 it("WSA163: An accepted Draft whose HQ Work state is still making stands In progress on its card while its check runs, at the stop HQ's Work state lights, as its Board row does; breaks: the card reads In review over a Board row that stands in In progress", () => {
-  const process = changeWorkProcess(
+  const process = workMoment(
     { mate: lark, owner: dana },
     {
       number: 23,
@@ -356,7 +356,7 @@ it("WSA163: An accepted Draft whose HQ Work state is still making stands In prog
 it("WSA161: A task's chapter heading has a Live stop wherever HQ says its work can reach Production, from its change once read and from its own record before, and keeps it at Live; breaks: an In progress task with no Draft yet draws 3 stops where its Board sheet draws 4, or a live task's heading drops the Live stop it stands at", () => {
   const record = (stop: 1 | 4) => ({ status: stop === 1 ? "working" : "live" }) as const;
   const reaches = { production: true } as const;
-  const making = changeWorkProcess(
+  const making = workMoment(
     { mate: lark, owner: dana },
     {
       number: 23,
@@ -385,7 +385,7 @@ it("WSA161: A task's chapter heading has a Live stop wherever HQ says its work c
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |       if (checkRuns && change.hold === undefined && !merging) →       if (false)
 it("WSA149: An accepted change whose Preview check still runs stands at its check from the Accept's own answer on, the check running with its meter and Merge still ahead, though HQ's Work already says checked; breaks: for the whole check, or for the instant before its build exists, the card reads Checked and a Merge that waits on a merger, as if someone else had to act", () => {
   const moment = (change: WorkChangeRecord) => {
-    const process = changeWorkProcess(
+    const process = workMoment(
       { mate: lark, owner: dana },
       {
         number: 31,
@@ -435,7 +435,7 @@ it("WSA130: An accepted change's card carries the pull request its Accept opened
   } as const;
   const rowOf = (state: "open" | "merged" | "closed") => {
     const pullRequest = openedPullRequest({ number: 58, state });
-    const process = changeWorkProcess(
+    const process = workMoment(
       { mate: lark, owner: dana },
       pullRequest === undefined ? facts : { ...facts, pullRequest },
     );
@@ -455,7 +455,7 @@ it("WSA130: An accepted change's card carries the pull request its Accept opened
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |   return work?.stands?.stage === true ? "done" : undefined; →   return "done";
 it("WSA131: A merged change's Stage build row stands as HQ's work row says Stage stands with it: running while its build runs, failed where it failed, done where Stage runs it, and no row without Stage evidence; breaks: an application with no Stage shows Stage build done the instant it merges", () => {
   const rowOf = (work: WorkChangeRecord["work"]) => {
-    const process = changeWorkProcess(
+    const process = workMoment(
       { mate: lark, owner: dana },
       {
         number: 23,
@@ -484,7 +484,7 @@ it("WSA131: A merged change's Stage build row stands as HQ's work row says Stage
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     ? { at: build.at } →     ? { by: { id: "sam", name: "Sam" }, at: build.at }
 it("WSA117: While the check its Accept started runs, the Accepted row names nobody until HQ records who accepted, and then that person; breaks: the Accepted row wears the Mate that runs the check, or whoever HQ names next", () => {
   const acceptedOf = (record: WorkChangeRecord) => {
-    const process = changeWorkProcess(
+    const process = workMoment(
       { mate: lark, owner: dana },
       {
         number: 12,
@@ -521,7 +521,7 @@ it("WSA117: While the check its Accept started runs, the Accepted row names nobo
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (change.standing?.change?.kind === "newer-work") return undefined; →   if (false) return undefined;
 it("WSA151: A Draft its Mate added work to after its Accept stands at its Accept again, the earlier Accept drawn on no step; breaks: the card keeps the earlier Accept as done and a check nobody started as running, with only Stop to press", () => {
   expect(
-    changeWorkProcess(
+    workMoment(
       { mate: lark, owner: dana },
       {
         number: 12,
@@ -659,7 +659,7 @@ it("WSA119: A checked change GitHub's lost connection holds draws that hold on i
       { accept: false, merge: false, waits: step.waits },
       standingReader,
     );
-    const process = changeWorkProcess(
+    const process = workMoment(
       { mate: lark, owner: named.owner },
       {
         number: 22,
@@ -707,10 +707,7 @@ it("WSA136: A change whose merge is under way, pressed or HQ merging it, stands 
         ]);
   expect(
     stepsOf(
-      changeWorkProcess(
-        { mate: lark, owner: dana },
-        { ...facts, step: hq("checked"), merging: true },
-      ),
+      workMoment({ mate: lark, owner: dana }, { ...facts, step: hq("checked"), merging: true }),
     ),
   ).toEqual([
     ["step", "accepted", "done", "15:02"],
@@ -718,13 +715,13 @@ it("WSA136: A change whose merge is under way, pressed or HQ merging it, stands 
     ["step", "merge", "running", undefined],
   ]);
   expect(
-    stepsOf(changeWorkProcess({ mate: lark, owner: dana }, { ...facts, step: hq("merged") })),
+    stepsOf(workMoment({ mate: lark, owner: dana }, { ...facts, step: hq("merged") })),
   ).toEqual([["step", "in-main", "done", undefined]]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | look: index === 0 ? "primary" : "secondary", → look: "primary",
 it("WSA137: Where HQ offers a Draft's reader both Accept and Accept and merge, the reader's step holds both, HQ's first as its filled press and the other beside it; breaks: the other Accept stands under the step, a second press for one decision in another place", () => {
-  const process = changeWorkProcess(
+  const process = workMoment(
     { mate: lark, owner: dana },
     {
       number: 13,
@@ -790,7 +787,7 @@ it("WSA155: A checked change reads Ready to merge only for the one who merges it
       userId: person.id,
       person: (id) => ({ ada: "Ada", dana: "Dana", rhea: "Rhea" })[id],
     });
-    const process = changeWorkProcess(
+    const process = workMoment(
       { mate: lark, owner: rhea },
       {
         number: 9,
@@ -815,7 +812,7 @@ it("WSA155: A checked change reads Ready to merge only for the one who merges it
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |   const shown = options.sheet === true ? sheetSteps(named) : named; →   const shown = named;
 it("WSA144: A work's sheet offers What changed once, as its own section: the steps it stands, drawn from the card's, carry no What changed press, and every other press stays; breaks: the sheet shows a What changed link a few lines above its What changed section", () => {
-  const process = changeWorkProcess(
+  const process = workMoment(
     { mate: lark, owner: dana },
     {
       number: 9,

@@ -39,14 +39,10 @@ import {
   type ProcessPress,
   type ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { changeWorkProcess } from "@t3tools/client-runtime/zerops/work/changeWork";
 import {
-  draftAccepts,
   changeWorkPeople,
-  openedPullRequest,
-  changeWorkProcess,
-  previewCheck,
   previewCheckSteps,
-  workHold,
   workSaid,
   type WorkChangeFacts,
 } from "@t3tools/client-runtime/zerops/work/workCard";
@@ -1326,52 +1322,31 @@ export function ChangeReviewView({
     now,
     clock: (iso) => formatDayAwareTimestamp(iso, timestampFormat),
   };
-  // What stops it short of its merge: the same hold the work's card draws (`workHold`).
-  const hold = workHold(hqStep, change.work?.ask, { mateName, who: people.holder });
-  // The same moment the work's card in the conversation draws (`changeWorkProcess`).
-  const process =
-    changeWorkProcess(
-      {
-        mate: {
-          id: change.mateProjectId,
-          name: mateName,
-          tint: props.face?.tint ?? "violet",
-          shape: props.face?.shape,
-        },
-        owner: people.owner,
-        crew: props.crew,
+  // The same moment, and the same hold, the work's card in the conversation draws.
+  const moment = changeWorkProcess(
+    { ...change, nextRelease: props.nextRelease, live: props.live },
+    { step: hqStep, people, presses: writes.map(({ press }) => press) },
+    {
+      mateName,
+      person: standingReader.person,
+      mate: {
+        id: change.mateProjectId,
+        name: mateName,
+        tint: props.face?.tint ?? "violet",
+        shape: props.face?.shape,
       },
-      {
-        number: change.number,
-        step: hqStep,
-        ...(change.work?.reach === undefined ? {} : { reach: change.work.reach }),
-        builtMs: props.builtMs,
-        record: change,
-        person: nameOf,
-        pullRequest: openedPullRequest(pr),
-        check: previewCheck(change.previewBuild),
-        merger: people.merger,
-        mergeSays: writes.find((action) => action.press === "merge")?.sentence,
-        merging: props.operation?.request?.action.press === "merge",
-        accepts: draftAccepts(
-          writes.map(({ press }) => press),
-          {
-            ...props.delivery?.ladder,
-            repo: change.repo,
-            mergeRoute: change.mergeRoute,
-            mateName,
-          },
-        ),
-        heldBy: change.heldBy,
-        site: draftSiteAct(draftPress !== undefined, previewLinks.length > 0),
-        mayDrop: offeredDrop !== undefined,
-        mergedAt: change.mergedAt,
-        mergedOnGithub: change.merge?.via === "github",
-        nextRelease: props.nextRelease,
-        live: props.live,
-        hold,
-      },
-    ) ?? undefined;
+    },
+    {
+      builtMs: props.builtMs,
+      ladder: props.delivery?.ladder,
+      crew: props.crew,
+      mergeSays: writes.find((action) => action.press === "merge")?.sentence,
+      merging: props.operation?.request?.action.press === "merge",
+      site: draftSiteAct(draftPress !== undefined, previewLinks.length > 0),
+    },
+  );
+  const hold = moment.hold;
+  const process = moment.process ?? undefined;
   // Now is the block the Draft's card draws in its Mate's conversation, the same lines dropped.
   const said = process === undefined ? undefined : workSaid(process, true);
   const onProcessPress = (press: ProcessPress) => {

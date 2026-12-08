@@ -88,7 +88,7 @@ it("CS28: An open change's card in the conversation stands where the Work verdic
   expect(cardStop(changes, 3)).toEqual({ stop: 2, stopName: "In review" });
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts |     step, →     step: { ...step, state: step.state ?? "making" },
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts |     step, →     step: { ...step, state: step.state ?? "making" },
 it("CS29: An open change whose Work verdict is not read yet draws no stop and no step on its card, never In progress; breaks: an accepted Draft reads In progress with an Accept nobody may press until its detail arrives", () => {
   expect(cardStop({ groupId: "app", rows: [acceptedNavigation], reader }, 3)).toBeNull();
 });
@@ -105,7 +105,7 @@ function draftCard(change: HqNavigationChange, authorUserId: string) {
   return { head, accept };
 }
 
-// witness: apps/web/src/components/chat/runResult.logic.ts |     ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }), →     ...(change.heldBy !== undefined ? {} : { heldBy: change.heldBy }),
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts |     ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }), →     ...(change.heldBy !== undefined ? {} : { heldBy: change.heldBy }),
 it("CS19: A Draft another Draft holds stands on its author's card in the conversation as a waiting row that says the Draft holding it, naming nobody, with no Accept, and its head does not wait on the author; breaks: the author is drawn an Accept HQ refuses, on work that was combined into another Draft", () => {
   const [held] = baseStandingLiterals.combinedChildren;
   if (held === undefined) throw new Error("no held Draft");
@@ -141,7 +141,7 @@ it("CS20: A reader HQ offers a Draft's Accept who did not author it gets the Acc
   }).toMatchObject({ kind: "person", filled: [{ act: "accept-draft" }], waits: true });
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts |     accepts: draftAccepts(presses, pressContext), →     accepts: draftAccepts(presses, pressContext).slice(0, 1),
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts |     accepts: draftAccepts(presses, { →     accepts: draftAccepts(presses.filter((press) => press !== "accept-merge"), {
 it("CS31: A Draft's card in the conversation offers the reader the Accepts its sheet offers on the same HQ record, Accept and Accept and merge where HQ offers both, in the sheet's order and words, HQ's first filled; breaks: the card drops the Accept and merge the sheet offers, so the person must open the sheet to accept and merge in one press", () => {
   /** The Accepts Ada's card and her sheet offer on one HQ record, in the order each draws them. */
   const offers = (answer: Parameters<typeof navigationStandingLiteral>[2]) => {

@@ -38,14 +38,8 @@ import type {
   ProcessPerson,
   WorkProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
-import {
-  changeWorkProcess,
-  draftAccepts,
-  openedPullRequest,
-  previewCheck,
-  workHold,
-  type WorkChangeFacts,
-} from "@t3tools/client-runtime/zerops/work/workCard";
+import { changeWorkProcess } from "@t3tools/client-runtime/zerops/work/changeWork";
+import type { WorkChangeFacts } from "@t3tools/client-runtime/zerops/work/workCard";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { ChangeLink, HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
@@ -569,10 +563,9 @@ type WorkChangeSource = (HqNavigationChange | HqChange) & {
 };
 
 /**
- * The one moment a change's work stands at in its Mate's conversation, from HQ's facts: where its
- * work stands, who accepted it and when, its Preview check, who merges it, when it reached main and
- * the release it went out in, drawn for its Mate and the Draft's author. Who it names is its
- * standing line's (`changeWorkPeople`), which its sheet reads too.
+ * A change's work in its Mate's conversation: the one moment HQ's facts give it
+ * (`changeWorkProcess`, which its sheet reads too), for its Mate and the reader its standing line
+ * names (`changeWorkPeople`).
  */
 function changeWork(
   change: WorkChangeSource,
@@ -581,43 +574,14 @@ function changeWork(
   builtMs: number | undefined,
   ladder: ChangePlacement["ladder"],
 ): ChangeWork {
-  const { reader: you, owner, merger, holder } = people;
-  const pullRequest = openedPullRequest(change.pullRequest);
   const taskId = change.task?.id;
-  // What stops it short of its merge, as HQ's step and Work ask say it, as the step of whose move it is.
-  const hold = workHold(step, change.work?.ask, { mateName: reader.mateName, who: holder });
-  const pressContext = {
-    ...ladder,
-    repo: change.repo,
-    ...(change.mergeRoute === undefined ? {} : { mergeRoute: change.mergeRoute }),
-  };
-  const reach = change.work?.reach;
-  const facts: WorkChangeFacts = {
-    number: change.number,
-    builtMs,
-    // Where its work stands, and in which words, is the Work step's (`workStep`), read once.
-    step,
-    ...(reach === undefined ? {} : { reach }),
-    record: change,
-    person: reader.person,
-    ...(pullRequest === undefined ? {} : { pullRequest }),
-    check: previewCheck(change.previewBuild),
-    merger,
-    mergedAt: change.mergedAt,
-    ...("merge" in change && change.merge?.via === "github" ? { mergedOnGithub: true } : {}),
-    ...(change.nextRelease === undefined ? {} : { nextRelease: change.nextRelease }),
-    ...(change.live === undefined ? {} : { live: change.live }),
-    ...(hold === undefined ? {} : { hold }),
-    // Every Accept HQ offers the reader, in HQ's order, as its sheet reads them.
-    accepts: draftAccepts(presses, pressContext),
-    ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }),
-    mayDrop: presses.includes("drop"),
-  };
   return {
-    process: changeWorkProcess({ mate: reader.mate, owner }, facts),
-    reader: you,
+    // Where its work stands, and in which words, is the Work step's (`workStep`), read once.
+    process: changeWorkProcess(change, { step, people, presses }, reader, { builtMs, ladder })
+      .process,
+    reader: people.reader,
     builtMs,
-    production: reach?.production === true,
+    production: change.work?.reach?.production === true,
     ...(taskId === undefined ? {} : { taskId }),
   };
 }
