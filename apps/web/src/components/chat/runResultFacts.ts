@@ -30,7 +30,6 @@ import { Atom } from "effect/reactivity";
 import { createContext, useContext, useMemo, useState } from "react";
 
 import { useCrew } from "../../zerops/crew/useCrew";
-import { useInventoryRead } from "../../zerops/inventoryContext";
 import { useMateRow } from "../../zerops/useMateRow";
 import { useDetailDemand, useProjectServices } from "../../zerops/ZeropsAccountData";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
@@ -153,15 +152,10 @@ export function useRunMate() {
   return { row, environmentId, projectId, ...useMateGroup(projectId) };
 }
 
-/**
- * A Mate's Zerops project as the inventory reads it, and the project (group) it belongs to as its
- * row holds it (`mate.application`).
- */
+/** The project (group) a Mate's Zerops project belongs to, as its row holds it (`mate.application`). */
 export function useMateGroup(projectId: string | undefined) {
-  const inventory = useInventoryRead();
-  const project = inventory?.projects.find((entry) => entry.id === projectId);
   const groupId = useMateRow(projectId).application?.id;
-  return { project, groupId };
+  return { groupId };
 }
 
 /** The Mate's work in this conversation that no Draft holds yet, as HQ reports it (`chatDraftlessWork`). */
