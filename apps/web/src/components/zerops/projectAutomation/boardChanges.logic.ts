@@ -4,7 +4,6 @@ import {
   type AppWorkRow,
   type ReleaseStanding,
 } from "@t3tools/client-runtime/data";
-import { workSection } from "../board/taskLife.logic";
 import { workRungTone, type WorkRungTone } from "@t3tools/client-runtime/zerops/work/workLadder";
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
@@ -154,10 +153,9 @@ export function overviewSections(input: {
     );
     for (const { pull, key, line, mate, reader } of read) {
       const { step } = line;
-      // A change whose Work HQ has not said stands in no lane: it is never In progress by default.
-      const state = workSection(step);
-      if (state === undefined || state === "ended" || state === "merged" || state === "live")
-        continue;
+      // Its lane is HQ's Work state: an open change stands in making or checked, and one whose Work
+      // HQ has not said stands in no lane, never In progress by default.
+      if (step.state !== "making" && step.state !== "checked") continue;
       const ask = input.workAsks?.get(key);
       const asks = ask !== undefined;
       const author = pull.authorUserId ?? undefined;
@@ -183,7 +181,7 @@ export function overviewSections(input: {
       const row: BoardChangeRow = {
         pull,
         title: changeWorkTitle(pull),
-        state,
+        state: step.state,
         holder: changeRowHolder(line.people.holder, reader),
         who,
         numberLabel: `#${pull.number}`,

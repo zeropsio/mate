@@ -300,7 +300,7 @@ it("MN201: Each change that asks this reader appears once on the Board, in the l
   ).toEqual([27, 26, 25]);
 });
 
-// witness: apps/web/src/components/zerops/board/taskLife.logic.ts | return lane === "unknown" ? undefined : lane; → return lane === undefined || lane === "unknown" ? "making" : lane;
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | if (step.state !== "making" && step.state !== "checked") continue; → if (step.state !== "making" && step.state !== "checked" && step.state !== "unknown") continue;
 it("MN535: A change whose Work HQ has not said, or says is unknown, stands in no lane of the Board, while the changes whose Work is said keep theirs; breaks: an accepted change whose Work is not read yet reads In progress", () => {
   const pulls = literals.readers.author.map((change) =>
     flowChange(withWork(change), "https://hq.example"),

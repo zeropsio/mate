@@ -5,7 +5,6 @@
  * work runs there now, whether it waits on the reader, its one fact and its crew's count. One
  * answer: the surfaces only lay it out; who leads it is the Board's row's lead (`rowLead`).
  */
-import type { WorkState } from "@t3tools/client-runtime/zerops";
 import { crewPiecesCounted } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   DROPPED_WORD,
@@ -18,26 +17,13 @@ import {
   WORK_PHASE_WORDS,
   type WorkStop,
 } from "@t3tools/client-runtime/zerops/phaseWords";
-import { boardWorkPlacement } from "@t3tools/client-runtime/zerops/work/boardWorkPlacement";
 import { workLine } from "@t3tools/client-runtime/zerops/work/workLadder";
-import type { WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { TaskStatus } from "~/zerops/taskStatus";
 import { pullRequestName } from "~/zerops/automatedMate.logic";
 import type { BoardOrigin, BoardRow } from "../projectAutomation/taskBoard.logic";
 
 /** A stop of a piece of work's line: what it is, and its name, its lane's heading. */
 export type WorkLineStops = ReturnType<typeof workLine>["stops"];
-
-/**
- * The Work section a piece of work stands in, as the Board places it, its box aside: where its
- * line is lit. Work whose state HQ leaves unsaid or unknown stands in none.
- */
-export function workSection(
-  step: Pick<WorkStep, "state" | "cell" | "waits">,
-): WorkState | undefined {
-  const { lane } = boardWorkPlacement(step.state, step);
-  return lane === "unknown" ? undefined : lane;
-}
 
 /** Whom a wait names where HQ names nobody. */
 const A_PERSON = "a person";
