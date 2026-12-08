@@ -1,4 +1,4 @@
-next: AD143
+next: AD144
 
 - AD128 — An inventory reread refreshes projects and services once on their open receiver and keeps demanded details live
 - AD129 — A project's membership pushes list a birth and let its owner's deletion end an unopened arrival, even before its first row is read
@@ -12,6 +12,7 @@ next: AD143
 - AD8 — When HQ ends a socket as planned, the next one resumes the navigation from the position of the last delivery applied and names every record held, so an unchanged navigation is not sent again
 - AD137 — A delivery that names no position ends resuming from the one before it: the next socket asks the navigation from position 0
 - AD138 — HQ answering a resumed navigation with its ready frame alone, nothing having moved since the position, keeps every record held and the navigation live, with no reset
+- AD143 — Opening a Mate keeps the socket: its scopes are asked by one subscribe on the socket already open, never by a new ticket and socket; breaks: every opening reads the organization's whole navigation again from position 0
 - AD9 — HQ's refusal of a Mate's attention to a person who may not see its project, as HQ sends it, ends that read as denied: the scope is let go on the socket and no longer demanded
 - AD10 — HQ's refusal of another person's Chief, as HQ sends it, ends that read as denied and keeps whose Chief it is: the owner's id HQ named stays on the refusal
 - AD11 — HQ's ping, as HQ sends it, is answered with a pong on the same socket, so HQ does not close the stream for silence

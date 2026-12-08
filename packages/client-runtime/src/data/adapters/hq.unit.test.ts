@@ -1325,3 +1325,47 @@ it.effect(
       yield* Fiber.interrupt(fiber);
     }),
 );
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | const stopListening = demands.onChange(wake); → const stopListening = demands.onChange(() => Queue.shutdownUnsafe(wakes));
+it.effect(
+  "AD143: Opening a Mate keeps the socket: its scopes are asked by one subscribe on the socket already open, never by a new ticket and socket; breaks: every opening reads the organization's whole navigation again from position 0",
+  () =>
+    Effect.gen(function* () {
+      const { fixture, link, fiber } = yield* opened("v9");
+      yield* fixture.send(recorded("scope-reset", "mate-hq/navigation.scope-reset.placed"));
+      yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
+      yield* settle;
+      const releases: Array<() => void> = [];
+      for (const [projectId, appId] of [
+        ["v33", "v30"],
+        ["v198", "v69"],
+        ["v5", "v2"],
+      ] as const) {
+        const before = fixture.sent.length;
+        releases.push(link.demandDetail({ family: "hqMateReport", ownerId: projectId }));
+        releases.push(link.demandDetail({ family: "hqAppDetail", ownerId: appId }));
+        yield* settle;
+        expect(
+          fixture.sent.slice(before).map(({ segment, request }) => ({
+            segment,
+            type: request.type,
+            scopes: request.type === "subscribe" ? request.scopes.map(({ scope }) => scope) : [],
+          })),
+        ).toEqual([
+          {
+            segment: 1,
+            type: "subscribe",
+            scopes: [
+              { kind: "attention", projectId, health: "apart" },
+              { kind: "app-detail", appId },
+            ],
+          },
+        ]);
+      }
+      expect(fixture.opens()).toBe(1);
+
+      for (const release of releases) release();
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
