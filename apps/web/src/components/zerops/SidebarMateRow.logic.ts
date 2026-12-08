@@ -269,13 +269,13 @@ export interface MateRowView {
  * What a Mate's row says, from what its conversation says (`activity`, the
  * one resolver's reading, R5) and the face it wears (`mateFaceFor`):
  *
- * | state               | face                     | right of the name    | third line              |
- * | ------------------- | ------------------------ | -------------------- | ----------------------- |
- * | idle, seen          | still                    | age                  | its last words, muted   |
- * | working             | turns, glances           | the run's clock      | its live step, or dots  |
- * | needs you           | hops, waits with the "o" | age                  | the question, in ink    |
- * | finished, not seen  | pops, smiles             | blue dot + age       | its last words, 2nd ink |
- * | stopped on an error | still                    | age, blue dot unseen | the error's line, red   |
+ * | state              | face                     | right of the name    | third line                                                     |
+ * | ------------------ | ------------------------ | -------------------- | -------------------------------------------------------------- |
+ * | idle, seen         | still                    | age                  | its last words, muted                                          |
+ * | working            | turns, glances           | the run's clock      | its live step, or dots                                         |
+ * | needs you          | hops, waits with the "o" | age                  | the question, in ink                                           |
+ * | finished, not seen | pops, smiles             | blue dot + age       | its last words, 2nd ink                                        |
+ * | its run broke off  | still                    | age, blue dot unseen | its card's stopped line (`mateStoppedLine`), red with an error |
  *
  * `dot` is its state's tone where a face alone stands for the Mate — the rail, a card, a
  * screen reader: amber needs you, blue unread, red stopped. The row draws only the blue one
