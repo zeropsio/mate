@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { hqMateOverviewAtom, mateGoing, type MenuMate } from "@t3tools/client-runtime/data";
+import { mateOutOfCredit } from "@t3tools/client-runtime/data/mateStatus";
 import { readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import { poolPairsOf } from "@t3tools/client-runtime/zerops/serviceMap";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -31,7 +32,6 @@ import { mcpServersEnvironment } from "~/state/mcpServers";
 import { serverEnvironment } from "~/state/server";
 import { useMateScreenLease } from "~/zerops/accountEnvironments";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
-import { automatedMateOutOfCredit } from "~/zerops/automatedMate.logic";
 import { useCrew } from "~/zerops/crew/useCrew";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { useMutedMates } from "~/zerops/mutedMates";
@@ -275,7 +275,7 @@ export function MateDetail({
                 <AutomatedAgentSettingsRow
                   organization={automatedKey.organization}
                   spent={spent}
-                  outOfCredit={automatedMateOutOfCredit(reason)}
+                  outOfCredit={mateOutOfCredit(reason)}
                 />
               </Card>
             </Section>

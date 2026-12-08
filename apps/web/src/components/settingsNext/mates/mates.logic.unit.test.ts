@@ -27,7 +27,7 @@ import {
   mateBirthMenuOffers,
   mateMenuOffers,
 } from "~/components/zerops/mateActions/mateMenu.logic";
-import { mateMoveLine, mateStopLine } from "~/components/zerops/SidebarMateRow.logic";
+import { mateMoveLine, mateRowView, mateStopLine } from "~/components/zerops/SidebarMateRow.logic";
 import { MateCard } from "~/components/zerops/system/MateCard";
 import { stoppedWork } from "~/design/project-settings-mates.fixtures";
 import { addMateDoor } from "~/zerops/addMateDoor";
@@ -440,10 +440,12 @@ it("SNM5: A project move waiting for Continue shows a stopped state and its reas
     at,
     acceptedAt: at,
   };
+  const menuLine = (operation: HqOperation) =>
+    mateMoveLine(projectMoveOf({ hq: { operation } }), "Garden");
   const chipFor = (operation: HqOperation) =>
     mateStateChip({
       name: "Amos",
-      operation: mateMoveLine(projectMoveOf({ hq: { operation } }), "Garden"),
+      operation: menuLine(operation),
       stop: undefined,
       running: true,
       signIn: UNKNOWN_MATE_SIGN_IN,
@@ -452,18 +454,23 @@ it("SNM5: A project move waiting for Continue shows a stopped state and its reas
     });
 
   const active = chipFor(projectMove);
-  const stopped = chipFor({
+  const waiting: HqOperation = {
     ...projectMove,
     failure: { step: "rename", code: "token_expired", at, origin: "zerops" },
     continueBy: "owner",
     offers: ["continue"],
-  });
+  };
+  const stopped = chipFor(waiting);
   expect(active.tone).toBe("info");
   expect(stopped).toMatchObject({ tone: "warning", stoppedReason: expect.any(String) });
   expect(stopped.label).not.toBe(active.label);
+  // The Mates row and Overview card say the menu row's own words for the stopped move.
+  const menu = menuLine(waiting);
+  expect(menu?.kind).toBe("move-stopped");
+  expect(stopped.row?.text).toBe(menu !== undefined && "text" in menu ? menu.text : undefined);
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | automatedFailureLine(chip.reportedError, chip.stoppedReason) → chip.stoppedReason
+// witness: packages/client-runtime/src/data/projections/mateStatus.ts | ...(reportedError && { reportedError }), → ...(reportedError && {}),
 it("SNM6: A Mate whose work stopped shows a reason in its row, and an automated Mate keeps the reported model error on its page.", () => {
   const { name, errorLine } = stoppedWork;
   const base = { ...runningMate, name };
@@ -477,11 +484,9 @@ it("SNM6: A Mate whose work stopped shows a reason in its row, and an automated 
 
   const failedLine = settingsMateRowReading(stopped, "open", undefined, true).line;
   expect(failedLine).toMatchObject({ mark: { kind: "dot", tone: "danger" } });
-  expect(failedLine?.text).not.toContain(errorLine);
   expect(failedLine).not.toEqual(
     settingsMateRowReading(unexpectedError, "open", undefined, true).line,
   );
-  expect(settingsMateRowReading(stopped, "open", undefined, false).line?.text).toContain(errorLine);
   expect(stopped).toMatchObject({ tone: "danger", reportedError: errorLine });
   expect(stoppedAtStage).toMatchObject({ tone: "danger", stoppedReason: expect.any(String) });
   expect(stoppedWithNoDetail).toMatchObject({
@@ -663,4 +668,17 @@ it("SNM26: The same Mate state reads the same word on the left menu's row, the M
   const broken = mateStateChip({ ...runningMate, failedRun: { errorLine: undefined } });
   expect(step?.label).toBe(broken.label);
   expect(matePageHeading(broken, undefined, false).line).toBe(step?.label);
+
+  // A run a provider refused: the menu row and the Mates row and Overview card say one line.
+  const refused = { ...brokeOff, errorLine: stoppedWork.errorLine };
+  const card = settingsMateRowReading(
+    mateStateChip({ ...runningMate, failedRun: { errorLine: refused.errorLine } }),
+    "open",
+    undefined,
+    false,
+  ).line;
+  expect(mateRowView(refused, "idle", runningMate.name).reply).toMatchObject({
+    kind: "words",
+    text: card?.text,
+  });
 });

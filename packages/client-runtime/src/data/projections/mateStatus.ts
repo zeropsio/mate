@@ -83,6 +83,27 @@ export function mateFailureWords(
   return admissionRefusalWords(error, driver, mateName) ?? error;
 }
 
+/** A provider refusing a run because the organization's budget with it is spent. */
+export function mateOutOfCredit(error: string | undefined): boolean {
+  return error !== undefined && /^Payment Required: You have exhausted your budget\b/i.test(error);
+}
+
+/**
+ * Why a Mate's run broke off, as its menu row and its card both say it: a refusal in its own words,
+ * never a provider's raw error, which only its conversation and its page show.
+ */
+function mateStoppedReason(error: string | undefined, mateName: string): string {
+  if (error === undefined) return "No reason reported";
+  if (mateOutOfCredit(error)) return "out of credit";
+  const words = mateFailureWords(error, undefined, mateName);
+  return words === error ? "its conversation holds the error" : words;
+}
+
+/** A Mate whose run broke off, in the one line its menu row and its card share. */
+export function mateStoppedLine(error: string | undefined, mateName: string): string {
+  return `${WORK_STOPPED} · ${mateStoppedReason(error, mateName)}`;
+}
+
 /** A Mate whose computer stopped or restarted under its turn, and when, where that is known. */
 export function mateRestartWords(
   name: string,
@@ -378,7 +399,7 @@ export function mateStateChip({
           needsAttention: true,
           stoppedReason: operationText,
         },
-        operationText.replace(/^Moving stopped: /u, "Move stopped: "),
+        operationText,
       );
     }
     const label = OPERATION_LABELS[operation.kind];
@@ -449,18 +470,26 @@ export function mateStateChip({
   ) {
     return mateChangeChip(work, work.number, waitsOnViewer === true);
   }
-  if (failedRun !== undefined || (workFailures?.length ?? 0) > 0) {
-    const reportedError = failedRun?.errorLine;
-    const stoppedReason = reportedError
-      ? mateFailureWords(reportedError, undefined, name)
-      : workFailures?.map((failure) => WORK_FAILURE_WORDS[failure]).join(" · ") ||
-        "No reason reported";
+  if (failedRun !== undefined) {
+    const reportedError = failedRun.errorLine;
+    return mateNotice(
+      {
+        label: WORK_STOPPED,
+        tone: "danger",
+        needsAttention: true,
+        stoppedReason: mateStoppedReason(reportedError, name),
+        ...(reportedError && { reportedError }),
+      },
+      // The menu row says a broken-off run in these same words.
+      mateStoppedLine(reportedError, name),
+    );
+  }
+  if (workFailures !== undefined && workFailures.length > 0) {
     return mateNotice({
       label: WORK_STOPPED,
       tone: "danger",
       needsAttention: true,
-      stoppedReason,
-      ...(reportedError && { reportedError }),
+      stoppedReason: workFailures.map((failure) => WORK_FAILURE_WORDS[failure]).join(" · "),
     });
   }
   if (working) return { label: statusLabel("working"), tone: "info" };

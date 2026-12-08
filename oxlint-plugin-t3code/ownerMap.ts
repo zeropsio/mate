@@ -186,6 +186,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "mateConnection",
       "mateStateMark",
       "mateFailureWords",
+      "mateStoppedLine",
+      "mateOutOfCredit",
       "usageLimitWords",
       "limitName",
       "mateRestartWords",

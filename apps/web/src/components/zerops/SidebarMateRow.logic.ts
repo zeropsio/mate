@@ -15,6 +15,7 @@ import {
   MATE_STOP_WORDS,
   mateFailureWords,
   mateStatusOf,
+  mateStoppedLine,
   usageLimitWords,
 } from "@t3tools/client-runtime/data/mateStatus";
 /**
@@ -419,22 +420,21 @@ export function mateRowView(
           : { kind: "words", text: activity.question, tone: "ink" },
       );
     case "failed":
-      return view(
-        activity.errorLine === undefined
-          ? said("muted")
-          : {
-              kind: "words",
-              text: mateFailureWords(activity.errorLine, undefined, name),
-              tone: "failed",
-            },
-      );
+      // Its card's words for the run that broke off (`mateStoppedLine`), never a raw error.
+      return view({
+        kind: "words",
+        text: mateStoppedLine(activity.errorLine, name),
+        tone: activity.errorLine === undefined ? "muted" : "failed",
+      });
     case "unread":
       return view(awaited("ink-2") ?? asked("ink-2"));
     case "paused": {
-      const text =
+      // A refusal in its own words; a raw error reads as the limit it is paused at.
+      const words =
         activity.limitProvider !== undefined || activity.errorLine === undefined
           ? undefined
           : mateFailureWords(activity.errorLine, undefined, name);
+      const text = words === activity.errorLine ? undefined : words;
       return view(
         {
           kind: "words",
@@ -942,8 +942,9 @@ function mateRowState(activity: ZeropsAgentActivity, face: MateMarkState): MateR
  * | moved, restarted or handed over by HQ      | that, while it runs; at rest once it ended  |
  * | waiting for its sign-in                    | the sign-in                                 |
  * | at its limit                               | that it is                                  |
+ * | its run broke off                          | its card's line (`mateStoppedLine`)         |
  * | an unsent draft                            | *Draft* and its words                       |
- * | the Mate wrote last                        | its words: a question or error as above     |
+ * | the Mate wrote last                        | its words: a question as above              |
  * | the person wrote last                      | their words, led by whose (`mateAsker`)     |
  * | an automated Mate saying nothing           | its task line                               |
  * | nobody asked it anything                   | "Nothing asked yet"                         |

@@ -6,7 +6,6 @@ import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 
 import type { ZeropsMenuSeparator } from "~/components/zerops/ZeropsProjectMenu";
 import type { AddMateDoor } from "~/zerops/addMateDoor";
-import { automatedMateOutOfCredit } from "~/zerops/automatedMate.logic";
 
 /** A section keeps its application's HQ rows in HQ order, including open births. */
 export function projectMates(
@@ -152,30 +151,14 @@ export function settingsMateRowReading(
   // The page refuses only a Mate HQ lists to this viewer; an unjudged one is never closed on a guess.
   const opens = visibility !== "listed";
   if (!opens) return { opens, line: { text: "You have no access to it" }, owner: undefined };
-  const reason =
-    automated && chip.reportedError !== undefined
-      ? automatedFailureLine(chip.reportedError, chip.stoppedReason)
-      : undefined;
   return {
     opens,
-    line:
-      reason === undefined || chip.row === undefined
-        ? chip.row
-        : { ...chip.row, text: `${chip.label} · ${reason}` },
+    line: chip.row,
     owner:
       !automated && owner?.mine === false && owner.owner !== null
         ? `${owner.owner.called}’s`
         : undefined,
   };
-}
-
-function automatedFailureLine(error: string, reason: string | undefined): string {
-  if (automatedMateOutOfCredit(error)) {
-    return "out of credit";
-  }
-  return reason !== undefined && reason !== error
-    ? reason
-    : "Open the Mate’s page for the reported error";
 }
 
 /**

@@ -100,7 +100,7 @@ export const mateListLines = {
   waitsOnOwner: { text: "Waits on Jan" },
   listed: { text: "You have no access to it" },
   moveStopped: {
-    text: "Move stopped: your Zerops sign-in ran out",
+    text: "Moving stopped: your Zerops sign-in ran out",
     mark: { kind: "dot", tone: "warning" },
   },
   workStopped: {
@@ -115,7 +115,13 @@ const errorLine =
 export const stoppedWork = {
   name: "Pax",
   errorLine,
-  chip: { label: "Work stopped", tone: "danger", needsAttention: true, stoppedReason: errorLine },
+  chip: {
+    label: "Work stopped",
+    tone: "danger",
+    needsAttention: true,
+    stoppedReason: "out of credit",
+    reportedError: errorLine,
+  },
 } as const;
 
 export const mateWorkspaceServices = {

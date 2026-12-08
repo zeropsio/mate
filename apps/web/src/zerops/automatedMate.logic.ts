@@ -245,10 +245,6 @@ export function automatedKeyState(keys: OrgAiKeysRead["keys"]): AutomatedKeyStat
     : "missing";
 }
 
-export function automatedMateOutOfCredit(error: string | undefined) {
-  return error !== undefined && /^Payment Required: You have exhausted your budget\b/i.test(error);
-}
-
 /**
  * What New Mate says under its Automated choice of the key it runs on: that the organization has
  * none yet — with the way to Settings for one who can set it (`canSet`: an Owner or Admin), else
