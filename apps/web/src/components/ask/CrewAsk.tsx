@@ -9,6 +9,7 @@
  * Its height is settled from its first frame: until the Mate's own crew reads, HQ's last word on it
  * decides.
  */
+import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { resolveZeropsProviderAvailability } from "@t3tools/client-runtime/data";
 import {
   crewMetered,
@@ -197,7 +198,7 @@ function CrewAskCard({
   }, [pools, snapshot]);
   const signIn = use(CrewAskSignInContext);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
-  const mateName = mate?.name ?? "this Mate";
+  const mateName = mate?.name ?? MATE_WORD;
   const draft = crewDraftLine(ask.draft, useMateOpenDrafts(mate));
   // The crew's run this card started has its own card once the crew stands.
   const {

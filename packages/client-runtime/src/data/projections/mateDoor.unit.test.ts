@@ -277,7 +277,7 @@ it("PJ+8: A Mate asks the reader to sign in again only while its container runs,
     expect(asksViewerToSignIn(given, container)).toBe(asks);
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/index.ts | const MATE_WORD = "Mate"; → const MATE_WORD = "";
+// witness: packages/client-runtime/src/zerops/mateWord.ts | export const MATE_WORD = "Mate"; → export const MATE_WORD = "";
 it("PJ+9: A Mate's row names it as its application shows it, and one HQ names nothing reads Mate, so every surface calls it the same; breaks: an unnamed Mate reads blank in Team and its configuration while the menu calls it Mate", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);

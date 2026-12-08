@@ -3,6 +3,7 @@
  * crew, Edit and Not now; once created, its set-up's steps; then one row saying it was created, once
  * the crew's work has its own card. These are its decisions; `CrewAsk.tsx` draws them.
  */
+import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import type { CrewLineUpSeat } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { crewCardSeats } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import {
@@ -65,7 +66,7 @@ export function crewCardStep(input: {
   if (asked.kind === "done") return input.copiesStand ? { kind: "created" } : { kind: "setup" };
   const offered = asked.kind === "replaced" && input.standing?.from === "mate";
   if (input.notNow) {
-    return { kind: "told", words: offered ? crewAloneWord(input.mateName ?? "The Mate") : NOT_NOW };
+    return { kind: "told", words: offered ? crewAloneWord(input.mateName ?? MATE_WORD) : NOT_NOW };
   }
   if (asked.kind === "waiting") return input.inCrewTab ? { kind: "edited" } : { kind: "propose" };
   if (offered) return { kind: "use" };

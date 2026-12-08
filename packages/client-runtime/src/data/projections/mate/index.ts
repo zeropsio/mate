@@ -10,6 +10,7 @@ import type { MateReach } from "@t3tools/shared/mateReach";
 
 import { nameUnderApp } from "../../../zerops/groups.ts";
 import { mateConversationOffers, mateDoors } from "../../../zerops/mateAccess.ts";
+import { MATE_WORD } from "../../../zerops/mateWord.ts";
 import { placementsScope, type PlacementValue } from "../../families/hqNavigation.ts";
 import { MATE_PROJECT_LINKS } from "../../families/mateLink.ts";
 import { projectsScope } from "../../families/project.ts";
@@ -50,9 +51,6 @@ export interface MateRowFacts {
   /** `mate.automated`: HQ marks it automated, a member of its project the organization's key runs. */
   readonly automated: boolean;
 }
-
-/** The one word a Mate is called by while nothing names it. */
-const MATE_WORD = "Mate";
 
 /** A Mate HQ places nowhere for the reader, or not yet read: up only by Zerops' word. */
 const unplaced = (up: boolean, zeropsName: string): MateRowFacts => ({

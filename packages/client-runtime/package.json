@@ -368,6 +368,10 @@
       "types": "./src/zerops/diagnostics.ts",
       "default": "./src/zerops/diagnostics.ts"
     },
+    "./zerops/mateWord": {
+      "types": "./src/zerops/mateWord.ts",
+      "default": "./src/zerops/mateWord.ts"
+    },
     "./zerops/candidates": {
       "types": "./src/zerops/candidates.ts",
       "default": "./src/zerops/candidates.ts"

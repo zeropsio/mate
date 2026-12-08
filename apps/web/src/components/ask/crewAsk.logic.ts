@@ -8,6 +8,7 @@
  * and the card says so. Its press opens the Crew tab's setup filled in with it, to change and
  * start there.
  */
+import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { isZeropsInstanceRunnable } from "@t3tools/client-runtime/data";
 import type { MateOpenDraft } from "@t3tools/client-runtime/zerops/projectFlow";
 import type { ZeropsAgentAvailability } from "@t3tools/client-runtime/zerops/agentAvailability";
@@ -421,7 +422,7 @@ export function crewAskStanding(
 export function crewAskState(standing: CrewAskStanding, mate: string | undefined): AskState {
   if (standing === null || standing.status === "none") return { kind: "waiting" };
   if (standing.status === "off") {
-    return { kind: "failed", words: `Crews are turned off for ${mate ?? "this Mate"}.` };
+    return { kind: "failed", words: `Crews are turned off for ${mate ?? MATE_WORD}.` };
   }
   return standing.from === "mate" && standing.ours
     ? { kind: "done", words: `${mate ?? "This Mate"}'s crew is set up`, told: null }

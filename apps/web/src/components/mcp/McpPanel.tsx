@@ -1,3 +1,4 @@
+import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import {
   mcpAgentCannot,
   type EnvironmentId,
@@ -170,7 +171,7 @@ export function McpPanel(props: {
                   ? "Adding…"
                   : stage === "failed"
                     ? "Couldn’t add it"
-                    : (mateName ?? "The Mate") + " proposes it",
+                    : (mateName ?? MATE_WORD) + " proposes it",
               card: (
                 <ConversationWatchContext value={!props.writable}>
                   <AskCardSighted value={false}>
