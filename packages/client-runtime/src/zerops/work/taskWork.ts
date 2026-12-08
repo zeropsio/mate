@@ -1,9 +1,9 @@
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqWorkVerdict } from "@t3tools/shared/hqWork";
 
-import { PHASE_WORDS } from "../phaseWords.ts";
+import { knownWorkState, PHASE_WORDS, type WorkState } from "../phaseWords.ts";
 import { unnamedStandingReader } from "../standingReader.ts";
-import { workStep, type WorkStepRow } from "./workStep.ts";
+import { workStep, type WorkStep, type WorkStepRow } from "./workStep.ts";
 
 export type TaskStatus =
   | Exclude<HqAppTask["state"], "assigned">
@@ -17,14 +17,16 @@ export function taskWorkStep(
   status: TaskStatus,
   work?: HqWorkVerdict["state"] | WorkStepRow,
   mateName = "Its Mate",
-) {
+): WorkStep & { readonly state: WorkState } {
   const verdict = typeof work === "string" ? { state: work } : work;
-  const state =
+  // A Work verdict HQ leaves unsaid or unknown: the task's own record says where it stands.
+  const said = knownWorkState(verdict?.state);
+  const state: WorkState =
     status === "closed" || status === "stopped"
       ? "ended"
-      : status === "failed" && (verdict?.state === "ended" || verdict?.state === undefined)
+      : status === "failed" && (said === "ended" || said === undefined)
         ? "making"
-        : (verdict?.state ?? recordedTaskWorkState(status));
+        : (said ?? recordedTaskWorkState(status));
   const run =
     status === "starting" ||
     status === "stopping" ||
@@ -34,7 +36,7 @@ export function taskWorkStep(
       ? status
       : undefined;
   const failed = verdict?.failed ?? [];
-  return workStep(
+  const step = workStep(
     {
       ...verdict,
       state,
@@ -44,6 +46,7 @@ export function taskWorkStep(
     {},
     { ...unnamedStandingReader, mateName },
   );
+  return { ...step, state };
 }
 
 /** Task receipts use the same phase heading as their lane. */
@@ -53,7 +56,7 @@ export function taskWorkWord(step: ReturnType<typeof taskWorkStep>): string {
   return step.word.replace(/^./u, (first) => first.toUpperCase());
 }
 
-function recordedTaskWorkState(status: TaskStatus): HqWorkVerdict["state"] {
+function recordedTaskWorkState(status: TaskStatus): WorkState {
   switch (status) {
     case "held":
     case "queued":

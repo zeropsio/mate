@@ -80,7 +80,6 @@ import type { BoardView, Predicted } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 import {
   pullRequestLink,
-  workSection,
   type SheetFacts,
   type TaskLife,
   type WaitsOn,
@@ -129,7 +128,7 @@ const LANE_NAME = Object.fromEntries(LANES.map((lane) => [lane.id, lane.name])) 
 
 /** The lane a status stands in: its stop's, whether or not it waits on the reader. */
 export function laneOf(status: TaskStatus, standing?: WorkState): Lane {
-  return workLane(status, workSection(taskWorkStep(status, standing)));
+  return workLane(status, taskWorkStep(status, standing).state);
 }
 
 function workLane(status: TaskStatus, state: WorkState): Lane {
@@ -654,7 +653,7 @@ export function boardOf(
     );
     const waits = context.waitingTasks?.has(task.id) ?? step.waits;
     const need = context.asks?.get(taskWorkKey(task.id))?.kind;
-    const work = workSection(step);
+    const work = step.state;
     const lane = workLane(status, work);
     const changeKeys = (
       task.change === null ? (task.changes ?? []) : [task.change, ...(task.changes ?? [])]

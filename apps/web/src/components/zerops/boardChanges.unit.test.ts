@@ -301,9 +301,35 @@ it("MN201: Each change that asks this reader appears once on the Board, in the l
   ).toEqual([27, 26, 25]);
 });
 
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts | return lane === "unknown" ? undefined : lane; → return lane === undefined || lane === "unknown" ? "making" : lane;
+it("MN+1: A change whose Work HQ has not said, or says is unknown, stands in no lane of the Board, while the changes whose Work is said keep theirs; breaks: an accepted change whose Work is not read yet reads In progress", () => {
+  const pulls = literals.readers.author.map((change) =>
+    flowChange(withWork(change), "https://hq.example"),
+  );
+  const sections = (changes: typeof pulls) => {
+    const { inProgress, inReview } = overviewSections({
+      changes,
+      reader: { userId: "dana", person: () => undefined, clock: (at) => at },
+    });
+    return [numbers(inProgress), numbers(inReview)];
+  };
+  const [first, second] = pulls.map(({ number }) => number);
+  expect(sections(pulls).flat().toSorted()).toEqual([first, second].toSorted());
+  const unsaid = pulls.map((pull, at) => (at === 0 ? { ...pull, work: undefined } : pull));
+  const unknown = pulls.map((pull, at) =>
+    at === 0 && pull.work !== undefined
+      ? { ...pull, work: { ...pull.work, state: "unknown" as const } }
+      : pull,
+  );
+  expect(sections(unsaid).flat()).toEqual([second]);
+  expect(sections(unknown).flat()).toEqual([second]);
+});
+
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | if (read.length === active.length) { → if (read.length > 0) {
 it("MN202: While HQ's standing of any open change is unread, the Board lists none of them; breaks: the Board says nothing asks the reader while the change that does is still loading", () => {
-  const pulls = literals.readers.author.map((change) => flowChange(change, "https://hq.example"));
+  const pulls = literals.readers.author.map((change) =>
+    flowChange(withWork(change), "https://hq.example"),
+  );
   const sections = (changes: typeof pulls) =>
     overviewSections({
       changes,

@@ -29,11 +29,13 @@ export type WorkLineStops = ReturnType<typeof workLine>["stops"];
 
 /**
  * The Work section a piece of work stands in, as the Board places it, its box aside: where its
- * line is lit. Work whose state HQ leaves unsaid or unknown stands in In progress.
+ * line is lit. Work whose state HQ leaves unsaid or unknown stands in none.
  */
-export function workSection(step: Pick<WorkStep, "state" | "cell" | "waits">): WorkState {
+export function workSection(
+  step: Pick<WorkStep, "state" | "cell" | "waits">,
+): WorkState | undefined {
   const { lane } = boardWorkPlacement(step.state, step);
-  return lane === undefined || lane === "unknown" ? "making" : lane;
+  return lane === "unknown" ? undefined : lane;
 }
 
 /** Merged work whose release nothing reports: its line ends at Merged, with no Live ahead of it. */

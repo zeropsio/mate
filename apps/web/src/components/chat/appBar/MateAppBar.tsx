@@ -15,7 +15,6 @@ import { crewMenuFailureWord } from "@t3tools/client-runtime/zerops/crew/phrases
 import { builderPieces } from "@t3tools/client-runtime/zerops/crew/builderWork";
 import { crewSeatOpens } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { crewAsking, crewPiecesCounted } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import { workLadder } from "@t3tools/client-runtime/zerops/work/workLadder";
 import {
   MATE_BAR_WORDS,
   mateBar,
@@ -296,11 +295,9 @@ function MateCrewPopover({
 
 /** Where a standing line stands on the pill: In progress (1), In review (2), or not there. */
 function barStop(line: MateStandingLine): 1 | 2 | null {
-  // Where HQ stands its Work, as the Board lights it; before HQ's Work row is read, its standing's rung.
+  // Where HQ stands its Work, as the Board lights it; before HQ's Work is read, at no stop.
   const state = line.step.state;
-  if (state !== undefined) return state === "making" ? 1 : state === "checked" ? 2 : null;
-  const { current } = workLadder(line.step);
-  return current === "working-on" ? 1 : current === "checked" ? 2 : null;
+  return state === "making" ? 1 : state === "checked" ? 2 : null;
 }
 
 /**

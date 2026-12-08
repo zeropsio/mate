@@ -124,7 +124,10 @@ export function overviewSections(input: {
     );
     for (const { pull, line, mate, reader } of read) {
       const { step } = line;
-      if (step.state === "ended" || step.state === "merged" || step.state === "live") continue;
+      // A change whose Work HQ has not said stands in no lane: it is never In progress by default.
+      const state = workSection(step);
+      if (state === undefined || state === "ended" || state === "merged" || state === "live")
+        continue;
       const ask = input.workAsks?.get(changeWorkKey(pull.repository, pull.number));
       const asks = ask !== undefined;
       const author = pull.authorUserId ?? undefined;
@@ -150,7 +153,7 @@ export function overviewSections(input: {
       const row: BoardChangeRow = {
         pull,
         title: changeWorkTitle(pull),
-        state: workSection(step),
+        state,
         holder: changeHolder({ next: pull.next, state: step.state }, reader, asks),
         who,
         numberLabel: `#${pull.number}`,
