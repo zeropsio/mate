@@ -111,7 +111,8 @@ function orgNote(org: OrgPersonaTemplatesInput): PersonaGroupNote | null {
 }
 
 /**
- * The templates a persona can start from, as the page and the add-Mate dialog list them: Zerops's
+ * The templates a persona can start from, as the Persona sheet, the composer list and the add-Mate
+ * dialog list them: Zerops's
  * by what they shape, then the organization's. `ref` marks the template the persona came from.
  */
 export function personaTemplateGroups(
@@ -261,7 +262,7 @@ export function personaSheet({
       org.failure === null &&
       org.templates.length < ORG_PERSONA_TEMPLATES_MAX,
     saveAsTemplate: `Save as ${orgPossessive(org.orgName)} template`,
-    missingActive,
+    orgUnread: `${orgPossessive(org.orgName)} templates could not be read.`,
     losesTextOnSwitch: switchLosesText(active, reading?.written, templateInUse),
     groups: groups.flatMap((group): PersonaGroup[] => {
       const isOrg = group.key === "org";

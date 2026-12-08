@@ -39,7 +39,7 @@ import {
   type PersonaRow,
   type PersonaSheetInput,
 } from "./PersonaPanel.logic";
-import { usePersonaSheetProps, type PersonaSheetTarget } from "./usePersonaSheetProps";
+import { usePersonaSheetProps, type ConnectedPersonaSheetProps } from "./usePersonaSheetProps";
 import type { PersonaWrite, WrittenPersonaWrite } from "./useWriteMatePersona";
 
 export type TemplateSaveNotice =
@@ -78,7 +78,7 @@ type Press =
   | null;
 
 /** The sheet for one Mate, from the composer, the palette and Mate settings. */
-export function ConnectedPersonaSheet(target: PersonaSheetTarget) {
+export function ConnectedPersonaSheet(target: ConnectedPersonaSheetProps) {
   return <PersonaSheetView {...usePersonaSheetProps(target)} />;
 }
 
@@ -446,7 +446,7 @@ export function PersonaSheetView(props: PersonaSheetViewProps) {
                       <div className="px-3 py-2.5">
                         <Failure
                           action={<InlineButton onClick={onRetryOrg}>Try again</InlineButton>}
-                          cause="The organization’s templates could not be read."
+                          cause={model.orgUnread}
                           size="line"
                         />
                       </div>

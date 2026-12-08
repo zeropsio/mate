@@ -11,7 +11,7 @@ import type { MateName } from "./PersonaPanel.logic";
 import type { PersonaSheetViewProps, TemplateSaveNotice } from "./PersonaSheetView";
 import { useWriteMatePersona, useWriteWrittenPersona } from "./useWriteMatePersona";
 
-export interface PersonaSheetTarget {
+export interface ConnectedPersonaSheetProps {
   readonly environmentId: EnvironmentId;
   readonly mate: MateName;
   readonly automated: boolean;
@@ -28,7 +28,7 @@ export function usePersonaSheetProps({
   writable,
   group,
   onClose,
-}: PersonaSheetTarget): PersonaSheetViewProps {
+}: ConnectedPersonaSheetProps): PersonaSheetViewProps {
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
   const feeds = useAtomValue(mateFeedReadsAtom);
   const reading =

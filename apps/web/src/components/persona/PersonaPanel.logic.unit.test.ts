@@ -34,14 +34,14 @@ it("PS+1: The selected Persona row keeps the Mate's saved name and text as templ
   ] as const) {
     const model = personaSheet({ ...input, org: result });
     expect(model.activeKey).toBe("org:house");
-    expect(model.missingActive).toBe(removed);
     expect(model.groups[0]?.rows).toEqual([
       expect.objectContaining({ key: "org:house", name: copied.name, persona: copied }),
     ]);
+    expect(model.groups[0]?.rows[0]?.missing).toBe(removed || undefined);
   }
   const model = personaSheet({ ...input, org: { ...org, state: "ready", templates: [template] } });
   expect(model.activeKey).toBe("org:house");
-  expect(model.missingActive).toBe(false);
+  expect(model.groups[0]?.rows[0]?.missing).toBeUndefined();
   expect(model.groups[0]?.rows).toEqual([
     expect.objectContaining({
       name: copied.name,
