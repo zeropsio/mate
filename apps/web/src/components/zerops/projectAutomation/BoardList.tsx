@@ -9,7 +9,11 @@
  * change's review.
  */
 import { changePressWords, flowVerbLabel, type LiveVersion } from "@t3tools/client-runtime/zerops";
-import { NEEDS_YOU_WORD, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import {
+  NEEDS_YOU_WORD,
+  PLACE_STOP,
+  WORK_PHASE_WORDS,
+} from "@t3tools/client-runtime/zerops/phaseWords";
 import { WORK_ASK_PRESSES, type SharedHold } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import {
@@ -926,7 +930,9 @@ function LiveVersionPicker({
               <TooltipTrigger render={<MenuRadioItem closeOnClick value={version.tag} />}>
                 <span className="flex items-center gap-2.5">
                   {version.live ? (
-                    <Dot aria-label="Production runs it" tone="success" />
+                    <span className={cn("flex", stopInk(PLACE_STOP.production))}>
+                      <Dot aria-label="Production runs it" tone="current" />
+                    </span>
                   ) : (
                     <span aria-hidden="true" className="size-2" />
                   )}

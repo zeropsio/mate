@@ -19,6 +19,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import type { ComparedCommits } from "~/zerops/useReleaseComparisons";
+import { PLACE_STOP } from "@t3tools/client-runtime/zerops/phaseWords";
 import { cn } from "~/lib/utils";
 import { useNowMs } from "~/zerops/useNowMs";
 import { agoWords } from "@t3tools/shared/timeWords";
@@ -32,6 +33,7 @@ import { releaseFailureIsOver, releaseTitle, reposCarried } from "@t3tools/clien
 import { gitReleaseHistory } from "./GitHistory.logic";
 import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { Badge } from "~/components/ui/badge";
+import { stopInk } from "~/components/ui/stops";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
@@ -243,7 +245,9 @@ function ReleaseRow({
   // live, Deploy failed, Refused. A failure with a live release after it is history: no pill, its
   // words quiet.
   const pill = live ? (
-    <Badge tone="success">{release.word}</Badge>
+    <Badge>
+      <span className={stopInk(PLACE_STOP.production)}>{release.word}</span>
+    </Badge>
   ) : releasing === release.tag && tone === "ok" ? (
     <Badge tone="info">
       {productionStanding({ inFlight: release.tag, rollsBackTo: release.rollbackOf }).label ??
@@ -318,7 +322,7 @@ function ReleaseRow({
           className={cn(
             // A version, in the face of names, a step under the title so it reads no larger.
             "pe-1 font-mono text-body font-medium whitespace-nowrap tabular-nums",
-            live ? "text-status-ok-text" : "text-foreground",
+            live ? stopInk(PLACE_STOP.production) : "text-foreground",
           )}
           data-zerops-surface="environment-name"
         >

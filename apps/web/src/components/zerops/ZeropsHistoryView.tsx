@@ -23,6 +23,7 @@ import {
   type HistoryEntry,
 } from "@t3tools/client-runtime/zerops";
 import { RUNNING_HERE } from "@t3tools/client-runtime/zerops/flow";
+import { PLACE_STOP } from "@t3tools/client-runtime/zerops/phaseWords";
 import { ChevronRightIcon } from "lucide-react";
 
 import { useRepositoryHistory, type ZeropsHistoryState } from "~/zerops/useRepositoryHistory";
@@ -33,6 +34,7 @@ import { ZeropsReadFailure } from "./ZeropsReadFailure";
 import { RAIL_BLANK, RAIL_LINE } from "./rail";
 import { ZeropsRoleTag } from "./ZeropsEnvironmentRow";
 import { Badge } from "~/components/ui/badge";
+import { stopInk } from "~/components/ui/stops";
 import { InlineButton } from "~/components/ui/button";
 import { GitBrowserLink, gitCommitLink, type GitRepoAt } from "./gitBrowser/GitBrowserLink";
 import { Text } from "~/components/ui/text";
@@ -209,11 +211,11 @@ function HistoryRow({
           )}
           {/* The name it went live under, where a release carried it: on a
               stop's Deploys the version in plain text beside a release role
-              tag, as the stop's release rows draw it; the green chip elsewhere. */}
+              tag, as the stop's release rows draw it; a chip in Live's ink elsewhere. */}
           {entry.tags.map((tag) =>
             here === undefined ? (
-              <Badge data-zerops-surface="zerops-history-release" key={tag} tone="success">
-                {tag}
+              <Badge data-zerops-surface="zerops-history-release" key={tag}>
+                <span className={stopInk(PLACE_STOP.production)}>{tag}</span>
               </Badge>
             ) : (
               <span
