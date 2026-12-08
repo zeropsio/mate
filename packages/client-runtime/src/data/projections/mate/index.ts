@@ -26,6 +26,7 @@ import { menuTree, type MenuMate } from "../menuTree.ts";
 import { mateDeletionOf, mateGoing } from "../mateDeletion.ts";
 import { mateSignIn } from "../mateSignIn.ts";
 import { asksViewerToSignIn } from "./mateSignInAsk.ts";
+import { mateMomentOf } from "./mateMoment.ts";
 import { mateAwake, zeropsContainerOf } from "./mateUp.ts";
 import { projectMatesOf } from "./projectMates.ts";
 
@@ -50,6 +51,11 @@ export interface MateRowFacts {
   readonly updateFailed: boolean;
   /** `mate.automated`: HQ marks it automated, a member of its project the organization's key runs. */
   readonly automated: boolean;
+  /**
+   * `mate.activityAt`, wall ms: when it last did something (`mateMomentOf`), the one moment its
+   * row shows and its lists order it by; none where it never did anything.
+   */
+  readonly moment: number | undefined;
 }
 
 /** A Mate HQ places nowhere for the reader, or not yet read: up only by Zerops' word. */
@@ -60,12 +66,14 @@ const unplaced = (up: boolean, zeropsName: string): MateRowFacts => ({
   version: undefined,
   updateFailed: false,
   automated: false,
+  moment: undefined,
 });
 
 /**
  * Facts: `mate.is`, `mate.name`, `mate.connection`, `mate.serverVersion`, `mate.state`'s failed
- * update, `mate.automated`. Question: is this project a Mate, what is it called, is it up, which
- * version did HQ last hear, did its automatic update fail, is it automated? Demand: navigation and the organization's Zerops listing.
+ * update, `mate.automated`, `mate.activityAt`. Question: is this project a Mate, what is it called,
+ * is it up, which version did HQ last hear, did its automatic update fail, is it automated, when did
+ * it last do something? Demand: navigation and the organization's Zerops listing.
  */
 export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
   name: "mateRow",
@@ -88,6 +96,8 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
       version: hqMateOverview.derive(read, key)?.identity?.serverVersion,
       updateFailed: placement.value.mate?.state === "update_failed",
       automated: placement.value.mate?.automated === true,
+      moment:
+        placement.value.mate == null ? undefined : mateMomentOf(read, key, placement.value.mate),
     };
   },
   equals: sameValue,
@@ -168,6 +178,37 @@ export const projectMates: Projection<ProjectMatesKey, ReadonlyArray<ProjectMate
 };
 
 /**
+ * Facts: `project.mates`' drawn order, `mate.activityAt`. Question: in which order do the
+ * application's lists (the menu's group, its Mates tab) draw its Mates? The latest moment its row
+ * shows first (`mateRow.moment`); those that never did anything after them, then those not yet a
+ * project, each in HQ's order. None while HQ's list is unread. Demand: navigation and the Mates'
+ * attention and overview.
+ */
+export const projectMatesInOrder: Projection<
+  ProjectMatesKey,
+  ReadonlyArray<ProjectMate> | undefined
+> = {
+  name: "projectMatesInOrder",
+  keyOf: ({ orgId, groupId }) => `${orgId}/${groupId}`,
+  derive: (read, key) => {
+    const mates = projectMates.derive(read, key);
+    if (mates === undefined) return undefined;
+    const rank = (member: ProjectMate) =>
+      member.projectId === null
+        ? Number.NEGATIVE_INFINITY
+        : (mateRow.derive(read, { orgId: key.orgId, projectId: member.projectId }).moment ??
+          Number.MIN_SAFE_INTEGER);
+    const ranks = new Map(mates.map((member) => [member.key, rank(member)]));
+    // A stable sort: equal ranks keep HQ's order.
+    return [...mates].sort((left, right) => {
+      const [a, b] = [ranks.get(left.key)!, ranks.get(right.key)!];
+      return a === b ? 0 : a > b ? -1 : 1;
+    });
+  },
+  equals: sameValue,
+};
+
+/**
  * Facts: `project.mates` for every application HQ lists. Question: which Mates does each
  * application have, by its id? An application HQ lists but draws no group for has none; unread
  * (undefined) while HQ's list is. Demand: navigation.
@@ -185,6 +226,32 @@ export const orgProjectMates: Projection<
       ...tree.groups.map((group) => [group.id, projectMatesOf(tree, group.id) ?? []] as const),
       ...tree.undrawn.map((groupId) => [groupId, []] as const),
     ]);
+  },
+  equals: sameValue,
+};
+
+/**
+ * Facts: `project.mates`' drawn order for every application HQ lists. Question: in which order do
+ * each application's lists draw its Mates' projects (`projectMatesInOrder`), by its id? Unread
+ * (undefined) while HQ's list is. Demand: navigation and the Mates' attention and overview.
+ */
+export const orgMateOrder: Projection<
+  string,
+  Readonly<Record<string, ReadonlyArray<string>>> | undefined
+> = {
+  name: "orgMateOrder",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) => {
+    const apps = orgProjectMates.derive(read, orgId);
+    if (apps === undefined) return undefined;
+    return Object.fromEntries(
+      Object.keys(apps).map((groupId) => [
+        groupId,
+        (projectMatesInOrder.derive(read, { orgId, groupId }) ?? []).flatMap(({ projectId }) =>
+          projectId === null ? [] : [projectId],
+        ),
+      ]),
+    );
   },
   equals: sameValue,
 };

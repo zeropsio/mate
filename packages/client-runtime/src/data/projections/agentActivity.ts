@@ -38,7 +38,6 @@ import { mateStartQuestion } from "../../zerops/mateNextStep.ts";
 import { mateAnswerWaitLine } from "../../zerops/model/mateMessage.ts";
 import { matePose, type MatePoseFacts } from "../../zerops/matePose.ts";
 import { statusLabel, statusPulses } from "../../zerops/statusPresentation.ts";
-import type { MateComing } from "./mateArrival.ts";
 import { projectMateLimit, type MateLimit, type MateLimitSource } from "./mateLimit.ts";
 
 export interface ThreadStatusPill extends ThreadStatus {
@@ -621,22 +620,6 @@ export function activityOfNow(
   activity: ZeropsAgentActivity | undefined,
 ): ZeropsAgentActivity | undefined {
   return activity?.remembered === true ? undefined : activity;
-}
-
-/**
- * When the Mate last did something, wall ms: what *Last activity* orders its project by. Nothing
- * where its conversation holds no work, whose date is only the chat's own. A Mate still coming up
- * did something when its making started (its row's clock), until that making stopped: its project
- * rises from the start, as one HQ has not placed yet does (`activityRanking`).
- */
-export function activityMomentOf(
-  activity: ZeropsAgentActivity | undefined,
-  coming: MateComing | undefined,
-): number | undefined {
-  const worked = activity?.hasWork === true ? Date.parse(activity.at) : undefined;
-  const making =
-    coming?.kind === "coming" && coming.birth?.attention !== true ? coming.since : undefined;
-  return making === undefined || (worked !== undefined && worked > making) ? worked : making;
 }
 
 /**

@@ -13,6 +13,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import {
   mateRow,
+  projectMates,
   type MateRowFacts,
   type ProjectMate,
 } from "@t3tools/client-runtime/data/projections/mate";
@@ -32,6 +33,7 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts";
 import { readMateFace } from "@t3tools/shared/mateFaces";
 import { Atom } from "effect/reactivity";
+import type { ReactNode } from "react";
 
 import {
   mateDeletionLine,
@@ -66,6 +68,7 @@ const NO_MATE_ROW = Atom.make<MateRowFacts>({
   version: undefined,
   updateFailed: false,
   automated: false,
+  moment: undefined,
 });
 
 /** One placed Mate's row facts from the Mate directory (`mateRow`). */
@@ -272,4 +275,50 @@ export function useSettingsMateRowReading(
       version,
     }),
   };
+}
+
+const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
+
+type RowReading = ReturnType<typeof useSettingsMateRowReading>["reading"];
+
+interface MateRowStateLineProps {
+  readonly projectId: string;
+  /** HQ's application that lists it; none for a Mate in no application, which says only `rest`. */
+  readonly groupId: string | undefined;
+  readonly candidate: Parameters<typeof useSettingsMateRowReading>[2];
+  /** Draws the ranked line in the list's own type. */
+  readonly render: (line: NonNullable<RowReading["line"]>) => ReactNode;
+  /** What the list says where the Mate's state ranks no line: at rest, its last message. */
+  readonly rest: ReactNode;
+}
+
+/**
+ * A Mate's ranked line (`mate.line`) on a list other than its Mates tab — the menu's row and its
+ * group's lead: the very words its Mates row says (`useSettingsMateRowReading`), drawn by `render`;
+ * where its state ranks none, `rest`. A Mate its application's list does not hold says `rest`.
+ */
+export function MateRowStateLine({ projectId, groupId, ...line }: MateRowStateLineProps) {
+  const orgId = useAccountOrgId();
+  const members = useProjection(
+    projectMates,
+    orgId === null || groupId === undefined ? null : { orgId, groupId },
+    NO_PROJECT_MATES,
+  );
+  const member = members?.find((each) => each.projectId === projectId);
+  return member === undefined ? (
+    line.rest
+  ) : (
+    <ListedMateStateLine member={member} projectId={projectId} {...line} />
+  );
+}
+
+function ListedMateStateLine({
+  member,
+  projectId,
+  candidate,
+  render,
+  rest,
+}: Omit<MateRowStateLineProps, "groupId"> & { readonly member: ProjectMate }) {
+  const { reading } = useSettingsMateRowReading(member, projectId, candidate);
+  return reading.line === undefined ? rest : render(reading.line);
 }

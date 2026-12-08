@@ -100,7 +100,6 @@ import { withheldProjectNotices, useInventoryRead } from "~/zerops/inventoryCont
 import { useNowMs } from "~/zerops/useNowMs";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import {
-  activityMomentOf,
   activityOfNow,
   listedMateFace,
   type ZeropsAgentActivity,
@@ -811,15 +810,16 @@ export function ZeropsProjectsContent({
   const activityOf = useMateRowActivity(useMatesActivity());
   // Whether a Mate is still coming up, or never came, as its menu row says it: its card says the same.
   const comingOf = useMateComingOf(candidates);
-  // *Last activity* stands the projects by when their Mates last did something, which the
-  // listing does not hold: it comes newest first and is put in that order here. The ranking is
-  // its key, so the tree is put in order again when a project moves, not on a working Mate's
-  // every step.
+  // Which Mates are up, as each one's menu row says (`mateRow.up`, `listedMateFace`), and when
+  // each last did something (`mateRow.moment`).
+  const mateFacts = useProjection(orgMateRows, accountOrgId, NO_MATE_ROWS);
+  // *Last activity* stands the projects by the moment their Mates' rows show (`mateRow.moment`),
+  // which the listing does not hold: it comes newest first and is put in that order here. The
+  // ranking is its key, so the tree is put in order again when a project moves, not on a working
+  // Mate's every step.
   const activityRankingKey =
     projectOrder.order === "activity"
-      ? activityRanking(listedTree, (item) =>
-          activityMomentOf(activityOf(item), comingOf(item)),
-        ).join("\n")
+      ? activityRanking(listedTree, (item) => mateFacts[item.project.id]?.moment).join("\n")
       : "";
   const groupTree = useMemo(
     () =>
@@ -828,8 +828,6 @@ export function ZeropsProjectsContent({
         : inActivityOrder(listedTree, activityRankingKey.split("\n")),
     [listedTree, activityRankingKey],
   );
-  // Which Mates are up, as each one's menu row says (`mateRow.up`, `listedMateFace`).
-  const mateFacts = useProjection(orgMateRows, accountOrgId, NO_MATE_ROWS);
   const appMates = useProjection(orgProjectMates, accountOrgId, APP_MATES_UNREAD);
   // Whether a Mate's conversations are read: one with none says nothing was asked yet.
   const conversationsRead = useMateConversationsRead();

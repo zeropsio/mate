@@ -15,6 +15,7 @@ import {
   mentionableMates,
   mineMates,
   orgMateRows,
+  projectMatesInOrder,
   readerReach,
 } from "./mate/index.ts";
 import { asksViewerToSignIn } from "./mate/mateSignInAsk.ts";
@@ -356,5 +357,55 @@ it("PJ262: Whom a person may address is the mentionable view; who can be offered
     ["rune", false],
     ["bot", true],
   ]);
+  registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | return a === b ? 0 : a > b ? -1 : 1; → return a === b ? 0 : a > b ? 1 : -1;
+it("PJ+1: The menu orders Mates by the moment the row shows: an application's lists draw its Mates latest moment first, one that never did anything after them in HQ's order; breaks: the menu's group and its Mates tab list one application's Mates in two orders", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const automated = (projectId: string, endedAt: string | undefined) => ({
+    projectId,
+    name: `Shop - ${projectId}`,
+    kind: "mate" as const,
+    mate: {
+      face: "",
+      automated: true,
+      ...(endedAt === undefined
+        ? {}
+        : {
+            task: {
+              id: `${projectId}-task`,
+              title: "Fix the total",
+              url: null,
+              ended: "done" as const,
+              endedAt,
+            },
+          }),
+    },
+  });
+  seedHqNavigation(store, "org", {
+    structure: {
+      apps: [
+        {
+          id: "shop",
+          name: "Shop",
+          projects: [
+            automated("early", "2026-12-01T10:00:00.000Z"),
+            automated("idle", undefined),
+            automated("late", "2026-12-05T10:00:00.000Z"),
+          ],
+        },
+      ],
+      ungrouped: [],
+    },
+  });
+  const order = registry.get(
+    store.data.project(projectMatesInOrder, { orgId: "org", groupId: "shop" }),
+  );
+  expect(order?.map(({ projectId }) => projectId)).toEqual(["late", "early", "idle"]);
+  expect(
+    registry.get(store.data.project(mateRow, { orgId: "org", projectId: "late" })).moment,
+  ).toBe(Date.parse("2026-12-05T10:00:00.000Z"));
   registry.dispose();
 });

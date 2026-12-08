@@ -35,6 +35,7 @@ const NO_MATE_ROW = Atom.make<ReturnType<typeof mateRow.derive>>({
   version: undefined,
   updateFailed: false,
   automated: false,
+  moment: undefined,
 });
 
 export function useMateFaceFacts(

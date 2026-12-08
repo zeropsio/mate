@@ -73,7 +73,6 @@ export {
   type MateActivityView,
 } from "./projections/mateActivity.ts";
 export {
-  activityMomentOf,
   activityOfNow,
   agentActivitySnippet,
   answerAwaitedWords,

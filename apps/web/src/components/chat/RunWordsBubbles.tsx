@@ -24,6 +24,7 @@ const NO_MATE_ROW = Atom.make<MateRowFacts>({
   version: undefined,
   updateFailed: false,
   automated: false,
+  moment: undefined,
 });
 
 // ---------------------------------------------------------------------------

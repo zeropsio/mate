@@ -27,28 +27,23 @@ export function projectRowKind(input: { readonly mates: number }): ProjectRowKin
 
 interface GroupMate {
   readonly projectId: string;
-  /** The viewer's own, as the menu's Mine holds it. */
-  readonly mine: boolean;
-  /** When it was made; unknown sorts after the dated ones, by name. */
-  readonly createdAt: string | undefined;
   readonly name: string;
 }
 
-function madeAt(mate: GroupMate): number {
-  const at = mate.createdAt === undefined ? Number.NaN : Date.parse(mate.createdAt);
-  return Number.isFinite(at) ? at : Number.POSITIVE_INFINITY;
-}
-
 /**
- * A group's Mates in the order its open rows stand: the viewer's first, then colleagues', each in
- * the order they were made — never by what they did, so nothing under an open project moves for
- * work.
+ * A group's Mates in the order its lists draw them (`orgMateOrder`, the latest moment its row shows
+ * first), the same order its Mates tab lists them in; a Mate HQ's list does not hold yet after them,
+ * by name.
  */
-export function groupMateOrder<M extends GroupMate>(mates: ReadonlyArray<M>): ReadonlyArray<M> {
+export function groupMateOrder<M extends GroupMate>(
+  mates: ReadonlyArray<M>,
+  order: ReadonlyArray<string> | undefined,
+): ReadonlyArray<M> {
+  const place = new Map((order ?? []).map((projectId, at) => [projectId, at]));
+  const placeOf = (mate: M) => place.get(mate.projectId) ?? Number.POSITIVE_INFINITY;
   return mates.toSorted(
     (left, right) =>
-      Number(right.mine) - Number(left.mine) ||
-      madeAt(left) - madeAt(right) ||
+      placeOf(left) - placeOf(right) ||
       left.name.localeCompare(right.name, "en") ||
       left.projectId.localeCompare(right.projectId, "en"),
   );

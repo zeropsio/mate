@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import type { MateComing } from "@t3tools/client-runtime/data";
 import {
   mateRow,
-  projectMates,
+  projectMatesInOrder,
   type ProjectMate,
 } from "@t3tools/client-runtime/data/projections/mate";
 import { matePoseOf } from "@t3tools/client-runtime/zerops";
@@ -47,9 +47,10 @@ const NO_MATE_ROW = Atom.make({
   version: undefined,
   updateFailed: false,
   automated: false,
+  moment: undefined,
 });
 
-/** When the Mate last did something: the menu row's own time (`mateRowReading`, `mateRowTime`), none while it is deleted or still coming, a free automated Mate's last task's end. */
+/** When the Mate last did something (`mateRow.moment`), as its menu row dates it (`mateRowTime`): none while it is deleted or still coming. */
 function MateRowTime({
   candidate,
   coming,
@@ -62,7 +63,11 @@ function MateRowTime({
   const projectId = candidate.project.id;
   const activity = useProjectMateActivity(projectId);
   const orgId = useAccountOrgId();
-  const { up } = useProjection(mateRow, orgId === null ? null : { orgId, projectId }, NO_MATE_ROW);
+  const { up, moment } = useProjection(
+    mateRow,
+    orgId === null ? null : { orgId, projectId },
+    NO_MATE_ROW,
+  );
   const offlineSince = useMateOfflineSince(projectId, candidate.key);
   const awayNowMs = useMateAwayNow(offlineSince);
   const nowMs = useNowMs();
@@ -83,7 +88,7 @@ function MateRowTime({
     read,
     life,
     coming,
-    activity?.at,
+    moment === undefined ? undefined : new Date(moment).toISOString(),
     mateAutomation(candidate.project.hq?.mate),
   );
   return <CardMateSlot slot={time.slot} at={time.at} />;
@@ -148,8 +153,9 @@ const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undef
 export function MatesSection({ groupId }: { readonly groupId: string }) {
   const tree = useAtomValue(menuTreeAtom);
   const orgId = useAccountOrgId();
+  // In the order the menu's group draws them (`projectMatesInOrder`).
   const members = useProjection(
-    projectMates,
+    projectMatesInOrder,
     orgId === null ? null : { orgId, groupId },
     NO_PROJECT_MATES,
   );

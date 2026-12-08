@@ -520,6 +520,7 @@ const NO_MATE_ROW = Atom.make<MateRowFacts>({
   version: undefined,
   updateFailed: false,
   automated: false,
+  moment: undefined,
 });
 const NO_SIGNERS = Atom.make<ReturnType<typeof mateSigners.derive>>(undefined);
 const EMPTY_ACTIVITIES: OrchestrationThreadActivity[] = [];

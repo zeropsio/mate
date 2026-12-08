@@ -432,6 +432,7 @@ const NO_MATE_ROW = Atom.make({
   version: undefined,
   updateFailed: false,
   automated: false,
+  moment: undefined,
 });
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
 
