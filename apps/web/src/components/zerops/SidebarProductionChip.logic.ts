@@ -148,8 +148,8 @@ export type ChipView =
   | { readonly kind: "chip"; readonly chip: ProductionChip };
 
 /**
- * What HQ said of the application's releases: answered (with the failed release it read), or not
- * yet — its flow not read, or not answered.
+ * What HQ said of the application's releases: answered (with what the failed release it read
+ * says, for the fix's words), or not yet — its flow not read, or not answered.
  */
 export type ReleasesAnswer =
   | {
@@ -221,7 +221,7 @@ function chipOf(
  * waiting, beside it, since those are true as well; unknown while what runs
  * or how its services stand is unread, and while HQ's releases answer is, where it
  * is coming — with what the platform alone says as its `partial`; a release
- * on its way; a release that failed (amber: the old one still serves);
+ * on its way; a release that failed, as `projectRelease` says it (amber: the old one still serves);
  * nothing released yet; changes waiting (nothing is wrong); healthy. No chip
  * where the project has no production.
  */
@@ -238,6 +238,8 @@ export function productionChip(input: {
   readonly untold: ReadonlyArray<string>;
   readonly serving: StopServing;
   readonly releases: ReleasesAnswer;
+  /** Production's last release ended without landing (`projectRelease.failed`): the chip's failed. */
+  readonly releaseFailed: boolean;
 }): ChipView {
   const { production } = input;
   if (production.kind === "creating") return chipOf("prod", "creating");
@@ -273,9 +275,6 @@ export function productionChip(input: {
     return UNKNOWN;
   if (production.kind === "checking")
     return chipOf("prod", "unverified", { readLine: production.line });
-  const failed =
-    (input.releases.kind === "answered" && input.releases.failure !== undefined) ||
-    production.kind === "deploy-failed";
   const chip = (): ChipView => {
     if (production.kind === "releasing") {
       return chipOf("prod", "releasing", {
@@ -292,7 +291,7 @@ export function productionChip(input: {
         rollsBackTo: rollsBack(next),
       });
     }
-    if (failed) return chipOf("prod", "failed", { version: served, untold });
+    if (input.releaseFailed) return chipOf("prod", "failed", { version: served, untold });
     if (served === undefined)
       return chipOf("prod", "empty", { waiting, waitingAtLeast, changeCount });
     if (waiting !== undefined)
@@ -448,6 +447,8 @@ export function projectChips(input: {
   readonly stages: ReadonlyArray<StageInput>;
   readonly stagesBeingCreated: boolean;
   readonly releases: ReleasesAnswer;
+  /** Production's last release ended without landing (`projectRelease.failed`). */
+  readonly releaseFailed: boolean;
 }): { readonly prod: ChipView; readonly stage: ChipView } {
   return {
     prod: productionChip(input),

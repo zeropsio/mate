@@ -30,7 +30,12 @@ import {
 import { projectPlacesOf } from "./places.ts";
 import { listOfProjects, type ProjectListRead } from "./projectList.ts";
 import { offersOfProject, type ProjectOffersRead } from "./projectOffers.ts";
-import { releaseOfProject, offeredReleases, type ProjectReleaseRead } from "./projectRelease.ts";
+import {
+  releaseOfProject,
+  failedReleases,
+  offeredReleases,
+  type ProjectReleaseRead,
+} from "./projectRelease.ts";
 
 export type { ProjectListRead, ProjectOffersRead, ProjectReleaseRead };
 
@@ -45,6 +50,11 @@ export const releaseOffers: Projection<
   string,
   ReadonlyArray<readonly [string, number]>
 > = offeredReleases;
+/** Each application whose last release to Production ended without landing, by that release's tag. */
+export const releaseFailures: Projection<
+  string,
+  ReadonlyArray<readonly [string, string]>
+> = failedReleases;
 
 /** One place of a project: Dev, a Stage or the Production, each named as HQ names it. */
 export type ProjectPlace =

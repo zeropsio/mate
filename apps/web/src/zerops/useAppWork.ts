@@ -3,6 +3,7 @@ import {
   changeWorkKey,
   EMPTY_APP_WORK,
   namedWork,
+  releaseFailures,
   releaseOffers,
   taskReleaseStanding,
   taskStageStanding,
@@ -19,6 +20,7 @@ import { useHqAppDetail, useHqAppDetailHold } from "./useHqAppDetail";
 
 const EMPTY = Atom.make(EMPTY_APP_WORK);
 const NO_OFFERS = Atom.make<ReadonlyArray<readonly [string, number]>>([]);
+const NO_FAILURES = Atom.make<ReadonlyArray<readonly [string, string]>>([]);
 const NO_NAMED_WORK = Atom.make<NamedWorkRead>({ works: new Map(), unlisted: [] });
 
 /** One application's Work, held while the caller is drawn. */
@@ -40,6 +42,15 @@ export function useHeldAppWork(appId: string | null) {
 export function useReleaseOffers(): ReadonlyMap<string, number> {
   const offers = useProjection(releaseOffers, useAccountOrgId(), NO_OFFERS);
   return useMemo(() => new Map(offers), [offers]);
+}
+
+/**
+ * The applications whose last release to Production ended without landing, each with its tag
+ * (`releaseFailures`, `project.release` `failed`).
+ */
+export function useReleaseFailures(): ReadonlyMap<string, string> {
+  const failures = useProjection(releaseFailures, useAccountOrgId(), NO_FAILURES);
+  return useMemo(() => new Map(failures), [failures]);
 }
 
 const metadataDemand = (ownerId: string): DetailDemand => ({

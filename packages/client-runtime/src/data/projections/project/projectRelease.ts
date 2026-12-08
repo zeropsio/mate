@@ -83,3 +83,19 @@ export const offeredReleases: Projection<string, ReadonlyArray<readonly [string,
     }),
   equals: sameValue,
 };
+
+/**
+ * View: the organization's applications whose last release to Production ended without landing,
+ * each with that release's tag (`project.release` `failed`), for every reader. Demand: navigation
+ * (key: the organization).
+ */
+export const failedReleases: Projection<string, ReadonlyArray<readonly [string, string]>> = {
+  name: "failedReleases",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) =>
+    read.members(hqAppsScope(orgId)).ids.flatMap((appId) => {
+      const { failed } = releaseOf(read, appId);
+      return failed === null ? [] : [[appId, failed] as const];
+    }),
+  equals: sameValue,
+};

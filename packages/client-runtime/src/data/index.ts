@@ -55,6 +55,7 @@ export {
   projectList,
   projectOffers,
   projectRelease,
+  releaseFailures,
   releaseOffers,
   type ProjectListRead,
   type ProjectOffersRead,

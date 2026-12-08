@@ -30,6 +30,7 @@ import { mateDecision } from "../mateDecision.logic";
 import { SidebarMateAge } from "../SidebarMateAge";
 import type { MateRowSlot } from "../SidebarMateRow.logic";
 import type { FixProblem } from "~/zerops/fixRequest";
+import { useReleaseFailures } from "~/zerops/useAppWork";
 import { fixProblemOf } from "../SidebarProductionChip.logic";
 import type { PlaceItem } from "~/components/zerops/system/placeItem";
 import { applicationPlaceFacts } from "~/components/zerops/system/useApplicationPlaces";
@@ -52,6 +53,7 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
 }) {
   const { flows, deployments } = input;
   const openReview = useOpenReview();
+  const failedApps = useReleaseFailures();
 
   /** Every place of a project as the menu's chips say it. */
   const placesOf = (entry: ProjectsFlowGroup<T>) => {
@@ -64,6 +66,7 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
         environments: read?.environments,
         deployments,
         releases: read,
+        releaseFailed: failedApps.has(entry.group.groupId),
         untold: read?.release.untold,
       }),
     };

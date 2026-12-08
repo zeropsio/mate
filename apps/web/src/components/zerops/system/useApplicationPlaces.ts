@@ -100,6 +100,7 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
   const read = flows.flows.get(groupId);
   const work = useAppWork(groupId || null);
   const release = useReleaseOffer(groupId, read?.productionRelease);
+  const releaseFailed = release.failed;
   const facts = useMemo(
     () =>
       entry === undefined
@@ -112,10 +113,11 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
               environments: read?.environments,
               deployments,
               releases: read,
+              releaseFailed,
               untold: read?.release.untold,
             }),
           },
-    [entry, read, deployments],
+    [entry, read, deployments, releaseFailed],
   );
   const lines = usePlaceLines(entry?.flow, facts);
   const places = usePlacesInOrder(groupId, lines, lineId);
@@ -218,6 +220,8 @@ export function applicationPlaceFacts<T extends PlaceItem>(input: {
           | undefined;
       }
     | undefined;
+  /** Production's last release ended without landing (`projectRelease.failed`). */
+  readonly releaseFailed: boolean;
   /** Production's services whose commit cannot be told (`ZeropsReleaseOffer.untold`). */
   readonly untold: ReadonlyArray<string> | undefined;
 }) {
@@ -265,6 +269,7 @@ export function applicationPlaceFacts<T extends PlaceItem>(input: {
     stages,
     stagesBeingCreated: flow.creatingStages.length > 0,
     releases,
+    releaseFailed: input.releaseFailed,
   });
   const chip = drawnChip(chips.prod);
   const stageChips = new Map<string, ProductionChip | undefined>();

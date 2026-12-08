@@ -36,6 +36,7 @@ const facts = (releasesRead: "unread" | "answered" | "refused") =>
     environments: undefined,
     deployments: undefined,
     releases: { releasesRead, releases: [] },
+    releaseFailed: false,
     untold: [],
   });
 

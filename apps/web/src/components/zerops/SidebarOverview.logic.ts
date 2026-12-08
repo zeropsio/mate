@@ -41,7 +41,7 @@ export function overviewProjectOf(input: {
     readonly tone: GroupRowTone;
     readonly serving: StopServing["kind"];
   }>;
-  /** The application flow reports a failed Production release. */
+  /** Production's last release ended without landing (`projectRelease.failed`). */
   readonly releaseFailed: boolean;
   readonly releasing: boolean;
 }): OverviewProject {

@@ -519,6 +519,7 @@ export const PLAN_FLOWS = new Map<string, SidebarProjectFlow>([
         error: "The build step exited with code 2 while installing packages.",
         services: ["app"],
       },
+      releaseFailed: true,
     }),
   ],
   [

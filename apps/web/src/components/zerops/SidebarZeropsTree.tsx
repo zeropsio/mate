@@ -437,6 +437,8 @@ export interface SidebarProjectFlow {
   readonly releasesRead: "unread" | "answered" | "refused";
   /** The application flow's release failure supplies the Production chip's failure details. */
   readonly releaseFailure?: ReleaseFailure | undefined;
+  /** Production's last release ended without landing (`projectRelease.failed`): the chip's failed. */
+  readonly releaseFailed?: boolean | undefined;
   /** HQ's releases, newest first: a roll back on its way is said by the release it goes back to. */
   readonly releases?:
     | ReadonlyArray<{ readonly tag: string; readonly rollbackOf?: string | undefined }>
@@ -1430,6 +1432,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       environments: flow === undefined ? undefined : [...flow.environments.values()],
       releases: flow,
       untold: flow?.releaseUntold ?? NO_UNTOLD,
+      releaseFailed: flow?.releaseFailed === true,
     });
     const stopName = placeFacts.nameOf;
     const stages = projectFlow.stages.map((stop) => ({ name: stopName(stop), stop }));

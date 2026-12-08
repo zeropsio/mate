@@ -30,7 +30,7 @@ import {
 } from "./sidebar/SidebarChrome";
 import { newMateView } from "../zerops/newMate";
 import { useNewProjectDoor } from "../zerops/addMateDoor";
-import { useReleaseOffers } from "~/zerops/useAppWork";
+import { useReleaseFailures, useReleaseOffers } from "~/zerops/useAppWork";
 import { useCreations } from "../zerops/creations";
 import { newProjectView } from "../zerops/newProjectBirth";
 import { sharedBirthPresentation, useSharedBirths } from "../zerops/sharedBirths";
@@ -167,6 +167,7 @@ export default function Sidebar() {
   // is no part of the menu: it is compared where a release is shown.
   const zeropsProjectFlows = useProjectFlows("every").flows;
   const releaseApps = useReleaseOffers();
+  const failedApps = useReleaseFailures();
   const zeropsSidebarFlow = useCallback(
     (groupId: string): SidebarProjectFlow | undefined => {
       const flow = zeropsProjectFlows.get(groupId);
@@ -192,8 +193,10 @@ export default function Sidebar() {
         outside: flow.outside,
         // Until HQ answers the releases, production's chip says only what the platform says.
         releasesRead: flow.releasesRead,
-        // The release that did not go through, which turns the chip amber.
+        // What the release that did not go through says, for the chip's fix.
         releaseFailure: flow.releaseFailure,
+        // HQ's last release ended without landing, which turns the chip amber.
+        releaseFailed: failedApps.has(groupId),
         // HQ's releases: production's chip says a roll back on its way by what it goes back to.
         releases: flow.releases,
         // What the project menu's *Add stage* and *Put it live* are offered from.
@@ -205,7 +208,7 @@ export default function Sidebar() {
         releaseInFlight: flow.release.inFlight,
       };
     },
-    [releaseApps, zeropsProjectFlows],
+    [failedApps, releaseApps, zeropsProjectFlows],
   );
   const router = useRouter();
   const { isMobile, setOpen, setOpenMobile } = useSidebar();
@@ -297,11 +300,12 @@ export default function Sidebar() {
             overviewProjectsOf({
               projects: zeropsMenuProjects,
               flows: zeropsProjectFlows,
+              releaseFailures: failedApps,
               candidates: zeropsCandidates,
             }),
           )
         : "",
-    [zeropsCandidates, zeropsMenuComplete, zeropsMenuProjects, zeropsProjectFlows],
+    [failedApps, zeropsCandidates, zeropsMenuComplete, zeropsMenuProjects, zeropsProjectFlows],
   );
   // What each Mate is doing, off its attention — the one derivation the
   // projects screen reads too (`mateActivity.ts`), so a Mate says the same

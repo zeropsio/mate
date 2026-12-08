@@ -40,6 +40,8 @@ export function useMenuProjects(): ReadonlyArray<SidebarCreateProject> {
 export function overviewProjectsOf(input: {
   readonly projects: ReadonlyArray<SidebarCreateProject>;
   readonly flows: ReadonlyMap<string, ZeropsProjectFlow>;
+  /** The applications whose last release ended without landing (`releaseFailures`). */
+  readonly releaseFailures: ReadonlyMap<string, string>;
   /** The menu's rows: a stage's or a production's, with its services and addresses as listed. */
   readonly candidates: ReadonlyArray<
     ZeropsCandidate & {
@@ -71,7 +73,7 @@ export function overviewProjectsOf(input: {
                 }).kind,
         };
       }),
-      releaseFailed: flow?.releasesRead === "answered" && flow.releaseFailure !== undefined,
+      releaseFailed: input.releaseFailures.has(project.id),
       releasing: flow?.release.inFlight !== undefined,
     });
   });
