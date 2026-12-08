@@ -2,7 +2,6 @@ import { projectOffers, projectRelease } from "@t3tools/client-runtime/data";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Atom } from "effect/reactivity";
 import { useEffect, useRef, useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
@@ -37,6 +36,7 @@ import {
   type SettingsTab,
 } from "./settingsNext.logic";
 import { useProjectName } from "~/zerops/projectDoor";
+import { UNREAD_PROJECT_OFFERS, UNREAD_PROJECT_RELEASE } from "~/zerops/projectFallback";
 
 const TABS = {
   overview: "Overview",
@@ -47,9 +47,6 @@ const TABS = {
   general: "General",
 } satisfies Record<SettingsTab, string>;
 const TAB_ITEMS = settingsTabs.map((id) => ({ id, label: TABS[id] }));
-const NO_OFFERS = Atom.make(projectOffers.unread);
-const NO_RELEASE = Atom.make(projectRelease.unread);
-
 export function SettingsNext({
   groupId,
   search,
@@ -91,12 +88,12 @@ function ProjectSettings({
   const offers = useProjection(
     projectOffers,
     orgId === null ? null : { orgId, appId: groupId },
-    NO_OFFERS,
+    UNREAD_PROJECT_OFFERS,
   );
   const release = useProjection(
     projectRelease,
     orgId === null ? null : { orgId, appId: groupId },
-    NO_RELEASE,
+    UNREAD_PROJECT_RELEASE,
   );
   const header = projectPageHeader({ ...offers, mayRelease: release.known && !release.refused });
   const waits = useBoardNeedsYou(groupId);

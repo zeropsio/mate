@@ -1,0 +1,29 @@
+/**
+ * What a screen holds of the project door (`projectList`, `projectOffers`, `projectRelease`) until
+ * it names a project to read or the account store answers: nothing read, nothing offered. Each is
+ * the door's own unread answer; a screen hands it to `useProjection` as the door's fallback.
+ */
+import { Atom } from "effect/reactivity";
+
+export const UNREAD_PROJECT_LIST = Atom.make({
+  known: false,
+  projects: [],
+  names: {},
+});
+
+export const UNREAD_PROJECT_OFFERS = Atom.make({
+  app: undefined,
+  org: undefined,
+  putLive: false,
+  editAccess: undefined,
+});
+
+export const UNREAD_PROJECT_RELEASE = Atom.make({
+  known: false,
+  offered: false,
+  refused: false,
+  count: 0,
+  inFlight: null,
+  suggestion: null,
+  failed: null,
+});

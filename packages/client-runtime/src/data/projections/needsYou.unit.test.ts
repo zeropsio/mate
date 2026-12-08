@@ -22,7 +22,7 @@ import {
 import type { ScopeKey } from "../model.ts";
 import type { Row } from "../reducer.ts";
 import { makeAccountStore, type AccountStore } from "../store.ts";
-import { needsYou } from "./viewer/needsYou.ts";
+import { needsYou } from "./viewer/index.ts";
 
 const orgId = "org";
 const appId = "shop";

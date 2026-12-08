@@ -28,10 +28,23 @@ import {
   type PlaceTableProject,
 } from "./servicesByPlace.ts";
 import { projectPlacesOf } from "./places.ts";
+import { listOfProjects, type ProjectListRead } from "./projectList.ts";
+import { offersOfProject, type ProjectOffersRead } from "./projectOffers.ts";
+import { releaseOfProject, offeredReleases, type ProjectReleaseRead } from "./projectRelease.ts";
 
-export { projectList, type ProjectListRead } from "./projectList.ts";
-export { projectOffers, type ProjectOffersRead } from "./projectOffers.ts";
-export { projectRelease, releaseOffers, type ProjectReleaseRead } from "./projectRelease.ts";
+export type { ProjectListRead, ProjectOffersRead, ProjectReleaseRead };
+
+/** Which applications the reader reaches and what each is called (`project.list`, `project.name`). */
+export const projectList: Projection<string, ProjectListRead> = listOfProjects;
+/** What the reader may do on this application's page (`project.offers`). */
+export const projectOffers: Projection<HqAppKey, ProjectOffersRead> = offersOfProject;
+/** The application's next release as HQ offers it, and its last failed one (`project.release`). */
+export const projectRelease: Projection<HqAppKey, ProjectReleaseRead> = releaseOfProject;
+/** Each application whose next release HQ offers the reader, with its change count. */
+export const releaseOffers: Projection<
+  string,
+  ReadonlyArray<readonly [string, number]>
+> = offeredReleases;
 
 /** One place of a project: Dev, a Stage or the Production, each named as HQ names it. */
 export type ProjectPlace =

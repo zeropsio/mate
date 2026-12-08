@@ -1,5 +1,4 @@
 import { projectRelease } from "@t3tools/client-runtime/data";
-import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useCallback, useMemo } from "react";
@@ -8,8 +7,7 @@ import type { ProductionStandingInput } from "@t3tools/client-runtime/zerops/wor
 import { useFlowVerbs } from "~/zerops/flowVerbs";
 import { REVIEW_RELEASE_LABEL, useOpenReview } from "~/zerops/review";
 import { Button } from "../ui/button";
-
-const NO_RELEASE = Atom.make(projectRelease.unread);
+import { UNREAD_PROJECT_RELEASE } from "~/zerops/projectFallback";
 
 /**
  * The next release of a group as HQ's navigation offers it (`projectRelease`): one offered state
@@ -23,7 +21,7 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
   const release = useProjection(
     projectRelease,
     orgId === null || groupId === "" ? null : { orgId, appId: groupId },
-    NO_RELEASE,
+    UNREAD_PROJECT_RELEASE,
   );
   const carriedKeys = useAppWork(groupId || null).answer?.release.carries;
   const onReview = useCallback(

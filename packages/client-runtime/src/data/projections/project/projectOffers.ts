@@ -26,18 +26,11 @@ export interface ProjectOffersRead {
   readonly editAccess: boolean | undefined;
 }
 
-const UNREAD: ProjectOffersRead = {
-  app: undefined,
-  org: undefined,
-  putLive: false,
-  editAccess: undefined,
-};
-
 /**
  * Facts `project.offers` · What may the reader do on this application's page? · Demand: the
  * project page (key: the organization and the application).
  */
-export const projectOffers = {
+export const offersOfProject = {
   name: "projectOffers",
   keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
   derive: (read, { orgId, appId }) => {
@@ -65,7 +58,4 @@ export const projectOffers = {
   },
   equals: sameValue,
   /** What the page draws before an account or an organization is in view. */
-  unread: UNREAD,
-} satisfies Projection<{ readonly orgId: string; readonly appId: string }, ProjectOffersRead> & {
-  readonly unread: ProjectOffersRead;
-};
+} satisfies Projection<{ readonly orgId: string; readonly appId: string }, ProjectOffersRead>;
