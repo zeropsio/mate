@@ -23,7 +23,7 @@ import {
 } from "~/zerops/useZeropsCandidates";
 
 import { MateRowGrid, SettingsMateRow } from "../mates/MatesView";
-import { mateSettingsLocation, projectMates } from "../mates/mates.logic";
+import { isComingMate, mateSettingsLocation, projectMates } from "../mates/mates.logic";
 import { useSettingsMateRowReading } from "../mates/useMateConfigurationReading";
 import { ResourceMeters, ResourceMetersWaiting } from "../ResourceMeters";
 import { devServices, mateDevAddresses, type DevAddress, type DevService } from "./places.logic";
@@ -168,8 +168,7 @@ export function DevMates({
   const candidates = useHeldZeropsDetailCandidates();
   const { addresses } = useApplicationAddresses(groupId, application);
   return (projectMates(tree.groups, groupId) ?? []).map((member) =>
-    member.projectId === null ||
-    (member.birth !== null && member.placement?.mate == null) ? null : (
+    member.projectId === null || isComingMate(member) ? null : (
       <DevMate
         addresses={addresses}
         candidate={candidates.find((row) => row.project.id === member.projectId)}

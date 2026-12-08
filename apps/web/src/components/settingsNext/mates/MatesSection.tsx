@@ -33,6 +33,7 @@ import {
 import { AddMateButton, MatesView, SettingsMateRow } from "./MatesView";
 import {
   isAutomatedMate,
+  isComingMate,
   mateSettingsLocation,
   mateTabOffers,
   projectMates,
@@ -165,7 +166,7 @@ export function MatesSection({ groupId }: { readonly groupId: string }) {
 
   function row(member: MenuMate) {
     const render = <Link {...mateSettingsLocation(groupId, member.key)} />;
-    if (member.birth !== null && member.placement?.mate == null) {
+    if (isComingMate(member)) {
       return (
         <ComingMateRow key={member.key} member={member} groupName={groupName} render={render} />
       );

@@ -67,7 +67,7 @@ export function mateSettingsTarget(
     if (member.visibility === "listed") {
       return { kind: group.id === groupId ? "no-access" : "missing" } as const;
     }
-    const coming = member.birth !== null && member.placement?.mate == null;
+    const coming = isComingMate(member);
     if (!coming && member.visibility === "unknown") return { kind: "loading" } as const;
     if (group.id !== groupId) return { kind: "moved", groupId: group.id } as const;
     if (coming) return { kind: "coming", member } as const;
@@ -80,6 +80,11 @@ export function mateSettingsTarget(
 }
 
 /** An open birth uses its plan until HQ places the Mate. */
+/** A Mate still being born: HQ holds its birth and no Mate stands in its project yet. */
+export function isComingMate(member: MenuMate): boolean {
+  return member.birth !== null && member.placement?.mate == null;
+}
+
 export function isAutomatedMate(member: MenuMate): boolean {
   return (member.placement?.mate?.automated ?? member.intent?.automated) === true;
 }
