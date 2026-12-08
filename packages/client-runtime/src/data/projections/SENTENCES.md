@@ -1,4 +1,4 @@
-next: PJ264
+next: PJ266
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -239,3 +239,5 @@ next: PJ264
 - PJ+6 — A Mate whose project cannot be read lists no services in Dev; breaks: a refused project still lists the services held from an earlier read
 - PJ+7 — A service of a Mate's project draws the same mark in Dev as the same kind of service in a band, and the Mate's computer and Draft pools draw what they are; breaks: a static Preview draws a server in Dev while a band draws a static service as a globe
 - PJ+8 — A managed HA service reads its scaling as HA with its containers, in Dev and in a band alike; breaks: an HA database reads as a plain container count, as if one container failing took it down
+- PJ264 — Services by place sets each service of the application in its order beside what Dev, each Stage and Production run of it, and a dash where a place runs none; breaks: a service Stage lacks reads as running there, or the rows lose the application's order
+- PJ265 — Services by place gives each Mate in Dev its own row reading its computer, and a place with no Zerops project a column with nothing in it; breaks: a team whose Mates run only their computers loses the table, or a Git Stage reads as running a service

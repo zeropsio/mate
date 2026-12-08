@@ -22,6 +22,7 @@ import { ServiceLineRow } from "~/components/settingsNext/places/PlaceServiceLis
 import { PlacePageLink } from "~/components/settingsNext/SettingsSubPage";
 import { PlacesDraftSettings } from "~/components/settingsNext/places/PlacesDraftSettings";
 import { PlacesView } from "~/components/settingsNext/places/PlacesView";
+import { ServicesByPlaceView } from "~/components/settingsNext/places/ServicesByPlace";
 import { Button } from "~/components/ui/button";
 import { Page } from "~/components/ui/page";
 
@@ -456,6 +457,7 @@ const harborStageResources = {
 const harborSpend = {
   devUsd: 6.69,
   byProject: { "platform-production": 12.4, "platform-stage": 0.45, "platform-stage-eu": 0.38 },
+  byMate: { juno: 6.69 },
 } satisfies PlaceTotals;
 const harborServiceSpend = {
   kind: "read",
@@ -550,8 +552,80 @@ const stageSetup = {
   ),
 };
 const wizzard = { ...example, places: [production], information: WeatherInformation, stageSetup };
+const runs = (said: string) => ({ kind: "runs", said }) as const;
+const lacks = { kind: "lacks" } as const;
+/**
+ * Harbor's places side by side: Production runs a cache neither Stage has, Juno's Dev a pool
+ * beside its computer.
+ */
+const harborServices = (
+  <ServicesByPlaceView
+    spend={harborSpend}
+    table={{
+      columns: [
+        { key: "dev", title: "Dev", note: undefined, cost: { kind: "dev" } },
+        {
+          key: "stage",
+          title: "Stage",
+          note: undefined,
+          cost: { kind: "project", projectId: "platform-stage" },
+        },
+        {
+          key: "stage-eu",
+          title: "Stage EU",
+          note: undefined,
+          cost: { kind: "project", projectId: "platform-stage-eu" },
+        },
+        {
+          key: "production",
+          title: "Production",
+          note: undefined,
+          cost: { kind: "project", projectId: "platform-production" },
+        },
+      ],
+      rows: [
+        {
+          key: "web",
+          title: "web",
+          type: "Node.js 22",
+          mate: undefined,
+          cells: [lacks, runs("1 of 1–10"), runs("1 of 1–10"), runs("3 of 2–6")],
+        },
+        {
+          key: "api",
+          title: "api",
+          type: "Go 1",
+          mate: undefined,
+          cells: [lacks, runs("1 container"), runs("1 container"), runs("2 of 1–4")],
+        },
+        {
+          key: "cache",
+          title: "cache",
+          type: "Valkey 7.2",
+          mate: undefined,
+          cells: [lacks, lacks, lacks, runs("HA · 3")],
+        },
+        {
+          key: "webpool",
+          title: "webpool",
+          type: "Pool",
+          mate: undefined,
+          cells: [runs("3 of 0–3"), lacks, lacks, lacks],
+        },
+        {
+          key: "juno",
+          title: "Juno",
+          type: undefined,
+          mate: "juno",
+          cells: [runs("Mate computer and 1 service"), lacks, lacks, lacks],
+        },
+      ],
+    }}
+  />
+);
 const harbor = {
   ...example,
+  servicesByPlace: harborServices,
   places: [stage, stageEu, failed],
   information: HarborInformation,
   spend: harborSpend,

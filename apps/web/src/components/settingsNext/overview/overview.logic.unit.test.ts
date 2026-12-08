@@ -378,7 +378,7 @@ it("SNPA19: The Overview's Dev row names the project's Mates and its open Drafts
   expect(overviewDevLine({ mates: 1, openDrafts: 1 })).toBe("1 Mate · 1 Draft open");
   expect(overviewDevLine({ mates: 3, openDrafts: 2 })).toBe("3 Mates · 2 Drafts open");
   const dev = "1 Mate · 1 Draft open";
-  const spent = overviewPlacesWith({ dev, spend: { devUsd: 6.69, byProject: {} } });
+  const spent = overviewPlacesWith({ dev, spend: { devUsd: 6.69, byProject: {}, byMate: {} } });
   expect(spent).toContain(dev);
   expect(spent).toContain("$6.69");
   expect(spent).toMatch(
