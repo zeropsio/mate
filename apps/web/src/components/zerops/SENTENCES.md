@@ -1,4 +1,4 @@
-next: MN531
+next: MN532
 
 - MN529 — A menu row offers its project's page wherever it stands for its project (a group's head, a project with no Mate, a project's only Mate) and its Mate's settings wherever HQ lists the Mate and the reader may open it, so a project's only Mate offers both; breaks: a project's only Mate's row drops its project's page for its Mate's settings, or a Mate's row offers settings it cannot open
 - MN526 — A menu row's title line ends at rest with its time and no mark, under the mouse or the keyboard's focus with its marks in the time's place on that line, on touch with the time and the marks after it even while a keyboard moves the focus there, and a row with no control keeps its time; breaks: on a phone a mark covers the time, on a tablet with a keyboard the focus blanks the time before its marks, or a mark stands on a line of its own under the time
@@ -314,3 +314,4 @@ next: MN531
 - MN523 — The Board's address opens its Task sources page in `?sub=sources` and one source's form in `&source=<kind>`, a kind it does not know leaving the list, and no work's sheet stands over either; breaks: a pasted form address opens the Board's lanes, or an unknown kind opens an empty form
 - MN528 — The Delete page lists the project's repositories as the Code tab lists them, and its setup files apart; breaks: Delete lists a utility's copy the Code tab never shows, or loses the setup files
 - MN530 — Where two changes on one Board share a number, each row names its repository beside the number, and a number only one repository has stays bare; breaks: the Merged lane shows #5 twice with nothing to tell the app's change from the docs' one
+- MN531 — A Mate whose run broke off before anyone asked it anything says on its menu row the line its card says, never Nothing asked yet; breaks: the menu reads Nothing asked yet beside a card that says its work stopped (2026-12-08)

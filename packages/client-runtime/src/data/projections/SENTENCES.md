@@ -1,4 +1,4 @@
-next: PJ247
+next: PJ249
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -215,5 +215,5 @@ next: PJ247
 - PJ244 — A project's compute spend adds the days of each of its Zerops projects' own reads, and reads on while one of them is unread; breaks: the Spend door shows part of a project's cost as its whole
 - PJ245 — Each place's 30 days, each Stage and Production its project's compute and Dev its Mates' compute with every model token, add up to the Spend door's figure, and no place has one while the door's figure is unknown; breaks: the bands on Places add up to more or less than the Spend door, or show $0.00 to a viewer billing refuses
 - PJ246 — A Mate whose current Work is a task names that task on its Mates row and its Overview card, as a Mate on a change names its change; breaks: a Mate HQ has making a task shows a blank card
-- PJ+1 — A Mate whose run a restart cut and left waiting for its person reads that restart and its error line alike from the engine row HQ relays and from the shell its socket follows; breaks: its card says its work stopped with no reason reported while HQ holds the restart (2026-12-08)
-- PJ+2 — A Mate whose run a restart cut says that restart on its menu row and its card, apart from the error line the cut left and from a run that broke off with no reason told; breaks: the card says its conversation holds the error, or no reason reported, while HQ holds the restart (2026-12-08)
+- PJ247 — A Mate whose run a restart cut and left waiting for its person reads that restart and its error line alike from the engine row HQ relays and from the shell its socket follows; breaks: its card says its work stopped with no reason reported while HQ holds the restart (2026-12-08)
+- PJ248 — A Mate whose run a restart cut says that restart on its menu row and its card, apart from the error line the cut left and from a run that broke off with no reason told; breaks: the card says its conversation holds the error, or no reason reported, while HQ holds the restart (2026-12-08)

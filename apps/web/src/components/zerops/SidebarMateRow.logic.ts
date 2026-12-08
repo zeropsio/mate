@@ -353,7 +353,8 @@ export function mateRowView(
     ask,
     ...(ask !== undefined && activity.askedByMate === true ? { askedByMate: true as const } : {}),
     ...(ask !== undefined && activity.askedByTask === true ? { askedByTask: true as const } : {}),
-    reply: ask === undefined ? undefined : reply,
+    // A run that broke off is said though nobody asked it: a restart cuts a Mate's own run too.
+    reply: ask === undefined && state !== "failed" ? undefined : reply,
   });
   const held = lastKnownMateWords(activity, name, timestampFormat);
   if (activity.remembered === true && held !== undefined)

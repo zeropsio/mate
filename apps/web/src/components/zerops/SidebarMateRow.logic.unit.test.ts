@@ -15,6 +15,8 @@ import {
   type AgentActivityThread,
   type ZeropsAgentActivity,
 } from "@t3tools/client-runtime/data";
+import { mateStateChip } from "@t3tools/client-runtime/data/mateStatus";
+import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateRestartSaid } from "../../zerops/mateMoments.logic.ts";
 import {
   mateAsker,
@@ -372,4 +374,55 @@ it("MN475: The Mate's dot names its Work step and title when Work drives it, a p
     "Provider limit",
     undefined,
   ]);
+});
+
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | reply: ask === undefined && state !== "failed" ? undefined : reply, → reply: ask === undefined ? undefined : reply,
+it("MN531: A Mate whose run broke off before anyone asked it anything says on its menu row the line its card says, never Nothing asked yet; breaks: the menu reads Nothing asked yet beside a card that says its work stopped (2026-12-08)", () => {
+  const row = Schema.decodeUnknownSync(ConversationRow)({
+    conversationId: "main",
+    agent: null,
+    revision: { environmentId: "env-1", epoch: 1, seq: 4 },
+    state: { kind: "failed", errorLine: "The Mate restarted. The run was cut and not continued." },
+    activeRunId: null,
+    runStatus: "ready",
+    latestRun: {
+      id: "main/r/2",
+      end: {
+        kind: "cut-by-restart",
+        continuedBy: null,
+        restart: { cause: "restarted", at: "2026-11-16T22:16:57.620Z" },
+        notContinued: "its question waits for your answer",
+      },
+      endedAt: 2_000,
+      turnState: "interrupted",
+    },
+    subject: null,
+    snippet: "I'm checking once more before deciding the next step.",
+    at: 2_000,
+    askedAt: null,
+  });
+  const activity = rowAgentActivity(row, EnvironmentId.make("env-1"), undefined, reading);
+  const view = mateRowView(activity, "idle", "Dax");
+  const card = mateStateChip({
+    name: "Dax",
+    operation: undefined,
+    stop: undefined,
+    running: true,
+    working: false,
+    needsInput: false,
+    signIn: UNKNOWN_MATE_SIGN_IN,
+    failedRun: activity,
+  });
+  expect({
+    menu: view.reply?.kind === "words" ? view.reply.text : view.reply,
+    askLine: mateRowAskLine({
+      view,
+      signIn: undefined,
+      draft: undefined,
+      sent: undefined,
+      deleting: false,
+      read: true,
+      asker: mateAsker({ called: "Ana", isViewer: true }),
+    }),
+  }).toEqual({ menu: card.row?.text, askLine: undefined });
 });

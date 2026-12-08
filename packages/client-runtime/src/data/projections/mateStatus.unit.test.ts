@@ -31,7 +31,7 @@ it("PJ230: A Mate whose run broke off says one line on its menu row and its card
 });
 
 // witness: packages/client-runtime/src/data/projections/mateStatus.ts | if (interruption != null) return mateRestartWords(mateName, interruption); → if (interruption != null && error === undefined) return mateRestartWords(mateName, interruption);
-it("PJ+2: A Mate whose run a restart cut says that restart on its menu row and its card, apart from the error line the cut left and from a run that broke off with no reason told; breaks: the card says its conversation holds the error, or no reason reported, while HQ holds the restart (2026-12-08)", () => {
+it("PJ248: A Mate whose run a restart cut says that restart on its menu row and its card, apart from the error line the cut left and from a run that broke off with no reason told; breaks: the card says its conversation holds the error, or no reason reported, while HQ holds the restart (2026-12-08)", () => {
   const errorLine = "The Mate restarted. The run was cut and not continued.";
   const interruption = {
     turnId: TurnId.make("conversation/r/2"),

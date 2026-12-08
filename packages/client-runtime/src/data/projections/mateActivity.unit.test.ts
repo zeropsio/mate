@@ -134,7 +134,7 @@ it("PJ203: A working Mate keeps its working face while its change waits for the 
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | interruption: rowInterruption(row), → interruption: null,
-it("PJ+1: A Mate whose run a restart cut and left waiting for its person reads that restart and its error line alike from the engine row HQ relays and from the shell its socket follows; breaks: its card says its work stopped with no reason reported while HQ holds the restart (2026-12-08)", () => {
+it("PJ247: A Mate whose run a restart cut and left waiting for its person reads that restart and its error line alike from the engine row HQ relays and from the shell its socket follows; breaks: its card says its work stopped with no reason reported while HQ holds the restart (2026-12-08)", () => {
   const errorLine = "The Mate restarted. The run was cut and not continued.";
   const restart = { cause: "restarted", at: "2026-11-16T22:16:57.620Z" } as const;
   const cut: ConversationRow = {
