@@ -22,9 +22,28 @@ import { settingsAccess } from "../settingsAccess.ts";
 import { placeAddressesOf } from "./applicationPlaces.ts";
 import { placeReadersOf } from "./placeReaders.ts";
 import { mateServicesOf, placeResourcesOf } from "./placeServices.ts";
-import { spendOfPlace, type PlaceSpendRead, type ServiceSpend } from "./placeSpend.ts";
+import { spendOfPlace } from "./placeSpend.ts";
 
-export type { PlaceSpendRead, ServiceSpend };
+/** One service of a place and what it cost over the last 30 days, in dollars. */
+export interface ServiceSpend {
+  readonly serviceId: string;
+  /** The service owner's name for it; `null` for a service billed in the window but gone since. */
+  readonly name: string | null;
+  /** Whether it is the project's core, the system service the place's topology leaves out. */
+  readonly core: boolean;
+  readonly usd: number;
+}
+
+export type PlaceSpendRead =
+  | { readonly kind: "reading" }
+  | { readonly kind: "unknown" }
+  | {
+      readonly kind: "read";
+      /** The place's services in the owner's order, then those billed but gone since. */
+      readonly services: ReadonlyArray<ServiceSpend>;
+      /** What the place cost outside any service, in dollars. */
+      readonly outsideServicesUsd: number;
+    };
 
 /** What a place's line says of the place itself: the key a URL names it by, and what it is built from. */
 export interface PlaceAnswer {

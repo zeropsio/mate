@@ -10,27 +10,7 @@ import type { Projection } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import type { ProjectKey } from "../processes.ts";
 import { projectServices } from "../services.ts";
-
-/** One service of a place and what it cost over the last 30 days, in dollars. */
-export interface ServiceSpend {
-  readonly serviceId: string;
-  /** The service owner's name for it; `null` for a service billed in the window but gone since. */
-  readonly name: string | null;
-  /** Whether it is the project's core, the system service the place's topology leaves out. */
-  readonly core: boolean;
-  readonly usd: number;
-}
-
-export type PlaceSpendRead =
-  | { readonly kind: "reading" }
-  | { readonly kind: "unknown" }
-  | {
-      readonly kind: "read";
-      /** The place's services in the owner's order, then those billed but gone since. */
-      readonly services: ReadonlyArray<ServiceSpend>;
-      /** What the place cost outside any service, in dollars. */
-      readonly outsideServicesUsd: number;
-    };
+import type { PlaceSpendRead } from "./index.ts";
 
 /**
  * What each service of one place (a Zerops project) cost over the last 30 days: billing's read of
