@@ -11,7 +11,6 @@ import { expect, it } from "vite-plus/test";
 
 import { settingsPlaceRow } from "../settingsNext/places/places.logic.ts";
 import { placeLines } from "./projects/projectCard.logic.ts";
-import { projectPlacesFacts } from "./projectPlacesFacts.logic.ts";
 
 const at = "2026-12-01T08:03:00.000Z";
 const formatMoment = (moment: string | undefined, prefix = "") =>
@@ -59,15 +58,15 @@ const evidence = {
   ],
 } as const;
 
-// witness: apps/web/src/components/zerops/projectPlacesFacts.logic.ts | runs: placeVersion(stop, { role: "stage" })?.label, → runs: stop.version?.label,
-it("MN519: For one Stage still serving its previous merge while the next one builds, the popover, Places, the Overview and Sites write the running version's one label, and Places and the Overview say the one standing the Stage standing owner gives; breaks: one surface names the building commit or words the Stage on its own", () => {
+// witness: packages/client-runtime/src/zerops/placeVersion.ts | const version = deploying ? stop.activeWhileDeploying?.version : stop.version; → const version = stop.version;
+it("MN519: For one Stage still serving its previous merge while the next one builds, Places, the Overview and the project's addresses write the running version's one label, and Places and the Overview say the one standing the Stage standing owner gives; breaks: one surface names the building commit or words the Stage on its own", () => {
   const running = "13d1c00";
   const places = appPlaceStops(
     { groupFlow, flow: evidence, productionSince: undefined },
     () => "Stage",
     undefined,
   );
-  // Sites: the address line and the place's version line.
+  // The project's addresses: the address line and the place's version line.
   const addresses = appAddresses({ places, mates: [], services: {}, formatMoment });
   const versions = placeVersionLines(places, formatMoment);
   expect(addresses.map(({ line }) => line[2])).toEqual([running]);
@@ -82,16 +81,4 @@ it("MN519: For one Stage still serving its previous merge while the next one bui
   expect(places_.version).toBe(running);
   expect(places_.text).toBe(overview?.stageStanding?.text);
   expect(overview?.words).toEqual([overview?.stageStanding?.text]);
-  // The project popover's chip.
-  const popover = projectPlacesFacts({
-    groupFlow,
-    flow: undefined,
-    addresses,
-    productionChip: undefined,
-    stageChips: new Map(),
-    down: new Map(),
-    work: { rows: new Map() },
-    own: () => true,
-  });
-  expect(popover?.stages.map(({ runs }) => runs)).toEqual([running]);
 });

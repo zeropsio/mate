@@ -2,7 +2,7 @@
  * A Stage's standing, the one owner: where one Stage place stands (setting up, building, ahead of
  * production, failed, following another source, or what its runtime says), where one Work's merge
  * stands on Stage, what each Stage service runs, and where each change a release carries stands
- * there. Every surface (the popover, Places, the Overview, Sites, the release review) reads these
+ * there. Every surface (Places, the Overview, the project's addresses, the release review) reads these
  * answers; `stageLine` only words them.
  *
  * Nothing here reads the network: the evidence is the application's flow (HQ's environments and

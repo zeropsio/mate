@@ -4,7 +4,7 @@
  * - What runs at a place: its active version, which a build leaves running until the new one
  *   goes live; on a Stage, the merge whose commit it runs; on Production, since when.
  * - How a place writes it: the label (`DeployedVersion.label`, the tag or name, else the short
- *   commit), in the same words on the popover, Places, the Overview and Sites.
+ *   commit), in the same words on Places, the Overview and the project's addresses.
  * - How a deploy's name is written where a deploy names what it shipped (`versionNameLabel`).
  *
  * Pure: no network, no clock, no platform globals (rule R1).

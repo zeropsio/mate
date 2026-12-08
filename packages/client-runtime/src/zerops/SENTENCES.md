@@ -384,4 +384,4 @@ next: ZV558
 - ZV550 — The pill lights the one level the person stands on; there the Mate's press unfolds its work, the Board's does nothing and the project's goes to its Overview, while every other level's press goes there; breaks: on the project's page its press opens a popover instead of its Overview, or the Board's press on the Board goes elsewhere
 - ZV551 — Without a current Mate the pill stands no Mate part, and the Board, the project and Release keep their order; breaks: a pill with no Mate stands an empty Mate part ahead of the Board
 - ZV552 — A reader who only reads along in a colleague's Mate sees none of its crewmates asking, at work or not: what its crews need waits on its owner; breaks: a watcher's pill and its crews' popover mark a colleague's crew as waiting on them, a need they cannot answer
-- ZV557 — A place row and an address group read the stop's ladder word; Stage reads Merged [d_db1637e1]
+- ZV557 — An address group reads the stop's ladder word; Stage reads Merged [d_db1637e1]
