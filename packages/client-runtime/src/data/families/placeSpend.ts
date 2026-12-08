@@ -1,4 +1,3 @@
-// @effect-diagnostics globalDate:off -- the read's window is built from the wall clock when the sampled read runs.
 /**
  * What each service of one place (a Zerops project) cost over the last 30 days, as billing answers
  * it (`POST /transaction-debit/group-by-search`, grouped by service, by the day in the viewer's time
@@ -15,7 +14,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type { ScopeKey } from "../model.ts";
-import { addDays, lastDayOf, SPEND_DAYS, SPEND_FRESH_MS, spendWindow } from "./projectSpend.ts";
+import { lastDayOf, spendSource } from "./projectSpend.ts";
 import type { SpendDay } from "./projectSpend.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
@@ -79,38 +78,15 @@ function decodePlaceSpend(answer: unknown): PlaceSpendValue | null {
   });
 }
 
-/** The search: one place's spend over the last 30 days, by service and day. */
-export function placeSpendSearch(orgId: string, projectId: string, now: number, timeZone: string) {
-  return {
-    search: [
-      { name: "clientId", operator: "eq", value: orgId },
-      { name: "projectId", operator: "eq", value: projectId },
-    ],
-    receiverId: orgId,
-    subscriptionName: "place-spend",
-    groupBy: "stackId",
-    timeGroupBy: "1d",
-    timeZone,
-    ...spendWindow(now, timeZone, (today) => addDays(today, 1 - SPEND_DAYS)),
-  };
-}
-
 export const placeSpendFamily: FamilySpec<"placeSpend"> = {
   family: "placeSpend",
   authority: "zerops",
   scope: { source: "zerops", suffix: "place-spend", leaving: "removed", demand: "detail" },
-  sampled: {
-    path: () => "/transaction-debit/group-by-search",
-    search: ({ orgId, ownerId }) =>
-      placeSpendSearch(
-        orgId,
-        ownerId,
-        Date.now(),
-        new Intl.DateTimeFormat().resolvedOptions().timeZone,
-      ),
+  sampled: spendSource({
+    subscriptionName: "place-spend",
+    groupBy: "stackId",
     decode: decodePlaceSpend,
-    freshMs: SPEND_FRESH_MS,
-  },
+  }),
 };
 
 /** One place's spend, demanded with its Zerops project's id as its owner. */

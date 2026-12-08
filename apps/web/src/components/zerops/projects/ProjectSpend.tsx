@@ -27,7 +27,7 @@ import { formatUsd } from "@t3tools/shared/usageFormat";
 import { Atom } from "effect/reactivity";
 import { Link } from "@tanstack/react-router";
 import { ChevronRightIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { ChartReadout, ChartReadoutRow } from "~/components/ui/chart";
@@ -59,9 +59,9 @@ interface ProjectSpendInput {
 }
 
 /**
- * The project's spend as the data layer reads it: billing's days over the projects HQ places in
- * it, joined with HQ's tokens, and where it went (`spendSplit`). Until HQ names those projects
- * nothing is summed: none named yet is no project with no spend.
+ * The project's spend as the data layer reads it: billing's days of each project HQ places in it,
+ * read for that project alone, joined with HQ's tokens, and where it went (`spendSplit`). Until HQ
+ * names those projects nothing is read or summed: none named yet is no project with no spend.
  */
 function useProjectSpend({ appId }: ProjectSpendInput): {
   readonly state: SpendState;
@@ -74,9 +74,10 @@ function useProjectSpend({ appId }: ProjectSpendInput): {
     () => spendPartsOf(loading ? undefined : (placed ?? NO_PROJECTS)),
     [loading, placed],
   );
+  const projectKey = parts === undefined ? undefined : spendProjectIdsOf(parts).join(",");
   const projectIds = useMemo(
-    () => (parts === undefined ? undefined : spendProjectIdsOf(parts)),
-    [parts],
+    () => (projectKey === undefined ? undefined : projectKey.split(",").filter((id) => id !== "")),
+    [projectKey],
   );
   const orgId = useAccountOrgId();
   const account = useAccountDataOptional();
@@ -88,7 +89,16 @@ function useProjectSpend({ appId }: ProjectSpendInput): {
     () => agentUsageOwner(tokenSpendQuery(appId, today, timeZone)),
     [appId, today, timeZone],
   );
-  useDetailDemand("projectSpend", undefined, orgId);
+  const demandDetail = account?.demandDetail;
+  useEffect(() => {
+    if (demandDetail === undefined || orgId === null || projectIds === undefined) return;
+    const releases = [...new Set(projectIds)].map((ownerId) =>
+      demandDetail({ family: "projectSpend", ownerId }),
+    );
+    return () => {
+      for (const release of releases) release();
+    };
+  }, [demandDetail, orgId, projectIds]);
   useDetailDemand("agentUsage", undefined, owner);
   const compute = useProjection(
     computeSpend,
@@ -130,12 +140,13 @@ function useProjectSpend({ appId }: ProjectSpendInput): {
           ? undefined
           : () => {
               if (compute.kind === "unknown")
-                account.retryDetail({ family: "projectSpend", ownerId: orgId });
+                for (const ownerId of projectIds ?? [])
+                  account.retryDetail({ family: "projectSpend", ownerId });
               if (tokens.kind === "unavailable")
                 account.retryDetail({ family: "agentUsage", ownerId: owner });
             },
     };
-  }, [account, orgId, compute, tokens, today, parts, production, stages, owner]);
+  }, [account, orgId, compute, tokens, today, parts, production, stages, owner, projectIds]);
 }
 
 const NO_SPEND: SpendState = { kind: "unknown" };

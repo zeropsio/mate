@@ -1,4 +1,4 @@
-next: PJ244
+next: PJ245
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -20,7 +20,6 @@ next: PJ244
 - PJ18 — A process that stopped running without its end ever being pushed is not shown as still running
 - PJ19 — The menu's build indicator is on only while a build or deploy runs, never for other running work, and is unknown before the first read
 - PJ20 — A service whose container leaves a usage figure unsaid has unknown use, never zero
-- PJ21 — A project's compute spend never counts another project's
 - PJ22 — A project that a partial billing answer leaves out has unknown spend, never zero
 - PJ23 — A version whose read by id the platform refuses is said not listed, never still awaited
 - PJ24 — A service its own domain reaches is never offered to the internet, though its subdomain is off
@@ -214,3 +213,4 @@ next: PJ244
 - PJ241 — A named change takes its Work title from its own record, the application's detail or else its own metadata once that detail is read, never from Work's lists; breaks: an old change's chat card shows only its number
 - PJ242 — A place's service costs are billing's 30 days grouped by service, named by the service owner, and add up to what billing says the place cost; breaks: a service in Places shows one day's cost, or the services of a place add up to less than its total
 - PJ243 — A place whose billing read is refused, or answered only part of its rows, has unknown service costs, never zero; breaks: a viewer billing refuses, or a cut-short answer, shows a service as costing $0.00
+- PJ244 — A project's compute spend adds the days of each of its Zerops projects' own reads, and reads on while one of them is unread; breaks: the Spend door shows part of a project's cost as its whole

@@ -26,6 +26,7 @@ import {
   projectSpendScope,
   spendMonthStart,
   SPEND_DAYS,
+  type ProjectSpendValue,
   type SpendDay,
 } from "../families/projectSpend.ts";
 import { placeSpendScope } from "../families/placeSpend.ts";
@@ -45,54 +46,59 @@ export type ComputeSpendRead =
   | { readonly kind: "unknown" }
   | {
       readonly kind: "read";
-      /** The window's days, oldest first; the last is today as the read saw it. */
+      /** The window's days, oldest first; the last is today as the newest read saw it. */
       readonly days: ReadonlyArray<SpendDay>;
       /** Each day's compute cost, in dollars, aligned with `days`. */
       readonly usd: ReadonlyArray<number>;
-      /** Project compute cost since the first day of this month, where the read covers it. */
-      readonly monthToDateUsd?: number | undefined;
     };
 
+/**
+ * What the named Zerops projects cost on Zerops each of the last 30 days: each project's own spend
+ * read, added day by day. Unknown where one of them was refused or failed with nothing held, or
+ * answered only part of its rows without that project; no project named costs nothing.
+ */
 export const computeSpend: Projection<ComputeSpendKey, ComputeSpendRead> = {
   name: "computeSpend",
   keyOf: ({ orgId, projectIds }) => JSON.stringify([orgId, [...projectIds].sort()]),
   equals: sameValue,
   derive: (read, { orgId, projectIds }) => {
-    const fact = read.fact("projectSpend", orgId);
-    if (fact.kind !== "known") {
-      return fact.kind === "withheld" || read.stream(projectSpendScope(orgId)).fault !== null
-        ? { kind: "unknown" }
-        : { kind: "reading" };
+    const spends: Array<{ readonly id: string; readonly spend: ProjectSpendValue }> = [];
+    let reading = false;
+    for (const id of new Set(projectIds)) {
+      const fact = read.fact("projectSpend", id);
+      if (fact.kind !== "known") {
+        if (fact.kind === "withheld" || read.stream(projectSpendScope(orgId, id)).fault !== null)
+          return { kind: "unknown" };
+        reading = true;
+        continue;
+      }
+      if (!fact.value.complete && fact.value.byProject[id] === undefined)
+        return { kind: "unknown" };
+      spends.push({ id, spend: fact.value });
     }
-    const spend = fact.value;
-    if (!spend.complete && projectIds.some((id) => spend.byProject[id] === undefined))
-      return { kind: "unknown" };
-    const start = addDays(spend.lastDay, 1 - SPEND_DAYS);
-    const days = Array.from({ length: SPEND_DAYS }, (_, at) => addDays(start, at));
-    const projects = [...new Set(projectIds)];
-    const usdOn = (day: SpendDay) =>
-      projects.reduce((sum, id) => sum + (spend.byProject[id]?.[day] ?? 0), 0);
-    const usd = days.map(usdOn);
-    const monthStart = spendMonthStart(spend.lastDay);
-    const monthToDateUsd =
-      spend.complete && spend.firstDay <= monthStart
-        ? usd
-            .slice(Math.max(0, days.indexOf(monthStart)))
-            .reduce((total, cost) => total + cost, monthStart < start ? usdOn(monthStart) : 0)
-        : undefined;
+    if (reading) return { kind: "reading" };
+    if (spends.length === 0) return { kind: "read", days: [], usd: [] };
+    const lastDay = spends.reduce(
+      (last, { spend }) => (spend.lastDay > last ? spend.lastDay : last),
+      "",
+    );
+    const days = Array.from({ length: SPEND_DAYS }, (_, at) =>
+      addDays(lastDay, at + 1 - SPEND_DAYS),
+    );
     return {
       kind: "read",
       days,
-      usd,
-      monthToDateUsd,
+      usd: days.map((day) =>
+        spends.reduce((sum, { id, spend }) => sum + (spend.byProject[id]?.[day] ?? 0), 0),
+      ),
     };
   },
 };
 
 /**
- * What the whole organization cost on Zerops each of the last 30 days: the organization's spend
- * read summed over every project it names. Unknown where the read was refused or failed with
- * nothing held, or answered only part of its rows.
+ * What the whole organization cost on Zerops each of the last 30 days: the organization's own spend
+ * read (its Billing page's need) summed over every project it names. Unknown where the read was
+ * refused or failed with nothing held, or answered only part of its rows.
  */
 export const organizationComputeSpend: Projection<string, ComputeSpendRead> = {
   name: "organizationComputeSpend",
@@ -101,7 +107,7 @@ export const organizationComputeSpend: Projection<string, ComputeSpendRead> = {
   derive: (read, orgId) => {
     const fact = read.fact("projectSpend", orgId);
     if (fact.kind !== "known") {
-      return fact.kind === "withheld" || read.stream(projectSpendScope(orgId)).fault !== null
+      return fact.kind === "withheld" || read.stream(projectSpendScope(orgId, orgId)).fault !== null
         ? { kind: "unknown" }
         : { kind: "reading" };
     }

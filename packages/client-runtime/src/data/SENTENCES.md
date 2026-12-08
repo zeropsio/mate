@@ -1,4 +1,4 @@
-next: ST87
+next: ST88
 
 - ST83 — A run's open call takes its live row ahead of a streaming thought, but a closed call does not
 - ST1 — Input that a superseded attempt delivers late is ignored
@@ -81,3 +81,4 @@ next: ST87
 - ST84 — A message the person queued while the run works goes to the Mate at once as the conversation's next run, never steered into the working run; breaks: the queued message lives only in the tab that queued it and is lost when that tab reloads or closes
 - ST85 — Members with identical names have distinct conversation and ownership labels from their member records
 - ST86 — Release views share one HQ comparison across mounts and ask again only when a person retries a failure
+- ST87 — A Zerops project's spend is asked of billing for that project alone, and its recorded answer reads as that project's days; breaks: a project page reads the whole organization's spend

@@ -261,22 +261,22 @@ const noTokenSpend = {
   next: null,
 } as const satisfies NonNullable<NonNullable<FlowEvidence["account"]>["usageReport"]>;
 
+/** Each Zerops project's own spend read, as the project page reads them. */
 function spendEvidence(costs: Readonly<Record<string, number>>) {
   const relative = [
     0, 0, 1, 2, 1, 3, 5, 2, 0, 0, 3, 4, 2, 0, 0, 1, 2, 4, 7, 3, 2, 1, 0, 0, 2, 4, 6, 3, 2,
   ];
   const sum = relative.reduce((acc, weight) => acc + weight, 0);
   const lastDay = new Date(NOW).toISOString().slice(0, 10);
-  return projectFixtureBaseline(`zerops:${projectFixtureOrg}:project-spend:${projectFixtureOrg}`, [
-    {
-      family: "projectSpend",
-      id: projectFixtureOrg,
-      revision,
-      value: {
-        byProject: Object.fromEntries(
-          Object.entries(costs).map(([id, total]) => [
-            id,
-            Object.fromEntries(
+  return Object.entries(costs).map(([id, total]) =>
+    projectFixtureBaseline(`zerops:${projectFixtureOrg}:project-spend:${id}`, [
+      {
+        family: "projectSpend",
+        id,
+        revision,
+        value: {
+          byProject: {
+            [id]: Object.fromEntries(
               relative.map((weight, at) => [
                 new Date(Date.parse(lastDay) - (relative.length - 1 - at) * 86_400_000)
                   .toISOString()
@@ -284,15 +284,14 @@ function spendEvidence(costs: Readonly<Record<string, number>>) {
                 (total * weight) / sum,
               ]),
             ),
-          ]),
-        ),
-        outsideProjects: {},
-        complete: true,
-        firstDay: new Date(NOW - 29 * 86_400_000).toISOString().slice(0, 10),
-        lastDay,
+          },
+          outsideProjects: {},
+          complete: true,
+          lastDay,
+        },
       },
-    },
-  ]);
+    ]),
+  );
 }
 
 function overviewAddress(projectId: string, domains: ReadonlyArray<string>) {
@@ -677,7 +676,7 @@ function stoppedOverview(search: SettingsSearch = {}) {
       },
       commits: [
         peopleEvidence(roleNames, granted),
-        spendEvidence({ [prod]: 96.1, [stage]: 31.6, "harbor-juno": 56.5 }),
+        ...spendEvidence({ [prod]: 96.1, [stage]: 31.6, "harbor-juno": 56.5 }),
         ...matesWithChanges.flatMap(({ mate, title, reply, at }) =>
           overviewMateActivity(mate.project.id, title, reply, at),
         ),
@@ -753,7 +752,7 @@ function freshOverview() {
       projects: [],
       commits: [
         peopleEvidence(["Ada", "Karel", "Ellis"], []),
-        spendEvidence({}),
+        ...spendEvidence({}),
         projectDetail(id, [
           { kind: "repos", value: [] },
           { kind: "releases", value: [] },
@@ -838,7 +837,7 @@ function wizzard(
         wizzardRoster(access),
         ...(access ? [accessOffers] : []),
         detail,
-        spendEvidence({ [production]: 0.26, [amos]: 2.5 }),
+        ...spendEvidence({ [production]: 0.26, [amos]: 2.5 }),
         ...overviewMateActivity(
           amos,
           weatherDraft.title,

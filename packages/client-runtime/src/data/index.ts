@@ -189,12 +189,7 @@ export { type PeriodCost } from "./families/organizationCost.ts";
 export { stopWords, type BillingTone, type OrganizationBilling } from "./projections/billing.ts";
 export { type PipelineValue } from "./families/pipeline.ts";
 export { type PipelineRead } from "./projections/pipeline.ts";
-export {
-  dayIn,
-  projectSpendStart,
-  spendMonthStart,
-  type SpendDay,
-} from "./families/projectSpend.ts";
+export { dayIn, spendMonthStart, type SpendDay } from "./families/projectSpend.ts";
 export {
   automatedMonthQuery,
   automatedSpendByMate,

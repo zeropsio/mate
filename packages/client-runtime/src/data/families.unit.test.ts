@@ -5,12 +5,13 @@ import { HqNavigationApp } from "@t3tools/shared/hqStream";
 import * as Schema from "effect/Schema";
 import { liveProjects, liveZerops, ORG, zeropsVersion } from "./__fixtures__/account.ts";
 import { gitRemote } from "./__fixtures__/hqWire.ts";
+import { recordedValue } from "./__fixtures__/recorded.ts";
 import { detailScopeOf } from "./demand.ts";
 import { hqAppDetailFamily } from "./families/hqAppDetail.ts";
 import { hqAppFamily } from "./families/hqNavigation.ts";
 import { assetUrlExpired } from "./families/mateWorkspace.ts";
 import { projectFamily, projectsScope } from "./families/project.ts";
-import { midnightIn } from "./families/projectSpend.ts";
+import { midnightIn, projectSpendFamily } from "./families/projectSpend.ts";
 import { publicRoutingFamily, routingsScope } from "./families/publicRouting.ts";
 import { serviceFamily } from "./families/service.ts";
 import { usageFamily, usageOwnerOf } from "./families/usage.ts";
@@ -262,6 +263,32 @@ it("ST18: A subdomain turned off leaves the project by the listing's delete alon
 // witness: packages/client-runtime/src/data/families/projectSpend.ts | return wall - offsetAt(first, timeZone); → return wall - offsetAt(first - 86_400_000, timeZone);
 it("ST19: A spend day begins at midnight in its time zone, across a clock change too", () => {
   expect(midnightIn("2026-10-26", "Europe/Prague")).toBe(Date.parse("2026-10-25T23:00:00.000Z"));
+});
+
+// witness: packages/client-runtime/src/data/families/projectSpend.ts | ...(ownerId === orgId ? [] : [{ name: "projectId", operator: "eq", value: ownerId }]), → ...(ownerId !== orgId ? [] : [{ name: "projectId", operator: "eq", value: ownerId }]),
+it("ST87: A Zerops project's spend is asked of billing for that project alone, and its recorded answer reads as that project's days; breaks: a project page reads the whole organization's spend", () => {
+  const read = projectSpendFamily.sampled!;
+  const answer = read.decode(
+    recordedValue(
+      "POST /transaction-debit/group-by-search 200",
+      "zerops/project-spend.one-project",
+    ),
+  );
+  expect({
+    search: read.search!({ orgId: "org-a", ownerId: "project-a" }).search,
+    projects: Object.keys(answer?.byProject ?? {}),
+    lastDay: answer?.lastDay,
+    complete: answer?.complete,
+  }).toEqual({
+    search: [
+      { name: "clientId", operator: "eq", value: "org-a" },
+      { name: "projectId", operator: "eq", value: "project-a" },
+    ],
+    projects: ["project-a"],
+    lastDay: "2026-12-08",
+    complete: true,
+  });
+  expect(answer?.byProject["project-a"]?.["2026-12-08"]).toBeCloseTo(0.017723, 6);
 });
 
 // witness: packages/client-runtime/src/data/families/usage.ts | body: ({ ownerId }) => ({ search: projectSearchOf(ownerId ?? ""), groupBy: "containerId" }) → body: ({ orgId, ownerId }) => ({ search: projectSearchOf(`${orgId}/${ownerId?.split("/")[1]}`), groupBy: "containerId" })

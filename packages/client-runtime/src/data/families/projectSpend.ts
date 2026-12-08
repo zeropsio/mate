@@ -1,11 +1,14 @@
 // @effect-diagnostics globalDate:off -- calendar days of a time zone, and the read's window built when the sampled read runs, are wall-clock arithmetic.
 /**
- * What every project of the organization cost on Zerops, day by day over the last 30 days and this month, as
- * billing answers it (`POST /transaction-debit/group-by-search`, grouped by project, by the day in
- * the viewer's time zone). One read serves every project: the overview's cards and a project's page
- * share it. Cost moves by the hour, so a new demand reads it again only once the last read is an
- * hour old, and a screen holding it reads nothing more often than that. A viewer billing refuses
- * holds no figure: unknown, never zero.
+ * What a Zerops project cost, day by day over the last 30 days, as billing answers it
+ * (`POST /transaction-debit/group-by-search`, grouped by project, by the day in the viewer's time
+ * zone). Its owner is what the read covers: a Zerops project's id reads that project alone, which is
+ * all a project page shows; the organization's own id reads every project of it, which only the
+ * organization's Billing page shows (its daily total). Billing takes at most one id filter, `eq`
+ * only (measured 2026-12-08), so a project page reads each of its Zerops projects on its own.
+ * Cost moves by the hour, so a new demand reads it again only once the last read is an hour old,
+ * and a screen holding it reads nothing more often than that. A viewer billing refuses holds no
+ * figure: unknown, never zero.
  *
  * @module data/families/projectSpend
  */
@@ -13,14 +16,13 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type { ScopeKey } from "../model.ts";
-import { scopeOf, type FamilySpec } from "./spec.ts";
+import { scopeOf, type FamilySpec, type SampledSource } from "./spec.ts";
 
 /** A calendar day, `YYYY-MM-DD`, in the time zone the read asked for. */
 export type SpendDay = string;
 
 export interface ProjectSpendValue {
-  /** The window's first and last day (today, when it was read), in the read's time zone. */
-  readonly firstDay: SpendDay;
+  /** The window's last day (today, when it was read), in the read's time zone. */
   readonly lastDay: SpendDay;
   /** Each project's cost by day, in dollars; a day it has no row for cost nothing. */
   readonly byProject: Readonly<Record<string, Readonly<Record<SpendDay, number>>>>;
@@ -98,21 +100,11 @@ export function midnightIn(day: SpendDay, timeZone: string): number {
 
 export const spendMonthStart = (day: SpendDay): SpendDay => `${day.slice(0, 7)}-01`;
 
-/** One read covers the rolling chart and the current month, including day 31. */
-export function projectSpendStart(today: SpendDay): SpendDay {
-  const rolling = addDays(today, 1 - SPEND_DAYS);
-  const month = spendMonthStart(today);
-  return month < rolling ? month : rolling;
-}
-
-/**
- * A billing read's window, from the first day `startOf` names for today to the end of today:
- * billing answers today's partial bucket when the window reaches the start of tomorrow.
- */
-export function spendWindow(now: number, timeZone: string, startOf: (today: SpendDay) => SpendDay) {
+/** Billing answers today's partial bucket when the window reaches the start of tomorrow. */
+function spendWindow(now: number, timeZone: string) {
   const today = dayIn(now, timeZone);
   return {
-    from: new Date(midnightIn(startOf(today), timeZone)).toISOString(),
+    from: new Date(midnightIn(addDays(today, 1 - SPEND_DAYS), timeZone)).toISOString(),
     till: new Date(midnightIn(addDays(today, 1), timeZone)).toISOString(),
   };
 }
@@ -160,7 +152,6 @@ function decodeProjectSpend(answer: unknown): ProjectSpendValue | null {
         days[day] = (days[day] ?? 0) + item.sumTotalPrice;
       }
       return {
-        firstDay: listing.from.slice(0, 10),
         lastDay: lastDayOf(listing.till),
         byProject,
         outsideProjects,
@@ -172,16 +163,35 @@ function decodeProjectSpend(answer: unknown): ProjectSpendValue | null {
   });
 }
 
-/** The search: the organization's whole spend, by project and day (`clientId` is required). */
-export function projectSpendSearch(orgId: string, now: number, timeZone: string) {
+/**
+ * A billing spend read over the last 30 days, by day in the viewer's time zone and by `groupBy`
+ * (`clientId` is required): of the one Zerops project its owner names, or of the whole
+ * organization where the owner is the organization itself.
+ */
+export function spendSource<Value>(read: {
+  readonly subscriptionName: string;
+  readonly groupBy: "projectId" | "stackId";
+  readonly decode: (answer: unknown) => Value | null;
+}): SampledSource<Value> {
   return {
-    search: [{ name: "clientId", operator: "eq", value: orgId }],
-    receiverId: orgId,
-    subscriptionName: "project-spend",
-    groupBy: "projectId",
-    timeGroupBy: "1d",
-    timeZone,
-    ...spendWindow(now, timeZone, projectSpendStart),
+    path: () => "/transaction-debit/group-by-search",
+    search: ({ orgId, ownerId }) => {
+      const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+      return {
+        search: [
+          { name: "clientId", operator: "eq", value: orgId },
+          ...(ownerId === orgId ? [] : [{ name: "projectId", operator: "eq", value: ownerId }]),
+        ],
+        receiverId: orgId,
+        subscriptionName: read.subscriptionName,
+        groupBy: read.groupBy,
+        timeGroupBy: "1d",
+        timeZone,
+        ...spendWindow(Date.now(), timeZone),
+      };
+    },
+    decode: read.decode,
+    freshMs: SPEND_FRESH_MS,
   };
 }
 
@@ -189,15 +199,13 @@ export const projectSpendFamily: FamilySpec<"projectSpend"> = {
   family: "projectSpend",
   authority: "zerops",
   scope: { source: "zerops", suffix: "project-spend", leaving: "removed", demand: "detail" },
-  sampled: {
-    path: () => "/transaction-debit/group-by-search",
-    search: ({ ownerId }) =>
-      projectSpendSearch(ownerId, Date.now(), new Intl.DateTimeFormat().resolvedOptions().timeZone),
+  sampled: spendSource({
+    subscriptionName: "project-spend",
+    groupBy: "projectId",
     decode: decodeProjectSpend,
-    freshMs: SPEND_FRESH_MS,
-  },
+  }),
 };
 
-/** The organization's spend, demanded with the organization's id as its owner. */
-export const projectSpendScope = (orgId: string): ScopeKey =>
-  scopeOf(projectSpendFamily, orgId, orgId);
+/** A Zerops project's spend, or the whole organization's where `ownerId` is `orgId`. */
+export const projectSpendScope = (orgId: string, ownerId: string): ScopeKey =>
+  scopeOf(projectSpendFamily, orgId, ownerId);
