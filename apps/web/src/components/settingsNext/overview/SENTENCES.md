@@ -1,4 +1,4 @@
-next: SNPA17
+next: SNPA18
 
 - SNPA11 — A Settings Overview Mate card opens that Mate's detail using its key.
 - SNPA1 — Project Overview offers the first next step in priority order only when the viewer can act on it.
@@ -12,4 +12,4 @@ next: SNPA17
 - SNPA13 — The Overview Usage link opens Usage scoped to the current project even when Limits is the saved view.
 - SNPA14 — One Overview Code row lists the repositories and opens the same project's Code tab.
 - SNPA16 — An Overview step opens the named task or change sheet on its project's Board.
-- SNPA+1 — A Settings Overview Mate card opens its own Draft where that answers, else its Preview, and offers no draft while neither answers.
+- SNPA17 — A Settings Overview Mate card opens its own Draft where that answers, else its Preview, and offers no draft while neither answers.

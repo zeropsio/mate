@@ -551,7 +551,7 @@ it("ZV437: A running host stays open while HQ reads the accepted version and onl
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | stage: STOP_WORDS[2], → stage: "Stage",
-it("ZV557: An address group reads the stop's ladder word; Stage reads Merged [d_db1637e1]", () => {
+it("ZV557: A place row and an address group read the stop's ladder word; Stage reads Merged [d_db1637e1]", () => {
   const addresses = appAddresses({
     places: [stage, production],
     mates: [wren],
@@ -568,4 +568,6 @@ it("ZV557: An address group reads the stop's ladder word; Stage reads Merged [d_
     "Merged",
     "Live",
   ]);
+  // The Overview's place rows name their stop by PHASE_WORDS[kind] (settingsNext PlacesView's PlaceMark).
+  expect([PHASE_WORDS.stage, PHASE_WORDS.production]).toEqual(["Merged", "Live"]);
 });

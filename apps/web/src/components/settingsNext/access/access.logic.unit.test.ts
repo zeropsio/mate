@@ -201,7 +201,7 @@ it("SNX11: Access waits for the request read and people together so existing req
 });
 
 // witness: apps/web/src/components/settingsNext/access/AccessView.tsx | panel={panel.merging.canChange ? merging : undefined} → panel={undefined}
-it("SNX+1: Who merges and releases unfolds its choices in place under its row for those who may change them, opening no dialog.", async () => {
+it("SNX12: Who merges and releases unfolds its choices in place under its row for those who may change them, opening no dialog.", async () => {
   const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
     configurable: true,

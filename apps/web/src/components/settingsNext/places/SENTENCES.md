@@ -1,4 +1,4 @@
-next: SNL10
+next: SNL13
 
 - SNL1 — Settings renders Production and Stage standing in the place owner's words.
 - SNL2 — Places offers Stage setup and Draft settings changes only to people who can change the project structure.
@@ -8,6 +8,6 @@ next: SNL10
 - SNL7 — A Stage's version opens that Stage in the preview window.
 - SNL9 — A place's live address opens its site only while its service answers, as the navigation opens it; breaks: Settings opens the site of a stopped service that answers nothing
 - SNL8 — A pending domain opens its records on the place's Addresses page, while a live domain opens its site.
-- SNL+1 — A place's Overview block lists its first two addresses with its own domains first, counts the rest, and offers putting it on a domain only once its addresses are read without one and only to a reader whose role reads the project.
-- SNL+2 — A place and its Addresses and Vault pages open from its Zerops project, the id every door that opens them knows, while HQ's environment id differs; breaks: on production every place's Addresses and Vault page reads forever
-- SNL+3 — A place's Addresses or Vault page waits only while the places are read, says when they could not be read, and says the place is not here once they are read without it; breaks: a link to a hidden or deleted place reads forever
+- SNL10 — A place's Overview block lists its first two addresses with its own domains first, counts the rest, and offers putting it on a domain only once its addresses are read without one and only to a reader whose role reads the project.
+- SNL11 — A place and its Addresses and Vault pages open from its Zerops project, the id every door that opens them knows, while HQ's environment id differs; breaks: on production every place's Addresses and Vault page reads forever
+- SNL12 — A place's Addresses or Vault page waits only while the places are read, says when they could not be read, and says the place is not here once they are read without it; breaks: a link to a hidden or deleted place reads forever

@@ -196,7 +196,7 @@ it("SNL9: A place's live address opens its site only while its service answers, 
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | offerDomain: opens && read?.state === "ready" && read.domains.length === 0, → offerDomain: read?.state === "ready" && read.domains.length === 0,
-it("SNL+1: A place's Overview block lists its first two addresses with its own domains first, counts the rest, and offers putting it on a domain only once its addresses are read without one and only to a reader whose role reads the project.", () => {
+it("SNL10: A place's Overview block lists its first two addresses with its own domains first, counts the rest, and offers putting it on a domain only once its addresses are read without one and only to a reader whose role reads the project.", () => {
   const address = (host: string, ownDomain: boolean) => ({
     service: "app",
     serviceId: "app",
@@ -241,7 +241,7 @@ const listed = [
 ];
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | rows.find((row) => placeKey(row) === place) → rows.find((row) => row.id === place)
-it("SNL+2: A place and its Addresses and Vault pages open from its Zerops project, the id every door that opens them knows, while HQ's environment id differs; breaks: on production every place's Addresses and Vault page reads forever", () => {
+it("SNL11: A place and its Addresses and Vault pages open from its Zerops project, the id every door that opens them knows, while HQ's environment id differs; breaks: on production every place's Addresses and Vault page reads forever", () => {
   const [prod, gitStage] = listed;
   expect(placeOf(listed, "zerops-prod")).toBe(prod);
   expect(placeOf(listed, "hq-env-git-stage")).toBe(gitStage);
@@ -253,7 +253,7 @@ it("SNL+2: A place and its Addresses and Vault pages open from its Zerops projec
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (read === "reading" && row === undefined) return { kind: "reading" } as const; → if (row === undefined) return { kind: "reading" } as const;
-it("SNL+3: A place's Addresses or Vault page waits only while the places are read, says when they could not be read, and says the place is not here once they are read without it; breaks: a link to a hidden or deleted place reads forever", () => {
+it("SNL12: A place's Addresses or Vault page waits only while the places are read, says when they could not be read, and says the place is not here once they are read without it; breaks: a link to a hidden or deleted place reads forever", () => {
   expect(placeSubPage("reading", [], "zerops-prod").kind).toBe("reading");
   expect(placeSubPage("unavailable", [], "zerops-prod").kind).toBe("unavailable");
   expect(placeSubPage("known", listed, "zerops-deleted").kind).toBe("missing");

@@ -251,7 +251,7 @@ it("SNPA16: An Overview step opens the named task or change sheet on its project
 });
 
 // witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | (address) => address.mate?.projectId === mateProjectId && offered(address), → (address) => address.mate?.projectId === mateProjectId,
-it("SNPA+1: A Settings Overview Mate card opens its own Draft where that answers, else its Preview, and offers no draft while neither answers.", () => {
+it("SNPA17: A Settings Overview Mate card opens its own Draft where that answers, else its Preview, and offers no draft while neither answers.", () => {
   const address = (kind: string, projectId: string, answers: string, host: string) =>
     ({
       kind,

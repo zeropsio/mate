@@ -70,7 +70,7 @@ it("PCO4: A connected Code row shows the age of its recorded push.", async () =>
 });
 
 // witness: apps/web/src/components/settingsNext/code/code.logic.ts | query: { view: "changes" }, → query: {},
-it("PCO+1: Every Code row leads to its repository in our Git, on Changes while the Mates' changes are open there, and its line counts them by standing.", async () => {
+it("PCO5: Every Code row leads to its repository in our Git, on Changes while the Mates' changes are open there, and its line counts them by standing.", async () => {
   expect(codeRowOpens(undefined)).toEqual({ query: {}, changes: undefined });
   expect(codeRowOpens({ open: 1, words: "Waiting for review" })).toEqual({
     query: { view: "changes" },
@@ -98,7 +98,7 @@ it("PCO+1: Every Code row leads to its repository in our Git, on Changes while t
 });
 
 // witness: apps/web/src/components/settingsNext/code/CodeSection.tsx | render={<RepositoryPageLink groupId={groupId} query={opens.query} repo={entry.name} />} → control={connect} render={<RepositoryPageLink groupId={groupId} query={opens.query} repo={entry.name} />}
-it("PCO+2: A Code row's Connect or Reconnect stands beside the row's way to its repository, never inside it.", async () => {
+it("PCO6: A Code row's Connect or Reconnect stands beside the row's way to its repository, never inside it.", async () => {
   const container = await renderCode();
   try {
     const rows = [...container.querySelectorAll('[data-zerops-surface="project-code"] li')];

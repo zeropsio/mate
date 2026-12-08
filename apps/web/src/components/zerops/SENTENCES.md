@@ -1,4 +1,4 @@
-next: MN523
+next: MN524
 
 - MN520 — Every HQ standing that once had its own phrase stands in one work cell, and the review sheet's title, the strip's word and the Mate row's title are that cell's word; breaks: the review sheet says Conflicts with main while the strip says clashes with main
 - MN505 — A Backlog task's Take lists under each of the reader's Mates only its crews that can be given a task now, is a plain press only for one Mate with none, and every crew it lists starts with the values its menu says, the crew that ran last's; breaks: Take offers a crew with no lead or at work, hides a free one, or a crew starts with values the menu did not say
@@ -308,4 +308,4 @@ next: MN523
 - MN516 — Tabs a colleague's role does not open stay stored and undrawn: the panel shows the first tab their role opens, and a Basic-user colleague is shown the terminal; breaks: a Read-only colleague's panel opens on the container's terminal, or closing it loses the Mate's person's tabs
 - MN517 — A press on a Draft opens the Draft's preview for a Basic-user colleague and its address for a Read-only one, whose role starts nothing in the container; breaks: a Read-only colleague's press starts the preview the Mate refuses
 - MN519 — For one Stage still serving its previous merge while the next one builds, Places, the Overview and the project's addresses write the running version's one label, and Places and the Overview say the one standing the Stage standing owner gives; breaks: one surface names the building commit or words the Stage on its own
-- MN+1 — The Board's address opens its Task sources page in `?sub=sources` and one source's form in `&source=<kind>`, a kind it does not know leaving the list, and no work's sheet stands over either; breaks: a pasted form address opens the Board's lanes, or an unknown kind opens an empty form
+- MN523 — The Board's address opens its Task sources page in `?sub=sources` and one source's form in `&source=<kind>`, a kind it does not know leaving the list, and no work's sheet stands over either; breaks: a pasted form address opens the Board's lanes, or an unknown kind opens an empty form
