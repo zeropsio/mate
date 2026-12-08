@@ -19,7 +19,6 @@ import { blockingHolds, changeReference } from "./baseNote.ts";
 import { failureWords } from "./buildWords.ts";
 import { workPhase } from "./phaseWords.ts";
 import {
-  changeNextActor,
   changePastActor,
   changeStatusWord,
   changeWorkStatus,
@@ -32,6 +31,7 @@ import {
 } from "./changeStatus.ts";
 import { type FlowPullRequest, type MateFlowChange } from "./projectFlow.ts";
 import { changeWorkTitle } from "./work/workTitle.ts";
+import { changeWorkPeople, workNamed, type ChangeWorkPeople } from "./work/workCard.ts";
 import { changePressWords, type AskToMergeWords } from "./applicationLadder.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import {
@@ -112,12 +112,14 @@ export interface ChangeStandingLine extends StandingFacts {
   readonly button?: RowButton | undefined;
   readonly askToMerge?: StandingSheetWords["askToMerge"];
   readonly move?: string | undefined;
+  /** Who it names, from HQ's facts and the reader's presses (`changeWorkPeople`): its Board row's lead. */
+  readonly people: ChangeWorkPeople;
 }
 
 type NextReader = Pick<StandingReader, "mateName" | "userId" | "person">;
 
 export function newerWorkTitle(next: HqChangeNext | null | undefined, reader: NextReader) {
-  const actor = changeNextActor(next, reader);
+  const actor = workNamed(next, reader);
   return actor === undefined
     ? "There is newer work"
     : `${capital(actor.name)} ${actor.plural ? "have" : "has"} newer work`;
@@ -141,10 +143,14 @@ function capital(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/**
+ * Whom a line names as able to merge: the people HQ names next to merge, else everyone HQ says
+ * can merge (`mergeCandidates`, the author's ask list), else any merger.
+ */
 function mergeRecipient(change: ChangeStandingFacts, reader: StandingReader): string {
   const next = change.next?.move === "merge" ? change.next : undefined;
   const who = Array.isArray(next?.who) ? next.who : (change.mergeCandidates ?? next?.who);
-  return changeNextActor({ move: "merge", who: who ?? null }, reader)?.name ?? "a merger";
+  return workNamed({ move: "merge", who: who ?? null }, reader)?.name ?? "a merger";
 }
 
 /** Name the next move where HQ gives a reader, a Mate, or a stage holder. */
@@ -160,7 +166,7 @@ export function changeNextWords(
   const holder = previewStageHolder(next, change.repo);
   if (holder !== undefined) return `Waits for ${holder} on the Preview stage`;
   if (next.who === "mergers" && next.move === "merge") return "Waits for a merger";
-  const actor = changeNextActor(next, reader);
+  const actor = workNamed(next, reader);
   const move = moveWords[next.move];
   if (actor === undefined || move === undefined) return undefined;
   const name = capital(actor.name);
@@ -179,9 +185,13 @@ export function changeStandingWords(
   const author = authorId == null ? undefined : reader.person(authorId);
   const isAuthor = authorId != null && authorId === reader.userId;
   const authorSubject = isAuthor ? "You" : (author ?? "The author");
-  const actor = change.next?.move === "accept" ? changeNextActor(change.next, reader) : undefined;
+  const named = workNamed(change.next, reader);
+  const accepts = change.next?.move === "accept" ? named : undefined;
   const accept =
-    actor === undefined || actor.name === "you" ? "Accept" : `${capital(actor.name)}'s Accept`;
+    accepts === undefined || accepts.name === "you"
+      ? "Accept"
+      : `${capital(accepts.name)}'s Accept`;
+  const describes = change.next?.move === "describe" ? named : undefined;
   const version = change.acceptedVersion;
   const acceptor =
     version?.byRule === true ? undefined : changePastActor(version?.acceptedBy, reader);
@@ -196,6 +206,13 @@ export function changeStandingWords(
     acceptedVersion,
     newerWork: `New work since ${acceptor === undefined ? "Accept" : `${acceptor} accepted it`}`,
     ready: `${accept} puts this version on the Preview.`,
+    /** Whom HQ asks to describe the work, as a line names them. */
+    describer: describes?.name,
+    /** Said while the work has no description, naming whom HQ asks to describe it. */
+    undescribed:
+      describes === undefined
+        ? "This work has no description yet."
+        : `${capital(describes.name)} ${describes.plural ? "have" : "has"} not described this work yet.`,
     /** Said beside an Accept press while the chat that holds the Draft works. */
     chatWorking:
       holder?.working === true
@@ -273,6 +290,15 @@ export function changeStandingLine(
       : changeWorkTitle(change);
   const github = change.pullRequest;
   const readerWords = changeStandingWords(change, row, reader);
+  const people = changeWorkPeople(
+    change,
+    {
+      accept: row.presses.includes("accept") || row.presses.includes("accept-merge"),
+      merge: row.presses.includes("merge"),
+      waits: step.waits,
+    },
+    reader,
+  );
   const words =
     standing?.draft == null && standing?.change == null && step.cell !== "C12"
       ? undefined
@@ -304,6 +330,7 @@ export function changeStandingLine(
     button: canViewChange(row, change) ? standingButton(row, words) : undefined,
     askToMerge: words?.askToMerge,
     move: move === undefined ? undefined : changePressWords(move, reader).label,
+    people,
   };
 }
 

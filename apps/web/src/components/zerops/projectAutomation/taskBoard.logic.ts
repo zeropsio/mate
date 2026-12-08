@@ -1097,7 +1097,7 @@ export type TaskGlyph =
 /**
  * What leads a row: who holds the work now. The Mate that has it, wearing the task's state — at
  * work, asking, or at rest — a pool Mate or the Mate a person took it into (the work is the
- * Mate's); the person whose move a change waits on (`changeHolder`); a seat that waits for a role
+ * Mate's); the person whose move a change waits on (`changeRowHolder`); a seat that waits for a role
  * (any merger, an Owner or Admin), named on hover; or, while nobody holds it — queued, waiting for
  * other tasks, merged, live or ended — its own mark for how it stands (`TaskGlyph`).
  */

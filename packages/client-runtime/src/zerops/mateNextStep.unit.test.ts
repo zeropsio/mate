@@ -24,7 +24,7 @@ const reader = {
   clock: (iso: string) => iso.slice(11, 16),
 };
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | if (who === "mate") return { name: reader.mateName, plural: false }; → if (who === "mate") return undefined;
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | if (who === "mate") return { who: { kind: "mate" }, name: reader.mateName, plural: false }; → if (who === "mate") return undefined;
 it("ZV382: A colleague who cannot stop a Draft's running Preview build sees its build standing in place of the author's name", () => {
   const change = { ...standingLiterals.acceptingBuildingReader, repo: "app", authorUserId: "dana" };
   const colleague = { ...reader, userId: "ada", person: () => "Dana" };

@@ -8,12 +8,10 @@ import { workSection } from "../board/taskLife.logic";
 import { workRungTone, type WorkRungTone } from "@t3tools/client-runtime/zerops/work/workLadder";
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
-  changeHolder,
   changeNextWords,
   changeWorkStatus,
   flowStandingLine,
   flowWorkStep,
-  type ChangeHolder,
   type ChangePlacement,
   type ChangeStandingLine,
   type ChangeStatus,
@@ -23,9 +21,27 @@ import {
   unnamedStandingReader,
 } from "@t3tools/client-runtime/zerops";
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
+import type { ProcessWho } from "@t3tools/client-runtime/zerops/work/processSteps";
 
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
+
+/** Its line's holder (`changeWorkPeople`) as a row's lead draws them: the reader as "you". */
+export function changeRowHolder(
+  holder: ProcessWho,
+  reader: { readonly userId?: string | undefined },
+): BoardChangeRow["holder"] {
+  switch (holder.kind) {
+    case "mate":
+      return holder;
+    case "role":
+      return { kind: "nobody", words: `Waits for ${holder.words}` };
+    case "person": {
+      const { id, name } = holder.person;
+      return { kind: "person", userId: id, name: id === reader.userId ? "you" : name };
+    }
+  }
+}
 
 export interface BoardChangeRow {
   readonly pull: FlowPullRequest;
@@ -33,8 +49,14 @@ export interface BoardChangeRow {
   readonly title: string;
   /** The Work section HQ stands it in: the lane it stands in. */
   readonly state: WorkState;
-  /** Who holds its move now (`changeHolder`): its row's lead. */
-  readonly holder: ChangeHolder;
+  /**
+   * Who holds its move now, its row's lead: a person (the reader, `name` "you"), its Mate, or
+   * nobody — work that merged, went live or ended, or a move a role holds (`words`).
+   */
+  readonly holder:
+    | { readonly kind: "person"; readonly userId: string; readonly name: string }
+    | { readonly kind: "mate" }
+    | { readonly kind: "nobody"; readonly words?: string };
   readonly who: string;
   /**
    * Its number as every lane says it: "#8", or "docs #8" where another row of the Board has the
@@ -162,7 +184,7 @@ export function overviewSections(input: {
         pull,
         title: changeWorkTitle(pull),
         state,
-        holder: changeHolder({ next: pull.next, state: step.state }, reader, asks),
+        holder: changeRowHolder(line.people.holder, reader),
         who,
         numberLabel: `#${pull.number}`,
         status: line.status,

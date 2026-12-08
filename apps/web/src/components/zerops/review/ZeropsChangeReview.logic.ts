@@ -5,7 +5,6 @@ import {
   BUILD_PHASE_WORDS,
   buildStepWords,
   buildWords,
-  changeNextActor,
   changeNextWords,
   changeMerger,
   changeNoticeWords,
@@ -332,12 +331,7 @@ export function changeSheetVerdict(
   const failure = failedParts(parts);
   const failureLine = failure !== "" ? `${failure} ` : "";
   const next = changeNextWords(change, reader);
-  const describes =
-    change.next?.move === "describe" ? changeNextActor(change.next, reader) : undefined;
-  const undescribed =
-    describes === undefined
-      ? "This work has no description yet."
-      : `${describes.name} ${describes.plural ? "have" : "has"} not described this work yet.`;
+  const { undescribed, describer } = readerWords;
   const builtOnDropped = `Built on ${base}, which was dropped. This ${work} still contains the base's work.`;
   const rebuildProgress = () => {
     const state = status.build;
@@ -407,7 +401,7 @@ export function changeSheetVerdict(
   }
   switch (cell) {
     case "D1":
-      return sheet({ body: undescribed, ...(describes === undefined ? {} : { whySaid: true }) });
+      return sheet({ body: undescribed, ...(describer === undefined ? {} : { whySaid: true }) });
     case "D2":
     case "D3":
     case "D4":

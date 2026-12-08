@@ -37,7 +37,6 @@ import type { ProcessPerson } from "@t3tools/client-runtime/zerops/work/processS
 import {
   carryingRelease,
   changeAccepted,
-  changeWorkPeople,
   draftAccepts,
   openedPullRequest,
   workStage,
@@ -569,36 +568,23 @@ function personOf(id: string, reader: StandingReader): ProcessPerson {
 /**
  * What a change's work card draws, from HQ's facts: where its work stands, who accepted it and
  * when, its Preview check, who merges it, when it reached main and the release it went out in.
- * Who it names is `changeWorkPeople`', which its sheet reads too.
+ * Who it names is its standing line's (`changeWorkPeople`), which its sheet reads too.
  */
 function changeWork(
   change: WorkChangeSource,
-  { presses, step }: Pick<ChangeStandingLine, "presses" | "step">,
+  { people, presses, step }: Pick<ChangeStandingLine, "people" | "presses" | "step">,
   reader: StandingReader,
   builtMs: number | undefined,
   ladder: ChangePlacement["ladder"],
 ): ChangeWork {
   // Where its work stands is the Work step's (`workStep`), read once.
   const work = step.state;
-  const {
-    reader: you,
-    owner,
-    merger,
-    holder,
-  } = changeWorkPeople(
-    change,
-    {
-      accept: presses.includes("accept") || presses.includes("accept-merge"),
-      merge: presses.includes("merge"),
-      waits: step.waits,
-    },
-    reader,
-  );
+  const { reader: you, owner, merger, holder } = people;
   const accepted = changeAccepted(change, (id) => personOf(id, reader));
   const pullRequest = openedPullRequest(change.pullRequest);
   const stage = workStage(change.work);
   const taskId = change.task?.id;
-  // What stops it short of its merge, as HQ's step and Work ask say it, the reader's step or its owner's.
+  // What stops it short of its merge, as HQ's step and Work ask say it, as the step of whose move it is.
   const hold = workHold(step, change.work?.ask, { mateName: reader.mateName, who: holder });
   return {
     reader: you,

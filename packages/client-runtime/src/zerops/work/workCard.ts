@@ -11,7 +11,6 @@ import type { HqChange, HqChangeNext, HqChangePress } from "@t3tools/shared/hqCh
 import type { HqWork, HqWorkAsk, HqWorkReach, HqWorkState } from "@t3tools/shared/hqWork";
 
 import type { PressContext } from "../applicationLadder.ts";
-import { changeNextActor, ROLE_ACTORS } from "../changeStatus.ts";
 import { firstAcceptOf, offeredPressWords } from "./changeReviewOffers.ts";
 import { chatDraftlessWork, type MateWorkLine } from "../mateWork.ts";
 import type { StandingReader } from "../standingReader.ts";
@@ -328,23 +327,74 @@ export function workHold(
   };
 }
 
-/** Who a change's card and its sheet name, read once from HQ's facts (`changeWorkPeople`). */
+/** The roles HQ names in place of people, as a line names them. */
+const ROLE_ACTORS = {
+  mergers: "a merger",
+  "structure-writers": "an Owner or Admin",
+} as const;
+
+const PEOPLE = new Intl.ListFormat("en", { type: "disjunction" });
+
+/** Whom HQ names for a change's next move (`workNamed`). */
+export interface WorkNamed {
+  /**
+   * Whose move it is: the reader where HQ names them among others, else its first person; its
+   * Mate; a role.
+   */
+  readonly who: ProcessWho;
+  /** How a line names them all: "you", "Rhea or Ivo", the Mate's name, "a merger". */
+  readonly name: string;
+  /** Whether the line's verb takes them as many ("you" included). */
+  readonly plural: boolean;
+}
+
+/**
+ * Whom HQ names for a change's next move, the one reading of its `next.who`: people by their user
+ * ids, the change's Mate, or a role (any merger, an Owner or Admin). None where HQ names nobody.
+ */
+export function workNamed(
+  next: HqChangeNext | null | undefined,
+  reader: Pick<StandingReader, "mateName" | "userId" | "person">,
+): WorkNamed | undefined {
+  const who = next?.who;
+  if (who == null) return undefined;
+  if (who === "mate") return { who: { kind: "mate" }, name: reader.mateName, plural: false };
+  if (who === "mergers" || who === "structure-writers")
+    return {
+      who: { kind: "role", words: ROLE_ACTORS[who] },
+      name: ROLE_ACTORS[who],
+      plural: false,
+    };
+  const { userId } = reader;
+  const id = userId !== undefined && who.includes(userId) ? userId : who[0];
+  if (id === undefined) return undefined;
+  const nameOf = (each: string) => reader.person(each) ?? "a teammate";
+  const names = who.map((each) => (each === userId ? "you" : nameOf(each)));
+  return {
+    who: { kind: "person", person: { id, name: nameOf(id) } },
+    name: PEOPLE.format(names),
+    plural: names.length > 1 || names[0] === "you",
+  };
+}
+
+/** Who a change's surfaces name, read once from HQ's facts (`changeWorkPeople`). */
 export interface ChangeWorkPeople {
   readonly reader: ProcessPerson;
   /** Who accepts its Draft: always a person. */
   readonly owner: ProcessPerson;
   /** Who merges it once checked. */
   readonly merger: ProcessWho;
-  /** Whose step a hold is (`workHold`'s `who`). */
+  /** Whose move it is now: a hold's step (`workHold`'s `who`) and the Board row's lead. */
   readonly holder: ProcessWho;
 }
 
 /**
- * Who a change's card and its sheet name, from HQ's facts and what HQ offers the reader. The
- * reader where HQ offers them the step (Accept, Merge) or gives them the turn; else whom HQ names
- * next: a person by their user id, the change's Mate as the Mate, a role (any merger, an Owner or
- * Admin) by its words. The author owns the change. With no author, the Accept offer or person HQ
- * names supplies the owner. Its merger and the reader's offer can differ from its owner.
+ * Who a change's card, its sheet, its standing line and its Board row name, from HQ's facts and
+ * what HQ offers the reader. Its move is the reader's where HQ offers them the step (Accept,
+ * Merge) or waits on them; else whom HQ names next (`workNamed`); else its Mate's, whose work it
+ * is, never its author's where HQ did not name them. The author owns the change. With no author,
+ * the Accept offer or person HQ names supplies the owner. Its merger and the reader's offer can
+ * differ from its owner.
  */
 export function changeWorkPeople(
   change: {
@@ -359,29 +409,19 @@ export function changeWorkPeople(
     reader.userId === undefined
       ? { id: "", name: PROCESS_STEP_WORDS.you }
       : { id: reader.userId, name: reader.person(reader.userId) ?? PROCESS_STEP_WORDS.you };
-  const who = change.next?.who;
-  const named: ProcessWho | undefined = Array.isArray(who)
-    ? who[0] === undefined
-      ? undefined
-      : { kind: "person", person: personOf(who[0]) }
-    : who === "mate"
-      ? { kind: "mate" }
-      : who === "mergers" || who === "structure-writers"
-        ? { kind: "role", words: changeNextActor(change.next, reader)?.name ?? who }
-        : undefined;
+  const named = workNamed(change.next, reader);
   const author =
     typeof change.authorUserId === "string" ? personOf(change.authorUserId) : undefined;
-  const owner = author ?? (offers.accept || named?.kind !== "person" ? you : named.person);
+  const owner = author ?? (offers.accept || named?.who.kind !== "person" ? you : named.who.person);
   // Only HQ names the merger: the reader where it offers them Merge, whom it names next to merge,
   // else the role. A merge candidate or the author would be a person HQ never asked.
+  const mergeNamed = change.next?.move === "merge" ? named : undefined;
   const merger: ProcessWho = offers.merge
     ? { kind: "person", person: you }
-    : change.next?.move === "merge" && named !== undefined
-      ? named
-      : { kind: "role", words: ROLE_ACTORS.mergers };
+    : (mergeNamed?.who ?? { kind: "role", words: ROLE_ACTORS.mergers });
   const holder: ProcessWho = offers.waits
     ? { kind: "person", person: you }
-    : (named ?? { kind: "person", person: owner });
+    : (named?.who ?? { kind: "mate" });
   return { reader: you, owner, merger, holder };
 }
 

@@ -19,7 +19,6 @@ const PLACES = { draft: "Draft", preview: "Preview", stage: "Stage", production:
  */
 import { type AppIntakeRead, type TaskSourceSettingValue } from "@t3tools/client-runtime/data";
 import {
-  changeHolder,
   changeNextWords,
   type ChangeStatus,
   type LiveVersion,
@@ -41,7 +40,11 @@ import type { SourceControls } from "~/components/zerops/projectAutomation/board
 import { PlusIcon } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { Dialog } from "~/components/ui/dialog";
-import type { BoardChangeRow } from "~/components/zerops/projectAutomation/boardChanges.logic";
+import {
+  changeRowHolder,
+  type BoardChangeRow,
+} from "~/components/zerops/projectAutomation/boardChanges.logic";
+import { changeWorkPeople } from "@t3tools/client-runtime/zerops/work/workCard";
 import type {
   BoardChangesView,
   BoardVerbs,
@@ -1887,7 +1890,7 @@ const ONE_WAITING_CHANGE: BoardChangesView = {
  * waiting for any merger, and a change that conflicts with main. Not started: the queue and a task
  * that waits for another. Merged and Live: work nothing more is asked of. Done: work that ended
  * without its code reaching main. Who holds each change is the client layer's answer
- * (`changeHolder`) to what HQ names next.
+ * (`changeWorkPeople`) to what HQ names next.
  */
 const grammarChange = (input: {
   readonly number: number;
@@ -1922,11 +1925,17 @@ const grammarChange = (input: {
     },
     title: input.title,
     state: input.state,
-    holder: changeHolder(
-      { next: input.next, state: input.state },
-      { userId: ME, person: (id) => PEOPLE[id] },
-      input.asks !== undefined,
-    ),
+    // Merged and live work holds nobody, as the Board's landed rows say (`overviewSections`).
+    holder: merged
+      ? { kind: "nobody" }
+      : changeRowHolder(
+          changeWorkPeople(
+            { next: input.next },
+            { accept: false, merge: false, waits: input.asks !== undefined },
+            { userId: ME, person: (id) => PEOPLE[id], mateName: faceOf(input.mate)?.name ?? "" },
+          ).holder,
+          { userId: ME },
+        ),
     who: input.who,
     numberLabel: `#${String(input.number)}`,
     status: {

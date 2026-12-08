@@ -577,7 +577,7 @@ it("WSA135: A Draft's sheet lists its check by the phases its build reported, in
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |         ? { kind: "role", words: changeNextActor(change.next, reader)?.name ?? who } →         ? { kind: "person", person: personOf(changeNextActor(change.next, reader)?.name ?? who) }
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |       who: { kind: "role", words: ROLE_ACTORS[who] }, →       who: { kind: "person", person: { id: who, name: ROLE_ACTORS[who] } },
 it("WSA118: A change's card and sheet name as a person only a person HQ names: the Mate HQ names next stands as the Mate, a role HQ names (any merger, an Owner or Admin) by its words, and the Draft's owner stays a person; breaks: \"an Owner or Admin\" or the Mate wears a person's letter avatar on the Merge or hold row", () => {
   const people = { person: (id: string) => (id === "rhea" ? "Rhea" : undefined) };
   const standingReader = { mateName: "Opal", userId: "dana", ...people };
@@ -733,7 +733,7 @@ it("WSA139: A numbered work card is headed by the work's title and its number in
   }
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |       : { kind: "role", words: ROLE_ACTORS.mergers }; →       : { kind: "person", person: owner };
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     : (mergeNamed?.who ?? { kind: "role", words: ROLE_ACTORS.mergers }); →     : (mergeNamed?.who ?? { kind: "person", person: owner });
 it("WSA142: A checked change names as its merger only the reader HQ offers Merge or the person HQ names next to merge; with neither it waits on a merger, never on a merge candidate or its author; breaks: Dana's card reads Waits on Rhea, a person HQ never asked to merge it", () => {
   const word = (merge: boolean, next: HqChangeNext | null) => {
     const change = { authorUserId: "rhea", next, mergeCandidates: ["sam"] };
@@ -833,5 +833,35 @@ it("WSA145: A crew's work card names its crew after its title while the crew pla
     ["Thank each guest by name", "Night crew"],
     ["Night crew", undefined],
     ["Thank each guest by name", "Night crew"],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     : (named?.who ?? { kind: "mate" }); →     : (named?.who ?? { kind: "person", person: owner });
+it("WSA+1: A change's move is held by the reader where HQ waits on them, else by whom HQ names next — the reader where it names them among others — else by its Mate, never by its author where HQ named nobody; breaks: a Board row leads with the author's face over a Draft its Mate is still building, or with a colleague's face where the move is the reader's", () => {
+  const standingReader = {
+    mateName: "Opal",
+    userId: "dana",
+    person: (id: string) => ({ dana: "Dana", rhea: "Rhea", ivo: "Ivo" })[id],
+  };
+  const holder = (next: HqChangeNext | null, waits = false) =>
+    changeWorkPeople(
+      { next, authorUserId: "rhea" },
+      { accept: false, merge: false, waits },
+      standingReader,
+    ).holder;
+  expect([
+    holder({ who: ["rhea"], move: "accept" }, true),
+    holder({ who: ["rhea"], move: "accept" }),
+    holder({ who: ["ivo", "dana"], move: "merge" }),
+    holder({ who: "mate", move: "describe" }),
+    holder(null),
+    holder({ who: "mergers", move: "merge" }),
+  ]).toEqual([
+    { kind: "person", person: { id: "dana", name: "Dana" } },
+    { kind: "person", person: { id: "rhea", name: "Rhea" } },
+    { kind: "person", person: { id: "dana", name: "Dana" } },
+    { kind: "mate" },
+    { kind: "mate" },
+    { kind: "role", words: "a merger" },
   ]);
 });

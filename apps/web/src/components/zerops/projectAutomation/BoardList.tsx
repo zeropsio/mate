@@ -2,7 +2,7 @@
  * The Board's rows, on its page: its lanes, one per stop of the work, plain, each led by its
  * heading, on the page's one left edge. Every piece of work is one row in one grammar, a task and
  * the Draft it made alike: who holds it now — a Mate's face, a person's avatar — else the glyph of
- * the phase it stands in (`rowLead`, `changeHolder`), its title, change number, state, and a press
+ * the phase it stands in (`rowLead`, `changeRowHolder`), its title, change number, state, and a press
  * where the Board offers one
  * (`rowLook`). What waits on the reader ends its row in the needs-you dot, in its stop's lane; Needs
  * you is the menu's list. The keyboard walks every row (↑ ↓ or j k): Enter opens a task's panel or a
