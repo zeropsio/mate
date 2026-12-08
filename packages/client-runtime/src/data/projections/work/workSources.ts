@@ -1,8 +1,8 @@
 /**
  * What a change's work reads beside its own records, each answered once in the store: where its
  * application places it (its Mate's Previews, the ladder, the environments), the application's
- * next release and how far it is on its way,. The work
- * door's `workReading` reads them, as do the change's sheet and the Board through their hooks.
+ * next release and how far it is on its way. The work door's `workReading` reads them, as do the
+ * change's sheet and the Board through their hooks.
  *
  * @module data/projections/work/workSources
  */
