@@ -7,8 +7,10 @@ import { Crumbs, type Crumb } from "~/components/zerops/system";
 import { mateSettingsLocation } from "./mates/mates.logic";
 import {
   placeLocation,
+  repositoryLocation,
   type MateSubPage,
   type PlaceSubPage,
+  type RepositoryQuery,
   type SettingsSearch,
 } from "./settingsNext.logic";
 
@@ -57,6 +59,20 @@ export function MatePageLink({
   readonly sub: MateSubPage;
 }) {
   return <Link {...anchor} {...mateSettingsLocation(groupId, mate, sub)} />;
+}
+
+/** A row's way to a repository's page in our Git under the Code tab; a row renders it as its anchor. */
+export function RepositoryPageLink({
+  groupId,
+  repo,
+  query,
+  ...anchor
+}: AnchorProps & {
+  readonly groupId: string;
+  readonly repo: string;
+  readonly query?: RepositoryQuery;
+}) {
+  return <Link {...anchor} {...repositoryLocation(groupId, repo, query)} />;
 }
 
 /**

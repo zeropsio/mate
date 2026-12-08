@@ -140,12 +140,15 @@ export function GitRepoHeading({
   repo,
   actions,
   where,
+  trail,
 }: {
   readonly appId: string;
   readonly project: string;
   readonly repo: string;
   readonly actions?: ReactNode;
   readonly where?: string | undefined;
+  /** The way back where the page stands in another column (Settings › Code); else Git's trail. */
+  readonly trail?: ReactNode;
 }) {
   return (
     <PageHeader
@@ -166,25 +169,27 @@ export function GitRepoHeading({
       }
       title={repo}
       trail={
-        <InPhoneBar>
-          <WorkspaceBreadcrumb ariaLabel="Repository">
-            <WorkspaceBreadcrumbItem>
-              <GitBrowserLink to={{}} tone="muted">
-                Git
-              </GitBrowserLink>
-            </WorkspaceBreadcrumbItem>
-            <WorkspaceBreadcrumbSeparator />
-            <WorkspaceBreadcrumbItem className="min-w-0 shrink">
-              <GitBrowserLink to={{ appId }} tone="muted">
-                {project}
-              </GitBrowserLink>
-            </WorkspaceBreadcrumbItem>
-            <WorkspaceBreadcrumbSeparator />
-            <WorkspaceBreadcrumbItem className="min-w-0 shrink" current>
-              <span className="min-w-0 truncate">{repo}</span>
-            </WorkspaceBreadcrumbItem>
-          </WorkspaceBreadcrumb>
-        </InPhoneBar>
+        trail ?? (
+          <InPhoneBar>
+            <WorkspaceBreadcrumb ariaLabel="Repository">
+              <WorkspaceBreadcrumbItem>
+                <GitBrowserLink to={{}} tone="muted">
+                  Git
+                </GitBrowserLink>
+              </WorkspaceBreadcrumbItem>
+              <WorkspaceBreadcrumbSeparator />
+              <WorkspaceBreadcrumbItem className="min-w-0 shrink">
+                <GitBrowserLink to={{ appId }} tone="muted">
+                  {project}
+                </GitBrowserLink>
+              </WorkspaceBreadcrumbItem>
+              <WorkspaceBreadcrumbSeparator />
+              <WorkspaceBreadcrumbItem className="min-w-0 shrink" current>
+                <span className="min-w-0 truncate">{repo}</span>
+              </WorkspaceBreadcrumbItem>
+            </WorkspaceBreadcrumb>
+          </InPhoneBar>
+        )
       }
     />
   );
@@ -282,10 +287,15 @@ export function GitRepoFrame({
   children,
   onPick,
   onTab,
+  trail,
+  headActions,
 }: {
   readonly appId: string;
   readonly repo: string;
   readonly project: string;
+  readonly trail?: ReactNode;
+  /** The head's own presses where its column offers them (Connect to GitHub…, Reconnect…). */
+  readonly headActions?: ReactNode;
   readonly rev: string | undefined;
   readonly view: GitView;
   readonly home: GitBrowseState<GitHome>;
@@ -314,8 +324,10 @@ export function GitRepoFrame({
             project={project}
             repo={repo}
             where={where}
+            trail={trail}
             actions={
               <div className="flex max-w-36 flex-wrap items-center justify-end gap-2 sm:max-w-none">
+                {headActions}
                 <ClonePopover
                   appId={appId}
                   repo={repo}

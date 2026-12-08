@@ -19,27 +19,15 @@ import {
 import projectCode from "~/design/project-code.flow";
 import { NOW } from "~/design/time.fixtures";
 
-import { codePress, codeReaders, codeRepositories } from "./code.logic";
+import { codePress, codeReaders, codeRepositories, codeRowOpens } from "./code.logic";
 
-// witness: apps/web/src/components/settingsNext/code/code.logic.ts | if (canConnect && state.fix === "connect") → if (state.fix === "connect")
-it("PCO1: Code offers Connect or Reconnect only to Owners and Admins, with a GitHub link where the repository can be opened there.", () => {
+// witness: apps/web/src/components/settingsNext/code/code.logic.ts | if (!canConnect) return null; → if (canConnect === undefined) return null;
+it("PCO1: Code offers Connect or Reconnect only to Owners and Admins, Reconnect only where the repository is on GitHub.", () => {
   const states = [weather, syncing, synced, diverged, tokenRefused].map((repo) =>
     repoState(repo, { apps: null, orgName: undefined, now: NOW }),
   );
-  const writePresses = [
-    { kind: "connect" },
-    { kind: "open", href: "https://github.com/acme/harbor-docs" },
-    { kind: "open", href: "https://github.com/acme/harbor-web" },
-    { kind: "open", href: "https://github.com/acme/harbor-web" },
-    { kind: "reconnect" },
-  ];
-  const readPresses = [
-    null,
-    { kind: "open", href: "https://github.com/acme/harbor-docs" },
-    { kind: "open", href: "https://github.com/acme/harbor-web" },
-    { kind: "open", href: "https://github.com/acme/harbor-web" },
-    { kind: "open", href: "https://github.com/acme/harbor-api" },
-  ];
+  const writePresses = [{ kind: "connect" }, null, null, null, { kind: "reconnect" }];
+  const readPresses = [null, null, null, null, null];
   const cases = [
     { name: "Owner", roleCode: "OWNER", canCreateProjects: true, presses: writePresses },
     { name: "Admin", roleCode: "ADMIN", canCreateProjects: true, presses: writePresses },
@@ -68,33 +56,72 @@ it("PCO2: Code distinguishes a pending repository read from a failed first read 
   });
 });
 
-// witness: apps/web/src/components/settingsNext/code/CodeSection.tsx | externalHref={action.href} → externalHref="https://github.com/acme/harbor-api"
-it("PCO4: A connected Code row opens its recorded GitHub remote from the whole row and shows the age of its recorded push.", async () => {
-  const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+// witness: apps/web/src/components/zerops/gitMirror.logic.ts | const pushed = age === undefined ? undefined : `pushed ${age}`; → const pushed = undefined;
+it("PCO4: A connected Code row shows the age of its recorded push.", async () => {
+  const container = await renderCode();
+  try {
+    const rows = [...container.querySelectorAll('[data-zerops-surface="project-code"] li')];
+    expect(rows.find((row) => row.textContent?.includes("harbor-web"))?.textContent).toContain(
+      "4 minutes ago",
+    );
+  } finally {
+    await unmountCode(container);
+  }
+});
+
+// witness: apps/web/src/components/settingsNext/code/code.logic.ts | query: { view: "changes" }, → query: {},
+it("PCO+1: Every Code row leads to its repository in our Git, on Changes while the Mates' changes are open there, and its line counts them by standing.", async () => {
+  expect(codeRowOpens(undefined)).toEqual({ query: {}, changes: undefined });
+  expect(codeRowOpens({ open: 1, words: "Waiting for review" })).toEqual({
+    query: { view: "changes" },
+    changes: "1 open change · Waiting for review",
+  });
+  expect(codeRowOpens({ open: 3, words: "2 Waiting for review, 1 Failed" })).toEqual({
+    query: { view: "changes" },
+    changes: "3 open changes · 2 Waiting for review, 1 Failed",
+  });
+  const container = await renderCode();
+  try {
+    const links = [
+      ...container.querySelectorAll<HTMLAnchorElement>('[data-zerops-surface="project-code"] li a'),
+    ];
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
+      const url = new URL(link.href, "http://localhost");
+      expect(url.searchParams.get("tab")).toBe("code");
+      expect(link.textContent?.startsWith(url.searchParams.get("repo") ?? "∅")).toBe(true);
+      expect(link.target).not.toBe("_blank");
+    }
+  } finally {
+    await unmountCode(container);
+  }
+});
+
+const roots = new WeakMap<
+  HTMLElement,
+  { unmount: () => void; flag: PropertyDescriptor | undefined }
+>();
+
+async function renderCode() {
+  const flag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
     configurable: true,
     value: true,
   });
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
-  try {
-    await act(() => root.render(stateElement(projectCode, "three-states")));
-    const links = container.querySelectorAll<HTMLAnchorElement>(
-      '[data-zerops-surface="project-code"] li > a',
-    );
-    expect(links).toHaveLength(1);
-    const link = links[0];
-    expect(link?.getAttribute("href")).toBe("https://github.com/acme/harbor-web");
-    expect(link?.target).toBe("_blank");
-    expect(link?.textContent).toContain("4 minutes ago");
-    expect(link?.querySelector("button")).toBeNull();
-  } finally {
-    await act(() => root.unmount());
-    container.remove();
-    if (actFlag) Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", actFlag);
-    else Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-  }
-});
+  roots.set(container, { unmount: () => root.unmount(), flag });
+  await act(() => root.render(stateElement(projectCode, "three-states")));
+  return container;
+}
+
+async function unmountCode(container: HTMLElement) {
+  const held = roots.get(container);
+  await act(() => held?.unmount());
+  container.remove();
+  if (held?.flag) Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", held.flag);
+  else Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+}
 
 // witness: apps/web/src/components/settingsNext/code/code.logic.ts | ? { kind: "public" } → ? { kind: "unlisted", reason: "internal" }
 it("PCO3: Code pairs each Git Stage repository with HQ's reader list, public visibility, or reason the list is unavailable.", () => {

@@ -31,6 +31,7 @@ import {
   placeSubPages,
   projectPageHeader,
   settingsTabs,
+  type RepositoryQuery,
   type SettingsSearch,
   type SettingsTab,
 } from "./settingsNext.logic";
@@ -203,6 +204,24 @@ function ProjectSettings({
   );
 }
 
+/** Where in a repository's page the Code tab stands: the settings keys left out. */
+function repositoryQuery(search: SettingsSearch): RepositoryQuery {
+  const {
+    tab: _tab,
+    place: _place,
+    mate: _mate,
+    sub: _sub,
+    domain: _domain,
+    intent: _intent,
+    mirror: _mirror,
+    repo: _repo,
+    "connect-seen": _seen,
+    github: _github,
+    ...query
+  } = search;
+  return query;
+}
+
 /** The callback belongs to this project tab. Leaving it discards the return. */
 function SettingsCodeTab({
   application,
@@ -242,6 +261,7 @@ function SettingsCodeTab({
       groupId={groupId}
       key={returned?.key}
       projectName={projectName}
+      {...(mirror === undefined ? { repo, query: repositoryQuery(search) } : {})}
     />
   );
 }

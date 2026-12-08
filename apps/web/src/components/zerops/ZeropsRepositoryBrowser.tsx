@@ -71,9 +71,16 @@ export function ZeropsRepositoryBrowser({
   query,
   onNavigate,
   onBack,
+  trail,
+  headActions,
+  hrefOf: hrefIn,
 }: {
   readonly appId: string;
   readonly project: string;
+  /** Where the page stands in another column: its trail, its head's presses, its pages' addresses. */
+  readonly trail?: ReactNode;
+  readonly headActions?: ReactNode;
+  readonly hrefOf?: ((search: GitBrowseSearch) => string) | undefined;
   readonly repository?: GitOverviewRepository | undefined;
   readonly changesFailure?: string | undefined;
   readonly onReadChanges?: (() => void) | undefined;
@@ -140,20 +147,24 @@ export function ZeropsRepositoryBrowser({
   if (state.kind !== "open") {
     return (
       <section className="flex min-w-0 flex-col gap-4" data-zerops-surface="repository-browser">
-        <GitRepoHeading appId={appId} project={project} repo={repo} />
+        <GitRepoHeading appId={appId} project={project} repo={repo} trail={trail} />
         <RepositoryPageEnd state={state} onBack={onBack} />
       </section>
     );
   }
   // The router's own stringifier: a path such as `2024` or `true` reads back as the same string.
-  const hrefOf = (search: GitBrowseSearch) =>
-    `${appBasePath()}/git${defaultStringifySearch({ appId, repo, ...search })}`;
+  const hrefOf =
+    hrefIn ??
+    ((search: GitBrowseSearch) =>
+      `${appBasePath()}/git${defaultStringifySearch({ appId, repo, ...search })}`);
   return (
     <section className="flex min-w-0 flex-col gap-4" data-zerops-surface="repository-browser">
       <GitRepoFrame
         appId={appId}
         repo={repo}
         project={project}
+        trail={trail}
+        headActions={headActions}
         rev={rev}
         view={view}
         home={home.view}

@@ -5,13 +5,16 @@ import { codeRepoLine } from "./code.logic";
 
 export function CodeRepoStatus({
   state,
+  changes,
   readersLine,
 }: {
   readonly state: RepoState;
+  /** The Mates' changes open on it, as our Git words them. */
+  readonly changes?: string | undefined;
   readonly readersLine?: string | undefined;
 }) {
   const { tone, destination, text } = codeRepoLine(state);
-  const details = [text, readersLine].filter((part) => part !== undefined).join(" · ");
+  const details = [changes, text, readersLine].filter((part) => part !== undefined).join(" · ");
   return (
     <>
       {tone === undefined ? null : <Dot className="me-1.5 align-middle" tone={tone} />}
