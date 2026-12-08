@@ -111,6 +111,7 @@ it("ZV438: Retained unattached work stays in the work pill while the address lis
       ...route,
       state: "live" as const,
       answers: "serves" as const,
+      open: true,
     })),
     name: undefined,
     versionKey: undefined,

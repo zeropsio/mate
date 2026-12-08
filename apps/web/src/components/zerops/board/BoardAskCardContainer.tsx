@@ -39,7 +39,7 @@ import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useHqPersonNames, usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useAnsweredAt } from "../../ask/answeredAt";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
-import { useApplicationOfProject } from "~/components/zerops/useGitEnvironmentFormInputs";
+import { useMateRow } from "~/zerops/useMateRow";
 import { useReleaseStanding } from "~/zerops/useAppWork";
 import { boardOf, type BoardRow } from "../projectAutomation/taskBoard.logic";
 import { TaskAskHead, type TaskHeadOf } from "../MateTaskCard";
@@ -132,7 +132,7 @@ function BoardAsk({
   const location = useMateOfEnvironment(environmentId);
   const mateProjectId = location?.projectId ?? mate?.projectId;
   const answered = useBoardAnswered(ask, location?.orgId ?? undefined);
-  const app = useApplicationOfProject(mateProjectId);
+  const app = useMateRow(mateProjectId).application;
   const appId = app?.id ?? null;
   const writes = useBoardTaskWrites(appId);
   const put = useAppTaskPut(appId, requestId);
@@ -339,7 +339,7 @@ function BoardPlan({
   const location = useMateOfEnvironment(environmentId);
   const mateProjectId = location?.projectId ?? mate?.projectId;
   const answered = useBoardAnswered(ask, location?.orgId ?? undefined);
-  const app = useApplicationOfProject(mateProjectId);
+  const app = useMateRow(mateProjectId).application;
   const appId = app?.id ?? null;
   const writes = useBoardTaskWrites(appId);
   const put = useAppTaskPut(appId, requestId);

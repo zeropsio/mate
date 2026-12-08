@@ -1,6 +1,6 @@
 /**
- * The project a Mate's panels show: its application, found the way the origin ask card finds it
- * (the Mate's project in HQ's structure), its places and what goes to production next, and the
+ * The project a Mate's panels show: its application, as the Mate's row holds it
+ * (`mateRow.application`), its places and what goes to production next, and the
  * door to the project's page. A place opens its own page, and the release its review, from the
  * shared components themselves.
  */
@@ -9,7 +9,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
-import { useApplicationOfProject } from "~/components/zerops/useGitEnvironmentFormInputs";
+import { useMateRow } from "~/zerops/useMateRow";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import type { MatePanelProject } from "./MatePanelPlaces";
@@ -22,7 +22,7 @@ export function useMatePanelProject(
   const navigate = useNavigate();
   const mate = useKnownMate(environmentId ?? NO_ENVIRONMENT);
   const location = useMateOfEnvironment(environmentId);
-  const application = useApplicationOfProject(location?.projectId ?? mate?.projectId);
+  const { application } = useMateRow(location?.projectId ?? mate?.projectId);
   const groupId = application?.id;
   const { places, next, groupFlow } = useApplicationPlaces(groupId ?? "");
   const name = application?.name;

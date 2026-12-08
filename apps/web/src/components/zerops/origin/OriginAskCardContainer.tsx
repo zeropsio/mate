@@ -22,7 +22,7 @@ import { useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
-import { useApplicationOfProject } from "~/components/zerops/useGitEnvironmentFormInputs";
+import { useMateRow } from "~/zerops/useMateRow";
 import { useGitMirrorApps } from "~/zerops/useGitMirrorApps";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useOrgOffers } from "~/zerops/useHqOffers";
@@ -93,7 +93,7 @@ function AskCard({
   const { ask, open, repos: asked } = group;
   const mate = useKnownMate(environmentId);
   const location = useMateOfEnvironment(environmentId);
-  const application = useApplicationOfProject(location?.projectId ?? mate?.projectId);
+  const { application } = useMateRow(location?.projectId ?? mate?.projectId);
   const appId = application?.id ?? null;
   const rules = useRepoGovernance(appId);
   const detail = useHqAppDetail(appId);

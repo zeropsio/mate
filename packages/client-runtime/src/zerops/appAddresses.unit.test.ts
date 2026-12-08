@@ -31,9 +31,14 @@ const unreadServices = { services: {}, formatMoment };
 const { stage: stageRead, production: productionRead } = runtimeRead;
 const stageRoute = stageRead.routes[0]!;
 const productionRoute = productionRead.routes[0]!;
-/** A place's doors over its recorded routes: routed live, its service running its deploy. */
+/** A place's doors over its recorded routes: routed live, its service running its deploy, open. */
 const servedDoors = (routes: ReadonlyArray<{ readonly service: string; readonly url: string }>) =>
-  routes.map((route) => ({ ...route, state: "live" as const, answers: "serves" as const }));
+  routes.map((route) => ({
+    ...route,
+    state: "live" as const,
+    answers: "serves" as const,
+    open: true,
+  }));
 
 const activeSha = "13d1c00000000000000000000000000000000000";
 const incomingSha = "e112af0000000000000000000000000000000000";
@@ -520,7 +525,7 @@ it("ZV488: A Preview, Stage or Production address carries the type of the servic
   ).toEqual(["alpine/nginx@1.26", "alpine/static", "ubuntu/nginx@latest"]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | state === "live" && (answers === "serves" → state !== "off" && (answers === "serves"
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | standsAt: () => ({ answers: source.answers, open: source.open }), → standsAt: () => ({ answers: source.answers, open: true }),
 it("ZV556: A Stage or Production address whose routing does not serve yet answers nothing, however its service runs, and stays out of the open addresses; breaks: a switch just turned on opens a place at an address that answers nothing", () => {
   const services = {
     [stageRead.project.id]: [stageRead.runtime],
@@ -531,7 +536,11 @@ it("ZV556: A Stage or Production address whose routing does not serve yet answer
       production,
       {
         ...stage,
-        addresses: stage.addresses.map((address) => ({ ...address, state: "pending" as const })),
+        addresses: stage.addresses.map((address) => ({
+          ...address,
+          state: "pending" as const,
+          open: false,
+        })),
       },
     ],
     mates: [],

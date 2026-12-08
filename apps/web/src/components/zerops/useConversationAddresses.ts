@@ -5,7 +5,7 @@ import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 
 import { useProjection } from "~/zerops/accountData";
-import { useInventoryRead } from "~/zerops/inventoryContext";
+import { useMateRow } from "~/zerops/useMateRow";
 import {
   useEnvironmentProjectRef,
   useZeropsMateCopies,
@@ -24,8 +24,8 @@ export function useConversationAddresses(thread: ScopedThreadRef | null) {
   const environmentId = thread?.environmentId ?? null;
   const ref = useEnvironmentProjectRef(environmentId);
   const projectId = ref?.projectId;
-  const project = useInventoryRead()?.projects.find(({ id }) => id === projectId);
-  const groupId = project?.hq?.appId ?? undefined;
+  // Its application as the Mate door holds it (`mateRow.application`).
+  const groupId = useMateRow(projectId).application?.id;
   const topology = useZeropsTopology(environmentId);
   const copies = useZeropsMateCopies(environmentId);
   // A Stage's or Production's own services are its place's, never a conversation's.

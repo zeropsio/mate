@@ -14,7 +14,7 @@ import { useMemo } from "react";
 import { useThreadDetail } from "~/state/entities";
 import { useAnsweredAt } from "../../ask/answeredAt";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
-import { useApplicationOfProject } from "~/components/zerops/useGitEnvironmentFormInputs";
+import { useMateRow } from "~/zerops/useMateRow";
 import { useGitMirrorApps } from "~/zerops/useGitMirrorApps";
 import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
@@ -69,7 +69,7 @@ function MirrorAsk({
   const mate = useKnownMate(environmentId);
   const mateName = mate?.name ?? "Your Mate";
   const location = useMateOfEnvironment(environmentId);
-  const application = useApplicationOfProject(location?.projectId ?? mate?.projectId);
+  const { application } = useMateRow(location?.projectId ?? mate?.projectId);
   const appId = application?.id ?? null;
   const detail = useHqAppDetail(appId);
   const repos = detail.live ? detail.repos : undefined;

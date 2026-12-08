@@ -11,7 +11,7 @@ import { addressTime } from "~/components/zerops/browserSites.logic";
 const harnessTime = addressTime(DEFAULT_CLIENT_SETTINGS.timestampFormat);
 
 type HarnessPlace = AppAddressesInput["places"][number];
-type HarnessDoor = Omit<HarnessPlace["addresses"][number], "state" | "answers">;
+type HarnessDoor = Omit<HarnessPlace["addresses"][number], "state" | "answers" | "open">;
 type Unrouted<Place> = Place extends HarnessPlace
   ? Omit<Place, "addresses"> & { readonly addresses: ReadonlyArray<HarnessDoor> }
   : never;
@@ -25,6 +25,8 @@ export function harnessPlaceVersion(place: Unrouted<HarnessPlace>) {
         ...address,
         state: "live" as const,
         answers: "unknown" as const,
+        // Live and nothing says it does not serve, as `placePage` says it.
+        open: true,
       })),
     } as HarnessPlace,
   ];

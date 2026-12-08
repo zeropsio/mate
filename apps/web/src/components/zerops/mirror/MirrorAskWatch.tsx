@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useThreadDetail } from "~/state/entities";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
-import { useApplicationOfProject } from "~/components/zerops/useGitEnvironmentFormInputs";
+import { useMateRow } from "~/zerops/useMateRow";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { offerAsk, showAskInConversation, withdrawAsk } from "../../ask/askReveal";
@@ -48,7 +48,7 @@ function Watch({
   const open = useMemo(() => mirrorOpenAsks(openKey), [openKey]);
   const mate = useKnownMate(environmentId);
   const location = useMateOfEnvironment(environmentId);
-  const application = useApplicationOfProject(location?.projectId ?? mate?.projectId);
+  const { application } = useMateRow(location?.projectId ?? mate?.projectId);
   const detail = useHqAppDetail(application?.id ?? null);
   const repos = detail.live ? detail.repos : undefined;
   const tell = useTellMirror(environmentId, threadRef);

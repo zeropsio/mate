@@ -29,7 +29,7 @@ import {
   resolveChangeNumbers,
   turnChangeTarget,
 } from "./BareChangeNumber.logic";
-import { useApplicationOfProject } from "./useGitEnvironmentFormInputs";
+import { useMateRow } from "~/zerops/useMateRow";
 
 interface ConversationChanges {
   readonly appId: string;
@@ -55,7 +55,7 @@ function ConversationChangesProvider({
   const mate = useKnownMate(threadRef.environmentId);
   const location = useMateOfEnvironment(threadRef.environmentId);
   const mateProjectId = location?.projectId ?? mate?.projectId;
-  const appId = useApplicationOfProject(mateProjectId)?.id;
+  const appId = useMateRow(mateProjectId).application?.id;
   const appIds = useMemo(() => (appId === undefined ? [] : [appId]), [appId]);
   const listed = useAtomValue(shownHqAppChangesAtom, (open) =>
     appId === undefined ? undefined : open[appId],

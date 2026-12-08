@@ -202,7 +202,7 @@ import { mateMentionNotes, useMentionableMates } from "../zerops/mateMentions";
 import { mirrorAskPlaces, mirrorAskPlacesKey } from "./zerops/mirror/mirrorAsk.logic";
 import { boardAskPlaces, boardAskPlacesKey } from "./zerops/board/boardAsk.logic";
 import { useBoardOffers } from "../zerops/useBoardTasks";
-import { useApplicationOfProject } from "./zerops/useGitEnvironmentFormInputs";
+import { useMateRow } from "~/zerops/useMateRow";
 import { MirrorAskWatch } from "./zerops/mirror/MirrorAskWatch";
 import { originAskPlaces, originAskPlacesKey } from "./zerops/origin/originAsk.logic";
 import { MateFaceAsMark } from "./zerops/primitives";
@@ -2072,7 +2072,7 @@ function ConversationView(props: ChatViewProps) {
     ownMate.kind === "mate" && !ownMateAutomated && (activeThreadShell?.crew ?? null) === null
       ? ownMate.mate.projectId
       : undefined;
-  const boardApp = useApplicationOfProject(boardMateProjectId);
+  const boardApp = useMateRow(boardMateProjectId).application;
   const boardPutFrom = useBoardOffers(boardApp?.id ?? null)?.putFrom;
   const boardOffered =
     boardMateProjectId !== undefined && boardPutFrom?.includes(boardMateProjectId) === true;

@@ -12,6 +12,7 @@ const address = {
   service: "web",
   state: "live",
   answers: "unknown",
+  open: true,
 } as const;
 // The reader's clock on the day the versions below ran.
 const formatMoment = addressTime("24-hour", new Date(2026, 10, 28, 12).getTime());

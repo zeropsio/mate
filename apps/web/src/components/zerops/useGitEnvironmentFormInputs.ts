@@ -5,7 +5,6 @@
  */
 import { useAtomValue } from "@effect/atom-react";
 import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
-import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 
 import type { GitEnvironmentFormProps } from "./GitEnvironmentForm";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
@@ -51,29 +50,4 @@ export function useGitEnvironmentFormInputs(
     unavailableReason: hqOfferWords(add),
     setup: gitEnvironmentSetup({ orgId, appId, hqProjectId, operations }),
   };
-}
-
-/**
- * The application a Zerops project is in, as HQ's structure holds it: its id, name and
- * environments, as last read — `undefined` while HQ's structure refuses them.
- */
-export function useApplicationOfProject(projectId: string | undefined):
-  | {
-      readonly id: string;
-      readonly name: string;
-      readonly environments: ReadonlyArray<HqNavigationEnvironment> | undefined;
-    }
-  | undefined {
-  const navigation = useAtomValue(shownHqListNavigationAtom);
-  if (projectId === undefined) return undefined;
-  const app = navigation.structure?.apps.find((entry) =>
-    entry.projects.some((project) => project.projectId === projectId),
-  );
-  return app === undefined
-    ? undefined
-    : {
-        id: app.id,
-        name: app.name,
-        environments: Array.isArray(app.environments) ? app.environments : undefined,
-      };
 }

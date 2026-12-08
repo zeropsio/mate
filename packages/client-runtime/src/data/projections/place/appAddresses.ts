@@ -1,8 +1,8 @@
 /**
  * An application's address list, as the Browser, the pill, the panel and the Draft pane list it:
- * each Stage's and the Production's doors (`applicationPlaces`, the place answer `placePage`
- * publishes), then Dev's: each Mate's Previews, running versions and Drafts, each said open by the
- * one rule (`isOpen`) where it is listed.
+ * each Stage's and the Production's doors as `placePage` answers them, open where it says so, then
+ * Dev's: each Mate's Previews, running versions and Drafts, each said open by the one rule
+ * (`isOpen`) where it is listed.
  *
  * @module data/projections/place/appAddresses
  */
@@ -63,7 +63,7 @@ type AddressStop = Extract<AddressVersion, { role: "production" | "stage" }> & {
   readonly projectId: string | undefined;
   readonly name: string | undefined;
   readonly addresses: ReadonlyArray<
-    Pick<GroupFlowAddress, "service" | "url" | "state" | "answers"> &
+    Pick<GroupFlowAddress, "service" | "url" | "state" | "answers" | "open"> &
       Partial<Pick<GroupFlowAddress, "ownDomain">>
   >;
   readonly versionKey: string | undefined;
@@ -457,11 +457,14 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
       url,
       service,
       projectId,
-      answersAt,
+      standsAt,
     }: Pick<GroupFlowAddress, "service" | "url"> & {
       readonly projectId: string | undefined;
-      /** Whether it serves: a place's door says (`applicationPlaces`), a Mate's site is asked. */
-      readonly answersAt: (host: string) => Answers;
+      /**
+       * Whether it serves and is open: a place's door says both (`placePage`), a Mate's site is
+       * asked and judged by the one rule (`isOpen`).
+       */
+      readonly standsAt: (host: string) => Pick<AppAddress, "answers" | "open">;
     },
     address: Omit<AppAddress, "key" | "host" | "url" | "answers" | "open" | "line" | "serviceType">,
     version: AddressVersion,
@@ -469,8 +472,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
     const host = isBrowsableUrl(url) ? new URL(url).hostname : undefined;
     if (host === undefined || byHost.has(host)) return;
     const { place } = address;
-    const answers = answersAt(host);
-    const open = isOpen({ place, state: address.state, answers });
+    const { answers, open } = standsAt(host);
     if (place === "draft" && !open) return;
     const line = answerLine(version, answers, versionLine(version, input.formatMoment));
     const serviceType =
@@ -484,7 +486,11 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
       // In the place's order, own domains first (`applicationPlaces`).
       for (const source of place.addresses)
         add(
-          { ...source, projectId: place.projectId, answersAt: () => source.answers },
+          {
+            ...source,
+            projectId: place.projectId,
+            standsAt: () => ({ answers: source.answers, open: source.open }),
+          },
           {
             place: kind,
             kind,
@@ -529,8 +535,14 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
             url: site.url,
             service,
             projectId,
-            answersAt: (host) =>
-              answersOf({ place: kind, projectId, service, host, routePort }, input),
+            standsAt: (host) => {
+              const answers = answersOf(
+                { place: kind, projectId, service, host, routePort },
+                input,
+              );
+              // A Mate's sites stand on its live routes only (`MateAddressFacts.routes`).
+              return { answers, open: isOpen({ place: kind, state: "live", answers }) };
+            },
           },
           {
             place: kind,
