@@ -43,11 +43,8 @@ const ExistingMateRow = memo(function ExistingMateRow({
       name={name}
       face={reading.opens ? face : { ...face, state: "idle" }}
       line={reading.line}
-      facts={{
-        kind: "personal",
-        owner: reading.owner,
-        version: reading.opens ? version : undefined,
-      }}
+      owner={reading.owner}
+      version={reading.opens ? version : undefined}
       render={reading.opens ? <Link {...mateSettingsLocation(groupId, member.key)} /> : undefined}
     />
   );
@@ -70,7 +67,6 @@ function ComingMateRow({
       name={name}
       face={face}
       line={row.line}
-      facts={{ kind: "personal" }}
       render={row.opens ? render : undefined}
     />
   );

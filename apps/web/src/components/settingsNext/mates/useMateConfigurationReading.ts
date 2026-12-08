@@ -232,11 +232,9 @@ export function useSettingsMateRowReading(
     undefined,
     undefined,
   );
-  const automated = isAutomatedMate(member);
   return {
     name,
     face,
-    automated,
-    reading: settingsMateRowReading(chip, member.visibility, person, automated),
+    reading: settingsMateRowReading(chip, member.visibility, person, isAutomatedMate(member)),
   };
 }

@@ -88,7 +88,6 @@ function expectMatePhase(
       face,
       render: press,
       line: chip.row,
-      facts: { kind: "personal" },
     }),
   ];
   const surfaceTexts = surfaces.map((surface) =>

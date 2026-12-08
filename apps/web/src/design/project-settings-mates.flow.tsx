@@ -77,22 +77,15 @@ const offers = {
 } as const;
 
 function row({
-  facts = { kind: "personal" },
   state = "mate-page",
   ...props
-}: Omit<ComponentProps<typeof SettingsMateRow>, "render" | "facts"> & {
-  readonly facts?: ComponentProps<typeof SettingsMateRow>["facts"];
+}: Omit<ComponentProps<typeof SettingsMateRow>, "render"> & {
   readonly state?: string | null;
 }) {
   return state === null ? (
-    <SettingsMateRow {...props} key={props.name} facts={facts} />
+    <SettingsMateRow {...props} key={props.name} />
   ) : (
-    <SettingsMateRow
-      {...props}
-      key={props.name}
-      facts={facts}
-      render={<a href={`?state=${state}`} />}
-    />
+    <SettingsMateRow {...props} key={props.name} render={<a href={`?state=${state}`} />} />
   );
 }
 
@@ -274,13 +267,14 @@ export default defineFlow<
           name: "Finch",
           face: { tint: "amber", state: "idle" },
           line: mateListLines.working,
-          facts: { kind: "personal", owner: "Jonah’s", version: "0.16.470" },
+          owner: "Jonah’s",
+          version: "0.16.470",
         }),
         row({
           name: "Lark",
           face: { tint: "violet", state: "idle" },
           line: mateListLines.waitsOnOwner,
-          facts: { kind: "personal", owner: "Jan’s" },
+          owner: "Jan’s",
         }),
         row({
           name: "Orin",

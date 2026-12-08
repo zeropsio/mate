@@ -26,15 +26,6 @@ import { matePageHeading, type matePageOffers } from "./mates.logic";
 
 export type MateFaceReading = Pick<ComponentProps<typeof MateFace>, "tint" | "shape" | "state">;
 
-type MateListKind = "personal" | "automated";
-type MateRowFacts =
-  | {
-      readonly kind: "personal";
-      readonly owner?: string | undefined;
-      readonly version?: string | undefined;
-    }
-  | { readonly kind: "automated"; readonly spent?: string | undefined };
-
 export function MateRowMark({ mark }: { readonly mark: NonNullable<MateListLine["mark"]> }) {
   if (mark.kind === "dot") {
     return mark.tone === "neutral" ? <Dot hollow size="sm" /> : <Dot size="sm" tone={mark.tone} />;
@@ -54,18 +45,19 @@ export function SettingsMateRow({
   name,
   face,
   line,
-  facts,
+  owner,
+  version,
   render,
 }: {
   readonly name: string;
   readonly face: MateFaceReading;
   readonly line?: MateListLine | undefined;
-  readonly facts: MateRowFacts;
+  /** Whose it is, where it is a colleague's. */
+  readonly owner?: string | undefined;
+  readonly version?: string | undefined;
   readonly render?: ReactElement | undefined;
 }) {
-  const personal = facts.kind === "personal";
-  const fact = personal ? facts.owner : facts.spent;
-  const hasLine = line !== undefined || fact !== undefined;
+  const hasLine = line !== undefined || owner !== undefined;
   return (
     <Row
       columns
@@ -93,32 +85,31 @@ export function SettingsMateRow({
           {line?.mark && <MateRowMark mark={line.mark} />}
           <span className="truncate">
             {line?.text}
-            {fact && (
+            {owner && (
               <span className="@2xl:hidden">
                 {line && " · "}
-                {fact}
+                {owner}
               </span>
             )}
           </span>
         </Text>
       )}
-      {fact && (
+      {owner && (
         <Text variant="remark" truncate className="col-start-4 row-start-1 hidden @2xl:block">
-          {fact}
+          {owner}
         </Text>
       )}
-      {personal && facts.version && (
+      {version && (
         <Text variant="meta" truncate className="col-start-5 row-start-1 hidden @2xl:block">
-          {facts.version}
+          {version}
         </Text>
       )}
       {render && (
         <ChevronRightIcon
           aria-hidden="true"
           className={cn(
-            "col-start-3 row-start-1 size-4 text-muted-foreground @2xl:row-span-1",
+            "col-start-3 row-start-1 size-4 text-muted-foreground @2xl:col-start-6 @2xl:row-span-1",
             !hasLine && "row-span-2",
-            personal ? "@2xl:col-start-6" : "@2xl:col-start-5",
           )}
         />
       )}
@@ -126,23 +117,10 @@ export function SettingsMateRow({
   );
 }
 
-export function MateRows({
-  kind,
-  children,
-}: {
-  readonly kind: MateListKind;
-  readonly children: ReactNode;
-}) {
+export function MateRows({ children }: { readonly children: ReactNode }) {
   return (
     <Card size="rows">
-      <div
-        className={cn(
-          "grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_1rem] gap-x-3 [--row-pad-x:--spacing(2.5)] [--row-pad-y:--spacing(2)]",
-          kind === "personal"
-            ? "@2xl:grid-cols-[2rem_minmax(0,1fr)_minmax(0,2fr)_minmax(0,8rem)_minmax(0,6rem)_1rem]"
-            : "@2xl:grid-cols-[2rem_minmax(0,1fr)_minmax(0,2fr)_minmax(0,9rem)_1rem]",
-        )}
-      >
+      <div className="grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_1rem] gap-x-3 [--row-pad-x:--spacing(2.5)] [--row-pad-y:--spacing(2)] @2xl:grid-cols-[2rem_minmax(0,1fr)_minmax(0,2fr)_minmax(0,8rem)_minmax(0,6rem)_1rem]">
         {children}
       </div>
     </Card>
@@ -264,7 +242,7 @@ export function MatesView(props: MatesViewProps) {
               />
             </Card>
           ) : (
-            <MateRows kind="personal">{props.rows}</MateRows>
+            <MateRows>{props.rows}</MateRows>
           )}
         </Section>
       </div>
