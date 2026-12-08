@@ -40,8 +40,6 @@ const NO_DOWN: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
 
 export interface ApplicationPlaces {
   readonly group: Pick<CanonicalGroup, "groupId" | "name" | "nameSource"> | undefined;
-  /** The application's name; `undefined` while unread (a crumb waits for it, never its id). */
-  readonly groupName: string | undefined;
   /** Each Stage, then Production, in the project's one order (`projectPlaces`). Empty while unread. */
   readonly places: ReadonlyArray<PlaceLine>;
   /** Whether the organization's project listing has answered: what it names of Mates is read. */
@@ -102,7 +100,6 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
   const groupKnown = flows.knownGroups.has(groupId);
   return {
     group: entry?.group,
-    groupName: entry?.group.name,
     places,
     listed,
     productionSince: facts?.productionSince,

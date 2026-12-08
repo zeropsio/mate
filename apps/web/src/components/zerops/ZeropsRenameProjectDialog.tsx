@@ -10,14 +10,13 @@
  * dismissed — HQ runs on regardless.
  */
 import { useAtomValue } from "@effect/atom-react";
-import { hqOperationOf } from "@t3tools/client-runtime/data";
-import type { CanonicalGroup } from "@t3tools/client-runtime/zerops";
+import { hqOperationOf, projectList } from "@t3tools/client-runtime/data";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { Atom } from "effect/reactivity";
 import { useEffect, useRef, useState } from "react";
 
 import { cn, randomUUID } from "~/lib/utils";
-import { hqNavigationAtom } from "~/state/zerops";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { useZeropsInventory } from "~/zerops/inventoryContext";
@@ -34,12 +33,7 @@ import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 import { APP_RENAME, appRenameView, renameAttemptFor } from "./ZeropsRenameProjectDialog.logic";
 import { ZeropsRenameDialog } from "./ZeropsRenameDialog";
 
-/** The application's name as HQ's navigation holds it; absent while unread. */
-const applicationNameAtom = Atom.family((appId: string) =>
-  Atom.make(
-    (get) => get(hqNavigationAtom).structure?.apps.find((app) => app.id === appId)?.name,
-  ).pipe(Atom.withLabel(`zerops:app-name:${appId}`)),
-);
+const NO_PROJECTS = Atom.make(projectList.unread);
 
 /** Whom a stopped rename waits for, by the member list's name of them; mounted only for one. */
 function RenameWaitingWords({
@@ -54,21 +48,22 @@ function RenameWaitingWords({
 }
 
 export function ZeropsRenameProjectDialog({
-  group,
+  groupId,
   onClose,
 }: {
-  readonly group: Pick<CanonicalGroup, "groupId" | "name" | "nameSource">;
+  readonly groupId: string;
   readonly onClose: () => void;
 }) {
   const rename = useRenameGroup();
-  const names = useProjectNames(group.groupId);
+  const names = useProjectNames(groupId);
   const operations = useAccountOperations();
   const { activeOrganization } = useZeropsSession();
   // Every project the account holds, one the grant withholds included: it is a member still.
   const { projects } = useZeropsInventory();
-  const operation = useAtomValue(applicationOperationAtom(group.groupId));
+  const operation = useAtomValue(applicationOperationAtom(groupId));
   const standing = hqOperationOf(operation, APP_RENAME);
-  const hqName = useAtomValue(applicationNameAtom(group.groupId));
+  // HQ's name of the application, the one it renames; absent while unread.
+  const hqName = useProjection(projectList, useAccountOrgId(), NO_PROJECTS).names[groupId];
   const view = appRenameView(
     standing,
     operation,
@@ -112,12 +107,12 @@ export function ZeropsRenameProjectDialog({
     );
   };
   const orgId = activeOrganization?.id;
-  const end = endOperationIntent(standing, orgId, group.groupId);
+  const end = endOperationIntent(standing, orgId, groupId);
   const beginRename = (name: string) => {
     setTaken(null);
     const after = standing.kind === "failed" ? operation?.id : undefined;
     start.current = renameAttemptFor(start.current, name, after, randomUUID);
-    settle(rename(group.groupId, name, start.current.id), () => {
+    settle(rename(groupId, name, start.current.id), () => {
       start.current = null;
       setTaken(name);
     });
@@ -127,8 +122,7 @@ export function ZeropsRenameProjectDialog({
     <ZeropsRenameDialog
       description="Mate shows the new name, and HQ renames its projects in Platform to match."
       error={error}
-      // An unread name's id is a handle, not a name to edit.
-      initialValue={group.nameSource === "unread" ? "" : group.name}
+      initialValue={hqName ?? ""}
       label="Project name"
       onCancel={close}
       onOpenChange={(open) => {
@@ -172,7 +166,7 @@ export function ZeropsRenameProjectDialog({
                           kind: "continue-operation",
                           orgId,
                           id: standing.id,
-                          appId: group.groupId,
+                          appId: groupId,
                         })
                         .then(({ progress, evidence }) => {
                           const trouble = writeTrouble(progress, evidence);
@@ -191,7 +185,7 @@ export function ZeropsRenameProjectDialog({
                 <ZeropsOperationEnd
                   disabled={pending}
                   kind={APP_RENAME}
-                  name={hqName ?? group.name}
+                  name={hqName ?? ""}
                   onEnd={() =>
                     settle(
                       operations.submit(end).then(({ progress, evidence }) => {

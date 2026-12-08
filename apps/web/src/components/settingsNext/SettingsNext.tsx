@@ -1,7 +1,8 @@
+import { projectList } from "@t3tools/client-runtime/data";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
-import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { Atom } from "effect/reactivity";
 import { useEffect, useRef, useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
@@ -14,6 +15,7 @@ import {
   useApplicationPlaces,
   type ApplicationPlaces,
 } from "~/components/zerops/system/useApplicationPlaces";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 import { useHqStructure } from "~/zerops/useHqOffers";
 import { useBoardNeedsYou } from "~/zerops/useNeedsYou";
@@ -47,6 +49,7 @@ const TABS = {
   general: "General",
 } satisfies Record<SettingsTab, string>;
 const TAB_ITEMS = settingsTabs.map((id) => ({ id, label: TABS[id] }));
+const NO_PROJECTS = Atom.make(projectList.unread);
 
 export function SettingsNext({
   groupId,
@@ -55,8 +58,7 @@ export function SettingsNext({
   readonly groupId: string;
   readonly search: SettingsSearch;
 }) {
-  // HQ's record of the application names it, as it does the menu's group: one name, one owner.
-  const projectName = useHqStructure()?.apps.find(({ id }) => id === groupId)?.name;
+  const projectName = useProjection(projectList, useAccountOrgId(), NO_PROJECTS).names[groupId];
   return (
     <ZeropsHostedFrame
       pill={
@@ -87,8 +89,8 @@ function ProjectSettings({
   useHqAppDetailHold([groupId]);
   const structure = useHqStructure();
   const app = structure?.apps.find(({ id }) => id === groupId);
-  // HQ's record of the application names it, as it does the menu's group: one name, one owner.
-  const groupName = app?.name;
+  const orgId = useAccountOrgId();
+  const groupName = useProjection(projectList, orgId, NO_PROJECTS).names[groupId];
   const header = projectPageHeader({ app: app?.can, org: structure?.can });
   const waits = useBoardNeedsYou(groupId);
   const accessChanges = useAccessChanges();
@@ -98,7 +100,6 @@ function ProjectSettings({
     tab === "access" || (tab === "overview" && canDecideAccess),
     accessChanges.changes,
   );
-  const orgId = useAccountOrgId();
   const { shown: repos } = useProjection(
     projectRepositories,
     orgId === null ? null : { orgId, appId: groupId },
@@ -191,12 +192,7 @@ function ProjectSettings({
         />
       ) : null}
       {tab === "general" ? (
-        <GeneralSection
-          actions={header.actions}
-          group={application.group}
-          groupId={groupId}
-          name={groupName}
-        />
+        <GeneralSection actions={header.actions} groupId={groupId} name={groupName} />
       ) : null}
     </div>
   );

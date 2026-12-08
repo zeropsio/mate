@@ -24,8 +24,8 @@ export function useMatePanelProject(
   const location = useMateOfEnvironment(environmentId);
   const application = useApplicationOfProject(location?.projectId ?? mate?.projectId);
   const groupId = application?.id;
-  const { groupName, places, next, groupFlow } = useApplicationPlaces(groupId ?? "");
-  const name = groupName ?? application?.name;
+  const { places, next, groupFlow } = useApplicationPlaces(groupId ?? "");
+  const name = application?.name;
   return useMemo(
     () =>
       groupId === undefined || name === undefined

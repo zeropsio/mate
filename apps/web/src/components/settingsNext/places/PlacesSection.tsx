@@ -119,7 +119,7 @@ export function PlacesSection({
   const outsideName =
     outsideControl.editable === true &&
     (production?.kind === "absent" || (outside && outsideAddress !== undefined))
-      ? application.groupName
+      ? projectName
       : undefined;
   // One verb in P1's slot: where Put it live is offered, its sheet also offers Already live
   // elsewhere; otherwise the outside form's own action stands there.
