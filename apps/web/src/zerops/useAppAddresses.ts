@@ -5,7 +5,6 @@ import type {
   AppPlaceAddressRead,
   GroupFlow,
   MateAddressFacts,
-  MateAddressSite,
   VersionsFrom,
 } from "@t3tools/client-runtime/zerops";
 import {
@@ -44,15 +43,6 @@ export type AppAddressesRead = "reading" | "ready" | "unavailable";
 export interface AddressConversation {
   readonly mateProjectId: string;
   readonly conversationId: string;
-}
-
-export interface AppMateAddressRead {
-  readonly sites: ReadonlyArray<MateAddressSite>;
-  readonly routesRead: boolean;
-  /** The Mate's open Drafts (`mateAddressSites`), `undefined` while HQ's history is unread. */
-  readonly drafts: ReturnType<typeof mateAddressSites>["drafts"] | undefined;
-  readonly yourApp: MateAddressFacts["yourApp"];
-  readonly runs: ReturnType<typeof versionRunsOf>;
 }
 
 interface ApplicationRead extends AppPlaceAddressRead {
@@ -201,8 +191,7 @@ export function useAppAddresses(
     ...mateFacts.map(({ mate }) => mate.projectId),
     ...stops.flatMap(({ projectId }) => (projectId === undefined ? [] : [projectId])),
   ]);
-  const { addresses, mateReads, placeVersions, browserAddresses } = useMemo(() => {
-    const mateReads = new Map<string, AppMateAddressRead>();
+  const { addresses, placeVersions, browserAddresses } = useMemo(() => {
     const mates = mateFacts.map(({ mate, sitesReadLeases }) => {
       const observedCopies =
         conversation === undefined ? copies[mate.projectId] : conversation.copies;
@@ -218,13 +207,6 @@ export function useAppAddresses(
         activeVersions,
       });
       const versionRuns = runs.get(mate.projectId);
-      mateReads.set(mate.projectId, {
-        sites,
-        routesRead: mate.routes !== undefined,
-        drafts: mate.yourApp?.history === undefined ? undefined : drafts,
-        yourApp: mate.yourApp,
-        runs: versionRuns,
-      });
       const identity = { projectId: mate.projectId, name: mate.name };
       return {
         ...identity,
@@ -266,7 +248,6 @@ export function useAppAddresses(
           .filter(({ host }) => !addresses.some((address) => address.host === host)),
       ],
       placeVersions: placeVersionLines(stops, formatMoment).map(namedPlaceVersion),
-      mateReads,
     };
   }, [
     formatMoment,
@@ -327,7 +308,6 @@ export function useAppAddresses(
     changes: standing.history,
     browserAddresses,
     placeVersions,
-    mateReads,
     runVersions,
   };
 }

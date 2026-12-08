@@ -19,11 +19,3 @@ export function resourceMeter(pair: ZeropsServiceUsage["cores"]) {
     tone,
   } as const;
 }
-
-/** The three resources in one line, `CPU 0.4 / 2 · RAM 1.2 / 4 GB · Disk 3 / 20 GB`. */
-export function resourceLine(usage: ZeropsServiceUsage): string {
-  return RESOURCE_METRICS.map(({ label, key, units }) => {
-    const meter = resourceMeter(usage[key]);
-    return `${label} ${meter.used} / ${meter.limit}${units}`;
-  }).join(" · ");
-}
