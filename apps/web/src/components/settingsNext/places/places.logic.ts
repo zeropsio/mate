@@ -8,7 +8,7 @@ import type {
 import { offered, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { formatAmount, zeropsServiceRow } from "@t3tools/client-runtime/zerops/serviceMap";
-import { servicePairs } from "@t3tools/client-runtime/zerops/servicePairs";
+import { pairName, servicePairs } from "@t3tools/client-runtime/zerops/servicePairs";
 import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import type { GroupFlowStop } from "@t3tools/client-runtime/zerops/groupFlow";
 import { environmentTitle, placeLineAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
@@ -564,9 +564,6 @@ export function serviceScaling(
   return running === undefined ? span : `${String(running)} of ${span}`;
 }
 
-/** A Dev part's name: its dev service's hostname without `pool` or `dev`. */
-const partName = (dev: string) => dev.replace(/(?:pool|dev)$/u, "") || dev;
-
 /**
  * A Mate's own project's services as Dev lists them, in the application's order: the Mate's
  * computer (zcp), its Draft pools, its Previews, then every other service in the project's order,
@@ -601,9 +598,9 @@ export function devServices(
     const [rank, role]: readonly [number, string | undefined] = row.platform?.isControlPlane
       ? [0, possessive(mate, "computer")]
       : pools.includes(row.hostname)
-        ? [1, `Draft pool of ${partName(row.hostname)}`]
+        ? [1, `Draft pool of ${pairName(row.hostname)}`]
         : dev !== undefined
-          ? [2, `Preview of ${partName(dev)}`]
+          ? [2, `Preview of ${pairName(dev)}`]
           : [3, undefined];
     return [
       {

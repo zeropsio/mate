@@ -55,7 +55,7 @@ export interface ServicePreview {
 }
 
 export interface ServicePair {
-  /** The pair's name: its dev half's hostname without `dev` — `app` for `appdev`. */
+  /** The pair's name (`pairName`): `app` for `appdev` and for `apppool`. */
   readonly name: string;
   readonly dev: string;
   /** Its previews, in the project's order. */
@@ -145,12 +145,18 @@ interface ServicePairsInput {
 const STAGE_SUFFIX = "stage";
 const DEV_SUFFIX = "dev";
 
-const pairName = (dev: string): string =>
-  dev.length > DEV_SUFFIX.length && dev.endsWith(DEV_SUFFIX)
-    ? dev.slice(0, -DEV_SUFFIX.length)
-    : dev;
-
 const POOL_SUFFIX = "pool";
+
+/**
+ * A pair's name from its dev half's hostname: without `dev` or `pool` — `app` for `appdev` and for
+ * `apppool`; a hostname that is only the suffix stays whole.
+ */
+export function pairName(dev: string): string {
+  const suffix = [DEV_SUFFIX, POOL_SUFFIX].find(
+    (candidate) => dev.length > candidate.length && dev.endsWith(candidate),
+  );
+  return suffix === undefined ? dev : dev.slice(0, -suffix.length);
+}
 
 interface Declared {
   readonly dev: string;
