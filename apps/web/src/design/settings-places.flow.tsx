@@ -184,7 +184,7 @@ const addresses: PlaceAddresses = {
   open: [],
   lacksOwnDomain: true,
 };
-/** A fixture's open addresses: the live ones, as `placePage` publishes them. */
+/** A fixture's open addresses: the live ones, since each of its addresses serves, as `placePage` publishes them. */
 const opened = (place: PlaceAddresses): PlaceAddresses => ({
   ...place,
   open: place.addresses.filter(({ state }) => state === "live"),
