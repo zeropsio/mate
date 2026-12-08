@@ -6,17 +6,10 @@ import { Button, InlineButton } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
-import type { FaceTone } from "~/components/zerops/addresses/addresses.logic";
+import { FACE_TONE } from "~/components/zerops/addresses/AddressesBits";
 
 import type { ValuesPanelKind } from "../values/values.logic";
 import { placeFirstAddresses, type SettingsPlaceRow } from "./places.logic";
-
-const DOT_TONE: Readonly<Record<FaceTone, "success" | "warning" | "info" | "danger">> = {
-  ok: "success",
-  warn: "warning",
-  busy: "info",
-  fail: "danger",
-};
 
 /** A place's Vault as its band offers it: how many values, opening its Vault page. */
 export interface PlaceVaultDoor {
@@ -106,7 +99,7 @@ function AddressHost({
   const state =
     face === undefined ? null : (
       <Text className="flex shrink-0 items-center gap-1.5" variant="meta">
-        <Dot size="sm" tone={DOT_TONE[face.tone]} />
+        <Dot size="sm" tone={FACE_TONE[face.tone]} />
         {face.word}
       </Text>
     );

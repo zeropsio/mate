@@ -252,7 +252,8 @@ export function Face({ word, tone }: { readonly word: string; readonly tone: Fac
   );
 }
 
-const FACE_TONE = { ok: "success", warn: "warning", busy: "info", fail: "danger" } as const;
+/** A domain state's tone in the kit's inks: the Addresses page's pill and a band's dot read it. */
+export const FACE_TONE = { ok: "success", warn: "warning", busy: "info", fail: "danger" } as const;
 
 /** A confirm's two presses, the change first; the press's own label says what it does. */
 /**
