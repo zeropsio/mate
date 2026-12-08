@@ -274,10 +274,11 @@ The object table in `oxlint-plugin-t3code/ownerMap.ts` names each object's direc
 names any surface may use: the read (`useProjection`), the session and the verbs. A door's
 `index.ts` exports only projections and interfaces, each with one doc line naming its facts, its
 question and the demand it reads from. Every other export of a wire module, of the account store
-or of a module whose imports reach either is a raw name. `scripts/check-owner-map.ts` counts each
-raw name's uses in UI files (a file with JSX, a web file outside `zerops/` and `state/`, a mobile
-file) into `oxlint-plugin-t3code/exceptions/raw-reads.json`; a count may only fall, and a raw name
-the base does not hold is refused.
+or of a module whose imports reach either is a raw name, except an owner row's `answer` names.
+`scripts/check-owner-map.ts` counts each raw name's uses in UI files (a file with JSX, a web file
+outside `zerops/` and `state/`, a mobile file; never a file an owner row lists) into
+`oxlint-plugin-t3code/exceptions/raw-reads.json`; a count may only fall, and a raw name the base
+does not hold is refused.
 
 - The project's Mate activity projection reconciles the followed conversation, HQ overview,
   and published attention. Web faces and activity labels use its readings. Tab code supplies
