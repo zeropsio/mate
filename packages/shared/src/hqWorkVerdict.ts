@@ -42,10 +42,18 @@ export const HqWorkStands = Schema.Struct({
   liveIn: Schema.NullOr(Schema.String),
 });
 
+/** A standing named by its Work key: for Live work, the landed release whose membership brought it. */
+export const HqWorkKeyStands = Schema.Struct({
+  ...HqWorkStands.fields,
+  since: Schema.NullOr(Schema.String),
+});
+
+/** HQ's verdict on one Work key, on the change's or task's own record: its title and standing. */
 export const HqWorkVerdict = Schema.Struct({
   key: Schema.String,
+  title: Schema.String,
   state: Schema.Union([HqWorkState, Schema.Literal("unknown")]),
-  stands: Schema.NullOr(HqWorkStands),
+  stands: Schema.NullOr(HqWorkKeyStands),
   ask: Schema.optionalKey(Schema.NullOr(HqWorkAsk)),
   mine: Schema.optionalKey(Schema.Boolean),
 });

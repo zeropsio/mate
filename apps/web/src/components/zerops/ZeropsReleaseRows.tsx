@@ -266,6 +266,7 @@ function ReleaseRow({
       <ZeropsReleaseCarried
         appId={groupId}
         changed={moved}
+        recorded={release.history}
         names={carried.names}
         onOpenChange={carried.onOpenChange}
         what={what}

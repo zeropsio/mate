@@ -1,4 +1,4 @@
-import { changeWorkKey, mergedWorkPlace, type AppWorkRead } from "@t3tools/client-runtime/data";
+import { mergedWorkPlace } from "@t3tools/client-runtime/data";
 /**
  * What a project's card on the overview says: its Mates, what each was asked over its answer, what
  * waits on the viewer lifted with its buttons; a release ready to go, lifted; and at its foot its
@@ -721,7 +721,6 @@ export function setupChangeWords(reach: RecipeReach | undefined): string {
 export function cardChanges(input: {
   readonly open: ReadonlyArray<FlowPullRequest>;
   readonly merged: ReadonlyArray<FlowPullRequest>;
-  readonly workRows: AppWorkRead["rows"];
   readonly limit: number;
 }): ReadonlyArray<CardChange> {
   const open = input.open
@@ -743,11 +742,10 @@ export function cardChanges(input: {
     .filter((pull) => pull.mergedAt !== undefined)
     .toSorted((left, right) => newestFirst(left.mergedAt, right.mergedAt))
     .map((pull): CardChange => {
-      const row = input.workRows.get(changeWorkKey(pull.repository, pull.number));
       const where: MergedChangeWhere =
-        pull.kind === "recipe" ? { kind: "setup" } : mergedWorkPlace(pull, row);
+        pull.kind === "recipe" ? { kind: "setup" } : mergedWorkPlace(pull);
       return {
-        pull: row === undefined ? pull : { ...pull, work: row },
+        pull,
         open: false,
         words: mergedChangeWords(where),
         // Merged and not where it should run next: the one merged row that is not calm.

@@ -30,14 +30,9 @@ export const HqWorkRow = Schema.Struct({
 export type HqWorkRow = typeof HqWorkRow.Type;
 
 const LiveRelease = Schema.Struct({ tag: Schema.String, at: Schema.NullOr(Schema.String) });
-const Phases = { making: Keys, checked: Keys, merged: Keys };
+/** The lists the panel draws: open work by phase, and the latest landed release's membership (`live`). */
 export const HqWork = Schema.Struct({
-  phases: Schema.Struct({
-    ...Phases,
-    live: Schema.NullOr(
-      Schema.Array(Schema.Struct({ ...LiveRelease.fields, keys: Schema.NullOr(Keys) })),
-    ),
-  }),
+  phases: Schema.Struct({ making: Keys, checked: Keys, live: Schema.NullOr(Keys) }),
   notStarted: Keys,
   release: Schema.Struct({
     candidate: Schema.NullOr(Schema.String),
@@ -63,12 +58,6 @@ export const HqWork = Schema.Struct({
   live: Schema.NullOr(LiveRelease),
 });
 export type HqWork = typeof HqWork.Type;
-
-/** Without a version, HQ returns the latest release's membership alone. */
-export const HqLatestWork = Schema.Struct({
-  ...HqWork.fields,
-  phases: Schema.Struct({ ...Phases, live: Schema.NullOr(Keys) }),
-});
 
 export function changeWorkKey(repo: string, number: number): string {
   return `c:${repo}:${number}`;

@@ -118,7 +118,6 @@ next: AD146
 - AD122 — An unreadable HQ answer passes on the read failure as reported, without offering a reload
 - AD123 — A call's browser evidence belongs to its own call and its newest revision, whatever order frames arrive in
 - AD124 — Opening a Mate by its project starts its door exchange while HQ navigation and the organization's service search are pending; breaks: no door request goes out before either answers.
-- AD125 — An HQ that gains Work history sends the new scope from position 0, never from the latest-only scope's position, and its earlier releases reach the reader
 - AD126 — After a Zerops service read answers gone, a stale catalogue or another detail hold cannot read that service again in the session
 - AD127 — Navigation refreshes the Board only when HQ advances the application's Board revision
 - AD130 — A 20 s tab switch leaves HQ's silent segment open and a visible sleep wake closes it immediately as transient

@@ -18,7 +18,6 @@ export function usePlaceLines(
   const appPlaceAddresses = useAppPlaceAddresses(
     { groupFlow, flow: facts?.read, productionSince: facts?.productionSince },
     readers,
-    groupFlow?.groupId ?? null,
   );
   return useMemo(
     () =>

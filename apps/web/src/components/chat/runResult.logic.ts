@@ -51,7 +51,7 @@ import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { ChangeLink, HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { HqWork } from "@t3tools/shared/hqWork";
-import { changeWorkKey, type AppWorkRow, type VaultView } from "@t3tools/client-runtime/data";
+import type { VaultView } from "@t3tools/client-runtime/data";
 import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contracts";
 import {
   browserCheckCaption,
@@ -123,7 +123,6 @@ export interface ResultFacts {
         readonly ended?: ReadonlyArray<HqChange> | undefined;
         readonly reader: StandingReader;
         readonly placement?: ChangePlacement | undefined;
-        readonly workRows?: ReadonlyMap<string, AppWorkRow>;
         readonly workReading?: boolean;
         readonly releasesEnded?: ReadonlyArray<ReleaseEndedEvent> | undefined;
         /** The application's next release (its work's answer): the tag a merged change goes out in. */
@@ -741,7 +740,7 @@ export function changeRow(
         detail?.state === "merged" || (detail?.task == null && detail?.state === "closed")
         ? detail
         : undefined;
-  const work = changes.workRows?.get(changeWorkKey(own.repository, own.number)) ?? change?.work;
+  const work = change?.work;
   const live = changeLiveRelease(work, changes.releasesEnded ?? []);
   const release = carryingRelease(work, changes.release, changes.releaseMeter);
   return change === undefined

@@ -297,7 +297,7 @@ it("PJ208: Needs you lists a Mate sign-in only for the person the sign-in waits 
 it("PJ209: Needs you never lists a ready release, and lists a failed release for the person who pressed Release", () => {
   const { store, read } = account();
   const work = {
-    phases: { making: [], checked: [], merged: [], live: [] },
+    phases: { making: [], checked: [], live: null },
     notStarted: [],
     release: {
       candidate: "candidate-A",
@@ -501,7 +501,7 @@ it("PJ233: Needs you lists a waiting change that is not its Mate's current Work 
         may: ["review", "accept"],
         hasHead: true,
         updatedAt: at,
-        work: { key: "c:api:1", state: "checked", stands: null },
+        work: { key: "c:api:1", title: "Faster checkout", state: "checked", stands: null },
       },
     ],
   });

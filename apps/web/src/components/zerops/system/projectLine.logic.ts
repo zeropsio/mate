@@ -28,7 +28,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { changeWorkKey } from "@t3tools/shared/hqWork";
-import { changeWorkTitle, type WorkTitleRows } from "@t3tools/client-runtime/zerops/work/workTitle";
+import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 
 import {
   placeLabel,
@@ -137,8 +137,6 @@ export interface ProjectLineInput {
   /** One Mate's line: its beads in full, everybody else's as "+N from others". */
   readonly mine: string;
   readonly work?: ReadonlyArray<LineWork> | undefined;
-  /** The application's Work rows (appWork), which name each bead's change (`workTitleOf`). */
-  readonly workRows?: WorkTitleRows | undefined;
 }
 
 /** A change by its repository and number. */
@@ -182,7 +180,7 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
     key: lineChangeKey(change.pull),
     tint: input.tintOf(change.pull.mateProjectId),
     mark,
-    title: changeWorkTitle(change.pull, input.workRows),
+    title: changeWorkTitle(change.pull),
     line: changeRowLine(mateName(change.pull.mateProjectId), change.words),
     pull: change.pull,
     ...(change.standing?.presses.includes("ask") === true ? { asks: true as const } : {}),

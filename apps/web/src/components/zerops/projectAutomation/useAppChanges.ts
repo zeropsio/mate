@@ -1,4 +1,4 @@
-import { appWorkIsReading, changeWorkKey, type NeedsYouItem } from "@t3tools/client-runtime/data";
+import type { NeedsYouItem } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
 import { flowChange, nameUnderApp, workGoesLive } from "@t3tools/client-runtime/zerops";
@@ -10,7 +10,6 @@ import { menuTreeAtom } from "~/zerops/menuRows";
 import { useChangePlacement, useHqAddress } from "~/zerops/projectFlows";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
-import { useAppWork } from "~/zerops/useAppWork";
 import { workAsksOf } from "~/zerops/useNeedsYou";
 
 import { applicationChangeStandings } from "../SidebarProjectReview.logic";
@@ -30,7 +29,6 @@ export function useAppChanges(
   faceOf?: BoardView["faceOf"],
 ) {
   const address = useHqAddress();
-  const work = useAppWork(groupId);
   const placement = useChangePlacement(groupId);
   const { user, activeOrganization } = useZeropsSession();
   const person = useHqPersonNames(activeOrganization?.id);
@@ -68,16 +66,9 @@ export function useAppChanges(
     );
     return (projectId: string) => mates.get(projectId);
   }, [appName, faceOf, members]);
-  const changes = useMemo(
-    () =>
-      detail.changes?.map((change) => {
-        const row = work.rows.get(changeWorkKey(change.repo, change.number));
-        return row === undefined ? change : { ...change, work: row };
-      }),
-    [detail.changes, work.rows],
-  );
+  const changes = detail.changes;
   const stages = useMemo(() => boardStagesOf(changes, placement), [changes, placement]);
-  const reading = (detail.read !== "read" && detail.failure === null) || appWorkIsReading(work);
+  const reading = detail.read !== "read" && detail.failure === null;
   const sections = useMemo(
     () =>
       reading
@@ -93,21 +84,9 @@ export function useAppChanges(
               userId: user?.id,
               person,
               clock: (at) => formatShortTimestamp(at, timestampFormat),
-              workRows: work.rows,
             },
           }),
-    [
-      address,
-      changes,
-      mateOf,
-      person,
-      placement.ladder,
-      reading,
-      timestampFormat,
-      user?.id,
-      waits,
-      work.rows,
-    ],
+    [address, changes, mateOf, person, placement.ladder, reading, timestampFormat, user?.id, waits],
   );
   return { sections, stages, mateOf, goesLive: workGoesLive(placement.ladder) };
 }

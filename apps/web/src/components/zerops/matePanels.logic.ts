@@ -1,4 +1,3 @@
-import type { AppWorkRead } from "@t3tools/client-runtime/data";
 /**
  * Where a Mate's work stands and where it goes, in the same words on Code and the project's pages.
  */
@@ -228,12 +227,10 @@ const NOT_A_CHANGE_YET = "Not a change yet";
 export function landedChangeWords(
   flow: ZeropsProjectFlow,
   change: FlowPullRequest,
-  workRows: AppWorkRead["rows"],
 ): string | undefined {
   return cardChanges({
     open: [],
     merged: flow.merged,
-    workRows,
     limit: flow.merged.length,
   }).find((row) => row.pull.repository === change.repository && row.pull.number === change.number)
     ?.words;

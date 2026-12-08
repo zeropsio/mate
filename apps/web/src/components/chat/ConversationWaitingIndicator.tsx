@@ -154,7 +154,7 @@ export function ConversationWaitingIndicator({
             key: changeCardId({ groupId: item.appId, repository: repo, number }),
             anchor: changeAnchor(repo, number),
             who,
-            title: workTitleOf(named ?? number, item.card),
+            title: workTitleOf(number, item.card ?? named?.work),
             need: workNeedWord(item.ask.kind),
             since: item.ask.since,
             conversations: item.card?.conversations ?? null,

@@ -308,18 +308,17 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - The Projects address owns the Stage and Production setup form through `setUp`. The account's
   in-flight form submission and HQ's open environment operation hold Add for that application
   across Projects, the sidebar and the project page. Setup cards read progress from HQ navigation.
-- HQ application Work supplies the four phase memberships, the queued keys and the release
-  candidate. HQ's task read names each task's current Work key and can link to a dropped Draft in
-  its history. The client selects the version 2 Work scope when HQ Core declares
-  `appWorkHistory: 2`. Landed Live releases retain their tag and time when membership is unknown.
-  The client’s `appWork` projection joins those records with names, Mate observations and Zerops’
+- HQ application Work supplies the making, checked and Live memberships, the queued keys and the
+  release candidate. Live is the keys of the release Production runs, and that release's tag and
+  time. HQ's task read names each task's current Work key and can link to a dropped Draft in its
+  history. The client’s `appWork` projection joins those records with names, Mate observations and Zerops’
   release permission. Navigation's current Work arrives independently of the application Work
   baseline. A pending baseline is distinct from an unavailable read. Work rows use the Mate display
   name from its placement. Checked attribution uses HQ’s accepter and next merger IDs and resolves
   them through the roster. Carried rows supply HQ's Work move time to the release review when
   present. A Live bar takes its time from the release named by the Work row.
-  The projection retains the last complete Work answer and roster during rereads. Each admitted
-  Work row decodes independently, including Ended rows outside the phase memberships. Unreadable
+  The projection retains the last complete Work answer and roster during rereads. It holds rows only for
+  the keys those lists name. Each admitted Work row decodes independently. Unreadable
   details preserve the row's place in HQ’s membership. The projection compares row entries as well
   as phase membership so a change to an ask, activity or offered press reaches subscribers without
   a key moving between phases.
@@ -327,7 +326,10 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   and the Work row marker match that id within the same Mate. If more than one row claims the
   conversation, the client leaves it unassociated until the owning read identifies one work.
 - Composer status, Work detail, release review, the Board and conversation boxes read the Work
-  projection or the same HQ verdict on a named read. The composer scopes work by HQ's `mate`
+  projection or the same HQ verdict on a named read. A named change takes its Work title and
+  standing from its own record (`namedWork`): the application's detail, else that change's
+  metadata read, held while the surface naming it is shown. A release names its changes by the
+  Work titles its history recorded. The composer scopes work by HQ's `mate`
   assignment, including work held by a person, and uses the Board task's put origin for its
   conversation queue. A null assignment keeps the Work row on the Board and its waits mark on the
   project name. The menu takes its waits mark and count from HQ's application asks in Navigation.

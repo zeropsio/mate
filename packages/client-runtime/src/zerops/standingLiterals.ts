@@ -300,6 +300,7 @@ export function navigationStandingLiteral(
     updatedAt: since,
     work: {
       key: `c:web:${number}`,
+      title,
       state:
         lifecycle === "dropped"
           ? "ended"

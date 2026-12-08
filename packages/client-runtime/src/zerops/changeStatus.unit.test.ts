@@ -177,6 +177,7 @@ it("ZV481: Review stands at the Draft or Preview when HQ asks this reader and st
         ...standingLiterals.ready,
         work: {
           key: `c:${repo}:${number}`,
+          title: "Work title",
           state: "making",
           stands: null,
           ask: { kind: "accept", since: "2026-01-15T08:15:00Z" },
@@ -201,6 +202,7 @@ it("ZV481: Review stands at the Draft or Preview when HQ asks this reader and st
         ...standingLiterals.mergeableAuthor,
         work: {
           key: `c:${repo}:${number}`,
+          title: "Work title",
           state: "checked",
           stands: null,
           ask: { kind: "merge", since: "2026-01-15T08:15:00Z" },
@@ -225,7 +227,14 @@ it("ZV481: Review stands at the Draft or Preview when HQ asks this reader and st
     {
       ...draft,
       ...standingLiterals.ready,
-      work: { key: `c:${repo}:${number}`, state: "making", stands: null, ask: null, mine: true },
+      work: {
+        key: `c:${repo}:${number}`,
+        title: "Work title",
+        state: "making",
+        stands: null,
+        ask: null,
+        mine: true,
+      },
     },
     reader,
   );

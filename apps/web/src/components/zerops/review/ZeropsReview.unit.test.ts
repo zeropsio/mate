@@ -7,7 +7,7 @@ import { NOW } from "~/design/time.fixtures";
 import { FixedNowContext } from "~/zerops/useNowMs";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
-import { applicationLadder, changePressWords } from "@t3tools/client-runtime/zerops";
+import { applicationLadder, carriedMoved, changePressWords } from "@t3tools/client-runtime/zerops";
 import { draftSiteAct } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
@@ -129,16 +129,22 @@ it("RV31: Review credits a rule acceptance to the rule for every reader; breaks:
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | if (work?.state === "live") return → if (work?.state === "merged") return
 it("RV27: Review names the live release HQ proves for the selected Work, and shows a pending release separately", () => {
   const change = changeNoticeLiterals.merged;
-  const stands = { stage: true, release: null, reason: null, liveIn: null };
+  const stands = { stage: true, release: null, reason: null, liveIn: null, since: null };
   const key = `c:${change.repo}:${change.number}`;
   expect(reviewProduction(undefined)).toBeUndefined();
-  expect(reviewProduction({ key, state: "merged", stands })).toBeUndefined();
+  expect(reviewProduction({ key, title: "Work title", state: "merged", stands })).toBeUndefined();
   expect(
-    reviewProduction({ key, state: "merged", stands: { ...stands, release: "pending" } }),
+    reviewProduction({
+      key,
+      title: "Work title",
+      state: "merged",
+      stands: { ...stands, release: "pending" },
+    }),
   ).toBe("release");
-  expect(reviewProduction({ key, state: "live", stands })).toBe("live");
+  expect(reviewProduction({ key, title: "Work title", state: "live", stands })).toBe("live");
   const previous = reviewProduction({
     key,
+    title: "Work title",
     state: "live",
     stands: { ...stands, liveIn: "v0.1.0" },
   });
@@ -812,7 +818,6 @@ it("RV3: A release's rows open each change in the repository it was compared in,
       },
     ],
     marks: new Map(),
-    workRows: undefined,
   });
   expect(rows.map((row) => row.change)).toEqual([
     { repository: "web", number: 3 },
@@ -939,4 +944,27 @@ it("RV44: A press of a change's steps runs HQ's pinned offer for its act, Merge 
     stepAheadOfRead(steps, [stop], undefined),
     stepAheadOfRead(steps, [merge], undefined),
   ]).toEqual([true, false]);
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | : (input.titles?.get(entry) ?? change.title), → : (input.titles?.get(entry) ?? `#${String(change.number)}`),
+it("RV46: A roll back lists every change of the release Production goes back to by the Work title that release recorded, though no list of Work still holds it; breaks: an earlier release's changes come back as bare numbers", () => {
+  const recorded = [
+    { repo: "web", number: 4, title: "Bigger loaves" },
+    { repo: "api", number: 2, title: "Faster checkout" },
+  ];
+  const rows = releaseChangeRows({
+    moved: carriedMoved({
+      changes: recorded,
+      known: [],
+      repositories: new Map([
+        ["web", "web"],
+        ["api", "api"],
+      ]),
+    }),
+    marks: new Map(),
+  });
+  expect(rows.map(({ change, title }) => [change, title])).toEqual([
+    [{ repository: "web", number: 4 }, "Bigger loaves"],
+    [{ repository: "api", number: 2 }, "Faster checkout"],
+  ]);
 });

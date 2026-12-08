@@ -13,7 +13,6 @@ import {
 } from "@t3tools/client-runtime/zerops";
 
 import { flowWorkStep } from "@t3tools/client-runtime/zerops";
-import { changeWorkTitle, type WorkTitleRows } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { NOTHING_DEPLOYED, type StopView } from "@t3tools/client-runtime/zerops/flow";
 
 import type { FixProblem } from "~/zerops/fixRequest";
@@ -90,12 +89,11 @@ export function changesWaitingForRelease(
  * merged after it was made wait for the next and are only counted. The release's own record of
  * its changes decides (`history.changes`); one made before HQ kept that is split by when it was
  * made. Without the release — HQ has not listed it yet — everything waiting is what was just sent.
- * A change the merged list no longer holds is named by its Work row (`workRows`, appWork).
+ * A change the merged list no longer holds is named by the title the release recorded.
  */
 export function changesOfRelease(
   waiting: ReadonlyArray<FlowPullRequest>,
   release: Pick<FlowReleaseRow, "taggedAt" | "history"> | undefined,
-  workRows: WorkTitleRows | undefined,
 ): {
   readonly carried: ReadonlyArray<FlowPullRequest>;
   /** The titles of changes it carries that the merged list no longer holds. */
@@ -122,7 +120,7 @@ export function changesOfRelease(
         (change) =>
           !carried.some((pull) => pull.repository === change.repo && pull.number === change.number),
       )
-      .map((change) => changeWorkTitle(change, workRows)),
+      .map((change) => change.title),
     later: waiting.filter((pull) => !own(pull) && after(pull)).length,
   };
 }

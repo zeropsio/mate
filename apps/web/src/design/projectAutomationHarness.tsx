@@ -881,7 +881,7 @@ const releaseBoardTasks = (released: boolean): ReadonlyArray<HqAppTask> => [
     taker: { kind: "person", userId: ME, mateProjectId: "p-lark" },
     takenAt: ago(20),
     // Taken into Lark, next after its gift notes: HQ's Work has it not started.
-    work: { key: "t:73", state: "notStarted", stands: null },
+    work: { key: "t:73", title: "Work title", state: "notStarted", stands: null },
   }),
   task({
     id: "74",

@@ -1,4 +1,4 @@
-next: PJ241
+next: PJ242
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -173,7 +173,7 @@ next: PJ241
 - PJ191 — The menu, the Mate's page and the projects page read one answer for one Mate; breaks: a row says coming where its page says failed
 - PJ192 — An application read that leaves its release offer unsaid keeps the release offered until HQ withdraws it
 - PJ193 — Work keeps its last complete answer and the reader’s release permission during a reread
-- PJ194 — Work counts HQ’s exact membership and keeps a bad row beside the readable rows
+- PJ194 — Work counts HQ’s exact membership, keeps a bad row beside the readable rows and holds no row for a key none of its lists names
 - PJ197 — Work keeps HQ's living Mate assignment separate from its holder
 - PJ198 — A failed production release asks the requester even when it created no delivery jobs
 - PJ195 — Reopening the same release candidate keeps its review and a new candidate reads once
@@ -211,3 +211,4 @@ next: PJ241
 - PJ231 — Needs you takes a waiting Work's phase from its Mate's current Work in navigation while no open surface holds the application's Work, and from the Work row only while one does; breaks: the menu holds every application's Work to mark what waits, or marks it from a left application's stale row
 - PJ232 — The release offer reads navigation's offer, its count and HQ's gate, while no application's Work is held; breaks: the menu and the overview say no release is ready unless every application's Work is held, or offer one HQ's gate refuses
 - PJ233 — Needs you lists a waiting change that is not its Mate's current Work with that Mate and HQ's phase from navigation's change; breaks: the change waits in the count but on no Mate's row, card or conversation unless every application's Work is held
+- PJ241 — A named change takes its Work title from its own record, the application's detail or else its own metadata once that detail is read, never from Work's lists; breaks: an old change's chat card shows only its number

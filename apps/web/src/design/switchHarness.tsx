@@ -2003,12 +2003,14 @@ const WORK_STEPS: ReadonlyArray<WorkStep> = [
       previewBuild: checkOf("passed"),
       work: {
         key: `c:${WORK_PULL.repository}:${WORK_PULL.number}`,
+        title: TITLE,
         state: "merged",
         stands: {
           stage: false,
           release: "carried",
           reason: null,
           liveIn: null,
+          since: null,
         },
         ask: null,
       },

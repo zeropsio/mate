@@ -48,19 +48,32 @@ const stageEvidence: AppPlaceAddressRead["flow"] = {
     },
   ],
   merged: [
-    { repository: "web", number: 2, mergeCommitSha: incomingSha, mergedAt: at },
+    {
+      repository: "web",
+      number: 2,
+      mergeCommitSha: incomingSha,
+      mergedAt: at,
+      work: {
+        key: changeWorkKey("web", 2),
+        title: "The next merge",
+        state: "merged",
+        stands: null,
+      },
+    },
     {
       repository: "web",
       number: 1,
       mergeCommitSha: activeSha,
       mergedAt: "2026-12-01T14:02:00.000Z",
+      work: {
+        key: changeWorkKey("web", 1),
+        title: "Show notes by tag",
+        state: "merged",
+        stands: null,
+      },
     },
   ],
 };
-const stageWork = new Map([
-  [changeWorkKey("web", 2), { title: "The next merge", state: "merged" }],
-  [changeWorkKey("web", 1), { title: "Show notes by tag", state: "merged" }],
-]);
 
 // witness: packages/client-runtime/src/zerops/placeVersion.ts | const version = deploying ? stop.activeWhileDeploying?.version : stop.version; → const version = stop.version;
 it("ZV446: A Stage building a new merge names the version its address still serves and uses its Zerops project for service evidence", () => {
@@ -112,7 +125,6 @@ it("ZV446: A Stage building a new merge names the version its address still serv
       productionSince: undefined,
     },
     () => "Stage",
-    stageWork,
   );
   const services = { [stageRead.project.id]: [stageRead.runtime] };
   expect(appAddresses({ places, mates: [], services, formatMoment })).toMatchObject([
@@ -147,7 +159,6 @@ it("ZV447: A Stage with an active commit and no matching merge says main even wi
       productionSince: undefined,
     },
     () => "Stage",
-    undefined,
   );
   expect(placeVersionLines(places, formatMoment)).toMatchObject([
     { line: ["Merged", "main", "13d1c00"] },
@@ -176,7 +187,6 @@ it("ZV448: Production outside Mate keeps its line with or without a declared add
         productionSince: undefined,
       },
       () => "Stage",
-      undefined,
     );
     const line = ["Live", "outside Mate"];
     expect(placeVersionLines(places, formatMoment)).toMatchObject([{ line }]);

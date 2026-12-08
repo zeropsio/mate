@@ -16,8 +16,8 @@ import {
   type ReleaseReplaces,
 } from "@t3tools/client-runtime/zerops";
 import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
+import type { WorkTitleRow } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { parseAttachmentUrl } from "@t3tools/shared/hqChanges";
-import { changeWorkTitle, type WorkTitleRows } from "@t3tools/client-runtime/zerops/work/workTitle";
 
 export type ReviewKind = "change" | "release" | "rollback" | "crew-task";
 
@@ -347,8 +347,8 @@ export function releaseOfferRows(work: AppWorkRead): ReadonlyArray<ReleaseChange
 export function releaseChangeRows(input: {
   readonly moved: ReadonlyArray<Moved>;
   readonly marks: ReadonlyMap<string, ReleaseStageMark>;
-  /** The application's Work rows (appWork), which name each change (`workTitleOf`). */
-  readonly workRows: WorkTitleRows | undefined;
+  /** Work titles by `repository#number` (`changeTitles`); a change outside them keeps its own. */
+  readonly titles?: ReadonlyMap<string, string> | undefined;
 }): ReadonlyArray<ReleaseChangeRow> {
   const rows = new Map<string, ReleaseChangeRow>();
   const seen = new Set<string>();
@@ -364,7 +364,7 @@ export function releaseChangeRows(input: {
         title:
           change === null
             ? changeTitle(commit.subject)
-            : changeWorkTitle({ repository, number: change.number }, input.workRows),
+            : (input.titles?.get(entry) ?? change.title),
         change: change === null ? undefined : { repository, number: change.number },
         ...(change === null ? { commit: { repository, sha: commit.sha } } : {}),
         mateProjectId: change?.mateProjectId,
@@ -374,6 +374,23 @@ export function releaseChangeRows(input: {
     }
   }
   return [...rows.values()];
+}
+
+/** The Work titles on the changes' own records, by `repository#number` (`releaseChangeRows`). */
+export function changeTitles(
+  records:
+    | ReadonlyArray<{
+        readonly repo: string;
+        readonly number: number;
+        readonly work?: WorkTitleRow | undefined;
+      }>
+    | undefined,
+): ReadonlyMap<string, string> {
+  const titles = new Map<string, string>();
+  for (const change of records ?? [])
+    if (change.work !== undefined && change.work.state !== "unknown")
+      titles.set(`${change.repo}#${String(change.number)}`, change.work.title);
+  return titles;
 }
 
 /** A roll back's two lists: what production runs that it takes off, and what it brings back. */

@@ -2,7 +2,6 @@
  * What a project's page says, from the reads its overview card already takes: its recent changes,
  * what the live release brought and its code's copies elsewhere. Pure: no React.
  */
-import type { AppWorkRead } from "@t3tools/client-runtime/data";
 import { type FlowPullRequest, type GroupFlow } from "@t3tools/client-runtime/zerops";
 
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
@@ -19,14 +18,12 @@ export const CHANGES_HELD = 40;
  */
 export function pageChanges(input: {
   readonly flow: Pick<GroupFlow, "pullRequests">;
-  readonly workRows: AppWorkRead["rows"];
   readonly read: ZeropsProjectFlow | undefined;
 }): ReadonlyArray<CardChange> {
   const { flow, read } = input;
   return cardChanges({
     open: flow.pullRequests.map((change) => change.pull),
     merged: read?.merged ?? [],
-    workRows: input.workRows,
     limit: CHANGES_HELD,
   });
 }

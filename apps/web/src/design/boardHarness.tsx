@@ -99,11 +99,15 @@ function rowOf(record: HqAppTask, waiting = false, released?: "unreleased" | "li
       ? {}
       : { released: () => (released === "live" ? ("live" as const) : ("waiting" as const)) }),
     openChanges: [
-      { repo: "shop", number: 47, work: { key: "c:shop:47", state: "making", stands: null } },
+      {
+        repo: "shop",
+        number: 47,
+        work: { key: "c:shop:47", title: "Work title", state: "making", stands: null },
+      },
       {
         repo: "shop",
         number: 46,
-        work: { key: "c:shop:46", state: "checked", stands: null },
+        work: { key: "c:shop:46", title: "Work title", state: "checked", stands: null },
       },
     ],
     live: waiting

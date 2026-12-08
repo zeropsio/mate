@@ -11,7 +11,6 @@ import type { HistoryChange } from "./ZeropsHistoryView";
 import { ChangeAge } from "./system/ChangeRow";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
-import { useAppWork } from "~/zerops/useAppWork";
 
 interface RecordedStageHistoryProps {
   readonly repo: GitRepoAt;
@@ -29,7 +28,6 @@ export function RecordedStageHistory({
   onOpenChange,
   children,
 }: RecordedStageHistoryProps) {
-  const { rows } = useAppWork(repo.appId);
   return (
     <div data-zerops-surface="recorded-stage-history">
       {changes === undefined ? (
@@ -44,7 +42,7 @@ export function RecordedStageHistory({
                 pressable
                 render={<button type="button" />}
                 size="sm"
-                title={changeWorkTitle(change, rows)}
+                title={changeWorkTitle(change)}
               />
             </li>
           ))}

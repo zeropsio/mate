@@ -16,19 +16,27 @@ it("ZV406: Stage names the merge it is serving even after a newer merge", () => 
     number: 4,
     mergedSha: "a".repeat(40),
     mergedAt: "2026-11-28T07:15:00Z",
+    work: {
+      key: changeWorkKey("web", 4),
+      title: "Show notes by tag",
+      state: "merged" as const,
+      stands: null,
+    },
   };
   const next = {
     ...deployed,
     number: 5,
     mergedSha: "b".repeat(40),
     mergedAt: "2026-11-28T07:20:00Z",
+    work: {
+      key: changeWorkKey("web", 5),
+      title: "Filter results",
+      state: "merged" as const,
+      stands: null,
+    },
   };
   const merged = [next, deployed];
-  const workRows = new Map([
-    [changeWorkKey("web", 4), { title: "Show notes by tag", state: "merged" }],
-    [changeWorkKey("web", 5), { title: "Filter results", state: "merged" }],
-  ]);
-  expect(placeVersion(running("aaaaaaa"), { role: "stage", merged, workRows })).toEqual({
+  expect(placeVersion(running("aaaaaaa"), { role: "stage", merged })).toEqual({
     role: "stage",
     label: "aaaaaaa",
     sha: "aaaaaaa",
@@ -36,7 +44,7 @@ it("ZV406: Stage names the merge it is serving even after a newer merge", () => 
     title: "Show notes by tag",
     at: deployed.mergedAt,
   });
-  expect(placeVersion(running("ccccccc"), { role: "stage", merged, workRows })).toEqual({
+  expect(placeVersion(running("ccccccc"), { role: "stage", merged })).toEqual({
     role: "stage",
     label: "ccccccc",
     sha: "ccccccc",

@@ -6,7 +6,6 @@ import {
   releaseFailureLine,
   type ReleaseFailure,
 } from "@t3tools/client-runtime/zerops";
-import { changeWorkTitle, type WorkTitleRows } from "@t3tools/client-runtime/zerops/work/workTitle";
 
 /** How many releases History shows before *Show all*. */
 const HISTORY_RELEASES = 5;
@@ -19,7 +18,7 @@ export type HistoryReleaseInput = Pick<FlowReleaseRow, "tag" | "taggedAt"> &
 export interface HistoryChange {
   readonly repository: string;
   readonly number: number;
-  /** Its Work row's title (`changeWorkTitle`). */
+  /** The Work title its release recorded. */
   readonly title: string;
   /** The change as the project's merged changes read it: its Mate and when it landed. */
   readonly pull: FlowPullRequest | undefined;
@@ -65,8 +64,6 @@ export function historyReleases<R extends HistoryReleaseInput>(input: {
   /** Newest first, as the flow lists them. */
   readonly releases: ReadonlyArray<R>;
   readonly merged: ReadonlyArray<FlowPullRequest>;
-  /** The application's Work rows (appWork), which name each recorded change. */
-  readonly workRows: WorkTitleRows | undefined;
   /** How a release did not go through (`releaseFailure`); none where it did, or is on its way. */
   readonly failureOf?: ((release: R) => ReleaseFailure | undefined) | undefined;
 }): ReadonlyArray<HistoryRelease> {
@@ -101,7 +98,7 @@ export function historyReleases<R extends HistoryReleaseInput>(input: {
       recorded: release.history?.changes.map((recorded) => ({
         repository: recorded.repo,
         number: recorded.number,
-        title: changeWorkTitle(recorded, input.workRows),
+        title: recorded.title,
         pull: changes.find(
           (change) => change.repository === recorded.repo && change.number === recorded.number,
         ),

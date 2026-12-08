@@ -127,7 +127,7 @@ export function overviewSections(input: {
               : (authorName ?? "The author");
       const row: BoardChangeRow = {
         pull,
-        title: changeWorkTitle(pull, reader.workRows),
+        title: changeWorkTitle(pull),
         state: workSection(step),
         holder: changeHolder({ next: pull.next, state: step.state }, reader, asks),
         who,
@@ -156,7 +156,7 @@ export function overviewSections(input: {
     return [
       {
         pull,
-        title: changeWorkTitle(pull, input.reader.workRows),
+        title: changeWorkTitle(pull),
         state: "merged" as const,
         holder: { kind: "nobody" } as const,
         who: input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate",
@@ -170,7 +170,7 @@ export function overviewSections(input: {
             standing: pull.standing,
             work: pull.work,
           },
-          { ...unnamedStandingReader, workRows: input.reader.workRows },
+          unnamedStandingReader,
           { ladder: input.ladder },
         ),
         next: undefined,

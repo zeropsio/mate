@@ -69,12 +69,14 @@ function stageLines(
     ...change,
     work: {
       key: `c:${change.repo}:${change.number}`,
+      title: "Work title",
       state: "merged" as const,
       stands: {
         stage: onStage && change.number === 33,
         release: "pending" as const,
         reason: null,
         liveIn: null,
+        since: null,
       },
       busy:
         environments !== undefined && (change.number === 31 || change.number === 32)
@@ -296,8 +298,9 @@ it("MN205: A change and the task it became are one row, in the lane of its stop,
           ...literals.readers.author[1],
           work: {
             key: "c:web:24",
+            title: "Work title",
             state: "checked",
-            stands: { stage: false, release: null, reason: null, liveIn: null },
+            stands: { stage: false, release: null, reason: null, liveIn: null, since: null },
           },
         },
         {
@@ -305,8 +308,9 @@ it("MN205: A change and the task it became are one row, in the lane of its stop,
           repo: "docs",
           work: {
             key: "c:docs:24",
+            title: "Work title",
             state: "checked",
-            stands: { stage: false, release: null, reason: null, liveIn: null },
+            stands: { stage: false, release: null, reason: null, liveIn: null, since: null },
           },
         },
       ],
@@ -418,8 +422,15 @@ it("MN299: The Board hides a Draft held by a combination, and merged chat work j
               ...change,
               work: {
                 key: `c:${change.repository}:${change.number}`,
+                title: "Work title",
                 state: change.number === 30 ? "merged" : "live",
-                stands: { stage: true, release: "pending", reason: null, liveIn: null },
+                stands: {
+                  stage: true,
+                  release: "pending",
+                  reason: null,
+                  liveIn: null,
+                  since: null,
+                },
               },
             },
       ),

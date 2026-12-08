@@ -38,7 +38,7 @@ import { isSlashCommand } from "@t3tools/shared/userAsk";
 import { productionProjectOf, type EnvironmentPlace } from "./groupRows.ts";
 import { changePressWords } from "./applicationLadder.ts";
 import { movedCount, type Moved } from "./releaseCompare.ts";
-import { changeWorkTitle, type WorkTitleRows } from "./work/workTitle.ts";
+import { changeWorkTitle } from "./work/workTitle.ts";
 
 export type FlowPullRequestKind = "code" | "recipe";
 
@@ -379,7 +379,6 @@ export function changeLandedEvents(
   changes: ReadonlyArray<FlowPullRequest>,
   mateProjectId: string | undefined,
   groupId: string,
-  workRows: WorkTitleRows | undefined,
 ): ReadonlyArray<ChangeLandedEvent> {
   if (mateProjectId === undefined) return [];
   const events: Array<ChangeLandedEvent> = [];
@@ -392,7 +391,7 @@ export function changeLandedEvents(
       groupId,
       repository: change.repository,
       number: change.number,
-      title: changeWorkTitle(change, workRows),
+      title: changeWorkTitle(change),
       line: change.line,
       landedAt,
     });

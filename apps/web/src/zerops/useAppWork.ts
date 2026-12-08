@@ -2,17 +2,24 @@ import {
   appWork,
   changeWorkKey,
   EMPTY_APP_WORK,
+  namedWork,
   releaseOffers,
   taskReleaseStanding,
   taskStageStanding,
+  type DetailDemand,
+  type NamedWorkRead,
   type ReleaseStandingOf,
+  type WorkOf,
 } from "@t3tools/client-runtime/data";
 import { useCallback, useMemo } from "react";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useDetailDemand, useProjection } from "./accountData";
+import { useDetailHolds } from "./useDetailHolds";
+import { useHqAppDetail } from "./useHqAppDetail";
 
 const EMPTY = Atom.make(EMPTY_APP_WORK);
 const NO_OFFERS = Atom.make<ReadonlyArray<readonly [string, number]>>([]);
+const NO_NAMED_WORK = Atom.make<NamedWorkRead>({ works: new Map(), unlisted: [] });
 
 /** One application's Work, held while the caller is drawn. */
 export function useAppWork(appId: string | null) {
@@ -35,22 +42,68 @@ export function useReleaseOffers(): ReadonlyMap<string, number> {
   return useMemo(() => new Map(offers), [offers]);
 }
 
+const metadataDemand = (ownerId: string): DetailDemand => ({
+  family: "hqChangeMetadata",
+  ownerId,
+});
+
+/**
+ * Named changes' Work from their own records (`namedWork`), held while the caller is drawn: the
+ * application's detail, and the metadata read of each change it does not list.
+ */
+export function useNamedWork(appId: string | null, keys: ReadonlyArray<string>) {
+  useHqAppDetail(appId);
+  const orgId = useAccountOrgId();
+  const shape = keys.join("\n");
+  const asked = useMemo(
+    () =>
+      orgId === null || appId === null || shape === ""
+        ? null
+        : { orgId, appId, keys: shape.split("\n") },
+    [appId, orgId, shape],
+  );
+  const read = useProjection(namedWork, asked, NO_NAMED_WORK);
+  useDetailHolds(read.unlisted, metadataDemand);
+  return read.works;
+}
+
+/** A named change's Work from its own record (`useNamedWork`); none until that record is read. */
 export function useWorkChange(
   appId: string | null,
   change: { readonly repo: string; readonly number: number },
 ) {
-  return useAppWork(appId).rows.get(changeWorkKey(change.repo, change.number));
+  const key = changeWorkKey(change.repo, change.number);
+  return useNamedWork(
+    appId,
+    useMemo(() => [key], [key]),
+  ).get(key);
+}
+
+/** A change's Work by its key: its own record where the application's detail lists it, else its listed row. */
+function useWorkOf(appId: string | null): WorkOf {
+  const { rows } = useAppWork(appId);
+  const { changes } = useHqAppDetail(appId);
+  return useMemo(() => {
+    const own = new Map(
+      (changes ?? []).flatMap((change) =>
+        change.work === undefined
+          ? []
+          : [[changeWorkKey(change.repo, change.number), change.work] as const],
+      ),
+    );
+    return (key) => own.get(key) ?? rows.get(key);
+  }, [changes, rows]);
 }
 
 export function useReleaseStanding(appId: string | null): ReleaseStandingOf {
-  const { rows } = useAppWork(appId);
-  return useCallback((task) => taskReleaseStanding(rows, task), [rows]);
+  const workOf = useWorkOf(appId);
+  return useCallback((task) => taskReleaseStanding(workOf, task), [workOf]);
 }
 
 export function useStageStanding(appId: string | null) {
-  const { rows } = useAppWork(appId);
+  const workOf = useWorkOf(appId);
   return useCallback(
-    (task: Parameters<typeof taskStageStanding>[1]) => taskStageStanding(rows, task),
-    [rows],
+    (task: Parameters<typeof taskStageStanding>[1]) => taskStageStanding(workOf, task),
+    [workOf],
   );
 }

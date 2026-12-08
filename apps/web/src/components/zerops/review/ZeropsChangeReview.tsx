@@ -1,4 +1,3 @@
-import type { AppWorkRow } from "@t3tools/client-runtime/data";
 import { RECONNECT_GITHUB } from "@t3tools/client-runtime/zerops/standingTable";
 import { GlobeIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
@@ -110,7 +109,6 @@ import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useHqPictureSource, type HqPictureSource } from "~/zerops/useProjectedHqPicture";
-import { useAppWork, useWorkChange } from "~/zerops/useAppWork";
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { useReleaseFacts } from "~/zerops/useReleaseFacts";
 import { askMateThread, useAskMate } from "~/zerops/useAskMate";
@@ -217,7 +215,6 @@ function LinkedChangeReview({
   const [cursor, setCursor] = useState<string | undefined>();
   const link = { appId: target.groupId, repo: target.repository, number: target.number };
   const { read, readAgain, openChanges, changes, repos } = useChangeReviewRead(link, version);
-  const work = useWorkChange(target.groupId, link);
   const operation = useChangeReviewPress(read);
   const reread = operation.reread;
   useReviewHold(read.kind === "reading");
@@ -257,7 +254,6 @@ function LinkedChangeReview({
       onSelect={select}
       openChanges={openChanges}
       operation={operation}
-      work={work}
       mirrorPaused={
         mirrorDivergedSince(repos?.find(({ name }) => name === read.detail.change.repo)) !==
         undefined
@@ -278,7 +274,6 @@ function AdmittedChangeReview({
   onSelect,
   openChanges,
   operation,
-  work,
   mirrorPaused,
   target,
   version,
@@ -295,13 +290,11 @@ function AdmittedChangeReview({
   readonly onReadAgain: (() => void) | undefined;
   readonly onBehind: () => void;
   readonly operation: ReturnType<typeof useChangeReviewPress>;
-  readonly work: AppWorkRow | undefined;
   readonly mirrorPaused: boolean;
 }) {
   const { review } = detail;
-  const change = work === undefined ? detail.change : { ...detail.change, work };
-  const look = changeReviewLook(change, version, false, work);
-  const { rows: appWorkRows } = useAppWork(change.appId);
+  const change = detail.change;
+  const look = changeReviewLook(change, version, false);
   // Its release lines read as its card in the conversation reads them.
   const releases = useReleaseFacts(change.appId);
   const link = { appId: change.appId, repo: change.repo, number: change.number };
@@ -453,7 +446,6 @@ function AdmittedChangeReview({
       commitsFold={commitsFold}
       conversationFold={conversationFold}
       detail={{ ...detail, change }}
-      workRow={work}
       release={carryingRelease(change.work, releases.release, releases.releaseMeter)}
       live={changeLiveRelease(change.work, releases.releasesEnded)}
       delivery={delivery}
@@ -482,9 +474,7 @@ function AdmittedChangeReview({
         const matches = (row: RelatedChange & { readonly repo: string; readonly number: number }) =>
           row.repo === change.repo && row.number === number;
         const related = changes?.find(matches) ?? listed?.find(matches);
-        return related === undefined
-          ? undefined
-          : { ...related, title: changeWorkTitle(related, appWorkRows) };
+        return related === undefined ? undefined : { ...related, title: changeWorkTitle(related) };
       }}
       onAskMate={
         conversation.write &&
@@ -1055,7 +1045,6 @@ function ReviewVersionPages({
 type Commits = Parameters<typeof ReviewCommits>[0]["commits"];
 export interface ChangeReviewViewProps {
   readonly addresses?: ReadonlyArray<AppAddress> | undefined;
-  readonly workRow?: AppWorkRow | undefined;
   readonly detail?: ChangeMetadataResponse | undefined;
   readonly watching?: boolean;
   readonly frame?: ReviewFrame | undefined;
@@ -1215,12 +1204,7 @@ export function ChangeReviewView({
     setBaseRefusal(undefined);
     props.onPress?.(action);
   };
-  const look = changeReviewLook(
-    change,
-    props.selectedVersion,
-    props.onAskMate !== undefined,
-    props.workRow,
-  );
+  const look = changeReviewLook(change, props.selectedVersion, props.onAskMate !== undefined);
   const titleOf = (number: number) => props.relatedChange?.(number)?.title;
   const relations = mergeNotes(baseNote(change));
   const notes = baseNoteLines(relations, titleOf, look.title);
@@ -1252,7 +1236,6 @@ export function ChangeReviewView({
     viewerId: props.viewerId,
     watching: props.watching,
     writeRefused: refused !== undefined,
-    workRow: props.workRow,
   });
   const { basePresses, draftSite, firstAccept, writes } = copy;
   const openDraft = props.onOpenDraft;

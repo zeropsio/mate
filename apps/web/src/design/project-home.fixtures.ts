@@ -455,7 +455,7 @@ function overviewStop(
 }
 
 const noOpenRelease: HqWork = {
-  phases: { making: [], checked: [], merged: [], live: [] },
+  phases: { making: [], checked: [], live: null },
   notStarted: [],
   release: {
     candidate: null,
@@ -989,7 +989,6 @@ const SLOW = {
 function wizzardReleasing(search: SettingsSearch = {}): EvidenceFixture<HomeProps> {
   return wizzard(search, false, false, {
     ...noOpenRelease,
-    phases: { ...noOpenRelease.phases, merged: ["c:weather:2"] },
     release: {
       ...noOpenRelease.release,
       candidate: sha,

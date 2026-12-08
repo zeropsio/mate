@@ -394,7 +394,7 @@ export function changeWorkStatus(
   reader: StandingReader = unnamedStandingReader,
   placement: ChangePlacement = {},
 ): ChangeStatus & { readonly step: WorkStep } {
-  const title = changeWorkTitle(change, reader.workRows);
+  const title = changeWorkTitle(change);
   const facts = standingFacts(change);
   const step = changeWorkStep(change, {}, reader);
   const { word, waits: asks } = step;
@@ -429,7 +429,7 @@ export function changeWorkStatus(
         : undefined;
     const input = {
       place: "preview",
-      title: previewBuildTitle(change, reader),
+      title: previewBuildTitle(change),
       origin,
       state: build,
     } as const;
@@ -485,12 +485,9 @@ export function changeWorkStatus(
 }
 
 /** A Try builds the accepted title even when its Mate has described newer work. */
-export function previewBuildTitle(
-  change: ChangeFacts,
-  reader: Pick<StandingReader, "workRows">,
-): string {
+export function previewBuildTitle(change: ChangeFacts): string {
   const version = change.acceptedVersion;
   return change.previewBuild?.origin === "rebuild" && version !== undefined
     ? version.title
-    : changeWorkTitle(change, reader.workRows);
+    : changeWorkTitle(change);
 }

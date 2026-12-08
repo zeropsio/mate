@@ -150,6 +150,12 @@ export const noticeChanges = {
     mergeability: "already_merged",
     behind: false,
     standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
+    work: {
+      key: `c:${conflictingChange.repo}:${conflictingChange.number}`,
+      title: conflictingChange.title,
+      state: "merged",
+      stands: null,
+    },
   },
   dropped: {
     ...conflictingChange,
@@ -159,6 +165,12 @@ export const noticeChanges = {
     mergeability: "unknown",
     behind: false,
     standing: { draft: null, change: { kind: "dropped", reason: "in Mate" } },
+    work: {
+      key: `c:${conflictingChange.repo}:${conflictingChange.number}`,
+      title: conflictingChange.title,
+      state: "ended",
+      stands: null,
+    },
   },
 } satisfies Record<string, HqChange>;
 

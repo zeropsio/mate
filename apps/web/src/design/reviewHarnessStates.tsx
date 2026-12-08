@@ -876,6 +876,7 @@ export function ChangeKitState({
       ...answer,
       work: {
         key: `c:${KIT_LINK.repo}:${String(KIT_LINK.number)}`,
+        title: "Work title",
         state: id === "B-merged-live" ? "live" : kitWorkState(answer.standing),
         stands: null,
       },

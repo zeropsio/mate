@@ -29,7 +29,6 @@ import {
   type ChangePlacement,
 } from "@t3tools/client-runtime/zerops";
 import type { WorkCellId } from "@t3tools/client-runtime/zerops/phaseWords";
-import type { AppWorkRow } from "@t3tools/client-runtime/data";
 import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { PreviewBuildPart } from "@t3tools/client-runtime/zerops/partLook";
 import type { ProcessAct, ProcessStepView } from "@t3tools/client-runtime/zerops/work/processSteps";
@@ -237,7 +236,6 @@ export function changeSheetVerdict(
     relatedChange,
     viewerId,
     watching,
-    workRow,
     writeRefused,
   }: {
     readonly addresses?: ReadonlyArray<AppAddress> | undefined;
@@ -256,7 +254,6 @@ export function changeSheetVerdict(
     readonly relatedChange?: ((number: number) => RelatedChange | undefined) | undefined;
     readonly viewerId?: string | undefined;
     readonly watching?: boolean | undefined;
-    readonly workRow?: AppWorkRow | undefined;
     readonly writeRefused?: boolean | undefined;
   },
 ) {
@@ -267,8 +264,7 @@ export function changeSheetVerdict(
   const reconnect = changeReconnect(change);
   const ladder = delivery?.ladder;
   const context = { ...ladder, repo, mergeRoute: change.mergeRoute };
-  const standing = workRow === undefined ? change.standing : workRow.standing;
-  const revising = workRevisionInProgress(standing ?? undefined, workRow);
+  const revising = workRevisionInProgress(change.standing, change.work);
   const { firstAccept, writes } = changeReviewWriteOffers(change, look, {
     ladder,
     mateName,
@@ -281,10 +277,9 @@ export function changeSheetVerdict(
     clock: (iso: string) => CLOCK.format(new Date(iso)),
     relatedChange: (repo: string, number: number) =>
       repo === change.repo ? relatedChange?.(number) : undefined,
-    workRows: workRow === undefined ? undefined : new Map([[workRow.key, workRow]]),
   };
   const placement = { previews, ladder, environments: delivery?.environments };
-  const status = changeWorkStatus({ ...change, work: workRow ?? change.work }, reader, placement);
+  const status = changeWorkStatus(change, reader, placement);
   const { step } = status;
   const { cell } = step;
   const work =

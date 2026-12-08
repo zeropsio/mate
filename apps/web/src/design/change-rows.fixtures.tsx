@@ -189,7 +189,12 @@ export const mergedLiveReport = {
       ...mergedAutomaticallyReport.facts.changes,
       ended: mergedAutomaticallyReport.facts.changes.ended.map((change) => ({
         ...change,
-        work: { key: `c:${change.repo}:${change.number}`, state: "live", stands: null },
+        work: {
+          key: `c:${change.repo}:${change.number}`,
+          title: change.title,
+          state: "live",
+          stands: null,
+        },
       })),
     },
   },

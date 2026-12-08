@@ -4,7 +4,6 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { ReleaseHistory } from "@t3tools/shared/hqRelease";
 import { changeWorkKey } from "@t3tools/shared/hqWork";
-import type { WorkTitleRows } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { Schema } from "effect";
 import {
   knownCopies,
@@ -150,7 +149,12 @@ it("MN341: A merged change's line in its turn says where it runs now, on Stage o
     chatStandingRow(
       {
         ...change,
-        work: { key: `c:${change.repo}:${change.number}`, state: "live", stands: null },
+        work: {
+          key: `c:${change.repo}:${change.number}`,
+          title: "Work title",
+          state: "live",
+          stands: null,
+        },
         live: { tag: "v0.1.0" },
       },
       groupId,
@@ -162,6 +166,7 @@ it("MN341: A merged change's line in its turn says where it runs now, on Stage o
   expect(live?.sentence).toContain("Ada K.");
   const work = {
     key: `c:${change.repo}:${change.number}`,
+    title: "Work title",
     state: "merged",
     stands: null,
     failed: ["stage"],
@@ -212,7 +217,7 @@ it("MN249: A Merge or Drop in the transcript also settles the repair notice for 
 function menuItem(
   change: (typeof navigationStandingLiterals)[number],
   among = navigationStandingLiterals,
-  withReader: typeof reader & { readonly workRows?: WorkTitleRows } = reader,
+  withReader: typeof reader = reader,
 ) {
   return menuStandingItem({
     change,
@@ -370,12 +375,8 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
     authorUserId: "dana",
     revision: { head: "a".repeat(40), text: "words-1", state: "ready" },
   } satisfies HqChange;
-  const detail = { ...author, ...readyDraftReader };
-  const work = { title: change.title, state: "making" };
-  const titled = {
-    ...reader,
-    workRows: new Map([[changeWorkKey(change.repo, change.number), work]]),
-  };
+  const detail = { ...author, ...readyDraftReader, work: change.work! };
+  const titled = reader;
   const [overview] = overviewStandingRows([change], "mate", titled);
   const named = { ...titled, person: () => "Dana" };
   const standing = mateStandingRows([{ ...change, authorUserId: "dana" }], named);
@@ -431,7 +432,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
       new Set(),
     ),
   ).toBe("work");
-  const look = changeReviewLook(detail, undefined, false, work);
+  const look = changeReviewLook(detail, undefined, false);
   expect(look).toMatchObject({ body: author.body, title: author.title, draft: true });
   expect(changeStandingWords(detail, look.row, { ...named, userId: "ada" }).ready).toContain(
     "Dana",

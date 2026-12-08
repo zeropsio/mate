@@ -155,7 +155,12 @@ it("ZV184: A repository's open changes are said as their count, each status with
     line: "",
     standing: flowStandingLine({
       ...change,
-      work: { key: `change:app:${change.number}`, state: "checked", stands: null },
+      work: {
+        key: `change:app:${change.number}`,
+        title: "Work title",
+        state: "checked",
+        stands: null,
+      },
     }),
   });
   expect(gitChangesStatus([])).toBeUndefined();

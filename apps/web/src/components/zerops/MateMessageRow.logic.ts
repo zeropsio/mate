@@ -1,6 +1,6 @@
 import { mateMessageNoticeHeading, type MateMessageItem } from "@t3tools/contracts";
 import { buildWords, previewBuildFailure } from "@t3tools/client-runtime/zerops";
-import { workTitleOf, type WorkTitleRow } from "@t3tools/client-runtime/zerops/work/workTitle";
+import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
 /** What delivery of a check notice proves to the person. */
@@ -8,7 +8,7 @@ export const noticePersonSentence = (mate: string): string => `${mate} was told.
 
 /**
  * A conflict notice follows the change's current standing after it was delivered; it names the
- * change by its Work row (`workTitleOf`) once the change is read.
+ * change by the Work title on its own record (`workTitleOf`) once the change is read.
  */
 export function mateNoticeLook(
   item: Extract<MateMessageItem, { kind: "notice" }>,
@@ -16,9 +16,9 @@ export function mateNoticeLook(
     | {
         readonly standing?: HqChange["standing"] | undefined;
         readonly previewBuild?: HqChange["previewBuild"] | undefined;
+        readonly work?: HqChange["work"] | undefined;
       }
     | undefined,
-  row: WorkTitleRow | undefined,
 ) {
   const standing = change?.standing?.change?.kind;
   let settled = item.settled;
@@ -26,7 +26,7 @@ export function mateNoticeLook(
     if (standing === "merged") settled = "merged";
     if (standing === "dropped") settled = "closed";
   }
-  const title = change === undefined ? undefined : workTitleOf(item.about.number, row);
+  const title = change === undefined ? undefined : workTitleOf(item.about.number, change.work);
   if ("failed" in item.about && item.about.failed.includes("preview-build")) {
     const build = change?.previewBuild;
     const failure =

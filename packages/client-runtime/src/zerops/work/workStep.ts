@@ -239,9 +239,14 @@ export type WorkChangeEvidence = {
 };
 
 export type WorkStepRow = {
-  readonly [Field in Exclude<keyof HqWorkRow, "state">]?: HqWorkRow[Field] | undefined;
+  readonly [Field in Exclude<keyof HqWorkRow, "state" | "stands">]?: HqWorkRow[Field] | undefined;
 } & {
   readonly state?: HqWorkVerdict["state"] | undefined;
+  /** A named change's own record also says the landed release that first carried it (`since`). */
+  readonly stands?:
+    | (NonNullable<HqWorkRow["stands"]> & { readonly since?: string | null | undefined })
+    | null
+    | undefined;
   readonly detail?: HqChange | undefined;
   readonly changeEvidence?: WorkChangeEvidence | undefined;
   readonly holderName?: string | undefined;
@@ -388,14 +393,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
   const detail = row.detail;
   const evidence = detail ?? row.changeEvidence;
   const look =
-    detail === undefined
-      ? undefined
-      : changeReviewLook(
-          detail,
-          row.selectedVersion,
-          false,
-          row.title === undefined ? undefined : { title: row.title, state: row.state },
-        );
+    detail === undefined ? undefined : changeReviewLook(detail, row.selectedVersion, false);
   // Every word here names the Mate (its press, its fix, its work); a work a person holds names
   // that person, never its Mate.
   const mate = (row.holder?.kind === "person" ? undefined : row.holderName) ?? reader.mateName;
@@ -996,7 +994,9 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
 
   function live(): WorkStepDecision {
     const actual = stands?.liveIn ?? undefined;
-    const tag = row.liveTag ?? actual;
+    // The release that brought it live: its Work row's, else its own record's `since`.
+    const landed = row.liveTag ?? stands?.since ?? undefined;
+    const tag = landed ?? actual;
     const address = row.liveAddress;
     const open =
       address === undefined
@@ -1032,7 +1032,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
           menu: askMate,
         },
       );
-    const earlier = row.liveTag !== undefined && actual !== undefined && row.liveTag !== actual;
+    const earlier = landed !== undefined && actual !== undefined && landed !== actual;
     return cell(
       earlier ? "L2" : "L1",
       { tag, address: address?.host, at: row.liveMoment },

@@ -255,7 +255,6 @@ export function useMateChanges(
   const releasesEnded = useAppReleaseEnded(groupId);
   const placement = useChangePlacement(groupId, project?.id);
   const { work, release, releaseMeter } = useReleaseFacts(readsWork ? (groupId ?? null) : null);
-  const workRows = work.rows;
   const workReading = appWorkIsReading(work);
   const session = useZeropsSessionOptional();
   const userId = session?.user?.id;
@@ -270,7 +269,6 @@ export function useMateChanges(
             groupId,
             rows,
             placement,
-            workRows,
             workReading,
             releasesEnded,
             release,
@@ -291,7 +289,6 @@ export function useMateChanges(
       placement,
       release,
       releaseMeter,
-      workRows,
       workReading,
       releasesEnded,
       rows,

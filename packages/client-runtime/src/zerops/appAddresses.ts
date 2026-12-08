@@ -20,7 +20,7 @@ import type { FlowPullRequest } from "./projectFlow.ts";
 import type { ZeropsPublicRoute } from "./publicRoutes.ts";
 import { acceptedVersionOfRun } from "./runVersion.ts";
 import type { PoolPair } from "./servicePairs.ts";
-import { changeWorkTitle, type WorkTitleRows } from "./work/workTitle.ts";
+import { changeWorkTitle } from "./work/workTitle.ts";
 import { previewAtAddress, type PreviewAtAddress, type YourAppRead } from "./yourAppHas.ts";
 
 export { offered };
@@ -88,7 +88,7 @@ export interface AppPlaceAddressRead {
     | {
         readonly environments: ReadonlyArray<Pick<HqEnvironmentIdentity, "id" | "target">>;
         readonly merged: ReadonlyArray<
-          Pick<FlowPullRequest, "repository" | "number" | "mergeCommitSha" | "mergedAt">
+          Pick<FlowPullRequest, "repository" | "number" | "mergeCommitSha" | "mergedAt" | "work">
         >;
       }
     | undefined;
@@ -97,12 +97,11 @@ export interface AppPlaceAddressRead {
 
 /**
  * Place addresses describe the active version, even while a different one builds; a Stage names
- * the change it serves by its Work row among the application's (`workRows`, appWork).
+ * the change it serves by the Work title on its own record.
  */
 export function appPlaceStops(
   { groupFlow, flow, productionSince }: AppPlaceAddressRead,
   stageTitle: (name: string) => string,
-  workRows: WorkTitleRows | undefined,
 ): ReadonlyArray<AddressStop> {
   if (groupFlow === undefined) return [];
   const place = (stop: GroupFlowStop, role: "production" | "stage"): ReadonlyArray<AddressStop> => {
@@ -110,9 +109,7 @@ export function appPlaceStops(
     const environment = flow?.environments.find(({ id }) => id === stop.id);
     const version = placeVersion(
       stop,
-      role === "stage"
-        ? { role, merged: flow?.merged, workRows }
-        : { role, since: productionSince },
+      role === "stage" ? { role, merged: flow?.merged } : { role, since: productionSince },
     );
     if (version === undefined && stop.addresses.length === 0) return [];
     const evidence = {
@@ -198,8 +195,6 @@ export interface MateAddressFacts {
   readonly copies?: Known<ZeropsMateCopies> | undefined;
   readonly repositories?: ReadonlyArray<RepoListEntry> | undefined;
   readonly activeVersions?: ReadonlyMap<string, ActiveVersion>;
-  /** The application's Work rows (appWork), which name a Draft. */
-  readonly workRows?: WorkTitleRows | undefined;
 }
 
 type MatePreviewSite = Extract<AddressSite, { kind: "preview" }> & {
@@ -278,7 +273,7 @@ export function mateAddressSites(mate: MateAddressFacts) {
           change: draft,
           version: {
             role: "draft",
-            title: changeWorkTitle(draft, mate.workRows),
+            title: changeWorkTitle(draft),
             number: draft.number,
           },
           unsaved: unsaved !== undefined && (unsaved.fileCount > 0 || unsaved.unpushedCommits > 0),

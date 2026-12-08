@@ -1,6 +1,6 @@
 import { draftDisposition } from "@t3tools/client-runtime/zerops/draftLook";
 import { draftAddressLine } from "@t3tools/client-runtime/zerops";
-import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
+import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { reviewAddresses } from "@t3tools/client-runtime/zerops/appAddresses";
@@ -8,7 +8,6 @@ import { RotateCwIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useRightPanelStore, type RightPanelSurface } from "~/rightPanelStore";
 import { useOpenAddress } from "~/zerops/openInMatePanel";
-import { useWorkChange } from "~/zerops/useAppWork";
 import { useOpenReview } from "~/zerops/review";
 import { Button } from "~/components/ui/button";
 import { PanelBar } from "~/components/ui/panel-bar";
@@ -96,7 +95,7 @@ function LoadedDraft({
 }) {
   const disposition = draftDisposition(pull);
   const change = { mateProjectId: pull.mateProjectId, repo: pull.repository, number: pull.number };
-  const title = workTitleOf(pull, useWorkChange(surface.groupId, change));
+  const title = changeWorkTitle(pull);
   const draft =
     disposition === "open" ? reviewAddresses(addresses, change, { draft: true }).draft : undefined;
   const openAddress = useOpenAddress();

@@ -212,7 +212,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
         const named = changes[item.appId]?.find(
           (change) => change.repo === repo && change.number === number,
         );
-        const title = workTitleOf(named ?? number, item.card);
+        const title = workTitleOf(number, item.card ?? named?.work);
         const change = {
           groupId: item.appId,
           appName,

@@ -198,6 +198,7 @@ const brokenOnMain = (ask: "fix" | null) => ({
   authorUserId: "dana",
   work: {
     key: "c:web:9",
+    title: "Work title",
     state: "making" as const,
     stands: null,
     ask: ask === null ? null : { kind: ask, since: "2026-12-06T12:40:00Z" },

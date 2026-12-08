@@ -124,7 +124,10 @@ it("MN500: A task its taker still holds whose every Draft closed unmerged is its
   // Ivo's Fern opened Draft #7 for the task, then dropped it: HQ still lists the Draft.
   const withDraft = { ...taken, change: { repo: "shop", number: 7 } };
   const read = (key: string) => {
-    const record = { ...withDraft, work: { key, state: "making" as const, stands: null } };
+    const record = {
+      ...withDraft,
+      work: { key, title: "Work title", state: "making" as const, stands: null },
+    };
     const board = boardOf([record], NOW, { viewerId: ivo.userId, working: () => false });
     const [row] = board.lanes.progress;
     if (row === undefined) throw new Error("Missing taken task");
@@ -251,8 +254,9 @@ const shopChange = {
   number: 4,
   work: {
     key: "c:shop:4",
+    title: "Work title",
     state: "checked" as const,
-    stands: { stage: false, release: null, reason: null, liveIn: null },
+    stands: { stage: false, release: null, reason: null, liveIn: null, since: null },
   },
 };
 
@@ -281,6 +285,7 @@ it("MN148: A task row leads with its current Mate, even before that Mate starts 
         mate: sol,
         work: {
           key: "t:ask",
+          title: "Work title",
           state: "making",
           stands: null,
           ask: { kind: "answer", since: NOW_ISO },
@@ -298,7 +303,7 @@ it("MN148: A task row leads with its current Mate, even before that Mate starts 
         id: "next",
         state: "taken",
         taker: { kind: "person", userId: "u-ivo", mateProjectId: "p-fern" },
-        work: { key: "t:next", state: "notStarted", stands: null },
+        work: { key: "t:next", title: "Work title", state: "notStarted", stands: null },
       }),
       task({ id: "h", state: "held", needs: [{ taskId: "work", state: "waiting" }] }),
       ...(["merged", "done", "failed", "stopped", "closed"] as const).map((state) =>

@@ -8,7 +8,6 @@ import { Section } from "~/components/ui/section";
 import { GitPullRequestIcon } from "lucide-react";
 import { Text } from "~/components/ui/text";
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
-import { useAppWork } from "~/zerops/useAppWork";
 import { ZeropsGitChangeRow } from "../ZeropsGitChangeRow";
 import { repositoryChanges } from "../ZeropsRepositoryBrowser.logic";
 import { GitBrowserLink } from "./GitBrowserLink";
@@ -34,7 +33,6 @@ export function GitRepoChanges({
   | "onOpenChange"
   | "search"
 >) {
-  const { rows: workRows } = useAppWork(appId);
   const answer = repositoryChanges(repository);
   const changes = answer.kind === "read" ? answer.open : [];
   return (
@@ -65,7 +63,7 @@ export function GitRepoChanges({
               <ZeropsGitChangeRow
                 key={change.pull.number}
                 change={change}
-                title={changeWorkTitle(change.pull, workRows)}
+                title={changeWorkTitle(change.pull)}
                 project={project}
                 repo={repo}
                 onOpen={

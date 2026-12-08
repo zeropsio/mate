@@ -262,8 +262,8 @@ export function changeStandingLine(
   const standing = change.standing;
   const title =
     status.place === "preview" && status.build !== undefined
-      ? previewBuildTitle(change, reader)
-      : changeWorkTitle(change, reader.workRows);
+      ? previewBuildTitle(change)
+      : changeWorkTitle(change);
   const github = change.pullRequest;
   const readerWords = changeStandingWords(change, row, reader);
   const words =
@@ -383,7 +383,7 @@ function standingSheetWords(
     readonly step: WorkStep;
   },
 ): StandingSheetWords {
-  const changeTitle = changeWorkTitle(change, reader.workRows);
+  const changeTitle = changeWorkTitle(change);
   const title = standingTitle(step, readerWords.draftLabel);
   const { noteKey: note, taskWords, tone, presses } = row;
   const draft = change.standing?.draft;

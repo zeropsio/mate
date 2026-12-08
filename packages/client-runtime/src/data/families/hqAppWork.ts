@@ -1,4 +1,4 @@
-import { HqLatestWork, HqWork, HqWorkRow } from "@t3tools/shared/hqWork";
+import { HqWork, HqWorkRow } from "@t3tools/shared/hqWork";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -14,22 +14,8 @@ declare module "../model.ts" {
   }
 }
 
-const history = Schema.decodeUnknownOption(HqWork);
-const latest = Schema.decodeUnknownOption(HqLatestWork);
+const summary = Schema.decodeUnknownOption(HqWork);
 const row = Schema.decodeUnknownOption(HqWorkRow);
-
-function summary(raw: unknown): Option.Option<HqWork> {
-  const value = Option.getOrUndefined(latest(raw));
-  if (value === undefined) return history(raw);
-  const { phases, live } = value;
-  return Option.some({
-    ...value,
-    phases: {
-      ...phases,
-      live: live === null ? (phases.live === null ? null : []) : [{ ...live, keys: phases.live }],
-    },
-  });
-}
 
 export const hqAppWorkFamily: FamilySpec<"hqAppWork"> = {
   family: "hqAppWork",

@@ -25,12 +25,12 @@ import {
   sameCommit,
   SHORT_SHA_LENGTH,
 } from "./versionName.ts";
-import { changeWorkTitle, type WorkTitleRows } from "./work/workTitle.ts";
+import { changeWorkTitle } from "./work/workTitle.ts";
 
 /** A merged change, as HQ or the flow keys it: a Stage's commit names only its merge. */
 export type MergedChange =
-  | Pick<HqChange, "repo" | "number" | "mergedSha" | "mergedAt">
-  | Pick<FlowPullRequest, "repository" | "number" | "mergeCommitSha" | "mergedAt">;
+  | Pick<HqChange, "repo" | "number" | "mergedSha" | "mergedAt" | "work">
+  | Pick<FlowPullRequest, "repository" | "number" | "mergeCommitSha" | "mergedAt" | "work">;
 
 /** The version a Stage runs, with the merge that produced it where one is known. */
 export interface StageVersion {
@@ -63,8 +63,6 @@ export type PlaceVersionOf =
   | {
       readonly role: "stage";
       readonly merged: ReadonlyArray<MergedChange> | undefined;
-      /** The application's Work rows (appWork), which name the merge it runs. */
-      readonly workRows: WorkTitleRows | undefined;
     }
   | { readonly role: "production"; readonly since?: string | undefined };
 
@@ -93,9 +91,7 @@ export function placeVersion(
       label,
       sha,
       key: sha ?? label,
-      ...(change === undefined || !("workRows" in of)
-        ? {}
-        : { title: changeWorkTitle(change, of.workRows) }),
+      ...(change === undefined ? {} : { title: changeWorkTitle(change) }),
       ...(change?.mergedAt == null ? {} : { at: change.mergedAt }),
     };
   }

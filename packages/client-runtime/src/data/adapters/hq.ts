@@ -25,7 +25,6 @@
  * @module data/adapters/hq
  */
 import {
-  APP_WORK_HISTORY_VERSION,
   APP_WORK_PROTOCOL,
   HQ_STREAM_FRAME_SCOPES,
   HQ_SCOPE_POSITION_NONE,
@@ -205,15 +204,6 @@ interface Registered {
   readonly wire: HqScope;
   readonly owner: ScopeOwner;
   readonly families: ReadonlyArray<{ readonly spec: AnyFamilySpec; readonly scope: ScopeKey }>;
-}
-
-type AppWorkScope = Extract<HqScope, { readonly kind: "app-work" }>;
-
-/** Both wire versions feed the same application Work record family. */
-function otherWorkScope({ appId, version }: AppWorkScope): AppWorkScope {
-  return version === undefined
-    ? { kind: "app-work", appId, version: APP_WORK_HISTORY_VERSION }
-    : { kind: "app-work", appId };
 }
 
 /** The links made in this renderer: each orders its own deliveries (`lifetime`). */
@@ -434,11 +424,8 @@ export function hqNavigationLink(options: {
         { readonly registered: Registered; generations: ReadonlyArray<DeliveryScope> }
       >();
       let supportsChanges: boolean | undefined;
-      let workVersion:
-        | typeof APP_WORK_PROTOCOL
-        | typeof APP_WORK_HISTORY_VERSION
-        | false
-        | undefined;
+      /** Whether this HQ serves `app-work` as this client reads it; unknown until its Core says. */
+      let workServed: boolean | undefined;
       let changeReadiness = Deferred.makeUnsafe<void, StreamFault>();
       // HQ announces Core after its first values. Hold change-bearing deliveries only until
       // that declaration, along with any following deliveries of the same registration.
@@ -536,11 +523,7 @@ export function hqNavigationLink(options: {
             generations.push({ scope, generation: streamOf(store.state(), scope).generation });
           }
           const scopeKey = hqScopeKey(registered.wire);
-          if (registered.wire.kind === "app-work") {
-            // Both versions replace the same facts. Only the version that committed them can resume.
-            positions.delete(hqScopeKey(otherWorkScope(registered.wire)));
-            workBaselining.add(scopeKey);
-          }
+          if (registered.wire.kind === "app-work") workBaselining.add(scopeKey);
           pendingChanges.delete(scopeKey);
           subscribed.set(scopeKey, { registered, generations });
         });
@@ -711,11 +694,8 @@ export function hqNavigationLink(options: {
               answering.delete(scopeKey);
               if (entry === undefined) return;
               const core = decodeHqProtocol(message.core);
-              if (workVersion === undefined) {
-                workVersion =
-                  core.appWork === APP_WORK_PROTOCOL
-                    ? (core.appWorkHistory ?? core.appWork)
-                    : false;
+              if (workServed === undefined) {
+                workServed = core.appWork === APP_WORK_PROTOCOL;
                 wakeAttempt?.();
               }
               if (supportsChanges === undefined) {
@@ -754,7 +734,6 @@ export function hqNavigationLink(options: {
                           core.build ?? null,
                           core.protocol ?? null,
                           core.appWork ?? null,
-                          core.appWorkHistory ?? null,
                         ]),
                       ),
                     },
@@ -853,10 +832,7 @@ export function hqNavigationLink(options: {
           const registered = detailOf(scope);
           if (registered === null) return [];
           if (registered.wire.kind !== "app-work") return [registered];
-          if (!workVersion) return [];
-          return workVersion === APP_WORK_HISTORY_VERSION
-            ? [{ ...registered, wire: { ...registered.wire, version: workVersion } }]
-            : [registered];
+          return workServed ? [registered] : [];
         });
         const wanted = [nav, ...held];
         const keys = new Set(wanted.map(({ wire }) => hqScopeKey(wire)));
@@ -996,7 +972,7 @@ export function hqNavigationLink(options: {
         Effect.scoped(
           Effect.gen(function* () {
             supportsChanges = undefined;
-            workVersion = undefined;
+            workServed = undefined;
             workBaselining.clear();
             incompleteWork.clear();
             pendingChanges.clear();
@@ -1137,7 +1113,6 @@ export function hqNavigationLink(options: {
         // Without an open segment the next one asks every scope anew.
         if (open !== null) {
           positions.delete(hqScopeKey(scope));
-          if (scope.kind === "app-work") positions.delete(hqScopeKey(otherWorkScope(scope)));
           refresh.add(registered.families[0]!.scope);
         }
         for (const { scope: fed } of registered.families)

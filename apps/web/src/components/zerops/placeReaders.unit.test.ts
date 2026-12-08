@@ -64,7 +64,6 @@ it("MN519: For one Stage still serving its previous merge while the next one bui
   const places = appPlaceStops(
     { groupFlow, flow: evidence, productionSince: undefined },
     () => "Stage",
-    undefined,
   );
   // The project's addresses: the address line and the place's version line.
   const addresses = appAddresses({ places, mates: [], services: {}, formatMoment });

@@ -1,4 +1,5 @@
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqWork, HqWorkRow } from "@t3tools/shared/hqWork";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -9,7 +10,10 @@ import { liveProjects, ORG } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { workStep } from "../../zerops/work/workStep.ts";
 import { makeHqPictureReads } from "../adapters/hqPictures.ts";
+import { hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { appWorkRecordId, hqAppWorkFamily, hqAppWorkScope } from "../families/hqAppWork.ts";
+import { changeMetadataScope } from "../families/hqChangeMetadata.ts";
+import { changeReadId, changeReadOwner } from "../families/hqChangeRead.ts";
 import { hqAppsScope, type HqAppValue } from "../families/hqNavigation.ts";
 import { membersScope } from "../families/organizationMembers.ts";
 import { releaseReviewOwner, releaseReviewScope } from "../families/hqReleaseReview.ts";
@@ -17,7 +21,7 @@ import { projectsScope } from "../families/project.ts";
 import type { ScopeKey } from "../model.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
-import { appWork, appWorkRows, releaseOffers } from "./appWork.ts";
+import { appWork, appWorkRows, namedWork, releaseOffers } from "./appWork.ts";
 import { hqReleaseReview } from "./hqReleaseReview.ts";
 
 const appId = "shop";
@@ -26,7 +30,7 @@ const key = (number: number) => `c:api:${number}`;
 const sha = "a".repeat(40);
 const time = "2026-12-03T08:00:00Z";
 const work = {
-  phases: { making: [], checked: [], merged: [key(1), key(2), key(3)], live: [] },
+  phases: { making: [], checked: [], live: null },
   notStarted: [],
   release: {
     candidate: "candidate-A",
@@ -172,18 +176,17 @@ it("PJ193: Work keeps its last complete answer and the reader’s release permis
   expect(projected(store).releaseAction).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/data/projections/appWork.ts | rows.set(key, unreadRow(key, fact.kind === "known" ? undefined : liveByKey.get(key))); → rows.delete(key);
-it("PJ194: Work counts HQ’s exact membership and keeps a bad row beside the readable rows", () => {
+// witness: packages/client-runtime/src/data/projections/appWork.ts | unreadRow(key, fact.kind === "known" || !liveKeys.has(key) ? undefined : live), → unreadRow(key),
+it("PJ194: Work counts HQ’s exact membership, keeps a bad row beside the readable rows and holds no row for a key none of its lists names", () => {
   const store = makeAccountStore(AtomRegistry.make());
   start(store, workScope);
   const current = { tag: "v1.1.0", at: time };
-  const earlier = { tag: "v1.0.0", at: "2026-12-01T10:00:00Z", keys: [key(4), key(6)] };
-  const stands = { stage: true, release: null, reason: null, liveIn: "v1.0.0" };
+  const stands = { stage: true, release: null, reason: null, liveIn: "v1.1.0" };
   readWork(
     store,
     {
       ...work,
-      phases: { ...work.phases, live: [{ ...current, keys: [] }, earlier] },
+      phases: { ...work.phases, checked: [key(2)], live: [key(4), key(6)] },
       live: current,
     },
     [
@@ -196,24 +199,22 @@ it("PJ194: Work counts HQ’s exact membership and keeps a bad row beside the re
     ],
   );
   const view = projected(store);
-  expect(view.rows.get(key(2))?.state).toBe("unknown");
-  const merged = appWorkRows(view, view.answer?.phases.merged);
   const carried = appWorkRows(view, view.answer?.release.carries);
-  expect(merged.map(({ key, state }) => [key, state])).toEqual([
+  expect(carried.map(({ key, state }) => [key, state])).toEqual([
     [key(1), "merged"],
-    [key(2), "unknown"],
     [key(3), "unknown"],
   ]);
-  expect(carried.map((entry) => entry.key)).toEqual([key(1), key(3)]);
   expect(carried[0]?.updatedAt).toBe(time);
-  expect(view.rows.get(key(4))).toMatchObject({ state: "live", liveAt: earlier.at });
-  expect(view.rows.get(key(5))?.state).toBe("ended");
+  expect(view.rows.get(key(2))?.state).toBe("unknown");
+  expect(view.rows.get(key(4))).toMatchObject({ state: "live", liveAt: current.at });
   expect(view.rows.get(key(6))).toMatchObject({
     state: "live",
-    liveTag: earlier.tag,
-    liveAt: earlier.at,
+    liveTag: current.tag,
+    liveAt: current.at,
     stands,
   });
+  // The ended change HQ still sends a row for is named by no list: its own record names it.
+  expect([...view.rows.keys()].toSorted()).toEqual([key(1), key(2), key(3), key(4), key(6)]);
 });
 
 // witness: packages/client-runtime/src/data/projections/appWork.ts | ...row, → ...row, mate: row.holder?.id ?? null,
@@ -225,7 +226,7 @@ it("PJ197: Work keeps HQ's living Mate assignment separate from its holder", () 
     store,
     {
       ...work,
-      phases: { making: ["t:taken"], checked: [key(3)], merged: [], live: [] },
+      phases: { making: ["t:taken"], checked: [key(3)], live: null },
       notStarted: ["t:queued"],
       release: { ...work.release, carries: [] },
     },
@@ -357,7 +358,7 @@ it("PJ199: Checked Work names the accepter and the person asked to merge before 
   event(store, roster, { kind: "baseline-committed" });
   start(store, workScope);
   const checked = { ...row, state: "checked" as const };
-  readWork(store, { ...work, phases: { ...work.phases, checked: [key(1), key(2)], merged: [] } }, [
+  readWork(store, { ...work, phases: { ...work.phases, checked: [key(1), key(2)] } }, [
     { ...checked, acceptedBy: "user", askedOf: "robin" },
     {
       ...checked,
@@ -384,7 +385,7 @@ it("PJ199: Checked Work names the accepter and the person asked to merge before 
 it("PJ210: Checked Work waiting on checks classifies from its own standing before detail arrives", () => {
   const store = makeAccountStore(AtomRegistry.make());
   start(store, workScope);
-  readWork(store, { ...work, phases: { ...work.phases, checked: [key(1)], merged: [] } }, [
+  readWork(store, { ...work, phases: { ...work.phases, checked: [key(1)] } }, [
     {
       ...row,
       state: "checked",
@@ -402,7 +403,7 @@ it("PJ210: Checked Work waiting on checks classifies from its own standing befor
 it("PJ211: Work links directly to the conversation only when HQ names one holder conversation", () => {
   const store = makeAccountStore(AtomRegistry.make());
   start(store, workScope);
-  readWork(store, work, [
+  readWork(store, { ...work, phases: { ...work.phases, checked: [key(2)] } }, [
     { ...row, conversations: ["checkout"] },
     { ...row, change: { repo: "api", number: 2 }, conversations: ["main", "follow-up"] },
     { ...row, change: { repo: "api", number: 3 } },
@@ -478,4 +479,94 @@ it("PJ232: The release offer reads navigation's offer, its count and HQ's gate, 
     [],
   );
   expect(readsOfState(store.state()).stream(workScope).demanded).toBe(false);
+});
+
+// witness: packages/client-runtime/src/data/projections/appWork.ts | if (change === null || detail.read !== "read") continue; → if (change === null || detail.read === "read") continue;
+it("PJ241: A named change takes its Work title from its own record, the application's detail or else its own metadata once that detail is read, never from Work's lists; breaks: an old change's chat card shows only its number", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const verdict = (number: number, title: string) =>
+    ({ key: key(number), title, state: "merged", stands: null }) as const;
+  const record = (number: number, title: string) =>
+    ({
+      appId,
+      repo: "api",
+      number,
+      mateProjectId: "fern",
+      title: `Branch title ${String(number)}`,
+      body: "",
+      state: "merged",
+      head: sha,
+      mergedSha: sha,
+      landedHead: sha,
+      openedAt: time,
+      mergedAt: time,
+      closedAt: null,
+      updatedAt: time,
+      mergeability: "already_merged",
+      behind: false,
+      comments: 0,
+      standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
+      may: [],
+      asks: false,
+      work: verdict(number, title),
+    }) satisfies HqChange;
+  const named = (keys: ReadonlyArray<string>) =>
+    namedWork.derive(readsOfState(store.state()), { orgId: ORG, appId, keys });
+  const owner = changeReadOwner({ link: { appId, repo: "api", number: 9 } });
+
+  const detailScope = hqAppDetailScope(ORG, appId);
+  start(store, detailScope);
+  store.dispatch({
+    kind: "baseline-commit",
+    scope: detailScope,
+    generation: 1,
+    via: "hq-stream",
+    members: [`${appId}/changes`],
+    rows: [
+      {
+        family: "hqAppDetail",
+        id: `${appId}/changes`,
+        revision: { kind: "hq", incarnation: "test", revision: 1 },
+        value: { kind: "changes", value: [record(1, "Checkout")] },
+      },
+    ],
+  });
+  event(store, detailScope, { kind: "baseline-committed" });
+  expect(named([key(1), key(9)])).toEqual({
+    works: new Map([[key(1), verdict(1, "Checkout")]]),
+    unlisted: [owner],
+  });
+
+  const metadataScope = changeMetadataScope(ORG, owner);
+  start(store, metadataScope);
+  store.dispatch({
+    kind: "baseline-commit",
+    scope: metadataScope,
+    generation: readsOfState(store.state()).stream(metadataScope).generation,
+    via: "hq-stream",
+    members: [changeReadId(ORG, owner)],
+    rows: [
+      {
+        family: "hqChangeMetadata",
+        id: changeReadId(ORG, owner),
+        revision: { kind: "hq", incarnation: "test", revision: 1 },
+        value: {
+          change: record(9, "Export invoices"),
+          review: {
+            mergeBase: null,
+            files: null,
+            filesTruncated: false,
+            conflictPaths: [],
+            commits: null,
+            commitsTruncated: false,
+          },
+        },
+      },
+    ],
+  });
+  const { works } = named([key(1), key(9)]);
+  expect([...works].map(([at, work]) => [at, work.title])).toEqual([
+    [key(1), "Checkout"],
+    [key(9), "Export invoices"],
+  ]);
 });

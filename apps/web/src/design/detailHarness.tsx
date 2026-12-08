@@ -1316,7 +1316,6 @@ function StopState({ fixture }: { readonly fixture: StopFixture }) {
       : changesOfRelease(
           fixture.next,
           releases.find((entry) => entry.tag === fixture.releasing),
-          undefined,
         );
   return (
     <ZeropsStopPane

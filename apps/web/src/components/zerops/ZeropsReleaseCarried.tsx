@@ -13,14 +13,13 @@ import {
   groupHistory,
   historyEarlier,
   historyLine,
+  type FlowReleaseRow,
   type HistoryEntry,
   type Moved,
 } from "@t3tools/client-runtime/zerops";
-import { changeWorkTitle, type WorkTitleRows } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { ChevronRightIcon } from "lucide-react";
 import { InlineButton } from "~/components/ui/button";
 
-import { useAppWork } from "~/zerops/useAppWork";
 import type { ComparedCommits } from "~/zerops/useReleaseComparisons";
 
 import { GitBrowserLink, gitCommitLink, type GitRepoAt } from "./gitBrowser/GitBrowserLink";
@@ -35,26 +34,33 @@ const NO_TAGS: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
 /**
  * Props: `what` (HQ's comparison of the release, `undefined` before it is asked); `changed` (the
  * repositories it moved commits in, `reposCarried`); `appId` (the application, for a commit's page
- * in the Git browser); `names` (a Mate by its name); `onOpenChange` (opens the review of the change
- * that landed a commit, in its repository).
+ * in the Git browser); `recorded` (the release's own record of its changes, whose Work titles name
+ * them); `names` (a Mate by its name); `onOpenChange` (opens the review of the change that landed a
+ * commit, in its repository).
  */
 export function ZeropsReleaseCarried({
   what,
   changed,
   appId,
+  recorded,
   names,
   onOpenChange,
 }: {
   readonly what: ComparedCommits | undefined;
   readonly changed: ReadonlyArray<Moved>;
   readonly appId: string;
+  readonly recorded: FlowReleaseRow["history"];
   readonly names: HistoryNames;
   readonly onOpenChange?:
     | ((repository: string, change: HistoryChange, from: HTMLElement) => void)
     | undefined;
 }) {
   const repositories = Map.groupBy(changed, (read) => read.repository);
-  const { rows: workRows } = useAppWork(appId);
+  const titles = new Map(
+    [...(recorded?.changes ?? []), ...(recorded?.removed ?? [])].map(
+      (change) => [`${change.repo}#${String(change.number)}`, change.title] as const,
+    ),
+  );
   return (
     <div
       className="col-span-full grid min-w-0 grid-cols-subgrid px-3.5 pt-2 pb-3"
@@ -82,7 +88,7 @@ export function ZeropsReleaseCarried({
                     }
               }
               reads={reads}
-              workRows={workRows}
+              titles={titles}
             />
           ))
         )}
@@ -97,13 +103,13 @@ function Repository({
   at,
   names,
   onOpenChange,
-  workRows,
+  titles,
 }: {
   readonly reads: ReadonlyArray<Moved>;
   readonly at: GitRepoAt;
   readonly names: HistoryNames;
   readonly onOpenChange: ((change: HistoryChange, from: HTMLElement) => void) | undefined;
-  readonly workRows: WorkTitleRows;
+  readonly titles: ReadonlyMap<string, string>;
 }) {
   const first = reads[0];
   // Services of a shared repository can have different baselines and overlapping commits.
@@ -136,7 +142,7 @@ function Repository({
             key={entry.sha}
             names={names}
             onOpenChange={onOpenChange}
-            workRows={workRows}
+            titles={titles}
           />
         ))}
       </ul>
@@ -154,20 +160,21 @@ function Change({
   at,
   names,
   onOpenChange,
-  workRows,
+  titles,
 }: {
   readonly entry: HistoryEntry;
   readonly at: GitRepoAt;
   readonly names: HistoryNames;
   readonly onOpenChange: ((change: HistoryChange, from: HTMLElement) => void) | undefined;
-  readonly workRows: WorkTitleRows;
+  readonly titles: ReadonlyMap<string, string>;
 }) {
   const { change } = entry;
-  // A change by its Work row, as on every page; a commit no change landed keeps its subject.
+  // A change by the Work title its release recorded, else by its own; a commit no change landed
+  // keeps its subject.
   const title =
     change === null
       ? entry.subject
-      : changeWorkTitle({ repository: at.repo, number: change.number }, workRows);
+      : (titles.get(`${at.repo}#${String(change.number)}`) ?? change.title);
   // Who, and nothing of when: the clock is left out, so the line says no age.
   const who = historyLine(entry, undefined, names);
   return (

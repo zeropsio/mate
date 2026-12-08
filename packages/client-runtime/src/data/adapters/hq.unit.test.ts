@@ -33,7 +33,6 @@ import { makeHqApi } from "../../zerops/hq/client.ts";
 import { makeOperations } from "../operations/coordinator.ts";
 import { makeHqExecutor } from "../operations/executors/hq.ts";
 import { waitForOperationApplied } from "../operations/applied.ts";
-import { appWork } from "../projections/appWork.ts";
 import { hqChangeMetadata } from "../projections/hqChangeMetadata.ts";
 import { hqNavigation } from "../projections/hqNavigation.ts";
 import { streamOf } from "../reducer.ts";
@@ -538,19 +537,18 @@ it.effect(
         });
       const cursor = "9007199254740999";
       const workScope = { kind: "app-work", appId: APPLICATION_DETAIL.appId } as const;
-      const history = { ...workScope, version: 2 } as const;
       const committed = [APPLICATION_DETAIL, NAVIGATION, workScope].map((scope) => ({
         scope,
         cursor,
       }));
       const work = {
         type: "scope-reset" as const,
-        scope: history,
+        scope: workScope,
         values: [
           {
             key: "work",
             value: {
-              phases: { making: [], checked: [], merged: [], live: [] },
+              phases: { making: [], checked: [], live: null },
               notStarted: [],
               release: {
                 candidate: null,
@@ -579,15 +577,15 @@ it.effect(
             }),
         });
         const release = link.demandDetail({ family: "hqChangeMetadata", ownerId: owner });
-        const releaseWork = link.demandDetail({ family: "hqAppWork", ownerId: history.appId });
+        const releaseWork = link.demandDetail({ family: "hqAppWork", ownerId: workScope.appId });
         yield* settle;
         const ready = scopeReady(NAVIGATION);
-        yield* fixture.send({ ...ready, core: { ...ready.core, appWork: 1, appWorkHistory: 2 } });
+        yield* fixture.send({ ...ready, core: { ...ready.core, appWork: 1 } });
         yield* fixture.send(draftFrame([DRAFT_CHANGE]));
         yield* fixture.send(scopeReady(APPLICATION_DETAIL));
         yield* settle;
         yield* fixture.send({ ...work, commitCursor: "9007199254740998" });
-        yield* fixture.send({ ...ready, scope: history });
+        yield* fixture.send({ ...ready, scope: workScope });
         yield* settle;
         const before = fixture.sent.length;
         const beforeMetadata = metadataReads.length;
@@ -1004,99 +1002,6 @@ it.effect(
         expect(reads.fact(family, id).kind, `${family} ${id}`).toBe("known");
       expect(streamOf(store.state(), placementsScope("v9")).phase).toBe("live");
 
-      link.stop();
-      yield* Fiber.interrupt(fiber);
-    }),
-);
-
-// witness: packages/client-runtime/src/data/adapters/hq.ts | ? [{ ...registered, wire: { ...registered.wire, version: workVersion } }] → ? [registered]
-it.effect(
-  "AD125: An HQ that gains Work history sends the new scope from position 0, never from the latest-only scope's position, and its earlier releases reach the reader",
-  () =>
-    Effect.gen(function* () {
-      const orgId = "org";
-      const appId = "shop";
-      const { store, fixture, link, fiber } = yield* opened(orgId);
-      const release = link.demandDetail({ family: "hqAppWork", ownerId: appId });
-      const latest = { kind: "app-work", appId } as const;
-      const history = { ...latest, version: 2 } as const;
-      const ready = scopeReady(NAVIGATION);
-      const first = { ...ready, core: { ...ready.core, appWork: 1 } };
-      const upgraded = { ...first, core: { ...first.core, appWorkHistory: 2 } };
-      const live = { tag: "v1.1.0", at: null };
-      const earlier = { tag: "v1.0.0", at: "2026-11-28T10:00:00Z", keys: ["c:web:1"] };
-      const work = {
-        phases: { making: [], checked: [], merged: [], live: null },
-        notStarted: [],
-        release: {
-          candidate: null,
-          carries: [],
-          gate: "closed",
-          reason: null,
-          tag: null,
-          inFlight: null,
-          outside: 0,
-        },
-        live,
-      };
-      const frame = {
-        type: "scope-reset" as const,
-        scope: latest,
-        commitCursor: "9",
-        values: [{ key: "work", value: work }],
-        removals: [],
-      };
-      const view = () => appWork.derive(readsOfState(store.state()), { orgId, appId });
-      const subscriptions = (onSegment: number) =>
-        fixture.sent.flatMap(({ segment, request }) =>
-          segment === onSegment && request.type === "subscribe"
-            ? request.scopes.filter(({ scope }) => scope.kind === "app-work")
-            : [],
-        );
-      yield* fixture.send(first);
-      yield* settle;
-      expect(subscriptions(1)).toEqual([{ scope: latest, position: "0", knownKeys: [] }]);
-      yield* fixture.send(frame);
-      yield* fixture.send({ ...first, scope: latest });
-      yield* settle;
-      expect(view().answer?.phases.live).toEqual([{ ...live, keys: null }]);
-
-      yield* fixture.endSegment;
-      yield* settle;
-      yield* fixture.send(upgraded);
-      yield* settle;
-      expect(subscriptions(2)).toEqual([{ scope: history, position: "0", knownKeys: ["work"] }]);
-      const groups = [{ ...live, keys: null }, earlier];
-      yield* fixture.send({
-        ...frame,
-        scope: history,
-        commitCursor: "10",
-        values: [
-          { key: "work", value: { ...work, phases: { ...work.phases, live: groups } } },
-          {
-            key: "work:c:web:1",
-            value: {
-              change: { repo: "web", number: 1 },
-              task: null,
-              state: "live",
-              title: "Update checkout",
-              standing: null,
-              ask: null,
-              holder: null,
-              mine: false,
-              conversations: [],
-              failed: [],
-              busy: [],
-              stands: { stage: false, release: null, reason: null, liveIn: earlier.tag },
-            },
-          },
-        ],
-      });
-      yield* fixture.send({ ...upgraded, scope: history });
-      yield* settle;
-      expect(view().answer?.phases.live).toEqual(groups);
-      expect(view().rows.get("c:web:1")).toMatchObject({ state: "live", liveAt: earlier.at });
-      release();
       link.stop();
       yield* Fiber.interrupt(fiber);
     }),
