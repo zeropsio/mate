@@ -1,4 +1,4 @@
-next: WSA162
+next: WSA163
 
 - WSA144 — A work's sheet offers What changed once, as its own section: the steps it stands, drawn from the card's, carry no What changed press, and every other press stays; breaks: the sheet shows a What changed link a few lines above its What changed section
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
@@ -146,4 +146,4 @@ next: WSA162
 - WSA159 — A change's card stands at the turn that last left it, under the Mate's latest words about it, and its work counts from the earliest turn that changed files after the previous work began, from the latest task's opening on; work with no Draft yet stands at the latest turn; breaks: a Draft's Accept stands above the message that says it is ready, or a card stays under an earlier turn while the Mate works on it again
 - WSA160 — A change a disconnected GitHub blocks waits on the reader HQ asks to reconnect on the menu, the pill, the Board and compact change rows alike, and on nobody else, never failed; breaks: the Board paints it red while the menu and the pill say it waits on you
 - WSA161 — A task's chapter heading has a Live stop wherever HQ says its work can reach Production, from its change once read and from its own record before, and keeps it at Live; breaks: an In progress task with no Draft yet draws 3 stops where its Board sheet draws 4, or a live task's heading drops the Live stop it stands at
-- WSA+1 — A change's move is held by the reader where HQ waits on them, else by whom HQ names next — the reader where it names them among others — else by its Mate, never by its author where HQ named nobody; breaks: a Board row leads with the author's face over a Draft its Mate is still building, or with a colleague's face where the move is the reader's
+- WSA162 — A change's move is held by the reader where HQ waits on them, else by whom HQ names next — the reader where it names them among others — else by its Mate, never by its author where HQ named nobody; breaks: a Board row leads with the author's face over a Draft its Mate is still building, or with a colleague's face where the move is the reader's

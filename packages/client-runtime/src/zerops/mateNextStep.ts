@@ -112,7 +112,7 @@ export interface ChangeStandingLine extends StandingFacts {
   readonly button?: RowButton | undefined;
   readonly askToMerge?: StandingSheetWords["askToMerge"];
   readonly move?: string | undefined;
-  /** Who it names, from HQ's facts and the reader's presses (`changeWorkPeople`): its Board row's lead. */
+  /** Who it names, from HQ's facts and the reader's presses (`changeWorkPeople`): its Board row's lead and its chat card's people. */
   readonly people: ChangeWorkPeople;
 }
 

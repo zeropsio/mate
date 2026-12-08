@@ -837,7 +837,7 @@ it("WSA145: A crew's work card names its crew after its title while the crew pla
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     : (named?.who ?? { kind: "mate" }); →     : (named?.who ?? { kind: "person", person: owner });
-it("WSA+1: A change's move is held by the reader where HQ waits on them, else by whom HQ names next — the reader where it names them among others — else by its Mate, never by its author where HQ named nobody; breaks: a Board row leads with the author's face over a Draft its Mate is still building, or with a colleague's face where the move is the reader's", () => {
+it("WSA162: A change's move is held by the reader where HQ waits on them, else by whom HQ names next — the reader where it names them among others — else by its Mate, never by its author where HQ named nobody; breaks: a Board row leads with the author's face over a Draft its Mate is still building, or with a colleague's face where the move is the reader's", () => {
   const standingReader = {
     mateName: "Opal",
     userId: "dana",
