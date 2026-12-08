@@ -32,13 +32,13 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *   its writer kept it; the hello names those versions, and HQ sends only another.
  * - **Opening:** HQ's `welcome` names the admission of the key the link presented, its ping
  *   period and the link's usage sender (handed to the usage lane); from it the link is up, and the
- *   welcome, decoded or not, marks it up in `ZeropsMateStateFile`, where zcp wakes. A `state` an HQ
- *   still sends is read for the same fields alone. The Mate's state itself is HQ's, asked by
- *   whoever needs it (`ZeropsMateState`); the link asks it at an opening only while the Mate holds
+ *   welcome, decoded or not, marks it up in `ZeropsMateStateFile`, a change on which zcp asks HQ
+ *   nothing. A `state` an HQ still sends is read for the same fields alone. The Mate's state
+ *   itself is HQ's, asked by whoever needs it (`ZeropsMateState`); the link asks it at an opening only while the Mate holds
  *   no word on whether it is automated (`ZeropsAutomation`).
  * - **Down deliveries,** each acted on, then answered `delivery-ack`: a Preview build HQ queued
- *   (`build`), named in the state file, whose replacement wakes zcp to take it; a merge that moved
- *   `main` (`merged`), which replaces the state file and wakes the conflict notices; a session HQ
+ *   (`build`), named in the state file, which wakes zcp to take it; a merge that moved `main`
+ *   (`merged`), named there by its delivery, which wakes zcp and the conflict notices; a session HQ
  *   ended (`close-session`), whose connections and tickets end.
  * - **Down:** tickets (`ticket`), each with the role HQ read for
  *   its person at Zerops, kept and answered `ticket-ack`, or not at all when the key it came
@@ -386,8 +386,8 @@ interface ZeropsHqLinkOptions {
   readonly observeCredential?: (credential: string | null) => Effect.Effect<boolean>;
   /** The fingerprint of the Observe credential held now, read afresh for every dial; HQ mints none while it names a live one. */
   readonly observeFingerprint?: Effect.Effect<Option.Option<string>>;
-  /** Keeps how the link stands and the builds HQ delivered where zcp wakes; none: no file. */
-  readonly mateState?: Pick<MateStateFile, "linked" | "notLinked" | "build" | "wake">;
+  /** Keeps how the link stands and the builds and merges HQ delivered where zcp wakes; none: no file. */
+  readonly mateState?: MateStateFile;
   /** Hands on HQ's `chief` value at its version: the project its mark names, or none. */
   readonly chief?: (version: number, projectId: string | null) => Effect.Effect<void>;
   /** Hands on HQ's word on the Mate and the organization's keys (`ZeropsAutomation`). */
@@ -1081,14 +1081,15 @@ export const makeZeropsHqLink = (
           case "delivery-ack":
             return Effect.sync(() => void upUnacked.delete(frame.id));
           case "build":
-            // Named in the file first: its replacement wakes zcp to take the build; one the file
+            // Named in the file first: the new id wakes zcp to take the build; one the file
             // could not name is told again on the next link.
             return (options.mateState?.build(frame.id) ?? Effect.succeed(true)).pipe(
               Effect.flatMap((named) => (named ? ackDelivery(frame.delivery) : Effect.void)),
             );
           case "merged":
-            // What moved is HQ's to answer: zcp, woken, asks it, and so does a conflict notice.
-            return (options.mateState?.wake ?? Effect.succeed(true)).pipe(
+            // Named in the file first: what moved is HQ's to answer, which zcp, woken by the new
+            // id, asks, and so does a conflict notice; one the file could not name is told again.
+            return (options.mateState?.merged(frame.delivery) ?? Effect.succeed(true)).pipe(
               Effect.tap(() => messages?.standingChanged ?? Effect.void),
               Effect.flatMap((woken) => (woken ? ackDelivery(frame.delivery) : Effect.void)),
             );

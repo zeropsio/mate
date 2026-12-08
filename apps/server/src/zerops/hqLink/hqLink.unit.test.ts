@@ -49,6 +49,7 @@ import {
   nextMateEpoch,
 } from "../ZeropsMateAttention.ts";
 import { make, requestWithMateKey } from "../ZeropsMateKey.ts";
+import { makeMateStateFile } from "../ZeropsMateStateFile.ts";
 
 /** Past the re-ask of a refused key and the most its spread adds. */
 const REASKED = Duration.millis(Duration.toMillis(REFUSAL_REASK) * 1.25 + 1);
@@ -1630,7 +1631,7 @@ const stateFile = () => {
       linked: Effect.asVoid(wrote("linked")),
       notLinked: () => Effect.void,
       build: (id: string) => wrote(`build ${id}`),
-      wake: wrote("wake"),
+      merged: (delivery: string) => wrote(`merged ${delivery}`),
     },
   };
 };
@@ -1722,9 +1723,9 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | return (options.mateState?.wake ?? Effect.succeed(true)).pipe( → return Effect.succeed(true).pipe(
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | return (options.mateState?.merged(frame.delivery) ?? Effect.succeed(true)).pipe( → return (options.mateState?.merged(frame.sha) ?? Effect.succeed(true)).pipe(
 it.effect(
-  "HL36: A merge HQ delivers replaces state.json and is then acknowledged; breaks: zcp never learns the Mate's changes moved, or HQ takes the merge as told before zcp was woken",
+  "HL36: A merge HQ delivers is named in state.json by its delivery and then acknowledged; breaks: zcp never learns main moved, or HQ takes the merge as told before the file names it",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -1740,10 +1741,84 @@ it.effect(
         yield* TestClock.adjust(Duration.zero);
         assert.deepStrictEqual(
           { writes: file.writes, acks: acksOf(socket) },
-          { writes: ["linked", "wake"], acks: [{ type: "delivery-ack", id: deliveryIdOf(7) }] },
+          {
+            writes: ["linked", `merged ${deliveryIdOf(7)}`],
+            acks: [{ type: "delivery-ack", id: deliveryIdOf(7) }],
+          },
         );
       }),
     ),
+);
+
+/** state.json as it stands at `path`, read as zcp reads it. */
+const stateAt = (path: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    return decodeJson(yield* fs.readFileString(path));
+  });
+
+// witness: apps/server/src/zerops/ZeropsMateStateFile.ts | merged = named(merged, delivery); → builds = named(builds, delivery);
+it.effect(
+  "HL40: state.json names each build and each merge HQ delivered, the latest 32 of each, the latest last and an id once; breaks: zcp never asks HQ on a merge, or the file grows with every delivery of a long run",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const dir = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+        const path = `${dir}/state.json`;
+        const file = yield* makeMateStateFile(path);
+        yield* file.build("build-1");
+        yield* file.merged(deliveryIdOf(1));
+        yield* file.merged(deliveryIdOf(2));
+        yield* file.merged(deliveryIdOf(1));
+        const named = yield* stateAt(path);
+        for (let n = 3; n <= 34; n += 1) yield* file.merged(deliveryIdOf(n));
+        const capped = yield* stateAt(path);
+        assert.deepStrictEqual(
+          { named, capped },
+          {
+            named: {
+              link: "not-linked",
+              reason: "starting",
+              builds: ["build-1"],
+              merged: [deliveryIdOf(2), deliveryIdOf(1)],
+            },
+            capped: {
+              link: "not-linked",
+              reason: "starting",
+              builds: ["build-1"],
+              merged: Array.from({ length: 32 }, (_, n) => deliveryIdOf(n + 3)),
+            },
+          },
+        );
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsMateStateFile.ts | link = { link: "not-linked", reason }; → link = { link: "not-linked", reason }; builds = [];
+it.effect(
+  "HL41: A link's opening and end change only link and reason in state.json, the builds and merges it names kept; breaks: zcp, woken by a build HQ delivered just before the link dropped, finds it no longer named and never takes it",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const dir = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+        const path = `${dir}/state.json`;
+        const file = yield* makeMateStateFile(path);
+        yield* file.build("build-1");
+        yield* file.merged(deliveryIdOf(1));
+        yield* file.linked;
+        const up = yield* stateAt(path);
+        yield* file.notLinked("closed");
+        const down = yield* stateAt(path);
+        const ids = { builds: ["build-1"], merged: [deliveryIdOf(1)] };
+        assert.deepStrictEqual(
+          { up, down },
+          {
+            up: { link: "linked", ...ids },
+            down: { link: "not-linked", reason: "closed", ...ids },
+          },
+        );
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
 );
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | return Effect.andThen(ended, ackDelivery(frame.delivery)); → return ended;
