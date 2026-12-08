@@ -495,7 +495,7 @@ export interface ZeropsLoginsOptions {
   readonly reconcile?: (id: string, verified: ServerProviderAuthStatus) => Effect.Effect<void>;
   /** Who this server saw sign each login in (`ZeropsProjectSigners.signers`); absent, none names one. */
   readonly readSigners?: Effect.Effect<ProjectSigners>;
-  /** Every later move of `readSigners` (`ZeropsProjectSigners.changes`), HQ's `signers` frame included. */
+  /** Every later move of `readSigners` (`ZeropsProjectSigners.changes`). */
   readonly signerChanges?: Stream.Stream<void>;
   /** Where an API key login's signer is kept (`zeropsSignIns`); absent, nobody signs one in. */
   readonly signIns?: SignInStore;

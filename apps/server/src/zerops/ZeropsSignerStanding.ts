@@ -2,15 +2,15 @@
  * ZeropsSignerStanding — whether a person who signed a provider login in here may still run turns
  * on it: their signer standing, as HQ answers it.
  *
- * HQ reads the standing of each person it records as a signer of this Mate (the link's `signers`
- * frame) from Zerops' private API under HQ's own identity, never a token of the person, and
+ * HQ reads the standing of each person it records as a signer of this Mate (the
+ * sign-ins the link reports) from Zerops' private API under HQ's own identity, never a token of the person, and
  * answers them all: `GET {hqOrigin}/api/mate/signers/standing` under the Mate's own key. Each turn start that runs for somebody away from the keyboard on a login
- * that person signed asks it once (`ZeropsTurnAdmission`); nothing asks on a timer and nothing
+ * that person signed asks it once (`ZeropsTurnAdmission`); nothing asks on a timer, a link or a sign-in, and nothing
  * retries inside a turn start — the next turn start asks again. Offboarding signs out whoever it hears has lost the project
  * (`ZeropsOffboarding`), from {@link ZeropsSignerStanding.heard}.
  *
  * HQ silent for a person — no key, no answer within {@link STANDING_WAIT}, anything but a `200`,
- * `unknown` for them, or no verdict for them at all (HQ has not taken the `signers` frame yet) —
+ * `unknown` for them, or no verdict for them at all (HQ has not recorded their sign-in yet) —
  * leaves the last answer heard for them deciding while it is at most {@link LAST_STANDING_HOLDS}
  * old, and cannot say past that. The last answers live in memory only: a restart forgets them and
  * the first turn after it asks HQ. Silence is never published: a read that cannot say signs

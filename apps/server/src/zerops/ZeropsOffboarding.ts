@@ -3,8 +3,8 @@
  * of every login they signed in here (X4), and so is everyone but the new
  * owner once the Mate changes hands.
  *
- * Whenever HQ answers the signers' standing (`ZeropsSignerStanding`: a turn
- * start asked, or this pass asked once after a sign-in was recorded), it reads
+ * Whenever HQ answers the signers' standing (`ZeropsSignerStanding`, asked only
+ * at a turn start), it reads
  * who signed each login in (`ZeropsProjectSigners`, an agent's own login and
  * any beyond the defaults) and signs out every login whose signer HQ said `left` or
  * `no_access` for, by the one sign-out a person can ask for (`ZeropsSignOut`):
@@ -155,8 +155,7 @@ export const make = (options: {
   });
 
 /**
- * While this is a Zerops project, one pass whenever HQ answers the signers' standing, whenever a
- * sign-in is recorded (after asking HQ once: its answer is heard and passed on in turn), and
+ * While this is a Zerops project, one pass at start, whenever HQ answers the signers' standing and
  * whenever HQ names another owner.
  */
 export const layer = Layer.effect(
@@ -185,16 +184,7 @@ export const layer = Layer.effect(
       const heard = signerStanding.heard.pipe(
         Stream.mapEffect((standings) => Ref.update(pending, (kept) => ({ ...kept, ...standings }))),
       );
-      // HQ answers for every signer it records, whoever is asked about.
-      const askedAfterSignIn = signers.changes.pipe(
-        Stream.mapEffect(() =>
-          Effect.flatMap(signers.signers, (current) => {
-            const someone = Object.values(current).find((signer) => signer.length > 0);
-            return someone === undefined ? Effect.void : signerStanding.standing(someone);
-          }),
-        ),
-      );
-      const moved = yield* subscribeChanges([heard, askedAfterSignIn, mateOwner.changes]);
+      const moved = yield* subscribeChanges([heard, mateOwner.changes]);
       yield* Effect.forkScoped(
         Effect.andThen(service.checkNow, Effect.forever(Effect.andThen(moved, service.checkNow))),
       );
