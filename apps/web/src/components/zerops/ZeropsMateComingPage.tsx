@@ -45,12 +45,13 @@ import { environmentShell } from "~/state/shell";
  *
  * A new Mate comes up here. It is the Mate's empty conversation before the conversation exists —
  * the same header line, the same face a third of the way down, the same stage
- * (`MateEmptyStateView`, the "Arrival" board's Direction A) — saying it is coming up, how long is
- * left, and the Mate's own steps in the slot as one progress row (`arrivalSteps`). A Mate that did
+ * (`MateEmptyStateView`, the "Arrival" board's Direction A) — saying only that it is coming up: a
+ * birth from the pool is nearly instant, so it shows no steps, clock or film (the owner,
+ * 2026-12-09: "ted kdyz je to vicemene instantni tak to tam vubec nemusi byt"). A Mate that did
  * not come says so, with the page's *Remove*; a step past its cap, with its *Keep waiting*. Once
  * it is up — connected, its main conversation and the agents' sign-in read — the words hand over
  * in place: the face wakes, "Connect your AI provider" takes the headline's place and the sign-in
- * takes the steps' (`ZeropsAgentSignIn`). Then the conversation takes the route, painting that
+ * takes the slot (`ZeropsAgentSignIn`). Then the conversation takes the route, painting that
  * same frame at once, so the person never sees a page change.
  *
  * Any other Mate waits here for its link: its name under its face, and under it what its machine
@@ -88,16 +89,10 @@ import {
   reachabilityCountsDown,
   type MateVoice,
 } from "@t3tools/client-runtime/zerops/environments";
-import {
-  birthRuntimesFacts,
-  type BirthLineProgress,
-} from "@t3tools/client-runtime/zerops/birthProgress";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { stageSpeaks } from "~/zerops/mateOpeningStage";
 import { ConversationFooterStandIn } from "./ConversationFooterStandIn";
-import { LadderFilm } from "./ladderFilm";
-import { useLadderFilmVisit } from "./ladderFilm/visit";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   useEffect,
@@ -136,11 +131,7 @@ import { readMateMemory, rememberedMateOf } from "~/zerops/mateIdentityMemory";
 import { useZeropsMateDirectory } from "~/zerops/useZeropsMates";
 import { takeMateConversation } from "~/zerops/mateOpening";
 import {
-  ARRIVAL_PACE_MS,
   arrivalLink,
-  arrivalRow,
-  arrivalSteps,
-  onSetupClock,
   SETUP_FAILURE_WORDS,
   type ArrivalSubstep,
   arrivalOffer,
@@ -150,12 +141,7 @@ import { zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwners";
 import { MATE_STAND_UP_RETRY_LABEL } from "~/zerops/mateStandUp";
 import { useCreations } from "~/zerops/creations";
 import { useMateHandOver } from "~/zerops/newMate";
-import {
-  comingPlanned,
-  creationSubsteps,
-  madeOf,
-  newProjectProgress,
-} from "~/zerops/newProjectBirth";
+import { creationSubsteps, madeOf } from "~/zerops/newProjectBirth";
 import {
   mateNoticeVoice,
   mateArrivalNotice,
@@ -181,19 +167,17 @@ import {
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { MatePageConversationStage } from "./MatePageConversationStage";
 import { useUsualAgent } from "~/zerops/useUsualAgent";
-import { useZeropsBirthProgress } from "~/zerops/useZeropsBirthProgress";
 import {
   useHeldZeropsDetailCandidates,
   useZeropsDetailCandidates,
   type ZeropsCandidatePresentation,
 } from "~/zerops/useZeropsCandidates";
 import { useProjectCreations } from "~/zerops/useProjectCreations";
-import { useProjectServices } from "~/zerops/ZeropsAccountData";
 import { MateRestartError } from "~/zerops/mateRestartRefusal";
 import { useRestartMate, useReviveFailedMate } from "~/zerops/mateRestart";
 import { refreshMateSetup, useMateSetup } from "~/zerops/useMateSetup";
 import { useMateActions } from "./mateActions/useMateActions";
-import type { MateSetup, MateSetupFailure } from "@t3tools/client-runtime/zerops/mateSetup";
+import type { MateSetupFailure } from "@t3tools/client-runtime/zerops/mateSetup";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
 import { handsOverMates } from "@t3tools/shared/zeropsRoles";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
@@ -203,7 +187,6 @@ import { useMateDetailRead } from "~/zerops/accountEnvironments";
 import { ARRIVAL_ACTS_CLASS, MateLinkLine, MateOpeningLine } from "./MateLinkLine";
 import { ZeropsProjectLink } from "./ZeropsProjectLink";
 import { Button } from "../ui/button";
-import { Card } from "../ui/card";
 import { HAND_OVER_VERB, mateKeyRefused } from "~/zerops/mateHandOver.logic";
 import { SidebarInset } from "../ui/sidebar";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
@@ -211,7 +194,6 @@ import { PanelLayoutControls } from "../chat/PanelLayoutControls";
 import { EllipsisIcon } from "lucide-react";
 import { useZeropsThreadActivity } from "~/zerops/useZeropsAgentActivity";
 import { useComposerDraftStore } from "~/composerDraftStore";
-import { Progress } from "../ui/progress";
 import {
   MateEmptyStateView,
   useMateEmptyState,
@@ -249,10 +231,9 @@ export function ZeropsMateComingPage({
   const birth = mateBirthReadOf(births, projectId);
   const stopped = birth.kind === "open" && sharedBirthPresentation(birth.birth).stopped;
   useMateScreenLease(holdScreenLease && !stopped ? projectId : null);
-  // A setup under way shows its progress, step by step, whoever runs it — HQ too; only one HQ
-  // stopped is the birth's own card, with what it needs (the owner, 2026-11-12: "it used to have
-  // like a nice progress screen"; 2026-11-20: "not the progress for the full time?"). One whose
-  // container is in trouble is the Mate's own page, with its own verbs.
+  // A setup under way is the Mate's own page, whoever runs it — HQ too; only one HQ stopped is the
+  // birth's own card, with what it needs. One whose container is in trouble is the Mate's own
+  // page, with its own verbs.
   if (stopped) return <SharedBirthStage birth={birth.birth} />;
   return (
     <ExistingMateComingPage
@@ -265,13 +246,7 @@ export function ZeropsMateComingPage({
 }
 
 /** A birth's own detail reads the same progress and actions as its row on every device. */
-export function SharedBirthStage({
-  birth,
-  film,
-}: {
-  readonly birth: SharedBirth;
-  readonly film?: ReactNode;
-}) {
+export function SharedBirthStage({ birth }: { readonly birth: SharedBirth }) {
   const actions = useMateActions({ levels: NO_LEVELS });
   const candidates = useHeldZeropsDetailCandidates();
   const candidate = candidates.find((row) => row.project.id === birth.projectId);
@@ -342,21 +317,7 @@ export function SharedBirthStage({
           headline: mate.name,
           sentence: presentation.line,
           severity: attention ? "attention" : "info",
-          below:
-            presentation.stopped || film == null ? (
-              birthBelow(false)
-            ) : (
-              <>
-                <ComingBelow
-                  coming={undefined}
-                  film={film}
-                  mate={mate}
-                  nowMs={undefined}
-                  progress={undefined}
-                />
-                {birthBelow(false)}
-              </>
-            ),
+          below: birthBelow(false),
         }}
         focusOnArrival
         mate={mate}
@@ -466,7 +427,6 @@ function ExistingMateComingPage({
   if (birthStartedAt !== undefined && birthStartedAt !== setupClock) setSetupClock(birthStartedAt);
   const navigate = useNavigate();
   const router = useRouter();
-  const ladderFilmVisit = useLadderFilmVisit();
   const prepareDraft = useNewThreadHandler();
   const pendingDraft = useRef<{
     readonly stage: MatePageOpening;
@@ -496,7 +456,6 @@ function ExistingMateComingPage({
   const [chiefError, setChiefError] = useState<string | null>(null);
   // Seen and never opened: HQ's verdict for the person (`person.entry`).
   const listedOnly = useAtomValue(shownMateVisibilityAtom(projectId)) === "listed";
-  const { services } = useProjectServices(projectId);
   // The New project or the Add this tab made whose Mate this is, while the tab holds it.
   const creations = useCreations();
   const made = useMemo(
@@ -688,7 +647,7 @@ function ExistingMateComingPage({
       ? EMPTY_SHELL_STATUS
       : Atom.map(environmentShell.stateValueAtom(environmentId), (state) => state.status),
   );
-  const { coming, page, arrival, projectUnavailable } = mateArrival({
+  const { page, arrival, projectUnavailable } = mateArrival({
     ...arrivalInput,
     listing: { complete: held.complete, wholeForPerson },
     listedOnly,
@@ -797,72 +756,16 @@ function ExistingMateComingPage({
   // health moving).
   const setupOrigin =
     !showingDeletion && arrival !== undefined ? candidate?.containerOrigin : undefined;
-  const { setup, failure: setupFailure } = useMateSetup(
+  const { failure: setupFailure } = useMateSetup(
     { projectId, origin: setupOrigin },
     `${link.environmentId ?? ""}|${containerHealth ?? ""}`,
   );
-  // What it brings, named before its project lists them: its creation's, until the project's own
-  // read or its setup answers.
-  const planned = useMemo(() => comingPlanned(made), [made]);
-  const madeSince = made?.startedAt;
-  // How far it has got, as the projects page's card draws it.
-  const progress = useZeropsBirthProgress(
-    candidate === undefined && made === undefined
-      ? null
-      : {
-          candidate: candidate ?? {
-            key: projectId,
-            project: {
-              id: projectId,
-              name: mate.name,
-              status: "NEW",
-              ...(madeSince === undefined ? {} : { created: new Date(madeSince).toISOString() }),
-            },
-            group: "provisioning",
-          },
-          health: containerHealth,
-          connecting: candidate?.connection?.phase === "connecting",
-          runtimes: birthRuntimesFacts({
-            planned: planned.runtimes,
-            setup: setup?.runtimes,
-            services,
-          }),
-        },
-    coming?.kind === "failed",
-  );
-  // A New project's first Mate: the project's own steps stay before the Mate's, done, as its view
-  // drew them before the platform took the Mate's project — one line, one clock, from the press.
-  // Made here, the steps this tab runs stay under the project's row until the hand-over.
-  // Its running step and its sentence count on its row's clock: from the first press — the
-  // creation's, which this tab holds from Create or Add until it connects, so the clock reads the
-  // same across the hand-over (run 2, 2026-10-16: 0:05, then 0:00 at the hand-over).
-  const setupSince = made?.startedAt;
-  // The steps this tab runs, as the creation's view drew them.
-  const pressSteps = made === undefined ? undefined : creationSubsteps(made);
-  // The row's clock is the setup's where a birth stands — this tab's creation, else HQ's birth,
-  // the whole way from HQ's run to the conversation (each step's own start restarted it at every
-  // step, 2026-11-25) — and none otherwise: the row then counts the step under way
-  // (`arrivalRow`), never the birth's start the progress carries (a restarting Mate's page read
-  // 559 h, 2026-11-20).
-  const birthSince = setupSince ?? setupClock;
-  const lineProgress: ArrivalProgress | undefined =
-    progress === null
-      ? undefined
-      : {
-          ...onSetupClock(
-            withoutBirthStart(
-              made === undefined || made.adds !== undefined
-                ? progress.progress
-                : newProjectProgress(made, progress.progress, progress.nowMs),
-            ),
-            birthSince,
-          ),
-          ...(setup === undefined ? {} : { setup }),
-          ...(setupFailure === undefined ? {} : { setupFailure }),
-          ...(pressSteps === undefined ? {} : { press: pressSteps }),
-          ...(empty.agentReady ? { agentReady: true } : {}),
-          ...(linkWord.refused === null ? {} : { linkRefused: true }),
-        };
+  // What its birth's notice reads beside its words: the steps this tab runs, while it holds them,
+  // and why its setup can't be read.
+  const lineProgress: ArrivalProgress = {
+    ...(setupFailure === undefined ? {} : { setupFailure }),
+    ...(made === undefined ? {} : { press: creationSubsteps(made) }),
+  };
 
   const mateActions = useMateActions({ levels: NO_LEVELS });
 
@@ -959,20 +862,12 @@ function ExistingMateComingPage({
     attemptId: failedProcess?.id,
     refusal: operationTrouble,
   });
-  const filmInSlot =
-    ladderFilmVisit !== undefined &&
-    (opening.kind === "link" ||
-      opening.kind === "loading" ||
-      opening.kind === "starting-first-conversation") &&
-    shown?.kind !== "failed" &&
-    page?.kind !== "unreachable" &&
-    page?.kind !== "no-container";
   const view: MateEmptyComing | null =
-    (page !== undefined && shown !== undefined) || filmInSlot
-      ? mate.name.length === 0 && !filmInSlot
+    page !== undefined && shown !== undefined
+      ? mate.name.length === 0
         ? null
         : {
-            kind: shown?.kind ?? "coming",
+            kind: shown.kind,
             pressed: made !== undefined,
             sentence: arrivalWords.secondary,
             below: (
@@ -980,9 +875,6 @@ function ExistingMateComingPage({
                 operationTrouble={operationTrouble}
                 attemptId={failedProcess?.id}
                 coming={shown}
-                film={filmInSlot ? <LadderFilm /> : undefined}
-                mate={mate}
-                nowMs={progress?.nowMs}
                 onRemove={
                   deletion?.kind !== "failed" && shown?.kind === "failed" && shown.verb === "remove"
                     ? removeEntry?.onSelect
@@ -1113,7 +1005,6 @@ function ExistingMateComingPage({
   // will draw it: a switch here from a conversation keeps it on screen. A new Mate holds it back
   // for its stand-up; one that cannot be opened has nothing to write to.
   const standsInComposer =
-    ladderFilmVisit === undefined &&
     (opening.kind === "loading" || opening.kind === "link" || opening.kind === "ready") &&
     shown === undefined &&
     page?.kind !== "unreachable" &&
@@ -1289,9 +1180,7 @@ function ExistingMateComingPage({
       takeMateConversation(projectId)?.(conversation.thread);
       await navigate({
         ...destination,
-        ...(handOverId === undefined && ladderFilmVisit === undefined
-          ? {}
-          : { state: { mateHandOver: handOverId, ladderFilmVisit } }),
+        ...(handOverId === undefined ? {} : { state: { mateHandOver: handOverId } }),
       });
     } finally {
       if (handOverId !== undefined && router.state.location.state.mateHandOver !== handOverId)
@@ -1371,8 +1260,7 @@ function ExistingMateComingPage({
                 mateFeeds?.retry({ family: "mateAgentAuth", environmentId, input: {} });
               changeOpening({ kind: "retry" });
             }}
-            arrivalView={filmInSlot || (opening.kind === "link" && !linkOnlyOpening) ? view : null}
-            showQuestion={ladderFilmVisit !== undefined && opening.kind === "ready"}
+            arrivalView={opening.kind === "link" && !linkOnlyOpening ? view : null}
           />
         )}
       </MateComingFrame>
@@ -1528,21 +1416,13 @@ const SILENT_STAGE: Exclude<MateVoice, { readonly surface: "none" }> = {
 };
 
 /**
- * The sentence under the headline while it comes up: how long is left, measured from the press;
- * one that did not come, why.
- */
-/**
- * In the slot while it comes up: the Mate's own steps (`arrivalSteps`) as one progress row whose
- * words replace themselves in place (`arrivalRow`) — and under it, for one that did not come, the view's one verb: *Remove*, *Try again* where a press
- * stopped at a step safe to ask again, or *Go to projects* where the platform may have made it
- * anyway.
+ * In the slot under the headline: nothing while it comes up, and for one that did not come, the
+ * view's one verb: *Remove*, *Try again* where a press stopped at a step safe to ask again, or
+ * *Go to projects* where the platform may have made it anyway.
  */
 export function ComingBelow({
   coming,
-  film,
   progress,
-  nowMs,
-  mate,
   removeDisabled = false,
   removeLabel = "Remove",
   onRemove,
@@ -1567,11 +1447,7 @@ export function ComingBelow({
     readonly retrying: boolean;
   };
   readonly coming: MateComing | undefined;
-  /** What plays in the arrival's slot while the new project's Mate comes up. */
-  readonly film?: ReactNode;
   readonly progress: ArrivalProgress | undefined;
-  readonly nowMs: number | undefined;
-  readonly mate: Pick<ZeropsMateIdentity, "name" | "project">;
   readonly removeDisabled?: boolean | undefined;
   /** The word on its way out: *Remove*, or the birth's *Delete* where HQ offers that instead. */
   readonly removeLabel?: string | undefined;
@@ -1590,47 +1466,6 @@ export function ComingBelow({
   /** What *Go to projects* is: the router's link to the projects screen. */
   readonly projects?: ReactElement;
 }): ReactNode {
-  // The stopped row names the step it stopped on.
-  const row =
-    progress === undefined || nowMs === undefined
-      ? null
-      : arrivalRow(arrivalSteps(progress, mate), progress.steps, progress.startedAt);
-  const renderSurface =
-    film == null
-      ? undefined
-      : (meter: ReactNode) => (
-          <Card className="overflow-hidden" variant="well">
-            {meter === null ? null : <div className="px-6 pt-3 pb-2">{meter}</div>}
-            {film}
-          </Card>
-        );
-  const steps =
-    row === null ? (
-      (renderSurface?.(null) ?? null)
-    ) : (
-      // The slot centres its words; the row's own read from its start edge.
-      <div className="w-full text-start">
-        <Progress
-          at={row.at}
-          endedAtMs={row.endedAtMs}
-          identity={attemptId ?? ""}
-          label={`${mate.name} coming up`}
-          nowMs={nowMs}
-          // The waits have different lengths, so elapsed time paces the bar.
-          paceMs={ARRIVAL_PACE_MS}
-          renderSurface={renderSurface}
-          startedAtMs={row.startedAtMs}
-          steps={row.steps}
-          view={
-            row.state === "failed"
-              ? { state: "failed", cause: `${row.steps[row.at] ?? mate.name} didn't finish.` }
-              : row.state === "done"
-                ? { state: "done", result: row.steps[row.at] ?? "" }
-                : undefined
-          }
-        />
-      </div>
-    );
   const verb =
     coming?.kind === "failed" && setupFailureDetails !== undefined ? (
       <>
@@ -1753,29 +1588,17 @@ export function ComingBelow({
     copy.details === undefined &&
     setupFailureDetails === undefined
   ) {
-    return steps === null ? null : (
-      <div
-        className={renderSurface === undefined ? undefined : "@container"}
-        data-arrival-film={renderSurface === undefined ? undefined : ""}
-        data-zerops-surface="mate-coming-progress"
-      >
-        {steps}
-      </div>
-    );
+    return null;
   }
   // Under the steps, where nothing is read yet: a stop, and *Try again* taking it back, never move
   // the rows they stand under.
   return (
     <div
-      className={
-        renderSurface === undefined ? "flex flex-col gap-5.5" : "@container flex flex-col gap-5.5"
-      }
-      data-arrival-film={renderSurface === undefined ? undefined : ""}
+      className="flex flex-col gap-5.5"
       data-zerops-surface={
         coming?.kind === "failed" ? "mate-coming-failed" : "mate-coming-progress"
       }
     >
-      {steps}
       {setupFailureDetails === undefined && copy.details === undefined ? null : (
         <FailureDetails align="center">
           {copy.details === undefined ? null : <FailureWords words={copy.details} />}
@@ -1822,23 +1645,10 @@ export function ComingBelow({
   );
 }
 
-/** What the arrival's steps read: the birth's line, with what the Mate's own setup says. */
-export type ArrivalProgress = BirthLineProgress & {
-  readonly setup?: MateSetup | undefined;
+/** What a birth's notice reads beside its words. */
+export interface ArrivalProgress {
   /** Why its setup can't be read (`useMateSetup`). */
   readonly setupFailure?: MateSetupFailure | undefined;
   /** The steps this tab runs for it, while it holds them (`creationSubsteps`). */
   readonly press?: ReadonlyArray<ArrivalSubstep> | undefined;
-  /** It runs on an agent that needs no sign-in, ready (`MateEmptyState.agentReady`). */
-  readonly agentReady?: boolean | undefined;
-  /** HQ refused its hello (`arrivalLink`). */
-  readonly linkRefused?: boolean | undefined;
-};
-
-/** A birth's line without the start it derives (`governingStartedAt`), which is no run's clock. */
-function withoutBirthStart({
-  startedAt: _birthStart,
-  ...line
-}: BirthLineProgress): BirthLineProgress {
-  return line;
 }

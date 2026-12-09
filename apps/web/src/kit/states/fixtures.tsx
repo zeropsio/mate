@@ -1,13 +1,7 @@
 /**
- * Fixture facts the kit's state pages render real components with: a Mate's birth at three ages,
- * a conversation's row around its working line. Static and local: nothing here reads an account,
+ * Fixture facts the kit's state pages render real components with: a conversation's row around its working line. Static and local: nothing here reads an account,
  * a project or a Mate.
  */
-import {
-  deriveBirthProgress,
-  type BirthFacts,
-  type BirthProgress,
-} from "@t3tools/client-runtime/zerops/birthProgress";
 import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 import { EnvironmentId } from "@t3tools/contracts";
 
@@ -25,92 +19,6 @@ export const WREN: ZeropsMateIdentity = {
   projectUrl: "https://app.zerops.io/project/kit",
   connected: false,
 };
-
-/** How far into its birth a Mate is: just pressed, its container being built, or long overdue. */
-export type BirthAge = "start" | "midway" | "over-time";
-
-const AGE_SECONDS: Readonly<Record<BirthAge, number>> = {
-  start: 6,
-  midway: 69,
-  "over-time": 14 * 60,
-};
-
-const isoAgo = (nowMs: number, seconds: number) => new Date(nowMs - seconds * 1000).toISOString();
-
-/** The facts a client holds `age` into a Mate's birth, read at `nowMs`. */
-function birthFacts(age: BirthAge, nowMs: number): BirthFacts {
-  const seconds = AGE_SECONDS[age];
-  if (age === "start") {
-    return {
-      project: undefined,
-      container: undefined,
-      processes: [],
-      health: undefined,
-      connection: "none",
-      requestedAt: isoAgo(nowMs, seconds),
-    };
-  }
-  return {
-    project: { status: "ACTIVE", createdAt: isoAgo(nowMs, seconds) },
-    container: { serviceId: "zcp", status: "CREATING", hasOrigin: false },
-    processes: [
-      {
-        actionName: "project.create",
-        status: "FINISHED",
-        createdAt: isoAgo(nowMs, seconds),
-        startedAt: isoAgo(nowMs, seconds),
-        finishedAt: isoAgo(nowMs, seconds - 25),
-        serviceIds: [],
-      },
-      {
-        actionName: "stack.create",
-        status: "RUNNING",
-        createdAt: isoAgo(nowMs, seconds - 29),
-        startedAt: isoAgo(nowMs, seconds - 29),
-        finishedAt: null,
-        serviceIds: ["zcp"],
-      },
-    ],
-    health: undefined,
-    connection: "none",
-  };
-}
-
-export function birthProgress(age: BirthAge, nowMs: number): BirthProgress {
-  return deriveBirthProgress(birthFacts(age, nowMs), nowMs);
-}
-
-/** A birth that stopped: its container's build failed after 70 s. */
-export function failedBirthProgress(nowMs: number): BirthProgress {
-  return deriveBirthProgress(
-    {
-      project: { status: "ACTIVE", createdAt: isoAgo(nowMs, 180) },
-      container: { serviceId: "zcp", status: "ACTION_FAILED", hasOrigin: false },
-      processes: [
-        {
-          actionName: "project.create",
-          status: "FINISHED",
-          serviceIds: [],
-          createdAt: isoAgo(nowMs, 180),
-          startedAt: isoAgo(nowMs, 180),
-          finishedAt: isoAgo(nowMs, 136),
-        },
-        {
-          actionName: "stack.create",
-          status: "FAILED",
-          serviceIds: ["zcp"],
-          createdAt: isoAgo(nowMs, 136),
-          startedAt: isoAgo(nowMs, 136),
-          finishedAt: isoAgo(nowMs, 66),
-          failReason: "CommandExec: init command failed",
-        },
-      ],
-      health: undefined,
-      connection: "none",
-    },
-    nowMs,
-  );
-}
 
 /** A conversation's row state with nothing behind it: what a run's line reads around it. */
 export const ROW_SHARED: TimelineRowSharedState = {

@@ -2,7 +2,7 @@ import { comingSentenceOf } from "~/zerops/mateNoticeVoice";
 /**
  * The page a press lands on, for the add dialogs' harnesses (`design-newproject.html`,
  * `design-newmate.html`): the Mate coming up, drawn by the real stage (`MateEmptyStateView`), the
- * real steps (`ComingBelow`, `arrivalSteps`) and the real sentence (`comingSentenceOf`) over a
+ * real slot (`ComingBelow`) and the real sentence (`comingSentenceOf`) over a
  * creation as the app draws it (`newProjectBirth.ts`), whose steps a fake press moves at the pace run 6
  * measured (2026-10-03): a New project registered in 0.4 s, its Mate's project in 2.0 s,
  * registered in 3.6 s, its one import in 4.0 s; an added Mate's project in 2.0 s, registered in
@@ -13,10 +13,6 @@ import { comingSentenceOf } from "~/zerops/mateNoticeVoice";
  * `/mate/new`, where *Try again* goes through. Fixtures only: nothing here ships, and no
  * route imports this module.
  */
-import {
-  birthRuntimesFacts,
-  deriveBirthProgress,
-} from "@t3tools/client-runtime/zerops/birthProgress";
 import type { ZeropsMateFace } from "@t3tools/client-runtime/zerops";
 import { useMemo } from "react";
 import { create } from "zustand";
@@ -25,13 +21,7 @@ import { ComingBelow, type ArrivalProgress } from "~/components/zerops/ZeropsMat
 import { MateEmptyStateView } from "~/components/zerops/ZeropsMateEmptyState";
 import { openAccountLifetime } from "~/zerops/accountLifetime";
 import { mateArrival } from "@t3tools/client-runtime/data";
-import {
-  comingPlanned,
-  creationSubsteps,
-  newProjectComing,
-  newProjectProgress,
-  type NewProjectBirth,
-} from "~/zerops/newProjectBirth";
+import { creationSubsteps, newProjectComing, type NewProjectBirth } from "~/zerops/newProjectBirth";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
 openAccountLifetime("harness-person");
@@ -135,14 +125,11 @@ export function beginHarnessPress(input: {
 /** The Mate's page, as a press lands on it, over the creation the harness holds. */
 export function HarnessPressPage({ birthId }: { readonly birthId: string }) {
   const birth = useHarnessCreations((state) => state.creations[birthId]);
-  const nowMs = useSecondsNowMs(birth !== undefined && birth.failed === null);
-  const progress = useMemo((): ArrivalProgress | undefined => {
-    if (birth === undefined) return undefined;
-    return {
-      ...newProjectProgress(birth, null, nowMs),
-      press: creationSubsteps(birth),
-    };
-  }, [birth, nowMs]);
+  const progress = useMemo(
+    (): ArrivalProgress | undefined =>
+      birth === undefined ? undefined : { press: creationSubsteps(birth) },
+    [birth],
+  );
   if (birth === undefined) return null;
   // The platform took its project: the Mate's own view takes the route, as the app hands over.
   if (birth.projectId !== null) return <HarnessMatePage made={birth} projectId={birth.projectId} />;
@@ -159,8 +146,6 @@ export function HarnessPressPage({ birthId }: { readonly birthId: string }) {
           below: (
             <ComingBelow
               coming={coming}
-              mate={mate}
-              nowMs={nowMs}
               onTryAgain={() => {
                 retries.get(birthId)?.();
               }}
@@ -188,9 +173,7 @@ const mateOf = (birth: NewProjectBirth) => ({
 
 /**
  * The Mate's own view after the hand-over (`/mate/$projectId`), composed as `ZeropsMateComingPage`
- * composes it: its birth's line from the facts the platform gives (its project made, its container
- * once imported), what it brings named by its creation (`comingPlanned`), the steps this tab runs
- * under its first row.
+ * composes it: the Mate coming up, as the platform gives it.
  */
 function HarnessMatePage({
   made,
@@ -200,22 +183,6 @@ function HarnessMatePage({
   readonly projectId: string;
 }) {
   const nowMs = useSecondsNowMs(true);
-  const progress = useMemo((): ArrivalProgress => {
-    const planned = comingPlanned(made);
-    const runtimes = birthRuntimesFacts({ planned: planned.runtimes, services: undefined });
-    const theirs = deriveBirthProgress(
-      {
-        project: { status: "ACTIVE", createdAt: new Date(made.startedAt).toISOString() },
-        container: { serviceId: "zcp", status: "CREATING", hasOrigin: false },
-        processes: [],
-        health: undefined,
-        connection: "none",
-        ...(runtimes === undefined ? {} : { runtimes }),
-      },
-      nowMs,
-    );
-    return made.adds === undefined ? newProjectProgress(made, theirs, nowMs) : theirs;
-  }, [made, nowMs]);
   const coming =
     mateArrival({
       candidate: { group: "provisioning", service: { status: "CREATING" } },
@@ -231,8 +198,8 @@ function HarnessMatePage({
         coming={{
           kind: coming.kind,
           pressed: true,
-          sentence: comingSentenceOf({ coming, progress }),
-          below: <ComingBelow coming={coming} mate={mate} nowMs={nowMs} progress={progress} />,
+          sentence: comingSentenceOf({ coming, progress: undefined }),
+          below: <ComingBelow coming={coming} progress={undefined} />,
         }}
         focusOnArrival
         mate={mate}

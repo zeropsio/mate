@@ -8,43 +8,21 @@ import { useSecondsNowMs } from "~/zerops/useNowMs";
 
 import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
-import { birthProgress, failedBirthProgress, WREN, type BirthAge } from "../states/fixtures";
+import { WREN } from "../states/fixtures";
 import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import { StateFrame } from "../states/StateFrame";
 
-const AGES: readonly BirthAge[] = ["start", "midway", "over-time"];
-const AGE_WORDS: Readonly<Record<BirthAge, string>> = {
-  start: "at the start",
-  midway: "midway",
-  "over-time": "past its estimate",
-};
 const READY_WREN = { ...WREN, connected: true };
 
-/** A Mate's own page while it comes up: the stage with its steps under it. */
-export function ArrivalStage({
-  age,
-  mate = WREN,
-}: {
-  readonly age: BirthAge;
-  readonly mate?: ZeropsMateIdentity;
-}) {
-  const nowMs = useSecondsNowMs(true);
-  const progress = birthProgress(age, nowMs);
+/** A Mate's own page while it comes up: its face and its one line. */
+export function ArrivalStage({ mate = WREN }: { readonly mate?: ZeropsMateIdentity }) {
   const coming: MateComing = { kind: "coming", line: "Coming up. A few minutes." };
   return (
     <MateEmptyStateView
       coming={{
         kind: "coming",
-        sentence: comingSentenceOf({ coming, progress }),
-        below: (
-          <ComingBelow
-            coming={coming}
-            mate={mate}
-            nowMs={nowMs}
-            onRemove={() => {}}
-            progress={progress}
-          />
-        ),
+        sentence: comingSentenceOf({ coming, progress: undefined }),
+        below: <ComingBelow coming={coming} onRemove={() => {}} progress={undefined} />,
       }}
       mate={mate}
       phase={null}
@@ -59,7 +37,6 @@ export function ArrivalStage({
 export function NotCreatedStage({ mate = WREN }: { readonly mate?: ZeropsMateIdentity }) {
   // Its setup stopped: its times stand.
   const nowMs = useSecondsNowMs(false);
-  const progress = failedBirthProgress(nowMs);
   const failure = setupFailureReason(mate.name, "CommandExec: init command failed", [
     "curl: (6) Could not resolve host: zerops.io",
     "zcp init: command not found (exit 127)",
@@ -69,15 +46,13 @@ export function NotCreatedStage({ mate = WREN }: { readonly mate?: ZeropsMateIde
     <MateEmptyStateView
       coming={{
         kind: "failed",
-        sentence: comingSentenceOf({ coming, progress }),
+        sentence: comingSentenceOf({ coming, progress: undefined }),
         below: (
           <ComingBelow
             coming={coming}
-            mate={mate}
-            nowMs={nowMs}
             onRemove={() => {}}
             onTryAgain={() => {}}
-            progress={progress}
+            progress={undefined}
             setupFailureDetails={{
               details: failure.details,
               status: "ended",
@@ -129,22 +104,13 @@ export default defineKitSection({
           </Specimen>
         </SpecimenGrid>
       </SpecimenBlock>
-      <SpecimenBlock
-        note="Its face, a headline, and its steps under them: at the start, midway and past its estimate."
-        title="Coming up"
-      >
+      <SpecimenBlock note="Its face and one line while it comes up." title="Coming up">
         <SpecimenGrid size="page">
-          {AGES.map((age) => (
-            <Specimen
-              key={age}
-              label='<ComingBelow coming={{ kind: "coming" }}>'
-              note={`Coming up, ${AGE_WORDS[age]}`}
-            >
-              <StateFrame size="page">
-                <ArrivalStage age={age} />
-              </StateFrame>
-            </Specimen>
-          ))}
+          <Specimen label='<ComingBelow coming={{ kind: "coming" }}>' note="Coming up">
+            <StateFrame size="page">
+              <ArrivalStage />
+            </StateFrame>
+          </Specimen>
         </SpecimenGrid>
       </SpecimenBlock>
       <SpecimenBlock

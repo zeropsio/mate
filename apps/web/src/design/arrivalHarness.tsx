@@ -10,7 +10,7 @@ import { setupFailureReason } from "@t3tools/client-runtime/data";
 /**
  * A Mate's arrival, in every state, at the owner's size (1786 × 1000, the menu at 435): the
  * approved "Arrival" board's Direction A and its sign-in S1, drawn by the real stage
- * (`MateEmptyStateView`), the real steps (`ComingBelow`, `arrivalSteps`), the real sign-in
+ * (`MateEmptyStateView`), the real slot (`ComingBelow`), the real sign-in
  * (`AgentSignInView`) and the real quiet line (`StandUpAskLine`), over fixtures.
  *
  * The sign-in answers as a Mate would: choosing a card starts its login, whose page is ready
@@ -25,11 +25,7 @@ import { setupFailureReason } from "@t3tools/client-runtime/data";
  * `window.__arrivalHarness.go(id)` moves to a state from a script. Fixtures only: nothing here
  * ships, and no route imports this module.
  */
-import {
-  deriveBirthProgress,
-  type BirthFacts,
-  type BirthRuntimeFact,
-} from "@t3tools/client-runtime/zerops/birthProgress";
+import type { BirthRuntimeFact } from "@t3tools/client-runtime/zerops/birthProgress";
 import { AGENT_SIGN_IN_CARDS } from "@t3tools/client-runtime/zerops/agentSignIn";
 import type { KnownMessage } from "@t3tools/client-runtime/zerops/knowledge";
 import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
@@ -86,7 +82,7 @@ import { MateLinkLineView, MateLinkProcessesView } from "~/components/zerops/Mat
 import { MateEmptyStateView, type MateEmptyComing } from "~/components/zerops/ZeropsMateEmptyState";
 import type { Spoken } from "~/components/zerops/MateLinkLine";
 import { mateArrivalNotice, mateNoticeVoice } from "~/zerops/mateNoticeVoice";
-import { type ArrivalService, type ArrivalStepInput } from "~/zerops/mateArrival";
+import { type ArrivalService } from "~/zerops/mateArrival";
 import { askAgainLabel } from "@t3tools/client-runtime/zerops/environments";
 import {
   mateArrival,
@@ -143,71 +139,6 @@ type ComingProgressKind =
   | "coming-opening"
   | "coming-new"
   | "not-created";
-
-function creatingFacts(kind: ComingProgressKind): BirthFacts {
-  const active = kind === "coming-starting" || kind === "coming-opening";
-  return {
-    project: { status: "ACTIVE", createdAt: ago(69) },
-    container: { serviceId: "zcp", status: active ? "ACTIVE" : "CREATING", hasOrigin: active },
-    processes: [
-      {
-        actionName: "project.create",
-        status: "FINISHED",
-        createdAt: ago(69),
-        startedAt: ago(69),
-        finishedAt: ago(44),
-        serviceIds: [],
-      },
-      {
-        actionName: "stack.create",
-        status: active ? "FINISHED" : "RUNNING",
-        createdAt: ago(40),
-        startedAt: ago(40),
-        finishedAt: active ? ago(10) : null,
-        serviceIds: ["zcp"],
-      },
-    ],
-    health: kind === "coming-opening" ? "ready" : undefined,
-    connection: kind === "coming-opening" ? "connecting" : "none",
-  };
-}
-
-/**
- * The runtimes its one import brings beside its container, in the recipe's order: the
- * utility's build and the dev halves under way, the stage halves waiting for a first deploy.
- */
-const RUNTIMES = {
-  runtimes: [
-    { hostname: "mailpit", role: "utility", state: "active" },
-    { hostname: "appdev", role: "dev", state: "active" },
-    { hostname: "webdev", role: "dev", state: "waiting" },
-    { hostname: "appstage", role: "stage", state: "waiting" },
-    { hostname: "webstage", role: "stage", state: "waiting" },
-  ],
-} as const;
-
-function comingProgress(kind: ComingProgressKind, nowMs: number): ArrivalProgress {
-  const mate = deriveBirthProgress(creatingFacts(kind), nowMs);
-  if (kind === "coming-new") {
-    const steps: ReadonlyArray<ArrivalStepInput> = [
-      { id: "hq", label: "HQ", state: "done" },
-      { id: "registry", label: "Acme Shop", state: "done" },
-      ...mate.steps,
-    ];
-    return { ...mate, steps, startedAt: ago(96) };
-  }
-  if (kind === "not-created") {
-    const steps = mate.steps.map((step): ArrivalStepInput =>
-      step.id === "container"
-        ? { ...step, state: "failed", detail: "It could not be created." }
-        : step.state === "active"
-          ? { ...step, state: "waiting" }
-          : step,
-    );
-    return { ...mate, steps };
-  }
-  return { ...mate, runtimes: { ...RUNTIMES, state: "active", up: 0, total: 5 } };
-}
 
 const CLAUDE_URL = "https://claude.example/oauth/authorize?code=true";
 const OPENAI_URL = "https://openai.example/codex/device";
@@ -523,32 +454,6 @@ function openBirth(birth: NonNullable<BirthMoment["birth"]>): SharedBirth {
   };
 }
 
-function birthProgress(moment: BirthMoment, nowMs: number): ArrivalProgress {
-  const service = moment.candidate?.service;
-  return deriveBirthProgress(
-    {
-      project:
-        moment.candidate === undefined
-          ? undefined
-          : { status: "ACTIVE", createdAt: new Date(BIRTH_AT).toISOString() },
-      container:
-        service === undefined
-          ? undefined
-          : { serviceId: "zcp", status: service.status, hasOrigin: service.status === "ACTIVE" },
-      processes: [],
-      health: undefined,
-      connection:
-        moment.link.reachability?.kind === "ready"
-          ? "connected"
-          : moment.link.reachability?.kind === "connecting"
-            ? "connecting"
-            : "none",
-      requestedAt: new Date(BIRTH_AT).toISOString(),
-    },
-    nowMs,
-  );
-}
-
 /** What the page draws for one moment of a birth, as `ZeropsMateComingPage` composes its view. */
 function birthComing(
   id: BirthMomentId,
@@ -556,7 +461,6 @@ function birthComing(
   nowMs: number,
 ): MateEmptyComing | null {
   const moment: BirthMoment = BIRTH_MOMENTS[id];
-  const progress = birthProgress(moment, nowMs);
   const { page, arrival } = mateArrival({
     birth:
       moment.birth === undefined
@@ -579,8 +483,8 @@ function birthComing(
   if (arrival !== undefined)
     return {
       kind: arrival.kind,
-      sentence: mateArrivalNotice({ coming: arrival, progress }).secondary,
-      below: <ComingBelow coming={arrival} mate={mate} nowMs={nowMs} progress={progress} />,
+      sentence: mateArrivalNotice({ coming: arrival, progress: undefined }).secondary,
+      below: <ComingBelow coming={arrival} progress={undefined} />,
     };
   if (page.kind === "no-container")
     return { kind: "unreachable", face: "sleep", headline: NO_CONTAINER_LINE, below: projects };
@@ -1238,12 +1142,6 @@ function comingOf(state: HarnessState, nowMs: number): MateEmptyComing | null {
   if (state.id === "creation-refused") {
     const coming = { kind: "failed", line: "Could not be set up.", verb: "try-again" } as const;
     const progress = {
-      steps: [],
-      active: null,
-      failed: null,
-      doneCount: 0,
-      total: 0,
-      complete: false,
       press: [
         {
           id: "created",
@@ -1256,15 +1154,7 @@ function comingOf(state: HarnessState, nowMs: number): MateEmptyComing | null {
     return {
       kind: "failed",
       sentence: comingSentenceOf({ coming, progress }),
-      below: (
-        <ComingBelow
-          coming={coming}
-          progress={progress}
-          nowMs={nowMs}
-          mate={WREN}
-          onTryAgain={() => undefined}
-        />
-      ),
+      below: <ComingBelow coming={coming} progress={progress} onTryAgain={() => undefined} />,
     };
   }
   if (state.coming === undefined) return null;
@@ -1321,45 +1211,12 @@ function comingOf(state: HarnessState, nowMs: number): MateEmptyComing | null {
           verb: "try-again",
         }
       : { kind: "coming", line: "Coming up. A few minutes." };
-  const progress =
-    state.coming === "not-created"
-      ? deriveBirthProgress(
-          {
-            project: { status: "ACTIVE" },
-            container: { serviceId: "zcp", status: "ACTION_FAILED", hasOrigin: false },
-            processes: [
-              {
-                actionName: "project.create",
-                status: "FINISHED",
-                serviceIds: [],
-                createdAt: "2026-10-07T10:00:00Z",
-                startedAt: "2026-10-07T10:00:00Z",
-                finishedAt: "2026-10-07T10:00:44Z",
-              },
-              {
-                actionName: "stack.create",
-                status: "FAILED",
-                serviceIds: ["zcp"],
-                createdAt: "2026-10-07T10:00:44Z",
-                startedAt: "2026-10-07T10:00:44Z",
-                finishedAt: "2026-10-07T10:01:54Z",
-                failReason: "CommandExec: init command failed",
-              },
-            ],
-            health: undefined,
-            connection: "none",
-          },
-          nowMs,
-        )
-      : comingProgress(state.coming, nowMs);
   return {
     kind: coming.kind,
-    sentence: comingSentenceOf({ coming, progress }),
+    sentence: comingSentenceOf({ coming, progress: undefined }),
     below: (
       <ComingBelow
         coming={coming}
-        mate={state.mate}
-        nowMs={nowMs}
         onRemove={() => undefined}
         {...(state.coming === "not-created"
           ? {
@@ -1380,7 +1237,7 @@ function comingOf(state: HarnessState, nowMs: number): MateEmptyComing | null {
               },
             }
           : {})}
-        progress={progress}
+        progress={undefined}
       />
     ),
   };

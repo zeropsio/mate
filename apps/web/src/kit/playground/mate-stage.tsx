@@ -5,13 +5,11 @@ import { MateEmptyStateView } from "~/components/zerops/ZeropsMateEmptyState";
 
 import { definePlayground, jsxCode, jsxElement } from "../kitPlayground";
 import { ArrivalStage, NotCreatedStage } from "../sections/mate-stage";
-import { variantsOf } from "../specimenLabel";
-import { WREN, type BirthAge } from "../states/fixtures";
+import { WREN } from "../states/fixtures";
 import { StateFrame } from "../states/StateFrame";
 
 /** What a Mate's page waits on while there is nothing in it yet. */
 const STAGES = ["empty chat", "coming up", "not created", "details failed"] as const;
-const AGES = variantsOf<BirthAge>({ start: true, midway: true, "over-time": true });
 
 export default definePlayground({
   section: "mate-stage",
@@ -19,12 +17,11 @@ export default definePlayground({
   imports: 'import { MateEmptyStateView } from "~/components/zerops/ZeropsMateEmptyState";',
   controls: {
     stage: { kind: "enum", options: STAGES, note: "what the page waits on" },
-    age: { kind: "enum", options: AGES, note: "how far into coming up: its steps and its clock" },
     name: { kind: "text", note: "the Mate's name" },
     tint: { kind: "enum", options: MATE_TINT_IDS, note: "the Mate's colour; its shape follows" },
   },
-  initial: { stage: "empty chat", age: "midway", name: "Wren", tint: "slate" },
-  render: ({ stage, age, name, tint }) => {
+  initial: { stage: "empty chat", name: "Wren", tint: "slate" },
+  render: ({ stage, name, tint }) => {
     const mate = { ...WREN, name, tint, shape: MATE_SHAPE_OF_TINT[tint] };
     return (
       <StateFrame size="page">
@@ -37,7 +34,7 @@ export default definePlayground({
             unknown={null}
           />
         ) : stage === "coming up" ? (
-          <ArrivalStage age={age} key={age} mate={mate} />
+          <ArrivalStage mate={mate} />
         ) : stage === "not created" ? (
           <NotCreatedStage mate={mate} />
         ) : (
@@ -73,7 +70,7 @@ export default definePlayground({
   usage: {
     do: [
       "Stand the Mate's face and one headline on its page while there is nothing in its chat yet.",
-      "Say under them what it waits on: its arrival's steps or a setup that stopped.",
+      "Say under them what it waits on: its arrival or a setup that stopped.",
       "Offer Try again and Remove where its setup stopped.",
     ],
     dont: [

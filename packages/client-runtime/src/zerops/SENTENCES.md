@@ -101,7 +101,6 @@ next: ZV590
 - ZV128 — A Mate at or above the protocol minimum is opened whatever its GUI version; one below is refused
 - ZV129 — System services are left out of a project's topology but zcp never is; pools and Box count as infrastructure
 - ZV130 — zcp's recorded envelopes decode to exactly the snapshots zcp sent
-- ZV131 — A Mate's birth shows at most one active step; a finished step completes the earlier ones; a newer process replaces an older failure whatever order they arrive in
 - ZV132 — A change's diff numbers each line on both sides, keeps files and hunks apart and in order, and shows no no-newline marker as a line
 - ZV133 — A text links a change only by its exact number at the official HQ, never one whose number merely starts the same, and links nothing while the official HQ is unknown
 - ZV136 — A Git release reads pushed only once every repository it takes has confirmed its commit; another release's receipt never completes it

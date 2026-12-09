@@ -25,7 +25,6 @@ import {
   creationSubsteps,
   newProjectComing,
   newProjectHandOver,
-  newProjectProgress,
 } from "~/zerops/newProjectBirth";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useSharedBirths } from "~/zerops/sharedBirths";
@@ -41,8 +40,6 @@ import {
 } from "./ZeropsMateComingPage";
 import { MateOpeningLine } from "./MateLinkLine";
 import { MateEmptyStateView, type MateEmptyComing } from "./ZeropsMateEmptyState";
-import { LadderFilm } from "./ladderFilm";
-import { useLadderFilmVisit } from "./ladderFilm/visit";
 
 /** Who a creation this tab does not hold is: nobody it can name, in the unread face. */
 const NOBODY = {
@@ -68,10 +65,9 @@ export function ZeropsNewProjectComingPage({ birthId }: { readonly birthId: stri
 function SharedNewProjectComingPage({ birth }: { readonly birth: SharedBirth }) {
   const navigate = useNavigate();
   const router = useRouter();
-  const ladderFilmVisit = useLadderFilmVisit();
   useEffect(() => {
     if (birth.projectId === null) return;
-    const target = { ...newMateView(birth.projectId), replace: true, state: { ladderFilmVisit } };
+    const target = { ...newMateView(birth.projectId), replace: true };
     let current = true;
     const go = () => {
       if (current) void navigate(target);
@@ -80,19 +76,13 @@ function SharedNewProjectComingPage({ birth }: { readonly birth: SharedBirth }) 
     return () => {
       current = false;
     };
-  }, [birth.projectId, ladderFilmVisit, navigate, router]);
-  return (
-    <SharedBirthStage
-      birth={birth}
-      film={ladderFilmVisit !== undefined ? <LadderFilm /> : undefined}
-    />
-  );
+  }, [birth.projectId, navigate, router]);
+  return <SharedBirthStage birth={birth} />;
 }
 
 function LocalNewProjectComingPage({ birthId }: { readonly birthId: string }) {
   const navigate = useNavigate();
   const router = useRouter();
-  const ladderFilmVisit = useLadderFilmVisit();
   const birth = useCreation(birthId);
   const endActions = useCreationEnds();
 
@@ -102,7 +92,7 @@ function LocalNewProjectComingPage({ birthId }: { readonly birthId: string }) {
   useEffect(() => {
     if (handOver === null) return;
     let current = true;
-    const target = { ...handOver, state: { ladderFilmVisit } };
+    const target = handOver;
     // A preload that fails still hands over: the route then loads as any other.
     const go = () => {
       if (current) void navigate(target);
@@ -111,7 +101,7 @@ function LocalNewProjectComingPage({ birthId }: { readonly birthId: string }) {
     return () => {
       current = false;
     };
-  }, [handOver, ladderFilmVisit, navigate, router]);
+  }, [handOver, navigate, router]);
 
   // Let go of here or from its row (*Dismiss*, *Start over*): its view goes with it, to the
   // projects, never standing on a creation nobody holds.
@@ -130,14 +120,11 @@ function LocalNewProjectComingPage({ birthId }: { readonly birthId: string }) {
   );
   // The steps this tab runs go under the project's row — an added Mate's under its copy — as its
   // Mate's own view draws them after the hand-over.
-  const progress = useMemo((): ArrivalProgress | undefined => {
-    if (birth === undefined) return undefined;
-    return {
-      ...newProjectProgress(birth, null, nowMs),
-      // Its Mate's press has not begun: the platform has not taken its project.
-      press: creationSubsteps(birth),
-    };
-  }, [birth, nowMs]);
+  const progress = useMemo(
+    (): ArrivalProgress | undefined =>
+      birth === undefined ? undefined : { press: creationSubsteps(birth) },
+    [birth],
+  );
 
   const mate =
     birth === undefined
@@ -177,13 +164,6 @@ function LocalNewProjectComingPage({ birthId }: { readonly birthId: string }) {
           below: (
             <ComingBelow
               coming={coming}
-              film={
-                ladderFilmVisit !== undefined && coming.kind === "coming" ? (
-                  <LadderFilm />
-                ) : undefined
-              }
-              mate={mate}
-              nowMs={nowMs}
               onTryAgain={() => {
                 if (birth !== undefined) tryCreationAgain(birth);
               }}

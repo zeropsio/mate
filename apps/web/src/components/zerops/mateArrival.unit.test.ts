@@ -1,11 +1,8 @@
 import { expect, it } from "vite-plus/test";
-import type { BirthStepState } from "@t3tools/client-runtime/zerops/birthProgress";
 import {
   arrivalHeadline,
   arrivalLink,
-  arrivalRow,
   arrivalSentence,
-  arrivalSteps,
   mateArrivalKind,
   LINK_REFUSAL_WORDS,
 } from "../../zerops/mateArrival.ts";
@@ -101,32 +98,6 @@ it("MN75: A new Mate HQ says is coming offers no Try now unless its container fa
         answer.tryNow,
         answer.exit,
       ];
-    }),
-  ).toEqual(rows);
-});
-
-// witness: apps/web/src/zerops/mateArrival.ts | if (progress.linkRefused === true) { → if (false) {
-it("MN76: A new Mate whose hello HQ refused stops its arrival's row on the step that waited for that hello, failed, and nowhere else; breaks: the failed page still spins on Starting under its failed headline", () => {
-  const birth = (mate: BirthStepState, connect: BirthStepState) =>
-    [
-      { id: "project", label: "Project", state: "done" },
-      { id: "container", label: "Container", state: "done" },
-      { id: "mate", label: "Mate", state: mate },
-      { id: "connect", label: "Connect", state: connect },
-    ] as const;
-  const rows = [
-    // Mate step, connect step, HQ refused its hello → the row's state, the step it is on.
-    ["active", "waiting", false, "running", "start"],
-    ["active", "waiting", true, "failed", "start"],
-    ["done", "active", true, "failed", "open"],
-    ["done", "done", true, "running", "you"],
-  ] as const;
-  expect(
-    rows.map(([mateStep, connect, linkRefused]) => {
-      const steps = birth(mateStep, connect);
-      const shown = arrivalSteps({ steps, linkRefused }, mate);
-      const row = arrivalRow(shown, steps);
-      return [mateStep, connect, linkRefused, row.state, shown[row.at]?.id];
     }),
   ).toEqual(rows);
 });

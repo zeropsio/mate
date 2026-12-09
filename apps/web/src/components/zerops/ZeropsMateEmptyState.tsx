@@ -23,10 +23,7 @@ import { signInReadSettled } from "@t3tools/client-runtime/zerops/conversationWr
 import { useMateStandUp } from "../../zerops/useMateStandUp";
 import { Button } from "../ui/button";
 import { mateArriving } from "@t3tools/client-runtime/zerops";
-import {
-  birthRuntimesFacts,
-  type BirthRuntimeFact,
-} from "@t3tools/client-runtime/zerops/birthProgress";
+import { birthRuntimes, type BirthRuntimeFact } from "@t3tools/client-runtime/zerops/birthProgress";
 import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
 import {
   mateSignInNeeded,
@@ -209,8 +206,7 @@ export function useMateEmptyState({
   // Its runtimes as its project's read lists them: the sign-in names the ones still coming up.
   const listed = useProjectServices(projectId ?? project?.projectId).services;
   const runtimes = useMemo(
-    () =>
-      listed === undefined ? undefined : (birthRuntimesFacts({ services: listed })?.runtimes ?? []),
+    () => (listed === undefined ? undefined : birthRuntimes(listed)),
     [listed],
   );
   const nameOf = useHqPersonNames(project?.orgId);

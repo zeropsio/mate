@@ -18,12 +18,6 @@ import {
   type RecipeRuntime,
   type ZeropsMateFace,
 } from "@t3tools/client-runtime/zerops";
-import {
-  birthRuntimesFacts,
-  deriveBirthProgress,
-  type BirthLineProgress,
-  type BirthLineStep,
-} from "@t3tools/client-runtime/zerops/birthProgress";
 import type { HqEndpoint } from "@t3tools/client-runtime/zerops/hq";
 import {
   ownerAtAdd,
@@ -183,76 +177,12 @@ export function creationOf(held: CreationAsk, read: CreationRead): NewProjectBir
 const ORDER: ReadonlyArray<NewProjectBirth["step"]> = ["registry", "create", "created"];
 
 /** A step's state: done once the creation is past it, and the running one active or failed. */
-function stateOf(birth: NewProjectBirth, own: NewProjectStep): BirthLineStep["state"] {
+function stateOf(birth: NewProjectBirth, own: NewProjectStep): ArrivalSubstep["state"] {
   const at = ORDER.indexOf(birth.step);
   const mine = ORDER.indexOf(own);
   if (mine < at) return "done";
   if (mine > at) return "waiting";
   return birth.failed === null ? "active" : "failed";
-}
-
-/** The project's own step, before its first Mate's: its registration, under the project's name. */
-export function newProjectSteps(birth: NewProjectBirth): ReadonlyArray<BirthLineStep> {
-  // An added Mate's project stands: its copy is its first row.
-  if (birth.adds !== undefined) return [];
-  const step = (id: string, label: string, own: NewProjectStep, doing: string): BirthLineStep => {
-    const state = stateOf(birth, own);
-    const detail =
-      state === "active" ? doing : state === "failed" ? birth.failed?.reason : undefined;
-    return { id, label, state, ...(detail === undefined ? {} : { detail }) };
-  };
-  // Named as what it is: its bare name beside a clock reads as nothing being made.
-  return [step("registry", `The ${birth.name} project`, "registry", "Registering the project")];
-}
-
-/**
- * How far a New project's creation has got, as its first Mate's view draws it: the project's own
- * steps, then the Mate's six (`deriveBirthProgress`) — its birth's, once the platform took its
- * project, and read off the creation itself before that. The Mate's steps wait while the
- * project's run: none of them begins before the project stands. One clock, from the press.
- */
-export function newProjectProgress(
-  birth: NewProjectBirth,
-  /** The Mate's birth as its view reads it, once the platform took its project; null before. */
-  mate: BirthLineProgress | null,
-  nowMs: number,
-): BirthLineProgress {
-  const own = newProjectSteps(birth);
-  // An added Mate's runtimes are named from the press, as its own view names them after.
-  const runtimes = birthRuntimesFacts({ planned: creationRuntimes(birth), services: undefined });
-  const theirs =
-    mate ??
-    deriveBirthProgress(
-      {
-        project: undefined,
-        ...(birth.step === "create" && birth.failed !== null
-          ? { creationFailed: { message: birth.failed.reason } }
-          : {}),
-        container: undefined,
-        processes: [],
-        health: undefined,
-        connection: "none",
-        ...(runtimes === undefined ? {} : { runtimes }),
-      },
-      nowMs,
-    );
-  const stands = own.every((step) => step.state === "done");
-  const steps: ReadonlyArray<BirthLineStep> = [
-    ...own,
-    ...(stands
-      ? theirs.steps
-      : theirs.steps.map(({ id, label }) => ({ id, label, state: "waiting" as const }))),
-  ];
-  return {
-    steps,
-    active: steps.find((step) => step.state === "active") ?? null,
-    failed: steps.find((step) => step.state === "failed") ?? null,
-    doneCount: steps.filter((step) => step.state === "done").length,
-    total: steps.length,
-    complete: steps.at(-1)?.state === "done",
-    startedAt: new Date(birth.startedAt).toISOString(),
-    ...(theirs.runtimes === undefined ? {} : { runtimes: theirs.runtimes }),
-  };
 }
 
 /** Why a project was refused for want of credit, and the way on (the owner: HQ takes the top-up). */
@@ -436,26 +366,6 @@ export function recipeRuntimes(yaml: string): ReadonlyArray<RecipeRuntime> | und
     role === "managed" ? [] : [{ hostname, role }],
   );
   return runtimes.length === 0 ? undefined : runtimes;
-}
-
-/**
- * The runtimes an added Mate's workspace brings, named from the press so its line under the
- * workspace stands from the first frame, as its recipe named them. A New project's first Mate has
- * none.
- */
-export function creationRuntimes(birth: NewProjectBirth): ReadonlyArray<RecipeRuntime> | undefined {
-  return birth.adds?.runtimes;
-}
-
-/**
- * What a Mate's view names before its project lists them — its workspace's runtimes: the
- * creation's ask, which this tab holds all session.
- */
-export function comingPlanned(made: NewProjectBirth | undefined): {
-  readonly runtimes?: ReadonlyArray<RecipeRuntime>;
-} {
-  const runtimes = made === undefined ? undefined : creationRuntimes(made);
-  return runtimes === undefined ? {} : { runtimes };
 }
 
 /**

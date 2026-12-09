@@ -24,8 +24,6 @@ export interface MatePageConversationStageProps {
   readonly timestampFormat?: TimestampFormat | undefined;
   readonly refusal?: string | undefined;
   readonly arrivalView?: MateEmptyComing | null;
-  /** The question takes the waiting film's place before the route hands over. */
-  readonly showQuestion?: boolean;
 }
 
 /** The Mate page's stage stays visible through every step of opening its conversation. */
@@ -41,7 +39,6 @@ export function MatePageConversationStage({
   timestampFormat,
   refusal,
   arrivalView,
-  showQuestion,
 }: MatePageConversationStageProps) {
   const projects = (
     <Button render={<Link to="/zerops" />} size="md" variant="ghost">
@@ -90,7 +87,7 @@ export function MatePageConversationStage({
       timestampFormat={timestampFormat}
       refusal={refusal}
     >
-      {signIn || arrivalView != null || showQuestion === true ? (
+      {signIn || arrivalView != null ? (
         <MateEmptyStateView
           coming={arrivalView ?? null}
           focusOnArrival={focusOnArrival ?? false}

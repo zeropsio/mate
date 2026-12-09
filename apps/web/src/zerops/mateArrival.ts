@@ -4,9 +4,8 @@
  * under that. The face and the headline stand where "What should Wren do on Beviro?" will stand,
  * so every state from the press to the first answer changes words and the slot, never places.
  *
- * - Coming up: asleep, "Wren is coming up on Beviro.", how long is left, and the Mate's own steps
- *   in the person's words — its copy of the project, its computer, starting the Mate, opening its
- *   conversation, then the person's sign-in — as one row on its setup's clock.
+ * - Coming up: asleep, "Wren is coming up on Beviro." and nothing else: a birth from the pool is
+ *   nearly instant, so it shows no steps and no clock (the owner, 2026-12-09).
  * - Signing in: awake, "Connect your AI provider", and the sign-in itself
  *   (`ZeropsAgentSignIn`). A colleague who opens a Mate nobody has signed in sees the same screen;
  *   only the sentence says who added it and that signing it in makes it theirs. A watcher, whom HQ
@@ -17,10 +16,10 @@
  * - Its setup never started (`mateStandUpStopped`): asking, "Wren's setup didn't start.", that
  *   nothing changed, and Try again for its person; anybody else reads who can start it again.
  *
- * Pure: the words, the face and the steps; the views draw them.
+ * Pure: the words and the face; the views draw them.
  */
-import type { BirthLineStep, BirthRuntimeFact } from "@t3tools/client-runtime/zerops/birthProgress";
-import { type MateSetup, type MateSetupFailure } from "@t3tools/client-runtime/zerops/mateSetup";
+import type { BirthRuntimeFact } from "@t3tools/client-runtime/zerops/birthProgress";
+import type { MateSetupFailure } from "@t3tools/client-runtime/zerops/mateSetup";
 import { TAKING_LONGER_LINE, restartWay, type MateComing } from "@t3tools/client-runtime/data";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import type { HqPresence } from "@t3tools/client-runtime/zerops/environments";
@@ -29,8 +28,6 @@ import {
   mateSignInNeeded,
   type MateSignInStanding,
 } from "@t3tools/client-runtime/zerops/mateSignIn";
-
-import { signInPhrase, signInPhraseWords } from "@t3tools/client-runtime/zerops/agentSignIn";
 
 import { mateFaceFor } from "@t3tools/client-runtime/data";
 import { mateComingHeadlineClauses, type MateViewKind } from "./mateComing";
@@ -171,15 +168,13 @@ interface ArrivalSentenceContext {
 }
 
 /**
- * How long it usually takes while it comes up — honest to the measured births (+160 s for a wizard
- * birth, 2026-09-22; +202 s for an Add, 2026-10-15) — and late only on the verdict that says so
- * (`late`): the container machine's, once a read since its cap finds it not up, or its first
- * build's past its grace. The clock alone never changes it: "Almost there." is said only once it is
- * up and its conversation is being read (`ALMOST_THERE_LINE`, run 2, 2026-10-16: "Almost there."
- * at 2:00 by the clock, 76 s before it came).
+ * Nothing under the headline while it comes up: a birth from the pool is nearly instant, so no
+ * estimate is told (the owner, 2026-12-09). Late only on the verdict that says so (`late`): the
+ * container machine's, once a read since its cap finds it not up, or its first build's past its
+ * grace.
  */
 export function comingSentence(late = false): string {
-  return late ? TAKING_LONGER_LINE : "Usually two to four minutes.";
+  return late ? TAKING_LONGER_LINE : "";
 }
 
 /** The one sentence under the headline; empty where the headline says it all. */
@@ -276,17 +271,6 @@ export interface ArrivalService {
   readonly state: "ok" | "busy" | "waiting" | "failed" | "empty";
 }
 
-/** A step as the Mate's birth carries it. */
-export type ArrivalStepInput = BirthLineStep;
-
-/** One step of the arrival, in the person's words. */
-export interface ArrivalStep {
-  readonly id: string;
-  readonly label: string;
-  /** `you`: the person's own step, next. */
-  readonly state: "done" | "active" | "waiting" | "failed" | "you";
-}
-
 /**
  * A step this tab runs with the person's own session — the project registered and created, its
  * Mate's computer — drawn under its project's row, from the press until the hand-over.
@@ -310,225 +294,6 @@ export function pressStopped(press: ReadonlyArray<ArrivalSubstep> | undefined): 
  * after the press.
  */
 export const TAB_MAY_CLOSE_LINE = "You can close this tab. HQ carries on without it.";
-
-/**
- * A project's row with the steps this tab runs under it: stopped where one stopped, under way
- * while one is not through though the row's own facts are, and as its own facts say once they are.
- */
-function withSubsteps(
-  state: ArrivalStep["state"],
-  press: ReadonlyArray<ArrivalSubstep>,
-): ArrivalStep["state"] {
-  if (state === "failed" || press.some((step) => step.state === "failed")) return "failed";
-  if (state === "done" && press.some((step) => step.state !== "done")) return "active";
-  return state;
-}
-
-/** The Mate's five birth steps; anything else before them is its project's own (a New project's). */
-const MATE_STEP_IDS: ReadonlySet<string> = new Set([
-  "project",
-  "container",
-  "public-access",
-  "mate",
-  "connect",
-]);
-
-/** What paces its arrival's bar: the middle of its setup's 2–4 minutes (`Progress`'s `paceMs`). */
-export const ARRIVAL_PACE_MS = 3 * 60_000;
-
-/**
- * Its progress on its setup's one clock (board D1, 2026-09-30; the owner, 2026-10-15): from the
- * first press (`pressSince`) where this tab pressed it, as its menu row counts — else the
- * platform's own start stands.
- */
-export function onSetupClock<T extends { readonly startedAt?: string | undefined }>(
-  progress: T,
-  since: number | undefined,
-): T {
-  return since === undefined ? progress : { ...progress, startedAt: new Date(since).toISOString() };
-}
-
-/**
- * The arrival's steps from the Mate's birth, in order and in the person's words: its project's own
- * steps first where it has them (a New project's HQ and registration), then the Mate's copy. Its
- * computer includes its address. A New project's first Mate folds its copy into that computer
- * step. Starting the Mate and opening its conversation follow, then its Git access, the person's
- * sign-in and its stand-up as the Mate's own setup reports them.
- */
-export function arrivalSteps(
-  progress: {
-    readonly steps: ReadonlyArray<ArrivalStepInput>;
-    /** What the Mate's own setup says (`/mate/setup.json`); absent before it answers, or ever. */
-    readonly setup?: Pick<MateSetup, "git" | "signin" | "standup"> | undefined;
-    /** Why its setup can't be read, where its container serves one (`useMateSetup`). */
-    readonly setupFailure?: MateSetupFailure | undefined;
-    /** The steps this tab runs for it, while it holds them. */
-    readonly press?: ReadonlyArray<ArrivalSubstep> | undefined;
-    /**
-     * An agent Mate signs nobody in to (Cursor, OpenCode, Grok, Antigravity) is ready on it, and
-     * no sign-in of the viewer's is (`MateEmptyState.agentReady`): nothing is theirs to sign in.
-     */
-    readonly agentReady?: boolean | undefined;
-    /** HQ refused its hello (`arrivalLink`): the step that waited for that hello failed. */
-    readonly linkRefused?: boolean | undefined;
-  },
-  mate: Named,
-): ReadonlyArray<ArrivalStep> {
-  const own = progress.steps.filter((step) => !MATE_STEP_IDS.has(step.id));
-  const project = progress.steps.find((step) => step.id === "project");
-  const foldsCopy = own.length > 0;
-  const steps: ArrivalStep[] = own.map((step) => ({
-    id: step.id,
-    label: step.label,
-    state: step.state,
-  }));
-  if (project !== undefined && !foldsCopy) {
-    steps.push({
-      id: "copy",
-      label:
-        mate.project === undefined
-          ? `${mate.name}'s project`
-          : `${mate.name}'s copy of ${mate.project}`,
-      state: project.state,
-    });
-  }
-  for (const { id, label, parts } of [
-    {
-      id: "computer",
-      label: `${mate.name}'s computer`,
-      parts: progress.steps.filter(
-        (step) =>
-          step.id === "container" ||
-          step.id === "public-access" ||
-          (foldsCopy && step.id === "project"),
-      ),
-    },
-    {
-      id: "start",
-      label: `Starting ${mate.name}`,
-      parts: progress.steps.filter((step) => step.id === "mate"),
-    },
-    {
-      id: "open",
-      label: `Opening ${mate.name}'s conversation`,
-      parts: progress.steps.filter((step) => step.id === "connect"),
-    },
-  ]) {
-    if (parts.length === 0) continue;
-    const failed = parts.find((step) => step.state === "failed");
-    const state: ArrivalStep["state"] =
-      failed !== undefined
-        ? "failed"
-        : parts.every((step) => step.state === "done")
-          ? "done"
-          : parts.some((step) => step.state === "active" || step.state === "done")
-            ? "active"
-            : "waiting";
-    steps.push({ id, label, state });
-  }
-  // Its hello is how its start and its conversation's opening end: the first of them not done.
-  if (progress.linkRefused === true) {
-    const at = steps.findIndex(
-      (step) => (step.id === "start" || step.id === "open") && step.state !== "done",
-    );
-    const row = steps[at];
-    if (row !== undefined) steps[at] = { ...row, state: "failed" };
-  }
-  // The steps this tab runs go under the project's row: a New project's own, else the Mate's copy.
-  const press = progress.press;
-  if (press !== undefined && press.length > 0) {
-    const at = steps.findIndex((step) => step.id === "registry" || step.id === "copy");
-    const row = steps[at];
-    if (row !== undefined) {
-      steps[at] = { ...row, state: withSubsteps(row.state, press) };
-    }
-  }
-  const setup = progress.setup;
-  if (setup?.git !== undefined) {
-    // Its enrollment with HQ: a New project's first Mate has no stand-up after it.
-    steps.push({
-      id: "git",
-      label: `${mate.name}'s Git access`,
-      state: setup.git === "done" ? "done" : setup.git === "failed" ? "failed" : "active",
-    });
-  }
-  if (progress.setupFailure !== undefined) {
-    steps.push({ id: "setup", label: `${mate.name}'s setup`, state: "failed" });
-  }
-  if (progress.agentReady === true) {
-    steps.push({ id: "you", label: `${mate.name}'s agent is ready`, state: "done" });
-  } else {
-    steps.push({
-      id: "you",
-      label: signInPhraseWords(signInPhrase(mate.name)),
-      state: setup?.signin === "done" ? "done" : "you",
-    });
-  }
-  // A Mate with no stand-up to run (a New project's first) has no step for one.
-  if (setup?.standup !== undefined && setup.standup !== "none") {
-    steps.push({
-      id: "standup",
-      label: `${mate.name} gets the app running`,
-      state: STANDUP_STATES[setup.standup],
-    });
-  }
-  return steps;
-}
-
-/** A Mate's arrival as the kit's one progress row (`Progress`): words in place of the step list. */
-interface ArrivalRow {
-  /** Each step's words, in order. */
-  readonly steps: ReadonlyArray<string>;
-  /** The step it is on: the first not done; the last once every one is. */
-  readonly at: number;
-  readonly state: "running" | "done" | "failed";
-  /**
-   * From its setup's one clock (`onSetupClock`: the first press, as its menu row counts), else the
-   * earliest start among its facts not done — the run under way, never a done step's start such as
-   * its project's birth; `null` while it waits on the person, or when nothing under way has a start.
-   */
-  readonly startedAtMs: number | null;
-  /** Where its clock stopped: the stop's end, or the last step's once done. */
-  readonly endedAtMs: number | null;
-}
-
-const parsedTimes = (times: ReadonlyArray<string | undefined>) =>
-  times.flatMap((time) => {
-    const ms = time === undefined ? Number.NaN : Date.parse(time);
-    return Number.isNaN(ms) ? [] : [ms];
-  });
-
-/**
- * The arrival's steps (`arrivalSteps`) as one row: the step it is on in words, never a growing
- * list. Only a step's own failure stops the row there; the person's own step, next, holds the row
- * on their words with no clock, for nothing runs until they act. Its clock is the setup's one clock
- * where there is one (`since`); otherwise it counts the run under way, from the earliest start of a
- * fact not done: an existing Mate's restart counts from that restart, not from its project's birth.
- */
-export function arrivalRow(
-  steps: ReadonlyArray<ArrivalStep>,
-  facts: ReadonlyArray<ArrivalStepInput>,
-  since?: string,
-): ArrivalRow {
-  const failedAt = steps.findIndex((step) => step.state === "failed");
-  const openAt = steps.findIndex((step) => step.state !== "done");
-  const at = failedAt !== -1 ? failedAt : openAt !== -1 ? openAt : Math.max(0, steps.length - 1);
-  const state = failedAt !== -1 ? "failed" : openAt === -1 ? "done" : "running";
-  const waitsOnYou = state === "running" && steps[at]?.state === "you";
-  const starts = parsedTimes(
-    since === undefined
-      ? facts.flatMap((fact) => (fact.state === "done" ? [] : [fact.startedAt]))
-      : [since],
-  );
-  const ends = parsedTimes(facts.map((fact) => fact.endedAt));
-  return {
-    steps: steps.map((step) => step.label),
-    at,
-    state,
-    startedAtMs: waitsOnYou || starts.length === 0 ? null : Math.min(...starts),
-    endedAtMs: state === "running" || ends.length === 0 ? null : Math.max(...ends),
-  };
-}
 
 /** Why a Mate's setup can't be read: the setup step's reason, read whole under the steps. */
 export const SETUP_FAILURE_WORDS: Readonly<Record<MateSetupFailure, string>> = {
@@ -596,16 +361,6 @@ export function arrivalLink(
     exit: "birth",
   };
 }
-
-/** The stand-up as the Mate's setup says it, as a step. */
-const STANDUP_STATES: Readonly<
-  Record<Exclude<MateSetup["standup"], "none" | undefined>, ArrivalStep["state"]>
-> = {
-  waiting: "waiting",
-  running: "active",
-  done: "done",
-  failed: "failed",
-};
 
 /**
  * Names in the order they were first seen, however a read orders them — the new ones after, in

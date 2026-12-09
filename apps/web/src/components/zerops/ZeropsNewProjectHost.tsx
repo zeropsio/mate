@@ -62,7 +62,6 @@ import {
   tryCreationAgain,
   useCreation,
 } from "~/zerops/creations";
-import { startLadderFilmVisit } from "./ladderFilm/visit";
 import {
   createRefusalField,
   createRefusalWay,
@@ -196,7 +195,7 @@ export function useNewProjectAnswer(): NewProjectAnswer {
   });
   useEffect(() => {
     if (!accepted) return;
-    void navigate({ ...newProjectView(birthId), state: startLadderFilmVisit() });
+    void navigate(newProjectView(birthId));
   }, [accepted, birthId, navigate]);
 
   // HQ offers application creation to the people Zerops allows to create projects.

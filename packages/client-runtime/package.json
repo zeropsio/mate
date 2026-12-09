@@ -672,10 +672,6 @@
       "types": "./src/zerops/memberPicture.ts",
       "default": "./src/zerops/memberPicture.ts"
     },
-    "./zerops/birthFacts": {
-      "types": "./src/zerops/birthFacts.ts",
-      "default": "./src/zerops/birthFacts.ts"
-    },
     "./zerops/crew/crewTry": {
       "types": "./src/zerops/crew/crewTry.ts",
       "default": "./src/zerops/crew/crewTry.ts"
