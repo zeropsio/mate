@@ -21,5 +21,8 @@ export default {
     { id: "p77-two-drafts-ready", label: "Two Drafts ready at once, walked 1/2" },
     { id: "change-with-pull-request", label: "A merged change GitHub mirrors, no task behind it" },
     { id: "merged-on-the-board", label: "A merged task picked from the Board's Merged lane" },
+    { id: "board-lanes", label: "The Board's page, a task in every lane" },
+    { id: "board-ready-picked", label: "The Board's page, a task's Draft ready to accept picked" },
+    { id: "board-draftless-picked", label: "The Board's page, a task with no Draft yet picked" },
   ],
 } as const;

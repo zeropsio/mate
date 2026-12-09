@@ -164,12 +164,6 @@ type WriteAction = Extract<ReviewAction, { readonly write: unknown }>;
 const QUEUE_BEAT_MS = 1200;
 const UNREAD_PLACES = Atom.make<ProjectPlacesRead>({ read: "unread", places: [], delivered: [] });
 
-/** What a change's sheet holds of the task it opens as: its facts under the stops, its folds. */
-export interface ChangeSheetTask {
-  readonly facts: ReactNode;
-  readonly folds: ReactNode;
-}
-
 interface ChangeReviewProps {
   readonly target: ChangeTarget;
   readonly frame?: ReviewFrame;
@@ -180,8 +174,6 @@ interface ChangeReviewProps {
   readonly back?: ReviewButton | undefined;
   readonly initialVersion?: number | undefined;
   readonly openFold?: "versions" | "what-changed" | undefined;
-  /** Its task's facts in its head and folds after its own, where its sheet is opened as the task's. */
-  readonly task?: ChangeSheetTask | undefined;
   /** It opens on its Drop's confirmation. */
   readonly confirmsDrop?: true | undefined;
 }
@@ -1081,8 +1073,6 @@ export interface ChangeReviewViewProps {
   readonly live?: WorkChangeFacts["live"];
   /** How long its Mate's run worked to build it, where the conversation that opened it knows. */
   readonly builtMs?: number | undefined;
-  /** Its task's facts in its head and folds after its own (Pieces, Brief, History). */
-  readonly task?: ChangeSheetTask | undefined;
   /**
    * "Ask ‹Mate› to change it", and "Ask ‹Mate› to fix it" with its failed check's words: aims the
    * Mate's composer at this Draft.
@@ -1644,18 +1634,15 @@ export function ChangeReviewView({
     </ReviewSection>
   );
   const checksPassed = checkRows.every((row) => row.glyph === "done");
-  // What it includes or is built on, said under its path; its task's facts where it opens as one.
+  // What it includes or is built on, said under its path.
   const note =
-    notes.length === 0 && props.task === undefined ? undefined : (
+    notes.length === 0 ? undefined : (
       <div className="grid min-w-0 gap-1">
         {notes.map((words) => (
           <Text key={words} render={<p />} variant="meta">
             {words}
           </Text>
         ))}
-        {props.task?.facts === undefined ? null : (
-          <div className="flex min-w-0 items-center gap-2.5">{props.task.facts}</div>
-        )}
       </div>
     );
   const sheet = {
@@ -1757,7 +1744,6 @@ export function ChangeReviewView({
           }}
         />
       )}
-      {props.task?.folds}
     </>
   );
   return (

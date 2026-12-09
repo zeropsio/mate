@@ -989,7 +989,8 @@ export function ChangeCardExpanded({
   readonly process: WorkProcess;
   readonly reader: ProcessReader;
   readonly facts: ChangeCardFacts;
-  readonly number: number;
+  /** Its Draft's number; none before its Mate saves it (a Board task's sheet). */
+  readonly number: number | undefined;
   /** HQ asks the reader for its next step: the stop it stands at wears their mark. */
   readonly waits: boolean;
   /** A press under way, or the sheet cannot write: the presses wait. */

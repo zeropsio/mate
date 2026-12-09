@@ -1,13 +1,14 @@
 /**
- * A Board task's sheet: the one sheet of its work (`WorkSheet`), drawn from the Board's row and
- * nothing more — nothing here is fetched or kept. Under its stops, its facts in words
- * (`TaskFacts`): who holds it, which leads to its conversation, its change, its pull request on
- * GitHub, who put it. A task nobody has taken holds its brief, Now with Take (Edit and ··· beside
- * it) and its history (P6, P9); one a Mate has holds Now — the work's process block where its host
- * knows the work's steps, else what waits on the reader and its presses, and no Now where nothing
- * does — then its folds: What changed (what its Mate said it did), Brief, History. A task
- * whose work is a Draft or a change in Mate is that change's sheet, its task's folds after the
- * change's own (`ZeropsChangeReview`'s `task`).
+ * A Board task's sheet while no Draft holds its work: its card in the chat expanded, the one
+ * anatomy every piece of work's sheet has (`WorkCardSheet`), drawn from the Board's row and
+ * nothing more — nothing here is fetched or kept. Its head is the Board's mark where a Draft's
+ * `#N` stands, its title, ··· and ×; under it its path, where it stands where the path does not say
+ * it, and its facts in words (`TaskSheetFacts`): who holds it, which leads to its conversation,
+ * its pull request on GitHub, who put it. Then its card's line grown into its steps where its host
+ * knows them (`ChangeCardExpanded`), else what waits on the reader and its presses — a task nobody
+ * has taken, what it needs and Take (Edit and ··· beside it). Its folds: Description (what its Mate
+ * said it did), Pieces, Brief (open while nobody has it), History. A task whose work is a Draft or
+ * a change in Mate opens as that change's sheet, the one the chat opens (`TaskWorkSheet`).
  *
  * Its words — the title and the brief — are edited in place by whoever may (`taskEditable`) while no
  * Mate works on it: _Edit_ turns the title into a field and the brief into the field it is written
@@ -23,11 +24,9 @@ import type {
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { workSaid } from "@t3tools/client-runtime/zerops/work/workCard";
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX, type HqEditTaskRequest } from "@t3tools/shared/hqIntake";
 import { EllipsisIcon, SquareKanbanIcon } from "lucide-react";
 import {
-  useMemo,
   useState,
   type ComponentProps,
   type ComponentType,
@@ -48,16 +47,23 @@ import { Loading } from "../../ui/loading";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Row } from "../../ui/row";
 import { Spinner } from "../../ui/spinner";
+import { Stops } from "../../ui/stops";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
 import { BoardTaskQuestion } from "../board/BoardTaskRow";
 import { TaskOutcomeLine, useHolderMood, useTaskLife } from "../board/TaskLine";
 import { sheetFacts } from "../board/taskLife.logic";
-import { ProcessBlock } from "../process/ProcessBlock";
+import { ChangeCardExpanded } from "../process/ChangeCard";
+import { ProcessLine } from "../process/ProcessBlock";
 import { ReviewSection, useReviewFold } from "../review/ZeropsReviewSurface";
-import { useReviewWide, WorkSheet, WorkSheetHistory, WorkSheetReveal } from "../review/WorkSheet";
+import {
+  useReviewWide,
+  WorkCardSheet,
+  WorkSheetHistory,
+  WorkSheetReveal,
+} from "../review/WorkSheet";
 import { WorkSheetFacts } from "../review/WorkSheetFacts";
-import { type ChangeSheetTask, ZeropsChangeReview } from "../review/ZeropsChangeReview";
+import { ZeropsChangeReview } from "../review/ZeropsChangeReview";
 import { MateFace } from "../primitives";
 import { TaskBrief } from "../TaskBrief";
 import type { BoardVerbs, BoardView } from "./boardView";
@@ -90,9 +96,11 @@ export function boardRows(board: BoardView): ReadonlyMap<string, BoardRow> {
   return new Map(LANES.flatMap((lane) => lanes[lane.id].map((row) => [row.id, row] as const)));
 }
 
-/** The work's steps, where its host knows them: the same block its card in the chat draws. */
+/** The work's steps, where its host knows them: the same steps its card in the chat draws. */
 export interface TaskSheetWork {
   readonly process: ProcessInput;
+  /** Its application's name, as its card's stops say it. */
+  readonly app: string;
   readonly reader: ProcessReader;
   readonly onPress?: ((press: ProcessPress) => void) | undefined;
 }
@@ -129,7 +137,8 @@ export function TaskSheet({
   const editing = words.kind === "editing" && verbs !== undefined && offer?.words === "edit";
   const draft = useWordsDraft(row, editing);
   const changed = useReviewFold(true);
-  const briefFold = useReviewFold();
+  // Nobody has it yet: its brief is what it says, open.
+  const briefFold = useReviewFold(row.holder === null);
   const historyFold = useReviewFold();
   const piecesFold = useReviewFold();
   const primary = can.primary === "answer" ? null : can.primary;
@@ -226,14 +235,9 @@ export function TaskSheet({
   const untaken = row.holder === null;
   const process = work?.process.process === "work" ? work.process : undefined;
   const crew = process?.crew;
-  // Now is the block the work's card draws in its Mate's conversation, the same lines dropped.
-  const said = useMemo(
-    () => (process === undefined ? undefined : workSaid(process, false)),
-    [process],
-  );
-  // Its crew's pieces, from the same steps its Now draws.
+  // Its crew's pieces, from the same steps its card draws.
   const pieces = process?.at === "building" ? (process.pieces ?? []) : [];
-  // What ends or hands back the work, in the head's ··· as under Now.
+  // What ends or hands back the work, in the head's ···.
   const menu =
     verbs === undefined
       ? undefined
@@ -248,76 +252,88 @@ export function TaskSheet({
             ? [{ label: "Stop…", destructive: true, onPress: () => verbs.onAsk(row.id) }]
             : []),
         ];
-  return (
-    <WorkSheet
-      menu={menu}
-      frame={wide?.wide === true ? "wide" : "sheet"}
-      onExpand={wide?.toggle}
-      headingRef={headingRef}
-      holders={<TaskSheetFacts board={board} crew={crew} row={row} />}
-      line={
-        life.stops.length === 0
-          ? undefined
-          : {
-              stops: life.stops.map((stop) => stop.name),
-              at: life.at,
-              tone: life.tone,
-              pulse: life.pulse,
-            }
-      }
-      taskState={
-        life.outcome !== null ? (
-          <TaskOutcomeLine outcome={life.outcome} />
-        ) : life.phase === 0 || row.status === "failed" ? (
-          <Text render={<span />} variant={row.status === "failed" ? "error" : "description"}>
-            {life.words}
-          </Text>
-        ) : null
-      }
-      now={
-        untaken ? undefined : work === undefined ? (
-          waiting === null && presses === null ? undefined : (
-            // What waits on the reader and the presses come and go each on its own, 12 px apart.
-            <div className="-mt-3 grid min-w-0">
-              <WorkSheetReveal>
-                {waiting === null ? null : <div className="pt-3">{waiting}</div>}
-              </WorkSheetReveal>
-              <WorkSheetReveal>
-                {presses === null ? null : <div className="pt-3">{presses}</div>}
-              </WorkSheetReveal>
-            </div>
-          )
-        ) : (
-          <ProcessBlock
+  // Under its path: where it stands where the path does not say it, and its facts.
+  const note = (
+    <div className="grid min-w-0 gap-2">
+      {life.outcome !== null ? (
+        <TaskOutcomeLine outcome={life.outcome} />
+      ) : life.phase === 0 || row.status === "failed" ? (
+        <Text render={<p />} variant={row.status === "failed" ? "error" : "description"}>
+          {life.words}
+        </Text>
+      ) : null}
+      <div className="flex min-w-0 items-center gap-2.5">
+        <TaskSheetFacts board={board} crew={crew} row={row} />
+      </div>
+    </div>
+  );
+  // Its card's line, grown into its steps where its host knows them; else what waits on the
+  // reader and its presses, each coming and going on its own, 12 px apart.
+  const now = untaken ? (
+    <div className="grid min-w-0 gap-3 pt-2">
+      {related}
+      {waiting}
+      {presses}
+    </div>
+  ) : waiting === null && presses === null ? null : (
+    <div className="grid min-w-0">
+      <WorkSheetReveal>
+        {waiting === null ? null : <div className="pt-3">{waiting}</div>}
+      </WorkSheetReveal>
+      <WorkSheetReveal>
+        {presses === null ? null : <div className="pt-3">{presses}</div>}
+      </WorkSheetReveal>
+    </div>
+  );
+  const card =
+    process !== undefined && work !== undefined ? (
+      <ChangeCardExpanded
+        facts={{ number: undefined, app: work.app, production: undefined }}
+        note={note}
+        number={undefined}
+        onPress={work.onPress ?? NO_PRESS}
+        process={process}
+        reader={work.reader}
+        steps={(run, yours) => (
+          <ProcessLine
+            nowMs={work.reader.now}
             onPress={work.onPress}
-            process={work.process}
+            process={process}
             reader={work.reader}
-            said={said}
+            run={run}
+            yours={yours}
           />
-        )
-      }
-      // Beside the steps, only where a press of the reader's stands: what ends the work is in ···.
-      nowFoot={
-        untaken || work === undefined || press.kind === "idle" ? undefined : (
-          <PressWords press={press} />
-        )
-      }
+        )}
+        waits={life.yours}
+      />
+    ) : (
+      // No steps known: its line of stops, as a change's sheet draws one it knows no steps of.
+      <>
+        {life.stops.length === 0 ? null : (
+          <Stops
+            at={life.at}
+            labelled
+            pulse={life.pulse}
+            stops={life.stops.map((stop) => stop.name)}
+            tone={life.tone}
+          />
+        )}
+        {note}
+        {now}
+      </>
+    );
+  return (
+    <WorkCardSheet
+      card={card}
+      // Beside its steps, only where a press of the reader's stands: what ends the work is in ···.
+      foot={work === undefined || press.kind === "idle" ? undefined : <PressWords press={press} />}
+      frame={wide?.wide === true ? "wide" : "sheet"}
+      headingRef={headingRef}
+      menu={menu}
+      // The Board's mark where a Draft's `#N` stands: no Draft holds its work yet.
+      number={<SquareKanbanIcon aria-hidden="true" className="size-5 text-muted-foreground" />}
       onClose={onClose}
-      parts={
-        untaken ? (
-          // Nobody has it: Now first, as on every sheet (what it needs before it can start, then
-          // Take), then its brief, however long, then its history, each under its label.
-          <>
-            <Part gap="now" title="Now">
-              {related}
-              {waiting}
-              {presses}
-            </Part>
-            {briefEditor === null ? null : <Part title="Brief">{briefEditor}</Part>}
-            {history === null ? null : <Part title="History">{history}</Part>}
-          </>
-        ) : undefined
-      }
+      onExpand={wide?.toggle}
       title={row.title}
       titleField={
         editing ? (
@@ -335,35 +351,31 @@ export function TaskSheet({
         ) : undefined
       }
     >
-      {untaken ? null : (
-        <>
-          {row.result === null ? null : (
-            <ReviewSection fold={changed} title={WHAT_CHANGED}>
-              <TaskBrief surface={false} text={row.result} />
-            </ReviewSection>
-          )}
-          <TaskFolds
-            brief={briefEditor}
-            briefFold={briefFold}
-            history={
-              history === null
-                ? undefined
-                : { moments: history, count: row.history.length, fold: historyFold }
-            }
-            pieces={pieces}
-            piecesFold={piecesFold}
-            related={related}
-          />
-        </>
+      {row.result === null ? null : (
+        <ReviewSection fold={changed} title={WHAT_CHANGED}>
+          <TaskBrief surface={false} text={row.result} />
+        </ReviewSection>
       )}
-    </WorkSheet>
+      <TaskFolds
+        brief={briefEditor}
+        briefFold={briefFold}
+        history={
+          history === null
+            ? undefined
+            : { moments: history, count: row.history.length, fold: historyFold }
+        }
+        pieces={pieces}
+        piecesFold={piecesFold}
+        related={untaken ? null : related}
+      />
+    </WorkCardSheet>
   );
 }
 
+const NO_PRESS = () => {};
+
 /** A crew's piece of the task, as its Pieces fold lists it: its builder's face and its title. */
 type TaskPiece = Pick<ProcessPiece, "id" | "title" | "builder">;
-
-const NO_PIECES: ReadonlyArray<TaskPiece> = [];
 
 /** A task's own folds under its work's: Pieces (its crew's), Brief and, where given, History. */
 export function TaskFolds({
@@ -449,35 +461,6 @@ function taskHistory(row: BoardRow): ReactNode {
   return row.history.length === 0 ? null : <WorkSheetHistory moments={row.history} />;
 }
 
-/**
- * A task's folds where its sheet is its change's (`ZeropsChangeReview`'s `task`): its crew's
- * pieces where its host knows them, then its brief and what it needs, after the change's own. No
- * History: the change's steps list what happened to it.
- */
-export function TaskWorkFolds({
-  row,
-  board,
-  rows,
-  pieces = NO_PIECES,
-}: {
-  readonly row: BoardRow;
-  readonly board: BoardView;
-  readonly rows: ReadonlyMap<string, BoardRow>;
-  readonly pieces?: ReadonlyArray<TaskPiece> | undefined;
-}) {
-  const piecesFold = useReviewFold();
-  const briefFold = useReviewFold();
-  return (
-    <TaskFolds
-      pieces={pieces}
-      piecesFold={piecesFold}
-      brief={row.brief === null ? null : <TaskBrief surface={false} text={row.brief} />}
-      briefFold={briefFold}
-      related={taskRelated(row, board, rows)}
-    />
-  );
-}
-
 /** A task's sheet in the product: its Now read from its Mate's conversation (`useTaskSheetWork`). */
 export function LiveTaskSheet(props: Omit<ComponentProps<typeof TaskSheet>, "work">) {
   const work = useTaskSheetWork(props.row, faceOfRow(props.row, props.board));
@@ -491,19 +474,20 @@ export interface BoardChangeRef {
 }
 
 /**
- * A change in Mate as its sheet, with the task's facts and folds where it opens as a task's; its
- * Close, where its holder has one.
+ * A change in Mate as its sheet, the one the chat opens: its Close, where its holder has one, and
+ * how long its Mate worked to build it, where its task says it (`builtMs`).
  */
 export type ChangeSheet = (
-  change: BoardChangeRef,
-  task: ChangeSheetTask | undefined,
+  change: BoardChangeRef & { readonly builtMs?: number | undefined },
   onClose: (() => void) | undefined,
 ) => ReactNode;
 
 /**
  * The one sheet a Board task opens as, on the Board's page and beside a conversation alike
- * (`taskSheetChange`): its change's sheet with the task's facts and folds in it, where it made a
- * change in Mate and the page draws changes (`changeSheet`); else its own (`taskSheet`).
+ * (`taskSheetChange`): once it made a change in Mate, that change's sheet, the same wherever it
+ * opens, so nothing of the task stands in it (the change's card says its work; the place that
+ * opened it, where it came from), where the page draws changes (`changeSheet`); else its own
+ * (`taskSheet`).
  */
 export function TaskWorkSheet({
   row,
@@ -521,14 +505,7 @@ export function TaskWorkSheet({
 }) {
   const change = taskSheetChange(row);
   if (change !== undefined && changeSheet !== undefined)
-    return changeSheet(
-      change,
-      {
-        facts: <TaskSheetFacts board={board} row={row} />,
-        folds: <TaskWorkFolds board={board} row={row} rows={rows} />,
-      },
-      onClose,
-    );
+    return changeSheet({ ...change, builtMs: row.workedMs }, onClose);
   return (
     <TaskSheetView board={board} headingRef={headingRef} onClose={onClose} row={row} rows={rows} />
   );
@@ -558,10 +535,15 @@ export function TaskSheetBeside({
           useRightPanelStore.getState().openTask(threadRef, { groupId, taskId: id });
         },
       }}
-      changeSheet={(change, task) => (
+      changeSheet={(change) => (
         <ZeropsChangeReview
-          target={{ kind: "change", groupId, repository: change.repo, number: change.number }}
-          task={task}
+          target={{
+            kind: "change",
+            groupId,
+            repository: change.repo,
+            number: change.number,
+            builtMs: change.builtMs,
+          }}
           titleId={undefined}
         />
       )}
@@ -686,31 +668,9 @@ function useWordsDraft(row: BoardRow, open: boolean) {
   };
 }
 
-/** A labelled part of the panel: its label 8 px over what it holds. */
-function Part({
-  title,
-  gap,
-  children,
-}: {
-  readonly title: string;
-  /** Now holds presses, a step further from its label than words are. */
-  readonly gap?: "now" | undefined;
-  readonly children: ReactNode;
-}) {
-  return (
-    <section className={gap === "now" ? "grid min-w-0 gap-3" : "grid min-w-0 gap-2"}>
-      <Text render={<h3 />} variant="label">
-        {title}
-      </Text>
-      {children}
-    </section>
-  );
-}
-
 /**
- * A task's facts under its sheet's stops (`WorkSheetFacts`): its own sheet's, and its change's
- * where that is the sheet it opens as (`TaskWorkSheet`). Its Mate's face wears the mood the
- * reader's menu draws it in.
+ * A task's facts under its sheet's stops (`WorkSheetFacts`), while no Draft holds its work. Its
+ * Mate's face wears the mood the reader's menu draws it in.
  */
 export function TaskSheetFacts({
   row,

@@ -241,6 +241,11 @@ export interface BoardRow {
   readonly endedAt?: string | undefined;
   /** How long its pool Mate reports it worked ("9m"), which is not how long it has had it; `null`: none. */
   readonly worked: string | null;
+  /**
+   * How long its Mate's runs worked on it, as its Mate reported to HQ: its Draft's build, which its
+   * change's sheet says beside Worked; absent where none was reported.
+   */
+  readonly workedMs?: number | undefined;
   readonly cost: string;
   /** Its conversation in Mate, as an in-app path; `null` while none. */
   readonly route: string | null;
@@ -707,6 +712,7 @@ export function boardOf(
       endedAt: task.endedAt ?? undefined,
       // A pool Mate's own count of the minutes it worked, which its panel says as such.
       worked: holder?.kind === "pool" && workedMs != null ? workedWords(workedMs) : null,
+      ...(workedMs == null ? {} : { workedMs }),
       // Nothing spent while queued; a person's own Mate spends their subscription, never the
       // organization's budget.
       cost:

@@ -13,7 +13,9 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 
-import { useChatDraftlessWork } from "../../chat/runResultFacts";
+import { useProjectName } from "~/zerops/projectDoor";
+
+import { useChatDraftlessWork, useMateGroup } from "../../chat/runResultFacts";
 import { holderName } from "./BoardList";
 import type { TaskSheetWork } from "./TaskSheet";
 import type { BoardRow } from "./taskBoard.logic";
@@ -28,6 +30,7 @@ export function useTaskSheetWork(
   const session = useZeropsSessionOptional();
   const person = useHqPersonNames(session?.activeOrganization?.id);
   const now = useNowMs();
+  const app = useProjectName(useMateGroup(projectId).groupId);
   const userId = session?.user?.id;
   return useMemo(() => {
     if (projectId === undefined || conversationId === undefined) return undefined;
@@ -58,7 +61,8 @@ export function useTaskSheetWork(
     if (card === undefined) return undefined;
     return {
       process: card.process,
+      app: app ?? "",
       reader: { person: you, now, clock: (iso) => formatDayAwareTimestamp(iso, "locale") },
     };
-  }, [conversationId, face, lines, now, person, projectId, row, userId]);
+  }, [app, conversationId, face, lines, now, person, projectId, row, userId]);
 }

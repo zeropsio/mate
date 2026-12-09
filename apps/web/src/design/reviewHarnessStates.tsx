@@ -69,11 +69,8 @@ import {
   boardRows,
   TaskSheet,
   TaskSheetBesideView,
-  TaskSheetFacts,
-  TaskWorkFolds,
   type TaskSheetWork,
 } from "~/components/zerops/projectAutomation/TaskSheet";
-import type { ChangeSheetTask } from "~/components/zerops/review/ZeropsChangeReview";
 import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
 import { ProjectAutomationView } from "~/components/zerops/projectAutomation/ProjectAutomation";
 import {
@@ -755,7 +752,7 @@ export function ChangeKitState({
 }: {
   readonly state: ChangeKitStateEntry;
   readonly sheet?:
-    | (Pick<ChangeReviewViewProps, "face" | "crew" | "queue" | "task" | "builtMs"> & {
+    | (Pick<ChangeReviewViewProps, "face" | "crew" | "queue" | "builtMs"> & {
         readonly wide?: boolean;
         /** The work the sheet's step draws, in place of the kit's colours change. */
         readonly work?: SheetWork | undefined;
@@ -1007,7 +1004,6 @@ export function ChangeKitState({
       crew={sheet?.crew}
       face={sheet?.face}
       queue={sheet?.queue}
-      task={sheet?.task}
       key={value.change.number}
       comments={comments({ kind: "read", comments: kitComments })}
       commits={{ kind: "read", value: commits(3) }}
@@ -2788,9 +2784,7 @@ export function ReviewStage({
     <section className="flex flex-col gap-2" data-review-harness-state={label}>
       <span className="px-2 text-caption font-medium text-muted-foreground">{label}</span>
       <div className="flex justify-end rounded-card bg-background p-3">
-        <div className={`w-160 has-[>[data-work-sheet-look=card]]:w-118 ${WORK_SHEET_CARD}`}>
-          {children}
-        </div>
+        <div className={`w-160 ${WORK_SHEET_CARD}`}>{children}</div>
       </div>
     </section>
   );
@@ -3141,7 +3135,10 @@ export type WorkSheetStep =
   | "p57-crew-draft-wide"
   | "p77-two-drafts-ready"
   | "change-with-pull-request"
-  | "merged-on-the-board";
+  | "merged-on-the-board"
+  | "board-lanes"
+  | "board-ready-picked"
+  | "board-draftless-picked";
 
 const SHEET_LARK = { tint: "violet", shape: "gem", state: "idle" } as const;
 const SHEET_PEOPLE: Readonly<Record<string, string>> = { "u-dana": "Dana", "u-rhea": "Rhea" };
@@ -3193,11 +3190,17 @@ function sheetTask(
  * A Board of one task, as Dana reads it, with what the rules offer her on it; a merged one where
  * its release stands, where that is said (`released`).
  */
-function sheetBoard(task: HqAppTask, released?: ReleaseStanding): BoardView {
+function sheetBoard(
+  tasks: HqAppTask | ReadonlyArray<HqAppTask>,
+  released?: ReleaseStanding,
+): BoardView {
+  const listed: ReadonlyArray<HqAppTask> = "id" in tasks ? [tasks] : tasks;
+  const [task] = listed;
+  const queued = (id: string) => listed.find((each) => each.id === id)?.state === "queued";
   return {
     read: {
       state: "known",
-      board: boardOf([task], NOW, {
+      board: boardOf(listed, NOW, {
         appId: "plant-shop",
         ...(released === undefined ? {} : { released: () => released }),
         viewerId: "u-dana",
@@ -3210,20 +3213,20 @@ function sheetBoard(task: HqAppTask, released?: ReleaseStanding): BoardView {
     onReadAgain: noop,
     onOpen: noop,
     faceOf: (projectId) => SHEET_FACES[projectId],
-    selected: task.id,
+    selected: task?.id,
     verbs: {
       // Take and Edit while it waits for someone; Stop until it ends.
-      offerOf: () => ({
-        takeInto: task.state === "queued" ? ["p-lark"] : [],
+      offerOf: (id) => ({
+        takeInto: queued(id) ? ["p-lark"] : [],
         release: false,
         done: false,
-        stop: task.endedAt === null,
+        stop: listed.find((each) => each.id === id)?.endedAt === null,
         dropNeed: false,
-        words: task.state === "queued" ? "edit" : "none",
+        words: queued(id) ? "edit" : "none",
       }),
-      takeMenuOf: () =>
+      takeMenuOf: (id) =>
         takeMenu({
-          takeInto: task.state === "queued" ? ["p-lark"] : [],
+          takeInto: queued(id) ? ["p-lark"] : [],
           mateName: () => "Lark",
           crewsOf: () => undefined,
         }),
@@ -3398,66 +3401,9 @@ const WRAP_WORK: SheetWork = {
   versions: 1,
 };
 
-/** Feature crew's four pieces of the task, as its Mate's conversation draws them. */
-const SHEET_PIECES = [
-  {
-    id: "p1",
-    title: "Wrap option in the cart",
-    builder: { id: "theo", name: "Theo", tint: "sky" },
-  },
-  {
-    id: "p2",
-    title: "Wrapped mark on the packing slip",
-    builder: { id: "edda", name: "Edda", tint: "amber" },
-  },
-  {
-    id: "p3",
-    title: "$4 fee in the order total",
-    builder: { id: "pax", name: "Pax", tint: "coral" },
-  },
-  {
-    id: "p4",
-    title: "Checkout tests for wrapping",
-    builder: { id: "theo", name: "Theo", tint: "sky" },
-  },
-] as const;
-
-/** The task Feature crew builds, taken by Dana into Lark, Pax's three questions answered. */
-const WRAP_TASK = sheetTask({
-  id: "71",
-  title: "Offer gift wrapping at checkout",
-  state: "working",
-  brief: SHEET_BRIEF,
-  mate: { projectId: "p-lark", name: "Lark" },
-  startedAt: minutesAgo(40),
-  takenAt: minutesAgo(40),
-  taker: { kind: "person", userId: "u-dana", mateProjectId: "p-lark" },
-  history: [
-    { kind: "asked", question: "Per order or per plant?", at: minutesAgo(30) },
-    { kind: "answered", at: minutesAgo(29) },
-    { kind: "asked", question: "Which paper colours?", at: minutesAgo(25) },
-    { kind: "answered", at: minutesAgo(24) },
-    { kind: "asked", question: "Mark it on the slip?", at: minutesAgo(20) },
-    { kind: "answered", at: minutesAgo(19) },
-  ],
-});
-
-/** The task as its Draft's sheet holds it: its facts under the stops, its own folds after. */
-function wrapTask(): ChangeSheetTask | undefined {
-  const board = sheetBoard(WRAP_TASK);
-  const rows = boardRows(board);
-  const row = rows.get(WRAP_TASK.id);
-  return row === undefined
-    ? undefined
-    : {
-        facts: <TaskSheetFacts board={board} crew={SHEET_CREW} row={row} />,
-        folds: <TaskWorkFolds board={board} pieces={SHEET_PIECES} row={row} rows={rows} />,
-      };
-}
-
 /**
  * A task opened beside a conversation, in the side panel's width: the sheet it opens as, its
- * change's (`ChangeKitState` at `state`, drawing `work`) with the task's facts and folds.
+ * change's (`ChangeKitState` at `state`, drawing `work`), the same as the chat opens it.
  */
 function BesideTask({
   task,
@@ -3477,9 +3423,7 @@ function BesideTask({
     <div className="ms-auto flex h-dvh w-110 min-w-0 flex-col overflow-hidden border-s border-rule bg-background">
       <TaskSheetBesideView
         board={sheetBoard(task, released)}
-        changeSheet={(_change, folds) => (
-          <ChangeKitState sheet={{ ...sheet, task: folds, held: {} }} state={state} />
-        )}
+        changeSheet={() => <ChangeKitState sheet={{ ...sheet, held: {} }} state={state} />}
         taskId={task.id}
         taskSheet={TaskSheet}
       />
@@ -3487,9 +3431,112 @@ function BesideTask({
   );
 }
 
+/** Dana's Board of the plant shop: a task in every lane the Board draws, each lane's rows. */
+const LANES_TASKS: ReadonlyArray<HqAppTask> = [
+  sheetTask({ id: "70", title: "Show opening hours", state: "queued", position: 1 }),
+  sheetTask({
+    id: "77",
+    title: "Add a gift message field to the cart",
+    state: "queued",
+    position: 2,
+  }),
+  sheetTask({
+    id: "78",
+    title: "Translate the checkout, its emails and the packing slip into German and Czech",
+    state: "queued",
+    position: 3,
+  }),
+  sheetTask({
+    id: "73",
+    title: FOOTER_WORK.title,
+    state: "review",
+    brief: "Tidy the footer: group its links and drop the ones that lead nowhere.",
+    mate: { projectId: "p-lark", name: "Lark" },
+    startedAt: minutesAgo(26),
+    takenAt: minutesAgo(26),
+    workedMs: 14 * 60_000,
+    taker: { kind: "person", userId: "u-dana", mateProjectId: "p-lark" },
+    link: `${DEFAULT_HOSTED_APP_URL}/mate/p-lark`,
+    change: { repo: "shop", number: FOOTER_WORK.number },
+  }),
+  sheetTask({
+    id: "72",
+    title: "Print the order number on the receipt",
+    state: "working",
+    brief: "Print the order number under the shop's name on every receipt.",
+    mate: { projectId: "p-lark", name: "Lark" },
+    startedAt: minutesAgo(3),
+    taker: { kind: "person", userId: "u-dana", mateProjectId: "p-lark" },
+    link: `${DEFAULT_HOSTED_APP_URL}/mate/p-lark`,
+  }),
+  sheetTask({ id: "74", state: "merged", ...SHEET_MERGED }),
+  sheetTask({
+    id: "79",
+    state: "merged",
+    ...SHEET_MERGED,
+    title: "Group plants by the light they need",
+    endedAt: minutesAgo(30 * 60),
+    change: { repo: "shop", number: 18 },
+    pullRequest: null,
+  }),
+  sheetTask({
+    id: "80",
+    state: "merged",
+    ...SHEET_MERGED,
+    title: "Keep the cart when a shopper signs in",
+    endedAt: minutesAgo(50 * 60),
+    change: { repo: "shop", number: 17 },
+    pullRequest: null,
+  }),
+  sheetTask({
+    id: "81",
+    title: "Show the delivery date before checkout",
+    state: "stopped",
+    endedAt: minutesAgo(5 * 60),
+    detail: "Dropped: the carrier gives no dates yet.",
+  }),
+  sheetTask({
+    id: "82",
+    title: "Offer a plant care newsletter",
+    state: "closed",
+    endedAt: minutesAgo(8 * 60),
+  }),
+];
+
+/**
+ * The Board's page with a task in each lane: each row the pill's list's row, a press across it
+ * opening its sheet over the page; the sheet a task with a Draft opens as is its change's, the
+ * same as the chat opens it (`picked`: the task picked as the page opens).
+ */
+function BoardLanesState({ picked = null }: { readonly picked?: string | null }) {
+  const [selected, setSelected] = useState<string | null>(picked);
+  const board: BoardView = { ...sheetBoard(LANES_TASKS), selected, onPick: setSelected };
+  const wide = useWorkSheetWide(selected);
+  return (
+    <BoardPageView
+      board={board}
+      changeSheet={(change, close) => (
+        <ChangeKitState
+          sheet={{
+            face: change.number === FOOTER_WORK.number ? SHEET_LARK : SHEET_SOL,
+            builtMs: change.builtMs,
+            work: change.number === FOOTER_WORK.number ? FOOTER_WORK : REVIEWS_WORK,
+            held: { onClose: close },
+          }}
+          state={change.number === FOOTER_WORK.number ? SHEET_READY : SHEET_ON_STAGE}
+        />
+      )}
+      list={<ProjectAutomationView board={board} />}
+      newTask={null}
+      onClose={() => setSelected(null)}
+      wide={wide}
+    />
+  );
+}
+
 /**
  * The Board's page with a merged task picked from its Merged lane: the sheet it opens as, its
- * change's, with the task's facts at its head (`TaskWorkSheet`), the same as beside a conversation.
+ * change's (`TaskWorkSheet`), the same as beside a conversation.
  */
 function BoardMergedTask() {
   // Dana put it on the Board and took it into her Lark, whose change #20 merged.
@@ -3509,14 +3556,13 @@ function BoardMergedTask() {
   return (
     <BoardPageView
       board={board}
-      changeSheet={(_change, folds, close) => (
+      changeSheet={(_change, close) => (
         <ChangeKitState
           sheet={{
             face: SHEET_LARK,
             builtMs: SHEET_BUILT_MS,
             work: { ...REVIEWS_WORK, mateName: "Lark" },
             pullRequest: SHEET_MERGED.pullRequest,
-            task: folds,
             held: { onClose: close },
           }}
           state={SHEET_ON_STAGE}
@@ -3600,7 +3646,6 @@ export function WorkSheetState({
             crew: SHEET_CREW,
             builtMs: SHEET_CREW_BUILT_MS,
             work: WRAP_WORK,
-            task: wrapTask(),
           }}
           state={SHEET_READY}
         />
@@ -3614,13 +3659,18 @@ export function WorkSheetState({
             builtMs: SHEET_CREW_BUILT_MS,
             wide: true,
             work: WRAP_WORK,
-            task: wrapTask(),
           }}
           state={SHEET_READY}
         />
       );
     case "merged-on-the-board":
       return <BoardMergedTask />;
+    case "board-lanes":
+      return <BoardLanesState />;
+    case "board-ready-picked":
+      return <BoardLanesState picked="73" />;
+    case "board-draftless-picked":
+      return <BoardLanesState picked="72" />;
     case "change-with-pull-request":
       // Sol's change #20, merged in Mate and on Stage, which GitHub mirrors as PR #386.
       return (

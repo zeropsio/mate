@@ -15,7 +15,7 @@ export const workSheetFixtures = {
   "p37-taken-with-crew": {
     step: "p37-taken-with-crew",
     // The same steps its card in the chat draws while a piece asks.
-    work: processBlockStates["p36-asks"],
+    work: { ...processBlockStates["p36-asks"], app: "Plant shop" },
   },
   "taken-with-draft": { step: "taken-with-draft" },
   "merged-with-pull-request": { step: "merged-with-pull-request" },
@@ -27,4 +27,7 @@ export const workSheetFixtures = {
   "p77-two-drafts-ready": { step: "p77-two-drafts-ready" },
   "change-with-pull-request": { step: "change-with-pull-request" },
   "merged-on-the-board": { step: "merged-on-the-board" },
+  "board-lanes": { step: "board-lanes" },
+  "board-ready-picked": { step: "board-ready-picked" },
+  "board-draftless-picked": { step: "board-draftless-picked" },
 } satisfies Record<(typeof states.states)[number]["id"], WorkSheetStateProps>;

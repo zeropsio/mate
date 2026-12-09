@@ -6,7 +6,7 @@
  * segment that stands in the ink while pressed over its page (`?sub=sources`), where a second
  * press or Esc gives the lanes back (`sourcesToggle`). Then the whole Board (`ProjectAutomation`). The work picked in `?work=<Work key>` (HQ's: `t:<task>`, or
  * `c:<repo>:<n>` once it made a change in Mate) opens in its one sheet over the page (`WorkSheet`), which never moves for it:
- * the task's own before any change, the change's with the task's facts and folds, so a link or reload
+ * the task's own before any change, the change's (the one the chat opens) after, so a link or reload
  * restores it. The page stands in the project page's column, centred at its width, so its head
  * stays where the project page's tabs were. Esc closes the sheet and gives the keyboard back to
  * its row.
@@ -216,11 +216,16 @@ export function BoardPage({
           </span>
         }
         change={task === null && picked?.change != null ? picked.change : undefined}
-        changeSheet={(change, task, close) => (
+        changeSheet={(change, close) => (
           <ZeropsChangeReview
             onClose={close}
-            target={{ kind: "change", groupId, repository: change.repo, number: change.number }}
-            task={task}
+            target={{
+              kind: "change",
+              groupId,
+              repository: change.repo,
+              number: change.number,
+              builtMs: change.builtMs,
+            }}
             titleId={undefined}
           />
         )}
@@ -255,8 +260,8 @@ export function BoardPageView({
   /** A change picked that no task on the Board made. */
   readonly change?: BoardChangeRef | undefined;
   /**
-   * A change in Mate as its sheet, with its task's facts and folds where a task made it; absent
-   * where the page cannot read changes (a harness), so a task's own sheet stands for it.
+   * A change in Mate as its sheet, the one the chat opens; absent where the page cannot read
+   * changes (a harness), so a task's own sheet stands for it.
    */
   readonly changeSheet?: ChangeSheet | undefined;
   /** A task's own sheet: the product's reads its Now (`LiveTaskSheet`); a harness draws it bare. */
@@ -299,7 +304,7 @@ export function BoardPageView({
       </WorkSheetCard>
     ) : change !== undefined && changeSheet !== undefined ? (
       <WorkSheetCard key={sheetKey} label="Change" wide={wide}>
-        {changeSheet(change, undefined, close)}
+        {changeSheet(change, close)}
       </WorkSheetCard>
     ) : null;
   useLayoutEffect(() => {

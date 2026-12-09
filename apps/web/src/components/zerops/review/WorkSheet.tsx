@@ -37,14 +37,14 @@ import { ReviewQueueSteps, type ReviewQueueLine } from "./ZeropsReviewSurface";
 
 /**
  * Where the sheet stands, over the page, which never narrows for it: 12 in from the window's right
- * and foot and clear of the bar over the conversation (76 from the top), 640 wide (a change's card
- * sheet 472) and as tall as it says; wide, over the whole conversation from `--work-sheet-left` (where the conversation starts)
- * to the window's right. On a phone it takes the window's width.
+ * and foot and clear of the bar over the conversation (76 from the top), 640 wide whichever place
+ * opens it and whatever work it shows, and as tall as it says; wide, over the whole conversation
+ * from `--work-sheet-left` (where the conversation starts) to the window's right. On a phone it
+ * takes the window's width.
  */
 export const WORK_SHEET_PLACE = {
-  // A change's card sheet straight inside it stands 472 wide, so three presses fit one row.
   beside:
-    "top-19 right-3 max-h-[calc(100dvh-88px)] w-[min(640px,calc(100%-24px))] has-[>[data-work-sheet-look=card]]:w-[min(472px,calc(100%-24px))] max-sm:top-[max(8px,env(safe-area-inset-top))] max-sm:right-2 max-sm:w-[calc(100%-16px)] max-sm:has-[>[data-work-sheet-look=card]]:w-[calc(100%-16px)]",
+    "top-19 right-3 max-h-[calc(100dvh-88px)] w-[min(640px,calc(100%-24px))] max-sm:top-[max(8px,env(safe-area-inset-top))] max-sm:right-2 max-sm:w-[calc(100%-16px)]",
   wide: "top-19 right-3 bottom-3 left-[calc(var(--work-sheet-left,0px)+12px)] max-sm:top-[max(8px,env(safe-area-inset-top))] max-sm:right-2 max-sm:left-2",
 } as const;
 
@@ -458,6 +458,10 @@ export interface WorkCardSheetProps {
   readonly number?: ReactNode;
   readonly title: string;
   readonly titleId?: string | undefined;
+  /** Its title, which takes the focus as a page opens the sheet, so no press lights a ring unasked. */
+  readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
+  /** Its title as a field, where its words are being edited: it stands in the title's place. */
+  readonly titleField?: ReactNode;
   /** On its own page: where it sits, over its title. */
   readonly trail?: ReactNode;
   /** Stepped into from another review (a release's change): the way back to it. */
@@ -490,8 +494,9 @@ const CARD_FOLDS =
   "[&_section>[data-slot=section-header]]:mb-0 [&_section>[data-slot=collapsible-panel]]:ps-5.5 [&_section>[data-slot=collapsible-panel][data-open]]:mt-1 [&_section:has(>[data-slot=collapsible-panel][data-open]):not(:last-child)]:pb-4";
 
 /**
- * A change's sheet: its card in the chat in its expanded mode. Its head is the card's at the
- * sheet's scale — `#N`, the title in up to three lines, ··· and × last — with the card's path and
+ * A piece of work's sheet: its card in the chat in its expanded mode, a change's and a task's with
+ * no Draft yet alike. Its head is the card's at the sheet's scale — `#N` (the Board's mark before
+ * a Draft), the title in up to three lines, ··· and × last — with the card's path and
  * what it includes or is built on under it; the card's line grows into this version's steps, in no
  * box and under no heading, all on one 24 px edge; the folds stand under a rule. The whole sheet
  * scrolls as one, so what changed and the brief are never squeezed out by its steps.
@@ -501,6 +506,8 @@ export function WorkCardSheet({
   number,
   title,
   titleId,
+  headingRef,
+  titleField,
   trail,
   back,
   card,
@@ -540,9 +547,12 @@ export function WorkCardSheet({
         )}
         <div className="flex min-w-0 items-start gap-2">
           {number === undefined ? null : <span className="flex h-7 items-center">{number}</span>}
+          {titleField === undefined ? null : <span className="min-w-0 flex-1">{titleField}</span>}
           <Title
             className="m-0 line-clamp-3 min-w-0 flex-1 text-title font-semibold text-balance wrap-anywhere text-foreground outline-none"
+            hidden={titleField !== undefined}
             id={titleId}
+            ref={headingRef}
             tabIndex={-1}
           >
             {title}
@@ -592,7 +602,6 @@ export function WorkCardSheet({
     return (
       <div
         className="flex min-h-0 min-w-0 flex-auto [--mark-ground:var(--color-card)]"
-        data-work-sheet-look="card"
         data-zerops-surface="work-sheet"
       >
         <div className={cn("flex w-118 shrink-0 flex-col border-e border-rule", scrolls)}>
@@ -607,7 +616,6 @@ export function WorkCardSheet({
         "flex min-h-0 min-w-0 flex-col [--mark-ground:var(--color-card)]",
         page ? "" : scrolls,
       )}
-      data-work-sheet-look="card"
       data-zerops-surface="work-sheet"
     >
       {column}
