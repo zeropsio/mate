@@ -48,6 +48,22 @@ export type ZeropsMateKeySource = "store" | "snapshot";
 /** The env store key this Mate's own key is published under. */
 const MATE_KEY_STORE_FIELD = "ZCP_API_KEY";
 
+/** The env store key naming the organisation the container's project is in now. */
+const ORGANISATION_STORE_FIELD = "ZEROPS_ClientId";
+
+/**
+ * Zerops' organisation holding the Mate pool's unclaimed items (mate-dev facts ZEROPS-271): a claim
+ * moves the project out of it into the claimer's organisation, under the same project id.
+ */
+export const MATE_POOL_ORGANISATION = "2DPFW9LDTre1FaUJDBA9fg";
+
+/** The organisation a parsed env-store document names, `undefined` where it names none. */
+const organisationOf = (parsed: unknown): string | undefined => {
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
+  const value = (parsed as Record<string, unknown>)[ORGANISATION_STORE_FIELD];
+  return typeof value === "string" ? value : undefined;
+};
+
 /**
  * Reads `ZCP_API_KEY` out of a parsed env-store document. `undefined` for
  * anything that is not a flat object, or where the field is missing, not a
@@ -125,6 +141,8 @@ export interface ZeropsMateKeyReader {
   readonly lastSource: Effect.Effect<ZeropsMateKeySource | undefined>;
   /** Forces the next {@link read} to re-resolve, as a change of the store does. */
   readonly invalidate: Effect.Effect<void>;
+  /** Whether the store names the Mate pool's organisation: an unclaimed pool item. */
+  readonly pooled: Effect.Effect<boolean>;
   /** How often the store has changed so far (never {@link invalidate}): a mark for {@link changedSince}. */
   readonly revision: Effect.Effect<number>;
   /**
@@ -136,6 +154,7 @@ export interface ZeropsMateKeyReader {
 
 interface CacheEntry {
   readonly key: string | undefined;
+  readonly pooled: boolean;
   readonly source: ZeropsMateKeySource | undefined;
   /** How many changes the store had seen when this entry's read began. */
   readonly changes: number;
@@ -169,24 +188,44 @@ export const make = (input: {
     });
     yield* Effect.addFinalizer(() => Effect.sync(() => handle.dispose()));
     const lastGoodStoreKey = yield* Ref.make<string | undefined>(undefined);
+    // The keys the store carried while it named the pool's organisation: the pool item's own key,
+    // an integration token of the pool organisation that Zerops revokes when the item is claimed.
+    // It never dials HQ: the Mate waits for its owner's key, as with no key at all.
+    // TODO: pool items will stop carrying ZCP_API_KEY (Karel with Zerops, 12-10); then delete this check.
+    const poolKeys = new Set<string>();
 
-    const readStoreResult = input.fs
-      .readFileString(storePath)
-      .pipe(Effect.flatMap(decodeUnknownJson), Effect.map(extractApiKeyFromStore), Effect.result);
+    const readStoreResult = input.fs.readFileString(storePath).pipe(
+      Effect.flatMap(decodeUnknownJson),
+      Effect.map((parsed) => ({
+        key: extractApiKeyFromStore(parsed),
+        organisation: organisationOf(parsed),
+      })),
+      Effect.result,
+    );
 
     const resolveNow = Effect.gen(function* () {
       const seen = changes;
-      const storeRead = yield* readStoreResult;
+      const stored = yield* readStoreResult;
+      const pooled =
+        Result.isSuccess(stored) && stored.success.organisation === MATE_POOL_ORGANISATION;
+      if (pooled && stored.success.key !== undefined) poolKeys.add(stored.success.key);
+      if (pooled && input.snapshot !== undefined) poolKeys.add(input.snapshot);
       const lastGood = yield* Ref.get(lastGoodStoreKey);
       const resolved = resolveMateKey({
-        storeRead,
+        storeRead: Result.map(stored, (read) => read.key),
         lastGoodStoreKey: lastGood,
         snapshot: input.snapshot,
       });
       if (resolved.lastGoodStoreKey !== lastGood) {
         yield* Ref.set(lastGoodStoreKey, resolved.lastGoodStoreKey);
       }
-      const entry: CacheEntry = { key: resolved.key, source: resolved.source, changes: seen };
+      const pool = resolved.key !== undefined && poolKeys.has(resolved.key);
+      const entry: CacheEntry = {
+        key: pool ? undefined : resolved.key,
+        source: pool ? undefined : resolved.source,
+        pooled,
+        changes: seen,
+      };
       yield* Ref.set(cache, entry);
       return entry;
     });
@@ -199,6 +238,7 @@ export const make = (input: {
 
     const read = currentOrResolve.pipe(Effect.map((entry) => entry.key));
     const lastSource = currentOrResolve.pipe(Effect.map((entry) => entry.source));
+    const pooled = currentOrResolve.pipe(Effect.map((entry) => entry.pooled));
 
     const invalidate = Effect.sync(() => {
       changes++;
@@ -215,7 +255,7 @@ export const make = (input: {
       );
 
     const refusal = yield* ZeropsKeyRefusal.make(Effect.andThen(invalidate, read));
-    return { read, lastSource, invalidate, revision, changedSince, refusal };
+    return { read, lastSource, pooled, invalidate, revision, changedSince, refusal };
   });
 
 /**
@@ -228,6 +268,7 @@ export const make = (input: {
 export const snapshotOnlyReader = (snapshot: string | undefined): ZeropsMateKeyReader => ({
   read: Effect.succeed(snapshot),
   lastSource: Effect.succeed(snapshot !== undefined ? "snapshot" : undefined),
+  pooled: Effect.succeed(false),
   invalidate: Effect.void,
   revision: Effect.succeed(0),
   changedSince: () => Effect.never,

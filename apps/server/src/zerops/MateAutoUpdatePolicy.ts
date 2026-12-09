@@ -18,8 +18,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
-import type { OwnProject } from "./ZeropsProjectFeed.ts";
-
 export class MateAutoUpdatePolicy extends Context.Service<
   MateAutoUpdatePolicy,
   {
@@ -55,19 +53,11 @@ export const make = Effect.sync(() => {
 export const mateAutoUpdatePolicyLayer = Layer.effect(MateAutoUpdatePolicy, make);
 
 /**
- * Zerops' organisation that holds the Mate pool's unclaimed items: a project in it has no owner yet,
- * and a claim moves it to its owner's organisation (mate-dev facts ZEROPS-271: the pool items HQ
- * refuses as not_a_mate all name it, and the claimed Yan's project named it until its claim).
- */
-export const MATE_POOL_ORGANISATION = "2DPFW9LDTre1FaUJDBA9fg";
-
-/**
- * Whether an automatic update may go now: at once in an unclaimed Mate pool item (its own project
- * in {@link MATE_POOL_ORGANISATION}), else only on HQ's word that the organisation allows it.
+ * Whether an automatic update may go now: at once in an unclaimed Mate pool item (its env store
+ * names the pool's organisation, `ZeropsMateKey.pooled`), else only on HQ's word that the
+ * organisation allows it.
  */
 export const automaticUpdateAllowed = (
-  own: Option.Option<OwnProject>,
+  pooled: boolean,
   policy: Option.Option<HqAutoUpdatePolicy>,
-): boolean =>
-  (Option.isSome(own) && own.value.clientId === MATE_POOL_ORGANISATION) ||
-  (Option.isSome(policy) && policy.value.enabled);
+): boolean => pooled || (Option.isSome(policy) && policy.value.enabled);

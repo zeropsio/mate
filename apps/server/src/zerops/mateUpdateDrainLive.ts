@@ -10,7 +10,7 @@ import { CrewEngine } from "./crew/CrewEngine.ts";
 import { automaticUpdateAllowed, MateAutoUpdatePolicy } from "./MateAutoUpdatePolicy.ts";
 import { drainMateUpdate, joinUpdateIdleFacts } from "./mateUpdateDrain.ts";
 import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
-import { ZeropsProjectFeed } from "./ZeropsProjectFeed.ts";
+import { ZeropsMateKey } from "./ZeropsMateKey.ts";
 
 /** The drain and its loopback readiness report read the same actual owners. */
 export const readMateUpdateIdleFacts = Effect.gen(function* () {
@@ -67,7 +67,7 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
       const engineDrain = engine.updateDrain;
       const policyOption = yield* Effect.serviceOption(MateAutoUpdatePolicy);
       const policy = Option.getOrUndefined(policyOption);
-      const feed = Option.getOrUndefined(yield* Effect.serviceOption(ZeropsProjectFeed));
+      const mateKey = Option.getOrUndefined(yield* Effect.serviceOption(ZeropsMateKey));
       const subscribeChanges = engineDrain?.subscribeChanges;
       if (
         engineDrain === undefined ||
@@ -123,9 +123,9 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
             // silent postponing it, except in an unclaimed pool item, which no organisation owns.
             allowed: input.automatic
               ? Effect.all([
-                  feed?.ownProject ?? Effect.succeedNone,
+                  mateKey?.pooled ?? Effect.succeed(false),
                   policy?.ask ?? Effect.succeedNone,
-                ]).pipe(Effect.map(([own, value]) => automaticUpdateAllowed(own, value)))
+                ]).pipe(Effect.map(([pooled, value]) => automaticUpdateAllowed(pooled, value)))
               : Effect.succeed(true),
             hold: engineDrain.hold,
             release: engineDrain.release,

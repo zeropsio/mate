@@ -16,6 +16,7 @@ import { layer as gitCredentialLayer, ZeropsGitCredential } from "../ZeropsGitCr
 import {
   extractApiKeyFromStore,
   make,
+  MATE_POOL_ORGANISATION,
   onFirstKey,
   requestWithMateKey,
   resolveMateKey,
@@ -408,4 +409,40 @@ it.effect(
         changes: 2,
       });
     }),
+);
+
+/** A store document naming the organisation the project is in. */
+const orgStoreDoc = (key: string, org: string): string =>
+  `{"ZCP_API_KEY":"${key}","ZEROPS_ClientId":"${org}"}`;
+
+// witness: apps/server/src/zerops/ZeropsMateKey.ts | const pool = resolved.key !== undefined && poolKeys.has(resolved.key); → const pool = false;
+it.effect(
+  "CR14: A key the env store carried while it named the Mate pool's organisation is no key: an unclaimed pool item, and the item its claim moved out of the pool until its owner's key arrives, dial HQ with none; breaks: a claimed pool Mate links on the pool key Zerops revokes at the claim's end and its birth hangs",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "mate-key-" });
+      const storePath = path.join(dir, "env.json");
+      yield* fs.writeFileString(storePath, orgStoreDoc("pool-key", MATE_POOL_ORGANISATION));
+      const watched: Array<() => void> = [];
+      const reader = yield* make({
+        fs,
+        snapshot: "pool-key",
+        storePath,
+        watch: (_target, onChange) => {
+          watched.push(onChange);
+          return { dispose: () => {} };
+        },
+      });
+      expect(yield* reader.read).toBeUndefined();
+      expect(yield* reader.pooled).toBe(true);
+      yield* fs.writeFileString(storePath, orgStoreDoc("pool-key", "owner-org"));
+      watched[0]!();
+      expect(yield* reader.read).toBeUndefined();
+      expect(yield* reader.pooled).toBe(false);
+      yield* fs.writeFileString(storePath, orgStoreDoc("owner-key", "owner-org"));
+      watched[0]!();
+      expect(yield* reader.read).toBe("owner-key");
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
