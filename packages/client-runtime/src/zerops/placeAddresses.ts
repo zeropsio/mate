@@ -50,6 +50,8 @@ export interface PlaceVersionLine {
   readonly environmentId: string | undefined;
   readonly projectId: string | undefined;
   readonly label: string | undefined;
+  /** What a Stage runs in words: the title of the merged change it was built from, where known. */
+  readonly title?: string | undefined;
   readonly line: ReadonlyArray<string>;
 }
 

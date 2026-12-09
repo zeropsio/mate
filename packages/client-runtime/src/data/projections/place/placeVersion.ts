@@ -125,6 +125,7 @@ export function placeVersionLines(
     environmentId: place.environmentId,
     projectId: place.projectId,
     label: place.label,
+    ...(place.role === "stage" && place.title !== undefined ? { title: place.title } : {}),
     line: [PLACE_WORDS[place.role], ...placeVersionParts(place, formatMoment)].filter(hasWord),
   }));
 }

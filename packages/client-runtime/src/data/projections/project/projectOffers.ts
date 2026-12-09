@@ -22,6 +22,8 @@ export interface ProjectOffersRead {
   readonly org: HqOffers | undefined;
   /** View: Put it live is offered (`add_production`, or a production delivered to Git). */
   readonly putLive: boolean;
+  /** View: Add a Stage is offered (`add_stage`, or a Stage delivered to Git). */
+  readonly addStage: boolean;
   /** View: the reader decides who reaches the project (the organization's `structure`). */
   readonly editAccess: boolean | undefined;
 }
@@ -53,6 +55,7 @@ export const offersOfProject = {
       app: can,
       org,
       putLive: environmentOffersOf(can)?.production === true,
+      addStage: environmentOffersOf(can)?.stage === true,
       editAccess: org === undefined ? undefined : hqOffer(org, "structure").kind === "allowed",
     };
   },
