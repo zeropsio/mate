@@ -818,6 +818,26 @@ export function taskRowPress(input: {
   return { kind: "idle" };
 }
 
+/**
+ * What a Board with no lane to draw shows: its read failure, where its tasks' read failed or its
+ * changes' read failed or is not whole (`failure`), since what was not read is never "nothing";
+ * else, once everything is read, that it holds no task yet; else nothing while it reads.
+ */
+export function emptyBoard(input: {
+  readonly known: boolean;
+  readonly tasks: BoardView["read"]["state"];
+  readonly failure: string | undefined;
+}): "failed" | "none" | "reading" {
+  if (input.tasks === "failed" || input.failure !== undefined) return "failed";
+  return input.known && input.tasks === "known" ? "none" : "reading";
+}
+
+/** The Board's words for changes HQ sent that this build could not read; none: all were read. */
+export function unreadChangesWords(unread: number): string | undefined {
+  if (unread === 0) return undefined;
+  return `${String(unread)} of this project's changes could not be read, so the Board is not whole. Reload the page; if it stays, tell us.`;
+}
+
 /** A Board with no task yet: what a task is for, how one gets here and how it gets done. */
 export const NO_TASKS_WORDS = {
   name: "Tasks",

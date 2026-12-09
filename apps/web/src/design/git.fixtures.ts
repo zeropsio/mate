@@ -124,7 +124,7 @@ function detail(
 ): Baseline {
   const rows = {
     repos: { kind: "repos", value: repos },
-    changes: { kind: "changes", value: changes },
+    changes: { kind: "changes", value: changes, unread: 0 },
   } satisfies Record<string, HqDetail>;
   return baseline(
     `hq:${orgId}:hq-app-detail:${appId}`,

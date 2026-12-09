@@ -140,7 +140,7 @@ function fixture(job: HqNavigationJob): EvidenceFixture<Record<string, never>> {
       stopServices: { [stageId]: stopServices(stageId, deployment) },
       commits: [
         projectDetail(appId, [
-          { kind: "changes", value: [sidebarStageChange, sidebarStagePreviousChange] },
+          { kind: "changes", value: [sidebarStageChange, sidebarStagePreviousChange], unread: 0 },
         ]),
       ],
     }),

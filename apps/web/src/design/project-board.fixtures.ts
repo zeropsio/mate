@@ -107,7 +107,7 @@ function board(
       commits: [
         ...(changes === undefined
           ? []
-          : [projectDetail(appId, [{ kind: "changes", value: changes }])]),
+          : [projectDetail(appId, [{ kind: "changes", value: changes, unread: 0 }])]),
         ...commits,
       ],
     }),

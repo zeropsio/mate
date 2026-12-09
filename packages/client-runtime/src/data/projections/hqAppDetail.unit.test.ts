@@ -57,7 +57,7 @@ it("PJ44: An application record read under another record's key is not known", (
     ),
     deliver([
       row("releases", { kind: "releases", value: [] }),
-      row("changes", { kind: "changes", value: [] }),
+      row("changes", { kind: "changes", value: [], unread: 0 }),
       row("recipe:production", { kind: "recipe", value: { state: "absent" } }),
     ]),
     { kind: "hq-ready", scopes: [{ scope: SCOPE, generation: 1 }] },

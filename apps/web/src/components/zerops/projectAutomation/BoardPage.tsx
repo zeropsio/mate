@@ -59,7 +59,7 @@ import { sourcesToggle, type SourcesAt } from "./boardSearch";
 import { useWorkSheetWide, WorkSheetCard, type ReviewWide } from "../review/WorkSheet";
 import { ZeropsChangeReview } from "../review/ZeropsChangeReview";
 import { TaskWorkSheet, type BoardChangeRef, type ChangeSheet } from "./TaskSheet";
-import { taskSheetChange } from "./taskBoard.logic";
+import { taskSheetChange, unreadChangesWords } from "./taskBoard.logic";
 import { boardHead } from "./boardHead.logic";
 import { useAppChanges } from "./useAppChanges";
 import { useProjectName } from "~/zerops/projectDoor";
@@ -184,7 +184,8 @@ export function BoardPage({
   const changes: BoardChangesView = {
     sections,
     stages,
-    failure: flow?.changesFailure ?? detail.failure?.message,
+    failure:
+      flow?.changesFailure ?? detail.failure?.message ?? unreadChangesWords(detail.unreadChanges),
     mateOf,
     onOpenChange: ({ repository, number }, from) =>
       openReview({ kind: "change", groupId, repository, number }, { from }),

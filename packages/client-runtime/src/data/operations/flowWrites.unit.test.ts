@@ -500,6 +500,7 @@ it.effect(
         changes: {
           kind: "changes",
           value: [{ ...draftChange, merge: { ...merge, id: "older-merge", state: "merged" } }],
+          unread: 0,
         },
       });
       expect(end()).toBeNull();
@@ -507,6 +508,7 @@ it.effect(
         changes: {
           kind: "changes",
           value: [{ ...draftChange, merge: { ...merge, state: "refused", reason: "conflict" } }],
+          unread: 0,
         },
       });
       const settled = end();

@@ -27,7 +27,12 @@ export type HqAppDetailValue =
   | { readonly kind: "problems"; readonly value: typeof HqAppDetailFields.problems.Type }
   | { readonly kind: "releases"; readonly value: typeof HqAppDetailFields.releases.Type }
   | { readonly kind: "repos"; readonly value: typeof HqAppDetailFields.repos.Type }
-  | { readonly kind: "changes"; readonly value: typeof HqAppDetailFields.changes.Type }
+  | {
+      readonly kind: "changes";
+      readonly value: typeof HqAppDetailFields.changes.Type;
+      /** The changes HQ sent that this build could not read, left out of `value` (`readEach`). */
+      readonly unread: number;
+    }
   | {
       readonly kind: "releaseChanges";
       readonly value: typeof HqAppDetailFields.releaseChanges.Type;
@@ -67,7 +72,7 @@ function decodeDetail(raw: unknown, key: string): HqAppDetailValue | null {
   if (key === "changes")
     return Option.match(readChanges(raw), {
       onNone: () => null,
-      onSome: (value) => ({ kind: "changes", value }),
+      onSome: ({ records, unread }) => ({ kind: "changes", value: records, unread }),
     });
   if (key === "releaseChanges")
     return Option.match(readReleaseChanges(raw), {
