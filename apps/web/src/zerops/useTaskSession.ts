@@ -60,7 +60,7 @@ export function useTaskSession(
   brief: string | null,
   /**
    * This reader says HQ's refusal of the stop: the one surface that stands for the task whatever
-   * scrolled (its bar's host), so a refusal is said once however many surfaces read the session.
+   * scrolled (`MateTaskWatch`), so a refusal is said once however many surfaces read the session.
    */
   announce = false,
 ): TaskSessionView {

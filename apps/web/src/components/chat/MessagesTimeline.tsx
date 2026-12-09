@@ -74,7 +74,6 @@ import {
   helperFinishesOf,
   resolveTimelineMinimapHasPersistentGutter,
   resolveTimelineMinimapHitStripWidth,
-  rowChapters,
   type MessagesTimelineRow,
   type TimelineLatestTurn,
   type MateAway,
@@ -107,12 +106,6 @@ import { useOpensInPlace } from "./useOpensInPlace";
 import { useTaskCardReveal } from "./taskCardReveal";
 import { ARRIVAL_GLIDE, type RowReveal, useAskReveal, WAY_BACK_ROOM } from "../ask/askReveal";
 import { usePublishConversationCards } from "./conversationCards";
-import {
-  setTaskBarCard,
-  taskBarScope,
-  taskCardKey,
-  type TaskBarRow,
-} from "../zerops/taskCardSight";
 import { useRememberPosition } from "./useRememberPosition";
 import { useAskRoom } from "./useAskRoom";
 import { useStableRows } from "./useStableRows";
@@ -334,9 +327,6 @@ interface MessagesTimelineProps {
 
 const ENTRY_NOT_ARRIVED: ArrivalOffer = { write: undefined, ownerName: undefined };
 const NO_CHANGES_LEFT: ReadonlySet<string> = new Set();
-
-/** A row in no task's chapter, as the bar over the column reads it. */
-const NO_CHAPTER: TaskBarRow = { chapter: null, head: false };
 
 export const MessagesTimeline = memo(function MessagesTimeline({
   isWorking,
@@ -786,28 +776,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
 
   useOpensInPlace(timelineViewportElement, listRef, outerFoldsRef, onManualNavigation);
 
-  // The chapter each row stands in, by its task card, for the bar over its column (`taskBarCard`).
-  const taskBar = useMemo(() => {
-    if (timelineThread === null) return null;
-    const { environmentId, threadId } = timelineThread;
-    const chapters = rowChapters(rows).map((chapter) =>
-      chapter === null
-        ? NO_CHAPTER
-        : {
-            chapter: taskCardKey({ environmentId, conversationId: threadId, ...chapter.task }),
-            head: chapter.head,
-          },
-    );
-    return { scope: taskBarScope(environmentId, threadId), rows: chapters };
-  }, [rows, timelineThread]);
-  const taskBarScopeKey = taskBar?.scope;
-  useEffect(
-    () => () => {
-      if (taskBarScopeKey !== undefined) setTaskBarCard(taskBarScopeKey, null);
-    },
-    [taskBarScopeKey],
-  );
-
   const handleScroll = useTimelineScrollReading({
     listRef,
     motion,
@@ -819,7 +787,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     minimapItems,
     minimapStripMap,
     setMinimapCurrentIndex,
-    taskBar,
   });
 
   useEffect(() => {

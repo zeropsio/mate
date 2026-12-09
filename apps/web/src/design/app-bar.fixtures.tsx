@@ -11,10 +11,8 @@ import {
   type CrewPopoverCrewmate,
   type MatePopoverGroup,
 } from "~/components/chat/appBar/AppBarPopovers";
-import type { ReactNode } from "react";
 
 import { SurfaceMenuItems, SurfaceSheetRows, surfaceActions } from "~/components/RightPanelTabs";
-import { MateTaskBarView } from "~/components/zerops/MateTaskCard";
 
 /** Lark, the Mate of a made-up plant shop, and its Feature crew building gift wrapping. */
 const nothing = () => undefined;
@@ -357,8 +355,6 @@ const crewPopoverOf = (
 export interface AppBarStageProps extends AppBarViewProps {
   /** The conversation column's width, as the person's window leaves it. */
   readonly column: number;
-  /** What is pinned in the column under the header: the chapter's capsule. */
-  readonly capsule?: ReactNode;
 }
 
 const stage = (
@@ -737,29 +733,6 @@ export const appBarFixtures = {
     open: "panel",
     panelMenu: <SurfaceMenuItems actions={colleaguePages("BASIC_USER")} />,
   }),
-  "p36-capsule": {
-    ...stage(WIDE, CALM_BAR),
-    capsule: (
-      <MateTaskBarView
-        session={{
-          status: "waiting",
-          taskId: "task-gift",
-          stoppable: true,
-          workedMs: 52_000,
-          spentUsd: null,
-          change: null,
-          pullRequest: null,
-        }}
-        task={{
-          kind: "conversation",
-          putBy: "u-dana",
-          mateProjectId: "p-lark",
-          conversationId: "c-lark",
-          title: GIFT_WRAP,
-        }}
-      />
-    ),
-  },
   "p51-builder-work": piecesStage(PAX_AT_WORK),
   "p53-two-parts": piecesStage(TWO_PARTS),
   "p2-empty": stage(WIDE, QUIET_BAR, { open: "mate" }),

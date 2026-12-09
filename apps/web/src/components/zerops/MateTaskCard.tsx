@@ -3,8 +3,7 @@
  * conversation (`ConversationCard`) — the card of the board ask that proposed it here, once taken
  * here (`TaskAskHead` at its end), else its chapter's own (`TaskChapter`): the task's title, where
  * it came from on one quiet line, where it stands, its press and ··· for the rest, its brief folded
- * under it with how long it worked and what it cost (`TaskHeadingEnd`); the same head pinned over
- * the column while its chapter is read (`MateTaskBar`); an automated Mate's question as the Mate
+ * under it with how long it worked and what it cost (`TaskHeadingEnd`); an automated Mate's question as the Mate
  * asking (`TaskQuestionView`). The words the agent got with it are its brief, never the person's,
  * so they are never drawn; what people say about the task afterwards, told to its Mate, is drawn
  * as theirs, said where (`MateTaskMessageRow`).
@@ -53,13 +52,7 @@ import {
   type ChapterChange,
   type ChapterStanding,
 } from "@t3tools/client-runtime/zerops/work/workCard";
-import {
-  isEndedLane,
-  laneOf,
-  putOrigin,
-  TAKEN_TASK_PRESSES,
-} from "./projectAutomation/taskBoard.logic";
-import { taskBarScope, taskCardKey, useTaskBarCard } from "./taskCardSight";
+import { putOrigin, TAKEN_TASK_PRESSES } from "./projectAutomation/taskBoard.logic";
 import { taskChapterPress } from "./taskChapter.logic";
 import { TaskOutcomeLine } from "./board/TaskLine";
 import { taskOutcome } from "./board/taskLife.logic";
@@ -84,7 +77,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { PersonAvatar } from "./primitives";
 import { Button, InlineButton } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
-import { StopGlyph, Stops } from "../ui/stops";
+import { Stops } from "../ui/stops";
 import { AskCard, AskFooter, ConversationCard } from "../ask/AskCard";
 import { SightedCard } from "../ask/SightedCard";
 import { taskCardId } from "../chat/conversationCards.logic";
@@ -425,15 +418,11 @@ export function useChapterBrief(foldable: boolean): ChapterBrief | undefined {
 }
 
 /**
- * A conversation's task over the top of its column: the task of the chapter the top of the view
- * stands in, while that chapter's heading is out of view (`taskBarCard`, as the timeline says it)
- * and the task is live (any not Done) — pinned under the app bar as a capsule (`MateTaskBarView`).
- * Over a turn of no task there is none. It overlays the timeline and moves nothing in it; it fades
- * and rises in, and is gone again once its heading is in view. A refusal of
- * a task's stop is said here, once: the bar's watch stands for every task of the conversation,
- * its heading mounted or not.
+ * Every task the conversation carried, watched for HQ's refusal of its stop: said once as it
+ * lands, whatever is scrolled, as this watch stands for every task of the conversation, its
+ * heading mounted or not. It draws nothing.
  */
-export function MateTaskBar({
+export function MateTaskWatch({
   tasks,
   environmentId,
   conversationId,
@@ -443,79 +432,26 @@ export function MateTaskBar({
   readonly environmentId: EnvironmentId;
   readonly conversationId: string;
 }) {
-  const named = useTaskBarCard(taskBarScope(environmentId, conversationId));
-  return tasks.map((task) => {
-    const key = taskCardKey({ environmentId, conversationId, ...task });
-    return (
-      <TaskBarWatch
-        acts={{ environmentId, conversationId, task }}
-        key={key}
-        named={key === named}
-      />
-    );
-  });
+  return tasks.map((task) => (
+    <TaskWatch
+      acts={{ environmentId, conversationId, task }}
+      key={task.taskId ?? task.source.title}
+    />
+  ));
 }
 
-/** One task's watch: its session read (and its stop's refusal said), and its bar while named. */
-function TaskBarWatch({
+/** One task's watch: its session read, and its stop's refusal said. */
+function TaskWatch({
   acts: { task, environmentId, conversationId },
-  named,
 }: {
   readonly acts: {
     readonly task: ConversationTask;
     readonly environmentId: EnvironmentId;
     readonly conversationId: string;
   };
-  readonly named: boolean;
 }) {
-  const { session } = useTaskActs(task, environmentId, conversationId, true);
-  const { standing, worked } = useChapterStanding(session, environmentId);
-  const { status } = session;
-  // Its work's moment keeps the capsule through Merged, the release and Live; a task with no work
-  // under way leaves once its lane ends.
-  if (!named || status === null || (!worked && isEndedLane(laneOf(status)))) return null;
-  return <MateTaskBarView session={session} standing={standing} task={task.source} />;
-}
-
-/**
- * The capsule under the app bar: the chapter's stop as its glyph and its title,
- * standing where its head stands (`chapterStanding`), in its stop's phase ink.
- */
-export function MateTaskBarView({
-  task,
-  session = NOT_KNOWN,
-  standing = taskStanding(session),
-}: {
-  readonly task: MateTaskSource;
-  readonly session?: TaskSession;
-  /** Where it stands (`useChapterStanding`); by default its record's, as no change of it is read. */
-  readonly standing?: ChapterStanding | null | undefined;
-}) {
-  // Its line where it stands at a stop; work that ended any other way has none.
-  const line = standing?.stop == null ? null : { ...standing, stop: standing.stop };
-  return (
-    // `data-task-bar`: the list beside it fades below it while it stands (`conversation-scroll-fade`).
-    <div
-      className="pointer-events-none absolute inset-x-0 top-2 z-20 flex justify-center px-3 sm:px-5"
-      data-task-bar=""
-    >
-      <div
-        className="pointer-events-auto inline-flex h-8 max-w-full min-w-0 items-center gap-2.5 rounded-full bg-card ps-3 pe-3.5 shadow-composer inset-ring-1 inset-ring-foreground/12 motion-safe:animate-task-bar-in"
-        data-zerops-surface="mate-task-bar"
-      >
-        {line === null ? null : (
-          <StopGlyph
-            label={WORK_PHASE_WORDS[line.stop]}
-            stop={line.stop}
-            tone={line.tone === "failed" ? "failed" : "own"}
-          />
-        )}
-        <Text className="min-w-0" render={<h3 />} truncate variant="heading">
-          {task.title}
-        </Text>
-      </div>
-    </div>
-  );
+  useTaskActs(task, environmentId, conversationId, true);
+  return null;
 }
 
 /**

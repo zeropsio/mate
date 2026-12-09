@@ -170,7 +170,7 @@ import { RightPanelTabs, surfaceActions } from "./RightPanelTabs";
 import { conversationPanelWidth } from "./chat/conversationPanelStandIn.logic";
 import { PanelBrowser } from "./zerops/mateBrowser/PanelBrowser";
 import { DraftPanels } from "./zerops/DraftPanel";
-import { MateTaskBar } from "./zerops/MateTaskCard";
+import { MateTaskWatch } from "./zerops/MateTaskCard";
 import { useConversationAddresses } from "./zerops/useConversationAddresses";
 import { useCrewValue } from "../zerops/crew/useCrew";
 import { useCrewAccess } from "../zerops/crew/useCrewAccess";
@@ -191,11 +191,9 @@ import { arrivalOffer } from "../zerops/mateArrival";
 import { zeropsMateAt } from "../zerops/mateIdentities";
 import {
   automatedMateEntries,
-  chapterTaskKey,
   conversationTask,
   conversationTasks,
 } from "../zerops/automatedMate.logic";
-import { TaskAtWorkContext } from "../zerops/useTaskSession";
 import { mateVoiceSpeaks } from "@t3tools/client-runtime/zerops/environments";
 import { useMateVoice } from "../zerops/mateVoiceContext";
 import { useZeropsMate, useZeropsMateDirectory } from "../zerops/useZeropsMates";
@@ -2024,10 +2022,6 @@ function ConversationView(props: ChatViewProps) {
     optimisticUserMessages,
     projectHandoffMessagePreviews,
   ]);
-  const taskAtWork = useMemo(
-    () => (isWorking ? chapterTaskKey(timelineMessages) : null),
-    [isWorking, timelineMessages],
-  );
   // A change of this Mate's landing is a fact about the forge, not about the
   // agent, so it does not come from the activity stream.
   useZeropsMateAppDetailHold(activeThreadEnvironmentId);
@@ -6219,19 +6213,17 @@ function ConversationView(props: ChatViewProps) {
                 }
                 overlay={
                   <>
-                    {/* The conversation's live tasks over the column's top once their cards scrolled
-                    away, keyed by the conversation so one never shows another's. */}
+                    {/* The conversation's tasks, watched for a refused stop; keyed by the
+                    conversation so one never says another's. */}
                     {activeThreadTasks.length > 0 &&
                     isServerThread &&
                     activeThreadEnvironmentId !== null ? (
-                      <TaskAtWorkContext value={taskAtWork}>
-                        <MateTaskBar
-                          conversationId={activeThread.id}
-                          environmentId={activeThreadEnvironmentId}
-                          key={routeThreadKey}
-                          tasks={activeThreadTasks}
-                        />
-                      </TaskAtWorkContext>
+                      <MateTaskWatch
+                        conversationId={activeThread.id}
+                        environmentId={activeThreadEnvironmentId}
+                        key={routeThreadKey}
+                        tasks={activeThreadTasks}
+                      />
                     ) : null}
 
                     <ScrollToEndButton

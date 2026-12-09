@@ -26,8 +26,7 @@ import { createRoot } from "react-dom/client";
 import type { AskState } from "~/components/ask/ask.logic";
 import { ComposerPrimaryActions } from "~/components/chat/ComposerPrimaryActions";
 import { ComposerPutOnBoardButton } from "~/components/chat/ComposerPutOnBoardButton";
-import { BarFrame } from "./taskColumnHarness";
-import { MateTaskBarView, TaskChapterView, TaskHeadingEnd } from "~/components/zerops/MateTaskCard";
+import { TaskChapterView, TaskHeadingEnd } from "~/components/zerops/MateTaskCard";
 import { BoardAskCardView } from "~/components/zerops/board/BoardAskCard";
 import { TaskLeadMark } from "~/components/zerops/board/TaskLine";
 import { holderWords, taskLife, type TaskProposal } from "~/components/zerops/board/taskLife.logic";
@@ -817,9 +816,6 @@ const STATES: ReadonlyArray<{
           task={TAKEN_SOURCE}
           text={`${TITLE}\n\n${BRIEF}`}
         />
-        <BarFrame>
-          <MateTaskBarView session={TAKEN_SESSION} task={TAKEN_SOURCE} />
-        </BarFrame>
       </div>
     ),
   },
@@ -850,9 +846,6 @@ const STATES: ReadonlyArray<{
           task={{ ...SOURCE }}
           text={`${TITLE}\n\n${BRIEF}`}
         />
-        <BarFrame>
-          <MateTaskBarView session={TAKEN_IN_REVIEW} task={SOURCE} />
-        </BarFrame>
       </div>
     ),
   },

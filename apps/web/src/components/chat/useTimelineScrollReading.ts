@@ -17,11 +17,7 @@ import {
 } from "@t3tools/client-runtime/zerops/timelineFollow";
 import { takeOwnScroll } from "./timelineEndFollow";
 import { wheelHandedToList } from "./timelineScrollTarget";
-import {
-  resolveTimelineRowHeight,
-  resolveTimelineRowTop,
-  resolveTimelineStartOffset,
-} from "./timelineRowGeometry";
+import { resolveTimelineRowHeight, resolveTimelineRowTop } from "./timelineRowGeometry";
 import {
   resolveTimelineMinimapCurrentIndex,
   type MessagesTimelineRow,
@@ -29,12 +25,6 @@ import {
 import { type TimelineMinimapItem } from "./timelineMinimapItems";
 import { type useTimelineMotion } from "./useTimelineMotion";
 import { type useTimelinePersonInput } from "./useTimelinePersonInput";
-import {
-  setTaskBarCard,
-  TASK_BAR_READ_LINE,
-  taskBarCard,
-  type TaskBarRow,
-} from "../zerops/taskCardSight";
 
 /** Each scroll of the list, read: whose it was, whether it left the end, where the person reads, the minimap's marks. */
 export function useTimelineScrollReading({
@@ -48,7 +38,6 @@ export function useTimelineScrollReading({
   minimapItems,
   minimapStripMap,
   setMinimapCurrentIndex,
-  taskBar,
 }: {
   listRef: RefObject<LegendListRef | null>;
   motion: ReturnType<typeof useTimelineMotion>;
@@ -67,11 +56,6 @@ export function useTimelineScrollReading({
   minimapItems: TimelineMinimapItem[];
   minimapStripMap: Map<string, HTMLSpanElement>;
   setMinimapCurrentIndex: Dispatch<SetStateAction<number | null>>;
-  /** The chapter each row stands in, and its bar's scope (`taskBarCard`); none off a Mate. */
-  taskBar: {
-    readonly scope: string;
-    readonly rows: ReadonlyArray<TaskBarRow>;
-  } | null;
 }) {
   const { placeFolds, followingEndRef, listPlacedRef, followEnd } = motion;
   const { personSessionRef, notePersonSession, wheelLatchRef, onPersonInputRef } = person;
@@ -126,26 +110,6 @@ export function useTimelineScrollReading({
       notePersonSession({ type: "scrolled", at: performance.now(), byPerson: scroll.byPerson });
       const state = listRef.current?.getState?.();
       if (restoringReadingPosition || state?.data !== rows) return own;
-      // The chapter the top of the view stands in: the task the bar over the column names.
-      if (taskBar !== null && state !== undefined && node) {
-        // On the scroller's own scroll: the rows' positions start below its top
-        // (`resolveTimelineStartOffset`), so a heading still drawn under the
-        // top edge is never taken for one scrolled past.
-        const start = resolveTimelineStartOffset(node, state, (rowId) =>
-          rows.findIndex((row) => row.id === rowId),
-        );
-        setTaskBarCard(
-          taskBar.scope,
-          taskBarCard(
-            taskBar.rows,
-            (index) => {
-              const top = resolveTimelineRowTop(state, index);
-              return top === null ? null : start + top;
-            },
-            node.scrollTop + TASK_BAR_READ_LINE,
-          ),
-        );
-      }
       const isAtEnd = rememberPosition();
       if (isAtEnd !== undefined) {
         onIsAtEndChange(isAtEnd, scroll);
@@ -199,7 +163,6 @@ export function useTimelineScrollReading({
       rememberPosition,
       restoringReadingPosition,
       rows,
-      taskBar,
     ],
   );
   // A move the page made itself (`scrollOwn`: a glide, a fold) is never the

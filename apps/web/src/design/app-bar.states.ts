@@ -31,11 +31,6 @@ export default {
     { id: "p122-figure-12", label: "In progress 12: the bar as wide as with 1" },
     { id: "p123-no-release", label: "Opal with nothing to release" },
     { id: "p124-no-mate", label: "No current Mate, on the project's page: nothing shifts" },
-    {
-      id: "p36-capsule",
-      label: "Pax asks: the chapter's capsule under the pill",
-      search: "state=p36-capsule",
-    },
     { id: "p81-panel-menu", label: "The side panel menu before the first helper" },
     { id: "p82-panel-tip", label: "The side panel press, hovered" },
     { id: "p83-panel-open", label: "The side panel menu after a helper has run, panel open" },
