@@ -306,6 +306,7 @@ interface MessagesTimelineProps {
     | ((interruption: import("@t3tools/contracts").MateInterruption) => void)
     | null;
   onUsageContinue?: (() => void) | null;
+  onSwitchAccount?: (() => void) | null;
   usageContinueTries?: boolean;
   onWithdrawHeldMessage?: ((runId: string) => void) | null;
   /** Who the person's messages are headed with (`TimelineRowSharedState.asker`). */
@@ -391,6 +392,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   interruption = null,
   onRestartContinue = null,
   onUsageContinue = null,
+  onSwitchAccount = null,
   usageContinueTries = false,
   onWithdrawHeldMessage = null,
   asker,
@@ -969,6 +971,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       interruption,
       onRestartContinue,
       onUsageContinue,
+      onSwitchAccount,
       usageContinueTries,
       onWithdrawHeldMessage,
       asker,
@@ -1016,6 +1019,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       interruption,
       onRestartContinue,
       onUsageContinue,
+      onSwitchAccount,
       usageContinueTries,
       onWithdrawHeldMessage,
       asker,

@@ -1512,6 +1512,12 @@ function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: s
         ) : state.id === "limit" ? (
           <div className="h-full">
             <PauseBlock
+              limit={{
+                kind: "limited",
+                turnId: null,
+                provider: "Claude",
+                resetsAt: "2026-10-08T12:00:00Z",
+              }}
               mate={WREN}
               row={{
                 kind: "pause",
@@ -1527,6 +1533,7 @@ function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: s
               timestampFormat="24-hour"
               serverPause={{ resetsAt: "2026-10-08T12:00:00Z", autoResume: false }}
               onContinue={() => go("conversation")}
+              onSwitchAccount={() => go("signin")}
             />
           </div>
         ) : state.id === "limit-card" ? (
@@ -1540,6 +1547,7 @@ function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: s
               }}
               nowMs={Date.parse("2026-10-08T08:00:00Z")}
               onContinue={() => undefined}
+              onSwitchAccount={() => undefined}
               row={{
                 kind: "pause",
                 id: "limit-card",

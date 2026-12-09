@@ -14,6 +14,7 @@ import {
   type AgentRefusalSource,
 } from "@t3tools/client-runtime/data";
 import { useAgentAdmissionPlacement } from "../zerops/AgentAdmissionComposition";
+import { useMateSettingsLocation } from "./settingsNext/mates/useMateSettingsLocation";
 import { AgentAdmissionExplanation } from "./chat/AgentAdmissionExplanation";
 import {
   resolveZeropsProviderAvailability,
@@ -3033,6 +3034,11 @@ function ConversationView(props: ChatViewProps) {
       ? undefined
       : zeropsMateAt(zeropsMates, activeThreadEnvironmentId);
   const viewGroupId = chromeMate?.kind === "mate" ? chromeMate.mate.groupId : undefined;
+  // Where a limit card sends the person to sign the Mate's agent in to another account.
+  const mateSettings = useMateSettingsLocation(
+    viewGroupId,
+    chromeMate?.kind === "mate" ? chromeMate.mate.projectId : undefined,
+  );
   const resolveDraftAddress = useDraftAddresses(
     activeThreadRef,
     viewGroupId,
@@ -6165,6 +6171,10 @@ function ConversationView(props: ChatViewProps) {
                         watching || isWorking || isSendBusy || queueBlockedByPendingRequest
                           ? null
                           : handed.usageContinue,
+                      onSwitchAccount:
+                        watching || mateSettings === null
+                          ? null
+                          : () => void navigate(mateSettings),
                       usageContinueTries: engineConversation,
                       onWithdrawHeldMessage:
                         !watching && engineConversation ? handed.withdrawHeldMessage : null,

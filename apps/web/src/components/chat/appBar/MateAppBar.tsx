@@ -4,7 +4,6 @@
  * and wires each part's press as `pillParts` answers for where the person stands (`here`). With a
  * current Mate it is `MateAppBar`; without one, `ProjectAppBar`. It decides nothing itself.
  */
-import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -47,7 +46,7 @@ import {
 } from "react";
 
 import { useCrewRunNow } from "~/components/ask/CrewRunCard";
-import { mateSettingsLocation, mateSettingsOf } from "~/components/settingsNext/mates/mates.logic";
+import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 import { crewCopies } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { useCrewReviewer } from "~/components/zerops/crew/useCrewReader";
 import { useCrewTry } from "~/components/zerops/crew/useCrewTry";
@@ -72,7 +71,6 @@ import { crewFailureSentence } from "~/zerops/crew/useCrewCommand";
 import { useCrewRunTask } from "~/zerops/crew/useCrewRunTask";
 import { mateFace } from "~/zerops/mateFace.logic";
 import { mateProjectPage, type ZeropsMateIdentity } from "~/zerops/mateIdentities";
-import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
@@ -221,18 +219,6 @@ function DraftWords({
   );
   return <WorkRowWords words={mark?.word ?? null} />;
 }
-
-/**
- * The menu's key of a project's Mate, which its settings page is addressed by; `null` where its
- * project's Mates do not list it. A key, so the pill draws again only when it changes.
- */
-const mateSettingsKey = Atom.family((at: string) =>
-  Atom.make((get) => {
-    const [groupId = "", projectId = ""] = at.split("\u0000");
-    return mateSettingsOf(get(menuTreeAtom).groups, groupId, projectId)?.search.mate ?? null;
-  }),
-);
-const NO_SETTINGS = Atom.make<string | null>(null);
 
 /** The words of a row of the Mate's work list: a Draft's are read while the list is open. */
 const draftWordsOf =
@@ -575,11 +561,7 @@ export function MateAppBar({
     restarting: face.restarting,
   };
   const mark = useProjectMarkFaces(groupId, { projectId: mate.projectId, face: mateBarFace });
-  const settingsKey = useAtomValue(
-    groupId === null || mate.projectId === undefined
-      ? NO_SETTINGS
-      : mateSettingsKey(`${groupId}\u0000${mate.projectId}`),
-  );
+  const settings = useMateSettingsLocation(groupId, mate.projectId);
   // In a crewmate's conversation, its seat in the crew whose conversation it is.
   const crewOfConversation =
     crewmateHandle === null
@@ -690,11 +672,7 @@ export function MateAppBar({
           <MatePopover groups={listed(groups, draftWordsOf(groupId))} mateName={mate.name} />
         }
         mateFaceSlot={openingSlot}
-        onSettings={
-          groupId === null || settingsKey === null
-            ? null
-            : () => void navigate(mateSettingsLocation(groupId, settingsKey))
-        }
+        onSettings={settings === null ? null : () => void navigate(settings)}
         // In a crewmate's conversation the person stands on none of the three: the Mate's part
         // goes back to its own conversation.
         here={crewmateFace === null ? here : null}

@@ -418,6 +418,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     wireTypes: ["CrewDigest"],
   },
   {
+    concept: "Mate settings address",
+    owner: [`${WEB}/components/settingsNext/mates/useMateSettingsLocation.ts`],
+    answer: ["useMateSettingsLocation"],
+    derive: [],
+    read: "`useMateSettingsLocation` from `components/settingsNext/mates/useMateSettingsLocation.ts`",
+  },
+  {
     concept: "open Mate route",
     owner: [`${WEB}/threadRoutes.ts`, `${WEB}/routes/-environmentTargets.ts`],
     answer: ["useOpenMate", "useOpenMateFromRouter", "resolveThreadRouteRef"],

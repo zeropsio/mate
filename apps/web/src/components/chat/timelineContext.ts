@@ -114,6 +114,8 @@ export interface TimelineRowSharedState {
     | ((interruption: import("@t3tools/contracts").MateInterruption) => void)
     | null;
   onUsageContinue?: (() => void) | null;
+  /** Opens the Mate's page, where its agents sign in to another account; null where it may not. */
+  onSwitchAccount?: (() => void) | null;
   /** The Mate's engine tries the provider on Continue before a known reset too. */
   usageContinueTries?: boolean;
   /** Withdraws a message no agent has yet: its queued run ends, stopped by the person. */

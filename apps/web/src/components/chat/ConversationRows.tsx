@@ -827,6 +827,7 @@ export function PauseBlock({
   serverPause,
   limit = NO_MATE_LIMIT,
   onContinue = null,
+  onSwitchAccount = null,
   triesBeforeReset = false,
   blockedByAnswer = false,
   stage = true,
@@ -841,6 +842,11 @@ export function PauseBlock({
   /** Current source refusal; a historical deadline alone cannot block another attempt. */
   readonly limit?: MateLimit;
   readonly onContinue?: (() => void) | null;
+  /**
+   * Opens the Mate's page, whose agents sign in to another account, while the limit holds: the
+   * way on before the reset (Karel 12-10). Null where the person may not change its agents.
+   */
+  readonly onSwitchAccount?: (() => void) | null;
   /**
    * The Mate's engine tries the provider itself and pauses again if it still refuses: Continue
    * asks it before a known reset too (the limit may be gone early: another account signed in).
@@ -885,6 +891,12 @@ export function PauseBlock({
                 : autoResume
                   ? `${speaker.name} will try again automatically at ${formatUpcomingTimestamp(resetsAt, timestampFormat, nowMs)}.`
                   : `It resets ${formatUpcomingTimestamp(resetsAt, timestampFormat, nowMs)}. Automatic continuation is off.`;
+  const switchAccount =
+    history || onSwitchAccount === null ? null : (
+      <Button onClick={onSwitchAccount} size="sm" variant="ghost">
+        Switch account…
+      </Button>
+    );
   const actions = !resumed ? (
     <div className="flex flex-col items-center gap-4">
       {blockedByAnswer ? (
@@ -892,10 +904,15 @@ export function PauseBlock({
           Respond to {speaker.name}'s pending request before continuing.
         </Text>
       ) : null}
-      {onContinue === null && !blockedByAnswer ? null : (
-        <Button size="sm" variant="ghost" disabled={blockedByAnswer} onClick={press}>
-          Continue
-        </Button>
+      {onContinue === null && !blockedByAnswer && switchAccount === null ? null : (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {onContinue === null && !blockedByAnswer ? null : (
+            <Button size="sm" variant="ghost" disabled={blockedByAnswer} onClick={press}>
+              Continue
+            </Button>
+          )}
+          {switchAccount}
+        </div>
       )}
     </div>
   ) : null;
@@ -960,11 +977,14 @@ export function PauseBlock({
                 </Text>
               ) : null}
             </div>
-            {onContinue === null && !blockedByAnswer ? null : (
-              <div className="flex min-w-0 justify-end">
-                <Button disabled={blockedByAnswer} onClick={press} size="sm" variant="secondary">
-                  Continue
-                </Button>
+            {onContinue === null && !blockedByAnswer && switchAccount === null ? null : (
+              <div className="flex min-w-0 flex-wrap justify-end gap-2">
+                {switchAccount}
+                {onContinue === null && !blockedByAnswer ? null : (
+                  <Button disabled={blockedByAnswer} onClick={press} size="sm" variant="secondary">
+                    Continue
+                  </Button>
+                )}
               </div>
             )}
           </div>
