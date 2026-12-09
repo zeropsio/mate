@@ -3201,7 +3201,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   onExpand={expandMobileComposer}
                   tasksBadge={inlineTasksBadge}
                   stashBadge={inlineStashBadge}
-                  personaControl={personaControl}
                   sendDisabled={collapsedComposerPrimaryActionDisabled}
                   onSend={submitComposer}
                 />
