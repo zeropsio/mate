@@ -322,7 +322,13 @@ function PressingWorkCard({ card, change, mateProjectId, reader, folded }: CardP
     const process = mergePressed(card.process, pressing);
     return {
       ...card,
-      process: process.at === "draft" ? { ...process, site: draftSiteAct(hasDraftSite) } : process,
+      process:
+        process.at === "draft"
+          ? { ...process, site: draftSiteAct(hasDraftSite) }
+          : // Its live site opens, or its review where that site is not known (`openLive`).
+            process.at === "live"
+            ? { ...process, site: true as const }
+            : process,
     };
   }, [card, pressing, hasDraftSite]);
   const onPress = (press: ProcessPress) => onAct(press.act);

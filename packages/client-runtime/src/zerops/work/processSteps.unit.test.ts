@@ -434,3 +434,21 @@ it("WSA148: The reader's step is titled You where the surface's head already say
   expect(titleOf(word)).toBe("You");
   expect(titleOf(undefined)).toBe(word);
 });
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | work.site === true → work.site !== false
+it("WSA+1: A live change's step offers Open its site only where its host can open that site; breaks: the step shows Open its site and pressing it does nothing", () => {
+  const live: WorkProcess = {
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: { state: "live", word: "", tone: "quiet", waits: false },
+    at: "live",
+    live: { tag: "v1.2.0" },
+  };
+  const presses = (work: WorkProcess) =>
+    processSteps(work, reader(dana)).steps.flatMap((step) =>
+      step.kind === "step" && step.key === "live" ? step.presses.map(({ act }) => act) : [],
+    );
+  expect(presses({ ...live, site: true })).toEqual(["open-site"]);
+  expect(presses(live)).toEqual([]);
+});

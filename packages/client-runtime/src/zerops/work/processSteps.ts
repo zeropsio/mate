@@ -282,6 +282,8 @@ type WorkMoment =
       readonly stage?: ProcessStage | undefined;
       readonly stageBuildMs?: number | undefined;
       readonly live: { readonly tag: string; readonly at?: string | undefined };
+      /** Its host can open its live site: the live step offers Open its site. */
+      readonly site?: true | undefined;
     };
 
 /** One Accept HQ offers on a Draft: a plain Accept, or one that merges once its check passes. */
@@ -1360,7 +1362,10 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           step("live", "done", PROCESS_STEP.liveIn(work.live.tag), {
             actor: place(PLACE_WORDS.production),
             time: work.live.at === undefined ? undefined : reader.clock(work.live.at),
-            presses: [{ act: "open-site", ...PROCESS_PRESS.openSite, look: "site" }],
+            presses:
+              work.site === true
+                ? [{ act: "open-site", ...PROCESS_PRESS.openSite, look: "site" }]
+                : [],
           }),
         ];
       const { release } = work;

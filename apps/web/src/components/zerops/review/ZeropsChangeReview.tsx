@@ -1346,7 +1346,12 @@ export function ChangeReviewView({
     },
   );
   const hold = moment.hold;
-  const process = moment.process ?? undefined;
+  // Its live step offers Open its site only where the sheet knows that site (`copy.live`) and
+  // its host opens one.
+  const process =
+    moment.process?.at === "live" && copy.live !== undefined && openSite !== undefined
+      ? { ...moment.process, site: true as const }
+      : (moment.process ?? undefined);
   // Now is the block the Draft's card draws in its Mate's conversation, the same lines dropped.
   const said = process === undefined ? undefined : workSaid(process, true);
   const onProcessPress = (press: ProcessPress) => {
@@ -1361,11 +1366,9 @@ export function ChangeReviewView({
       case "drop":
         if (offeredDrop !== undefined) setConfirmation(offeredDrop);
         return;
-      case "open-site": {
-        const { live } = copy;
-        if (live !== undefined) openSite?.(live);
+      case "open-site":
+        if (copy.live !== undefined) openSite?.(copy.live);
         return;
-      }
       case "what-changed":
         description.show();
         return;
