@@ -107,8 +107,7 @@ the person's desktop.
 - Terminal renderers → `docs/architecture/terminal-renderers.md`.
 - Server services and thin transports → `docs/internals/effect-services.md`; read before adding server code.
 - Platform assumptions our code relies on → `docs/internals/zerops/verified.md` or a comment beside the code.
-- Product foundation (users, journeys, phases, surfaces, UI principles) →
-  `docs/internals/zerops/product.md`; every UI design reads it whole.
+- Product foundation (users, journeys, surfaces) → `docs/internals/zerops/product.md`; UI designs read it whole.
 - UI and kit flows → [design system §7](docs/internals/zerops/design-system.md#7-building-with-the-kit).
 - Platform editing rules → `docs/internals/zerops/platform-data-architecture.md`.
 - Instrumentation rules → `docs/operations/observability.md`.
@@ -117,8 +116,6 @@ the person's desktop.
 - HQ wire contract → `zeropsio/mate-hq:spec/`.
 
 Use list items for paragraph-sized doc entries and the gitignored `.plans/` for scratch files.
-Put rules shared with zcp and HQ in `docs/engineering-rules.md` and Claude Code-specific
-instructions in `CLAUDE.md`.
 
 ## Where code lives
 
