@@ -20,6 +20,10 @@ export default {
       label:
         "A failed task HQ holds in progress, asking the reader to try again, in the Mate's popover",
     },
+    {
+      id: "p1-replied-task",
+      label: "A task its Mate replied to without a change, waiting on the reader's Mark done",
+    },
     { id: "p2-empty", label: "The Mate's popover with no work" },
     { id: "p3-crews-free", label: "Three crews, none at work: their faces at rest" },
     { id: "p3-crews-free-open", label: "Three free crews, pressed" },

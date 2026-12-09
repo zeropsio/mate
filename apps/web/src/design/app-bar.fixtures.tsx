@@ -250,9 +250,28 @@ const ASKED_TASK_BAR: MateBar = {
       key: "task:task-404",
       title: "Add a 404 page",
       stop: 1,
+      word: "No Draft yet",
       waits: true,
       failed: true,
       open: { kind: "task", taskId: "task-404" },
+    },
+  ],
+};
+
+/**
+ * P1: a task Dana took into Lark, which Lark answered without a change: Replied, waiting on her
+ * Mark done, as `mateBar` lists it.
+ */
+const REPLIED_TASK_BAR: MateBar = {
+  ...QUIET_BAR,
+  inProgress: [
+    {
+      key: "task:task-cats",
+      title: "Which plants are safe for cats?",
+      stop: 1,
+      word: "Replied",
+      waits: true,
+      open: { kind: "task", taskId: "task-cats" },
     },
   ],
 };
@@ -273,7 +292,7 @@ const groupsOf = (
     ...(row.failed === undefined ? {} : { failed: row.failed }),
     ...(row.number === undefined ? {} : { number: row.number }),
     words: (() => {
-      const said = words[row.key];
+      const said = words[row.key] ?? row.word;
       return said === undefined ? null : <WorkRowWords words={said} />;
     })(),
     onOpen: nothing,
@@ -761,6 +780,7 @@ export const appBarFixtures = {
   "p3-crews-free-open": stage(WIDE, CREWS_FREE_BAR, { open: "crew" }),
   "p4-reading": stage(WIDE, READING_BAR),
   "p1-asked-task": stage(WIDE, ASKED_TASK_BAR, { open: "mate" }),
+  "p1-replied-task": stage(WIDE, REPLIED_TASK_BAR, { open: "mate" }),
   "p105-390-mate": stage(onPhone(390), BAR, { open: "mate" }),
   "p106-360-mate": stage(PHONE, BAR, { open: "mate" }),
   "p107-320-mate": stage(onPhone(320), BAR, { open: "mate" }),

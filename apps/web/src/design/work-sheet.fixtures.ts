@@ -35,4 +35,6 @@ export const workSheetFixtures = {
   "board-lanes": { step: "board-lanes" },
   "board-ready-picked": { step: "board-ready-picked" },
   "board-draftless-picked": { step: "board-draftless-picked" },
+  "taken-replied": { step: "taken-replied" },
+  "board-replied-picked": { step: "board-replied-picked" },
 } satisfies Record<(typeof states.states)[number]["id"], WorkSheetStateProps>;

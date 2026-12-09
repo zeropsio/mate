@@ -3141,7 +3141,9 @@ export type WorkSheetStep =
   | "merged-on-the-board"
   | "board-lanes"
   | "board-ready-picked"
-  | "board-draftless-picked";
+  | "board-draftless-picked"
+  | "taken-replied"
+  | "board-replied-picked";
 
 const SHEET_LARK = { tint: "violet", shape: "gem", state: "idle" } as const;
 const SHEET_PEOPLE: Readonly<Record<string, string>> = { "u-dana": "Dana", "u-rhea": "Rhea" };
@@ -3200,6 +3202,13 @@ function sheetBoard(
   const listed: ReadonlyArray<HqAppTask> = "id" in tasks ? [tasks] : tasks;
   const [task] = listed;
   const queued = (id: string) => listed.find((each) => each.id === id)?.state === "queued";
+  // Mark done is its taker's while it is taken: Dana's.
+  const done = (id: string) => {
+    const each = listed.find((one) => one.id === id);
+    return (
+      each?.state === "taken" && each.taker?.kind === "person" && each.taker.userId === "u-dana"
+    );
+  };
   return {
     read: {
       state: "known",
@@ -3207,6 +3216,9 @@ function sheetBoard(
         appId: "plant-shop",
         ...(released === undefined ? {} : { released: () => released }),
         viewerId: "u-dana",
+        // Lark rests: no task of Dana's is at work.
+        working: () => false,
+        mayMarkDone: done,
         personName: (userId) => SHEET_PEOPLE[userId],
         mateName: (projectId) => SHEET_FACES[projectId]?.name,
         mateOpens: () => true,
@@ -3222,7 +3234,7 @@ function sheetBoard(
       offerOf: (id) => ({
         takeInto: queued(id) ? ["p-lark"] : [],
         release: false,
-        done: false,
+        done: done(id),
         stop: listed.find((each) => each.id === id)?.endedAt === null,
         dropNeed: false,
         words: queued(id) ? "edit" : "none",
@@ -3453,6 +3465,20 @@ function BesideTask({
 }
 
 /** Dana's Board of the plant shop: a task in every lane the Board draws, each lane's rows. */
+/** Dana took it into her Lark, which answered it without a change: her Mark done waits. */
+const REPLIED_TASK = sheetTask({
+  id: "83",
+  title: "Which plants are safe for cats?",
+  state: "taken",
+  brief: "List the plants in the shop that are safe for cats, so we can tag them.",
+  mate: { projectId: "p-lark", name: "Lark" },
+  startedAt: minutesAgo(40),
+  takenAt: minutesAgo(41),
+  taker: { kind: "person", userId: "u-dana", mateProjectId: "p-lark" },
+  link: `${DEFAULT_HOSTED_APP_URL}/mate/p-lark`,
+  source: { kind: "board", putBy: "u-dana", title: "Which plants are safe for cats?" },
+});
+
 const LANES_TASKS: ReadonlyArray<HqAppTask> = [
   sheetTask({ id: "70", title: "Show opening hours", state: "queued", position: 1 }),
   sheetTask({
@@ -3529,9 +3555,15 @@ const LANES_TASKS: ReadonlyArray<HqAppTask> = [
  * opening its sheet over the page; the sheet a task with a Draft opens as is its change's, the
  * same as the chat opens it (`picked`: the task picked as the page opens).
  */
-function BoardLanesState({ picked = null }: { readonly picked?: string | null }) {
+function BoardLanesState({
+  picked = null,
+  tasks = LANES_TASKS,
+}: {
+  readonly picked?: string | null;
+  readonly tasks?: ReadonlyArray<HqAppTask>;
+}) {
   const [selected, setSelected] = useState<string | null>(picked);
-  const board: BoardView = { ...sheetBoard(LANES_TASKS), selected, onPick: setSelected };
+  const board: BoardView = { ...sheetBoard(tasks), selected, onPick: setSelected };
   const wide = useWorkSheetWide(selected);
   return (
     <BoardPageView
@@ -3699,6 +3731,10 @@ export function WorkSheetState({
       return <BoardLanesState picked="73" />;
     case "board-draftless-picked":
       return <BoardLanesState picked="72" />;
+    case "board-replied-picked":
+      return <BoardLanesState picked={REPLIED_TASK.id} tasks={[...LANES_TASKS, REPLIED_TASK]} />;
+    case "taken-replied":
+      return <SheetTask task={REPLIED_TASK} />;
     case "change-with-pull-request":
       // Sol's change #20, merged in Mate and on Stage, which GitHub mirrors as PR #386.
       return (

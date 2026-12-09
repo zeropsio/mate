@@ -25,5 +25,13 @@ export default {
     { id: "board-lanes", label: "The Board's page, a task in every lane" },
     { id: "board-ready-picked", label: "The Board's page, a task's Draft ready to accept picked" },
     { id: "board-draftless-picked", label: "The Board's page, a task with no Draft yet picked" },
+    {
+      id: "taken-replied",
+      label: "A task its Mate replied to without a change: Mark done waits on the reader",
+    },
+    {
+      id: "board-replied-picked",
+      label: "The Board's page, a task its Mate replied to without a change picked",
+    },
   ],
 } as const;
