@@ -402,6 +402,11 @@ export interface ProcessLineProps {
   /** The caller's clock, for a still picture of a run. */
   readonly nowMs?: number | undefined;
   readonly onPress?: ((press: ProcessPress) => void) | undefined;
+  /**
+   * The reader's presses, the card's own (`ChangeCardExpanded`): they stand on the reader's step
+   * in place of the step's, so the sheet offers what the card does; `null`, none.
+   */
+  readonly yours: ReactNode | null;
   /** A write of the surface's is on its way: its acts wait, drawn disabled. */
   readonly writing?: boolean | undefined;
 }
@@ -489,6 +494,7 @@ function LineStep({
   run,
   nowMs,
   onPress,
+  yours,
 }: {
   readonly item: ProcessStepView;
   readonly current: boolean;
@@ -496,13 +502,16 @@ function LineStep({
   readonly run: ChangeCardRun | undefined;
   readonly nowMs: number | undefined;
   readonly onPress: ProcessLineProps["onPress"];
+  readonly yours: ReactNode | null;
 }) {
   switch (item.kind) {
     case "person": {
-      // The reader's own step: their face, and their presses beside it. Its title says what went
-      // wrong where it is a failure or a hold; plain "You" the face already says.
+      // The reader's own step: their face, and the card's presses beside it. Its title says what
+      // went wrong where it is a failure or a hold; plain "You" the face already says, so with
+      // nothing to press it is no step.
       const named = item.tone === "failed" || item.title !== PROCESS_STEP_WORDS.you;
-      const list = presses(linePresses([...item.presses, ...(item.quiet ?? [])]), onPress);
+      const list = yours ?? undefined;
+      if (!named && list === undefined) return null;
       return (
         <li
           aria-current={current ? "step" : undefined}
@@ -657,6 +666,7 @@ export function ProcessLine({
   run,
   nowMs,
   onPress,
+  yours,
   writing = false,
 }: ProcessLineProps) {
   const view = useProcessView(process, reader, { sheet: true });
@@ -672,6 +682,7 @@ export function ProcessLine({
             onPress={onPress}
             reader={reader}
             run={run}
+            yours={yours}
           />
         ))}
       </ol>

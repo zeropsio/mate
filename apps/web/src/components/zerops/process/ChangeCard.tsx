@@ -36,7 +36,7 @@ import {
   EllipsisIcon,
   SquareIcon,
 } from "lucide-react";
-import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -424,7 +424,7 @@ function OpenCard({
                 disabled={pressing}
                 number={number}
                 onHover={setHovered}
-                onPress={onPress}
+                onPress={(press) => onPress(press.act)}
                 presses={model.presses}
               />
             </div>
@@ -489,7 +489,7 @@ function CardPresses({
   readonly number: number | undefined;
   readonly disabled: boolean;
   readonly onHover: (press: ChangeCardPress | undefined) => void;
-  readonly onPress: (act: ProcessAct) => void;
+  readonly onPress: (press: ChangeCardPress) => void;
 }) {
   const destinations = presses.filter((press) => press.toward !== undefined);
   const [lead] = destinations;
@@ -529,7 +529,7 @@ function CardPresses({
                 <MenuItem
                   className="items-start"
                   key={destination.act}
-                  onClick={() => onPress(destination.act)}
+                  onClick={() => onPress(destination)}
                   onFocus={() => onHover(destination)}
                   onPointerEnter={() => onHover(destination)}
                 >
@@ -602,18 +602,21 @@ function PathPress({
   readonly press: ChangeCardPress;
   readonly disabled: boolean;
   readonly onHover: (press: ChangeCardPress | undefined) => void;
-  readonly onPress: (act: ProcessAct) => void;
+  readonly onPress: (press: ChangeCardPress) => void;
 }) {
   const held = useRef<{ timer: number | undefined; shown: boolean }>({
     timer: undefined,
     shown: false,
   });
+  // What it does, said to a screen reader as well as in its tooltip.
+  const tipId = useId();
   const release = () => {
     window.clearTimeout(held.current.timer);
     held.current.timer = undefined;
   };
   const button = (
     <Button
+      aria-describedby={press.tip === undefined ? undefined : tipId}
       // On a narrow card Accept and Merge share the row; the quiet press takes a line of its own.
       className={press.look === "quiet" ? "@max-md:basis-full" : "@max-md:flex-1"}
       disabled={disabled}
@@ -625,7 +628,7 @@ function PathPress({
           return;
         }
         onHover(undefined);
-        onPress(press.act);
+        onPress(press);
       }}
       onFocus={() => onHover(press)}
       onPointerCancel={release}
@@ -652,6 +655,11 @@ function PathPress({
   return (
     <Tooltip disabled={press.tip === undefined}>
       <TooltipTrigger render={button}>{press.label}</TooltipTrigger>
+      {press.tip === undefined ? null : (
+        <span hidden id={tipId}>
+          {press.tip}
+        </span>
+      )}
       <TooltipPopup>{press.tip}</TooltipPopup>
     </Tooltip>
   );
@@ -927,37 +935,60 @@ function PhaseTipBody({ tip }: { readonly tip: PhaseTip }) {
 
 /**
  * The card in its expanded mode, as its sheet draws it under the head: its path at the sheet's
- * scale, `note` under it, then its line grown into `steps`, handed the check the card runs.
+ * scale, `note` under it, then its line grown into `steps`, handed the check the card runs and
+ * the card's own presses (`null`: none), so the reader's step offers what the card does.
  */
 export function ChangeCardExpanded({
   process,
   reader,
   facts,
+  number,
   waits,
+  pressing = false,
   note,
+  onPress,
   steps,
 }: {
   readonly process: WorkProcess;
   readonly reader: ProcessReader;
   readonly facts: ChangeCardFacts;
+  readonly number: number;
   /** HQ asks the reader for its next step: the stop it stands at wears their mark. */
   readonly waits: boolean;
+  /** A press under way, or the sheet cannot write: the presses wait. */
+  readonly pressing?: boolean | undefined;
   readonly note?: ReactNode;
-  readonly steps: (run: ChangeCardModel["run"]) => ReactNode;
+  readonly onPress: (press: ChangeCardPress) => void;
+  readonly steps: (run: ChangeCardModel["run"], presses: ReactNode | null) => ReactNode;
 }) {
   const model = useChangeCard(process, reader, facts);
+  // The press hovered or long-pressed: the arrow and the band say where it takes the card.
+  const [hovered, setHovered] = useState<ChangeCardPress | undefined>(undefined);
+  const presses =
+    model.presses.length === 0 ? null : (
+      <CardPresses
+        at={model.at}
+        disabled={pressing}
+        names={model.tips.map((tip) => tip.name)}
+        number={number}
+        onHover={setHovered}
+        onPress={onPress}
+        presses={model.presses}
+      />
+    );
   return (
     <>
       <Path
         at={model.at}
-        pulse={model.pulse}
+        pulse={model.pulse || pressing}
         size="sheet"
         tips={model.tips}
         tone={model.tone}
+        toward={pressing ? undefined : hovered?.toward}
         waits={waits}
       />
       {note}
-      <div className="min-w-0 pt-2">{steps(model.run)}</div>
+      <div className="min-w-0 pt-2">{steps(model.run, presses)}</div>
     </>
   );
 }

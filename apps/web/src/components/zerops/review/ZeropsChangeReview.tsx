@@ -1770,9 +1770,12 @@ export function ChangeReviewView({
           <ChangeCardExpanded
             facts={cardFacts}
             note={note}
+            number={change.number}
+            onPress={onProcessPress}
+            pressing={writeDisabled || behind}
             process={process}
             reader={reader}
-            steps={(run) => (
+            steps={(run, yours) => (
               <>
                 <ReadWhenBehind behind={behind} read={props.onBehind} />
                 <ProcessLine
@@ -1782,6 +1785,7 @@ export function ChangeReviewView({
                   reader={reader}
                   run={run}
                   writing={writeDisabled || behind}
+                  yours={yours}
                 />
               </>
             )}
