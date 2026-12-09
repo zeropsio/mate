@@ -23,7 +23,7 @@ import { workStep } from "../../../zerops/work/workStep.ts";
 import { workTitleOf } from "../../../zerops/work/workTitle.ts";
 import { draftAtWork } from "../../../zerops/work/turnSubject.ts";
 import type { WorkRungTone } from "../../../zerops/work/workLadder.ts";
-import { releaseMeterOf } from "../../../zerops/work/releaseSteps.ts";
+import { releaseMeter, rolloutStepsOf } from "../../../zerops/work/releaseSteps.ts";
 import { hqAppsScope, placementsScope } from "../../families/hqNavigation.ts";
 import type { Projection } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
@@ -89,7 +89,7 @@ export const changePlacement: Projection<ChangePlacementKey, ChangePlacement> = 
 
 /**
  * The application's next release as its Work answer plans it, and how far it is on its way as its
- * steps stand in Production (`releaseMeterOf`): the tag a merged change goes out in. Holds the
+ * steps stand in Production as HQ says them (`releaseMeter`): the tag a merged change goes out in. Holds the
  * application's Work while drawn.
  */
 export const nextRelease: Projection<
@@ -101,9 +101,12 @@ export const nextRelease: Projection<
   derive: (read, key) => {
     const release = appWork.derive(read, key).answer?.release;
     const inFlight = release?.inFlight ?? null;
-    // The next release's steps in production while it is on its way: a merged change's line measures it.
-    const jobs = inFlight === null ? [] : (productionPlace.derive(read, key)?.jobs ?? []);
-    return { release, meter: releaseMeterOf(jobs, inFlight) };
+    // HQ's steps of the next release in production while it is on its way: a merged change's line measures it.
+    const steps =
+      inFlight === null
+        ? undefined
+        : rolloutStepsOf(productionPlace.derive(read, key)?.release, inFlight);
+    return { release, meter: releaseMeter(steps) };
   },
   equals: sameValue,
   demand: (_read, { appId }) => [{ family: "hqAppWork", ownerId: appId }],

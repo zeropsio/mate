@@ -73,8 +73,8 @@ import type {
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
-  releaseStepFacts,
-  type ReleaseStepFact,
+  RELEASE_STEPS_AHEAD,
+  rolloutStepsOf,
 } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { ProcessLine, StepPress } from "../process/ProcessLine";
 import { WorkCardSheet, type WorkSheetMenuItem } from "./WorkSheet";
@@ -91,7 +91,7 @@ import {
 import { DeployLogDetails } from "../ZeropsDeployLog";
 import { Loading } from "~/components/ui/loading";
 import { Skeleton } from "~/components/ui/skeleton";
-import type { ReleaseServicePlan } from "@t3tools/shared/hqRelease";
+import type { ReleaseServicePlan, ReleaseStep } from "@t3tools/shared/hqRelease";
 
 import { useFixMates } from "~/zerops/fixMates";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
@@ -138,9 +138,8 @@ import { useReleaseSteps, ZeropsReleaseSteps } from "./ZeropsReleaseSteps";
 import {
   inProductionWords,
   releaseNoteSaid,
-  releasePlanned,
+  releaseDeploys,
   releaseProcessOf,
-  releaseProgressJobs,
   RELEASE_SHEET_WORDS,
   releaseStopReason,
   valuesHoldWords,
@@ -779,6 +778,7 @@ function ReleaseData({
           plan.again();
         }}
         progress={progress}
+        steps={rolloutStepsOf(production?.release, follows.tag)}
         started={{ at: follows.tagged?.taggedAt, by: startedBy }}
         logOf={(service) => {
           const job = jobs.find((entry) => entry.service === service)?.job;
@@ -1047,14 +1047,14 @@ export interface ReleaseReviewViewProps {
   readonly onRetryServicePlan?: () => void;
   /** What HQ does in production for the release, as its jobs there stand. */
   readonly progress?: ReleaseProgress | undefined;
+  /**
+   * HQ's steps of the release in production (`ReleaseRollout.steps`), once production's rollout
+   * is this release's; none before.
+   */
+  readonly steps?: ReadonlyArray<ReleaseStep> | undefined;
   /** When the release on its way was made, and who asked for it: "you", or a person's name. */
   readonly started?:
-    | {
-        readonly at: string | undefined;
-        readonly by: string | undefined;
-        /** When the tab that pressed saw it live; none for a tab that did not press. */
-        readonly liveAt?: string | undefined;
-      }
+    | { readonly at: string | undefined; readonly by: string | undefined }
     | undefined;
   /** A service's deploy log, once its job has one. */
   readonly logOf?: ((service: string) => ReleaseStepLog | undefined) | undefined;
@@ -1573,8 +1573,12 @@ function ChangeVersion({ onPress }: { readonly onPress: () => void }) {
   );
 }
 
-/** The step a release stopped on: the one that failed, or the first HQ ended before it was done. */
-type StoppedStep = Extract<ReleaseStepFact, { readonly kind: "create" | "deploy" }>;
+/** The step a release stopped on, as HQ says it failed, with the service and reason its job recorded. */
+interface StoppedStep {
+  readonly name: ReleaseStep["name"];
+  readonly service: string | undefined;
+  readonly reason: string | undefined;
+}
 
 /**
  * A release's sheet, a roll back's alike, in the work card's anatomy: its title names the version;
@@ -1587,8 +1591,12 @@ function ReleaseSheet(props: {
   readonly tag: string;
   readonly outcome: ReleaseOutcome;
   readonly replaces: ReleaseReplaces;
-  /** Its steps after the press; none where a repository takes it over. */
-  readonly steps: ReadonlyArray<ReleaseStepFact>;
+  /** HQ's steps of it in production (`ReleaseRollout.steps`). */
+  readonly steps: ReadonlyArray<ReleaseStep>;
+  /** Where production answers, without its scheme. */
+  readonly host?: string | undefined;
+  /** The service whose job failed it, where HQ recorded one. */
+  readonly failedService?: string | undefined;
   readonly released: { readonly by: ProcessPerson; readonly at: string } | undefined;
   /** Whom its first step waits on, where the reader may not release (`PROCESS_STEP.releaser`). */
   readonly releaser: string | undefined;
@@ -1621,6 +1629,7 @@ function ReleaseSheet(props: {
     outcome: props.outcome,
     replaces: props.replaces,
     steps: props.steps,
+    host: props.host,
     released: props.released,
     mayRelease: props.releaser === undefined && props.nothing === undefined,
     releaser: props.releaser,
@@ -1628,9 +1637,11 @@ function ReleaseSheet(props: {
     fixer: { id: props.fixer ?? "", name: props.fixer ?? "", tint: "slate" },
     why: props.why,
   });
-  const stopped = process.steps.find(
-    (step): step is StoppedStep => step.kind !== "live" && step.state === "failed",
-  );
+  const failedStep = process.steps.find((step) => step.state === "failed");
+  const stopped: StoppedStep | undefined =
+    failedStep === undefined
+      ? undefined
+      : { name: failedStep.name, service: props.failedService, reason: process.cause };
   const presses = props.presses(stopped);
   const onPress = (press: ProcessPress) => props.onPress(press, stopped);
   const title = RELEASE_SHEET_WORDS.title(
@@ -1690,8 +1701,8 @@ function ReleaseSheet(props: {
 /**
  * A release to a Zerops production, from its offer to live, as a change's sheet is drawn: its
  * title, then its steps in the card's line (`ProcessLine`) — the reader's face with Release where
- * the step is theirs, whoever may release where it is not, a deploy per service and production
- * answering — ticking in place once pressed, and ending live or stopped at the step that failed
+ * the step is theirs, whoever may release where it is not, then HQ's steps of it in production
+ * (build, deploy, check, live) — ticking in place once pressed, and ending live or stopped at the step that failed
  * with its way out; one line under them says why the press is held or what stopped. Under the
  * rule, What goes out, open. The sheet holds its ready size while it reads: the press stands
  * held, HQ's wait beside it.
@@ -1743,18 +1754,10 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   const fix = problemsFix(problems ?? NO_PROBLEMS) ?? model.verdict.fix;
 
   const open = props.production?.addresses[0];
-  const liveAt =
-    props.started?.liveAt ??
-    newestEnd(props.progress) ??
-    (outcome.kind === "released" ? outcome.at : undefined);
-  const facts = releaseStepFacts({
-    jobs: releaseProgressJobs(props.progress),
-    planned: releasePlanned(plan, services),
-    live: outcome.kind === "released",
-    host: open?.host,
-    liveAt,
-    nowMs: props.now,
-  });
+  // HQ's steps once production's rollout is this release's; before, each is still to come.
+  const steps =
+    props.steps ?? (offered || outcome.kind === "releasing" ? RELEASE_STEPS_AHEAD : NO_STEPS);
+  const stopReason = releaseStopReason(props.progress);
   const vaultReading = offered && props.gate.allowed && props.values?.state === "reading";
   // What production's vault lacks is added first: the release waits on each, named.
   const values = props.values?.state === "known" ? props.values : undefined;
@@ -1785,7 +1788,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   const onRenew = props.keyRenewal?.onRenew;
   const fixProblem = (stoppedAt: StoppedStep | undefined): FixProblem =>
     fix?.problem ?? {
-      what: `Production's release ${tag} failed${stoppedAt === undefined ? "" : ` at ${stoppedAt.service}`}.`,
+      what: `Production's release ${tag} failed${stoppedAt?.service === undefined ? "" : ` at ${stoppedAt.service}`}.`,
       ...(stoppedAt?.reason === undefined ? {} : { error: stoppedAt.reason }),
       ask: "Find out why, fix it, and release again.",
     };
@@ -1798,7 +1801,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         ? [
             { act: "release-again", ...PROCESS_PRESS.releaseAgain, look: "primary" },
             { act: "ask-to-fix", ...PROCESS_PRESS.askToFix(props.fixer ?? ""), look: "quiet" },
-            ...(stoppedAt !== undefined && props.logOf?.(stoppedAt.service) !== undefined
+            ...(stoppedAt?.service !== undefined && props.logOf?.(stoppedAt.service) !== undefined
               ? [{ act: "open-log" as const, ...PROCESS_PRESS.openLog, look: "quiet" as const }]
               : []),
           ]
@@ -1815,9 +1818,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         props.onFix(fixProblem(stoppedAt));
         return;
       case "open-log":
-        setLogShown((shown) =>
-          shown === undefined && stoppedAt !== undefined ? stoppedAt.service : undefined,
-        );
+        setLogShown((shown) => (shown === undefined ? stoppedAt?.service : undefined));
         return;
       default:
         return;
@@ -1866,12 +1867,15 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   const answer = useReviewDeploys(press);
   const answerNote = releaseNoteSaid({
     note: answer === undefined ? undefined : deployAnswerSaid(answer).note,
-    stopped: releaseStopReason(props.progress),
+    stopped: stopReason,
     reasonGone: renewal.kind === "renewed",
     environmentName: props.environmentName,
   });
   const shown = allRows ? rows : rows.slice(0, ROWS_SHOWN);
-  const deployed = new Set(facts.flatMap((step) => (step.kind === "deploy" ? [step.service] : [])));
+  const deployed = new Set([
+    ...releaseDeploys(plan, services),
+    ...(props.progress?.deploys ?? []).map((deploy) => deploy.service),
+  ]);
   // While it releases, a service it redeploys is deploying — its step says so — and what it ran
   // is no fact to be unable to tell.
   const untold =
@@ -1970,10 +1974,15 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       }
       releaser={releaser}
       replaces={props.replaces}
-      steps={facts}
+      failedService={
+        props.progress?.deploys.find((job) => job.state === "failed" || job.state === "refused")
+          ?.service
+      }
+      host={open?.host}
+      steps={steps}
       tag={tag}
       titleId={props.titleId}
-      why={stops ? model.verdict.why : undefined}
+      why={stops ? (stopReason ?? model.verdict.why) : undefined}
       writing={offered && !mayRelease}
     >
       {!listsOut ? null : (
@@ -2021,17 +2030,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
 
 const NO_PROBLEMS: ReadonlyArray<HqProblem> = [];
 const NO_VALUES: ReadonlyArray<ReleaseValueStep> = [];
-
-/** When the last of the release's deploys ended: when production took it. */
-function newestEnd(progress: ReleaseProgress | undefined): string | undefined {
-  let newest: string | undefined;
-  for (const deploy of progress === undefined ? [] : progress.deploys) {
-    if (deploy.state !== "live" || deploy.endedAt === null) continue;
-    if (newest === undefined || Date.parse(deploy.endedAt) > Date.parse(newest))
-      newest = deploy.endedAt;
-  }
-  return newest;
-}
+const NO_STEPS: ReadonlyArray<ReleaseStep> = [];
 
 /**
  * A release delivered to a branch of a repository: Mate's push is the hand-over, and what happens
@@ -2185,8 +2184,6 @@ function GitReleaseView(
     </ReleaseSheet>
   );
 }
-
-const NO_STEPS: ReadonlyArray<ReleaseStepFact> = [];
 
 /** A roll back's list as HQ compared it: its rows and how many move, or why that is not known. */
 export type RollbackList =
@@ -2439,6 +2436,10 @@ function RollbackData({
       outcome={outcome}
       press={press}
       services={rollbackServices({ entries: earlier?.entries ?? NO_ENTRIES, runs })}
+      steps={rolloutStepsOf(
+        flow.environmentInputs.find((entry) => entry.tier === "production")?.release,
+        followed,
+      )}
       tag={tag}
       titleId={titleId}
       untold={lists.untold}
@@ -2462,6 +2463,11 @@ export interface RollbackReviewViewProps {
   readonly nextTag: string;
   readonly live: string | undefined;
   readonly services: ReadonlyArray<string>;
+  /**
+   * HQ's steps of the roll back in production (`ReleaseRollout.steps`), once production's rollout
+   * is the release it made; none before.
+   */
+  readonly steps?: ReadonlyArray<ReleaseStep> | undefined;
   /** Each service and the commit it goes back to, its code where its repository is known. */
   readonly where: ReadonlyArray<{
     readonly service: string;
@@ -2546,8 +2552,8 @@ function RollbackListSection({
 
 /**
  * A roll back, as a release's sheet is drawn: its title names the version production goes back
- * to; its steps are the reader's Roll back (or whoever may), a deploy per service from what runs
- * now, and production answering. Under the rule, what leaves production and what comes back, then
+ * to; its steps are the reader's Roll back (or whoever may), then HQ's steps of it in production
+ * (`ReleaseRollout.steps`). Under the rule, what leaves production and what comes back, then
  * Where, folded: the commit each service goes back to.
  */
 export function RollbackReviewView(props: RollbackReviewViewProps) {
@@ -2575,12 +2581,8 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
   const untold = props.untold.filter((service) => !answered.has(service));
   const releaser = props.permission?.allowed === false ? PROCESS_STEP.releaser(false) : undefined;
   const pressed = press.kind === "running" || press.kind === "done";
-  // HQ's jobs of the roll back's tag, from the press's answer, on the services it moves.
-  const jobs = (answer?.jobs ?? []).flatMap((job) =>
-    job.service === null || !props.services.includes(job.service)
-      ? []
-      : [{ kind: job.kind, service: job.service, state: job.state, reason: job.reason }],
-  );
+  const outcome =
+    pressed && props.outcome.kind === "offered" ? { kind: "releasing" as const } : props.outcome;
   // Its press is the roll back's own, in its words; a roll back that stopped is asked of its Mate.
   const presses: ReadonlyArray<ProcessPress> =
     model.primary !== undefined && !pressed
@@ -2607,7 +2609,7 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
         if (pressedOne.act === "release") props.onRollBack();
         if (pressedOne.act === "ask-to-fix" && fix !== undefined) props.onFix?.(fix.problem);
       }}
-      outcome={pressed && props.outcome.kind === "offered" ? { kind: "releasing" } : props.outcome}
+      outcome={outcome}
       presses={() => presses}
       reader={reader}
       released={pressed ? { by: reader.person, at: new Date(props.now).toISOString() } : undefined}
@@ -2616,12 +2618,12 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
         props.live === undefined ? { kind: "unnamed" } : { kind: "release", tag: props.live }
       }
       rollback
-      steps={releaseStepFacts({
-        jobs,
-        planned: { creates: [], deploys: props.services },
-        live: props.outcome.kind === "released",
-        nowMs: props.now,
-      })}
+      steps={
+        props.steps ??
+        (outcome.kind === "offered" || outcome.kind === "releasing"
+          ? RELEASE_STEPS_AHEAD
+          : NO_STEPS)
+      }
       tag={tag}
       titleId={props.titleId}
       why={props.outcome.kind === "failed" ? model.verdict.why : undefined}

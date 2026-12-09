@@ -337,10 +337,10 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "release steps",
     owner: [`${RUNTIME}/work/releaseSteps.ts`],
-    answer: ["releaseStepFacts", "releaseMeterOf", "releaseJobsOf"],
+    answer: ["rolloutStepsOf", "releaseMeter", "RELEASE_STEPS_AHEAD"],
     derive: [],
     restricted: ["releaseSteps"],
-    read: "`releaseStepFacts` or `releaseMeterOf` from `@t3tools/client-runtime/zerops/work/releaseSteps`",
+    read: "HQ's `ReleaseRollout.steps` through `rolloutStepsOf` or `releaseMeter` from `@t3tools/client-runtime/zerops/work/releaseSteps`",
   },
   {
     concept: "browser-stored state",

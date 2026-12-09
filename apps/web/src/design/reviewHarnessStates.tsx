@@ -36,6 +36,7 @@ import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import { type HqJob, mergeLimitWords } from "@t3tools/client-runtime/zerops/hq";
 import type { CrewTask } from "@t3tools/contracts";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import type { ReleaseStep } from "@t3tools/shared/hqRelease";
 import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type {
   ChangeCommit,
@@ -1830,6 +1831,22 @@ interface ReleaseSheet {
   };
 }
 
+/** HQ's steps of the release in production (`ReleaseRollout.steps`): build, deploy, check, live. */
+const hqSteps = (
+  states: readonly [
+    ReleaseStep["state"],
+    ReleaseStep["state"],
+    ReleaseStep["state"],
+    ReleaseStep["state"],
+  ],
+  at: string | null = null,
+): ReadonlyArray<ReleaseStep> =>
+  (["build", "deploy", "check", "live"] as const).map((name, index) => {
+    const state = states[index] ?? "next";
+    const dated = state === "failed" || (states[3] === "done" && index >= 2);
+    return { name, state, at: dated ? at : null };
+  });
+
 const RUNNING_JOBS = [job57("app", "building"), job57("api", "queued")];
 const FAILED_JOBS = [
   job57("app", "failed", {
@@ -2118,6 +2135,7 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
       outcome: { kind: "releasing" },
       press: { kind: "done" },
       over: {
+        steps: hqSteps(["now", "next", "next", "next"]),
         ...APP_ALONE,
         servicePlan: CREATION_PLAN,
         started: { at: secondsAgo(100), by: "you" },
@@ -2132,6 +2150,7 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
       outcome: { kind: "releasing" },
       press: { kind: "done" },
       over: {
+        steps: hqSteps(["now", "next", "next", "next"]),
         ...APP_ALONE,
         servicePlan: CREATION_PLAN,
         progress: {
@@ -2152,6 +2171,7 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
       outcome: { kind: "failed", detail: "Its production deploy failed", services: [] },
       press: { kind: "done" },
       over: {
+        steps: hqSteps(["failed", "next", "next", "next"], secondsAgo(65)),
         ...APP_ALONE,
         servicePlan: CREATION_PLAN,
         progress: {
@@ -2172,6 +2192,7 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
       outcome: { kind: "failed", detail: "Its production deploy failed", services: [] },
       press: { kind: "done" },
       over: {
+        steps: hqSteps(["failed", "next", "next", "next"], secondsAgo(65)),
         ...APP_ALONE,
         servicePlan: CREATION_PLAN,
         progress: {
@@ -2206,6 +2227,7 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
       outcome: { kind: "releasing" },
       press: { kind: "done" },
       over: {
+        steps: hqSteps(["now", "next", "next", "next"]),
         ...KEY_RELEASE,
         started: { at: secondsAgo(15), by: "you" },
         progress: { creation: undefined, deploys: KEY_DEPLOYS },
@@ -2218,6 +2240,7 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
     props: {
       outcome: { kind: "failed", detail: "Its production deploy failed", services: ["shop"] },
       over: {
+        steps: hqSteps(["failed", "next", "next", "next"], minutesAgo(41.7)),
         ...KEY_RELEASE,
         started: { at: minutesAgo(42), by: "Dana" },
         progress: {
@@ -2244,7 +2267,11 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
         }),
         jobs: FAILED_JOBS,
       }),
-      over: { progress: progressOfJobs(FAILED_JOBS), onReviewNew: noop },
+      over: {
+        steps: hqSteps(["failed", "next", "next", "next"], minutesAgo(2)),
+        progress: progressOfJobs(FAILED_JOBS),
+        onReviewNew: noop,
+      },
     },
   },
   {
@@ -2254,6 +2281,7 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
       outcome: { kind: "failed", detail: "The deploy of app failed", services: ["app"] },
       press: { kind: "done" },
       over: {
+        steps: hqSteps(["failed", "next", "next", "next"], secondsAgo(40)),
         environmentName: KEY_ENVIRONMENT,
         keyRenewal: { run: { kind: "none" }, onRenew: noop },
         progress: {
@@ -2280,6 +2308,7 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
       outcome: derived57({ tagged: tagged57(), jobs: RUNNING_JOBS }),
       press: { kind: "done" },
       over: {
+        steps: hqSteps(["now", "next", "next", "next"]),
         progress: progressOfJobs(RUNNING_JOBS),
         started: { at: minutesAgo(1.2), by: "Dana" },
       },
@@ -2296,6 +2325,7 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
       },
       press: { kind: "done" },
       over: {
+        steps: hqSteps(["now", "next", "next", "next"]),
         started: { at: secondsAgo(250), by: "you" },
         progress: {
           creation: undefined,
@@ -2314,6 +2344,7 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
       outcome: { kind: "released", at: minutesAgo(3) },
       press: { kind: "done" },
       over: {
+        steps: hqSteps(["done", "done", "done", "done"], secondsAgo(188)),
         ...APP_ALONE,
         servicePlan: CREATION_PLAN,
         started: { at: secondsAgo(422), by: "you" },
@@ -2335,6 +2366,7 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
         at: minutesAgo(2),
       },
       press: { kind: "done" },
+      over: { steps: hqSteps(["done", "failed", "next", "next"], minutesAgo(2)) },
     },
   },
   {
@@ -2349,7 +2381,11 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
         jobs: FAILED_JOBS,
       }),
       press: { kind: "done" },
-      over: { progress: progressOfJobs(FAILED_JOBS), onReviewNew: noop },
+      over: {
+        steps: hqSteps(["failed", "next", "next", "next"], minutesAgo(2)),
+        progress: progressOfJobs(FAILED_JOBS),
+        onReviewNew: noop,
+      },
     },
   },
   {
@@ -2364,6 +2400,7 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
       },
       press: { kind: "done" },
       over: {
+        steps: hqSteps(["failed", "next", "next", "next"], secondsAgo(40)),
         fixer: undefined,
         onReviewNew: noop,
         progress: {
@@ -2392,6 +2429,7 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
         },
       }),
       press: { kind: "done" },
+      over: { steps: hqSteps(["done", "done", "done", "failed"], minutesAgo(3)) },
     },
   },
   {
@@ -2404,6 +2442,7 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
         stalled: { tag: "v0.1.57", at: minutesAgo(3), reasons: [] },
       }),
       press: { kind: "done" },
+      over: { steps: hqSteps(["done", "done", "done", "failed"], minutesAgo(3)) },
     },
   },
   {

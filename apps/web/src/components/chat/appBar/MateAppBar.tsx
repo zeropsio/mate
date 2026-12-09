@@ -28,7 +28,7 @@ import {
   type MateBarCrewInput,
   type MateBarRow,
 } from "@t3tools/client-runtime/zerops/mateBar";
-import { releaseMeterOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
+import { releaseMeter, rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import {
   draftMark,
   draftMarks,
@@ -358,7 +358,7 @@ function useProjectParts(groupId: string | null) {
       failed: offer.failed !== undefined,
       carries: offer.carries ?? 0,
       tag: offer.inFlight ?? offer.tag ?? null,
-      progress: releaseMeterOf(production?.jobs ?? [], offer.inFlight ?? null),
+      progress: releaseMeter(rolloutStepsOf(production?.release, offer.inFlight)),
     },
     onBoard: () => {
       if (groupId === null) return;

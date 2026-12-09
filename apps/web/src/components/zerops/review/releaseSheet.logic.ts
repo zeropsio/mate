@@ -1,7 +1,7 @@
 /**
  * What a release's sheet says: its title and marks, the values production lacks, and the facts its
- * steps draw (`releaseProcessOf`) — the plan before the press and HQ's jobs after it, as
- * `releaseStepFacts` reads them.
+ * steps draw (`releaseProcessOf`) — HQ's steps of the release's rollout
+ * (`ReleaseRollout.steps`).
  *
  * Pure: no DOM, no clock.
  */
@@ -11,13 +11,12 @@ import type {
   ReleaseReplaces,
 } from "@t3tools/client-runtime/zerops";
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
-import type { ReleaseServicePlan } from "@t3tools/shared/hqRelease";
+import type { ReleaseServicePlan, ReleaseStep } from "@t3tools/shared/hqRelease";
 import type {
   ProcessMate,
   ProcessPerson,
   ReleaseProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
-import type { ReleaseJob, ReleaseStepFact } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 
 import type { KeyRenewal } from "~/zerops/renewDeployKey.logic";
 
@@ -36,16 +35,6 @@ export function wordsNaming(sentence: string): Words {
     .split(VERSION)
     .filter((part) => part !== "")
     .map((part) => (VERSION.test(part) ? code(part.replace(/\.$/u, "")) : part));
-}
-
-/** A service HQ's plan creates: its settings, and HQ's words for its cost. */
-type CreateOperation = Extract<ReleaseServicePlan["operations"][number], { kind: "create" }>;
-
-/** The services a plan creates, in HQ's order. */
-function planCreations(plan: ReleaseServicePlan | undefined): ReadonlyArray<CreateOperation> {
-  return plan === undefined
-    ? []
-    : plan.operations.flatMap((operation) => (operation.kind === "create" ? [operation] : []));
 }
 
 /** The services a plan deploys to, in HQ's order. */
@@ -197,65 +186,27 @@ export function valueStepWords(step: ReleaseValueStep): {
   };
 }
 
-/** What a release creates and deploys before its press: HQ's plan, else the services it moves. */
-export function releasePlanned(
+/** The services a release deploys to: HQ's plan, else the services it moves. */
+export function releaseDeploys(
   plan: ReleaseServicePlan | undefined,
   services: ReadonlyArray<string>,
-): { readonly creates: ReadonlyArray<string>; readonly deploys: ReadonlyArray<string> } {
+): ReadonlyArray<string> {
   const deploys = planDeploys(plan);
-  return {
-    creates: planCreations(plan).map((operation) => operation.service),
-    deploys: deploys.length > 0 ? deploys : services,
-  };
-}
-
-const CREATION_JOB: Record<ReleaseCreation["state"], ReleaseJob["state"]> = {
-  creating: "building",
-  created: "live",
-  failed: "failed",
-};
-
-/** HQ's jobs for the release, as its sheet follows them, in the shape its steps read (`releaseStepFacts`). */
-export function releaseProgressJobs(
-  progress: ReleaseProgress | undefined,
-): ReadonlyArray<ReleaseJob> {
-  if (progress === undefined) return [];
-  const { creation } = progress;
-  return [
-    ...(creation === undefined
-      ? []
-      : [
-          {
-            kind: "delta" as const,
-            service: null,
-            services: creation.services,
-            state: creation.refused === true ? ("refused" as const) : CREATION_JOB[creation.state],
-            at: creation.at,
-            endedAt: creation.endedAt,
-            reason: creation.reason,
-          },
-        ]),
-    ...progress.deploys.map((deploy) => ({
-      kind: "deploy" as const,
-      service: deploy.service,
-      state: deploy.state,
-      at: deploy.at,
-      endedAt: deploy.endedAt,
-      reason: deploy.reason,
-    })),
-  ];
+  return deploys.length > 0 ? deploys : services;
 }
 
 /**
  * The release as its sheet's steps read it: offered, on its way, live or stopped, who
- * pressed it, and its steps (`releaseStepFacts`). A release that stopped with no step failed —
- * HQ ended it, or could not tell how it ended — stops on its first step not done, in HQ's words.
+ * pressed it, and HQ's steps of it in production (`ReleaseRollout.steps`); a step that failed
+ * says why in HQ's words.
  */
 export function releaseProcessOf(input: {
   readonly tag: string;
   readonly outcome: ReleaseOutcome;
   readonly replaces: ReleaseReplaces;
-  readonly steps: ReadonlyArray<ReleaseStepFact>;
+  readonly steps: ReadonlyArray<ReleaseStep>;
+  /** Where production answers, without its scheme. */
+  readonly host?: string | undefined;
   readonly released: { readonly by: ProcessPerson; readonly at: string } | undefined;
   readonly mayRelease: boolean;
   /** Who may release, where the reader may not (`PROCESS_STEP.releaser`). */
@@ -263,7 +214,7 @@ export function releaseProcessOf(input: {
   /** A roll back: its first step is named so. */
   readonly rollback?: boolean | undefined;
   readonly fixer: ProcessMate;
-  /** Why it stopped, where no step says it. */
+  /** Why it stopped: HQ's reason on what failed, else the release's own. */
   readonly why: string | undefined;
 }): ReleaseProcess {
   const { outcome } = input;
@@ -275,10 +226,6 @@ export function releaseProcessOf(input: {
         : outcome.kind === "released"
           ? "live"
           : "failed";
-  const stopsAt =
-    at === "failed" && !input.steps.some((step) => step.kind !== "live" && step.state === "failed")
-      ? input.steps.find((step) => step.kind !== "live" && step.state !== "done")
-      : undefined;
   return {
     process: "release",
     tag: input.tag,
@@ -289,14 +236,9 @@ export function releaseProcessOf(input: {
     ...(input.releaser === undefined ? {} : { releaser: input.releaser }),
     ...(input.rollback === true ? { rollback: true } : {}),
     fixer: input.fixer,
-    steps:
-      stopsAt === undefined
-        ? input.steps
-        : input.steps.map((step) =>
-            step === stopsAt && step.kind !== "live"
-              ? { ...step, state: "failed" as const, reason: step.reason ?? input.why }
-              : step,
-          ),
+    steps: input.steps,
+    ...(input.host === undefined ? {} : { host: input.host }),
+    ...(input.why === undefined ? {} : { cause: input.why }),
   };
 }
 

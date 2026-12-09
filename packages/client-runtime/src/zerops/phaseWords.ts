@@ -274,24 +274,19 @@ export const PROCESS_STEP_WORDS = {
   releaseFailed: "Release failed",
   goesOut: (tag: string) => `Goes out in ${tag}`,
   liveIn: (tag: string) => `Live in ${tag}`,
+  /** A release HQ ended without production running it, no step of it failed. */
+  notLive: "Not live",
   liveAt: (host: string | undefined) =>
     host === undefined ? "Live in production" : `Live at ${host}`,
-  create: (service: string, state: "queued" | "running" | "done" | "failed") =>
-    state === "done"
-      ? `Created ${service}`
-      : state === "running"
-        ? `Creating ${service}`
-        : state === "failed"
-          ? `Create ${service} failed`
-          : `Create ${service}`,
-  deploy: (service: string, state: "queued" | "running" | "done" | "failed") =>
-    state === "done"
-      ? `Deployed ${service}`
-      : state === "running"
-        ? `Deploying ${service}`
-        : state === "failed"
-          ? `Deploy ${service} failed`
-          : `Deploy ${service}`,
+  /** A release's step in production before it answers, as HQ names it (`ReleaseStep`). */
+  rolloutStep: (name: "build" | "deploy" | "check", state: "done" | "now" | "next" | "failed") =>
+    ROLLOUT_STEP_WORDS[name][state],
+} as const;
+
+const ROLLOUT_STEP_WORDS = {
+  build: { next: "Build", now: "Building", done: "Built", failed: "Build failed" },
+  deploy: { next: "Deploy", now: "Deploying", done: "Deployed", failed: "Deploy failed" },
+  check: { next: "Check it runs", now: "Checking it runs", done: "Runs", failed: "Check failed" },
 } as const;
 
 /** The steps' own presses, each with what happens on click. */

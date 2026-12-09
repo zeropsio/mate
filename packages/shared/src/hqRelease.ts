@@ -143,6 +143,20 @@ export const ReleaseListResponse = Schema.Struct({ releases: Schema.Array(Releas
 export type ReleaseListResponse = typeof ReleaseListResponse.Type;
 
 /**
+ * One step of a release's rollout in its production, as HQ derives it from the rollout's jobs
+ * there: `build` (HQ preparing and uploading, Zerops building, services created), `deploy`, `check`
+ * (HQ verifying the service runs the version) and `live`, in that order. `at` is a failed step's
+ * first failing job end, and a landed rollout's `check` and `live` end, a failed `live` end; else
+ * `null`.
+ */
+export const ReleaseStep = Schema.Struct({
+  name: Schema.Literals(["build", "deploy", "check", "live"]),
+  state: Schema.Literals(["done", "now", "next", "failed"]),
+  at: Schema.NullOr(Schema.String),
+});
+export type ReleaseStep = typeof ReleaseStep.Type;
+
+/**
  * Where HQ's deploy of an application's newest release — by version, approved — stands in one
  * production environment, as its structure streams it beside the environment: derived from the
  * release's rollout and its jobs there, never stored. Planned once a leading Core asked for its
@@ -197,6 +211,12 @@ export const ReleaseRollout = Schema.Struct({
       }),
     ),
   ),
+  /**
+   * Its steps there (`ReleaseStep`), every one `next` before it is planned; none for a Git
+   * production or a release without a rollout. Absent from a recording made before HQ said so:
+   * not known.
+   */
+  steps: Schema.optionalKey(Schema.Array(ReleaseStep)),
 }).check(Schema.makeFilter((value) => releaseTargetMatches({ ...value, entries: [] })));
 export type ReleaseRollout = typeof ReleaseRollout.Type;
 

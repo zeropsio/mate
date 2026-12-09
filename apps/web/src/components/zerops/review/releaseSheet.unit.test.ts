@@ -8,10 +8,10 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { releaseStepFacts } from "@t3tools/client-runtime/zerops/work/releaseSteps";
+import { rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { rollbackCommitFacts } from "../../../design/rollback.fixtures";
 import { historyReleases } from "../projects/projectHistory.logic.ts";
-import { releasePlanned, releaseProcessOf, releaseProgressJobs } from "./releaseSheet.logic.ts";
+import { releaseProcessOf, releaseStopReason } from "./releaseSheet.logic.ts";
 import { RollbackReviewView } from "./ZeropsReleaseReview.tsx";
 
 // witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx |         props.live === undefined ? { kind: "unnamed" } : { kind: "release", tag: props.live } →         props.live === undefined ? { kind: "unnamed" } : { kind: "release", tag: props.where[0]?.line ?? props.live }
@@ -89,6 +89,12 @@ it("RV45: One release stopped at a service's deploy names that service and HQ's 
           endedAt: api.endedAt,
           leftOut: [],
           failed: [{ service: "api", sha, job: api.id, state: "failed" as const, reason: words }],
+          steps: [
+            { name: "build" as const, state: "done" as const, at: null },
+            { name: "deploy" as const, state: "failed" as const, at: api.endedAt },
+            { name: "check" as const, state: "next" as const, at: null },
+            { name: "live" as const, state: "next" as const, at: null },
+          ],
         },
       },
     ],
@@ -102,19 +108,16 @@ it("RV45: One release stopped at a service's deploy names that service and HQ's 
     tag,
     clockMs: Date.parse("2026-12-06T16:40:00Z"),
   });
-  const steps = releaseStepFacts({
-    jobs: releaseProgressJobs({
-      creation: undefined,
-      deploys: [web, api].map((job) => ({
-        service: job.service ?? "",
-        state: job.state,
-        reason: job.reason ?? undefined,
-        at: job.at,
-        endedAt: job.endedAt,
-      })),
-    }),
-    planned: releasePlanned(undefined, ["web", "api"]),
-    live: false,
+  const steps = rolloutStepsOf(reads.environmentInputs[0]?.release, tag) ?? [];
+  const why = releaseStopReason({
+    creation: undefined,
+    deploys: [web, api].map((job) => ({
+      service: job.service ?? "",
+      state: job.state,
+      reason: job.reason ?? undefined,
+      at: job.at,
+      endedAt: job.endedAt,
+    })),
   });
   const dana = { id: "dana", name: "Dana" };
   const sheet = processSteps(
@@ -126,7 +129,7 @@ it("RV45: One release stopped at a service's deploy names that service and HQ's 
       released: { by: dana, at: release.taggedAt },
       mayRelease: true,
       fixer: { id: "mira", name: "Mira", tint: "slate" },
-      why: undefined,
+      why,
     }),
     { person: dana, now: 0, clock: () => "" },
   );
@@ -145,6 +148,6 @@ it("RV45: One release stopped at a service's deploy names that service and HQ's 
           ? [[step.key]]
           : [],
     ),
-  ).toEqual([["deploy api", words]]);
+  ).toEqual([["deploy", words]]);
   expect(history).toMatchObject({ state: "deploy-failed", failure: words });
 });

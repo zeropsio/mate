@@ -10,12 +10,12 @@
  * facts, so a step is never implied by a mix of flags.
  */
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import type { ReleaseStep } from "@t3tools/shared/hqRelease";
 import { elapsedWords } from "@t3tools/shared/timeWords";
 
 import { changePressWords } from "../applicationLadder.ts";
 import { baseNote, baseNoteSummary } from "../baseNote.ts";
 import { statusLabel } from "../statusPresentation.ts";
-import type { ReleaseStepFact } from "./releaseSteps.ts";
 import { CREW_PROCESS_WORDS, CREW_ROW_VERBS, crewRowVerbLine } from "../crew/phrases.ts";
 import {
   PLACE_WORDS,
@@ -261,7 +261,12 @@ export interface ReleaseProcess {
   readonly rollback?: boolean | undefined;
   /** The Mate a failure is told to. */
   readonly fixer: ProcessMate;
-  readonly steps: ReadonlyArray<ReleaseStepFact>;
+  /** Its steps in production as HQ says them (`ReleaseRollout.steps`). */
+  readonly steps: ReadonlyArray<ReleaseStep>;
+  /** Where production answers, without its scheme; none where it is not known. */
+  readonly host?: string | undefined;
+  /** Why its failed step failed, in HQ's words, where it said. */
+  readonly cause?: string | undefined;
 }
 
 /** A crew being set up: a working copy per builder, then its first task. */
@@ -921,7 +926,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
 }
 
 /**
- * A release's steps (`releaseStepFacts`) as its sheet draws them, whose head names Production:
+ * A release's steps (HQ's `ReleaseRollout.steps`) as its sheet draws them, whose head names Production:
  * its steps in production name no place of their own.
  */
 function releaseStepViews(
@@ -956,39 +961,43 @@ function releaseStepViews(
         );
   const presser = release.released?.by;
   const rest = release.steps.map((fact): ProcessStepView => {
-    if (fact.kind === "live")
-      return release.at === "live"
-        ? step(fact.id, "done", PROCESS_STEP.liveAt(fact.host), {
-            time: fact.at === undefined ? undefined : reader.clock(fact.at),
-            presses: [{ act: "open-site", ...PROCESS_PRESS.openSite, look: "site" }],
-          })
-        : step(fact.id, "waiting", PROCESS_STEP.liveAt(fact.host));
-    const act = PROCESS_STEP[fact.kind](fact.service, fact.state);
-    // A service it creates goes from nothing: only a deploy moves one version to the next.
-    const moves = fact.kind === "deploy" ? figure : undefined;
-    const time = fact.tookMs === undefined ? undefined : processTook(fact.tookMs);
+    const time = fact.at === null ? undefined : reader.clock(fact.at);
+    const act =
+      fact.name !== "live"
+        ? PROCESS_STEP.rolloutStep(fact.name, fact.state)
+        : fact.state === "failed"
+          ? PROCESS_STEP.notLive
+          : PROCESS_STEP.liveAt(release.host);
     if (fact.state === "failed") {
       // A failed release asks the person who pressed Release.
       const fix = PROCESS_PRESS.askToFix(release.fixer.name);
       if (presser !== undefined && presser.id === reader.person.id)
         return {
           kind: "person",
-          key: fact.id,
+          key: fact.name,
           title: act,
           person: reader.person,
           tone: "failed",
-          cause: fact.reason,
+          cause: release.cause,
           presses: [{ act: "release-again", ...PROCESS_PRESS.releaseAgain, look: "primary" }],
           quiet: [{ act: "ask-to-fix", ...fix, look: "quiet" }],
-          opens: { act: "open-log", ...PROCESS_PRESS.openLog, look: "quiet", target: fact.id },
+          opens: { act: "open-log", ...PROCESS_PRESS.openLog, look: "quiet", target: fact.name },
         };
-      return step(fact.id, "failed", act, { figure: moves, word: statusLabel("failed") });
+      return step(fact.name, "failed", act, { word: statusLabel("failed"), time });
     }
+    if (fact.name === "live")
+      return fact.state === "done"
+        ? step(fact.name, "done", act, {
+            time,
+            presses: [{ act: "open-site", ...PROCESS_PRESS.openSite, look: "site" }],
+          })
+        : step(fact.name, "waiting", act);
     return step(
-      fact.id,
-      fact.state === "done" ? "done" : fact.state === "running" ? "running" : "waiting",
+      fact.name,
+      fact.state === "done" ? "done" : fact.state === "now" ? "running" : "waiting",
       act,
-      { figure: fact.state === "running" ? undefined : moves, time },
+      // Only a deploy moves one version to the next.
+      { figure: fact.name === "deploy" && fact.state !== "now" ? figure : undefined, time },
     );
   });
   return [first, ...rest];

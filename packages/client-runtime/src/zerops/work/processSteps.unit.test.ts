@@ -128,24 +128,21 @@ it("WSA102: A failed release asks the person who pressed Release to release agai
     released: { by: dana, at: "2026-12-06T16:38:00Z" },
     mayRelease: true,
     fixer: lark,
+    host: "plantshop.example",
+    cause: "Health check: no answer after 60 s",
     steps: [
-      { id: "web", kind: "deploy", service: "web", state: "done", tookMs: 104_000 },
-      {
-        id: "api",
-        kind: "deploy",
-        service: "api",
-        state: "failed",
-        reason: "Health check: no answer after 60 s",
-      },
-      { id: "live", kind: "live", host: "plantshop.example" },
+      { name: "build", state: "done", at: null },
+      { name: "deploy", state: "failed", at: "2026-12-06T16:39:44Z" },
+      { name: "check", state: "next", at: null },
+      { name: "live", state: "next", at: null },
     ],
   } as const;
-  const presser = processSteps(release, reader(dana)).steps.find(({ key }) => key === "api");
+  const presser = processSteps(release, reader(dana)).steps.find(({ key }) => key === "deploy");
   expect(presser).toMatchObject({ kind: "person", tone: "failed" });
   expect(presser?.kind === "person" ? presser.presses.map(({ act }) => act) : []).toEqual([
     "release-again",
   ]);
-  const bystander = processSteps(release, reader(rhea)).steps.find(({ key }) => key === "api");
+  const bystander = processSteps(release, reader(rhea)).steps.find(({ key }) => key === "deploy");
   expect(bystander).toMatchObject({ kind: "step", mark: "failed", presses: [] });
 });
 
