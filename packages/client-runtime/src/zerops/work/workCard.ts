@@ -14,7 +14,7 @@ import type { PressContext } from "../applicationLadder.ts";
 import { firstAcceptOf, offeredPressWords } from "./changeReviewOffers.ts";
 import { chatDraftlessWork, type MateWorkLine } from "../mateWork.ts";
 import type { StandingReader } from "../standingReader.ts";
-import { taskWorkStep, taskWorkWord, type TaskStatus } from "./taskWork.ts";
+import { taskWorkStep, taskWorkWord, type TaskAnswered, type TaskStatus } from "./taskWork.ts";
 import { WORK_ASK_PRESSES, type WorkStep } from "./workStep.ts";
 
 import {
@@ -244,8 +244,8 @@ export interface ChapterRecord {
   readonly reach?: HqWorkReach | undefined;
   /** Its brief waits behind the turn under way on its Mate (`nextOnItsMate`). */
   readonly briefQueued?: true;
-  /** Its Mate answered it without a change. */
-  readonly answered?: true;
+  /** Its Mate answered it without a change (`answeredByItsMate`). */
+  readonly answered?: TaskAnswered | undefined;
 }
 
 /** A change's moment as a work card reads it, and whom for (`useChangeMoment`). */
@@ -270,23 +270,25 @@ const RECORD_INK: Readonly<Record<WorkState, Pick<ChapterStanding, "tone" | "pul
 /**
  * Where a task stands by its own record, while no change of it is read: its Work as the one stop
  * engine reads it (`taskWorkStep`), at the stop of its Work state and that stop's word. Its word
- * is its record's own where the record says more: answered without a change (Replied, in its
- * stop's still ink, as the pill and the Board stand it: only HQ's ask of the reader turns a stop
- * amber, and HQ asks nothing of an answered task), failed, or its brief waits its turn (Up next).
- * Work that ended has no stop and says how it ended.
+ * is its record's own where the record says more: answered without a change (Replied, waiting on
+ * the reader where they may mark it done, as the pill and the Board stand it, else in its stop's
+ * still ink), failed, or its brief waits its turn (Up next). Work that ended has no stop and says
+ * how it ended.
  */
 function recordStanding(task: ChapterRecord): ChapterStanding | null {
   const { status } = task;
   if (status === null) return null;
   const step = taskWorkStep(status, task.linkedStanding);
   const stop: WorkStop | null = WORK_PHASE[step.state];
-  const at = (word: string, ink: Pick<ChapterStanding, "tone" | "pulse">): ChapterStanding => ({
-    stop,
-    word,
-    ...ink,
-    waits: false,
-  });
-  if (task.answered === true) return at(WORK_CARD_WORDS.replied, STILL);
+  const at = (
+    word: string,
+    ink: Pick<ChapterStanding, "tone" | "pulse">,
+    waits = false,
+  ): ChapterStanding => ({ stop, word, ...ink, waits });
+  if (task.answered !== undefined)
+    return task.answered.yours
+      ? at(WORK_CARD_WORDS.replied, { tone: "attention", pulse: false }, true)
+      : at(WORK_CARD_WORDS.replied, STILL);
   if (status === "failed") return at(FAILED_WORD, { tone: "failed", pulse: false });
   if (stop === null)
     return at(taskWorkWord(step), status === "done" ? { tone: "ok", pulse: false } : RESTING);

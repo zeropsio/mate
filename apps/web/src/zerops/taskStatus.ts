@@ -12,7 +12,7 @@ import {
   taskWorkWord,
   type TaskStatus,
 } from "@t3tools/client-runtime/zerops/work/taskWork";
-import type { HqAppTask, HqTaskProgressState } from "@t3tools/shared/hqIntake";
+import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { workReference } from "@t3tools/shared/hqWork";
 
 export type { TaskStatus };
@@ -58,45 +58,6 @@ export const isLiveStatus = (status: TaskStatus): boolean =>
 /** Whether a person's Stop applies: live, and no stop taken yet. */
 export const isStoppableStatus = (status: TaskStatus): boolean =>
   isLiveStatus(status) && status !== "stopping";
-
-/** A taken task waits for its taker once its Mate and crew finish without opening a change. */
-export function answeredByItsMate(input: {
-  readonly status: TaskStatus;
-  readonly change: unknown;
-  readonly briefQueued: boolean;
-  readonly workingOnIt: boolean;
-  readonly crew: HqTaskProgressState | null | undefined;
-}): boolean {
-  const crewAtIt = input.crew === "working" || input.crew === "waiting" || input.crew === "paused";
-  return (
-    input.status === "taken" &&
-    input.change === null &&
-    !input.briefQueued &&
-    !input.workingOnIt &&
-    !crewAtIt
-  );
-}
-
-/** The last task whose brief reached this Mate, using HQ's recorded start. */
-export function taskInHand(
-  tasks: ReadonlyArray<{
-    readonly id: string;
-    readonly taker?:
-      | Pick<NonNullable<HqAppTask["taker"]>, "kind" | "mateProjectId">
-      | null
-      | undefined;
-    readonly startedAt?: string | null | undefined;
-  }>,
-  projectId: string,
-): string | null {
-  let latest: { readonly id: string; readonly at: number } | null = null;
-  for (const task of tasks) {
-    if (task.taker?.kind !== "person" || task.taker.mateProjectId !== projectId) continue;
-    const at = Date.parse(task.startedAt ?? "");
-    if (!Number.isNaN(at) && (latest === null || at > latest.at)) latest = { id: task.id, at };
-  }
-  return latest?.id ?? null;
-}
 
 /**
  * A merged task's status once HQ said where its change stands (`taskReleaseStanding`): live in a

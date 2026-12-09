@@ -258,6 +258,11 @@ export function TaskSheet({
         <Text render={<p />} variant={row.status === "failed" ? "error" : "description"}>
           {life.words}
         </Text>
+      ) : row.answered ? (
+        // In progress says nobody works on it: its Mate replied, and Mark done waits.
+        <Text render={<p />} variant="description">
+          {life.fact}
+        </Text>
       ) : null}
       <div className="flex min-w-0 items-center gap-2.5">
         <TaskSheetFacts board={board} crew={crew} row={row} />

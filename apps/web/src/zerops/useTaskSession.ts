@@ -87,6 +87,7 @@ export function useTaskSession(
     // Its record off the Board's read: merged, nothing more said; before that read lands, unknown.
     released: listed !== undefined ? released(listed) : boardKnown ? "merged" : undefined,
     canStop: taskId !== null && offers?.tasks?.[taskId]?.stop === true,
+    canMarkDone: taskId !== null && offers?.tasks?.[taskId]?.done === true,
     stop,
   });
   // HQ's refusal of this stop, said once as it lands: one that stood before this view is not news.

@@ -561,6 +561,7 @@ it("MN160: A task a person took while their Mate was on another says Up next, qu
       record: started(startedAt),
       released: undefined,
       canStop: false,
+      canMarkDone: false,
     });
     return said(session);
   };
@@ -743,6 +744,7 @@ it("MN236: A merged task says the same word in its conversation's chapter and on
       record: merged,
       released,
       canStop: false,
+      canMarkDone: false,
     });
     return said(session)?.word ?? null;
   };
@@ -931,7 +933,7 @@ it("MN471: A Board row has a phase mark and says a failure in red with its reaso
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | asks: waits ? "you" : null, → asks: waits && status !== "waiting" ? "you" : null,
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | asks: waits || answered?.yours === true ? "you" : null, → asks: (waits && status !== "waiting") || answered?.yours === true ? "you" : null,
 it("MN365: A task waits on the reader, in its words while its line keeps its phase's ink, only where it asks them: its Mate's question to the person who put it, their crew's question to its taker, the need they put that broke; the same wait on someone else says whom, quietly; breaks: a reader is called to answer a colleague's question, or misses their own", () => {
   const mine = { ...put, putBy: "u-mara" };
   const rows = lifeRows(

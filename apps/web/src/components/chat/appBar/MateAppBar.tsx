@@ -160,6 +160,8 @@ const AT_WORK = new Set([
 ]);
 
 const NO_TASKS: never[] = [];
+const NOBODY_MARKS_DONE = () => false;
+const ANY_TAKEN_HERE = () => true;
 const NO_DRAFTS: never[] = [];
 
 /** The Mate's face, where a conversation's opening hands its own face over. */
@@ -187,7 +189,7 @@ const listed = (
       waits: row.waits,
       ...(row.failed === undefined ? {} : { failed: row.failed }),
       ...(row.number === undefined ? {} : { number: row.number }),
-      words: wordsOf(row),
+      words: row.word === undefined ? wordsOf(row) : <WorkRowWords words={row.word} />,
       onOpen,
       ...(row.open.kind === "task" ? { onBoard: true as const } : {}),
     })),
@@ -376,6 +378,8 @@ export function ProjectAppBar({
   const bar = mateBar({
     mateProjectId: "",
     tasks: parts.tasks,
+    working: false,
+    mayMarkDone: NOBODY_MARKS_DONE,
     openWork: parts.openWork,
     builderWork: [],
     crews: [],
@@ -528,9 +532,14 @@ export function MateAppBar({
       ];
     });
   }, [card, crewAtWork, crews, runTask, snapshot?.crewId, watching]);
+  const face = mateFace(faceFacts);
   const bar = mateBar({
     mateProjectId: mate.projectId ?? "",
     tasks,
+    working: face.state === "working",
+    // Mark done is its taker's: the Mate's owner, whose Mate it was taken into, never a reader
+    // along in a colleague's Mate.
+    mayMarkDone: watching ? NOBODY_MARKS_DONE : ANY_TAKEN_HERE,
     openWork: projectParts.openWork,
     builderWork: pieces,
     crews: crewsInput,
@@ -538,7 +547,6 @@ export function MateAppBar({
     release: projectParts.release,
   });
 
-  const face = mateFace(faceFacts);
   const opened = useMateHeaderCues({ environmentId, currentThreadId: threadId });
   const mateBarFace: BarFace = {
     name: mate.name,

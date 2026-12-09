@@ -17,7 +17,7 @@ export function taskChapterPress(
   session: Pick<TaskSession, "answered">,
   canMarkDone: boolean,
 ): TaskChapterPress {
-  return session.answered === true && canMarkDone ? { kind: "done" } : null;
+  return session.answered !== undefined && canMarkDone ? { kind: "done" } : null;
 }
 
 /**

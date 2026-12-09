@@ -53,6 +53,7 @@ export type TaskLifeRow = Pick<
   | "holder"
   | "position"
   | "briefQueued"
+  | "answered"
   | "linkedStanding"
   | "change"
   | "asks"
@@ -374,6 +375,19 @@ function standingOf(
       return { words: `${mate} is starting`, tone: "neutral", pulse: true, fact: null };
     case "taken":
     case "working": {
+      // Its Mate replied without a change, and neither it nor its crew is at it
+      // (`answeredByItsMate`): Mark done, or asking it again, is its taker's next step.
+      if (row.answered) {
+        const yours = row.asks === "you";
+        return {
+          words: WORK_CARD_WORDS.replied,
+          tone: "neutral",
+          standing: true,
+          yours,
+          waiting: yours,
+          fact: WORK_CARD_WORDS.repliedBy(mate),
+        };
+      }
       const crew = row.crew;
       if (crew !== null) {
         const taker = row.holder?.kind === "person" ? row.holder.name : null;

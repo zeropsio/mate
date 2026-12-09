@@ -64,6 +64,8 @@ const crewOf = (
 const input = (extra: Partial<MateBarInput>): MateBarInput => ({
   mateProjectId: LARK,
   tasks: [],
+  working: false,
+  mayMarkDone: () => false,
   openWork: [],
   builderWork: [],
   crews: [],
@@ -192,7 +194,7 @@ describe("mateBar", () => {
     expect(bar.inReview).toEqual([]);
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts |     if (work.mate !== mateProjectId || waitingTurn.has(work.task)) return []; →     if (work.mate === null || waitingTurn.has(work.task)) return [];
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |     if (work.mate !== mateProjectId || waitingTurn.has(taskId)) return []; →     if (work.mate === null || waitingTurn.has(taskId)) return [];
   it("ZV575: A Mate's app bar lists at In progress only the work HQ holds as that Mate's: a task HQ holds in progress with no Draft yet stands waiting on the reader where HQ asks them, failed or not and whatever the task's own state, while another Mate's task stands nowhere; breaks: the pill drops a failed task HQ keeps in progress with a retry asked of the reader, or counts another Mate's work as its own", () => {
     const bar = mateBar(
       input({

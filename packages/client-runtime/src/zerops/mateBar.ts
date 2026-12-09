@@ -21,7 +21,8 @@ import {
   type CrewLineUpModel,
   type CrewLineUpReader,
 } from "./crew/crewLineUp.ts";
-import { taskNotStarted } from "./work/taskWork.ts";
+import { WORK_CARD_WORDS } from "./phaseWords.ts";
+import { answeredByItsMate, recordStatus, taskInHand, taskNotStarted } from "./work/taskWork.ts";
 
 /** The two stops a Mate's own work stands at on the pill: In progress (1) and In review (2). */
 export type BarStop = 1 | 2;
@@ -29,7 +30,7 @@ export type BarStop = 1 | 2;
 /** A task of the application as the bar reads it. */
 export type MateBarTask = Pick<
   HqAppTask,
-  "id" | "title" | "state" | "startedAt" | "taker" | "change" | "work"
+  "id" | "title" | "state" | "startedAt" | "taker" | "change" | "work" | "progress"
 >;
 
 /**
@@ -109,6 +110,10 @@ export interface MateBarInput {
   readonly mateProjectId: string;
   /** The application's tasks; `null` until read. */
   readonly tasks: ReadonlyArray<MateBarTask> | null;
+  /** The Mate works now, as the menu draws its face: on the task whose brief reached it last. */
+  readonly working: boolean;
+  /** Whether the reader may mark a task done, by its id (`BoardTaskOffer.done`). */
+  readonly mayMarkDone: (taskId: string) => boolean;
   /**
    * HQ's open Work of the application, In progress and In review; `null` until read. The rows HQ
    * lists as the Mate's are its own work, a Draft or a task with no Draft yet: the Mate's copies
@@ -140,8 +145,13 @@ export interface MateBarRow {
   readonly key: string;
   readonly title: string;
   readonly stop: BarStop;
-  /** HQ asks the reader for its next step, or its crew's run asks them: their mark on its #N. */
+  /**
+   * HQ asks the reader for its next step, its crew's run asks them, or its Mate replied to a task
+   * they may mark done (`answeredByItsMate`): their mark on its #N.
+   */
   readonly waits: boolean;
+  /** A task's row: where it stands, as its row on the Board says it (No Draft yet, Replied). */
+  readonly word?: string | undefined;
   readonly failed?: boolean | undefined;
   readonly number?: number | undefined;
   readonly open: MateBarOpen;
@@ -383,21 +393,44 @@ export function mateBar(input: MateBarInput): MateBar {
   const upNext = tasks === null ? [] : upNextOnMate(tasks, mateProjectId);
   const waitingTurn = new Set(upNext.map((task) => task.id));
   // A started task HQ holds as the Mate's Work with no Draft yet is a row of its own, with HQ's ask
-  // of the reader and its failure: its crew builds it.
+  // of the reader and its failure: its crew builds it. One its Mate replied to says so, as its row
+  // on the Board does, and waits on the reader where they may mark it done.
+  const inHand = input.working ? taskInHand(mine, mateProjectId) : null;
   const started = (input.openWork ?? []).flatMap((work): ReadonlyArray<MateBarRow> => {
     const stop = STOP_OF[work.state];
-    if (stop === undefined || work.task === null || work.change !== null) return [];
-    if (work.mate !== mateProjectId || waitingTurn.has(work.task)) return [];
+    const taskId = work.task;
+    if (stop === undefined || taskId === null || work.change !== null) return [];
+    if (work.mate !== mateProjectId || waitingTurn.has(taskId)) return [];
     const failed = work.failed.length > 0;
-    const asks = work.ask !== null;
+    const task = mine.find((each) => each.id === taskId);
+    const answered =
+      task === undefined
+        ? null
+        : answeredByItsMate({
+            status: recordStatus(task),
+            change: work.change,
+            briefQueued: nextOnItsMate(task),
+            // Its Mate works on it, or the crew's run does.
+            workingOnIt: inHand === taskId || runTask?.id === taskId,
+            crew: task.progress?.state,
+            mayMarkDone: input.mayMarkDone(taskId),
+          });
+    const asks = work.ask !== null || answered?.yours === true;
     const row = {
-      key: `task:${work.task}`,
+      key: `task:${taskId}`,
       title: work.title,
       stop,
       ...(failed ? { failed: true } : {}),
     } as const;
-    if (work.task !== runTask?.id)
-      return [{ ...row, waits: asks, open: { kind: "task", taskId: work.task } }];
+    if (taskId !== runTask?.id)
+      return [
+        {
+          ...row,
+          word: answered === null ? MATE_BAR_WORDS.noDraft : WORK_CARD_WORDS.replied,
+          waits: asks,
+          open: { kind: "task", taskId },
+        },
+      ];
     return [runRow({ ...row, open: { kind: "crew-run" } }, asks)];
   });
   // The row the crew's run works: its task's Draft, else its task's own row.

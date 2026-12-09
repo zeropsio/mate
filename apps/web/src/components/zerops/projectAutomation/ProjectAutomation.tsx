@@ -441,6 +441,7 @@ function useTaskBoard(
       personName,
       mateName: (projectId) => faces.get(projectId)?.name,
       working,
+      mayMarkDone: (taskId) => offers?.tasks?.[taskId]?.done === true,
       takenConversation: (taskId) => takenConversations.get(taskId),
       mateOpens: (projectId) => crewOpens[projectId] === "open",
     });
@@ -460,6 +461,7 @@ function useTaskBoard(
     personName,
     faces,
     working,
+    offers,
     takenConversations,
     crewOpens,
     pool.length,

@@ -111,11 +111,7 @@ function WorkRow({ row }: { readonly row: MatePopoverRow }) {
         <Text render={<span />} truncate variant="heading">
           {row.title}
         </Text>
-        {row.onBoard === true && row.words === null ? (
-          <WorkRowWords words={MATE_BAR_WORDS.noDraft} />
-        ) : (
-          row.words
-        )}
+        {row.words}
       </span>
     </PopoverClose>
   );

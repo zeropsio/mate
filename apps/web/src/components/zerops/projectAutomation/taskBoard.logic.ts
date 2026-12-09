@@ -19,7 +19,11 @@ import {
   type WorkStop,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
-import { taskWorkStep } from "@t3tools/client-runtime/zerops/work/taskWork";
+import {
+  answeredByItsMate,
+  taskInHand,
+  taskWorkStep,
+} from "@t3tools/client-runtime/zerops/work/taskWork";
 import {
   sameHold,
   sharedHold,
@@ -56,10 +60,8 @@ import {
   type ChangePlacement,
 } from "@t3tools/client-runtime/zerops";
 import {
-  answeredByItsMate,
   endedWords,
   releasedStatus,
-  taskInHand,
   taskStatusWords,
   taskWorkChange,
   workedWords,
@@ -224,7 +226,10 @@ export interface BoardRow {
   readonly position: number | null;
   /** Its state in words where the lane does not say it ("Taken by Ana", "Failed"); `null`: none. */
   readonly state: string | null;
-  /** Whom its Mate asks while it waits on a person: "you", or the person who put it. */
+  /**
+   * Whom its Mate asks while it waits on a person: "you", or the person who put it; "you" too where
+   * its Mate answered it and the reader may mark it done (`answeredByItsMate`).
+   */
   readonly asks: string | null;
   /** Whose and how long or when (`time`): "Sol · 12m", "Lark · 6d", "Pim · 3h ago", "4m". */
   readonly who: string;
@@ -257,6 +262,7 @@ export interface BoardRow {
    */
   readonly briefQueued: boolean;
   readonly atWork: boolean;
+  /** Its Mate answered it without a change (`answeredByItsMate`): its row says Replied. */
   readonly answered: boolean;
   /** HQ's identities of the task's linked changes, including where its door links to GitHub. */
   readonly changeKeys?: ReadonlyArray<string> | undefined;
@@ -447,7 +453,10 @@ export interface BoardContext {
   readonly personName?: (userId: string) => string | undefined;
   /** A Mate the reader's list holds, by its project: its name; `undefined` where it holds none. */
   readonly mateName?: (projectId: string) => string | undefined;
+  /** Whether a Mate works now, as the menu draws its face; none: not known, and no task is answered. */
   readonly working?: (projectId: string) => boolean;
+  /** Whether the reader may mark a task done, by its id (`BoardTaskOffer.done`); none: they may not. */
+  readonly mayMarkDone?: (taskId: string) => boolean;
   /**
    * The conversation a task the reader took was taken into, by the task (`takenConversationsAtom`):
    * the Mate's rows this page holds say it; `undefined` where none does.
@@ -645,13 +654,18 @@ export function boardOf(
         : holder?.kind === "person" &&
           context.working?.(holder.projectId) === true &&
           inHandOf(holder.projectId) === task.id;
-    const answered = answeredByItsMate({
-      status,
-      change: taskWorkChange(task),
-      briefQueued,
-      workingOnIt: atWork,
-      crew: task.progress?.state,
-    });
+    // Only a reader who knows whether its Mate works can tell that its Mate answered it.
+    const answered =
+      context.working === undefined
+        ? null
+        : answeredByItsMate({
+            status,
+            change: taskWorkChange(task),
+            briefQueued,
+            workingOnIt: atWork,
+            crew: task.progress?.state,
+            mayMarkDone: context.mayMarkDone?.(task.id) === true,
+          });
     const step = taskWorkStep(
       status,
       status === "failed" ? (linkedStanding ?? task.work) : (task.work ?? linkedStanding),
@@ -697,7 +711,7 @@ export function boardOf(
           ? task.source?.kind === "conversation"
             ? `Waits on ${personWords(task.source.putBy, context)}`
             : "Waits on a person"
-          : answered
+          : answered !== null
             ? WORK_CARD_WORDS.replied
             : stateOf(
                 status,
@@ -705,7 +719,7 @@ export function boardOf(
                 task,
                 step.word.replace(/^./u, (first) => first.toUpperCase()),
               ),
-      asks: waits ? "you" : null,
+      asks: waits || answered?.yours === true ? "you" : null,
       who: whoWords(holderName, time),
       time: time === "—" ? "" : time,
       age: age === "—" ? "" : age,
@@ -723,7 +737,7 @@ export function boardOf(
       ...(carried === undefined ? {} : { conversationId: carried.conversationId }),
       briefQueued,
       atWork,
-      answered,
+      answered: answered !== null,
       change,
       pullRequest: pullRequestLink(task.pullRequest),
       ...(changeKeys.length === 0 ? {} : { changeKeys }),
@@ -796,11 +810,14 @@ export function changeRowAsk(
   return null;
 }
 
-/** A row waits on someone: a change whose ask is the reader's, or a task that asks or is held. */
+/**
+ * A row waits on someone: a change whose ask is the reader's, or a task that asks, is held, or
+ * that its Mate answered, whose Mark done waits on its taker.
+ */
 const waitsOnSomeone = (item: BoardItem): boolean =>
   item.kind === "change"
     ? item.change.button !== undefined && item.change.need !== undefined
-    : item.row.question !== null || item.row.broken.length > 0;
+    : item.row.question !== null || item.row.broken.length > 0 || item.row.answered;
 
 /**
  * The hold a lane's heading says once (`SharedHold`): where two or more of its rows wait and every

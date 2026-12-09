@@ -150,9 +150,11 @@ export const WORK_CARD_WORDS = {
   upNext: "Up next",
   /**
    * What a taken task says once its Mate's run ended with no change of its own: its Mate replied,
-   * be it the answer or a question back, and the reader's Mark done waits.
+   * be it the answer or a question back, and its taker's Mark done waits (`answeredByItsMate`).
    */
   replied: "Replied",
+  /** The same, said in full where its sheet says where it stands. */
+  repliedBy: (mate: string) => `${mate} replied without a change`,
   number: (draft: number) => `#${String(draft)}`,
   /** The name of a change whose title nothing read yet says (`workTitleOf`). */
   change: (draft: number) => `Change #${String(draft)}`,

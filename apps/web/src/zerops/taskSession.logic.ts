@@ -16,7 +16,11 @@ import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import { nextOnItsMate, type HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 
-import { recordStatus } from "@t3tools/client-runtime/zerops/work/taskWork";
+import {
+  answeredByItsMate,
+  recordStatus,
+  type TaskAnswered,
+} from "@t3tools/client-runtime/zerops/work/taskWork";
 import { taskChain } from "./automatedMate.logic";
 import {
   isLiveStatus,
@@ -25,7 +29,6 @@ import {
   taskWorkChange,
   taskWorkStanding,
   type TaskStatus,
-  answeredByItsMate,
 } from "./taskStatus";
 
 export interface TaskSessionInput {
@@ -46,6 +49,8 @@ export interface TaskSessionInput {
   readonly released: ReleaseStanding | undefined;
   /** The person may stop it: an Owner or Admin, its putter or its taker (`stopTaskPermission`). */
   readonly canStop: boolean;
+  /** The person may mark it done: its taker (`doneTaskPermission`). */
+  readonly canMarkDone: boolean;
   /** Where this account's latest write to it stands (`appTaskWrites`); absent: none made. */
   readonly stop?: TaskWriteAction | undefined;
 }
@@ -71,10 +76,10 @@ export interface TaskSession {
    */
   readonly briefQueued?: true;
   /**
-   * A task the person took whose run and crew have finished without a change. HQ ends such a task
-   * on its taker's Mark done.
+   * A task the person took whose run and crew have finished without a change (`answeredByItsMate`).
+   * HQ ends such a task on its taker's Mark done.
    */
-  readonly answered?: true;
+  readonly answered?: TaskAnswered;
 }
 
 const UNKNOWN: TaskSession = {
@@ -167,6 +172,14 @@ export function taskSession(input: TaskSessionInput): TaskSession {
   const linkedStanding =
     shown === "review" || shown === "failed" ? taskWorkStanding(record) : undefined;
   const endedAt = mine?.endedAt ?? record?.endedAt;
+  const answered = answeredByItsMate({
+    status: shown,
+    change,
+    briefQueued,
+    workingOnIt: input.working,
+    crew: record?.progress?.state,
+    mayMarkDone: input.canMarkDone,
+  });
   return {
     status: shown,
     ...(linkedStanding === undefined ? {} : { linkedStanding }),
@@ -174,15 +187,7 @@ export function taskSession(input: TaskSessionInput): TaskSession {
     ...(record?.detail == null ? {} : { detail: record.detail }),
     ...(endedAt == null ? {} : { endedAt }),
     ...(briefQueued ? { briefQueued: true as const } : {}),
-    ...(answeredByItsMate({
-      status: shown,
-      change,
-      briefQueued,
-      workingOnIt: input.working,
-      crew: record?.progress?.state,
-    })
-      ? { answered: true as const }
-      : {}),
+    ...(answered === null ? {} : { answered }),
     taskId,
     stoppable: input.canStop && taskId !== null && isStoppableStatus(shown),
     workedMs: mine?.workedMs ?? record?.workedMs ?? null,

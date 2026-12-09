@@ -1,3 +1,4 @@
+import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { chapterStanding } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { MateTaskSource } from "@t3tools/contracts";
 import type { HqAppTask, HqTaskProgressState } from "@t3tools/shared/hqIntake";
@@ -7,10 +8,10 @@ import { chapterTaskKey } from "~/zerops/automatedMate.logic";
 import { taskSession } from "~/zerops/taskSession.logic";
 import { taskAskHeads, taskChapterPress } from "./taskChapter.logic.ts";
 
-// witness: apps/web/src/components/zerops/taskChapter.logic.ts | return session.answered === true && canMarkDone ? { kind: "done" } : null; → return session.answered === true ? { kind: "done" } : null;
+// witness: apps/web/src/components/zerops/taskChapter.logic.ts | return session.answered !== undefined && canMarkDone ? { kind: "done" } : null; → return session.answered !== undefined ? { kind: "done" } : null;
 it("MN290: A task its Mate answered without a change offers its taker Mark done on its heading, and nobody else; breaks: a question task stays In progress with its only way to finish behind a hover menu, or a watcher is offered a press HQ refuses", () => {
   const press = (answered: boolean, canMarkDone: boolean) =>
-    taskChapterPress(answered ? { answered: true } : {}, canMarkDone);
+    taskChapterPress(answered ? { answered: { yours: canMarkDone } } : {}, canMarkDone);
   expect({
     taker: press(true, true),
     watcher: press(true, false),
@@ -63,9 +64,10 @@ it("MN382: A task a person took says it is being worked on in its chapter's head
       record: TAKEN,
       released: undefined,
       canStop: false,
+      canMarkDone: true,
     });
     if (session.status === null) return null;
-    return session.answered === true
+    return session.answered !== undefined
       ? { answered: true, press: taskChapterPress(session, true) }
       : { answered: false, said: chapterStanding(session)?.word };
   };
@@ -107,6 +109,7 @@ it("MN429: A task a person took whose run in its chapter ended says Replied with
         record: { ...TAKEN, progress: { state, done: 3, total: 7, at: "2026-12-03T10:30:00Z" } },
         released: undefined,
         canStop: false,
+        canMarkDone: true,
       }),
       true,
     );
@@ -125,12 +128,32 @@ it("MN429: A task a person took whose run in its chapter ended says Replied with
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | if (task.answered === true) return at(WORK_CARD_WORDS.replied, STILL); → if (task.answered === true) return at(WORK_CARD_WORDS.replied, { tone: "attention", pulse: false });
-it("MN536: A task its Mate answered without a change says Replied at In progress in that stop's own ink, as the pill and the Board stand it, never the ink of what waits on the reader; breaks: the task's heading and capsule are amber while the pill shows the same task blue", () => {
-  const standing = chapterStanding({ status: "taken", answered: true });
-  expect(
-    standing === null
+// witness: packages/client-runtime/src/zerops/work/taskWork.ts |     ? { yours: input.mayMarkDone } →     ? { yours: false }
+it("MN536: A task its Mate answered without a change says Replied at In progress, waiting on the reader where they may mark it done, as the pill and the Board stand it, and in that stop's own ink for anyone else; breaks: the task sits In progress with nothing saying its next step is its taker's, or a colleague is asked for a Mark done HQ refuses them", () => {
+  const standing = (canMarkDone: boolean) => {
+    const said = chapterStanding(
+      taskSession({
+        source: FIRST,
+        taskId: TAKEN.id,
+        current: { id: TAKEN.id, title: FIRST.title, url: null },
+        working: false,
+        record: TAKEN,
+        released: undefined,
+        canStop: false,
+        canMarkDone,
+      }),
+    );
+    return said === null
       ? null
-      : { stop: standing.stop, word: standing.word, tone: standing.tone, waits: standing.waits },
-  ).toEqual({ stop: 1, word: "Replied", tone: "busy", waits: false });
+      : {
+          stop: said.stop,
+          replied: said.word === WORK_CARD_WORDS.replied,
+          tone: said.tone,
+          waits: said.waits,
+        };
+  };
+  expect({ taker: standing(true), colleague: standing(false) }).toEqual({
+    taker: { stop: 1, replied: true, tone: "attention", waits: true },
+    colleague: { stop: 1, replied: true, tone: "busy", waits: false },
+  });
 });

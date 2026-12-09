@@ -1,4 +1,4 @@
-import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import type { HqAppTask, HqTaskProgressState } from "@t3tools/shared/hqIntake";
 import type { HqWorkVerdict } from "@t3tools/shared/hqWork";
 
 import { knownWorkState, PHASE_WORDS, type WorkState } from "../phaseWords.ts";
@@ -67,6 +67,56 @@ export function taskNotStarted(
   },
 ): boolean {
   return taskWorkStep(recordStatus(task), task.work?.state).state === "notStarted";
+}
+
+/** A taken task its Mate answered without a change, and whether it waits on the reader. */
+export interface TaskAnswered {
+  /** The reader may mark it done: its next step, Mark done or asking its Mate again, is theirs. */
+  readonly yours: boolean;
+}
+
+/**
+ * Whether its Mate answered a taken task: its Mate and crew finished with no change of it and no
+ * brief of it queued. Its work stays In progress, and the next step is its taker's: it waits on
+ * the reader where they may mark it done (`BoardTaskOffer.done`). `null`: not answered.
+ */
+export function answeredByItsMate(input: {
+  readonly status: TaskStatus;
+  readonly change: unknown;
+  readonly briefQueued: boolean;
+  readonly workingOnIt: boolean;
+  readonly crew: HqTaskProgressState | null | undefined;
+  readonly mayMarkDone: boolean;
+}): TaskAnswered | null {
+  const crewAtIt = input.crew === "working" || input.crew === "waiting" || input.crew === "paused";
+  return input.status === "taken" &&
+    input.change === null &&
+    !input.briefQueued &&
+    !input.workingOnIt &&
+    !crewAtIt
+    ? { yours: input.mayMarkDone }
+    : null;
+}
+
+/** The last task whose brief reached this Mate, using HQ's recorded start. */
+export function taskInHand(
+  tasks: ReadonlyArray<{
+    readonly id: string;
+    readonly taker?:
+      | Pick<NonNullable<HqAppTask["taker"]>, "kind" | "mateProjectId">
+      | null
+      | undefined;
+    readonly startedAt?: string | null | undefined;
+  }>,
+  projectId: string,
+): string | null {
+  let latest: { readonly id: string; readonly at: number } | null = null;
+  for (const task of tasks) {
+    if (task.taker?.kind !== "person" || task.taker.mateProjectId !== projectId) continue;
+    const at = Date.parse(task.startedAt ?? "");
+    if (!Number.isNaN(at) && (latest === null || at > latest.at)) latest = { id: task.id, at };
+  }
+  return latest?.id ?? null;
 }
 
 /** Task receipts use the same phase heading as their lane. */
