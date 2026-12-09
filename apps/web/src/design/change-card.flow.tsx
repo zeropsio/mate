@@ -1,5 +1,5 @@
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
-import { changeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
+import type { ChangeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
 import type { WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 
 import { ChangeCard } from "~/components/zerops/process/ChangeCard";
@@ -49,6 +49,18 @@ const ready: WorkProcess = {
   ],
 };
 
+/** The card's token as HQ's Work would make it at each of the states drawn here. */
+const face = (state: ChangeTokenFace["state"], stop: ChangeTokenFace["stop"], said: string) =>
+  ({ state, stop, number: NUMBER, title: state === "reading" ? undefined : TITLE, said }) as const;
+const FACES = {
+  reading: face("reading", 0, "Reading"),
+  making: face("phase", 1, "In progress"),
+  checked: face("phase", 2, "In review"),
+  merged: face("phase", 3, "Merged"),
+  live: face("phase", 4, "Live"),
+  failed: face("failed", 1, "Failed"),
+} satisfies Record<string, ChangeTokenFace>;
+
 const nothing = () => {};
 const NO_SITE = {};
 
@@ -61,16 +73,11 @@ function ChangeCardView({
   return (
     <ChangeCard
       facts={given}
-      face={changeTokenFace(
-        NUMBER,
+      face={
         "step" in process
-          ? {
-              state: process.step.state,
-              title: TITLE,
-              failed: process.step.tone === "failed" ? ["preview"] : [],
-            }
-          : undefined,
-      )}
+          ? FACES[process.step.tone === "failed" ? "failed" : process.step.state]
+          : FACES.reading
+      }
       minimised={minimised}
       nowMs={Date.parse(at("16:40"))}
       onClose={nothing}
