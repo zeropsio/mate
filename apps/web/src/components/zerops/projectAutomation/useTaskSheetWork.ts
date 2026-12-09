@@ -22,7 +22,7 @@ import type { TaskSheetWork } from "./TaskSheet";
 import type { BoardRow } from "./taskBoard.logic";
 
 /** Who builds a task nobody has taken yet, as its path's tips name them. */
-const WHOEVER_TAKES_IT = "Its Mate";
+const WHOEVER_TAKES_IT = "a Mate";
 
 export function useTaskSheetWork(
   row: BoardRow,

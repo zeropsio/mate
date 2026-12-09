@@ -204,6 +204,8 @@ function phaseTips(
 ): ReadonlyArray<PhaseTip> {
   const n = facts.number === undefined ? "it" : `#${String(facts.number)}`;
   const mate = process.mate.name;
+  // Starting a sentence: a task nobody has taken yet is built by "a Mate".
+  const Mate = `${mate.charAt(0).toUpperCase()}${mate.slice(1)}`;
   const places = placesOf(facts.number);
   const bringer = (stop: PathStop): string | undefined => {
     const press = presses.find((candidate) => candidate.toward === stop);
@@ -219,10 +221,10 @@ function phaseTips(
     {
       stop: 0,
       name: STOP_WORDS[0],
-      head: `${mate} builds it on its Draft.`,
+      head: `${Mate} builds it on its Draft.`,
       places,
       place: 0,
-      happens: `${mate} writes the code and runs it on its Draft, where you try every version.`,
+      happens: `${Mate} writes the code and runs it on its Draft, where you try every version.`,
       means: `Only people in ${facts.app} see it. Ask for a change and ${mate} makes a new version.`,
       foot: foot(0, `${n} stands here while ${mate} builds it.`),
     },
