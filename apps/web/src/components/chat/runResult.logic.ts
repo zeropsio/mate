@@ -505,14 +505,15 @@ function failedPageRow(page: CheckedPage, owner: string | null): ResultRow {
   };
 }
 
-function pagesRow(host: string, pages: ReadonlyArray<CheckedPage>): ResultRow {
-  // A host whose checks only did not finish stands neutral: nothing says it works.
+function pagesRow(host: string, pages: ReadonlyArray<CheckedPage>, failedHere: boolean): ResultRow {
+  // A host whose checks only did not finish stands neutral: nothing says it works. So does one
+  // whose check of another page failed, its row above: a green dot under it said all was well.
   const passedOne = pages.some((page) => page.takes.some(browserCheckPassed));
   return {
     key: `pages:${host}`,
     group: "running",
     mark: "dot",
-    tone: passedOne ? "ok" : "muted",
+    tone: passedOne && !failedHere ? "ok" : "muted",
     title: "Browser check",
     words: null,
     version: null,
@@ -852,9 +853,11 @@ export function resultRows(outcome: OutcomeModel, facts: ResultFacts = NO_FACTS)
     const owner = owners.get(page);
     return owner === undefined || shown.has(owner);
   };
+  const failedHosts = new Set<string>();
   for (const page of pages) {
     if (page.failure !== null && standing(page)) {
       rows.push(failedPageRow(page, owners.get(page) ?? null));
+      if (page.host !== null) failedHosts.add(page.host);
     }
   }
   // Group checks by host without showing it: a workspace address can end
@@ -870,7 +873,7 @@ export function resultRows(outcome: OutcomeModel, facts: ResultFacts = NO_FACTS)
     // Every check finished: the name line already counts the pages the browser checked, and a row
     // saying they passed is that line again (a page of a service opens from the service's row).
     if (list.every((page) => page.unfinished === 0)) continue;
-    rows.push(pagesRow(host, list));
+    rows.push(pagesRow(host, list, failedHosts.has(host)));
   }
 
   // What a value it asked the person for still needs: its own card says how the ask ended.
