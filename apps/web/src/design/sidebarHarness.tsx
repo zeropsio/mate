@@ -97,7 +97,6 @@ import { SidebarChiefRow, SidebarChiefTile } from "~/components/zerops/chief/Sid
 import { SidebarScopeButton } from "~/components/zerops/SidebarScopeButton";
 import { SidebarWaitingCount } from "~/components/zerops/SidebarWaiting";
 import { SidebarRail, useRailTiles } from "~/components/zerops/SidebarRail";
-import type { BoardWait } from "@t3tools/client-runtime/data";
 import type {
   WaitingCrew,
   WaitingItem,
@@ -126,7 +125,8 @@ import { SidebarZeropsAccount } from "~/components/zerops/SidebarZeropsAccount";
 import { useWaitingNext } from "~/components/zerops/useSidebarWaiting";
 import type { MateDecision } from "~/components/zerops/mateDecision.logic";
 import type { SidebarCrewRead } from "~/components/zerops/crew/SidebarCrewMinis.logic";
-import { SidebarAccountLine, SidebarZeropsTree } from "~/components/zerops/SidebarZeropsTree";
+import { SidebarAccountLine } from "~/components/zerops/SidebarHqStatus";
+import { SidebarZeropsTree } from "~/components/zerops/SidebarZeropsTree";
 import { Sidebar, SidebarContent, SidebarProvider, useSidebar } from "~/components/ui/sidebar";
 import { SidebarStage } from "~/components/zerops/SidebarStage";
 import { useComposerDraftStore } from "~/composerDraftStore";
@@ -140,7 +140,7 @@ import { resolveInitialThreadSidebarWidth } from "~/lib/threadSidebarWidth";
 import { spokenUpcomingTimestamp } from "~/timestampFormat";
 import { slashKeyOpensJumpBox } from "~/components/zerops/jumpSlash";
 import { useSidebarJump } from "~/components/zerops/sidebarJump";
-import type { PublicAddress, ZeropsAgentActivity } from "@t3tools/client-runtime/data";
+import type { BoardWait, PublicAddress, ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { PROJECT_ORDER_STORAGE_KEY, ProjectOrderSchema } from "~/zerops/projectOrderPreference";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 import { harnessAppBar } from "./app-bar.fixtures";

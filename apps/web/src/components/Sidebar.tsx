@@ -55,8 +55,8 @@ import { useListingPatience } from "../zerops/useListingPatience";
 import { useHqOutage } from "../zerops/hqNavigation";
 import { useAccountDataOptional } from "../zerops/ZeropsAccountData";
 import { useNowMs } from "../zerops/useNowMs";
+import { SidebarHqStatus } from "./zerops/SidebarHqStatus";
 import {
-  SidebarHqStatus,
   SidebarZeropsTree,
   type SidebarProjectFlow,
   type SidebarZeropsTreeProps,

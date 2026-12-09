@@ -1,6 +1,6 @@
 import { useAccountVoice } from "~/zerops/useAccountVoice";
 
-import { SidebarAccountLine } from "./SidebarZeropsTree";
+import { SidebarAccountLine } from "./SidebarHqStatus";
 
 /** The account's one line (`useAccountVoice`) where it is placed: the menu's foot. */
 export function AccountVoiceLine() {

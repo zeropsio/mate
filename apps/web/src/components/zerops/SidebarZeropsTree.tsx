@@ -32,55 +32,7 @@ import {
   orgMateRows,
   type MateRowFacts,
 } from "@t3tools/client-runtime/data/projections/mate";
-
 import { MateRowStateLine } from "~/components/settingsNext/mates/useMateConfigurationReading";
-/**
- * The left menu's projects: each a heading, then its Mates, each with its
- * crew and its open changes.
- *
- * A project's heading is its name and its chips — one for its stage or
- * stages, one for production, each its word alone, turning amber or red when
- * something is wrong — and, while the project is folded, the faces of its
- * Mates, each in its state.
- * Folding or unfolding it never moves the heading.
- *
- * Under it, its Mates: the menu's own kind of row, the way a messenger lists
- * people. The face in its colour wears the conversation's state on the name's
- * line; the owner's picture comes before the name; at the right edge, when
- * the Mate last did something, or the run's clock; under the name, what the
- * person last asked, then the Mate's last words — or the step it is on, the
- * question it waits on, the error it stopped on (`mateRowView`). No word says
- * the state: the face, a dot and the words do. One band, the list's own,
- * lights the open Mate and slides to the next one opened
- * (`SidebarSelectedBand`).
- *
- * A Mate's crew stands one line under it (`SidebarCrewMinis`), lit with it as
- * one (`MateUnit`). Its open change rides its own row: the change's mark and
- * title on its line, and *Review* — the one door to merging — in its time's
- * place where the change waits on the viewer.
- * After the Mates come those being created, and the ones untouched for a week
- * folded behind their count; the projects with no work lately fold behind
- * theirs at the list's end.
- *
- * A project collapses to its heading, the usual sidebar gesture, and the menu
- * remembers it; opening one of its Mates' conversations opens it again. A
- * reload paints what the sources say as they answer: nothing of them is kept.
- *
- * Membership is its row's (`mateRow.mate`: HQ holds its Mate record), never
- * stage or production — not the live connection, so a
- * container going to sleep changes a face rather than rearranging the menu.
- * Grouping is `buildCanonicalGroupTree`, the same derivation the projects screen
- * uses, so the two surfaces can never disagree about which project an
- * environment is in; the colours are each Mate's recorded face (`mateRow.face`), likewise
- * shared. Which pull requests are a Mate's to answer for, and what the
- * chips say, are read from `groupFlow` — the same derivation the projects
- * page draws from, including recipe changes, so a chip never says what the
- * page would not.
- *
- * Everything else about the account lives on the projects screen. This is
- * where you work; that is where you manage.
- */
-import { RunShimmer } from "../chat/RunShimmer";
 import { useWarmIntent } from "../chat/warmTimeline";
 import {
   activityPlaces,
@@ -120,45 +72,28 @@ import {
   type MateShapeId,
   type MateTintId,
 } from "@t3tools/shared/brand";
-import {
-  BellOffIcon,
-  BoxIcon,
-  LayoutDashboardIcon,
-  SettingsIcon,
-  CloudOffIcon,
-  PauseIcon,
-  PlusIcon,
-  SquareIcon,
-  SquareKanbanIcon,
-} from "lucide-react";
+import { BellOffIcon, BoxIcon, SquareIcon } from "lucide-react";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";
 import {
   memo,
   useCallback,
   useEffect,
-  useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
   type ReactNode,
 } from "react";
-
 import { cn } from "~/lib/utils";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { changeStandingLine } from "@t3tools/client-runtime/zerops";
-import { formatShortTimestamp, formatUpcomingTimestamp } from "~/timestampFormat";
-import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
-import { StoppedCreationDialog, type SharedBirthRow } from "./SidebarComingEnds";
+import { formatShortTimestamp } from "~/timestampFormat";
+import { type SharedBirthRow } from "./SidebarComingEnds";
 import type { SidebarMateActions } from "./mateActions/useSidebarMateActions";
-import { mateSettingsLocation } from "../settingsNext/mates/mates.logic";
-import { useOptionalSidebar } from "../ui/sidebar";
-import { Link } from "@tanstack/react-router";
 import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
 import { stopInk, StopGlyph } from "../ui/stops";
@@ -167,20 +102,17 @@ import {
   WORK_PHASE_WORDS,
   WORK_CARD_WORDS,
 } from "@t3tools/client-runtime/zerops/phaseWords";
-import { Spinner } from "../ui/spinner";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateAutomatedMark } from "./MateAutomatedMark";
 import { MateDot } from "./MateDot";
 import { MateOwnerMark } from "./MateOwnerMark";
 import { mateBirthFace, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
-import { type HqOutage } from "~/zerops/hqNavigation";
 import type { MateComing, MenuTree } from "@t3tools/client-runtime/data";
 import { useNeedsYou, useNeedsYouByMate } from "~/zerops/useNeedsYou";
 import { useStopDeploymentDemand } from "~/zerops/accountForge";
 import { findInventoryProjectRef, useInventoryRead } from "~/zerops/inventoryContext";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
-
 import { comingMember, memberKeyOf, menuComingAtom, menuTreeAtom } from "~/zerops/menuRows";
 import { ListingNotice } from "./SidebarListingNotice";
 import { MateUnit } from "./SidebarMateUnit";
@@ -190,8 +122,6 @@ import { useTagsRoom } from "./useTagsRoom";
 import { flashOnce, focusOnceFree, revealLanding } from "./sidebarRevealLanding";
 import { ProjectNameMarks, type ProjectReviewData, RowMarksScope } from "./SidebarRowMarks";
 import { MateDeletingLine } from "./SidebarMateDeletingLine";
-import { MateDraftWords } from "./SidebarMateDraftWords";
-import { MateWorkingTime } from "./SidebarMateWorkingTime";
 import { FACE_CUT, FACE_CUT_KID, FACE_PALE } from "./menuFace";
 import { PlatformProjectRow } from "./SidebarPlatformProjectRow";
 import { useRowDrag } from "./SidebarRowDrag";
@@ -210,7 +140,6 @@ import {
   zeropsMateOwnerOf,
   type ZeropsMateOwner,
 } from "~/zerops/useZeropsMateOwners";
-import { SidebarMateAge } from "./SidebarMateAge";
 import {
   SidebarCrewMinis,
   useCrewRows,
@@ -232,13 +161,7 @@ import { STOP_ARM_MS, stopArmStep, type StopArm, type StopArmEvent } from "./Sid
 import {
   menuEmptyOffer,
   rowMarks,
-  rowPointer,
-  rowTagsBefore,
-  rowTitleEnd,
   sidebarMateKey,
-  type MenuEmptyOffer,
-  type RowDevice,
-  type RowGesture,
   type StoppedCreation,
 } from "./SidebarZeropsTree.logic";
 import {
@@ -269,21 +192,15 @@ import {
   comingStopped,
   mateBornLine,
   mateRowDotLabel,
-  WAITS_ON_MAKER_LINE,
-  mateOwnerSeat,
   type MateDraftOf,
   mateRowPropsEqual,
   mateAutomation,
-  pendingBornLine,
   type MateRowAskLine,
-  type MateRowReply,
   type MateRowSecond,
   type MateRowState,
   type MateRowView as MateRowReading,
-  type MateRowSlot,
   ownerBadge,
   ownerMark,
-  type BadgeSeat,
 } from "./SidebarMateRow.logic";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { useSidebarJump } from "./sidebarJump";
@@ -300,6 +217,24 @@ import {
 } from "./JumpBox.logic";
 import { movedAnnouncement, useProjectReorder } from "./SidebarProjectReorder";
 import { groupFlowInputOf, groupMemberFactsOf } from "./projects/projectsView.logic";
+import { NO_CONTAINER_LINE, NOT_IN_HQ_LINE } from "./ZeropsProjectRow.logic";
+import { sidebarMenuShown } from "./SidebarStage";
+import { type MateRowKeys, typedIntoField } from "./sidebarRowKeys";
+import { SidebarEmptyPlace } from "./SidebarEmptyPlace";
+import { SidebarComingMateRow } from "./SidebarComingMate";
+import {
+  MATE_NAME_AFTER,
+  MateSettingsMark,
+  ProjectPageMark,
+  ROW_BOX,
+  ROW_TAGS,
+  TITLE_END,
+  TagsRoom,
+  controlsCount,
+  rowBoxStyle,
+} from "./MateRowBox";
+import { MateSlot } from "./MateSlot";
+import { MateAskLine, MateReply } from "./MateReply";
 
 /** What the client holds per environment, when it holds anything. */
 type RosterCandidate = CandidateRow & {
@@ -568,51 +503,10 @@ interface ProjectShared {
   readonly sites: ProjectSitesInput | undefined;
 }
 
-/**
- * The menu's empty place, once its list is complete: one quiet line on the menu's own left edge,
- * where every other row starts, and the organization's New project under it, as its door answers.
- */
-function SidebarEmptyPlace({
-  offer,
-  onNewProject,
-  className,
-}: {
-  readonly offer: MenuEmptyOffer;
-  readonly onNewProject: (() => void) | undefined;
-  readonly className: string | undefined;
-}) {
-  const whyId = useId();
-  if (offer.kind === "nothing") return null;
-  return (
-    <div
-      className={cn("flex flex-col items-start gap-1.5 px-2.5 py-2", className)}
-      data-zerops-surface="sidebar-environments-empty"
-    >
-      <span className="text-caption text-sidebar-muted-foreground">No Mate yet</span>
-      {offer.kind === "line" ? null : (
-        <Button
-          aria-describedby={offer.kind === "new-project-off" ? whyId : undefined}
-          disabled={offer.kind === "new-project-off"}
-          onClick={onNewProject}
-          size="xs"
-          variant="secondary"
-        >
-          <PlusIcon aria-hidden />
-          New project
-        </Button>
-      )}
-      {offer.kind === "new-project-off" ? (
-        <p className="text-caption text-sidebar-muted-foreground" id={whyId}>
-          {offer.why}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
 export const SidebarZeropsTree = memo(SidebarZeropsTreeView) as typeof SidebarZeropsTreeView;
 
 const NO_MATE_ROWS = Atom.make<ReturnType<typeof orgMateRows.derive>>({});
+
 const NO_MATE_ORDER = Atom.make<ReturnType<typeof orgMateOrder.derive>>(undefined);
 const NO_WORK_MARKS = Atom.make<Readonly<Record<string, MateWorkMark>>>({});
 
@@ -1590,7 +1484,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           kid={at === "kid"}
           projectId={member.projectId}
         >
-          <ComingMateRow
+          <SidebarComingMateRow
             active={active}
             shared={member.intent === undefined ? undefined : getBirth?.(member.intent)}
             coming={member}
@@ -2112,45 +2006,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
 }
 
 /**
- * What the account says (`accountFootLine`) — its lapse, or its inventory's lasting trouble — as
- * one quiet line pinned at the menu's foot: what is true and what happens, with its actions. The
- * rows above keep what they have; nothing is covered or frozen.
- */
-export function SidebarAccountLine({
-  sentence,
-  title,
-  actions,
-}: {
-  readonly sentence: string;
-  /** What isn't answering, named under the sentence. */
-  readonly title?: string | null | undefined;
-  readonly actions: ReadonlyArray<{
-    readonly label: string;
-    readonly run: () => void;
-    readonly busy?: boolean;
-  }>;
-}) {
-  return (
-    <div
-      className="flex h-10 shrink-0 items-center gap-1 ps-4 pe-2 py-1 text-caption text-sidebar-muted-foreground"
-      data-zerops-surface="sidebar-account-line"
-      role="status"
-    >
-      <span className="me-1 flex min-w-0 flex-col">
-        <span className="truncate">{sentence}</span>
-        {/* What isn't answering, named where a screenshot of the report carries it. */}
-        {title == null ? null : <span className="truncate opacity-75">{title}</span>}
-      </span>
-      {actions.map(({ label, run, busy = false }) => (
-        <Button disabled={busy} key={label} onClick={run} size="xs" variant="sidebar">
-          {label}
-        </Button>
-      ))}
-    </div>
-  );
-}
-
-/**
  * What scrolls the menu: the sidebar's viewport, or the page where nothing
  * inside does. Nothing where the menu is not drawn (a test's renderer).
  */
@@ -2180,118 +2035,6 @@ function bringUnfoldedIntoView(rows: HTMLElement): void {
   if (by === 0) return;
   const still = prefersReducedMotion();
   scroller.scrollBy({ top: by, behavior: still ? "auto" : "smooth" });
-}
-
-/** The listing's notice (`candidatesNotice`) with its one affordance, at the menu's left edge. */
-/**
- * HQ not answering (SPEC §6.2.3): the structure under it is the last one read. A status, not an
- * alert — the Mates' conversations go on without HQ.
- */
-/**
- * How current the menu is while HQ is not answering it (`hqOutage`, SPEC §6.2.3), in the header
- * row: a spinner while HQ's first read catches up; a spinner and its words while HQ is slow on a
- * connection that holds, with nothing to try again; in words once HQ has been away past its budget
- * ("HQ has been restarting since … — showing what it last said") or it never answered ("HQ unavailable") —
- * the whole line in its tooltip, and *Try again* on a press where it is offered. Never a line above
- * the list: the owner, 2026-10-05, of one that pushed the menu down and back on every reconnect.
- */
-export function SidebarHqStatus({
-  kind,
-  line,
-  onAgain,
-  compact = false,
-}: {
-  readonly kind: HqOutage["kind"];
-  readonly line: string;
-  readonly onAgain?: (() => void) | undefined;
-  /** Beside the Chief Mate's row the bar has room for a square, not words: a sign, its words in
-   *  its tooltip (the owner, 2026-10-12, of the line drawn over the Chief's mark). */
-  readonly compact?: boolean;
-}) {
-  // Catching up or slow, HQ is working: its spinner turns.
-  const working = kind === "syncing" || kind === "slow";
-  const spinner = <Spinner aria-hidden="true" size="xs" tone="muted" />;
-  if (compact && kind !== "syncing") {
-    return (
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            onAgain === undefined ? (
-              <span
-                className="grid size-8 flex-none place-items-center text-muted-foreground"
-                data-zerops-surface="sidebar-hq-outage"
-                role="status"
-              />
-            ) : (
-              <Button
-                data-zerops-surface="sidebar-hq-outage"
-                onClick={onAgain}
-                size="icon-md"
-                variant="sidebar"
-              />
-            )
-          }
-        >
-          {kind === "slow" ? spinner : <CloudOffIcon aria-hidden="true" className="size-4" />}
-          <span className="sr-only">{onAgain === undefined ? line : `${line} Try again.`}</span>
-        </TooltipTrigger>
-        <TooltipPopup variant="rich" side="bottom">
-          {onAgain === undefined ? line : `${line} Press to try again.`}
-        </TooltipPopup>
-      </Tooltip>
-    );
-  }
-  // Words give way to the header's other members and wrap; the spinner keeps its size.
-  const fit = kind === "syncing" ? "shrink-0" : "min-w-0";
-  const words = (
-    <>
-      {working ? spinner : null}
-      {kind === "syncing" ? null : (
-        <span
-          aria-hidden="true"
-          className="line-clamp-2 text-left text-caption leading-tight text-sidebar-muted-foreground"
-        >
-          {line}
-        </span>
-      )}
-      <span className="sr-only">{onAgain === undefined ? line : `${line} Try again.`}</span>
-    </>
-  );
-  return (
-    <span className="flex min-w-0 flex-col items-start gap-1">
-      <Tooltip>
-        {onAgain === undefined ? (
-          <TooltipTrigger
-            render={
-              <span
-                className={cn("inline-flex items-center gap-1.5", fit)}
-                data-zerops-surface="sidebar-hq-outage"
-                role="status"
-              />
-            }
-          >
-            {words}
-          </TooltipTrigger>
-        ) : (
-          <TooltipTrigger
-            render={
-              <Button
-                className={kind === "syncing" ? "flex shrink-0" : "flex min-w-0"}
-                data-zerops-surface="sidebar-hq-outage"
-                onClick={onAgain}
-                variant="bare"
-              />
-            }
-          >
-            <span className={cn("inline-flex items-center gap-1.5", fit)}>{words}</span>
-          </TooltipTrigger>
-        )}
-        <TooltipPopup variant="rich" side="bottom">
-          {onAgain === undefined ? line : `${line} Press to try again.`}
-        </TooltipPopup>
-      </Tooltip>
-    </span>
-  );
 }
 
 /**
@@ -2332,6 +2075,7 @@ const OPTION_NUMBERS_MS = 300;
 const PROJECTS_LIST = "projects";
 
 const MENU_ROW_PITCH_PX = 72;
+
 const MENU_CHROME_PX = 151;
 
 /**
@@ -2794,32 +2538,15 @@ function ProjectBareRow({
   return withProjectParts(sites, body);
 }
 
-/** One place in a project's run of Mates: a Mate, one being created, or the quiet ones' fold. */
-type MateSlot<T> =
-  | { readonly kind: "mate"; readonly item: T }
-  | { readonly kind: "coming"; readonly member: ZeropsGroupPendingMember };
-
-/** The list's keys a row hands back to the tree: j and k move between the Mates. */
-interface MateRowKeys {
-  readonly move: (from: HTMLElement, direction: 1 | -1) => void;
-}
-
-/** A key typed into a field is the field's, whatever the list would make of it. */
-function typedIntoField(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
-}
-
-import { NO_CONTAINER_LINE, NOT_IN_HQ_LINE } from "./ZeropsProjectRow.logic";
-import { sidebarMenuShown } from "./SidebarStage";
-
 /** Memoised (`mateRowPropsEqual`): only the rows whose own props changed redraw with the tree. */
 function MateRowRead<T extends RosterCandidate>(
   props: Parameters<typeof MateRowView<T>>[0] & { readonly keyedReadings?: boolean },
 ) {
   return props.keyedReadings ? <KeyedMateRow {...props} /> : <MateRowView {...props} />;
 }
+
 const MateRow = memo(MateRowRead, mateRowPropsEqual) as typeof MateRowRead;
+
 function KeyedMateRow<T extends RosterCandidate>(props: Parameters<typeof MateRowView<T>>[0]) {
   const activity = useProjectMateActivity(props.candidate.project.id);
   const person = useHqProjectPerson(props.candidate.project.id);
@@ -3573,523 +3300,5 @@ function MateLastLine({
   }
 }
 
-/**
- * The row's right edge: when the Mate last did something, as a messenger
- * dates its rows — or, while it works, its work left running in the
- * background included, the run's clock counting up in ink (S3: blue is for
- * what clicks, and a running clock is not that); or, paused at a usage
- * limit, when it picks up again. Nothing at all for a Mate nobody has
- * spoken to yet.
- */
-function MateSlot({
-  slot,
-  at,
-  unseen,
-  timestampFormat,
-  tint,
-}: {
-  readonly slot: MateRowSlot;
-  /** When it last did something, for the age. */
-  readonly at: string | undefined;
-  /** A result not seen (`MateRowView.unseen`): the unread dot stands before the age. */
-  readonly unseen: boolean;
-  readonly timestampFormat: TimestampFormat;
-  /** Its Mate's colour: the working clock wears it. */
-  readonly tint: MateTintId;
-}) {
-  // A run ending hands its clock over to the age in place, and a run starting the age to its
-  // clock: the newcomer fades in (220 ms). What the row opened onto is simply there.
-  const [shown, setShown] = useState(slot.kind);
-  const [handedOver, setHandedOver] = useState(false);
-  if (shown !== slot.kind) {
-    setShown(slot.kind);
-    setHandedOver(
-      (shown === "clock" && slot.kind === "age") || (shown === "age" && slot.kind === "clock"),
-    );
-  }
-  const fadeIn = handedOver ? "animate-zerops-appear motion-reduce:animate-none" : undefined;
-  switch (slot.kind) {
-    case "none":
-      return null;
-    case "clock":
-      return <MateWorkingTime className={fadeIn} since={slot.since} tint={tint} />;
-    case "paused": {
-      const upcoming = formatUpcomingTimestamp(slot.until, timestampFormat);
-      return (
-        <Tooltip>
-          <TooltipTrigger
-            render={<span className={TIME_CLASS} data-zerops-surface="sidebar-mate-time" />}
-          >
-            <span
-              className="inline-flex items-center gap-1"
-              data-zerops-surface="sidebar-mate-paused"
-            >
-              <PauseIcon aria-hidden="true" className="size-2.5" />
-              {upcoming}
-            </span>
-            <span className="sr-only">{`Paused at a usage limit, available again ${upcoming}`}</span>
-          </TooltipTrigger>
-          <TooltipPopup side="right">{`Usage limit · available again ${upcoming}`}</TooltipPopup>
-        </Tooltip>
-      );
-    }
-    case "age":
-      return <SidebarMateAge at={at} className={cn(TIME_CLASS, fadeIn)} unseen={unseen} />;
-  }
-}
-
-/**
- * The row's title spans the controls' track. The controls sit beside the row button, which still
- * spans the whole row.
- *
- * The end of its title line is one room, sized from the row's controls (`rowBoxStyle`):
- * `--menu-verbs-room` is what they cover — 28 px each and the fade before them under a mouse, 44 px
- * each and 8 px apart on touch, where no fade is drawn — and `--menu-end-w` what the time and they
- * take together, as `rowTagsBefore` says per pointer (`rowBoxStyle`). The places' tag stands before
- * that room and the title's meta holds it, so neither the time nor the tag lies under a control.
- *
- * The meta holds the whole tag (`--menu-tags-w`) where the title has room, and gives way before the
- * title does, down to the folded tag, its dot alone (`--menu-tags-fold-w`): the title keeps all but
- * that room and the line's 8 px gap. What the meta keeps for the tag is its `TagsRoom`, which
- * `useTagsRoom` reads to fold the tag.
- */
-const ROW_BOX =
-  "group/sidebar-row relative grid grid-cols-[3.625rem_minmax(0,1fr)_auto] [&_[data-slot=row-meta]]:relative [--menu-verbs-room:calc(var(--menu-verbs-n,0)*1.75rem_+_min(var(--menu-verbs-n,0),1)*1rem)] pointer-coarse:[--menu-verbs-room:calc(var(--menu-verbs-n,0)*2.75rem_+_max(var(--menu-verbs-n,0)_-_1,0)*0.5rem)] [--menu-end-w:var(--menu-end-rest)] pointer-fine:hover:[--menu-end-w:var(--menu-end-hover)] pointer-fine:has-focus-visible:[--menu-end-w:var(--menu-end-focus)] pointer-fine:has-data-popup-open:[--menu-end-w:var(--menu-end-focus)] pointer-coarse:[--menu-end-w:var(--menu-end-touch)] data-tags:[&_[data-slot=row-meta]]:min-w-[calc(var(--menu-end-w)+var(--menu-tags-fold-w,0px))] data-tags:[&_[data-slot=row-meta]]:basis-[calc(var(--menu-end-w)+var(--menu-tags-w,0px))] data-tags:[&_[data-slot=row-meta]]:shrink data-tags:[&_[data-slot=row-meta]]:justify-end data-tags:[&_[data-slot=row-heading]]:shrink-0 data-tags:[&_[data-slot=row-heading]]:basis-auto data-tags:[&_[data-slot=row-heading]]:max-w-[calc(100%-var(--menu-end-w)-var(--menu-tags-fold-w,0px)-0.5rem)]";
-
-/**
- * What a row's meta keeps for its places' tag: the meta's width before the time and the controls'
- * room (`--menu-end-w`), where the tag stands. Drawn nothing; `useTagsRoom` folds the tag to its dot
- * where this is narrower than the whole tag.
- */
-function TagsRoom() {
-  return (
-    <span
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-y-0 start-0 end-(--menu-end-w,0px)"
-      data-menu-tags-room=""
-    />
-  );
-}
-
-/** The room the time and the controls take at the title line's end, by what the tag stands before. */
-const END_ROOM: Record<ReturnType<typeof rowTagsBefore>, string> = {
-  time: "var(--menu-time-w,0px)",
-  "wider-of-time-and-controls": "max(var(--menu-time-w,0px),var(--menu-verbs-room))",
-  "time-and-controls": "calc(var(--menu-time-w,0px) + var(--menu-verbs-room))",
-};
-
-/** `ROW_BOX` gives a hovering pointer's rest, hover and focus their rooms, and touch one room. */
-const END_ROOMS = {
-  "--menu-end-rest": END_ROOM[rowTagsBefore(rowPointer("mouse", "rest"))],
-  "--menu-end-hover": END_ROOM[rowTagsBefore(rowPointer("mouse", "hover"))],
-  "--menu-end-focus": END_ROOM[rowTagsBefore(rowPointer("mouse", "focus"))],
-  "--menu-end-touch": END_ROOM[rowTagsBefore(rowPointer("touch", "rest"))],
-};
-
-/**
- * A row's box carries how many controls end its title line (Stop while it runs, and its marks) and
- * the room they and the time take under each pointer (`ROW_BOX`).
- */
-function rowBoxStyle(controls: 0 | 1 | 2 | 3): CSSProperties {
-  return { "--menu-verbs-n": controls, ...END_ROOMS } as CSSProperties;
-}
-
-/**
- * A project's places' tag — there only while a place is not calm — at the end of the name's line,
- * just before the time, beside the row's own button and never in it (the owner, 2026-10-16: at
- * the start of the second line a busy stage's chip pushed the Mate's words aside, and back). Only
- * its doors take a press; the rest of it is its row's. It stands before the room its time and
- * controls take (`ROW_BOX`).
- */
-const ROW_TAGS =
-  "pointer-events-none absolute top-2.75 end-[calc(10px+var(--menu-end-w,0px))] z-1 flex h-5.5 items-center gap-2 [&_:is(button,a,[role=button])]:pointer-events-auto";
-
-/**
- * A row's controls at the end of its title line, standing in its time's place on the row's own
- * ground, a short fade before them over what the line holds there. On touch they stand after the
- * time with nothing under them, so no fade; the buttons have a 44 px hit area and stand 8 px apart.
- */
-const ROW_VERBS =
-  "absolute top-2 end-2.5 z-2 h-7 items-center bg-(--menu-ground,var(--color-sidebar)) before:pointer-events-none before:absolute before:inset-y-0 before:end-full before:w-4 before:bg-linear-to-l before:from-(--menu-ground,var(--color-sidebar)) before:to-transparent rtl:before:bg-linear-to-r pointer-coarse:gap-2 pointer-coarse:before:hidden";
-
-/**
- * The end of a row's title line as `rowTitleEnd` says for each device and gesture (`rowPointer`),
- * for its time and its controls: on a hovering pointer the time steps aside for the controls under
- * it or the keyboard's focus; on touch it makes room for them after it, and a keyboard's focus there
- * swaps nothing.
- */
-function titleEndClasses(controls: boolean): { readonly time: string; readonly verbs: string } {
-  const at = (device: RowDevice, gesture: RowGesture) =>
-    rowTitleEnd(controls, rowPointer(device, gesture));
-  return {
-    time: cn(
-      "transition-opacity motion-reduce:transition-none",
-      at("mouse", "hover") === "controls" && "group-hover/sidebar-row:opacity-0",
-      at("mouse", "focus") === "controls" &&
-        "pointer-fine:group-has-[:focus-visible]/sidebar-row:opacity-0 pointer-fine:group-has-[[data-popup-open]]/sidebar-row:opacity-0",
-      at("touch", "focus") === "controls" &&
-        "pointer-coarse:group-has-[:focus-visible]/sidebar-row:opacity-0 pointer-coarse:group-has-[[data-popup-open]]/sidebar-row:opacity-0",
-      at("touch", "rest") === "time-then-controls" && "pointer-coarse:me-(--menu-verbs-room)",
-    ),
-    verbs: cn(
-      ROW_VERBS,
-      at("mouse", "rest") === "time" ? "hidden" : "flex",
-      at("mouse", "hover") === "controls" && "group-hover/sidebar-row:flex",
-      at("mouse", "focus") === "controls" &&
-        "group-has-[:focus-visible]/sidebar-row:flex has-[[data-popup-open]]:flex",
-      at("touch", "rest") !== "time" && "pointer-coarse:flex",
-    ),
-  };
-}
-
-const TITLE_END = { controls: titleEndClasses(true), none: titleEndClasses(false) } as const;
-
-/** How many controls end a row's title line: Stop while it runs, and its marks (`rowMarks`). */
-function controlsCount(stop: boolean, mateSettings: boolean, projectPage: boolean): 0 | 1 | 2 | 3 {
-  return ((stop ? 1 : 0) + (mateSettings ? 1 : 0) + (projectPage ? 1 : 0)) as 0 | 1 | 2 | 3;
-}
-
-/** A row's project page mark: the project's Settings, its Overview with the places' addresses. */
-function ProjectPageMark({ name, onOpen }: { readonly name: string; readonly onOpen: () => void }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            aria-label={`${name}'s settings and addresses`}
-            className="pointer-coarse:w-11"
-            data-zerops-surface="sidebar-project-page"
-            onClick={onOpen}
-            size="icon-sm"
-            variant="sidebar"
-          />
-        }
-      >
-        <LayoutDashboardIcon aria-hidden="true" className="size-3.5" />
-      </TooltipTrigger>
-      <TooltipPopup side="bottom">{`${name}'s settings and addresses`}</TooltipPopup>
-    </Tooltip>
-  );
-}
-
-/** A Mate row's settings mark: that Mate's settings, under its project's head. */
-function MateSettingsMark({
-  groupId,
-  mateKey,
-  name,
-}: {
-  readonly groupId: string;
-  readonly mateKey: string;
-  readonly name: string;
-}) {
-  const sidebar = useOptionalSidebar();
-  const label = `${name}'s settings`;
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            aria-label={label}
-            className="pointer-coarse:w-11"
-            data-zerops-surface="sidebar-mate-settings"
-            onClick={() => {
-              if (sidebar?.isMobile) sidebar.setOpenMobile(false);
-            }}
-            render={<Link {...mateSettingsLocation(groupId, mateKey)} />}
-            size="icon-sm"
-            variant="sidebar"
-          />
-        }
-      >
-        <SettingsIcon aria-hidden="true" className="size-3.5" />
-      </TooltipTrigger>
-      <TooltipPopup side="bottom">{label}</TooltipPopup>
-    </Tooltip>
-  );
-}
-
 /** A quiet line in the list: the word above Mates in no project, and what the list leaves out. */
 const QUIET_LINE = "px-2 pt-3.5 pb-1 text-caption font-medium text-sidebar-muted-foreground";
-
-/** "Project · Mate": the Mate's name after the project's, muted, gives way first. */
-const MATE_NAME_AFTER =
-  "min-w-0 flex-[0_1000_auto] truncate font-normal text-sidebar-muted-foreground";
-
-const TIME_CLASS = "shrink-0 text-caption text-muted-foreground tabular-nums";
-
-/** The third line's inks: the answer in the third ink, unread in the second ink, a question in ink, an error red. */
-const REPLY_TONE_CLASS: Record<"muted" | "ink-2" | "ink" | "failed" | "attention", string> = {
-  muted: "text-muted-foreground/91",
-  "ink-2": "text-sidebar-foreground/76",
-  ink: "text-sidebar-foreground",
-  failed: "text-status-failed-text",
-  attention: "text-status-attention-text",
-};
-
-/**
- * The row's second line, the person's (`mateRowAskLine`): what they last asked, led by whose words
- * they are (`mateAsker`), rising in as they set it; or what they are about to send, led by
- * *Draft:* the way a messenger leads an unsent message — the ask kept under it in the same cell,
- * so clearing the draft replays no rise; or, its conversation read and nobody having asked it
- * anything, that fact in the muted ink.
- */
-function MateAskLine({
-  line,
-  draftOf,
-  rises,
-}: {
-  readonly line: Exclude<MateRowAskLine, { readonly kind: "sign-in" } | undefined>;
-  readonly draftOf: MateDraftOf;
-  /** The ask is new since the row was shown: it rises in. */
-  readonly rises: boolean;
-}) {
-  if (line.kind === "nothing-asked") {
-    return (
-      <span
-        className="truncate block text-body leading-5.5 text-muted-foreground/91"
-        data-zerops-surface="sidebar-mate-nothing-asked"
-      >
-        {NOTHING_ASKED_YET}
-      </span>
-    );
-  }
-  const ask = line.kind === "ask" ? line.text : line.ask;
-  const by = line.kind === "ask" ? line.by : undefined;
-  const task = line.kind === "ask" && line.task === true;
-  const drafting = line.kind === "draft";
-  return (
-    <span className="grid min-w-0 text-body leading-5.5">
-      {ask === undefined ? null : (
-        <span
-          aria-hidden={drafting ? true : undefined}
-          className={cn(
-            "text-sidebar-foreground/76 col-start-1 row-start-1 truncate",
-            drafting && "invisible",
-            rises && "animate-words-in motion-reduce:animate-none",
-          )}
-          key={ask}
-        >
-          {/* Whose words they are, as a messenger leads a message of yours with "You:". */}
-          {by === undefined ? null : (
-            <span data-zerops-surface="sidebar-mate-asker">{`${by}:`}</span>
-          )}
-          {by === undefined ? null : " "}
-          {/* A task's brief: the Board's mark, as its heading in the conversation wears it. */}
-          {task ? (
-            <SquareKanbanIcon
-              aria-label="Board task"
-              className="me-1.5 inline size-[1em] align-[-0.125em] text-muted-foreground"
-              data-zerops-surface="sidebar-mate-task-mark"
-              role="img"
-            />
-          ) : null}
-          <span data-zerops-surface={drafting ? undefined : "sidebar-mate-subject"}>{ask}</span>
-        </span>
-      )}
-      {drafting ? (
-        <span
-          className="col-start-1 row-start-1 truncate text-muted-foreground/91"
-          data-zerops-surface="sidebar-mate-draft"
-        >
-          <span className="font-medium text-sidebar-foreground">Draft:</span>{" "}
-          <MateDraftWords of={draftOf} />
-        </span>
-      ) : null}
-    </span>
-  );
-}
-
-const NOTHING_ASKED_YET = "Nothing asked yet";
-
-/**
- * The Mate's words on its row's line (`mateRowView`): its last message in its state's ink — the
- * question it waits on, the error it stopped on — or, where nobody asked it anything, what its
- * first run does (a new Mate setting up), or an automated Mate's step after its task, under a
- * sweep of light (D5).
- */
-function MateReply({
-  reply,
-  known,
-  task,
-}: {
-  readonly reply: Exclude<NonNullable<MateRowReply>, { readonly kind: "pending" }>;
-  /** The task an automated Mate works on, named before its step. */
-  readonly task?: string | undefined;
-  /** The words are the Mate's as read, not what this browser remembered them saying. */
-  readonly known: boolean;
-}) {
-  // The Mate's newest words rise into their line when they arrive, as its
-  // status line's do in the chat; what the menu opened onto is simply there,
-  // and remembered words give way to the read ones without a rise.
-  const words = reply.kind === "words" ? reply.text : reply.kind === "live" ? reply.words : null;
-  const wordsChanged = useChangedSinceShown(words, known);
-  // Remembered as holding words to come: its place kept, empty — words on their way are only
-  // true now, and an asleep face over them said the opposite.
-  if (reply.kind === "held") {
-    return (
-      <span
-        aria-hidden="true"
-        className="block text-body leading-5.5 h-5.5"
-        data-zerops-surface="sidebar-mate-held"
-      />
-    );
-  }
-  if (reply.kind === "live") {
-    return (
-      // The line rises as a new step arrives, and the sweep runs over its
-      // words inside it: two animations, two elements — on one, the sweep's
-      // took the rise's place and a new step never rose.
-      // The task's title gives way, never the step: an ellipsis drawn over the sweeping step
-      // read as a smear ("Thinki…" under the sweep). The step stands whole after the title.
-      <span
-        className={cn(
-          "flex min-w-0 overflow-hidden text-body leading-5.5 whitespace-pre text-muted-foreground/91",
-          wordsChanged && "animate-words-in motion-reduce:animate-none",
-        )}
-        data-zerops-surface="sidebar-mate-live-step"
-        key={`live:${reply.words}`}
-      >
-        {task === undefined ? null : (
-          <span
-            className="min-w-0 truncate text-sidebar-foreground"
-            data-zerops-surface="sidebar-mate-live-task"
-          >
-            {task}
-          </span>
-        )}
-        <span className="shrink-0">
-          {task === undefined ? null : " · "}
-          <RunShimmer inline sweeps>
-            {reply.words}
-          </RunShimmer>
-        </span>
-      </span>
-    );
-  }
-  return (
-    <span
-      className={cn(
-        "truncate block text-body leading-5.5",
-        reply.lastKnown === true && "pe-24",
-        REPLY_TONE_CLASS[reply.tone],
-        wordsChanged && "animate-words-in motion-reduce:animate-none",
-      )}
-      data-zerops-reply-tone={reply.tone}
-      data-zerops-surface="sidebar-mate-snippet"
-      key={`words:${reply.text}`}
-    >
-      {reply.text}
-    </span>
-  );
-}
-
-/**
- * A Mate being created that the listing does not hold yet, drawn from its
- * birth as the row it will be: its face waking, as every Mate's is while it
- * comes up (`mateBirthFace`) — asleep once its birth stopped — in the colours its person picked (slate where it picked none); the
- * empty seat before its name — nobody has signed its agent in yet — and how far
- * its birth has got in the projects page's words. A press opens its own view,
- * where it comes up; its listed row stands in its place with the same face,
- * seat and words.
- */
-function ComingMateRow({
-  coming,
-  name,
-  active,
-  onOpen,
-  kid,
-  shared,
-  stopped,
-  settingsGroupId,
-  keys,
-  onOut,
-}: {
-  readonly coming: ZeropsGroupPendingMember;
-  readonly name: string;
-  readonly active: boolean;
-  readonly onOpen?: ((projectId: string) => void) | undefined;
-  readonly kid: boolean;
-  readonly shared?: SharedBirthRow | undefined;
-  readonly stopped?: StoppedCreation | undefined;
-  readonly settingsGroupId: string | undefined;
-  readonly keys: MateRowKeys;
-  readonly onOut?: (() => void) | undefined;
-}) {
-  const tint = coming.face?.tint ?? "slate";
-  const line =
-    stopped !== undefined
-      ? { words: stopped.reason, since: undefined, tone: "attention" as const }
-      : shared?.waitsOnMaker === true
-        ? WAITS_ON_MAKER_LINE
-        : shared?.attention === true
-          ? { words: shared.line, since: undefined, tone: "attention" as const }
-          : pendingBornLine(coming);
-  // A stopped birth is its dialog's: no settings to open yet.
-  const { mateSettings } = rowMarks({
-    listed:
-      settingsGroupId === undefined
-        ? undefined
-        : { groupId: settingsGroupId, mateKey: memberKeyOf(coming) },
-    mayOpen: stopped === undefined,
-    projectsRow: false,
-  });
-  const row = (
-    <Row
-      aria-current={active ? "true" : undefined}
-      lineInSubgrid
-      data-zerops-mate-row={coming.projectId}
-      data-zerops-row=""
-      data-zerops-surface="sidebar-mate-coming"
-      lead={
-        <span className="relative flex size-9 items-center justify-center">
-          <span className={cn("relative flex", kid ? FACE_CUT_KID : FACE_CUT, FACE_PALE)}>
-            <MateFace
-              className={kid ? "size-7" : "size-9"}
-              shape={coming.face?.shape ?? MATE_SHAPE_OF_TINT[tint]}
-              size={kid ? 24 : 32}
-              state={mateBirthFace(stopped !== undefined || comingStopped(coming, shared))}
-              tint={tint}
-            />
-          </span>
-          {COMING_SEAT === null ? null : <MateOwnerMark seat={COMING_SEAT} />}
-        </span>
-      }
-      line={<MateComingLine line={line} />}
-      // No time yet: the meta holds the room its mark takes after the title on touch (`ROW_BOX`).
-      meta={<span className="pointer-coarse:me-(--menu-verbs-room)" />}
-      onClick={stopped === undefined ? () => onOpen?.(coming.projectId) : undefined}
-      onKeyDown={(event) => {
-        const step = projectRowKey({
-          key: event.key,
-          modified: event.metaKey || event.ctrlKey || event.altKey,
-          kind: kid ? "kid" : "solo",
-          open: false,
-        });
-        if (step === "next" || step === "previous") {
-          event.preventDefault();
-          keys.move(event.currentTarget, step === "next" ? 1 : -1);
-        } else if (step === "out" && onOut !== undefined) {
-          event.preventDefault();
-          onOut();
-        }
-      }}
-      pressable="band"
-      render={<button type="button" />}
-      size="lg"
-      title={name}
-    />
-  );
-  return (
-    <div className={ROW_BOX} style={rowBoxStyle(mateSettings === undefined ? 0 : 1)}>
-      {stopped === undefined ? row : <StoppedCreationDialog creation={stopped} row={row} />}
-      {mateSettings === undefined ? null : (
-        <span className={TITLE_END.controls.verbs} data-row-control="" data-row-verbs="">
-          <MateSettingsMark name={name} {...mateSettings} />
-        </span>
-      )}
-    </div>
-  );
-}
-
-/** Nobody has signed a Mate's agent in while it is being made: the empty seat, in words. */
-const COMING_SEAT: BadgeSeat | null = ownerBadge(mateOwnerSeat(undefined, false), false);
