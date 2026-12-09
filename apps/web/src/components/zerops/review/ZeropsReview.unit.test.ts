@@ -281,7 +281,7 @@ it("RV22: A conflict sheet shows HQ's waiting or taken notice and resumes offeri
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | if (version === undefined || latest === 0 || latest === version) return undefined; → if (version === undefined || latest === 0) return undefined;
-it("RV+1: An earlier Accepted version the sheet shows names the version its change's preview runs instead, the latest one shown adds no note, and one whose preview newer work stopped says it is not on the Preview now; breaks: the sheet tells a reader an old version runs on the Preview", () => {
+it("RV47: An earlier Accepted version the sheet shows names the version its change's preview runs instead, the latest one shown adds no note, and one whose preview newer work stopped says it is not on the Preview now; breaks: the sheet tells a reader an old version runs on the Preview", () => {
   const change = {
     ...changeNoticeLiterals.acceptedByRule,
     ...standingLiterals.mergeableOtherMerger,

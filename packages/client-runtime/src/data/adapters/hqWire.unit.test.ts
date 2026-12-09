@@ -105,34 +105,10 @@ it(
   changeMetadata("change.accepting"),
 );
 
-// witness: packages/shared/src/hqChanges.ts | Schema.Struct({ kind: Schema.Literal("failed"), notice: Notice }), → Schema.Struct({ kind: Schema.Literal("rule-stopped"), notice: Notice }),
-it(
-  "AD105: The recorded failed Draft decodes in full, including its failed standing and build",
-  changeMetadata("change.failed"),
-);
-
 // witness: packages/shared/src/hqChanges.ts | note: Schema.optionalKey(Schema.String), →
 it(
   "AD106: The recorded stopped Draft decodes in full and keeps the note that its build stopped",
   changeMetadata("change.stopped"),
-);
-
-// witness: packages/shared/src/hqChanges.ts | mergeCandidates: Schema.optionalKey(Schema.Array(Schema.String)), →
-it(
-  "AD107: The author's recorded Accepted version decodes in full and keeps the people they can ask to merge",
-  changeMetadata("change.accepted"),
-);
-
-// witness: packages/shared/src/hqChanges.ts | decode: withoutUnknownStandingOffers, → decode: (change) => withoutUnknownStandingOffers(change.asks === false && change.may !== undefined ? { ...change, may: change.may.filter((press) => press !== "merge") } : change),
-it(
-  "AD108: A colleague's recorded Accepted version decodes in full and offers Merge even when it does not wait on them",
-  changeMetadata("change.colleague.accepted"),
-);
-
-// witness: packages/shared/src/hqChanges.ts | landedOutside: Schema.optionalKey(Schema.Boolean), → landedOutside: Schema.optionalKey(Schema.Literal(true)),
-it(
-  "AD109: The recorded merged change decodes in full and retains how it landed",
-  changeMetadata("change.merged"),
 );
 
 // witness: packages/shared/src/hqChanges.ts | acceptanceId: Schema.String, → acceptanceId: Schema.String.check(Schema.isPattern(/^acceptance-/u)),

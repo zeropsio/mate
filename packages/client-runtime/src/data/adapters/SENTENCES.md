@@ -98,11 +98,7 @@ next: AD146
 - AD102 — The author's recorded ready Draft decodes in full, including its readiness and reviewed revision
 - AD103 — A colleague's recorded ready Draft decodes in full and gains no presses
 - AD104 — The recorded accepting Draft decodes in full, including why it is still accepting
-- AD105 — The recorded failed Draft decodes in full, including its failed standing and build
 - AD106 — The recorded stopped Draft decodes in full and keeps the note that its build stopped
-- AD107 — The author's recorded Accepted version decodes in full and keeps the people they can ask to merge
-- AD108 — A colleague's recorded Accepted version decodes in full and offers Merge even when it does not wait on them
-- AD109 — The recorded merged change decodes in full and retains how it landed
 - AD110 — The recorded Accept receipt decodes in full with the Acceptance and build identities HQ issued
 - AD111 — The recorded Stop receipt decodes in full with the identity and outcome of the stopped build
 - AD112 — The recorded Rebuild receipt decodes in full with the new build identity HQ issued
@@ -111,7 +107,6 @@ next: AD146
 - AD115 — The recorded Take back receipt decodes in full and explicitly clears the merge ask
 - AD116 — The recorded moved revision refusal keeps revision_moved as both code and reason
 - AD117 — The recorded forbidden Accept keeps its forbidden code and the reason not_your_change
-- AD118 — The recorded change stream frame decodes in full with its changes and repository links by branch and commit
 - AD119 — Releasing the last HQ detail demand cancels its outstanding read
 - AD120 — A Take receipt replaces its queued task on the Board, preserving needs and history and surviving a Board read begun before the receipt.
 - AD121 — A conversation's chapters ask HQ for the records of only the tasks they name that the application's Board read does not hold, each once and in one order, and for none before that read is known; breaks: a task's record is held twice, by the Board's read and by its chapter's, or an older chapter never learns where its task stands

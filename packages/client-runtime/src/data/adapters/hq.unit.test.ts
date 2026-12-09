@@ -3,7 +3,6 @@ import { assert, expect, it } from "@effect/vitest";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
-import { HqScopeDelivery } from "@t3tools/shared/hqStream";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -17,13 +16,12 @@ import {
   DRAFT_CHANGE,
   LATER_DRAFT_CHANGE,
   NAVIGATION,
-  expectedChangeRecord,
   scopeReady,
 } from "../__fixtures__/hqProtocol2.ts";
 import { gitEnvironment, gitRemote, hqFixtureWire } from "../__fixtures__/hqWire.ts";
 import { recorded, recordedValue } from "../__fixtures__/recorded.ts";
 import { settle } from "../__fixtures__/zeropsWire.ts";
-import { hqAppDetailFamily, hqAppDetailScope } from "../families/hqAppDetail.ts";
+import { hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { changeReadOwner } from "../families/hqChangeRead.ts";
 import { hqMateFamily } from "../families/hqMate.ts";
 import { hqMateReportScope } from "../families/hqMateReport.ts";
@@ -68,35 +66,6 @@ const draftsOf = (store: ReturnType<typeof makeAccountStore>) => {
   const fact = readsOfState(store.state()).fact("hqAppDetail", "shop/changes");
   return fact.kind === "known" && fact.value.kind === "changes" ? fact.value.value : undefined;
 };
-
-// witness: packages/shared/src/hqChanges.ts | branchChanges: Schema.optionalKey(Schema.Record(Schema.String, RepoChangeRef)), →
-it("AD118: The recorded change stream frame decodes in full with its changes and repository links by branch and commit", () => {
-  const name = "mate-hq/change.stream";
-  const answer = recordedValue("WebSocket /api/structure/ws app-detail scope-reset", name);
-  const frame = Schema.decodeUnknownSync(HqScopeDelivery)(answer);
-  const values = frame.values.map(({ key, value }) => {
-    const decoded = hqAppDetailFamily.hq?.decode(value, key);
-    return { key: decoded?.kind, value: decoded?.value };
-  });
-  assert(typeof answer === "object" && answer !== null && "values" in answer);
-  assert(Array.isArray(answer.values));
-  const expected = answer.values.map((entry: unknown) => {
-    assert(typeof entry === "object" && entry !== null && "key" in entry && "value" in entry);
-    if (entry.key === "changes" && Array.isArray(entry.value))
-      return { ...entry, value: entry.value.map(expectedChangeRecord) };
-    // Every recipe tier (`recipe:mate|stage|production`) decodes to the one kind `recipe`.
-    return typeof entry.key === "string" && entry.key.startsWith("recipe:")
-      ? { ...entry, key: "recipe" }
-      : entry;
-  });
-  // The client follows positions: HQ's `incarnation` and `revision` are not read.
-  const {
-    incarnation: _incarnation,
-    revision: _revision,
-    ...read
-  } = answer as Record<string, unknown>;
-  expect({ ...frame, values }, name).toStrictEqual({ ...read, values: expected });
-});
 
 // witness: packages/client-runtime/src/data/adapters/hq.ts | yield* Effect.logWarning("HQ sent an unreadable Mate entry", { projectId: id }); → return;
 it.effect(

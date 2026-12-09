@@ -1,4 +1,4 @@
-next: RV47
+next: RV48
 
 - RV26 — Review shows GitHub's aggregate on the accepted version, and sends main reconciliation and an outside branch push to their own targets
 - RV2 — A description picture is read as the person's only when it is a change's picture at the official HQ's own origin, and none is while the official HQ is unknown
@@ -11,7 +11,7 @@ next: RV47
 - RV21 — The strip and sheet share whether merge waits on checks still running or checks GitHub has not reported; breaks: the two surfaces contradict each other before the first checks read
 - RV22 — A conflict sheet shows HQ's waiting or taken notice and resumes offering Ask when the notice is released
 - RV23 — A rollback sheet puts the target commits under Where so its head and steps name only versions; breaks: the sheet's head names a commit beside the version it goes back to
-- RV+1 — An earlier Accepted version the sheet shows names the version its change's preview runs instead, the latest one shown adds no note, and one whose preview newer work stopped says it is not on the Preview now; breaks: the sheet tells a reader an old version runs on the Preview
+- RV47 — An earlier Accepted version the sheet shows names the version its change's preview runs instead, the latest one shown adds no note, and one whose preview newer work stopped says it is not on the Preview now; breaks: the sheet tells a reader an old version runs on the Preview
 - RV25 — An older Preview of newer work addresses the person HQ names as you when they read it
 - RV29 — Review describes HQ T4 and T7 with the GitHub destination before there is a pull request
 - RV30 — Review names the recipient of each merge ask, including when another person has already been asked

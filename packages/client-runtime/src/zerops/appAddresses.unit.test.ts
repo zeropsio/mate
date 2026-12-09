@@ -484,7 +484,7 @@ it("ZV432: Application addresses use the phase names in ladder order with the re
 });
 
 // witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | if (run.address === undefined || run.slot === "dev") continue; → if (run.address === undefined) continue;
-it("ZV+2: A Mate's runs give its changes' previews and its main's previews their addresses: a change's preview at In review with its change and latest Accepted version, a main's preview at Merged as Stage is, and never a dev copy or a run serving no address; breaks: a change card opens a dev copy as its preview, or main's preview stands at In review", () => {
+it("ZV589: A Mate's runs give its changes' previews and its main's previews their addresses: a change's preview at In review with its change and latest Accepted version, a main's preview at Merged as Stage is, and never a dev copy or a run serving no address; breaks: a change card opens a dev copy as its preview, or main's preview stands at In review", () => {
   const run = {
     repo,
     part: "webstage",

@@ -886,7 +886,7 @@ const previewRun: HqRun = {
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | if (hq.get("runs") === version) return; → if (hq.get("runs") !== undefined) return;
 it.effect(
-  "HL+1: What runs for the application goes up whole as the runs value after the overview, again with a raised version and a later time when it changes, in no frame while it holds, and on a relink only when HQ does not hold its version; breaks: a change's card opens a preview the Mate deleted, or every relink sends HQ runs it holds",
+  "HL42: What runs for the application goes up whole as the runs value after the overview, again with a raised version and a later time when it changes, in no frame while it holds, and on a relink only when HQ does not hold its version; breaks: a change's card opens a preview the Mate deleted, or every relink sends HQ runs it holds",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -1797,7 +1797,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | return (options.mateState?.ended(frame.delivery) ?? Effect.succeed(true)).pipe( → return (options.mateState?.closed(frame.delivery) ?? Effect.succeed(true)).pipe(
 it.effect(
-  "HL+2: A change HQ delivers as ended is named in state.json's ended and a change's previews HQ delivers as closed in its closed, each by its delivery, then acknowledged, while one the file could not name is not acknowledged; breaks: zcp keeps a merged change's previews running, stops the previews of an accepted change, or HQ takes as told what no file names",
+  "HL43: A change HQ delivers as ended is named in state.json's ended and a change's previews HQ delivers as closed in its closed, each by its delivery, then acknowledged, while one the file could not name is not acknowledged; breaks: zcp keeps a merged change's previews running, stops the previews of an accepted change, or HQ takes as told what no file names",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -1892,7 +1892,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsMateStateFile.ts | ended = named(ended, delivery); → ended = named(closed, delivery);
 it.effect(
-  "HL+3: state.json names each ended change and each closed preview HQ delivered in its own list, the latest last and an id once; breaks: zcp's preview pass deletes the previews of a change that only had newer work, or never hears a change ended",
+  "HL44: state.json names each ended change and each closed preview HQ delivered in its own list, the latest last and an id once; breaks: zcp's preview pass deletes the previews of a change that only had newer work, or never hears a change ended",
   () =>
     Effect.scoped(
       Effect.gen(function* () {

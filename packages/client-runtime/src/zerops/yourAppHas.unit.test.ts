@@ -55,7 +55,7 @@ const history: HqChange = {
 };
 
 // witness: packages/client-runtime/src/zerops/yourAppHas.ts | record.mateProjectId === input.mateProjectId; → true;
-it("ZV+1: A change's preview names the change's latest Accepted version, from its listed record before its detail, and nothing of another Mate's change of the same number; breaks: a preview's address names a version it does not run, or another Mate's change", () => {
+it("ZV588: A change's preview names the change's latest Accepted version, from its listed record before its detail, and nothing of another Mate's change of the same number; breaks: a preview's address names a version it does not run, or another Mate's change", () => {
   const input = {
     runs: undefined,
     mateProjectId: change.mateProjectId,

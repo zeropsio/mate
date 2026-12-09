@@ -231,7 +231,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/hqOverview/mateOverviewFeed.ts | ...(previews ? { previews: { protocol: MATE_PREVIEWS_PROTOCOL } } : {}), → ...{ previews: { protocol: MATE_PREVIEWS_PROTOCOL } },
 it.effect(
-  "HO+2: The overview says the Mate builds previews at protocol 1 only while its zcp lists the previews capability, and says nothing of previews once it does not; breaks: HQ queues an Accept the Mate's zcp builds onto the old stage, or refuses every Accept of a Mate that builds previews",
+  "HO49: The overview says the Mate builds previews at protocol 1 only while its zcp lists the previews capability, and says nothing of previews once it does not; breaks: HQ queues an Accept the Mate's zcp builds onto the old stage, or refuses every Accept of a Mate that builds previews",
   () =>
     Effect.gen(function* () {
       const capable = yield* Ref.make(true);
@@ -994,7 +994,7 @@ it("HO40: HQ receives zcp's stand-up error when one was written, masked and cut 
 });
 
 // witness: apps/server/src/zerops/zeropsSetupSteps.ts | ): ReadonlyArray<HqRun> | undefined => status?.runs ?? held; → ): ReadonlyArray<HqRun> | undefined => status?.runs;
-it("HO+1: zcp's status file replaces what runs for the application with the runs array it gives, an empty one included, and keeps the held runs where it gives none, gives one it cannot read or cannot be read itself, the rest of the file still read; breaks: a deleted preview stays open in the change's card, or a broken entry clears every run or loses the stand-up", () => {
+it("HO48: zcp's status file replaces what runs for the application with the runs array it gives, an empty one included, and keeps the held runs where it gives none, gives one it cannot read or cannot be read itself, the rest of the file still read; breaks: a deleted preview stays open in the change's card, or a broken entry clears every run or loses the stand-up", () => {
   const file = {
     version: 1,
     standup: { state: "done", endedAt: "2026-11-25T20:01:00Z" },

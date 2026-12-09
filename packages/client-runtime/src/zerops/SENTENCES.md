@@ -1,4 +1,4 @@
-next: ZV588
+next: ZV590
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -171,8 +171,8 @@ next: ZV588
 - ZV240 — Review opens the selected version with no write intent; breaks: opening the sheet starts a build or opens the working draft.
 - ZV241 — A review shows the parts and steps HQ recorded for the Preview; breaks: the sheet shows a step the build never ran or hides the failed part.
 - ZV242 — A change's latest Accepted version is on its Preview only while HQ's open is that preview; breaks: the Versions fold marks a version on the Preview after newer work stopped it
-- ZV+1 — A change's preview names the change's latest Accepted version, from its listed record before its detail, and nothing of another Mate's change of the same number; breaks: a preview's address names a version it does not run, or another Mate's change
-- ZV+2 — A Mate's runs give its changes' previews and its main's previews their addresses: a change's preview at In review with its change and latest Accepted version, a main's preview at Merged as Stage is, and never a dev copy or a run serving no address; breaks: a change card opens a dev copy as its preview, or main's preview stands at In review
+- ZV588 — A change's preview names the change's latest Accepted version, from its listed record before its detail, and nothing of another Mate's change of the same number; breaks: a preview's address names a version it does not run, or another Mate's change
+- ZV589 — A Mate's runs give its changes' previews and its main's previews their addresses: a change's preview at In review with its change and latest Accepted version, a main's preview at Merged as Stage is, and never a dev copy or a run serving no address; breaks: a change card opens a dev copy as its preview, or main's preview stands at In review
 - ZV244 — A change brought over before the Preview is waiting for its author and quiet for other readers, while a failed build stays stuck; breaks: a change that never ran tells every reader that its build failed
 - ZV245 — A Draft names the person HQ offers Accept to and the person HQ records for a Stop; breaks: a reader is credited with another person's Stop or an unrecorded Stop
 - ZV246 — A later handover settles a draft refusal in the same turn when its service or branch identifies the repository, or it had neither and the turn names one repository. Other and ambiguous refusals stay visible.
@@ -315,7 +315,6 @@ next: ZV588
 - ZV556 — A Stage or Production address whose routing does not serve yet answers nothing, however its service runs, and stays out of the open addresses; breaks: a switch just turned on opens a place at an address that answers nothing
 - ZV489 — An accepted change stands at its preview only while HQ's open is that preview; breaks: a change whose newer work stopped its preview says it runs there
 - ZV490 — A mergeable accepted version away from its Preview keeps its merge standing and says where it no longer runs
-- ZV492 — A merged change names Stage only for a matching deploy to a Stage that follows main
 - ZV495 — Under Last activity a project stands at the moment a Mate of it started coming up, before that Mate did any work, and falls back to its Mates' own work once that making failed; breaks: a project being made sinks below quieter ones until its Mate is set up
 - ZV496 — Under Last activity a Mate in no project stands among the Mates in no project at the moment its making started, before it did any work, and falls back once that making failed; breaks: a Mate being made outside any project stays below quieter ones until it is set up
 - ZV498 — A conversation with several leased checkouts opens a new terminal at the shared workspace when it has no launch folder or worktree.
