@@ -71,6 +71,9 @@ How mate reaches users. Each step names the file that owns its detail.
   from a checkout with `zcli push -P <project id> -S <web id> --setup staging`. From a linked
   worktree add `--workspace-state clean` (zcli's default state writes a temporary index into
   `.git`, which is a file there); it pushes `HEAD`.
+  A test target whose HQ follows HQ releases follows web releases too, so its web and HQ speak one
+  protocol: its web service has a Zerops git trigger on New Tag `^web-v` in `zeropsio/mate` with the
+  `staging` setup, as production's web has with `prod`.
 - **Dev environments' web.** `zerops.yml`'s `dev` setup serves `https://mate.<host>` of each dev
   environment, one service per environment, named after it. Deploy a branch with the manual
   **Deploy dev Mate** workflow (`.github/workflows/deploy-dev.yml`). It reads the GitHub `dev`
