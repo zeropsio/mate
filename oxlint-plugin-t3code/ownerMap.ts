@@ -112,6 +112,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
         "HqChange.checksGivenUp",
         // Which of a work's builds failed: its step and its card's mark say whether it failed.
         "HqWorkRow.failed",
+        // HQ's standing of a change, on its record or its Work row: its step and its card's mark
+        // say where it stands.
+        "HqChange.standing",
       ],
     },
     wireTypes: [

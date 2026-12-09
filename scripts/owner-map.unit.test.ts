@@ -181,3 +181,37 @@ it("GA46: A module outside an object's directory that reads its family is refuse
   expect(outside.every((report) => report?.summary.includes(directory))).toBe(true);
   expect(findings(`${directory}/repositories.ts`, source)).toEqual([]);
 });
+
+// witness: oxlint-plugin-t3code/rules/owner-map.ts |       if (RECORD_WRAPPERS.has(name.name)) →       if (name.name === "Readonly")
+it("GA51: A read of which builds failed is refused wherever its record is a work's: a work, a `Pick` of a Work row and an item of `appWorkRows`, never a release's; breaks: a surface that reads a Work row's failed builds through a `Pick` of the row or a list of rows calls the work failed on its own and passes the gate", () => {
+  const source = `
+    function builds({ failed }: Pick<AppWorkRow, "busy" | "failed">) { return failed; }
+    const stage = appWorkRows(read, keys).map(({ failed }) => failed.includes("stage"));
+    const own = work.failed;
+    const released = release.failed;
+  `;
+  expect(
+    findings("apps/web/src/components/WorkRows.logic.ts", source).map((report) => [
+      report?.kind,
+      report?.fingerprint,
+    ]),
+  ).toEqual([
+    ["input", "HqWorkRow.failed"],
+    ["input", "HqWorkRow.failed"],
+    ["input", "HqWorkRow.failed"],
+  ]);
+});
+
+// witness: oxlint-plugin-t3code/rules/owner-map.ts |         return type != null && namedType(type) ? false : kind.name.test(key); →         return kind.name.test(key);
+it("GA52: A record's declared type says whose standing a read reads, whatever the record is called: a change typed as HQ's is refused, a Mate's own project change is not; breaks: a Mate's start or stop operation called `change` buys a ledger entry for HQ's change standing, or a typed HQ change read under another name passes", () => {
+  const source = `
+    function operation({ change: { standing } }: { readonly change: MateProjectChange }) { return standing; }
+    function review({ draft: { standing } }: { readonly draft: HqChange }) { return standing; }
+  `;
+  expect(
+    findings("apps/web/src/components/ChangeRows.logic.ts", source).map((report) => [
+      report?.kind,
+      report?.fingerprint,
+    ]),
+  ).toEqual([["input", "HqChange.standing"]]);
+});

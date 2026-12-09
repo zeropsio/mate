@@ -85,6 +85,8 @@ interface RecordKind {
   readonly name: RegExp;
   readonly collection: RegExp;
   readonly types: ReadonlySet<string>;
+  /** The calls that return a list of these records, whatever the list is called. */
+  readonly producers?: ReadonlySet<string>;
 }
 
 // State and adding are generic names. Restrict them to identifiable Change reads.
@@ -97,6 +99,7 @@ const CHANGE: RecordKind = {
     "HqTaskChange",
     "FlowPullRequest",
     "MateFlowChange",
+    "ChangeFacts",
   ]),
 };
 // Failed is a generic name: a release, a notice or a delivery line says it too. Restrict it to
@@ -113,13 +116,18 @@ const WORK: RecordKind = {
     "MateBarHqWork",
     "WorkStepRow",
   ]),
+  producers: new Set(["appWorkRows"]),
 };
-// The generic names an input field may have, and the record a read of one must identify.
-const GENERIC_FIELDS: ReadonlyMap<string, RecordKind> = new Map([
-  ["state", CHANGE],
-  ["adding", CHANGE],
-  ["failed", WORK],
+// The generic names an input field may have, and the records a read of one must identify.
+const GENERIC_FIELDS: ReadonlyMap<string, ReadonlyArray<RecordKind>> = new Map([
+  ["state", [CHANGE]],
+  ["adding", [CHANGE]],
+  ["failed", [WORK]],
+  // A release, a place and a crew run have a standing too: only a change's or a work's is HQ's.
+  ["standing", [CHANGE, WORK]],
 ]);
+// Types that hold their first argument's fields: `Pick<HqWorkRow, "failed">` is a Work row.
+const RECORD_WRAPPERS = new Set(["Pick", "Omit", "Readonly", "Partial", "Required", "NonNullable"]);
 
 function typeOf(node: ESTree.Node | undefined) {
   return node !== undefined && "typeAnnotation" in node ? node.typeAnnotation : undefined;
@@ -139,11 +147,35 @@ function isRecordType(node: ESTree.Node, kind: RecordKind, collection = false): 
     case "TSTypeReference": {
       const name = node.typeName.type === "TSQualifiedName" ? node.typeName.right : node.typeName;
       if (name.type !== "Identifier") return false;
+      const [first] = node.typeArguments?.params ?? [];
+      if (RECORD_WRAPPERS.has(name.name))
+        return first !== undefined && isRecordType(first, kind, collection);
       return collection
         ? (name.name === "Array" || name.name === "ReadonlyArray") &&
-            node.typeArguments?.params.some((item) => isRecordType(item, kind)) === true
+            first !== undefined &&
+            isRecordType(first, kind)
         : kind.types.has(name.name);
     }
+    default:
+      return false;
+  }
+}
+
+/** A type that names its records (`MateProjectChange`, `Pick<CardChange, "pull">`), not an inline shape. */
+function namedType(node: ESTree.Node): boolean {
+  switch (node.type) {
+    case "TSTypeAnnotation":
+    case "TSParenthesizedType":
+    case "TSTypeOperator":
+      return namedType(node.typeAnnotation);
+    case "TSUnionType":
+    case "TSIntersectionType":
+      return node.types.every(
+        (type) =>
+          type.type === "TSUndefinedKeyword" || type.type === "TSNullKeyword" || namedType(type),
+      );
+    case "TSTypeReference":
+      return true;
     default:
       return false;
   }
@@ -279,6 +311,21 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
         const annotation = typeOf(node);
         return annotation != null && isRecordType(annotation, kind);
       };
+      // A list one of the kind's producers returns, called in place or bound to a name.
+      const produces = (value: ESTree.Node, kind: RecordKind): boolean => {
+        const node = Option.getOrUndefined(unwrapExpression(value));
+        if (node?.type === "CallExpression")
+          return kind.producers?.has(expressionName(node.callee) ?? "") === true;
+        return (
+          resolveVariable(context, node ?? value)?.defs.some(
+            (def) =>
+              def.node.type === "VariableDeclarator" &&
+              def.node.init !== null &&
+              def.node.init.type === "CallExpression" &&
+              kind.producers?.has(expressionName(def.node.init.callee) ?? "") === true,
+          ) ?? false
+        );
+      };
       const collectionItem = (binding: ESTree.Node, kind: RecordKind): boolean => {
         const callback = binding.parent;
         if (
@@ -290,6 +337,7 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
         )
           return false;
         const collection = callback.parent.callee.object;
+        if (produces(collection, kind)) return true;
         const declarations = resolveVariable(context, collection)?.defs ?? [];
         const annotated = declarations
           .map((def) => typeOf(def.name))
@@ -305,19 +353,45 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
       ): boolean => {
         const node = Option.getOrUndefined(unwrapExpression(value));
         if (node === undefined || seen.has(node)) return false;
-        if (kind.name.test(expressionName(node) ?? "")) return true;
         seen.add(node);
-        return (
-          resolveVariable(context, node)?.defs.some(
-            (def) =>
-              typedRecord(def.name, kind) ||
-              collectionItem(def.name, kind) ||
-              (def.node.type === "VariableDeclarator" &&
-                def.node.id.type === "Identifier" &&
-                def.node.init !== null &&
-                readsKind(def.node.init, kind, seen)),
-          ) ?? false
+        const defs = resolveVariable(context, node)?.defs ?? [];
+        // A declared type says what the record is, whatever it is called: a Mate's own project
+        // change typed as such is no Change. An inline shape names no record: its name says.
+        const declared = defs.map((def) => typeOf(def.name)).filter((type) => type != null);
+        if (declared.some((type) => isRecordType(type, kind))) return true;
+        if (declared.length > 0 && declared.every(namedType)) return false;
+        if (kind.name.test(expressionName(node) ?? "")) return true;
+        return defs.some(
+          (def) =>
+            collectionItem(def.name, kind) ||
+            (def.node.type === "VariableDeclarator" &&
+              def.node.id.type === "Identifier" &&
+              def.node.init !== null &&
+              readsKind(def.node.init, kind, seen)),
         );
+      };
+      // A property destructured out of a typed pattern is what its declared member type says;
+      // otherwise its name says.
+      const propertyRecord = (
+        property: Extract<ESTree.Node, { type: "Property" }>,
+        kind: RecordKind,
+      ): boolean => {
+        const key = staticField(property.key, property.computed) ?? "";
+        const pattern = property.parent;
+        const annotation = pattern?.type === "ObjectPattern" ? typeOf(pattern) : undefined;
+        const literal =
+          annotation?.type === "TSTypeAnnotation" ? annotation.typeAnnotation : undefined;
+        const member =
+          literal?.type === "TSTypeLiteral"
+            ? literal.members.find(
+                (item: ESTree.Node) =>
+                  item.type === "TSPropertySignature" &&
+                  staticField(item.key, item.computed) === key,
+              )
+            : undefined;
+        const type = member?.type === "TSPropertySignature" ? member.typeAnnotation : undefined;
+        if (type != null && isRecordType(type, kind)) return true;
+        return type != null && namedType(type) ? false : kind.name.test(key);
       };
       // An input is its raw data, whatever the reading code calls it: only the row's reader reads it.
       const readInput = (node: ESTree.Node, read: { row: OwnerRow; input: string } | undefined) => {
@@ -330,8 +404,8 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
         record: (kind: RecordKind) => boolean,
       ) => {
         if (field === undefined) return;
-        const kind = GENERIC_FIELDS.get(field);
-        if (kind !== undefined && !record(kind)) return;
+        const kinds = GENERIC_FIELDS.get(field);
+        if (kinds !== undefined && !kinds.some(record)) return;
         readInput(node, fields.get(field));
       };
 
@@ -426,8 +500,7 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
             (parent?.type === "VariableDeclarator" &&
               parent.init !== null &&
               readsKind(parent.init, kind)) ||
-            (parent?.type === "Property" &&
-              kind.name.test(staticField(parent.key, parent.computed) ?? ""));
+            (parent?.type === "Property" && propertyRecord(parent, kind));
           for (const property of node.properties) {
             if (property.type === "Property") {
               readField(property, staticField(property.key, property.computed), readsPattern);

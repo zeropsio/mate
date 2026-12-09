@@ -38,14 +38,16 @@ export function useMateRecoveryAction(projectId: string | null) {
   const { candidate, writes } = useMateWriteAccess(projectId);
   const command = useRecoveryCommand("recovery");
   const { items } = useRecoveryFeedback(projectId);
-  const change = mateProjectChangeOf(candidate?.project.hq?.operation);
+  const mateOperation = mateProjectChangeOf(candidate?.project.hq?.operation);
   const pressing = items.some(({ outcome }) => outcome.busy);
-  const standing = change?.standing;
+  const standing = mateOperation?.standing;
   const line =
-    pressing || change?.kind === "mate_rename" ? undefined : mateProjectChangeLine(change);
-  const busy = change?.open === true || pressing;
+    pressing || mateOperation?.kind === "mate_rename"
+      ? undefined
+      : mateProjectChangeLine(mateOperation);
+  const busy = mateOperation?.open === true || pressing;
   const act =
-    candidate?.service === undefined || !writes || change?.open === true
+    candidate?.service === undefined || !writes || mateOperation?.open === true
       ? undefined
       : async (action: "start" | "restart") => {
           if (candidate.service === undefined) return;
@@ -72,7 +74,7 @@ export function useMateRecoveryAction(projectId: string | null) {
               variant: line.kind === "mate-change-failed" ? "error" : "remark",
               children: line.text,
             }),
-            act !== undefined && change?.kind === "mate_start" && standing?.kind === "failed"
+            act !== undefined && mateOperation?.kind === "mate_start" && standing?.kind === "failed"
               ? createElement(
                   Button,
                   { size: "sm", variant: "ghost", onClick: () => void act("start") },

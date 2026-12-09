@@ -61,7 +61,7 @@ const CALM = new Set<GitBlock["state"]>(["untouched", "unpushed", "in-review"]);
  */
 export function gitWorkRows(
   block: GitBlock,
-  change:
+  current:
     | {
         readonly pull: FlowPullRequest;
         /** Where a landed change went, as the project's change rows say it. */
@@ -77,26 +77,26 @@ export function gitWorkRows(
     return [{ kind: "plain", title: GIT_UNREADABLE_LINE, tone: "failed" }];
   const troubled = block.trouble.length > 0;
   if (troubled) {
-    if (change === undefined) return [];
-    const { pull } = change;
+    if (current === undefined) return [];
+    const { pull } = current;
     if (pull.merged)
       return [
         {
           kind: "change",
           pull,
-          state: change.landedWords ?? "Merged",
+          state: current.landedWords ?? "Merged",
           tone: "off",
           open: false,
           at: pull.mergedAt ?? pull.updatedAt,
         },
       ];
-    return [openRow(pull, change.standing)];
+    return [openRow(pull, current.standing)];
   }
   const uncommitted = block.changed.length;
   const onDisk =
     uncommitted > 0 && verdict.tone !== "attention" ? uncommittedWords(uncommitted) : undefined;
   const unpushed = block.unpushed;
-  if (change === undefined)
+  if (current === undefined)
     return [
       {
         kind: "plain",
@@ -104,7 +104,7 @@ export function gitWorkRows(
         tone: onDisk !== undefined && CALM.has(block.state) ? "busy" : verdict.tone,
       },
     ];
-  const { pull } = change;
+  const { pull } = current;
   if (block.state === "in-review") {
     // Fresher news than a calm review: work on disk, then commits the change does not have yet.
     const fresher = verdict.tone === "attention" ? undefined : (onDisk ?? unpushed);
@@ -133,7 +133,7 @@ export function gitWorkRows(
       {
         kind: "change",
         pull,
-        state: change.landedWords ?? "Merged",
+        state: current.landedWords ?? "Merged",
         tone: "off",
         open: false,
         at: pull.mergedAt ?? pull.updatedAt,
@@ -141,7 +141,7 @@ export function gitWorkRows(
     ];
   // Still open, but the checkout says nothing of a review (it is no repository now): the change as
   // HQ tells it — its review is still the way to it.
-  return [openRow(pull, change.standing)];
+  return [openRow(pull, current.standing)];
 }
 
 /** An open change as HQ tells it: where it stands, for the person looking where nothing stops it. */

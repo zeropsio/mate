@@ -254,13 +254,13 @@ export function mateMenuOffers(
   const moveRuns = moving.kind === "going" || moving.kind === "waiting";
   const restarting = mateRestartOf(project);
   const restartRuns = restarting.kind === "going" || restarting.kind === "waiting";
-  const change = mateProjectChangeOf(project.hq?.operation);
-  const changeRuns = change?.open === true;
-  const canRetry = operates && change?.standing.kind === "failed";
+  const mateOperation = mateProjectChangeOf(project.hq?.operation);
+  const changeRuns = mateOperation?.open === true;
+  const canRetry = operates && mateOperation?.standing.kind === "failed";
   const handingOver = mateHandOverOf(project);
   const handOverRuns = handingOver.kind === "going" || handingOver.kind === "waiting";
 
-  if (verbs.start || (canRetry && change?.kind === "mate_start")) {
+  if (verbs.start || (canRetry && mateOperation?.kind === "mate_start")) {
     entries.push({
       id: "start",
       label: "Start",
@@ -276,7 +276,7 @@ export function mateMenuOffers(
       intent: { kind: "restart", candidate },
     });
   }
-  if (verbs.stop || (canRetry && change?.kind === "mate_stop")) {
+  if (verbs.stop || (canRetry && mateOperation?.kind === "mate_stop")) {
     entries.push({
       id: "stop",
       label: "Stop",
@@ -322,8 +322,13 @@ export function mateMenuOffers(
   }
   offerOperation(moving, "project_move", "continue-move", "end-move");
   offerOperation(restarting, "mate_restart", "continue-restart", "end-restart");
-  if (change !== undefined) {
-    offerOperation(change.standing, change.kind, "continue-mate-change", "end-mate-change");
+  if (mateOperation !== undefined) {
+    offerOperation(
+      mateOperation.standing,
+      mateOperation.kind,
+      "continue-mate-change",
+      "end-mate-change",
+    );
   }
   offerOperation(handingOver, "mate_handover", "continue-handover", "end-handover");
   if (verbs.move !== "no") {

@@ -445,7 +445,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     card.tone === "failed" || card.waits →     card.tone === "failed" || card.waits || step.cell === "C8"
-it("MN+1: A change wears the ink its card stands it in on every compact row: the menu's review row, the project card, the chat's result row, the Mate panel's git row and the Git tab's verdict, amber only where its card stands it failed or the reader's turn; breaks: a change that clashes with main for a reader it does not ask goes amber on one surface while its card stands it In review", () => {
+it("MN557: A change wears the ink its card stands it in on every compact row: the menu's review row, the project card, the chat's result row, the Mate panel's git row and the Git tab's verdict, amber only where its card stands it failed or the reader's turn; breaks: a change that clashes with main for a reader it does not ask goes amber on one surface while its card stands it In review", () => {
   const changes = [
     navigationStandingLiteral(5, "Footer links", L.conflictReader),
     navigationStandingLiteral(6, "Contact form", L.rebuildFailedReader),
