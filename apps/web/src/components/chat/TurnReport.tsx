@@ -618,7 +618,7 @@ function Report({
   );
   const cards =
     works.length === 0 ? null : (
-      <div className={cn("grid gap-4", inCard || part === "work" ? null : "pt-1")}>
+      <div className={cn("grid grid-cols-1 gap-4", inCard || part === "work" ? null : "pt-1")}>
         {works.map((row) =>
           row.change === undefined ? null : (
             <ChangeWorkCard
