@@ -471,6 +471,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "HqAiKeyView",
       "HqAutomaticSteps",
       "HqChannelView",
+      "HqDiscordChannelView",
       "HqDiscordView",
       "HqDraftMode",
       "HqGitAdoption",

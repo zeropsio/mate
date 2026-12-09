@@ -11,7 +11,7 @@ import type {
   TaskSourceSettingValue,
 } from "@t3tools/client-runtime/data";
 import { APPROVAL_CHOICES, type TaskApproval } from "../../settings/taskApproval";
-import type { ProjectIntakeDown } from "@t3tools/client-runtime/data/projections/project";
+import type { SourceDown } from "@t3tools/client-runtime/data/projections/project";
 import type {
   HqChannelView,
   HqIntakeView,
@@ -97,7 +97,7 @@ export function AppIntakeView({
   readonly onReadAgain?: (() => void) | undefined;
   readonly read: AppIntakeRead;
   /** Whether its GitHub issue source is down (`project.intakeDown`). */
-  readonly down: ProjectIntakeDown | null;
+  readonly down: SourceDown | null;
   /** `takesPublic`: it takes a public repository's issues too. */
   readonly onSet: (repo: string, label: string, takesPublic: boolean) => void;
   readonly onStop: () => void;
@@ -250,9 +250,12 @@ export function AppChannelView({
   controls,
   source,
   choices,
+  down = null,
 }: {
   readonly controls: Controls<"hqAppSlack" | "hqAppDiscord">;
   readonly source: "slack" | "discord";
+  /** Whether Discord's channel is down (`project.discordDown`); Slack answers no health. */
+  readonly down?: SourceDown | null;
   /** Slack's: the channels the bot is in, picked from; without them, an ID is typed. */
   readonly choices?: TaskSourceControls<"hqSlackChannels">;
 }) {
@@ -333,6 +336,7 @@ export function AppChannelView({
               </Text>
             </div>
           ) : null}
+          <SourceDownLine line={sourceDownLine(down, settingDay)} />
         </IntakeRoom>
       ) : form.kind === "type" ? (
         <div className="grid gap-2">

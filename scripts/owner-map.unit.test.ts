@@ -183,7 +183,7 @@ it("GA46: A module outside an object's directory that reads its family is refuse
 });
 
 // witness: oxlint-plugin-t3code/rules/owner-map.ts | if (up.type === "TemplateLiteral") return; → if (up.type !== "TemplateLiteral") return;
-it("GA+1: A client source outside the press words' owner that repeats a press consequence, or a press presenter that writes its own sentence, is refused and told the owner; breaks: a review offer says Merge builds nothing in its own words and passes the gate", () => {
+it("GA61: A client source outside the press words' owner that repeats a press consequence, or a press presenter that writes its own sentence, is refused and told the owner; breaks: a review offer says Merge builds nothing in its own words and passes the gate", () => {
   const owner = "packages/client-runtime/src/zerops/applicationLadder.ts";
   const offer = `export const merge = (action) => ({ ...action, sentence: "Adds this change to main. Builds nothing." });`;
   const copied = findings("packages/client-runtime/src/zerops/work/changeReviewOffers.ts", offer);

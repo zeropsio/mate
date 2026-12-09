@@ -171,6 +171,11 @@ export type HqDiscordChannelRequest = typeof HqDiscordChannelRequest.Type;
 export const HqDiscordChannelView = Schema.Struct({
   ...HqChannelView.fields,
   approval: HqTaskApproval,
+  /**
+   * The source's health from the bot's last post or edit of a task's message there; null before
+   * any attempt and after another channel is set.
+   */
+  health: Schema.NullOr(HqSourceHealth),
 });
 export type HqDiscordChannelView = typeof HqDiscordChannelView.Type;
 

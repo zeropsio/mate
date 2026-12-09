@@ -2,7 +2,7 @@
  * What Settings › Zerops › HQ says of automated Mates: the organization's API key — set or not,
  * never its value — and, per application, where its automated Mates take tasks from.
  */
-import type { ProjectIntakeDown } from "@t3tools/client-runtime/data/projections/project";
+import type { SourceDown } from "@t3tools/client-runtime/data/projections/project";
 import type { HqAiKeyView, HqIntakeView } from "@t3tools/shared/hqIntake";
 import type { HqNavigationIntake } from "@t3tools/shared/hqStream";
 
@@ -25,7 +25,7 @@ export function intakeLine(intake: Pick<HqNavigationIntake, "repo" | "label" | "
 }
 
 /** Why a source is down, as a sentence's tail; one place for every source's causes. */
-const HEALTH_CAUSE: Record<NonNullable<ProjectIntakeDown["cause"]>, string> = {
+const HEALTH_CAUSE: Record<NonNullable<SourceDown["cause"]>, string> = {
   "access-lost": "Mate lost access to the repository",
   "token-revoked": "Mate's token was revoked",
   unreachable: "it was not reachable",
@@ -38,7 +38,7 @@ const HEALTH_CAUSE: Record<NonNullable<ProjectIntakeDown["cause"]>, string> = {
  * access to the repository."); nothing while it delivers. The next delivered message clears it.
  */
 export function sourceDownLine(
-  down: ProjectIntakeDown | null,
+  down: SourceDown | null,
   day: (iso: string) => string,
 ): string | null {
   if (down === null) return null;

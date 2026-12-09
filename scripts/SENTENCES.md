@@ -1,4 +1,4 @@
-next: GA61
+next: GA62
 
 - GA1 — A required CI job cannot run a command outside the landing gate's stage table
 - GA2 — A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta
@@ -47,7 +47,7 @@ next: GA61
 - GA46 — A module outside an object's directory that reads its family is refused and told who owns it; breaks: a second projection works out the project's repositories from HQ's records and passes the gate
 - GA51 — A read of which builds failed is refused wherever its record is a work's: a work, a `Pick` of a Work row and an item of `appWorkRows`, never a release's; breaks: a surface that reads a Work row's failed builds through a `Pick` of the row or a list of rows calls the work failed on its own and passes the gate
 - GA52 — A record's declared type says whose standing a read reads, whatever the record is called: a change typed as HQ's is refused, a Mate's own project change is not; breaks: a Mate's start or stop operation called `change` buys a ledger entry for HQ's change standing, or a typed HQ change read under another name passes
-- GA+1 — A client source outside the press words' owner that repeats a press consequence, or a press presenter that writes its own sentence, is refused and told the owner; breaks: a review offer says Merge builds nothing in its own words and passes the gate
+- GA61 — A client source outside the press words' owner that repeats a press consequence, or a press presenter that writes its own sentence, is refused and told the owner; breaks: a review offer says Merge builds nothing in its own words and passes the gate
 - GA47 — A door exports only projections and interfaces; breaks: a door hands surfaces a helper to work an answer out again
 - GA48 — A declared owner's answers are no raw names and its own files are no UI files; breaks: an owner row the map declares is refused as a new raw name, or the owner's reads of its inputs count against the surfaces
 - GA49 — A top-level binding's type annotation names the types it holds, never bindings it declares, so a plain type another binding's annotation names stays plain; breaks: a type turns raw the moment a raw value's annotation names it, and every surface that draws it is refused as a new raw read

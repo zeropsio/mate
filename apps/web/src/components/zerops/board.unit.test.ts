@@ -427,7 +427,7 @@ it("MN154: A task's history also says when its needs were met, each question its
 });
 
 // witness: packages/client-runtime/src/data/projections/work/boardRows.ts |     status !== "stopped" →     status !== "stopped" || true
-it("MN+1: A stopped task's history names who stopped it, or the task put to replace it; breaks: a stopped task's History says only Stopped, with no stopper or replacement", () => {
+it("MN562: A stopped task's history names who stopped it, or the task put to replace it; breaks: a stopped task's History says only Stopped, with no stopper or replacement", () => {
   const ended = { createdAt: "2026-11-27T09:00:00Z", endedAt: "2026-11-27T10:00:00Z" };
   const { lanes } = boardRowsOf(
     [

@@ -419,6 +419,22 @@ function Harness() {
                 }),
               )}
             />
+            <ul className="grid gap-3 px-3 pb-3 sm:px-4" data-state="discord-down">
+              <AppChannelView
+                controls={controls(
+                  known({
+                    channel: {
+                      appId: "tea-shop",
+                      channelId: "1100000000000000001",
+                      channel: "support",
+                      health: { state: "down", since: DOWN.since, cause: "bot-removed" },
+                    },
+                  }),
+                )}
+                down={{ since: DOWN.since, cause: "bot-removed" }}
+                source="discord"
+              />
+            </ul>
             <WebhooksSettingsView apps={APPS}>
               {(app) => (
                 <AppWebhooksView

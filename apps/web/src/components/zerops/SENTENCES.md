@@ -1,4 +1,4 @@
-next: MN562
+next: MN563
 
 - MN546 — Production's next release says it didn't go live only where HQ says the last release ended without landing, as the menu's chip reads it; breaks: the place page's Next release says didn't go live, with See why, beside a menu and Overview that say nothing failed, or says ready to release where HQ says the last one failed
 - MN529 — A menu row offers its project's page wherever it stands for its project (a group's head, a project with no Mate, a project's only Mate) and its Mate's settings wherever HQ lists the Mate and the reader may open it, so a project's only Mate offers both; breaks: a project's only Mate's row drops its project's page for its Mate's settings, or a Mate's row offers settings it cannot open
@@ -146,7 +146,7 @@ next: MN562
 - MN150 — A task's history says where it came from, who took it or which Mate it was handed to, and how it ended, oldest first, each by when it happened; breaks: the sheet tells a task's story out of order, or says it ended before it was taken
 - MN153 — The Board's keyboard stands on the row it was moved to last, else the task open in its sheet, else the first row, and moves one row at a time, held at the list's ends; breaks: Enter reopens a task the reader moved away from, or the keys do nothing until a row is clicked
 - MN154 — A task's history also says when its needs were met, each question its Mate asked with the question, and each time its putter answered, by who and never what, in order with the rest; breaks: the sheet shows an answer without the question it answered, or hides that a held task went in line
-- MN+1 — A stopped task's history names who stopped it, or the task put to replace it; breaks: a stopped task's History says only Stopped, with no stopper or replacement
+- MN562 — A stopped task's history names who stopped it, or the task put to replace it; breaks: a stopped task's History says only Stopped, with no stopper or replacement
 - MN157 — A follow-up says whether the reader wrote it, and leads to where it was said: an answer to a Board, conversation, webhook or schedule task to its sheet on the Board, a thread reply to the thread, an issue comment or edit to the issue, a review comment nowhere; breaks: the reader's own answer reads as a stranger's 'replied in the thread', linked nowhere
 - MN158 — Open its conversation for a task a person took opens at the task's card: in the conversation of their Mate it was taken into, where the reader's page holds it, and through HQ's link to their Mate otherwise; breaks: the press opens the Mate's newest conversation, or its end, far from the task
 - MN159 — A refused chat link that still holds its code offers another attempt, and a link HQ may have taken offers none; breaks: a person retries a code HQ already spent, or cannot retry a refusal.

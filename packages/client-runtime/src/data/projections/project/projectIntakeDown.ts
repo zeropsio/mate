@@ -8,7 +8,8 @@ import type { Projection } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import type { HqAppKey } from "../hqAppDetail.ts";
 import { hqNavigation } from "../hqNavigation.ts";
-import type { ProjectIntakeDown } from "./index.ts";
+import type { SourceDown } from "./index.ts";
+import { sourceDownOf } from "./sourceDown.ts";
 
 /**
  * Facts `project.intakeDown` · Is this application's GitHub issue source down, since when, and
@@ -20,10 +21,7 @@ export const intakeDownOfProject = {
   keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
   derive: (read, { orgId, appId }) => {
     const app = hqNavigation.derive(read, orgId).structure?.apps.find(({ id }) => id === appId);
-    const health = app?.intake?.health;
-    return health == null || health.state === "ok"
-      ? null
-      : { since: health.since, cause: health.cause };
+    return sourceDownOf(app?.intake?.health);
   },
   equals: sameValue,
-} satisfies Projection<HqAppKey, ProjectIntakeDown | null>;
+} satisfies Projection<HqAppKey, SourceDown | null>;
