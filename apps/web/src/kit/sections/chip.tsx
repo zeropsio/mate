@@ -19,9 +19,6 @@ function ChipSpecimens() {
               v0.4.2
             </Chip>
           </Specimen>
-          <Specimen label='form="change"' note="A change's number">
-            <Chip form="change">#13</Chip>
-          </Specimen>
           <Specimen label="muted" note="What a place runs that is not the subject">
             <Chip muted>release/4.13</Chip>
           </Specimen>
@@ -34,7 +31,7 @@ function ChipSpecimens() {
 export default defineKitSection({
   id: "chip",
   title: "Chip",
-  purpose: "A version, the next release with its count, or a change's number, beside its thing.",
+  purpose: "A version or the next release with its count, beside its thing.",
   group: "Kit",
   kind: "Labels",
   source: "apps/web/src/components/ui/chip.tsx",
