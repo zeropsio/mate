@@ -2,7 +2,7 @@
  * A work sheet's facts under its stops, in words (`SheetFacts`), a task's sheet and a change's
  * alike: one line that wraps where the sheet is narrow, its facts a gap apart. Who holds it, its
  * face or its crew's before the name, which opens its conversation where it has one; its change's
- * tag in the phase ink its sheet's line lights; its pull request, out to GitHub; who put its task, by their mark.
+ * tag; its pull request, out to GitHub; who put its task, by their mark.
  */
 import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { ArrowUpRightIcon } from "lucide-react";
@@ -16,7 +16,7 @@ import type { SheetFacts } from "../board/taskLife.logic";
 import { TAKEN_TASK_PRESSES } from "../projectAutomation/taskBoard.logic";
 import { MateFace } from "../primitives";
 import type { ReviewFaceProps } from "./ZeropsReviewSurface";
-import { useSheetPhaseInk, WorkSheetCrewFaces } from "./WorkSheet";
+import { WorkSheetCrewFaces } from "./WorkSheet";
 
 export function WorkSheetFacts({
   facts,
@@ -32,7 +32,6 @@ export function WorkSheetFacts({
   readonly onOpen?: ((route: string) => void) | undefined;
 }) {
   const { holder, pullRequest, put } = facts;
-  const ink = useSheetPhaseInk();
   const opens = onOpen === undefined ? null : (holder?.opens ?? null);
   const mark =
     holder?.kind === "crew" && crew !== undefined ? (
@@ -75,11 +74,7 @@ export function WorkSheetFacts({
           <TooltipPopup>{TAKEN_TASK_PRESSES.conversation}</TooltipPopup>
         </Tooltip>
       )}
-      {facts.change === null ? null : (
-        <Badge>
-          <span className={ink}>{facts.change}</span>
-        </Badge>
-      )}
+      {facts.change === null ? null : <Badge>{facts.change}</Badge>}
       {pullRequest === null ? null : (
         <InlineButton
           render={<a href={pullRequest.href} rel="noreferrer" target="_blank" />}

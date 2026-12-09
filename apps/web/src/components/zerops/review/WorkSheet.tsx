@@ -1,10 +1,11 @@
 /**
- * The sheets of a piece of work. A task's (`WorkSheet`): its title with the work's own presses
- * (··· with what ends it, Expand, ×), its five-stop line, who has it, then Now — the process block
- * — and under it the folds: Pieces, Brief, History; its title, line and Now stay put while the
- * folds scroll under them. A change's (`WorkCardSheet`): its card in the chat in its expanded
- * mode — the card's head and path at the sheet's scale, its line grown into this version's steps —
- * then the folds: Description, Files, Checks, Versions, Brief; it scrolls as one.
+ * The sheets of a piece of work. A change's and a Board task's (`WorkCardSheet`): its card in the
+ * chat in its expanded mode — the card's head and path at the sheet's scale, its line grown into
+ * this version's steps — then the folds: Description, Files, Checks, Versions, Brief for a change;
+ * Description, Pieces, Brief, History for a task with no Draft; it scrolls as one. A crew piece's
+ * (`WorkSheet`): its title with its own presses (··· with what ends it, Expand, ×), who builds it,
+ * then Now — the process block — and under it the folds; its title and Now stay put while the
+ * folds scroll under them.
  *
  * Wide, either stands over the whole conversation with its column beside what `aside` holds (the
  * Files). Each draws what it is handed; the reads, the steps and what each press does are its
@@ -26,7 +27,6 @@ import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSte
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
-import { litInk, Stops, type StopsTone } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
@@ -178,26 +178,11 @@ export interface WorkSheetProps {
   /** `sheet` beside what opened it, `wide` over the whole conversation, `page` at its own address. */
   readonly frame?: "sheet" | "wide" | "page";
   readonly title: string;
-  /** In place of the title while it is edited: its field. */
-  readonly titleField?: ReactNode;
   readonly titleId?: string | undefined;
   /** On its own page: where it sits, over its title. */
   readonly trail?: ReactNode;
   /** Stepped into from another review (a release's change): the way back to it. */
   readonly back?: { readonly label: string; readonly onPress: () => void } | undefined;
-  /** The title takes the focus as the sheet opens, so no press lights a ring unasked. */
-  readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
-  /** The change ladder, lit at the work's phase. */
-  readonly line?:
-    | {
-        readonly stops: ReadonlyArray<string>;
-        readonly at: number;
-        readonly tone: StopsTone;
-        readonly pulse?: boolean | undefined;
-      }
-    | undefined;
-  /** A task's head word before work starts, or its outcome after it ends. */
-  readonly taskState?: ReactNode;
   /** Who has it and what it is: its Mate or crew, its number as a chip, who put it. */
   readonly holders?: ReactNode;
   /** Several Drafts ready at once: "1/2" and the steps between them. */
@@ -212,8 +197,6 @@ export interface WorkSheetProps {
   readonly nowFoot?: ReactNode;
   /** Wide, what stands beside the column: the Files. */
   readonly aside?: ReactNode;
-  /** A task nobody has: its labelled parts (Brief, Now with Take, History) in place of Now and folds. */
-  readonly parts?: ReactNode;
   /** The folds, in their order, close under each other. */
   readonly children?: ReactNode;
 }
@@ -288,27 +271,12 @@ function WorkMenu({ items }: { readonly items: ReadonlyArray<WorkSheetMenuItem> 
   );
 }
 
-/**
- * The ink of the stop its sheet's line lights (`litInk`), which the change's #N in its facts wears;
- * none where the sheet draws no line.
- */
-const SheetPhaseInk = createContext<string | undefined>(undefined);
-
-/** The ink the change's #N wears in its sheet's facts: its line's lit stop's. */
-export function useSheetPhaseInk(): string | undefined {
-  return useContext(SheetPhaseInk);
-}
-
 export function WorkSheet({
   frame = "sheet",
   title,
-  titleField,
   titleId,
   trail,
   back,
-  headingRef,
-  line,
-  taskState,
   holders,
   walk,
   menu,
@@ -317,7 +285,6 @@ export function WorkSheet({
   now,
   nowFoot,
   aside,
-  parts,
   children,
 }: WorkSheetProps) {
   const Title = frame === "page" ? "h1" : "h2";
@@ -342,12 +309,9 @@ export function WorkSheet({
         </div>
       )}
       <div className="flex min-w-0 items-start gap-2">
-        {titleField === undefined ? null : <span className="min-w-0 flex-1">{titleField}</span>}
         <Title
-          hidden={titleField !== undefined}
           className="m-0 line-clamp-3 min-w-0 flex-1 text-title font-semibold text-balance wrap-anywhere text-foreground outline-none"
           id={titleId}
-          ref={headingRef}
           tabIndex={-1}
         >
           {title}
@@ -372,20 +336,8 @@ export function WorkSheet({
           </span>
         )}
       </div>
-      {line === undefined ? null : (
-        <Stops
-          at={line.at}
-          labelled
-          pulse={line.pulse === true}
-          stops={line.stops}
-          tone={line.tone}
-        />
-      )}
-      {taskState}
       {holders === undefined ? null : (
-        <SheetPhaseInk.Provider value={line === undefined ? undefined : litInk(line.at, line.tone)}>
-          <div className="flex min-w-0 items-center gap-2.5">{holders}</div>
-        </SheetPhaseInk.Provider>
+        <div className="flex min-w-0 items-center gap-2.5">{holders}</div>
       )}
     </header>
   );
@@ -425,7 +377,6 @@ export function WorkSheet({
       data-queue-in={walk?.arrived}
       data-work-sheet-folds=""
     >
-      {parts}
       <div className="grid min-w-0 gap-1 empty:hidden">{children}</div>
     </div>
   );
