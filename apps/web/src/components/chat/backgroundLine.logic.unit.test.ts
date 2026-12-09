@@ -12,7 +12,7 @@ const job = (key: string, state: BackgroundJob["state"]): BackgroundJob => ({
 });
 
 // witness: apps/web/src/components/chat/backgroundLine.logic.ts |     (row.jobs?.some((job) => job.state === "running") ?? false) || →     (row.jobs?.some((job) => job.state === "failed") ?? false) ||
-it("CS+3: A turn's background jobs stand as a list on its card folded to its line while one of them runs or a failure of theirs stands, and never on its card opened, whose commands say them; breaks: a job running after the turn is said nowhere once its card folds, or twice once it is opened", () => {
+it("CS35: A turn's background jobs stand as a list on its card folded to its line while one of them runs or a failure of theirs stands, and never on its card opened, whose commands say them; breaks: a job running after the turn is said nowhere once its card folds, or twice once it is opened", () => {
   const running = { jobs: [job("checks", "running"), job("home", "done")], failed: 0 };
   const ended = { jobs: [job("checks", "done"), job("home", "done")], failed: 0 };
   const failed = { jobs: [job("checks", "done"), job("image", "failed")], failed: 1 };

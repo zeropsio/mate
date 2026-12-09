@@ -1,4 +1,4 @@
-next: CS34
+next: CS37
 
 - CS1 — A standalone usage command opens the usage panel while the conversation is busy; breaks: the composer silently refuses access to usage during a send.
 - CS2 — A standalone MCP command opens the conversation’s Tools even without turn admission; breaks: the person cannot reach their tools while their Mate waits to sign in.
@@ -31,6 +31,6 @@ next: CS34
 - CS31 — A Draft's card in the conversation offers the reader the Accepts its sheet offers on the same HQ record, in the sheet's words, its main press the nearest stop (Accept) and Accept and merge under its ▾, whatever order HQ gives them; breaks: a reader whose mode merges by itself gets Accept and merge as the card's main press, sending work to main they meant only to check
 - CS32 — A Draft whose rule stopped its automatic Accept is no failed check: its card says the rule stopped it and keeps the Accept HQ offers the reader, with Let it try again; breaks: the card says the check failed and offers only to ask its Mate to fix it
 - CS33 — A release the Mate offers mid-run stands in the conversation only once that run stops working, under its answer; breaks: the release card stands under a run still working, as if the Mate were done
-- CS+2 — After a turn the conversation's tray stands only for helpers still at work, never for the Mate's own background jobs, which stand on the run that sent them; breaks: a running job is said twice, on its run's card and again in a tray under it
-- CS+3 — A turn's background jobs stand as a list on its card folded to its line while one of them runs or a failure of theirs stands, and never on its card opened, whose commands say them; breaks: a job running after the turn is said nowhere once its card folds, or twice once it is opened
-- CS+4 — A failure in a run still at work stands quiet, its mark saying it failed in no red, and turns red only once the run ended with nothing undoing it; breaks: a refusal the Mate is already acting on reads as an alarm on its card while it works
+- CS34 — After a turn the conversation's tray stands only for helpers still at work, never for the Mate's own background jobs, which stand on the run that sent them; breaks: a running job is said twice, on its run's card and again in a tray under it
+- CS35 — A turn's background jobs stand as a list on its card folded to its line while one of them runs or a failure of theirs stands, and never on its card opened, whose commands say them; breaks: a job running after the turn is said nowhere once its card folds, or twice once it is opened
+- CS36 — A failure in a run still at work stands quiet, its mark saying it failed in no red, and turns red only once the run ended with nothing undoing it; breaks: a refusal the Mate is already acting on reads as an alarm on its card while it works

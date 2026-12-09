@@ -8,6 +8,7 @@ import {
 import { ActivityIcon, AppWindowIcon } from "lucide-react";
 import { use, useMemo } from "react";
 import { cn } from "~/lib/utils";
+import { Text } from "../ui/text";
 import { useMateBrowserCallFrames } from "../../zerops/browserStreamLinks";
 import { frameImageSrc } from "@t3tools/client-runtime/zerops/browserStream";
 import { FixAction } from "./FixAction";
@@ -324,6 +325,9 @@ function OperationLine({
   const stepped = noResult === undefined && readsPipeline(operation);
   const reason =
     failed && !stepped ? (operation.explanation?.reason ?? operation.closing ?? null) : null;
+  // A refused call's reason is the refusal's sentence a person reads (`plainSentenceOf`), said as
+  // words; every other reason is the tool's own output, in the mono face.
+  const spoken = reason !== null && operation.kind === "error" && !operation.explanation?.reason;
   const detail =
     reason ??
     (operation.kind === "deploy" && !stepped
@@ -364,7 +368,17 @@ function OperationLine({
         ) : running || noResult !== undefined || settled.length === 0 ? null : (
           <StatusBar className="w-12" segments={settled} />
         )}
-        {detail !== null ? (
+        {detail === null ? null : spoken ? (
+          <Text
+            ref={watchDetail}
+            className="min-w-0"
+            render={<span />}
+            truncate={!disclosure.open}
+            variant="remark"
+          >
+            {detail}
+          </Text>
+        ) : (
           <span
             ref={watchDetail}
             className={cn(
@@ -374,7 +388,7 @@ function OperationLine({
           >
             {detail}
           </span>
-        ) : null}
+        )}
       </span>
     </Headline>
   );

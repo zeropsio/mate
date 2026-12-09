@@ -34,7 +34,7 @@ const status = (live: boolean, face: RunStatus["face"]): RunStatus => ({
 });
 
 // witness: apps/web/src/components/chat/runCard.logic.ts |   if (standing === "working") →   if (standing === "never")
-it("CS+4: A failure in a run still at work stands quiet, its mark saying it failed in no red, and turns red only once the run ended with nothing undoing it; breaks: a refusal the Mate is already acting on reads as an alarm on its card while it works", () => {
+it("CS36: A failure in a run still at work stands quiet, its mark saying it failed in no red, and turns red only once the run ended with nothing undoing it; breaks: a refusal the Mate is already acting on reads as an alarm on its card while it works", () => {
   const items = [step("refused", "failed"), step("next", "running")];
   expect(recoveredFailures(items, failureStanding(status(true, "working")))).toEqual(
     new Set(["refused"]),
