@@ -32,6 +32,8 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   change that removes a crossing lowers its line. The gesture's T1 case (`case`) compares what the
   gesture sends with its lines.
 
+- `apps/web/src/components/zerops/project/` and the project page's projection are units: their
+  behaviour is held by T1 cases beside a `SENTENCES.md` (d_4e24f1a4).
 - Unit files are `*.unit.test.ts` directly beside a `SENTENCES.md`. `scripts/check-sentences.ts`,
   always in the gate, holds the list's format, the mapping of ids to cases, witness lines and
   admission, and prints the list's delta against the base. A landing reads the delta from the branch
