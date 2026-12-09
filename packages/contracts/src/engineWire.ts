@@ -106,7 +106,7 @@ export const RunSummary = Schema.Struct({
   calls: Schema.Record(Schema.String, Schema.Int),
   /**
    * The generic and MCP calls (`tool`, `mcp`) by the tool's name: a card counts some by what they
-   * did ("the workflow checked"), some not at all (a deploy is a row of its result).
+   * did ("the Zerops guides read"), some not at all (a deploy is a row of its result).
    */
   tools: Schema.optionalKey(Schema.Record(Schema.String, Schema.Int)),
   /** The files its edits changed, each once, and one for each edit naming none. */

@@ -36,7 +36,7 @@ const NAMED_TOOL_KIND: Readonly<Record<string, ActivityKind>> = {
 };
 
 /**
- * What a tool's calls count as: a Zerops tool by what it did ("the workflow checked"), every other
+ * What a tool's calls count as: a Zerops tool by what it did ("the Zerops guides read"), every other
  * as a tool used — one whose result is a row of its card (a deploy, a check) too: every call the
  * Mate made counts (Milo's third stress run read "1 tool used" for six Zerops calls).
  */

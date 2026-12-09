@@ -19,6 +19,10 @@ const jobs = [
 const refusals = [
   { id: "call-refused-working", label: "A refused call while the Mate works on it" },
   { id: "call-refused-ended", label: "A refused call standing after its run ended" },
+  {
+    id: "workflow-calls-ended",
+    label: "A run whose workflow calls all went through, its worked line saying what they did",
+  },
 ] as const;
 
 export default {

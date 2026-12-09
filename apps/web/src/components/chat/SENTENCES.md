@@ -1,4 +1,4 @@
-next: CS37
+next: CS38
 
 - CS1 — A standalone usage command opens the usage panel while the conversation is busy; breaks: the composer silently refuses access to usage during a send.
 - CS2 — A standalone MCP command opens the conversation’s Tools even without turn admission; breaks: the person cannot reach their tools while their Mate waits to sign in.
@@ -34,3 +34,4 @@ next: CS37
 - CS34 — After a turn the conversation's tray stands only for helpers still at work, never for the Mate's own background jobs, which stand on the run that sent them; breaks: a running job is said twice, on its run's card and again in a tray under it
 - CS35 — A turn's background jobs stand as a list on its card folded to its line while one of them runs or a failure of theirs stands, and never on its card opened, whose commands say them; breaks: a job running after the turn is said nowhere once its card folds, or twice once it is opened
 - CS36 — A failure in a run still at work stands quiet, its mark saying it failed in no red, and turns red only once the run ended with nothing undoing it; breaks: a refusal the Mate is already acting on reads as an alarm on its card while it works
+- CS37 — A run's worked line says its workflow calls by what they did, in the words their rows use, and by the tool's own words only where the action has none; breaks: the worked line reads "the workflow checked", plumbing that names no act of the Mate's

@@ -34,7 +34,7 @@ it("WSA174: A Draft's Mate is at work on it while a turn of its Mate's works on 
 });
 
 // witness: packages/client-runtime/src/zerops/work/turnSubject.ts | && state.stopping !== true → && true
-it("WSA+1: A conversation's run is at work while its Mate's turn runs or what the turn started runs on after it, with no Stop in force, and never while it waits on the person, is queued, paused, failed or over; every surface that asks reads this one answer; breaks: a run waiting on the person's answer, or being stopped, still holds its Draft's Accept and keeps its refusals and failures quiet", () => {
+it("WSA176: A conversation's run is at work while its Mate's turn runs or what the turn started runs on after it, with no Stop in force, and never while it waits on the person, is queued, paused, failed or over; every surface that asks reads this one answer; breaks: a run waiting on the person's answer, or being stopped, still holds its Draft's Accept and keeps its refusals and failures quiet", () => {
   const rows = [
     ["its turn runs", { kind: "working", since: 1, waitsOnHelpers: false }, true],
     ["its helpers run on after it", { kind: "working", since: 1, waitsOnHelpers: true }, true],

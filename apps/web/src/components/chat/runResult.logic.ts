@@ -46,6 +46,7 @@ import {
   browserCheckUrl,
   type ZeropsOperation,
   type ZeropsStandupStop,
+  workflowActionWords,
 } from "@t3tools/client-runtime/zerops/model";
 import { zeropsStatusWord } from "@t3tools/client-runtime/zerops/serviceMap";
 
@@ -66,6 +67,7 @@ import {
   turnChangeKey,
   unsettledUnfinishedChecks,
   type ActivityKind,
+  type OutcomeActivity,
   type OutcomeModel,
   type OutcomeNotDone,
   type OutcomePicture,
@@ -1075,8 +1077,13 @@ function pageHost(page: string): string | null {
 // The effort
 // ---------------------------------------------------------------------------
 
-/** Each kind of call, as the effort counts it: "2 commands", "the workflow checked". */
-const EFFORT_WORDS: Readonly<Record<ActivityKind, (count: number) => string>> = {
+/**
+ * Each kind of call, as the effort counts it: "2 commands", "the Draft described" — a workflow call
+ * by its action, as its row says it; one whose action has no words, by its tool's.
+ */
+const EFFORT_WORDS: Readonly<
+  Record<ActivityKind, (count: number, activity: OutcomeActivity) => string>
+> = {
   edit: (count) => (count === 1 ? "1 file edited" : `${count} files edited`),
   command: (count) => (count === 1 ? "1 command" : `${count} commands`),
   read: (count) => (count === 1 ? "1 file read" : `${count} files read`),
@@ -1086,7 +1093,7 @@ const EFFORT_WORDS: Readonly<Record<ActivityKind, (count: number) => string>> = 
   fetch: (count) => (count === 1 ? "1 page fetched" : `${count} pages fetched`),
   browser: (count) =>
     count === 1 ? "1 page checked in the browser" : `${count} pages checked in the browser`,
-  workflow: () => "the workflow checked",
+  workflow: (_count, { action }) => workflowActionWords(action)?.counted ?? "the workflow checked",
   guides: () => "the Zerops guides read",
   tool: (count) => (count === 1 ? "1 tool used" : `${count} tools used`),
   helpers: (count) => (count === 1 ? "1 helper" : `${count} helpers`),
@@ -1104,9 +1111,11 @@ export function runEffortWords(outcome: OutcomeModel | null | undefined): string
 }
 
 /** The effort in its parts, in the order it is said; `changed` what changed something for the person. */
-function effortParts(
-  outcome: OutcomeModel | null | undefined,
-): ReadonlyArray<{ readonly words: string; readonly changed: boolean }> {
+function effortParts(outcome: OutcomeModel | null | undefined): ReadonlyArray<{
+  readonly words: string;
+  readonly changed: boolean;
+  readonly bookkeeping: boolean;
+}> {
   if (outcome === null || outcome === undefined) return [];
   const changed = outcome.changes.length > 0 || outcome.landed.length > 0;
   return outcome.activity.flatMap((activity) =>
@@ -1114,8 +1123,9 @@ function effortParts(
       ? []
       : [
           {
-            words: EFFORT_WORDS[activity.kind](activity.count),
+            words: EFFORT_WORDS[activity.kind](activity.count, activity),
             changed: activity.kind === "edit",
+            bookkeeping: activity.kind === "workflow" || activity.kind === "guides",
           },
         ],
   );
@@ -1135,12 +1145,11 @@ export function runEffortFacts(outcome: OutcomeModel | null | undefined): {
   readonly rest: ReadonlyArray<string>;
 } {
   const parts = effortParts(outcome);
-  // The Mate's own bookkeeping ("the workflow checked", "the Zerops guides read") is never one of
-  // the line's facts: it said nothing the reader acts on, on every line of a page of tasks.
-  const quiet = new Set(["the workflow checked", "the Zerops guides read"]);
+  // The Mate's own bookkeeping (its workflow calls, "the Zerops guides read") is never one of the
+  // line's facts: it said nothing the reader acts on, on every line of a page of tasks.
   const first = [
     ...parts.filter((part) => part.changed),
-    ...parts.filter((part) => !part.changed && !quiet.has(part.words)),
+    ...parts.filter((part) => !part.changed && !part.bookkeeping),
   ].slice(0, WORKED_LINE_FACTS);
   return {
     facts: first.map((part) => part.words),

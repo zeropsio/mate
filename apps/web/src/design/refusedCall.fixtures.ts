@@ -109,7 +109,20 @@ const activities = [
   }),
 ];
 
-function conversation(working: boolean): {
+/** The same Draft described twice, both calls through: the worked line counts them by what they did. */
+const through = [
+  workflow("describe-first", 80, { action: "describe-change", service, description }, "completed", {
+    service,
+    branch,
+    pullRequest: 4,
+  }),
+  activities[1]!,
+];
+
+function conversation(
+  working: boolean,
+  calls: ReadonlyArray<OrchestrationThreadActivity> = activities,
+): {
   readonly kind: "route";
   readonly route: { readonly path: "/conversation"; readonly entry: "/conversation" };
   readonly props: ComponentProps<typeof ConversationTranscript>;
@@ -117,7 +130,7 @@ function conversation(working: boolean): {
   const { threadKey, entries } = fixtureTimeline(
     thread,
     working ? [ask, note] : [ask, note, answer],
-    activities,
+    calls,
   );
   return {
     kind: "route",
@@ -152,4 +165,5 @@ function conversation(working: boolean): {
 export const refusedCallStates = {
   "call-refused-working": conversation(true),
   "call-refused-ended": conversation(false),
+  "workflow-calls-ended": conversation(false, through),
 };

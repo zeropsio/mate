@@ -36,6 +36,7 @@ import {
   isGitPushOnly,
   isReadOperationKind,
   standupStepRole,
+  workflowActionWords,
   type ZeropsOperation,
   type ZeropsOperationPullRequest,
   type ZeropsStandupStop,
@@ -1423,6 +1424,11 @@ export const ZEROPS_TOOL_KIND: Readonly<Record<string, ActivityKind>> = {
 export interface OutcomeActivity {
   readonly kind: ActivityKind;
   readonly count: number;
+  /**
+   * A workflow call's action where it is one the person's words name (`workflowActionWords`):
+   * counted apart, so the worked line says what the calls did ("the Draft described").
+   */
+  readonly action?: string;
 }
 
 /**
@@ -1438,6 +1444,8 @@ export function activityCounts(
   operationCalls = 0,
 ): OutcomeActivity[] {
   const counts = new Map<ActivityKind, number>();
+  // Workflow calls by their action, in the order first made; "" an action with no words.
+  const workflow = new Map<string, number>();
   const edited = new Set<string>();
   let unnamedEdits = 0;
   for (const entry of calls) {
@@ -1451,6 +1459,11 @@ export function activityCounts(
       action === "other"
         ? (ZEROPS_TOOL_KIND[namedToolCall(entry) ?? ""] ?? ZEROPS_TOOL_KIND[entry.label] ?? "tool")
         : action;
+    if (kind === "workflow") {
+      const named = entry.toolInput?.action;
+      const said = workflowActionWords(named) === undefined ? "" : String(named);
+      workflow.set(said, (workflow.get(said) ?? 0) + 1);
+    }
     counts.set(kind, (counts.get(kind) ?? 0) + 1);
   }
   if (operationCalls > 0) counts.set("tool", (counts.get("tool") ?? 0) + operationCalls);
@@ -1460,9 +1473,13 @@ export function activityCounts(
     0,
   );
   if (helpers > 0) counts.set("helpers", helpers);
-  return ACTIVITY_ORDER.flatMap((kind) => {
+  return ACTIVITY_ORDER.flatMap((kind): OutcomeActivity[] => {
     const count = counts.get(kind);
-    return count === undefined ? [] : [{ kind, count }];
+    if (count === undefined) return [];
+    if (kind !== "workflow") return [{ kind, count }];
+    return [...workflow].map(([action, each]) =>
+      action === "" ? { kind, count: each } : { kind, count: each, action },
+    );
   });
 }
 
