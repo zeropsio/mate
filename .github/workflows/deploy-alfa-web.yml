@@ -1,0 +1,58 @@
+# Alfa's web follows each hosted web release: on a web-v* tag it builds zerops.yml's staging setup of the
+# tagged commit here and sends the files to alfa's web service with zcli (scripts/deploy-web.ts), the
+# one path that deploys alfa's web. Alfa's web has no Zerops git trigger. A manual run deploys any
+# commit of this repository.
+name: Deploy alfa web
+
+on:
+  push:
+    tags: ["web-v*"]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit to deploy (empty deploys the ref the run is started on)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    # A newer release waits for the deploy before it and then replaces it.
+    concurrency:
+      group: deploy-alfa-web
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Vite+
+        uses: voidzero-dev/setup-vp@v1
+        with:
+          node-version-file: package.json
+          cache: false
+          run-install: false
+
+      - name: Install the deploy script's dependencies
+        run: vp install --frozen-lockfile --filter=@t3tools/scripts...
+
+      - name: Install zcli
+        run: npm install -g @zerops/zcli@1.1.3
+
+      - name: Restore the web build's pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/mate-web-deploy/pnpm-store
+          key: mate-web-store-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: mate-web-store-
+
+      - name: Deploy alfa's web
+        env:
+          ZEROPS_TOKEN: ${{ secrets.ZEROPS_ALFA_TOKEN }}
+          DEPLOY_SHA: ${{ inputs.sha || github.sha }}
+        run: |
+          : "${ZEROPS_TOKEN:?The ZEROPS_ALFA_TOKEN secret is not set}"
+          node scripts/deploy-web.ts --sha "$DEPLOY_SHA" --cache-dir "$RUNNER_TEMP/mate-web-deploy"

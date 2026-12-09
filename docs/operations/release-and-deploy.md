@@ -70,12 +70,17 @@ How mate reaches users. Each step names the file that owns its detail.
 - **Staging web.** `zerops.yml`'s `staging` setup builds a test target's web against that target's
   HQ. Set the web service's `MATE_HQ_URL` (`VITE_HQ_ORIGIN`) to that HQ's URL. Mates born from it
   pin `T3CODE_ZEROPS_HQ_ORIGIN` to that HQ. The web runs at the service's `zeropsSubdomain`. Deploy it
-  from a checkout with `zcli push -P <project id> -S <web id> --setup staging`. From a linked
-  worktree add `--workspace-state clean` (zcli's default state writes a temporary index into
-  `.git`, which is a file there); it pushes `HEAD`.
-  A test target whose HQ follows HQ releases follows web releases too, so its web and HQ speak one
-  protocol: its web service has a Zerops git trigger on New Tag `^web-v` in `zeropsio/mate` with the
-  `staging` setup, as production's web has with `prod`.
+  with `ZEROPS_TOKEN=<token reaching the project> node scripts/deploy-web.ts --sha <commit>
+  [--project <id>]` from an installed checkout (alfa's project by default). It builds the
+  `staging` setup of that commit on the machine that runs it and sends the files with
+  `zcli service deploy`: no Zerops build, about a minute with a warm cache (the pnpm store and
+  the built files per commit, in `~/.cache/mate-web-deploy`). It is the one way a test target's
+  web is deployed: by a person, by CI and by the board's `env prepare`.
+  Alfa's web follows web releases, so its web and HQ speak one protocol: **Deploy alfa web**
+  (`.github/workflows/deploy-alfa-web.yml`) runs the script on each `web-v*` tag with the
+  repository secret `ZEROPS_ALFA_TOKEN`; a manual run deploys any commit. Alfa's web service has
+  no Zerops git trigger. CI cannot see who is checking a candidate on alfa: a release replaces a
+  candidate deployed there, and whoever checks one deploys it again after the release.
 - **Dev environments' web.** `zerops.yml`'s `dev` setup serves `https://mate.<host>` of each dev
   environment, one service per environment, named after it. Deploy a branch with the manual
   **Deploy dev Mate** workflow (`.github/workflows/deploy-dev.yml`). It reads the GitHub `dev`

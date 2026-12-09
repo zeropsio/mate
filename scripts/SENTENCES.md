@@ -1,4 +1,4 @@
-next: GA58
+next: GA61
 
 - GA1 — A required CI job cannot run a command outside the landing gate's stage table
 - GA2 — A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta
@@ -56,3 +56,6 @@ next: GA58
 - GA55 — The owner map's autofix lowers each baseline allowance to the tree's count and drops one the tree no longer needs, never adding or raising one; breaks: an unused allowance sends a head back to its builder, or the autofix grants a new duplicate
 - GA56 — A landing's gate reuses passed stages only before the lock and only when the board passed the change; the gate under the lock and every other landing run --full; breaks: a hand landing or the gate under the lock takes a stage's verdict from a cache
 - GA57 — A stage's fingerprint names its command without the paths one run makes for itself, so a lockfile policy that passed is reused while the lockfile and manifests match; breaks: every gate and landing runs the lockfile policy again
+- GA58 — A test target's web deploy builds what zerops.yml's staging setup of that commit declares, through extends, with the service's own variables; breaks: alfa's web is built with other commands or another HQ than a Zerops build of the same setup
+- GA59 — A test target's web deploy refuses a build variable its service lacks and a backend pin; breaks: a deploy ships a web pointed at no HQ or at one backend
+- GA60 — A test target's web deploy sends the files from where the build leaves them; breaks: zcli deploys an empty or wrong directory
