@@ -904,6 +904,21 @@ function countFor(entries: Baseline[FindingKind], key: string): number {
   return Object.hasOwn(entries, key) ? entries[key]! : 0;
 }
 
+/**
+ * The baseline without the allowances the tree no longer uses, the gate's autofix: each limit falls
+ * to the tree's count (`current`), one under 2 goes, and none is added or raised.
+ */
+export function prunedBaseline(baseline: Baseline, current: Baseline): Baseline {
+  const prune = (kind: FindingKind) =>
+    Object.fromEntries(
+      Object.entries(baseline[kind]).flatMap(([key, limit]) => {
+        const count = Math.min(limit, countFor(current[kind], key));
+        return count < 2 ? [] : [[key, count] as const];
+      }),
+    );
+  return { exports: prune("exports"), clones: prune("clones") };
+}
+
 export function checkOwnerMap(
   inspection: Inspection,
   baseline: Baseline,
@@ -991,17 +1006,19 @@ const encodeRawReads = (counts: ReadonlyMap<string, number>) =>
 
 function run(root: string, args: ReadonlyArray<string>): number {
   const print = args.length === 1 && args[0] === "--print-baseline";
+  const fix = args.length === 1 && args[0] === "--fix";
   const printWire = args.length === 1 && args[0] === "--print-wire-modules";
   const printObject = args.length === 2 && args[0] === "--print-object" ? args[1] : undefined;
   if (
     !print &&
+    !fix &&
     !printWire &&
     printObject === undefined &&
     args.length !== 0 &&
     !(args.length === 2 && args[0] === "--base")
   )
     throw new Error(
-      "Usage: node scripts/check-owner-map.ts [--base <ref> | --print-baseline | --print-wire-modules | --print-object <object>]",
+      "Usage: node scripts/check-owner-map.ts [--base <ref> | --fix | --print-baseline | --print-wire-modules | --print-object <object>]",
     );
   const git = (...arguments_: string[]) =>
     NodeChildProcess.execFileSync("git", arguments_, {
@@ -1048,6 +1065,25 @@ function run(root: string, args: ReadonlyArray<string>): number {
     makeResolver((path) => sources.has(path), packageEntries(root)),
     OWNER_MAP,
   );
+  // --fix writes what follows from the tree: the raw-reads ledger and the pruned baseline.
+  if (fix) {
+    const written = (
+      [
+        [rawReadsLedger, encodeRawReads(rawReads.counts)],
+        [
+          ownerMapBaseline,
+          `${JSON.stringify(prunedBaseline(decodeBaseline(read(ownerMapBaseline)), baselineOf(inspection)), null, 2)}\n`,
+        ],
+      ] as const
+    ).filter(
+      ([path, text]) => !NodeFS.existsSync(NodePath.join(root, path)) || read(path) !== text,
+    );
+    for (const [path, text] of written) {
+      NodeFS.writeFileSync(NodePath.join(root, path), text);
+      console.log(`fixed owner map: ${path}`);
+    }
+    return 0;
+  }
   if (printWire) {
     console.log(rawReads.wireModules.join("\n"));
     return 0;

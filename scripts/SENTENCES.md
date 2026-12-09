@@ -1,4 +1,4 @@
-next: GA54
+next: GA56
 
 - GA1 — A required CI job cannot run a command outside the landing gate's stage table
 - GA2 — A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta
@@ -53,3 +53,5 @@ next: GA54
 - GA49 — A top-level binding's type annotation names the types it holds, never bindings it declares, so a plain type another binding's annotation names stays plain; breaks: a type turns raw the moment a raw value's annotation names it, and every surface that draws it is refused as a new raw read
 - GA50 — The retired-mechanism ledger admits new exceptions only for a token its base list does not retire yet; breaks: a new chat surface draws the retired work card and buys a ledger entry
 - GA53 — A red check shows at most ten failures and names the log that holds the rest; breaks: a red typecheck or test run pours every error into the reader's context
+- GA54 — The gate's autofix gives a list back its base's next: line and turns each id the branch numbered itself into the list's next lane-local id, leaving every sentence's text and every id the base holds; breaks: a branch that numbered its own sentence goes back to its builder for a round, or the autofix renames a landed id
+- GA55 — The owner map's autofix lowers each baseline allowance to the tree's count and drops one the tree no longer needs, never adding or raising one; breaks: an unused allowance sends a head back to its builder, or the autofix grants a new duplicate

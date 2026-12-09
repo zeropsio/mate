@@ -13,6 +13,7 @@ import {
   inspectOwnerMap,
   inspectRawReads,
   makeResolver,
+  prunedBaseline,
 } from "./check-owner-map.ts";
 
 const place = "apps/web/src/place.ts";
@@ -63,6 +64,19 @@ it("GA25: A second cross-file definition of an exported client name is refused",
     derive: [],
   };
   expect(checkOwnerMap(inspectOwnerMap([shared], duplicates, imported), empty, empty)).toEqual([]);
+});
+
+// witness: scripts/check-owner-map.ts |         const count = Math.min(limit, countFor(current[kind], key)); →         const count = countFor(current[kind], key);
+it("GA55: The owner map's autofix lowers each baseline allowance to the tree's count and drops one the tree no longer needs, never adding or raising one; breaks: an unused allowance sends a head back to its builder, or the autofix grants a new duplicate", () => {
+  const baseline = {
+    exports: { Kept: 2, Lowered: 4, Gone: 3, Grown: 2 },
+    clones: { "a.ts:b.ts": 2 },
+  };
+  const current = { exports: { Kept: 2, Lowered: 3, Grown: 5, Added: 2 }, clones: {} };
+  expect(prunedBaseline(baseline, current)).toEqual({
+    exports: { Kept: 2, Lowered: 3, Grown: 2 },
+    clones: {},
+  });
 });
 
 // witness: scripts/check-owner-map.ts | if (name === "Route" && fileRoutePath.test(path)) continue; → if (name === "Route") continue;

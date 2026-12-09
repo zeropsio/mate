@@ -3,7 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { expect, it } from "vite-plus/test";
-import { numberLocalEntries } from "./check-sentences.ts";
+import { numberLocalEntries, unnumberList } from "./check-sentences.ts";
 import { requireHqMain } from "./hq-ref.ts";
 import { lockedFetch } from "./land-fetch.ts";
 import { landingArguments, landingGateCommand } from "./land.ts";
@@ -15,6 +15,25 @@ it("GA2: A landing numbers a branch's lane-local sentence from the list's next n
   expect([
     ...numberLocalEntries([{ id: "AB+1", local: true, sentence: "A branch adds this" }], "AB", 7),
   ]).toEqual([[JSON.stringify(["AB+1", "A branch adds this"]), "AB7"]]);
+});
+
+// witness: scripts/check-sentences.ts |     if (!entry.local && !held.has(entry.id)) renamed.set(entry.id, `${prefix}+${++local}`); →     if (!entry.local) renamed.set(entry.id, `${prefix}+${++local}`);
+it("GA54: The gate's autofix gives a list back its base's next: line and turns each id the branch numbered itself into the list's next lane-local id, leaving every sentence's text and every id the base holds; breaks: a branch that numbered its own sentence goes back to its builder for a round, or the autofix renames a landed id", () => {
+  const base = "next: AB7\n\n- AB5 — A landed sentence\n- AB6 — Another landed one\n";
+  const branch =
+    "next: AB9\n\n- AB5 — A landed sentence\n- AB6 — Another landed one, reworded\n- AB+1 — A lane-local one\n- AB7 — A branch adds this\n- AB8 — And this\n";
+  const fixed = unnumberList(base, branch, "SENTENCES.md");
+  expect(fixed.text).toBe(
+    "next: AB7\n\n- AB5 — A landed sentence\n- AB6 — Another landed one, reworded\n- AB+1 — A lane-local one\n- AB+2 — A branch adds this\n- AB+3 — And this\n",
+  );
+  expect([...fixed.renamed]).toEqual([
+    ["AB7", "AB+2"],
+    ["AB8", "AB+3"],
+  ]);
+  expect(
+    unnumberList(undefined, "next: CD2\n\n- CD1 — A new list's first\n", "SENTENCES.md").text,
+  ).toBe("next: CD+\n\n- CD+1 — A new list's first\n");
+  expect(unnumberList(base, base, "SENTENCES.md").text).toBe(base);
 });
 
 // witness: scripts/land-fetch.ts | const path = NodePath.join(common, "zboard-fetch.lock"); → const path = NodePath.join(repo, "zboard-fetch.lock");

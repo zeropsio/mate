@@ -20,7 +20,11 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   typecheck, the runtime cycle ratchet, the engine state shapes, the web build with kit render,
   and the server pack. A part built to land with others as one whole runs `--item`: the sentence
   check, its touched files, the owner map, typecheck of its packages and T1's cases of the units its
-  diff reaches (`t1.ts units`); the whole's landing runs the rest and T1 whole. The web build takes the switches of the `prod` setup in `zerops.yml`, including
+  diff reaches (`t1.ts units`); the whole's landing runs the rest and T1 whole. Before a board
+  builder's gate, the runner runs `--fix` and commits what it wrote: lane-local ids for sentences a
+  branch numbered itself with the base's `next:` line, the formatter on the touched files, and the
+  owner map's raw-reads ledger and pruned baseline. Sentence text, new sentences, lint findings and
+  grown counts stay the builder's. The web build takes the switches of the `prod` setup in `zerops.yml`, including
   the service worker and the design harness, and fails if they are missing. CI runs its stages against
   a clean checkout.
 - A check is quiet when green and precise when red. The gate, a package's `typecheck` script
@@ -31,7 +35,8 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   stage as `--stage <id>`, whose output goes whole to the job log; Vitest under the gate keeps its
   default report.
 - When removing duplicate client exports or clones, shrink `scripts/owner-map-baseline.json`.
-  `node scripts/check-owner-map.ts --print-baseline` lists the current findings. The gate refuses
+  `node scripts/check-owner-map.ts --print-baseline` lists the current findings; `--fix` writes the
+  shrunk baseline and the raw-reads ledger. The gate refuses
   added allowances and allowances that no longer correspond to a duplicate.
   The clone check uses literal design state ids to distinguish rows in the kit's state manifests.
 - `scripts/data-paths-ledger.json` lists each gesture's crossings (engineering rules §2) and

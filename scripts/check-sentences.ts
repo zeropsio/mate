@@ -974,24 +974,13 @@ export function numberSentences(root: string): {
     const titled = new Set<string>();
     for (const caseFile of unit.files) {
       const source = NodeFS.readFileSync(NodePath.join(root, caseFile), "utf8");
-      const edits = collectTestCases(source, caseFile).flatMap((testCase) => {
-        const match = testCase.suite ? undefined : caseTitle.exec(testCase.titles[0] ?? "");
-        const id = match?.[1];
-        const key =
-          id === undefined ? undefined : sentenceKey({ id, local: true, sentence: match![2]! });
-        const to = key === undefined ? undefined : renamed.get(key);
-        if (id === undefined || key === undefined || to === undefined) return [];
-        // Past the opening quote the literal reads the title as written: the id comes first.
-        const at = testCase.titleStart + 1;
-        if (!source.startsWith(`${id}:`, at))
-          throw new Error(`${caseFile}:${testCase.line}: the title literal does not start ${id}:`);
-        titled.add(key);
-        return [{ at, id, to }];
+      const rewritten = renameTitles(source, caseFile, (id, sentence) => {
+        const key = sentenceKey({ id, local: true, sentence });
+        const to = renamed.get(key);
+        if (to !== undefined) titled.add(key);
+        return to;
       });
-      if (edits.length === 0) continue;
-      let rewritten = source;
-      for (const edit of edits.toSorted((left, right) => right.at - left.at))
-        rewritten = `${rewritten.slice(0, edit.at)}${edit.to}${rewritten.slice(edit.at + edit.id.length)}`;
+      if (rewritten === source) continue;
       NodeFS.writeFileSync(NodePath.join(root, caseFile), rewritten);
       files.push(caseFile);
     }
@@ -1002,6 +991,94 @@ export function numberSentences(root: string): {
       );
   }
   return { files, numbered };
+}
+
+/** A case file's text with each case title's id renamed by `to` (undefined keeps the id). */
+function renameTitles(
+  source: string,
+  caseFile: string,
+  to: (id: string, sentence: string) => string | undefined,
+): string {
+  const edits = collectTestCases(source, caseFile).flatMap((testCase) => {
+    const match = testCase.suite ? undefined : caseTitle.exec(testCase.titles[0] ?? "");
+    const id = match?.[1];
+    const next = id === undefined ? undefined : to(id, match![2]!);
+    if (id === undefined || next === undefined) return [];
+    // Past the opening quote the literal reads the title as written: the id comes first.
+    const at = testCase.titleStart + 1;
+    if (!source.startsWith(`${id}:`, at))
+      throw new Error(`${caseFile}:${testCase.line}: the title literal does not start ${id}:`);
+    return [{ at, id, to: next }];
+  });
+  let rewritten = source;
+  for (const edit of edits.toSorted((left, right) => right.at - left.at))
+    rewritten = `${rewritten.slice(0, edit.at)}${edit.to}${rewritten.slice(edit.at + edit.id.length)}`;
+  return rewritten;
+}
+
+/**
+ * The branch rule's mechanical repair: the list's `next:` line goes back to its base's
+ * (`next: <PREFIX>+` for a new list), and each id the branch numbered itself becomes the next
+ * lane-local `<PREFIX>+<k>`, in list order. A sentence's text and an id the base holds stay as
+ * written. Returns the list's text and each renaming.
+ */
+export function unnumberList(
+  base: string | undefined,
+  now: string,
+  file: string,
+): { readonly text: string; readonly renamed: ReadonlyMap<string, string> } {
+  const lines = now.split("\n");
+  const list = parseList(now, file);
+  const before = base === undefined ? undefined : parseList(base, file);
+  const prefix = before?.prefix ?? list.prefix;
+  if (prefix === undefined || !nextLine.test(lines[0] ?? ""))
+    return { text: now, renamed: new Map() };
+  const held = new Set((before?.sentences ?? []).map((entry) => entry.id));
+  let local = Math.max(
+    0,
+    ...list.sentences.filter((entry) => entry.local).map((entry) => entry.number),
+  );
+  const renamed = new Map<string, string>();
+  for (const entry of list.sentences)
+    if (!entry.local && !held.has(entry.id)) renamed.set(entry.id, `${prefix}+${++local}`);
+  lines[0] = before === undefined ? `next: ${prefix}+` : headText(before);
+  for (const entry of list.sentences) {
+    const to = renamed.get(entry.id);
+    if (to !== undefined) lines[entry.line - 1] = `- ${to} — ${entry.sentence}`;
+  }
+  return { text: lines.join("\n"), renamed };
+}
+
+/**
+ * The gate's autofix of the branch rule against `base`: every unit's list through
+ * `unnumberList`, and its renamed ids in its cases' title literals. Writes the files only once
+ * every edit is known, and returns them.
+ */
+export function unnumberBranch(root: string, base: string): ReadonlyArray<string> {
+  const read = (path: string) => NodeFS.readFileSync(NodePath.join(root, path), "utf8");
+  const writes = new Map<string, string>();
+  for (const unit of readUnits(root)) {
+    const file = listPath(unit.dir);
+    const now = read(file);
+    const shown = NodeChildProcess.spawnSync("git", ["show", `${base}:${file}`], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    const { text, renamed } = unnumberList(
+      shown.status === 0 ? shown.stdout : undefined,
+      now,
+      file,
+    );
+    if (text !== now) writes.set(file, text);
+    if (renamed.size === 0) continue;
+    for (const caseFile of unit.files) {
+      const source = read(caseFile);
+      const rewritten = renameTitles(source, caseFile, (id) => renamed.get(id));
+      if (rewritten !== source) writes.set(caseFile, rewritten);
+    }
+  }
+  for (const [path, text] of writes) NodeFS.writeFileSync(NodePath.join(root, path), text);
+  return [...writes.keys()];
 }
 
 function checkSentences(root: string, base?: string, landing = false) {

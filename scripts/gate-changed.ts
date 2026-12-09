@@ -42,7 +42,7 @@ import {
   type StageRun,
 } from "./gate-log.ts";
 import { kitRenderArguments } from "./kit-render.ts";
-import { readUnits } from "./check-sentences.ts";
+import { readUnits, unnumberBranch } from "./check-sentences.ts";
 import { unitReplaySelection } from "./t1.ts";
 import { parseSync, Visitor } from "oxc-parser";
 import { transform as parseCss } from "lightningcss";
@@ -1993,11 +1993,49 @@ async function sinceGated(
   return steps;
 }
 
+/**
+ * The gate's autofix (`--fix`): writes only what follows mechanically from the diff, so a head red
+ * on bookkeeping alone goes green without a builder round. The sentences stage's lists go back to
+ * the branch rule (`unnumberBranch`), the formatter runs on the touched files, and the owner map
+ * rewrites its raw-reads ledger and drops unused baseline allowances. A sentence's text, a new
+ * sentence, a lint finding and a grown count stay the builder's: the gate reports them. It commits
+ * nothing; the board's runner commits what it wrote and gates that head.
+ */
+function fixTree(
+  root: string,
+  comparison: string,
+  existing: ReadonlyArray<string>,
+  steps: ReadonlyArray<GateStage>,
+): number {
+  const selected = (name: string) => steps.some((step) => step.name === name);
+  const failed: string[] = [];
+  const spawn = (name: string, command: string, args: ReadonlyArray<string>) => {
+    const result = NodeChildProcess.spawnSync(command, args, { cwd: root, stdio: "inherit" });
+    if (result.status !== 0) failed.push(name);
+  };
+  if (selected("sentences"))
+    try {
+      for (const file of unnumberBranch(root, comparison)) console.log(`fixed sentences: ${file}`);
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      failed.push("sentences");
+    }
+  if (selected("check touched files"))
+    spawn("formatter", "vp", ["fmt", "--no-error-on-unmatched-pattern", ...existing]);
+  if (selected("owner map"))
+    spawn("owner map", process.execPath, [
+      NodePath.join(root, "scripts/check-owner-map.ts"),
+      "--fix",
+    ]);
+  if (failed.length) console.error(`fix failed: ${failed.join(", ")}`);
+  return failed.length ? 1 : 0;
+}
+
 /** The CLI for one worktree; resolves to the exit status. */
 export async function runGate(root: string, args: ReadonlyArray<string>): Promise<number> {
   if (args.includes("--help")) {
     console.log(
-      "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--full] [--force] [--no-build] [--item] [--tests] [--landing] [--passed <commit>]\n" +
+      "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--full] [--force] [--no-build] [--item] [--tests] [--landing] [--passed <commit>] [--fix]\n" +
         "Default: lint, typecheck and build of the changed packages. Tests run only when the owner asks:\n" +
         "--tests adds changed-test witness replay and related units.\n" +
         "--no-build leaves build web client, kit render and pack server to the landing.\n" +
@@ -2009,7 +2047,10 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
         "rule before numbering it.\n" +
         "--passed <commit>: this landing's own gate passed <commit>. The always-run stages run; every other\n" +
         "stage runs only when a file it reads differs between <commit> and HEAD, and every stage runs when a\n" +
-        "selection input differs. It needs --full; only scripts/land.ts passes it, holding its lock.",
+        "selection input differs. It needs --full; only scripts/land.ts passes it, holding its lock.\n" +
+        "--fix writes only what follows from the diff and commits nothing: lane-local sentence ids and\n" +
+        "the base's next: lines, the formatter on the touched files, the owner map's ledger and pruned\n" +
+        "baseline. The board's runner runs it and commits what it wrote before its gate.",
     );
     return 0;
   }
@@ -2084,7 +2125,8 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       arg === "--no-build" ||
       arg === "--item" ||
       arg === "--tests" ||
-      arg === "--landing"
+      arg === "--landing" ||
+      arg === "--fix"
     )
       continue;
     if (arg === "--base") {
@@ -2097,7 +2139,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       passed = commit;
     } else {
       throw new Error(
-        "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--full] [--force] [--no-build] [--item] [--tests] [--landing] [--passed <commit>]",
+        "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--full] [--force] [--no-build] [--item] [--tests] [--landing] [--passed <commit>] [--fix]",
       );
     }
   }
@@ -2107,6 +2149,14 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       "--passed needs --full: the stages it leaves out ran in the landing's own gate",
     );
   const item = args.includes("--item");
+  const fix = args.includes("--fix");
+  if (
+    fix &&
+    (item || passed !== undefined || args.includes("--landing") || args.includes("--list"))
+  )
+    throw new Error(
+      "--fix repairs a branch before its gate: --item, --landing, --passed and --list are not",
+    );
   if (item && (tests || passed !== undefined || args.includes("--landing")))
     throw new Error(
       "--item is a part's check: --tests, --landing and --passed belong to the landing",
@@ -2146,6 +2196,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
   });
   const steps =
     passed === undefined ? selected : await sinceGated(root, passed, selected, { lane, graph });
+  if (fix) return fixTree(root, comparison, existing, steps);
   const selectionMs = Number(process.hrtime.bigint() - selectionStarted) / 1_000_000;
   if (item)
     console.log(
