@@ -64,7 +64,15 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { Chip } from "../../ui/chip";
 import { StopGlyph, stopInk, WaitsOnYou } from "../../ui/stops";
 import { TaskGlyph } from "../board/TaskGlyph";
-import { BoardPersonMark, CrewMeter, HolderMark, useTaskLife } from "../board/TaskLine";
+import {
+  BoardPersonMark,
+  CrewMeter,
+  HolderMark,
+  useHolderMood,
+  useTaskLife,
+} from "../board/TaskLine";
+import { holderWords, type NamedHolder } from "../board/taskLife.logic";
+import { MateFace } from "../primitives";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { useRowMotion } from "./useRowMotion";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
@@ -74,8 +82,10 @@ import {
   NO_TASKS_WORDS,
   activeTask,
   boardLanes,
+  changeLead,
   changeRowAsk,
   pickedVersion,
+  rowLead,
   rowLook,
   taskStageWords,
   taskVerbs,
@@ -591,10 +601,11 @@ function WorkMark({
 }
 
 /**
- * A row's end: its crew's count, the colleague it waits on as a mark, and its card's words in the
- * pill's muted ink (a failure's in its own), its recorded details on hover. Nothing here presses.
+ * A row's end: its crew's count, the colleague it waits on as a mark, the face of the Mate that
+ * works on it (`holder`), and its card's words in the pill's muted ink (a failure's in its own),
+ * its recorded details on hover. Nothing here presses.
  */
-function RowWords({ look }: { readonly look: RowLook }) {
+function RowWords({ look, holder }: { readonly look: RowLook; readonly holder: ReactNode }) {
   const { word, waits, reason } = look;
   const failed = word?.tone === "failed";
   return (
@@ -610,6 +621,7 @@ function RowWords({ look }: { readonly look: RowLook }) {
             />
           </span>
         )}
+        {holder}
         {word === null ? null : (
           <Text
             render={<span role={failed ? "alert" : undefined} />}
@@ -621,6 +633,34 @@ function RowWords({ look }: { readonly look: RowLook }) {
         )}
       </TooltipTrigger>
       <TooltipPopup>{look.said}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
+/**
+ * Who works on a row's piece of work, which the Board says on every row it holds since its rows
+ * span the application's Mates (the pill's list is one Mate's and leaves it out): the face of the
+ * Mate that has it in its menu's mood, as the row led with it before, named on hover.
+ */
+function HolderFace({
+  face,
+  state,
+  words,
+}: {
+  readonly face: BoardFace | undefined;
+  readonly state: MateMarkState;
+  readonly words: string | null;
+}) {
+  const drawn = (
+    <MateFace shape={face?.shape} size={16} state={state} tint={face?.tint ?? "slate"} />
+  );
+  if (words === null) return drawn;
+  return (
+    <Tooltip>
+      <TooltipTrigger aria-label={words} render={<span className="flex shrink-0" role="img" />}>
+        {drawn}
+      </TooltipTrigger>
+      <TooltipPopup>{words}</TooltipPopup>
     </Tooltip>
   );
 }
@@ -688,7 +728,7 @@ function TaskItem({
   const { verbs } = board;
   const face = faceOfRow(row, board);
   const stage = taskStageWords(row, stages);
-  const { life } = useTaskLife(row, face, null, stage);
+  const { life, state, holderWords: holding } = useTaskLife(row, face, null, stage);
   const press = verbs?.pressOf(row.id) ?? RESTS;
   const { primary } = taskVerbs({
     row,
@@ -737,7 +777,16 @@ function TaskItem({
       state={`${row.lane}:${row.status}`}
       task={row.id}
       title={row.title}
-      words={<RowWords look={look} />}
+      words={
+        <RowWords
+          holder={
+            rowLead(row).kind === "mate" ? (
+              <HolderFace face={face} state={state} words={holding} />
+            ) : null
+          }
+          look={look}
+        />
+      }
     />
   );
 }
@@ -764,6 +813,19 @@ function ChangeItem({
   const { change, task } = item;
   const { pull } = change;
   const mate = changes.mateOf(pull.mateProjectId);
+  const face: BoardFace | undefined =
+    mate === undefined
+      ? undefined
+      : { name: mate.name, tint: mate.tint ?? "slate", shape: mate.shape };
+  const lead = task?.status === "failed" ? rowLead(task) : changeLead(item);
+  const mood = useHolderMood(lead.kind === "mate" ? pull.mateProjectId : null, face).state;
+  // A move that is the reader's puts its Mate's face in the needs mood, whatever its menu says.
+  const state = lead.kind === "mate" && lead.state === "needs" ? "needs" : mood;
+  // Whose it is, in the words a task's face says it in.
+  const named: NamedHolder | null =
+    mate === undefined || mate.automated === true || mate.name === change.who
+      ? { kind: "pool", name: mate?.name ?? change.who }
+      : { kind: "person", name: change.who === "You" ? "you" : change.who, mate: mate.name };
   // The change a task became opens as that task's sheet, where the Board picks its tasks
   // (`taskSheetChange` decides which sheet that is); a change no task made, as its own.
   const open = (from: HTMLElement) => {
@@ -787,7 +849,16 @@ function ChangeItem({
       state={`change:${String(pull.number)}`}
       task={task?.id}
       title={change.title}
-      words={<RowWords look={look} />}
+      words={
+        <RowWords
+          holder={
+            lead.kind === "mate" ? (
+              <HolderFace face={face} state={state} words={holderWords(named, null)} />
+            ) : null
+          }
+          look={look}
+        />
+      }
     />
   );
 }
