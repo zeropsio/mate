@@ -42,7 +42,7 @@ it("ZV469: An absent or unsupported URL offers no address destination.", () => {
 });
 
 // witness: packages/client-runtime/src/zerops/addressOpen.ts | own.mate !== own.conversationMate → own.mate === own.conversationMate
-it("ZV+1: Open shows a Mate's own address beside that Mate's conversation: in this panel when it is open, else in its conversation, never another Mate's; breaks: a Draft opened from Settings or another Mate's chat lands in the wrong browser", () => {
+it("ZV583: Open shows a Mate's own address beside that Mate's conversation: in this panel when it is open, else in its conversation, never another Mate's; breaks: a Draft opened from Settings or another Mate's chat lands in the wrong browser", () => {
   const own = (conversationMate: string | undefined) => ({ mate: "wren", conversationMate });
   expect(addressOpenTarget(url, conversation, "open", own("wren"))).toEqual({
     kind: "panel",

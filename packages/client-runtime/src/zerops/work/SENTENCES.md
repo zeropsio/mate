@@ -1,4 +1,4 @@
-next: WSA168
+next: WSA169
 
 - WSA166 — A change an earlier turn left too is placed as left again, one only its own turn left is not: its card under a later version is no first version; breaks: a Draft the person has tuned ten times opens as the whole card under every new version, or its first version shows as one quiet row nobody looks at
 - WSA167 — A change's card is whole for a first version, a passed check that waits on the reader and a failure, one row while it is tuned, checks, waits on someone else's Merge or is merged, and a receipt once live; its main press is the nearest stop HQ offers: Accept on a Draft, kept where its rule stopped the automatic Accept, Merge once checked, none while it checks; a failed Draft stands at In review only where its check ran, with the build log only where a build ran, and a Draft's card keeps asking its Mate to change it; breaks: a card the person is not on turn for fills the conversation, a card that waits on them hides as one row, or a stopped Draft loses the Accept HQ offers
@@ -130,4 +130,4 @@ next: WSA168
 - WSA163 — An accepted Draft whose HQ Work state is still making stands In progress on its card while its check runs, at the stop HQ's Work state lights, as its Board row does; breaks: the card reads In review over a Board row that stands in In progress
 - WSA164 — A change's token, which its reply's #N, its Draft's link, its card and its side-panel tab all wear, stands at the stop HQ's Work state lights, failed where HQ's Work lists a failure, and with no title and no stop lit before HQ answers; breaks: a reply's #N wears In progress ink while its check has failed, or names "Change #2" beside its own #2
 - WSA165 — The row of open works above the composer stands only where the conversation holds two or more works short of Live, in the conversation's order; breaks: one open work, or one beside a Live work, draws the row
-- WSA+1 — A live change's step offers Open its site only where its host can open that site; breaks: the step shows Open its site and pressing it does nothing
+- WSA168 — A live change's step offers Open its site only where its host can open that site; breaks: the step shows Open its site and pressing it does nothing

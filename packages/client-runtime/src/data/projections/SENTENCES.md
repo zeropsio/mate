@@ -1,4 +1,4 @@
-next: PJ302
+next: PJ303
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -266,4 +266,4 @@ next: PJ302
 - PJ299 — The project row's places tag names which merged change a Stage did not take, with HQ's reason, while the previous version serves
 - PJ300 — A project's row's places tag leaves a merged change's Stage deploy to the row's own Work when that Work is the change, and still says a Stage deploy of another merged change; breaks: a project's only Mate's row says Stage didn't take its change twice, in its line and in its places tag
 - PJ301 — A project's row's places tag leaves Production's failed release to the row's own Work when HQ says that release carries it, and still says it beside a Work it does not carry; breaks: a project's only Mate's row says its change's failed release twice, in its line and in a Release failed tag
-- PJ+1 — Each open Draft HQ lists stands as its work card stands it, from its Work row, and one HQ has not stood yet has no stop; breaks: the Overview says a Draft stands elsewhere than its card and the menu
+- PJ302 — Each open Draft HQ lists stands as its work card stands it, from its Work row, and one HQ has not stood yet has no stop; breaks: the Overview says a Draft stands elsewhere than its card and the menu

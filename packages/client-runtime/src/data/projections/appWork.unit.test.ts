@@ -506,7 +506,7 @@ it("PJ241: A named change takes its Work title from its own record, the applicat
 });
 
 // witness: packages/client-runtime/src/data/projections/work/index.ts | ? stepStanding({ ...step, state }) → ? stepStanding({ ...step, state: "making" })
-it("PJ+1: Each open Draft HQ lists stands as its work card stands it, from its Work row, and one HQ has not stood yet has no stop; breaks: the Overview says a Draft stands elsewhere than its card and the menu", () => {
+it("PJ302: Each open Draft HQ lists stands as its work card stands it, from its Work row, and one HQ has not stood yet has no stop; breaks: the Overview says a Draft stands elsewhere than its card and the menu", () => {
   const store = makeAccountStore(AtomRegistry.make());
   const open = (number: number) =>
     ({

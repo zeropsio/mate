@@ -366,7 +366,7 @@ const address = (
 });
 
 // witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | const open = facts.addresses.filter((address) => address.open); → const open = facts.addresses.filter(() => true);
-it("SNPA+1: The Overview lists every open address once by phase: under Dev each Mate's open Drafts by number and title with where each stands and its address (one with none says it is not running on an address, once that is known), what else runs on its computer, then its Preview with what it runs; under each Stage and the Production its own open addresses, two and then n more to its Addresses page where the reader's Zerops role reads that place, else all of them; breaks: an address shows twice, under another phase or Mate, one that does not answer is offered, an open Draft is left out, or n more opens a page the reader cannot read", () => {
+it("SNPA27: The Overview lists every open address once by phase: under Dev each Mate's open Drafts by number and title with where each stands and its address (one with none says it is not running on an address, once that is known), what else runs on its computer, then its Preview with what it runs; under each Stage and the Production its own open addresses, two and then n more to its Addresses page where the reader's Zerops role reads that place, else all of them; breaks: an address shows twice, under another phase or Mate, one that does not answer is offered, an open Draft is left out, or n more opens a page the reader cannot read", () => {
   const ann = { projectId: "mate-ann", name: "Ann" };
   const bo = { projectId: "mate-bo", name: "Bo" };
   const draft = address("ann-draft.zerops.app", {
@@ -504,7 +504,7 @@ it("SNPA+1: The Overview lists every open address once by phase: under Dev each 
 });
 
 // witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | return place.runs === undefined ? "Running what is merged" : `Running “${place.runs}”`; → return place.text;
-it("SNPA+2: The Overview says each Stage's and the Production's state in words, never a commit: a running Stage names the merged change it runs, a live Production what it brought; a place with no public address says so with Add one to its Addresses page once its addresses are read and the reader reads its project, and says nothing before, and a project without a Stage offers Add a Stage where the reader may; breaks: a Stage reads as its commit hash, a place without an address shows nothing, a place whose addresses are unread says it has none, or Add a Stage shows where it cannot be added", () => {
+it("SNPA28: The Overview says each Stage's and the Production's state in words, never a commit: a running Stage names the merged change it runs, a live Production what it brought; a place with no public address says so with Add one to its Addresses page once its addresses are read and the reader reads its project, and says nothing before, and a project without a Stage offers Add a Stage where the reader may; breaks: a Stage reads as its commit hash, a place without an address shows nothing, a place whose addresses are unread says it has none, or Add a Stage shows where it cannot be added", () => {
   const stageLine: PlaceLine = {
     ...running,
     kind: "stage",

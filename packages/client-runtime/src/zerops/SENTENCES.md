@@ -1,4 +1,4 @@
-next: ZV583
+next: ZV584
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -294,7 +294,7 @@ next: ZV583
 - ZV473 — A Stage deploy whose replacement is absent from that environment has no standing.
 - ZV474 — Stage jobs that HQ skips or leaves unresolved report their own reason on the change's status.
 - ZV475 — A Stage failure belongs to history once another deploy is current on that service.
-- ZV433 — An accepted version's review opens only the Preview serving that version of its change on its Mate, never its Draft copy.
+- ZV433 — An accepted version's change card opens only the Preview serving that version of its change on its Mate, never its Draft copy.
 - ZV434 — A first version offers its Draft site only while it is offered, and never the Preview its work built.
 - ZV435 — Starting, failed and stopped version runs offer no address even if the run has allocated a host.
 - ZV436 — A running version offers each public web host once and keeps its published address.
@@ -329,7 +329,7 @@ next: ZV583
 - ZV466 — A serving Preview preserves the line for its accepted, working or unpassed version.
 - ZV467 — Open uses the current conversation's panel when it can show the address. Elsewhere it opens that host in the Mate bar window.
 - ZV468 — The arrow opens the address directly in a new tab, including from a conversation.
-- ZV+1 — Open shows a Mate's own address beside that Mate's conversation: in this panel when it is open, else in its conversation, never another Mate's; breaks: a Draft opened from Settings or another Mate's chat lands in the wrong browser
+- ZV583 — Open shows a Mate's own address beside that Mate's conversation: in this panel when it is open, else in its conversation, never another Mate's; breaks: a Draft opened from Settings or another Mate's chat lands in the wrong browser
 - ZV469 — An absent or unsupported URL offers no address destination.
 - ZV470 — A Draft route to a running classic dev port is offered even without the same published host.
 - ZV471 — A held Draft's published address stays out of the list until its dev server serves.

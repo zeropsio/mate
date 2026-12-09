@@ -318,7 +318,7 @@ const wren: AppAddressesInput["mates"][number] = {
 };
 
 // witness: packages/client-runtime/src/zerops/draftAddress.ts | served.preview.number === look.version?.number → served.preview.number !== look.version?.number
-it("ZV433: An accepted version's review opens only the Preview serving that version of its change on its Mate, never its Draft copy.", () => {
+it("ZV433: An accepted version's change card opens only the Preview serving that version of its change on its Mate, never its Draft copy.", () => {
   const variant = (label: string, placement: Partial<HqPreview>) => ({
     ...preview,
     url: `https://${label}.sprig.example`,
