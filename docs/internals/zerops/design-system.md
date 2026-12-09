@@ -70,14 +70,13 @@ One word for each thing:
 - **persona** — how a Mate works and talks in every chat: a name and instructions its coding agents follow.
   It starts from a template, **from Zerops** or **{organization}'s**, or is written by hand. Persona is the chat's
   own control beside the model picker, never in its menu (d_89187f1d).
-- **Dev** — the personal phase: each Mate's own project with its Drafts and its Preview. Phases read Dev → Stage →
-  Production.
+- **Dev** — the personal phase: each Mate's own project with its Drafts, its changes' previews and its main's previews.
+  Phases read Dev → Stage → Production.
 - **Draft** — its author's working revision, running at its own address, which anyone with access may open; only its
   author writes in its conversation and accepts it. A successful Accept ends the Draft for that revision.
-- **Preview** — a Mate's shareable address on its stage half (`appstage`). It runs the latest accepted version, or a
-  working version its Mate put there to check; it says which. Copy is written for the accepted case. It is its
-  Mate's, never a change's: a change's card shows it only while it serves that change's accepted
-  version, and no In review row opens it.
+- **Preview** — a change's own: it runs the change's latest accepted version and stands at In review; newer work stops
+  it until the next Accept. A change's **Open** is its Draft before Accept and its preview after, never both.
+- **main's preview** — a part's stage half (`appstage`), which runs only main and stands at Merged.
 - **Stage**, **Production** — the project's shared environments; "environment" is only their collective word.
 - **sign in**, **signed in**, **sign out** — never log in, logged in or log out.
 - **change** — a Draft becomes a change for review when its first version passes Accept. Name a change by its title.
@@ -159,7 +158,7 @@ Source words and the product words that replace them:
   **{Mate}'s vault**, "only {Mate} can read", a name never said of Shared or of an app's vault
 - environment variables, Plain / Sensitive → **vault values**; sensitive: **hidden**
 - control plane (product name) → **Zerops Mate**
-- stage half of a dev/stage pair, appstage → **{Mate}'s Preview**
+- stage half of a dev/stage pair, appstage → **main's preview**
 - deploying a crewmate's work → **Deploy to {host}**
 - group stage project → **Stage**
 - a Mate's recipe proposal, recipe, import files → **setup files**
@@ -538,7 +537,7 @@ shows the change the moment it lands.
   with several Drafts open, each says what it builds on (d_4713c8a1).
 - **Every address has one home.** The project's Overview lists every open address once, by phase,
   seen from the Mates: under each Mate its open Drafts (number, title, where each stands, its
-  address) and its Preview with what it runs, then each Stage and the Production with its state in
+  address), its changes' previews and its main's previews, then each Stage and the Production with its state in
   words and its own addresses, or the one action that adds a missing one. Places manages addresses
   (domains, records, ports); its version row opens its version as every address opens
   (`AddressLink`'s two presses); a change opens its Draft's site, and its

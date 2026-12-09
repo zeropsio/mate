@@ -36,20 +36,20 @@ this page adds only what a design needs on top. User-facing words are the
 
 ## 3. What a project holds
 
-| Word          | What a design must know beyond the definition                                                                                                                                                                                                              | Vocabulary                     |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| Project       | The page a person lands on from a project click. It opens on Overview.                                                                                                                                                                                     | V: **Application**             |
-| Mate          | Has its own Zerops project, its computer and its conversations.                                                                                                                                                                                            | V: **Mate**                    |
-| Mate computer | The name `zcp` appears only in a tooltip.                                                                                                                                                                                                                  | copy glossary                  |
-| Task          | Closes naturally when its work reaches Production.                                                                                                                                                                                                         | V: **Task**                    |
-| Draft         | Runs in its own sandbox, like a Git branch, at its own address. Everyone with access sees it; only its author writes in its conversation and Accepts it. A conversation that only asks, plans or audits has no Draft; the Mate decides when one is needed. | V: **Draft**, **Author**       |
-| #N            | Born with the Draft; travels to Production in each phase's colour for as long as it makes sense.                                                                                                                                                           | V: **Accepted version**        |
-| change        | Born when Accept's Preview build passes CI: the PR, the public part of the project. It stays its author's; anyone allowed may merge or close it.                                                                                                           | V: **Accept**, **Merge**       |
-| Preview       | Normally runs the last accepted version, and surfaces are written for that case. When the Mate put its own working version there, the surface says so. It never shows a white page.                                                                        | V: **Preview**, **Work build** |
-| Dev           | The personal phase: each Mate's own project with its Drafts and its Preview. Shown as one phase, grouped per Mate.                                                                                                                                         | V: **Dev**                     |
-| Stage         | Optional, shared by everyone.                                                                                                                                                                                                                              | V: **Stage**                   |
-| Production    | Isolated from the agent. A release puts work there.                                                                                                                                                                                                        | V: **Production**              |
-| Address       | Overview tells all of them by phase; each work's own card gives its own.                                                                                                                                                                                   | V: **Place**                   |
+| Word          | What a design must know beyond the definition                                                                                                                                                                                                              | Vocabulary               |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| Project       | The page a person lands on from a project click. It opens on Overview.                                                                                                                                                                                     | V: **Application**       |
+| Mate          | Has its own Zerops project, its computer and its conversations.                                                                                                                                                                                            | V: **Mate**              |
+| Mate computer | The name `zcp` appears only in a tooltip.                                                                                                                                                                                                                  | copy glossary            |
+| Task          | Closes naturally when its work reaches Production.                                                                                                                                                                                                         | V: **Task**              |
+| Draft         | Runs in its own sandbox, like a Git branch, at its own address. Everyone with access sees it; only its author writes in its conversation and Accepts it. A conversation that only asks, plans or audits has no Draft; the Mate decides when one is needed. | V: **Draft**, **Author** |
+| #N            | Born with the Draft; travels to Production in each phase's colour for as long as it makes sense.                                                                                                                                                           | V: **Accepted version**  |
+| change        | Born when Accept's Preview build passes CI: the PR, the public part of the project. It stays its author's; anyone allowed may merge or close it.                                                                                                           | V: **Accept**, **Merge** |
+| Preview       | A change's own: it runs its latest accepted version, with the parts that call it at main, while no newer work stopped it. Its Open is the Draft before Accept and the preview after, never both. Each part's stage is its main's preview, at Merged.       | V: **Preview**, **Open** |
+| Dev           | The personal phase: each Mate's own project with its Drafts, its changes' previews and its main's previews. Shown as one phase, grouped per Mate.                                                                                                          | V: **Dev**               |
+| Stage         | Optional, shared by everyone.                                                                                                                                                                                                                              | V: **Stage**             |
+| Production    | Isolated from the agent. A release puts work there.                                                                                                                                                                                                        | V: **Production**        |
+| Address       | Overview tells all of them by phase; each work's own card gives its own.                                                                                                                                                                                   | V: **Place**             |
 
 ## 4. How work moves
 
@@ -68,26 +68,26 @@ V: the work ladder table (**Backlog**, **In progress**, **In review**, **Merged*
 
 ## 5. Surfaces
 
-| Surface       | What it is for                                                                                                                                                                                                                     |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pill          | Mate · Board · Project · Release. The top bar belongs to the Mate you are in; the side panel's button sits beside it. No Mate list or home icon in it.                                                                             |
-| Menu          | Orientation and notifications. A group has a project link on its row; a button goes straight to a Mate's settings.                                                                                                                 |
-| Chat          | The whole journey happens here through cards, up to approving the change. Only the author writes. A persona is independent of the model.                                                                                           |
-| Work card     | Plays Accept and Merge inside itself, then offers Stage and Production in one quiet line. A hover shows the stepper.                                                                                                               |
-| Draft site    | Opens in the side panel's browser with a quick version switch, a full view and a new tab. Shows the phase colour and the number.                                                                                                   |
-| Board         | Shared, per project (V: **Board**). In the hierarchy the Mate part comes first, then the Board, with the project above them.                                                                                                       |
-| Project page  | Project only. Opens on Overview with links to what matters most, then the tabs Places, Mates, Access and Code. Overview tells every address in phase boxes (Dev: Drafts and Preview; Stage; Production), none twice, none missing. |
-| Places        | Each place with its services, resources and cost. For Stage and Production: add, put live, set a domain, see the addresses (V: **Place**).                                                                                         |
-| Mate settings | Reached from the menu, not the pill. Version, restart, stop, update, agents and sign-in. The Mate computer is kept apart from other services.                                                                                      |
+| Surface       | What it is for                                                                                                                                                                                                                      |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pill          | Mate · Board · Project · Release. The top bar belongs to the Mate you are in; the side panel's button sits beside it. No Mate list or home icon in it.                                                                              |
+| Menu          | Orientation and notifications. A group has a project link on its row; a button goes straight to a Mate's settings.                                                                                                                  |
+| Chat          | The whole journey happens here through cards, up to approving the change. Only the author writes. A persona is independent of the model.                                                                                            |
+| Work card     | Plays Accept and Merge inside itself, then offers Stage and Production in one quiet line. A hover shows the stepper.                                                                                                                |
+| Draft site    | Opens in the side panel's browser with a quick version switch, a full view and a new tab. Shows the phase colour and the number.                                                                                                    |
+| Board         | Shared, per project (V: **Board**). In the hierarchy the Mate part comes first, then the Board, with the project above them.                                                                                                        |
+| Project page  | Project only. Opens on Overview with links to what matters most, then the tabs Places, Mates, Access and Code. Overview tells every address in phase boxes (Dev: Drafts and previews; Stage; Production), none twice, none missing. |
+| Places        | Each place with its services, resources and cost. For Stage and Production: add, put live, set a domain, see the addresses (V: **Place**).                                                                                          |
+| Mate settings | Reached from the menu, not the pill. Version, restart, stop, update, agents and sign-in. The Mate computer is kept apart from other services.                                                                                       |
 
 Pending the maintainer's answer, the recommended split of addresses:
 
 - Overview lists every address, left to right Dev → Stage → Production, in phase colours; Dev is
-  grouped per Mate, each with its Drafts and its Preview.
+  grouped per Mate, each with its Drafts and its previews.
 - Places only manages addresses (add, put live, domain); its "All n addresses" opens the Overview
   group.
 - Mates shows each Mate's address count, linked to its Overview group.
-- A chat card shows only its own Draft's or Preview's address.
+- A chat card shows only its own Draft's or preview's address.
 
 ## 6. Standing UI principles
 

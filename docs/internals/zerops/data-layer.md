@@ -175,12 +175,13 @@ load it shows no project rows and says so.
   Zerops roster owns the Platform project's name and fills a Mate's display name where HQ holds none.
 
 - The application address projection (`packages/client-runtime/src/data/projections/place/appAddresses.ts`,
-  read through `placeAddressLines`) owns matching Mates' routes to open HQ Drafts and to Preview placements. Sites and the full-page
-  preview read that list through `useApplicationAddresses`, which also supplies the conversation's
-  browser panel. Drafts and crew copies enter the list only when they serve an open HQ Draft.
-  A run of an accepted version stays in the list while it serves. The Mate bar and Sites show only
-  the current places, an open Draft, Preview, Stage and Production, never an older Draft or
-  history (d_8f2854ad). Groups follow ladder order,
+  read through `placeAddressLines`) owns matching Mates' routes to open HQ Drafts, and lists each
+  change's preview and each main's preview at the address the Mate's runs report (HQ's `runs`) names.
+  Sites and the full-page preview read that list through `useApplicationAddresses`, which also
+  supplies the conversation's browser panel. Drafts and crew copies enter the list only when they
+  serve an open HQ Draft. The Mate bar and Sites show only the current places, an open Draft, a
+  change's preview, main's preview, Stage and Production, never an older Draft or history
+  (d_8f2854ad). Groups follow ladder order,
   with the reader's Mates first in each place. The pill
   reads work reports from HQ navigation, which carries the lines visible to each reader.
   Unattached inventory belongs to the pill's Not a draft yet list. A crew action can open its
@@ -411,8 +412,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   holding its copies in one snapshot. Work by key supplies the reader's ask and Mine for named
   reads. Only a named ask can mark a Work line as the reader's turn.
 - The detail view and review sheet take press permissions and pins from HQ's named change.
-  Drop ends a linked task when HQ includes `end-task` in the change's `may`. Preview progress matches
-  the accepted version to the reported observation for its own repository, change and version.
+  Drop ends a linked task when HQ includes `end-task` in the change's `may`. A version is on the
+  Preview while HQ's `open` is the change's preview, which runs only its latest Accepted version.
   Per-work Stage reads HQ's Stage standing, activity and failure. Git Stage CI belongs to
   the Work's repository and merge commit. Named standing supplies Stop pins. Busy work shows
   one activity line, the same on every surface, from one owner (d_72cf8dae). It uses the reported
@@ -428,8 +429,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   a receipt when the cell moves the work out of the list. The recovery press in Work detail
   prepares a request in the affected Mate's writable conversation.
   The bar keeps HQ's pinned Accept choices in its menu during a failed check.
-  The Mate bar groups each copy by its serving place. An accepted Preview and a newer Draft
-  can both have addresses. The Mate bar loads the version it shows itself: on a static service its
+  The Mate bar groups each copy by its serving place. A change's preview stops while its newer
+  Draft runs, so only one of them serves. The Mate bar loads the version it shows itself: on a static service its
   frame's address names that version, so a page the platform still caches from an older deploy
   never stands in for it; the platform's caching default is left as it is (d_2cf68765).
 - Named standing also provides the next move and actor. The shared standing table names and
