@@ -418,7 +418,7 @@ function HowFar({
                   onFocus={() => onHover(destination)}
                   onPointerEnter={() => onHover(destination)}
                 >
-                  <span className="grid min-w-0 gap-1">
+                  <span className="grid w-full min-w-0 gap-1">
                     <span className="flex items-center justify-between gap-3">
                       <span className="font-medium">{destination.label}</span>
                       <MiniPath from={first.toward - 1} toward={destination.toward} />
@@ -461,7 +461,7 @@ function MiniPath({ from, toward }: { readonly from: number; readonly toward: Pa
           ) : (
             <StopGlyph
               label={STOP_WORDS[stop]}
-              stop={glyphStop(stop)}
+              stop={stop <= toward ? glyphStop(stop) : 0}
               tone={stop <= toward ? "own" : "muted"}
             />
           )}
