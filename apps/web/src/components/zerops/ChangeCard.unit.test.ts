@@ -51,7 +51,7 @@ const move = (card: Element) => {
   };
 };
 
-// witness: apps/web/src/components/zerops/process/ChangeCard.tsx |                 press.leads === undefined ? null : ( →                 press.leads === undefined || shown?.act !== press.act ? null : (
+// witness: apps/web/src/components/zerops/process/ChangeCard.tsx |               {destinations.map((destination) => ( →               {destinations.filter((destination) => destination.act === shown?.act).map((destination) => (
 it("MN545: A pointer on a ready Draft's Accept moves nothing on its card: the card keeps every element, class and word it had without the pointer, while an arrow draws from In progress to In review and lights In review; breaks: the hover regroups the path or swaps the line under it for a longer one, moving Accept from under the pointer so the hover ends and starts again", async () => {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);

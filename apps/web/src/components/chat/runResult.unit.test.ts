@@ -193,6 +193,7 @@ it("CS31: A Draft's card in the conversation offers the reader the Accepts its s
   });
 });
 
+// witness: apps/web/src/components/chat/runResult.logic.ts |   return rows.some((row) => row.change !== undefined) →   return rows.some((row) => row.change === undefined)
 it("CS30: A reply whose run left a change draws no page its run checked under its words, only the files the Mate looked at: the change's card under it carries the site's one picture; breaks: the reply draws a small picture of the Draft's site and the card right under it draws the same site again", () => {
   const draft = chatStandingRow(
     navigationStandingLiteral(2, "Weather dashboard", standingLiterals.ready),
