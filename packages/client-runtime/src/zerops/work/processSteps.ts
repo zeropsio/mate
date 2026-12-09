@@ -1057,7 +1057,6 @@ function crewSetupSteps(
       // How many copies stand while they are made; once every one stands, how long it took. A time
       // not recorded, or copies that already stood, say none: no word reads as when it happened.
       meter: failed || ready ? undefined : { done, total: setup.builders.length },
-      word: failed ? statusLabel("failed") : undefined,
       cause: failed
         ? failures
             .map((builder) => CREW_PROCESS_WORDS.copyFailed(builder.mate.name, builder.reason))
