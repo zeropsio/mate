@@ -1,4 +1,4 @@
-next: PJ358
+next: PJ359
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -318,4 +318,4 @@ next: PJ358
 - PJ355 — Choosing a merge takes every earlier merge of its repository with it, leaving one out leaves every later merge in Merged, other repositories go whole, and everything chosen again is the whole release with no selection; breaks: HQ refuses the release for a missing earlier merge, or a later merge goes out that the person left in Merged
 - PJ356 — Part of main can be chosen only where HQ names what each carried change needs and the release carries more than one change; breaks: the sheet offers a choice HQ cannot cut, and the release is refused after the press
 - PJ357 — Where two or more Drafts of a phase wait on the reader's Accept, its heading offers Accept all N…, each Accept pinned to the revision HQ holds ready and to HQ's first Accept (with merge where HQ puts that first), and a change HQ offers no Accept or no ready revision is not among them; breaks: one Draft's Accept is offered twice over, the press accepts text HQ no longer holds, or merges where HQ offered Accept alone
-- PJ+1 — A Stage's or Production's row names its project on Zerops where the reader reads it there, so the row opens it on Platform; breaks: Settings gives no way from a place to its project on Zerops
+- PJ358 — A Stage's or Production's row names its project on Zerops where the reader reads it there, so the row opens it on Platform; breaks: Settings gives no way from a place to its project on Zerops
