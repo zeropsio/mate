@@ -48,7 +48,8 @@ export function TaskBrief({
             // oxlint-disable-next-line no-array-index-key -- a brief's parts never move.
             key={`words-${String(index)}`}
             text={part.text}
-            variant="answer"
+            // On a sheet it reads at the sheet's size, as the Description beside it does.
+            variant={surface ? "answer" : "remark"}
           />
         ) : shown.from === "hq" ? (
           <HqBriefPictures
