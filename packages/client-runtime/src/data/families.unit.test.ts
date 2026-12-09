@@ -66,7 +66,7 @@ it("ST88: An application's changes are read one record at a time: one this build
 });
 
 // witness: packages/client-runtime/src/data/families/navigationRecord.ts | return { records, unread: raw.length - records.length }; → return { records, unread: 0 };
-it("ST+1: An application's changes record counts the changes HQ sent that this build could not read; breaks: a change left out reads as no change at all, and the Board says nothing is on it", () => {
+it("ST90: An application's changes record counts the changes HQ sent that this build could not read; breaks: a change left out reads as no change at all, and the Board says nothing is on it", () => {
   const sent = (number: number) =>
     Schema.encodeSync(HqChange)(
       changeDetailLiteral(

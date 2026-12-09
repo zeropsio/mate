@@ -76,7 +76,6 @@ import type { TakeMenu } from "./takeMenu.logic";
 import type { BoardRow, HeadingPress, Lane } from "@t3tools/client-runtime/data/projections/work";
 import {
   NO_TASKS_WORDS,
-  emptyBoard,
   activeTask,
   boardLanes,
   changeLead,
@@ -1127,7 +1126,7 @@ export function BoardLanes({
   const [pickedTag, setPickedTag] = useState<string | null>(null);
   const versions = board.versions === "reading" ? NO_VERSIONS : (board.versions ?? NO_VERSIONS);
   const version = useMemo(() => livePick(versions, pickedTag), [versions, pickedTag]);
-  const { lanes, known, brought } = boardLanes(
+  const { lanes, known, brought, empty } = boardLanes(
     read,
     changes?.sections,
     opened,
@@ -1137,6 +1136,7 @@ export function BoardLanes({
     board.headings === undefined || board.headings.views === "reading"
       ? undefined
       : board.headings.views,
+    changes?.failure,
   );
   // Primed from the lanes' first paint, placeholders or rows: as the read lands, its rows arrive in
   // their lanes' places and the headings below glide to theirs.
@@ -1216,7 +1216,6 @@ export function BoardLanes({
       />
     );
   if (lanes.length === 0) {
-    const empty = emptyBoard({ known, tasks: read.state, failure: changes?.failure });
     if (empty === "none") return <NoTasks />;
     if (empty === "reading") return null;
   }

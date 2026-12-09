@@ -169,6 +169,7 @@ export function boardLanes(
   stages?: BoardStages,
   version?: PickedVersion | "reading",
   headings?: Exclude<BoardHeadingsRead, "reading">,
+  failure?: string,
 ) {
   const known = boardRead(read, sections, version);
   const lanes = read.state === "known" ? read.board.lanes : undefined;
@@ -323,7 +324,13 @@ export function boardLanes(
       },
     ];
   });
-  return { lanes: listed, known, brought: brought as ReadonlyMap<string, number> };
+  return {
+    lanes: listed,
+    known,
+    brought: brought as ReadonlyMap<string, number>,
+    // With no lane to draw: its read's failure, that it holds no task yet, or nothing while it reads.
+    empty: emptyBoard({ known, tasks: read.state, failure }),
+  };
 }
 
 /**
@@ -825,7 +832,7 @@ export function taskRowPress(input: {
  */
 export function emptyBoard(input: {
   readonly known: boolean;
-  readonly tasks: BoardView["read"]["state"];
+  readonly tasks: "reading" | "known" | "failed" | "none";
   readonly failure: string | undefined;
 }): "failed" | "none" | "reading" {
   if (input.tasks === "failed" || input.failure !== undefined) return "failed";
