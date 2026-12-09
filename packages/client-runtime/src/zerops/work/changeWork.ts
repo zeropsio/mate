@@ -95,7 +95,7 @@ export interface ChangeWorkMoment {
 export function changeWorkProcess(
   change: ChangeWorkRecord,
   { step, people, presses }: ChangeWorkStanding,
-  reader: Pick<StandingReader, "mateName" | "person"> & { readonly mate: ProcessMate },
+  reader: Pick<StandingReader, "mateName" | "person" | "picture"> & { readonly mate: ProcessMate },
   local: ChangeWorkLocal = {},
 ): ChangeWorkMoment {
   const hold = workHold(step, change.work?.ask, {
@@ -121,6 +121,7 @@ export function changeWorkProcess(
     ...(reach === undefined ? {} : { reach }),
     record: change,
     person: reader.person,
+    picture: reader.picture,
     ...(pullRequest === undefined ? {} : { pullRequest }),
     check: previewCheck(change.previewBuild),
     merger: people.merger,

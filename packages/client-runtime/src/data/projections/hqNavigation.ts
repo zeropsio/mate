@@ -52,7 +52,7 @@ import { hqMateLink } from "./hqMates.ts";
 import type { RosterRead } from "./projects.ts";
 
 export type HqNavigationPeople = Readonly<
-  Record<string, Pick<ZeropsPerson, "name" | "called" | "clientUserId">>
+  Record<string, Pick<ZeropsPerson, "name" | "called" | "clientUserId" | "avatarUrl">>
 >;
 
 export interface HqNavigationRead extends Pick<ScopeFreshness, "unavailableReason"> {
@@ -396,9 +396,9 @@ function navigationOf(
     organization,
     people: includePeople
       ? Object.fromEntries(
-          [...zeropsPeople(read, orgId)].map(([id, { name, called, clientUserId }]) => [
+          [...zeropsPeople(read, orgId)].map(([id, { name, called, clientUserId, avatarUrl }]) => [
             id,
-            { name, called, clientUserId },
+            { name, called, clientUserId, avatarUrl },
           ]),
         )
       : {},

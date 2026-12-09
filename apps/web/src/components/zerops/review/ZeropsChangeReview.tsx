@@ -497,6 +497,7 @@ function AdmittedChangeReview({
         ) : undefined
       }
       nameOf={nameOf}
+      pictureOf={nameOf.picture}
       mateNameOf={(id) => mates.get(id)?.name}
       relatedChange={(number) => {
         const matches = (row: RelatedChange & { readonly repo: string; readonly number: number }) =>
@@ -1068,6 +1069,8 @@ export interface ChangeReviewViewProps {
   readonly modeHintLink?: ReactNode;
   readonly viewerId?: string | undefined;
   readonly nameOf?: ((userId: string) => string | undefined) | undefined;
+  /** The platform's picture of somebody `nameOf` names. */
+  readonly pictureOf?: ((userId: string) => string | null | undefined) | undefined;
   readonly mateNameOf?: ConversationReader["mateNameOf"] | undefined;
   readonly relatedChange?: ((number: number) => RelatedChange | undefined) | undefined;
   readonly face?: ReviewFaceProps | undefined;
@@ -1152,6 +1155,7 @@ export function ChangeReviewView({
   frame = "dialog",
   mateName = "Mate",
   nameOf = NAME_UNKNOWN,
+  pictureOf,
   ...props
 }: ChangeReviewViewProps) {
   const sheetWide = useReviewWide();
@@ -1307,6 +1311,7 @@ export function ChangeReviewView({
     mateName,
     userId: props.viewerId,
     person: (id: string) => nameOf?.(id),
+    picture: pictureOf,
     watching: props.watching,
   };
   // Where HQ stands its work, read as every surface reads it (`changeWorkStep`).
@@ -1341,6 +1346,7 @@ export function ChangeReviewView({
     {
       mateName,
       person: standingReader.person,
+      picture: standingReader.picture,
       mate: {
         id: change.mateProjectId,
         name: mateName,

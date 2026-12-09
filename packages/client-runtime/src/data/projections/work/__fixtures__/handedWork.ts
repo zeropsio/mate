@@ -49,5 +49,6 @@ export function handedReading(work: HandedWork): WorkReading {
     mate: work.mate,
     userId: work.userId,
     people: work.people ?? {},
+    pictures: {},
   };
 }

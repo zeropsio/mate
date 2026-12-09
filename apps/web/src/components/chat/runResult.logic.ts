@@ -640,6 +640,7 @@ function changeReaderOf({ reading, clock }: NonNullable<ResultFacts["changes"]>)
     mate: reading.mate,
     userId: reading.userId,
     person: (userId) => reading.people[userId],
+    picture: (userId) => reading.pictures[userId],
     clock,
   };
 }

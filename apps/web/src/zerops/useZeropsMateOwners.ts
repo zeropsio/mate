@@ -17,7 +17,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 
 import { zeropsAccountDisplay, zeropsInitials } from "@t3tools/client-runtime/zerops";
 
@@ -39,20 +39,28 @@ export interface ZeropsMateOwner {
   readonly isViewer: boolean;
 }
 
+/** Somebody's name by their Zerops user id, and the platform's picture of them (`picture`). */
+export interface HqPersonNames {
+  (userId: string): string | undefined;
+  /** The platform's picture of them; none where they have none. */
+  readonly picture: (userId: string) => string | null | undefined;
+}
+
 /**
  * Somebody of the organization `clientId` by their Zerops user id, by what every surface calls them
  * (`ZeropsPerson.called`) — a login's signer, a remark's author — as the member list of the
- * organization in view names them; its last answer stands while Zerops does not answer. Nobody of
- * another organization.
+ * organization in view names them, with the platform's picture of them from the same list; its
+ * last answer stands while Zerops does not answer. Nobody of another organization.
  */
-export function useHqPersonNames(
-  clientId: string | undefined,
-): (userId: string) => string | undefined {
+export function useHqPersonNames(clientId: string | undefined): HqPersonNames {
   const navigation = useAtomValue(hqNavigationAtom);
   const people = useAtomValue(hqPeopleAtom);
   const shown = clientId !== undefined && navigation.orgId === clientId;
-  return useCallback(
-    (userId: string) => (shown ? people?.[userId]?.called : undefined),
+  return useMemo(
+    () =>
+      Object.assign((userId: string) => (shown ? people?.[userId]?.called : undefined), {
+        picture: (userId: string) => (shown ? people?.[userId]?.avatarUrl : undefined),
+      }),
     [people, shown],
   );
 }
@@ -189,20 +197,14 @@ export function useZeropsMateOwners(): (candidate: {
 
 /**
  * A person's face, as the menu draws them where they own a Mate (`ownerMark`): what every surface
- * calls them, and the platform's picture of them where HQ names them as some Mate's owner; `null`
- * while the member list does not name them.
+ * calls them, and the platform's picture of them; `null` while the member list does not name them.
  */
 export function usePersonFace(
   userId: string | null,
 ): { readonly name: string; readonly picture: string | null } | null {
   const people = useAtomValue(hqPeopleAtom);
-  const picture = useAtomValue(mateOwnersAtom, (owners) =>
-    userId === null
-      ? null
-      : (Object.values(owners).find((owner) => owner?.userId === userId)?.avatarUrl ?? null),
-  );
   const person = userId === null ? undefined : people?.[userId];
-  return person === undefined ? null : { name: person.called, picture };
+  return person === undefined ? null : { name: person.called, picture: person.avatarUrl };
 }
 
 /** A row's own owner/login facts: other projects cannot invalidate it. */

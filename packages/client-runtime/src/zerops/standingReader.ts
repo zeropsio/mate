@@ -4,6 +4,8 @@ export interface StandingReader {
   readonly mateName: string;
   readonly userId?: string | undefined;
   readonly person: (userId: string) => string | undefined;
+  /** The platform's picture of somebody `person` names; none where they have none or it is unread. */
+  readonly picture?: ((userId: string) => string | null | undefined) | undefined;
   readonly clock: (iso: string) => string;
   readonly relatedChange?: (
     repo: string,

@@ -133,6 +133,8 @@ export interface WorkReading {
   readonly userId: string | undefined;
   /** Everyone the organization's member list names, by Zerops user id, as every surface calls them. */
   readonly people: Readonly<Record<string, string>>;
+  /** The platform's picture of each of them who has one, by Zerops user id. */
+  readonly pictures: Readonly<Record<string, string>>;
 }
 
 /**
@@ -172,7 +174,11 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
           });
     const row = mateRow.derive(read, { orgId, projectId: mateProjectId });
     const people: Record<string, string> = {};
-    for (const [id, { called }] of zeropsPeople(read, orgId)) people[id] = called;
+    const pictures: Record<string, string> = {};
+    for (const [id, { called, avatarUrl }] of zeropsPeople(read, orgId)) {
+      people[id] = called;
+      if (avatarUrl !== null) pictures[id] = avatarUrl;
+    }
     return {
       changes,
       setup: setupChangeOf(rows),
@@ -180,6 +186,7 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
       mate: { id: mateProjectId, name: row.name, tint: row.face.tint, shape: row.face.shape },
       userId: key.userId,
       people,
+      pictures,
     };
   },
   equals: sameValue,

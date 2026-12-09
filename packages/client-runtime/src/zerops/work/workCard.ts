@@ -413,7 +413,7 @@ export interface WorkNamed {
  */
 export function workNamed(
   next: HqChangeNext | null | undefined,
-  reader: Pick<StandingReader, "mateName" | "userId" | "person">,
+  reader: Pick<StandingReader, "mateName" | "userId" | "person" | "picture">,
 ): WorkNamed | undefined {
   const who = next?.who;
   if (who == null) return undefined;
@@ -430,7 +430,7 @@ export function workNamed(
   const nameOf = (each: string) => reader.person(each) ?? "a teammate";
   const names = who.map((each) => (each === userId ? "you" : nameOf(each)));
   return {
-    who: { kind: "person", person: { id, name: nameOf(id) } },
+    who: { kind: "person", person: { id, name: nameOf(id), picture: reader.picture?.(id) } },
     name: PEOPLE.format(names),
     plural: names.length > 1 || names[0] === "you",
   };
@@ -450,9 +450,16 @@ export interface ChangeWorkPeople {
 /** A person by HQ's user id, named by the reader's directory; one it no longer knows reads "Someone", never the raw id. */
 function namedPerson(
   id: string,
-  person: ((userId: string) => string | undefined) | undefined,
+  names: {
+    readonly person?: ((userId: string) => string | undefined) | undefined;
+    readonly picture?: ((userId: string) => string | null | undefined) | undefined;
+  },
 ): ProcessPerson {
-  return { id, name: person?.(id) ?? PROCESS_STEP_WORDS.someone };
+  return {
+    id,
+    name: names.person?.(id) ?? PROCESS_STEP_WORDS.someone,
+    picture: names.picture?.(id),
+  };
 }
 
 /**
@@ -469,13 +476,17 @@ export function changeWorkPeople(
     readonly authorUserId?: string | null | undefined;
   },
   offers: { readonly accept: boolean; readonly merge: boolean; readonly waits: boolean },
-  reader: Pick<StandingReader, "mateName" | "userId" | "person">,
+  reader: Pick<StandingReader, "mateName" | "userId" | "person" | "picture">,
 ): ChangeWorkPeople {
-  const personOf = (id: string) => namedPerson(id, reader.person);
+  const personOf = (id: string) => namedPerson(id, reader);
   const you: ProcessPerson =
     reader.userId === undefined
       ? { id: "", name: PROCESS_STEP_WORDS.you }
-      : { id: reader.userId, name: reader.person(reader.userId) ?? PROCESS_STEP_WORDS.you };
+      : {
+          id: reader.userId,
+          name: reader.person(reader.userId) ?? PROCESS_STEP_WORDS.you,
+          picture: reader.picture?.(reader.userId),
+        };
   const named = workNamed(change.next, reader);
   const author =
     typeof change.authorUserId === "string" ? personOf(change.authorUserId) : undefined;
@@ -643,6 +654,8 @@ export interface WorkChangeFacts {
   readonly record?: WorkChangeRecord | undefined;
   /** Names a person HQ records by their user id. */
   readonly person?: ((userId: string) => string | undefined) | undefined;
+  /** The platform's picture of a person `person` names. */
+  readonly picture?: ((userId: string) => string | null | undefined) | undefined;
   /** The pull request it is mirrored to on GitHub, once its Accept opened one. */
   readonly pullRequest?: ProcessPullRequest | undefined;
   /** Its Preview check, part by part. */
@@ -693,8 +706,8 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
     liveStop: workLiveStop(state, change.reach),
   } as const;
   const record = change.record ?? {};
-  const accepted = acceptedOf(record, change.person);
-  const reaccepted = changedSinceAccept(record, change.person);
+  const accepted = acceptedOf(record, change);
+  const reaccepted = changedSinceAccept(record, change);
   const checkRuns = previewRuns(record);
   const merging = change.merging === true || record.standing?.change?.kind === "merging";
   const stage = workStage(record.work);
@@ -855,7 +868,7 @@ function carryingRelease(
  */
 function acceptedOf(
   change: WorkChangeRecord,
-  person: WorkChangeFacts["person"],
+  names: Pick<WorkChangeFacts, "person" | "picture">,
 ): { readonly by?: ProcessPerson | undefined; readonly at: string } | undefined {
   if (change.standing?.change?.kind === "newer-work") return undefined;
   const version = change.acceptedVersion;
@@ -863,7 +876,7 @@ function acceptedOf(
     return version.acceptedBy === undefined || version.byRule === true
       ? { at: version.acceptedAt }
       : {
-          by: namedPerson(version.acceptedBy, person),
+          by: namedPerson(version.acceptedBy, names),
           at: version.acceptedAt,
         };
   const build = change.previewBuild;
@@ -878,13 +891,13 @@ function acceptedOf(
  */
 function changedSinceAccept(
   change: WorkChangeRecord,
-  person: WorkChangeFacts["person"],
+  names: Pick<WorkChangeFacts, "person" | "picture">,
 ): { readonly by?: ProcessPerson | undefined } | undefined {
   if (change.standing?.change?.kind !== "newer-work") return undefined;
   const version = change.acceptedVersion;
   return version?.acceptedBy === undefined || version.byRule === true
     ? {}
-    : { by: namedPerson(version.acceptedBy, person) };
+    : { by: namedPerson(version.acceptedBy, names) };
 }
 
 /** The pull request a change's Accept opened on GitHub, as its row draws it; none once GitHub closed it. */
