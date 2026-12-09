@@ -10,11 +10,16 @@
   not HQ. A build that signs in through it shares its session and never holds the refresh token.
 - An **application** groups related repositories and environments in HQ.
 - An **environment** is a place an application's code runs. A Mate is for development, **stage**
-  follows merged work, and **production** runs a release. A Mate's **Preview** runs the latest
-  accepted version, or a working version its Mate put there to check; it says which. Accept starts the
-  **Preview build**.
-- **Dev** is the place made of the Mates' own Zerops projects; each runs its Mate's Draft and
-  Preview. Work moves Dev → Stage → Production.
+  follows merged work, and **production** runs a release.
+- A change's **preview** runs its latest accepted version in services of the change's own in its
+  Mate's project, one for each part it touches and one for each **caller**, a part of another
+  repository that calls a touched part and comes along at `main`. It reaches every other part at
+  that part's **main's preview**, the part's stage, which runs only `main`. Accept starts the
+  **Preview build**; newer work stops the preview until the next Accept, and Merge or Drop deletes
+  it. A change's **Open** is its Draft's dev copy before Accept and after newer work, its preview
+  after a passing Accept, never both.
+- **Dev** is the place made of the Mates' own Zerops projects; each runs its Mate's Drafts, its
+  changes' previews and its main's previews. Work moves Dev → Stage → Production.
 - A **dev pool** is the Zerops Swarm service a part's development runs in, beside the part's stage.
   A **dev service** is the older shape, one always-on container all branches share; existing ones
   keep working.
@@ -66,8 +71,8 @@ defined in `zeropsio/mate-hq:docs/architecture/vocabulary.md`; the web's display
 [`phaseWords.ts`](../../../packages/client-runtime/src/zerops/phaseWords.ts). A change's ladder
 has four stops, **In progress · In review · Merged · Live** (`STOP_WORDS`), and ends at **Merged**
 when the application has no Production; **Backlog** is a Board lane, never a ladder stop. A
-place's work stands at one stop (`PLACE_STOP`): Draft at In progress, Preview at In review, Stage
-at Merged, Production at Live.
+place's work stands at one stop (`PLACE_STOP`): Draft at In progress, a change's preview at In
+review, main's preview and Stage at Merged, Production at Live.
 
 - A change keeps its number (**#N**) from its first Draft through In review, Merged and Live,
   wherever one change is named: a row, a sheet, a card, a menu mark, a browser header. Backlog and
