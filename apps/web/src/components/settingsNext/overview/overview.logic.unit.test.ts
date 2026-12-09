@@ -18,7 +18,13 @@ import { settingsPlaceRow, type SettingsPlaceRow } from "../places/places.logic"
 import { OpenOverviewWork } from "./Overview";
 import { OverviewCostDoor, OverviewPeopleDoor } from "./OverviewDoors";
 import { OverviewPlaces } from "./OverviewPlaces";
-import { overviewDevLine, overviewMatesLine, overviewNextStep } from "./overview.logic";
+import type { AppAddress } from "@t3tools/client-runtime/zerops/placeAddresses";
+import {
+  overviewAddresses,
+  overviewDevLine,
+  overviewMatesLine,
+  overviewNextStep,
+} from "./overview.logic";
 
 const {
   props: { groupId },
@@ -100,10 +106,20 @@ function overviewPlaces(...places: SettingsPlaceRow[]) {
 }
 
 function overviewPlacesWith(dev: string | undefined, ...places: SettingsPlaceRow[]) {
+  return overviewPlacesAt([], dev, ...places);
+}
+
+function overviewPlacesAt(
+  addresses: ReadonlyArray<AppAddress>,
+  dev: string | undefined,
+  ...places: SettingsPlaceRow[]
+) {
   return inProject(
     createElement(OverviewPlaces, {
+      addresses: overviewAddresses(addresses),
       dev,
       groupId,
+      onOpenDraft: () => {},
       onPutLive: undefined,
       places,
       putLivePrimary: false,
@@ -311,4 +327,92 @@ it("SNPA26: The Overview shows its own project's Stage or Production setup that 
     own.match(/<button\b[^>]*>[^<]*<\/button>/gu)?.map((press) => press.replace(/<[^>]+>/gu, "")),
   ).toEqual(["Dismiss"]);
   expect(cards("harbor")).toBe("");
+});
+
+const address = (
+  host: string,
+  facts: Pick<AppAddress, "place" | "kind" | "line"> & Partial<AppAddress>,
+): AppAddress => ({
+  key: host,
+  host,
+  url: `https://${host}`,
+  state: "live",
+  answers: "serves",
+  open: true,
+  tab: host,
+  versionKey: undefined,
+  ...facts,
+});
+
+// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (!address.open) continue; → if (address.answers === "unknown") continue;
+it("SNPA+1: The Overview lists every open address once by phase: under Dev each Mate's Drafts and its Preview as one quiet line saying what runs there, under each Stage and the Production its own open addresses, two and then n more; breaks: an address shows twice, under another phase or Mate, or one that does not answer is offered", () => {
+  const ann = { projectId: "mate-ann", name: "Ann" };
+  const bo = { projectId: "mate-bo", name: "Bo" };
+  const draft = address("ann-draft.zerops.app", {
+    place: "draft",
+    kind: "draft",
+    mate: ann,
+    change: { repo: "weather", number: 21 },
+    line: ["In progress", "Contact page", "#21", "temporary"],
+  });
+  const run = address("bo-run.zerops.app", {
+    place: "draft",
+    kind: "running",
+    mate: bo,
+    line: ["Running", "v2 Contact page"],
+  });
+  const preview = address("ann-stage.zerops.app", {
+    place: "preview",
+    kind: "preview",
+    mate: ann,
+    line: ["In review", "Contact page", "version 2", "accepted 3 h ago"],
+  });
+  const stopped = address("ann-old.zerops.app", {
+    place: "draft",
+    kind: "draft",
+    mate: ann,
+    answers: "stopped",
+    open: false,
+    line: ["In progress", "Old page", "#3"],
+  });
+  const production = ["shop.example", "www.shop.example", "prod.zerops.app"].map((host) =>
+    address(host, {
+      place: "production",
+      kind: "production",
+      projectId: "example-production",
+      line: ["Live"],
+    }),
+  );
+  const addresses = [draft, stopped, preview, run, ...production];
+  const phased = overviewAddresses(addresses);
+  expect(
+    phased.mates.map(({ name, drafts, previews }) => [
+      name,
+      drafts.map(({ host }) => host),
+      previews.map(({ host }) => host),
+    ]),
+  ).toEqual([
+    ["Ann", ["ann-draft.zerops.app"], ["ann-stage.zerops.app"]],
+    ["Bo", ["bo-run.zerops.app"], []],
+  ]);
+  expect(
+    phased.of({ kind: "production", projectId: "example-production" }).map(({ host }) => host),
+  ).toEqual(["shop.example", "www.shop.example", "prod.zerops.app"]);
+  expect(phased.of({ kind: "stage", projectId: "example-production" })).toEqual([]);
+
+  const place = settingsPlaceRow(
+    { ...running, projectId: "example-production" },
+    { projectId: "example-production", answer: { key: "example-production", source: undefined } },
+  );
+  const html = overviewPlacesAt(addresses, "2 Mates · 1 Draft open", place);
+  const count = (text: string) => html.split(text).length - 1;
+  expect(count('data-overview-address="draft"')).toBe(2);
+  expect(count('data-overview-address="preview"')).toBe(1);
+  expect(count('data-overview-address="production"')).toBe(2);
+  expect(html).toContain("Contact page");
+  expect(html).toContain("Preview · Contact page · version 2 · accepted 3 h ago");
+  expect(html).toContain("1 more");
+  expect(html).not.toContain("ann-old.zerops.app");
+  expect(html).not.toContain("prod.zerops.app");
+  expect(html.indexOf('data-overview-mate="Ann"')).toBeLessThan(html.indexOf("shop.example"));
 });

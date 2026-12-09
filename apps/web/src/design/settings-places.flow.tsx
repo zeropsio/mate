@@ -12,7 +12,6 @@ import type {
   StageReaders,
 } from "@t3tools/client-runtime/data/projections/place";
 import type {
-  DevAddress,
   SettingsPlaceRow,
   SettingsPlaceState,
 } from "~/components/settingsNext/places/places.logic";
@@ -676,41 +675,12 @@ const theoParts: ReadonlyArray<MateService> = [
     usage: use(1, [0.03, 1], [0.06, 0.5], [0, 1]),
   }),
 ];
-const theoAddress = (
-  title: string,
-  place: "draft" | "preview",
-  host: string,
-  number?: number,
-): DevAddress => ({
-  key: `${place}:${host}`,
-  title,
-  address: {
-    key: `${place}:${host}`,
-    host,
-    url: `https://${host}`,
-    place,
-    kind: place,
-    mate: { projectId: "theo-project", name: "Theo" },
-    ...(number === undefined ? {} : { change: { repo: "app", number } }),
-    state: "live",
-    answers: "serves",
-    open: true,
-    tab: host,
-    line: [],
-    versionKey: undefined,
-  },
-});
 const devMates = (
   <DevMatesList>
     <DevMateLine
-      addresses={[
-        theoAddress("Draft #22", "draft", "apppool-3d28-4001.prg1.zerops.app", 22),
-        theoAddress("Preview", "preview", "appstage-3d28-3000.prg1.zerops.app"),
-      ]}
       automated={false}
       computer={theoComputer}
       face={{ tint: "sky", state: "idle" }}
-      onOpen={() => {}}
       render={<a href="?state=dev-mates" />}
       name="Theo"
       cents={1}
@@ -719,11 +689,9 @@ const devMates = (
       <ServiceLineRow key={service.serviceId} led line={service} cents={[1, 0][at]} />
     ))}
     <DevMateLine
-      addresses={[]}
       automated
       computer={computer("auto", use(1, [0.69, 2], [0.71, 5.5], [1, 2]))}
       face={{ tint: "olive", state: "idle" }}
-      onOpen={() => {}}
       render={<a href="?state=dev-mates" />}
       name="Auto"
       cents={162}

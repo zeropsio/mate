@@ -16,15 +16,11 @@ import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { MateAutomatedMark } from "~/components/zerops/MateAutomatedMark";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
-import { useApplicationAddresses } from "~/components/zerops/system/useApplicationAddresses";
-import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
-import { openSiteInPanel } from "~/zerops/openInMatePanel";
-import { useOpenMate } from "~/zerops/useOpenMate";
 
 import type { MateFaceReading } from "../mates/MatesView";
 import { isComingMate, mateSettingsLocation } from "../mates/mates.logic";
 import { MateRowReading } from "../mates/useMateConfigurationReading";
-import { devMateOf, mateDevAddresses, type DevAddress } from "./places.logic";
+import { devMateOf } from "./places.logic";
 import { NarrowScaling, ServiceFigures, ServiceLineRow, ServiceListGrid } from "./PlaceServiceList";
 
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
@@ -44,8 +40,8 @@ export function DevMatesList({ children }: { readonly children: ReactNode }) {
 
 /**
  * A Mate's row in Dev is its computer: the Mate's face and name, pressed to its settings, then
- * where its work is seen (its Drafts and Preview, each opened in its conversation's browser), then
- * the computer's scaling, meters and cost. Pointing at the name says what the row runs: `Mate
+ * the computer's scaling, meters and cost. Where its work is seen (its Drafts and Preview) is the
+ * Overview's, by phase. Pointing at the name says what the row runs: `Mate
  * computer · zcp`. Its other parts follow as `ServiceLineRow`s.
  */
 export function DevMateLine({
@@ -53,8 +49,6 @@ export function DevMateLine({
   face,
   automated,
   render,
-  addresses,
-  onOpen,
   computer,
   cents,
   chosen = false,
@@ -64,8 +58,6 @@ export function DevMateLine({
   readonly automated: boolean;
   /** Its settings, where the reader may open them. */
   readonly render: ReactElement | undefined;
-  readonly addresses: ReadonlyArray<DevAddress>;
-  readonly onOpen: (address: DevAddress["address"]) => void;
   /** Its computer among its project's services; none while they are read or where it runs none. */
   readonly computer: MateService | undefined;
   /** Its computer's whole cents of its project's last 30 days (`placeSpend`), where billing answered. */
@@ -106,7 +98,7 @@ export function DevMateLine({
           {render === undefined ? (
             <span className="shrink-0">{named}</span>
           ) : (
-            // The link covers the row; the name's hover, the addresses and meters stand above it.
+            // The link covers the row; the name's hover and meters stand above it.
             <Button
               className="shrink-0 after:absolute after:inset-0"
               render={render}
@@ -116,19 +108,6 @@ export function DevMateLine({
             </Button>
           )}
           {automated ? <MateAutomatedMark /> : null}
-          {addresses.map(({ key, title: addressTitle, address }) => (
-            <Button
-              className="relative z-10 shrink-0"
-              data-settings-dev-address={address.place}
-              key={key}
-              onClick={() => onOpen(address)}
-              size="xs"
-              title={address.host}
-              variant="link"
-            >
-              {addressTitle}
-            </Button>
-          ))}
         </span>
         <NarrowScaling scaling={computer?.scaling} />
       </span>
@@ -151,7 +130,6 @@ function DevMate({
   name,
   face,
   reading,
-  addresses,
   chosen,
 }: {
   readonly member: ProjectMate;
@@ -161,7 +139,6 @@ function DevMate({
   readonly name: string;
   readonly face: MateFaceReading;
   readonly reading: { readonly opens: boolean; readonly automated: boolean };
-  readonly addresses: ReturnType<typeof useApplicationAddresses>["addresses"];
   readonly chosen: boolean;
 }) {
   const readable = reading.opens ? projectId : undefined;
@@ -176,22 +153,12 @@ function DevMate({
   const spend = useProjection(placeSpend, project, READING_SPEND);
   const costs = useMemo(() => serviceCosts(spend), [spend]);
   const computer = services?.find(({ mark }) => mark === "computer");
-  const shown = useMemo(() => mateDevAddresses(addresses, projectId), [addresses, projectId]);
-  const openMate = useOpenMate();
-  // Settings holds no conversation: the Mate's opens, with its browser on the address.
-  const openDraftSite = useCallback(
-    ({ url }: DevAddress["address"]) =>
-      openMate({ projectId }, (thread) => openSiteInPanel(thread, url)),
-    [openMate, projectId],
-  );
   return (
     <>
       <DevMateLine
-        addresses={shown}
         automated={reading.automated}
         chosen={chosen}
         computer={computer}
-        onOpen={openDraftSite}
         // Places says where a Mate runs, never how its work stands: its face is at rest.
         face={{ ...face, state: "idle" }}
         render={reading.opens ? <Link {...mateSettingsLocation(groupId, member.key)} /> : undefined}
@@ -221,11 +188,9 @@ function DevMate({
  */
 export function DevMates({
   groupId,
-  application,
   place,
 }: {
   readonly groupId: string;
-  readonly application: ApplicationPlaces;
   /** The Settings URL's `place`, which names a Mate's block by its own project. */
   readonly place: string | undefined;
 }) {
@@ -235,7 +200,6 @@ export function DevMates({
     orgId === null ? null : { orgId, groupId },
     NO_PROJECT_MATES,
   );
-  const { addresses } = useApplicationAddresses(groupId, application);
   const mates = (listed ?? []).flatMap((member) =>
     member.projectId === null || isComingMate(member)
       ? []
@@ -250,7 +214,6 @@ export function DevMates({
           {(read) =>
             read === undefined ? null : (
               <DevMate
-                addresses={addresses}
                 chosen={member.key === chosen?.member.key}
                 face={read.face}
                 groupId={groupId}

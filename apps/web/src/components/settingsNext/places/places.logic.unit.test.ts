@@ -20,6 +20,7 @@ import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import type { PlaceAddresses } from "@t3tools/client-runtime/data";
 import type { PlaceResources } from "@t3tools/client-runtime/data/projections/place";
 
+import { PlaceAddressLine } from "./PlaceAddressLine";
 import {
   placeFirstAddresses,
   placeSubPage,
@@ -141,7 +142,7 @@ it("SNL7: A Stage's version opens that Stage in the browser over the app, in thi
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | canOpenDomains && domainNeedsRecords(domain) → canOpenDomains && !domainNeedsRecords(domain)
-it("SNL8: A pending domain opens its records on the place's Addresses page, while a live domain opens its site.", () => {
+it("SNL8: A pending domain opens its records on the place's Addresses page, while a live domain is a working address its band leaves to the Overview.", () => {
   const domain = (host: string, face: "live" | "dns") => ({
     address: {
       service: "web",
@@ -175,8 +176,8 @@ it("SNL8: A pending domain opens its records on the place's Addresses page, whil
   ]);
 });
 
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | ? placeServes && address.open → ? placeServes
-it("SNL9: A place's live address opens its site only while its service answers, as the navigation opens it; breaks: Settings opens the site of a stopped service that answers nothing", () => {
+// witness: apps/web/src/components/settingsNext/places/PlaceAddressLine.tsx | const needs = first?.door?.kind === "site" ? undefined : first; → const needs = first;
+it("SNL9: A place's band names its first address only while it needs the person: a working one is the Overview's to open, and one whose service does not answer stays named with no site to open; breaks: Places repeats the Overview's working address, or opens a stopped service's site", () => {
   const row = settingsPlaceRow(production, { projectId: "production" });
   const live = (service: string, answers: AppAddress["answers"]) => ({
     service,
@@ -192,20 +193,15 @@ it("SNL9: A place's live address opens its site only while its service answers, 
   });
   const read = (...addresses: ReadonlyArray<ReturnType<typeof live>>) =>
     ({ state: "ready", addresses, domains: [] }) as unknown as PlaceAddresses;
-  expect(
-    [read(live("web", "serves"), live("api", "stopped")), read(live("api", "stopped"))].map(
-      (each) => {
-        const first = placeFirstAddresses(row, each, false).first;
-        return [first?.host, first?.door];
-      },
-    ),
-  ).toEqual([
-    ["web.example", { kind: "site", url: "https://web.example" }],
-    ["api.example", undefined],
-  ]);
+  const band = (each: PlaceAddresses) =>
+    renderToStaticMarkup(createElement(PlaceAddressLine, { place: row, read: each }));
+  expect(band(read(live("web", "serves"), live("api", "stopped")))).toBe("");
+  const stopped = band(read(live("api", "stopped")));
+  expect(stopped).toContain("api.example");
+  expect(stopped).not.toContain("href");
 });
 
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | count: rows.length, → count: 1,
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | count: rows.length } → count: 1 }
 it("SNL10: A place's band names its first address with its own domains first and counts every address its Addresses page holds.", () => {
   const address = (host: string, ownDomain: boolean) => ({
     service: "app",
@@ -228,41 +224,6 @@ it("SNL10: A place's band names its first address with its own domains first and
     true,
   );
   expect([first?.host, count]).toEqual(["shop.example", 3]);
-});
-
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | const working = rows.find(({ door }) => door?.kind === "site"); → const working = rows[0];
-it("SNL31: Production's working address on the Overview is the first address routed live whose service answers, never a domain waiting for its DNS records nor a live address whose service does not answer.", () => {
-  const address = (
-    host: string,
-    service: string,
-    state: "live" | "pending",
-    answers: AppAddress["answers"],
-  ) => ({
-    service,
-    serviceId: service,
-    port: 80,
-    url: `https://${host}`,
-    host,
-    ownDomain: state === "pending",
-    state,
-    answers,
-    open: state === "live" && answers === "serves",
-  });
-  const read = (web: AppAddress["answers"]) =>
-    ({
-      state: "ready",
-      domains: [{ domainName: "shop.example", url: "https://shop.example", face: "dns" }],
-      addresses: [
-        address("shop.example", "web", "pending", web),
-        address("api.zerops.app", "api", "live", "stopped"),
-        address("web.zerops.app", "web", "live", web),
-      ],
-    }) as unknown as PlaceAddresses;
-  const row = settingsPlaceRow(production, { projectId: "production" });
-  expect([
-    placeFirstAddresses(row, read("serves"), true).working,
-    placeFirstAddresses(row, read("stopped"), true).working,
-  ]).toEqual([{ host: "web.zerops.app", url: "https://web.zerops.app" }, undefined]);
 });
 
 // HQ mints its environment ids apart from the Zerops project ids (`gen_random_uuid()`).
@@ -298,7 +259,7 @@ it("SNL15: A Stage delivered to a Git branch reads on Places as that branch and 
 });
 
 // witness: apps/web/src/components/settingsNext/places/PlaceAddressLine.tsx | {count > 1 ? → {count > 9 ?
-it("SNL17: A Stage's or Production's band reads its version, then one address, its own domain first, with all its addresses counted and its Vault on that line, then its services; breaks: a band lists every address, counts only those it shows, or drops its Vault or its services", () => {
+it("SNL17: A Stage's or Production's band reads its version, then one address only while it needs the person, its own domain first, with all its addresses counted and its Vault on that line, then its services; breaks: a band lists every address, repeats a working one, counts only those it shows, or drops its Vault or its services", () => {
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(stateElement(places, "harbor-failing"));
   const band = (kind: string) => {
@@ -316,7 +277,7 @@ it("SNL17: A Stage's or Production's band reads its version, then one address, i
   };
   expect(band("production")).toEqual({
     version: "v2.3.9",
-    address: "harbor.example",
+    address: "",
     addresses: "All 4 addresses",
     vault: true,
     services: ["harbor-web", "harbor-api", "harbor-core"],

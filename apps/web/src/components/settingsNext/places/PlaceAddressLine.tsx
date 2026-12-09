@@ -1,5 +1,4 @@
 import type { PlaceAddresses } from "@t3tools/client-runtime/data";
-import { ArrowUpRightIcon } from "lucide-react";
 import type { ReactElement } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
@@ -19,10 +18,10 @@ export interface PlaceVaultDoor {
 }
 
 /**
- * A place's one address on its band, its own domain first, with how far it is where it does not
- * answer yet, then its Addresses page (`All n addresses`) and its Vault on the same line. A live
- * address opens its site while its service answers; a domain still waiting for its records opens
- * them on the Addresses page. The rest of its addresses are one click away on that page.
+ * A place's address line on its band: its first address, its own domain first, only while it
+ * needs the person (a domain waiting for its records, opening them on the Addresses page, or an
+ * address that does not answer, with how far it is), then its Addresses page (`All n addresses`)
+ * and its Vault on the same line. A working address is opened from the Overview, by phase.
  */
 export function PlaceAddressLine({
   place,
@@ -41,7 +40,8 @@ export function PlaceAddressLine({
   const { first, count } = placeFirstAddresses(place, read, addressesLink !== undefined);
   const failed = read?.state === "failed";
   const reading = read?.state === "reading" && first === undefined;
-  if (first === undefined && !failed && !reading && addressesLink === undefined && !vault)
+  const needs = first?.door?.kind === "site" ? undefined : first;
+  if (needs === undefined && !failed && !reading && addressesLink === undefined && !vault)
     return null;
   return (
     <div
@@ -63,8 +63,8 @@ export function PlaceAddressLine({
           </>
         ) : reading ? (
           <Skeleton aria-label="Reading addresses" className="h-3 w-48" />
-        ) : first === undefined ? null : (
-          <AddressHost addressesLink={addressesLink} address={first} />
+        ) : needs === undefined ? null : (
+          <AddressHost addressesLink={addressesLink} address={needs} />
         )}
       </span>
       <span className="flex shrink-0 items-center gap-0.5">
@@ -100,17 +100,6 @@ function AddressHost({
         <Dot size="sm" tone={FACE_TONE[face.tone]} />
         {face.word}
       </Text>
-    );
-  if (door?.kind === "site")
-    return (
-      <InlineButton
-        className="min-w-0"
-        render={<a href={door.url} rel="noopener noreferrer" target="_blank" />}
-        tone="plain"
-      >
-        <span className="truncate">{host}</span>
-        <ArrowUpRightIcon aria-hidden="true" className="text-muted-foreground" />
-      </InlineButton>
     );
   if (door?.kind === "dns" && addressesLink !== undefined)
     return (

@@ -14,3 +14,4 @@ next: SNPA27
 - SNPA24 — The Overview Mates door counts the project's Mates and names only those that cannot work, never one that waits for an answer; breaks: a Mate signed out counts as fine
 - SNPA25 — The Overview Cost door says what the project cost over the last 30 days and opens Places; a cost not known says so, never $0.00
 - SNPA26 — The Overview shows its own project's Stage or Production setup that failed, with its Dismiss, and never another project's; breaks: a project's Overview shows another project's setup card
+- SNPA+1 — The Overview lists every open address once by phase: under Dev each Mate's Drafts and its Preview as one quiet line saying what runs there, under each Stage and the Production its own open addresses, two and then n more; breaks: an address shows twice, under another phase or Mate, or one that does not answer is offered

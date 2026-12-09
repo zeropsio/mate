@@ -6,8 +6,7 @@ import type {
   ServiceMark,
   StageReaders,
 } from "@t3tools/client-runtime/data/projections/place";
-import { firstAddress, type AppAddress } from "@t3tools/client-runtime/zerops";
-import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { firstAddress } from "@t3tools/client-runtime/zerops";
 import type { GroupFlowStop } from "@t3tools/client-runtime/zerops/groupFlow";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology";
@@ -314,7 +313,7 @@ type AddressDoor =
 
 /**
  * A place's addresses as the projection says them (`applicationPlaces`), one row each: an open one
- * (`isOpen`) opens its site while the place is neither down nor hidden, an own domain still coming
+ * (`isOpen`) is a working site while the place is neither down nor hidden, an own domain still coming
  * says how far it is and, where its DNS records are missing, opens the place's Addresses page at it.
  */
 function placeAddressRows(
@@ -368,10 +367,7 @@ const PENDING_ADDRESS_WORD = "not answering yet";
 
 /**
  * A place's addresses where a surface names only one: its first address (own domains first) and
- * how many its Addresses page holds, as its band on Places says them; and its one
- * working address, as Overview says Production's: the first routed live whose service answers,
- * never one still coming (a domain waiting for its DNS records) nor a live one whose service does
- * not answer. The place's Addresses page is offered only where it opens to the reader (`opens`,
+ * how many its Addresses page holds, as its band on Places says them. The place's Addresses page is offered only where it opens to the reader (`opens`,
  * their Zerops role reads the project).
  */
 export function placeFirstAddresses(
@@ -385,13 +381,7 @@ export function placeFirstAddresses(
     place.down !== true && place.hidden !== true,
     opens,
   );
-  const working = rows.find(({ door }) => door?.kind === "site");
-  return {
-    first: rows[0],
-    count: rows.length,
-    working:
-      working?.door?.kind === "site" ? { host: working.host, url: working.door.url } : undefined,
-  };
+  return { first: rows[0], count: rows.length };
 }
 
 function domainNeedsRecords(domain: AddressDomain) {
@@ -409,39 +399,6 @@ export interface ServiceLine {
   readonly scaling: string | undefined;
   /** Its CPU, RAM and Disk, `waiting` while they are read; none where nobody read them. */
   readonly usage: ZeropsServiceUsage | "waiting" | undefined;
-}
-
-/** One place a Mate's work is seen in Dev, titled as its row says it: `Draft #22`, `Preview`. */
-export interface DevAddress {
-  readonly key: string;
-  readonly title: string;
-  readonly address: AppAddress;
-}
-
-/**
- * Where a Mate's work is seen in Dev: each of its Drafts that answers, by its change, then its
- * Preview, each once.
- */
-export function mateDevAddresses(
-  addresses: ReadonlyArray<AppAddress>,
-  mateProjectId: string,
-): ReadonlyArray<DevAddress> {
-  const own = addresses.filter(
-    (address) => address.mate?.projectId === mateProjectId && address.open,
-  );
-  const seen = new Set<string>();
-  return (["draft", "preview"] as const).flatMap((place) =>
-    own.flatMap((address) => {
-      if (address.place !== place || seen.has(address.url)) return [];
-      seen.add(address.url);
-      const number = address.change?.number;
-      const title =
-        place === "draft" && number !== undefined
-          ? `${PLACE_WORDS.draft} #${String(number)}`
-          : PLACE_WORDS[place];
-      return [{ key: address.key, title, address }];
-    }),
-  );
 }
 
 /** One row of a band's services list: a service, the project's core or the rest, where it costs. */

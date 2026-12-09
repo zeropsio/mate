@@ -193,7 +193,7 @@ export function PlacesSection({
       }
       groupId={groupId}
       information={PlaceInformation}
-      mates={<DevMates application={application} groupId={groupId} place={place} />}
+      mates={<DevMates groupId={groupId} place={place} />}
       place={place}
       places={rows}
       read={application.groupRead}

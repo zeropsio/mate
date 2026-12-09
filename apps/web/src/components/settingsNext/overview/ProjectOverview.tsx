@@ -6,25 +6,28 @@ import {
 import type { NeedsYouItem, ReadAccessRead } from "@t3tools/client-runtime/data";
 import { workReference } from "@t3tools/shared/hqWork";
 import { Atom } from "effect/reactivity";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 
 import { useSettingsPlaceRows } from "~/components/settingsNext/places/useSettingsPlaceRows";
 import { EnvironmentSetupCards } from "~/components/zerops/EnvironmentSetupCards";
 import { OverviewCodeRow } from "~/components/zerops/github/GithubRepoRows";
+import { useApplicationAddresses } from "~/components/zerops/system/useApplicationAddresses";
 import { useOverviewAccess } from "~/components/zerops/projects/ProjectPeople";
 import { useProjectSpend } from "~/components/zerops/projects/ProjectSpend";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useFixMates } from "~/zerops/fixMates";
+import { openSiteInPanel } from "~/zerops/openInMatePanel";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useOpenPutLive } from "~/zerops/placeSheet";
 import { UNREAD_REPOSITORIES, useProjectName, useProjectOffers } from "~/zerops/projectDoor";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useNowMs } from "~/zerops/useNowMs";
+import { useOpenMate } from "~/zerops/useOpenMate";
 
 import { OpenOverviewWork, Overview, OverviewStepButton, type OverviewStep } from "./Overview";
 import { OverviewCostDoor, OverviewMatesDoor, OverviewPeopleDoor } from "./OverviewDoors";
-import { overviewDevLine, overviewNextStep } from "./overview.logic";
+import { overviewAddresses, overviewDevLine, overviewNextStep } from "./overview.logic";
 import { OverviewPlaces } from "./OverviewPlaces";
 
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
@@ -163,6 +166,15 @@ export function ProjectOverview({
   );
   const now = useNowMs(repos?.some(({ remote }) => remote?.expiresAt != null) ?? false);
   const name = useProjectName(groupId);
+  const { addresses } = useApplicationAddresses(groupId, application);
+  const phased = useMemo(() => overviewAddresses(addresses), [addresses]);
+  const openMate = useOpenMate();
+  // Settings holds no conversation: the Mate's opens, with its browser on the address.
+  const openDraft = useCallback(
+    (projectId: string, url: string) =>
+      openMate({ projectId }, (thread) => openSiteInPanel(thread, url)),
+    [openMate],
+  );
   const setupGroups = useMemo(() => [{ groupId, name: name ?? "this project" }], [groupId, name]);
   return (
     <Overview
@@ -193,8 +205,10 @@ export function ProjectOverview({
       setups={<EnvironmentSetupCards groups={setupGroups} />}
       places={
         <OverviewPlaces
+          addresses={phased}
           dev={overviewDevLine({ mates: mateCount, openDrafts: detail.openChanges?.length })}
           groupId={groupId}
+          onOpenDraft={openDraft}
           onPutLive={canPutLive ? () => openPutLive(groupId) : undefined}
           places={placeRows}
           putLivePrimary={step === undefined && (mateCount ?? 0) > 0}
