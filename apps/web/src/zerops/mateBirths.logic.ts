@@ -31,7 +31,10 @@ export function mateSetUpBirth(input: {
   readonly id: string;
   readonly project: ZeropsCandidate["project"];
   readonly candidates: ReadonlyArray<ZeropsCandidate>;
-  /** The application it is adopted into; HQ places it otherwise. */
+  /**
+   * The application whose `add_mate` and `attach` authorise the adoption, never where the project
+   * lands.
+   */
   readonly appId?: string | undefined;
   readonly agents: BirthIntent["agents"];
   /** Whom its operation grants `OWNER` on the project (`ownerAtAdd`); none where nobody. */

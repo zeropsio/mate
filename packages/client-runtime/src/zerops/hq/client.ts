@@ -570,7 +570,8 @@ const ENVIRONMENT_IN_FLIGHT = "Another setup on this application is running.";
 /**
  * A birth's start (`POST /api/births`), which HQ runs as its operation: a new project in a new
  * application (`app`) or in one that stands (`appId`), or a Mate on a project that exists
- * (`projectId`; with `appId` too, an adoption into that application).
+ * (`projectId`; with `appId` too, the application whose `add_mate` and `attach` authorise the
+ * adoption, never where the project lands).
  */
 export type HqCreateBirth = {
   readonly id: string;
