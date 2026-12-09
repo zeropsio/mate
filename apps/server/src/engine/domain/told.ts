@@ -40,18 +40,33 @@ export const chapterTaskLine = (task: {
   `When a Draft you open does this task's work, pass task=${task.id} to open-change; for any other work, leave it out.`;
 
 /**
- * The run's own read, and the task of its chapter, precede its message without changing the
- * person's record.
+ * The language the person's app runs in: words that fit two languages ("udelej nadpis" reads as
+ * Czech or Slovak) are theirs in it. The `<writing>` contract says to answer in the person's
+ * language; this line settles which one.
+ */
+export const localeLine = (locale: string): string =>
+  `The person's app runs in the language ${locale}: when their message reads as more than one language, it is in this one.`;
+
+/**
+ * The run's own read, the language of the person's app, and the task of its chapter precede its
+ * message without changing the person's record.
  */
 export const whereWith = (
   told: string,
-  run: { readonly maintenance: boolean; readonly text: string; readonly where?: string },
+  run: {
+    readonly maintenance: boolean;
+    readonly text: string;
+    readonly where?: string;
+    readonly locale?: string;
+  },
   task: { readonly id: string; readonly title: string | null } | null,
 ): string => {
   if (!hearsWhere(run)) return told;
-  const lines = [run.where, task === null ? undefined : chapterTaskLine(task)].filter(
-    (line) => line !== undefined,
-  );
+  const lines = [
+    run.where,
+    run.locale === undefined ? undefined : localeLine(run.locale),
+    task === null ? undefined : chapterTaskLine(task),
+  ].filter((line) => line !== undefined);
   if (lines.length === 0) return told;
   const block = `<zerops-where>\n${lines.join("\n")}\n</zerops-where>`;
   return told.trim().length === 0 ? block : `${block}\n\n${told}`;

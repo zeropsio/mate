@@ -63,6 +63,8 @@ export function makeMateEngineHost(options: {
   readonly makeId: () => string;
   readonly setTimer: (callback: () => void, delayMs: number) => unknown;
   readonly clearTimer: (handle: unknown) => void;
+  /** The language the person's app runs in, as a BCP 47 tag: each send carries it. */
+  readonly locale: () => string | undefined;
 }): MateEngineHost {
   const live = makeEngineLiveText({
     policy: ENGINE_LIVE_POLICY,
@@ -79,7 +81,7 @@ export function makeMateEngineHost(options: {
   });
   const operations = makeMateEngineOperations({
     store: options.store,
-    wire: makeEngineCallWire(options.registry),
+    wire: makeEngineCallWire(options.registry, options.locale),
     makeId: options.makeId,
   });
   return {

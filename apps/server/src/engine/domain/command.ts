@@ -282,6 +282,8 @@ export type Command =
       readonly forBoard?: true;
       /** What a page wrote it about (the person item's `about`): the row's `workingOn`. */
       readonly about?: MessageAbout;
+      /** The language of the person's app (`PersonLocale`): the run's `<zerops-where>` names it. */
+      readonly locale?: string;
       /** A task's brief: the issue it brings, drawn as its card (the person item's `task`). */
       readonly task?: MateTaskSource;
       /** With `task`: the asker's own words (the person item's `taskAsk`); never the brief. */

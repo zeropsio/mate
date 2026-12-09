@@ -16,6 +16,7 @@ import {
   EngineWireError,
   EnvironmentAuthorizationError,
   MATE_ENGINE_PROTOCOLS,
+  PersonLocale,
   WS_METHODS,
   type CommandResult,
   type EngineAnswer,
@@ -52,6 +53,8 @@ import {
   type EngineAcceptance,
   type EngineOperationTarget,
 } from "../mateEngine.ts";
+
+const isPersonLocale = Schema.is(PersonLocale);
 
 export class EngineOperationFailed extends Schema.TaggedError<EngineOperationFailed>()(
   "EngineOperationFailed",
@@ -163,8 +166,14 @@ export type EngineCommand = Parameters<EngineCallWire["call"]>[1];
 
 const PROTOCOL = Math.max(...MATE_ENGINE_PROTOCOLS);
 
-/** The engine's calls over the Mate's own socket. */
-export function makeEngineCallWire(registry: EnvironmentRegistry["Service"]): EngineCallWire {
+/**
+ * The engine's calls over the Mate's own socket. A send carries the language of the person's app
+ * (`locale`, read as it is sent); a tag the wire would refuse goes as none.
+ */
+export function makeEngineCallWire(
+  registry: EnvironmentRegistry["Service"],
+  locale: () => string | undefined,
+): EngineCallWire {
   return {
     call: (environmentId, command) => {
       const id = environmentId as EnvironmentId;
@@ -174,7 +183,8 @@ export function makeEngineCallWire(registry: EnvironmentRegistry["Service"]): En
         commandId: command.commandId as never,
       };
       switch (command.kind) {
-        case "send":
+        case "send": {
+          const tag = locale();
           return registry.run(
             id,
             request(WS_METHODS.engineSend, {
@@ -188,8 +198,10 @@ export function makeEngineCallWire(registry: EnvironmentRegistry["Service"]): En
               ...(command.fromPanel === true ? { fromPanel: true as const } : {}),
               ...(command.forBoard === true ? { forBoard: true as const } : {}),
               ...(command.about === undefined ? {} : { about: command.about }),
+              ...(tag !== undefined && isPersonLocale(tag) ? { locale: tag } : {}),
             }),
           );
+        }
         case "stop":
           return registry.run(
             id,

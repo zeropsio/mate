@@ -89,6 +89,7 @@ export const queueRun = (
     readonly maintenance: boolean;
     readonly text: string;
     readonly interactionMode?: ProviderInteractionMode;
+    readonly locale?: string;
   },
 ): RunId => {
   const ordinal = b.state.nextRunOrdinal;
@@ -105,6 +106,7 @@ export const queueRun = (
     ...(input.interactionMode === undefined || input.interactionMode === "default"
       ? {}
       : { interactionMode: input.interactionMode }),
+    ...(input.locale === undefined ? {} : { locale: input.locale }),
   });
   b.result = { ...b.result, runId: id };
   return id;

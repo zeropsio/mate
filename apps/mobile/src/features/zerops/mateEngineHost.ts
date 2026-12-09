@@ -27,6 +27,8 @@ export function mountMateEngineHost(options: {
     makeId: options.makeId,
     setTimer: (callback, delayMs) => setTimeout(callback, delayMs),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    // The device's language, as the runtime resolves it.
+    locale: () => Intl.DateTimeFormat().resolvedOptions().locale,
   });
   options.app.set(mateEngineHostAtom, host);
   return () => {

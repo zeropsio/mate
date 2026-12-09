@@ -1292,6 +1292,16 @@ const event = <const Tag extends string, const Fields extends Schema.Struct.Fiel
   fields: Fields,
 ) => Schema.TaggedStruct(tag, { ...eventHeader, ...fields });
 
+/**
+ * The language the person's app runs in, as a BCP 47 tag (`cs`, `en-US`): sent with each of their
+ * messages so the agent resolves words that fit two languages to theirs.
+ */
+export const PersonLocale = Schema.String.check(
+  Schema.isMaxLength(35),
+  Schema.isPattern(/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/),
+);
+export type PersonLocale = typeof PersonLocale.Type;
+
 export const RunQueued = event("RunQueued", {
   runId: RunId,
   ordinal: Schema.Int,
@@ -1303,6 +1313,8 @@ export const RunQueued = event("RunQueued", {
   text: Schema.String,
   /** The turn's interaction mode (`plan`: the agent plans, changes nothing); absent: default. */
   interactionMode: Schema.optionalKey(ProviderInteractionMode),
+  /** The language of the person's app when they sent it (`PersonLocale`); absent: not a person's. */
+  locale: Schema.optionalKey(PersonLocale),
 });
 export const RunAdmitted = event("RunAdmitted", { runId: RunId });
 export const RunSending = event("RunSending", {

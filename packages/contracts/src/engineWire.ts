@@ -33,6 +33,7 @@ import {
   Item,
   ItemId,
   Millis,
+  PersonLocale,
   Request,
   RequestId,
   Run,
@@ -472,6 +473,8 @@ export const EngineSendInput = Schema.Struct({
   forBoard: Schema.optionalKey(Schema.Literal(true)),
   /** What a page wrote it about (`MessageAbout`): the row's `workingOn` while its run is on. */
   about: Schema.optionalKey(MessageAbout),
+  /** The language of the person's app (`PersonLocale`): the agent hears it with the message. */
+  locale: Schema.optionalKey(PersonLocale),
   /**
    * A task of the Board the person took for this Mate (HQ's `take` answered first): the message is
    * its brief, drawn as the task's card, into a new conversation or one under way, whose task in

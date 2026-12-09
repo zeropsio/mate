@@ -48,6 +48,8 @@ export function useMateFeeds(store: AccountStore) {
       makeId: randomUUID,
       setTimer: (callback, delayMs) => setTimeout(callback, delayMs),
       clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+      // The browser's language: the one the person runs the web client in.
+      locale: () => navigator.language,
     });
     atomRegistry.set(mateActionsAtom, actions);
     atomRegistry.set(mateFeedReadsAtom, reads);

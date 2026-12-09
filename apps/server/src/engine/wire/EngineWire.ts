@@ -1209,6 +1209,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                       ...(input.fromPanel === true ? { fromPanel: true as const } : {}),
                       ...(input.forBoard === true ? { forBoard: true as const } : {}),
                       ...(input.about === undefined ? {} : { about: input.about }),
+                      ...(input.locale === undefined ? {} : { locale: input.locale }),
                       // A task the person took from the Board: its brief, drawn as its card with
                       // the brief as what its asker wrote (the putter saw and put it), and the
                       // conversation the task's from then on.

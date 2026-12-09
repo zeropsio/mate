@@ -20,6 +20,7 @@ import {
   waiting,
 } from "../testing/scene.ts";
 import type { ProviderSignal } from "./command.ts";
+import { localeLine } from "./told.ts";
 
 // witness: apps/server/src/engine/domain/decide.effects.ts | ...(outcome.admission === undefined ? {} : { admission: outcome.admission }), → ...(outcome.admission === undefined ? {} : {}),
 it("ED30: A run its admission refuses ends failed before anything of it ran, in admission's own words, naming the login the refusal was for", () => {
@@ -558,6 +559,31 @@ it("ED185: The gate's words on a call its driver refused without them reach the 
       kind: "provider.send",
       payload: { text: block.replace("\n\ngo", "\n\none\n\nalso two") },
     },
+  ]);
+});
+
+// witness: apps/server/src/engine/domain/told.ts | localeLine(run.locale) → undefined
+it("ED189: A person's message carries the language of their app into its run's where block, after the admission's read, and a run sent without one names no language; breaks: a message whose words fit two languages (Czech typed without diacritics reads as Slovak) is answered in the wrong one", () => {
+  const cs = send("udelej nadpis tmave modry", { locale: "cs" });
+  const read = play([cs, prepared(1, { kind: "ok", value: { where: "W" } }), opened(1)]);
+  expect(read.effects).toMatchObject([
+    {
+      kind: "provider.send",
+      payload: {
+        text: `<zerops-where>\nW\n${localeLine("cs")}\n</zerops-where>\n\nudelej nadpis tmave modry`,
+      },
+    },
+  ]);
+  expect(play([cs, prepared(1), opened(1)]).effects).toMatchObject([
+    {
+      kind: "provider.send",
+      payload: {
+        text: `<zerops-where>\n${localeLine("cs")}\n</zerops-where>\n\nudelej nadpis tmave modry`,
+      },
+    },
+  ]);
+  expect(play([send("go"), prepared(1), opened(1)]).effects).toMatchObject([
+    { kind: "provider.send", payload: { text: "go" } },
   ]);
 });
 

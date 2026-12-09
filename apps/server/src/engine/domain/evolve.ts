@@ -150,6 +150,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         personBody: null,
         folded: [],
         interactionMode: event.interactionMode ?? "default",
+        ...(event.locale === undefined ? {} : { locale: event.locale }),
         awaitsMessage: false,
         lastSaid: null,
       };
