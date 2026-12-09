@@ -141,6 +141,7 @@ import { vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import type { ThreadEndNotice } from "./threadErrorNotice.logic";
 import type { ChapterTask } from "./chapterTask";
 import type { CrewRunHere } from "@t3tools/client-runtime/zerops/crew/crews";
+import type { BoardPutHere } from "~/zerops/composerTask";
 import type { NoticeKey } from "@t3tools/client-runtime/data/projections/work";
 import { backgroundLineOf, backgroundRowItems, backgroundSaid } from "./backgroundLine.logic";
 
@@ -878,6 +879,8 @@ type MessagesTimelineRowBody =
    * foot, else where it started.
    */
   | { kind: "crew-run"; id: string; createdAt: string; run: CrewRunHere }
+  /** A task the person put from here as written (`boardPutsHere`): its trace card, where it was put. */
+  | { kind: "board-put"; id: string; createdAt: string; taskId: string }
   | {
       kind: "queued-message";
       id: string;
@@ -3144,6 +3147,37 @@ function placeCrewRuns(
 }
 
 /**
+ * The tasks the person put from the conversation as written, each a card where it was put: before
+ * the first thing that opened after it, never inside another card.
+ */
+function placeBoardPuts(
+  rows: MessagesTimelineRow[],
+  cardRanges: Array<readonly [start: number, end: number]>,
+  puts: ReadonlyArray<BoardPutHere>,
+): void {
+  for (const put of puts) {
+    const putMs = Date.parse(put.createdAt);
+    const next = rows.findIndex(
+      (row) =>
+        (headedTask(row) !== null || isPersonRow(row) || opensRun(row)) &&
+        Date.parse(row.createdAt) > putMs,
+    );
+    let at = next < 0 ? rows.length : next;
+    while (at > 0 && rows[at - 1]?.kind === "seam") at -= 1;
+    for (const [start, end] of cardRanges) if (start < at && at < end) at = end;
+    rows.splice(at, 0, {
+      kind: "board-put",
+      id: `board-put:${put.taskId}`,
+      createdAt: put.createdAt,
+      taskId: put.taskId,
+    });
+    cardRanges.forEach(([start, end], index) => {
+      if (start >= at) cardRanges[index] = [start + 1, end + 1];
+    });
+  }
+}
+
+/**
  * The crew's end reports a run's card already says, so the run says itself once: a report naming
  * the card whose press started the run (that card draws it), and one standing right under its own
  * run's card with nothing but dated lines and rules between. Apart from its run's card (turns
@@ -3188,6 +3222,8 @@ export function deriveMessagesTimelineRows(input: {
   upNext?: ReadonlyArray<UpNextTask>;
   /** The crews' runs that report here as cards of their own (`crewRunsIn`). */
   crewRuns?: ReadonlyArray<CrewRunHere>;
+  /** The tasks the person put from here as written (`boardPutsHere`), oldest first. */
+  boardPuts?: ReadonlyArray<BoardPutHere>;
   /** What happened that still holds, by id: the conversation's last rows, in this order. */
   notices?: ReadonlyArray<string>;
   /** When the person last saw this conversation, if something came since. */
@@ -4679,6 +4715,7 @@ export function deriveMessagesTimelineRows(input: {
     emitTurn(turn);
   }
   placeCrewRuns(rows, cardRanges, input.crewRuns ?? []);
+  placeBoardPuts(rows, cardRanges, input.boardPuts ?? []);
 
   // The after-turn tray stands under the last answer while helpers work on.
   if (drawAfterWork) {

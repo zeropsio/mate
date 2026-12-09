@@ -576,7 +576,9 @@ function askedConversation(
               requestIds: ["shop-origin"],
             },
           ],
-          boardAsks: [{ ...place("shop-search", "2026-11-20T09:23:00.000Z"), taskId: null }],
+          boardAsks: [
+            { ...place("shop-search", "2026-11-20T09:23:00.000Z"), taskId: null, put: [] },
+          ],
         },
       },
     },

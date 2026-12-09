@@ -35,6 +35,8 @@ export interface BoardAskPlace {
   readonly createdAt: string;
   /** HQ's id of the one task it put (`taskAskHeads`); `null` while not put, or for a plan. */
   readonly taskId: string | null;
+  /** HQ's ids of every task it put, its one or its plan's: their cards are the ask's. */
+  readonly put: ReadonlyArray<string>;
 }
 
 /** The timeline row that holds a board ask's card. */
@@ -52,8 +54,15 @@ export function boardAskPlacesKey(
     .flatMap((activity) => {
       if (activity.kind !== BOARD_ASK_ACTIVITY_KIND || activity.turnId === null) return [];
       const payload = activity.payload as BoardAskActivityPayload;
+      const put = payload.taskIds ?? (payload.taskId === null ? [] : [payload.taskId]);
       return [
-        [payload.requestId, activity.turnId, activity.createdAt, payload.taskId ?? ""].join("\t"),
+        [
+          payload.requestId,
+          activity.turnId,
+          activity.createdAt,
+          payload.taskId ?? "",
+          put.join(","),
+        ].join("\t"),
       ];
     })
     .join("\n");
@@ -63,12 +72,13 @@ export function boardAskPlacesKey(
 export function boardAskPlaces(key: string): ReadonlyArray<BoardAskPlace> {
   if (key === "") return [];
   return key.split("\n").map((line) => {
-    const [requestId = "", turnId = "", createdAt = "", taskId = ""] = line.split("\t");
+    const [requestId = "", turnId = "", createdAt = "", taskId = "", put = ""] = line.split("\t");
     return {
       requestId,
       turnId: turnId as TurnId,
       createdAt,
       taskId: taskId === "" ? null : taskId,
+      put: put === "" ? [] : put.split(","),
     };
   });
 }

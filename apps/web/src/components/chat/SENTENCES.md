@@ -1,4 +1,4 @@
-next: CS40
+next: CS45
 
 - CS1 — A standalone usage command opens the usage panel while the conversation is busy; breaks: the composer silently refuses access to usage during a send.
 - CS2 — A standalone MCP command opens the conversation’s Tools even without turn admission; breaks: the person cannot reach their tools while their Mate waits to sign in.
@@ -37,3 +37,8 @@ next: CS40
 - CS37 — A run's worked line says its workflow calls by what they did, in the words their rows use, and nothing of one whose action has none, as a run's summary never names one; breaks: the worked line reads "the workflow checked", plumbing that names no act of the Mate's
 - CS38 — A running deploy's row in the tray wears the mark of the step its pipeline is on, so a step that failed reads failed while its call still runs; breaks: the row spins on as if the build still ran after its step failed
 - CS39 — A phone's composer stays open while its file picker is open, though the picker took focus from it, and folds on a blur once the picker closed; breaks: on an iPhone a picked picture is never attached, the folded composer having dropped the picker's input
+- CS40 — The composer's mode menu offers Chat, a task its Mate writes and a task as written, each with its line, and who takes it and Urgent only for a task as written, whose chip names a taker or Urgent chosen; breaks: the taker and Urgent stand for a task the Mate writes, whose proposal cannot carry them, or a chosen taker is hidden before Put on board
+- CS41 — A task put as written goes from its conversation with its title on one line and its text as the brief, naming the Mate chosen to take it and Urgent, and neither where Any Mate and normal stood; breaks: the For or Urgent choice is lost, or every task is put for one Mate
+- CS42 — A task as written is not put without its title, without its text, or past what a brief holds; breaks: an empty or cut task lands on the Board
+- CS43 — Each task put from a conversation as written keeps a trace card there, oldest first, and a task a board ask of it put, its plan's too, or one put from another conversation, keeps none; breaks: a put task vanishes from its conversation, stands twice beside its ask's card, or shows in a conversation it was not put from
+- CS44 — A task put as written stands in its conversation where it was put, after the talk before it and before the message sent after it; breaks: its trace card jumps to the conversation's bottom or above the words that led to it

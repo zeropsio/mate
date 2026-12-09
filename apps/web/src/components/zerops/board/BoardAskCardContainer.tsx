@@ -118,35 +118,20 @@ function BoardAsk({
   readonly head: TaskHeadOf | undefined;
 }) {
   const { requestId } = ask;
-  const mate = useKnownMate(environmentId);
-  const mateName = mate?.name ?? "Your Mate";
-  const location = useMateOfEnvironment(environmentId);
-  const mateProjectId = location?.projectId ?? mate?.projectId;
-  const answered = useBoardAnswered(ask, location?.orgId ?? undefined);
-  const app = useMateRow(mateProjectId).application;
-  const appId = app?.id ?? null;
-  const writes = useBoardTaskWrites(appId);
-  const put = useAppTaskPut(appId, requestId);
-  const answerBoardAsk = useAtomCommand(threadEnvironment.answerBoardAsk, {
-    reportFailure: false,
-  });
   const [title, setTitle] = useState(ask.title);
   const [brief, setBrief] = useState(ask.brief);
   const [refusal, setRefusal] = useState<string | null>(null);
   // The task this card put, until the engine took it: a Try again tells the engine, never puts again.
   const [putTaskId, setPutTaskId] = useState<string | null>(null);
   const taskId = ask.taskId ?? putTaskId;
-  const task = useFollowedTask(appId, taskId);
-  const opens = taskBeside(appId, taskId);
-  // Once on the Board, the card's one press takes it into this conversation's Mate, where the
-  // Board offers that (its `takeInto`, the one rule its rows read too).
-  const offers = useBoardOffers(appId);
-  const [taking, setTaking] = useState(false);
-  const takeable =
-    writes !== null &&
-    taskId !== null &&
-    mateProjectId !== undefined &&
-    (offers?.tasks?.[taskId]?.takeInto ?? []).includes(mateProjectId);
+  const place = useTaskCardPlace(environmentId, taskId);
+  const { mate, location, mateProjectId, appId, writes, task, opens, faces } = place;
+  const mateName = mate?.name ?? "Your Mate";
+  const answered = useBoardAnswered(ask, location?.orgId ?? undefined);
+  const put = useAppTaskPut(appId, requestId);
+  const answerBoardAsk = useAtomCommand(threadEnvironment.answerBoardAsk, {
+    reportFailure: false,
+  });
 
   const tell = async (said: { outcome: "put"; taskId: string } | { outcome: "declined" }) => {
     setRefusal(null);
@@ -178,12 +163,9 @@ function BoardAsk({
     ...answered,
   });
   // The Mate that proposed it, while it is a proposal: who put it on its line.
-  const faces = useMateFaces();
   const proposer = mateProjectId === undefined ? undefined : faces.get(mateProjectId);
   const proposal = proposalOf(ask.state, state);
-  const row = proposal === null ? (task?.row ?? null) : null;
-  const holderFace = row?.holder == null ? undefined : faces.get(row.holder.projectId);
-  const { life, state: faceState, holder, holderWords } = useTaskLife(row, holderFace, proposal);
+  const { row, life, mark, holder } = useTaskCardFace(place, proposal);
   // The editor holds no length cap of its own: a brief past what HQ keeps waits to be cut.
   const ready =
     writes !== null &&
@@ -202,16 +184,7 @@ function BoardAsk({
       }
       headed={headed}
       life={life}
-      mark={
-        <TaskLeadMark
-          board="mark"
-          face={holderFace}
-          holderWords={holderWords}
-          row={row}
-          size={20}
-          state={faceState}
-        />
-      }
+      mark={mark}
       menu={presses?.menu}
       onBoard={opens}
       onBrief={setBrief}
@@ -222,20 +195,8 @@ function BoardAsk({
       press={
         presses !== null ? (
           presses.press
-        ) : takeable ? (
-          <Button
-            disabled={taking}
-            onClick={() => {
-              setTaking(true);
-              void writes.take(taskId, mateProjectId).finally(() => setTaking(false));
-            }}
-            size="md"
-            variant="secondary"
-          >
-            Take
-          </Button>
-        ) : row === null ? null : (
-          <ReviewPress onOpenChange={task?.onOpenChange} row={row} />
+        ) : (
+          <TaskCardPress onOpenChange={task?.onOpenChange} row={row} take={place.take} />
         )
       }
       putBy={
@@ -262,6 +223,131 @@ function BoardAsk({
   ) : (
     <SightedCard cardId={taskCardId(head.taskId)}>{heading}</SightedCard>
   );
+}
+
+/**
+ * A task the person put from this conversation as written (the composer's manual task), as the
+ * conversation keeps its trace: the card a board ask becomes once put — its title opening the task
+ * beside the conversation, where it stands, who has it, who put it, its Mate's question, and the
+ * reader's one press — followed on the Board as HQ answers it. Nothing while the Board does not
+ * hold it.
+ */
+export function BoardPutCard({
+  taskId,
+  threadRef,
+}: {
+  readonly taskId: string;
+  readonly threadRef: Parameters<typeof openBeside>[0];
+}) {
+  const place = useTaskCardPlace(threadRef.environmentId, taskId);
+  const { task, opens } = place;
+  const { row, life, mark, holder } = useTaskCardFace(place, null);
+  if (task === null || row === null) return null;
+  return (
+    <BoardAskCardView
+      brief=""
+      editable={false}
+      life={life}
+      mark={mark}
+      onBoard={opens}
+      onBrief={() => {}}
+      onNotNow={() => {}}
+      onOpenTask={opens === null ? undefined : openBeside(threadRef, opens)}
+      onPut={() => {}}
+      onTitle={() => {}}
+      press={<TaskCardPress onOpenChange={task.onOpenChange} row={row} take={place.take} />}
+      putBy={{ kind: "origin", origin: row.origin }}
+      question={
+        task.question === null
+          ? null
+          : { asker: holder ?? "Its Mate", question: task.question, answer: task.answer }
+      }
+      ready={false}
+      requestId={`put:${taskId}`}
+      state={{ kind: "done", words: "", told: null }}
+      title={row.title}
+    />
+  );
+}
+
+/**
+ * A Board task's card in a conversation of the Mate in `environmentId`: the Mate, its application,
+ * the task as the Board follows it and opens beside, and the card's Take into this conversation's
+ * Mate where the Board offers that (its `takeInto`, the one rule its rows read too).
+ */
+function useTaskCardPlace(
+  environmentId: Parameters<typeof openBeside>[0]["environmentId"],
+  taskId: string | null,
+) {
+  const mate = useKnownMate(environmentId);
+  const location = useMateOfEnvironment(environmentId);
+  const mateProjectId = location?.projectId ?? mate?.projectId;
+  const appId = useMateRow(mateProjectId).application?.id ?? null;
+  const writes = useBoardTaskWrites(appId);
+  const task = useFollowedTask(appId, taskId);
+  const opens = taskBeside(appId, taskId);
+  const offers = useBoardOffers(appId);
+  const faces = useMateFaces();
+  const take =
+    writes !== null &&
+    taskId !== null &&
+    mateProjectId !== undefined &&
+    (offers?.tasks?.[taskId]?.takeInto ?? []).includes(mateProjectId)
+      ? () => writes.take(taskId, mateProjectId)
+      : null;
+  return { mate, location, mateProjectId, appId, writes, task, opens, faces, take };
+}
+
+/**
+ * The task's face on its card once the Board holds it (`proposal` `null`): its row, its life, the
+ * lead mark of the Mate that has it and that Mate's name.
+ */
+function useTaskCardFace(
+  place: ReturnType<typeof useTaskCardPlace>,
+  proposal: TaskProposal | null,
+) {
+  const row = proposal === null ? (place.task?.row ?? null) : null;
+  const holderFace = row?.holder == null ? undefined : place.faces.get(row.holder.projectId);
+  const { life, state, holder, holderWords } = useTaskLife(row, holderFace, proposal);
+  const mark = (
+    <TaskLeadMark
+      board="mark"
+      face={holderFace}
+      holderWords={holderWords}
+      row={row}
+      size={20}
+      state={state}
+    />
+  );
+  return { row, life, mark, holder };
+}
+
+/** The card's one press on the Board: Take where offered, else Review where its change waits. */
+function TaskCardPress({
+  take,
+  row,
+  onOpenChange,
+}: {
+  readonly take: (() => Promise<unknown>) | null;
+  readonly row: BoardRow | null;
+  readonly onOpenChange: ((href: string) => void) | undefined;
+}) {
+  const [taking, setTaking] = useState(false);
+  if (take !== null)
+    return (
+      <Button
+        disabled={taking}
+        onClick={() => {
+          setTaking(true);
+          void take().finally(() => setTaking(false));
+        }}
+        size="md"
+        variant="secondary"
+      >
+        Take
+      </Button>
+    );
+  return row === null ? null : <ReviewPress onOpenChange={onOpenChange} row={row} />;
 }
 
 /**

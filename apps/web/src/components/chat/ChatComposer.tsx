@@ -202,7 +202,9 @@ import { getComposerPromptInjectionState, getComposerProviderState } from "./com
 import { getTraitsSectionVisibility } from "./TraitsPicker";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterPrimaryActions";
 import { ComposerAttachFilesButton } from "./ComposerAttachFilesButton";
-import { ComposerPutOnBoardButton } from "./ComposerPutOnBoardButton";
+import { ComposerModeChip } from "./ComposerModeChip";
+import { ANY_MATE_NORMAL, type ComposerMode, type ComposerTaskChoice } from "~/zerops/composerTask";
+import { type ComposerBoardTask, useComposerTaskPut } from "~/zerops/useComposerTask";
 import { ComposerVaultAddButton, useComposerVaultKeys } from "../zerops/vault/ComposerVaultAdd";
 import { ComposerFullScreenToggle } from "./ComposerFullScreenToggle";
 import { ComposerQuestionAttachments } from "./ComposerQuestionAttachments";
@@ -226,6 +228,7 @@ import {
 import { ComposerPromptLengthValidation } from "./ComposerPromptLengthValidation";
 import { ComposerCommandMenuLayer } from "./ComposerCommandMenuLayer";
 import { Button } from "../ui/button";
+import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { toastManager } from "~/lib/toasts";
 import { CircleAlertIcon } from "lucide-react";
 import { providerAvailability, providerNameOf } from "./providerAvailability.logic";
@@ -257,6 +260,7 @@ import {
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import type { ReviewCommentContext } from "../../reviewCommentContext";
 import { Text } from "~/components/ui/text";
+import { Textarea } from "~/components/ui/textarea";
 
 /** Stable empty skills and commands while no provider is selected, so the menu items keep their identity. */
 const NO_PROVIDER_SKILLS: ServerProvider["skills"] = [];
@@ -405,10 +409,11 @@ interface ChatComposerProps {
   /** Mate's own /mcp: opens the conversation's Tools; nothing is sent. */
   onMcpCommand?: (() => void) | undefined;
   /**
-   * The conversation's Mate may put work on its application's Board: Send's split menu offers Put
-   * on board, and `/board` does the same (`boardCommandWords`).
+   * The conversation's Mate may put work on its application's Board (never a Reader's): the mode
+   * chip offers a task (`~/zerops/composerTask`), and `/board` asks the Mate to write one
+   * (`boardCommandWords`). Absent or `null`: Chat alone.
    */
-  boardOffered?: boolean | undefined;
+  boardTask?: ComposerBoardTask | null | undefined;
   /** The composer's environment is not connected: nothing can be sent. */
   environmentUnavailable: boolean;
 
@@ -1241,7 +1246,81 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
 
   const mcpCommandOffered = props.onMcpCommand !== undefined;
-  const boardOffered = props.boardOffered === true;
+  const boardTask = props.boardTask ?? null;
+  const boardOffered = boardTask !== null;
+  // The composer's mode (`~/zerops/composerTask`): Chat wherever no task may be put. The words typed
+  // stay in the one editor, so they carry between modes.
+  const [chosenMode, setComposerMode] = useState<ComposerMode>("chat");
+  // A question waiting on the person takes the composer: its answer is never a task.
+  const composerMode: ComposerMode =
+    boardOffered && activePendingProgress === null ? chosenMode : "chat";
+  const [taskChoice, setTaskChoice] = useState<ComposerTaskChoice>(ANY_MATE_NORMAL);
+  const [taskTitle, setTaskTitle] = useState("");
+  const [taskRefusal, setTaskRefusal] = useState<string | null>(null);
+  // The card a manual put is recorded and sent under: one per task, so a second press or a Try
+  // again after a lost answer is the same put and HQ makes one task.
+  const [taskCard, setTaskCard] = useState(() => randomUUID());
+  const taskWrites = useComposerTaskPut(boardTask?.appId ?? null, taskCard);
+  const taskPut = taskWrites.put;
+  // What stops a manual put, or what became of the last press: said over the toolbar.
+  const manualPutTrouble =
+    taskRefusal ??
+    (taskPut.kind === "failed"
+      ? taskPut.words
+      : taskPut.kind === "unresolved"
+        ? "HQ may have it already. Put on board again: it makes no second task."
+        : null);
+  const leaveTaskMode = useCallback(() => {
+    setComposerMode("chat");
+    setTaskChoice(ANY_MATE_NORMAL);
+    setTaskTitle("");
+    setTaskRefusal(null);
+  }, []);
+  // A manual task's put: its title and the text as the brief, with the text's pictures, from this
+  // conversation, and no Mate turn. Put, the composer is empty and back in Chat; its trace card
+  // stands in the conversation from HQ's Board.
+  const putManualTask = useCallback(async () => {
+    if (boardTask === null || !taskWrites.ready || activeThreadId === null) return;
+    if (taskPut.kind === "working") return;
+    const draft = promptRef.current;
+    const images = composerImagesRef.current;
+    const put = taskWrites.check({
+      title: taskTitle,
+      draft,
+      pictures: images,
+      from: { mateProjectId: boardTask.mateProjectId, conversationId: activeThreadId },
+      choice: taskChoice,
+    });
+    if (put.kind === "blocked") {
+      setTaskRefusal(put.reason);
+      return;
+    }
+    setTaskRefusal(null);
+    const made = await taskWrites.send(
+      put.request,
+      images.map((image) => image.file),
+    );
+    if (made === null) return;
+    clearComposerDraftPromptAndImages(composerDraftTarget);
+    promptRef.current = "";
+    setComposerCursor(0);
+    resetComposerTrigger(null);
+    setTaskCard(randomUUID());
+    leaveTaskMode();
+  }, [
+    activeThreadId,
+    boardTask,
+    clearComposerDraftPromptAndImages,
+    composerDraftTarget,
+    composerImagesRef,
+    leaveTaskMode,
+    promptRef,
+    resetComposerTrigger,
+    taskChoice,
+    taskPut.kind,
+    taskTitle,
+    taskWrites,
+  ]);
   const composerMenuItems = useComposerMenuItems({
     composerTrigger,
     mentionCrewmates,
@@ -2510,7 +2589,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           })
         : null;
     if (submissionIntent) {
-      submitComposer(undefined, submissionIntent);
+      submitInMode(undefined, submissionIntent);
       return true;
     }
     return false;
@@ -2825,16 +2904,28 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const handleInterruptPrimaryAction = useCallback(() => {
     void onInterrupt();
   }, [onInterrupt]);
-  // Send's Put on board: the draft goes as `/board <words>`, the same send `/board` makes.
-  const handlePutOnBoard = useCallback(() => {
-    const draft = promptRef.current;
-    if (boardCommandWords(draft) === null)
-      applyPromptReplacement(0, draft.length, withBoardCommand(draft), {
-        expectedText: draft,
-        focusEditorAfterReplace: false,
-      });
-    submitComposer();
-  }, [applyPromptReplacement, promptRef, submitComposer]);
+  // Send by the composer's mode: Chat sends; a task Moss writes goes as `/board <words>`, the
+  // same send `/board` makes, and the composer is back in Chat; a manual task is put through HQ.
+  const submitInMode = useCallback(
+    (event?: { preventDefault: () => void }, intent?: ComposerSubmissionIntent) => {
+      if (composerMode === "manual") {
+        event?.preventDefault();
+        void putManualTask();
+        return;
+      }
+      if (composerMode === "auto") {
+        const draft = promptRef.current;
+        if (boardCommandWords(draft) === null)
+          applyPromptReplacement(0, draft.length, withBoardCommand(draft), {
+            expectedText: draft,
+            focusEditorAfterReplace: false,
+          });
+        leaveTaskMode();
+      }
+      submitComposer(event, intent);
+    },
+    [applyPromptReplacement, composerMode, leaveTaskMode, promptRef, putManualTask, submitComposer],
+  );
   const scheduleComposerCollapseCheck = useCallback(() => {
     const folds = (focusWithin: boolean) =>
       composerFoldsOnBlur({
@@ -3087,7 +3178,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     <>
       <form
         ref={composerFormRef}
-        onSubmit={submitComposer}
+        onSubmit={submitInMode}
         onFocusCapture={(event) => {
           const activeElement = event.target;
           if (
@@ -3278,6 +3369,32 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   />
                 )}
 
+                {composerMode === "manual" ? (
+                  <Text render={<div />} variant="headline">
+                    <Textarea
+                      aria-label="Title"
+                      autoComplete="off"
+                      data-chat-composer-task-title=""
+                      disabled={taskPut.kind === "working"}
+                      maxLength={taskWrites.titleMax}
+                      onChange={(event) => {
+                        setTaskRefusal(null);
+                        // A title is one line: a pasted line break is a space.
+                        setTaskTitle(event.target.value.replace(/\s*[\r\n]+\s*/g, " "));
+                      }}
+                      onKeyDown={(event) => {
+                        // Enter in the title goes on to the text.
+                        if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                        event.preventDefault();
+                        composerEditorRef.current?.focusAtEnd();
+                      }}
+                      placeholder="Title"
+                      rows={1}
+                      size="title"
+                      value={taskTitle}
+                    />
+                  </Text>
+                ) : null}
                 <div className="relative">
                   <ComposerVaultKeysContext value={vaultKeys}>
                     <ComposerEditorOnWords
@@ -3311,7 +3428,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       onChange={onPromptChange}
                       onCommandKeyDown={onComposerCommandKey}
                       onPaste={onComposerPaste}
-                      placeholder={promptFieldWords}
+                      placeholder={
+                        composerMode === "auto" && boardTask !== null
+                          ? `What you want, in your words. ${boardTask.mateName} writes the task.`
+                          : composerMode === "manual"
+                            ? "Exactly what should be done"
+                            : promptFieldWords
+                      }
                       disabled={composerInputClosed("editor", {
                         connecting: false,
                         projectMissing: projectSelectionRequired,
@@ -3345,6 +3468,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               <ComposerPromptLengthValidation
                 message={providerInputSubmissionError ?? composerSubmissionError}
               />
+              {composerMode === "manual" && manualPutTrouble !== null ? (
+                <Failure
+                  className="mx-3 mb-2 sm:mx-4"
+                  cause={manualPutTrouble}
+                  role="alert"
+                  size="line"
+                />
+              ) : null}
               {/* What stops the agent taking a message is the composer's own to say (S6): the
                   model control's dot names it, and this line says why sending waits. Where the
                   Mate's admission holds the send, its own notice says why, once. */}
@@ -3385,7 +3516,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   )}
                 >
                   <div
-                    className="-m-1 -ms-3.5 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto p-1 ps-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    className={cn(
+                      "-m-1 -ms-3.5 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto p-1 ps-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+                      // On a phone the toolbar holds the paperclip, the mode chip and send alone.
+                      boardOffered && "max-sm:hidden",
+                    )}
                     data-composer-persona-controls={personaControl === null ? undefined : ""}
                   >
                     {crewRunsOn !== undefined ? (
@@ -3507,12 +3642,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     data-chat-composer-primary-actions-compact={
                       isComposerPrimaryActionsCompact ? "true" : "false"
                     }
-                    className="flex shrink-0 flex-nowrap items-center justify-end gap-2"
+                    className={cn(
+                      "flex shrink-0 flex-nowrap items-center justify-end gap-2",
+                      boardOffered && "max-sm:flex-1",
+                    )}
                   >
-                    <ComposerVaultAddButton
-                      environmentId={environmentId}
-                      onAdded={insertVaultKey}
-                    />
+                    <span className={cn("contents", boardOffered && "max-sm:hidden")}>
+                      <ComposerVaultAddButton
+                        environmentId={environmentId}
+                        onAdded={insertVaultKey}
+                      />
+                    </span>
                     <ComposerAttachFilesButton
                       disabled={composerInputClosed("paperclip", {
                         connecting: false,
@@ -3523,47 +3663,80 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       onFiles={attachComposerFiles}
                       onPicking={onComposerFilePicking}
                     />
-                    {boardOffered ? (
-                      <ComposerPutOnBoardButton
-                        disabled={!hasSendableContent || isSendBusy || heldSend !== null}
-                        onPress={handlePutOnBoard}
-                      />
-                    ) : null}
+                    {boardTask === null || activePendingProgress !== null ? null : (
+                      <>
+                        <ComposerModeChip
+                          choice={taskChoice}
+                          disabled={taskPut.kind === "working"}
+                          mateName={boardTask.mateName}
+                          mode={composerMode}
+                          onChoice={setTaskChoice}
+                          onMode={(mode) => {
+                            setTaskRefusal(null);
+                            if (mode === "chat") leaveTaskMode();
+                            else setComposerMode(mode);
+                          }}
+                          takers={boardTask.takers}
+                        />
+                        <span aria-hidden="true" className="flex-1 sm:hidden" />
+                      </>
+                    )}
                     {showMobilePendingAnswerActions ? null : inlineTasksBadge}
                     {showMobilePendingAnswerActions ? null : inlineStashBadge}
-                    <ComposerFooterPrimaryActions
-                      compact={isComposerPrimaryActionsCompact}
-                      activeContextWindow={activeContextWindow}
-                      autoCompactSetting={
-                        props.activeThreadShell?.crew
-                          ? "crew.yaml → members → context"
-                          : threadDriver === "claudeAgent"
-                            ? "Settings → Providers → Claude"
-                            : null
-                      }
-                      reserveContextWindowMeter={reserveContextWindowMeter}
-                      activeThreadModelDisplayName={activeThreadModelDisplayName}
-                      pendingAction={pendingPrimaryAction}
-                      isRunning={phase === "running"}
-                      backgroundWork={phase === "running" ? null : backgroundWork}
-                      stopping={stopping ?? false}
-                      isSendBusy={isSendBusy || heldSend !== null}
-                      sendDisabledReason={sendDisabledReason}
-                      sendHint={sendHint}
-                      away={away}
-                      unavailableAgentName={unavailableAgentName}
-                      isPreparingWorktree={isPreparingWorktree}
-                      hasSendableContent={hasSendableContent}
-                      preserveComposerFocusOnPointerDown={isMobileViewport}
-                      onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
-                      onInterrupt={handleInterruptPrimaryAction}
-                      compactDisabled={compactDisabled || noProviderAvailable || isSendBusy}
-                      compactDisabledReason={resolvedCompactDisabledReason}
-                      onStartFresh={onStartFresh}
-                      {...(compactCommandAvailable
-                        ? { onCompactContext: compactThreadContext }
-                        : {})}
-                    />
+                    {composerMode === "chat" ? null : (
+                      <Button
+                        data-chat-composer-put={composerMode}
+                        disabled={
+                          !hasSendableContent ||
+                          taskPut.kind === "working" ||
+                          (composerMode === "manual"
+                            ? !taskWrites.ready || taskTitle.trim() === ""
+                            : isSendBusy || heldSend !== null)
+                        }
+                        // The caret stays where it was in the text.
+                        onPointerDown={(event) => event.preventDefault()}
+                        size="sm"
+                        type="submit"
+                        variant="primary"
+                      >
+                        {NEED_WORDS.putOnBoard}
+                      </Button>
+                    )}
+                    {composerMode !== "chat" && phase !== "running" ? null : (
+                      <ComposerFooterPrimaryActions
+                        compact={isComposerPrimaryActionsCompact}
+                        activeContextWindow={activeContextWindow}
+                        autoCompactSetting={
+                          props.activeThreadShell?.crew
+                            ? "crew.yaml → members → context"
+                            : threadDriver === "claudeAgent"
+                              ? "Settings → Providers → Claude"
+                              : null
+                        }
+                        reserveContextWindowMeter={reserveContextWindowMeter}
+                        activeThreadModelDisplayName={activeThreadModelDisplayName}
+                        pendingAction={pendingPrimaryAction}
+                        isRunning={phase === "running"}
+                        backgroundWork={phase === "running" ? null : backgroundWork}
+                        stopping={stopping ?? false}
+                        isSendBusy={isSendBusy || heldSend !== null}
+                        sendDisabledReason={sendDisabledReason}
+                        sendHint={sendHint}
+                        away={away}
+                        unavailableAgentName={unavailableAgentName}
+                        isPreparingWorktree={isPreparingWorktree}
+                        hasSendableContent={hasSendableContent}
+                        preserveComposerFocusOnPointerDown={isMobileViewport}
+                        onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
+                        onInterrupt={handleInterruptPrimaryAction}
+                        compactDisabled={compactDisabled || noProviderAvailable || isSendBusy}
+                        compactDisabledReason={resolvedCompactDisabledReason}
+                        onStartFresh={onStartFresh}
+                        {...(compactCommandAvailable
+                          ? { onCompactContext: compactThreadContext }
+                          : {})}
+                      />
+                    )}
                   </div>
                 </div>
               )}

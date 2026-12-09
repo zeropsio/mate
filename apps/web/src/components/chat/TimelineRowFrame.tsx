@@ -20,6 +20,7 @@ import {
 } from "react";
 import { wordsJustStood } from "./wordsLanding";
 import { ProposedPlanTimelineRow, OperationTimelineRow, AskTimelineRow } from "./TimelineAskRows";
+import { BoardPutCard } from "../zerops/board/BoardAskCardContainer";
 import {
   TaskCardTimelineRow,
   ErrorTimelineRow,
@@ -460,6 +461,12 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
       {row.kind === "draftless-work" ? <DraftlessWorkRow row={row} /> : null}
       {row.kind === "builder-piece" ? <BuilderPieceRow row={row} /> : null}
       {row.kind === "crew-run" ? <CrewRunRow row={row} /> : null}
+      {/* A task the person put from here as written: its trace card, where it was put. */}
+      {row.kind === "board-put" && ctx.threadRef !== null ? (
+        <div className="min-w-0 py-0.5 empty:hidden" data-board-put={row.taskId}>
+          <BoardPutCard taskId={row.taskId} threadRef={ctx.threadRef} />
+        </div>
+      ) : null}
       {row.kind === "page" ? <PageTimelineRow row={row} /> : null}
       {row.kind === "vault-request" ||
       row.kind === "origin-request" ||

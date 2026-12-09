@@ -1,0 +1,177 @@
+/**
+ * The composer's task entry (concept r3, d_40080219ab812273e84757b524c9d631): one mode chip whose
+ * menu holds Chat and the two ways a task reaches the application's Board, each with its one line.
+ *
+ * - **Chat**: a message to the Mate, as always.
+ * - **Task: Moss writes it** (`auto`): the words go as the person's message marked for the Board
+ *   (`/board`, `PUT_ON_BOARD_NOTE`); the Mate reads the conversation and the code and proposes the
+ *   whole task through `zerops_board_propose`, whose card puts it.
+ * - **Task: exactly as I write it** (`manual`): a title line over the text; Put on board is the
+ *   person's own put through HQ, from this conversation, and runs no Mate turn. In this mode the
+ *   menu also holds who takes it (any Mate, or one of the application's Mates) and Urgent.
+ *
+ * Offered only where the conversation's Mate may put on its Board (`boardOffers.putFrom`, never a
+ * Reader's); elsewhere the composer is Chat alone.
+ */
+import type { HqPutTaskRequest } from "@t3tools/shared/hqIntake";
+import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
+
+import type { BoardFace } from "./useBoardTasks";
+
+export type ComposerMode = "chat" | "auto" | "manual";
+
+/** Who takes a manual task and whether it goes first: the menu's lower part. */
+export interface ComposerTaskChoice {
+  /** The Mate that takes it, by project id; `null`: any Mate. */
+  readonly forMate: string | null;
+  readonly urgent: boolean;
+}
+
+export const ANY_MATE_NORMAL: ComposerTaskChoice = { forMate: null, urgent: false };
+
+/** One Mate a manual task may be for: its project id and its face in the menu. */
+export interface ComposerTaskTaker {
+  readonly projectId: string;
+  readonly face: BoardFace;
+}
+
+/** One entry of the mode menu: its name and its one line, the Mate named in it. */
+export interface ComposerModeEntry {
+  readonly mode: ComposerMode;
+  readonly label: string;
+  readonly line: string;
+}
+
+export function composerModeEntries(mateName: string): ReadonlyArray<ComposerModeEntry> {
+  return [
+    { mode: "chat", label: "Chat", line: `Talk with ${mateName}.` },
+    {
+      mode: "auto",
+      label: `Task: ${mateName} writes it`,
+      line: `Say what you want; ${mateName} reads this conversation and the code and writes the whole task for the Board.`,
+    },
+    {
+      mode: "manual",
+      label: "Task: exactly as I write it",
+      line: "Goes on the Board as written, no analysis.",
+    },
+  ];
+}
+
+/**
+ * What the chip says and the menu holds in `mode`: the chip's words, whether the taker and Urgent
+ * stand in the menu (a manual task's own choices), and the taker and Urgent the chip names because
+ * they are not the default. The words the person sent in `auto` carry no taker: the Mate's proposal
+ * has no field for one (`zerops_board_propose`).
+ */
+export function composerModeChip(
+  mode: ComposerMode,
+  mateName: string,
+  choice: ComposerTaskChoice,
+): {
+  readonly label: string;
+  readonly taskChoices: boolean;
+  readonly forMate: string | null;
+  readonly urgent: boolean;
+} {
+  switch (mode) {
+    case "chat":
+      return { label: "Chat", taskChoices: false, forMate: null, urgent: false };
+    case "auto":
+      return {
+        label: `Task · ${mateName} writes it`,
+        taskChoices: false,
+        forMate: null,
+        urgent: false,
+      };
+    case "manual":
+      return {
+        label: "Task · as written",
+        taskChoices: true,
+        forMate: choice.forMate,
+        urgent: choice.urgent,
+      };
+  }
+}
+
+/**
+ * A manual task's put from conversation `from`: its title and the brief it sends, the taker and
+ * Urgent where chosen; or why it cannot go yet. The title is one line HQ keeps whole; the brief is
+ * counted with its pictures (`briefOverBy` gives `over`).
+ */
+export function manualTaskPut(input: {
+  readonly title: string;
+  readonly brief: string;
+  /** How many characters the brief runs past what HQ keeps, its pictures counted. */
+  readonly over: number;
+  readonly from: { readonly mateProjectId: string; readonly conversationId: string };
+  readonly choice: ComposerTaskChoice;
+}):
+  | { readonly kind: "ready"; readonly request: HqPutTaskRequest }
+  | { readonly kind: "blocked"; readonly reason: string } {
+  const title = input.title.replace(/\s+/g, " ").trim();
+  const brief = input.brief.trim();
+  if (title === "") return { kind: "blocked", reason: "Give the task a title." };
+  if (title.length > BOARD_TITLE_MAX)
+    return {
+      kind: "blocked",
+      reason: `The title holds ${String(BOARD_TITLE_MAX)} characters.`,
+    };
+  if (brief === "") return { kind: "blocked", reason: "Say what should be done." };
+  if (input.over > 0)
+    return {
+      kind: "blocked",
+      reason: `${input.over.toLocaleString("en")} characters past the ${BOARD_BRIEF_MAX.toLocaleString("en")} a brief holds.`,
+    };
+  return {
+    kind: "ready",
+    request: {
+      title,
+      brief,
+      from: { mateProjectId: input.from.mateProjectId, conversationId: input.from.conversationId },
+      ...(input.choice.forMate === null ? {} : { forMate: input.choice.forMate }),
+      ...(input.choice.urgent ? { urgent: true } : {}),
+    },
+  };
+}
+
+/** A task put from this conversation by the person as written: its trace card's place. */
+export interface BoardPutHere {
+  readonly taskId: string;
+  readonly createdAt: string;
+}
+
+/** What a trace card needs of a Board task: its id, when it was put, and where it came from. */
+interface PutTask {
+  readonly id: string;
+  readonly createdAt: string;
+  readonly source?:
+    | {
+        readonly kind: string;
+        readonly mateProjectId?: string | undefined;
+        readonly conversationId?: string | undefined;
+      }
+    | null
+    | undefined;
+}
+
+/**
+ * The tasks HQ's Board holds that were put from conversation `here` and that no board ask of the
+ * conversation put (that ask's card follows its task already): each one's trace card, oldest first.
+ */
+export function boardPutsHere(
+  tasks: ReadonlyArray<PutTask>,
+  here: { readonly mateProjectId: string; readonly conversationId: string },
+  asked: ReadonlySet<string>,
+): ReadonlyArray<BoardPutHere> {
+  return tasks
+    .filter(
+      (task) =>
+        task.source?.kind === "conversation" &&
+        task.source.mateProjectId === here.mateProjectId &&
+        task.source.conversationId === here.conversationId &&
+        !asked.has(task.id),
+    )
+    .map((task) => ({ taskId: task.id, createdAt: task.createdAt }))
+    .toSorted((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+}
