@@ -26,7 +26,7 @@ const settled = (overrides: Partial<ZeropsOperation>): ZeropsOperation => ({
 
 // witness: apps/web/src/components/zerops/operation/drawnClosing.ts | return reason !== undefined && said(reason.split("\n")[0] ?? "") === words ? undefined : closing; → return closing;
 it("MN556: An operation's card says under its body only what its head and its body do not: no closing that is its state's word alone or the reason its explanation already draws; breaks: a failed card reads its reason twice, once under its steps and again as its closing", () => {
-  const reason = "serviceStackCreateFailed: the project's disk quota is used up";
+  const reason = "The project's disk quota is used up.";
   expect(
     drawnClosing(
       settled({

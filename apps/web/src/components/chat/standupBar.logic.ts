@@ -1,8 +1,9 @@
 /**
  * A stand-up call's row, from where its environment stands
  * (`@t3tools/client-runtime/zerops/activity/standupReading`): the mark of
- * where its services stand, the build that runs in the Zerops GUI's words —
- * or how many run, when several do — and how many are up, of how many. The
+ * where its services stand, which service builds — or how many, when several
+ * do; its step in the Zerops GUI's words is its row's — and how many are up,
+ * of how many. The
  * run's clock is the now line's (K3): the row counts services, not time.
  */
 import type {
@@ -26,7 +27,7 @@ function words(reading: StandupReading): string {
   const building = reading.rows.filter((row) => row.state === "building");
   const [only] = building;
   if (building.length === 1 && only !== undefined) {
-    return `${only.hostname}: ${only.sentence ?? "Building"}`;
+    return `Building ${only.hostname}`;
   }
   if (building.length > 1) return `${building.length} building`;
   const failed = reading.rows.filter((row) => row.state === "failed");

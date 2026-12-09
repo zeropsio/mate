@@ -197,8 +197,8 @@ const IMPORT_ONE_FAILED: ZeropsOperation = {
   kicker: "Import · appdev, appstage",
   voice: "Creating appdev, appstage.",
   statusWord: "Import failed",
-  closing: "serviceStackCreateFailed: the project's disk quota is used up",
-  explanation: { reason: "serviceStackCreateFailed: the project's disk quota is used up" },
+  closing: "The project's disk quota is used up.",
+  explanation: { reason: "The project's disk quota is used up." },
   target: { hostname: "appdev" },
   steps: [
     {
@@ -206,7 +206,7 @@ const IMPORT_ONE_FAILED: ZeropsOperation = {
       label: "Nova's workspace",
       state: "failed",
       stateLabel: "Failed",
-      note: "serviceStackCreateFailed: the project's disk quota is used up",
+      note: "The project's disk quota is used up.",
     },
     { id: "appstage", label: "Nova's preview", state: "done", stateLabel: "Done" },
   ],
@@ -883,7 +883,7 @@ function standupOp(key: string, subject: "development" | "stage"): ZeropsOperati
     key,
     kind: "standup",
     phase: "running",
-    anchorAt: ago(420),
+    anchorAt: ago(136),
     anchorActivityId: key,
     turnId: "turn-1",
     subject,
@@ -961,11 +961,11 @@ const STANDUP_STATES: ReadonlyArray<{
     subject: "development",
     rows: [
       ...DEV_AROUND,
-      { hostname: "apidev", state: "up", startedAt: ago(400), endedAt: ago(90) },
+      { hostname: "apidev", state: "up", startedAt: ago(130), endedAt: ago(40) },
       {
         hostname: "shopdev",
         state: "building",
-        startedAt: ago(80),
+        startedAt: ago(38),
         sentence: "Running build commands from zerops.yml",
       },
     ],
@@ -975,8 +975,8 @@ const STANDUP_STATES: ReadonlyArray<{
     subject: "development",
     rows: [
       ...DEV_AROUND,
-      { hostname: "apidev", state: "up", startedAt: ago(400), endedAt: ago(90) },
-      { hostname: "shopdev", state: "up", startedAt: ago(398), endedAt: ago(4) },
+      { hostname: "apidev", state: "up", startedAt: ago(130), endedAt: ago(40) },
+      { hostname: "shopdev", state: "up", startedAt: ago(128), endedAt: ago(4) },
     ],
   },
   {
@@ -984,8 +984,8 @@ const STANDUP_STATES: ReadonlyArray<{
     subject: "stage",
     rows: [
       ...STAGE_AROUND,
-      { hostname: "apistage", state: "failed", startedAt: ago(400), endedAt: ago(200) },
-      { hostname: "shopstage", state: "building", startedAt: ago(150) },
+      { hostname: "apistage", state: "failed", startedAt: ago(130), endedAt: ago(70) },
+      { hostname: "shopstage", state: "building", startedAt: ago(126) },
     ],
   },
 ];
@@ -1001,6 +1001,8 @@ function StandupStates() {
         label="Standing up"
         note="A stand-up call's row: the mark of where its services stand, the build that runs, how many are up."
       >
+        {/* While the Mate waits on its call, the stand-up is the now line alone: the tray takes
+            only one whose call returned while its builds run on (`deriveDock`). */}
         {STANDUP_STATES.map((state, index) => {
           const operation = standupOp(`op:standup-${index}`, state.subject);
           return (
@@ -1014,17 +1016,27 @@ function StandupStates() {
                     now: { kind: "operation", operation },
                   })}
                 />
-                <ConversationWorking
-                  dock={{ ...EMPTY_DOCK, operations: [operation] }}
-                  environmentId={null}
-                  incidents={[]}
-                  onOpenAgents={() => undefined}
-                  threadRef={null}
-                />
               </Card>
             </div>
           );
         })}
+        <div className="grid gap-1" data-standup-state="returned">
+          <p className="text-muted-foreground text-caption">
+            Its call returned while one builds: the tray's row
+          </p>
+          <Card>
+            <ConversationWorking
+              dock={{
+                ...EMPTY_DOCK,
+                operations: [{ ...standupOp("op:standup-1", "development"), returnedAt: ago(60) }],
+              }}
+              environmentId={null}
+              incidents={[]}
+              onOpenAgents={() => undefined}
+              threadRef={null}
+            />
+          </Card>
+        </div>
         <RelayedStandup />
       </State>
     </StandupReadings>
