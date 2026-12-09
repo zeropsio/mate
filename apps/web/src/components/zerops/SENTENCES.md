@@ -1,4 +1,4 @@
-next: MN558
+next: MN559
 
 - MN546 — Production's next release says it didn't go live only where HQ says the last release ended without landing, as the menu's chip reads it; breaks: the place page's Next release says didn't go live, with See why, beside a menu and Overview that say nothing failed, or says ready to release where HQ says the last one failed
 - MN529 — A menu row offers its project's page wherever it stands for its project (a group's head, a project with no Mate, a project's only Mate) and its Mate's settings wherever HQ lists the Mate and the reader may open it, so a project's only Mate offers both; breaks: a project's only Mate's row drops its project's page for its Mate's settings, or a Mate's row offers settings it cannot open
@@ -325,3 +325,4 @@ next: MN558
 - MN547 — The Stage sheet names the services and running copies the project's Stage setup file makes, and its button waits while another setup runs on the application; breaks: a press HQ refuses with operation_in_flight is offered, or the sheet counts copies the Stage does not run
 - MN548 — Where HQ asks the reader for a change's next step, every surface that draws the change's phase — the menu row, the pill, the Board row and the chat card's stop — puts the one waits-on-you mark on its phase glyph, from HQ's ask alone; the same change waiting on someone else wears no mark; breaks: a surface draws the reader's turn without the mark, as the Board's Ready to accept row did, or marks a change HQ asks someone else about
 - MN556 — An operation's card says under its body only what its head and its body do not: no closing that is its state's word alone or the reason its explanation already draws; breaks: a failed card reads its reason twice, once under its steps and again as its closing
+- MN558 — Access set on several of an application's projects at once is the application's, never production's because the project the proposal names is; access to production alone stays production's; breaks: granting someone the whole application reads "In production" with the red press of a production change

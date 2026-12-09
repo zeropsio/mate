@@ -1,5 +1,7 @@
 import { expect, it } from "vite-plus/test";
-import { proposalCardStage } from "./proposal/proposal.logic.ts";
+import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
+
+import { proposalAskWhere, proposalCardStage } from "./proposal/proposal.logic.ts";
 
 const at = "2026-11-23T10:00:00.000Z";
 
@@ -21,4 +23,28 @@ it("MN34: An approval HQ carries out reads running in every tab from the press u
       standing,
       stage: proposalCardStage({ kind, decision, runningHere, sending }),
     }).toEqual({ standing, stage });
+});
+
+const access = (projects: ReadonlyArray<string>): ZeropsProposal => ({
+  id: "access",
+  kind: "access.set",
+  summary: "Access to Shop Front: Dana full access",
+  reason: "Dana starts on the app today.",
+  projectId: "p-prod",
+  projectName: "Shop Front",
+  params: {
+    projects: projects.map((name, index) => ({ id: `p-${index}`, name })),
+    people: [{ person: "Dana", level: "full" }],
+  },
+});
+
+// witness: apps/web/src/components/zerops/proposal/proposal.logic.ts | if (proposal.kind === "access.set" && spansApplication(proposal)) → if (false)
+it("MN558: Access set on several of an application's projects at once is the application's, never production's because the project the proposal names is; access to production alone stays production's; breaks: granting someone the whole application reads \"In production\" with the red press of a production change", () => {
+  expect(
+    proposalAskWhere(access(["Shop Front - production", "Shop Front - stage"]), "production", null)
+      ?.scope,
+  ).toBe("project");
+  expect(proposalAskWhere(access(["Shop Front - production"]), "production", null)?.scope).toBe(
+    "production",
+  );
 });

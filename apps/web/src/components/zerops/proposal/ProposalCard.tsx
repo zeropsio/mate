@@ -13,7 +13,7 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { CheckIcon, ChevronRightIcon, CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
 
-import { namesWords } from "../../ask/ask.logic";
+import { isProduction, namesWords } from "../../ask/ask.logic";
 import { AskCard, AskFooter } from "../../ask/AskCard";
 import { MateMark } from "../../MateMark";
 import { DnsRecords } from "../addresses/DnsRecords";
@@ -220,8 +220,11 @@ export function ProposalCard(props: ProposalCardProps) {
         footer={
           <AskFooter
             action={action}
-            // Production carries the risk; stopping takes a service offline anywhere.
-            destructive={tier === "production" || proposal.kind === "service.stop"}
+            // Production carries the risk, where the ask acts on it (an application's access is no
+            // one environment's); stopping takes a service offline anywhere.
+            destructive={
+              (where !== null && isProduction(where)) || proposal.kind === "service.stop"
+            }
             // While its approval runs the presses stand, held, the main one saying what runs.
             main={main}
             state={state}

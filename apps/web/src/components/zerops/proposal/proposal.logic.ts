@@ -365,7 +365,7 @@ export function proposalWhere(proposal: ZeropsProposal): string | null {
       return `→ ${proposal.serviceName ?? "its service"} · port ${proposal.params.port}`;
     case "access.set":
       // An application's places are one place to the person: never its projects one by one.
-      return proposal.params.projects.length > 1
+      return spansApplication(proposal)
         ? `All of ${project ?? "the application"}: its environments and Mates`
         : (proposal.params.projects[0]?.name ?? project ?? null);
     case "mcp.add":
@@ -396,6 +396,11 @@ export function proposalRecipient<
 }
 
 type AccessProposal = Extract<ZeropsProposal, { kind: "access.set" }>;
+
+/** Access set on several of the application's projects at once: the whole application's. */
+function spansApplication(proposal: AccessProposal): boolean {
+  return proposal.params.projects.length > 1;
+}
 
 /** An organization member as the access card finds people among them. */
 export interface AccessMember {
@@ -661,6 +666,10 @@ export function proposalAskWhere(
   if (proposal.kind === "chief.message") return { scope: "otherMate", detail: "Your Chief" };
   if (proposal.kind === "release.offer") return { scope: "production", detail: null };
   const place = placeIn(proposal);
+  // Access over the application's projects together is no one environment's: never production's
+  // for the project the proposal happens to name.
+  if (proposal.kind === "access.set" && spansApplication(proposal))
+    return { scope: "project", detail: place };
   if (tier !== null) return { scope: tier, detail: place };
   if (proposal.projectId === home) return { scope: "mate", detail: place };
   return { scope: "project", detail: place };
