@@ -566,6 +566,41 @@ it("MN+1: A change on Production with no release attribution is listed under Liv
   expect(liveLane("v0.1.29")).toEqual([{ keys: [`${change.repo}#12`], note: undefined }]);
 });
 
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | item.row.liveSince === version.tag || → false ||
+it("MN+2: A live task whose change the Board does not list goes with the version its own Work says brought it live: a picked version holds the tasks HQ's Work on the task attributes to it; breaks: picking v0.4.2 over a Live lane of tasks says nothing on the Board went live with v0.4.2 although those tasks did", () => {
+  const mergedAt = "2026-12-01T10:00:00Z";
+  const live = (id: string, number: number, since: string | null): HqAppTask => ({
+    ...boardStageEvidence.stageTask,
+    id,
+    state: "merged",
+    endedAt: mergedAt,
+    change: { repo: "shop", number },
+    work: {
+      key: `c:shop:${String(number)}`,
+      title: "Work title",
+      state: "live",
+      stands: { stage: true, release: null, reason: null, liveIn: "v0.4.2", since },
+    },
+  });
+  const tasks = [live("70", 70, "v0.4.2"), live("69", 69, "v0.4.1"), live("68", 68, null)];
+  const board = {
+    state: "known",
+    board: boardOf(tasks, Date.parse(mergedAt), { released: () => "live" }),
+  } as const;
+  const sections = overviewSections({
+    changes: [],
+    reader: { userId: "dana", person: () => undefined, clock: (at) => at },
+  });
+  const versions = [{ tag: "v0.4.2" }, { tag: "v0.4.1" }];
+  const liveLane = (tag: string | null) =>
+    boardLanes(board, sections, new Set(), Date.parse(mergedAt), undefined, livePick(versions, tag))
+      .lanes.filter(({ id }) => id === "live")
+      .map(({ items, note }) => ({ keys: items.map(({ key }) => key), note }));
+  expect(liveLane(null)).toEqual([{ keys: ["70", "69", "68"], note: undefined }]);
+  expect(liveLane("v0.4.2")).toEqual([{ keys: ["70"], note: undefined }]);
+  expect(liveLane("v0.4.1")).toEqual([{ keys: ["69"], note: undefined }]);
+});
+
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | (repositories.get(row.pull.number)?.size ?? 0) > 1 → (repositories.get(row.pull.number)?.size ?? 0) > 2
 it("MN530: Where two changes on one Board share a number, each row names its repository beside the number, and a number only one repository has stays bare; breaks: the Merged lane shows #5 twice with nothing to tell the app's change from the docs' one", () => {
   const [, change] = literals.author;

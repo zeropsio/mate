@@ -262,6 +262,11 @@ export interface BoardRow {
   readonly answered: boolean;
   /** HQ's identities of the task's linked changes, including where its door links to GitHub. */
   readonly changeKeys?: ReadonlyArray<string> | undefined;
+  /**
+   * The landed release HQ's Work on the task says brought it live (`workLiveSince`); absent where
+   * HQ attributes it to none.
+   */
+  readonly liveSince?: string | undefined;
   /** Merged and waiting for production, its changes run on the stage, as HQ's positions say. */
   readonly onStage?: boolean | undefined;
   /**
@@ -675,6 +680,7 @@ export function boardOf(
     const changeKeys = (
       task.change === null ? (task.changes ?? []) : [task.change, ...(task.changes ?? [])]
     ).map(({ repo, number }) => lineChangeKey({ repository: repo, number }));
+    const liveSince = workLiveSince(task);
     const workedMs = now?.workedMs ?? task.workedMs;
     const time =
       lane === "queued"
@@ -737,6 +743,7 @@ export function boardOf(
       change,
       pullRequest: pullRequestLink(task.pullRequest),
       ...(changeKeys.length === 0 ? {} : { changeKeys }),
+      ...(liveSince === null ? {} : { liveSince }),
       ...(status === "unreleased" && context.onStage?.(task) === true ? { onStage: true } : {}),
       why:
         status === "failed" || status === "stopped" || status === "closed" || status === "done"
@@ -1078,17 +1085,20 @@ export function livePick(
 }
 
 /**
- * Whether `item` went live with the picked version, by HQ's Work answer on each change
- * (`stands.since`, `since` by `lineChangeKey`): its change did, or one of its task's. A change HQ
- * attributes to no release runs on Production under no version.
+ * Whether `item` went live with the picked version, by HQ's Work answer (`stands.since`): its
+ * change did (`since` by `lineChangeKey`), or its task's own Work did, or one of its changes the
+ * Board lists did. A change HQ attributes to no release runs on Production under no version.
  */
 function broughtLiveBy(
   version: PickedVersion,
   item: BoardItem,
   since: ReadonlyMap<string, string | null>,
 ): boolean {
-  const keys = item.kind === "change" ? [item.key] : (item.row.changeKeys ?? []);
-  return keys.some((key) => since.get(key) === version.tag);
+  if (item.kind === "change") return since.get(item.key) === version.tag;
+  return (
+    item.row.liveSince === version.tag ||
+    (item.row.changeKeys ?? []).some((key) => since.get(key) === version.tag)
+  );
 }
 
 /** A task's own mark, where no face carries its state. */

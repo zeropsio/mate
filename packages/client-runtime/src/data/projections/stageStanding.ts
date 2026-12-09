@@ -219,8 +219,9 @@ export function stageCoversRelease(
 }
 
 /**
- * The landed release HQ's Work says brought a live change to Production (`stands.since`); `null`
- * where HQ attributes it to none: it runs on Production under no version.
+ * The landed release HQ's Work says brought a live change or task to Production (`stands.since`),
+ * from the Work on its own record; `null` where HQ attributes it to none: it runs on Production
+ * under no version.
  */
 export function workLiveSince(change: {
   readonly work?: HqChange["work"] | undefined;

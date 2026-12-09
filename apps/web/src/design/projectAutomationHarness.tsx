@@ -204,6 +204,15 @@ const pr = (number: number) => ({
   change: { repo: "shop", number },
   pullRequest: { number, url: `https://github.com/${SHOP}/pull/${String(number)}` },
 });
+/** HQ's Work on a task that went live with `since`, as the task's own record carries it. */
+const liveWith = (number: number, since: string) => ({
+  work: {
+    key: `c:shop:${String(number)}`,
+    title: "Work title",
+    state: "live" as const,
+    stands: { stage: true, release: null, reason: null, liveIn: since, since },
+  },
+});
 
 const SORT = ended("38", "Sort plants by light needs", PIM, "merged", 4 * HOUR, 0.31, {
   ...pr(38),
@@ -917,7 +926,7 @@ const releaseBoardTasks = (released: boolean): ReadonlyArray<HqAppTask> => [
     "merged",
     released ? 3 * HOUR : 2 * HOUR,
     0.42,
-    pr(70),
+    { ...pr(70), ...(released ? liveWith(70, "v0.4.2") : {}) },
   ),
   ended(
     "71",
@@ -926,7 +935,7 @@ const releaseBoardTasks = (released: boolean): ReadonlyArray<HqAppTask> => [
     "merged",
     released ? 5 * HOUR : 4 * HOUR,
     0.18,
-    pr(71),
+    { ...pr(71), ...(released ? liveWith(71, "v0.4.2") : {}) },
   ),
   ended(
     "72",
@@ -935,9 +944,12 @@ const releaseBoardTasks = (released: boolean): ReadonlyArray<HqAppTask> => [
     "merged",
     released ? 7 * HOUR : 6 * HOUR,
     0.27,
-    pr(72),
+    { ...pr(72), ...(released ? liveWith(72, "v0.4.2") : {}) },
   ),
-  ended("69", "Show opening hours", SOL, "merged", 2 * DAY, 0.12, pr(69)),
+  ended("69", "Show opening hours", SOL, "merged", 2 * DAY, 0.12, {
+    ...pr(69),
+    ...liveWith(69, "v0.4.1"),
+  }),
 ];
 const releaseStandings = (released: boolean) =>
   standingOf(
