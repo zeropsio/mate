@@ -811,7 +811,6 @@ function ConversationView(props: ChatViewProps) {
     };
   }, [routeKind, routeThreadRef, routeThreadState]);
   const markThreadVisited = useUiStateStore((store) => store.markThreadVisited);
-  const markThreadUnread = useUiStateStore((store) => store.markThreadUnread);
   const settings = useEnvironmentSettings(environmentId);
   const primaryServerSettings = useAtomValue(primaryServerSettingsAtom);
   const setStickyComposerModelSelection = useComposerDraftStore(
@@ -1282,13 +1281,6 @@ function ConversationView(props: ChatViewProps) {
     if (serverThreadKey === null || !completedAt) return;
     markThreadVisited(serverThreadKey, completedAt);
   }, [completedAt, markThreadVisited, serverThreadKey]);
-  // A Mate's reply marks the conversation unread from its own words on (`markThreadUnread`).
-  const markUnreadFrom = useCallback(
-    (at: string) => {
-      if (serverThreadKey !== null) markThreadUnread(serverThreadKey, at);
-    },
-    [markThreadUnread, serverThreadKey],
-  );
   useEffect(() => {
     setMountedTerminalThreadKeys((currentThreadIds) => {
       const nextThreadIds = reconcileMountedTerminalThreadIds({
@@ -6110,7 +6102,6 @@ function ConversationView(props: ChatViewProps) {
                     onOpenAgents: panelDraws({ kind: "agents" }, reach)
                       ? addAgentsSurface
                       : undefined,
-                    onMarkUnreadFrom: serverThreadKey === null ? undefined : markUnreadFrom,
                     working: dockModel,
                     afterTurnWork: activeBackgroundLiveness,
                     endNotice,

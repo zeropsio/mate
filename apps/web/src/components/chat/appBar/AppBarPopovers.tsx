@@ -6,10 +6,8 @@
  *   its count; each work is one row: the Mate's face (the builder's where one crewmate builds it
  *   alone), the title, the crew's faces and meter where a crew builds it, the phase mark and
  *   what it needs as one word at the row's end, and the open-in-panel press where a Draft's site
- *   answers. A row goes to its card, where the ask and its answers stand. Under a rule, its
- *   presses: Mark as unread marks its conversation unread, and the last archives the Mate's
- *   conversation and starts a fresh one, for its owner. With no work it is its head and those
- *   presses.
+ *   answers. A row goes to its card, where the ask and its answers stand. With no work it is its
+ *   head and "Nothing in progress".
  * - The crews' popover: one block per crew in the order they were made, hairlines between them:
  *   its name, at its end the meter with figures, "Up next" or Setting up; under it its task while
  *   it has one; then its line-up at 32. A face opens that crewmate's conversation in that crew (its

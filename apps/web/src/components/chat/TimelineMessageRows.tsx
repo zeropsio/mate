@@ -11,15 +11,7 @@ import {
 import { type ChatImageAttachment, type ChatMessage, isImageAttachment } from "../../types";
 import ChatMarkdown, { MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
 import { queuedBubbleState } from "../../queuedMessageStore";
-import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
-import {
-  ArrowUpIcon,
-  ClockIcon,
-  MailIcon,
-  RotateCcwIcon,
-  XIcon,
-  SquareKanbanIcon,
-} from "lucide-react";
+import { ArrowUpIcon, ClockIcon, RotateCcwIcon, XIcon, SquareKanbanIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { buildExpandedImagePreview } from "./ExpandedImagePreview";
 import { MessagePictureBody, useMessagePictureDimensions } from "./MessagePictures";
@@ -671,9 +663,6 @@ function MateProse({
           data-mate-prose-actions
         >
           {copy.visible ? <MessageCopyButton text={copy.text ?? ""} variant="ghost" /> : null}
-          {ctx.onMarkUnreadFrom === undefined || message.streaming ? null : (
-            <MarkUnreadFromHere at={message.createdAt} onMark={ctx.onMarkUnreadFrom} />
-          )}
           <Tooltip>
             <TooltipTrigger render={<Text render={<p />} variant="meta" />}>
               {formatDayAwareTimestamp(message.updatedAt, ctx.timestampFormat)}
@@ -695,34 +684,5 @@ function MateProse({
         />
       )}
     </div>
-  );
-}
-
-/** Beside Copy on a Mate's reply: the conversation reads unread again from these words on. */
-function MarkUnreadFromHere({
-  at,
-  onMark,
-}: {
-  readonly at: string;
-  readonly onMark: (at: string) => void;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            aria-label={MATE_BAR_WORDS.markUnread}
-            data-mark-unread-from=""
-            onClick={() => onMark(at)}
-            size="sm"
-            type="button"
-            variant="ghost"
-          />
-        }
-      >
-        <MailIcon aria-hidden="true" className="size-3" />
-      </TooltipTrigger>
-      <TooltipPopup>{MATE_BAR_WORDS.markUnread}</TooltipPopup>
-    </Tooltip>
   );
 }

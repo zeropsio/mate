@@ -123,8 +123,6 @@ export interface TimelineRowSharedState {
   asker?: string | undefined;
   agentPanelModel: AgentPanelModel;
   onOpenAgents: () => void;
-  /** Marks the conversation unread from a Mate's reply, by its time; absent in standalone cards. */
-  onMarkUnreadFrom?: ((at: string) => void) | undefined;
   onSteerQueuedMessage: (id: string) => void;
   steerQueuedMessageShortcutLabel: string | null;
   /** A question or an approval waits on the person: the queue waits with it. */
