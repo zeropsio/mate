@@ -27,6 +27,8 @@ Shared principles and words for every client surface. Domain meanings live in [t
   where they stand are said whole by `TooltipWhole`, only while they are.
 - Drawn means literal and compact: a count is one meter, never a mark per item, and no area is
   spent on structure one line can say.
+- An optional next step is offered in one quiet line: visible, never pushed at people and never
+  taking half a screen (d_36d94324).
 - A problem gives its cause and the action that can fix it. Do not offer an action the source refused.
 - An action's label says what it opens or changes. A different decision needs a separate press.
 - A command's label, tooltip, menu wording and accessible name describe the same action on the
