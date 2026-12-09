@@ -255,10 +255,8 @@ function useChangePresses({
     }
     void operation.press(action);
   };
-  const openLive = (url: string | undefined) => {
-    if (url === undefined) openReview(target);
-    else window.open(url, "_blank", "noopener,noreferrer");
-  };
+  // The live site opens beside the chat as its Draft's does; its review while it is not known.
+  const openLiveSite = openSite(live);
   const askToChange = () =>
     askMate(mateProjectId, WORK_CARD_WORDS.askAbout(link.number, card.title), {
       send: false,
@@ -281,7 +279,7 @@ function useChangePresses({
       case "open-draft-site":
         return openDraftSite?.();
       case "open-site":
-        return openLive(live?.url);
+        return openLiveSite === undefined ? openReview(target) : openLiveSite();
       case "what-changed":
         return openReview(target, { openFold: "what-changed" });
       case "reconnect-github":
@@ -325,7 +323,7 @@ function PressingWorkCard({ card, change, mateProjectId, reader, folded }: CardP
       process:
         process.at === "draft"
           ? { ...process, site: draftSiteAct(hasDraftSite) }
-          : // Its live site opens, or its review where that site is not known (`openLive`).
+          : // Its live site opens, or its review where that site is not known (`openLiveSite`).
             process.at === "live"
             ? { ...process, site: true as const }
             : process,
