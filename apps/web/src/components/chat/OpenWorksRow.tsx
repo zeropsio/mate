@@ -72,12 +72,12 @@ export function OpenWorksRow({ threadRef }: { readonly threadRef: ScopedThreadRe
         const tone = standing.tone === "failed" ? "failed" : "own";
         return (
           <Button
-            className="pointer-events-auto h-7 min-w-0 shrink gap-1.5 px-2 font-normal"
+            className="pointer-events-auto min-w-0 shrink"
             data-open-work={number}
             key={`${repo}#${String(number)}`}
             onClick={() => go(repo, number)}
-            size="sm"
-            variant="ghost-muted"
+            size="xs"
+            variant="ghost-aside"
           >
             <StopGlyph label={standing.stopName} stop={stop} tone={tone} waits={standing.waits} />
             <span className={cn("shrink-0 font-semibold tabular-nums", stopInk(stop, tone))}>
