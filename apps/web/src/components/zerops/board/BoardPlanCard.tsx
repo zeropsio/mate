@@ -1,7 +1,7 @@
 /**
  * A plan the Mate proposed for the application's Board, as its one card in the conversation draws
- * it: where it goes (the project), how many tasks, their titles on one quiet line, and behind
- * Details its tasks in the order they go — each its number, its title and what it waits for ("After
+ * it: where it goes (the project), how many tasks, their titles on one quiet line, and unfolded
+ * under its head its tasks in the order they go — each its number, its title and what it waits for ("After
  * #1") — with one **Put on board** that puts the whole plan, all or nothing, Edit, which opens every
  * title and brief as fields under it, and Not now. Once it is there, the card is a line counting
  * where its tasks stand, each task it became under it (`BoardTaskRowView`). Props only:

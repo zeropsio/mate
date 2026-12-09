@@ -205,7 +205,7 @@ export function ProposalCard(props: ProposalCardProps) {
     ) : proposal.kind === "domain.add" && decided && props.onOpenAddresses !== undefined ? (
       <InlineButton onClick={props.onOpenAddresses}>Open addresses</InlineButton>
     ) : undefined;
-  // What exactly it would do: behind Details while it waits on the reader, gone once decided.
+  // What exactly it would do: unfolded under its head while it waits on the reader, gone once decided.
   const body = proposalBody({
     access: props.access,
     proposal,

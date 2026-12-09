@@ -93,9 +93,18 @@ export function askWhereWords(where: AskWhere): string {
   return where.detail === null ? scope : `${scope} · ${where.detail}`;
 }
 
-/** Production is the only risk colour: its chip and its main button. */
+/** Production is the only risk colour: its main button. */
 export function isProduction(where: AskWhere): boolean {
   return where.scope === "production";
+}
+
+/**
+ * An ask on production says so once, in words before its why, never as a chip: "In production
+ * on api." None where its title already says production, nor for any other place.
+ */
+export function productionWords(where: AskWhere | null, title: string): string | null {
+  if (where === null || !isProduction(where) || /\bproduction\b/iu.test(title)) return null;
+  return where.detail === null ? "In production." : `In production on ${where.detail}.`;
 }
 
 /** "Petr", "Petr and Jana", "Petr, Jana and Ota". */

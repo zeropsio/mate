@@ -3,10 +3,10 @@
  * answered there, in the anatomy of the conversation's change card (`ChangeCard`): its kind's glyph,
  * the title and ··· on one head; under it, on the card's left edge, the Mate's why on one grey line,
  * what the press needs (a value's field with its hint, a picker opened by its press: `AskSecretField`,
- * `AskSteps`), what Details unfolds (`AskFacts`), and last its presses in one row (`AskFooter`), Details
- * the quiet one at its end. It keeps that card for its whole life (`askStanding`): answered, put off
- * or replaced, its presses turn into a grey line saying what became of it, in their place. Production
- * is the only red: its chip and its main press. Props only: each kind's container reads its source.
+ * `AskSteps`), what its head unfolds (`AskFacts`), and last its presses in one row (`AskFooter`). It
+ * keeps that card for its whole life (`askStanding`): answered, put off or replaced, its presses turn
+ * into a grey line saying what became of it, in their place. Production is said once in words on its
+ * line, and is the only red: its main press. Props only: each kind's container reads its source.
  */
 import {
   CalendarClockIcon,
@@ -60,6 +60,7 @@ import {
   askStanding,
   askWhereWords,
   isProduction,
+  productionWords,
 } from "./ask.logic";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
@@ -85,7 +86,7 @@ interface AskCardProps {
   readonly note?: ReactNode;
   /** Its kind's words where the kind's own do not fit ("Crew run"). */
   readonly label?: string | undefined;
-  /** What explains it, unfolded by Details, the quiet press at its presses' end, while it waits. */
+  /** What explains it, unfolded in place by a press on its head, its ⌄ the only mark, while it waits. */
   readonly details?: ReactNode | undefined;
   /**
    * What the press needs, under the card's line while it wants someone; once told, what it became,
@@ -181,8 +182,9 @@ function bodyOf(children: ReactNode): ReactNode | undefined {
 
 /**
  * The card in the conversation: its kind's glyph (with the reader's mark while it waits on them),
- * the title and ··· holding Not now; under them the why, what the press needs with its hint, what
- * Details unfolds, and its presses last. Told (answered, put off, replaced), it stays the same card
+ * the title — a press that unfolds what explains it, where anything does — and ··· holding Not now;
+ * under them where on production it acts and the why, what the press needs with its hint, what its
+ * head unfolds, and its presses last. Told (answered, put off, replaced), it stays the same card
  * and what became of it stands where its presses stood, and what it became (the task a Board put
  * made) under its line.
  */
@@ -196,32 +198,13 @@ export function AskCard(props: AskCardProps) {
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   const asking = standing === "asking";
-  const production = where !== null && isProduction(where);
+  const production = productionWords(where, title);
   const note = asking && props.note !== undefined && props.note !== null ? props.note : null;
-  const details = asking ? props.details : undefined;
+  const details = asking && props.details !== null ? props.details : undefined;
   const { open } = props;
   return (
     <ConversationCard
-      end={
-        <>
-          {props.footer}
-          {details === undefined || details === null ? null : (
-            <Button
-              aria-expanded={detailsOpen}
-              className="@max-md:basis-full"
-              onClick={() => setDetailsOpen((shown) => !shown)}
-              size="md"
-              variant="ghost"
-            >
-              Details
-              <ChevronDownIcon
-                aria-hidden="true"
-                className={detailsOpen ? "rotate-180" : undefined}
-              />
-            </Button>
-          )}
-        </>
-      }
+      end={props.footer}
       lines={
         <>
           {props.line === undefined ? null : (
@@ -229,13 +212,13 @@ export function AskCard(props: AskCardProps) {
               {props.line}
             </Text>
           )}
-          {(why === null || why === undefined) && !production ? null : (
+          {(why === null || why === undefined) && production === null ? null : (
             <Text className="line-clamp-2" render={<p />} variant="remark" data-ask-why>
-              {production ? (
-                <Badge className="me-1.5 align-middle" tone="danger">
-                  {askWhereWords(where)}
-                </Badge>
-              ) : null}
+              {production === null ? null : (
+                <span className="text-foreground" data-ask-production="">
+                  {production}{" "}
+                </span>
+              )}
               {why?.words}
             </Text>
           )}
@@ -248,14 +231,37 @@ export function AskCard(props: AskCardProps) {
           <NotNowMenu disabled={props.state === "working"} onNotNow={props.onNotNow} />
         ) : undefined
       }
-      onGround={open?.onOpen}
+      onGround={details === undefined ? open?.onOpen : undefined}
+      titlePresses={details !== undefined || open !== undefined}
       title={
         <>
           <span className="sr-only">
             {props.label ?? kind.words}
             {where === null ? "" : `, ${askWhereWords(where)}`}:{" "}
           </span>
-          {open === undefined ? (
+          {details !== undefined ? (
+            // What explains it unfolds in place under the head, as a change card's head opens its
+            // sheet: the whole head is the press, its ⌄ the only mark.
+            <Button
+              aria-expanded={detailsOpen}
+              className="w-full text-start"
+              onClick={() => setDetailsOpen((shown) => !shown)}
+              variant="bare"
+            >
+              <span className="flex min-w-0 items-start gap-2">
+                <span className="min-w-0 flex-1">{title}</span>
+                <span className="flex h-6 shrink-0 items-center">
+                  <ChevronDownIcon
+                    aria-hidden="true"
+                    className={cn(
+                      "size-4 text-muted-foreground transition-[rotate] duration-150 motion-reduce:transition-none",
+                      detailsOpen && "rotate-180",
+                    )}
+                  />
+                </span>
+              </span>
+            </Button>
+          ) : open === undefined ? (
             title
           ) : (
             <Button
@@ -285,7 +291,7 @@ export function AskCard(props: AskCardProps) {
           )}
         </div>
       )}
-      {details === undefined || details === null || !detailsOpen ? null : (
+      {details === undefined || !detailsOpen ? null : (
         <div className="grid w-full min-w-0 gap-2 text-body text-foreground">{details}</div>
       )}
     </ConversationCard>
@@ -352,6 +358,7 @@ export function ConversationCard({
   told,
   waits = false,
   onGround,
+  titlePresses = onGround !== undefined,
   folded,
   children,
 }: {
@@ -377,6 +384,8 @@ export function ConversationCard({
    * The title is the press a keyboard reaches; the ground lights under the pointer.
    */
   readonly onGround?: (() => void) | undefined;
+  /** Its title is a press (what the ground opens, or what unfolds under the head): it stands whole. */
+  readonly titlePresses?: boolean;
   /**
    * What it holds folds shut (`true`) and open (`false`) under its line, its room easing in the
    * kit's height transition; absent, it always stands.
@@ -420,7 +429,7 @@ export function ConversationCard({
             ) : (
               // A title that is a press stands whole, so the clamp's clip never cuts its focus ring.
               <Text
-                className={cn("min-w-0 flex-1", onGround === undefined && "line-clamp-2")}
+                className={cn("min-w-0 flex-1", !titlePresses && "line-clamp-2")}
                 render={<p />}
                 variant="headline"
               >
@@ -580,7 +589,7 @@ export function AskFooter(props: AskFooterProps) {
 
   if (pressing)
     return (
-      // The presses stand in the card's row itself, beside its Details.
+      // The presses stand in the card's row itself.
       <div className="contents" data-ask-footer={state.kind}>
         <ConversationPresses {...props} />
       </div>

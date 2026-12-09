@@ -161,7 +161,7 @@ export function McpProposalCard(props: McpProposalCardProps) {
           ),
         );
 
-  // What it connects and how it signs in: behind Details in the conversation while it waits.
+  // What it connects and how it signs in: unfolded under its head while it waits.
   const details = (
     <>
       <AskFacts
