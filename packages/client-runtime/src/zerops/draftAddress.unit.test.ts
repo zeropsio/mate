@@ -67,6 +67,39 @@ it("ZV443: A freed Draft link goes to the first recorded acceptance of that hand
   expect(draftAddress({ ...input, addresses: [reassigned] })).toEqual(expected);
 });
 
+// witness: packages/client-runtime/src/zerops/draftAddress.ts | return readStringArray(readRecord(answer.description)?.draftUrls); → return [];
+it("ZV582: A Draft handed over by an open-change carrying its description keeps its address after the copy is freed, like a describe-change handover; breaks: a link to the first Draft of a conversation opens a new tab once the Draft is merged", () => {
+  // zcp's open-change with `description=` nests describe-change's answer under `description`.
+  const opened = handedDraftAddresses([
+    {
+      toolName: "zerops_workflow",
+      input: { action: "open-change" },
+      status: "completed",
+      startedAt: "2026-12-01T10:00:00Z",
+      settledAt: "2026-12-01T10:00:02Z",
+      resultText: JSON.stringify({
+        service: "apppool-1",
+        branch: "contact-page",
+        pullRequest: change.number,
+        pullRequestUrl: "https://hq.example.test/changes/sprig/web/8",
+        created: true,
+        description: {
+          service: "apppool-1",
+          pullRequest: change.number,
+          pullRequestUrl: "https://hq.example.test/changes/sprig/web/8",
+          described: true,
+          draftUrls: [`https://${host}`],
+        },
+      }),
+    },
+  ]);
+  expect(draftAddress({ ...input, handovers: opened, addresses: [] })).toEqual({
+    kind: "accepted",
+    change,
+    version: 2,
+  });
+});
+
 // witness: packages/client-runtime/src/zerops/draftAddress.ts | const first = handed[0]; → const first = handed[0] ?? input.handovers.values().next().value?.[0];
 it("ZV444: An unknown host gets no Draft destination even when it resembles a recorded address.", () => {
   expect(

@@ -1,4 +1,4 @@
-next: ZV582
+next: ZV583
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -305,6 +305,7 @@ next: ZV582
 - ZV441 — A crewmate can open the shared dev route once its own copy is confirmed there. Trusting only the claim can open someone else's work.
 - ZV442 — A live application link keeps its page, query and fragment while using the address owner's tab.
 - ZV443 — A freed Draft link goes to the first recorded acceptance of that handover after its address is reassigned.
+- ZV582 — A Draft handed over by an open-change carrying its description keeps its address after the copy is freed, like a describe-change handover; breaks: a link to the first Draft of a conversation opens a new tab once the Draft is merged
 - ZV444 — An unknown host gets no Draft destination even when it resembles a recorded address.
 - ZV445 — An exact address with no running version has no Open action.
 - ZV446 — A Stage building a new merge names the version its address still serves and uses its Zerops project for service evidence

@@ -2,7 +2,7 @@ import { changeOfZcpAnswer, type ChangeLink, type HqChange } from "@t3tools/shar
 
 import { addressAt } from "./addressFirst.ts";
 import type { AppAddress } from "./placeAddresses.ts";
-import { readStringArray, readZeropsCardSource } from "./cards/decode.ts";
+import { readRecord, readStringArray, readZeropsCardSource } from "./cards/decode.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
 import type { ZeropsCall } from "./model/types.ts";
@@ -21,6 +21,21 @@ function sameChange(left: ChangeLink, right: ChangeLink): boolean {
   return left.appId === right.appId && left.repo === right.repo && left.number === right.number;
 }
 
+/**
+ * The ready Draft's addresses in a handover: describe-change's own answer, or the description an
+ * open-change with `description=` nests under `description` (zcp spec-mate, describe-change).
+ */
+function handedDraftUrls(action: unknown, answer: Readonly<Record<string, unknown>>) {
+  switch (action) {
+    case "describe-change":
+      return readStringArray(answer.draftUrls);
+    case "open-change":
+      return readStringArray(readRecord(answer.description)?.draftUrls);
+    default:
+      return [];
+  }
+}
+
 /** zcp's handover records the exact addresses it saw serving a ready Draft. */
 export function handedDraftAddresses(
   calls: ReadonlyArray<
@@ -29,18 +44,15 @@ export function handedDraftAddresses(
 ): ReadonlyMap<string, ReadonlyArray<HandedDraft>> {
   const addresses = new Map<string, HandedDraft[]>();
   for (const call of calls) {
-    if (
-      call.toolName !== "zerops_workflow" ||
-      call.input.action !== "describe-change" ||
-      call.status !== "completed"
-    )
-      continue;
+    if (call.toolName !== "zerops_workflow" || call.status !== "completed") continue;
     const answer = readZeropsCardSource(call)?.document;
-    const change = answer === undefined ? null : changeOfZcpAnswer(answer);
+    if (answer === undefined) continue;
+    const urls = handedDraftUrls(call.input.action, answer);
+    const change = urls.length === 0 ? null : changeOfZcpAnswer(answer);
     if (change === null) continue;
     const at = Date.parse(call.settledAt ?? call.startedAt);
     if (!Number.isFinite(at)) continue;
-    for (const url of readStringArray(answer?.draftUrls)) {
+    for (const url of urls) {
       const host = hostOf(url);
       if (host === undefined) continue;
       const entries = addresses.get(host) ?? [];
