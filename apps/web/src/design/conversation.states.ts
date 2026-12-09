@@ -7,6 +7,14 @@ const helpers = [
   { id: "helpers-done", label: "Every helper finished while the turn still runs" },
 ] as const;
 
+const jobs = [
+  { id: "jobs-running", label: "Two jobs running after the answer" },
+  { id: "jobs-one-finished", label: "One job finished, one running" },
+  { id: "jobs-one-failed", label: "A job failed beside one running and one finished" },
+  { id: "jobs-all-finished", label: "Every job finished" },
+  { id: "jobs-many", label: "Five jobs, folded behind their count" },
+] as const;
+
 export default {
   title: "Conversation",
   area: "Conversation",
@@ -21,5 +29,6 @@ export default {
     { id: "asks-watched", label: "A watcher reading what became of the turn's asks" },
     { id: "answer-pictures", label: "A Mate's answer with two screenshots, side by side" },
     ...helpers,
+    ...jobs,
   ],
 } as const;

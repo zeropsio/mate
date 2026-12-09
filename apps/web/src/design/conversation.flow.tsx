@@ -9,6 +9,7 @@ import {
   unresolvedChangeConversation,
   watchedConversation,
 } from "./conversation.fixtures";
+import { backgroundJobStates } from "./backgroundJobs.fixtures";
 import { helperTrayStates } from "./helpersTray.fixtures";
 import states from "./conversation.states";
 import { defineFlow } from "./mount";
@@ -26,6 +27,7 @@ export default defineFlow(states, {
     "asks-settled": settledAsksConversation,
     "asks-watched": watchedAsksConversation,
     ...helperTrayStates,
+    ...backgroundJobStates,
     "change-limit": limitedChangeConversation,
     "change-refused": refusedChangeConversation,
     "change-unresolved": unresolvedChangeConversation,
