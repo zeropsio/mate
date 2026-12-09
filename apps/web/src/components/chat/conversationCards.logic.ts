@@ -24,18 +24,6 @@ export function crewRunCardId(runId: string): string {
   return `crew-run:${runId}`;
 }
 
-/** A card of the conversation's work with no Draft yet: one per work line HQ reports. */
-export function draftlessCardId(line: {
-  readonly repo: string;
-  readonly host: string;
-  readonly branch: string;
-}): string {
-  return `draftless:${line.repo}:${line.host}:${line.branch}`;
-}
-
-/** Where the conversation's work with no Draft yet stands: its cards, in its work lines' order. */
-export const DRAFTLESS_ANCHOR = "draftless-work";
-
 /** The cards a row draws that may wait on the person, as anchors, in their order inside it. */
 export function rowCardAnchors(row: MessagesTimelineRow): ReadonlyArray<string> {
   switch (row.kind) {
@@ -59,8 +47,6 @@ export function rowCardAnchors(row: MessagesTimelineRow): ReadonlyArray<string> 
       return (row.outcome.cards ?? []).map((change) =>
         changeAnchor(change.repository, change.number),
       );
-    case "draftless-work":
-      return [DRAFTLESS_ANCHOR];
     case "start-request":
       return [row.ask.requestId];
     case "task-ask":

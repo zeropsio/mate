@@ -1071,7 +1071,7 @@ export interface ChangeReviewViewProps {
   readonly builtMs?: number | undefined;
   /** Its task's facts in its head and folds after its own (Pieces, Brief, History). */
   readonly task?: ChangeSheetTask | undefined;
-  /** "Ask ‹Mate› to change it", "Ask ‹Mate› to open a Draft": the caller's. */
+  /** "Ask ‹Mate› to change it": the caller's. */
   readonly onAskChange?: ((press: ProcessPress) => void) | undefined;
   readonly hqAddress?: string | undefined;
   readonly now?: number | undefined;
@@ -1369,7 +1369,6 @@ export function ChangeReviewView({
         description.show();
         return;
       case "ask-to-change":
-      case "ask-to-open-draft":
         props.onAskChange?.(press);
         return;
       // The hold's Reconnect GitHub goes where the sheet's own Reconnect GitHub goes.

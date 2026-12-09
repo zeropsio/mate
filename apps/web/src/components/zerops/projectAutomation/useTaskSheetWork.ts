@@ -1,15 +1,13 @@
 /**
- * A taken task's Now while no Draft holds its work: the card its Mate's conversation draws for that
- * work (`draftlessWorkCards`), In progress while its Mate is at it and left over once it stops, with
- * the same presses. None where the reader's page holds no conversation the task was taken into.
+ * A taken task's Now while no Draft holds its work: the In progress card its Mate's conversation
+ * draws for that work while its Mate is at it (`draftlessWork`). None once the Mate stops, or where
+ * the reader's page holds no conversation the task was taken into.
  */
-import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ProcessPerson } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { draftlessWorkCards } from "@t3tools/client-runtime/zerops/work/workCard";
+import { draftlessWork } from "@t3tools/client-runtime/zerops/work/workCard";
 import { useMemo } from "react";
 
 import { formatDayAwareTimestamp } from "~/timestampFormat";
-import { useAskMate } from "~/zerops/useAskMate";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
@@ -29,7 +27,6 @@ export function useTaskSheetWork(
   const lines = useChatDraftlessWork(projectId, conversationId);
   const session = useZeropsSessionOptional();
   const person = useHqPersonNames(session?.activeOrganization?.id);
-  const askMate = useAskMate();
   const now = useNowMs();
   const userId = session?.user?.id;
   return useMemo(() => {
@@ -43,7 +40,7 @@ export function useTaskSheetWork(
       holder?.kind === "person" && holder.userId !== userId
         ? { id: holder.userId, name: holder.name }
         : you;
-    const card = draftlessWorkCards({
+    const work = draftlessWork({
       mate: {
         id: projectId,
         name: holderName(row, face) ?? "",
@@ -56,22 +53,12 @@ export function useTaskSheetWork(
       place: "chapter",
       title: row.title,
       running: row.atWork,
-    })[0]?.card;
+    });
+    const card = work?.kind === "working" ? work.cards[0]?.card : undefined;
     if (card === undefined) return undefined;
     return {
       process: card.process,
       reader: { person: you, now, clock: (iso) => formatDayAwareTimestamp(iso, "locale") },
-      onPress: (press) => {
-        if (press.act === "ask-to-open-draft")
-          askMate(projectId, WORK_CARD_WORDS.openDraftAsk(row.title), {
-            threadId: conversationId,
-          });
-        else if (press.act === "drop")
-          askMate(projectId, WORK_CARD_WORDS.dropAsk(row.title), {
-            send: false,
-            threadId: conversationId,
-          });
-      },
     };
-  }, [askMate, conversationId, face, lines, now, person, projectId, row, userId]);
+  }, [conversationId, face, lines, now, person, projectId, row, userId]);
 }

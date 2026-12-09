@@ -282,7 +282,6 @@ function useChangePresses({
       case "drop":
         return openReview(target, { confirmDrop: true });
       case "ask-to-change":
-      case "ask-to-open-draft":
         return askToChange();
       case "open-draft-site":
         return openDraftSite?.();

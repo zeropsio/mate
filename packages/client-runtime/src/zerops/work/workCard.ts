@@ -4,7 +4,7 @@
  * and the card's word. One derivation for every card and folded row; the process block under the
  * head is `processSteps`', whose person's step a folded row carries small with its one press.
  *
- * A chat request becomes a work only once its Mate changes code (`chatWorkCard`): talk makes no
+ * A conversation becomes a work only once its Mate changes code (`draftlessWork`): talk makes no
  * card. A change HQ reports stands at the moment its facts say (`workMoment`), assembled once from
  * HQ's record (`changeWorkProcess`, `changeWork.ts`).
  */
@@ -198,8 +198,6 @@ export function cardStanding(process: WorkProcess, reader: ProcessReader): WorkS
       return process.finish === "person"
         ? yours(NEEDS_YOU_WORD)
         : standing(1, WORK_PHASE_WORDS[1], "busy", { pulse: true });
-    case "left":
-      return yours(NEEDS_YOU_WORD);
     case "checked":
       return process.merging === true
         ? stepStanding({
@@ -985,43 +983,6 @@ export function previewCheckSteps(build: HqChange["previewBuild"]): ReadonlyArra
   });
 }
 
-/** A request in the chat, as its turns stand. */
-export interface ChatRequestFacts extends WorkFrame {
-  /** What the person asked: the card's title. */
-  readonly title: string;
-  /** Its Mate changed code answering it. */
-  readonly changedCode: boolean;
-  /** Its Mate still works on it. */
-  readonly running: boolean;
-  /** How long its Mate has worked on it. */
-  readonly workedMs?: number | undefined;
-  /** The Draft it opened, as HQ stands it (`changeWorkProcess`). */
-  readonly change?: { readonly number: number; readonly process: WorkProcess | null } | undefined;
-}
-
-/**
- * Whether a chat request is a piece of work, and where it stands: none until its Mate changes code
- * (talk makes no card); then In progress while the Mate builds, left over once it stops short of a
- * Draft, and the Draft's own moment, numbered, once it opened one.
- */
-export function chatWorkCard(request: ChatRequestFacts): WorkCardInput | null {
-  const { title, change } = request;
-  const frame: WorkFrame = { mate: request.mate, owner: request.owner, crew: request.crew };
-  if (change !== undefined)
-    return change.process === null
-      ? null
-      : { place: "chat", title, draft: change.number, process: change.process };
-  if (!request.changedCode) return null;
-  const work = { process: "work", ...frame } as const;
-  return {
-    place: "chat",
-    title,
-    process: request.running
-      ? { ...work, at: "building", tookMs: request.workedMs }
-      : { ...work, at: "left", tookMs: request.workedMs },
-  };
-}
-
 /** A conversation's work with no Draft yet, as its turns stand. */
 export interface DraftlessFacts extends WorkFrame {
   /** HQ's lines of the Mate's work (`HqMateWork["lines"]`). */
@@ -1037,16 +998,42 @@ export interface DraftlessFacts extends WorkFrame {
 }
 
 /**
- * The cards of a conversation's work with no Draft yet: one per unattached lease, worktree or
- * branch its chat holds (`chatDraftlessWork`), In progress while the Mate's turn runs and left
- * over, Not a Draft yet, once it stops. In a taken task's chapter it is that chapter's card, which
- * the chapter's heading names: its own head says only who works on it.
+ * What a conversation's work with no Draft yet draws, once its Mate changed code in a copy its chat
+ * holds (`chatDraftlessWork`): talk, plans and audits draw nothing (d_68e34f45). While the Mate's
+ * turn runs, an In progress card per copy; once it stops, one quiet line counting what the copies
+ * hold. Opening a Draft is the Mate's own step (d_2f7b046f), so neither is ever the person's step.
  */
-export function draftlessWorkCards(
-  facts: DraftlessFacts,
-): ReadonlyArray<{ readonly line: MateWorkLine; readonly card: WorkCardInput }> {
-  return chatDraftlessWork(facts.lines, facts.conversationId).flatMap((line) => {
-    const card = chatWorkCard({ ...facts, changedCode: true });
-    return card === null ? [] : [{ line, card: { ...card, place: facts.place } }];
-  });
+export type DraftlessWork =
+  | {
+      readonly kind: "working";
+      readonly cards: ReadonlyArray<{ readonly line: MateWorkLine; readonly card: WorkCardInput }>;
+    }
+  | { readonly kind: "left"; readonly files: number; readonly commits: number };
+
+/**
+ * A conversation's work with no Draft yet (`DraftlessWork`), or null where it holds none. In a
+ * taken task's chapter its card is that chapter's, which the chapter's heading names: its own head
+ * says only who works on it.
+ */
+export function draftlessWork(facts: DraftlessFacts): DraftlessWork | null {
+  const lines = chatDraftlessWork(facts.lines, facts.conversationId);
+  if (lines.length === 0) return null;
+  if (!facts.running)
+    return {
+      kind: "left",
+      files: lines.reduce((sum, line) => sum + line.unsaved, 0),
+      commits: lines.reduce((sum, line) => sum + line.unpushed, 0),
+    };
+  const { mate, owner, crew, title, workedMs } = facts;
+  return {
+    kind: "working",
+    cards: lines.map((line) => ({
+      line,
+      card: {
+        place: facts.place,
+        title,
+        process: { process: "work", mate, owner, crew, at: "building", tookMs: workedMs },
+      },
+    })),
+  };
 }

@@ -90,7 +90,6 @@ export const WORK_GROUP_WORDS = {
   making: "In the making",
   others: "Waits for others",
   queued: BACKLOG_WORD,
-  notDraftYet: "Not a Draft yet",
   yours: "Yours",
   unassigned: "Unassigned",
   merged: (tag: string | null) => (tag === null ? "Merged so far" : `Merged since ${tag}`),
@@ -167,10 +166,17 @@ export const WORK_CARD_WORDS = {
   menu: "More",
   /** What "Ask <Mate> to change it" writes into the composer, naming the work, for the person to go on. */
   askAbout: (draft: number, title: string) => `Draft #${String(draft)}, “${title}”: `,
-  /** What "Ask <Mate> to open a Draft" sends of work no Draft holds yet. */
+  /** What "Open a Draft" sends the Mate of work no Draft holds yet. */
   openDraftAsk: (title: string) => `Open a Draft of “${title}”.`,
-  /** What Drop writes into the composer for work no Draft holds yet, for the person to send. */
-  dropAsk: (title: string) => `Drop the work on “${title}”: discard what you changed for it.`,
+  /** The quiet line of work the Mate stopped on with no Draft: what its copy holds, then where. */
+  leftHeld: (files: number, commits: number) =>
+    [
+      files === 0 ? null : `${String(files)} changed file${files === 1 ? "" : "s"}`,
+      commits === 0 ? null : `${String(commits)} commit${commits === 1 ? "" : "s"}`,
+    ]
+      .filter((part) => part !== null)
+      .join(" and "),
+  leftWhere: (mate: string) => ` in ${mate}’s copy, not in a Draft`,
 } as const;
 
 /**
@@ -239,7 +245,6 @@ export const PROCESS_STEP_WORDS = {
   built: "Worked",
   openDraft: "Open a Draft",
   draftOpened: "Draft opened",
-  notDraftYet: WORK_GROUP_WORDS.notDraftYet,
   /** The person's step on a Draft: its press says the act. */
   you: "You",
   /** A person whose name the reader's directory no longer knows (they left the org). */
@@ -302,10 +307,6 @@ export const PROCESS_PRESS_WORDS = {
   askToChangeDraft: (mate: string) => ({
     label: WORK_PRESS_WORDS.change(mate),
     tip: `Write what to change. ${mate} updates the Draft.`,
-  }),
-  askToOpenDraft: (mate: string) => ({
-    label: `Ask ${mate} to open a Draft`,
-    tip: `Sends ${mate} a message to open a Draft from this work.`,
   }),
   askToFix: (who: string) => ({
     label: WORK_PRESS_WORDS.fix(who),

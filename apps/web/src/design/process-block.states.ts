@@ -1,9 +1,8 @@
-/** A Mate on its own: building, a Draft, stopped short. */
+/** A Mate on its own: building, a Draft, opening one. */
 const mate = [
   { id: "p2-build", label: "A Mate builds, its conversation naming it", shows: "work:building" },
   { id: "p3-draft", label: "Ready to accept", shows: "work:draft" },
   { id: "opening", label: "Opening a Draft", shows: "work:opening" },
-  { id: "p8-left", label: "Stopped before a Draft", shows: "work:left" },
 ] as const;
 
 /** A crew's set-up. */

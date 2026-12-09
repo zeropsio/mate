@@ -188,12 +188,6 @@ type WorkMoment =
       readonly plan?: ProcessAcceptedPlan | undefined;
       readonly finish?: "lead" | "person" | undefined;
     }
-  /** The Mate stopped before it opened a Draft: work left over. */
-  | {
-      readonly at: "left";
-      readonly plan?: ProcessAcceptedPlan | undefined;
-      readonly tookMs?: number | undefined;
-    }
   /** A Draft that waits for the person's Accept. */
   | {
       readonly at: "draft";
@@ -416,7 +410,6 @@ export type ProcessAct =
   | "accept-merge"
   | "open-draft-site"
   | "ask-to-change"
-  | "ask-to-open-draft"
   | "drop"
   | "accept-plan"
   | "answer"
@@ -1222,25 +1215,6 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
               ],
             })
           : openDraft("running"),
-      ];
-    case "left":
-      return [
-        ...planDone(work.plan),
-        step("build", "stopped", PROCESS_STEP.build, {
-          actor: builder,
-          time: tookOf(work.tookMs),
-        }),
-        personsStep("not-a-draft", PROCESS_STEP.notDraftYet, work.owner, reader, {
-          title: PROCESS_STEP.notDraftYet,
-          presses: [
-            {
-              act: "ask-to-open-draft",
-              ...PROCESS_PRESS.askToOpenDraft(work.mate.name),
-              look: "primary",
-            },
-            dropPress("secondary"),
-          ],
-        }),
       ];
     case "draft":
       return [

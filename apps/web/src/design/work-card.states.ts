@@ -5,7 +5,7 @@ export default {
   states: [
     { id: "p2-asked", label: "A chat request once its Mate changes code" },
     { id: "p7-taken", label: "A taken task's card in its chapter" },
-    { id: "p8-left", label: "Stopped before a Draft" },
+    { id: "p8-left", label: "Stopped before a Draft: one quiet line" },
     { id: "p46-draft", label: "A crew's work, ready to accept" },
     {
       id: "crew-beside-own",

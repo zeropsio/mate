@@ -127,11 +127,6 @@ export const processBlockStates = {
     reader: readerAt("14:00"),
     said: { kind: "mate", id: lark.id },
   },
-  "p8-left": {
-    process: { ...work, at: "left", tookMs: 192_000 },
-    reader: readerAt("14:00"),
-    said: { kind: "mate", id: lark.id },
-  },
   "p12-setup-plan": setup("plan", { state: "running" }),
   "p19-setup": setup("task", { state: "running" }),
   "p20-setup-failed": setup("task", {

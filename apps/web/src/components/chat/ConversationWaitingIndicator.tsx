@@ -2,9 +2,9 @@
  * The open conversation's indicator above the composer (`WaitingIndicator`), fed from what waits on
  * the person with its Mate: each change whose work card asks (Needs you's Work asks, in the
  * conversations their Work row lists, else in its Mate's main one), each Board task whose chapter
- * here asks or is held, the work the Mate left with no Draft yet, the Mate's start question, what
- * the conversation's asks hold open (a value, a connection, a server to add, a Board proposal:
- * `useConversationAsks`), and a release the person pressed that failed, which has no card here:
+ * here asks or is held, the Mate's start question, what the conversation's asks hold open (a
+ * value, a connection, a server to add, a Board proposal: `useConversationAsks`), and a release
+ * the person pressed that failed, which has no card here:
  * going to it opens the release's sheet, as the bar's Release failed does. Where each card stands
  * comes from the card itself (`SightedCard`); the order is the conversation's, as its list drew the
  * cards (`useConversationCards`); a row of the list goes to its card the way any ask is shown
@@ -17,7 +17,7 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { changeWorkKey, workReference } from "@t3tools/client-runtime/data";
 import { mateStartQuestion } from "@t3tools/client-runtime/zerops";
-import { NEED_WORDS, PROCESS_STEP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { workNeedWord } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { ProcessMate } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
@@ -48,13 +48,10 @@ import {
   type ConversationAsk,
   type ConversationWait,
   conversationOrder,
-  DRAFTLESS_ANCHOR,
-  draftlessCardId,
   rowCardAnchors,
   taskCardId,
 } from "./conversationCards.logic";
 import { RELEASE_SHEET_WORDS } from "../zerops/review/releaseSheet.logic";
-import { useChatDraftlessWork } from "./runResultFacts";
 import { WaitingIndicator } from "./WaitingIndicator";
 
 const NO_MORE: ReadonlyArray<ConversationWait<ProcessMate>> = [];
@@ -93,7 +90,7 @@ export function ConversationWaitingIndicator({
 }: {
   readonly threadRef: ScopedThreadRef;
   readonly mate: ZeropsMateIdentity;
-  /** The reader is the Mate's own person: what it left with no Draft waits on them. */
+  /** The reader is the Mate's own person: what the conversation's asks hold open waits on them. */
   readonly mine: boolean;
   /** The start question still open in this conversation, where the person may answer it. */
   readonly start: StartAskPlace | undefined;
@@ -121,7 +118,6 @@ export function ConversationWaitingIndicator({
   const main = useMateMainConversation(threadRef.environmentId);
   const { threadId } = threadRef;
   const drawn = useConversationCards(scopedThreadKey(threadRef));
-  const lines = useChatDraftlessWork(mate.projectId ?? undefined, threadId);
   const asks = useConversationAsks(threadRef, mine);
   const conversation = useMemo(() => ({ id: threadId, main: main === threadId }), [main, threadId]);
   const waits = useMemo(() => {
@@ -171,18 +167,6 @@ export function ConversationWaitingIndicator({
         ];
       },
     );
-    // The work the Mate stopped on before a Draft: the person's step is to ask for one.
-    if (mine && drawn.left !== null)
-      for (const line of lines)
-        found.push({
-          key: draftlessCardId(line),
-          anchor: DRAFTLESS_ANCHOR,
-          who,
-          title: drawn.left,
-          need: PROCESS_STEP_WORDS.openDraft,
-          since: line.at,
-          conversations: [threadId],
-        });
     const question = start === undefined ? undefined : mateStartQuestion("start", true);
     if (start !== undefined && question !== undefined)
       found.push({
@@ -207,21 +191,7 @@ export function ConversationWaitingIndicator({
         cardless: true,
       });
     return [...found, ...more];
-  }, [
-    asks,
-    drawn.left,
-    failed,
-    groupId,
-    items,
-    lines,
-    mate,
-    mine,
-    more,
-    named,
-    start,
-    threadId,
-    threadRef.environmentId,
-  ]);
+  }, [asks, failed, groupId, items, mate, more, named, start, threadId, threadRef.environmentId]);
   const order = useMemo(() => conversationOrder(drawn.anchors, waits), [drawn.anchors, waits]);
   const keys = useMemo(() => waits.map(({ key }) => key), [waits]);
   const sides = useAskCardSides(keys);

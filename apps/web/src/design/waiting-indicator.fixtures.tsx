@@ -211,17 +211,6 @@ export const waitingIndicatorStates = {
     waits: [wait("footer", lark, footer, "Accept", "09:49")],
     sides: { footer: "here" },
   },
-  "p8-left": {
-    rows: [
-      card("date", {
-        place: "chat",
-        title: "Show the delivery date in the cart",
-        process: { ...work, at: "left", tookMs: 192_000 },
-      }),
-    ],
-    waits: [wait("date", lark, "Show the delivery date in the cart", "Open a Draft", "10:18")],
-    sides: { date: "here" },
-  },
   "p23-plan": {
     rows: [crewCard("wrap", stepWork("p23-plan"))],
     waits: [wait("plan", nell, WRAP, "Accept", "14:03")],

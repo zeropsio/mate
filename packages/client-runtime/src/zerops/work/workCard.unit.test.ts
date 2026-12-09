@@ -14,8 +14,7 @@ import { navigationStandingLiteral, standingLiterals } from "../standingLiterals
 import {
   chapterStanding,
   workMoment,
-  chatWorkCard,
-  draftlessWorkCards,
+  draftlessWork,
   foldedWork,
   openedPullRequest,
   previewCheckSteps,
@@ -46,7 +45,6 @@ const hq = (
   more: Partial<Omit<ProcessWorkStep, "state" | "word">> = {},
 ): ProcessWorkStep => ({ state, word, tone: "quiet", waits: false, ...more });
 
-const request = { mate: lark, owner: dana, title: "Tidy the footer links" } as const;
 const draft: WorkProcess = {
   process: "work",
   mate: lark,
@@ -56,27 +54,6 @@ const draft: WorkProcess = {
   tookMs: 380_000,
   draft: 11,
 };
-
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | if (!request.changedCode) return null; → if (request.changedCode) return null;
-it("WSA109: A chat request is a piece of work only once its Mate changes code: In progress while it builds, left over once it stops short of a Draft, and numbered at its Draft's own moment once it opened one; breaks: talk grows a card, or work the Mate left reads as nothing", () => {
-  const cases = [
-    { facts: { changedCode: false, running: true }, at: null, draft: undefined },
-    { facts: { changedCode: false, running: false }, at: null, draft: undefined },
-    { facts: { changedCode: true, running: true }, at: "building", draft: undefined },
-    { facts: { changedCode: true, running: false }, at: "left", draft: undefined },
-    {
-      facts: { changedCode: true, running: false, change: { number: 11, process: draft } },
-      at: "draft",
-      draft: 11,
-    },
-  ] as const;
-  for (const { facts, at, draft: number } of cases) {
-    const card = chatWorkCard({ ...request, ...facts });
-    expect(card?.process.at ?? null).toBe(at);
-    expect(card?.draft).toBe(number);
-    if (card !== null) expect(card).toMatchObject({ place: "chat", title: request.title });
-  }
-});
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | first !== undefined → first === undefined
 it("WSA110: A folded card ends in the step's word, or where the step is the reader's in that step's one filled press; a merged change ends in the release it goes out in; breaks: an older chapter hides that #9 waits for Merge, or a merged change reads as live", () => {
@@ -158,41 +135,64 @@ const line = (overrides: Partial<MateWorkLine>): MateWorkLine => ({
   ...overrides,
 });
 
-// witness: packages/client-runtime/src/zerops/mateWork.ts | line.holder?.conversationId === conversationId, → true,
-it("WSA124: A chat's work with no Draft yet has one card per unattached lease, worktree or branch its own conversation holds, In progress while the Mate's turn runs and left over once it stops; breaks: another chat's or the crew's work shows here, saved work that HQ carries in a change gets a second card, or work the Mate stopped on reads as still building", () => {
+const draftless = (lines: ReadonlyArray<MateWorkLine> | undefined, running: boolean) =>
+  draftlessWork({
+    mate: lark,
+    owner: dana,
+    lines,
+    conversationId: "chat",
+    place: "chat",
+    title: "Tidy the footer links",
+    running,
+  });
+
+/** What a conversation's work with no Draft yet draws: each card's moment, or its quiet line. */
+const drawn = (work: ReturnType<typeof draftless>) =>
+  work === null
+    ? null
+    : work.kind === "working"
+      ? work.cards.map(({ card }) => card.process.at)
+      : { files: work.files, commits: work.commits };
+
+// witness: packages/client-runtime/src/zerops/mateWork.ts | return line.change === undefined && (line.unsaved > 0 || line.unpushed > 0); → return line.change === undefined && (line.unsaved > 0 || line.unpushed > 0 || line.writes !== undefined);
+it("WSA109: A conversation is a piece of work only once its Mate changed code in a copy it holds, a file changed or a commit not pushed; a copy it holds only to read is no work, even while its turn runs; breaks: a question, a plan or an audit grows a work card, or work the Mate changed reads as nothing", () => {
+  const reading = line({ unsaved: 0, unpushed: 0, writes: "Edit" });
   const cases = [
-    { lines: [line({})], running: true, at: ["building"] },
-    { lines: [line({})], running: false, at: ["left"] },
-    { lines: [line({ unsaved: 0, unpushed: 2, kind: "worktree" })], running: false, at: ["left"] },
-    {
-      lines: [line({ unsaved: 0, writes: "Edit", kind: "branch" })],
-      running: true,
-      at: ["building"],
-    },
-    { lines: [line({ change: 11 })], running: true, at: [] },
-    { lines: [line({ unsaved: 0 })], running: true, at: [] },
-    { lines: [line({ kind: "crew-copy" }), line({ kind: "helper" })], running: true, at: [] },
-    { lines: [line({ holder: { conversationId: "other" } })], running: true, at: [] },
-    { lines: undefined, running: true, at: [] },
+    { lines: [reading], running: true, drawn: null },
+    { lines: [reading], running: false, drawn: null },
+    { lines: [line({ unsaved: 1 })], running: true, drawn: ["building"] },
+    { lines: [line({ unsaved: 0, unpushed: 1 })], running: true, drawn: ["building"] },
   ] as const;
-  for (const { lines, running, at } of cases) {
-    const cards = draftlessWorkCards({
-      mate: lark,
-      owner: dana,
-      lines,
-      conversationId: "chat",
-      place: "chat",
-      title: "Tidy the footer links",
-      running,
-    });
-    expect(cards.map(({ card }) => card.process.at)).toEqual(at);
-  }
+  for (const { lines, running, drawn: expected } of cases)
+    expect(drawn(draftless(lines, running))).toEqual(expected);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | return card === null ? [] : [{ line, card: { ...card, place: facts.place } }]; → return card === null ? [] : [{ line, card }];
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | if (!facts.running) → if (facts.running)
+it("WSA124: A chat's work with no Draft yet is an In progress card per unattached lease, worktree or branch its own conversation holds while the Mate's turn runs, and once it stops one quiet line counting the changed files and unpushed commits they hold, never the person's step; breaks: another chat's or the crew's work shows here, saved work that HQ carries in a change shows twice, or work the Mate stopped on asks the person to open a Draft", () => {
+  const cases = [
+    { lines: [line({})], running: true, drawn: ["building"] },
+    { lines: [line({})], running: false, drawn: { files: 3, commits: 0 } },
+    {
+      lines: [
+        line({ unsaved: 0, unpushed: 2, kind: "worktree" }),
+        line({ unsaved: 1, unpushed: 1, kind: "branch", branch: "mate/cart" }),
+      ],
+      running: false,
+      drawn: { files: 1, commits: 3 },
+    },
+    { lines: [line({ change: 11 })], running: false, drawn: null },
+    { lines: [line({ kind: "crew-copy" }), line({ kind: "helper" })], running: true, drawn: null },
+    { lines: [line({ holder: { conversationId: "other" } })], running: false, drawn: null },
+    { lines: undefined, running: true, drawn: null },
+  ] as const;
+  for (const { lines, running, drawn: expected } of cases)
+    expect(drawn(draftless(lines, running))).toEqual(expected);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | place: facts.place, → place: "chat",
 it("WSA156: A taken task's work with no Draft yet is its chapter's card, headed by its Mate alone with no line of its own, where a chat request's is headed by the request with its line; breaks: a taken task's card is titled by the first line of its brief and repeats the line its chapter's heading draws", () => {
   const head = (place: "chat" | "chapter") => {
-    const card = draftlessWorkCards({
+    const work = draftlessWork({
       mate: lark,
       owner: dana,
       lines: [line({})],
@@ -200,7 +200,9 @@ it("WSA156: A taken task's work with no Draft yet is its chapter's card, headed 
       place,
       title: "Show opening hours",
       running: true,
-    })[0]!.card;
+    });
+    if (work?.kind !== "working") throw new Error("no In progress card");
+    const card = work.cards[0]!.card;
     const { title, line: stands } = workCardHead(card, reader(dana));
     return { title, stands: stands?.word ?? null };
   };

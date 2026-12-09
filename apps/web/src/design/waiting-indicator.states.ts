@@ -3,7 +3,6 @@
 /** What waits in the one card on screen. */
 const inView = [
   { id: "p3-draft", label: "One Draft waits, its card in view" },
-  { id: "p8-left", label: "Work left before a Draft" },
   { id: "p23-plan", label: "The lead's plan waits" },
   { id: "p36-asks", label: "A piece asks" },
   { id: "p38-three", label: "Three wait in one card" },

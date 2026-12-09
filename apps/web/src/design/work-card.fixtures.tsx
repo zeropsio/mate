@@ -3,6 +3,7 @@ import type { ProcessPiece } from "@t3tools/client-runtime/zerops/work/processSt
 import type { ChapterStanding, WorkCardInput } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { ReactElement } from "react";
 
+import { DraftlessLeftLine } from "~/components/chat/DraftlessWorkRow";
 import { TaskChapterView } from "~/components/zerops/MateTaskCard";
 import { FoldedWorkRow, UpNextRow, WorkCard } from "~/components/zerops/process/WorkCard";
 
@@ -34,8 +35,8 @@ const drop = [{ label: "Drop it…", onSelect: nothing }];
 const stop = [{ label: "Stop", onSelect: nothing }];
 /** A crew's run with every piece in: Finish above Stop, should its lead not finish it. */
 const finishOrStop = [{ label: "Finish", onSelect: nothing }, ...stop];
-/** Work no Draft holds yet: its ··· writes the Drop request into the composer. */
-const dropAsk = [{ label: "Drop it", onSelect: nothing }];
+/** Work no Draft holds yet: no ···, its Mate is asked in words to drop it. */
+const noMenu: Array<{ label: string; onSelect: () => void }> = [];
 
 function card(key: string, input: WorkCardInput, menu = drop) {
   return {
@@ -161,7 +162,7 @@ const draft = {
   site: "open-draft-site",
 } as const;
 export const workCardStates = {
-  "p2-asked": { rows: [card("footer", building(footer, 40_000), dropAsk)] },
+  "p2-asked": { rows: [card("footer", building(footer, 40_000), noMenu)] },
   "p7-taken": {
     rows: [
       chapter("Show opening hours", "working"),
@@ -174,15 +175,12 @@ export const workCardStates = {
   },
   "p8-left": {
     rows: [
-      card(
-        "date",
-        {
-          place: "chat",
-          title: "Show the delivery date in the cart",
-          process: { ...work, at: "left", tookMs: 192_000 },
-        },
-        dropAsk,
-      ),
+      {
+        key: "date",
+        element: (
+          <DraftlessLeftLine commits={0} files={3} id="date" mate="Lark" onOpenDraft={nothing} />
+        ),
+      },
     ],
   },
   "p46-draft": {
@@ -327,7 +325,7 @@ export const workCardStates = {
     ],
   },
   "p79-chat-while-crew": {
-    rows: [card("button", building("Use the new button on three pages", 25_000), dropAsk)],
+    rows: [card("button", building("Use the new button on three pages", 25_000), noMenu)],
   },
   "p32-up-next": {
     rows: [
