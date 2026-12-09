@@ -1,6 +1,6 @@
 // @effect-diagnostics globalDate:off -- the spend day has a fixed expected instant.
 import { expect, it } from "vite-plus/test";
-import { RepoListEntry } from "@t3tools/shared/hqChanges";
+import { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
 import { HqNavigationApp } from "@t3tools/shared/hqStream";
 import * as Schema from "effect/Schema";
 import { liveProjects, liveZerops, ORG, zeropsVersion } from "./__fixtures__/account.ts";
@@ -19,6 +19,11 @@ import { activeScope } from "./families/version.ts";
 import { emptyAccount } from "./model.ts";
 import { indexOf, reduceAccount, type AccountInput } from "./reducer.ts";
 import { readsOfState } from "./store.ts";
+import {
+  changeDetailLiteral,
+  navigationStandingLiteral,
+  standingLiterals,
+} from "../zerops/standingLiterals.ts";
 
 const apply = (inputs: ReadonlyArray<AccountInput>) =>
   inputs.reduce((state, input) => reduceAccount(state, input).state, emptyAccount);
@@ -45,6 +50,19 @@ it("ST13: An app detail that omits its remote keeps its custody, while an explic
     kind: "repos",
     value: [{ ...repo, remote: null }],
   });
+});
+
+// witness: packages/client-runtime/src/data/families/hqAppDetail.ts | ? Option.some(raw.flatMap((sent) => Option.toArray(readChange(sent)))) → ? Option.all(raw.map((sent) => readChange(sent)))
+it("ST88: An application's changes are read one record at a time: one this build cannot read is left out and the others are read; breaks: one record kept in an older shape takes every change card in its application away", () => {
+  const sent = (number: number) =>
+    Schema.encodeSync(HqChange)(
+      changeDetailLiteral(
+        navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals.working),
+      ),
+    );
+  const older = { ...sent(2), repo: "" };
+  const read = hqAppDetailFamily.hq!.decode([sent(1), older, sent(3)], "changes");
+  expect(read?.kind === "changes" ? read.value.map(({ number }) => number) : read).toEqual([1, 3]);
 });
 
 // witness: packages/client-runtime/src/data/families/hqNavigation.ts | adopted: Schema.optionalKey(Schema.Boolean), → adopt: Schema.optionalKey(Schema.Boolean),

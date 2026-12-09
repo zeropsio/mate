@@ -6,6 +6,7 @@
  *
  * @module data/families/hqAppDetail
  */
+import { HqChange } from "@t3tools/shared/hqChanges";
 import { HqAppDetailFields } from "@t3tools/shared/hqStream";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -40,7 +41,15 @@ export type HqAppDetailValue =
 const readProblems = Schema.decodeUnknownOption(HqAppDetailFields.problems);
 const readReleases = Schema.decodeUnknownOption(HqAppDetailFields.releases);
 const readRepos = Schema.decodeUnknownOption(HqAppDetailFields.repos);
-const readChanges = Schema.decodeUnknownOption(HqAppDetailFields.changes);
+const readChange = Schema.decodeUnknownOption(HqChange);
+/**
+ * The changes each read on its own: a record this build cannot read (one HQ kept in an older
+ * shape) is left out, never taking the application's other changes, and their cards, down with it.
+ */
+const readChanges = (raw: unknown): Option.Option<typeof HqAppDetailFields.changes.Type> =>
+  Array.isArray(raw)
+    ? Option.some(raw.flatMap((sent) => Option.toArray(readChange(sent))))
+    : Option.none();
 const readReleaseChanges = Schema.decodeUnknownOption(HqAppDetailFields.releaseChanges);
 const readReleaseOutside = Schema.decodeUnknownOption(HqAppDetailFields.releaseOutside);
 const readTier = Schema.decodeUnknownOption(HqAppDetailFields["recipe:stage"]);
