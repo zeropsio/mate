@@ -2,9 +2,9 @@
  * An application's Board on its own page, `/group/$groupId/board`: the project's pill standing on
  * the Board over it (`boardHead`), then the head, which, like the project page's, repeats neither
  * the way up nor the name the pill already gives: the pool where an automated Mate works it
- * (`PoolLine`) and Task sources and New task at its end. Task sources is a toggle in that place:
- * pressed over its page (`?sub=sources`), where a second press or Esc gives the lanes back
- * (`sourcesToggle`). Then the whole Board (`ProjectAutomation`). The work picked in `?work=<Work key>` (HQ's: `t:<task>`, or
+ * (`PoolLine`) and Task sources and New task at its end. Task sources is a toggle in that place, a
+ * segment that stands in the ink while pressed over its page (`?sub=sources`), where a second
+ * press or Esc gives the lanes back (`sourcesToggle`). Then the whole Board (`ProjectAutomation`). The work picked in `?work=<Work key>` (HQ's: `t:<task>`, or
  * `c:<repo>:<n>` once it made a change in Mate) opens in its one sheet over the page (`WorkSheet`), which never moves for it:
  * the task's own before any change, the change's with the task's facts and folds, so a link or reload
  * restores it. The page stands in the project page's column, centred at its width, so its head
@@ -34,8 +34,8 @@ import { useOpenReview } from "~/zerops/review";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { AppBarSeat, MateAppBarOffChat, ProjectAppBar } from "~/components/chat/appBar/MateAppBar";
 
-import { Button } from "../../ui/button";
 import { Text } from "../../ui/text";
+import { Toggle, ToggleGroup } from "../../ui/toggle-group";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { githubConnectLocation } from "../gitMirror.logic";
 import { useCurrentMate } from "../useCurrentMate";
@@ -61,6 +61,9 @@ import { useAppChanges } from "./useAppChanges";
 import { useProjectName } from "~/zerops/projectDoor";
 
 /** The page's column: the project page's (`Page`'s `page` width less its gutters). */
+/** The one value of the head's Task sources segment. */
+const SOURCES_VALUE = "sources";
+
 const COLUMN = "max-w-[calc(var(--container-4xl)_-_3rem)]";
 
 export function BoardPage({
@@ -198,15 +201,16 @@ export function BoardPage({
         }
         newTask={
           <span className="flex items-center gap-2">
-            <Button
-              aria-pressed={toggle.pressed}
-              data-pressed={toggle.pressed ? "" : undefined}
-              onClick={() => onSources(toggle.next)}
-              size="sm"
-              variant="ghost"
+            {/* A lone segment on its track; pressed, it stands in the ink,
+                so the open sources page reads as the chosen one at a glance. */}
+            <ToggleGroup
+              onValueChange={() => onSources(toggle.next)}
+              size="segmented-body"
+              value={toggle.pressed ? [SOURCES_VALUE] : []}
+              variant="inked"
             >
-              {SOURCES_WORDS.name}
-            </Button>
+              <Toggle value={SOURCES_VALUE}>{SOURCES_WORDS.name}</Toggle>
+            </ToggleGroup>
             {/* Keyed by the application: no draft follows the person to another one. */}
             <NewBoardTask appId={groupId} key={groupId} />
           </span>

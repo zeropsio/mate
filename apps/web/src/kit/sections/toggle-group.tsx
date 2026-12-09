@@ -13,6 +13,7 @@ const VARIANTS = variantsOf<ToggleVariant>({
   segmented: true,
   default: true,
   ghost: true,
+  inked: true,
   outline: true,
   toolbar: true,
 });

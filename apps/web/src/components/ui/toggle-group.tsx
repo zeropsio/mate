@@ -29,7 +29,7 @@ function ToggleGroup({
         orientation === "horizontal"
           ? "*:pointer-coarse:after:min-w-auto"
           : "*:pointer-coarse:after:min-h-auto",
-        variant === "segmented"
+        variant === "segmented" || variant === "inked"
           ? "gap-0.5 rounded-control bg-input/40 p-0.5"
           : variant === "default"
             ? "gap-0.5"

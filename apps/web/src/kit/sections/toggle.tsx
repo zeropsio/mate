@@ -13,6 +13,7 @@ type ToggleSize = NonNullable<ComponentProps<typeof Toggle>["size"]>;
 const VARIANTS = variantsOf<ToggleVariant>({
   default: true,
   ghost: true,
+  inked: true,
   outline: true,
   segmented: true,
   toolbar: true,
@@ -24,6 +25,7 @@ const SIZES = variantsOf<ToggleSize>({
   lg: true,
   compact: true,
   segmented: true,
+  "segmented-body": true,
   "segmented-sm": true,
 });
 
