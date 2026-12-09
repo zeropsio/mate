@@ -159,19 +159,16 @@ export function reviewAddresses(
   };
 }
 
-export function draftVersionParts(
-  { title, number }: DraftAddressVersion,
-  pooled: boolean,
-): ReadonlyArray<string | undefined> {
-  return [title, number === undefined ? undefined : `#${number}`, pooled ? "temporary" : undefined];
+export function draftVersionParts({
+  title,
+  number,
+}: DraftAddressVersion): ReadonlyArray<string | undefined> {
+  return [title, number === undefined ? undefined : `#${number}`, "temporary"];
 }
 
 const hasWord = (word: string | undefined): word is string => word !== undefined && word !== "";
 
-/** A Draft's identity is also used while its pane waits for the on-demand address. */
-export function draftAddressLine(
-  version: DraftAddressVersion,
-  pooled: boolean,
-): ReadonlyArray<string> {
-  return [PHASE_WORDS.draft, ...draftVersionParts(version, pooled)].filter(hasWord);
+/** A Draft version's address line: Draft, its title, #N and that it is temporary. */
+export function draftAddressLine(version: DraftAddressVersion): ReadonlyArray<string> {
+  return [PHASE_WORDS.draft, ...draftVersionParts(version)].filter(hasWord);
 }

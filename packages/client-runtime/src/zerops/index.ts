@@ -398,7 +398,7 @@ export {
   type ReleaseFailureReads,
 } from "./releaseFacts.ts";
 export { addressAt, addressAtUrl, firstAddress } from "./addressFirst.ts";
-export { draftAddressLine, reviewAddresses } from "./draftAddress.ts";
+export { reviewAddresses } from "./draftAddress.ts";
 export type {
   AddressKind,
   AddressPlace,

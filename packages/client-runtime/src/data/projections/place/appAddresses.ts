@@ -344,7 +344,7 @@ function addressVersionParts(
 ): ReadonlyArray<string | undefined> {
   switch (version.role) {
     case "draft":
-      return draftVersionParts(version, true);
+      return draftVersionParts(version);
     case "preview": {
       const { standing } = version;
       switch (standing.kind) {
@@ -373,7 +373,7 @@ function addressVersionParts(
 }
 
 function versionLine(version: AddressVersion, formatMoment: PlaceMoment): ReadonlyArray<string> {
-  if (version.role === "draft") return draftAddressLine(version, true);
+  if (version.role === "draft") return draftAddressLine(version);
   return [addressRoleTitle[version.role], ...addressVersionParts(version, formatMoment)].filter(
     hasWord,
   );
