@@ -94,6 +94,9 @@ export function OverviewPlaces({
     <Link params={{ groupId }} search={{ tab: "places" }} to="/group/$groupId/settings" />
   );
   const noStage = !places.some(({ kind }) => kind === "stage");
+  // A project with one Mate opens its Stage and Production beside that Mate's conversation, as its
+  // Drafts open; with several, no one Mate is theirs and they open in the Mate browser over the app.
+  const soleMate = dev?.length === 1 ? dev[0]?.projectId : undefined;
   return (
     <Card data-zerops-surface="overview-places" size="rows">
       {read === "reading" ? (
@@ -145,6 +148,7 @@ export function OverviewPlaces({
               <OverviewPlaceBlock
                 addresses={addresses.of(row)}
                 groupId={groupId}
+                mateProjectId={soleMate}
                 place={row}
                 read={addressesRead}
                 putLive={
@@ -199,6 +203,7 @@ function OverviewNoStage({ onAddStage }: { readonly onAddStage: (() => void) | u
 function OverviewPlaceBlock({
   addresses,
   groupId,
+  mateProjectId,
   place,
   putLive,
   read,
@@ -207,6 +212,8 @@ function OverviewPlaceBlock({
   readonly groupId: string;
   readonly place: SettingsPlaceRow;
   readonly putLive: ReactNode;
+  /** The Mate beside whose conversation its addresses open, where the project has one. */
+  readonly mateProjectId: string | undefined;
   readonly read: AppAddressesRead;
 }) {
   const production = place.kind === "production";
@@ -268,6 +275,7 @@ function OverviewPlaceBlock({
         <OverviewAddressLines
           addresses={addresses}
           groupId={groupId}
+          mateProjectId={mateProjectId}
           page={key === undefined ? undefined : placeLocation(groupId, key, "addresses")}
           projectId={place.projectId}
           read={read}
@@ -400,7 +408,7 @@ function OverviewAddressLines({
 }: {
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly groupId: string;
-  /** A Dev address's Mate: it opens beside that Mate's conversation. */
+  /** The Mate beside whose conversation the addresses open (`useOpenAddressBeside`). */
   readonly mateProjectId?: string | undefined;
   readonly none?: string;
   /** A Stage's or the Production's Addresses page. */
