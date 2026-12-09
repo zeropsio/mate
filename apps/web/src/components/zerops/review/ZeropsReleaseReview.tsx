@@ -23,6 +23,8 @@ import { GitDeliveryStatus, gitWhereLine } from "../GitDeliveryStatus";
  * The views take every read handed in, so the harness shows each state.
  */
 import {
+  flowVerbKey,
+  RELEASE_ASK_PRESS,
   cannotTellWhatRuns,
   type GroupFlowAddress,
   outsideMoved,
@@ -176,8 +178,11 @@ import {
   deployKeyTrouble,
   deployLogTarget,
   jobInFlight,
+  NOBODY_RELEASES,
   type HqJob,
 } from "@t3tools/client-runtime/zerops/hq";
+import type { ReleaseAsk } from "@t3tools/client-runtime/zerops/appOffers";
+import { PressWithSentence } from "../PressWithSentence";
 import { useDeployAnswerFollowing } from "~/zerops/activity/useDeployAnswerFollowing";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
@@ -360,6 +365,20 @@ function ReleaseData({
   const work = useAppWork(flow.groupId);
   const { offered, failed } = useProjectRelease(flow.groupId);
   const { viewer, nameOf, readerAt } = useSheetReader();
+  const [askRefused, setAskRefused] = useState<string>();
+  const { ask } = flow.release;
+  const askView: ReleaseAskView = {
+    ask,
+    askedBy: ask.kind !== "asked" ? null : ask.by === viewer ? "you" : (nameOf(ask.by) ?? null),
+    asking: verbs.pending.has(flowVerbKey({ kind: "ask-release", groupId: flow.groupId })),
+    refused: askRefused,
+    onAsk: () => {
+      setAskRefused(undefined);
+      void verbs.askRelease(flow).then((answer) => {
+        if (!answer.ok) setAskRefused(answer.reason);
+      });
+    },
+  };
   const releaseAnswer = work.answer?.release;
   const candidate = releaseAnswer?.candidate ?? undefined;
   const suggestion = releaseAnswer?.tag ?? flow.release.suggestion;
@@ -800,6 +819,7 @@ function ReleaseData({
           renewKey.reset();
         }}
         environmentName={production?.environment}
+        ask={askView}
         listed={listedServices}
         keyRenewal={renewKey}
         git={
@@ -1063,6 +1083,8 @@ export interface ReleaseReviewViewProps {
   readonly expected?: number | undefined;
   /** Production as HQ names it: where HQ's words lead with that name, the sheet says Production. */
   readonly environmentName?: string | undefined;
+  /** The ask to release, where HQ does not let the reader release (`releaseAskOf`). */
+  readonly ask?: ReleaseAskView | undefined;
   /** The services the release lists, known before HQ's plan: the steps it names while it is read. */
   readonly listed?: ReadonlyArray<string> | undefined;
   /**
@@ -1497,6 +1519,52 @@ function SheetLine({
   );
 }
 
+/** The ask to release as the sheet draws it: HQ's answer, who asked, and the press's own state. */
+export interface ReleaseAskView {
+  readonly ask: ReleaseAsk;
+  /** Who asked, as the reader reads them: `"you"`, a name, or `null` for somebody unnamed. */
+  readonly askedBy: "you" | string | null;
+  readonly asking: boolean;
+  /** HQ's refusal of the reader's ask, in the ask's words. */
+  readonly refused: string | undefined;
+  readonly onAsk: () => void;
+}
+
+const askedWords = (by: "you" | string | null): string =>
+  by === "you" ? "You asked to release this." : `${by ?? "Someone"} asked to release this.`;
+
+/**
+ * Under an offered release's steps, the ask to release: its press for a developer HQ does not
+ * let release, that nobody can release it where nobody may, or who asked already.
+ */
+function ReleaseAskFoot({ view }: { readonly view: ReleaseAskView | undefined }) {
+  if (view === undefined) return null;
+  const { ask } = view;
+  switch (ask.kind) {
+    case "none":
+      return null;
+    case "asked":
+      return <SheetLine words={askedWords(view.askedBy)} />;
+    case "nobody":
+      return <SheetLine words={NOBODY_RELEASES} />;
+    case "ask":
+      return (
+        <>
+          <div className="flex items-center gap-2" data-release-ask="">
+            <PressWithSentence
+              disabled={view.asking}
+              label={view.asking ? RELEASE_ASK_PRESS.running : RELEASE_ASK_PRESS.label}
+              onClick={view.onAsk}
+              sentence={RELEASE_ASK_PRESS.sentence}
+              size="sm"
+            />
+          </div>
+          {view.refused === undefined ? null : <SheetLine tone="failed" words={view.refused} />}
+        </>
+      );
+  }
+}
+
 export function ReleaseReviewView(props: ReleaseReviewViewProps) {
   return props.git === undefined ? (
     <ProductionReleaseView {...props} />
@@ -1897,6 +1965,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       <>
         <HqProblems problems={problems} />
         {held === undefined ? null : <SheetLine {...held} />}
+        {offered ? <ReleaseAskFoot view={props.ask} /> : null}
         {stopped === undefined ? null : <SheetLine tone="failed" words={stopped} />}
         {!fieldShown || props.version === undefined ? null : (
           <ReleaseVersionField
@@ -2099,6 +2168,7 @@ function GitReleaseView(
           {ready || releaser !== undefined || refused !== undefined ? null : (
             <SheetLine words={model.verdict.why} />
           )}
+          {offered ? <ReleaseAskFoot view={props.ask} /> : null}
           {offered ? null : (
             <GitDeliveryStatus
               environment={{ tier: "production", target: props.git.attachment.target }}

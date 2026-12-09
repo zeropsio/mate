@@ -74,6 +74,8 @@ export interface FlowVerbs {
     candidateKey?: string,
     reviewed?: CreateReleaseRequest,
   ) => Promise<FlowVerbOutcome>;
+  /** Asks the people who may release to release what the flow's offer proposes now. */
+  readonly askRelease: (flow: ZeropsProjectFlow) => Promise<FlowVerbOutcome>;
   /** A new release listing an earlier release's entries (guide 5.6). */
   readonly rollBack: (flow: ZeropsProjectFlow, tag: string) => Promise<FlowVerbOutcome>;
   /**
@@ -235,6 +237,16 @@ export function useFlowVerbs(): FlowVerbs {
     [refuse, run],
   );
 
+  const askRelease = useCallback(
+    (flow: ZeropsProjectFlow): Promise<FlowVerbOutcome> =>
+      run(
+        { kind: "ask-release", groupId: flow.groupId },
+        (orgId) => ({ kind: "ask-release", orgId, appId: flow.groupId }),
+        false,
+      ),
+    [run],
+  );
+
   const rollBack = useCallback(
     (flow: ZeropsProjectFlow, earlier: string): Promise<FlowVerbOutcome> => {
       if (flow.release.git !== undefined)
@@ -307,10 +319,11 @@ export function useFlowVerbs(): FlowVerbs {
       pending,
       trouble,
       release,
+      askRelease,
       rollBack,
       redeploy,
       addService,
     }),
-    [addService, pending, redeploy, release, rollBack, trouble],
+    [addService, askRelease, pending, redeploy, release, rollBack, trouble],
   );
 }

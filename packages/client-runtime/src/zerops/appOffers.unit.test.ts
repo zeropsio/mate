@@ -23,7 +23,7 @@ it("ZV17: A release is told as refused by HQ only where HQ refused it; HQ not ha
 });
 
 // witness: packages/client-runtime/src/zerops/appOffers.ts | return offer.releasers?.length === 0 ? { kind: "nobody" } : { kind: "ask" }; → return { kind: "ask" };
-it("ZV+1: A developer the release permission refuses (not_releaser, not_app_merger) is offered an ask to release while no ask stands; where the merge limit names nobody who may release now there is nobody to ask, and once an ask stands nobody is offered another; breaks: a developer who may not release has no way to ask, or one under a limit that names nobody asks into a refusal", () => {
+it("ZV590: A developer the release permission refuses (not_releaser, not_app_merger) is offered an ask to release while no ask stands; where the merge limit names nobody who may release now there is nobody to ask, and once an ask stands nobody is offered another; breaks: a developer who may not release has no way to ask, or one under a limit that names nobody asks into a refusal", () => {
   const refused = (reason: string) => ({ allow: false, reason }) as const;
   expect(releaseAskOf({ gate: refused("not_releaser") })).toEqual({ kind: "ask" });
   expect(releaseAskOf({ gate: refused("not_app_merger"), releasers: ["u1"] })).toEqual({

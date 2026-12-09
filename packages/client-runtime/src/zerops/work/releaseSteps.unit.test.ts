@@ -28,7 +28,7 @@ const rollout = {
 } satisfies ReleaseRollout;
 
 // witness: packages/client-runtime/src/zerops/work/releaseSteps.ts | return rollout != null && tag != null && rollout.tag === tag ? rollout.steps : undefined; → return rollout != null && tag != null ? rollout.steps : undefined;
-it("WSA+1: A release's steps are HQ's steps of production's rollout of that very release, and none while production's rollout is another release's; breaks: the pill and the merged change's line count an older release's steps as the new one's", () => {
+it("WSA178: A release's steps are HQ's steps of production's rollout of that very release, and none while production's rollout is another release's; breaks: the pill and the merged change's line count an older release's steps as the new one's", () => {
   expect(rolloutStepsOf(rollout, "v0.4.2")).toEqual(running);
   expect(rolloutStepsOf({ ...rollout, tag: "v0.4.1" }, "v0.4.2")).toBeUndefined();
   expect(rolloutStepsOf(null, "v0.4.2")).toBeUndefined();

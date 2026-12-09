@@ -1,4 +1,4 @@
-next: WSA178
+next: WSA179
 
 - WSA144 — A work's sheet offers its Description once, as its own section: the steps it stands, drawn from the card's, carry no Description press, and every other press stays; breaks: the sheet shows a Description link a few lines above its Description section
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
@@ -86,7 +86,7 @@ next: WSA178
 - WSA124 — A chat's work with no Draft yet is an In progress card per unattached lease, worktree or branch its own conversation holds while the Mate's turn runs, and once it stops one quiet line counting the changed files and unpushed commits they hold, never the person's step; breaks: another chat's or the crew's work shows here, saved work that HQ carries in a change shows twice, or work the Mate stopped on asks the person to open a Draft
 - WSA125 — An accepted change HQ says no longer builds on main stops at its failed check and is its author's step, with HQ's Work ask as the press, on its card, its folded row and its steps alike; breaks: a check reads running forever with Stop while HQ asks the author to have the Mate fix it
 - WSA126 — A task chapter reads its linked change's phase and words while open. A task outcome or failure keeps its own standing
-- WSA+1 — A release's steps are HQ's steps of production's rollout of that very release, and none while production's rollout is another release's; breaks: the pill and the merged change's line count an older release's steps as the new one's
+- WSA178 — A release's steps are HQ's steps of production's rollout of that very release, and none while production's rollout is another release's; breaks: the pill and the merged change's line count an older release's steps as the new one's
 - WSA128 — A release on its way is measured by its press and each step before production answers, done of all, and not at all before it has a step of its own; breaks: the pill, the release's line and its sheet count its progress differently
 - WSA130 — An accepted change's card carries the pull request its Accept opened on GitHub as a done row named by its number, with no time where HQ gives none, and none once GitHub closed it; breaks: the card goes from Accepted straight to Checked over an open pull request
 - WSA131 — A merged change's Stage build row stands as HQ's work row says Stage stands with it: running while its build runs, failed where it failed, done where Stage runs it, and no row without Stage evidence; breaks: an application with no Stage shows Stage build done the instant it merges

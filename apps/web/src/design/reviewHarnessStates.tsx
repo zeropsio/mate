@@ -33,7 +33,7 @@ import {
 import { NO_ANSWER_IN_TIME, type ReleaseStanding } from "@t3tools/client-runtime/data";
 import { changeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
-import { type HqJob, mergeLimitWords } from "@t3tools/client-runtime/zerops/hq";
+import { type HqJob, mergeLimitWords, NOBODY_RELEASES } from "@t3tools/client-runtime/zerops/hq";
 import type { CrewTask } from "@t3tools/contracts";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { ReleaseStep } from "@t3tools/shared/hqRelease";
@@ -76,6 +76,7 @@ import {
   ReleaseReadingView,
   ReleaseReviewView,
   RollbackReviewView,
+  type ReleaseAskView,
   type RollbackList,
 } from "~/components/zerops/review/ZeropsReleaseReview";
 import type {
@@ -1077,6 +1078,29 @@ const OFFERED = { kind: "offered" } as const;
 const NONE_OPEN: ReadonlyArray<string> = [];
 const releasersOnly = (named: number) =>
   mergeLimitWords(["Ada K.", "Sam R.", "Lee P."].slice(0, named), (name) => name, "release");
+/** The ask to release where HQ does not let the reader release (`releaseAskOf`). */
+const releaseAsk = (
+  ask: ReleaseAskView["ask"],
+  over: Partial<ReleaseAskView> = {},
+): ReleaseAskView => ({
+  ask,
+  askedBy: null,
+  asking: false,
+  refused: undefined,
+  onAsk: () => {},
+  ...over,
+});
+const NOT_RELEASER = {
+  gate: { allowed: false, reason: "You need more than Read access to production to release." },
+  permission: {
+    allowed: false,
+    reason: "You need more than Read access to production to release.",
+  },
+} as const;
+const LIMITED = {
+  gate: { allowed: false, reason: releasersOnly(2), refusedBy: "hq" },
+  permission: { allowed: false, reason: releasersOnly(2), refusedBy: "hq" },
+} as const;
 
 const LONG_DIFF = [
   "diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml",
@@ -2014,27 +2038,39 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
   },
   {
     id: "release-blocked-permission",
-    label: "Release · not this person's to press",
-    props: {
-      over: {
-        gate: {
-          allowed: false,
-          reason: "You need more than Read access to production to release.",
-        },
-        permission: {
-          allowed: false,
-          reason: "You need more than Read access to production to release.",
-        },
-      },
-    },
+    label: "Release · not this person's to press: they may ask those who may",
+    props: { over: { ...NOT_RELEASER, ask: releaseAsk({ kind: "ask" }) } },
   },
   {
     id: "release-limited-zerops",
     label: "Release · held where the project limits who merges and releases: who releases, by name",
+    props: { over: { ...LIMITED, ask: releaseAsk({ kind: "ask" }) } },
+  },
+  {
+    id: "release-ask-asked",
+    label: "Release · not this person's to press, and a colleague asked to release it",
     props: {
       over: {
-        gate: { allowed: false, reason: releasersOnly(2), refusedBy: "hq" },
-        permission: { allowed: false, reason: releasersOnly(2), refusedBy: "hq" },
+        ...LIMITED,
+        ask: releaseAsk(
+          { kind: "asked", by: "u-sam", at: "2026-12-09T18:00:00.000Z" },
+          { askedBy: "Sam R." },
+        ),
+      },
+    },
+  },
+  {
+    id: "release-ask-nobody",
+    label: "Release · the project's limit names nobody who may release now: nobody to ask",
+    props: { over: { ...LIMITED, ask: releaseAsk({ kind: "nobody" }) } },
+  },
+  {
+    id: "release-ask-refused",
+    label: "Release · HQ refused the ask: nobody can release this now",
+    props: {
+      over: {
+        ...LIMITED,
+        ask: releaseAsk({ kind: "ask" }, { refused: NOBODY_RELEASES }),
       },
     },
   },
