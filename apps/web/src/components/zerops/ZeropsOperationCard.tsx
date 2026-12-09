@@ -17,8 +17,9 @@ import { RealName } from "~/components/ui/real-name";
  * service, and how long, the pipeline's own time once it read one. Under
  * it, one dense body per kind — a browser check's thumbnail beside its
  * figures, a deploy's pipeline as one row per step in the Zerops GUI's
- * words, an import's services in the same list, a verify's checks as one row of
- * chips — then one quiet row with the result, the version and the links.
+ * words, an import's services in the same list, any other kind's steps (a
+ * verify's checks among them) one row each — then one quiet row with the
+ * result, the version and the links.
  *
  * Under the line that already names it — its status bar in the Mate at
  * work, its step in an opened log — a card is its body alone (`headless`):
@@ -72,7 +73,6 @@ import { ZeropsMark } from "../ZeropsMark";
 import { drawnSteps } from "./operation/drawnSteps";
 import { ExplanationBlock } from "./operation/ExplanationBlock";
 import { BatchServiceRows, type BatchServiceRow } from "./operation/BatchServiceRows";
-import { CheckChips } from "./operation/OperationStepRow";
 import {
   PipelineCalculating,
   PipelineStepList,
@@ -686,7 +686,7 @@ function isRunningPhase(operation: ZeropsOperation): boolean {
   return operation.phase === "running";
 }
 
-/** A passed verify's chips already say every check passed; its closing is said only on a failure. */
+/** A passed verify's checks already say every check passed; its closing is said only on a failure. */
 function drawnClosing(operation: ZeropsOperation): string | undefined {
   return operation.kind === "verify" && operation.phase === "done" ? undefined : operation.closing;
 }
@@ -707,8 +707,6 @@ function StepsBody({
   const saysWhyOnService =
     observed?.services?.some((service) => service.reason === operation.explanation?.reason) ===
     true;
-  const failedChecks =
-    operation.kind === "verify" ? steps.filter((step) => step.state === "failed") : [];
   return (
     <>
       {readsPipeline(operation) ? (
@@ -733,14 +731,9 @@ function StepsBody({
             ...(step.durationMs === undefined ? {} : { durationMs: step.durationMs }),
           }))}
         />
-      ) : operation.kind === "verify" ? (
-        <CheckChips aria-label={`${operation.kicker} progress`} steps={steps} />
       ) : (
         <ProcessSteps aria-label={`${operation.kicker} progress`} density="compact" steps={steps} />
       )}
-      {failedChecks.length > 0 ? (
-        <ProcessSteps aria-label="Failed checks" density="compact" steps={failedChecks} />
-      ) : null}
       {observed?.chips !== undefined && observed.chips.length > 0 ? (
         <ProcessSteps aria-label="Other activity" density="compact" steps={observed.chips} />
       ) : null}
