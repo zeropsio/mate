@@ -42,6 +42,7 @@ import {
 } from "@t3tools/client-runtime/zerops/model";
 
 import { placeWork } from "@t3tools/client-runtime/zerops/work/workPlacement";
+import { turnSubject, type TurnDraft } from "@t3tools/client-runtime/zerops/work/turnSubject";
 import { brokeOffReason } from "@t3tools/shared/threadStatus";
 import {
   isActivityWork,
@@ -2619,10 +2620,23 @@ function turnChanges(turn: ConversationTurn): ReadonlyArray<ZeropsOperationPullR
   return [...byKey.values()];
 }
 
-/** A Draft a turn names on its head, by its repository (HQ's name of it) and number. */
-export interface TurnDraft {
-  readonly repository: string;
-  readonly number: number;
+/** The Drafts a turn's zcp calls were refused on, by number: what it was at when they failed. */
+function turnRefusedDrafts(turn: ConversationTurn): ReadonlyArray<TurnDraft> {
+  return turn.stretches
+    .flatMap((stretch) => stretch.entries)
+    .flatMap((entry) => {
+      const work = entry.kind === "operation" ? entry.operation.changeRefused?.work : undefined;
+      return work === undefined ? [] : [{ repository: work.repo, number: work.number }];
+    });
+}
+
+/** The Draft a turn's opening message named: aimed at it, a fix asked of it, a notice about it. */
+function openerDraft(turn: ConversationTurn): TurnDraft | undefined {
+  const message = turn.span.opener?.message;
+  const about = message?.about;
+  if (about?.kind === "change") return { repository: about.repo, number: about.number };
+  const notice = message?.mateMessage?.kind === "notice" ? message.mateMessage.about : undefined;
+  return notice === undefined ? undefined : { repository: notice.repo, number: notice.number };
 }
 
 function turnClaims(turn: ConversationTurn): TurnClaims {
@@ -2707,21 +2721,16 @@ export function conversationWorkPlacement(
   readonly since: ReadonlyMap<string, string>;
   readonly draftless: string | null;
   /**
-   * The Drafts each turn names on its head, each once: the one the person aimed its message at
-   * from the Draft's card (its `about`), from the turn's first second, then each it left, in the
-   * order it left them. A turn naming none is absent.
+   * The Drafts each turn names on its head, each once (`turnSubject`): the one its opening message
+   * named, from the turn's first second, then each it left, in the order it left them, then each
+   * its calls were refused on. A turn naming none is absent.
    */
   readonly drafts: ReadonlyMap<string, ReadonlyArray<TurnDraft>>;
 } {
   const left = turns.map((turn) => turnChanges(turn));
   const drafts = new Map<string, ReadonlyArray<TurnDraft>>();
   turns.forEach((turn, index) => {
-    const about = turn.span.opener?.message.about;
-    const named: TurnDraft[] =
-      about?.kind === "change" ? [{ repository: about.repo, number: about.number }] : [];
-    for (const { repository, number } of left[index]!)
-      if (!named.some((draft) => draft.repository === repository && draft.number === number))
-        named.push({ repository, number });
+    const named = turnSubject(openerDraft(turn), [...left[index]!, ...turnRefusedDrafts(turn)]);
     if (named.length > 0) drafts.set(turn.key, named);
   });
   const placed = placeWork(

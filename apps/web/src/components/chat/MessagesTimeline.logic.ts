@@ -109,9 +109,9 @@ import {
   type Stretch,
   type BrokeOff,
   type WorkLineFace,
-  type TurnDraft,
   saysNothing,
 } from "./conversation.logic";
+import type { TurnDraft } from "@t3tools/client-runtime/zerops/work/turnSubject";
 import {
   foldSteps,
   stepOf,

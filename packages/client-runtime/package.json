@@ -211,6 +211,10 @@
       "types": "./src/zerops/work/workPlacement.ts",
       "default": "./src/zerops/work/workPlacement.ts"
     },
+    "./zerops/work/turnSubject": {
+      "types": "./src/zerops/work/turnSubject.ts",
+      "default": "./src/zerops/work/turnSubject.ts"
+    },
     "./zerops/work/workCard": {
       "types": "./src/zerops/work/workCard.ts",
       "default": "./src/zerops/work/workCard.ts"

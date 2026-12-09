@@ -27,7 +27,8 @@ import {
 import { TypingDots } from "./RunTypingDots";
 import { MateFace } from "../zerops/primitives";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
-import { type BrokeOff, type OutcomeModel, type TurnDraft } from "./conversation.logic";
+import type { TurnDraft } from "@t3tools/client-runtime/zerops/work/turnSubject";
+import { type BrokeOff, type OutcomeModel } from "./conversation.logic";
 import { DraftChip } from "./DraftChip";
 import { Button } from "../ui/button";
 import { Text } from "../ui/text";

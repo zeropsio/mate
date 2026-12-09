@@ -18,7 +18,7 @@ import { Button } from "../ui/button";
 import { stopInk } from "../ui/stops";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
-import type { TurnDraft } from "./conversation.logic";
+import type { TurnDraft } from "@t3tools/client-runtime/zerops/work/turnSubject";
 
 const NO_MARK = Atom.make<DraftMark | undefined>(undefined);
 

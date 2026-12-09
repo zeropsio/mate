@@ -14,7 +14,7 @@ import { Button } from "../ui/button";
 import { Chip } from "../ui/chip";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { changeAnchor, rowCardAnchors } from "./conversationCards.logic";
-import type { TurnDraft } from "./conversation.logic";
+import type { TurnDraft } from "@t3tools/client-runtime/zerops/work/turnSubject";
 
 const NO_MARK = Atom.make<DraftMark | undefined>(undefined);
 
