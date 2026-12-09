@@ -43,7 +43,6 @@ import {
 } from "react";
 import { ConversationWatchContext } from "../chat/conversationWatch";
 
-import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Collapsible, CollapsiblePanel } from "../ui/collapsible";
@@ -59,7 +58,6 @@ import {
   NOT_NOW,
   askStanding,
   askWhereWords,
-  isProduction,
   productionWords,
 } from "./ask.logic";
 import { Text } from "~/components/ui/text";
@@ -153,11 +151,6 @@ function askKind(kind: string) {
 export function AskGlyph({ kind }: { readonly kind: string }) {
   const Icon = askKind(kind).icon;
   return <Icon />;
-}
-
-function WhereChip({ where }: { readonly where: AskWhere | null }) {
-  if (where === null) return null;
-  return <Badge tone={isProduction(where) ? "danger" : "neutral"}>{askWhereWords(where)}</Badge>;
 }
 
 /**
@@ -492,7 +485,6 @@ export function AskDock(props: {
   /** Which ask it is, for what reads the composer's top (`data-composer-top`). */
   readonly kind: string;
   readonly face: ReactNode;
-  readonly where?: AskWhere | null | undefined;
   /** What it asks, in one line. */
   readonly title: ReactNode;
   readonly detail?: ReactNode;
@@ -522,12 +514,9 @@ export function AskDock(props: {
       <div className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 pt-3 pe-2 pb-3 ps-4 @max-xl:grid-cols-[28px_minmax(0,1fr)]">
         <div className="col-start-1 row-start-1 grid place-items-center">{props.face}</div>
         <div className="col-start-2 row-start-1 min-w-0">
-          <div className="flex min-w-0 items-center gap-2">
-            <WhereChip where={props.where ?? null} />
-            <p className="min-w-0 truncate font-medium text-foreground text-line leading-4.5">
-              {props.title}
-            </p>
-          </div>
+          <p className="min-w-0 truncate font-medium text-foreground text-line leading-4.5">
+            {props.title}
+          </p>
           {props.detail === undefined ? null : (
             <div className="min-w-0 text-muted-foreground text-line leading-4.5">
               {props.detail}

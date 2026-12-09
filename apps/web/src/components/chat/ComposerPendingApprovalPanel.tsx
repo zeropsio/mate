@@ -83,8 +83,6 @@ export const ComposerPendingApprovalPanel = memo(function ComposerPendingApprova
       face={face ?? <ComposerAskMark />}
       kind="approval"
       label={fallbackLabel}
-      // A command, a file or an app runs in the Mate's own workspace.
-      where={{ scope: "mate", detail: null }}
       title={
         <>
           {/* The face's needs pose says it waits on the viewer; anyone else is named. */}
