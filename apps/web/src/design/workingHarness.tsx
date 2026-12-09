@@ -38,6 +38,7 @@ import type {
 } from "~/components/chat/MessagesTimeline.logic";
 import { BrowserStrip } from "~/components/chat/BrowserStrip";
 import { RunChat } from "~/components/chat/RunChat";
+import { ZeropsOperationCard } from "~/components/zerops/ZeropsOperationCard";
 import {
   TimelineRowActivityCtx,
   TimelineRowCtx,
@@ -209,6 +210,24 @@ const IMPORT_ONE_FAILED: ZeropsOperation = {
     { id: "appstage", label: "Nova's preview", state: "done", stateLabel: "Done" },
   ],
 };
+
+/** A deploy by git push, its one step the push. */
+const GIT_PUSH = deploy({
+  key: "op:git-push",
+  strategy: "git-push",
+  phase: "done",
+  settledAt: ago(31),
+  statusWord: "Pushed",
+  closing: "Pushed to Nova's workspace.",
+  steps: [
+    {
+      id: "push",
+      label: "Push to Nova's workspace",
+      state: "done",
+      stateLabel: "Done",
+    },
+  ],
+});
 
 /** A deploy that landed. */
 const DEPLOY_DONE = deploy({
@@ -1209,6 +1228,20 @@ function Harness() {
                 threadRef={null}
               />
             </Card>
+          </State>
+        ))}
+        {[
+          { label: "An import's card in the conversation", operation: IMPORT_ONE_FAILED },
+          { label: "A git push's card in the conversation", operation: GIT_PUSH },
+        ].map(({ label, operation }) => (
+          <State
+            key={label}
+            label={label}
+            note="A step per service or push, as a deploy's pipeline lists its own."
+          >
+            <div className="max-w-xl">
+              <ZeropsOperationCard now={NOW} operation={operation} />
+            </div>
           </State>
         ))}
         <State
