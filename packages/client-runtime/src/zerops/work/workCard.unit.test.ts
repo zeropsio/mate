@@ -14,7 +14,7 @@ import { navigationStandingLiteral, standingLiterals } from "../standingLiterals
 import {
   chapterStanding,
   workMoment,
-  draftlessWork,
+  draftlessWorkCards,
   foldedWork,
   openedPullRequest,
   previewCheckSteps,
@@ -136,7 +136,7 @@ const line = (overrides: Partial<MateWorkLine>): MateWorkLine => ({
 });
 
 const draftless = (lines: ReadonlyArray<MateWorkLine> | undefined, running: boolean) =>
-  draftlessWork({
+  draftlessWorkCards({
     mate: lark,
     owner: dana,
     lines,
@@ -192,7 +192,7 @@ it("WSA124: A chat's work with no Draft yet is an In progress card per unattache
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | place: facts.place, → place: "chat",
 it("WSA156: A taken task's work with no Draft yet is its chapter's card, headed by its Mate alone with no line of its own, where a chat request's is headed by the request with its line; breaks: a taken task's card is titled by the first line of its brief and repeats the line its chapter's heading draws", () => {
   const head = (place: "chat" | "chapter") => {
-    const work = draftlessWork({
+    const work = draftlessWorkCards({
       mate: lark,
       owner: dana,
       lines: [line({})],

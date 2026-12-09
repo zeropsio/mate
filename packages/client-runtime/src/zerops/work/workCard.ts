@@ -4,7 +4,7 @@
  * and the card's word. One derivation for every card and folded row; the process block under the
  * head is `processSteps`', whose person's step a folded row carries small with its one press.
  *
- * A conversation becomes a work only once its Mate changes code (`draftlessWork`): talk makes no
+ * A conversation becomes a work only once its Mate changes code (`draftlessWorkCards`): talk makes no
  * card. A change HQ reports stands at the moment its facts say (`workMoment`), assembled once from
  * HQ's record (`changeWorkProcess`, `changeWork.ts`).
  */
@@ -1015,7 +1015,7 @@ export type DraftlessWork =
  * taken task's chapter its card is that chapter's, which the chapter's heading names: its own head
  * says only who works on it.
  */
-export function draftlessWork(facts: DraftlessFacts): DraftlessWork | null {
+export function draftlessWorkCards(facts: DraftlessFacts): DraftlessWork | null {
   const lines = chatDraftlessWork(facts.lines, facts.conversationId);
   if (lines.length === 0) return null;
   if (!facts.running)

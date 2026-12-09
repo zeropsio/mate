@@ -1,10 +1,10 @@
 /**
  * A taken task's Now while no Draft holds its work: the In progress card its Mate's conversation
- * draws for that work while its Mate is at it (`draftlessWork`). None once the Mate stops, or where
+ * draws for that work while its Mate is at it (`draftlessWorkCards`). None once the Mate stops, or where
  * the reader's page holds no conversation the task was taken into.
  */
 import type { ProcessPerson } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { draftlessWork } from "@t3tools/client-runtime/zerops/work/workCard";
+import { draftlessWorkCards } from "@t3tools/client-runtime/zerops/work/workCard";
 import { useMemo } from "react";
 
 import { formatDayAwareTimestamp } from "~/timestampFormat";
@@ -40,7 +40,7 @@ export function useTaskSheetWork(
       holder?.kind === "person" && holder.userId !== userId
         ? { id: holder.userId, name: holder.name }
         : you;
-    const work = draftlessWork({
+    const work = draftlessWorkCards({
       mate: {
         id: projectId,
         name: holderName(row, face) ?? "",

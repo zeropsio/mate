@@ -834,7 +834,7 @@ type MessagesTimelineRowBody =
       /**
        * The Mate's work in this conversation that no Draft holds yet, under the turn that began
        * it (`conversationWorkPlacement`): a card per work line HQ reports while the Mate works,
-       * one quiet line once it stops (`draftlessWork`).
+       * one quiet line once it stops (`draftlessWorkCards`).
        */
       kind: "draftless-work";
       id: string;

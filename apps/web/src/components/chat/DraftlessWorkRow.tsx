@@ -1,5 +1,5 @@
 /**
- * The Mate's work in this conversation that no Draft holds yet (`draftlessWork`), under the turn
+ * The Mate's work in this conversation that no Draft holds yet (`draftlessWorkCards`), under the turn
  * that began it. While the Mate's turn runs, an In progress card per work line HQ reports; under a
  * taken task's heading it is that chapter's card, called by the task. Once the Mate stops, one quiet
  * line says what its copy holds, with Open a Draft sending the Mate that request (d_36d94324).
@@ -7,7 +7,7 @@
  */
 import { PROCESS_STEP_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { draftlessWork } from "@t3tools/client-runtime/zerops/work/workCard";
+import { draftlessWorkCards } from "@t3tools/client-runtime/zerops/work/workCard";
 import { FileDiffIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -50,7 +50,7 @@ export function DraftlessWorkRow({
     () =>
       threadId === undefined
         ? null
-        : draftlessWork({
+        : draftlessWorkCards({
             mate: {
               id: projectId ?? speaker?.name ?? "",
               name: speaker?.name ?? "",
