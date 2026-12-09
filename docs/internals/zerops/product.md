@@ -95,10 +95,9 @@ Pending the maintainer's answer, the recommended split of addresses:
 - Each fact has one place that computes it. HQ gives standard fields; the web composes only
   across several sources (Mate server, Zerops, HQ), once. Screens show facts and never reword or
   reinterpret them ([engineering rules §2](../../engineering-rules.md#2-one-name-one-owner-one-source)).
-- A Mate's state comes from HQ as standard fields. Pending the maintainer's answer, the
-  recommended closed set a person sees: Running, Starting, Updating, Needs update, Stopped, Not
-  signed in, Platform error with its reason; each word is one press from its action in Mate
-  settings. V: **Lifecycle state**.
+- A Mate's state is said in the words of its one owner, `mateStateChip`
+  (`packages/client-runtime/src/data/projections/mate/mateStatus.ts`): one word and one dot per
+  state on every surface; a design adds no state word. V: **Lifecycle state**.
 - A platform error and the application's state are two separate states, each shown as itself.
   V: **Zerops platform error**.
 - A sign-in made outside Mate, with no person recorded, counts as not signed in.
