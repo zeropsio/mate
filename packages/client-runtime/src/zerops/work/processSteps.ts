@@ -613,6 +613,15 @@ const whoActor = (who: ProcessWho, mate: ProcessMate, reader: ProcessReader): Pr
     : who.kind === "mate"
       ? mateActor(mate)
       : { kind: "role", name: who.words };
+/**
+ * Who merges, as the Merge step names them: the person HQ names, or its Mate; a role HQ names in
+ * place of people ("a merger") names nobody, so the step says none.
+ */
+const mergerActor = (
+  who: ProcessWho,
+  mate: ProcessMate,
+  reader: ProcessReader,
+): ProcessActor | undefined => (who.kind === "role" ? undefined : whoActor(who, mate, reader));
 /** The step is the reader's: only a person HQ names can be them. */
 export const whoIsReader = (who: ProcessWho, reader: ProcessReader): boolean =>
   who.kind === "person" && who.person.id === reader.person.id;
@@ -1301,7 +1310,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           step("merge", "waiting", merge.label, {
             actor:
               work.at === "checked"
-                ? whoActor(work.merger, work.mate, reader)
+                ? mergerActor(work.merger, work.mate, reader)
                 : personActor(work.owner, reader),
           }),
         ];
@@ -1330,22 +1339,24 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           ...head,
           checked(work.checkParts, work.checkTookMs),
           step("merge", "running", merge.label, {
-            actor: whoActor(work.merger, work.mate, reader),
+            actor: mergerActor(work.merger, work.mate, reader),
           }),
         ];
       return [
         ...head,
         checked(work.checkParts, work.checkTookMs),
-        whoseStep("merge", merge.label, work.merger, work.mate, reader, {
-          presses: [
-            {
-              act: "merge",
-              label: merge.label,
-              tip: work.mergeSays ?? merge.sentence,
-              look: "primary",
-            },
-          ],
-        }),
+        work.merger.kind === "role"
+          ? step("merge", "waiting", merge.label)
+          : whoseStep("merge", merge.label, work.merger, work.mate, reader, {
+              presses: [
+                {
+                  act: "merge",
+                  label: merge.label,
+                  tip: work.mergeSays ?? merge.sentence,
+                  look: "primary",
+                },
+              ],
+            }),
       ];
     }
     case "merging":

@@ -452,3 +452,23 @@ it("WSA168: A live change's step offers Open its site only where its host can op
   expect(presses({ ...live, site: true })).toEqual(["open-site"]);
   expect(presses(live)).toEqual([]);
 });
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |         work.merger.kind === "role" →         work.merger.kind === "mate"
+it('WSA+1: A checked change\'s Merge step names who merges only where HQ names a person, and names nobody where HQ names a role in place of people; breaks: a colleague reads "Merge · a merger", plumbing that names no one they could ask', () => {
+  const checked = (merger: Extract<WorkProcess, { at: "checked" }>["merger"]): WorkProcess => ({
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: { state: "checked", word: "", tone: "quiet", waits: false },
+    at: "checked",
+    accepted: { by: dana, at: minutesAgo(30) },
+    checkParts: 1,
+    merger,
+  });
+  const mergeActor = (work: WorkProcess) => {
+    const merge = processSteps(work, reader(rhea)).steps.find(({ key }) => key === "merge");
+    return merge?.kind === "step" ? (merge.actor?.name ?? null) : merge?.title;
+  };
+  expect(mergeActor(checked({ kind: "role", words: "a merger" }))).toBeNull();
+  expect(mergeActor(checked({ kind: "person", person: dana }))).toBe("Dana");
+});
