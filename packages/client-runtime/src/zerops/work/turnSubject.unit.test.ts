@@ -7,7 +7,7 @@ const d16: TurnDraft = { repository: "web", number: 16 };
 const api15: TurnDraft = { repository: "api", number: 15 };
 
 // witness: packages/client-runtime/src/zerops/work/turnSubject.ts | subject.length === 0 → subject.length >= 0
-it("WSA+1: A Draft's Mate is at work on it while a turn of its Mate's works on it, or works on something not known in the conversation where its card stands, and a turn known to work on another Draft leaves it alone; breaks: a person accepts a Draft its Mate is retrying, or one busy run takes every Draft's Accept away", () => {
+it("WSA174: A Draft's Mate is at work on it while a turn of its Mate's works on it, or works on something not known in the conversation where its card stands, and a turn known to work on another Draft leaves it alone; breaks: a person accepts a Draft its Mate is retrying, or one busy run takes every Draft's Accept away", () => {
   const rows = [
     ["aimed at it from its card", [{ subject: turnSubject(d15, []), named: [] }], true],
     [

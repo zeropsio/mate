@@ -945,7 +945,7 @@ it('WSA173: An accepted change HQ never checked on the Preview, brought over bef
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeWork.ts | local.atWork === true || → local.atWork === false ||
-it("WSA+2: A ready Draft whose Mate is at work on it reads that its Mate is changing it, In progress and nobody's turn, with no Accept on its card or in its side panel's steps, and offers HQ's Accept again once its Mate stops; breaks: a person accepts a Draft its Mate is still fixing, or a Draft keeps saying it is being changed after its Mate stopped", () => {
+it("WSA175: A ready Draft whose Mate is at work on it reads that its Mate is changing it, In progress and nobody's turn, with no Accept on its card or in its side panel's steps, and offers HQ's Accept again once its Mate stops; breaks: a person accepts a Draft its Mate is still fixing, or a Draft keeps saying it is being changed after its Mate stopped", () => {
   const change = {
     ...navigationStandingLiteral(15, "Opening hours", {
       ...standingLiterals.ready,

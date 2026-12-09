@@ -463,9 +463,15 @@ function ReaderMark({ person }: { readonly person: ProcessPerson }) {
   );
 }
 
-/** Who acts at a step, in muted words: a Mate or a crew with its face, anyone else by name alone. */
-function LineWho({ actor }: { readonly actor: ProcessActor }) {
-  const face = actor.kind === "mate" || actor.kind === "crew" ? <ActorFace actor={actor} /> : null;
+/**
+ * Who acts at a step, in muted words: a Mate or a crew with its face, anyone else by name alone;
+ * where the step runs, its mark already is that face (`LineMark`), so the name stands alone.
+ */
+function LineWho({ actor, marked }: { readonly actor: ProcessActor; readonly marked: boolean }) {
+  const face =
+    !marked && (actor.kind === "mate" || actor.kind === "crew") ? (
+      <ActorFace actor={actor} />
+    ) : null;
   return (
     <Text className="inline-flex min-w-0 items-center gap-1.25" render={<span />} variant="remark">
       {face}
@@ -626,7 +632,9 @@ function LineStep({
               {item.act}
             </span>
             {item.tag === undefined ? null : <Chip form="change">{item.tag}</Chip>}
-            {item.actor === undefined ? null : <LineWho actor={item.actor} />}
+            {item.actor === undefined ? null : (
+              <LineWho actor={item.actor} marked={item.mark === "running"} />
+            )}
           </span>
           {item.meter === undefined &&
           item.figure === undefined &&

@@ -1,4 +1,4 @@
-next: WSA174
+next: WSA176
 
 - WSA144 — A work's sheet offers its Description once, as its own section: the steps it stands, drawn from the card's, carry no Description press, and every other press stays; breaks: the sheet shows a Description link a few lines above its Description section
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
@@ -123,5 +123,5 @@ next: WSA174
 - WSA170 — A Draft whose check failed reads that its Mate is fixing it, its face at work and no press, while its Mate pushes to it again, whether or not it took the notice; breaks: the card says its Mate knows and is on it, or offers to ask it for the fix, while it is already pushing the fix
 - WSA172 — A checked change's Merge step names who merges only where HQ names a person, and names nobody where HQ names a role in place of people; breaks: a colleague reads "Merge · a merger", plumbing that names no one they could ask
 - WSA173 — An accepted change HQ never checked on the Preview, brought over before the Preview existed, stands for a colleague at its Check, not done, then at what holds it short of its merge; breaks: a colleague reads Accepted · Checked · Merge beside "Not on the Preview yet"
-- WSA+1 — A Draft's Mate is at work on it while a turn of its Mate's works on it, or works on something not known in the conversation where its card stands, and a turn known to work on another Draft leaves it alone; breaks: a person accepts a Draft its Mate is retrying, or one busy run takes every Draft's Accept away
-- WSA+2 — A ready Draft whose Mate is at work on it reads that its Mate is changing it, In progress and nobody's turn, with no Accept on its card or in its side panel's steps, and offers HQ's Accept again once its Mate stops; breaks: a person accepts a Draft its Mate is still fixing, or a Draft keeps saying it is being changed after its Mate stopped
+- WSA174 — A Draft's Mate is at work on it while a turn of its Mate's works on it, or works on something not known in the conversation where its card stands, and a turn known to work on another Draft leaves it alone; breaks: a person accepts a Draft its Mate is retrying, or one busy run takes every Draft's Accept away
+- WSA175 — A ready Draft whose Mate is at work on it reads that its Mate is changing it, In progress and nobody's turn, with no Accept on its card or in its side panel's steps, and offers HQ's Accept again once its Mate stops; breaks: a person accepts a Draft its Mate is still fixing, or a Draft keeps saying it is being changed after its Mate stopped
