@@ -6,7 +6,7 @@ next: SNL32
 - SNL7 — A Stage's version opens that Stage in the browser over the app, in this window.
 - SNL9 — A place's band names its first address only while it needs the person: a working one is the Overview's to open, and one whose service does not answer stays named with no site to open; breaks: Places repeats the Overview's working address, or opens a stopped service's site
 - SNL8 — A pending domain opens its records on the place's Addresses page, while a live domain is a working address its band leaves to the Overview.
-- SNL10 — A place's band names its first address with its own domains first and counts every address its Addresses page holds.
+- SNL10 — A place's first address puts its own domains first, and its band counts every address its Addresses page holds.
 - SNL12 — A place's Addresses or Vault page waits only while the places are read, says when they could not be read, and says the place is not here once they are read without it; breaks: a link to a hidden or deleted place reads forever
 - SNL15 — A Stage delivered to a Git branch reads on Places as that branch and the address it is pushed to, never as a row of the project's repository that feeds it; breaks: the Stage shows the repository's name where Overview and the pill show its branch
 - SNL17 — A Stage's or Production's band reads its version, then one address only while it needs the person, its own domain first, with all its addresses counted and its Vault on that line, then its services; breaks: a band lists every address, repeats a working one, counts only those it shows, or drops its Vault or its services

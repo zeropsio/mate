@@ -14,6 +14,7 @@ import { Loading } from "~/components/ui/loading";
 import { Row } from "~/components/ui/row";
 import { StopGlyph } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
+import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 
 import { OverviewStandInRow } from "./Overview";
 import {
@@ -106,6 +107,7 @@ export function OverviewPlaces({
                   more={
                     row.key === undefined ? undefined : placeLocation(groupId, row.key, "addresses")
                   }
+                  projectId={row.projectId}
                 />
               )}
             </Fragment>
@@ -236,19 +238,28 @@ function OverviewDevMateBlock({
   );
 }
 
-/** A Stage's or the Production's open addresses under its line, the first few, then `n more`. */
+/**
+ * A Stage's or the Production's open addresses under its line, the first few, then `n more` to the
+ * place's Addresses page. That page opens only where the reader's Zerops role reads the place's
+ * project, as Places offers it (`PlaceInformation`); elsewhere every address is listed here.
+ */
 function OverviewPlaceAddresses({
   addresses,
   more,
+  projectId,
 }: {
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly more: ReturnType<typeof placeLocation> | undefined;
+  readonly projectId: string | undefined;
 }) {
+  const { read: opens } = useProjectCapabilities(projectId);
   if (addresses.length === 0) return null;
-  const rest = addresses.length - PLACE_ADDRESSES_SHOWN;
+  const link = opens ? more : undefined;
+  const shown = link === undefined ? addresses : addresses.slice(0, PLACE_ADDRESSES_SHOWN);
+  const rest = addresses.length - shown.length;
   return (
     <div className={UNDER}>
-      {addresses.slice(0, PLACE_ADDRESSES_SHOWN).map((address) => (
+      {shown.map((address) => (
         <Row
           data-overview-address={address.place}
           externalHref={address.url}
@@ -257,8 +268,8 @@ function OverviewPlaceAddresses({
           title={address.host}
         />
       ))}
-      {rest <= 0 || more === undefined ? null : (
-        <Button className="ms-1.5" render={<Link {...more} />} size="xs" variant="ghost-muted">
+      {rest <= 0 || link === undefined ? null : (
+        <Button className="ms-1.5" render={<Link {...link} />} size="xs" variant="ghost-muted">
           {rest} more
         </Button>
       )}

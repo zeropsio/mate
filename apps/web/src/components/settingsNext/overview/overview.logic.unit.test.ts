@@ -345,7 +345,7 @@ const address = (
 });
 
 // witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (!address.open) continue; → if (address.answers === "unknown") continue;
-it("SNPA+1: The Overview lists every open address once by phase: under Dev each Mate's Drafts and its Preview as one quiet line saying what runs there, under each Stage and the Production its own open addresses, two and then n more; breaks: an address shows twice, under another phase or Mate, or one that does not answer is offered", () => {
+it("SNPA+1: The Overview lists every open address once by phase: under Dev each Mate's Drafts and its Preview as one quiet line saying what runs there, under each Stage and the Production its own open addresses, two and then n more to its Addresses page where the reader's Zerops role reads that place, else all of them; breaks: an address shows twice, under another phase or Mate, one that does not answer is offered, or n more opens a page the reader cannot read", () => {
   const ann = { projectId: "mate-ann", name: "Ann" };
   const bo = { projectId: "mate-bo", name: "Bo" };
   const draft = address("ann-draft.zerops.app", {
@@ -379,7 +379,7 @@ it("SNPA+1: The Overview lists every open address once by phase: under Dev each 
     address(host, {
       place: "production",
       kind: "production",
-      projectId: "example-production",
+      projectId: "wizzard-production",
       line: ["Live"],
     }),
   );
@@ -396,13 +396,14 @@ it("SNPA+1: The Overview lists every open address once by phase: under Dev each 
     ["Bo", ["bo-run.zerops.app"], []],
   ]);
   expect(
-    phased.of({ kind: "production", projectId: "example-production" }).map(({ host }) => host),
+    phased.of({ kind: "production", projectId: "wizzard-production" }).map(({ host }) => host),
   ).toEqual(["shop.example", "www.shop.example", "prod.zerops.app"]);
-  expect(phased.of({ kind: "stage", projectId: "example-production" })).toEqual([]);
+  expect(phased.of({ kind: "stage", projectId: "wizzard-production" })).toEqual([]);
 
+  // The fixture's reader reads the Production's project (`wizzard-production`).
   const place = settingsPlaceRow(
-    { ...running, projectId: "example-production" },
-    { projectId: "example-production", answer: { key: "example-production", source: undefined } },
+    { ...running, projectId: "wizzard-production" },
+    { projectId: "wizzard-production", answer: { key: "wizzard-production", source: undefined } },
   );
   const html = overviewPlacesAt(addresses, "2 Mates · 1 Draft open", place);
   const count = (text: string) => html.split(text).length - 1;
@@ -415,4 +416,20 @@ it("SNPA+1: The Overview lists every open address once by phase: under Dev each 
   expect(html).not.toContain("ann-old.zerops.app");
   expect(html).not.toContain("prod.zerops.app");
   expect(html.indexOf('data-overview-mate="Ann"')).toBeLessThan(html.indexOf("shop.example"));
+
+  // A Production whose project the reader's role does not read: its Addresses page would not
+  // open, so all its addresses are listed and no n more is offered.
+  const unread = ["shop.example", "www.shop.example", "prod.zerops.app"].map((host) =>
+    address(host, { place: "production", kind: "production", projectId: "unread", line: ["Live"] }),
+  );
+  const hidden = overviewPlacesAt(
+    unread,
+    undefined,
+    settingsPlaceRow(
+      { ...running, projectId: "unread" },
+      { projectId: "unread", answer: { key: "unread", source: undefined } },
+    ),
+  );
+  expect(hidden.split('data-overview-address="production"').length - 1).toBe(3);
+  expect(hidden).not.toContain("more");
 });

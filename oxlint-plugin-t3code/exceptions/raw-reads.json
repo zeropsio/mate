@@ -3564,7 +3564,7 @@
   "useProjectActivity": 2,
   "useProjectActivityDemand": 1,
   "useProjectActivityRead": 1,
-  "useProjectCapabilities": 5,
+  "useProjectCapabilities": 6,
   "useProjectContentSearch": 1,
   "useProjectCreations": 1,
   "useProjectDialog": 1,

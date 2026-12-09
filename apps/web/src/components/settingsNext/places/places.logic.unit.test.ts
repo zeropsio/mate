@@ -202,7 +202,7 @@ it("SNL9: A place's band names its first address only while it needs the person:
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | count: rows.length } → count: 1 }
-it("SNL10: A place's band names its first address with its own domains first and counts every address its Addresses page holds.", () => {
+it("SNL10: A place's first address puts its own domains first, and its band counts every address its Addresses page holds.", () => {
   const address = (host: string, ownDomain: boolean) => ({
     service: "app",
     serviceId: "app",
