@@ -325,11 +325,6 @@ function AdmittedChangeReview({
     chatsWorking.has(id),
   );
   const openAddress = useOpenAddressForMates();
-  // What leaves the sheet for an address opens it beside the conversation in the sheet's place.
-  const openBeside = (url: string) => {
-    props.onClose?.();
-    openAddress(change.appId, [change.mateProjectId], url);
-  };
   const versionRuns = useReviewVersionRuns({
     change,
     changes,
@@ -339,7 +334,10 @@ function AdmittedChangeReview({
     mateName,
     nameOf,
     address: hqAddress,
-    onOpenAddress: openBeside,
+    onOpenAddress: (url) => {
+      props.onClose?.();
+      openAddress(change.appId, [change.mateProjectId], url);
+    },
   });
   const previews = useMatePreview(change.appId, change.mateProjectId);
   const application = useApplicationPlaces(change.appId);
@@ -518,7 +516,6 @@ function AdmittedChangeReview({
               )
           : undefined
       }
-      onOpenAddress={openBeside}
       onAskChange={
         conversation.write && person?.mine === true && change.mateGone !== true
           ? (press, reason) =>
@@ -1088,8 +1085,6 @@ export interface ChangeReviewViewProps {
    * Mate's composer at this Draft.
    */
   readonly onAskChange?: ((press: ProcessPress, reason: string | undefined) => void) | undefined;
-  /** Opens an address beside the conversation: its one Open (`open`); absent, it offers none. */
-  readonly onOpenAddress?: ((url: string) => void) | undefined;
   readonly hqAddress?: string | undefined;
   readonly now?: number | undefined;
   readonly code?: (GitRepoAt & { readonly sha: string }) | undefined;
@@ -1363,12 +1358,6 @@ export function ChangeReviewView({
   );
   const hold = moment.hold;
   const process = moment.process ?? undefined;
-  // Its one Open, where the sheet can open an address.
-  const opens = props.onOpenAddress === undefined ? undefined : copy.open?.slot;
-  const shownFacts = useMemo(
-    () => (opens === undefined ? cardFacts : { ...cardFacts, opens }),
-    [cardFacts, opens],
-  );
   const onProcessPress = (press: ProcessPress) => {
     if (writeDisabled) return;
     const write = stepPressWrite(press.act, writes, firstAccept);
@@ -1386,9 +1375,6 @@ export function ChangeReviewView({
       case "ask-to-change":
       case "ask-to-fix":
         props.onAskChange?.(press, hold?.reason);
-        return;
-      case "open-change":
-        if (copy.open !== undefined) props.onOpenAddress?.(copy.open.address.url);
         return;
       // The hold's Reconnect GitHub goes where the sheet's own Reconnect GitHub goes.
       case "reconnect-github":
@@ -1782,7 +1768,7 @@ export function ChangeReviewView({
           </>
         ) : (
           <ChangeCardExpanded
-            facts={shownFacts}
+            facts={cardFacts}
             note={note}
             number={change.number}
             onPress={onProcessPress}

@@ -236,9 +236,6 @@ function useChangePresses({
       : () => openSiteInPanel(conversation, site.url);
   const openDraftSite = openSite(draft);
   const openPreviewSite = openSite(preview);
-  // Its one Open: the Draft's dev version before Accept, its Preview after.
-  const open = reviewed?.sites.open;
-  const openChange = openSite(open?.address);
   const write = (offered: ReadonlyArray<HqChangePress>) => {
     const action = reviewed?.actions.find(
       (candidate) => offered.includes(candidate.press as HqChangePress) && "write" in candidate,
@@ -277,8 +274,6 @@ function useChangePresses({
         return askAbout({ reason: hold?.reason });
       case "open-draft-site":
         return openDraftSite?.();
-      case "open-change":
-        return openChange === undefined ? openReview(target) : openChange();
       case "open-site":
         return openLiveSite === undefined ? openReview(target) : openLiveSite();
       case "what-changed":
@@ -293,8 +288,6 @@ function useChangePresses({
     pressing,
     // HQ offers the reader Drop.
     mayDrop: reviewed?.actions.some((action) => action.press === "drop") === true,
-    // Where its one Open goes, beside the conversation it stands in.
-    opens: openChange === undefined ? undefined : open?.slot,
     // Its review is still being read: where its sites stand is not known yet.
     sites: {
       draft,
@@ -396,21 +389,12 @@ interface ChatCardProps {
   readonly picked: boolean;
 }
 
-/**
- * What the change card reads beside its moment: the application's name for its phase tips, and
- * where its one Open goes, where it is read.
- */
-function useChangeCardFacts(
-  change: ChangeOfRow,
-  opens?: ChangeCardFacts["opens"],
-): ChangeCardFacts {
+/** What the change card's phase tips read beside its moment: the application's name. */
+function useChangeCardFacts(change: ChangeOfRow): ChangeCardFacts {
   const { link } = change;
   const app = useProjectName(link.appId) ?? link.repo;
   const production = change.work.production;
-  return useMemo(
-    () => ({ number: link.number, app, production, ...(opens === undefined ? {} : { opens }) }),
-    [app, link.number, opens, production],
-  );
+  return useMemo(() => ({ number: link.number, app, production }), [app, link.number, production]);
 }
 
 /**
@@ -472,14 +456,14 @@ function PressingChatChangeCard({
   const openReview = useOpenReview();
   const hqAddress = useHqAddress();
   const { copyToClipboard } = useCopyToClipboard({ target: "link" });
-  const { pressing, mayDrop, onAct, canStop, opens } = useChangePresses({
+  const { pressing, mayDrop, onAct, canStop } = useChangePresses({
     card,
     change,
     mateProjectId,
     presses: CARD_PRESSES,
   });
   const process = useMemo(() => mergePressed(card.process, pressing), [card.process, pressing]);
-  const facts = useChangeCardFacts(change, opens);
+  const facts = useChangeCardFacts(change);
   const jumpToLatest = use(JumpToLatestContext) ?? undefined;
   return (
     <ChangeCard

@@ -152,7 +152,7 @@ export function reviewAddresses(
       address.change?.repo === change.repo &&
       address.change.number === change.number,
   );
-  const sites = {
+  return {
     draft: look.draft ? matching.find(({ kind }) => kind === "draft") : undefined,
     preview: look.draft
       ? undefined
@@ -164,7 +164,6 @@ export function reviewAddresses(
         ),
     live: addresses.find(({ open, place }) => open && place === "production"),
   };
-  return { ...sites, open: changeOpen(sites) };
 }
 
 export function draftVersionParts({
@@ -179,25 +178,4 @@ const hasWord = (word: string | undefined): word is string => word !== undefined
 /** A Draft version's address line: Draft, its title, #N and that it is temporary. */
 export function draftAddressLine(version: DraftAddressVersion): ReadonlyArray<string> {
   return [PHASE_WORDS.draft, ...draftVersionParts(version)].filter(hasWord);
-}
-
-/** Which copy of a change its card's one Open goes to, and its address there. */
-export interface ChangeOpen {
-  /** `dev`: its Draft as its Mate left it; `preview`: the version the reader accepted, built. */
-  readonly slot: "dev" | "preview";
-  readonly address: AppAddress;
-}
-
-/**
- * A change's one Open, as `reviewAddresses` answers it: its Draft's dev version while it waits for an Accept
- * (also once a push voided one), the accepted version's Preview after; none where neither serves.
- * Built on today's addresses until HQ answers a change's Open itself.
- */
-export function changeOpen(sites: {
-  readonly draft: AppAddress | undefined;
-  readonly preview: AppAddress | undefined;
-}): ChangeOpen | undefined {
-  if (sites.draft !== undefined) return { slot: "dev", address: sites.draft };
-  if (sites.preview !== undefined) return { slot: "preview", address: sites.preview };
-  return undefined;
 }

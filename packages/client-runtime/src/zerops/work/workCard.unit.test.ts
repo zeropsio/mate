@@ -27,8 +27,6 @@ import {
   previewCheck,
 } from "./workCard.ts";
 import { changeCard } from "./changeCard.ts";
-import { changeOpen } from "../draftAddress.ts";
-import type { AppAddress } from "../placeAddresses.ts";
 import { changeWorkStep } from "./workStep.ts";
 
 const dana: ProcessPerson = { id: "dana", name: "Dana" };
@@ -898,49 +896,4 @@ it("WSA170: A Draft whose check failed reads that its Mate is fixing it, its fac
       presses: ["Ask Lark to fix it"],
     },
   ]);
-});
-
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |     facts.opens === undefined || at >= 2 →     facts.opens === undefined || at >= 4
-it("WSA171: A change's card offers one Open until it is merged, after the press that moves it and before asking its Mate: its Draft's dev version while it waits for an Accept, its accepted version's Preview after; breaks: a card offers the Draft and its Preview side by side, or Open on a merged change", () => {
-  const checked: WorkProcess = {
-    process: "work",
-    mate: lark,
-    owner: dana,
-    step: hq("checked", "accepted by Dana", { summary: "ready to merge", waits: true }),
-    at: "checked",
-    accepted: { by: dana, at: "2026-12-06T13:20:00Z" },
-    checkTookMs: 160_000,
-    checkParts: 3,
-    merger: { kind: "person", person: dana },
-  };
-  const merged: WorkProcess = {
-    process: "work",
-    mate: lark,
-    owner: dana,
-    step: hq("merged"),
-    at: "merged",
-  };
-  const presses = (process: WorkProcess, opens?: "dev" | "preview") =>
-    changeCard(process, reader(dana), {
-      number: 11,
-      app: "web",
-      production: true,
-      ...(opens === undefined ? {} : { opens }),
-    }).presses.map(({ label, tip }) => (label === "Open" ? `Open: ${tip ?? ""}` : label));
-  expect(presses(draft, "dev")).toEqual([
-    "Accept",
-    "Open: Opens the Draft as Lark left it, beside the chat",
-    "Ask Lark to change it",
-  ]);
-  expect(presses(checked, "preview")).toEqual([
-    "Merge",
-    "Open: Opens the version you accepted, built as it will run, beside the chat",
-  ]);
-  expect(presses(draft)).toEqual(["Accept", "Ask Lark to change it"]);
-  expect(presses(merged, "preview")).toEqual([]);
-  // Which one it is: the Draft's address before Accept, the Preview serving the accepted version after.
-  const address = (kind: "draft" | "preview") => ({ kind }) as unknown as AppAddress;
-  expect(changeOpen({ draft: address("draft"), preview: undefined })?.slot).toBe("dev");
-  expect(changeOpen({ draft: undefined, preview: address("preview") })?.slot).toBe("preview");
-  expect(changeOpen({ draft: undefined, preview: undefined })).toBeUndefined();
 });

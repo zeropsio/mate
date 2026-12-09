@@ -453,7 +453,6 @@ export type ProcessAct =
   | "open-conversation"
   | "merge"
   | "open-site"
-  | "open-change"
   | "stop-check"
   | "what-changed"
   | "release"
