@@ -19,27 +19,11 @@ import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import type { WorkTitleRow } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { parseAttachmentUrl } from "@t3tools/shared/hqChanges";
 
-export type ReviewKind = "change" | "release" | "rollback" | "crew-task";
-
 /**
  * Where a review stands: a dialog over the conversation, a quick look with its way to the page;
  * or the page itself, at its own address. The same sections in both, in the same words.
  */
 export type ReviewFrame = "dialog" | "page";
-
-/** The kind line over the title (500 13 muted), after its icon. */
-export function reviewKindLine(kind: ReviewKind, pullKind?: "code" | "recipe"): string {
-  switch (kind) {
-    case "change":
-      return pullKind === "recipe" ? "Review · setup change" : "Review · change";
-    case "release":
-      return "Release";
-    case "rollback":
-      return "Roll back";
-    case "crew-task":
-      return "Crew piece";
-  }
-}
 
 /**
  * Where the review grows from: the point it was opened from, inside the review's own box —

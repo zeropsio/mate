@@ -11,7 +11,7 @@ next: RV47
 - RV18 — Wherever the sheet offers an Accept press on a Draft whose chat works it says so once beside the press and changes nothing else it says or offers; breaks: a person accepts a Draft without being told its Mate is still working in its chat
 - RV21 — The strip and sheet share whether merge waits on checks still running or checks GitHub has not reported; breaks: the two surfaces contradict each other before the first checks read
 - RV22 — A conflict sheet shows HQ's waiting or taken notice and resumes offering Ask when the notice is released
-- RV23 — A rollback sheet puts the target commits under Where so its production header names only what is running
+- RV23 — A rollback sheet puts the target commits under Where so its head and steps name only versions; breaks: the sheet's head names a commit beside the version it goes back to
 - RV24 — A rule-accepted change keeps its acceptance visible and names the replacement HQ observes even when its change number is lower
 - RV25 — An older Preview of newer work addresses the person HQ names as you when they read it
 - RV29 — Review describes HQ T4 and T7 with the GitHub destination before there is a pull request

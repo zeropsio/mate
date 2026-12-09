@@ -4,7 +4,6 @@
  */
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
-import type { ClusterFace } from "~/components/zerops/SidebarProjectCluster";
 import { HqEnvironmentId, ZeropsUserId } from "@t3tools/contracts";
 import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
 import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
@@ -1440,8 +1439,8 @@ function Rollback({
       comingBack={comingBack}
       leaving={leaving}
       permission={{ allowed: true }}
-      name="Beviro"
       nextTag="v0.1.58"
+      reader={RELEASE_READER}
       now={NOW}
       onClose={noop}
       onOpenChange={noop}
@@ -1574,20 +1573,6 @@ const RELEASE_READER: ProcessReader = {
   clock: (iso) => iso.slice(11, 16),
 };
 
-/** A project's mark as the menu wears it: its Mates' faces. */
-const markOf = (
-  faces: ReadonlyArray<Pick<ClusterFace, "name" | "tint" | "shape">>,
-): { readonly faces: ReadonlyArray<ClusterFace>; readonly more: number } => ({
-  faces: faces.map((face) => ({
-    ...face,
-    projectId: `p-${face.name.toLowerCase()}`,
-    state: "idle",
-    known: true,
-    badge: null,
-  })),
-  more: 0,
-});
-
 /**
  * Plant shop's v0.4.2, the design's release: three changes (Lark's, Moss's, one merged on GitHub)
  * on web and api, production at plantshop.example, Dana reading it.
@@ -1627,15 +1612,9 @@ const PLANT_ROWS = [
   },
 ];
 const PLANT = {
-  name: "Plant shop",
   tag: "v0.4.2",
   fixer: "Lark",
   reader: PLANT_READER,
-  mark: markOf([
-    { name: "Moss", tint: "rose", shape: "flower" },
-    { name: "Lark", tint: "violet", shape: "squircle" },
-    { name: "Wren", tint: "sand", shape: "clover" },
-  ]),
   stageSite: { url: "https://stage.plantshop.example" },
   rows: PLANT_ROWS,
   services: ["web", "api"],
@@ -1797,7 +1776,6 @@ function Release({
       }}
       replaces={{ kind: "release", tag: "v0.1.56" }}
       started={outcome.kind === "offered" ? undefined : STARTED}
-      name="Beviro"
       now={NOW}
       onClose={onClose}
       onFix={noop}
@@ -2751,7 +2729,7 @@ export const REVIEW_STATES: ReadonlyArray<{
     label: sheet.label,
     node:
       sheet.id === "release-reading-project" ? (
-        <ReleaseReadingView name="Beviro" onClose={noop} titleId="release-reading-project" />
+        <ReleaseReadingView kind="release" onClose={noop} titleId="release-reading-project" />
       ) : (
         <Release {...sheet.props} />
       ),
@@ -3085,7 +3063,7 @@ function ReleaseTrySteps({
       }
       release={
         state === "release-reading-project" ? (
-          <ReleaseReadingView name="Beviro" onClose={onClose} titleId="release-try-title" />
+          <ReleaseReadingView kind="release" onClose={onClose} titleId="release-try-title" />
         ) : (
           <Release
             onClose={onClose}

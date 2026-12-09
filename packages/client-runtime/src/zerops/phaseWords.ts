@@ -255,6 +255,14 @@ export const PROCESS_STEP_WORDS = {
   stageBuild: "Stage build",
   release: "Release",
   released: "Released",
+  /** A roll back's first step: it releases an earlier version again. */
+  rollback: "Roll back",
+  rolledBack: "Rolled back",
+  /**
+   * Who may release where the reader may not, as HQ decides it: a Zerops production's developers
+   * (Full access to its project), a Git production's mergers.
+   */
+  releaser: (git: boolean) => (git ? "a merger" : "someone with Full access to production"),
   releaseFailed: "Release failed",
   goesOut: (tag: string) => `Goes out in ${tag}`,
   liveIn: (tag: string) => `Live in ${tag}`,

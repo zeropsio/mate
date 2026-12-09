@@ -1,26 +1,24 @@
-import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
 import { HqProblems } from "./HqProblems";
 import { GitDeliveryStatus, gitWhereLine } from "../GitDeliveryStatus";
 /**
- * A release's review, and a roll back's (R5, R6).
+ * A release's review, and a roll back's (R5, R6), in the work card's anatomy (`WorkCardSheet`).
  *
- * What goes out — one row per change, its Mate's face and when it merged — and what happens in
- * production (said once, by the head's Production chip): the steps HQ runs, in its order, a creation per service production lacks, a deploy
- * per service, and production answering (`ZeropsReleasePlan`). One button does all of it and names
- * the version. Pressed, it stays: the same steps tick in place, and it ends live, or stopped on
- * the step that stopped with the way out of that failure (S6). The sheet is as tall as what it
- * says: while it reads, its places stand in the ready sheet's size, a step the plan brings more
- * only pushes the buttons down, and from the press they never rise.
+ * Its title names the version; its card is the release's steps (`ProcessLine`): the reader's own
+ * press inline on the first, with Change for the version beside it, or whom it waits on; a deploy
+ * per service, `v0.1.8 → v0.1.9` at its end; production answering. Pressed, the same steps tick in
+ * place, and it ends live, or stopped on the step that stopped with the way out of that failure
+ * (S6). A verdict or why is one line under them. While it reads, its places stand in the ready
+ * sheet's size.
  *
- * Each change row opens that change's review in place (`ZeropsReleaseSteps`): the change, merged,
- * and "← Release" back to where the release was.
+ * Under the rule, What goes out: one row per change, its number, title and maker. Each opens that
+ * change's review in place (`ZeropsReleaseSteps`), with "← Release" back to where the release was.
  *
- * A roll back is the same review, naming the version production goes back to and the new tag
- * that carries it: what leaves production and what comes back, each change by its title and its
- * Mate, as HQ compares them from what production runs (`rollbackReads`), each opening its review
- * in place with "← Roll back".
+ * A roll back is the same sheet, naming the version production goes back to: what leaves
+ * production and what comes back, as HQ compares them from what production runs (`rollbackReads`),
+ * each change opening its review in place with "← Roll back"; then Where, the commit each service
+ * goes back to.
  *
  * The views take every read handed in, so the harness shows each state.
  */
@@ -29,7 +27,6 @@ import {
   type GroupFlowAddress,
   outsideMoved,
   carriedMoved,
-  changesCountWords,
   holdReleaseFacts,
   movedCommits,
   movedCount,
@@ -70,16 +67,28 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { Input } from "~/components/ui/input";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import type { ProcessPress, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type {
+  ProcessPerson,
+  ProcessPress,
+  ProcessReader,
+} from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
   releaseStepFacts,
   type ReleaseStepFact,
 } from "@t3tools/client-runtime/zerops/work/releaseSteps";
-import { ProcessBlock } from "../process/ProcessBlock";
-import { ProjectMark, type ClusterFace } from "../SidebarProjectCluster";
+import { ProcessLine, StepPress } from "../process/ProcessBlock";
+import { WorkCardSheet, type WorkSheetMenuItem } from "./WorkSheet";
+import { MateFace } from "../primitives";
+import { GitHubIcon } from "~/components/Icons";
+import { Chip } from "~/components/ui/chip";
+import { cn } from "~/lib/utils";
+import {
+  PLACE_STOP,
+  PROCESS_PRESS_WORDS as PROCESS_PRESS,
+  PROCESS_STEP_WORDS as PROCESS_STEP,
+  WORK_CARD_WORDS,
+} from "@t3tools/client-runtime/zerops/phaseWords";
 import { DeployLogDetails } from "../ZeropsDeployLog";
-import { useProjectMarkFaces } from "../useProjectMarkFaces";
-import { Row } from "~/components/ui/row";
 import { Loading } from "~/components/ui/loading";
 import { Skeleton } from "~/components/ui/skeleton";
 import type { ReleaseServicePlan } from "@t3tools/shared/hqRelease";
@@ -120,7 +129,6 @@ import { useZeropsReviewMates, type ZeropsReviewMate } from "~/zerops/useZeropsR
 
 import { ZeropsChangeReview } from "./ZeropsChangeReview";
 import {
-  ReleasePlanSkeleton,
   ReleaseValues,
   WordsOf,
   type ReleasePlanValues,
@@ -133,7 +141,6 @@ import {
   releasePlanned,
   releaseProcessOf,
   releaseProgressJobs,
-  releaseSheetTitle,
   RELEASE_SHEET_WORDS,
   releaseStopReason,
   valuesHoldWords,
@@ -151,7 +158,6 @@ import {
   releaseChangeRows,
   releaseOfferRows,
   outsideCommitsWords,
-  reviewKindLine,
   rollbackListNote,
   type ReleaseChangeRow,
   type ReleaseStageMark,
@@ -159,10 +165,9 @@ import {
   changeTitles,
 } from "./ZeropsReview.logic";
 import {
-  ReviewReleaseRows,
   ReviewSection,
   ReviewWhere,
-  ZeropsReviewSurface,
+  useReviewFold,
   type ReviewReleaseRow,
 } from "./ZeropsReviewSurface";
 import { useReviewDeploys } from "../ZeropsDeployAnswer";
@@ -176,11 +181,34 @@ import {
 import { useDeployAnswerFollowing } from "~/zerops/activity/useDeployAnswerFollowing";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
-import { GitBrowserLink, gitCodeLink } from "../gitBrowser/GitBrowserLink";
+import {
+  GitBrowserLink,
+  gitCodeLink,
+  gitCommitLink,
+  useGitLinkProps,
+  type GitLink,
+} from "../gitBrowser/GitBrowserLink";
 import { Text } from "~/components/ui/text";
-import { useProjectName, useProjectRelease } from "~/zerops/projectDoor";
+import { useProjectRelease } from "~/zerops/projectDoor";
 
 type ReleaseTarget = Extract<ReviewTarget, { readonly kind: "release" | "rollback" }>;
+
+/** Who reads a release's sheet: the viewer, by the names their organisation knows, in their clock. */
+function useSheetReader() {
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const orgId = useAccountOrgId();
+  const viewer = useZeropsSessionOptional()?.user?.id;
+  const nameOf = usePersonNames(orgId === null ? undefined : orgId);
+  const readerAt = (now: number): ProcessReader => ({
+    person: {
+      id: viewer ?? "",
+      name: (viewer === undefined ? undefined : nameOf(viewer)) ?? "You",
+    },
+    now,
+    clock: (iso) => formatDayAwareTimestamp(iso, timestampFormat),
+  });
+  return { viewer, nameOf, readerAt };
+}
 
 /** A release the review lists from what HQ recorded; an HQ that records none is compared instead. */
 const COMPARED = { compare: true } as const;
@@ -203,30 +231,9 @@ export function ZeropsReleaseReview({
     PLANNED,
   );
   const flow = flows.get(target.groupId);
-  const name = useProjectName(target.groupId);
-  const mark = useProjectMarkFaces(target.groupId);
   const kind = target.kind === "release" ? "release" : "rollback";
-  if (flow === undefined && target.kind === "release") {
-    return <ReleaseReadingView mark={mark} name={name} onClose={onClose} titleId={titleId} />;
-  }
   if (flow === undefined) {
-    return (
-      <ZeropsReviewSurface
-        consequence="Nothing is tagged from here until the project is read."
-        kind={kind}
-        kindLabel={name ?? reviewKindLine(kind)}
-        onClose={onClose}
-        title={name ?? "Production"}
-        titleId={titleId}
-        verdict={{
-          state: "releasing",
-          tone: "busy",
-          title: "Reading the project",
-          why: "What production runs and what waits for it",
-          fix: undefined,
-        }}
-      />
-    );
+    return <ReleaseReadingView kind={kind} onClose={onClose} titleId={titleId} />;
   }
   return target.kind === "release" ? (
     <ChangeSteps
@@ -237,7 +244,6 @@ export function ZeropsReleaseReview({
         <ReleaseData
           detail={detail}
           flow={flow}
-          name={name}
           onClose={onClose}
           onOpenChange={onOpenChange}
           titleId={shownTitleId}
@@ -254,7 +260,6 @@ export function ZeropsReleaseReview({
         <RollbackData
           detail={detail}
           flow={flow}
-          name={name}
           onClose={onClose}
           onOpenChange={onOpenChange}
           tag={target.tag}
@@ -341,14 +346,12 @@ function reviewRowsOf(
 function ReleaseData({
   detail,
   flow,
-  name,
   titleId,
   onClose,
   onOpenChange,
 }: {
   readonly detail: HqAppDetailRead;
   readonly flow: ZeropsProjectFlow;
-  readonly name: string | undefined;
   readonly titleId: string | undefined;
   readonly onClose: () => void;
   readonly onOpenChange: (row: ReviewReleaseRow) => void;
@@ -356,7 +359,7 @@ function ReleaseData({
   const verbs = useFlowVerbs();
   const work = useAppWork(flow.groupId);
   const { offered, failed } = useProjectRelease(flow.groupId);
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const { viewer, nameOf, readerAt } = useSheetReader();
   const releaseAnswer = work.answer?.release;
   const candidate = releaseAnswer?.candidate ?? undefined;
   const suggestion = releaseAnswer?.tag ?? flow.release.suggestion;
@@ -421,7 +424,6 @@ function ReleaseData({
   const stageSite = usePlaceAddresses(
     stageTarget?.kind === "zerops" ? stageTarget.projectId : undefined,
   ).open[0];
-  const mark = useProjectMarkFaces(flow.groupId);
   // Its Where row follows HQ's deploys of it: released is said with them, never before.
   const followed = useDeployAnswerFollowing(useReviewDeploys(press)).answer;
   const {
@@ -751,8 +753,6 @@ function ReleaseData({
     }),
     [answered, follows.tag, jobs, production?.releaseCreations],
   );
-  const viewer = useZeropsSessionOptional()?.user?.id;
-  const nameOf = usePersonNames(orgId === null ? undefined : orgId);
   const startedBy =
     follows.tagged?.by === undefined
       ? press.kind === "running" || press.kind === "done"
@@ -825,17 +825,8 @@ function ReleaseData({
         permission={flow.release.permission}
         // A stage HQ never put anything live on counts nothing: no "0 of N".
         hasStage={stage !== undefined && stageRead(stage)}
-        name={name}
-        mark={mark}
         stageSite={stageSite}
-        reader={{
-          person: {
-            id: viewer ?? "",
-            name: (viewer === undefined ? undefined : nameOf(viewer)) ?? "You",
-          },
-          now: follows.ticking ? clockMs : now,
-          clock: (iso) => formatDayAwareTimestamp(iso, timestampFormat),
-        }}
+        reader={readerAt(follows.ticking ? clockMs : now)}
         now={follows.ticking ? clockMs : now}
         onClose={onClose}
         onOpenChange={onOpenChange}
@@ -926,7 +917,7 @@ function OutsideCommitsList({
         <ZeropsReadFailure action="Compare again" reason={list.reason} again={list.again} />
       ) : null}
       {list.state === "known" ? (
-        <ReviewReleaseRows appId={appId} onOpen={onOpen} rows={list.rows} />
+        <ReleaseChangeRows appId={appId} onOpen={onOpen} rows={list.rows} />
       ) : null}
       {list.state === "known" && list.rows.length < outside.count ? (
         <Text
@@ -1084,7 +1075,6 @@ export interface ReleaseReviewViewProps {
   /** Back to the offer, after a release that stopped: the next version's review. */
   readonly onReviewNew?: (() => void) | undefined;
   readonly git?: ZeropsProjectFlow["release"]["git"];
-  readonly onReplaceToken?: (() => void) | undefined;
   /** HQ has not said what the release carries: its rows hold their places. */
   readonly changesPending?: boolean | undefined;
   /** The commits no change landed, once the offer counts them. */
@@ -1092,10 +1082,6 @@ export interface ReleaseReviewViewProps {
   readonly comparisonFailure?:
     | { readonly reason: string; readonly again?: (() => void) | undefined }
     | undefined;
-  /** The project's name, beside where it acts. */
-  readonly name: string | undefined;
-  /** The project's mark before its name: its Mates' faces as the menu wears them. */
-  readonly mark?: { readonly faces: ReadonlyArray<ClusterFace>; readonly more: number } | undefined;
   /** Stage's site, where the changes ran before they go out. */
   readonly stageSite?: { readonly url: string } | undefined;
   /** Who reads the sheet: the release's steps are theirs or another's. */
@@ -1151,173 +1137,362 @@ export interface ReleaseReviewViewProps {
   readonly onClose: () => void;
 }
 
-const PRODUCTION = { words: "Production", production: true } as const;
 /** How many changes stand before "Show N more". */
 const ROWS_SHOWN = 6;
 
 /**
- * The release before its project is read: every section's place held, the button waiting. Nothing
- * here is taken back when the reads land.
+ * A release, or a roll back, before its project is read: its sheet in the size it has once ready —
+ * a step for the press and two after it, one change in What goes out. Nothing here is taken back
+ * when the reads land.
  */
 export function ReleaseReadingView({
-  name,
-  mark,
+  kind,
   titleId,
   onClose,
 }: {
-  readonly name: string | undefined;
-  readonly mark?: ReleaseReviewViewProps["mark"];
+  readonly kind: "release" | "rollback";
   readonly titleId: string;
   readonly onClose: () => void;
 }) {
-  const stateId = useId();
   return (
-    <ZeropsReviewSurface
-      consequence=""
-      kind="release"
-      kindLabel={name ?? ""}
-      mark={
-        mark === undefined ? undefined : (
-          <ProjectMark faces={mark.faces} more={mark.more} name={name ?? ""} size={20} />
-        )
-      }
-      marks={
-        <Skeleton aria-hidden="true" className="my-2.25 h-2.5 w-40" shape="pill" surface="card" />
-      }
+    <WorkCardSheet
+      card={<ReleaseStepsSkeleton />}
       onClose={onClose}
-      title="Release"
+      title={RELEASE_SHEET_WORDS.title(kind)}
       titleId={titleId}
-      verdict={{
-        state: "release-blocked",
-        tone: "busy",
-        title: "Release",
-        why: RELEASE_READING,
-        fix: undefined,
-      }}
-      where={PRODUCTION}
     >
-      {/* The least a release says: one change, one service and production answering. What the
-          project's reads bring more of only pushes the buttons down. */}
-      <ReviewSection title={RELEASE_SHEET_WORDS.whatGoesOut({ kind: "offered" })}>
+      <WhatGoesOut outcome={OFFERED}>
         <ReleaseRowsSkeleton count={1} />
-      </ReviewSection>
-      <ReviewSection
-        action={<PlanState id={stateId} state={READING_STARTED} />}
-        title={RELEASE_SHEET_WORDS.whatHappens({ kind: "offered" })}
-      >
-        <ReleasePlanSkeleton steps={2} />
-      </ReviewSection>
-    </ZeropsReviewSurface>
+      </WhatGoesOut>
+    </WorkCardSheet>
+  );
+}
+
+const OFFERED = { kind: "offered" } as const;
+
+/** The fold of what goes out, open: its count, and its own state at its label's end. */
+function WhatGoesOut({
+  outcome,
+  count,
+  action,
+  children,
+}: {
+  readonly outcome: ReleaseOutcome;
+  readonly count?: string | undefined;
+  readonly action?: ReactNode;
+  readonly children: ReactNode;
+}) {
+  const fold = useReviewFold(true);
+  return (
+    <ReviewSection
+      action={action}
+      count={count}
+      fold={fold}
+      title={RELEASE_SHEET_WORDS.whatGoesOut(outcome)}
+    >
+      {children}
+    </ReviewSection>
+  );
+}
+
+/** Where its code comes from, folded: the repositories, the commits a roll back goes back to. */
+function WhereFold({ count, children }: { readonly count: number; readonly children: ReactNode }) {
+  const fold = useReviewFold(false);
+  return (
+    <ReviewSection
+      count={count === 0 ? undefined : String(count)}
+      fold={fold}
+      title={RELEASE_SHEET_WORDS.where}
+    >
+      {children}
+    </ReviewSection>
+  );
+}
+
+/** The steps' places while nothing of the release is read: the press's, a deploy's, live's. */
+function ReleaseStepsSkeleton() {
+  return (
+    <ol aria-busy="true" className="m-0 grid min-w-0 list-none gap-4 p-0 pt-2">
+      {[0, 1, 2].map((index) => (
+        <li
+          className="grid min-h-6 grid-cols-[24px_minmax(0,1fr)] items-center gap-x-3"
+          key={index}
+        >
+          <Skeleton className="size-6" shape="pill" surface="card" />
+          <Skeleton
+            className={index === 0 ? "h-7 w-32" : index === 1 ? "h-2.5 w-28" : "h-2.5 w-40"}
+            shape={index === 0 ? "block" : "pill"}
+            surface="card"
+          />
+        </li>
+      ))}
+    </ol>
   );
 }
 
 /** The changes' places while HQ has not listed them: as many rows as it counted, in their size. */
 function ReleaseRowsSkeleton({ count }: { readonly count: number }) {
   return (
-    <div aria-busy="true" className="-mx-3 grid">
+    <ul aria-busy="true" className={ROWS}>
       {Array.from({ length: Math.max(1, Math.min(count, ROWS_SHOWN)) }, (_, index) => (
-        <Row
-          aria-hidden="true"
-          key={index}
-          lead={<Skeleton className="size-4.5" shape="pill" surface="card" />}
-          line={<Skeleton className="my-1 h-2 w-28" shape="pill" surface="card" />}
-          size="sm"
-          title={
-            <Skeleton
-              className={index % 2 === 0 ? "h-2.5 w-64" : "h-2.5 w-48"}
-              shape="pill"
-              surface="card"
-            />
-          }
-        />
+        // oxlint-disable-next-line react/no-array-index-key -- Places, alike and never reordered.
+        <li className={ROW} key={index}>
+          <Skeleton className="h-4.5 w-7" shape="pill" surface="card" />
+          <Skeleton
+            className={index % 2 === 0 ? "h-2.5 w-64" : "h-2.5 w-48"}
+            shape="pill"
+            surface="card"
+          />
+          <Skeleton className="size-4" shape="pill" surface="card" />
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 
-/** What "What happens" says of itself at its label: its wait, or why it is not read. */
-type PlanStateSaid =
-  | { readonly kind: "reading"; readonly wait: ReleasePlanWait }
-  | { readonly kind: "failed"; readonly words: string; readonly again: string };
+/** The rows' one grid: each title on one edge, whatever leads its row. */
+const ROWS = "-mx-2.5 m-0 grid list-none grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2.5 p-0";
+const ROW =
+  "col-span-full grid min-h-10 grid-cols-subgrid items-center rounded-control px-2.5 transition-colors duration-150 ease-out-strong";
 
-const READING_STARTED: PlanStateSaid = { kind: "reading", wait: "started" };
+const STAGE_WORDS: Record<ReviewReleaseRow["stage"], string | undefined> = {
+  "on-stage": undefined,
+  "deploying-on-stage": "deploying on stage",
+  "failed-on-stage": "failed on stage",
+  none: undefined,
+};
+
+/**
+ * What goes out, in the Board's and the pill's row: its `#N` in Merged's ink, its title, and at
+ * its end who made it (its Mate's face; GitHub's mark for a change no Mate made) — or where it
+ * stands on Stage, where that stands out. Who made it and when it merged is its tooltip. A change
+ * opens its sheet in place; a commit no change landed opens its page in the Git browser.
+ */
+function ReleaseChangeRows({
+  rows,
+  onOpen,
+  appId,
+}: {
+  readonly rows: ReadonlyArray<ReviewReleaseRow>;
+  readonly onOpen?: ((row: ReviewReleaseRow) => void) | undefined;
+  readonly appId?: string | undefined;
+}) {
+  return (
+    <ul className={ROWS}>
+      {rows.map((row) => (
+        <li className="col-span-full grid grid-cols-subgrid" key={row.key}>
+          <ReleaseChangeRow appId={appId} onOpen={onOpen} row={row} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ReleaseChangeRow({
+  row,
+  onOpen,
+  appId,
+}: {
+  readonly row: ReviewReleaseRow;
+  readonly onOpen: ((row: ReviewReleaseRow) => void) | undefined;
+  readonly appId: string | undefined;
+}) {
+  const stage = STAGE_WORDS[row.stage];
+  const maker =
+    row.face === undefined ? (
+      row.change === undefined ? null : (
+        <GitHubIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+      )
+    ) : (
+      <MateFace
+        shape={row.face.shape}
+        size={16}
+        state={row.face.state ?? "idle"}
+        tint={row.face.tint}
+      />
+    );
+  const end =
+    stage === undefined ? (
+      maker === null || row.sub === "" ? (
+        maker
+      ) : (
+        <Tooltip>
+          <TooltipTrigger render={<span className="flex" />}>{maker}</TooltipTrigger>
+          <TooltipPopup>{row.sub}</TooltipPopup>
+        </Tooltip>
+      )
+    ) : (
+      <Text render={<span />} variant={row.stage === "failed-on-stage" ? "error" : "meta"}>
+        {stage}
+      </Text>
+    );
+  const parts = (
+    <span className={cn(ROW, "pointer-fine:group-hover/row:bg-item-hover")}>
+      {row.change === undefined ? (
+        <span />
+      ) : (
+        <Chip form="change" ink={{ stop: PLACE_STOP.stage }}>
+          {WORK_CARD_WORDS.number(row.change.number)}
+        </Chip>
+      )}
+      <Text render={<span />} truncate variant="heading">
+        {row.title}
+      </Text>
+      <span className="flex justify-end">{end}</span>
+    </span>
+  );
+  if (onOpen === undefined)
+    return <span className="col-span-full grid grid-cols-subgrid">{parts}</span>;
+  if (row.change === undefined)
+    return appId === undefined || row.commit === undefined ? (
+      <span className="col-span-full grid grid-cols-subgrid">{parts}</span>
+    ) : (
+      <ReleaseCommitRow
+        rowKey={row.key}
+        to={gitCommitLink({ appId, repo: row.commit.repository }, row.commit.sha)}
+      >
+        {parts}
+      </ReleaseCommitRow>
+    );
+  return (
+    <Button
+      className="group/row col-span-full grid grid-cols-subgrid text-start"
+      data-release-row={row.key}
+      onClick={() => onOpen(row)}
+      variant="bare"
+    >
+      {parts}
+    </Button>
+  );
+}
+
+/** A commit nobody reviewed, the whole row a link to its page in the Git browser. */
+function ReleaseCommitRow({
+  rowKey,
+  to,
+  children,
+}: {
+  readonly rowKey: string;
+  readonly to: GitLink;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Button
+      className="group/row col-span-full grid grid-cols-subgrid text-start"
+      data-release-row={rowKey}
+      render={<a {...useGitLinkProps(to)} />}
+      variant="bare"
+    >
+      {children}
+    </Button>
+  );
+}
+
+/** Stage's result for what goes out, at the fold's label: ✓ where it ran all of it, and its site. */
+function StageMark({
+  rows,
+  site,
+}: {
+  readonly rows: ReadonlyArray<ReviewReleaseRow>;
+  readonly site: { readonly url: string } | undefined;
+}) {
+  const onStage = rows.filter((row) => row.stage === "on-stage").length;
+  const words = RELEASE_SHEET_WORDS;
+  return (
+    <Text className="inline-flex items-center gap-1.5" render={<span />} variant="meta">
+      <Tooltip>
+        <TooltipTrigger render={<span className="inline-flex items-center gap-1.5" tabIndex={0} />}>
+          <GlobeIcon aria-hidden="true" className="size-3.5 shrink-0" />
+          {words.stage}
+          {onStage === rows.length ? (
+            <CircleCheckIcon aria-hidden="true" className="size-3.5 shrink-0 text-status-ok" />
+          ) : (
+            <span className="tabular-nums">
+              {onStage}/{rows.length}
+            </span>
+          )}
+        </TooltipTrigger>
+        <TooltipPopup>{words.onStage(onStage, rows.length)}</TooltipPopup>
+      </Tooltip>
+      {site === undefined ? null : (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                aria-label={words.openStage}
+                render={<a href={site.url} rel="noreferrer" target="_blank" />}
+                size="icon-xs"
+                variant="ghost-muted"
+              />
+            }
+          >
+            <ArrowUpRightIcon aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipPopup>{words.openStage}</TooltipPopup>
+        </Tooltip>
+      )}
+    </Text>
+  );
+}
+
+/** HQ's plan read, at the press's side: its wait's words, then that it is late, with Try again. */
 const WAIT_WORDS: Record<ReleasePlanWait, string> = {
   started: RELEASE_READING,
   working: RELEASE_READING_WORKING,
   late: RELEASE_READING_LATE,
 };
-const WAITS: ReadonlyArray<ReleasePlanWait> = ["started", "working", "late"];
 /** Asks HQ now, where it has not answered; where it answered that it could not, it reviews again. */
 const TRY_AGAIN = "Try again";
 const REVIEW_AGAIN = "Review again";
 
-const planStateWords = (state: PlanStateSaid): string =>
-  state.kind === "failed" ? state.words : WAIT_WORDS[state.wait];
-
-/**
- * The section's state at its label's end: the mark and the words of its wait — what it reads
- * once that lasts, then that it is late, with the way to ask now — or why it was not read, with
- * the same way. The wait's longest words hold its room from the start: what it says next never
- * moves the label.
- */
-function PlanState({
-  id,
-  state,
+function PlanWait({
+  wait,
   onAgain,
 }: {
-  readonly id: string;
-  readonly state: PlanStateSaid;
-  readonly onAgain?: (() => void) | undefined;
+  readonly wait: ReleasePlanWait;
+  readonly onAgain: (() => void) | undefined;
 }) {
-  const again =
-    onAgain !== undefined && (state.kind === "failed" || state.wait === "late") ? (
-      <InlineButton
-        className={state.kind === "failed" ? "ms-0.75" : undefined}
-        data-release-plan-again=""
-        onClick={onAgain}
-      >
-        {state.kind === "failed" ? state.again : TRY_AGAIN}
-      </InlineButton>
-    ) : null;
   return (
-    // The state speaks under the label's words, in the caption type it always had; a cause reads
-    // as a sentence, its press following its last word wherever that falls.
-    <span
+    <Text
       aria-live="polite"
-      className={
-        state.kind === "failed"
-          ? "grid justify-items-start text-caption text-status-attention-text"
-          : "grid justify-items-end text-caption text-muted-foreground"
-      }
-      data-release-plan-state={state.kind === "failed" ? "failed" : state.wait}
-      data-section-state=""
+      className="inline-flex min-w-0 items-center gap-1.5"
+      data-release-plan-state={wait}
+      render={<span />}
+      variant="remark"
     >
-      <span
-        className={
-          state.kind === "failed"
-            ? "col-start-1 row-start-1 block text-pretty"
-            : "col-start-1 row-start-1 inline-flex items-center gap-1.5 whitespace-nowrap"
-        }
-      >
-        {state.kind === "reading" ? <Spinner aria-hidden="true" size="xs" tone="muted" /> : null}
-        <span id={id}>{planStateWords(state)}</span>
-        {/* A cause's press follows it as a word does; the wait's own row sets its gaps. */}
-        {again === null ? null : " "}
-        {again}
-      </span>
-      {state.kind === "failed"
-        ? null
-        : WAITS.filter((wait) => wait !== state.wait).map((wait) => (
-            <span
-              aria-hidden="true"
-              className="invisible col-start-1 row-start-1 inline-flex items-center gap-1.5 whitespace-nowrap ps-4.5"
-              key={wait}
-            >
-              <span>{WAIT_WORDS[wait]}</span>
-              {wait === "late" && onAgain !== undefined ? <span>{TRY_AGAIN}</span> : null}
-            </span>
-          ))}
-    </span>
+      <Spinner aria-hidden="true" size="xs" tone="muted" />
+      {WAIT_WORDS[wait]}
+      {wait === "late" && onAgain !== undefined ? (
+        <InlineButton data-release-plan-again="" onClick={onAgain}>
+          {TRY_AGAIN}
+        </InlineButton>
+      ) : null}
+    </Text>
+  );
+}
+
+/** One line under the steps: why the press is held, or what stopped; its press after its words. */
+function SheetLine({
+  words,
+  tone = "quiet",
+  again,
+}: {
+  readonly words: string;
+  readonly tone?: "quiet" | "failed" | undefined;
+  readonly again?: { readonly label: string; readonly onPress: () => void } | undefined;
+}) {
+  return (
+    <Text render={<p />} variant={tone === "failed" ? "error" : "remark"}>
+      {words}
+      {again === undefined ? null : (
+        <>
+          {" "}
+          <InlineButton data-release-plan-again="" onClick={again.onPress}>
+            {again.label}
+          </InlineButton>
+        </>
+      )}
+    </Text>
   );
 }
 
@@ -1342,7 +1517,7 @@ export function ReleaseVersionField({
   const versionId = useId();
   return (
     // The version to tag: its field, its help, and the versions it suggests.
-    <div className="grid gap-1.5">
+    <div className="grid gap-1.5" data-zerops-surface="release-version">
       <div className="w-44">
         <Input
           aria-label="Version"
@@ -1387,12 +1562,139 @@ export function ReleaseVersionField({
   );
 }
 
+/** "Change" beside the press: the version it tags is named in its words; this names another. */
+function ChangeVersion({ onPress }: { readonly onPress: () => void }) {
+  return (
+    <Text render={<span />} variant="remark">
+      <InlineButton onClick={onPress} tone="muted">
+        {RELEASE_SHEET_WORDS.changeVersion}
+      </InlineButton>
+    </Text>
+  );
+}
+
+/** The step a release stopped on: the one that failed, or the first HQ ended before it was done. */
+type StoppedStep = Extract<ReleaseStepFact, { readonly kind: "create" | "deploy" }>;
+
 /**
- * A release to a Zerops production, from its offer to live: the application's mark and name over
- * its version, its facts as marks (the changes it carries, Stage's result), what goes out, then
- * what happens in production as the process block draws the release's steps (`releaseStepFacts`).
- * A ready release is an offer: the reader's Release row stands on the neutral ground. A release
- * that stopped stands at its failed step, with Release again and the ask to the person's Mate.
+ * A release's sheet, a roll back's alike, in the work card's anatomy: its title names the version;
+ * its card is the release's steps (`ProcessLine`), the reader's own presses on their step with
+ * what the press waits on beside them, or whom the step waits on; under them one line of why; under
+ * the rule its folds. What the sheet offers and says once it stopped is given the step it stopped
+ * on.
+ */
+function ReleaseSheet(props: {
+  readonly tag: string;
+  readonly outcome: ReleaseOutcome;
+  readonly replaces: ReleaseReplaces;
+  /** Its steps after the press; none where a repository takes it over. */
+  readonly steps: ReadonlyArray<ReleaseStepFact>;
+  readonly released: { readonly by: ProcessPerson; readonly at: string } | undefined;
+  /** Whom its first step waits on, where the reader may not release (`PROCESS_STEP.releaser`). */
+  readonly releaser: string | undefined;
+  readonly rollback?: true;
+  /** The Mate a release that stopped is handed to. */
+  readonly fixer: string | undefined;
+  /** Why it stopped, where no step says it. */
+  readonly why: string | undefined;
+  readonly reader: ProcessReader;
+  readonly nowMs: number;
+  /** A write of its own on its way, or the press held: its presses stand disabled. */
+  readonly writing: boolean;
+  readonly presses: (stopped: StoppedStep | undefined) => ReadonlyArray<ProcessPress>;
+  readonly beside?: ReactNode;
+  readonly onPress: (press: ProcessPress, stopped: StoppedStep | undefined) => void;
+  /** What the release needs before its steps: the values production's vault lacks. */
+  readonly before?: ReactNode;
+  /** Under its steps; given where it stopped where it says that. */
+  readonly foot: ReactNode | ((stopped: StoppedStep | undefined) => ReactNode);
+  /** Nothing to release: no steps, its one line alone. */
+  readonly nothing?: string | undefined;
+  readonly menu?: ReadonlyArray<WorkSheetMenuItem> | undefined;
+  readonly titleId: string | undefined;
+  readonly onClose: () => void;
+  readonly children?: ReactNode;
+}) {
+  const { reader } = props;
+  const process = releaseProcessOf({
+    tag: props.tag,
+    outcome: props.outcome,
+    replaces: props.replaces,
+    steps: props.steps,
+    released: props.released,
+    mayRelease: props.releaser === undefined && props.nothing === undefined,
+    releaser: props.releaser,
+    rollback: props.rollback,
+    fixer: { id: props.fixer ?? "", name: props.fixer ?? "", tint: "slate" },
+    why: props.why,
+  });
+  const stopped = process.steps.find(
+    (step): step is StoppedStep => step.kind !== "live" && step.state === "failed",
+  );
+  const presses = props.presses(stopped);
+  const onPress = (press: ProcessPress) => props.onPress(press, stopped);
+  const title = RELEASE_SHEET_WORDS.title(
+    props.rollback === true ? "rollback" : "release",
+    props.tag,
+  );
+  return (
+    <WorkCardSheet
+      card={
+        props.nothing !== undefined ? undefined : (
+          <div className="grid min-w-0 gap-4 pt-2">
+            {props.before}
+            <ProcessLine
+              nowMs={props.nowMs}
+              onPress={onPress}
+              process={process}
+              reader={reader}
+              writing={props.writing}
+              yours={
+                presses.length === 0 ? null : (
+                  <>
+                    {presses.map((press) => (
+                      <StepPress
+                        key={`${press.act}:${press.target ?? ""}`}
+                        onPress={onPress}
+                        press={press}
+                      />
+                    ))}
+                    {props.beside}
+                  </>
+                )
+              }
+            />
+          </div>
+        )
+      }
+      foot={
+        props.nothing !== undefined ? (
+          <SheetLine words={props.nothing} />
+        ) : typeof props.foot === "function" ? (
+          props.foot(stopped)
+        ) : (
+          props.foot
+        )
+      }
+      menu={props.menu}
+      onClose={props.onClose}
+      title={title}
+      titleId={props.titleId}
+      titleWords={<WordsOf words={wordsNaming(title)} />}
+    >
+      {props.children}
+    </WorkCardSheet>
+  );
+}
+
+/**
+ * A release to a Zerops production, from its offer to live, as a change's sheet is drawn: its
+ * title, then its steps in the card's line (`ProcessLine`) — the reader's face with Release where
+ * the step is theirs, whoever may release where it is not, a deploy per service and production
+ * answering — ticking in place once pressed, and ending live or stopped at the step that failed
+ * with its way out; one line under them says why the press is held or what stopped. Under the
+ * rule, What goes out, open. The sheet holds its ready size while it reads: the press stands
+ * held, HQ's wait beside it.
  */
 function ProductionReleaseView(props: ReleaseReviewViewProps) {
   const { rows, press, tag, outcome } = props;
@@ -1403,6 +1705,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       : releaseVersionField(props.version.value, props.version.tags);
   const [allRows, setAllRows] = useState(false);
   const [logShown, setLogShown] = useState<string>();
+  const [changing, setChanging] = useState(false);
   const model = releaseReview({
     tag,
     git: undefined,
@@ -1419,7 +1722,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     productionMoved: props.productionMoved,
     now: props.now,
   });
-  // Not read yet is no refusal: the sections hold their places and the press waits.
+  // Not read yet is no refusal: the steps hold their places and the press waits.
   const reading =
     offered &&
     ((!props.gate.allowed && props.gate.reason === RELEASE_CHECKING) ||
@@ -1452,31 +1755,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     liveAt,
     nowMs: props.now,
   });
-  // The section's own state, at its label: the wait for HQ's plan, or why it was not read.
-  const stateId = useId();
   const vaultReading = offered && props.gate.allowed && props.values?.state === "reading";
-  const planState: PlanStateSaid | undefined = !unread
-    ? vaultReading
-      ? READING_STARTED
-      : undefined
-    : props.servicePlanFailure !== undefined
-      ? {
-          kind: "failed",
-          words:
-            problems !== undefined && problems.length > 0
-              ? "Nothing is released until this is fixed"
-              : inProductionWords(props.servicePlanFailure, props.environmentName).replace(
-                  /\.$/u,
-                  "",
-                ),
-          again: props.servicePlanFailure === NO_ANSWER_IN_TIME ? TRY_AGAIN : REVIEW_AGAIN,
-        }
-      : checkedVersion?.error !== undefined
-        ? undefined
-        : {
-            kind: "reading",
-            wait: props.gate.allowed ? (props.servicePlanWait ?? "started") : "started",
-          };
   // What production's vault lacks is added first: the release waits on each, named.
   const values = props.values?.state === "known" ? props.values : undefined;
   const lacking = offered && values !== undefined ? valuesLacking(values.steps) : NO_VALUES;
@@ -1489,6 +1768,8 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     props.servicePlanFailure === undefined &&
     !vaultReading &&
     lacking.length === 0;
+  // HQ does not offer this reader the release: its step names who may, and offers them nothing.
+  const releaser = props.permission?.allowed === false ? PROCESS_STEP.releaser(false) : undefined;
   const { reader } = props;
   const presser =
     props.started?.by === undefined
@@ -1496,36 +1777,33 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       : props.started.by === "you"
         ? reader.person
         : { id: props.started.by, name: props.started.by };
-  const process = releaseProcessOf({
-    tag,
-    outcome,
-    replaces: props.replaces,
-    steps: facts,
-    released:
-      presser === undefined
-        ? undefined
-        : { by: presser, at: props.started?.at ?? new Date(props.now).toISOString() },
-    mayRelease,
-    fixer: { id: props.fixer ?? "", name: props.fixer ?? "", tint: "slate" },
-    why:
-      outcome.kind === "failed" || outcome.kind === "stalled" || outcome.kind === "superseded"
-        ? model.verdict.why
-        : undefined,
-  });
-  const stoppedAt = process.steps.find(
-    (step): step is Extract<ReleaseStepFact, { readonly kind: "create" | "deploy" }> =>
-      step.kind !== "live" && step.state === "failed",
-  );
-  // Stopped on production's deploy key: releasing again cannot help, renewing the key does.
-  const keyStop = stoppedAt?.reason === undefined ? undefined : deployKeyTrouble(stoppedAt.reason);
+  const stops =
+    outcome.kind === "failed" || outcome.kind === "stalled" || outcome.kind === "superseded";
+  // A release the reader pressed that stopped is theirs to take on: its failed step is their step.
+  const theirsStopped = stops && presser !== undefined && presser.id === reader.person.id;
   const renewal = props.keyRenewal?.run ?? NOT_RENEWING;
   const onRenew = props.keyRenewal?.onRenew;
-  const fixProblem: FixProblem = fix?.problem ?? {
-    what: `Production's release ${tag} failed${stoppedAt === undefined ? "" : ` at ${stoppedAt.service}`}.`,
-    ...(stoppedAt?.reason === undefined ? {} : { error: stoppedAt.reason }),
-    ask: "Find out why, fix it, and release again.",
-  };
-  const onPress = (pressed: ProcessPress) => {
+  const fixProblem = (stoppedAt: StoppedStep | undefined): FixProblem =>
+    fix?.problem ?? {
+      what: `Production's release ${tag} failed${stoppedAt === undefined ? "" : ` at ${stoppedAt.service}`}.`,
+      ...(stoppedAt?.reason === undefined ? {} : { error: stoppedAt.reason }),
+      ask: "Find out why, fix it, and release again.",
+    };
+  const presses = (stoppedAt: StoppedStep | undefined): ReadonlyArray<ProcessPress> =>
+    offered
+      ? model.primary === undefined
+        ? []
+        : [{ act: "release", label: model.primary.label, tip: model.consequence, look: "primary" }]
+      : theirsStopped
+        ? [
+            { act: "release-again", ...PROCESS_PRESS.releaseAgain, look: "primary" },
+            { act: "ask-to-fix", ...PROCESS_PRESS.askToFix(props.fixer ?? ""), look: "quiet" },
+            ...(stoppedAt !== undefined && props.logOf?.(stoppedAt.service) !== undefined
+              ? [{ act: "open-log" as const, ...PROCESS_PRESS.openLog, look: "quiet" as const }]
+              : []),
+          ]
+        : [];
+  const onPress = (pressed: ProcessPress, stoppedAt: StoppedStep | undefined) => {
     switch (pressed.act) {
       case "release":
         props.onRelease();
@@ -1534,31 +1812,56 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         props.onReviewNew?.();
         return;
       case "ask-to-fix":
-        props.onFix(fixProblem);
+        props.onFix(fixProblem(stoppedAt));
         return;
       case "open-log":
         setLogShown((shown) =>
           shown === undefined && stoppedAt !== undefined ? stoppedAt.service : undefined,
         );
         return;
-      case "open-site":
-        if (open !== undefined) window.open(open.url, "_blank", "noreferrer");
-        return;
       default:
         return;
     }
   };
   const log = logShown === undefined ? undefined : props.logOf?.(logShown);
-  // Said under the steps where the press is held or refused: the block draws no reason of its own.
-  const held = !offered
-    ? undefined
-    : refused !== undefined
-      ? { words: inProductionWords(refused, props.environmentName), tone: "failed" as const }
-      : blocked
-        ? { words: inProductionWords(model.verdict.why, props.environmentName), tone: undefined }
-        : lacking.length > 0
-          ? { words: valuesHoldWords(lacking), tone: undefined }
-          : undefined;
+  const versionAsked = offered && props.version !== undefined && !nothing;
+  const fieldShown = versionAsked && (changing || checkedVersion?.error !== undefined);
+  const planWait =
+    offered && props.servicePlanFailure === undefined && checkedVersion?.error === undefined
+      ? reading || vaultReading
+        ? props.gate.allowed && !vaultReading
+          ? (props.servicePlanWait ?? "started")
+          : "started"
+        : undefined
+      : undefined;
+  // Said under the steps where the press is held or refused: the steps draw no reason of their own.
+  const held =
+    !offered || releaser !== undefined
+      ? undefined
+      : refused !== undefined
+        ? { words: inProductionWords(refused, props.environmentName), tone: "failed" as const }
+        : props.servicePlanFailure !== undefined
+          ? {
+              words:
+                problems !== undefined && problems.length > 0
+                  ? "Nothing is released until this is fixed."
+                  : inProductionWords(props.servicePlanFailure, props.environmentName),
+              tone: "failed" as const,
+              again: {
+                label: props.servicePlanFailure === NO_ANSWER_IN_TIME ? TRY_AGAIN : REVIEW_AGAIN,
+                onPress: () => props.onRetryServicePlan?.(),
+              },
+            }
+          : blocked
+            ? { words: inProductionWords(model.verdict.why, props.environmentName) }
+            : lacking.length > 0
+              ? { words: valuesHoldWords(lacking) }
+              : undefined;
+  // Why it stopped, where its failed step is not the reader's own to say it.
+  const stopped =
+    stops && !theirsStopped
+      ? inProductionWords(model.verdict.why, props.environmentName)
+      : undefined;
   // HQ's own note on what it asked for at the press, where it left one.
   const answer = useReviewDeploys(press);
   const answerNote = releaseNoteSaid({
@@ -1568,7 +1871,6 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     environmentName: props.environmentName,
   });
   const shown = allRows ? rows : rows.slice(0, ROWS_SHOWN);
-  const onStage = rows.filter((row) => row.stage === "on-stage").length;
   const deployed = new Set(facts.flatMap((step) => (step.kind === "deploy" ? [step.service] : [])));
   // While it releases, a service it redeploys is deploying — its step says so — and what it ran
   // is no fact to be unable to tell.
@@ -1576,81 +1878,114 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     outcome.kind === "releasing"
       ? props.untold.filter((service) => !deployed.has(service))
       : props.untold;
+  const listsOut =
+    rows.length > 0 ||
+    props.outside !== undefined ||
+    props.changesPending === true ||
+    untold.length > 0 ||
+    props.comparisonFailure !== undefined;
+  const foot = (stoppedAt: StoppedStep | undefined) => {
+    // Stopped on production's deploy key: releasing again cannot help, renewing the key does.
+    const keyStop =
+      stoppedAt?.reason === undefined ? undefined : deployKeyTrouble(stoppedAt.reason);
+    return (
+      <>
+        <HqProblems problems={problems} />
+        {held === undefined ? null : <SheetLine {...held} />}
+        {stopped === undefined ? null : <SheetLine tone="failed" words={stopped} />}
+        {!fieldShown || props.version === undefined ? null : (
+          <ReleaseVersionField
+            disabled={press.kind === "running"}
+            error={checkedVersion?.error}
+            version={props.version}
+          />
+        )}
+        {keyStop === undefined || onRenew === undefined ? null : (
+          <div className="flex items-center gap-2">
+            <Button
+              disabled={renewal.kind === "working"}
+              onClick={onRenew}
+              size="sm"
+              variant="secondary"
+            >
+              {renewal.kind === "working" ? "Renewing" : keyRenewPress(renewal)}
+            </Button>
+          </div>
+        )}
+        {log === undefined || logShown === undefined ? null : (
+          <DeployLogDetails
+            key={log.target.jobId}
+            projectId={log.projectId}
+            service={logShown}
+            target={log.target}
+          />
+        )}
+        {answerNote === undefined ? null : <SheetLine words={answerNote} />}
+      </>
+    );
+  };
   return (
-    <ZeropsReviewSurface
-      consequence=""
-      kind="release"
-      kindLabel={props.name ?? ""}
-      mark={
-        props.mark === undefined ? undefined : (
-          <ProjectMark
-            faces={props.mark.faces}
-            more={props.mark.more}
-            name={props.name ?? ""}
-            size={20}
+    <ReleaseSheet
+      before={
+        lacking.length === 0 && values === undefined ? null : (
+          <ReleaseValues
+            values={{
+              steps: values?.steps ?? NO_VALUES,
+              onSave: offered ? values?.onSave : undefined,
+              heldBy: valuesId,
+            }}
           />
         )
       }
-      marks={
-        <>
-          {!props.hasStage || rows.length === 0 ? null : (
-            <span className="inline-flex items-center gap-1.5">
-              <Tooltip>
-                <TooltipTrigger
-                  render={<span className="inline-flex items-center gap-1.5" tabIndex={0} />}
-                >
-                  <GlobeIcon aria-hidden="true" className="size-3.5 shrink-0" />
-                  {RELEASE_SHEET_WORDS.stage}
-                  {onStage === rows.length ? (
-                    <CircleCheckIcon
-                      aria-hidden="true"
-                      className="size-3.5 shrink-0 text-status-ok"
-                    />
-                  ) : (
-                    <span className="tabular-nums">
-                      {onStage}/{rows.length}
-                    </span>
-                  )}
-                </TooltipTrigger>
-                <TooltipPopup>{RELEASE_SHEET_WORDS.onStage(onStage, rows.length)}</TooltipPopup>
-              </Tooltip>
-              {props.stageSite === undefined ? null : (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        aria-label={RELEASE_SHEET_WORDS.openStage}
-                        render={<a href={props.stageSite.url} rel="noreferrer" target="_blank" />}
-                        size="icon-sm"
-                        variant="ghost-muted"
-                      />
-                    }
-                  >
-                    <ArrowUpRightIcon aria-hidden="true" />
-                  </TooltipTrigger>
-                  <TooltipPopup>{RELEASE_SHEET_WORDS.openStage}</TooltipPopup>
-                </Tooltip>
-              )}
-            </span>
-          )}
-        </>
+      beside={
+        planWait !== undefined ? (
+          <PlanWait onAgain={props.onRetryServicePlan} wait={planWait} />
+        ) : versionAsked && !fieldShown ? (
+          <ChangeVersion onPress={() => setChanging(true)} />
+        ) : null
       }
+      fixer={props.fixer}
+      foot={foot}
+      menu={
+        outcome.kind === "released" && open !== undefined
+          ? [
+              {
+                label: PROCESS_PRESS.openSite.label,
+                onPress: () => window.open(open.url, "_blank", "noreferrer"),
+              },
+            ]
+          : undefined
+      }
+      nothing={nothing ? model.verdict.why : undefined}
+      nowMs={props.now}
       onClose={props.onClose}
-      title={model.verdict.title}
-      titleId={props.titleId}
-      titleWords={
-        <WordsOf words={wordsNaming(releaseSheetTitle(tag, outcome, model.verdict.title))} />
+      onPress={onPress}
+      outcome={outcome}
+      presses={presses}
+      reader={reader}
+      released={
+        presser === undefined
+          ? undefined
+          : { by: presser, at: props.started?.at ?? new Date(props.now).toISOString() }
       }
-      verdict={model.verdict}
-      where={PRODUCTION}
+      releaser={releaser}
+      replaces={props.replaces}
+      steps={facts}
+      tag={tag}
+      titleId={props.titleId}
+      why={stops ? model.verdict.why : undefined}
+      writing={offered && !mayRelease}
     >
-      <HqProblems problems={problems} />
-      {rows.length === 0 &&
-      props.outside === undefined &&
-      props.changesPending !== true &&
-      untold.length === 0 &&
-      props.comparisonFailure === undefined ? null : (
-        <ReviewSection title={RELEASE_SHEET_WORDS.whatGoesOut(outcome)}>
+      {!listsOut ? null : (
+        <WhatGoesOut
+          action={
+            !props.hasStage || rows.length === 0 ? undefined : (
+              <StageMark rows={rows} site={props.stageSite} />
+            )
+          }
+          count={props.changesPending === true ? undefined : String(rows.length)}
+          outcome={outcome}
+        >
           {props.comparisonFailure === undefined ? null : (
             <ZeropsReadFailure action="Compare again" {...props.comparisonFailure} />
           )}
@@ -1659,12 +1994,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
               <ReleaseRowsSkeleton count={props.expected ?? 1} />
             ) : null
           ) : rows.length === 0 ? null : (
-            <ReviewReleaseRows
-              appId={props.appId}
-              onOpen={props.onOpenChange}
-              rows={shown}
-              titlesOnly
-            />
+            <ReleaseChangeRows appId={props.appId} onOpen={props.onOpenChange} rows={shown} />
           )}
           {rows.length > shown.length ? (
             <Button onClick={() => setAllRows(true)} size="sm" variant="ghost">
@@ -1683,77 +2013,9 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
               {cannotTellWhatRuns(untold)}.
             </Text>
           )}
-        </ReviewSection>
+        </WhatGoesOut>
       )}
-      {nothing ? null : (
-        <ReviewSection
-          action={
-            planState === undefined ? undefined : (
-              <PlanState id={stateId} onAgain={props.onRetryServicePlan} state={planState} />
-            )
-          }
-          title={RELEASE_SHEET_WORDS.whatHappens(outcome)}
-        >
-          {lacking.length === 0 && values === undefined ? null : (
-            <ReleaseValues
-              values={{
-                steps: values?.steps ?? NO_VALUES,
-                onSave: offered ? values?.onSave : undefined,
-                heldBy: valuesId,
-              }}
-            />
-          )}
-          <ProcessBlock onPress={onPress} process={process} reader={reader} />
-          {held === undefined ? null : (
-            <Text
-              className="mt-2.5"
-              render={<p />}
-              variant={held.tone === "failed" ? "error" : "description"}
-            >
-              {held.words}
-            </Text>
-          )}
-          {keyStop === undefined || onRenew === undefined ? null : (
-            <div className="mt-2.5 flex items-center gap-2">
-              <Button
-                disabled={renewal.kind === "working"}
-                onClick={onRenew}
-                size="sm"
-                variant="secondary"
-              >
-                {renewal.kind === "working" ? "Renewing" : keyRenewPress(renewal)}
-              </Button>
-            </div>
-          )}
-          {log === undefined || logShown === undefined ? null : (
-            <div className="mt-2.5">
-              <DeployLogDetails
-                key={log.target.jobId}
-                projectId={log.projectId}
-                service={logShown}
-                target={log.target}
-              />
-            </div>
-          )}
-          {answerNote === undefined ? null : (
-            <Text className="mt-1.5" render={<p />} variant="description">
-              {answerNote}
-            </Text>
-          )}
-        </ReviewSection>
-      )}
-      {checkedVersion?.error === undefined || props.version === undefined || nothing ? null : (
-        // The version stands in the press's words; its field comes only when the one HQ
-        // suggested cannot be released under.
-        <ReviewSection title="Version">
-          <ReleaseVersionField
-            disabled={press.kind === "running"}
-            error={checkedVersion.error}
-            version={props.version}
-          />
-        </ReviewSection>
-      )}
-    </ZeropsReviewSurface>
+    </ReleaseSheet>
   );
 }
 
@@ -1773,23 +2035,23 @@ function newestEnd(progress: ReleaseProgress | undefined): string | undefined {
 
 /**
  * A release delivered to a branch of a repository: Mate's push is the hand-over, and what happens
- * after it is that repository's. Its own facts, in the review's frame.
+ * after it is that repository's. Its sheet is a Zerops release's: the reader's step with Release,
+ * or whoever may release; under it how the hand-over stands. Under the rule, What goes out, then
+ * Where, folded: each repository and what it hands over.
  */
 function GitReleaseView(
   props: ReleaseReviewViewProps & {
     readonly git: NonNullable<ReleaseReviewViewProps["git"]>;
   },
 ) {
-  const { rows, press, tag } = props;
-  const offered = props.outcome.kind === "offered";
-  const version = offered || props.outcome.kind === "releasing" ? props.version : undefined;
+  const { rows, press, tag, outcome, reader } = props;
+  const offered = outcome.kind === "offered";
+  const version = offered || outcome.kind === "releasing" ? props.version : undefined;
   const checkedVersion =
     version === undefined || !offered
       ? undefined
       : releaseVersionField(version.value, version.tags);
   const [changing, setChanging] = useState(false);
-  const inWords =
-    props.replaces.kind === "first" && !changing && checkedVersion?.error === undefined;
   const model = releaseReview({
     tag,
     git: props.git,
@@ -1799,107 +2061,88 @@ function GitReleaseView(
     onStage: undefined,
     services: props.services,
     replaces: props.replaces,
-    outcome: props.outcome,
+    outcome,
     productionMoved: props.productionMoved,
     now: props.now,
   });
   const problems =
     press.kind === "refused"
       ? press.problems
-      : props.outcome.kind === "failed"
-        ? props.outcome.problems
+      : outcome.kind === "failed"
+        ? outcome.problems
         : props.problems;
-  const fix = problemsFix(problems ?? NO_PROBLEMS) ?? model.verdict.fix;
   const refused = press.kind === "refused" ? press.reason : undefined;
   const ready = model.verdict.state === "release-ready";
-  const { onReplaceToken } = props;
+  const releaser = props.permission?.allowed === false ? PROCESS_STEP.releaser(true) : undefined;
+  const presser =
+    props.started?.by === undefined || props.started.by === "you"
+      ? reader.person
+      : { id: props.started.by, name: props.started.by };
+  const fieldShown =
+    version !== undefined && offered && (changing || checkedVersion?.error !== undefined);
+  const release: ReadonlyArray<ProcessPress> =
+    !offered || model.primary === undefined
+      ? []
+      : [{ act: "release", label: model.primary.label, tip: model.consequence, look: "primary" }];
   return (
-    <ZeropsReviewSurface
-      consequence={refused ?? model.consequence}
-      consequenceTone={refused === undefined ? undefined : "failed"}
-      dismiss="Cancel"
-      fix={
-        fix === undefined || props.fixer === undefined
-          ? undefined
-          : {
-              label: `Ask ${props.fixer} to ${fix.verb}`,
-              onPress: () => {
-                props.onFix(fix.problem);
-              },
-            }
+    <ReleaseSheet
+      beside={
+        version === undefined || fieldShown ? null : (
+          <ChangeVersion onPress={() => setChanging(true)} />
+        )
       }
-      kind="release"
-      kindLabel={props.name ?? ""}
+      fixer={props.fixer}
+      foot={
+        <>
+          <HqProblems problems={problems} />
+          {refused === undefined ? null : <SheetLine tone="failed" words={refused} />}
+          {ready || releaser !== undefined || refused !== undefined ? null : (
+            <SheetLine words={model.verdict.why} />
+          )}
+          {offered ? null : (
+            <GitDeliveryStatus
+              environment={{ tier: "production", target: props.git.attachment.target }}
+              delivery={props.git.delivery}
+              showDestination={false}
+            />
+          )}
+          {props.comparisonFailure === undefined ? null : (
+            <ZeropsReadFailure action="Compare again" {...props.comparisonFailure} />
+          )}
+          {!fieldShown || version === undefined ? null : (
+            <ReleaseVersionField
+              disabled={press.kind === "running" || !offered}
+              error={checkedVersion?.error}
+              version={version}
+            />
+          )}
+        </>
+      }
+      nowMs={props.now}
       onClose={props.onClose}
-      primary={
-        model.primary === undefined ||
-        (model.primary.label === "Replace token" && onReplaceToken === undefined)
+      onPress={(pressed) => {
+        if (pressed.act === "release") props.onRelease();
+      }}
+      outcome={outcome}
+      presses={() => release}
+      reader={reader}
+      released={
+        offered
           ? undefined
-          : {
-              ...model.primary,
-              enabled: model.primary.enabled && checkedVersion?.error === undefined,
-              busy: press.kind === "running",
-              label:
-                press.kind === "running"
-                  ? productionStanding({ inFlight: tag }).text
-                  : model.primary.label,
-              text: `${model.primary.label} to production`,
-              onPress:
-                model.primary.label === "Replace token" && onReplaceToken !== undefined
-                  ? onReplaceToken
-                  : props.onRelease,
-            }
+          : { by: presser, at: props.started?.at ?? new Date(props.now).toISOString() }
       }
-      title={`Release ${tag}`}
+      releaser={releaser}
+      replaces={props.replaces}
+      steps={NO_STEPS}
+      tag={tag}
       titleId={props.titleId}
-      titleWords={<WordsOf words={wordsNaming(`Release ${tag}`)} />}
-      verdict={model.verdict}
-      verdictInLine={!ready}
-      whySaid={model.verdict.why.length > 0 && model.verdict.state !== "release-ready"}
-      where={PRODUCTION}
+      why={undefined}
+      writing={!ready || checkedVersion?.error !== undefined || press.kind === "running"}
     >
-      <ReviewSection title="Where">
-        {model.repositories?.map((repo) => (
-          <div key={repo.repository}>
-            <p className="text-body leading-5.5 text-pretty">
-              {repo.repository} ·{" "}
-              {repo.included ? "Included" : `Left out: ${repo.reason ?? "Not ready"}`} ·{" "}
-              {repo.sha == null ? (
-                "Nothing merged yet"
-              ) : props.appId === undefined ? (
-                repo.sha.slice(0, 7)
-              ) : (
-                <GitBrowserLink
-                  to={gitCodeLink({ appId: props.appId, repo: repo.repository }, repo.sha)}
-                >
-                  {repo.sha.slice(0, 7)}
-                </GitBrowserLink>
-              )}
-            </p>
-            {repo.remote == null ? null : (
-              <Text className="mt-1.5" render={<p />} variant="description">
-                {gitWhereLine("production", props.git.attachment.target, repo.remote.url)}
-                {repo.expiry === undefined ? null : <> · {repo.expiry}</>}
-              </Text>
-            )}
-          </div>
-        ))}
-        {offered ? null : (
-          <GitDeliveryStatus
-            environment={{ tier: "production", target: props.git.attachment.target }}
-            delivery={props.git.delivery}
-            showDestination={false}
-          />
-        )}
-      </ReviewSection>
-      <HqProblems problems={problems} />
-      {props.comparisonFailure === undefined ? null : (
-        <ZeropsReadFailure action="Compare again" {...props.comparisonFailure} />
-      )}
       {rows.length === 0 && props.outside === undefined ? null : (
-        <ReviewSection title="What goes out">
+        <WhatGoesOut count={String(rows.length)} outcome={outcome}>
           {rows.length === 0 ? null : (
-            <ReviewReleaseRows appId={props.appId} onOpen={props.onOpenChange} rows={rows} />
+            <ReleaseChangeRows appId={props.appId} onOpen={props.onOpenChange} rows={rows} />
           )}
           {props.outside === undefined ? null : (
             <OutsideCommitsList
@@ -1908,36 +2151,42 @@ function GitReleaseView(
               outside={props.outside}
             />
           )}
-        </ReviewSection>
+        </WhatGoesOut>
       )}
-      {version === undefined ? null : inWords ? (
-        <p
-          className="flex items-center gap-1.5 text-caption leading-4.5 text-muted-foreground"
-          data-zerops-surface="release-version"
-        >
-          Version
-          <span className="font-mono text-foreground">
-            {checkedVersion?.tag ?? `v${version.value}`}
-          </span>
-          {offered ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <InlineButton onClick={() => setChanging(true)}>Change</InlineButton>
-            </>
-          ) : null}
-        </p>
-      ) : (
-        <ReviewSection title="Version">
-          <ReleaseVersionField
-            disabled={press.kind === "running" || !offered}
-            error={checkedVersion?.error}
-            version={version}
-          />
-        </ReviewSection>
+      {model.repositories === undefined || model.repositories.length === 0 ? null : (
+        <WhereFold count={model.repositories.length}>
+          {model.repositories.map((repo) => (
+            <div key={repo.repository}>
+              <p className="text-body leading-5.5 text-pretty">
+                {repo.repository} ·{" "}
+                {repo.included ? "Included" : `Left out: ${repo.reason ?? "Not ready"}`} ·{" "}
+                {repo.sha == null ? (
+                  "Nothing merged yet"
+                ) : props.appId === undefined ? (
+                  repo.sha.slice(0, 7)
+                ) : (
+                  <GitBrowserLink
+                    to={gitCodeLink({ appId: props.appId, repo: repo.repository }, repo.sha)}
+                  >
+                    {repo.sha.slice(0, 7)}
+                  </GitBrowserLink>
+                )}
+              </p>
+              {repo.remote == null ? null : (
+                <Text className="mt-1.5" render={<p />} variant="description">
+                  {gitWhereLine("production", props.git.attachment.target, repo.remote.url)}
+                  {repo.expiry === undefined ? null : <> · {repo.expiry}</>}
+                </Text>
+              )}
+            </div>
+          ))}
+        </WhereFold>
       )}
-    </ZeropsReviewSurface>
+    </ReleaseSheet>
   );
 }
+
+const NO_STEPS: ReadonlyArray<ReleaseStepFact> = [];
 
 /** A roll back's list as HQ compared it: its rows and how many move, or why that is not known. */
 export type RollbackList =
@@ -2020,7 +2269,6 @@ function useRollbackLists(
 function RollbackData({
   detail,
   flow,
-  name,
   tag,
   titleId,
   onClose,
@@ -2028,7 +2276,6 @@ function RollbackData({
 }: {
   readonly detail: HqAppDetailRead;
   readonly flow: ZeropsProjectFlow;
-  readonly name: string | undefined;
   readonly tag: string;
   readonly titleId: string | undefined;
   readonly onClose: () => void;
@@ -2039,6 +2286,7 @@ function RollbackData({
   const mates = useZeropsReviewMates(flow.groupId);
   const askMateToFix = useAskMateToFix();
   const now = useNowMs();
+  const { readerAt } = useSheetReader();
   const [press, setPress] = useState<ReviewPress>({ kind: "idle" });
   // The release the roll back made — HQ's answer, not the flow's guess — which the review follows
   // through HQ's record of it and production's deploy, as a release's.
@@ -2175,9 +2423,9 @@ function RollbackData({
       // Rolling back is a release: HQ's rule for releasing decides, whatever else holds Release
       // back now.
       permission={flow.release.permission}
-      name={name}
       nextTag={followed ?? suggestion}
       now={now}
+      reader={readerAt(now)}
       onClose={onClose}
       onFix={(problem) => {
         if (fixer === undefined) return;
@@ -2208,7 +2456,6 @@ function RollbackData({
 }
 
 export interface RollbackReviewViewProps {
-  readonly name: string | undefined;
   /** The earlier release production goes back to. */
   readonly tag: string;
   /** The tag the roll back makes. */
@@ -2239,6 +2486,8 @@ export interface RollbackReviewViewProps {
   readonly onFix?: ((problem: FixProblem) => void) | undefined;
   /** Where the tag it made stands, once it was made. */
   readonly outcome: ReleaseOutcome;
+  /** Who reads the sheet: the roll back's steps are theirs or another's. */
+  readonly reader: ProcessReader;
   readonly now: number;
   readonly titleId?: string | undefined;
   readonly onRollBack: () => void;
@@ -2261,14 +2510,16 @@ function RollbackListSection({
   readonly appId: string | undefined;
   readonly children?: ReactNode;
 }) {
+  const fold = useReviewFold(true);
   const listed = list.state === "known" && list.rows.length > 0;
   return (
     <ReviewSection
-      count={listed ? changesCountWords(list.count, list.atLeast) : undefined}
+      count={listed ? `${String(list.count)}${list.atLeast ? "+" : ""}` : undefined}
+      fold={fold}
       title={title}
     >
       {listed ? (
-        <ReviewReleaseRows appId={appId} onOpen={onOpen} rows={list.rows} />
+        <ReleaseChangeRows appId={appId} onOpen={onOpen} rows={list.rows} />
       ) : list.state === "failed" && list.again !== undefined ? (
         <ZeropsReadFailure
           action="Compare again"
@@ -2276,7 +2527,7 @@ function RollbackListSection({
           again={list.again}
         />
       ) : (
-        <Text className="mt-1.5" render={<p />} variant="description">
+        <Text render={<p />} variant="description">
           {rollbackListNote(side, list)}
           {list.state === "unrecorded" && list.compare !== undefined ? (
             <>
@@ -2293,8 +2544,14 @@ function RollbackListSection({
   );
 }
 
+/**
+ * A roll back, as a release's sheet is drawn: its title names the version production goes back
+ * to; its steps are the reader's Roll back (or whoever may), a deploy per service from what runs
+ * now, and production answering. Under the rule, what leaves production and what comes back, then
+ * Where, folded: the commit each service goes back to.
+ */
 export function RollbackReviewView(props: RollbackReviewViewProps) {
-  const { press, tag } = props;
+  const { press, tag, reader } = props;
   const model = rollbackReview({
     comparisons: { leaving: props.leaving.state, comingBack: props.comingBack.state },
     tag,
@@ -2313,48 +2570,63 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
         ? props.outcome.problems
         : undefined;
   const fix = problemsFix(problems ?? []) ?? model.verdict.fix;
-  const onFix = props.onFix;
   const answer = useReviewDeploys(press);
   const answered = new Set(answer?.jobs.map(({ service }) => service));
   const untold = props.untold.filter((service) => !answered.has(service));
+  const releaser = props.permission?.allowed === false ? PROCESS_STEP.releaser(false) : undefined;
+  const pressed = press.kind === "running" || press.kind === "done";
+  // HQ's jobs of the roll back's tag, from the press's answer, on the services it moves.
+  const jobs = (answer?.jobs ?? []).flatMap((job) =>
+    job.service === null || !props.services.includes(job.service)
+      ? []
+      : [{ kind: job.kind, service: job.service, state: job.state, reason: job.reason }],
+  );
+  // Its press is the roll back's own, in its words; a roll back that stopped is asked of its Mate.
+  const presses: ReadonlyArray<ProcessPress> =
+    model.primary !== undefined && !pressed
+      ? [{ act: "release", label: model.primary.label, tip: model.consequence, look: "primary" }]
+      : fix !== undefined && props.onFix !== undefined
+        ? [{ act: "ask-to-fix", ...PROCESS_PRESS.askToFix(props.fixer ?? ""), look: "quiet" }]
+        : [];
+  const said =
+    model.verdict.tone === "attention" || model.verdict.tone === "failed"
+      ? { words: model.verdict.why, tone: "failed" as const }
+      : undefined;
   return (
-    <ZeropsReviewSurface
-      consequence={model.consequence}
-      dismiss={model.primary === undefined ? "Close" : "Cancel"}
-      fix={
-        fix === undefined || props.fixer === undefined || onFix === undefined
-          ? undefined
-          : {
-              label: `Ask ${props.fixer} to ${fix.verb}`,
-              onPress: () => {
-                onFix(fix.problem);
-              },
-            }
+    <ReleaseSheet
+      fixer={props.fixer}
+      foot={
+        <>
+          <HqProblems problems={problems} />
+          {said === undefined || releaser !== undefined ? null : <SheetLine {...said} />}
+        </>
       }
-      kind="rollback"
-      kindLabel={props.name ?? reviewKindLine("rollback")}
-      meta={model.meta}
+      nowMs={props.now}
       onClose={props.onClose}
-      primary={
-        model.primary === undefined
-          ? undefined
-          : {
-              ...model.primary,
-              icon: "rollback",
-              busy: press.kind === "running",
-              label:
-                press.kind === "running"
-                  ? productionStanding({ inFlight: tag, rollsBackTo: tag }).text
-                  : model.primary.label,
-              onPress: props.onRollBack,
-            }
+      onPress={(pressedOne) => {
+        if (pressedOne.act === "release") props.onRollBack();
+        if (pressedOne.act === "ask-to-fix" && fix !== undefined) props.onFix?.(fix.problem);
+      }}
+      outcome={pressed && props.outcome.kind === "offered" ? { kind: "releasing" } : props.outcome}
+      presses={() => presses}
+      reader={reader}
+      released={pressed ? { by: reader.person, at: new Date(props.now).toISOString() } : undefined}
+      releaser={releaser}
+      replaces={
+        props.live === undefined ? { kind: "unnamed" } : { kind: "release", tag: props.live }
       }
-      title={`Roll back to ${tag}`}
+      rollback
+      steps={releaseStepFacts({
+        jobs,
+        planned: { creates: [], deploys: props.services },
+        live: props.outcome.kind === "released",
+        nowMs: props.now,
+      })}
+      tag={tag}
       titleId={props.titleId}
-      verdict={model.verdict}
-      where={PRODUCTION}
+      why={props.outcome.kind === "failed" ? model.verdict.why : undefined}
+      writing={model.primary?.enabled !== true || press.kind === "running"}
     >
-      <HqProblems problems={problems} />
       <RollbackListSection
         appId={props.appId}
         list={props.leaving}
@@ -2376,7 +2648,7 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
         title="Comes back"
       />
       {props.where.length === 0 && answer === undefined ? null : (
-        <ReviewSection title="Where">
+        <WhereFold count={props.where.length}>
           <ReviewWhere
             answer={answer}
             rows={props.where.map(({ service, line, code }) => ({
@@ -2388,8 +2660,8 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
                   : gitCodeLink({ appId: props.appId, repo: code.repository }, code.sha),
             }))}
           />
-        </ReviewSection>
+        </WhereFold>
       )}
-    </ZeropsReviewSurface>
+    </ReleaseSheet>
   );
 }

@@ -408,6 +408,8 @@ export interface WorkCardSheetProps {
   /** Its `#N`, before its title. */
   readonly number?: ReactNode;
   readonly title: string;
+  /** Its title as drawn, where it sets a name apart (a release's version); `title` is its text. */
+  readonly titleWords?: ReactNode;
   readonly titleId?: string | undefined;
   /** Its title, which takes the focus as a page opens the sheet, so no press lights a ring unasked. */
   readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
@@ -456,6 +458,7 @@ export function WorkCardSheet({
   frame = "sheet",
   number,
   title,
+  titleWords,
   titleId,
   headingRef,
   titleField,
@@ -506,7 +509,7 @@ export function WorkCardSheet({
             ref={headingRef}
             tabIndex={-1}
           >
-            {title}
+            {titleWords ?? title}
           </Title>
           {page ? null : (
             <span className="-me-2 flex h-7 shrink-0 items-center gap-0.5">

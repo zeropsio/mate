@@ -347,6 +347,10 @@ export interface ReleaseProcess {
   readonly released?: { readonly by: ProcessPerson; readonly at: string } | undefined;
   /** Whether the reader may release (an offer is no ask: it stands only for who may take it). */
   readonly mayRelease: boolean;
+  /** Who may, where the reader may not (`PROCESS_STEP.releaser`): its first step names them. */
+  readonly releaser?: string | undefined;
+  /** A roll back: an earlier version released again, its first step named so. */
+  readonly rollback?: boolean | undefined;
   /** The Mate a failure is told to. */
   readonly fixer: ProcessMate;
   readonly steps: ReadonlyArray<ReleaseStepFact>;
@@ -1442,17 +1446,30 @@ function releaseStepViews(
 ): ReadonlyArray<ProcessStepView> {
   const figure = release.from === undefined ? undefined : `${release.from} → ${release.tag}`;
   const words = changePressWords("release", { tag: release.tag });
+  const named = release.rollback === true ? PROCESS_STEP.rollback : PROCESS_STEP.release;
   const first: ProcessStepView =
     release.released === undefined
       ? release.mayRelease
-        ? personsStep("release", PROCESS_STEP.release, reader.person, reader, {
+        ? personsStep("release", named, reader.person, reader, {
             presses: [{ act: "release", label: words.label, tip: words.sentence, look: "primary" }],
           })
-        : step("release", "waiting", PROCESS_STEP.release)
-      : step("release", "done", PROCESS_STEP.released, {
-          actor: personActor(release.released.by, reader),
-          time: reader.clock(release.released.at),
-        });
+        : step(
+            "release",
+            "waiting",
+            named,
+            release.releaser === undefined
+              ? {}
+              : { actor: { kind: "role", name: release.releaser } },
+          )
+      : step(
+          "release",
+          "done",
+          release.rollback === true ? PROCESS_STEP.rolledBack : PROCESS_STEP.released,
+          {
+            actor: personActor(release.released.by, reader),
+            time: reader.clock(release.released.at),
+          },
+        );
   const presser = release.released?.by;
   const rest = release.steps.map((fact): ProcessStepView => {
     if (fact.kind === "live")

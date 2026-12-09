@@ -145,6 +145,7 @@ function Press({
     </Tooltip>
   );
 }
+export { Press as StepPress };
 
 /**
  * A question answered in the person's own words: the field and its press, which sends what was

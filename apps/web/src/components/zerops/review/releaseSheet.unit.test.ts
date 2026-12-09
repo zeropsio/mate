@@ -14,30 +14,30 @@ import { historyReleases } from "../projects/projectHistory.logic.ts";
 import { releasePlanned, releaseProcessOf, releaseProgressJobs } from "./releaseSheet.logic.ts";
 import { RollbackReviewView } from "./ZeropsReleaseReview.tsx";
 
-// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | meta={model.meta} → meta={<>{model.meta} {props.where[0]?.line}</>}
-it("RV23: A rollback sheet puts the target commits under Where so its production header names only what is running", () => {
+// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx |         props.live === undefined ? { kind: "unnamed" } : { kind: "release", tag: props.live } →         props.live === undefined ? { kind: "unnamed" } : { kind: "release", tag: props.where[0]?.line ?? props.live }
+it("RV23: A rollback sheet puts the target commits under Where so its head and steps name only versions; breaks: the sheet's head names a commit beside the version it goes back to", () => {
   const empty = { state: "known", rows: [], count: 0, atLeast: false } as const;
   const view = createElement(RollbackReviewView, {
     ...rollbackCommitFacts,
     leaving: empty,
     comingBack: empty,
     nextTag: "v0.1.58",
-    name: "Beviro",
     untold: [],
     permission: { allowed: true },
     press: { kind: "idle" },
     outcome: { kind: "offered" },
+    reader: { person: { id: "dana", name: "Dana" }, now: 0, clock: () => "" },
     now: 0,
     onClose: () => {},
     onRollBack: () => {},
   });
   const markup = renderToStaticMarkup(view);
-  const end = markup.indexOf("</header>");
-  const header = markup.slice(0, end);
-  const body = markup.slice(end);
-  expect(header).toContain("v0.1.57");
-  expect(header).not.toContain("7e1c0d2");
-  expect(body).toContain("7e1c0d2");
+  const end = markup.indexOf("data-work-sheet-folds");
+  const head = markup.slice(0, end);
+  const folds = markup.slice(end);
+  expect(head).toContain("v0.1.57");
+  expect(head).not.toContain("7e1c0d2");
+  expect(folds).toContain("7e1c0d2");
 });
 
 // witness: packages/client-runtime/src/zerops/releaseFacts.ts | const { services } = failure; → const services = tagged.entries.map((entry) => entry.service);

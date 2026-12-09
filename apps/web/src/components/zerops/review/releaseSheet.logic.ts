@@ -258,6 +258,10 @@ export function releaseProcessOf(input: {
   readonly steps: ReadonlyArray<ReleaseStepFact>;
   readonly released: { readonly by: ProcessPerson; readonly at: string } | undefined;
   readonly mayRelease: boolean;
+  /** Who may release, where the reader may not (`PROCESS_STEP.releaser`). */
+  readonly releaser?: string | undefined;
+  /** A roll back: its first step is named so. */
+  readonly rollback?: boolean | undefined;
   readonly fixer: ProcessMate;
   /** Why it stopped, where no step says it. */
   readonly why: string | undefined;
@@ -282,6 +286,8 @@ export function releaseProcessOf(input: {
     at,
     ...(at === "ready" || input.released === undefined ? {} : { released: input.released }),
     mayRelease: input.mayRelease,
+    ...(input.releaser === undefined ? {} : { releaser: input.releaser }),
+    ...(input.rollback === true ? { rollback: true } : {}),
     fixer: input.fixer,
     steps:
       stopsAt === undefined
@@ -298,25 +304,30 @@ export function releaseProcessOf(input: {
 const wentOut = (outcome: ReleaseOutcome) =>
   outcome.kind === "released" || outcome.kind === "superseded";
 
-/** The release sheet's own words: its marks under the title and its sections' names. */
+/** The release sheet's own words: its title and its folds' names. */
 export const RELEASE_SHEET_WORDS = {
-  /** A release by its version: the sheet's title once it stopped, and its row where it waits. */
-  named: (tag: string) => `Release ${tag}`,
+  /**
+   * The sheet's title, whatever its steps say of it: a release by its version, a roll back by the
+   * version production goes back to; while that is not read, what it is.
+   */
+  title: (kind: "release" | "rollback", tag?: string) =>
+    kind === "release"
+      ? tag === undefined
+        ? "Release"
+        : `Release ${tag}`
+      : tag === undefined
+        ? "Roll back"
+        : `Roll back to ${tag}`,
   /** Its changes' list: what goes out, said past once it went out. */
   whatGoesOut: (outcome: ReleaseOutcome) => (wentOut(outcome) ? "What went out" : "What goes out"),
-  /** Its steps in production, which the head's chip names. */
-  whatHappens: (outcome: ReleaseOutcome) => (wentOut(outcome) ? "What happened" : "What happens"),
+  /** Where its code comes from: the repositories, the commits a roll back goes back to. */
+  where: "Where",
   stage: "Stage",
   onStage: (running: number, total: number) =>
     running === total
       ? `${total === 1 ? "It" : total === 2 ? "Both" : `All ${String(total)}`} ran on Stage`
       : `${String(running)} of ${String(total)} ran on Stage`,
   openStage: "Open Stage",
+  /** Beside the press, the version it tags: the field that names another. */
+  changeVersion: "Change",
 } as const;
-
-/** The sheet's title: the release it offers or runs; one that stopped is still that release. */
-export function releaseSheetTitle(tag: string, outcome: ReleaseOutcome, said: string): string {
-  return outcome.kind === "failed" || outcome.kind === "stalled"
-    ? RELEASE_SHEET_WORDS.named(tag)
-    : said;
-}
