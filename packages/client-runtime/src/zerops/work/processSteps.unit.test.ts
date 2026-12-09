@@ -61,13 +61,13 @@ it("WSA150: The reader's step on a Draft ends its quiet presses with Drop where 
     { input: draft, quiet: ["ask-to-change"] },
     {
       input: { process: "piece", id: "wrap", builder: theo, owner: dana, at: "review" },
-      quiet: ["ask-to-change"],
+      quiet: [],
     },
   ];
   for (const { input, quiet } of cases) {
     const person = processSteps(input, reader(dana)).steps.find((step) => step.kind === "person");
     if (person?.kind !== "person") throw new Error("no person step");
-    expect(person.quiet?.map(({ act, look }) => [act, look])).toEqual(
+    expect((person.quiet ?? []).map(({ act, look }) => [act, look])).toEqual(
       quiet.map((act) => [act, "quiet"]),
     );
   }

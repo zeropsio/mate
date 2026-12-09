@@ -295,7 +295,7 @@ it("AK42: A crew run card offers Stop in its menu while its run waits, paused or
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |     return { handle: need.handle, taskId: need.taskId, choices: need.choices ?? [] }; →     return { handle: need.handle, taskId: need.taskId, choices: [] };
-it("AK+1: A crewmate's question that waits on the reader is answered on the run card, in its press's place, to the crewmate who asked and about its piece: by a press per choice the asker offers, else in the reader's own words, and a reader who may not run the crew is offered no answer; breaks: an answer goes to the wrong crewmate, a question's choices go missing, or a colleague is offered an answer the server refuses", () => {
+it("AK44: A crewmate's question that waits on the reader is answered on the run card, in its press's place, to the crewmate who asked and about its piece: by a press per choice the asker offers, else in the reader's own words, and a reader who may not run the crew is offered no answer; breaks: an answer goes to the wrong crewmate, a question's choices go missing, or a colleague is offered an answer the server refuses", () => {
   const question = FIXTURE.attention.filter((row) => row.kind === "question");
   const reply = (choices: ReadonlyArray<string> | undefined, viewer: CrewRunViewer = OWNER) =>
     crewRunCard(
@@ -320,7 +320,7 @@ it("AK+1: A crewmate's question that waits on the reader is answered on the run 
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |         : allIn && !leads →         : allIn && leads
-it("AK+2: A crew run with every piece in and nothing asked is its lead's to finish, its line saying so in the lead's face, Finish above Stop behind ··· should it not; with no lead, Finish is the reader's press; breaks: a run with no lead waits for a finish nobody will give, or the person is pressed to do the lead's act, or the card stops at its count with no word of what comes next", () => {
+it("AK45: A crew run with every piece in and nothing asked is its lead's to finish, its line saying so in the lead's face, Finish above Stop behind ··· should it not; with no lead, Finish is the reader's press; breaks: a run with no lead waits for a finish nobody will give, or the person is pressed to do the lead's act, or the card stops at its count with no word of what comes next", () => {
   const allIn = (crewmates: CrewSnapshot["crewmates"]) => {
     const card = crewRunCard(
       input(

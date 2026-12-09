@@ -3221,7 +3221,7 @@
   "useComposerAttachmentUploadWorker": 1,
   "useComposerCommandMenu": 2,
   "useComposerDraft": 2,
-  "useComposerDraftStore": 99,
+  "useComposerDraftStore": 100,
   "useComposerDraftWordsChange": 2,
   "useComposerFiles": 1,
   "useComposerHandleContext": 3,

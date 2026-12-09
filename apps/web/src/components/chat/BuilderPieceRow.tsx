@@ -31,10 +31,12 @@ import { elapsedWords } from "@t3tools/shared/timeWords";
 import { Atom } from "effect/reactivity";
 import { use, useMemo, useState } from "react";
 
+import { useComposerDraftStore } from "../../composerDraftStore";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { useProjectName } from "../../zerops/projectDoor";
 import { useOpenReview } from "../../zerops/review";
+import { askedDraft } from "../../zerops/useAskMate";
 import { useEnvironmentProjectRef } from "../../zerops/useZeropsFeeds";
 import {
   useHqPersonNames,
@@ -174,6 +176,19 @@ export function BuilderPieceRow({
         <HandedPieceCard
           acts={acts}
           onAccept={() => void commands.send(land)}
+          // The piece's builder is this conversation's: the ask is written into its composer.
+          onChange={() => {
+            const threadRef = row?.threadRef ?? null;
+            if (threadRef === null) return;
+            const drafts = useComposerDraftStore.getState();
+            drafts.setPrompt(
+              threadRef,
+              askedDraft(
+                drafts.getComposerDraft(threadRef)?.prompt,
+                CREW_PROCESS_WORDS.changeAbout(crewTaskName(task.title)),
+              ),
+            );
+          }}
           onOpen={openSheet}
           process={handedPieceProcess({
             task,
@@ -252,6 +267,7 @@ export function HandedPieceCard({
   owner,
   onOpen,
   onAccept,
+  onChange,
 }: {
   readonly process: PieceProcess;
   readonly title: string;
@@ -261,6 +277,8 @@ export function HandedPieceCard({
   readonly owner: string | null;
   readonly onOpen: () => void;
   readonly onAccept: () => void;
+  /** Asks its builder to change it, written into the builder's composer for the reader to finish. */
+  readonly onChange: () => void;
 }) {
   const { at, builder } = process;
   const waits = acts && at === "review";
@@ -276,16 +294,35 @@ export function HandedPieceCard({
     <ConversationCard
       end={
         waits ? (
-          <Tooltip>
-            <TooltipTrigger
-              render={<Button className="@max-md:flex-1" onClick={onAccept} size="md" />}
-            >
-              {WORK_PRESS_WORDS.accept}
-            </TooltipTrigger>
-            <TooltipPopup className="max-w-xs">
-              {CREW_PROCESS_WORDS.acceptPieceTip(builder.name)}
-            </TooltipPopup>
-          </Tooltip>
+          <>
+            <Tooltip>
+              <TooltipTrigger
+                render={<Button className="@max-md:flex-1" onClick={onAccept} size="md" />}
+              >
+                {WORK_PRESS_WORDS.accept}
+              </TooltipTrigger>
+              <TooltipPopup className="max-w-xs">
+                {CREW_PROCESS_WORDS.acceptPieceTip(builder.name)}
+              </TooltipPopup>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    className="@max-md:basis-full"
+                    onClick={onChange}
+                    size="md"
+                    variant="ghost"
+                  />
+                }
+              >
+                {WORK_PRESS_WORDS.change(builder.name)}
+              </TooltipTrigger>
+              <TooltipPopup className="max-w-xs">
+                {CREW_PROCESS_WORDS.changePieceTip(builder.name)}
+              </TooltipPopup>
+            </Tooltip>
+          </>
         ) : null
       }
       mark={

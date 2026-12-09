@@ -21,7 +21,6 @@ import {
   PLACE_WORDS,
   PROCESS_PRESS_WORDS as PROCESS_PRESS,
   PROCESS_STEP_WORDS as PROCESS_STEP,
-  WORK_PRESS_WORDS,
   type WorkCellId,
 } from "../phaseWords.ts";
 
@@ -359,7 +358,6 @@ export type ProcessAct =
   | "ask-to-fix"
   | "try-again"
   | "accept-piece"
-  | "open-piece-site"
   | "merge"
   | "open-site"
   | "stop-check"
@@ -1091,27 +1089,8 @@ function pieceSteps(piece: PieceProcess, reader: ProcessReader): ReadonlyArray<P
   if (piece.at === "done") return [built];
   return [
     built,
-    personsStep("review", PROCESS_STEP.review, piece.owner, reader, {
-      presses: [
-        {
-          act: "accept-piece",
-          label: WORK_PRESS_WORDS.accept,
-          tip: CREW_PROCESS_WORDS.acceptPieceTip(piece.builder.name),
-          look: "primary",
-          target: piece.id,
-        },
-        { act: "open-piece-site", ...PROCESS_PRESS.openSite, look: "site", target: piece.id },
-      ],
-      quiet: [
-        {
-          act: "ask-to-change",
-          label: WORK_PRESS_WORDS.change(piece.builder.name),
-          tip: CREW_PROCESS_WORDS.changePieceTip(piece.builder.name),
-          look: "quiet",
-          target: piece.id,
-        },
-      ],
-    }),
+    // The reader's Review holds the sheet's own presses (`ProcessLine`'s `yours`).
+    personsStep("review", PROCESS_STEP.review, piece.owner, reader, { presses: [] }),
   ];
 }
 

@@ -491,6 +491,8 @@ export const CREW_PROCESS_WORDS = {
   acceptPieceTip: (builder: string) =>
     `Adds this piece to the task's work. ${builder} moves to the next piece.`,
   changePieceTip: (builder: string) => `Write what to change. ${builder} keeps working on it.`,
+  /** What Ask <builder> to change it leaves in that crewmate's composer, for the person to finish. */
+  changeAbout: (piece: string) => `In "${piece}", change: `,
   /** A question the crew's lead asks the person. */
   leadAsks: (lead: string) => `${lead} asks`,
   /** The field a written answer goes in. */

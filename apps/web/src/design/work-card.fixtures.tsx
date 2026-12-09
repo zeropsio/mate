@@ -51,6 +51,7 @@ function handed(key: string, title: string, process: PieceProcess, acts: boolean
       <HandedPieceCard
         acts={acts}
         onAccept={nothing}
+        onChange={nothing}
         onOpen={nothing}
         owner="Dana Novak"
         process={process}
