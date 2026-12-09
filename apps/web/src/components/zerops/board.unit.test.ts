@@ -426,6 +426,33 @@ it("MN154: A task's history also says when its needs were met, each question its
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/work/boardRows.ts |     status !== "stopped" →     status !== "stopped" || true
+it("MN+1: A stopped task's history names who stopped it, or the task put to replace it; breaks: a stopped task's History says only Stopped, with no stopper or replacement", () => {
+  const ended = { createdAt: "2026-11-27T09:00:00Z", endedAt: "2026-11-27T10:00:00Z" };
+  const { lanes } = boardRowsOf(
+    [
+      task({ id: "1", state: "stopped", title: "Sort plants", ...ended, stoppedBy: "u-ivo" }),
+      task({
+        id: "2",
+        state: "stopped",
+        title: "Sort plants by light",
+        ...ended,
+        stoppedBy: "u-ivo",
+        stoppedFor: { kind: "replaced", task: "3" },
+      }),
+      task({ id: "3", state: "queued", title: "Sort plants by light needs", ...ended }),
+    ],
+    NOW,
+    { appId: "shop", personName: (userId) => (userId === "u-ivo" ? "Ivo" : undefined) },
+  );
+  const endOf = (id: string) =>
+    lanes.history.find((row) => row.id === id)?.history.find(({ kind }) => kind === "ended")?.words;
+  expect([endOf("1"), endOf("2")]).toEqual([
+    "Stopped by Ivo",
+    "Stopped · became “Sort plants by light needs”",
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   const at = [cursor, selected].find((id): id is string => id !== null && shown.includes(id)); →   const at = [selected, cursor].find((id): id is string => id !== null && shown.includes(id));
 it("MN153: The Board's keyboard stands on the row it was moved to last, else the task open in its sheet, else the first row, and moves one row at a time, held at the list's ends; breaks: Enter reopens a task the reader moved away from, or the keys do nothing until a row is clicked", () => {
   const shown = ["a", "b", "c"];

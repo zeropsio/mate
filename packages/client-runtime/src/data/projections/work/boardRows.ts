@@ -332,7 +332,15 @@ export function boardRowsOf(
       waiters: waiters.get(task.id) ?? [],
       brief: task.brief ?? null,
       result: task.result ?? null,
-      history: historyOf(task, status, holder, holderName, nowMs, context),
+      history: historyOf(
+        task,
+        status,
+        holder,
+        holderName,
+        nowMs,
+        context,
+        task.stoppedFor?.kind === "replaced" ? byId.get(task.stoppedFor.task)?.title : undefined,
+      ),
       crew:
         holder?.kind === "person" && task.progress != null
           ? {
@@ -408,7 +416,8 @@ function waitersOf(
  * What happened to a task so far, from what the Board's read carries, oldest first: where it came
  * from, its needs met, a person taking it or HQ handing it to a pool Mate, each question its Mate
  * asked and each answer its putter gave (who, never what), each edit of its words (who), and how it
- * ended.
+ * ended: a stopped one, by whom (`stoppedBy`) or the task that replaced it (`stoppedFor`), by its
+ * title where the read holds it (`replacedBy`).
  */
 function historyOf(
   task: HqAppTask,
@@ -417,6 +426,8 @@ function historyOf(
   holderName: string | null,
   nowMs: number,
   context: BoardNames,
+  /** The title of the task that replaced it, where the Board's read holds it. */
+  replacedBy: string | undefined,
 ): ReadonlyArray<BoardEvent> {
   const events: Array<{ readonly event: BoardEvent; readonly ms: number }> = [];
   const add = (kind: BoardEvent["kind"], words: string, iso: string | null | undefined) => {
@@ -454,7 +465,19 @@ function historyOf(
       add("edited", `Edited by ${personWords(event.by, context)}`, event.at);
     else add("ready", "Its needs were met", event.at);
   }
-  add("ended", taskStatusWords(status === "review" ? "done" : status), task.endedAt);
+  const ended = taskStatusWords(status === "review" ? "done" : status);
+  // A stopped one names the task that replaced it, else who stopped it.
+  add(
+    "ended",
+    status !== "stopped"
+      ? ended
+      : task.stoppedFor?.kind === "replaced"
+        ? `${ended} · became ${replacedBy === undefined ? "a new task" : `“${replacedBy}”`}`
+        : task.stoppedBy == null
+          ? ended
+          : `${ended} by ${personWords(task.stoppedBy, context)}`,
+    task.endedAt,
+  );
   // Oldest first; moments at one time keep the order they happen in (a stable sort).
   return [...events].sort((a, b) => a.ms - b.ms).map(({ event }) => event);
 }

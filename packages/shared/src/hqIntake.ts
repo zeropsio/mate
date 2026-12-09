@@ -364,6 +364,21 @@ const KnownTaskProgress = Schema.Union([HqTaskProgress, Schema.Null, Schema.Unde
   Schema.catchDecoding(() => Effect.succeedSome(null)),
 );
 
+/**
+ * Why a stopped task stopped, where it was not a person's stop: `replaced`, a put named it in
+ * `replaces`, `task` the id of the task that put made.
+ */
+export const HqTaskStoppedFor = Schema.Struct({
+  kind: Schema.Literal("replaced"),
+  task: Schema.String,
+});
+export type HqTaskStoppedFor = typeof HqTaskStoppedFor.Type;
+
+/** A `stoppedFor` of a kind this client does not know reads as none, so a newer HQ's kind is skipped. */
+const KnownTaskStoppedFor = Schema.Union([HqTaskStoppedFor, Schema.Null, Schema.Undefined]).pipe(
+  Schema.catchDecoding(() => Effect.succeedSome(null)),
+);
+
 /** One task of an application, as its Board lists it. */
 export const HqAppTask = Schema.Struct({
   work: Schema.optionalKey(HqWorkVerdict),
@@ -458,6 +473,13 @@ export const HqAppTask = Schema.Struct({
    * history too (`HQ_BOARD_READ`). An event of a kind this client does not know is `undefined`.
    */
   history: Schema.optionalKey(Schema.Array(KnownTaskEvent)),
+  /**
+   * While it reads `stopped`: the Zerops user id of the person whose stop press or Drop stopped it,
+   * `null` where its stop recorded none (a source's, a budget's, its Mate's own, or an older one).
+   */
+  stoppedBy: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** While it reads `stopped`: the put that replaced it (`HqTaskStoppedFor`); `null` for none. */
+  stoppedFor: Schema.optionalKey(KnownTaskStoppedFor),
   /**
    * What its automated Mate said it did: the closing words of its latest done, which the Mate
    * wrote for everyone where the task came from. `null` while it is not done, and for a task a

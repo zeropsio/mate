@@ -256,6 +256,17 @@ const CATALOGUE = ended("39", "Import the autumn catalogue", SOL, "failed", DAY,
 });
 const RENAME = ended("34", "Rename the care page", PIM, "stopped", 2 * DAY, 0.04, {
   detail: "Mara stopped it.",
+  stoppedBy: "u-mara",
+});
+/** Stopped by Ivo's put of the task that replaced it (`stoppedFor`): the care page's new name. */
+const RENAME_AGAIN = ended("35", "Rename the care page to Plant care", PIM, "queued", DAY, 0, {
+  mate: null,
+  startedAt: null,
+  endedAt: null,
+});
+const RENAMED = ended("33", "Rename the care page to Care", PIM, "stopped", DAY, 0.02, {
+  stoppedBy: "u-ivo",
+  stoppedFor: { kind: "replaced", task: RENAME_AGAIN.id },
 });
 const IMAGES = ended(
   "36",
@@ -1516,6 +1527,25 @@ const STATES: ReadonlyArray<{
     title: "A failure: one task failed, one was stopped, one has an open change",
     view: <Automation board={board([SORT, CATALOGUE, PRICE, RENAME, GUIDES], "$9.74 of $50")} />,
   },
+  ...(
+    [
+      ["sheet-stopped-by", "a task the reader stopped: its History says Stopped by you", RENAME.id],
+      [
+        "sheet-stopped-replaced",
+        "a task Ivo replaced: its History names the task that replaced it",
+        RENAMED.id,
+      ],
+    ] as const
+  ).map(([id, title, open]) => ({
+    id,
+    title: `A stopped task's sheet, ${title}`,
+    view: (
+      <BoardPageAt
+        open={open}
+        view={board([RENAME, RENAMED, RENAME_AGAIN], "$0.06 of $50", { live: new Map() })}
+      />
+    ),
+  })),
   {
     id: "long",
     title:
