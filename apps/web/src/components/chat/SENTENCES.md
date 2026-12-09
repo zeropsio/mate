@@ -1,4 +1,4 @@
-next: CS39
+next: CS40
 
 - CS1 — A standalone usage command opens the usage panel while the conversation is busy; breaks: the composer silently refuses access to usage during a send.
 - CS2 — A standalone MCP command opens the conversation’s Tools even without turn admission; breaks: the person cannot reach their tools while their Mate waits to sign in.
@@ -36,5 +36,4 @@ next: CS39
 - CS36 — A failure in a run still at work stands quiet, its mark saying it failed in no red, and turns red only once the run ended with nothing undoing it; breaks: a refusal the Mate is already acting on reads as an alarm on its card while it works
 - CS37 — A run's worked line says its workflow calls by what they did, in the words their rows use, and nothing of one whose action has none, as a run's summary never names one; breaks: the worked line reads "the workflow checked", plumbing that names no act of the Mate's
 - CS38 — A running deploy's row in the tray wears the mark of the step its pipeline is on, so a step that failed reads failed while its call still runs; breaks: the row spins on as if the build still ran after its step failed
-- CS37 — A run's worked line says its workflow calls by what they did, in the words their rows use, and by the tool's own words only where the action has none; breaks: the worked line reads "the workflow checked", plumbing that names no act of the Mate's
-- CS+1 — A phone's composer stays open while its file picker is open, though the picker took focus from it, and folds on a blur once the picker closed; breaks: on an iPhone a picked picture is never attached, the folded composer having dropped the picker's input
+- CS39 — A phone's composer stays open while its file picker is open, though the picker took focus from it, and folds on a blur once the picker closed; breaks: on an iPhone a picked picture is never attached, the folded composer having dropped the picker's input
