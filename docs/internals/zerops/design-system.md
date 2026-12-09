@@ -488,7 +488,10 @@ shows the change the moment it lands.
 - **What a thing is decides how it opens**, one way per kind, at every width:
   - A list or one thing's page (values, addresses, tools, persona texts, task sources, a Mate, a
     repository) is a sub-page in the page's column under its kept head, with its own address and a
-    trail back from the second level; a phone draws it full width with `‹ <parent>`.
+    trail back from the second level; a phone draws it full width with `‹ <parent>`. Where a press
+    in a head that draws no trail opens it (the Board's Task sources), that press is a toggle in
+    its place: pressed over the sub-page, a second press or Esc gives the page back, and the
+    sub-page's next level goes up with `← <sub-page>`.
   - One setting with a small closed set of values (how drafts start, who merges) unfolds in place
     under its row (⌄) and saves on choice.
   - A quick choice while working (model, effort, access, ⋯, context) is a popover at its control,
