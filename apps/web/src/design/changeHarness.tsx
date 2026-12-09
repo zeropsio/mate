@@ -30,6 +30,7 @@ import { emptyInventoryRegistry } from "./harnessKit";
 import { FixedNowContext } from "~/zerops/useNowMs";
 
 import { SidebarProvider } from "~/components/ui/sidebar";
+import { ChangePageFrame } from "~/components/zerops/ZeropsGroupDetail";
 import {
   CHANGE_KIT_STATES,
   REVIEW_STATES,
@@ -89,7 +90,7 @@ function Harness() {
       {shown.map((entry) =>
         entry.page === true ? (
           <ReviewPageStage key={entry.id} label={entry.label}>
-            {entry.node}
+            <ChangePageFrame>{entry.node}</ChangePageFrame>
           </ReviewPageStage>
         ) : (
           <ReviewStage key={entry.id} label={entry.label}>

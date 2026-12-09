@@ -146,6 +146,11 @@ interface RowLayoutProps
   readonly lineInSubgrid?: boolean;
   /** A setting's description: its whole sentence, wrapped. */
   readonly lineWraps?: boolean;
+  /**
+   * A title a person reads whole (a Draft's, a Preview's): it wraps onto further lines instead of
+   * being cut, on a phone above all; badges and meta keep the first line.
+   */
+  readonly titleWraps?: boolean;
   /** A chart or meters below the title, in place of the muted line when present. */
   readonly reading?: ReactNode;
   /** Hold the two-line height when the line is absent, with the title vertically centred. */
@@ -196,6 +201,7 @@ function RowSlots({
   lineUnderControl = false,
   lineInSubgrid = false,
   lineWraps = false,
+  titleWraps = false,
   reading,
   holdLine = false,
   externalHref,
@@ -253,16 +259,26 @@ function RowSlots({
         >
           <span
             className={cn(
-              "flex min-w-0 items-center gap-2",
-              rowSize === "bar" ? "min-h-(--row-head-height)" : "h-(--row-head-height)",
+              "flex min-w-0 gap-2",
+              titleWraps ? "items-start" : "items-center",
+              rowSize === "bar" || titleWraps
+                ? "min-h-(--row-head-height)"
+                : "h-(--row-head-height)",
               HEAD_CLASS[rowSize],
               lineInSubgrid && "col-span-2",
             )}
           >
-            <span className="flex min-w-0 flex-1 items-center gap-1.5" data-slot="row-heading">
+            <span
+              className={cn(
+                "flex min-w-0 flex-1 gap-1.5",
+                titleWraps ? "items-start" : "items-center",
+              )}
+              data-slot="row-heading"
+            >
               <span
                 className={cn(
-                  "block min-w-0 max-w-full flex-none truncate text-foreground",
+                  "block min-w-0 max-w-full flex-none text-foreground",
+                  titleWraps ? "[overflow-wrap:anywhere]" : "truncate",
                   // A bar's title is a line of words in their own inks and weights.
                   strong ? "font-semibold" : rowSize === "bar" ? "" : "font-medium",
                 )}

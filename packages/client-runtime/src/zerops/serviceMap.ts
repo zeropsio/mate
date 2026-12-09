@@ -43,8 +43,7 @@ import { threadLeases, type CheckoutLease } from "./gitTab.ts";
 import type { Known } from "./knowledge/index.ts";
 import { serviceDashboardUrl } from "./gui.ts";
 import { isPoolServiceType } from "./infrastructureType.ts";
-import { compareZeropsHostnames } from "./listingOrder.ts";
-import { poolPairsIn, servicePairs, type PoolPair } from "./servicePairs.ts";
+import { poolPairsIn, type PoolPair } from "./servicePairs.ts";
 import { isZcpServiceType } from "./topology.ts";
 import type {
   ZeropsScalingRange,
@@ -55,13 +54,6 @@ import type {
   ZeropsTopologyView,
   ZeropsUsageSample,
 } from "./topology.ts";
-
-/** Reading order: what the user builds, what it stores, what runs it. */
-const GROUP_ORDER: ReadonlyArray<{ group: ZeropsTopologyGroup; title: string }> = [
-  { group: "runtimes", title: "Runtimes" },
-  { group: "data", title: "Data" },
-  { group: "infrastructure", title: "Infrastructure" },
-];
 
 /**
  * One figure of a service's live strip — what the Zerops dashboard shows as
@@ -208,12 +200,6 @@ export function zeropsStatusWord(status: string): string {
 /** A pool's kind, where a dev service says what it runs. */
 const POOL_TYPE_SHORT = "dev pool";
 
-/** Where in Runtimes a row sits: the parts, then every other runtime. */
-const KIND_ORDER: Readonly<Record<ZeropsServiceRowKind, number>> = {
-  part: 0,
-  service: 1,
-};
-
 /** `:80`, or `:80, :443` — the ports the service declares after its name, ascending. */
 function zeropsPortLabel(service: ZeropsTopologyService): string | undefined {
   if (service.ports.length === 0) return undefined;
@@ -258,7 +244,7 @@ const containers = (count: number) =>
 
 /**
  * How a service scales, from its autoscaling envelope (`currentAutoscaling`): the containers it
- * runs of the range it may run ("3 of 0–3"), a managed HA service's count ("HA · 3"), its count
+ * runs and the most it may run ("1 container · up to 10"), a managed HA service's count ("HA · 3"), its count
  * alone where the range does not move or the platform states none; none before either is read.
  */
 export function serviceScaling(
@@ -270,7 +256,9 @@ export function serviceScaling(
   if (range === undefined) return running === undefined ? undefined : containers(running);
   if (range.min === range.max) return containers(running ?? range.max);
   const span = `${formatAmount(range.min)}${EN_DASH}${formatAmount(range.max)}`;
-  return running === undefined ? `${span} containers` : `${String(running)} of ${span}`;
+  return running === undefined
+    ? `${span} containers`
+    : `${containers(running)} · up to ${formatAmount(range.max)}`;
 }
 
 /**
@@ -460,69 +448,5 @@ export function zeropsServiceRow(
     dashboardUrl: serviceDashboardUrl(entry.serviceId),
     metrics: zeropsServiceMetrics(entry.usage, entry.scaling),
     ...withKey("trends", zeropsUsageTrends(entry.history)),
-  };
-}
-
-/**
- * The map to render, or undefined when there is nothing to render at all —
- * `useProjectTopology` has not produced a view yet (no session, no resolved
- * project, or the first read still in flight).
- */
-export function buildZeropsServiceMap(
-  topology: ZeropsTopologyView | undefined,
-): ZeropsServiceMapView | undefined {
-  if (topology === undefined) {
-    return undefined;
-  }
-
-  // A preview folds into its dev partner, which reads as a part, and gets no row of its own: it
-  // holds no checkout — it is where its dev partner's code is deployed, built, unmounted. A part
-  // folds one stage, so each stage of a pair of several stands on its own rather than be hidden.
-  const pools = topology.services
-    .filter((entry) => isPoolServiceType(entry.type))
-    .map((entry) => entry.hostname);
-  const { pairs } = servicePairs({ services: topology.services, poolPairs: [], pools });
-  const stageOf = new Map(
-    pairs.flatMap(({ dev, previews: [only, ...more] }) =>
-      only === undefined || more.length > 0 ? [] : [[dev, only.hostname] as const],
-    ),
-  );
-  const folded = new Set(stageOf.values());
-
-  // A part of the app: a dev pool, or a dev service with the stage folded under it. It goes by
-  // its real hostname, as every other service does.
-  const isPart = (entry: ZeropsTopologyService): boolean =>
-    isPoolServiceType(entry.type) || stageOf.has(entry.hostname);
-  const rowOf = (entry: ZeropsTopologyService): ZeropsServiceRow =>
-    zeropsServiceRow(entry, isPart(entry) ? "part" : "service");
-
-  // A dev pool is a runtime kind: it reads with the app's parts, never as infrastructure.
-  const groupOf = (entry: ZeropsTopologyService): ZeropsTopologyGroup =>
-    isPoolServiceType(entry.type) ? "runtimes" : entry.group;
-
-  const groups = GROUP_ORDER.map(({ group, title }) => ({
-    group,
-    title,
-    rows: topology.services
-      .filter((entry) => groupOf(entry) === group && !folded.has(entry.hostname))
-      .map(rowOf)
-      // Total order within a section: the parts lead Runtimes; the control plane leads Infrastructure (it is not a service the user created); then
-      // hostname, locale-aware/case-insensitive/numeric-aware (`compareZeropsHostnames` — `db` <
-      // `db2` < `db10`), tiebroken by `serviceId` so two services can never tie.
-      .sort(
-        (left, right) =>
-          KIND_ORDER[left.kind] - KIND_ORDER[right.kind] ||
-          Number(right.isControlPlane) - Number(left.isControlPlane) ||
-          compareZeropsHostnames(left.service.hostname, right.service.hostname) ||
-          left.service.serviceId.localeCompare(right.service.serviceId),
-      ),
-  })).filter((group) => group.rows.length > 0);
-
-  return {
-    groups,
-    project: topology.project,
-    isEmpty: topology.services.length === 0,
-    warnings: topology.warnings,
-    usageRead: topology.usageRead,
   };
 }

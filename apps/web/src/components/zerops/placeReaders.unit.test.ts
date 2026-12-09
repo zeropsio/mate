@@ -7,7 +7,6 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { expect, it } from "vite-plus/test";
 
-import { settingsPlaceRow } from "../settingsNext/places/places.logic.ts";
 import { placeLines } from "./projects/projectCard.logic.ts";
 
 const at = "2026-12-01T08:03:00.000Z";
@@ -78,11 +77,5 @@ it("MN519: For one Stage still serving its previous merge while the next one bui
   // The Overview's card line, which Places reads too.
   const [overview] = placeLines({ flow: groupFlow, addresses, versions });
   expect(overview?.addressVersion?.label).toBe(running);
-  const places_ = settingsPlaceRow(overview!, {
-    projectId: "sprig-stage",
-    standing: overview?.stageStanding,
-  });
-  expect(places_.version).toBe(running);
-  expect(places_.text).toBe(overview?.stageStanding?.text);
   expect(overview?.words).toEqual([overview?.stageStanding?.text]);
 });

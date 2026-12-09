@@ -67,7 +67,7 @@ import { CodeChanges } from "../CodeChanges";
 import { ZeropsAskDialog } from "./ZeropsAskDialog";
 import { ZeropsGitBlockCommits } from "./ZeropsGitBlockCommits";
 import { ZeropsGitCommitChanges, type OpenGitCommit } from "./ZeropsGitCommitChanges";
-import type { RepoState } from "./gitMirror.logic";
+import type { RepoState } from "@t3tools/client-runtime/zerops/repoState";
 import { gitWorkRows, lineWork, type MateLine } from "./matePanels.logic";
 import type { MatePanelProject } from "./MatePanelPlaces";
 import { projectLine } from "./system";

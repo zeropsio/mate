@@ -42,7 +42,7 @@ import {
   type RepoPress,
   type RepoState,
   type RepoStateApps,
-} from "../gitMirror.logic";
+} from "@t3tools/client-runtime/zerops/repoState";
 import { GithubTokenFields } from "./GithubTokenFields";
 import { dropPress, holdPress, type HeldPress, type PressState, useRepoPress } from "./repoPress";
 import * as upkeep from "./repoUpkeep.logic";

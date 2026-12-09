@@ -83,7 +83,6 @@ import type {
 } from "~/components/zerops/review/releaseSheet.logic";
 import { useReleaseSteps, ZeropsReleaseSteps } from "~/components/zerops/review/ZeropsReleaseSteps";
 import { useReviewSheet, ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";
-import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame";
 import {
   WorkspaceBreadcrumb,
   WorkspaceBreadcrumbItem,
@@ -2653,11 +2652,7 @@ export function ReviewPageStage({
   return (
     <section className="flex flex-col gap-2" data-review-harness-state={label}>
       <span className="px-2 text-caption font-medium text-muted-foreground">{label}</span>
-      <div className="h-dvh overflow-hidden rounded-card border border-border">
-        <ZeropsHostedFrame bar={false} width="column">
-          {children}
-        </ZeropsHostedFrame>
-      </div>
+      <div className="h-dvh overflow-hidden rounded-card border border-border">{children}</div>
     </section>
   );
 }

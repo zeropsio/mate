@@ -30,7 +30,6 @@ import {
   type AccessOperationRow as AccessOperation,
   type MembersRead,
   type ProjectGrantsRead,
-  type ReadAccessRead,
 } from "@t3tools/client-runtime/data";
 import type { HqAccessChange } from "@t3tools/client-runtime/zerops/hq";
 import type { RoleProjectKind } from "@t3tools/shared/zeropsRoles";
@@ -85,11 +84,10 @@ import {
   type AccessCandidate,
   type ProjectPeopleInput,
   type ProjectPerson,
-} from "./projectPeople.logic";
+} from "@t3tools/client-runtime/zerops/projectPeople";
 import { appAccessProjects } from "./accessView";
-import { accessTable, columnPeople, overviewPeople } from "./accessTable.logic";
+import { accessTable, columnPeople } from "@t3tools/client-runtime/zerops/accessTable";
 import { AccessUnread, PlaceAccessSummary } from "./ProjectAccessTable";
-import { projectReadRequests } from "~/components/settingsNext/access/access.logic";
 import { InlineButton } from "../../ui/button";
 
 const NO_ACCESS_MATES = Atom.make<ReadonlyArray<AccessMate>>([]);
@@ -540,29 +538,6 @@ export function useProjectAccessFacts(groupId: string) {
   return { projects, hidden, base, clientId };
 }
 
-/**
- * The Overview's People door counts the list the Access tab draws (`projectPeopleList`) and the
- * same places' open read requests (`projectReadRequests`); `requests` is absent for a viewer who
- * cannot decide them.
- */
-export function useOverviewAccess(groupId: string, requests: ReadAccessRead | undefined) {
-  const { projects, hidden, base } = useProjectAccessFacts(groupId);
-  const { loading } = useZeropsRegistry();
-  return useMemo(() => {
-    const places = [...projects, ...hidden];
-    return {
-      people: overviewPeople({ ...base, places: loading ? undefined : places }),
-      openAccess:
-        requests === undefined
-          ? 0
-          : projectReadRequests(
-              places.map(({ projectId }) => projectId),
-              requests,
-            ).length,
-    };
-  }, [base, hidden, loading, projects, requests]);
-}
-
 /** The app a project is part of, as HQ's structure places it; `undefined` for one on its own. */
 export function useProjectGroup(
   projectId: string,
@@ -628,7 +603,7 @@ export function PlaceAccess({
  * or what stands for them while they are read or can't be. A place's page draws them as its own
  * access card.
  */
-export function usePlaceAccessPeople({
+function usePlaceAccessPeople({
   projectId,
   kind,
   name,

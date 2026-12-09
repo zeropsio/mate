@@ -29,7 +29,7 @@ import {
   PICK_SEARCH,
 } from "../zerops/projects/ProjectAccessChips";
 import { cn } from "~/lib/utils";
-import type { GivenLevel } from "../zerops/projects/projectPeople.logic";
+import type { GivenLevel } from "@t3tools/client-runtime/zerops/projectPeople";
 import type { OrgRoleCode } from "@t3tools/client-runtime/zerops/teamRoles";
 import {
   projectAccessIntro,

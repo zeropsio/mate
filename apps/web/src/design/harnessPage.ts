@@ -40,19 +40,20 @@ if (here !== undefined && (loadFlow !== undefined || load !== undefined)) {
       import("~/kit/flows/StateSwitch"),
       import("react-dom/client"),
       import("../index.css"),
-    ]).then(([{ default: flow }, { stateElement }, { mountStateSwitch }, { createRoot }]) => {
+    ]).then(([{ default: flow }, { pageElement }, { mountStateSwitch }, { createRoot }]) => {
       const host = document.getElementById("design");
       if (host === null) throw new Error("The design page has no mount point");
       const root = createRoot(host);
       // A flow draws each state from its address, so a pick, Back and Forward redraw in place.
       const draw = () => {
         const state = new URLSearchParams(location.search).get("state");
-        root.render(stateElement(flow, state ?? flow.defaultState));
+        root.render(pageElement(flow, state ?? flow.defaultState));
         stateSwitch.show(location.search);
       };
+      // A pick moves the address as Back does, so the page's rail follows it too.
       const stateSwitch = mountStateSwitch(here, (address) => {
         history.pushState(null, "", address);
-        draw();
+        window.dispatchEvent(new PopStateEvent("popstate"));
       });
       window.addEventListener("popstate", draw);
       draw();

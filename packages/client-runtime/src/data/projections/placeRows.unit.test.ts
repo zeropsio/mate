@@ -1,0 +1,172 @@
+import { expect, it } from "vite-plus/test";
+
+import {
+  openAddresses,
+  placeRowsOf,
+  type PlaceRowFacts,
+  type PlaceRowsFacts,
+} from "./place/placeRows.ts";
+
+const site = (host: string, ownDomain = false) => ({
+  url: `https://${host}`,
+  open: true,
+  ownDomain,
+});
+
+const place = (fields: Partial<PlaceRowFacts>): PlaceRowFacts => ({
+  environmentId: "env",
+  key: "project",
+  name: "Production",
+  chip: { label: "prod", state: "ok" },
+  since: "2026-12-02T10:12:00Z",
+  down: [],
+  served: undefined,
+  change: undefined,
+  failure: undefined,
+  open: [],
+  shut: false,
+  ...fields,
+});
+
+const facts = (fields: Partial<PlaceRowsFacts>): PlaceRowsFacts => ({
+  told: true,
+  production: { kind: "absent" },
+  stages: [],
+  hidden: [],
+  asked: new Set(),
+  offers: { putLive: false, addStage: false },
+  ...fields,
+});
+
+const rowOf = (read: ReturnType<typeof placeRowsOf>, kind: "stage" | "production") =>
+  read.rows.find((row) => row.kind === kind);
+
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | const version = production ? facts.served : undefined; → const version = facts.served;
+it("PJ309: A running Stage's row names the merged change it runs, never its commit; breaks: a Stage reads as its commit hash", () => {
+  const stage = rowOf(
+    placeRowsOf(
+      facts({
+        stages: [
+          place({
+            name: "stage",
+            chip: { label: "stage", state: "ok" },
+            served: "a2870c8",
+            change: { titles: ["Build a simple Bun Kanban board"], more: 0 },
+          }),
+        ],
+      }),
+    ),
+    "stage",
+  );
+  expect(stage?.state?.word).toBe("Running");
+  expect(stage?.version).toBeUndefined();
+  expect(stage?.change).toEqual({ titles: ["Build a simple Bun Kanban board"], more: 0 });
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | when: facts.served === undefined ? undefined : facts.since, → when: facts.served === undefined ? facts.since : undefined,
+it("PJ310: A live Production's row says its release, what that release brought and since when; breaks: Production reads live with no release or date", () => {
+  const production = rowOf(
+    placeRowsOf(
+      facts({
+        production: {
+          kind: "place",
+          place: place({
+            served: "v0.1.0",
+            change: { titles: ["Build a simple Bun Kanban board"], more: 0 },
+          }),
+        },
+      }),
+    ),
+    "production",
+  );
+  expect(production?.state).toEqual({ word: "Live", tone: "success", moving: false });
+  expect([production?.version, production?.change, production?.when]).toEqual([
+    "v0.1.0",
+    { titles: ["Build a simple Bun Kanban board"], more: 0 },
+    "2026-12-02T10:12:00Z",
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | failed: rows.some(({ state }) => state?.tone === "danger") → failed: rows.some(({ state }) => state?.tone === "warning")
+it("PJ311: A failed release puts HQ's words for it in the row's cause, in danger, and the card that holds the rows is failed; breaks: a failed Production reads calm or its card stays calm", () => {
+  const read = placeRowsOf(
+    facts({
+      production: {
+        kind: "place",
+        place: place({
+          chip: { label: "prod", state: "failed" },
+          served: "v1.0.7",
+          failure: {
+            tag: "v1.0.7",
+            kind: "deploy-failed",
+            at: undefined,
+            error: "The app didn't answer on port 3000",
+            services: ["app"],
+          },
+        }),
+      },
+    }),
+  );
+  const production = rowOf(read, "production");
+  expect(production?.state?.tone).toBe("danger");
+  expect(production?.cause).toBe("The app didn't answer on port 3000");
+  expect(read.failed).toBe(true);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | action: asked.has(id) → action: !asked.has(id)
+it("PJ312: A place the reader cannot reach says it has no access and offers Ask for read access until asked, then says it was asked; breaks: an asked place offers the ask again, or an unasked one offers nothing", () => {
+  const hidden = [{ id: "zit-production", tier: "production" as const }];
+  const ask = rowOf(placeRowsOf(facts({ hidden })), "production");
+  expect(ask?.state?.word).toBe("No access");
+  expect(ask?.action).toMatchObject({ kind: "askRead", offered: true });
+  const asked = rowOf(
+    placeRowsOf(facts({ hidden, asked: new Set(["zit-production"]) })),
+    "production",
+  );
+  expect(asked?.action).toMatchObject({ kind: "askRead", offered: false });
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | const putLive: PlaceRowAction | undefined = facts.offers.putLive → const putLive: PlaceRowAction | undefined = true
+it("PJ313: A Production outside Mate says so and offers Put it live only where HQ offers it; breaks: a reader HQ does not offer Put it live is shown it", () => {
+  const outside = { kind: "outside" as const, open: openAddresses([site("mate.zerops.io")]) };
+  const offered = rowOf(
+    placeRowsOf(facts({ production: outside, offers: { putLive: true, addStage: false } })),
+    "production",
+  );
+  expect(offered?.state?.word).toBe("Outside Mate");
+  expect(offered?.action?.kind).toBe("putLive");
+  expect(rowOf(placeRowsOf(facts({ production: outside })), "production")?.action).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | ...open.filter(({ ownDomain }) => ownDomain === true), → ...open.filter(({ ownDomain }) => ownDomain === false),
+it("PJ314: A place's row shows its own domain first, then counts all its open addresses, each host once; breaks: the platform's address stands before the place's own domain, or the count leaves addresses out", () => {
+  const open = openAddresses([
+    site("app-2ffd-3000.prg1.zerops.app"),
+    site("shop.example", true),
+    site("shop.example", true),
+    site("www.shop.example", true),
+    { ...site("old.example", true), open: false },
+  ]);
+  const production = rowOf(
+    placeRowsOf(facts({ production: { kind: "place", place: place({ served: "v2", open }) } })),
+    "production",
+  );
+  expect(production?.addresses.map(({ host }) => host)).toEqual(["shop.example"]);
+  expect(production?.addressCount).toBe(3);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | ? facts.shut → ? false
+it("PJ342: A running place whose addresses all stand unanswered says they are not reachable from outside yet, never that it has none, which only a place with no address says; breaks: Places says a Stage has no public address while its page lists one", () => {
+  const said = (shut: boolean) =>
+    rowOf(
+      placeRowsOf(
+        facts({
+          stages: [place({ name: "stage", chip: { label: "stage", state: "ok" }, shut })],
+        }),
+      ),
+      "stage",
+    )?.noAddress;
+  expect(said(true)).toBeDefined();
+  expect(said(false)).toBeDefined();
+  expect(said(true)).not.toBe(said(false));
+});

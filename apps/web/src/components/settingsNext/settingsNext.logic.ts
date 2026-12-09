@@ -1,5 +1,3 @@
-import { hqOffer, type HqOffers } from "@t3tools/shared/hqOffers";
-
 import { validateGitSearch, type GitSearch } from "~/components/zerops/gitBrowser/gitSearch";
 
 export const settingsTabs = ["overview", "places", "mates", "access", "code", "general"] as const;
@@ -17,7 +15,7 @@ export type RepositoryQuery = Omit<GitSearch, "tab" | "filter" | "appId" | "repo
 
 export interface SettingsSearch extends RepositoryQuery {
   readonly tab?: Exclude<SettingsTab, "overview">;
-  /** A place under Places, by its key (`placeAnswers`): its Zerops project, else HQ's row id; or a Mate's own Zerops project, naming its block in Dev (`devMateLocation`). */
+  /** A place under Places, by its key (`placeAnswers`): its Zerops project, else HQ's row id. */
   readonly place?: string;
   readonly mate?: string;
   readonly sub?: MateSubPage | PlaceSubPageId;
@@ -93,12 +91,24 @@ export function placeLocation(
   } as const;
 }
 
-/** A Mate's block in Places › Dev, keyed by its own Zerops project as Dev finds it (`devMateOf`). */
-export function devMateLocation(groupId: string, mateProjectId: string) {
+/**
+ * A place's own page: `place` is its key (`placeAnswers`) or its HQ environment's id, which the page
+ * opens at the place's own key (`placeRowOf`).
+ */
+export function placePageLocation(groupId: string, place: string) {
   return {
     to: "/group/$groupId/settings",
     params: { groupId },
-    search: { tab: "places", place: mateProjectId },
+    search: { tab: "places", place },
+  } as const;
+}
+
+/** Places, whose Dev card holds each Mate's card with its cost. */
+export function devMateLocation(groupId: string) {
+  return {
+    to: "/group/$groupId/settings",
+    params: { groupId },
+    search: { tab: "places" },
   } as const;
 }
 
@@ -109,33 +119,4 @@ export function repositoryLocation(groupId: string, repo: string, query: Reposit
     params: { groupId },
     search: { ...query, tab: "code", repo },
   } as const;
-}
-
-/** The project's own actions, which its General tab offers. */
-const PROJECT_ACTIONS = [
-  { id: "rename", verb: "rename_app" },
-  { id: "delete", verb: "delete_app" },
-] as const;
-
-/**
- * The page's own actions and its read-only mark: the reader may change nothing on the project,
- * by the application's offers, and HQ's release gate (`projectRelease`) does not let them release.
- */
-export function projectPageHeader(viewer: {
-  readonly app?: HqOffers | undefined;
-  readonly org?: HqOffers | undefined;
-  readonly mayRelease?: boolean | undefined;
-}) {
-  const actions = PROJECT_ACTIONS.filter(
-    ({ verb }) => hqOffer(viewer.org, verb).kind === "allowed",
-  ).map(({ id }) => id);
-  return {
-    readOnlyTag:
-      actions.length === 0 &&
-      viewer.mayRelease !== true &&
-      ["structure", "comment_change", "add_mate"].every(
-        (verb) => hqOffer(viewer.app, verb).kind === "refused",
-      ),
-    actions,
-  };
 }

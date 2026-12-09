@@ -10,7 +10,7 @@
  * chips have it. A place's own page and a Mate's *Access* show one column of it, read only
  * (`PlaceAccessSummary`), linked back here.
  *
- * A pure view: the table (`accessTable.logic.ts`) and what is being changed arrive; each choice
+ * A pure view: the table (`@t3tools/client-runtime/zerops/accessTable`) and what is being changed arrive; each choice
  * goes back to the caller, which writes it.
  */
 import { Link } from "@tanstack/react-router";
@@ -55,7 +55,7 @@ import {
   type CellChoice,
   type CellLevel,
   type columnPeople,
-} from "./accessTable.logic";
+} from "@t3tools/client-runtime/zerops/accessTable";
 import {
   ADD_TROUBLE,
   AccessBadge,
@@ -64,7 +64,7 @@ import {
   type AccessPick,
 } from "./ProjectAccessChips";
 import { cn } from "~/lib/utils";
-import { LEVEL_MEANING, selfLowerWords } from "./projectPeople.logic";
+import { LEVEL_MEANING, selfLowerWords } from "@t3tools/client-runtime/zerops/projectPeople";
 import { Loading } from "~/components/ui/loading";
 
 import { EmptyState } from "~/components/ui/empty";

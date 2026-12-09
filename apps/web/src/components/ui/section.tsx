@@ -8,7 +8,7 @@ import type { ReactElement, ReactNode } from "react";
 import { cn } from "~/lib/utils";
 
 import { Badge } from "./badge";
-import { Button } from "./button";
+import { Button, InlineButton } from "./button";
 import { CollapsibleTrigger } from "./collapsible";
 
 interface SectionHeaderProps extends Omit<
@@ -213,9 +213,14 @@ interface SectionProps extends Omit<useRender.ComponentProps<"section">, "title"
   readonly line?: ReactNode;
   readonly level?: 2 | 3 | undefined;
   readonly size?: "page" | "panel" | "group" | undefined;
+  /**
+   * The section's one door, `Open ›` at its heading's end, to its tab or page (the element given
+   * is its link). A section with a door has no other action.
+   */
+  readonly open?: ReactElement | undefined;
 }
 
-/** A heading and the rows it names, 8 px under it: the heading is the rows' own. */
+/** A heading and the rows it names, 12 px under it: the heading is the rows' own. */
 function Section({
   className,
   render,
@@ -227,16 +232,26 @@ function Section({
   line,
   level,
   size,
+  open,
   children,
   ...props
 }: SectionProps) {
   const defaultProps = {
-    className: cn("flex min-w-0 flex-col gap-2", className),
+    className: cn("flex min-w-0 flex-col gap-3", className),
     "data-slot": "section",
     children: (
       <>
         <SectionHeader
-          action={action}
+          action={
+            open === undefined ? (
+              action
+            ) : (
+              <SectionLink render={open}>
+                Open
+                <ChevronRightIcon aria-hidden="true" />
+              </SectionLink>
+            )
+          }
           actionWraps={actionWraps}
           count={count}
           level={level}
@@ -271,4 +286,25 @@ function SectionLink({
   );
 }
 
-export { Section, SectionHeader, SectionLink };
+/**
+ * A door to a page inside Mate in a line of words: its words, then ›, in the line's muted ink.
+ * `↗` is only an address's and a Platform link's: they leave Mate.
+ */
+function PageLink({
+  children,
+  className,
+  render,
+}: {
+  readonly children: ReactNode;
+  readonly className?: string;
+  readonly render: ReactElement;
+}) {
+  return (
+    <InlineButton className={className} render={render} tone="muted">
+      {children}
+      <ChevronRightIcon aria-hidden="true" />
+    </InlineButton>
+  );
+}
+
+export { PageLink, Section, SectionHeader, SectionLink };

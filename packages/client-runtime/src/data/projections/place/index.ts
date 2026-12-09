@@ -7,10 +7,8 @@
  */
 import type { CanonicalHqEnvironment } from "../../../zerops/hq/environments.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
-import { appEnvironments } from "../appEnvironments.ts";
 import { sameValue } from "../equal.ts";
 import { inventoryTopology } from "../inventoryTopology.ts";
-import { projectRepositories } from "../project/index.ts";
 import type { PlatformAccessKey } from "../platformAccess.ts";
 import type { ZeropsServiceUsage } from "../../../zerops/topology.ts";
 import { hqAppsScope } from "../../families/hqNavigation.ts";
@@ -21,11 +19,32 @@ import type { PlaceAddresses, PlaceDoor } from "../../../zerops/placeAddresses.t
 import { settingsAccess } from "../settingsAccess.ts";
 import { applicationFlow, type ApplicationFlowKey } from "../applicationFlow.ts";
 import { addressesOfPlace } from "./applicationPlaces.ts";
+import { placeAnswersOf } from "./placeAnswers.ts";
+import { productionPlaceOf, zeropsEnvironments } from "./productionPlace.ts";
 import { placeLineOf, type PlaceLineRead } from "./placeLine.ts";
+import { placeRowsOfApplication, type PlaceRowsRead } from "./placeRows.ts";
+import { tabMarksOfApplication, type ProjectTabMarks } from "../project/projectTabMarks.ts";
+import { stepOfApplication, type ProjectStepRead } from "../project/projectStep.ts";
 import { placeReadersOf } from "./placeReaders.ts";
 import { mateServicesOf, placeResourcesOf } from "./placeServices.ts";
 import { spendOfPlace, spendTotalsOfPlaces, type PlacesKey } from "./placeSpend.ts";
 
+export type { ProjectTabMarks, TabMark } from "../project/projectTabMarks.ts";
+export type {
+  ProjectStep,
+  ProjectStepProblem,
+  ProjectStepRead,
+  ProjectStepTarget,
+} from "../project/projectStep.ts";
+export type {
+  PlaceRowRead,
+  PlaceRowAction,
+  PlaceRowChange,
+  PlaceRowAddress,
+  PlaceRowsRead,
+  StateTone,
+  PlaceStateWord,
+} from "./placeRows.ts";
 export type {
   ChipLabel,
   ChipState,
@@ -88,13 +107,6 @@ export interface PlaceAnswersRead {
   readonly stages: Readonly<Record<string, PlaceAnswer>>;
 }
 
-/** A Stage's source line: its branch, and its repositories where it builds from several. */
-function sourceLine(branch: string, repositories: ReadonlyArray<{ readonly name: string }>) {
-  return repositories.length > 1
-    ? `${branch} branch in ${repositories.map(({ name }) => name).join(", ")}`
-    : `${branch} branch`;
-}
-
 /**
  * `place.key`, `place.version`'s source · HQ's environments of the application and its
  * repositories · each place's key, and for a Stage deployed to a Zerops project the branch it is
@@ -107,40 +119,12 @@ export const placeAnswers: Projection<
 > = {
   name: "placeAnswers",
   keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
-  derive: (read, key) => {
-    const { environments, outside } = appEnvironments.derive(read, key);
-    const repositories = projectRepositories.derive(read, key).shown ?? [];
-    let production: PlaceAnswer | undefined =
-      outside === undefined ? undefined : { key: outside.id, source: undefined };
-    const stages: Record<string, PlaceAnswer> = {};
-    for (const environment of environments ?? []) {
-      const zerops =
-        environment.target.kind === "zerops" ? environment.target.projectId : undefined;
-      const branch = environment.sources.join(" + ");
-      const line: PlaceAnswer = {
-        key: zerops ?? environment.id,
-        source:
-          environment.tier === "stage" && zerops !== undefined && branch !== ""
-            ? sourceLine(branch, repositories)
-            : undefined,
-      };
-      if (environment.tier === "production") production = line;
-      else stages[environment.id] = line;
-    }
-    return { production, stages };
-  },
+  derive: placeAnswersOf,
   equals: sameValue,
 };
 
 /** A Stage or Production, as HQ's environment names its tier. */
 export type PlaceKind = CanonicalHqEnvironment["tier"];
-
-/** An application's HQ environments that are Zerops projects, in HQ's order. */
-function zeropsEnvironments(read: ProjectionReads, orgId: string, appId: string) {
-  return (appEnvironments.derive(read, { orgId, appId }).environments ?? []).filter(
-    (environment): environment is CanonicalHqEnvironment => environment.target.kind === "zerops",
-  );
-}
 
 /**
  * `place.kind` of a Zerops project · HQ's environments of the organization's applications · Stage
@@ -162,25 +146,6 @@ export const placeKind: Projection<
     }
     return null;
   },
-  equals: sameValue,
-};
-
-/** An application's Production where it is a Zerops project, as HQ's environment says it. */
-export type ProductionPlace = CanonicalHqEnvironment;
-
-/**
- * `project.production` as a Zerops place · the application's HQ environments · the environment
- * HQ names the application's Production, with its jobs and rollout, where it is a Zerops project;
- * none while HQ has not said, and where Production is elsewhere or absent.
- */
-export const productionPlace: Projection<
-  { readonly orgId: string; readonly appId: string },
-  ProductionPlace | undefined
-> = {
-  name: "productionPlace",
-  keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
-  derive: (read, { orgId, appId }) =>
-    zeropsEnvironments(read, orgId, appId).find(({ tier }) => tier === "production"),
   equals: sameValue,
 };
 
@@ -350,3 +315,53 @@ export const placeLine: Projection<ApplicationFlowKey, PlaceLineRead> = {
   equals: sameValue,
   demand: (read, key) => applicationFlow.demand?.(read, key) ?? [],
 };
+
+/**
+ * `place.rows` · the application's flow, each place's line and addresses, HQ's places, offers,
+ * hidden places, read requests, releases and Work · each place as one row in one grammar (name,
+ * state word and tone, version, change, when, why, cause, first addresses and their count, Git
+ * delivery, page, its one action and whether HQ offers it), Production first, then the Stages,
+ * then Dev, and whether a row failed. Overview's Places card and Places read it; none words a
+ * place's state itself.
+ */
+export const placeRows: Projection<ApplicationFlowKey, PlaceRowsRead> = {
+  name: "placeRows",
+  keyOf: (key) => JSON.stringify(key),
+  derive: placeRowsOfApplication,
+  equals: sameValue,
+  demand: (read, key) => applicationFlow.demand?.(read, key) ?? [],
+};
+
+/** Which of the project page's tabs hold something that needs a person (`project.tabMarks`). */
+export const projectTabMarks: Projection<ApplicationFlowKey, ProjectTabMarks> = {
+  name: "projectTabMarks",
+  keyOf: (key) => JSON.stringify(key),
+  derive: tabMarksOfApplication,
+  equals: sameValue,
+  demand: (read, key) => applicationFlow.demand?.(read, key) ?? [],
+};
+
+/**
+ * The project page's one next step (`project.step`). It stands on this door for the reason
+ * `projectTabMarks` does: the project door would close a cycle through `placeAnswers`.
+ */
+export const projectStep: Projection<ApplicationFlowKey, ProjectStepRead> = {
+  name: "projectStep",
+  keyOf: (key) => JSON.stringify(key),
+  derive: stepOfApplication,
+  equals: sameValue,
+  demand: (read, key) => applicationFlow.demand?.(read, key) ?? [],
+};
+
+/** An application's Production where it is a Zerops project, as HQ's environment says it. */
+export type ProductionPlace = CanonicalHqEnvironment;
+
+/**
+ * `project.production` as a Zerops place · the application's HQ environments · the environment
+ * HQ names the application's Production, with its jobs and rollout, where it is a Zerops project;
+ * none while HQ has not said, and where Production is elsewhere or absent.
+ */
+export const productionPlace: Projection<
+  { readonly orgId: string; readonly appId: string },
+  ProductionPlace | undefined
+> = productionPlaceOf;

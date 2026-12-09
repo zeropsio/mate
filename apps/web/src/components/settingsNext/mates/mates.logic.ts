@@ -1,10 +1,8 @@
 import type { MenuGroup, MenuMate, MenuTree } from "@t3tools/client-runtime/data";
+import { mateWhose, type MateCardState, type MateFix } from "@t3tools/client-runtime/data/mateCard";
 import type { MateReachReading } from "@t3tools/client-runtime/data/projections/mate";
-import {
-  mateStateMark,
-  type MateChip,
-  type MateListLine,
-} from "@t3tools/client-runtime/data/mateStatus";
+import type { MateChip, MateListLine } from "@t3tools/client-runtime/data/mateStatus";
+import type { McpServerEntry } from "@t3tools/contracts";
 
 import type { ZeropsMenuSeparator } from "~/components/zerops/ZeropsProjectMenu";
 import type { AddMateDoor } from "~/zerops/addMateDoor";
@@ -77,22 +75,21 @@ interface OfferedAction {
   readonly disabled?: boolean;
 }
 
-/** Place actions admitted by the Mate's role and lifecycle in their one spot on the page. */
+/** The verbs the Mate's menu holds (`mateMenuOffers`), picked for their one spot on its page. */
 export function matePageOffers<Action extends OfferedAction>(
   entries: ReadonlyArray<Action | ZeropsMenuSeparator>,
 ) {
   const actions = entries.filter((entry): entry is Action => !("separator" in entry));
   const action = (id: string) => actions.find((entry) => entry.id === id);
-  const offered = (id: string) => actions.find((entry) => entry.id === id && !entry.disabled);
   return {
     restart: action("restart"),
     start: action("start"),
-    rename: offered("rename-agent"),
-    face: offered("face"),
-    stop: offered("stop"),
-    handOver: offered("assign"),
-    move: offered("move"),
-    delete: offered("delete"),
+    // The page's menu draws a verb held now (busy, or HQ has not said) disabled, never drops it.
+    rename: action("rename-agent"),
+    face: action("face"),
+    stop: action("stop"),
+    handOver: action("assign"),
+    delete: action("delete"),
     // End, then Continue: the version row's pair ends on its primary.
     recovery: actions
       .filter(
@@ -107,39 +104,8 @@ export function matePageOffers<Action extends OfferedAction>(
 }
 
 /**
- * A colleague's Mate as its row and page say whose it is: by what they are called, and nothing
- * where the Mate bears that name, whose title above already says it.
- */
-function colleaguesMate(called: string, name: string | undefined) {
-  const same = called.trim().toLocaleLowerCase() === name?.trim().toLocaleLowerCase();
-  return same ? undefined : `${called}’s`;
-}
-
-/**
- * Whose a Mate is, as its Mates row says it: the viewer's own, a colleague's (`colleaguesMate`),
- * nobody's while HQ names no owner, and an automated Mate as automated, never a person's.
- * Nothing while HQ has not said, or names an owner the member list does not.
- */
-function mateRowOwner(
-  owner:
-    | {
-        readonly mine: boolean | undefined;
-        readonly owned?: boolean | undefined;
-        readonly owner: { readonly called: string } | null;
-      }
-    | undefined,
-  automated: boolean,
-  name: string | undefined,
-) {
-  if (automated) return "Automated";
-  if (owner?.mine === true) return "Yours";
-  if (owner?.owner != null) return colleaguesMate(owner.owner.called, name);
-  return owner?.owned === false ? "No owner" : undefined;
-}
-
-/**
  * A Mates row: beside its name whether it can work (`mateStateChip`'s `canWork`, in its ranked line's words,
- * else its one word), under it whose it is (`mateRowOwner`) and its version. `cannotWork` is that
+ * else its one word), under it whose it is (`mateWhose`) and its version. `cannotWork` is that
  * same `canWork`'s (`MateChip.cannotWork`) where the row opens: the Overview's Mates door counts it.
  * `line` is what the Mate's menu row says in place of its last message: that state's words where
  * the Mate cannot answer at all (stopped, not answering, signed out, at its limit, its run broken
@@ -148,7 +114,7 @@ function mateRowOwner(
 export function settingsMateRowReading(
   chip: MateChip,
   visibility: MenuMate["visibility"],
-  owner: Parameters<typeof mateRowOwner>[0],
+  owner: Parameters<typeof mateWhose>[0],
   automated: boolean,
   facts: {
     /** Whether it can work; a Mate still being made has only its one chip. */
@@ -175,7 +141,7 @@ export function settingsMateRowReading(
   const state = canWork.row ?? { text: canWork.label };
   const cannotWork = canWork.cannotWork === true;
   const meta = [
-    mateRowOwner(owner, automated, name),
+    mateWhose(owner, automated, name),
     version === undefined || version.startsWith("v") ? version : `v${version}`,
   ].filter((part) => part !== undefined);
   return {
@@ -190,13 +156,12 @@ export function settingsMateRowReading(
 
 /**
  * What a Mate's page offers the person, by the Mate's reach (`mateReach`, HQ's entry and role):
- * its rows to whoever it opens for, Start, Restart and Update to whom Zerops gives Full access, the
+ * its rows to whoever it opens for, Update to whom Zerops gives Full access, the
  * Mate's own verbs (agent sign-in, Persona, Tools) to its operator alone; nothing while deleting.
  */
 export function matePageReach({ conversation, doors }: MateReachReading, going: boolean) {
   return {
     openConversation: conversation.read && !going,
-    power: doors.work,
     update: doors.administer,
     writable: doors.operate && !going,
     readOnly: conversation.read && !doors.operate,
@@ -204,35 +169,63 @@ export function matePageReach({ conversation, doors }: MateReachReading, going: 
   };
 }
 
+/** One group of the Mate page's ⋯: each verb with its words, and whether it can be pressed now. */
+export type MatePageMenuGroup<Action> = ReadonlyArray<{
+  readonly action: Action;
+  readonly label: string;
+  readonly pressable: boolean;
+  readonly destructive: boolean;
+}>;
+
 /**
- * A colleague's Mate's page says whose it is (`colleaguesMate`, by what `owner` calls its owner and
- * the Mate's own name). A recovery HQ offers takes the primary from the power verb: its Continue
- * sits in the version row.
+ * The Mate page's ⋯ (`MateState.verbs` through `mateMenuOffers`): Stop, which its menu offers only
+ * while it runs; then Rename, Change face and Hand over; then Delete. A verb held now is drawn and
+ * not pressable; a group with none is left out, and no group draws no ⋯.
  */
-export function matePageHeading(
-  chip: MateChip,
-  owner: { readonly called: string; readonly name: string } | undefined,
-  readOnly: boolean,
-  recovering = false,
-) {
-  const { kind, label } = chip;
-  return {
-    line: [
-      label,
-      owner !== undefined && kind !== "waits-on"
-        ? colleaguesMate(owner.called, owner.name)
-        : undefined,
-      readOnly ? "you can read" : undefined,
-    ]
-      .filter(Boolean)
-      .join(" · "),
-    mark: mateStateMark(chip),
-    primary:
-      kind === "needs-you"
-        ? "conversation"
-        : !recovering &&
-            (kind === "stopped" || kind === "not-answering" || kind === "restart-failed")
-          ? "power"
-          : undefined,
-  } as const;
+export function matePageMenu<Action extends OfferedAction>(
+  offers: Pick<
+    ReturnType<typeof matePageOffers<Action>>,
+    "stop" | "rename" | "face" | "handOver" | "delete"
+  >,
+): ReadonlyArray<MatePageMenuGroup<Action>> {
+  const entry = (action: Action | undefined, label: string, destructive = false) =>
+    action === undefined
+      ? []
+      : [{ action, label, pressable: action.disabled !== true, destructive }];
+  return [
+    entry(offers.stop, "Stop…"),
+    [
+      ...entry(offers.rename, "Rename…"),
+      ...entry(offers.face, "Change face…"),
+      ...entry(offers.handOver, "Hand over…"),
+    ],
+    entry(offers.delete, "Delete…", true),
+  ].filter((group) => group.length > 0);
+}
+
+/**
+ * The fix a Mate's page presses beside its cause (`mateCardState`): the reader's own where they may
+ * press it, else who may. Sign in is pressed in its Agents row, which names the agent; Open
+ * conversation is the page's primary only where it presses no fix.
+ */
+export function matePageFix(state: MateCardState): {
+  readonly press: MateFix | undefined;
+  readonly fixedBy: string | undefined;
+} {
+  const { fix, cause } = state;
+  if (cause === undefined || fix === undefined) return { press: undefined, fixedBy: undefined };
+  if (!fix.offered) return { press: undefined, fixedBy: fix.who };
+  return { press: fix.verb === "signIn" ? undefined : fix, fixedBy: undefined };
+}
+
+/** The Tools row names the tools the Mate's person added: not built in, not a repository's, not off. */
+export function enabledMateToolNames(servers: ReadonlyArray<McpServerEntry>): string[] {
+  return servers
+    .filter(
+      (server) =>
+        !server.managed &&
+        server.scope !== "project" &&
+        server.agents.some(({ state }) => state !== "disabled"),
+    )
+    .map(({ name }) => name);
 }

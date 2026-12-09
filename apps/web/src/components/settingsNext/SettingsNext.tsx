@@ -1,11 +1,15 @@
-import { projectOffers, projectRelease } from "@t3tools/client-runtime/data";
+import { projectOffers } from "@t3tools/client-runtime/data";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
+import { useAtomValue } from "@effect/atom-react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { Code2Icon, LayoutGridIcon, ServerIcon, SettingsIcon, UsersIcon } from "lucide-react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
+
+import { MateMark } from "~/components/MateMark";
 
 import { Badge } from "~/components/ui/badge";
-import { Tab, TabPress, TabStrip } from "~/components/ui/tab-strip";
+import { Tab, TabLabel, TabPress, TabStrip } from "~/components/ui/tab-strip";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame";
@@ -18,7 +22,7 @@ import {
 } from "~/components/zerops/system/useApplicationPlaces";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
-import { useBoardNeedsYou } from "~/zerops/useNeedsYou";
+import { projectTabMarksAtom } from "~/zerops/applicationFlow";
 import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 
 import { AccessSection } from "./access/AccessSection";
@@ -31,31 +35,63 @@ import { MatesSection } from "./mates/MatesSection";
 import { PlacesSection } from "./places/PlacesSection";
 import {
   placeSubPages,
-  projectPageHeader,
   settingsTabs,
   type RepositoryQuery,
   type SettingsSearch,
   type SettingsTab,
 } from "./settingsNext.logic";
+import { useAddressTime } from "~/components/zerops/system/useAddressTime";
 import { useProjectName } from "~/zerops/projectDoor";
-import { UNREAD_PROJECT_OFFERS, UNREAD_PROJECT_RELEASE } from "~/zerops/projectFallback";
+import { UNREAD_PROJECT_OFFERS } from "~/zerops/projectFallback";
 
-/** Each tab's name and what it holds, said on the tab before it opens and under the row once open. */
+/**
+ * Each tab's name, icon and what it holds, said on the tab before it opens and under the row once
+ * open; on a phone every tab but the open one folds to its icon, its dot beside it.
+ */
 const TABS = {
   overview: {
     label: "Overview",
+    Icon: LayoutGridIcon,
     holds: "What needs you, where the project runs and a door to each part",
   },
   places: {
     label: "Places",
+    Icon: ServerIcon,
     holds: "Dev, each Stage and Production: their services, addresses and cost",
   },
-  mates: { label: "Mates", holds: "The Mates on this project and whether each can work" },
-  access: { label: "Access", holds: "Who reaches this project and what each person may change" },
-  code: { label: "Code", holds: "The project's repositories and where each is kept" },
-  general: { label: "General", holds: "The project's name, and deleting it" },
-} satisfies Record<SettingsTab, { label: string; holds: string }>;
-const TAB_ITEMS = settingsTabs.map((id) => ({ id, label: TABS[id].label }));
+  mates: {
+    label: "Mates",
+    Icon: MateMark,
+    holds: "The Mates on this project and whether each can work",
+  },
+  access: {
+    label: "Access",
+    Icon: UsersIcon,
+    holds: "Who reaches this project and what each person may change",
+  },
+  code: {
+    label: "Code",
+    Icon: Code2Icon,
+    holds: "The project's repositories and where each is kept",
+  },
+  general: { label: "General", Icon: SettingsIcon, holds: "The project's name, and deleting it" },
+} satisfies Record<
+  SettingsTab,
+  {
+    readonly label: string;
+    readonly Icon: ComponentType<{ className?: string }>;
+    readonly holds: string;
+  }
+>;
+const TAB_ITEMS = settingsTabs.map((id) => {
+  const { label, Icon } = TABS[id];
+  return { id, label, icon: <Icon className="size-4" /> };
+});
+/** What a tab's dot says to a screen reader. */
+const TAB_MARK_WORDS = {
+  danger: "Something here failed",
+  warning: "Something here needs you",
+} as const;
 export function SettingsNext({
   groupId,
   search,
@@ -99,17 +135,12 @@ function ProjectSettings({
     orgId === null ? null : { orgId, appId: groupId },
     UNREAD_PROJECT_OFFERS,
   );
-  const release = useProjection(
-    projectRelease,
-    orgId === null ? null : { orgId, appId: groupId },
-    UNREAD_PROJECT_RELEASE,
-  );
-  const header = projectPageHeader({ ...offers, mayRelease: release.known && !release.refused });
-  const waits = useBoardNeedsYou(groupId);
+  const marks = useAtomValue(projectTabMarksAtom(groupId));
   const accessChanges = useAccessChanges();
-  const canDecideAccess = !header.readOnlyTag && offers.editAccess === true;
+  // Moments on the reader's clock, one reading for every tab.
+  const when = useAddressTime();
   const requests = useReadAccessRequests(
-    tab === "access" || (tab === "overview" && canDecideAccess),
+    tab === "access" || tab === "overview",
     accessChanges.changes,
   );
   const { shown: repos } = useProjection(
@@ -117,52 +148,49 @@ function ProjectSettings({
     orgId === null ? null : { orgId, appId: groupId },
     UNREAD_REPOSITORIES,
   );
-  const navigate = useNavigate();
-  // The pill names the project and leads to its Overview: the page starts with its tabs, and
-  // the project's own actions stand on its General tab (r5 §2).
   return (
     <div className="grid min-w-0 gap-4" data-zerops-surface="project-settings-next">
       <nav aria-label="Project tabs" className="min-w-0">
         <TabStrip
-          action={header.readOnlyTag ? <Badge>You can read this project</Badge> : undefined}
+          action={offers.readOnly ? <Badge>You can read this project</Badge> : undefined}
           activeId={tab}
-          fold="menu"
           items={TAB_ITEMS}
-          onSelect={(id) => {
-            const next = settingsTabs.find((each) => each === id);
-            if (next === undefined) return;
-            void navigate({
-              to: "/group/$groupId/settings",
-              params: { groupId },
-              search: next === "overview" ? {} : { tab: next },
-            });
-          }}
         >
-          {TAB_ITEMS.map(({ id, label }) => (
-            <Tab active={id === tab} key={id} size="md" tabId={id}>
-              {/* The open tab's line stands under the row; only the others say theirs on hover. */}
-              <Tooltip disabled={id === tab}>
-                <TabPress
-                  aria-current={id === tab ? "page" : undefined}
-                  render={
-                    <TooltipTrigger
-                      render={
-                        <Link
-                          activeOptions={{ exact: true }}
-                          params={{ groupId }}
-                          search={id === "overview" ? {} : { tab: id }}
-                          to="/group/$groupId/settings"
-                        />
-                      }
-                    />
-                  }
-                >
-                  {label}
-                </TabPress>
-                <TooltipPopup side="bottom">{TABS[id].holds}</TooltipPopup>
-              </Tooltip>
-            </Tab>
-          ))}
+          {TAB_ITEMS.map(({ id, label, icon }) => {
+            const mark = id === "places" ? marks.places : undefined;
+            return (
+              <Tab
+                active={id === tab}
+                key={id}
+                mark={mark === undefined ? undefined : { tone: mark, label: TAB_MARK_WORDS[mark] }}
+                size="md"
+                tabId={id}
+              >
+                {/* The open tab's line stands under the row; only the others say theirs on hover. */}
+                <Tooltip disabled={id === tab}>
+                  <TabPress
+                    aria-current={id === tab ? "page" : undefined}
+                    render={
+                      <TooltipTrigger
+                        render={
+                          <Link
+                            activeOptions={{ exact: true }}
+                            params={{ groupId }}
+                            search={id === "overview" ? {} : { tab: id }}
+                            to="/group/$groupId/settings"
+                          />
+                        }
+                      />
+                    }
+                  >
+                    {icon}
+                    <TabLabel>{label}</TabLabel>
+                  </TabPress>
+                  <TooltipPopup side="bottom">{TABS[id].holds}</TooltipPopup>
+                </Tooltip>
+              </Tab>
+            );
+          })}
         </TabStrip>
         <Text className="mt-1.5 block px-2.5" data-settings-tab-holds render={<p />} variant="note">
           {TABS[tab].holds}
@@ -171,19 +199,19 @@ function ProjectSettings({
       {tab === "overview" ? (
         <ProjectOverview
           application={application}
+          askRead={requests.ask}
           groupId={groupId}
-          readRequests={canDecideAccess ? requests.read : undefined}
-          readOnly={header.readOnlyTag}
-          waits={waits}
+          when={when}
         />
       ) : null}
       {tab === "places" ? (
         <PlacesSection
           addresses={{ domain: search.domain, intent: search.intent }}
           application={application}
+          askRead={requests.ask}
           groupId={groupId}
           place={search.place}
-          projectName={groupName}
+          when={when}
           sub={placeSubPages.find((id) => id === search.sub)}
         />
       ) : null}
@@ -194,6 +222,7 @@ function ProjectSettings({
         // A Mate is a page of the Mates tab under the project's head (r5 §2).
         <MateSettingsPage
           addresses={{ domain: search.domain, intent: search.intent }}
+          application={application}
           groupId={groupId}
           key={search.mate}
           mateKey={search.mate}
@@ -217,7 +246,7 @@ function ProjectSettings({
         />
       ) : null}
       {tab === "general" ? (
-        <GeneralSection actions={header.actions} groupId={groupId} name={groupName} />
+        <GeneralSection actions={offers.actions} groupId={groupId} name={groupName} />
       ) : null}
     </div>
   );

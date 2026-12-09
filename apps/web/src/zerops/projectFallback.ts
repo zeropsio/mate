@@ -17,6 +17,8 @@ export const UNREAD_PROJECT_OFFERS = Atom.make({
   putLive: false,
   addStage: false,
   editAccess: undefined,
+  actions: [],
+  readOnly: false,
 });
 
 export const UNREAD_PROJECT_RELEASE = Atom.make({

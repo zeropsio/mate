@@ -28,7 +28,7 @@ import {
   type GivenLevel,
   type ProjectPeopleView,
   type ProjectPerson,
-} from "./projectPeople.logic";
+} from "@t3tools/client-runtime/zerops/projectPeople";
 import { Text } from "~/components/ui/text";
 
 export function NewProjectAccess({

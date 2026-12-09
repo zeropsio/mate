@@ -22,7 +22,8 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Row } from "../ui/row";
-import { connectLeadLine, repoState } from "./gitMirror.logic";
+import { connectLeadLine } from "./gitMirror.logic";
+import { repoState } from "@t3tools/client-runtime/zerops/repoState";
 import { GithubConnectPicker } from "./github/GithubConnectPicker";
 import { Loading } from "~/components/ui/loading";
 import { EmptyState } from "~/components/ui/empty";

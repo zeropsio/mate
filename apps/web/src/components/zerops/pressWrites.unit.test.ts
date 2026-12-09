@@ -8,7 +8,7 @@ import { readAccessGrantChanges } from "../../zerops/readAccessRequests.logic.ts
 import { teamMemberChange } from "../settings/teamSettings.logic.ts";
 import { newProjectIntent, type NewProjectAsk } from "../../zerops/newProjectBirth.ts";
 import { chiefOverviewWay, chiefPageView } from "./chief/chiefTop.logic.ts";
-import { hqProjectsChanges } from "./projects/projectPeople.logic.ts";
+import { hqProjectsChanges } from "@t3tools/client-runtime/zerops/projectPeople";
 
 // witness: apps/web/src/zerops/mateBirths.logic.ts | role: input.kind === "mate" ? "dev" : "stage", → role: "dev",
 it("MN64: A stage added with its own Mate is created in the card's application and placed as a stage, and an added Mate as a Mate; breaks: Add stage makes a second dev Mate", () => {
@@ -150,7 +150,7 @@ it("MN57: A Chief's Overview opens in its conversation's panel, and on the Overv
   ]);
 });
 
-// witness: apps/web/src/components/zerops/projects/projectPeople.logic.ts | set: theirs.map(({ projectId, roleCode }) => ({ projectId, roleCode })), → set: changes.map(({ projectId, roleCode }) => ({ projectId, roleCode })),
+// witness: packages/client-runtime/src/zerops/projectPeople.ts | set: theirs.map(({ projectId, roleCode }) => ({ projectId, roleCode })), → set: changes.map(({ projectId, roleCode }) => ({ projectId, roleCode })),
 it("MN58: An access press starts one change per person, each holding only that person's grants, a dropped grant included; breaks: one person's press changes another's access", () => {
   const members: ReadonlyArray<ZeropsOrganizationMember> = [
     { id: "cu-ada", user: { id: "ada" } },

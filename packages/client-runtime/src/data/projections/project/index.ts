@@ -6,30 +6,18 @@
  * @module data/projections/project
  */
 import type { RepoListEntry, RepoRole } from "@t3tools/shared/hqChanges";
+import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 
 import type { HqOperation } from "../../../zerops/hq/client.ts";
-import { PLACE_WORDS } from "../../../zerops/phaseWords.ts";
-import { recipeTierServices } from "../../../zerops/recipeTier.ts";
-import { buildZeropsServiceMap, serviceScaling } from "../../../zerops/serviceMap.ts";
-import { environmentTitle } from "../../../zerops/work/placeLine.ts";
 import type { HqAppDetailValue } from "../../families/hqAppDetail.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import type { HqAppKey } from "../hqAppDetail.ts";
-import { appEnvironments } from "../appEnvironments.ts";
-import { inventoryTopology } from "../inventoryTopology.ts";
-import { mateRow, projectMates } from "../mate/index.ts";
-import { platformAccess } from "../platformAccess.ts";
-import { platformMembership } from "../platformCapabilities.ts";
-import {
-  servicesByPlace as setSideBySide,
-  type PlaceTableColumn,
-  type PlaceTableProject,
-} from "./servicesByPlace.ts";
 import { projectPlacesOf } from "./places.ts";
 import { listOfProjects, type ProjectListRead } from "./projectList.ts";
 import { offersOfProject, type ProjectOffersRead } from "./projectOffers.ts";
 import { setupOfProject } from "./projectSetup.ts";
+import { repositoryLinesOf, type RepositoryLinesRead } from "./repositoryLines.ts";
 import { sitesOfApplication, type ProjectSitesRead } from "./projectSites.ts";
 import { applicationFlow, type ApplicationFlowKey } from "../applicationFlow.ts";
 import {
@@ -40,6 +28,18 @@ import {
 } from "./projectRelease.ts";
 
 export type { ProjectListRead, ProjectOffersRead, ProjectReleaseRead, ProjectSitesRead };
+export type {
+  ProjectAccessFacts,
+  ProjectAccessPresses,
+  ProjectAccessRead,
+} from "./projectAccess.ts";
+export type {
+  RepositoryFix,
+  RepositoryLine,
+  RepositoryLineParts,
+  RepositoryLinesRead,
+  RepositoryTone,
+} from "./repositoryLines.ts";
 export type {
   SitesAnswer,
   SitesChange,
@@ -163,6 +163,29 @@ export const projectRepositories: Projection<HqAppKey, ProjectRepositories> = {
 };
 
 /**
+ * `project.repositoryLines` · HQ's repositories of the project and its remotes offer · each
+ * repository's line, problems first, and the line all share (`repositoryLinesOf`). `now` is the
+ * reader's clock, read where a token's expiry or a push's age is said.
+ */
+export const repositoryLines: Projection<
+  { readonly orgId: string; readonly appId: string; readonly now: number },
+  RepositoryLinesRead
+> = {
+  name: "repositoryLines",
+  keyOf: ({ orgId, appId, now }) => `${orgId}/${appId}/${now}`,
+  derive: (read, { orgId, appId, now }) =>
+    repositoryLinesOf(projectRepositories.derive(read, { orgId, appId }).shown, {
+      now,
+      apps: null,
+      orgName: undefined,
+      offered:
+        hqOffer(offersOfProject.derive(read, { orgId, appId }).app, HQ_REMOTE_WRITE_VERB).kind ===
+        "allowed",
+    }),
+  equals: sameValue,
+};
+
+/**
  * `project.places` · navigation (HQ's environments of the application) · which places the project
  * has, in the one order work moves through them: Dev, then each Stage in HQ's order, then
  * Production (an outside production included). Unread until HQ has told the environments.
@@ -191,138 +214,6 @@ function samePlace(
   if (left.kind === "dev" || right.kind === "dev") return true;
   return left.environmentId === right.environmentId && left.name === right.name;
 }
-
-/** Where a column's 30 days' cost stands in the project's place totals (`placeTotals`). */
-export type ServicesByPlaceCost =
-  | { readonly kind: "dev" }
-  | { readonly kind: "project"; readonly projectId: string };
-
-/** What a place holds of a row: what it runs, a dash where it runs none, or not read yet. */
-export type ServicesByPlaceCell =
-  | { readonly kind: "runs"; readonly said: string }
-  | { readonly kind: "lacks" }
-  | { readonly kind: "reading" }
-  | { readonly kind: "unknown" };
-
-/** A column of Services by place: its title, why it runs nothing, and where its cost stands. */
-export interface ServicesByPlaceColumn {
-  readonly key: string;
-  readonly title: string;
-  /** Under the title: why a place runs nothing here. */
-  readonly note: string | undefined;
-  readonly cost: ServicesByPlaceCost | undefined;
-}
-
-/** A row of Services by place: a service by its hostname, or a Mate by its name. */
-export interface ServicesByPlaceRow {
-  readonly key: string;
-  readonly title: string;
-  readonly type: string | undefined;
-  /** A Mate's row: its project, by which its own cost stands (`placeTotals.byMate`). */
-  readonly mate: string | undefined;
-  readonly cells: ReadonlyArray<ServicesByPlaceCell>;
-}
-
-/** What each place runs, side by side, one column per place and one row per service or Mate. */
-export interface ServicesByPlace {
-  readonly columns: ReadonlyArray<ServicesByPlaceColumn>;
-  readonly rows: ReadonlyArray<ServicesByPlaceRow>;
-}
-
-/** One project of a place as Services by place reads it: its services, or why there are none. */
-function placeTableProject(
-  read: ProjectionReads,
-  orgId: string,
-  projectId: string,
-): PlaceTableProject {
-  const { viewer } = platformMembership.derive(read, orgId);
-  const key = { orgId, projectId, viewer };
-  const access = platformAccess.derive(read, key);
-  if (access.kind === "denied" || access.kind === "deleted")
-    return { projectId, services: "unknown" };
-  const snapshot = inventoryTopology.derive(read, key);
-  if (snapshot.view === undefined)
-    return { projectId, services: snapshot.error === undefined ? "reading" : "unknown" };
-  const rows = buildZeropsServiceMap(snapshot.view)?.groups.flatMap((group) => group.rows) ?? [];
-  return {
-    projectId,
-    services: rows.map((row) => ({
-      hostname: row.service.hostname,
-      type: row.typeShort ?? row.typeLabel,
-      computer: row.isControlPlane,
-      scaling: serviceScaling(row.service),
-    })),
-  };
-}
-
-/**
- * Facts: each place's Zerops services and how each scales, the project's Mates and their
- * computers, the services its recipe declares. Question: what does each place of this project
- * run, side by side, and where does each place's and each Mate's cost stand? Unread until HQ told
- * the environments and the Mates; none where fewer than two places run something. Demand:
- * navigation, the project's `app-detail`, the organization's Zerops listing, and each place's use
- * while its band shows it.
- */
-export const projectServicesByPlace: Projection<HqAppKey, ServicesByPlace | undefined> = {
-  name: "projectServicesByPlace",
-  keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
-  derive: (read, key) => {
-    const { environments } = appEnvironments.derive(read, key);
-    const mates = projectMates.derive(read, { orgId: key.orgId, groupId: key.appId });
-    if (environments === undefined || mates === undefined) return undefined;
-    const records = recordsOf(read, key, ["recipe:stage", "recipe:production"]);
-    const declared = (["recipe:production", "recipe:stage"] as const).flatMap((record) => {
-      const tier = records.get(record);
-      return tier?.kind === "recipe" && tier.value.state === "present"
-        ? (recipeTierServices(tier.value.importYaml) ?? []).map(({ hostname }) => hostname)
-        : [];
-    });
-    const mateIds = mates.flatMap(({ projectId }) => (projectId === null ? [] : [projectId]));
-    const delivered = new Map<string, (typeof environments)[number]>(
-      environments.map((environment) => [environment.id, environment]),
-    );
-    // The order is projectPlaces' answer; a place HQ delivers to outside Zerops has no environment
-    // here and runs nothing.
-    const columns = projectPlacesOf(read, key).places.flatMap((place): PlaceTableColumn[] => {
-      if (place.kind === "dev")
-        return mateIds.length === 0
-          ? []
-          : [
-              {
-                key: "dev",
-                title: PLACE_WORDS.dev,
-                projects: mateIds.map((projectId) => placeTableProject(read, key.orgId, projectId)),
-                onZerops: true,
-                cost: { kind: "dev" },
-              },
-            ];
-      const environment = delivered.get(place.environmentId);
-      const projectId =
-        environment?.target.kind === "zerops" ? environment.target.projectId : undefined;
-      return [
-        {
-          key: place.environmentId,
-          title:
-            environment === undefined
-              ? environmentTitle(place.kind)
-              : environmentTitle(environment.tier, environment.name),
-          projects: projectId === undefined ? [] : [placeTableProject(read, key.orgId, projectId)],
-          onZerops: projectId !== undefined,
-          cost: projectId === undefined ? undefined : { kind: "project", projectId },
-        },
-      ];
-    });
-    return setSideBySide({
-      application: [...new Set(declared)],
-      columns,
-      mates: mateIds.map((projectId) => ({
-        projectId,
-        name: mateRow.derive(read, { orgId: key.orgId, projectId }).name,
-      })),
-    });
-  },
-  equals: sameValue,
-};
 
 /**
  * `project.sites` · the application's places' lines (`placeLine`), its flow and the platform's

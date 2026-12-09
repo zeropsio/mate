@@ -20,7 +20,8 @@ import {
 import { gitRemoteLabel } from "../GitDeliveryStatus";
 import type { GitMirrorApps } from "~/zerops/useGitMirrorApps";
 
-import { githubName, mirrorGateLine, waitingWords } from "../gitMirror.logic";
+import { mirrorGateLine, waitingWords } from "../gitMirror.logic";
+import { githubName } from "@t3tools/client-runtime/zerops/repoState";
 import { type GithubTrip, installWay, unsealedWords } from "../github/githubConnect.logic";
 import { type OriginAsk, originAddress, originMountStep } from "./originAsk.logic";
 import { Text } from "~/components/ui/text";

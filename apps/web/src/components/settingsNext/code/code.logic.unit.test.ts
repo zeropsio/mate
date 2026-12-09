@@ -7,13 +7,11 @@ import { expect, it } from "vite-plus/test";
 import { GitStorageFigure } from "~/components/zerops/gitBrowser/GitStorageFigure";
 import { RepositoryUpkeepView } from "~/components/zerops/github/RepositoryUpkeep";
 import { stateElement } from "~/design/mount";
-import { diverged, weather } from "~/design/project-code.fixtures";
+import { weather } from "~/design/project-code.fixtures";
 import projectCode from "~/design/project-code.flow";
 import { NOW } from "~/design/time.fixtures";
 
-import { repoState } from "~/components/zerops/gitMirror.logic";
-
-import { codeRepoLine, codeRepositories, codeRowOpens, overviewCodeLine } from "./code.logic";
+import { codeRepositories, codeRowOpens } from "./code.logic";
 
 // witness: apps/web/src/components/settingsNext/code/code.logic.ts | if (groupRead === "unavailable" || detailFailed) return { kind: "unavailable" }; → if (groupRead === "unavailable") return { kind: "unavailable" };
 it("PCO2: Code distinguishes a pending repository read from a failed first read and keeps the repositories HQ already listed.", () => {
@@ -29,7 +27,7 @@ it("PCO2: Code distinguishes a pending repository read from a failed first read 
   });
 });
 
-// witness: apps/web/src/components/zerops/gitMirror.logic.ts | const pushed = age === undefined ? undefined : `pushed ${age}`; → const pushed = undefined;
+// witness: packages/client-runtime/src/zerops/repoState.ts | const pushed = age === undefined ? undefined : `pushed ${age}`; → const pushed = undefined;
 it("PCO4: A connected Code row shows the age of its recorded push.", async () => {
   const container = await renderCode();
   try {
@@ -114,7 +112,7 @@ it("PCO8: A repository kept in Mate offers Connect to GitHub… in its page head
   }
 });
 
-// witness: apps/web/src/components/settingsNext/code/CodeRepoStatus.tsx | const details = [storage?.attention ?? undefined, changes, text, readersLine] → const details = [changes, text, readersLine]
+// witness: apps/web/src/components/settingsNext/code/code.logic.ts | text: [storage.attention ?? undefined, changes, together ? undefined : line?.line, readersLine] → text: [changes, together ? undefined : line?.line, readersLine]
 it('PCO9: A Code row shows its repository\'s size, and from 90 % of its limit its line leads with "Storage almost full" and how much of the limit it holds; breaks: a repository nearly at its limit reads like any other until its push is refused.', async () => {
   const container = await mount(stateElement(projectCode, "almost-full"));
   try {
@@ -174,7 +172,7 @@ const roots = new WeakMap<
 >();
 
 async function renderCode() {
-  return mount(stateElement(projectCode, "three-states"));
+  return mount(stateElement(projectCode, "nebius-code"));
 }
 
 async function mount(element: ReactNode) {
@@ -280,16 +278,3 @@ async function unmountCode(container: HTMLElement) {
   if (held?.flag) Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", held.flag);
   else Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 }
-
-// witness: apps/web/src/components/settingsNext/code/code.logic.ts | .map(({ name, problem, text }) => (problem ? `${name}: ${text}` : name)); → .map(({ name, problem }) => (problem ? `${name} is out of sync` : name));
-it("PCO11: A repository's standing has one wording: Overview says a repository in trouble in Code's own line; breaks: Overview calls a paused repository out of sync while Code says why it paused", () => {
-  const paused = { ...diverged, name: "harbor-web" };
-  const stateOf = (entry: typeof weather) =>
-    repoState(entry, { apps: null, orgName: undefined, now: NOW });
-  const { text } = codeRepoLine(stateOf(paused));
-  const { line, trouble } = overviewCodeLine(
-    [weather, paused].map((entry) => ({ name: entry.name, state: stateOf(entry) })),
-  );
-  expect(line).toBe(`harbor-web: ${text} · weather`);
-  expect(trouble).toBe("warn");
-});

@@ -226,6 +226,8 @@ export function useSettingsMateRowReading(
   return {
     name,
     face,
+    /** Whether it can work, the one state its card says (`mateCardState`). */
+    chip: chip.canWork,
     reading: settingsMateRowReading(chip, member.visibility, person, member.automated, {
       canWork: chip.canWork,
       version,
@@ -239,7 +241,7 @@ type MateRowRead =
   | ({ readonly coming: false } & ReturnType<typeof useSettingsMateRowReading>)
   | ({ readonly coming: true } & Pick<
       ReturnType<typeof useComingMateReading>,
-      "name" | "face" | "reading"
+      "name" | "face" | "chip" | "reading"
     >);
 
 /**
@@ -271,8 +273,8 @@ function ComingMateRowReading({
   readonly member: ProjectMate;
   readonly children: (read: MateRowRead) => ReactNode;
 }) {
-  const { name, face, reading } = useComingMateReading(member);
-  return <>{children({ coming: true, name, face, reading })}</>;
+  const { name, face, chip, reading } = useComingMateReading(member);
+  return <>{children({ coming: true, name, face, chip, reading })}</>;
 }
 
 function PlacedMateRowReading({

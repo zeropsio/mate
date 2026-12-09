@@ -149,7 +149,7 @@ export default defineFlow(states, {
   states: {
     "owner-not-on-github": owner,
     developer: fixture(wizzard, wizzardName, [weather, synced], { developer: true }),
-    "three-states": fixture(harbor, harborName, [
+    "nebius-code": fixture(harbor, harborName, [
       synced,
       tokenRefused,
       { ...weather, name: "harbor-infra" },
@@ -169,6 +169,7 @@ export default defineFlow(states, {
       gitStage: true,
     }),
     empty: fixture(wizzard, wizzardName, []),
+    "p2empty-code": fixture(wizzard, wizzardName, []),
     "almost-full": fixture(harbor, harborName, [sized, emptyRepository, nearlyFull]),
   },
 });

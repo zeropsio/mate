@@ -53,6 +53,7 @@ import {
   type JumpPages,
   type JumpWriteLine,
 } from "./JumpBox";
+import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 
 const NO_READ_ONLY: ReadonlySet<string> = new Set();
 import {
@@ -178,10 +179,7 @@ function useJumpPages(): JumpPages {
         void router.navigate({ to: "/group/$groupId/settings", params: { groupId } });
       },
       openStop: (stop) => {
-        void router.navigate({
-          to: "/group/$groupId/$projectId",
-          params: { groupId: stop.groupId, projectId: stop.projectId },
-        });
+        void router.navigate(placePageLocation(stop.groupId, stop.projectId));
       },
       openChange: (change) => {
         void router.navigate({

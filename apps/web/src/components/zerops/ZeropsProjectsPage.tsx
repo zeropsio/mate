@@ -22,6 +22,7 @@ import { applicationOperationsAtom } from "~/zerops/useEnvironmentOperation";
 import { RestartMateWarning } from "./mateActions/MateVerbConfirmation";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useMateUpgradeRecovery, type UpgradeRecovery } from "~/zerops/useMateUpgradeRecovery";
+import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 /**
  * `/zerops` — the project picker for a signed-in Zerops account: an existing
  * candidate to connect to or wait on, and a way to New project (also where an
@@ -2125,10 +2126,7 @@ export function ZeropsProjectsContent({
                 return;
               }
               if (projectId === undefined) return;
-              void navigate({
-                to: "/group/$groupId/$projectId",
-                params: { groupId: entry.group.groupId, projectId },
-              });
+              void navigate(placePageLocation(entry.group.groupId, projectId));
             },
           };
         }}

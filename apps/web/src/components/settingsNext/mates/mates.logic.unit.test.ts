@@ -8,6 +8,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { currentWorkLine } from "@t3tools/client-runtime/zerops";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
+import { mateCardState, mateWhose, type MateCardRead } from "@t3tools/client-runtime/data/mateCard";
 import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateState, type MateViewerFacts } from "@t3tools/client-runtime/data/mateState";
 import {
@@ -16,7 +17,12 @@ import {
   mateStatusOf,
   mateStatusWords,
 } from "@t3tools/client-runtime/data/mateStatus";
-import { ThreadId } from "@t3tools/contracts";
+import {
+  McpServerName,
+  ProviderDriverKind,
+  ThreadId,
+  type McpServerEntry,
+} from "@t3tools/contracts";
 import type { HqCurrentWork } from "@t3tools/shared/hqStream";
 import { projectReach } from "@t3tools/shared/zeropsRoles";
 import { expect, it } from "vite-plus/test";
@@ -31,7 +37,9 @@ import { addMateDoor } from "~/zerops/addMateDoor";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 
 import {
-  matePageHeading,
+  enabledMateToolNames,
+  matePageFix,
+  matePageMenu,
   matePageOffers,
   matePageReach,
   mateSettingsOf,
@@ -222,25 +230,25 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
     [],
   ] as const satisfies ReadonlyArray<SharedBirth["offers"]>;
   const lives = ["running", "stopped", "coming"] as const;
-  // Add, Restart, Hand over, Move, Delete intent.
+  // Add, Restart, Hand over, Stop (only while it runs), Delete intent.
   const expected = [
     [
       [true, true, true, true, "delete"],
-      [true, false, true, true, "delete"],
+      [true, false, true, false, "delete"],
       [true, false, false, false, "delete-birth"],
     ],
     [
       [true, true, true, true, "delete"],
-      [true, false, true, true, "delete"],
+      [true, false, true, false, "delete"],
       [true, false, false, false, "delete-birth"],
     ],
     [
       [true, true, false, true, "delete"],
-      [true, false, false, true, "delete"],
+      [true, false, false, false, "delete"],
       [true, false, false, false, "delete-birth"],
     ],
     [
-      [false, true, false, false, undefined],
+      [false, true, false, true, undefined],
       [false, false, false, false, undefined],
       [false, false, false, false, undefined],
     ],
@@ -307,7 +315,7 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
         tab.addMate,
         !!page.restart,
         !!page.handOver,
-        !!page.move,
+        !!page.stop,
         page.delete?.intent.kind,
       ]).toEqual(expected[roleIndex]![lifeIndex]);
       if (life === "coming") {
@@ -317,34 +325,6 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
   });
   expect(mateTabOffers("off").addMate).toBe(false);
   expect(matePageOffers([{ id: "restart", disabled: true }]).restart?.disabled).toBe(true);
-});
-
-// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | return waitsOnViewer → return !waitsOnViewer
-it("SNM4: The Mate head gives the answerer's input request the conversation action and gives a colleague the named wait without that emphasis.", () => {
-  const input = { ...runningMate, needsInput: true, owner: "Jonah" };
-  const yours = mateStateChip({ ...input, waitsOnViewer: true });
-  const colleague = mateStateChip({ ...input, waitsOnViewer: false });
-  expect(yours.kind).toBe("needs-you");
-  expect(matePageHeading(yours, undefined, false)).toMatchObject({
-    primary: "conversation",
-    mark: "warning",
-  });
-  const readOnly = matePageHeading(colleague, { called: input.owner, name: "Rw" }, true);
-  expect(colleague.kind).toBe("waits-on");
-  expect(readOnly.primary).toBeUndefined();
-  expect(readOnly.mark).toBeUndefined();
-  expect(readOnly.line.split(input.owner)).toHaveLength(2);
-  const connecting = mateStateChip({ ...input, connection: "connecting" });
-  expect(matePageHeading(connecting, undefined, false).primary).toBeUndefined();
-  const away = mateStateChip({ ...input, connection: "not-answering" });
-  expect(matePageHeading(away, undefined, false).primary).toBe("power");
-  const updating = mateStateChip({ ...input, connection: "updating" });
-  expect(updating.powerDisabled).toBe(true);
-  const stopped = mateStateChip({ ...input, stop: "stopped", connection: "not-answering" });
-  expect(matePageHeading(stopped, undefined, false)).toMatchObject({
-    primary: "power",
-    mark: "neutral",
-  });
 });
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | kind: "move-stopped", → kind: "moving",
@@ -480,11 +460,10 @@ it("SNM8: A watcher can open the Mate's conversation without being offered write
   });
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts |     power: doors.work, →     power: doors.read,
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts |     update: doors.administer, →     update: doors.read,
 it("SNM27: A Mate's page gives a Basic-user colleague Start, Restart and Update, which Zerops gives them, and a Read-only colleague neither; both read its rows and neither is offered the operator's verbs; breaks: a Basic-user colleague is left without the Restart Zerops gives them, or a Read-only colleague is offered Update", () => {
   expect(matePageReach(reachOf("watches", "BASIC_USER"), false)).toEqual({
     openConversation: true,
-    power: true,
     update: true,
     writable: false,
     readOnly: true,
@@ -492,7 +471,6 @@ it("SNM27: A Mate's page gives a Basic-user colleague Start, Restart and Update,
   });
   expect(matePageReach(reachOf("watches", "READ_ONLY"), false)).toEqual({
     openConversation: true,
-    power: false,
     update: false,
     writable: false,
     readOnly: true,
@@ -528,6 +506,19 @@ it("SNM18: A Mates row says Not answering only once HQ's presence has the Mate a
   );
 });
 
+/** A Mate's card as its page reads it (`mateCards`): its state comes from its one chip. */
+const pageCard: MateCardRead = {
+  key: "amos",
+  projectId: "amos",
+  whose: undefined,
+  automated: false,
+  opens: true,
+  work: undefined,
+  costCents: undefined,
+  reach: undefined,
+  operator: undefined,
+};
+
 // witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | : WORK_STOPPED; → : "Needs attention";
 it("SNM26: The same Mate state reads the same word on the left menu's row, the Mates row, the Mate's page and the projects screen's next step, for a stopped computer and for a run that broke off; breaks: one surface words the state its own way.", () => {
   const stopped = mateStateChip({ ...runningMate, stop: "stopped" });
@@ -539,7 +530,7 @@ it("SNM26: The same Mate state reads the same word on the left menu's row, the M
       canWork: mateStateChip({ ...runningMate, stop: "stopped" }).canWork,
     }).state.text,
   ).toBe(menuWords);
-  expect(matePageHeading(stopped, undefined, false).line).toBe(menuWords);
+  expect(mateCardState(pageCard, stopped.canWork ?? stopped).word).toBe(menuWords);
 
   const brokeOff: ZeropsAgentActivity = {
     threadId: ThreadId.make("main"),
@@ -560,7 +551,7 @@ it("SNM26: The same Mate state reads the same word on the left menu's row, the M
   const step = status === null ? undefined : mateStatusWords(status, runningMate.name, clock);
   const broken = mateStateChip({ ...runningMate, failedRun: { errorLine: undefined } });
   expect(step?.label).toBe(broken.label);
-  expect(matePageHeading(broken, undefined, false).line).toBe(step?.label);
+  expect(mateCardState(pageCard, broken.canWork ?? broken).word).toBe(step?.label);
 
   // A run a provider refused: the menu row says the line its Mates row reading holds.
   const refused = { ...brokeOff, errorLine: stoppedWork.errorLine };
@@ -592,7 +583,7 @@ it("SNM29: A running Mate's Mates row says its state beside its name even when c
   ]);
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | return same ? undefined : `${called}’s`; → return `${called}’s`;
+// witness: packages/client-runtime/src/data/projections/mate/mateCard.ts | return same ? undefined : `${called}’s`; → return `${called}’s`;
 it("SNM35: A colleague's Mate named as its owner is called says its owner under its name on neither its Mates row nor its page, while one named otherwise says whose it is on both; breaks: a row names its Mate twice, as Jonah over Jonah’s.", () => {
   const running = mateStateChip(runningMate);
   const jonah = { mine: false, owner: { called: "Jonah" } } as const;
@@ -606,12 +597,8 @@ it("SNM35: A colleague's Mate named as its owner is called says its owner under 
     name: "Iris",
   });
   expect(other.meta?.split(" · ")).toEqual([expect.stringContaining("Jonah"), "v0.16.514"]);
-  expect(matePageHeading(running, { called: "Jonah", name: "Jonah" }, false).line).toBe(
-    running.label,
-  );
-  expect(matePageHeading(running, { called: "Jonah", name: "Iris" }, false).line).toContain(
-    "Jonah",
-  );
+  expect(mateWhose(jonah, false, "Jonah")).toBeUndefined();
+  expect(mateWhose(jonah, false, "Iris")).toContain("Jonah");
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | if (stop !== undefined) { → if (stop !== undefined && !working) {
@@ -629,20 +616,6 @@ it("SNM30: A stopped Mate's Mates row says the menu's stopped words beside its n
     expect.stringContaining(colleague.owner.called),
     expect.stringContaining("0.16.477"),
   ]);
-});
-
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | if (automated) return "Automated"; → if (automated && owner?.owner == null) return "Automated";
-it("SNM31: An automated Mate's Mates row carries the automated mark and says its state beside its name, and under it that it is automated and its version, never a person as its owner; breaks: an automated Mate's row names whose it is.", () => {
-  const running = mateStateChip(runningMate);
-  const reading = settingsMateRowReading(running, "open", colleague, true, {
-    version: "v0.16.506",
-  });
-  expect(reading.automated).toBe(true);
-  expect(reading.state.text).toBe(running.label);
-  const [whose, ...rest] = reading.meta?.split(" · ") ?? [];
-  expect(whose).toBeDefined();
-  expect(whose).not.toContain(colleague.owner.called);
-  expect(rest).toEqual(["v0.16.506"]);
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts |     needsInput: false, →     needsInput: facts.needsInput,
@@ -675,4 +648,66 @@ it("SNM34: A Mates row says only whether its Mate can work: one on a change, ask
   expect(
     row({ ...runningMate, failedRun: { errorLine: stoppedWork.errorLine } }).state.text,
   ).toContain("out of credit");
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | !server.managed → server.managed
+it("SNM25: The Tools summary names enabled tools the Mate's person added, excluding built-in, repository and disabled tools.", () => {
+  const driver = ProviderDriverKind.make("codex");
+  const tool: McpServerEntry = {
+    name: McpServerName.make("github"),
+    transport: { type: "http", url: "https://example.test/mcp" },
+    managed: false,
+    agents: [{ driver, state: "configured" }],
+  };
+  expect(
+    enabledMateToolNames([
+      { ...tool, name: McpServerName.make("zerops"), managed: true },
+      tool,
+      { ...tool, name: McpServerName.make("repo"), scope: "project" },
+      {
+        ...tool,
+        name: McpServerName.make("off"),
+        agents: [{ driver, state: "disabled" }],
+      },
+    ]),
+  ).toEqual(["github"]);
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | if (!fix.offered) return { press: undefined, fixedBy: fix.who }; → if (fix.verb === "topUp") return { press: undefined, fixedBy: fix.who };
+it("SNM37: A Mate's page presses beside its cause only a fix the reader may press, and otherwise says who may fix it with no press; breaks: a Reader is offered Restart on a Mate whose work stopped, or is not told who fixes it", () => {
+  const cause = "Its computer stopped";
+  const restart = { verb: "restart", label: "Restart", offered: true, who: undefined } as const;
+  const developer = matePageFix({ word: "Stopped", tone: "neutral", cause, fix: restart });
+  expect(developer).toEqual({ press: restart, fixedBy: undefined });
+  const reader = matePageFix({
+    word: "Stopped",
+    tone: "neutral",
+    cause,
+    fix: { ...restart, offered: false, who: "A Developer, Admin or Owner fixes it" },
+  });
+  expect(reader).toEqual({ press: undefined, fixedBy: "A Developer, Admin or Owner fixes it" });
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts |     face: action("face"), →     face: actions.find((entry) => entry.id === "face" && !entry.disabled),
+it("SNM38: A verb the Mate's ⋯ holds now (HQ has not said, or a press runs) stays drawn and cannot be pressed, in its group: Stop, then Rename, Change face and Hand over, then Delete; breaks: Change face vanishes from the Mate's page while HQ has not said, or a held verb is pressable", () => {
+  const menu = matePageMenu(
+    matePageOffers([
+      { id: "stop" },
+      { id: "rename-agent" },
+      { id: "face", disabled: true },
+      { id: "assign" },
+      { id: "delete" },
+    ]),
+  );
+  expect(menu.map((group) => group.map(({ action, pressable }) => [action.id, pressable]))).toEqual(
+    [
+      [["stop", true]],
+      [
+        ["rename-agent", true],
+        ["face", false],
+        ["assign", true],
+      ],
+      [["delete", true]],
+    ],
+  );
 });

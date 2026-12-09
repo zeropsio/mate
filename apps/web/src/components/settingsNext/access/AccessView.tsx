@@ -1,3 +1,4 @@
+import type { ProjectAccessRead } from "@t3tools/client-runtime/data/projections/project";
 import { ChevronDownIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -13,6 +14,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "~/components/ui/dialog";
+import { EmptyState } from "~/components/ui/empty";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { Row } from "~/components/ui/row";
@@ -30,17 +32,11 @@ import { PersonAvatar, PersonAvatarStack } from "~/components/zerops/primitives/
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 import { AddAccessPicker, type AccessPick } from "~/components/zerops/projects/ProjectAccessChips";
 import { cellKey, ProjectGrantCell } from "~/components/zerops/projects/ProjectAccessTable";
-import type { AccessRow, CellChoice } from "~/components/zerops/projects/accessTable.logic";
-import { cn } from "~/lib/utils";
+import type { AccessRow, CellChoice } from "@t3tools/client-runtime/zerops/accessTable";
 
-import {
-  addAccessKey,
-  projectAccessPanel,
-  type AccessFacts,
-  type AccessPanel,
-} from "./access.logic";
+import { addAccessKey } from "./access.logic";
 
-type People = Extract<AccessPanel["people"], { readonly kind: "ready" }>;
+type People = Extract<ProjectAccessRead["people"], { readonly kind: "ready" }>;
 type RequestActions = Pick<
   ReturnType<typeof import("~/zerops/useReadAccessRequests").useReadAccessRequests>,
   "busy" | "troubles" | "grant" | "decline" | "retry"
@@ -55,40 +51,30 @@ interface GrantActions {
   readonly troubles: Readonly<Record<string, string>>;
 }
 
-// The two sections share their header and card tracks on wide pages. In one column, the
-// merge setting stays with the roles above it.
-const ACCESS_COLUMNS = "grid min-w-0 grid-cols-1 gap-8 @2xl:grid-cols-2 @2xl:gap-x-5 @2xl:gap-y-2";
-const ACCESS_COLUMN =
-  "@2xl:row-span-2 @2xl:grid @2xl:grid-rows-subgrid @2xl:*:data-[slot=section-header]:self-start";
-const TITLE_CONTROL = "*:data-[slot=row-control]:self-start";
-const GRANT_RULE = "Developers reach only what they are given here.";
+const GRANT_RULE = "Developers reach only what they are given here";
+const MERGING_RULE = "Developers merge only inside the limit set here";
 
+/** The Access tab: a view of `projectAccess`; the presses arrive only where HQ offers them. */
 export function AccessView({
-  facts,
+  access,
   grantActions,
   requestActions,
   onInvite,
   merging,
 }: {
-  readonly facts: AccessFacts;
-  readonly grantActions?: GrantActions;
-  readonly requestActions?: RequestActions;
+  readonly access: ProjectAccessRead;
+  readonly grantActions?: GrantActions | undefined;
+  readonly requestActions?: RequestActions | undefined;
   readonly onInvite?: (() => void) | undefined;
   /** Who merges and releases, as its row unfolds it in place to change; absent to a reader. */
   readonly merging?: ReactNode;
 }) {
-  const panel = projectAccessPanel(facts, {
-    grants: grantActions !== undefined,
-    requests: requestActions !== undefined,
-    merging: merging !== undefined,
-    invite: onInvite !== undefined,
-  });
-  const { people, requests } = panel;
-  const recovery = panel.canRecover ? grantActions : undefined;
+  const { people, requests } = access;
+  const recovery = access.canRecover ? grantActions : undefined;
   const grantDetails =
-    panel.changes.length === 0 ? null : (
+    access.changes.length === 0 ? null : (
       <Card aria-label="Access changes" render={<ul role="list" />} size="rows">
-        {panel.changes.map(({ operation, person }) => (
+        {access.changes.map(({ operation, person }) => (
           <li className="grid gap-1 px-2.5 py-2" key={operation.id}>
             {person === undefined ? null : <Text variant="heading">{person.name}</Text>}
             <AccessOperationRow
@@ -104,16 +90,16 @@ export function AccessView({
     );
 
   return (
-    <div className={cn(PAGE_TAB_BODY, "@container")} data-part="project-access">
-      {panel.requestFailure === undefined || requestActions === undefined ? null : (
-        <Section title="Asking for access">
+    <div className={PAGE_TAB_BODY} data-part="project-access">
+      {access.requestFailure === undefined || requestActions === undefined ? null : (
+        <Section title="Asks to read">
           <Failure
             action={
               <Button onClick={requestActions.retry} size="sm" variant="secondary">
                 Try again
               </Button>
             }
-            cause={panel.requestFailure}
+            cause={access.requestFailure}
             size="line"
           />
         </Section>
@@ -121,58 +107,58 @@ export function AccessView({
       {requests.length > 0 && requestActions ? (
         <AccessRequests actions={requestActions} requests={requests} />
       ) : null}
-      <div className={ACCESS_COLUMNS}>
-        <Section
-          action={
-            panel.canInvite && people.kind !== "reading" ? (
-              <Button onClick={onInvite} size="sm" variant="secondary">
-                Invite a person…
-              </Button>
-            ) : null
-          }
-          actionWraps
-          className={ACCESS_COLUMN}
-          title="By role"
-        >
-          <div className="grid min-w-0 grid-cols-1 content-start gap-8">
-            {people.kind === "reading" ? (
-              <Card size="rows">
-                <Loading count={4} label="Reading people by role" />
-              </Card>
-            ) : people.kind === "unreadable" ? (
-              <Failure cause={people.line} size="line" />
-            ) : (
-              <Roles roles={people.roles} />
-            )}
-            <Card size="rows">
-              {people.kind === "reading" ? (
-                <Loading count={1} label="Reading who merges and releases" />
-              ) : (
-                <MergingRow
-                  line={
-                    panel.merging.line ?? (
-                      <Skeleton aria-label="Reading merge permissions" className="h-4 w-32" />
-                    )
-                  }
-                  panel={panel.merging.canChange ? merging : undefined}
-                />
-              )}
-            </Card>
-          </div>
-        </Section>
+      <Section
+        action={
+          access.canInvite && people.kind !== "reading" ? (
+            <Button onClick={onInvite} size="sm" variant="secondary">
+              Invite a person…
+            </Button>
+          ) : null
+        }
+        actionWraps
+        {...(people.kind === "ready" ? { count: people.count } : {})}
+        title="By role"
+      >
         {people.kind === "reading" ? (
-          <Section className={ACCESS_COLUMN} line={GRANT_RULE} title="By a grant">
-            <Card className="self-start" size="rows">
-              <Loading count={2} label="Reading grants" />
-            </Card>
-          </Section>
-        ) : people.kind === "ready" ? (
-          <Grants actions={grantActions} activeChanges={panel.activeChanges} people={people}>
-            {grantDetails}
-          </Grants>
-        ) : null}
-      </div>
-      {people.kind === "unreadable" ? grantDetails : null}
+          <Card size="rows">
+            <Loading count={2} label="Reading people by role" />
+          </Card>
+        ) : people.kind === "unreadable" ? (
+          <Failure cause={people.line} size="line" />
+        ) : (
+          <Roles roles={people.roles} />
+        )}
+      </Section>
+      <Section title="Who merges and releases">
+        <Card size="rows">
+          {people.kind === "reading" ? (
+            <Loading count={1} label="Reading who merges and releases" />
+          ) : (
+            <MergingRow
+              limited={access.merging.limited === true}
+              panel={access.merging.canChange ? merging : undefined}
+              words={
+                access.merging.words ?? (
+                  <Skeleton aria-label="Reading merge permissions" className="h-4 w-32" />
+                )
+              }
+            />
+          )}
+        </Card>
+      </Section>
+      {people.kind === "reading" ? (
+        <Section line={GRANT_RULE} title="By a grant">
+          <Card size="rows">
+            <Loading count={2} label="Reading grants" />
+          </Card>
+        </Section>
+      ) : people.kind === "ready" ? (
+        <Grants actions={grantActions} activeChanges={access.activeChanges} people={people}>
+          {grantDetails}
+        </Grants>
+      ) : (
+        grantDetails
+      )}
     </div>
   );
 }
@@ -181,11 +167,11 @@ function AccessRequests({
   requests,
   actions,
 }: {
-  readonly requests: AccessPanel["requests"];
+  readonly requests: ProjectAccessRead["requests"];
   readonly actions: RequestActions;
 }) {
   return (
-    <Section title="Asking for access">
+    <Section count={requests.length} title="Asks to read">
       <Card render={<ul role="list" />} size="rows">
         {requests.map(({ request, person, place, canGrant, canDecline, granting }) => {
           const name = person?.name ?? "Someone";
@@ -255,7 +241,7 @@ function Roles({ roles }: { readonly roles: People["roles"] }) {
             line={line}
             meta={
               <span className="flex items-center gap-2">
-                <PersonAvatarStack people={people.slice(0, 3)} shown={3} />
+                <PersonAvatarStack people={people} shown={4} />
                 <DisclosureMark />
               </span>
             }
@@ -318,14 +304,14 @@ function Grants({
         ) : null
       }
       actionWraps
-      className={ACCESS_COLUMN}
+      count={people.granted}
       line={GRANT_RULE}
       title="By a grant"
     >
       <div className="grid min-w-0 grid-cols-1 content-start gap-2">
         {people.empty ? (
-          <Card size="rows" variant="slot">
-            <Row size="sm" title="No grants" />
+          <Card size="rows">
+            <EmptyState size="row">No grants.</EmptyState>
           </Card>
         ) : people.grants.length === 0 ? null : (
           <Card render={<ul role="list" />} size="rows">
@@ -372,25 +358,35 @@ function Grants({
   );
 }
 
-/** Who merges and releases: a closed set of choices, unfolded under its row and saved on choice. */
+/**
+ * Who merges and releases: its words, and for who may change them `Change…`, which unfolds the
+ * choices under the row and saves on choice.
+ */
 function MergingRow({
-  line,
+  words,
+  limited,
   panel,
 }: {
-  readonly line: ReactNode;
+  readonly words: ReactNode;
+  /** Only the people named merge: the rule under the words says what that means for Developers. */
+  readonly limited: boolean;
   readonly panel: ReactNode | undefined;
 }) {
-  if (panel === undefined)
-    return <Row className={TITLE_CONTROL} line={line} size="sm" title="Who merges and releases" />;
+  const rule = limited ? MERGING_RULE : undefined;
+  if (panel === undefined) return <Row line={rule} lineWraps size="sm" title={words} titleWraps />;
   return (
     <Collapsible>
       <Row
-        line={line}
-        meta={<DisclosureMark />}
-        pressable
-        render={<CollapsibleTrigger className="group" />}
+        control={
+          <CollapsibleTrigger render={<Button size="sm" variant="secondary" />}>
+            Change…
+          </CollapsibleTrigger>
+        }
+        line={rule}
+        lineWraps
         size="sm"
-        title="Who merges and releases"
+        title={words}
+        titleWraps
       />
       <CollapsiblePanel>
         <div className="px-4 pb-4">{panel}</div>
@@ -428,7 +424,6 @@ function GrantRow({
     <li>
       <Row
         badges={person.you ? <Badge>You</Badge> : person.pending ? <Badge>Invited</Badge> : null}
-        className={TITLE_CONTROL}
         control={
           change ? (
             <Button onClick={() => setChanging(true)} size="sm" variant="secondary">
@@ -439,7 +434,7 @@ function GrantRow({
         controlStays
         lead={<PersonAvatar name={person.name} picture={person.avatarUrl} size={32} />}
         line={trouble === undefined ? line : <Failure cause={trouble} role="alert" size="line" />}
-        lineWraps={trouble !== undefined}
+        lineWraps
         title={person.name}
       />
       {changing && change ? (

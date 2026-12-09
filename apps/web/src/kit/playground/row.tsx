@@ -20,6 +20,7 @@ export default definePlayground({
     lead: { kind: "boolean", note: "an icon or a face" },
     badge: { kind: "boolean", note: "badges give way before the title" },
     strong: { kind: "boolean", note: "something on the row is unseen" },
+    titleWraps: { kind: "boolean", note: "a title read whole: wraps instead of being cut" },
     pressable: { kind: "boolean", note: "the whole row opens something; lit under the pointer" },
     picked: { kind: "boolean", note: "the one its list shows now: the picked ground" },
   },
@@ -32,10 +33,23 @@ export default definePlayground({
     lead: true,
     badge: true,
     strong: false,
+    titleWraps: false,
     pressable: true,
     picked: false,
   },
-  render: ({ size, title, line, holdLine, meta, lead, badge, strong, pressable, picked }) => (
+  render: ({
+    size,
+    title,
+    line,
+    holdLine,
+    meta,
+    lead,
+    badge,
+    strong,
+    titleWraps,
+    pressable,
+    picked,
+  }) => (
     <div className="w-full max-w-96">
       <Row
         badges={badge ? <Badge tone="success">Running</Badge> : undefined}
@@ -48,10 +62,23 @@ export default definePlayground({
         size={size}
         strong={strong}
         title={title}
+        titleWraps={titleWraps}
       />
     </div>
   ),
-  jsx: ({ size, title, line, holdLine, meta, lead, badge, strong, pressable, picked }) =>
+  jsx: ({
+    size,
+    title,
+    line,
+    holdLine,
+    meta,
+    lead,
+    badge,
+    strong,
+    titleWraps,
+    pressable,
+    picked,
+  }) =>
     jsxElement(
       "Row",
       {
@@ -61,13 +88,21 @@ export default definePlayground({
         holdLine,
         meta: meta === "" ? undefined : meta,
         strong,
+        titleWraps,
         pressable,
         picked,
         "lead={<ServerIcon />}": lead ? true : undefined,
         'badges={<Badge tone="success">Running</Badge>}': badge ? true : undefined,
       },
       undefined,
-      { size: "md", holdLine: false, strong: false, pressable: false, picked: false },
+      {
+        size: "md",
+        holdLine: false,
+        strong: false,
+        titleWraps: false,
+        pressable: false,
+        picked: false,
+      },
     ),
   usage: {
     do: [

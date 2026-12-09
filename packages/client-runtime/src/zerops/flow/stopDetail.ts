@@ -401,9 +401,6 @@ export function stopMetaLine(input: {
 /** Said, muted, beside a stage's Deploys: what they are read from. */
 export const DEPLOYS_ASIDE = "on main";
 
-/** A service with no public address and none to offer. */
-export const NOT_PUBLIC_YET = "Not public yet";
-
 /** What a link into a stop's page says on hover, wherever it stands. */
 export function openStopLabel(tier: GroupEnvironmentTier): string {
   return `Open ${tier}`;

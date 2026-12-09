@@ -41,7 +41,7 @@ export function PlaceSubPage({
   const values = useValues(scope, vault);
   const trail = [
     {
-      label: known?.row.title ?? "Places",
+      label: known?.row.name ?? "Places",
       onClick: () =>
         void navigate({
           to: "/group/$groupId/settings",
@@ -69,7 +69,10 @@ export function PlaceSubPage({
           domain={addresses.domain}
           intent={addresses.intent}
           orgId={orgId}
-          place={{ name: known.row.title, kind: known.row.kind }}
+          place={{
+            name: known.row.name,
+            kind: known.row.kind === "production" ? "production" : "stage",
+          }}
           projectId={known.projectId}
         />
       ) : (
@@ -79,7 +82,7 @@ export function PlaceSubPage({
           offerOf={values.offerOf}
           onReveal={values.onReveal}
           project={{ orgId, projectId: known.projectId }}
-          who={{ kind: "environment", name: known.row.title }}
+          who={{ kind: "environment", name: known.row.name }}
         />
       )}
     </SettingsSubPage>

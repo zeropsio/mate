@@ -19,6 +19,7 @@ import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import type { PlaceLine as PlaceLineData } from "../projects/projectCard.logic";
 import { placeLineView } from "./PlaceLine.logic";
+import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 
 type PlaceLineDensity = "compact" | "row" | "header";
 
@@ -60,9 +61,8 @@ export function PlaceLine({
           : "rounded-mark underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring",
       )}
       data-zerops-place-name=""
-      params={{ groupId, projectId }}
+      {...placePageLocation(groupId, projectId)}
       preload="intent"
-      to="/group/$groupId/$projectId"
     >
       {view.title}
     </Link>

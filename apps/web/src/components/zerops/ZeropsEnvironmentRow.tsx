@@ -22,6 +22,7 @@ import type { ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { Badge } from "../ui/badge";
 import { Text } from "~/components/ui/text";
+import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 
 /**
  * A neutral Badge: the environment's role, as the tag reads — dev, stage,
@@ -31,7 +32,7 @@ export function ZeropsRoleTag({ label }: { readonly label: string }) {
   return <Badge data-zerops-surface="role-tag">{label}</Badge>;
 }
 
-/** A stage or a production of a group: the stop page's address. */
+/** A stage or a production of a group: its place page's address (`placePageLocation`). */
 interface ZeropsStopLink {
   readonly groupId: string;
   readonly projectId: string;
@@ -122,8 +123,7 @@ export function ZeropsEnvironmentRow({
           <Link
             className={cn(nameClass, STOP_LINK_CLASS)}
             data-zerops-surface="environment-name"
-            params={link}
-            to="/group/$groupId/$projectId"
+            {...placePageLocation(link.groupId, link.projectId)}
           >
             {name}
           </Link>

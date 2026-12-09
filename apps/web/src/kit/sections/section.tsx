@@ -1,10 +1,8 @@
-import { ChevronRightIcon } from "lucide-react";
-
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Row } from "~/components/ui/row";
-import { Section, SectionHeader, SectionLink } from "~/components/ui/section";
+import { PageLink, Section, SectionHeader } from "~/components/ui/section";
 import { PersonAvatar } from "~/components/zerops/primitives";
 import { SectionAction } from "~/components/zerops/system";
 
@@ -15,7 +13,7 @@ export default defineKitSection({
   id: "section",
   title: "Section",
   purpose:
-    "A heading and the rows it names: its title, its count beside it, its one action at the line's end, 8 px over its rows; quiet inside a card, a panel or the menu.",
+    "A heading and the rows it names: its title, its count beside it, its one action at the line's end, 12 px over its rows; `open` gives it its one door, Open ›, and PageLink is that door inside a line of words; quiet inside a card, a panel or the menu.",
   group: "Chosen",
   kind: "Containers",
   source: "apps/web/src/components/ui/section.tsx",
@@ -57,17 +55,20 @@ export default defineKitSection({
               <SectionHeader level={3} title="What Fen's crew changed" />
             </div>
           </Specimen>
-          <Specimen label="<SectionLink>" note="A quiet link to another page">
+          <Specimen label="<Section open>" note="The section's one door: Open › to its tab or page">
             <div className="w-full max-w-[36rem]">
-              <SectionHeader
-                action={
-                  <SectionLink render={<a href="/design-settings-places.html?state=wizzard" />}>
-                    Open <ChevronRightIcon aria-hidden="true" />
-                  </SectionLink>
-                }
-                title="Places"
-              />
+              <Section open={<a href="/design-project-places.html" />} title="Places">
+                <Card size="rows">
+                  <Row size="sm" title="Production" />
+                </Card>
+              </Section>
             </div>
+          </Specimen>
+          <Specimen label="<PageLink>" note="A door inside a line of words: its words, then ›">
+            <span className="text-body text-muted-foreground">
+              app.example.com ·{" "}
+              <PageLink render={<a href="/design-project-place.html" />}>+2 more</PageLink>
+            </span>
           </Specimen>
         </SpecimenGrid>
       </SpecimenBlock>

@@ -40,7 +40,7 @@ import {
   mayHide,
   type DefaultAccessAction,
   type GivenLevel,
-} from "../zerops/projects/projectPeople.logic";
+} from "@t3tools/client-runtime/zerops/projectPeople";
 import { ROLE_CODE_WORDS } from "./teamSettings.logic";
 
 /**

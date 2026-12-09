@@ -1,7 +1,6 @@
-next: SNM37
+next: SNM39
 
 - SNM3 — The tab and Mate page show only the actions offered to the viewer at that stage of the Mate's life.
-- SNM4 — The Mate head gives the answerer's input request the conversation action and gives a colleague the named wait without that emphasis.
 - SNM5 — A project move waiting for Continue shows a stopped state and its reason on the Mate, while an active move shows progress.
 - SNM6 — A Mate whose work stopped shows a reason in its row, and an automated Mate keeps the reported model error on its page.
 - SNM8 — A watcher can open the Mate's conversation without being offered write controls, and those controls and the conversation are disabled during deletion.
@@ -17,7 +16,8 @@ next: SNM37
 - SNM27 — A Mate's page gives a Basic-user colleague Start, Restart and Update, which Zerops gives them, and a Read-only colleague neither; both read its rows and neither is offered the operator's verbs; breaks: a Basic-user colleague is left without the Restart Zerops gives them, or a Read-only colleague is offered Update
 - SNM29 — A running Mate's Mates row says its state beside its name even when calm, and under it whose it is and its version, in that order; breaks: a calm Mate's row stands as a bare name.
 - SNM30 — A stopped Mate's Mates row says the menu's stopped words beside its name even while its last activity still says it works, and keeps its owner and recorded version under it; breaks: a stopped Mate reads Working on its Mates row.
-- SNM31 — An automated Mate's Mates row carries the automated mark and says its state beside its name, and under it that it is automated and its version, never a person as its owner; breaks: an automated Mate's row names whose it is.
 - SNM34 — A Mates row says only whether its Mate can work: one on a change, asked for an answer, working or with failed Work reads Running, a calm one with no agent signed in reads No agent signed in, and Not answering, Stopped and Work stopped · out of credit stand as on its menu row; breaks: a Mates row reads a change's phase, Needs you or Working.
 - SNM35 — A colleague's Mate named as its owner is called says its owner under its name on neither its Mates row nor its page, while one named otherwise says whose it is on both; breaks: a row names its Mate twice, as Jonah over Jonah’s.
 - SNM36 — A Mate's menu row says its state in place of its last message only where the Mate cannot answer at all — not answering, stopped, signed out, at its usage limit, its run broken off — and its last message wherever it can, on a change, asked for an answer, working or with failed Work; breaks: a Mate's menu row reads its change's step, Live in v0.1.0, Needs you or Working instead of what was last said
+- SNM37 — A Mate's page presses beside its cause only a fix the reader may press, and otherwise says who may fix it with no press; breaks: a Reader is offered Restart on a Mate whose work stopped, or is not told who fixes it
+- SNM38 — A verb the Mate's ⋯ holds now (HQ has not said, or a press runs) stays drawn and cannot be pressed, in its group: Stop, then Rename, Change face and Hand over, then Delete; breaks: Change face vanishes from the Mate's page while HQ has not said, or a held verb is pressable

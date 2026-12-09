@@ -76,10 +76,13 @@ function CardSpecimens() {
               <SampleCard variant="flush" />
             </div>
           </Specimen>
-          <Specimen label='variant="slot" size="md"' note="A place not filled yet">
+          <Specimen
+            label='variant="slot" size="md"'
+            note="Only where something can be added here; an empty list is a default card"
+          >
             <div className="w-full max-w-80">
               <Card size="md" variant="slot">
-                <EmptyState size="line">Nothing runs here yet.</EmptyState>
+                <EmptyState size="line">Add a Stage: another copy of Production.</EmptyState>
               </Card>
             </div>
           </Specimen>

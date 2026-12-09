@@ -1,18 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { ZeropsStopDetailPage } from "../components/zerops/PlacePage";
+import { placePageLocation } from "../components/settingsNext/settingsNext.logic";
 
+/** A place's old address: its page is the project settings' place page. */
 export const Route = createFileRoute("/_chat/group/$groupId/$projectId")({
-  component: () => {
-    const { groupId, projectId: environmentId } = Route.useParams();
-    // Keyed by the stop: another stop is another page, with none of this one's
-    // opened rows, shown releases or first-drawn time.
-    return (
-      <ZeropsStopDetailPage
-        groupId={groupId}
-        key={`${groupId}/${environmentId}`}
-        environmentId={environmentId}
-      />
-    );
+  beforeLoad: ({ params }) => {
+    throw redirect({ ...placePageLocation(params.groupId, params.projectId), replace: true });
   },
 });

@@ -15,7 +15,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { useProjection } from "~/zerops/accountData";
 
-import { githubName } from "../gitMirror.logic";
+import { githubName } from "@t3tools/client-runtime/zerops/repoState";
 
 /** One press held for a repository. */
 export interface HeldPress {

@@ -4,7 +4,7 @@ import { releaseCreationsFailed, releaseEndedEvents } from "../../zerops/release
 import { releaseFailure } from "../../zerops/releaseFacts.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
-import { productionPlace } from "./place/index.ts";
+import { productionPlaceOf } from "./place/productionPlace.ts";
 import { projectFlow } from "./projectFlow.ts";
 
 /** An application as the viewer may see its places. */
@@ -28,7 +28,7 @@ export const releasesEnded: Projection<ReleasesEndedKey, ReadonlyArray<ReleaseEn
     // The releases do not read HQ's address: only the flow's change links do.
     const flow = projectFlow.derive(read, { orgId, appId, hqAddress: undefined, viewer });
     if (flow?.releasesRead !== "answered") return NO_ENDS;
-    const production = productionPlace.derive(read, { orgId, appId });
+    const production = productionPlaceOf.derive(read, { orgId, appId });
     const reads = { environmentInputs: flow.environmentInputs, stalled: flow.release.stalled };
     return releaseEndedEvents({
       releases: flow.releases,

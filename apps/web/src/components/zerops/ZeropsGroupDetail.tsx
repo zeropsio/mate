@@ -1,11 +1,6 @@
-import { HqEnvironmentId } from "@t3tools/contracts";
-import {
-  NOT_READ_INVENTORY,
-  type HqNavigationRead,
-  type AppEnvironmentsRead,
-} from "@t3tools/client-runtime/data";
+import { NOT_READ_INVENTORY, type HqNavigationRead } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
-import { RuntimeStopPublicAccess } from "./StopPublicAccess";
+import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 /**
  * A project group's page, and one stop's, in place of the thread.
  *
@@ -26,11 +21,8 @@ import { RuntimeStopPublicAccess } from "./StopPublicAccess";
 import { StopReadAgain } from "./StopReadAgain";
 import { ProjectPagePill } from "./ProjectPagePill";
 import {
-  projectNameInApp,
-  readZeropsMembership,
   type CanonicalEnvironmentRow as EnvironmentRow,
   type GroupRowTone,
-  type ZeropsProject,
   firstDeployLine,
   firstDeployTone,
   stageFirstDeploy,
@@ -45,32 +37,19 @@ import { ChevronRightIcon } from "lucide-react";
 import { useCallback, useId, useMemo } from "react";
 
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
-import {
-  useAppsEnvironments,
-  useProjectFlows,
-  useStopDeploymentsShown,
-  type ZeropsProjectFlow,
-} from "~/zerops/projectFlows";
+import { useStopDeploymentsShown, type ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { ZeropsReadFailure } from "./ZeropsReadFailure";
 import { ZeropsHostedFrame } from "./landing/ZeropsHostedFrame";
-import { PageHeader } from "../ui/page-header";
-import { Crumbs, PageTrail, usePageTrail, type Crumb } from "./system";
-import { STATUS_BADGE_TONE, VerdictPanelWaiting } from "./primitives";
+import { Crumbs, usePageTrail } from "./system";
+import { STATUS_BADGE_TONE } from "./primitives";
 import { ZeropsChangeReview } from "./review/ZeropsChangeReview";
-import {
-  useHeldInventory,
-  useInventoryRead,
-  withheldProjectNotice,
-} from "~/zerops/inventoryContext";
-import { unreadFlowWords, type UnreadFlowWords } from "~/zerops/hqRead.logic";
+import { useInventoryRead, withheldProjectNotice } from "~/zerops/inventoryContext";
 import { Button, InlineButton } from "../ui/button";
-import { Loading } from "../ui/loading";
 import { Badge } from "~/components/ui/badge";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { stopRowSays } from "./place/place.logic";
 import { Text } from "~/components/ui/text";
-import { Section } from "~/components/ui/section";
 import { useProjectName } from "~/zerops/projectDoor";
 
 /** A stop's tone as a dot's. Neutral wears none: nothing has been deployed. */
@@ -140,135 +119,6 @@ export function useStageFirstDeploys(
   };
 }
 
-type RuntimeStopIdentity = {
-  readonly projectId: string;
-  readonly environmentId?: HqEnvironmentId;
-  readonly name: string;
-  readonly tier: "production" | "stage";
-};
-export function runtimeStopsOf(
-  groupId: string,
-  projects: ReadonlyArray<ZeropsProject>,
-  declared:
-    | ReadonlyArray<
-        Pick<
-          import("@t3tools/client-runtime/zerops/hq").CanonicalHqEnvironment,
-          "id" | "target" | "name" | "tier"
-        >
-      >
-    | undefined,
-): ReadonlyArray<RuntimeStopIdentity> {
-  const stops = new Map<string, RuntimeStopIdentity>();
-  for (const project of projects) {
-    const membership = readZeropsMembership(project);
-    if (membership.groupId !== groupId) continue;
-    if (membership.role !== "prod" && membership.role !== "stage" && membership.role !== "devstage")
-      continue;
-    stops.set(project.id, {
-      projectId: project.id,
-      name: projectNameInApp(project),
-      tier: membership.role === "prod" ? "production" : "stage",
-    });
-  }
-  if (declared !== undefined)
-    for (const stop of declared) {
-      if (stop.target.kind !== "zerops") continue;
-      stops.set(stop.target.projectId, {
-        projectId: stop.target.projectId,
-        environmentId: stop.id,
-        name: stop.name,
-        tier: stop.tier,
-      });
-    }
-  return [...stops.values()];
-}
-
-/**
- * The Mates of a group that are also its stage (`devstage`): HQ deploys nothing to them, their
- * agent does, and they stand for the stage in the *Environments* section.
- */
-export function useRuntimeStops(groupId: string): ReadonlyArray<RuntimeStopIdentity> {
-  const projects = useHeldInventory()?.projects ?? NOT_READ_INVENTORY.projects;
-  const declared = useAppsEnvironments(useMemo(() => [groupId], [groupId]))[groupId]?.environments;
-  return runtimeStopsOf(groupId, projects, declared);
-}
-
-/** Runtime remains readable when HQ's changes/release detail has not answered. */
-export function ZeropsRuntimeStops({
-  stops,
-  deployments,
-  onOpen,
-}: {
-  readonly stops: ReadonlyArray<{
-    readonly projectId: string;
-    readonly environmentId?: HqEnvironmentId;
-    readonly name: string;
-    readonly tier: "production" | "stage";
-  }>;
-  readonly deployments: ReadonlyMap<string, Shown<Deployment>> | undefined;
-  readonly onOpen?: (projectId: string) => void;
-}) {
-  if (stops.length === 0) return null;
-  return (
-    <Section title="Environments">
-      <ul className="flex flex-col gap-3">
-        {stops.map((stop) => {
-          const view = stopView({
-            deployment: deployments?.get(stop.projectId) ?? UNREAD_DEPLOYMENT,
-            row: undefined,
-            nowMs: 0,
-          });
-          const says = stopRowSays(stop.tier, view);
-          const words = (
-            <>
-              <span className="text-body font-medium">
-                {environmentTitle(stop.tier, stop.name)}
-              </span>
-              {says.version === undefined ? null : (
-                <span className="font-mono text-caption text-muted-foreground tabular-nums">
-                  {says.version}
-                </span>
-              )}
-              <Badge
-                dot
-                tone={
-                  STATUS_BADGE_TONE[
-                    says.tone === undefined ? "off" : (STOP_DOT_TONE[says.tone] ?? "off")
-                  ]
-                }
-              >
-                {says.word}
-              </Badge>
-            </>
-          );
-          return (
-            <li className="flex min-w-0 flex-col gap-2" key={stop.projectId}>
-              <div className="flex min-w-0 items-center gap-3">
-                {onOpen === undefined ? (
-                  <span className="flex min-w-0 items-center gap-3">{words}</span>
-                ) : (
-                  <Button
-                    className="-ms-3 min-w-0"
-                    onClick={() => onOpen(stop.environmentId ?? stop.projectId)}
-                    variant="ghost"
-                  >
-                    <span className="flex min-w-0 items-center gap-3">{words}</span>
-                  </Button>
-                )}
-                <StopReadAgain projectId={stop.projectId} />
-              </div>
-              <RuntimeStopPublicAccess projectId={stop.projectId} />
-            </li>
-          );
-        })}
-      </ul>
-    </Section>
-  );
-}
-export const NO_ROUTE_ENVIRONMENTS = Atom.make<AppEnvironmentsRead>({
-  environments: undefined,
-  unread: [],
-});
 export const NO_ROUTE_NAVIGATION = Atom.make<HqNavigationRead>({
   structure: null,
   organization: null,
@@ -314,7 +164,7 @@ export function ZeropsChangeDetailPage({
   return (
     // The trail heads the review's title, as a project's page heads its own: no bar of its own
     // over it, which in the panel stood a second strip under the panel's tabs.
-    <ZeropsHostedFrame {...(pill === undefined ? { bar: false } : { pill })} width="column">
+    <ChangePageFrame pill={pill}>
       <ZeropsChangeReview
         frame="page"
         trail={<Crumbs trail={trail} />}
@@ -322,6 +172,24 @@ export function ZeropsChangeDetailPage({
         target={{ kind: "change", groupId, repository, number }}
         titleId={titleId}
       />
+    </ChangePageFrame>
+  );
+}
+
+/**
+ * A change page's frame, a column under the project's pill, or under none in a conversation's
+ * panel; the change design page draws its page states in it.
+ */
+export function ChangePageFrame({
+  pill,
+  children,
+}: {
+  readonly pill?: React.ReactNode;
+  readonly children: React.ReactNode;
+}) {
+  return (
+    <ZeropsHostedFrame {...(pill === undefined ? { bar: false } : { pill })} width="column">
+      {children}
     </ZeropsHostedFrame>
   );
 }
@@ -375,10 +243,7 @@ function GitStopLine({
       <InlineButton
         data-zerops-environment-id={environment.id}
         onClick={() => {
-          void navigate({
-            to: "/group/$groupId/$projectId",
-            params: { groupId, projectId: environment.id },
-          });
+          void navigate(placePageLocation(groupId, environment.id));
         }}
         tone="plain"
       >
@@ -426,10 +291,7 @@ function ZeropsStopLine({
       : firstDeployTone(firstDeploy);
   const title = environmentTitle(environment.tier, environment.name);
   const open = useCallback(() => {
-    void navigate({
-      to: "/group/$groupId/$projectId",
-      params: { groupId, projectId: environment.id },
-    });
+    void navigate(placePageLocation(groupId, environment.id));
   }, [environment.id, groupId, navigate]);
   if (notice !== null) {
     return (
@@ -493,100 +355,11 @@ function ZeropsStopLine({
   );
 }
 
-/**
- * A detail page whose flow is not read yet: `standIn`, in the box of what the page opens with, while
- * the app reads it, and its own words where nothing will (`unreadFlowWords`) — HQ is unavailable,
- * a project not here any more or not the viewer's in Zerops, or reads that failed.
- */
-export function UnreadDetail({
-  groupId,
-  standIn,
-}: {
-  readonly groupId: string;
-  readonly standIn: React.ReactNode;
-}) {
-  const flows = useProjectFlows(useMemo(() => [groupId], [groupId]));
-  const words = unreadFlowWords({
-    failure: flows.readFailure,
-    groupsRead: flows.groupsRead,
-    groupKnown: flows.knownGroups.has(groupId),
-  });
-  if (words !== null) return <UnreadNote words={words} />;
-  return standIn;
-}
-
-/** An environment's page opens with its verdict: its panel's box stands in while it is read. */
-export function StopVerdictStandIn() {
-  return (
-    <Loading label="This environment">
-      <VerdictPanelWaiting />
-    </Loading>
-  );
-}
-
-/**
- * A place's page: its header (`PageHeader`: the trail above, the title with its state line beside
- * it, the page's verbs at the line's end), then its sections. The trail sits in the page, above the
- * title, so the frame draws no bar of its own.
- */
-export function DetailShell({
-  pill,
-  trail,
-  title,
-  titleTag,
-  summary,
-  actions,
-  children,
-}: {
-  /** The project's pill over the page (`ProjectPagePill`). */
-  readonly pill?: React.ReactNode;
-  /** Where this page sits, outermost first (`usePageTrail`). */
-  readonly trail: ReadonlyArray<Crumb>;
-  /** Undefined while the name is not read: its line is held, with no placeholder in it. */
-  readonly title: string | undefined;
-  /** What kind of thing the page is about, as a pill trailing its name. */
-  readonly titleTag?: React.ReactNode;
-  /** Beside the title: the place's state line. */
-  readonly summary?: React.ReactNode;
-  /** The verbs this page carries, at the title line's end. */
-  readonly actions?: React.ReactNode;
-  readonly children: React.ReactNode;
-}) {
-  return (
-    // The project page's width: the trail and the title stay put going between them.
-    // With a pill it stands in the bar's place; without one the trail in the page is the top.
-    <ZeropsHostedFrame {...(pill === undefined ? { bar: false } : { pill })} width="page">
-      {/* The frame's rhythm spaces the header and every block after it, as on the project page. */}
-      <PageHeader
-        actions={actions}
-        summary={summary}
-        tag={titleTag}
-        title={title}
-        trail={<PageTrail trail={trail} />}
-      />
-      {children}
-    </ZeropsHostedFrame>
-  );
-}
-
 export function Note({ children }: { readonly children: React.ReactNode }) {
   return (
     <Text render={<p />} variant="description">
       {children}
     </Text>
-  );
-}
-
-/** What a page says in place of a project it cannot read (`unreadFlowWords`). */
-export function UnreadNote({ words }: { readonly words: UnreadFlowWords }) {
-  if (typeof words === "string") return <Note>{words}</Note>;
-  return (
-    <div className="flex flex-col gap-0.5">
-      <Text render={<p />} variant="heading">
-        {words.title}
-      </Text>
-      <Note>{words.why}</Note>
-    </div>
   );
 }
 

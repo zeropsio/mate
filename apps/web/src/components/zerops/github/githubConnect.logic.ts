@@ -17,7 +17,11 @@ import type {
 } from "~/zerops/useGitMirrorApps";
 
 import { APP_NAME_MAX, defaultAppName } from "../../settings/automationSettings.logic";
-import { githubName, mirrorDivergedSince, remoteGithubAppId } from "../gitMirror.logic";
+import {
+  githubName,
+  mirrorDivergedSince,
+  remoteGithubAppId,
+} from "@t3tools/client-runtime/zerops/repoState";
 
 /** A repository's name, its `owner/` aside, lowercased: what "named like the code" compares. */
 const nameOf = (fullName: string) => fullName.split("/")[1]?.toLowerCase();

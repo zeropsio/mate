@@ -30,12 +30,8 @@ const PAGES: ReadonlyArray<{ readonly id: string; readonly icon: ReactNode }> = 
   { id: "Agents", icon: <BotIcon /> },
 ];
 const COUNTS = ["3", "5", "8"] as const;
-/** What the strip does once the names no longer fit: icons for tabs with one, ⋯ for tabs without. */
-const FOLDS = variantsOf<NonNullable<ComponentProps<typeof TabStrip>["fold"]>>({
-  icons: true,
-  menu: true,
-});
-/** The strip's room, in rem: past what its names fit, the other tabs fold to their icons, or with fold="menu" the last ones move into ⋯. */
+const MARK = { tone: "danger", label: "Something here failed" } as const;
+/** The strip's room, in rem: past what its names fit, the other tabs fold to their icons. */
 const WIDTHS = {
   "20": "flex h-10 w-80 items-center border border-border bg-background px-2",
   "30": "flex h-10 w-[30rem] items-center border border-border bg-background px-2",
@@ -49,17 +45,15 @@ function Strip({
   width,
   action,
   underline,
-  fold,
+  mark,
 }: {
   readonly size: (typeof SIZES)[number];
   readonly count: (typeof COUNTS)[number];
   readonly width: keyof typeof WIDTHS;
   readonly action: boolean;
   readonly underline: boolean;
-  readonly fold: (typeof FOLDS)[number];
+  readonly mark: boolean;
 }) {
-  // A strip that folds into ⋯ is one of tabs with no icon.
-  const withIcon = fold === "icons";
   const pages = PAGES.slice(0, Number(count));
   const [active, setActive] = useState<string>("Vault");
   return (
@@ -73,20 +67,20 @@ function Strip({
           ) : undefined
         }
         activeId={active}
-        fold={fold}
-        items={pages.map(({ id, icon }) => ({ id, label: id, icon: withIcon ? icon : undefined }))}
+        items={pages.map(({ id, icon }) => ({ id, label: id, icon }))}
         onSelect={setActive}
       >
         {pages.map(({ id, icon }) => (
           <Tab
             active={id === active}
             key={id}
+            mark={mark && id === "Code" ? MARK : undefined}
             size={size}
             tabId={id}
             underline={underline ? "var(--color-status-busy)" : undefined}
           >
             <TabPress onClick={() => setActive(id)}>
-              {withIcon ? icon : null}
+              {icon}
               <TabLabel>{id}</TabLabel>
             </TabPress>
           </Tab>
@@ -106,30 +100,25 @@ export default definePlayground({
     width: { kind: "enum", options: WIDTH_IDS, note: "the strip's room, in rem" },
     action: { kind: "boolean", note: "a press after the tabs that never scrolls away" },
     underline: { kind: "boolean", note: "a colored line below the name of the selected tab" },
-    fold: {
-      kind: "enum",
-      options: FOLDS,
-      note: "icons: the others fold to their icons; menu: tabs with no icon, the last ones but the open one move into ⋯",
-    },
+    mark: { kind: "boolean", note: "a dot on Code: something inside failed; kept when it folds" },
   },
-  initial: { size: "sm", count: "8", width: "30", action: true, underline: false, fold: "icons" },
-  render: ({ size, count, width, action, underline, fold }) => (
+  initial: { size: "sm", count: "8", width: "30", action: true, underline: false, mark: false },
+  render: ({ size, count, width, action, underline, mark }) => (
     <Strip
       action={action}
       count={count}
-      fold={fold}
       key={count}
+      mark={mark}
       size={size}
       underline={underline}
       width={width}
     />
   ),
-  jsx: ({ size, action, underline, fold }) =>
+  jsx: ({ size, action, underline, mark }) =>
     jsxElement(
       "TabStrip",
       {
         activeId: "Vault",
-        fold,
         items: jsxCode("pages"),
         onSelect: jsxCode("setActive"),
         action: action
@@ -143,20 +132,18 @@ export default definePlayground({
           tabId: jsxCode("page.id"),
           size,
           underline: underline ? "var(--color-status-busy)" : undefined,
+          mark: mark ? jsxCode('{ tone: "danger", label: "Something here failed" }') : undefined,
         },
-        fold === "menu"
-          ? "<TabPress>\n  <TabLabel>{page.label}</TabLabel>\n</TabPress>"
-          : "<TabPress>\n  {page.icon}\n  <TabLabel>{page.label}</TabLabel>\n</TabPress>",
+        "<TabPress>\n  {page.icon}\n  <TabLabel>{page.label}</TabLabel>\n</TabPress>",
         { size: "sm" },
       ),
-      { fold: "icons" },
     ),
   usage: {
     do: [
       "Use sm for a panel's pages and md for a page's own views.",
       "Give every tab an icon and its name in TabLabel: past the strip's room the others fold to their icons by themselves.",
       "Put the add press in action: it stays in reach however many tabs are open.",
-      "Give tabs with no icon (a page's fixed tabs) fold=\"menu\": past the strip's room the last ones but the open one move into ⋯.",
+      "Give a tab a mark when something inside it needs a person: its dot stays when the tab folds to its icon.",
     ],
     dont: [
       "Wrap the strip to a second line: it scrolls, and the cut-off ones go to N more.",

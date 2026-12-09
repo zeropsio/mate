@@ -15,6 +15,7 @@ import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 
 import type { ZeropsMenuEntry } from "../ZeropsProjectMenu";
 import { ZeropsProjectRenameMenu } from "../ZeropsProjectRenameMenu";
+import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 
 /** What production's verbs on a card's ··· need (`productionVerbs`). */
 export interface CardProductionVerbs {
@@ -73,10 +74,7 @@ export function CardGroupMenu({
                   id: "production-history",
                   label: "Production history",
                   onSelect: () => {
-                    void navigate({
-                      to: "/group/$groupId/$projectId",
-                      params: { groupId, projectId: production.projectId },
-                    });
+                    void navigate(placePageLocation(groupId, production.projectId));
                   },
                 },
               ]

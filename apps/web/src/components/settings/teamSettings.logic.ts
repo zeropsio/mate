@@ -27,7 +27,7 @@ import {
 import { asOrgRole, ZEROPS_ACTIVE_MEMBER_STATUS } from "@t3tools/shared/zeropsRoles";
 
 import { memberPicture } from "@t3tools/client-runtime/zerops/memberPicture";
-import { UNREADABLE } from "../zerops/projects/projectPeople.logic";
+import { UNREADABLE } from "@t3tools/client-runtime/zerops/projectPeople";
 
 /** Where a person's grant leads: a Mate project, or a Zerops project outside any. */
 export interface TeamPlace {

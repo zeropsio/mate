@@ -34,7 +34,7 @@ import {
   type ProjectPeopleInput,
   type ProjectPeopleView,
   type ProjectPerson,
-} from "./projectPeople.logic";
+} from "@t3tools/client-runtime/zerops/projectPeople";
 
 /** The project being made, as the draft's one project. */
 const DRAFT_PROJECT = "new-project";

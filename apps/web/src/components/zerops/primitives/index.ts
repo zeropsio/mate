@@ -12,6 +12,7 @@ export type {
   FaceClusterGround,
   FaceClusterSize,
 } from "./FaceCluster";
+export { MateCard, MateGrid } from "./MateCard";
 export { MateFace, MateFaceAsMark } from "./MateFace";
 export type { MateFaceProps, MateFaceSize } from "./MateFace";
 export { VerdictPanel, VerdictPanelWaiting } from "./VerdictPanel";

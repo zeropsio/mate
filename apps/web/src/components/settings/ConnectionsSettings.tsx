@@ -6,9 +6,10 @@ import {
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "~/zerops/ZeropsAccountData";
-import { ProductionRemoval } from "../zerops/GitStopDetail";
+import { ProductionRemoval } from "../zerops/ProductionRemoval";
 import { Link } from "@tanstack/react-router";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
+import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 
 const NONE = Atom.make(null);
 const UNREAD_PLACES = Atom.make<ProjectPlacesRead>({ read: "unread", places: [], delivered: [] });
@@ -58,10 +59,7 @@ function ApplicationEnvironments({
     place.kind === "dev" ? null : (
       <div className="max-sm:px-3 max-sm:text-body" key={place.environmentId}>
         <h3>
-          <Link
-            params={{ groupId: appId, projectId: place.environmentId }}
-            to="/group/$groupId/$projectId"
-          >
+          <Link {...placePageLocation(appId, place.environmentId)}>
             {`${appName} · ${environmentTitle(place.kind, place.name)}`}
           </Link>
         </h3>

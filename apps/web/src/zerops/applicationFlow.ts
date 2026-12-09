@@ -15,7 +15,16 @@ import {
   type ApplicationFlowKey,
   type Projection,
 } from "@t3tools/client-runtime/data";
-import { placeLine, type PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
+import {
+  placeLine,
+  placeRows,
+  projectStep,
+  projectTabMarks,
+  type PlaceLineRead,
+  type PlaceRowsRead,
+  type ProjectStepRead,
+  type ProjectTabMarks,
+} from "@t3tools/client-runtime/data/projections/place";
 import {
   projectSites,
   type ProjectSitesRead,
@@ -95,6 +104,31 @@ export const UNREAD_PLACE_LINE: PlaceLineRead = {
  * account shows: what its stops name to read is held while a surface draws them.
  */
 export const placeLineAtom = applicationAtom(placeLine, UNREAD_PLACE_LINE, "place-line");
+
+/** The rows of an application nobody has read: reading, no row. */
+const UNREAD_PLACE_ROWS: PlaceRowsRead = { read: "reading", rows: [], failed: false };
+
+/**
+ * One application's places as rows in one grammar (`placeRows`), in the organization the mounted
+ * account shows: what its stops name to read is held while a surface draws them.
+ */
+export const placeRowsAtom = applicationAtom(placeRows, UNREAD_PLACE_ROWS, "place-rows");
+
+const UNREAD_TAB_MARKS: ProjectTabMarks = { places: undefined };
+
+/** Which of one application's page tabs hold something that needs a person (`projectTabMarks`). */
+export const projectTabMarksAtom = applicationAtom(
+  projectTabMarks,
+  UNREAD_TAB_MARKS,
+  "project-tab-marks",
+);
+
+/** One application's next step on its page (`projectStep`); held until its reads answer. */
+export const projectStepAtom = applicationAtom(
+  projectStep,
+  { kind: "reading" } satisfies ProjectStepRead,
+  "project-step",
+);
 
 /** Every application's place lines in the organization shown, by application id (`placeLineAtom`). */
 export const shownPlaceLinesAtom = Atom.make(

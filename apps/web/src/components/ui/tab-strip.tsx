@@ -4,7 +4,7 @@ import { DRAG_REGION_CLASS_NAME } from "~/lib/windowControlsOverlay";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
-import { ChevronDownIcon, EllipsisIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 import {
   createContext,
   useContext,
@@ -19,9 +19,10 @@ import {
 import { cn } from "~/lib/utils";
 
 import { Button } from "./button";
+import { Dot } from "./dot";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./menu";
 import { ScrollArea } from "./scroll-area";
-import { hiddenTabsLabel, tabsCompact, tabsIntoMenu, tabsOutOfView } from "./tabStrip.logic";
+import { hiddenTabsLabel, tabsCompact, tabsOutOfView } from "./tabStrip.logic";
 
 /** A tab as the overflow menu lists it once the strip's edges cut it off. */
 interface TabStripItem {
@@ -42,12 +43,6 @@ interface TabStripProps {
   readonly children: ReactNode;
   /** The strip doubles as the window's drag region (a desktop title bar). */
   readonly dragRegion?: boolean;
-  /**
-   * What the strip does once every name no longer fits: `icons` folds the tabs but the open one to
-   * their icons; `menu`, for tabs with no icon, moves the last ones but the open one into a ⋯ menu
-   * (`tabsIntoMenu`), which needs `onSelect`.
-   */
-  readonly fold?: "icons" | "menu";
 }
 
 /** Whether the strip folds the tabs other than the open one to their icons (`tabsCompact`). */
@@ -55,9 +50,6 @@ const TabStripCompactContext = createContext(false);
 
 /** Whether this tab shows only its icon: the strip folds, and it is not the open one. */
 const TabFoldedContext = createContext(false);
-
-/** The tabs a strip that folds into its ⋯ menu lists there instead of drawing them. */
-const TabsInMenuContext = createContext<ReadonlyArray<string>>([]);
 
 /**
  * Inside a `Tab`: whether it shows only its icon, its name left to a tooltip or a screen reader.
@@ -77,28 +69,17 @@ function revealTab(list: HTMLElement | null, activeId: string | null) {
 
 /**
  * A row of tabs that scrolls sideways when there are more than its room holds. Once every name no
- * longer fits, the tabs other than the open one fold to their icons, their names in tooltips, or,
- * with `fold="menu"`, the last ones but the open one move into a ⋯ menu.
+ * longer fits, the tabs other than the open one fold to their icons, their names in tooltips.
  * With `onSelect`, remaining hidden tabs are listed in a "N more" menu. The menu and action stand
  * outside the scroll. The open tab stays in view when it changes or the strip's room changes.
  */
-function TabStrip({
-  items,
-  activeId,
-  onSelect,
-  action,
-  children,
-  dragRegion,
-  fold = "icons",
-}: TabStripProps) {
+function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: TabStripProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const actionRef = useRef<HTMLSpanElement | null>(null);
   const [hiddenIds, setHiddenIds] = useState<readonly string[]>([]);
   const [compact, setCompact] = useState(false);
-  const [inMenu, setInMenu] = useState<readonly string[]>([]);
-  const intoMenu = fold === "menu" && onSelect !== undefined;
-  const hasOverflowMenu = onSelect !== undefined && !intoMenu;
+  const hasOverflowMenu = onSelect !== undefined;
   const revealActive = useEffectEvent(() => revealTab(listRef.current, activeId));
   /** Each tab's width as last measured with its name shown: a folded tab keeps its named width. */
   const namedWidths = useRef(new Map<string, number>());
@@ -119,7 +100,7 @@ function TabStrip({
     const foldTabs = () => {
       const tabs = Array.from(viewport.querySelectorAll<HTMLElement>("[data-tab-id]"));
       for (const tab of tabs) {
-        if (tab.dataset.tabCompact !== "true" && !tab.hidden) {
+        if (tab.dataset.tabCompact !== "true") {
           namedWidths.current.set(tab.dataset.tabId ?? "", tab.getBoundingClientRect().width);
         }
       }
@@ -127,24 +108,7 @@ function TabStrip({
       const actionWidth = actionRef.current?.getBoundingClientRect().width ?? 0;
       const room = root - (actionRef.current === null ? 0 : actionWidth + TAB_STRIP_GAP);
       const widths = tabs.map((tab) => namedWidths.current.get(tab.dataset.tabId ?? "") ?? 0);
-      if (!intoMenu) {
-        setCompact(tabsCompact({ room, widths }));
-        return;
-      }
-      const next = tabsIntoMenu({
-        tabs: tabs.map((tab, index) => ({
-          id: tab.dataset.tabId ?? "",
-          width: widths[index] ?? 0,
-        })),
-        activeId,
-        room,
-        more: TAB_STRIP_MORE + TAB_STRIP_GAP,
-      });
-      setInMenu((current) =>
-        current.length === next.length && current.every((id, index) => id === next[index])
-          ? current
-          : next,
-      );
+      setCompact(tabsCompact({ room, widths }));
     };
     const measure = () => {
       const next = tabsOutOfView(
@@ -175,84 +139,71 @@ function TabStrip({
       observer.disconnect();
       viewport.removeEventListener("scroll", measure);
     };
-  }, [hasOverflowMenu, intoMenu, activeId]);
+  }, [hasOverflowMenu, activeId]);
 
-  const hidden = items.filter((item) => (intoMenu ? inMenu : hiddenIds).includes(item.id));
+  const hidden = items.filter((item) => hiddenIds.includes(item.id));
   return (
     <TabStripCompactContext.Provider value={compact}>
-      <TabsInMenuContext value={intoMenu ? inMenu : NO_TABS}>
-        <div className="flex min-w-0 flex-1 items-center gap-1" data-slot="tab-strip" ref={rootRef}>
-          <ScrollArea
-            className={cn("w-auto min-w-0", dragRegion && DRAG_REGION_CLASS_NAME)}
-            data-slot="tab-strip-list"
-            hideScrollbars
-            radius="none"
-            ref={listRef}
-            scrollFade
-          >
-            <div className="flex h-full w-max min-w-full items-center gap-1">{children}</div>
-          </ScrollArea>
-          <div
-            className={cn(
-              "flex flex-auto shrink-0 items-center gap-1",
-              dragRegion && DRAG_REGION_CLASS_NAME,
-            )}
-            data-slot="tab-strip-end"
-          >
-            {action === undefined || action === null ? null : (
-              <span
-                className="flex shrink-0 items-center"
-                data-slot="tab-strip-action"
-                ref={actionRef}
+      <div className="flex min-w-0 flex-1 items-center gap-1" data-slot="tab-strip" ref={rootRef}>
+        <ScrollArea
+          className={cn("w-auto min-w-0", dragRegion && DRAG_REGION_CLASS_NAME)}
+          data-slot="tab-strip-list"
+          hideScrollbars
+          radius="none"
+          ref={listRef}
+          scrollFade
+        >
+          <div className="flex h-full w-max min-w-full items-center gap-1">{children}</div>
+        </ScrollArea>
+        <div
+          className={cn(
+            "flex flex-auto shrink-0 items-center gap-1",
+            dragRegion && DRAG_REGION_CLASS_NAME,
+          )}
+          data-slot="tab-strip-end"
+        >
+          {action === undefined || action === null ? null : (
+            <span
+              className="flex shrink-0 items-center"
+              data-slot="tab-strip-action"
+              ref={actionRef}
+            >
+              {action}
+            </span>
+          )}
+          {onSelect !== undefined && hidden.length > 0 ? (
+            <Menu>
+              <MenuTrigger
+                render={
+                  <Button
+                    aria-label={hiddenTabsLabel(hidden.length)}
+                    data-slot="tab-strip-more"
+                    size="sm"
+                    variant="ghost"
+                  />
+                }
               >
-                {action}
-              </span>
-            )}
-            {onSelect !== undefined && hidden.length > 0 ? (
-              <Menu>
-                <MenuTrigger
-                  render={
-                    <Button
-                      aria-label={hiddenTabsLabel(hidden.length)}
-                      data-slot="tab-strip-more"
-                      size={intoMenu ? "icon-sm" : "sm"}
-                      variant="ghost"
-                    />
-                  }
-                >
-                  {intoMenu ? (
-                    <EllipsisIcon aria-hidden="true" />
-                  ) : (
-                    <>
-                      {`${hidden.length} more`}
-                      <ChevronDownIcon aria-hidden="true" />
-                    </>
-                  )}
-                </MenuTrigger>
-                <MenuPopup align="end" side="bottom" sideOffset={6}>
-                  {hidden.map((item) => (
-                    <MenuItem key={item.id} onClick={() => onSelect(item.id)}>
-                      {item.icon}
-                      {item.label}
-                    </MenuItem>
-                  ))}
-                </MenuPopup>
-              </Menu>
-            ) : null}
-          </div>
+                {`${hidden.length} more`}
+                <ChevronDownIcon aria-hidden="true" />
+              </MenuTrigger>
+              <MenuPopup align="end" side="bottom" sideOffset={6}>
+                {hidden.map((item) => (
+                  <MenuItem key={item.id} onClick={() => onSelect(item.id)}>
+                    {item.icon}
+                    {item.label}
+                  </MenuItem>
+                ))}
+              </MenuPopup>
+            </Menu>
+          ) : null}
         </div>
-      </TabsInMenuContext>
+      </div>
     </TabStripCompactContext.Provider>
   );
 }
 
-const NO_TABS: ReadonlyArray<string> = [];
-
 /** The room between the strip's tabs and its action (`gap-1`). */
 const TAB_STRIP_GAP = 4;
-
-/** The ⋯ press's width (`icon-sm`). */
-const TAB_STRIP_MORE = 28;
 
 const tabVariants = cva(
   "group/tab flex shrink-0 cursor-pointer items-center gap-1 rounded-control text-caption outline-none focus-visible:ring-2 focus-visible:ring-ring has-[[data-slot=tab-press]:focus-visible]:ring-2 has-[[data-slot=tab-press]:focus-visible]:ring-ring",
@@ -281,6 +232,11 @@ interface TabProps
   readonly active: boolean;
   /** A theme color for the selected tab's underline treatment. */
   readonly underline?: CSSProperties["color"];
+  /**
+   * Something inside needs a person: a dot of its tone after the tab's face, named for a screen
+   * reader. A tab folded to its icon keeps it.
+   */
+  readonly mark?: { readonly tone: "danger" | "warning"; readonly label: string } | undefined;
 }
 
 /**
@@ -296,14 +252,13 @@ function Tab({
   active,
   size,
   underline,
+  mark,
   style,
   children,
   ...props
 }: TabProps) {
   const folded = useContext(TabStripCompactContext) && !active;
-  const inMenu = useContext(TabsInMenuContext).includes(tabId);
   const defaultProps = {
-    hidden: inMenu,
     className: cn(
       tabVariants({ size, underlined: active && underline !== undefined }),
       active
@@ -321,7 +276,14 @@ function Tab({
       underline === undefined
         ? style
         : ({ ...style, "--tab-underline": underline } as CSSProperties),
-    children: <TabFoldedContext value={folded}>{children}</TabFoldedContext>,
+    children: (
+      <TabFoldedContext value={folded}>
+        {children}
+        {mark === undefined ? null : (
+          <Dot aria-label={mark.label} role="img" size="sm" tone={mark.tone} />
+        )}
+      </TabFoldedContext>
+    ),
   };
   return useRender({
     defaultTagName: "div",

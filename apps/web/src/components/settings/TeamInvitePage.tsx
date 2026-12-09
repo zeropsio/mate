@@ -25,7 +25,7 @@ import { Label } from "../ui/label";
 import { PageHeader } from "../ui/page-header";
 import { RadioCard, RadioGroup } from "../ui/radio-group";
 import { Row } from "../ui/row";
-import { ACCESS_LEVEL_LINES } from "../zerops/projects/projectPeople.logic";
+import { ACCESS_LEVEL_LINES } from "@t3tools/client-runtime/zerops/projectPeople";
 import { noteInvitationSent } from "./invitationSent";
 import { SettingsPageContainer } from "./settingsLayout";
 import { TeamRoleEditor } from "./TeamRoleEditor";

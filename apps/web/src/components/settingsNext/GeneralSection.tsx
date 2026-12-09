@@ -3,15 +3,17 @@ import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { List } from "~/components/ui/list";
 import { Row } from "~/components/ui/row";
+import { Section } from "~/components/ui/section";
 import { Skeleton } from "~/components/ui/skeleton";
-import { Text } from "~/components/ui/text";
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 import { ZeropsRenameProjectDialog } from "~/components/zerops/ZeropsRenameProjectDialog";
 
-import type { projectPageHeader } from "./settingsNext.logic";
-
-/** The project itself: its name, renamed here, and at the foot the way to delete it. */
+/**
+ * The project itself: its name with Rename…, and Delete project…, each as the organization offers
+ * it (`rename_app`, `delete_app`); to anyone offered neither, who may.
+ */
 export function GeneralSection({
   groupId,
   name,
@@ -20,48 +22,68 @@ export function GeneralSection({
   readonly groupId: string;
   /** HQ's name of the application; absent while unread. */
   readonly name: string | undefined;
-  readonly actions: ReturnType<typeof projectPageHeader>["actions"];
+  readonly actions: ReadonlyArray<"rename" | "delete">;
 }) {
   const [renaming, setRenaming] = useState(false);
   return (
     <div className={PAGE_TAB_BODY} data-settings-general="">
-      <Card size="rows">
-        <Row
-          size="sm"
-          title={<Text variant="heading">Name</Text>}
-          line={name ?? <Skeleton className="h-2.5 w-36 max-w-full" surface="card" />}
-          controlStays
-          control={
-            actions.includes("rename") ? (
-              <Button
-                disabled={name === undefined}
-                onClick={() => setRenaming(true)}
+      <Section title="Project">
+        <Card size="rows">
+          <List>
+            <Row
+              control={
+                actions.includes("rename") ? (
+                  <Button
+                    disabled={name === undefined}
+                    onClick={() => setRenaming(true)}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    Rename…
+                  </Button>
+                ) : undefined
+              }
+              controlStays
+              line={
+                actions.length === 0 ? "Only an Owner or Admin renames or deletes it" : undefined
+              }
+              lineWraps
+              size="sm"
+              title={
+                name === undefined ? (
+                  <Skeleton className="h-2.5 w-36 max-w-full" surface="card" />
+                ) : (
+                  name
+                )
+              }
+            />
+            {actions.includes("delete") ? (
+              <Row
+                control={
+                  <Button
+                    render={
+                      <Link
+                        params={{ projectKey: groupId }}
+                        search={{}}
+                        to="/projects/$projectKey/delete"
+                      />
+                    }
+                    size="sm"
+                    variant="destructive-ghost"
+                  >
+                    Delete project…
+                  </Button>
+                }
+                controlStays
+                line="Its places, Mates and code go with it"
+                lineWraps
                 size="sm"
-                variant="secondary"
-              >
-                Rename…
-              </Button>
-            ) : undefined
-          }
-        />
-      </Card>
-      {actions.includes("delete") ? (
-        <div>
-          <Button
-            render={
-              <Link
-                params={{ projectKey: groupId }}
-                search={{}}
-                to="/projects/$projectKey/delete"
+                title="Delete"
               />
-            }
-            size="sm"
-            variant="destructive-ghost"
-          >
-            Delete project…
-          </Button>
-        </div>
-      ) : null}
+            ) : null}
+          </List>
+        </Card>
+      </Section>
       {renaming && name !== undefined ? (
         <ZeropsRenameProjectDialog groupId={groupId} onClose={() => setRenaming(false)} />
       ) : null}

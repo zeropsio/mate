@@ -43,7 +43,7 @@ import { crewOfDraft } from "@t3tools/client-runtime/zerops/crew/crewWork";
 import { crewRunsIn, type CrewRunHere } from "@t3tools/client-runtime/zerops/crew/crews";
 import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { zeropsFeeds } from "../../state/zerops";
-import { useAccountEnvironments } from "../accountEnvironments";
+import { useAccountEnvironments, useMateHeld } from "../accountEnvironments";
 
 export interface CrewRead {
   readonly status: CrewStatus | null;
@@ -251,9 +251,12 @@ const crewsOfMateAtom = Atom.family((environmentId: EnvironmentId) =>
 
 /**
  * The Mate's crews in their order, each read from its own feed and joined to the environment's
- * thread shells; a Mate with none yet has its first, to set up.
+ * thread shells; a Mate with none yet has its first, to set up. The feed is the Mate's own, so
+ * reading it holds the Mate connected: a surface off its conversation (the pill) would otherwise
+ * wait on crews nobody reads.
  */
 export function useCrewsOfMate(environmentId: EnvironmentId | null): ReadonlyArray<CrewOfMate> {
+  useMateHeld(environmentId);
   const reads = useAtomValue(
     environmentId === null ? NO_CREWS_OF_MATE : crewsOfMateAtom(environmentId),
   );

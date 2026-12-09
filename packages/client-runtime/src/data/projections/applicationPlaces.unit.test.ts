@@ -580,7 +580,7 @@ it("PJ284: A Zerops project is a Stage or the Production only as the HQ environm
   expect([production(inMate), production(outside)]).toEqual(["prod", undefined]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/index.ts | key: zerops ?? environment.id, → key: environment.id,
+// witness: packages/client-runtime/src/data/projections/place/placeAnswers.ts | key: zerops ?? environment.id, → key: environment.id,
 it("PJ285: A place and its pages open by its Zerops project, the id every door that opens them knows, while HQ's environment id differs, and by HQ's id where it has no Zerops project; breaks: on production every place's Addresses and Vault page reads forever", () => {
   // HQ mints its environment ids apart from the Zerops project ids (`gen_random_uuid()`).
   const app = {

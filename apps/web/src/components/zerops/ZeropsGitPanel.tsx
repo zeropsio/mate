@@ -41,7 +41,7 @@ import { InlineButton } from "~/components/ui/button";
 import { FailureDetails } from "~/components/ui/failure";
 import { Spinner } from "~/components/ui/spinner";
 import { cn } from "~/lib/utils";
-import type { RepoState } from "./gitMirror.logic";
+import type { RepoState } from "@t3tools/client-runtime/zerops/repoState";
 import { WORK_AWAITS_REPOSITORY, type GitWorkRow } from "./matePanels.logic";
 import { possessive } from "./MatePanelPlaces.logic";
 import { MateProjectCard, type MatePanelProject } from "./MatePanelPlaces";

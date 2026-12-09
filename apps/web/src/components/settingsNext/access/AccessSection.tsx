@@ -1,6 +1,6 @@
 import type { ProjectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import { projectAccessOf } from "@t3tools/client-runtime/data/projectAccess";
 import {
-  projectOffers,
   settingsAccess,
   type SettingsAccessKey,
   type SettingsAccessRead,
@@ -22,25 +22,21 @@ import {
   cellChange,
   type AccessRow,
   type CellChoice,
-} from "~/components/zerops/projects/accessTable.logic";
+} from "@t3tools/client-runtime/zerops/accessTable";
 import type { AccessPick } from "~/components/zerops/projects/ProjectAccessChips";
 import { cellKey } from "~/components/zerops/projects/ProjectAccessTable";
-import { hqProjectsChanges } from "~/components/zerops/projects/projectPeople.logic";
-import {
-  type useAccessChanges,
-  useProjectAccessFacts,
-} from "~/components/zerops/projects/ProjectPeople";
-import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { hqProjectsChanges } from "@t3tools/client-runtime/zerops/projectPeople";
+import type { useAccessChanges } from "~/components/zerops/projects/ProjectPeople";
+import { useProjection } from "~/zerops/accountData";
 import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
-import { useHqStructure } from "~/zerops/useHqOffers";
 import { useTeamOffers } from "~/zerops/usePlatformCapabilities";
-import { useAppMergers, type AppMergers } from "~/zerops/useAppMergers";
+import type { AppMergers } from "~/zerops/useAppMergers";
 import { useRepoGovernance } from "~/zerops/useRepoGovernance";
 import type { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 
 import { addAccessKey } from "./access.logic";
 import { AccessView } from "./AccessView";
-import { UNREAD_PROJECT_OFFERS } from "~/zerops/projectFallback";
+import { useProjectAccessReads } from "./useProjectAccess";
 
 const UNREAD_ACCESS = Atom.make<SettingsAccessRead>({
   projects: {},
@@ -58,24 +54,14 @@ export function AccessSection({
   readonly requests: ReturnType<typeof useReadAccessRequests>;
   readonly repos: ProjectRepositories["shown"];
 }) {
-  const merging = useAppMergers(groupId);
+  const { orgId, merging, base, places, availability, editAccess } = useProjectAccessReads(groupId);
   const { invite } = useTeamOffers();
   const [inviting, setInviting] = useState(false);
-  const { base, projects, hidden } = useProjectAccessFacts(groupId);
   const { changes, onContinue, onDelete, saving, start, troubles, writable } = accessChanges;
-  const orgId = useAccountOrgId();
-  const { editAccess } = useProjection(
-    projectOffers,
-    orgId === null ? null : { orgId, appId: groupId },
-    UNREAD_PROJECT_OFFERS,
-  );
-  const structure = useHqStructure();
-  const app = structure?.apps.find(({ id }) => id === groupId);
-  const places = useMemo(() => [...projects, ...hidden], [hidden, projects]);
   const projectIds = useMemo(() => places.map(({ projectId }) => projectId), [places]);
   // Hold the same reads when a place is renamed or HQ publishes new job progress.
   const identity =
-    orgId === null || app === undefined
+    orgId === null || availability !== "known"
       ? null
       : JSON.stringify({
           orgId,
@@ -124,20 +110,48 @@ export function AccessSection({
       ),
     );
 
-  return (
-    <>
-      <AccessView
-        facts={{
+  const asks = requests.available;
+  const limits = merging.save !== undefined;
+  const invites = invite && writable;
+  const mergers = merging.people;
+  const mergingEditable = merging.editable;
+  const access = useMemo(
+    () =>
+      projectAccessOf(
+        {
           appId: groupId,
-          availability:
-            structure === null ? "reading" : app === undefined ? "unavailable" : "known",
+          availability,
           changes,
           editAccess,
-          merging,
+          merging: { people: mergers, editable: mergingEditable },
           offers,
           people: { ...base, projects: places },
           requests: requests.read,
-        }}
+        },
+        { grants: writable, requests: asks, merging: limits, invite: invites },
+      ),
+    [
+      asks,
+      availability,
+      base,
+      changes,
+      editAccess,
+      groupId,
+      invites,
+      limits,
+      mergers,
+      mergingEditable,
+      offers,
+      places,
+      requests.read,
+      writable,
+    ],
+  );
+
+  return (
+    <>
+      <AccessView
+        access={access}
         {...(merging.save === undefined
           ? {}
           : { merging: <MergingChoices groupId={groupId} merging={merging} repos={repos} /> })}

@@ -1,6 +1,12 @@
-import type { ProjectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import type {
+  ProjectRepositories,
+  RepositoryLine,
+} from "@t3tools/client-runtime/data/projections/project";
+import type { repositoryStorage } from "@t3tools/client-runtime/zerops/gitBrowse/home";
 
-import type { RepoState } from "~/components/zerops/gitMirror.logic";
+import type { StatusTone } from "~/components/ui/status-mark";
+import { STORAGE_TONE } from "~/components/zerops/gitBrowser/GitRepositoryStorage";
+
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 
 import type { RepositoryQuery } from "../settingsNext.logic";
@@ -21,20 +27,6 @@ export function codeRepositories<Repo = NonNullable<ProjectRepositories["shown"]
   return { kind: "reading" };
 }
 
-export function codeRepoLine(state: RepoState) {
-  const destination = state.destination?.label;
-  return {
-    tone: state.tone === "warn" ? "warning" : state.tone === "bad" ? "danger" : undefined,
-    destination,
-    text:
-      state.tone === "ok"
-        ? state.syncDetail
-        : state.tone === "quiet" && destination === undefined
-          ? "Kept in Mate"
-          : state.line,
-  } as const;
-}
-
 /**
  * Where a Code row leads in our Git and what its line says of the Mates' work there: Changes,
  * counted and standing, while any are open; else the repository's own page.
@@ -51,34 +43,23 @@ export function codeRowOpens(
 }
 
 /**
- * Overview's Code line over each repository's state: up to three repositories, those in trouble
- * first, each said in Code's own line, and the worst tone among them; `null` states: unavailable.
+ * A Code row's line: its storage leads from near its limit, then the Mates' open changes, then its
+ * repository line (`repositoryLines`) unless the list's head says it for all, then who reads it on
+ * a Git Stage; its mark is the line's, else its storage's.
  */
-export function overviewCodeLine(
-  states: ReadonlyArray<{ readonly name: string; readonly state: RepoState }> | null,
-): { readonly line: string; readonly trouble: "warn" | "bad" | undefined } {
-  if (states === null) return { line: "Repositories are unavailable", trouble: undefined };
-  const order = states
-    .map(({ name, state }) => ({
-      name,
-      problem: state.tone === "warn" || state.tone === "bad",
-      tone: state.tone,
-      text: codeRepoLine(state).text,
-    }))
-    .sort((left, right) => Number(right.problem) - Number(left.problem));
-  const names = order
-    .slice(0, 3)
-    .map(({ name, problem, text }) => (problem ? `${name}: ${text}` : name));
-  const more = order.length - names.length;
-  const first = order[0];
+export function codeRowLine(input: {
+  readonly line: RepositoryLine | undefined;
+  /** The list's head says the line every repository shares. */
+  readonly together: boolean;
+  readonly storage: ReturnType<typeof repositoryStorage>;
+  readonly changes: string | undefined;
+  readonly readersLine: string | undefined;
+}): { readonly tone: StatusTone | undefined; readonly text: string } {
+  const { line, together, storage, changes, readersLine } = input;
   return {
-    line:
-      names.length === 0
-        ? "No repository yet"
-        : `${names.join(" · ")}${more > 0 ? ` and ${more} more` : ""}`,
-    trouble:
-      first?.problem === true && (first.tone === "warn" || first.tone === "bad")
-        ? first.tone
-        : undefined,
+    tone: line?.tone ?? (storage.fill === null ? undefined : STORAGE_TONE[storage.fill]),
+    text: [storage.attention ?? undefined, changes, together ? undefined : line?.line, readersLine]
+      .filter((part) => part !== undefined)
+      .join(" · "),
   };
 }

@@ -40,33 +40,3 @@ export function tabsCompact(input: {
   // A pixel of rounding is not an overflow: layout boxes land on fractions.
   return named > input.room + 1;
 }
-
-/**
- * The tabs a strip that folds into its ⋯ menu leaves out, in strip order: taken from its end, the
- * open one never, until the tabs that stay fit its room beside the ⋯ press. None while every tab
- * fits without the press.
- */
-export function tabsIntoMenu<Id extends string>(input: {
-  /** Each tab with its width as shown in the strip. */
-  readonly tabs: ReadonlyArray<{ readonly id: Id; readonly width: number }>;
-  readonly activeId: string | null;
-  /** The width the tabs have beside the strip's action. */
-  readonly room: number;
-  /** The ⋯ press's width with its gap. */
-  readonly more: number;
-}): Id[] {
-  const { tabs, activeId, room, more } = input;
-  // A strip not laid out yet has no room to fit: it is weighed again once it has some.
-  if (room <= 0) return [];
-  let width = tabs.reduce((sum, tab) => sum + tab.width, 0) + TAB_GAP * (tabs.length - 1);
-  // A pixel of rounding is not an overflow: layout boxes land on fractions.
-  if (width <= room + 1) return [];
-  const folded: Id[] = [];
-  for (let index = tabs.length - 1; index >= 0 && width > room - more + 1; index -= 1) {
-    const tab = tabs[index];
-    if (tab === undefined || tab.id === activeId) continue;
-    folded.unshift(tab.id);
-    width -= tab.width + TAB_GAP;
-  }
-  return folded;
-}

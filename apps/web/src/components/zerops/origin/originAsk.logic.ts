@@ -14,7 +14,7 @@ import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { type AskState, answeredWords } from "../../ask/ask.logic";
 import type { GitMirrorAppEntry, GitMirrorApps } from "~/zerops/useGitMirrorApps";
 
-import { githubName } from "../gitMirror.logic";
+import { githubName } from "@t3tools/client-runtime/zerops/repoState";
 import {
   type GithubTrip,
   githubTrip,

@@ -287,6 +287,10 @@
       "types": "./src/zerops/hq/index.ts",
       "default": "./src/zerops/hq/index.ts"
     },
+    "./zerops/repoState": {
+      "types": "./src/zerops/repoState.ts",
+      "default": "./src/zerops/repoState.ts"
+    },
     "./zerops/publishedPage": {
       "types": "./src/zerops/publishedPage.ts",
       "default": "./src/zerops/publishedPage.ts"
@@ -347,6 +351,14 @@
       "types": "./src/zerops/teamRoles.ts",
       "default": "./src/zerops/teamRoles.ts"
     },
+    "./zerops/accessTable": {
+      "types": "./src/zerops/accessTable.ts",
+      "default": "./src/zerops/accessTable.ts"
+    },
+    "./zerops/projectPeople": {
+      "types": "./src/zerops/projectPeople.ts",
+      "default": "./src/zerops/projectPeople.ts"
+    },
     "./zerops/projectAccess": {
       "types": "./src/zerops/projectAccess.ts",
       "default": "./src/zerops/projectAccess.ts"
@@ -396,6 +408,26 @@
       "types": "./src/data/projections/mateLimit.ts",
       "default": "./src/data/projections/mateLimit.ts"
     },
+    "./data/projectStep": {
+      "types": "./src/data/projections/project/projectStep.ts",
+      "default": "./src/data/projections/project/projectStep.ts"
+    },
+    "./data/projectAccess": {
+      "types": "./src/data/projections/project/projectAccess.ts",
+      "default": "./src/data/projections/project/projectAccess.ts"
+    },
+    "./data/repositoryLines": {
+      "types": "./src/data/projections/project/repositoryLines.ts",
+      "default": "./src/data/projections/project/repositoryLines.ts"
+    },
+    "./data/devWork": {
+      "types": "./src/data/projections/work/devWork.ts",
+      "default": "./src/data/projections/work/devWork.ts"
+    },
+    "./data/mateCard": {
+      "types": "./src/data/projections/mate/mateCard.ts",
+      "default": "./src/data/projections/mate/mateCard.ts"
+    },
     "./data/mateStatus": {
       "types": "./src/data/projections/mate/mateStatus.ts",
       "default": "./src/data/projections/mate/mateStatus.ts"
@@ -419,6 +451,10 @@
     "./data/projections/work": {
       "types": "./src/data/projections/work/index.ts",
       "default": "./src/data/projections/work/index.ts"
+    },
+    "./data/projections/project/__fixtures__/projectAccess": {
+      "types": "./src/data/projections/project/__fixtures__/projectAccess.ts",
+      "default": "./src/data/projections/project/__fixtures__/projectAccess.ts"
     },
     "./data/projections/work/__fixtures__/handedWork": {
       "types": "./src/data/projections/work/__fixtures__/handedWork.ts",

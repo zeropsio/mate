@@ -41,10 +41,13 @@ import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { ComponentProps, ComponentType, CSSProperties, ReactElement } from "react";
 
+import { ChevronRightIcon } from "lucide-react";
+
 import { RightPanelPage } from "~/components/RightPanelPage";
+import { Button } from "~/components/ui/button";
 import { PreviewPanelShell } from "~/components/RightPanelShell";
 import { TEXT_EDGE } from "~/components/chat/runTray";
 import { Sidebar, SidebarProvider } from "~/components/ui/sidebar";
@@ -79,6 +82,8 @@ export const fixtureNow = DateTime.makeUnsafe(NOW);
 interface FlowState<Id extends string> {
   readonly id: Id;
   readonly label: string;
+  /** The rail's group: states that share it fold under one heading, in their order. */
+  readonly group?: string;
 }
 
 /** A flow's states file, `<name>.states.ts`: its file name is the flow's name and address. */
@@ -529,6 +534,9 @@ type FlowFrame =
     };
 
 export type DesignFlow = FlowFrame & {
+  readonly title: string;
+  /** Every state the flow lists, in its order: the rail's rows. */
+  readonly states: ReadonlyArray<FlowState<string>>;
   readonly defaultState: string;
   readonly viewFor: (
     id: string,
@@ -558,6 +566,8 @@ export function defineFlow<
     definition.states.map(({ id }) => [id, states[id]]),
   );
   return {
+    title: definition.title,
+    states: definition.states,
     defaultState: definition.states[0].id,
     ...frame,
     viewFor(id) {
@@ -604,4 +614,107 @@ export function stateElement(flow: DesignFlow, id: string): ReactElement {
     </div>
   );
   return withRouter(frame, state?.route);
+}
+
+/** The rail's runs: consecutive states sharing a group fold together; ungrouped ones stand alone. */
+function railGroups(
+  states: ReadonlyArray<FlowState<string>>,
+): ReadonlyArray<{ readonly group: string | undefined; readonly states: FlowState<string>[] }> {
+  const runs: { group: string | undefined; states: FlowState<string>[] }[] = [];
+  for (const state of states) {
+    const last = runs.at(-1);
+    if (last !== undefined && last.group === state.group) last.states.push(state);
+    else runs.push({ group: state.group, states: [state] });
+  }
+  return runs;
+}
+
+/** The rail's address for a state: the page's own query with `state` swapped. */
+function stateSearch(id: string): string {
+  const params = new URLSearchParams(location.search);
+  params.set("state", id);
+  return `?${params.toString()}`;
+}
+
+/**
+ * The browser page of a flow: its states listed in a narrow rail on the left, the one shown lit,
+ * and that state's frame beside it. A press on a row swaps the state in place and keeps the
+ * address. `?bare=1` draws the frame alone, as a reader or a look sees it.
+ */
+function FlowPage({ flow, initial }: { readonly flow: DesignFlow; readonly initial: string }) {
+  const [id, setId] = useState(initial);
+  useEffect(() => {
+    const back = () =>
+      setId(new URLSearchParams(location.search).get("state") ?? flow.defaultState);
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, [flow]);
+  return (
+    <div className="flex min-h-dvh min-w-0 max-md:flex-col">
+      <nav
+        aria-label="States"
+        className="shrink-0 border-border bg-sidebar text-sidebar-foreground max-md:border-b md:sticky md:top-0 md:h-dvh md:w-56 md:self-start md:overflow-y-auto md:border-e"
+      >
+        <p className="m-0 px-3 pt-3 pb-1 font-medium text-caption text-muted-foreground">
+          {flow.title}
+        </p>
+        {railGroups(flow.states).map(({ group, states }) => {
+          const rows = (
+            <ul className="m-0 flex list-none gap-0.5 p-1.5 max-md:overflow-x-auto md:flex-col">
+              {states.map((state) => (
+                <li className="shrink-0" key={state.id}>
+                  <Button
+                    aria-current={state.id === id ? "page" : undefined}
+                    className="w-full flex-col items-start gap-0 whitespace-normal text-start"
+                    onClick={(event) => {
+                      if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0)
+                        return;
+                      event.preventDefault();
+                      history.pushState(null, "", stateSearch(state.id));
+                      setId(state.id);
+                    }}
+                    render={<a href={stateSearch(state.id)} />}
+                    size="sm"
+                    variant="sidebar"
+                  >
+                    <span className="block font-mono text-2xs">{state.id}</span>
+                    <span className="block font-normal text-caption leading-4 max-md:hidden">
+                      {state.label}
+                    </span>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          );
+          if (group === undefined) return <Fragment key={states[0]?.id}>{rows}</Fragment>;
+          return (
+            <details
+              className="group/rail"
+              key={group}
+              open={states.some((state) => state.id === id) ? true : undefined}
+            >
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-1.5 font-medium text-caption text-foreground [&::-webkit-details-marker]:hidden">
+                <ChevronRightIcon
+                  aria-hidden="true"
+                  className="size-3.5 text-muted-foreground transition-transform group-open/rail:rotate-90"
+                />
+                {group}
+                <span className="text-muted-foreground tabular-nums">{states.length}</span>
+              </summary>
+              {rows}
+            </details>
+          );
+        })}
+      </nav>
+      <div className="min-w-0 flex-1" key={id}>
+        {stateElement(flow, id)}
+      </div>
+    </div>
+  );
+}
+
+/** What the browser draws for a flow's page: the rail and the state, or the state alone (`?bare=1`). */
+export function pageElement(flow: DesignFlow, id: string): ReactElement {
+  if (new URLSearchParams(location.search).get("bare") === "1") return stateElement(flow, id);
+  return <FlowPage flow={flow} initial={id} />;
 }

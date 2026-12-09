@@ -1,240 +1,169 @@
-import { applicationEnvironments } from "@t3tools/client-runtime/zerops";
-import { placeSpendTotals } from "@t3tools/client-runtime/data/projections/place";
-import { stageStanding } from "@t3tools/client-runtime/data";
-import { placeStandingLine } from "@t3tools/client-runtime/zerops/work/placeLine";
-import { Atom } from "effect/reactivity";
-import { useMemo, type ComponentProps } from "react";
-import { Button } from "~/components/ui/button";
-import { Failure } from "~/components/ui/failure";
-import { Spinner } from "~/components/ui/spinner";
-import {
-  ALREADY_LIVE_ELSEWHERE,
-  OutsideProductionForm,
-} from "~/components/zerops/project/OutsideProduction";
-import { useProjectSpend } from "~/components/zerops/projects/ProjectSpend";
-import { ReadAccessAsk } from "~/components/zerops/projects/ReadAccessRequests";
-import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
-import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { useFixMates } from "~/zerops/fixMates";
-import { useAskMateToFix } from "~/zerops/fixRequest";
-import { useOpenAddStage, useOpenPutLive } from "~/zerops/placeSheet";
-import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
-import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
-import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
-import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
+import { useAtomValue } from "@effect/atom-react";
+import type { ReactNode } from "react";
+import type {
+  PlaceRowAction,
+  PlaceRowRead,
+  PlaceRowsRead,
+} from "@t3tools/client-runtime/data/projections/place";
 
-import { DevMates } from "./DevMates";
-import { PlaceInformation } from "./PlaceInformation";
-import { PlacesView } from "./PlacesView";
-import { placeSubPage, placesOffers, type SettingsPlaceRow } from "./places.logic";
-import { PlaceSubPage } from "./PlaceSubPage";
-import { ServicesByPlaceRead } from "./ServicesByPlace";
-import type { PlaceSubPageId, SettingsSearch } from "../settingsNext.logic";
-import { useSettingsPlaceRows } from "./useSettingsPlaceRows";
+import { AddCard } from "~/components/ui/add-card";
+import { useProjectSpend } from "~/components/zerops/projects/ProjectSpend";
+import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
+import { useProjectDevWork } from "~/components/zerops/system/useProjectDevWork";
+import { DevLine } from "~/components/zerops/primitives/DraftRow";
+import { placeRowsAtom } from "~/zerops/applicationFlow";
+import { useOpenAddStage, useOpenPutLive } from "~/zerops/placeSheet";
 import { useProjectOffers } from "~/zerops/projectDoor";
 
+import { useProjectMateCards } from "../mates/MatesSection";
+import type { PlaceSubPageId, SettingsSearch } from "../settingsNext.logic";
+import { PlacePage, PlaceProjectFooter } from "./PlacePage";
+import { placeSubPage } from "./places.logic";
+import { PlaceSubPage } from "./PlaceSubPage";
+import { PlaceFooterLine, PlacesView } from "./PlacesView";
+
+/**
+ * The Places tab: every place as one card (`PlacesView`), a place's own page (`PlacePage`), or
+ * one of its Addresses and Vault pages (`PlaceSubPage`). Each place's action runs where HQ offers
+ * it: Put it live and Add a Stage open their sheet over Places.
+ */
 export function PlacesSection({
   application,
   groupId,
-  projectName,
   place,
   sub,
   addresses,
+  askRead,
+  when,
 }: {
   readonly application: ApplicationPlaces;
   readonly groupId: string;
-  readonly projectName: string | undefined;
   readonly place?: string | undefined;
-  /** One of the place's pages below Places, drawn in the column with a trail back. */
+  /** One of the place's pages below its page, drawn in the column with a trail back. */
   readonly sub?: PlaceSubPageId | undefined;
   readonly addresses: Pick<SettingsSearch, "domain" | "intent">;
+  /** Asks for read access to a place the reader cannot reach. */
+  readonly askRead: (projectId: string) => void;
+  /** Moments on the reader's clock (`useAddressTime`). */
+  readonly when: (at: string | undefined) => string | undefined;
 }) {
-  const { flow, groupFlow } = application;
-  // Both open their sheet over Places (`PlaceSheetHost`).
-  const openAddStage = useOpenAddStage();
-  const openPutLive = useOpenPutLive();
-  const askToFix = useAskMateToFix();
-  // Who says where production is deployed is whoever may change the project's structure.
-  const outsideControl = useAppOutsideProduction(groupId);
-  const structure = outsideControl.editable === true;
-  const environmentFacts = useApplicationEnvironmentFacts();
-  const { blocked } = useEnvironmentCreationActivity();
-  const environment = applicationEnvironments(
-    environmentFacts(
-      groupId,
-      flow === undefined
-        ? undefined
-        : {
-            environments: flow.environmentInputs,
-            recipeRead: flow.recipeRead,
-            recipeTiers: flow.recipeTiers,
-            merged: flow.merged,
-            pullRequests: flow.pullRequests,
-            changesKnown: flow.changesKnown,
-            outside: flow.outside,
-          },
-    ),
-  );
-  const available = !blocked.has(groupId);
-  const offers = placesOffers({
-    structure,
-    stageAvailable: environment.addable.stage && available,
-  });
-  const addStage = offers.addStage
-    ? {
-        control: (
-          <Button onClick={() => openAddStage(groupId)} size="sm" variant="secondary">
-            Add a Stage…
-          </Button>
-        ),
-      }
-    : undefined;
-  const stage = stageStanding(flow, undefined);
-  const { rows, hiddenById, repairs, finishing } = useSettingsPlaceRows(application, groupId);
-  const [fixer] = useFixMates(
-    rows.some(({ problem }) => problem !== undefined) ? { projectId: groupId, groupId } : undefined,
-    "operated",
-  );
-  const asks = useReadAccessRequests(hiddenById.size > 0);
-  const production = groupFlow?.production;
-  const stageSetup =
-    stage !== undefined && !("place" in stage) && !rows.some(({ kind }) => kind === "stage")
-      ? placeStandingLine(
-          { kind: "stage", standing: stage, addresses: [] },
-          {
-            kind: "settings",
-            canAdd: environment.addable.stage,
-          },
-        )
-      : undefined;
-  const outside = production?.kind === "outside";
-  const outsideAddress = flow?.outside?.target;
-  // Put it live as HQ offers it, while none of its environments is being created.
-  const mayPutLive = useProjectOffers(groupId).putLive && available;
-  const outsideName =
-    outsideControl.editable === true &&
-    (production?.kind === "absent" || (outside && outsideAddress !== undefined))
-      ? projectName
-      : undefined;
-  // One verb in P1's slot: where Put it live is offered, its sheet also offers Already live
-  // elsewhere; otherwise the outside form's own action stands there.
-  const productionActions = mayPutLive ? (
-    <Button className="min-w-32" onClick={() => openPutLive(groupId)} size="sm" variant="secondary">
-      Put it live…
-    </Button>
-  ) : outsideName === undefined ? null : (
-    <OutsideProductionForm
-      control={outsideControl}
-      current={outsideAddress ?? null}
-      name={outsideName}
-    >
-      {outside ? "Change" : ALREADY_LIVE_ELSEWHERE}
-    </OutsideProductionForm>
-  );
-  const actions = (row: SettingsPlaceRow) => {
-    if (row.hidden) {
-      const entry = row.id === undefined ? undefined : hiddenById.get(row.id);
-      if (entry === undefined || !asks.available || asks.read.state !== "known") return undefined;
-      const trouble = asks.troubles[entry.id];
-      return {
-        control: <ReadAccessAsk asks={asks} open={asks.read.requests} projectId={entry.id} />,
-        line: trouble === undefined ? row.text : <Failure cause={trouble} size="line" />,
-      };
-    }
-    const id = row.projectId ?? row.id;
-    const repair = id === undefined ? undefined : repairs.get(id);
-    if (repair === undefined)
-      return row.kind === "production" ? { control: productionActions } : undefined;
-    const active = finishing.finishing.has(groupId);
-    const reason = finishing.refused.get(groupId);
-    if (!repair.finish) return undefined;
-    return {
-      control: (
-        <Button
-          className="min-w-32"
-          disabled={active}
-          onClick={() => finishing.finish(repair)}
-          size="sm"
-          variant="secondary"
-        >
-          {active ? <Spinner aria-hidden="true" size="sm" /> : null}
-          Finish setup
-        </Button>
-      ),
-      line: active ? (
-        "Finishing setup…"
-      ) : reason === undefined ? undefined : (
-        <Failure cause={reason} size="line" />
-      ),
-    };
-  };
-
-  if (place !== undefined && sub !== undefined) {
+  const rows = useAtomValue(placeRowsAtom(groupId));
+  const unavailable = application.groupRead === "unavailable";
+  if (place !== undefined && sub !== undefined)
     return (
       <PlaceSubPage
         addresses={addresses}
         groupId={groupId}
-        page={placeSubPage(application.groupRead, rows, place)}
+        page={placeSubPage(unavailable ? "unavailable" : rows.read, rows.rows, place)}
         place={place}
         sub={sub}
       />
     );
-  }
+  if (place !== undefined)
+    return (
+      <PlacePage
+        groupId={groupId}
+        place={place}
+        rows={rows}
+        unavailable={unavailable}
+        when={when}
+      />
+    );
   return (
-    <PlacesWithSpend
-      actions={actions}
-      fixer={
-        fixer === undefined
-          ? undefined
-          : {
-              mate: fixer.name,
-              ask: (problem) => askToFix(fixer.mateProjectId, problem),
-            }
-      }
+    <PlacesCards
+      askRead={askRead}
+      devLine={<PlacesDevLine application={application} groupId={groupId} />}
       groupId={groupId}
-      information={PlaceInformation}
-      mates={<DevMates groupId={groupId} place={place} />}
-      place={place}
-      places={rows}
-      read={application.groupRead}
-      stageSetup={
-        addStage ??
-        (stageSetup?.tier === "stage"
-          ? { line: stageSetup.text }
-          : stage?.kind === "none" && !rows.some(({ kind }) => kind === "stage")
-            ? {}
-            : undefined)
-      }
+      rows={rows}
+      unavailable={unavailable}
+      when={when}
     />
   );
 }
 
-const NO_TOTALS = Atom.make<Readonly<Record<string, number>>>({});
+/** Dev's line on Places: its Mates' Drafts and Previews, as the Overview says them. */
+function PlacesDevLine({
+  groupId,
+  application,
+}: {
+  readonly groupId: string;
+  readonly application: Parameters<typeof useProjectDevWork>[1];
+}) {
+  const dev = useProjectDevWork(groupId, application);
+  return dev === undefined ? null : <DevLine dev={dev} />;
+}
 
-/**
- * The bands and Services by place with what each place cost: read only while the bands, not a
- * place's page, show. A Stage or Production says the total its own services add up to.
- */
-function PlacesWithSpend(
-  props: Omit<ComponentProps<typeof PlacesView>, "spend" | "servicesByPlace">,
-) {
-  const { places } = useProjectSpend({ appId: props.groupId });
-  const orgId = useAccountOrgId();
-  const placed = props.places.flatMap(({ projectId }) =>
-    projectId === undefined ? [] : [projectId],
-  );
-  const placedKey = placed.join(",");
-  const key = useMemo(
-    () => (orgId === null ? null : { orgId, projectIds: placedKey.split(",").filter(Boolean) }),
-    [orgId, placedKey],
-  );
-  const cents = useProjection(placeSpendTotals, key, NO_TOTALS);
-  const spend = useMemo(() => ({ dev: places, cents }), [places, cents]);
+function PlacesCards({
+  devLine,
+  askRead,
+  groupId,
+  rows,
+  unavailable,
+  when,
+}: {
+  readonly devLine: ReactNode;
+  readonly askRead: (projectId: string) => void;
+  readonly groupId: string;
+  readonly rows: PlaceRowsRead;
+  readonly unavailable: boolean;
+  readonly when: (at: string | undefined) => string | undefined;
+}) {
+  const openPutLive = useOpenPutLive();
+  const openAddStage = useOpenAddStage();
+  const offers = useProjectOffers(groupId);
+  const mates = useProjectMateCards(groupId, true);
+  // Dev's cost is a sum only of two Mates or more: one Mate's card already says its own.
+  const devSums = mates.read === "known" && mates.cards.length > 1;
+  const onAction = (action: PlaceRowAction) => {
+    if (action.kind === "putLive") openPutLive(groupId);
+    else if (action.kind === "addStage") openAddStage(groupId);
+    else if (action.environmentId !== undefined) askRead(action.environmentId);
+  };
   return (
     <PlacesView
-      {...props}
-      servicesByPlace={<ServicesByPlaceRead groupId={props.groupId} spend={spend} />}
-      spend={spend}
+      addStage={
+        offers.addStage ? (
+          <ul className="grid" data-settings-stage-slot="">
+            <AddCard
+              line="Another copy of Production, on its own address"
+              onSelect={() => openAddStage(groupId)}
+              title="Add a Stage"
+              wide
+            />
+          </ul>
+        ) : null
+      }
+      devLine={devLine}
+      devMates={mates.read === "known" && mates.cards.length > 0 ? mates.cards : null}
+      footer={(row) =>
+        row.kind === "dev" && !devSums ? null : <PlaceFooter groupId={groupId} row={row} />
+      }
+      groupId={groupId}
+      onAction={onAction}
+      rows={rows}
+      soleMate={undefined}
+      unavailable={unavailable}
+      when={when}
+    />
+  );
+}
+
+/**
+ * A place card's footer: a Stage's or Production's services, Vault and cost (`placeServices`,
+ * `vault`, `placeSpend`), Dev's Mates' cost (`placeTotals`). A place whose cost is not known says
+ * none, never a zero.
+ */
+function PlaceFooter({ groupId, row }: { readonly groupId: string; readonly row: PlaceRowRead }) {
+  if (row.kind === "dev") return <DevFooter groupId={groupId} />;
+  if (row.page === undefined || row.git !== undefined) return null;
+  return <PlaceProjectFooter projectId={row.page} />;
+}
+
+function DevFooter({ groupId }: { readonly groupId: string }) {
+  const usd = useProjectSpend({ appId: groupId }).places?.devUsd;
+  return (
+    <PlaceFooterLine
+      footer={{ facts: [], cents: usd === undefined ? undefined : Math.round(usd * 100) }}
     />
   );
 }

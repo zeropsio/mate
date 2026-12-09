@@ -8,6 +8,7 @@ import { mateSettingsLocation } from "./mates/mates.logic";
 import {
   devMateLocation,
   placeLocation,
+  placePageLocation,
   repositoryLocation,
   type MateSubPage,
   type PlaceSubPageId,
@@ -32,15 +33,7 @@ export function PlacePageLink({
   readonly domain?: SettingsSearch["domain"];
   readonly intent?: SettingsSearch["intent"];
 }) {
-  if (sub === undefined)
-    return (
-      <Link
-        {...anchor}
-        params={{ groupId }}
-        search={{ tab: "places", place }}
-        to="/group/$groupId/settings"
-      />
-    );
+  if (sub === undefined) return <Link {...anchor} {...placePageLocation(groupId, place)} />;
   const addresses = {
     ...(domain === undefined ? {} : { domain }),
     ...(intent === undefined ? {} : { intent }),
@@ -48,16 +41,14 @@ export function PlacePageLink({
   return <Link {...anchor} {...placeLocation(groupId, place, sub, addresses)} />;
 }
 
-/** A Mate's block in Places › Dev, where its services live. */
+/** Places, whose Dev card holds the Mate's card. */
 export function DevMateLink({
   groupId,
-  mateProjectId,
   ...anchor
 }: AnchorProps & {
   readonly groupId: string;
-  readonly mateProjectId: string;
 }) {
-  return <Link {...anchor} {...devMateLocation(groupId, mateProjectId)} />;
+  return <Link {...anchor} {...devMateLocation(groupId)} />;
 }
 
 /** A row's way to one of a Mate's pages; a row renders it as its anchor. */

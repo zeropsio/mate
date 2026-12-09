@@ -13,7 +13,7 @@ import type { AskState } from "../../ask/ask.logic";
 import { AskCard, AskFooter } from "../../ask/AskCard";
 import { Button } from "../../ui/button";
 import { Dialog, DialogPopup } from "../../ui/dialog";
-import { githubName } from "../gitMirror.logic";
+import { githubName } from "@t3tools/client-runtime/zerops/repoState";
 import { OriginGithubSheet, type OriginGithubProps } from "./OriginGithubSheet";
 import { type OriginAskSaid, originAddress, originAskQuestion } from "./originAsk.logic";
 import type { OriginAskActivityPayload } from "@t3tools/client-runtime/data";

@@ -1,8 +1,16 @@
-import { PlusIcon } from "lucide-react";
+import {
+  Code2Icon,
+  LayoutGridIcon,
+  PlusIcon,
+  ServerIcon,
+  SettingsIcon,
+  UsersIcon,
+} from "lucide-react";
 import { useState } from "react";
 
+import { MateMark } from "~/components/MateMark";
 import { Button } from "~/components/ui/button";
-import { Tab, TabStrip } from "~/components/ui/tab-strip";
+import { Tab, TabLabel, TabPress, TabStrip } from "~/components/ui/tab-strip";
 
 import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
@@ -49,29 +57,36 @@ function ManyTabs() {
   );
 }
 
-const SETTINGS_TABS = ["Overview", "Places", "Mates", "Code", "Access", "General"] as const;
+const PROJECT_TABS = [
+  { id: "Overview", Icon: LayoutGridIcon },
+  { id: "Places", Icon: ServerIcon },
+  { id: "Mates", Icon: MateMark },
+  { id: "Access", Icon: UsersIcon },
+  { id: "Code", Icon: Code2Icon },
+  { id: "General", Icon: SettingsIcon },
+] as const;
 
-/** A project's six tabs, with no icons, on a phone: the last ones but the open one wait in ⋯. */
-function TabsIntoMenu() {
-  const [active, setActive] = useState<string>("General");
+/** A project's six tabs on a phone: the others fold to their icons, and Places keeps its dot. */
+function FoldedWithMark() {
+  const [active, setActive] = useState<string>("Overview");
   return (
     <div className="flex h-10 w-full max-w-[22rem] items-center rounded-control border border-border bg-background px-2">
       <TabStrip
         activeId={active}
-        fold="menu"
-        items={SETTINGS_TABS.map((tab) => ({ id: tab, label: tab }))}
-        onSelect={setActive}
+        items={PROJECT_TABS.map(({ id, Icon }) => ({ id, label: id, icon: <Icon /> }))}
       >
-        {SETTINGS_TABS.map((tab) => (
+        {PROJECT_TABS.map(({ id, Icon }) => (
           <Tab
-            active={tab === active}
-            key={tab}
-            onClick={() => setActive(tab)}
-            render={<button type="button" />}
+            active={id === active}
+            key={id}
+            mark={id === "Places" ? { tone: "danger", label: "Something here failed" } : undefined}
             size="md"
-            tabId={tab}
+            tabId={id}
           >
-            {tab}
+            <TabPress onClick={() => setActive(id)}>
+              <Icon className="size-4" />
+              <TabLabel>{id}</TabLabel>
+            </TabPress>
           </Tab>
         ))}
       </TabStrip>
@@ -113,7 +128,7 @@ export default defineKitSection({
   id: "tab-strip",
   title: "TabStrip",
   purpose:
-    'Tabs: the open one filled; past the strip\'s room the others fold to icons, or with fold="menu" the last ones move into a ⋯ menu, and the cut-off ones go to an N more menu, the action never scrolling away.',
+    "Tabs: the open one filled; past the strip's room the others fold to their icons, a tab's dot kept, and the cut-off ones go to an N more menu, the action never scrolling away.",
   group: "Chosen",
   kind: "Navigation",
   source: "apps/web/src/components/ui/tab-strip.tsx",
@@ -137,10 +152,10 @@ export default defineKitSection({
             <PageViews />
           </Specimen>
           <Specimen
-            label='<TabStrip fold="menu"> · <Tab size="md">'
-            note="A project's tabs, no icons, in 22 rem with General open: the last ones move into ⋯"
+            label='<TabStrip> · <Tab size="md" mark>'
+            note="A project's tabs in 22 rem: the others fold to their icons, Places keeps its dot"
           >
-            <TabsIntoMenu />
+            <FoldedWithMark />
           </Specimen>
         </SpecimenGrid>
       </SpecimenBlock>

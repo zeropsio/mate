@@ -14,9 +14,9 @@ import { cn } from "~/lib/utils";
  * so what it holds keeps its corners parallel to it: the run card's working row and its browser, a
  * crew lead's plan, rows to pick under their cards, a group of conditions; `sheet` is a card that
  * stands alone as its own surface, side by side with its kind (the overview's project cards): the
- * default card at the sheet's radius; `slot` is the place a thing will stand before it is there (a
- * service the setup declares and Zerops lacks, a section with nothing yet): a dashed hairline and
- * no ground of its own; `bed` is the well a picture stands in on a `wash` card: the page's own
+ * default card at the sheet's radius; `slot` means one thing, "add something here" (`AddCard`'s
+ * dashed edge is the same mark): a dashed hairline and no ground of its own. An empty list, a place
+ * not live yet or a row that says there is none is a default card whose words say so; `bed` is the well a picture stands in on a `wash` card: the page's own
  * ground showing through, lighter than the wash in a light theme and deeper in a dark one; `wash` is a card that stands out from its siblings by what it is, in a wash
  * of its tone with its hairline in it: the one next step on a surface (the default tone, the
  * primary's: what the person can act on), the Mate's own home (`ok`). A card on the card ground

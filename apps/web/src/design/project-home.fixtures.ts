@@ -751,32 +751,6 @@ function stoppedOverview(search: SettingsSearch = {}) {
   );
 }
 
-function freshOverview() {
-  const id = "recipe-box";
-  return overviewFixture(
-    id,
-    {
-      viewerId: "Ada",
-      apps: [
-        projectApp(id, "Recipe box", {
-          contents: { empty: true, deletingProjectIds: [] },
-          projectIds: [],
-        }),
-      ],
-      projects: [],
-      commits: [
-        peopleEvidence(["Ada", "Karel", "Ellis"], []),
-        ...spendEvidence({}),
-        projectDetail(id, [
-          { kind: "repos", value: [] },
-          { kind: "releases", value: [] },
-        ]),
-      ],
-    },
-    [],
-  );
-}
-
 const stageSetupFailed: HqOperation = {
   id: "wizzard-stage-setup",
   kind: "environment",
@@ -788,12 +762,11 @@ const stageSetupFailed: HqOperation = {
 };
 
 /**
- * Wizzard, read by its owner, a reader, or — `held` — its owner where GitHub's lost connection holds
+ * Wizzard, read by its owner, or — `held` — its owner where GitHub's lost connection holds
  * Amos's checked change and Amos waits for their sign-in.
  */
 function wizzard(
   search: SettingsSearch,
-  reader = false,
   held = false,
   work = noOpenRelease,
   operation?: HqOperation,
@@ -805,8 +778,8 @@ function wizzard(
   const places = search.tab === "places";
   const access = search.tab === "access";
   const amosMate = matePlacement(appId, amos, "Amos", {
-    mine: !reader,
-    entry: reader ? "watches" : "operates",
+    mine: true,
+    entry: "operates",
     ...(held ? { ownerUserId: "ada" } : {}),
   });
   const amosPlacement = {
@@ -827,9 +800,9 @@ function wizzard(
   return overviewFixture(
     appId,
     {
-      viewerId: reader ? "horejsi-prsi" : "ada",
-      membershipId: reader ? grant.clientUserId : "studio-membership",
-      roleCode: reader ? "NO_ACCESS" : "OWNER",
+      viewerId: "ada",
+      membershipId: "studio-membership",
+      roleCode: "OWNER",
       apps: [
         projectApp(appId, name, {
           ...(places ? { ...draftModeLiterals.all, newWorkStart: newWorkStartLiteral } : {}),
@@ -915,7 +888,7 @@ function wizzard(
 
 /** Wizzard's held change and Amos's sign-in, on the Overview's card (`overview.fixtures`). */
 export const wizzardHeldOverview = {
-  ...wizzard({}, false, true),
+  ...wizzard({}, true),
   route: { path: "/zerops", entry: "/zerops" },
 } as const;
 
@@ -1012,7 +985,7 @@ const SLOW = {
 
 /** Wizzard with v0.2.0 ready to release, the step that heads its Overview. */
 function wizzardReleasing(search: SettingsSearch = {}): EvidenceFixture<HomeProps> {
-  return wizzard(search, false, false, {
+  return wizzard(search, false, {
     ...noOpenRelease,
     release: {
       ...noOpenRelease.release,
@@ -1032,11 +1005,8 @@ export const projectHomeFixtures = {
   // Finch's settings in a project whose current Mate is otherwise Juno, the viewer's own.
   "mate-harbor": stoppedOverview({ tab: "mates", mate: "harbor-finch" }),
   "mate-harbor-tools": stoppedOverview({ tab: "mates", mate: "harbor-finch", sub: "tools" }),
-  "overview-fresh": freshOverview(),
-  "overview-reader": wizzard({}, true),
   // Its Stage's setup failed: the card stands under the step, with its Dismiss.
-  "overview-setup": wizzard({}, false, false, noOpenRelease, stageSetupFailed),
-  "overview-unavailable": overviewFixture("unavailable-project", { apps: [], projects: [] }, []),
+  "overview-setup": wizzard({}, false, noOpenRelease, stageSetupFailed),
   "places-wizzard": wizzard({ tab: "places" }),
   "mates-wizzard": wizzard({ tab: "mates" }),
   "access-wizzard": wizzard({ tab: "access" }),

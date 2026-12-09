@@ -137,8 +137,18 @@ export function useProjectSpend({ appId }: ProjectSpendInput): {
 const NO_SPEND: SpendState = { kind: "unknown" };
 const NO_PROJECTS: ReadonlyArray<never> = [];
 
-const COMPUTE_FILL = "bg-spend-compute";
-const TOKENS_FILL = "bg-spend-tokens";
+/**
+ * A day's fills: today and the day under the pointer in their own colours, every past day in muted
+ * ink, so thirty bars read as one quiet shape and the colour marks only the day being read.
+ */
+const COMPUTE_FILL = {
+  today: "bg-spend-compute",
+  past: "bg-muted-foreground/35 group-hover/day:bg-spend-compute",
+} as const;
+const TOKENS_FILL = {
+  today: "bg-spend-tokens",
+  past: "bg-muted-foreground/35 group-hover/day:bg-spend-tokens",
+} as const;
 
 interface BarsGeometry {
   /** The plot's height, in pixels; `null`: as tall as the room its box gives it. */
@@ -251,7 +261,7 @@ export function SpendBars({
               delay={0}
               render={<div />}
               className={cn(
-                "flex h-full flex-col-reverse items-center",
+                "group/day flex h-full flex-col-reverse items-center",
                 geometry.slot === null && "min-w-0 flex-1",
               )}
               style={geometry.slot === null ? undefined : { width: geometry.slot }}
@@ -273,7 +283,7 @@ export function SpendBars({
                     <span
                       className={cn(
                         "block flex-none",
-                        COMPUTE_FILL,
+                        isToday ? COMPUTE_FILL.today : COMPUTE_FILL.past,
                         !tokensDrawn && geometry.radius,
                       )}
                       style={{ height: computeSize }}
@@ -281,7 +291,11 @@ export function SpendBars({
                   ) : null}
                   {tokensDrawn ? (
                     <span
-                      className={cn("block flex-none", TOKENS_FILL, geometry.radius)}
+                      className={cn(
+                        "block flex-none",
+                        isToday ? TOKENS_FILL.today : TOKENS_FILL.past,
+                        geometry.radius,
+                      )}
                       style={{ height: tokensSize }}
                     />
                   ) : null}

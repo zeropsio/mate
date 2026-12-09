@@ -49,13 +49,18 @@ export function RecordedStageHistory({
         </ul>
       )}
       {publication?.mainHead == null ? null : (
-        <Text className="py-2" render={<p />} variant="note">
+        <Text className="px-3 py-2" render={<p />} variant="note">
           Latest recorded main: {publication.mainHead.slice(0, 7)} ·{" "}
           <ChangeAge at={publication.updatedAt} />
         </Text>
       )}
-      <Collapsible>
-        <CollapsibleTrigger render={<InlineButton />}>History</CollapsibleTrigger>
+      <Collapsible className="mx-3">
+        {/* A quiet door at the rows' edge, in the note's size: the commits are a second read. */}
+        <CollapsibleTrigger render={<InlineButton />}>
+          <Text render={<span />} variant="note">
+            History
+          </Text>
+        </CollapsibleTrigger>
         <CollapsiblePanel>
           <div className="flex flex-col gap-2 pt-2">
             {children}

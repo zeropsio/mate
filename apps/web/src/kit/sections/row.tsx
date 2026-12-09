@@ -156,6 +156,18 @@ function RowSpecimens() {
               <Row line="Light, dark, or the same as your system." size="sm" title="Appearance" />
             </div>
           </Specimen>
+          <Specimen label='size="sm" titleWraps lineWraps' note="A Draft, read whole on a phone">
+            <div className="w-full max-w-64">
+              <Row
+                lead={<GitPullRequestIcon />}
+                line="Ready to try"
+                lineWraps
+                size="sm"
+                title="#9 Defensive security page: one block at a time, the bar from the start"
+                titleWraps
+              />
+            </div>
+          </Specimen>
           <Specimen label='size="sm" pressable meta' note="An address">
             <div className="w-full max-w-96">
               <Row

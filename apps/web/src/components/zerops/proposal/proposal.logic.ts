@@ -29,7 +29,7 @@ import { asOrgRole, projectReach, type ProjectReach } from "@t3tools/shared/zero
 
 import { type AskState, type AskWhere, answeredWords, notNowWords } from "../../ask/ask.logic";
 import { recordsOf } from "../addresses/addresses.logic";
-import { accessChanges } from "../projects/projectPeople.logic";
+import { accessChanges } from "@t3tools/client-runtime/zerops/projectPeople";
 import { releaseOfferTitle } from "./productionAsk.logic";
 import { FAILED_WORDS, type ProposalDecision } from "~/zerops/proposalRecord";
 

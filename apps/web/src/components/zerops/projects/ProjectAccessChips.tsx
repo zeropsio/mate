@@ -4,7 +4,7 @@
  * change it; then *Add access* under them, which picks people already in the organization who reach none of
  * it yet, each at Read or Full. Inviting someone new by e-mail lives on the Team page.
  *
- * A pure view: what is known of the people (`projectPeople.logic.ts`) and what is being changed of
+ * A pure view: what is known of the people (`@t3tools/client-runtime/zerops/projectPeople`) and what is being changed of
  * them arrive; each choice goes back to the caller, which writes it — or, in a creation's draft,
  * keeps it.
  */
@@ -60,7 +60,7 @@ import {
   type PersonChange,
   type ProjectPeopleView,
   type ProjectPerson,
-} from "./projectPeople.logic";
+} from "@t3tools/client-runtime/zerops/projectPeople";
 import { Badge, type BadgeTone } from "~/components/ui/badge";
 import { Loading } from "~/components/ui/loading";
 

@@ -2,7 +2,10 @@ import type { SettingsAccessKey } from "@t3tools/client-runtime/data";
 import { placeReaders, type PlaceReaders } from "@t3tools/client-runtime/data/projections/place";
 import {
   projectRepositories,
+  repositoryLines,
   type ProjectRepositories,
+  type RepositoryLine,
+  type RepositoryLinesRead,
   type RepositoryReading,
 } from "@t3tools/client-runtime/data/projections/project";
 import {
@@ -23,29 +26,30 @@ import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
 import { MiddleTruncate } from "~/components/ui/middle-truncate";
 import { Row } from "~/components/ui/row";
+import { StatusMark } from "~/components/ui/status-mark";
 import { Section } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import { GitMirrorDialog } from "~/components/zerops/GitMirrorDialog";
-import { repoState } from "~/components/zerops/gitMirror.logic";
-import { useRepoPress } from "~/components/zerops/github/repoPress";
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useAccountDataOptional, useProjection } from "~/zerops/accountData";
 import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
-import { useGitMirrorApps } from "~/zerops/useGitMirrorApps";
 import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useMateNames } from "~/zerops/projectFlows";
-import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
 import type { RepositoryQuery } from "../settingsNext.logic";
 import { RepositoryPageLink } from "../SettingsSubPage";
-import { codeRowOpens, codeRepositories } from "./code.logic";
-import { CodeRepoStatus } from "./CodeRepoStatus";
+import { codeRowLine, codeRowOpens, codeRepositories } from "./code.logic";
 import { SettingsRepositoryPage } from "./SettingsRepositoryPage";
 
 const UNREAD_READERS = Atom.make<PlaceReaders>({ stages: {}, repositories: {} });
+const NO_LINES = Atom.make<RepositoryLinesRead>({
+  read: "reading",
+  lines: [],
+  together: undefined,
+});
 const UNREAD_REPOSITORIES = Atom.make<ProjectRepositories>({
   all: undefined,
   shown: undefined,
@@ -69,7 +73,6 @@ export function CodeSection({
   readonly query?: RepositoryQuery;
 }) {
   const [connecting, setConnecting] = useState(connectReturned);
-  const session = useZeropsSessionOptional();
   const { orgId } = useGitTargetOperations(groupId);
   const { flow, groupRead } = application;
   const { failure } = useHeldHqAppDetail(groupId);
@@ -99,15 +102,17 @@ export function CodeSection({
   useEffect(() => {
     if (accessKey !== null) return access?.demand(accessKey);
   }, [access, accessKey]);
-  const mirror = useGitMirrorApps(
-    repos?.some((entry) => entry.remote?.via === "app" && entry.remote.invalidSince !== null) ??
-      false,
+  const now = useNowMs(repos?.some((entry) => entry.remote != null) ?? false);
+  const lines = useProjection(
+    repositoryLines,
+    orgId === null ? null : { orgId, appId: groupId, now },
+    NO_LINES,
   );
-  const context = {
-    apps: mirror.apps?.kind === "ready" ? mirror.apps : null,
-    orgName: session?.activeOrganization?.name,
-    now: useNowMs(repos?.some((entry) => entry.remote != null) ?? false),
-  };
+  const lineOf = new Map(lines.lines.map((line, index) => [line.name, { line, index }]));
+  const ordered = repos?.toSorted(
+    (left, right) =>
+      (lineOf.get(left.name)?.index ?? Infinity) - (lineOf.get(right.name)?.index ?? Infinity),
+  );
   // Each repository with the Mates' changes open on it, as our Git's own page lists them.
   const mateName = useMateNames();
   const changesKnown = flow?.changesKnown === true;
@@ -160,12 +165,12 @@ export function CodeSection({
     <div className={PAGE_TAB_BODY}>
       <Section
         aria-label="Repositories"
-        className="w-full max-w-180"
+        {...(repos === undefined ? {} : { count: repos.length })}
         data-zerops-surface="project-code"
-        size="page"
+        line={lines.together}
         title="Repositories"
       >
-        <Card size="rows" variant={read.kind === "unavailable" || empty ? "slot" : undefined}>
+        <Card size="rows">
           {read.kind === "unavailable" ? (
             <Row
               control={
@@ -184,15 +189,15 @@ export function CodeSection({
             <EmptyState size="row">No code repository yet.</EmptyState>
           ) : (
             <List render={<ul />} rule={null}>
-              {read.entries.map((entry) => (
+              {(ordered ?? []).map((entry) => (
                 <CodeRow
-                  context={context}
                   entry={entry}
                   groupId={groupId}
                   key={entry.name}
-                  orgId={orgId}
+                  line={lineOf.get(entry.name)?.line}
                   ours={ours.get(entry.name)}
                   readersLine={readers.repositories[entry.name]}
+                  together={lines.together !== undefined}
                 />
               ))}
             </List>
@@ -206,38 +211,42 @@ export function CodeSection({
 
 /** One press, the card's width: the row opens its repository's page, whose head offers its upkeep. */
 function CodeRow({
-  context,
   entry,
   groupId,
-  orgId,
+  line,
   ours,
   readersLine,
+  together,
 }: {
-  readonly context: Parameters<typeof repoState>[1];
   readonly entry: RepositoryReading;
   readonly groupId: string;
-  readonly orgId: string | null;
+  /** Its line as `repositoryLines` says it. */
+  readonly line: RepositoryLine | undefined;
   /** The repository as our Git lists it: the Mates' changes open on it. */
   readonly ours: GitOverviewRepository | undefined;
   readonly readersLine: string | undefined;
+  readonly together: boolean;
 }) {
-  const held = useRepoPress(orgId, groupId, entry.name, entry);
-  const press =
-    held.kind !== "working" ? null : held.press.kind === "connect" ? "connecting" : "disconnecting";
-  const state = repoState(entry, context);
   const opens = codeRowOpens(gitChangesStatus(ours?.changes ?? []));
   const storage = repositoryStorage(listedStorage(entry));
+  const { tone, text } = codeRowLine({
+    line,
+    together,
+    storage,
+    changes: opens.changes,
+    readersLine,
+  });
   return (
     <li>
       <Row
         line={
-          <CodeRepoStatus
-            changes={opens.changes}
-            readersLine={readersLine}
-            state={press === null ? state : repoState(entry, { ...context, press })}
-            storage={storage}
-          />
+          text === "" ? undefined : tone === undefined ? (
+            text
+          ) : (
+            <StatusMark state={{ word: text, tone }} />
+          )
         }
+        lineWraps
         meta={
           <>
             {storage.size === null ? null : (

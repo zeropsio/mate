@@ -63,12 +63,11 @@ import { KeyField } from "../../settings/ConnectFlow";
 import { PersonAvatar } from "../primitives";
 import {
   githubConnectLocation,
-  hostWords,
   mirrorAuthorityLine,
   mirrorGateLine,
   reconcileMirrorAsk,
-  remoteSyncedAt,
 } from "../gitMirror.logic";
+import { hostWords, remoteSyncedAt } from "@t3tools/client-runtime/zerops/repoState";
 import {
   connectProgress,
   freshNames,

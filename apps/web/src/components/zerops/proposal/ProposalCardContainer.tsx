@@ -68,7 +68,7 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { useOpenAddresses } from "~/components/zerops/addresses/openAddresses";
 import { NO_ACCOUNT_LINE } from "../../settings/teamSettings.logic";
-import { hqProjectsChanges } from "../projects/projectPeople.logic";
+import { hqProjectsChanges } from "@t3tools/client-runtime/zerops/projectPeople";
 import { useVaultWriter } from "../vault/VaultPanelContainer";
 import type { VaultWriteOutcome } from "../vault/VaultPanel";
 import {

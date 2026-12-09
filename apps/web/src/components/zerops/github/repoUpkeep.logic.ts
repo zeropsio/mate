@@ -1,5 +1,9 @@
 import type { HqRemoteProbe, RepoListEntry } from "@t3tools/shared/hqChanges";
-import { hostWords, type RepoPress, type RepoState } from "../gitMirror.logic";
+import {
+  hostWords,
+  type RepoPress,
+  type RepoState,
+} from "@t3tools/client-runtime/zerops/repoState";
 
 /** Operations available to a repository's upkeep. */
 export interface RepoRowActions {

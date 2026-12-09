@@ -1,21 +1,26 @@
+import type { ProjectStep } from "@t3tools/client-runtime/data/projections/place";
+import type { RepositoryLinesRead } from "@t3tools/client-runtime/data/projections/project";
 import { Link } from "@tanstack/react-router";
-import { ChevronRightIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { ClipboardListIcon, GitPullRequestIcon, RocketIcon } from "lucide-react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { List } from "~/components/ui/list";
+import { Loading } from "~/components/ui/loading";
+import { MoneyFigure, MoneyRow } from "~/components/ui/money";
+import { RealName } from "~/components/ui/real-name";
 import { Row } from "~/components/ui/row";
-import { SectionHeader, SectionLink } from "~/components/ui/section";
+import { PageLink, Section } from "~/components/ui/section";
 import { Skeleton } from "~/components/ui/skeleton";
-import { PAGE_GROUP, PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
+import { StatusMark } from "~/components/ui/status-mark";
+import { StepCard } from "~/components/ui/step-card";
+import { Text } from "~/components/ui/text";
+import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
+import { MateGrid } from "~/components/zerops/primitives/MateCard";
+import { PersonAvatarStack } from "~/components/zerops/primitives/PersonAvatar";
+import { SpendBars } from "~/components/zerops/projects/ProjectSpend";
 import { cn } from "~/lib/utils";
-
-export interface OverviewStep {
-  readonly tone?: "attention" | "failed";
-  readonly title: string;
-  readonly line?: string | undefined;
-  readonly action: ReactNode;
-}
 
 export function OverviewStandInRow({ lead = false }: { readonly lead?: boolean }) {
   return (
@@ -28,28 +33,101 @@ export function OverviewStandInRow({ lead = false }: { readonly lead?: boolean }
   );
 }
 
+/** The Overview shows six Mates; past that, five and the door to the rest. */
+export const OVERVIEW_MATES = 6;
+
+const STEP_ICONS = {
+  release: RocketIcon,
+  ready: GitPullRequestIcon,
+  board: ClipboardListIcon,
+} as const;
+
+/** The Mates block: its cards in the menu's order, or why there are none to show. */
+export type OverviewMates =
+  | { readonly kind: "reading" }
+  | { readonly kind: "unavailable" }
+  | {
+      readonly kind: "cards";
+      /** Every Mate's card; the view shows six, or five and the door to the rest. */
+      readonly cards: ReadonlyArray<ReactElement>;
+      readonly whoseTogether: string | undefined;
+      /** `Add a Mate`, where the project has none and it is offered. */
+      readonly add: ReactNode;
+    };
+
+/** The Access card: who reaches the project, its Owners' and Admins' faces, grants, who merges. */
+export type OverviewAccess =
+  | { readonly kind: "reading" }
+  | { readonly kind: "unavailable"; readonly line: string }
+  | {
+      readonly kind: "people";
+      readonly people: number;
+      readonly faces: ReadonlyArray<{
+        readonly key: string;
+        readonly name: string;
+        readonly avatarUrl: string | null;
+      }>;
+      readonly granted: number;
+      /** Who merges and releases; none while HQ has not said. */
+      readonly merging: string | undefined;
+    };
+
+/** The Spend card: absent where billing hides the cost, never `$0`. */
+export type OverviewSpend =
+  | { readonly kind: "reading" }
+  | { readonly kind: "hidden" }
+  | {
+      readonly kind: "spent";
+      readonly series: ComponentProps<typeof SpendBars>["series"];
+      readonly parts: {
+        readonly production: number;
+        readonly stages: number;
+        readonly mates: number;
+      };
+    };
+
+/** A tab of the project's page a block's door opens. */
+export type OverviewTab = "mates" | "access" | "code";
+
+/** The project page's own tab, as a block's `Open ›` links to it. */
+export function overviewTabLink(groupId: string) {
+  return (tab: OverviewTab) => (
+    <Link params={{ groupId }} search={{ tab }} to="/group/$groupId/settings" />
+  );
+}
+
 /**
- * The project's Overview: whether anything needs the viewer (the next step, then its own Stage or
- * Production being set up), where the app runs (one line a place), and one door a tab (Mates,
- * People, Code, Cost). A fact another tab owns is that tab's: the Overview only says where to go
- * for it.
+ * The project's Overview, a view of answers: the one next step, then Places, Mates as cards,
+ * Access and Spend side by side from the Overview's `@2xl`, then Code. Each block has one door,
+ * its `Open ›`.
  */
 export function Overview({
-  groupId,
+  open,
   step,
+  stepLink,
+  onStep,
   setups,
   places,
-  doors,
-  reading,
+  mates,
+  access,
+  spend,
+  code,
 }: {
-  readonly groupId: string;
-  readonly step: OverviewStep | undefined;
-  /** The project's own environment setups, running or stopped (`EnvironmentSetupCards`). */
+  /** The link a block's door opens its tab with (`overviewTabLink`). */
+  readonly open: (tab: OverviewTab) => ReactElement;
+  /** The next step (`projectStep`); none while it is held or nothing waits. */
+  readonly step: ProjectStep | undefined;
+  /** Its press: the link its button renders as (`stepLink`), or what pressing it runs. */
+  readonly stepLink?: ReactElement | undefined;
+  readonly onStep?: ((from: HTMLElement) => void) | undefined;
+  /** The project's own environment setups, running or failed (`EnvironmentSetupCards`). */
   readonly setups: ReactNode;
   readonly places: ReactNode;
-  readonly doors: ReactNode;
-  /** While set, the doors hold as stand-ins, so they arrive with the step and the places. */
-  readonly reading: boolean;
+  readonly mates: OverviewMates;
+  readonly access: OverviewAccess;
+  readonly spend: OverviewSpend;
+  /** `repositoryLines`; `unavailable`: the project cannot be read. */
+  readonly code: RepositoryLinesRead | "unavailable";
 }) {
   return (
     <div
@@ -57,85 +135,226 @@ export function Overview({
       data-zerops-surface="project-overview"
     >
       {step === undefined ? null : (
-        <Card aria-label="Next step" id="overview-next" size="rows" tone={step.tone}>
-          <Row
-            className="@max-sm/overview:[&>[data-slot=row-body]]:basis-full"
-            control={step.action}
-            line={step.line}
-            lineWraps
-            size="sm"
-            strong
-            title={step.title}
-          />
-        </Card>
+        <StepCard
+          action={
+            <Button
+              onClick={onStep === undefined ? undefined : (event) => onStep(event.currentTarget)}
+              render={stepLink}
+              size="sm"
+            >
+              {step.action}
+            </Button>
+          }
+          failing={step.kind === "failing"}
+          icon={step.kind === "failing" ? undefined : STEP_ICONS[step.kind]}
+          title={step.title}
+          why={step.line}
+        />
       )}
       {setups}
-      <section aria-labelledby="overview-places" className={PAGE_GROUP}>
-        <SectionHeader
-          action={
-            <SectionLink
-              render={
-                <Link
-                  params={{ groupId }}
-                  search={{ tab: "places" }}
-                  to="/group/$groupId/settings"
-                />
-              }
-            >
-              Places
-              <ChevronRightIcon aria-hidden="true" />
-            </SectionLink>
-          }
-          id="overview-places"
-          title="Where it runs"
-        />
-        {places}
-      </section>
-      <Card aria-busy={reading} className="grid min-w-0 @2xl/overview:grid-cols-2" size="rows">
-        {reading ? (
-          <>
-            <OverviewStandInRow />
-            <OverviewStandInRow />
-            <OverviewStandInRow />
-            <OverviewStandInRow />
-          </>
-        ) : (
-          doors
+      {places}
+      <OverviewMatesBlock mates={mates} open={open} />
+      <div
+        className={cn(PAGE_TAB_BODY, "items-start @2xl/overview:grid-cols-2 @2xl/overview:gap-4")}
+      >
+        <Section open={open("access")} title="Access">
+          <AccessCard access={access} />
+        </Section>
+        {spend.kind === "hidden" ? null : (
+          <Section title="Spend">
+            <SpendCard spend={spend} />
+          </Section>
         )}
-      </Card>
+      </div>
+      <Section
+        line={code === "unavailable" ? undefined : code.together}
+        open={open("code")}
+        title="Code"
+      >
+        <CodeCard code={code} />
+      </Section>
     </div>
   );
 }
 
-export function OverviewStepButton({
-  children,
-  onClick,
+function OverviewMatesBlock({
+  mates,
+  open,
 }: {
-  readonly children: ReactNode;
-  readonly onClick: (from: HTMLElement) => void;
+  readonly mates: OverviewMates;
+  readonly open: (tab: OverviewTab) => ReactElement;
 }) {
+  if (mates.kind !== "cards")
+    return (
+      <Section open={open("mates")} title="Mates">
+        {mates.kind === "reading" ? (
+          <Loading label="Mates" shape="rows">
+            <Card size="rows">
+              <OverviewStandInRow lead />
+            </Card>
+          </Loading>
+        ) : (
+          <Card size="rows">
+            <Row size="sm" title="Mates are unavailable" />
+          </Card>
+        )}
+      </Section>
+    );
+  const { cards } = mates;
+  const shown = cards.length > OVERVIEW_MATES ? cards.slice(0, OVERVIEW_MATES - 1) : cards;
+  const more = cards.length - shown.length;
   return (
-    <Button size="sm" onClick={(event) => onClick(event.currentTarget)}>
-      {children}
-    </Button>
+    <Section line={mates.whoseTogether} open={open("mates")} title="Mates">
+      <MateGrid>
+        {shown}
+        {more === 0 ? null : (
+          <li className="grid content-center justify-items-start rounded-card px-4 py-3">
+            <PageLink render={open("mates")}>{more} more Mates</PageLink>
+          </li>
+        )}
+        {cards.length === 0 ? mates.add : null}
+      </MateGrid>
+    </Section>
   );
 }
 
-export function OpenOverviewWork({
-  children,
-  groupId,
-  work,
-}: {
-  readonly children: ReactNode;
-  readonly groupId: string;
-  readonly work: string;
-}) {
+function AccessCard({ access }: { readonly access: OverviewAccess }) {
+  if (access.kind !== "people")
+    return (
+      <Card className="min-w-0" size="md">
+        {access.kind === "reading" ? (
+          <Loading label="People" shape="rows">
+            <Skeleton className="h-3 w-32" surface="card" />
+          </Loading>
+        ) : (
+          <Text render={<p />} variant="description">
+            {access.line}
+          </Text>
+        )}
+      </Card>
+    );
   return (
-    <Button
-      render={<Link params={{ groupId }} search={{ work }} to="/group/$groupId/board" />}
-      size="sm"
-    >
-      {children}
-    </Button>
+    <Card className="min-w-0" size="md">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        {access.faces.length === 0 ? null : <PersonAvatarStack people={access.faces} shown={4} />}
+        <div className="min-w-0">
+          <Text render={<p />} variant="heading">
+            {access.people} with access
+          </Text>
+          <Text render={<p />} variant="note">
+            {access.granted === 0
+              ? "All by their role · no grants"
+              : `${access.granted} by a grant`}
+          </Text>
+        </div>
+      </div>
+      {access.merging === undefined ? null : (
+        <Text className="border-t border-border pt-2" render={<p />} variant="note">
+          {access.merging}
+        </Text>
+      )}
+    </Card>
+  );
+}
+
+const SPEND_BARS = {
+  bar: "w-[calc(100%-5px)]",
+  slot: null,
+  radius: "rounded-t-mark",
+  height: 48,
+} as const;
+
+function SpendCard({ spend }: { readonly spend: Exclude<OverviewSpend, { kind: "hidden" }> }) {
+  if (spend.kind === "reading")
+    return (
+      <Card className="min-w-0" size="md">
+        <Loading label="Spend" shape="rows">
+          <Skeleton className="h-6 w-24" surface="card" />
+          <Skeleton className="h-12 w-full" surface="card" />
+        </Loading>
+      </Card>
+    );
+  const { series, parts } = spend;
+  if (series.totalUsd === 0)
+    return (
+      <Card className="min-w-0" size="md">
+        <Text render={<p />} variant="description">
+          Nothing spent yet
+        </Text>
+      </Card>
+    );
+  return (
+    <Card className="min-w-0" size="md">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+        <MoneyFigure usd={series.totalUsd} />
+        <Text variant="meta">last 30 days</Text>
+      </div>
+      <SpendBars geometry={SPEND_BARS} series={series} />
+      <dl className="m-0 grid grid-cols-3 gap-x-4">
+        {(
+          [
+            ["Production", parts.production],
+            ["Stages", parts.stages],
+            ["Mates", parts.mates],
+          ] as const
+        ).map(([label, usd]) => (
+          <div className="grid min-w-0 gap-0.5" key={label}>
+            <Text render={<dt />} variant="meta">
+              {label}
+            </Text>
+            <dd className="m-0">
+              <MoneyRow usd={usd} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
+  );
+}
+
+function CodeCard({ code }: { readonly code: RepositoryLinesRead | "unavailable" }) {
+  if (code === "unavailable")
+    return (
+      <Card size="rows">
+        <Row size="sm" title="Repositories are unavailable" />
+      </Card>
+    );
+  if (code.read === "reading")
+    return (
+      <Loading label="Repositories" shape="rows">
+        <Card size="rows">
+          <OverviewStandInRow />
+        </Card>
+      </Loading>
+    );
+  if (code.lines.length === 0)
+    return (
+      <Card size="sm">
+        <Text render={<p />} variant="description">
+          No code repository yet. A Mate creates it with its first change.
+        </Text>
+      </Card>
+    );
+  return (
+    <Card data-zerops-surface="overview-code" size="rows">
+      <List className="grid divide-y divide-border" render={<ul />}>
+        {code.lines.map((repo) => (
+          <li key={repo.name}>
+            <Row
+              line={
+                code.together !== undefined ? undefined : repo.tone === undefined ? (
+                  repo.line
+                ) : (
+                  <StatusMark state={{ word: repo.line, tone: repo.tone }} />
+                )
+              }
+              lineWraps
+              size="sm"
+              title={<RealName>{repo.name}</RealName>}
+            />
+          </li>
+        ))}
+      </List>
+    </Card>
   );
 }

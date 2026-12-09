@@ -1,4 +1,4 @@
-next: PJ309
+next: PJ343
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -239,8 +239,6 @@ next: PJ309
 - PJ271 — A Mate whose project cannot be read lists no services in Dev; breaks: a refused project still lists the services held from an earlier read
 - PJ272 — A service of a Mate's project draws the same mark in Dev as the same kind of service in a band, and the Mate's computer and Draft pools draw what they are; breaks: a static Preview draws a server in Dev while a band draws a static service as a globe
 - PJ273 — A managed HA service reads its scaling as HA with its containers, in Dev and in a band alike; breaks: an HA database reads as a plain container count, as if one container failing took it down
-- PJ264 — Services by place sets each service of the application in its order beside what Dev, each Stage and Production run of it, and a dash where a place runs none; breaks: a service Stage lacks reads as running there, or the rows lose the application's order
-- PJ265 — Services by place gives each Mate in Dev its own row reading its computer, and a place with no Zerops project a column with nothing in it; breaks: a team whose Mates run only their computers loses the table, or a Git Stage reads as running a service
 - PJ275 — The Mates in no application are those HQ lists there, but the reader's own Chief HQ marks among them, which the menu's header draws; breaks: the own Chief is listed beside the header, or the menu draws a Mate HQ does not list
 - PJ276 — A failed release reads failed to everyone who sees the project, whoever pressed it and whether or not a next release is offered; breaks: the pill hides a failed release from a colleague, or once HQ offers nothing to release
 - PJ277 — A Mate HQ is still making goes by the name its birth asked for, read under its application's name; breaks: the menu, the Mates tab and the coming page name a new Mate by its project's whole name
@@ -271,3 +269,37 @@ next: PJ309
 - PJ304 — The words a turn quotes for HQ's notice that a Draft's check failed give the reason of the Preview build the notice names, read from navigation's row, and no reason once a later build of the Draft failed; breaks: the quote says why a later build failed as why the one the Mate was told about did
 - PJ305 — Work keeps its lists and rows for every code HQ's protocol names for the release gate, a merged row's standing and its reach; breaks: one code HQ sends that this build does not decode, such as not-production, empties the Work panel of its phases, release and rows
 - PJ306 — The release offer carries HQ's own words on its gate, an open one's as well as a closed one's; breaks: the Board offers Release without saying it takes all of main, or hides why HQ offers none
+- PJ309 — A running Stage's row names the merged change it runs, never its commit; breaks: a Stage reads as its commit hash
+- PJ310 — A live Production's row says its release, what that release brought and since when; breaks: Production reads live with no release or date
+- PJ311 — A failed release puts HQ's words for it in the row's cause, in danger, and the card that holds the rows is failed; breaks: a failed Production reads calm or its card stays calm
+- PJ312 — A place the reader cannot reach says it has no access and offers Ask for read access until asked, then says it was asked; breaks: an asked place offers the ask again, or an unasked one offers nothing
+- PJ313 — A Production outside Mate says so and offers Put it live only where HQ offers it; breaks: a reader HQ does not offer Put it live is shown it
+- PJ314 — A place's row shows its own domain first, then counts all its open addresses, each host once; breaks: the platform's address stands before the place's own domain, or the count leaves addresses out
+- PJ315 — A project page offers the organization's rename and delete to whom it allows them, and reads as read-only only where every verb on the application is refused and no release is offered; breaks: a Basic user is offered Delete, or a reader who may release reads as read-only
+- PJ316 — A project tab's dot is the worst tone among the places inside it, and none while its places are read; breaks: a failed Production's tab shows a warning dot, or a tab dots before its places are read
+- PJ317 — A Mate whose work stopped offers Restart to a Basic-user colleague and not to a Read-only one, who is told who fixes it; breaks: a Read-only colleague is shown a Restart Zerops refuses them
+- PJ318 — Sign in is offered only to a Mate's operator; another reader is told only its operator can fix it, by name; breaks: a colleague is offered the operator's agent sign-in
+- PJ319 — An automated Mate's card says it is automated and never names a person as its owner, even where HQ names one; breaks: an automated Mate reads as a colleague's
+- PJ320 — Whose the Mates are is said once above them only when there are several and every one shares it, and never for one Mate; breaks: a lone Mate's list says All yours, or a mixed list says one owner for all
+- PJ321 — A Mate's card carries what its project cost only where billing answered, never $0 in its place; breaks: a reader without billing sees every Mate cost $0
+- PJ322 — A Draft whose pool address answers carries its host, and one whose address is routed but does not answer carries none; breaks: an address that answers nothing is offered as Try it
+- PJ323 — Every open Draft appears once, under its own Mate, in the Mates' order; breaks: a Draft shows under another Mate or twice
+- PJ324 — What every Draft shares is said once for the list only when there are several and all share it, never for one Draft; breaks: a lone Draft's standing moves out of its row, or a mixed list claims one standing
+- PJ325 — A Preview of a many-part application names its part and what it runs; breaks: four Previews of one Mate read the same
+- PJ326 — Dev says no Draft is open only once HQ's Drafts are read, and no Mates yet where the project has none, never a guess; breaks: Dev says no Draft is open while its Drafts are read
+- PJ327 — A project's next step puts a failing place before a release ready to go live, and a change ready to try before a task that waits, each opening its own sheet on the Board; breaks: a failed Production hides behind a waiting release
+- PJ328 — A release ready to go live is the step that names its version, its press Release with that version opens the release's review, and its line names the one change it brings; breaks: the step's button says another verb than Release
+- PJ329 — A reader who may change nothing gets no next step, even where a place failed or a change waits; breaks: a Reader is offered a press HQ refuses
+- PJ330 — The next step is held while the places, the reader's offers, the waits or the release's changes are read, never a guess from a part; breaks: a step flips from one press to another as the reads land
+- PJ331 — A project's repositories list one whose sync stopped before the healthy ones, and a line all of them share is said once only where there are several; breaks: a stopped repository hides below healthy ones, or one repository's line moves to the list's head
+- PJ332 — Who merges and releases names the people HQ limits it to, and says everyone where HQ limits nobody; breaks: a limit reads as a count nobody can check, or as everyone
+- PJ333 — The people count counts each person once, whether a role or grants on several places reach them; breaks: a person given two places is counted twice
+- PJ334 — Access caps the grant list and offers its changes to Owners and Admins only; breaks: a long grant list pushes the page, or a Developer is offered a change HQ refuses
+- PJ335 — Access offers the recovery presses HQ offers on access changes of this project only; breaks: another project's waiting change is pressed from here
+- PJ336 — Access offers to grant a read request exactly where HQ offers grant on that row; breaks: a request HQ refuses to grant is offered Let them read
+- PJ337 — Access offers to decline a read request exactly where HQ offers decline on that row; breaks: a request HQ refuses to decline is offered Decline
+- PJ338 — Access offers to change a grant only for the person and place HQ names; breaks: a grant HQ keeps is offered Change…
+- PJ339 — Access offers to give access to a place exactly where HQ offers to add a member there; breaks: Give access… lists a place HQ refuses
+- PJ340 — Access waits for the request read and the people together, so a request cannot insert a card above a drawn roster; breaks: the roster jumps down as requests arrive
+- PJ341 — A project's access counts nobody while HQ has not named its places, so the people its grants bring in are counted in the first count it shows; breaks: the Access card shows the organization's people by role, then takes them back
+- PJ342 — A running place whose addresses all stand unanswered says they are not reachable from outside yet, never that it has none, which only a place with no address says; breaks: Places says a Stage has no public address while its page lists one

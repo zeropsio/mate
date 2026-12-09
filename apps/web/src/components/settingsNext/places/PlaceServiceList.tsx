@@ -38,8 +38,8 @@ const MARK: Record<Exclude<ServiceMark, "computer">, typeof ServerIcon> = {
  * Where Places is narrow the scaling stands under the name.
  */
 const COLUMNS = {
-  band: "grid-cols-[1.375rem_minmax(0,1fr)_1.5rem_1.5rem_1.5rem_3.5rem] @2xl/places:grid-cols-[1.375rem_minmax(0,1fr)_6rem_4rem_4rem_4rem_4rem]",
-  led: "grid-cols-[2rem_1.375rem_minmax(0,1fr)_1.5rem_1.5rem_1.5rem_3.5rem] @2xl/places:grid-cols-[2rem_1.375rem_minmax(0,1fr)_6rem_4rem_4rem_4rem_4rem]",
+  band: "grid-cols-[1.375rem_minmax(0,1fr)_1.5rem_1.5rem_1.5rem_3.5rem] @2xl/places:grid-cols-[1.375rem_minmax(0,1fr)_10rem_4rem_4rem_4rem_4rem]",
+  led: "grid-cols-[2rem_1.375rem_minmax(0,1fr)_1.5rem_1.5rem_1.5rem_3.5rem] @2xl/places:grid-cols-[2rem_1.375rem_minmax(0,1fr)_10rem_4rem_4rem_4rem_4rem]",
 } as const;
 
 /**
@@ -183,11 +183,20 @@ export function ServiceFigures({
 /**
  * A band's services as plain rows under one CPU, RAM and Disk head; a billed service with nothing
  * to meter (the core, a bucket or a shared disk) and what the place cost outside its listed
- * services are rows only where they cost a cent.
+ * services are rows only where they cost a cent. Its card is its frame. Where two rows or more
+ * cost something, the place's total ends the list in their cost column; one row already says it.
  */
-export function PlaceServiceList({ rows }: { readonly rows: ReadonlyArray<BandServiceRow> }) {
+export function PlaceServiceList({
+  rows,
+  totalCents,
+}: {
+  readonly rows: ReadonlyArray<BandServiceRow>;
+  /** The place's last 30 days, in whole cents; none where billing named none. */
+  readonly totalCents: number | undefined;
+}) {
+  const billed = rows.filter(({ cents }) => cents !== undefined && cents > 0).length;
   return (
-    <div className="mt-1 border-t pt-1">
+    <>
       <ServiceListGrid data-place-services="">
         {rows.map((row) => (
           <ServiceLineRow
@@ -198,6 +207,17 @@ export function PlaceServiceList({ rows }: { readonly rows: ReadonlyArray<BandSe
           />
         ))}
       </ServiceListGrid>
-    </div>
+      {totalCents === undefined || billed < 2 ? null : (
+        <Text
+          className="flex items-baseline justify-end gap-2 border-t border-border px-2.5 py-2 tabular-nums"
+          data-place-spend=""
+          render={<p />}
+          variant="meta"
+        >
+          <span>Total, last 30 days</span>
+          <span className="text-foreground">{formatCents(totalCents)}</span>
+        </Text>
+      )}
+    </>
   );
 }

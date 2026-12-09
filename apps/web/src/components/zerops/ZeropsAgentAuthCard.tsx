@@ -12,7 +12,7 @@ import type {
   ZeropsLoginKind,
   ZeropsUserId,
 } from "@t3tools/contracts";
-import { EllipsisIcon } from "lucide-react";
+import { ChevronRightIcon, EllipsisIcon } from "lucide-react";
 import { Fragment, useId, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -114,60 +114,80 @@ export function ZeropsAgentAuthCard({
     };
   });
   const primary = signInDemanded ? primaryAgentSignIn(rows, conversationAgentId) : undefined;
+  // The agents nobody signed in to wait behind one row, once another stands above them: a list of
+  // bare "Sign in" rows is no news, and the one the conversation needs stays in view.
+  const [othersShown, setOthersShown] = useState(false);
+  const unsigned = rows.filter(
+    ({ id, view, extra }) => view.action === "sign-in" && extra.length === 0 && id !== primary,
+  );
+  const folded =
+    !othersShown && unsigned.length > 1 && unsigned.length < rows.length ? unsigned : [];
   const content = (
     <>
-      {rows.map(({ id, defaults, extra, status, view, defaultView }) => (
-        <Fragment key={id}>
-          <AgentSettingsRow
-            agentId={id}
-            line={view.action === "add-login" ? view.line : loginLine(view.line, defaults)}
-            tone={view.tone}
-            control={
-              actions &&
-              view.action && (
-                <AgentControl
-                  agentId={id}
-                  action={view.action}
-                  actions={actions}
-                  primary={id === primary}
-                  pending={status?.pending ?? false}
-                  onAddLogin={() => setAddingLogin(id)}
-                />
-              )
-            }
-          />
-          {defaultView !== undefined && view.action === "add-login" && (
-            <Row
-              size="sm"
-              className="ms-11"
-              title={defaults?.title ?? "Default login"}
-              line={loginLine(defaultView.line, defaults)}
-              controlStays
+      {rows
+        .filter((row) => !folded.includes(row))
+        .map(({ id, defaults, extra, status, view, defaultView }) => (
+          <Fragment key={id}>
+            <AgentSettingsRow
+              agentId={id}
+              line={view.action === "add-login" ? view.line : loginLine(view.line, defaults)}
+              tone={view.tone}
               control={
                 actions &&
-                defaultView.action && (
+                view.action && (
                   <AgentControl
                     agentId={id}
-                    action={defaultView.action}
+                    action={view.action}
                     actions={actions}
+                    primary={id === primary}
                     pending={status?.pending ?? false}
                     onAddLogin={() => setAddingLogin(id)}
                   />
                 )
               }
             />
-          )}
-          {extra.map((login) => (
-            <ExtraLoginRow
-              key={login.id}
-              login={login}
-              viewer={viewer}
-              nameOf={nameOf}
-              actions={actions}
-            />
-          ))}
-        </Fragment>
-      ))}
+            {defaultView !== undefined && view.action === "add-login" && (
+              <Row
+                size="sm"
+                className="ms-11"
+                title={defaults?.title ?? "Default login"}
+                line={loginLine(defaultView.line, defaults)}
+                controlStays
+                control={
+                  actions &&
+                  defaultView.action && (
+                    <AgentControl
+                      agentId={id}
+                      action={defaultView.action}
+                      actions={actions}
+                      pending={status?.pending ?? false}
+                      onAddLogin={() => setAddingLogin(id)}
+                    />
+                  )
+                }
+              />
+            )}
+            {extra.map((login) => (
+              <ExtraLoginRow
+                key={login.id}
+                login={login}
+                viewer={viewer}
+                nameOf={nameOf}
+                actions={actions}
+              />
+            ))}
+          </Fragment>
+        ))}
+      {folded.length === 0 ? null : (
+        <Row
+          meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
+          onClick={() => setOthersShown(true)}
+          pressable
+          render={<button type="button" />}
+          size="sm"
+          title={`Sign in another agent (${String(folded.length)})`}
+        />
+      )}
       {children}
       {addingLogin !== null && actions?.addLogin !== undefined && (
         <AddLoginDialog
@@ -190,18 +210,18 @@ export function ZeropsAgentAuthCard({
 }
 
 const ACTION_WORDS = {
-  "sign-in": ["Sign in", "ghost"],
+  "sign-in": ["Sign in", "secondary"],
   "sign-in-again": ["Sign in again", "secondary"],
   "record-sign-in": ["Sign in", "secondary"],
   "use-my-account": [AGENT_OWNERSHIP_RECOVERY_LABEL, "secondary"],
   continue: ["Continue sign-in", "secondary"],
   cancel: ["Cancel", "secondary"],
   "retry-sign-in": ["Try again", "secondary"],
-  "switch-account": ["Switch account…", "ghost"],
+  "switch-account": ["Switch account…", "secondary"],
   "check-again": ["Check again", "secondary"],
   "register-again": ["Register again", "secondary"],
   "retry-sign-out": ["Try again", "secondary"],
-  "add-login": ["Add another login…", "ghost"],
+  "add-login": ["Add another login…", "secondary"],
 } as const;
 
 /**
@@ -279,7 +299,7 @@ function AgentControl({
   };
   return (
     <Button
-      className={variant === "ghost" ? undefined : "w-full"}
+      className="w-full"
       data-agent-action={action}
       disabled={disabled}
       onClick={press}

@@ -126,8 +126,8 @@ it("PJ269: A Mate's block in Dev lists its own project's services in the applica
   const listed = mateServicesOf(theosProject(true));
   expect(listed?.map(({ name, scaling }) => [name, scaling])).toEqual([
     ["Mate computer", "1 container"],
-    ["Draft pool", "3 of 0–3"],
-    ["Preview", "1 of 1–10"],
+    ["Draft pool", "3 containers · up to 3"],
+    ["Preview", "1 container · up to 10"],
     ["db", undefined],
     ["api", "1 container"],
   ]);

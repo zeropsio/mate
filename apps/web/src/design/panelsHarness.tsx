@@ -46,7 +46,7 @@ import {
   resolveFileDiffPath,
 } from "~/lib/diffRendering";
 import { resolveDiffThemeName } from "~/lib/diffPresentation";
-import type { RepoState } from "~/components/zerops/gitMirror.logic";
+import type { RepoState } from "@t3tools/client-runtime/zerops/repoState";
 import type { MatePanelProject } from "~/components/zerops/MatePanelPlaces";
 import { gitWorkRows, lineWork, mateLineInput } from "~/components/zerops/matePanels.logic";
 import { changeWorkKey } from "@t3tools/shared/hqWork";

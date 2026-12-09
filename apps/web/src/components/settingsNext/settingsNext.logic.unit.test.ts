@@ -1,9 +1,6 @@
-import { applicationOffers, organizationOffers } from "@t3tools/shared/zeropsOffers";
-import type { PermissionFacts } from "@t3tools/shared/zeropsPermissions";
 import { expect, it } from "vite-plus/test";
 
-import { devMateOf } from "./places/places.logic";
-import { devMateLocation, projectPageHeader, settingsSearch } from "./settingsNext.logic";
+import { devMateLocation, settingsSearch } from "./settingsNext.logic";
 
 // witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | return { tab, place: raw.place, sub, ...(sub === "addresses" ? addressesKeys(raw) : {}) }; → return { tab, place: raw.place, sub, ...addressesKeys(raw) };
 it("SNP1: The project address defaults to Overview, keeps detail keys on their tab and a sub-page only under its own Mate, place or repository, and routes a matching GitHub return to Code.", () => {
@@ -72,45 +69,9 @@ it("SNP1: The project address defaults to Overview, keeps detail keys on their t
   });
 });
 
-// witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | ({ verb }) => hqOffer(viewer.org, verb).kind === "allowed", → ({ verb }) => hqOffer(viewer.app, verb).kind === "allowed",
-it("SNP2: The project page offers the viewer’s project actions and draws its read-only state in the tab row.", () => {
-  const roles = [
-    ["OWNER", false, ["rename", "delete"]],
-    ["ADMIN", false, ["rename", "delete"]],
-    ["BASIC_USER", false, []],
-    ["READ_ONLY", true, []],
-  ] as const;
-  for (const [roleCode, readOnlyTag, actions] of roles) {
-    const permissions: PermissionFacts = {
-      member: { roleCode, status: "ACTIVE", canCreateProjects: false },
-      project: (id) => (id === "stage" ? {} : undefined),
-    };
-    const viewer = {
-      app: applicationOffers(permissions, {
-        projectIds: ["stage"],
-        placements: [],
-        production: null,
-      }),
-      org: organizationOffers(permissions),
-    };
-    expect(projectPageHeader(viewer)).toEqual({
-      actions,
-      readOnlyTag,
-    });
-    expect(projectPageHeader({ ...viewer, mayRelease: true }).readOnlyTag).toBe(false);
-  }
-  expect(projectPageHeader({})).toEqual({ actions: [], readOnlyTag: false });
-});
-
-// witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | search: { tab: "places", place: mateProjectId }, → search: { tab: "places", mate: mateProjectId },
-it("SNP9: A Mate page's Services press opens Places at that Mate's block in Dev, which the Dev band finds by the Mate's own Zerops project; breaks: the press lands on the top of Places, or on the Mates tab, instead of the Mate's block", () => {
-  const mates = [
-    { key: "harbor-amos", projectId: "project-amos" },
-    { key: "harbor-theo", projectId: "project-theo" },
-  ];
-  const press = devMateLocation("harbor", "project-theo");
+// witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | search: { tab: "places" }, → search: { tab: "mates" },
+it("SNP9: A Mate page's Services press opens Places, whose Dev card holds that Mate's card; breaks: the press lands on the Mates tab, or on a place page that is not there", () => {
+  const press = devMateLocation("harbor");
   expect([press.to, press.params]).toEqual(["/group/$groupId/settings", { groupId: "harbor" }]);
-  const opened = settingsSearch(press.search, "harbor");
-  expect(opened.tab).toBe("places");
-  expect(devMateOf(mates, opened.place)?.key).toBe("harbor-theo");
+  expect(settingsSearch(press.search, "harbor")).toEqual({ tab: "places" });
 });

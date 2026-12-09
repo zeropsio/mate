@@ -30,12 +30,19 @@ import { appEnvironments } from "../appEnvironments.ts";
 import { appWork } from "../appWork.ts";
 import { sameValue } from "../equal.ts";
 import { hqAppDetail } from "../hqAppDetail.ts";
-import { mateRow } from "../mate/index.ts";
-import { productionPlace } from "../place/index.ts";
+import { mateRow, projectMatesInOrder, readerReach } from "../mate/index.ts";
+import { mateCardsOf, type MateCardFacts, type MateCardsRead } from "../mate/mateCard.ts";
+import { hqProjectPerson } from "../hqProjectPeople.ts";
+import { platformCapabilities, platformMembership } from "../platformCapabilities.ts";
+// The place door draws the project's step, which reads Needs you, which reads this door's marks:
+// these two read their own modules, so the doors form no cycle.
+import { productionPlaceOf as productionPlace } from "../place/productionPlace.ts";
+import { spendTotalsOfPlaces as placeSpendTotals } from "../place/placeSpend.ts";
 import { releasesEnded } from "../releasesEnded.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
 import { knownWorkState, type WorkStop } from "../../../zerops/phaseWords.ts";
 import { mateTurnsAtWork } from "./atWork.ts";
+import type { DevWorkFacts, DevWorkKey } from "./devWork.ts";
 import { draftMarkOf } from "./draftMark.ts";
 import { noticeQuoteOf } from "./noticeQuote.ts";
 import { setupChangeOf, workChangesOf } from "./workReading.ts";
@@ -275,6 +282,97 @@ export const openDrafts: Projection<
     { family: "hqAppDetail", ownerId: appId },
     { family: "hqAppWork", ownerId: appId },
   ],
+};
+
+/**
+ * `dev.work` (its store half) · HQ's Mates of the application in their list order
+ * (`projectMatesInOrder`), each one's name and face, whether the reader's Zerops role reads its
+ * project, and the application's open Drafts as their work cards stand them (`openDrafts`) · what
+ * `devWorkOf` joins the application's addresses to; unread while HQ's Mates are.
+ */
+export const devWork: Projection<DevWorkKey, DevWorkFacts | undefined> = {
+  name: "devWork",
+  keyOf: ({ orgId, groupId }) => JSON.stringify([orgId, groupId]),
+  derive: (read, { orgId, groupId }) => {
+    const members = projectMatesInOrder.derive(read, { orgId, groupId });
+    if (members === undefined) return undefined;
+    // Unread membership reads as no reach: a Mate's addresses are then never said absent.
+    const { viewer } = platformMembership.derive(read, orgId);
+    return {
+      mates: members.flatMap(({ projectId }) => {
+        if (projectId === null) return [];
+        const row = mateRow.derive(read, { orgId, projectId });
+        return [
+          {
+            projectId,
+            name: row.name,
+            face: row.face,
+            readable: platformCapabilities.derive(read, { orgId, projectId, viewer }).read,
+          },
+        ];
+      }),
+      drafts: openDrafts.derive(read, { orgId, appId: groupId }),
+    };
+  },
+  equals: sameValue,
+  demand: (read, { orgId, groupId }) => openDrafts.demand?.(read, { orgId, appId: groupId }) ?? [],
+};
+
+/** The Mates of one application as cards, with what each cost where cost is the topic. */
+export interface MateCardsKey {
+  readonly orgId: string;
+  /** HQ's application. */
+  readonly groupId: string;
+  /** Read billing for each Mate's Zerops project: on the Mates tab and Dev, not on Overview. */
+  readonly cost: boolean;
+}
+
+/**
+ * `mate.card` · HQ's Mates of the application in their list order (`projectMatesInOrder`), each
+ * one's person facts and reach, the application's open Drafts and, with `cost`, billing's read of
+ * each Mate's project · each Mate as its card says it (`mateCardsOf`). It lives on the work door
+ * because a card reads both a Mate and its Drafts, and the Mate door is read by this one.
+ */
+export const mateCards: Projection<MateCardsKey, MateCardsRead> = {
+  name: "mateCards",
+  keyOf: ({ orgId, groupId, cost }) => JSON.stringify([orgId, groupId, cost]),
+  demand: (read, { orgId, groupId, cost }) =>
+    cost
+      ? (projectMatesInOrder.derive(read, { orgId, groupId }) ?? []).flatMap(({ projectId }) =>
+          projectId === null ? [] : [{ family: "placeSpend" as const, ownerId: projectId }],
+        )
+      : [],
+  derive: (read, { orgId, groupId, cost }) => {
+    const members = projectMatesInOrder.derive(read, { orgId, groupId });
+    if (members === undefined) return mateCardsOf(undefined);
+    const drafts = openDrafts.derive(read, { orgId, appId: groupId });
+    const projectIds = members.flatMap(({ projectId }) => (projectId === null ? [] : [projectId]));
+    const totals = cost ? placeSpendTotals.derive(read, { orgId, projectIds }) : {};
+    return mateCardsOf(
+      members.map((member): MateCardFacts => {
+        const { projectId } = member;
+        const key = projectId === null ? undefined : { orgId, projectId };
+        const reach = key === undefined ? undefined : readerReach.derive(read, key);
+        return {
+          key: member.key,
+          projectId,
+          name: key === undefined ? member.name : mateRow.derive(read, key).name,
+          automated: member.automated,
+          listed: member.visibility === "listed",
+          person: key === undefined ? undefined : hqProjectPerson.derive(read, key),
+          reach:
+            reach === undefined || !reach.said
+              ? undefined
+              : { work: reach.doors.work, operate: reach.doors.operate },
+          drafts: drafts
+            ?.filter(({ mateProjectId }) => mateProjectId === projectId)
+            .map(({ number, title }) => ({ number, title })),
+          costCents: projectId === null ? undefined : totals[projectId],
+        };
+      }),
+    );
+  },
+  equals: sameValue,
 };
 
 /** A Draft, by its application, repository and number. */

@@ -15,7 +15,6 @@
   {"path":"apps/web/src/design/crewHarnessChats.tsx","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This support module belongs to the hand-written crew flow.","expires":"surface:crew"},
   {"path":"apps/web/src/design/crewmateHarness.tsx","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This design page was written by hand before flows were data.","expires":"surface:crewmate"},
   {"path":"apps/web/src/design/deleteMateHarness.tsx","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This design page was written by hand before flows were data.","expires":"surface:delete"},
-  {"path":"apps/web/src/design/detailHarness.tsx","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This design page was written by hand before flows were data.","expires":"surface:detail"},
   {"path":"apps/web/src/design/expressHarness.tsx","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This design page was written by hand before flows were data.","expires":"surface:express"},
   {"path":"apps/web/src/design/firstRunHarness.tsx","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This design page was written by hand before flows were data.","expires":"surface:firstrun"},
   {"path":"apps/web/src/design/githubConnectHarness.tsx","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This design page was written by hand before flows were data.","expires":"surface:github"},

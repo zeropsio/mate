@@ -1,0 +1,194 @@
+/**
+ * A Mate's page's answers for the design flow: each state's Mate as `mateCards` and
+ * `mateCardState` answer it, its menu as `matePageMenu` groups it, and its own Drafts and
+ * Previews as `devWork` answers them for one Mate. From the production projects read on
+ * 2026-12-09 (`project-mates.fixtures`, `project-work.fixtures`).
+ */
+import type { DevWorkRead } from "@t3tools/client-runtime/data/devWork";
+import type { MateCardState } from "@t3tools/client-runtime/data/mateCard";
+import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+
+import type { MateVersionRow } from "~/components/settingsNext/mates/mateLead.logic";
+
+import { devWorkFixtures } from "./project-work.fixtures";
+
+export type MenuVerb = "stop" | "rename" | "face" | "handOver" | "delete";
+
+export interface MatePageRecord {
+  readonly name: string;
+  readonly face: { readonly tint: MateTintId; readonly shape: MateShapeId };
+  readonly automated: boolean;
+  readonly state: MateCardState;
+  readonly whose: string | undefined;
+  readonly readsConversation: boolean;
+  /** The verbs its ⋯ offers this reader; held ones are drawn and not pressable. */
+  readonly menu: ReadonlyArray<MenuVerb>;
+  readonly held: ReadonlyArray<MenuVerb>;
+  readonly work: DevWorkRead;
+  readonly costCents: number | undefined;
+  readonly version: MateVersionRow;
+  /** Its How it works rows open: a Reader's tab does not reach the Mate. */
+  readonly reached: boolean;
+}
+
+const RUNNING: MateCardState = {
+  word: "Running",
+  tone: "success",
+  cause: undefined,
+  fix: undefined,
+};
+const ADMIN: ReadonlyArray<MenuVerb> = ["stop", "rename", "face", "handOver", "delete"];
+const UP_TO_DATE: MateVersionRow = { title: "Mate 0.16.111", line: "Up to date", press: "check" };
+
+const workStopped = (name: string, offered: boolean): MateCardState => ({
+  word: "Work stopped",
+  tone: "danger",
+  cause: `${name} restarted and lost its work in progress`,
+  fix: {
+    verb: "restart",
+    label: "Restart",
+    offered,
+    who: offered ? undefined : "A Developer, Admin or Owner fixes it",
+  },
+});
+
+const NO_WORK: DevWorkRead = {
+  line: "1 Mate · No Draft open",
+  drafts: [],
+  previews: [],
+  together: { state: undefined, noAddress: false },
+};
+
+/** One Mate's own work out of its project's: its Drafts and Previews, nothing shared. */
+const workOf = (record: keyof typeof devWorkFixtures, name: string): DevWorkRead => {
+  const all = devWorkFixtures[record];
+  return {
+    ...NO_WORK,
+    drafts: all.drafts.filter(({ mate }) => mate.name === name),
+    previews: all.previews.filter(({ mate }) => mate.name === name),
+  };
+};
+
+const dax = {
+  name: "Dax",
+  face: { tint: "olive", shape: "clover" },
+  automated: false,
+  state: workStopped("Dax", true),
+  whose: "Jan Saidl’s",
+  readsConversation: false,
+  menu: ADMIN,
+  held: ["face"],
+  work: NO_WORK,
+  costCents: 1153,
+  version: { title: "Mate 0.16.111", line: "0.16.112 available", press: "update", tone: "update" },
+  reached: true,
+} as const satisfies MatePageRecord;
+
+export type MatePageRecordKey =
+  | "mateweb-mate-dax"
+  | "mateweb-developer-mate-dax"
+  | "xyz-reader-mate-toby"
+  | "kanboard-mate-tam"
+  | "noibit-mate-skkl"
+  | "mateweb-mate-fia"
+  | "xyz-mate-gael"
+  | "p2many-mate-bea";
+
+export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRecord>> = {
+  "mateweb-mate-dax": dax,
+  "mateweb-developer-mate-dax": { ...dax, menu: ["stop"], held: [] },
+  "xyz-reader-mate-toby": {
+    name: "Toby",
+    face: { tint: "amber", shape: "hexagon" },
+    automated: false,
+    state: workStopped("Toby", false),
+    whose: "Petr’s",
+    readsConversation: true,
+    menu: [],
+    held: [],
+    work: workOf("xyz", "Toby"),
+    costCents: 312,
+    version: { title: "Mate 0.16.111", compact: true },
+    reached: false,
+  },
+  "kanboard-mate-tam": {
+    name: "Tam",
+    face: { tint: "sky", shape: "squircle" },
+    automated: false,
+    state: RUNNING,
+    whose: "Yours",
+    readsConversation: false,
+    menu: ADMIN,
+    held: [],
+    work: workOf("kanboard", "Tam"),
+    costCents: 2140,
+    version: UP_TO_DATE,
+    reached: true,
+  },
+  "noibit-mate-skkl": {
+    name: "SKKL",
+    face: { tint: "slate", shape: "hexagon" },
+    automated: false,
+    state: RUNNING,
+    whose: "Yours",
+    readsConversation: false,
+    menu: ADMIN,
+    held: [],
+    work: workOf("noibit", "SKKL"),
+    costCents: 864,
+    version: UP_TO_DATE,
+    reached: true,
+  },
+  "mateweb-mate-fia": {
+    name: "Fia",
+    face: { tint: "sky", shape: "gem" },
+    automated: false,
+    state: { word: "Disk nearly full", tone: "warning", cause: undefined, fix: undefined },
+    whose: "Ales’s",
+    readsConversation: true,
+    menu: ADMIN,
+    held: [],
+    work: workOf("mateweb", "Fia"),
+    costCents: 8068,
+    version: UP_TO_DATE,
+    reached: true,
+  },
+  "xyz-mate-gael": {
+    name: "Gael",
+    face: { tint: "rose", shape: "seal" },
+    automated: true,
+    state: RUNNING,
+    whose: "Automated",
+    readsConversation: true,
+    menu: ADMIN,
+    held: [],
+    work: workOf("xyz", "Gael"),
+    costCents: 1277,
+    version: UP_TO_DATE,
+    reached: true,
+  },
+  "p2many-mate-bea": {
+    name: "Bea",
+    face: { tint: "coral", shape: "pentagon" },
+    automated: false,
+    state: {
+      word: "Stopped",
+      tone: "neutral",
+      cause: undefined,
+      fix: { verb: "start", label: "Start", offered: true, who: undefined },
+    },
+    whose: "Yours",
+    readsConversation: false,
+    menu: ["rename", "face", "handOver", "delete"],
+    held: [],
+    work: NO_WORK,
+    costCents: 0,
+    version: {
+      title: "Mate 0.16.444",
+      line: "An update is ready",
+      press: "update",
+      tone: "update",
+    },
+    reached: true,
+  },
+};

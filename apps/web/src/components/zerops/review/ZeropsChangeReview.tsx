@@ -92,7 +92,7 @@ import { ChangeTokenView } from "../ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ProcessLine } from "../process/ProcessLine";
 import { WorkCardSheet, type WorkCardSheetProps } from "./WorkSheet";
-import { mirrorDivergedSince } from "../gitMirror.logic";
+import { mirrorDivergedSince } from "@t3tools/client-runtime/zerops/repoState";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useChangeReviewRead, useReviewFiles } from "./reviewReads";

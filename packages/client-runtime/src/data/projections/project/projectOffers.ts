@@ -14,6 +14,7 @@ import type { Projection } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import { applicationCan, applicationPlacements } from "../hqNavigation.ts";
 import { applicationFacts, decided, livePermissionFacts } from "../permissionFacts.ts";
+import { releaseOfProject } from "./projectRelease.ts";
 
 export interface ProjectOffersRead {
   /** HQ's offers on the application; `undefined` until the reader's Zerops read decides them. */
@@ -26,6 +27,41 @@ export interface ProjectOffersRead {
   readonly addStage: boolean;
   /** View: the reader decides who reaches the project (the organization's `structure`). */
   readonly editAccess: boolean | undefined;
+  /** View: the project's own actions the organization offers the reader, which General draws. */
+  readonly actions: ReadonlyArray<ProjectAction>;
+  /** View: the reader may change nothing on the project and may not release it. */
+  readonly readOnly: boolean;
+}
+
+/** The project's own actions, which its General tab offers. */
+export type ProjectAction = "rename" | "delete";
+
+const PROJECT_ACTIONS = [
+  { id: "rename", verb: "rename_app" },
+  { id: "delete", verb: "delete_app" },
+] as const;
+
+/**
+ * The project's own actions and whether the reader only reads it: no action of its own, no
+ * release HQ's gate lets them make, and every verb on the application refused.
+ */
+export function projectAccess(
+  app: HqOffers | undefined,
+  org: HqOffers | undefined,
+  mayRelease: boolean,
+): { readonly actions: ReadonlyArray<ProjectAction>; readonly readOnly: boolean } {
+  const actions = PROJECT_ACTIONS.filter(({ verb }) => hqOffer(org, verb).kind === "allowed").map(
+    ({ id }) => id,
+  );
+  return {
+    actions,
+    readOnly:
+      actions.length === 0 &&
+      !mayRelease &&
+      (["structure", "comment_change", "add_mate"] as const).every(
+        (verb) => hqOffer(app, verb).kind === "refused",
+      ),
+  };
 }
 
 /**
@@ -51,7 +87,9 @@ export const offersOfProject = {
       const projects = applicationPlacements(appId, app.value, placements);
       can = applicationCan(facts, applicationFacts(app.value, projects));
     }
+    const release = releaseOfProject.derive(read, { orgId, appId });
     return {
+      ...projectAccess(can, org, release.known && !release.refused),
       app: can,
       org,
       putLive: environmentOffersOf(can)?.production === true,

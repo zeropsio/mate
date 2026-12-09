@@ -1,4 +1,3 @@
-import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 /**
  * The groups, entries and slot defaults the projects-flow tests share. Plain
  * TypeScript, not TSX: it is no component, so no surface claims it.
@@ -6,7 +5,6 @@ import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 
 import {
   buildCanonicalGroupTree,
-  canonicalEnvironmentRow,
   groupFlow,
   type FlowPullRequest,
   type GroupFlowInput,
@@ -125,17 +123,3 @@ function entryOf(
 }
 
 export const FRESH = entry([UMA]);
-
-/** Equal addresses model deployed Zerops rows; identity witnesses supply unequal addresses themselves. */
-export function environmentRow(
-  input: Omit<Parameters<typeof canonicalEnvironmentRow>[0], "id" | "target"> & {
-    readonly projectId: string;
-  },
-) {
-  const { projectId, ...payload } = input;
-  return canonicalEnvironmentRow({
-    ...payload,
-    id: HqEnvironmentId.make(projectId),
-    target: { kind: "zerops", projectId: ProjectId.make(projectId) },
-  });
-}

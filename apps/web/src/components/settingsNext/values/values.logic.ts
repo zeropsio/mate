@@ -46,12 +46,25 @@ export function valuesPresses(
   return { edit: offer.edit, reveal: offer.reveal && value.sensitive };
 }
 
-export function vaultCount(view: VaultView): string {
-  const groups = vaultGroups(view, { kind: "everything" }, "");
-  const count = groups.reduce((total, { entries }) => total + entries.length, 0);
+export function vaultCount(view: VaultView): {
+  /** "4 values", "No values yet", or while it is read or failed, what stands for the count. */
+  readonly words: string;
+  /** How many values it holds once that is known; undefined while read or where reading failed. */
+  readonly values: number | undefined;
+} {
+  const count = vaultGroups(view, { kind: "everything" }, "").reduce(
+    (total, { entries }) => total + entries.length,
+    0,
+  );
   if (count === 0 && !view.complete)
-    return view.status === "failed" ? "Couldn't read values" : "Reading values";
-  return count === 0 ? "No values yet" : `${count} ${count === 1 ? "value" : "values"}`;
+    return {
+      words: view.status === "failed" ? "Couldn't read values" : "Reading values",
+      values: undefined,
+    };
+  return {
+    words: count === 0 ? "No values yet" : `${count} ${count === 1 ? "value" : "values"}`,
+    values: count,
+  };
 }
 
 export function valuesPanelKind(view: VaultView, offers: ValuesOffers): ValuesPanelKind {

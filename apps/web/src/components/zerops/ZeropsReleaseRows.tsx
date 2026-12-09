@@ -22,7 +22,6 @@ import type { ComparedCommits } from "~/zerops/useReleaseComparisons";
 import { PLACE_STOP } from "@t3tools/client-runtime/zerops/phaseWords";
 import { cn } from "~/lib/utils";
 import { useNowMs } from "~/zerops/useNowMs";
-import { agoWords } from "@t3tools/shared/timeWords";
 
 import { STATUS_BADGE_TONE } from "./primitives";
 import { ZeropsEnvironmentRow } from "./ZeropsEnvironmentRow";
@@ -35,8 +34,8 @@ import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { Badge } from "~/components/ui/badge";
 import { stopInk } from "~/components/ui/stops";
 import { Button } from "~/components/ui/button";
-import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
+import { Version } from "~/components/ui/version";
 
 /** What the rows need to say what each release carried — HQ's comparisons, folded. */
 interface ZeropsReleasesCarried {
@@ -76,6 +75,8 @@ interface ReleaseRowsProps {
    * say they didn't go live, where one whose build failed says its deploy failed.
    */
   readonly notDeployed?: ReadonlySet<string> | undefined;
+  /** When a release was made, on the reader's clock: the one form its page says moments in. */
+  readonly when: (at: string | undefined) => string | undefined;
 }
 
 /**
@@ -96,41 +97,6 @@ export function ReleaseListFoot({ children }: { readonly children: ReactNode }) 
       {/* A ghost button's own inset is taken back, so its words keep the column's edge. */}
       <span className="col-span-3 col-start-2 -ms-2.5 flex min-w-0">{children}</span>
     </li>
-  );
-}
-
-/** Three titles of three lengths, so the waiting rows read as a list and not as a block. */
-const WAITING_TITLES = [
-  <Skeleton className="h-3 w-64 max-w-full" key="long" surface="card" />,
-  <Skeleton className="h-3 w-48 max-w-full" key="short" surface="card" />,
-  <Skeleton className="h-3 w-56 max-w-full" key="middle" surface="card" />,
-];
-
-/** The rows' slot while HQ has not answered the releases: three rows in a row's shape. */
-export function ReleaseRowsWaiting() {
-  return (
-    <ul
-      aria-hidden="true"
-      className="m-0 flex list-none flex-col gap-1 p-0"
-      data-zerops-surface="place-releases-waiting"
-    >
-      {WAITING_TITLES.map((title) => (
-        <li
-          className="flex min-w-0 items-center gap-3 border border-transparent px-3.5 py-2"
-          key={title.key}
-        >
-          <span className="size-5 shrink-0" />
-          <Skeleton className="me-1 h-3 w-12 shrink-0" surface="card" />
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="flex h-5 items-center">{title}</span>
-            <span className="flex h-4 items-center">
-              <Skeleton className="h-3 w-20" surface="card" />
-            </span>
-          </span>
-          <Skeleton className="h-3 w-10 shrink-0" surface="card" />
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -183,6 +149,7 @@ function ReleaseRow({
   releasing,
   notDeployed,
   now,
+  when,
 }: ReleaseRowsProps & {
   readonly release: FlowReleaseRow;
   readonly carried: ZeropsReleasesCarried | undefined;
@@ -317,15 +284,8 @@ function ReleaseRow({
         ) : (
           <span aria-hidden="true" className="size-5 shrink-0" />
         )}
-        <span
-          className={cn(
-            // A version, in the face of names, a step under the title so it reads no larger.
-            "pe-1 font-mono text-body font-medium whitespace-nowrap tabular-nums",
-            live ? stopInk(PLACE_STOP.production) : "text-foreground",
-          )}
-          data-zerops-surface="environment-name"
-        >
-          {release.tag}
+        <span className="pe-1 text-body whitespace-nowrap" data-zerops-surface="environment-name">
+          <Version>{release.tag}</Version>
         </span>
         <span className="flex min-w-0 flex-col gap-0.5">
           {/* The title, then its state on the same line; too narrow for both, the state under it. */}
@@ -365,7 +325,7 @@ function ReleaseRow({
             rollingBack && "opacity-0",
           )}
         >
-          {agoWords(release.taggedAt, now, { style: "compact" })}
+          {when(release.taggedAt)}
         </span>
         {release.rollBack ? (
           // The way back takes the age's place where the row is pointed at or focused, and stays

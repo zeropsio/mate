@@ -12,7 +12,7 @@ import type { OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 
 import { type AskState, answeredWords, notNowWords } from "../../ask/ask.logic";
-import { githubName } from "../gitMirror.logic";
+import { githubName } from "@t3tools/client-runtime/zerops/repoState";
 
 /** Where a mirror ask stands in the timeline: the run card it was asked in. */
 export interface MirrorAskPlace {
