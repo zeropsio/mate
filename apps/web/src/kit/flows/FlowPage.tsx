@@ -16,7 +16,7 @@ import { Kbd, KbdGroup } from "~/components/ui/kbd";
 import { SelectButton } from "~/components/ui/select";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 
-import { flowSrc, type FlowTheme, type KitFlow, type KitFlowState } from "../kitFlows";
+import { flowSrc, type FlowTheme, type KitFlow, type KitFlowState } from "../flowAddress";
 import { FlowFrame } from "./flowFrame";
 import { FlowGrid } from "./flowGrid";
 import { useHeldScroll } from "./heldScroll";
@@ -286,15 +286,21 @@ function StateSwitcher({
   );
 }
 
-/** Many states: a list found by typing, each with the query that shows it. */
-function StatePicker({
+/**
+ * Many states: a list found by typing, each with the query that shows it. The kit's flow page and
+ * every design page's own state switch (`StateSwitch.tsx`) pick with it. Unset `current`
+ * is an address no listed state matches.
+ */
+export function StatePicker({
   states,
   current,
   onPick,
+  className,
 }: {
   readonly states: readonly KitFlowState[];
-  readonly current: KitFlowState;
+  readonly current: KitFlowState | undefined;
   readonly onPick: (id: string) => void;
+  readonly className?: string;
 }) {
   const [query, setQuery] = useState("");
   const words = query.trim().toLowerCase();
@@ -322,10 +328,10 @@ function StatePicker({
       onValueChange={(id) => {
         if (id !== null) onPick(id);
       }}
-      value={current.id}
+      value={current?.id ?? null}
     >
-      <ComboboxTrigger aria-label="State" render={<SelectButton size="sm" />}>
-        {current.label}
+      <ComboboxTrigger aria-label="State" className={className} render={<SelectButton size="sm" />}>
+        {current?.label ?? "Unlisted state"}
       </ComboboxTrigger>
       <ComboboxPopup align="center">
         <ComboboxSearchInput

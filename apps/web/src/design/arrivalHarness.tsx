@@ -1796,7 +1796,7 @@ function Harness() {
     );
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
-      {/* The kit lists the states above its frame. */}
+      {/* The kit frames the page with its own controls; the state switch lists the states. */}
       {harnessFramed ? null : (
         <aside
           className="flex shrink-0 flex-col items-start gap-1 overflow-y-auto border-border border-r p-4"
@@ -1813,18 +1813,6 @@ function Harness() {
               Play a birth
             </Button>
           </div>
-          {STATES.map((candidate) => (
-            <Button
-              aria-current={candidate.id === current ? "true" : undefined}
-              data-harness-state={candidate.id}
-              key={candidate.id}
-              onClick={() => setCurrent(candidate.id)}
-              size="sm"
-              variant={candidate.id === current ? "secondary" : "ghost"}
-            >
-              {candidate.label}
-            </Button>
-          ))}
         </aside>
       )}
       <main className="flex min-w-0 flex-1 flex-col">

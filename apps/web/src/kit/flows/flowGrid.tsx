@@ -5,7 +5,7 @@ import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Spinner } from "~/components/ui/spinner";
 
-import { flowSrc, type FlowTheme, type KitFlow, type KitFlowState } from "../kitFlows";
+import { flowSrc, type FlowTheme, type KitFlow, type KitFlowState } from "../flowAddress";
 import { watchCrossings } from "~/lib/restingIntersections";
 
 import { allowCanvasScroll } from "./heldScroll";

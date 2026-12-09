@@ -1,5 +1,6 @@
 import { holdAppearance } from "~/hooks/useTheme";
-import { flowFramedOf, flowThemeOf, KIT_FLOWS } from "~/kit/kitFlows";
+import { flowFramedOf, flowThemeOf } from "~/kit/flowAddress";
+import { KIT_FLOWS } from "~/kit/kitFlows";
 
 import type { DesignFlow } from "./mount";
 
@@ -33,19 +34,35 @@ if (here !== undefined && (loadFlow !== undefined || load !== undefined)) {
   document.title = `Mate — ${here.title}`;
   holdAppearance(harnessAppearance);
   if (loadFlow !== undefined) {
-    const state = new URLSearchParams(location.search).get("state");
     void Promise.all([
       loadFlow(),
       import("./mount"),
+      import("~/kit/flows/StateSwitch"),
       import("react-dom/client"),
       import("../index.css"),
-    ]).then(([{ default: flow }, { stateElement }, { createRoot }]) => {
+    ]).then(([{ default: flow }, { stateElement }, { mountStateSwitch }, { createRoot }]) => {
       const host = document.getElementById("design");
       if (host === null) throw new Error("The design page has no mount point");
-      createRoot(host).render(stateElement(flow, state ?? flow.defaultState));
+      const root = createRoot(host);
+      // A flow draws each state from its address, so a pick, Back and Forward redraw in place.
+      const draw = () => {
+        const state = new URLSearchParams(location.search).get("state");
+        root.render(stateElement(flow, state ?? flow.defaultState));
+        stateSwitch.show(location.search);
+      };
+      const stateSwitch = mountStateSwitch(here, (address) => {
+        history.pushState(null, "", address);
+        draw();
+      });
+      window.addEventListener("popstate", draw);
+      draw();
     });
   } else {
-    void load?.();
+    // A legacy harness reads its state from the address once, as it starts: a pick opens it anew.
+    void Promise.all([load?.(), import("~/kit/flows/StateSwitch"), import("../index.css")]).then(
+      ([, { mountStateSwitch }]) =>
+        mountStateSwitch(here, (address) => location.assign(address)).show(location.search),
+    );
   }
 } else {
   void import("./harnessKit").then(({ mountHarnessKit }) => mountHarnessKit());

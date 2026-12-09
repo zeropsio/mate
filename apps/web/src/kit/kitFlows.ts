@@ -1,71 +1,11 @@
 import type { FlowStates } from "../design/mount";
+import type { KitFlow, KitFlowState } from "./flowAddress";
 
 /**
  * The design harness's pages as the kit's flows: a surface's states over made-up data, drawn from
  * the kit's components. A build serves them where it carries the harness (the dev server and every
  * hosted setup, `zerops.yml`); a build without it lists none and bundles none.
  */
-/** The appearance a harness page draws in. */
-export type FlowTheme = "light" | "dark";
-
-/** The one query parameter that names a harness page's appearance: `?theme=dark`, else light. */
-const THEME_PARAM = "theme";
-
-/** The appearance a harness page's query asks for (`harnessPage.ts` paints it). */
-export const flowThemeOf = (search: string): FlowTheme =>
-  new URLSearchParams(search).get(THEME_PARAM) === "dark" ? "dark" : "light";
-
-/**
- * The query parameter the kit's frames add, `?kit=frame`: the page leaves out its own list of
- * states, which the kit's picker stands for. Opened alone it keeps it.
- */
-const FRAME_PARAM = "kit";
-const FRAMED = "frame";
-
-/** Whether the kit frames the page that has this query (`harnessPage.ts` reads it). */
-export const flowFramedOf = (search: string): boolean =>
-  new URLSearchParams(search).get(FRAME_PARAM) === FRAMED;
-
-/**
- * A state's page in one appearance: the flow's address, the state's query, then its theme, and
- * the kit's mark when it draws in the kit's frame.
- */
-export const flowSrc = (
-  flow: KitFlow,
-  state: KitFlowState | undefined,
-  theme: FlowTheme | undefined,
-  { framed = false }: { readonly framed?: boolean } = {},
-): string => {
-  const params = new URLSearchParams(state?.search ?? "");
-  if (theme !== undefined) params.set(THEME_PARAM, theme);
-  if (framed) params.set(FRAME_PARAM, FRAMED);
-  const query = params.toString();
-  return query === "" ? flow.href : `${flow.href}?${query}`;
-};
-
-export interface KitFlowState {
-  /** Unique in its flow, `idle`. */
-  readonly id: string;
-  /** A few words for what the page shows, `Idle`. */
-  readonly label: string;
-  /** The query, without `?` and without its theme, that shows it; empty for the page's default. */
-  readonly search: string;
-}
-
-export interface KitFlow {
-  /** The page's name, `design-git` for `design-git.html`. */
-  readonly id: string;
-  readonly title: string;
-  /** The page's address, from the app's base: a frame on any page finds it. */
-  readonly href: string;
-  /** The module the harness page loads. */
-  readonly module: string;
-  /** The part of the product it shows: `Conversation`. */
-  readonly area?: string;
-  /** Every state the page shows by its address, the default first. */
-  readonly states?: readonly KitFlowState[];
-}
-
 const sources: Readonly<Record<string, string>> =
   import.meta.env.VITE_DESIGN_HARNESS === ""
     ? {}

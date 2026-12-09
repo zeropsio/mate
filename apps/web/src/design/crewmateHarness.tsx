@@ -55,7 +55,6 @@ import { MATE_SHAPE_OF_TINT, type MateTintId } from "@t3tools/shared/brand";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import { Button } from "~/components/ui/button";
 import { AppBarView } from "~/components/chat/appBar/AppBar";
 import { RightPanelTabs } from "~/components/RightPanelTabs";
 import { PanelGlideContext, usePanelGlideAnswer } from "~/components/rightPanelGlide";
@@ -624,25 +623,13 @@ function Harness() {
   const current = STATES.find((each) => each.id === currentId) ?? STATES[0]!;
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
-      {/* The kit lists the states above its frame. */}
+      {/* The menu's room, so the conversation stands where it does; the state switch lists the states. */}
       {harnessFramed ? null : (
         <aside
           className="flex shrink-0 flex-col items-start gap-1 border-border border-e bg-sidebar p-4"
           style={{ width: MENU }}
         >
           <p className="pb-2 text-muted-foreground text-caption">A crewmate's empty conversation</p>
-          {STATES.map((each) => (
-            <Button
-              aria-current={each.id === current.id ? "true" : undefined}
-              data-harness-state={each.id}
-              key={each.id}
-              onClick={() => setCurrentId(each.id)}
-              size="sm"
-              variant={each.id === current.id ? "secondary" : "ghost"}
-            >
-              {each.label}
-            </Button>
-          ))}
         </aside>
       )}
       <main className="flex min-w-0 flex-1 flex-col">

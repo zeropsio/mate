@@ -1,4 +1,4 @@
-import type { KitFlow } from "../kitFlows";
+import type { KitFlow } from "../flowAddress";
 import { KIT_KINDS, type KitKind, type KitSection } from "../kitSection";
 
 /** A flow as the shell reads it: its states and area, once the flow carries them. */

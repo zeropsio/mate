@@ -16,7 +16,7 @@ import { useTheme } from "~/hooks/useTheme";
 
 import { FlowPage } from "./flows/FlowPage";
 import { kitSearchQuery, useKitAppearance, type KitSearch, type KitView } from "./kitAppearance";
-import { flowSrc } from "./kitFlows";
+import { flowSrc } from "./flowAddress";
 import { decodeKitArgs, encodeKitArgs, type KitArgs, type KitPlayground } from "./kitPlayground";
 import type { KitSection } from "./kitSection";
 import {
