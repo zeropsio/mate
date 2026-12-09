@@ -75,7 +75,8 @@ One word for each thing:
 - **Draft** — its author's working revision, running at its own address, which anyone with access may open; only its
   author writes in its conversation and accepts it. A successful Accept ends the Draft for that revision.
 - **Preview** — a Mate's shareable address on its stage half (`appstage`). It runs the latest accepted version, or a
-  working version its Mate put there to check; it says which. Copy is written for the accepted case.
+  working version its Mate put there to check; it says which. Copy is written for the accepted case. It is its
+  Mate's, never a change's: no change, In review row or review opens it.
 - **Stage**, **Production** — the project's shared environments; "environment" is only their collective word.
 - **sign in**, **signed in**, **sign out** — never log in, logged in or log out.
 - **change** — a Draft becomes a change for review when its first version passes Accept. Name a change by its title.
@@ -530,6 +531,10 @@ shows the change the moment it lands.
   the detail and the Board (d_2d52cda9).
 - **Every version has its address.** Each version of a change a person can open has its own URL;
   with several Drafts open, each says what it builds on (d_4713c8a1).
+- **Every address has one home.** The project's Overview lists every open address once, by phase:
+  Dev with each Mate's Drafts and its Preview as one quiet line, then each Stage and the Production
+  with their own. Places manages addresses (domains, records, ports) and opens none that works; a
+  change opens only its Draft's site, and its Live step the Production.
 - **The Board** keeps its waiting box, draws no beads and no Mates lane, and its strip puts the
   title first (d_99f652f3).
 - **The menu.** A row says a Mate's state in words only, never with a lit icon; a Mate's own press
