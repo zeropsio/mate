@@ -79,7 +79,7 @@ it("WSA159: A change's card stands at the turn that last left it, under the Mate
 });
 
 // witness: packages/client-runtime/src/zerops/work/workPlacement.ts |     [...firstLeft].filter(([key, first]) => lastLeft.get(key)! > first).map(([key]) => key), →     [...firstLeft].filter(([key, first]) => lastLeft.get(key)! >= first).map(([key]) => key),
-it("WSA+1: A change an earlier turn left too is placed as left again, one only its own turn left is not: its card under a later version is no first version; breaks: a Draft the person has tuned ten times opens as the whole card under every new version, or its first version shows as one quiet row nobody looks at", () => {
+it("WSA166: A change an earlier turn left too is placed as left again, one only its own turn left is not: its card under a later version is no first version; breaks: a Draft the person has tuned ten times opens as the whole card under every new version, or its first version shows as one quiet row nobody looks at", () => {
   const placed = placeWork([
     turn("first", true, ["web#11"]),
     turn("fix", true, ["web#11"]),

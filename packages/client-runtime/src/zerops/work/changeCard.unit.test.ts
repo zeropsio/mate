@@ -34,7 +34,7 @@ const draft: WorkProcess = {
 const you = { kind: "person", person: dana } as const;
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |   checking: "row", →   checking: "full",
-it("WSA+2: A change's card is whole for a first version, a passed check that waits on the reader and a failure, one row while it is tuned, checks, waits on someone else's Merge or is merged, and a receipt once live; its main press is the nearest stop HQ offers: Accept on a Draft, kept where its rule stopped the automatic Accept, Merge once checked, none while it checks; a failed Draft stands at In review only where its check ran, with the build log only where a build ran, and a Draft's card keeps asking its Mate to change it; breaks: a card the person is not on turn for fills the conversation, a card that waits on them hides as one row, or a stopped Draft loses the Accept HQ offers", () => {
+it("WSA167: A change's card is whole for a first version, a passed check that waits on the reader and a failure, one row while it is tuned, checks, waits on someone else's Merge or is merged, and a receipt once live; its main press is the nearest stop HQ offers: Accept on a Draft, kept where its rule stopped the automatic Accept, Merge once checked, none while it checks; a failed Draft stands at In review only where its check ran, with the build log only where a build ran, and a Draft's card keeps asking its Mate to change it; breaks: a card the person is not on turn for fills the conversation, a card that waits on them hides as one row, or a stopped Draft loses the Accept HQ offers", () => {
   const cases: ReadonlyArray<readonly [WorkProcess, boolean]> = [
     [draft, false],
     [draft, true],

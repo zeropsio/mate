@@ -2,8 +2,8 @@
  * A change's card under the newest Mate answer that changed it (`changeCard`). Its moment sets its
  * size: the whole card where the reader is on turn (a first version to see, a check that passed or
  * failed), one row while they tune it or it runs by itself, a receipt once live; a row or a receipt
- * opens to the whole card by hand. The whole card: `#N` in its phase's ink and its title, the
- * picture of its site (named inside its frame by which site it is, opening it beside the chat),
+ * opens to the whole card by hand. The whole card: its token's mark (`ChangeMark`: its stop's glyph
+ * and `#N` in its ink, as the reply and the side panel wear it) and its title, the picture of its site (named inside its frame by which site it is, opening it beside the chat),
  * its path forward (stops behind shrink to a dot), the one line that says where it stands, its one
  * main press with ▾ for how far it goes, and the quiet words of what may follow a merge. Hovering a
  * destination only paints: the stops it moves through stand in one band, an arrow draws to its
