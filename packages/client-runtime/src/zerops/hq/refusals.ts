@@ -407,6 +407,12 @@ export const ZEROPS_UNANSWERED = "Zerops is not answering, so HQ did nothing. Tr
 export const GIT_BOX_UNAVAILABLE = "The Git box is not available right now. Try again later.";
 
 /**
+ * What a call says where HQ failed on a defect of its own (`500 internal`): HQ answered, and the
+ * same ask fails the same way until HQ is fixed, so the words never invite another try.
+ */
+export const HQ_DEFECT = "HQ failed on its side, so asking again will fail the same way.";
+
+/**
  * What a call says where HQ holds no credential that reads what it needs of the project
  * (`503 zerops_unavailable`, reason `no_credential`): no presented key, environment deploy token
  * or Mate key covers it, so HQ decided nothing. Trying again changes nothing until one does.

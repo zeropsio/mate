@@ -172,6 +172,7 @@ import { type FetchImplementation, type ZeropsAccess, type ZeropsAccessAsk } fro
 import type { CanonicalHqEnvironment } from "./environments.ts";
 import {
   GIT_BOX_UNAVAILABLE,
+  HQ_DEFECT,
   hqDisagreesOn,
   hqRefusalWords,
   MERGE_TOO_LARGE,
@@ -1403,6 +1404,9 @@ function said(text: string): { readonly refusal: HqRefusal | undefined; readonly
 /** HQ's code for a write refused because Zerops did not answer its roles: nothing was written. */
 const WROTE_NOTHING_ZEROPS = "zerops_unanswered";
 
+/** HQ's code for a defect of its own (`500 internal`); asking again does not mend it. */
+const HQ_INTERNAL = "internal";
+
 const isRemoteRefusal = Schema.is(HqRemoteRefusal);
 const decodeRefusal = Schema.decodeUnknownOption(HqRefusal);
 
@@ -1449,7 +1453,9 @@ async function errorOf(response: Response, { gitSetup, merge }: CallAsk): Promis
             ? ZEROPS_NO_CREDENTIAL
             : code === "repo_unavailable" && box !== undefined
               ? GIT_BOX_UNAVAILABLE
-              : "HQ is not answering right now."),
+              : code === HQ_INTERNAL
+                ? HQ_DEFECT
+                : "HQ is not answering right now."),
     });
   }
   const reason = refusal?.reason;
