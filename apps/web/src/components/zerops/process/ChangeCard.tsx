@@ -242,7 +242,7 @@ function MinimisedCard({
             label={name}
             stop={(model.at + 1) as StopIndex}
             tone={glyphTone(model.tone)}
-            waits={waits === true}
+            waits={waits === true && !model.mateAtIt}
           />
         </span>
         <HeadPress align="center" number={number} onOpen={onOpen}>
@@ -412,7 +412,7 @@ function OpenCard({
             tips={model.tips}
             tone={model.tone}
             toward={shown?.toward}
-            waits={waits}
+            waits={waits && !model.mateAtIt}
           />
         </div>
         {/* What happens next, a group of its own. */}
@@ -1072,7 +1072,7 @@ export function ChangeCardExpanded({
         tips={model.tips}
         tone={model.tone}
         toward={pressing ? undefined : hovered?.toward}
-        waits={waits}
+        waits={waits && !model.mateAtIt}
       />
       {note}
       <div className="min-w-0 pt-2">{steps(model.run, presses)}</div>

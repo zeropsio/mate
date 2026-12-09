@@ -41,7 +41,7 @@ export function draftMarkOf(
     change,
     { step: line.step, people: line.people, presses: line.presses },
     reader,
-    { ladder: reading.placement.ladder },
+    { ladder: reading.placement.ladder, atWork: change.atWork },
   );
   if (process === null) return undefined;
   // Neither the card's standing nor an open card's word reads the time.

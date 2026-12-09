@@ -74,6 +74,9 @@ import {
   readMateMessageSent,
   type MateMessageSent,
 } from "../../zerops/model/mateMessage.ts";
+import { collectZeropsCalls } from "../../zerops/model/calls.ts";
+import { handedChangeOfCall, refusedChangeOfCall } from "../../zerops/model/handedChange.ts";
+import { turnSubject, type TurnAtWork, type TurnDraft } from "../../zerops/work/turnSubject.ts";
 import { rowInterruption } from "./mate/agentActivity.ts";
 import { placedMateName } from "./mate/mateName.ts";
 import { sameValue } from "./equal.ts";
@@ -2103,6 +2106,102 @@ export const engineHeldTurns: Projection<string, Readonly<Record<string, HeldTur
         ...cardsOf(read, conversationKey, conversation.value.header).turn,
         archived: conversation.value.header.archived === true,
       };
+    }
+    return turns;
+  },
+};
+
+/**
+ * The Drafts a run's items name: each the person's message (or a notice) it holds was about, then
+ * each its zcp calls handed over or refused by number, in its own order.
+ */
+function runDraftsNamed(
+  read: ProjectionReads,
+  environmentId: string,
+  runId: string,
+): { readonly opener: ReadonlyArray<TurnDraft>; readonly calls: ReadonlyArray<TurnDraft> } {
+  const items: Item[] = [];
+  for (const id of read.index("engineItemsOfRun", engineFactId(environmentId, runId))) {
+    const fact = read.fact("mateEngineItem", id);
+    if (fact.kind === "known") items.push(fact.value);
+  }
+  items.sort((left, right) => left.seq - right.seq);
+  const opener: TurnDraft[] = [];
+  const activities: OrchestrationThreadActivity[] = [];
+  for (const item of items) {
+    if (item.kind === "person") {
+      const about = item.about?.kind === "change" ? item.about : undefined;
+      const notice = item.mateMessage?.kind === "notice" ? item.mateMessage.about : undefined;
+      const named = about ?? notice;
+      if (named !== undefined) opener.push({ repository: named.repo, number: named.number });
+    } else if (item.kind === "call" && item.tool.name.startsWith("zerops_")) {
+      activities.push(...callActivities(item, () => null));
+    }
+  }
+  const calls = collectZeropsCalls(activities, null).flatMap((call): TurnDraft[] => {
+    const handed = handedChangeOfCall({ ...call, completed: call.status === "completed" });
+    if (handed !== null) return [handed];
+    const work = refusedChangeOfCall(call)?.work;
+    return work === undefined ? [] : [{ repository: work.repo, number: work.number }];
+  });
+  return { opener, calls };
+}
+
+/** A turn at work (`TurnAtWork`) in its conversation. */
+export interface EngineTurnAtWork extends TurnAtWork {
+  readonly conversationId: string;
+}
+
+/**
+ * The turns a Mate is at work on, one per conversation of it whose row says it works (never one
+ * that waits on the person): what each works on (`turnSubject` over the run and the runs it
+ * continues) and, where that is not known, every Draft its conversation's runs named, as far as
+ * the account holds its records. A conversation whose records are not held names nothing.
+ */
+export const engineTurnsAtWork: Projection<string, ReadonlyArray<EngineTurnAtWork>> = {
+  name: "engineTurnsAtWork",
+  keyOf: (environmentId) => environmentId,
+  equals: sameValue,
+  derive: (read, environmentId) => {
+    const turns: EngineTurnAtWork[] = [];
+    for (const id of read.index("engineRowsOf", engineRowsKey(environmentId))) {
+      const row = read.fact("mateEngineRow", id);
+      if (row.kind !== "known") continue;
+      const { state, conversationId } = row.value;
+      if (state.kind !== "working" || state.stopping === true) continue;
+      const conversationKey = engineConversationId({ environmentId, conversationId });
+      if (read.fact("mateEngineConversation", conversationKey).kind !== "known") {
+        turns.push({ conversationId, subject: [], named: [] });
+        continue;
+      }
+      const runs = valuesOf(read, "mateEngineRun", "engineRunsIn", conversationKey);
+      const byId = new Map(runs.map((run) => [run.id as string, run]));
+      // The run at work, then each it continues: a wake folds into the run it reports on.
+      const chain: RunRecord[] = [];
+      let run = byId.get(row.value.activeRunId ?? row.value.latestRun?.id ?? "");
+      while (run !== undefined && !chain.includes(run)) {
+        chain.unshift(run);
+        run = run.joins === null ? undefined : byId.get(run.joins);
+      }
+      const atWork = chain.map((each) => runDraftsNamed(read, environmentId, each.id));
+      const subject = turnSubject(
+        atWork.flatMap(({ opener }) => opener)[0],
+        atWork.flatMap(({ opener, calls }) => [...opener, ...calls]),
+      );
+      // Where its cards stand is read only where what the turn works on is not known.
+      const named =
+        subject.length > 0
+          ? []
+          : turnSubject(
+              undefined,
+              [...runs]
+                .sort((left, right) => left.ordinal - right.ordinal)
+                .flatMap((each) => {
+                  const { opener, calls } = runDraftsNamed(read, environmentId, each.id);
+                  return [...opener, ...calls];
+                }),
+            );
+      turns.push({ conversationId, subject, named });
     }
     return turns;
   },

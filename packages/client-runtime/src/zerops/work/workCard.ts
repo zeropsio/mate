@@ -156,7 +156,8 @@ const owns = (person: ProcessPerson, reader: ProcessReader) => person.id === rea
 /**
  * Where the work stands for this reader. Once HQ stands it: the stop its Work state lights (the
  * one `WORK_PHASE` that `workLine` lights) and its Work step's word, ink and turn (`workStep`), a
- * merge this tab pressed running in place until HQ's step says so. Before HQ stands it, work its
+ * merge this tab pressed running in place until HQ's step says so, a Draft its Mate is at again
+ * (`changing`) In progress and busy, whatever turn HQ gives. Before HQ stands it, work its
  * Mate still builds or left short of a Draft stands In progress in the conversation's own words.
  */
 export function cardStanding(process: WorkProcess, reader: ProcessReader): WorkStanding {
@@ -184,6 +185,11 @@ export function cardStanding(process: WorkProcess, reader: ProcessReader): WorkS
       return process.finish === "person"
         ? yours(NEEDS_YOU_WORD)
         : standing(1, WORK_PHASE_WORDS[1], "busy", { pulse: true });
+    // Its Mate at it again: In progress and busy, nobody's turn until it stops.
+    case "draft":
+      return process.changing === true && process.hold === undefined
+        ? standing(1, WORK_PHASE_WORDS[1], "busy", { pulse: true })
+        : stepStanding(process.step);
     case "checked":
       return process.merging === true
         ? stepStanding({

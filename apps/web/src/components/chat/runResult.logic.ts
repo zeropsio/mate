@@ -555,8 +555,11 @@ function changeWork(
   const taskId = change.task?.id;
   return {
     // Where its work stands, and in which words, is the Work step's (`workStep`), read once.
-    process: changeWorkProcess(change, { step, people, presses }, reader, { builtMs, ladder })
-      .process,
+    process: changeWorkProcess(change, { step, people, presses }, reader, {
+      builtMs,
+      ladder,
+      atWork: change.atWork,
+    }).process,
     reader: people.reader,
     builtMs,
     production: change.work?.reach?.production === true,

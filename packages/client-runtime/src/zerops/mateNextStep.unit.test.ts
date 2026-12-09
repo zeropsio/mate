@@ -163,24 +163,6 @@ it("ZV245: A Draft names the person HQ offers Accept to and the person HQ record
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | holder?.working === true → holder !== undefined
-it("ZV374: A Draft's words name its Mate as working in its chat, with what Accept takes, exactly while that chat is said to work; breaks: a person accepts a Draft of a resting chat as one still being worked on", () => {
-  const sentence =
-    "Wren is still working in this draft's chat. Accept takes the version shown here; what it pushes later becomes the next version.";
-  const change = { ...standingLiterals.ready, authorUserId: "dana" };
-  const told = { mateName: "Wren", working: true } as const;
-  for (const userId of ["dana", "ada"])
-    for (const [holder, expected] of [
-      [told, sentence],
-      [{ mateName: "Wren", working: undefined }, undefined],
-      [undefined, undefined],
-    ] as const) {
-      const person = { ...reader, userId };
-      const words = changeStandingWords(change, standingFacts(change), person, holder);
-      expect(words.chatWorking, userId).toBe(expected);
-    }
-});
-
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | row.presses.length > 0 || (row.draft && change.standing?.draft?.kind !== "unknown") → row.presses.length > 0
 it("ZV227: A Draft keeps its title and standing for every reader HQ answers, with View and no presses for a colleague; breaks: a colleague loses the Draft or can accept it", () => {
   for (const change of navigationStandingLiterals) {

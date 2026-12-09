@@ -352,7 +352,8 @@ type ChangeKitStateEntry = {
     Pick<HqChange, "base" | "holds" | "mergeCandidates" | "mergeRefusal" | "next"> &
     Partial<Pick<HqChange, "title">>;
   readonly cutover?: true;
-  readonly chatWorking?: true;
+  /** Its Mate is at work on it (`changeAtWork`). */
+  readonly atWork?: true;
   readonly stage?: Extract<HqJob["state"], "queued" | "building" | "live" | "failed">;
   readonly stageArrivesOnPress?: true;
 };
@@ -376,9 +377,9 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   },
   {
     id: "B-ready-working",
-    label: "Ready to accept, Mate working",
+    label: "Ready, its Mate at work on it",
     answer: B.ready,
-    chatWorking: true,
+    atWork: true,
   },
   DRAFT_WITH_PREVIEW,
   {
@@ -1061,7 +1062,7 @@ export function ChangeKitState({
           <InlineButton onClick={noop}>Choose how</InlineButton>
         ) : undefined
       }
-      chatWorking={state.chatWorking}
+      atWork={state.atWork}
       nameOf={(userId) => KIT_NAMES.get(userId)}
       relatedChange={(number) => {
         if (layout.number === number) return layout;
@@ -3132,6 +3133,7 @@ export function ReleaseDialogTry({
 export type WorkSheetStep =
   | "p4-draft-ready"
   | "p4-draft-ready-no-drop"
+  | "p4-draft-at-work"
   | "task-change-with-brief"
   | "p6-backlog-task"
   | "p9-backlog-task-sketch"
@@ -3704,6 +3706,13 @@ export function WorkSheetState({
         <ChangeKitState
           sheet={{ face: SHEET_LARK, builtMs: SHEET_BUILT_MS, work: FOOTER_WORK }}
           state={SHEET_READY_NO_DROP}
+        />
+      );
+    case "p4-draft-at-work":
+      return (
+        <ChangeKitState
+          sheet={{ face: SHEET_LARK, builtMs: SHEET_BUILT_MS, work: FOOTER_WORK }}
+          state={{ ...SHEET_READY, atWork: true }}
         />
       );
     case "p56-crew-draft-ready":

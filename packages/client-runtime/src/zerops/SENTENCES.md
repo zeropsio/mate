@@ -265,8 +265,6 @@ next: ZV585
 - ZV370 — A failed Preview check keeps the source diagnostic so distinct failures can be told apart
 - ZV371 — The Mate's main conversation is known only after its whole list and shell arrive. A complete empty list names no conversation; breaks: a Crew run links to a partially read conversation list
 - ZV372 — A write HQ refuses as a page's of an older version (client_outdated) says to reload the page, and an invalid write HQ gives no reason for is named by its code; breaks: a person on an old page presses Try again forever, or any invalid write is told to reload
-- ZV373 — A Draft's chat works only while the conversation that holds that Draft's copy works; breaks: a ready Draft says its Mate is working when another chat is
-- ZV374 — A Draft's words name its Mate as working in its chat, with what Accept takes, exactly while that chat is said to work; breaks: a person accepts a Draft of a resting chat as one still being worked on
 - ZV375 — A project with no Mate and no environment, which holds only its setup repository, is listed under the Kept code tab; breaks: a person told its name is taken finds no such project anywhere
 - ZV376 — A draft refused by HQ's open limit says the Mate's open drafts fill the limit and what frees it, and offers no fix; breaks: the person is told to have the Mate fix a draft nothing is wrong with.
 - ZV377 — Stop pins the described revision of an Accept's and a work build; breaks: a work build's Stop is missing on a Draft with no version, or answers that the draft moved

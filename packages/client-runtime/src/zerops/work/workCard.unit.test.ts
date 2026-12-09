@@ -943,3 +943,61 @@ it('WSA173: An accepted change HQ never checked on the Preview, brought over bef
     ["merge", "waiting"],
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts | local.atWork === true || → local.atWork === false ||
+it("WSA+2: A ready Draft whose Mate is at work on it reads that its Mate is changing it, In progress and nobody's turn, with no Accept on its card or in its side panel's steps, and offers HQ's Accept again once its Mate stops; breaks: a person accepts a Draft its Mate is still fixing, or a Draft keeps saying it is being changed after its Mate stopped", () => {
+  const change = {
+    ...navigationStandingLiteral(15, "Opening hours", {
+      ...standingLiterals.ready,
+      next: { who: ["dana"], move: "accept" },
+    }),
+    authorUserId: "dana",
+  };
+  const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
+  const step = changeWorkStep(change, standingReader);
+  const people = changeWorkPeople(
+    change,
+    { accept: true, merge: false, waits: step.waits },
+    standingReader,
+  );
+  const seen = (atWork: boolean) => {
+    const { process } = changeWorkProcess(
+      change,
+      { step, people, presses: ["accept", "drop"] },
+      { ...standingReader, mate: lark },
+      { atWork },
+    );
+    if (process === null) throw new Error("no moment");
+    const card = changeCard(process, reader(people.reader), {
+      number: 15,
+      app: "web",
+      production: false,
+    });
+    const { stop, tone, waits } = cardStanding(process, reader(people.reader));
+    const accepts = (acts: ReadonlyArray<string>) =>
+      acts.filter((act) => act === "accept-draft" || act === "accept-merge");
+    return {
+      working: card.word?.working === true,
+      card: accepts(card.presses.map(({ act }) => act)),
+      panel: accepts(
+        processSteps(process, reader(people.reader)).steps.flatMap((item) =>
+          "presses" in item ? item.presses.map(({ act }) => act) : [],
+        ),
+      ),
+      stop,
+      tone,
+      waits,
+    };
+  };
+  expect([seen(true), seen(false)]).toEqual([
+    { working: true, card: [], panel: [], stop: 1, tone: "busy", waits: false },
+    {
+      working: false,
+      card: ["accept-draft"],
+      panel: ["accept-draft"],
+      stop: 1,
+      tone: "attention",
+      waits: true,
+    },
+  ]);
+});

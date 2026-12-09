@@ -13,7 +13,6 @@ import {
   mergeNotes,
   changeLiveRelease,
   changeReadoutOfRecord,
-  draftChatWorking,
   acceptedVersionOfRun,
   isVersionRun,
   runDialog,
@@ -64,6 +63,7 @@ import {
 import { Link, useNavigate, useParams, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { Atom } from "effect/reactivity";
+import { changeAtWork } from "@t3tools/client-runtime/data/projections/work";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
@@ -80,7 +80,6 @@ import { useOfficialHq } from "~/zerops/accountHq";
 import { useAccountDataOptional, useProjectServices } from "~/zerops/accountData";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import { useChangeReviewPress } from "~/zerops/changeActs";
-import { mateChatsWorkingAtom } from "~/zerops/mateActivityAtoms";
 import { useOpenAddressForMates } from "~/zerops/openInMatePanel";
 import {
   projectPlaces,
@@ -107,7 +106,6 @@ import { useReleaseFacts } from "~/zerops/useReleaseFacts";
 import { askMateThread, useAskMate } from "~/zerops/useAskMate";
 import { useZeropsChangeCommits } from "~/zerops/useZeropsChangeCommits";
 import { useZeropsChangeFileDiffs } from "~/zerops/useZeropsChangeFileDiffs";
-import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { useZeropsChangeRun } from "~/zerops/useZeropsChangeRun";
 import { useHqPersonNames, useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
@@ -167,6 +165,7 @@ type ChangeTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
 type WriteAction = Extract<ReviewAction, { readonly write: unknown }>;
 const QUEUE_BEAT_MS = 1200;
 const UNREAD_PLACES = Atom.make<ProjectPlacesRead>({ read: "unread", places: [], delivered: [] });
+const NOT_AT_WORK = Atom.make(false);
 
 interface ChangeReviewProps {
   readonly target: ChangeTarget;
@@ -315,11 +314,21 @@ function AdmittedChangeReview({
   const mate = mates.get(change.mateProjectId);
   const mateOwner = person?.owner;
   const mateName = mate?.name ?? "Mate";
-  const workLines = useHqAppMateWork(change.appId)[change.mateProjectId]?.work.lines;
-  const chatsWorking = useAtomValue(mateChatsWorkingAtom(change.mateProjectId));
-  const chatWorking = draftChatWorking(workLines, change.repo, change.number, (id) =>
-    chatsWorking.has(id),
+  const atWorkKey = useMemo(
+    () =>
+      orgId == null
+        ? null
+        : {
+            orgId,
+            appId: change.appId,
+            mateProjectId: change.mateProjectId,
+            repo: change.repo,
+            number: change.number,
+          },
+    [change.appId, change.mateProjectId, change.number, change.repo, orgId],
   );
+  // Its Mate at work on it holds its Accept, as its card does (`changeAtWork`).
+  const atWork = useProjection(changeAtWork, atWorkKey, NOT_AT_WORK);
   const openAddress = useOpenAddressForMates();
   const versionRuns = useReviewVersionRuns({
     change,
@@ -481,7 +490,7 @@ function AdmittedChangeReview({
       hqAddress={hqAddress}
       mateName={mateName}
       mirrorPaused={mirrorPaused}
-      chatWorking={chatWorking}
+      atWork={atWork}
       modeHintLink={
         showHint ? (
           <InlineButton
@@ -1110,8 +1119,8 @@ export interface ChangeReviewViewProps {
   readonly titleId?: string | undefined;
   readonly selectedVersion?: number | undefined;
   readonly mateName?: string | undefined;
-  /** The chat that holds the Draft works now; absent where nothing proves it. */
-  readonly chatWorking?: true | undefined;
+  /** Its Mate is at work on it (`changeAtWork`): its steps say so and offer no Accept. */
+  readonly atWork?: boolean | undefined;
   readonly modeHintLink?: ReactNode;
   readonly viewerId?: string | undefined;
   readonly nameOf?: ((userId: string) => string | undefined) | undefined;
@@ -1291,7 +1300,6 @@ export function ChangeReviewView({
   const copy = changeSheetVerdict(change, look, {
     addresses: props.addresses,
     canViewBase: props.onViewBase !== undefined,
-    chatWorking: props.chatWorking,
     conflictCount: detail.review.conflictPaths.length,
     delivery: props.delivery,
     mateName,
@@ -1405,6 +1413,7 @@ export function ChangeReviewView({
       crew: props.crew,
       mergeSays: writes.find((action) => action.press === "merge")?.sentence,
       merging: props.operation?.request?.action.press === "merge",
+      atWork: props.atWork,
     },
   );
   const hold = moment.hold;
@@ -1525,11 +1534,6 @@ export function ChangeReviewView({
           {note}
         </Text>
       ))}
-      {copy.chatWorking === undefined || moved || drop !== undefined ? null : (
-        <Text render={<p />} variant="meta">
-          {copy.chatWorking}
-        </Text>
-      )}
       {props.modeHintLink === undefined ? null : (
         <Text render={<p />} variant="remark">
           You can let {mateName}'s drafts move by themselves. {props.modeHintLink}

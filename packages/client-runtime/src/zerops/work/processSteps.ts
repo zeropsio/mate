@@ -1269,6 +1269,12 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           : openDraft("running"),
       ];
     case "draft":
+      // Its Mate is at it again: its Work runs, and its Accept waits with no press until it stops.
+      if (work.changing === true)
+        return [
+          step("build", "running", PROCESS_STEP.build, { actor: builder }),
+          step("accept", "waiting", changePressWords("accept").label),
+        ];
       return [
         step("build", "done", PROCESS_STEP.built, {
           actor: builder,

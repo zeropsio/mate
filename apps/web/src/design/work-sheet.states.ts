@@ -4,6 +4,7 @@ export default {
   states: [
     { id: "p4-draft-ready", label: "Ready to accept, beside the conversation" },
     { id: "p4-draft-ready-no-drop", label: "The same Draft, Drop not offered" },
+    { id: "p4-draft-at-work", label: "The same Draft, its Mate at work on it: no Accept" },
     { id: "task-change-with-brief", label: "A task's Draft, its Brief under the Description" },
     { id: "p6-backlog-task", label: "A Backlog task with its brief and Take" },
     { id: "p9-backlog-task-sketch", label: "A Backlog task with a longer brief" },

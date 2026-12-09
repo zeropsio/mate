@@ -250,14 +250,3 @@ export const mateRunningChatsAtom = Atom.family((projectId: string) =>
     return [...readings.values()];
   }).pipe(Atom.withEquality((a, b) => shareEqual(a, b) === a)),
 );
-
-/** Whether the conversation named by a draft's copy is working, by the same live read. */
-export const mateChatsWorkingAtom = Atom.family((projectId: string) =>
-  Atom.make((get): ReadonlySet<string> => {
-    return new Set(get(mateRunningChatsAtom(projectId)).map(({ ref }) => ref.threadId));
-  }).pipe(
-    Atom.withEquality(
-      (a: ReadonlySet<string>, b) => a.size === b.size && [...a].every((id) => b.has(id)),
-    ),
-  ),
-);

@@ -179,7 +179,6 @@ export function changeStandingWords(
   change: Pick<ChangeStandingFacts, "authorUserId" | "next" | "acceptedVersion">,
   row: StandingFacts | undefined,
   reader: NextReader,
-  holder?: { readonly mateName: string; readonly working: true | undefined },
 ) {
   const authorId = change.authorUserId;
   const author = authorId == null ? undefined : reader.person(authorId);
@@ -213,11 +212,6 @@ export function changeStandingWords(
       describes === undefined
         ? "This work has no description yet."
         : `${capital(describes.name)} ${describes.plural ? "have" : "has"} not described this work yet.`,
-    /** Said beside an Accept press while the chat that holds the Draft works. */
-    chatWorking:
-      holder?.working === true
-        ? `${holder.mateName} is still working in this draft's chat. Accept takes the version shown here; what it pushes later becomes the next version.`
-        : undefined,
     draftLabel: row?.workKind === "draft" ? ("Draft" as const) : undefined,
   };
 }

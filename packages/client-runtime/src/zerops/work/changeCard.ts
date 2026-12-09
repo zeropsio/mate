@@ -96,6 +96,11 @@ export interface ChangeCardModel {
   /** Stop is offered on the run. */
   readonly stoppable: boolean;
   readonly tips: ReadonlyArray<PhaseTip>;
+  /**
+   * Its Mate is at it again (`changing`): nobody's turn, so HQ's ask of the reader marks no stop
+   * until it stops.
+   */
+  readonly mateAtIt: boolean;
 }
 
 /** What the card's phase tips say of its application. */
@@ -306,7 +311,7 @@ function draftPresses(
   return presses;
 }
 
-type CardState = Omit<ChangeCardModel, "tips" | "rowPress">;
+type CardState = Omit<ChangeCardModel, "tips" | "rowPress" | "mateAtIt">;
 
 /** Long and short words of one state, said once each. */
 const said = (line: string, word: string) => ({ line: { said: line }, word: { said: word } });
@@ -357,15 +362,7 @@ export function changeCard(
       case "draft": {
         if (process.hold !== undefined)
           return failedModel(own, process.hold, reader, mate, process.changing === true);
-        // Its rule stopped its automatic Accept (D7): no failure; its Accepts stay the reader's,
-        // with Let it try again where HQ offers it.
-        if (process.step.cell === "D7") {
-          const words = CHANGE_CARD_WORDS.ruleStopped;
-          return own(
-            { line: { said: words.line }, word: { said: words.word } },
-            { presses: draftPresses(process, reader) },
-          );
-        }
+        // Its Mate at it again outranks every Accept: nobody accepts what is still being changed.
         if (process.changing === true) {
           const words = CHANGE_CARD_WORDS.changing(mate);
           return own(
@@ -374,6 +371,15 @@ export function changeCard(
               word: { said: words.word, working: true },
             },
             { pulse: true },
+          );
+        }
+        // Its rule stopped its automatic Accept (D7): no failure; its Accepts stay the reader's,
+        // with Let it try again where HQ offers it.
+        if (process.step.cell === "D7") {
+          const words = CHANGE_CARD_WORDS.ruleStopped;
+          return own(
+            { line: { said: words.line }, word: { said: words.word } },
+            { presses: draftPresses(process, reader) },
           );
         }
         const presses = draftPresses(process, reader);
@@ -459,6 +465,7 @@ export function changeCard(
     ...model,
     ...(rowPress === undefined ? {} : { rowPress }),
     tips: phaseTips(process, at, facts, model.presses),
+    mateAtIt: process.at === "draft" && process.changing === true && process.hold === undefined,
   };
 }
 

@@ -48,6 +48,12 @@ const ready: WorkProcess = {
 
 const nothing = () => {};
 
+/**
+ * The ready Draft as `changeWorkProcess` stands it while Lark is at work on it (`draftAtWork`):
+ * HQ still offers its Accept, and the card says Lark is changing it.
+ */
+const atWork: WorkProcess = { ...ready, changing: true };
+
 function ChangeCardView({
   process,
   facts: given = facts(),
@@ -136,6 +142,12 @@ export default defineFlow(states, {
     "crew-draft": { process: { ...ready, crew } },
     "changed-after-accept": { process: { ...ready, changedSinceAccept: { by: dana } } },
     includes: { process: { ...ready, includes: [OTHER] } },
+    // Lark retries the refused hand-over: its turn names this Draft, HQ has heard of no push.
+    "at-work": { process: atWork },
+    // Lark's turn names #1: this Draft keeps HQ's Accept.
+    "at-work-other": { process: ready },
+    // Lark's run ended without a push: HQ's standing again.
+    "at-work-ended": { process: ready },
     changing: {
       process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
     },

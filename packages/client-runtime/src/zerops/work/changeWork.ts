@@ -79,6 +79,8 @@ export interface ChangeWorkLocal {
   readonly merging?: boolean | undefined;
   /** The offer to open its Draft's site during Accept. */
   readonly site?: WorkChangeFacts["site"];
+  /** Its Mate is at work on it (`draftAtWork`), though it has pushed nothing HQ knows of yet. */
+  readonly atWork?: boolean | undefined;
 }
 
 /** A change's moment and what holds it short of its merge (`workHold`). */
@@ -144,8 +146,10 @@ export function changeWorkProcess(
     mayDrop: presses.includes("drop"),
     mayTryAgain: presses.includes("try-again"),
     // Its Mate pushes to its Draft, or a watcher sees it at work that is not ready yet; a failed
-    // check's step outranks the push, which HQ's standing still says.
+    // check's step outranks the push, which HQ's standing still says. Its Mate at work on it holds
+    // it too, before any push: nobody accepts what is still being worked on.
     changing:
+      local.atWork === true ||
       step.cell === "D1" ||
       step.cell === "D10" ||
       (step.cell === "D9" && step.readyDraft !== true) ||

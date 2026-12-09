@@ -20,13 +20,17 @@ import {
 } from "../../../zerops/work/workCard.ts";
 import { workStep } from "../../../zerops/work/workStep.ts";
 import { workTitleOf } from "../../../zerops/work/workTitle.ts";
+import { draftAtWork, turnSubject, type TurnAtWork } from "../../../zerops/work/turnSubject.ts";
 import { releaseMeterOf } from "../../../zerops/work/releaseSteps.ts";
 import { hqAppsScope, placementsScope } from "../../families/hqNavigation.ts";
-import type { Projection } from "../../store.ts";
+import type { Projection, ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import { appWork } from "../appWork.ts";
 import { sameValue } from "../equal.ts";
 import { hqAppDetail } from "../hqAppDetail.ts";
+import { hqMateOverview } from "../hqMates.ts";
+import { hqAppMateWork } from "../hqNavigation.ts";
+import { engineTurnsAtWork } from "../mateEngine.ts";
 import { mateRow } from "../mate/index.ts";
 import { productionPlace } from "../place/index.ts";
 import { releasesEnded } from "../releasesEnded.ts";
@@ -49,6 +53,8 @@ export type WorkChange = (HqNavigationChange | HqChange) & {
   readonly task?: HqChange["task"];
   /** The titles of the Drafts it names (those it holds, the one it waits on), by number. */
   readonly named?: Readonly<Record<number, string>> | undefined;
+  /** Its Mate is at work on it (`draftAtWork`), as the account holds the Mate's conversations. */
+  readonly atWork?: true | undefined;
 };
 
 /** An application, and the Mate whose changes are placed in it where a surface names one. */
@@ -107,6 +113,59 @@ export const nextRelease: Projection<
   demand: (_read, { appId }) => [{ family: "hqAppWork", ownerId: appId }],
 };
 
+/**
+ * The turns a Mate is at work on (`engineTurnsAtWork`), each conversation also naming the Drafts
+ * whose copy HQ's report of the Mate's work says it holds: where their cards stand, whether or not
+ * the account holds its records. A helper's copy is the crew's, never its chat's.
+ */
+function mateTurnsAtWork(
+  read: ProjectionReads,
+  { orgId, appId, mateProjectId }: { orgId: string; appId: string; mateProjectId: string },
+): ReadonlyArray<TurnAtWork> {
+  const environmentId = hqMateOverview.derive(read, { orgId, projectId: mateProjectId })?.identity
+    ?.environmentId;
+  if (environmentId === undefined) return [];
+  const lines = hqAppMateWork.derive(read, { orgId, appId })[mateProjectId]?.work.lines ?? [];
+  return engineTurnsAtWork
+    .derive(read, environmentId)
+    .map(({ conversationId, subject, named }) => ({
+      subject,
+      named: turnSubject(undefined, [
+        ...named,
+        ...lines.flatMap((line) =>
+          line.change === undefined ||
+          line.kind === "helper" ||
+          line.holder?.conversationId !== conversationId
+            ? []
+            : [{ repository: line.repo, number: line.change }],
+        ),
+      ]),
+    }));
+}
+
+/** A Mate's Draft, by its organization, application, the Mate's project, repository and number. */
+export interface MateDraftKey {
+  readonly orgId: string;
+  readonly appId: string;
+  readonly mateProjectId: string;
+  readonly repo: string;
+  readonly number: number;
+}
+
+/**
+ * HQ's Mate overview (its environment) and its report of the Mate's work, the rows and held records
+ * of the Mate's conversations · whether its Mate is at work on the Draft (`draftAtWork`): what its
+ * side panel holds its Accept on, as its card does.
+ */
+export const changeAtWork: Projection<MateDraftKey, boolean> = {
+  name: "changeAtWork",
+  keyOf: ({ orgId, appId, mateProjectId, repo, number }) =>
+    JSON.stringify([orgId, appId, mateProjectId, repo, number]),
+  derive: (read, { repo, number, ...mate }) =>
+    draftAtWork({ repository: repo, number }, mateTurnsAtWork(read, mate)),
+  equals: sameValue,
+};
+
 /** One Mate's changes in its application, as a reader asks for them. */
 export interface WorkKey {
   readonly orgId: string;
@@ -141,10 +200,11 @@ export interface WorkReading {
  * `work.state`, `work.holder`, `work.merger`, `work.mergeRoute`, `work.acceptedBy`, `work.check`,
  * `work.stage`, `work.release`, `work.reach`, `work.title` · HQ's navigation of the application
  * and its detail, its Work answer and the release on its way while a change is asked, the
- * releases' ends for a change that went live, the Mate's row and the organization's people · each
- * asked change of a Mate joined once from navigation's row (its offers) and its detail record (its
- * Work verdict, its task, who set it, how it ended), with the release that carries it, for the
- * reader; none while navigation has not listed the application's changes.
+ * releases' ends for a change that went live, the Mate's row, its conversations as the account
+ * holds them and the organization's people · each asked change of a Mate joined once from
+ * navigation's row (its offers) and its detail record (its Work verdict, its task, who set it, how
+ * it ended), with the release that carries it and whether its Mate is at work on it
+ * (`draftAtWork`), for the reader; none while navigation has not listed the application's changes.
  */
 export const workReading: Projection<WorkKey, WorkReading | undefined> = {
   name: "workReading",
@@ -163,6 +223,7 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
     const app = read.fact("hqApp", appId);
     if (app.kind !== "known" || app.value.changes === undefined) return undefined;
     const rows = app.value.changes;
+    const turns = mateTurnsAtWork(read, { orgId, appId, mateProjectId });
     const changes =
       key.changes.length === 0
         ? []
@@ -171,7 +232,11 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
             ended: hqAppDetail.derive(read, { orgId, appId }).changes,
             nextRelease: nextRelease.derive(read, { orgId, appId }),
             releasesEnded: () => releasesEnded.derive(read, { orgId, appId, viewer: key.viewer }),
-          });
+          }).map((change) =>
+            draftAtWork({ repository: change.repo, number: change.number }, turns)
+              ? { ...change, atWork: true as const }
+              : change,
+          );
     const row = mateRow.derive(read, { orgId, projectId: mateProjectId });
     const people: Record<string, string> = {};
     const pictures: Record<string, string> = {};
