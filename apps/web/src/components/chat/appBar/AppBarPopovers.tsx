@@ -99,9 +99,14 @@ function WorkRow({ row }: { readonly row: MatePopoverRow }) {
   return (
     <PopoverClose
       onClick={row.onOpen}
-      render={<Button className="group/row flex w-full text-start" variant="bare" />}
+      render={
+        <Button
+          className="group/row col-span-full grid grid-cols-subgrid text-start"
+          variant="bare"
+        />
+      }
     >
-      <span className="grid min-h-11 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-control px-2.5 transition-colors duration-150 ease-out-strong pointer-fine:group-hover/row:bg-item-hover">
+      <span className="col-span-full grid min-h-11 grid-cols-subgrid items-center rounded-control px-2.5 transition-colors duration-150 ease-out-strong pointer-fine:group-hover/row:bg-item-hover">
         {chip === null ? <span /> : row.waits ? <WaitsOnYou>{chip}</WaitsOnYou> : chip}
         <Text render={<span />} truncate variant="heading">
           {row.title}
@@ -128,7 +133,8 @@ export function MatePopover({
     <div
       aria-label={MATE_BAR_WORDS.mateSaid(mateName)}
       className={cn(
-        "grid max-w-full min-w-0 gap-2.5 py-2 [--mark-ground:var(--color-popover)]",
+        // One grid for every group's rows: each title starts on one edge, whatever leads its row.
+        "grid max-w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2.5 gap-y-2.5 py-2 [--mark-ground:var(--color-popover)]",
         // As wide as its rows ask, up to the width a long title truncates at.
         anyRow && "w-max min-w-72 max-w-140",
       )}
@@ -137,15 +143,19 @@ export function MatePopover({
         if (group.rows.length === 0) return null;
         const name = WORK_PHASE_WORDS[group.stop];
         return (
-          <section className="mx-2 grid gap-0.5" key={group.stop}>
-            <Text className="flex h-7 items-center gap-2 px-2.5" render={<h4 />} variant="meta">
+          <section className="col-span-full mx-2 grid grid-cols-subgrid gap-y-0.5" key={group.stop}>
+            <Text
+              className="col-span-full flex h-7 items-center gap-2 px-2.5"
+              render={<h4 />}
+              variant="meta"
+            >
               <StopGlyph label={name} stop={group.stop} />
               {name}
               <span>{group.rows.length}</span>
             </Text>
-            <ul className="grid">
+            <ul className="col-span-full grid grid-cols-subgrid">
               {group.rows.map((row) => (
-                <li className="flex" key={row.key}>
+                <li className="col-span-full grid grid-cols-subgrid" key={row.key}>
                   <WorkRow row={row} />
                 </li>
               ))}
@@ -154,7 +164,7 @@ export function MatePopover({
         );
       })}
       {anyRow ? null : (
-        <Text className="mx-3 px-2 py-1.5" render={<p />} variant="description">
+        <Text className="col-span-full mx-3 px-2 py-1.5" render={<p />} variant="description">
           {WORK_EMPTY_WORDS.draft}
         </Text>
       )}
