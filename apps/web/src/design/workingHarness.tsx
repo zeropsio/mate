@@ -75,6 +75,8 @@ function status(overrides: Partial<RunStatus>): RunStatus {
     waitedMs: 0,
     waitingSince: null,
     worked: true,
+    // A live run its Mate works on (`RunStatus.atWork`), as the engine's row would say.
+    ...(overrides.live === false || overrides.face === "paused" ? {} : { atWork: true as const }),
     ...overrides,
   };
 }

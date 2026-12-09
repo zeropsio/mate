@@ -8,6 +8,18 @@
  * would offer Accept on what is still being worked on.
  */
 
+import type { ConversationRow } from "@t3tools/contracts";
+
+/**
+ * Whether a conversation's run is at work, as its row says (the one answer every surface reads):
+ * its Mate's turn runs, or what the turn started (helpers, background jobs) runs on after it, and
+ * no Stop is in force; never while it waits on the person, is queued, paused for a usage limit,
+ * failed or over. Absent where nothing says how it stands.
+ */
+export function conversationAtWork(state: ConversationRow["state"] | undefined): boolean {
+  return state?.kind === "working" && state.stopping !== true;
+}
+
 /** A Draft a turn names, by its repository (HQ's name of it) and number. */
 export interface TurnDraft {
   readonly repository: string;
@@ -34,8 +46,7 @@ export function turnSubject(
 }
 
 /**
- * A turn its Mate is at work on now (running, or its background work going on; never one that
- * waits on the person): what it works on (`turnSubject`; empty: not known), and, where that is not
+ * A turn its Mate is at work on now (`conversationAtWork`): what it works on (`turnSubject`; empty: not known), and, where that is not
  * known, every Draft its conversation's turns named, where those Drafts' cards stand.
  */
 export interface TurnAtWork {

@@ -394,6 +394,11 @@ function engineStartOf(card: EngineRunCard | undefined): EngineStart | null {
 export interface RunStatus {
   readonly interruption?: import("@t3tools/contracts").MateInterruption;
   readonly live: boolean;
+  /**
+   * Its Mate is at work on it (`conversationAtWork`): what it leaves for the person waits, and
+   * what failed of it is no alarm yet.
+   */
+  readonly atWork?: true;
   readonly face: WorkLineFace;
   readonly startedAt: string;
   readonly endedAt: string | null;
@@ -4141,9 +4146,18 @@ export function deriveMessagesTimelineRows(input: {
       items.some((item) => item.kind === "note" && item.message.text.trim().length > 0);
     // How its engine recorded the end of the card's last run, where it has one.
     const endKind = engineCard?.runs.at(-1)?.end?.kind;
+    // Whether its Mate is at work on it: an engine conversation's card says (`EngineRunCard.atWork`);
+    // one off the engine, while its turn runs or what it
+    // started runs on, short of a wait on the person.
+    const atWork =
+      input.runCards !== undefined
+        ? engineCard?.atWork === true
+        : working &&
+          !(turn.live && waited.waitingSince !== null && waited.waitingOnHelpers !== true);
     const status: RunStatus = {
       // A run that waits on what it started, or for the limit to reset, is not over.
       live: turn.live || waiting || waitsOnLimit,
+      ...(atWork ? { atWork: true as const } : {}),
       face: waiting
         ? "working"
         : pausedHere
@@ -4425,14 +4439,12 @@ export function deriveMessagesTimelineRows(input: {
     // disruptive").
     const asks: AskRow[] = [];
     // What the run leaves for the person — a release it offered (`proposalIsOffer`), a call of its
-    // HQ refused — stands once the run stops working: ended, or waiting on the person. While it
-    // works the Mate has it and is on it. What the Mate waits on (an ask) stands at once.
-    const stillWorking =
-      working && !(turn.live && waited.waitingSince !== null && waited.waitingOnHelpers !== true);
+    // HQ refused — stands once its Mate is no longer at work on it (`atWork`). While it works the
+    // Mate has it and is on it. What the Mate waits on (an ask) stands at once.
     for (const item of items) {
       if (item.kind !== "operation") continue;
       if (
-        stillWorking &&
+        atWork &&
         item.operation.proposal !== undefined &&
         proposalIsOffer(item.operation.proposal)
       )
@@ -4518,7 +4530,7 @@ export function deriveMessagesTimelineRows(input: {
       .flatMap((stretch) => stretch.entries)
       .map((entry) => changeRefusalRow(entry, input.mate, drafts))
       .findLast((row) => row !== null);
-    if (refusal != null && !stillWorking) rows.push(refusal);
+    if (refusal != null && !atWork) rows.push(refusal);
     // What it asked the person for follows its words: they answer it there.
     for (const ask of asks) rows.push(ask);
     lastEnd = last.endedAt ?? last.startedAt;

@@ -23,8 +23,9 @@ const step = (key: string, state: WorkStep["state"]): RecordItem => ({
   },
 });
 
-const status = (live: boolean, face: RunStatus["face"]): RunStatus => ({
+const status = (live: boolean, face: RunStatus["face"], atWork = false): RunStatus => ({
   live,
+  ...(atWork ? { atWork: true as const } : {}),
   face,
   startedAt: "2026-12-09T10:00:00.000Z",
   endedAt: live ? null : "2026-12-09T10:02:00.000Z",
@@ -36,7 +37,7 @@ const status = (live: boolean, face: RunStatus["face"]): RunStatus => ({
 // witness: apps/web/src/components/chat/runCard.logic.ts |   if (standing === "working") →   if (standing === "never")
 it("CS36: A failure in a run still at work stands quiet, its mark saying it failed in no red, and turns red only once the run ended with nothing undoing it; breaks: a refusal the Mate is already acting on reads as an alarm on its card while it works", () => {
   const items = [step("refused", "failed"), step("next", "running")];
-  expect(recoveredFailures(items, failureStanding(status(true, "working")))).toEqual(
+  expect(recoveredFailures(items, failureStanding(status(true, "working", true)))).toEqual(
     new Set(["refused"]),
   );
   expect(recoveredFailures(items, failureStanding(status(false, "failed")))).toEqual(new Set());

@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { draftAtWork, turnSubject, type TurnDraft } from "./turnSubject.ts";
+import { conversationAtWork, draftAtWork, turnSubject, type TurnDraft } from "./turnSubject.ts";
 
 const d15: TurnDraft = { repository: "web", number: 15 };
 const d16: TurnDraft = { repository: "web", number: 16 };
@@ -31,4 +31,24 @@ it("WSA174: A Draft's Mate is at work on it while a turn of its Mate's works on 
   ] as const;
   for (const [label, turns, expected] of rows)
     expect(draftAtWork(d15, turns), label).toBe(expected);
+});
+
+// witness: packages/client-runtime/src/zerops/work/turnSubject.ts | && state.stopping !== true → && true
+it("WSA+1: A conversation's run is at work while its Mate's turn runs or what the turn started runs on after it, with no Stop in force, and never while it waits on the person, is queued, paused, failed or over; every surface that asks reads this one answer; breaks: a run waiting on the person's answer, or being stopped, still holds its Draft's Accept and keeps its refusals and failures quiet", () => {
+  const rows = [
+    ["its turn runs", { kind: "working", since: 1, waitsOnHelpers: false }, true],
+    ["its helpers run on after it", { kind: "working", since: 1, waitsOnHelpers: true }, true],
+    [
+      "a Stop in force",
+      { kind: "working", since: 1, waitsOnHelpers: false, stopping: true },
+      false,
+    ],
+    ["it waits on the person", { kind: "waiting", on: "question", words: null }, false],
+    ["queued", { kind: "queued", since: 1 }, false],
+    ["paused for a usage limit", { kind: "paused", resetsAt: null }, false],
+    ["over", { kind: "idle" }, false],
+    ["nothing says", undefined, false],
+  ] as const;
+  for (const [label, state, expected] of rows)
+    expect(conversationAtWork(state), label).toBe(expected);
 });

@@ -76,7 +76,12 @@ import {
 } from "../../zerops/model/mateMessage.ts";
 import { collectZeropsCalls } from "../../zerops/model/calls.ts";
 import { handedChangeOfCall, refusedChangeOfCall } from "../../zerops/model/handedChange.ts";
-import { turnSubject, type TurnAtWork, type TurnDraft } from "../../zerops/work/turnSubject.ts";
+import {
+  conversationAtWork,
+  turnSubject,
+  type TurnAtWork,
+  type TurnDraft,
+} from "../../zerops/work/turnSubject.ts";
 import { rowInterruption } from "./mate/agentActivity.ts";
 import { placedMateName } from "./mate/mateName.ts";
 import { sameValue } from "./equal.ts";
@@ -1486,6 +1491,8 @@ export interface EngineRunCard {
   /** Its message, refused before anything of it ran: the words go back to the composer. */
   readonly refused?: { readonly messageId: string; readonly text: string };
   readonly state?: ConversationRow["state"];
+  /** Its run is at work (`conversationAtWork` of `state`): only the latest run's card can be. */
+  readonly atWork?: true;
   /** Whether it holds any of its runs' background work: then that work says what it waits on. */
   readonly holdsWork?: true;
   /**
@@ -1523,6 +1530,7 @@ export const engineRunCards: Projection<
         openerMessageId?: string;
         refused?: { messageId: string; text: string };
         state?: ConversationRow["state"];
+        atWork?: true;
         holdsWork?: true;
         waitsOn?: EngineCardWait;
       }
@@ -1587,8 +1595,11 @@ export const engineRunCards: Projection<
     const row = read.fact("mateEngineRow", engineFactId(key.environmentId, key.conversationId));
     if (row.kind === "known" && row.value.latestRun !== null) {
       const current = cardOf(row.value.latestRun.id);
-      if (current !== null && cards[current]?.runs.at(-1)?.id === row.value.latestRun.id)
-        cards[current].state = row.value.state;
+      const card = current === null ? undefined : cards[current];
+      if (card !== undefined && card.runs.at(-1)?.id === row.value.latestRun.id) {
+        card.state = row.value.state;
+        if (conversationAtWork(row.value.state)) card.atWork = true;
+      }
     }
     return cards;
   },
@@ -2153,8 +2164,8 @@ export interface EngineTurnAtWork extends TurnAtWork {
 }
 
 /**
- * The turns a Mate is at work on, one per conversation of it whose row says it works (never one
- * that waits on the person): what each works on (`turnSubject` over the run and the runs it
+ * The turns a Mate is at work on, one per conversation of it at work (`conversationAtWork`): what
+ * each works on (`turnSubject` over the run and the runs it
  * continues) and, where that is not known, every Draft its conversation's runs named, as far as
  * the account holds its records. A conversation whose records are not held names nothing.
  */
@@ -2168,7 +2179,7 @@ export const engineTurnsAtWork: Projection<string, ReadonlyArray<EngineTurnAtWor
       const row = read.fact("mateEngineRow", id);
       if (row.kind !== "known") continue;
       const { state, conversationId } = row.value;
-      if (state.kind !== "working" || state.stopping === true) continue;
+      if (!conversationAtWork(state)) continue;
       const conversationKey = engineConversationId({ environmentId, conversationId });
       if (read.fact("mateEngineConversation", conversationKey).kind !== "known") {
         turns.push({ conversationId, subject: [], named: [] });

@@ -1406,20 +1406,12 @@ export function runEndedWell(status: RunStatus | null): boolean {
   );
 }
 
-/**
- * Whether a run is still at work, by the face its line is drawn with: its Mate works on it now, or
- * waits on what it started. One waiting for a usage limit to reset, or done, is not.
- */
-export function runAtWork(status: RunStatus | null): boolean {
-  return status !== null && status.live && status.face === "working";
-}
-
 /** How a run stands for its failures (`recoveredFailures`): at work, ended well, or neither. */
 export type FailureStanding = "working" | "endedWell" | "ended";
 
 /** A run's standing for its failures, from its line: at work first, then ended well. */
 export function failureStanding(status: RunStatus | null): FailureStanding {
-  return runAtWork(status) ? "working" : runEndedWell(status) ? "endedWell" : "ended";
+  return status?.atWork === true ? "working" : runEndedWell(status) ? "endedWell" : "ended";
 }
 
 /**
