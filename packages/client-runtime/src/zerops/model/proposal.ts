@@ -523,6 +523,15 @@ function shaped(proposal: DecodedProposal, params: unknown): ZeropsProposal | un
 }
 
 /**
+ * An offer, not a need: nothing waits on the person's answer to it, so it never holds the Mate. A
+ * ready release is one — Release stays in the app bar's pill whatever the card says. Every other
+ * proposal asks the person.
+ */
+export function proposalIsOffer(proposal: ZeropsProposal): boolean {
+  return proposal.kind === "release.offer";
+}
+
+/**
  * The proposal a Zerops tool's result holds, or undefined: another tool's, a result that is not a
  * JSON document, or one whose proposal is not whole.
  */

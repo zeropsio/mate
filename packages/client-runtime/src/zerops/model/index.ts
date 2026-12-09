@@ -52,4 +52,5 @@ export {
   type ZeropsChiefMessageParams,
   type ZeropsMessageProposalParams,
   type ZeropsProposal,
+  proposalIsOffer,
 } from "./proposal.ts";

@@ -29,6 +29,7 @@ import {
 import {
   changeRefusalNotice,
   humanizeToolName,
+  proposalIsOffer,
   readyDraftOfCall,
   sentToName,
   type ChangeRefusal,
@@ -4423,8 +4424,18 @@ export function deriveMessagesTimelineRows(input: {
     // words (the owner, 2026-12-02: a card that changed its look once confirmed "is really
     // disruptive").
     const asks: AskRow[] = [];
+    // An offer holds nothing (`proposalIsOffer`): it stands once its run stops working — ended, or
+    // waiting on the person — never under a run still at it. What the Mate waits on stands at once.
+    const atWork =
+      working && !(turn.live && waited.waitingSince !== null && waited.waitingOnHelpers !== true);
     for (const item of items) {
       if (item.kind !== "operation") continue;
+      if (
+        atWork &&
+        item.operation.proposal !== undefined &&
+        proposalIsOffer(item.operation.proposal)
+      )
+        continue;
       if (vaultAskOf(item.operation) !== null)
         asks.push({
           kind: "vault-request",

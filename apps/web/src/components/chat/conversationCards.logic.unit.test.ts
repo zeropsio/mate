@@ -70,3 +70,49 @@ it("CS13: A turn's change card is anchored to the row that draws it, the answer 
   const holding = rows.filter((row) => rowCardAnchors(row).includes(changeAnchor("shop", 8)));
   expect(holding.map((row) => row.id)).toEqual(["answer-filter"]);
 });
+
+/** The Mate offered a release mid-run, then went on working: an offer, nothing waits on it. */
+const { pullRequest: _changeOpened, ...anOperation } = opened.operation;
+const offered: TimelineEntry = {
+  id: "offer-release",
+  kind: "operation",
+  createdAt: at("10:03"),
+  operation: {
+    ...anOperation,
+    key: "op:offer-release",
+    kind: "proposal",
+    anchorAt: at("10:03"),
+    anchorActivityId: "activity-offer-release",
+    callIds: ["call-offer-release"],
+    subject: "production",
+    kicker: "Propose · production",
+    voice: "Offering the release",
+    statusWord: "Proposed",
+    proposal: {
+      id: "offer-v0.1.1",
+      kind: "release.offer",
+      summary: "Release v0.1.1 to production",
+      params: { head: "4f".repeat(20), suggestion: "v0.1.1" },
+    },
+  },
+};
+
+const offerRows = (isWorking: boolean) =>
+  deriveMessagesTimelineRows({
+    isWorking,
+    activeTurnStartedAt: isWorking ? at("10:00") : null,
+    mate: { name: "Lark", projectId: "p-lark" },
+    timelineEntries: [
+      said("ask-offer", "10:00", "user", "Put the new opening hours live."),
+      offered,
+      ...(isWorking
+        ? []
+        : [said("answer-offer", "10:05", "assistant", "Release v0.1.1 is ready for you.")]),
+    ],
+  }).flatMap((row) => rowCardAnchors(row));
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |       working && !(turn.live && waited.waitingSince !== null && waited.waitingOnHelpers !== true); →       !working && !(turn.live && waited.waitingSince !== null && waited.waitingOnHelpers !== true);
+it("CS+1: A release the Mate offers mid-run stands in the conversation only once that run stops working, under its answer; breaks: the release card stands under a run still working, as if the Mate were done", () => {
+  expect(offerRows(true)).not.toContain("offer-v0.1.1");
+  expect(offerRows(false)).toContain("offer-v0.1.1");
+});
