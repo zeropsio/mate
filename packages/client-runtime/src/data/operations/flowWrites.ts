@@ -72,6 +72,8 @@ declare module "../model.ts" {
       /** Exact server-stored production plan shown before approval. */
       readonly planHash?: string;
       readonly candidateKey?: string;
+      /** The carried changes a release of part of `main` takes (Work keys); absent, all of it. */
+      readonly selection?: ReadonlyArray<string>;
       /** Who production is for, as its review named it: the approval names it too (HQ, production shape). */
       readonly productionShape?: ProductionShape;
       readonly releaseTarget?: HqReleaseTarget;
@@ -172,6 +174,16 @@ const jobsOf = (read: ProjectionReads, appId: string, projectId: ProjectId) => {
   );
 };
 
+/**
+ * A branch production's release of chosen merges: their `selection` (Work keys) and HQ's ready
+ * preflight of the commits that release takes (`readyGitPreflight` with `cut`), as the preflight
+ * that named the same selection answered it.
+ */
+export interface GitReleaseCut {
+  readonly selection: ReadonlyArray<string>;
+  readonly preflight: ReadonlyArray<HqGitReleasePreflight> | undefined;
+}
+
 /** What a release says while the recipe has nothing on `main` to tag: HQ's own words for it. */
 const NO_GROUP_MAIN = hqRefusalWords({ code: "conflict", reason: "no_group_main" });
 
@@ -182,7 +194,8 @@ const NO_GROUP_MAIN = hqRefusalWords({ code: "conflict", reason: "no_group_main"
  * preflight HQ accepts it by — or why nothing is sent: what the offer's gate says, that the
  * preflight has not vouched for it yet, or that the recipe has nothing on `main`, which the verbs
  * say where they are. Without a reviewed plan HQ itself refuses a release that would create one
- * (`release_creation_review_required`).
+ * (`release_creation_review_required`). A branch production's release of chosen merges (`gitCut`)
+ * names their selection and sends the ready preflight HQ answered for that cut, not the offer's.
  */
 export function releaseRequestOf(
   offer: Pick<ZeropsReleaseOffer, "git" | "gate" | "groupHead" | "suggestion" | "entries"> &
@@ -193,6 +206,7 @@ export function releaseRequestOf(
   shape?: ProductionShape,
   candidateKey?: string,
   reviewed?: import("@t3tools/shared/hqRelease").CreateReleaseRequest,
+  gitCut?: GitReleaseCut,
 ):
   | Omit<IntentOf<"release">, "orgId" | "appId">
   | { readonly refused: string; readonly says: boolean } {
@@ -210,11 +224,15 @@ export function releaseRequestOf(
   const productionShape = reviewed?.productionShape ?? shape;
   const releaseTarget = reviewed?.releaseTarget ?? offer.releaseTarget;
   if (groupHead === undefined) return { refused: NO_GROUP_MAIN, says: true };
-  if (offer.git !== undefined && offer.git.preflight === undefined)
+  // A cut waits for its own preflight: the offer's is of `main`, which HQ refuses for a selection.
+  const preflight = gitCut === undefined ? offer.git?.preflight : gitCut.preflight;
+  if (offer.git !== undefined && preflight === undefined)
     return { refused: offer.git.check ?? GIT_PREFLIGHT_PENDING, says: false };
+  const selection = reviewed?.selection ?? gitCut?.selection;
   return {
     kind: "release",
     ...(candidateKey === undefined ? {} : { candidateKey }),
+    ...(selection === undefined ? {} : { selection }),
     tag: reviewed?.tag ?? tag ?? offer.suggestion,
     groupHead,
     entries:
@@ -226,9 +244,9 @@ export function releaseRequestOf(
           ...(releaseTarget === undefined ? {} : { releaseTarget }),
         }
       : {}),
-    ...(offer.git?.preflight === undefined
+    ...(offer.git === undefined || preflight === undefined
       ? {}
-      : { git: { releaseTarget: offer.git.attachment, preflight: offer.git.preflight } }),
+      : { git: { releaseTarget: offer.git.attachment, preflight } }),
   };
 }
 

@@ -2,6 +2,7 @@
 import { hqEnvironmentOffers, hqNavigation } from "@t3tools/client-runtime/data";
 import type { HqEnvironmentId } from "@t3tools/contracts";
 import type { HqOffers } from "@t3tools/shared/hqOffers";
+import type { HqGitReleaseCut } from "@t3tools/shared/hqRelease";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "./ZeropsAccountData";
 import { useAccountOperationsOptional } from "./accountOperations";
@@ -154,10 +155,16 @@ export function useGitTargetOperations(appId: string) {
                 options,
               );
             },
-            // HQ reads the release's remote branches now; its answer arrives as the app's preflight.
-            preflight: async () => {
-              await operations.run({ kind: "preflight-git-release", ...scope }, options);
-            },
+            /**
+             * HQ reads the release's remote branches now; its answer arrives as the app's preflight
+             * and is returned. With `cut`, HQ reviews each repository at the commit a release of
+             * that selection takes there, which only this answer names (`readyGitPreflight`'s `cut`).
+             */
+            preflight: (cut?: HqGitReleaseCut) =>
+              operations.run(
+                { kind: "preflight-git-release", ...scope, ...(cut === undefined ? {} : { cut }) },
+                options,
+              ),
             runAgain: async (environmentId: HqEnvironmentId, repo: string) => {
               await operations.run(
                 { kind: "run-git-again", ...scope, environmentId, repo },

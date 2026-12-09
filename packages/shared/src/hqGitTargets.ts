@@ -11,7 +11,7 @@ import {
 } from "./hqChanges.ts";
 import { HqGitBranch } from "./hqEnvironment.ts";
 import { HqDeliveryAnswer } from "./hqDeploys.ts";
-import { HqGitReleasePreflight } from "./hqRelease.ts";
+import { HqGitReleaseCut, HqGitReleasePreflight } from "./hqRelease.ts";
 
 /** Refusal reasons are shared with the copy owner so adding one requires a next step. */
 export const HqRemoteRefusalReason = Schema.Literals([
@@ -174,7 +174,15 @@ export const HqGitTargetIntent = Schema.Union([
     environmentId: HqEnvironmentId,
     loseUnresolvedHistory: Schema.optionalKey(Schema.Literal(true)),
   }),
-  Schema.Struct({ kind: Schema.Literal("preflight-git-release"), ...app }),
+  Schema.Struct({
+    kind: Schema.Literal("preflight-git-release"),
+    ...app,
+    /**
+     * A release of chosen merges: HQ reviews each repository at the commit that release takes there
+     * (HQ `spec/protocol.md` S18b-1), never at `main`; the release names the same `selection`.
+     */
+    cut: Schema.optionalKey(HqGitReleaseCut),
+  }),
   Schema.Struct({ kind: Schema.Literal("run-git-again"), ...repo, environmentId: HqEnvironmentId }),
 ]);
 export type HqGitTargetIntent = typeof HqGitTargetIntent.Type;

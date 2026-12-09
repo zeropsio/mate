@@ -345,7 +345,11 @@ export {
 export type { OperationInput } from "./operations/receipts.ts";
 export { makeHqExecutor, type HqWrites } from "./operations/executors/hq.ts";
 export { makeZeropsExecutor } from "./operations/executors/zerops.ts";
-export { releaseRequestOf, type FlowWriteIntent } from "./operations/flowWrites.ts";
+export {
+  releaseRequestOf,
+  type FlowWriteIntent,
+  type GitReleaseCut,
+} from "./operations/flowWrites.ts";
 export { flowAnswer } from "./projections/flowAnswer.ts";
 export { restartWay } from "./operations/mateRestart.ts";
 export { OperationStopped, runToEnd, type RunToEnd } from "./operations/runToEnd.ts";

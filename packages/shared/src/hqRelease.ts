@@ -125,6 +125,17 @@ export const HqGitReleasePreflight = Schema.Struct({
 });
 export type HqGitReleasePreflight = typeof HqGitReleasePreflight.Type;
 
+/**
+ * A release of chosen merges, as a Git preflight asks HQ to review it: the candidate it is cut from
+ * and its `selection`, the carried changes' Work keys (`c:<repo>:<number>`), at least one. HQ derives
+ * the commit that release takes in each repository; the client never computes it.
+ */
+export const HqGitReleaseCut = Schema.Struct({
+  candidateKey: Schema.String,
+  selection: Schema.Array(Schema.String).check(Schema.isMinLength(1)),
+});
+export type HqGitReleaseCut = typeof HqGitReleaseCut.Type;
+
 /** Domain membership recorded when a release is made; no commit content is stored here. */
 const ReleaseHistoryChange = Schema.Struct({
   repo: RepoName,
@@ -332,6 +343,11 @@ export const CreateReleaseRequest = Schema.Struct({
   entries: Entries,
   planHash: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u))),
   productionShape: Schema.optionalKey(ProductionShape),
+  /**
+   * The carried changes a release of part of `main` takes, as Work keys; absent, the whole
+   * candidate. HQ cuts each repository at its newest chosen merge (G1).
+   */
+  selection: Schema.optionalKey(Schema.Array(Schema.String)),
   ...targetFields,
   preflight: Schema.optionalKey(Schema.Array(HqGitReleasePreflight)),
 }).check(
@@ -346,13 +362,16 @@ export const CreateReleaseRequest = Schema.Struct({
     if (target?.kind !== "git" || value.preflight === undefined)
       return "Expected the reviewed direct-delivery preflight";
     const entries = new Map(value.entries.map((entry) => [entry.service, entry.sha]));
+    // A selection's reviews are of its cut, whose commits only HQ derives from the candidate.
+    const cut = value.selection !== undefined;
     return value.preflight.length === entries.size &&
       new Set(value.preflight.map((review) => review.repo)).size === entries.size &&
       value.preflight.every(
         (review) =>
           review.verdict === "ready" &&
           review.ref === `refs/heads/${target.branch}` &&
-          entries.get(review.repo) === review.sha,
+          entries.has(review.repo) &&
+          (cut || entries.get(review.repo) === review.sha),
       )
       ? undefined
       : "Expected a ready preflight for each fixed repository sha";

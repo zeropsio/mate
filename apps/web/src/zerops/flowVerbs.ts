@@ -2,7 +2,12 @@ import type { HqProblem } from "@t3tools/shared/hqProblems";
 import type { CreateReleaseRequest, ReleaseServicePlan } from "@t3tools/shared/hqRelease";
 /** Release and environment presses keep their progress in the account data layer. */
 import { RegistryContext } from "@effect/atom-react";
-import { flowAnswer, releaseRequestOf, type FlowWriteIntent } from "@t3tools/client-runtime/data";
+import {
+  flowAnswer,
+  releaseRequestOf,
+  type FlowWriteIntent,
+  type GitReleaseCut,
+} from "@t3tools/client-runtime/data";
 import { canOpenNamedChange, flowVerbKey, type FlowVerb } from "@t3tools/client-runtime/zerops";
 import {
   HQ_WRITE_UNCERTAIN,
@@ -73,6 +78,8 @@ export interface FlowVerbs {
     plan?: ReleaseServicePlan,
     candidateKey?: string,
     reviewed?: CreateReleaseRequest,
+    /** A branch production's release of chosen merges, with HQ's preflight of that cut. */
+    gitCut?: GitReleaseCut,
   ) => Promise<FlowVerbOutcome>;
   /** Asks the people who may release to release what the flow's offer proposes now. */
   readonly askRelease: (flow: ZeropsProjectFlow) => Promise<FlowVerbOutcome>;
@@ -223,9 +230,18 @@ export function useFlowVerbs(): FlowVerbs {
       plan?: ReleaseServicePlan,
       candidateKey?: string,
       reviewed?: CreateReleaseRequest,
+      gitCut?: GitReleaseCut,
     ): Promise<FlowVerbOutcome> => {
       // HQ keeps the shape its review named on production: a release naming none follows it.
-      const request = releaseRequestOf(flow.release, tag, plan, undefined, candidateKey, reviewed);
+      const request = releaseRequestOf(
+        flow.release,
+        tag,
+        plan,
+        undefined,
+        candidateKey,
+        reviewed,
+        gitCut,
+      );
       if ("refused" in request)
         return Promise.resolve(request.says ? refuse(request.refused) : refused(request.refused));
       return run(

@@ -139,13 +139,16 @@ export const GIT_PREFLIGHT_PENDING = "Checking the remote branch…";
 /**
  * HQ's preflight of a Git release, once it vouches for exactly what the release lists: a ready
  * review of each entry's repository at its commit, against the attachment's branch and the remote
- * HQ holds now. None until every entry has one; HQ checks each again at the press.
+ * HQ holds now. None until every entry has one; HQ checks each again at the press. The reviews of a
+ * release of chosen merges (`cut`, the answer to a preflight that named its selection) are of the
+ * commits HQ cut, which only HQ derives, so their commit is not the entry's.
  */
 export function readyGitPreflight(input: {
   readonly entries: ReadonlyArray<ReleaseEntry>;
   readonly branch: string;
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
   readonly reviews: Readonly<Record<string, HqGitReleasePreflight>> | undefined;
+  readonly cut?: true;
 }): ReadonlyArray<HqGitReleasePreflight> | undefined {
   if (input.entries.length === 0) return undefined;
   const ready: HqGitReleasePreflight[] = [];
@@ -156,7 +159,7 @@ export function readyGitPreflight(input: {
       review === undefined ||
       remote == null ||
       review.verdict !== "ready" ||
-      review.sha !== commit ||
+      (input.cut === undefined && review.sha !== commit) ||
       review.ref !== `refs/heads/${input.branch}` ||
       review.remote.url !== remote.url ||
       review.remote.repositoryId !== remote.repositoryId ||
