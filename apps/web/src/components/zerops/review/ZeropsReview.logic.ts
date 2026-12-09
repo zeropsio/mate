@@ -1,4 +1,4 @@
-import { appWorkRows, type AppWorkRead } from "@t3tools/client-runtime/data";
+import { appWorkRows, workStageMark, type AppWorkRead } from "@t3tools/client-runtime/data";
 /**
  * The review's own decisions that are about drawing it, not about the change:
  * its kind line, where it opens from, which key presses it, whose words say
@@ -311,14 +311,7 @@ export function releaseOfferRows(work: AppWorkRead): ReadonlyArray<ReleaseChange
       row.change === null ? undefined : { repository: row.change.repo, number: row.change.number },
     mateProjectId: row.mate ?? undefined,
     mergedAt: row.updatedAt,
-    stage:
-      row.stands?.stage === true
-        ? "on-stage"
-        : row.failed.includes("stage")
-          ? "failed-on-stage"
-          : row.busy.includes("stage")
-            ? "deploying-on-stage"
-            : "none",
+    stage: workStageMark(row),
   }));
 }
 

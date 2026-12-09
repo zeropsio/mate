@@ -16,7 +16,7 @@ import { firstAcceptOf, offeredPressWords } from "./changeReviewOffers.ts";
 import { chatDraftlessWork, type MateWorkLine } from "../mateWork.ts";
 import type { StandingReader } from "../standingReader.ts";
 import { taskWorkStep, taskWorkWord, type TaskAnswered, type TaskStatus } from "./taskWork.ts";
-import { WORK_ASK_PRESSES, type WorkStep } from "./workStep.ts";
+import { WORK_ASK_PRESSES, workBuildFailed, type WorkStep } from "./workStep.ts";
 
 import {
   FAILED_WORD,
@@ -878,7 +878,7 @@ export function draftAccepts(
  */
 function workStage(work: WorkChangeRecord["work"]): ProcessStage | undefined {
   if (work?.busy?.includes("stage") === true) return "running";
-  if (work?.failed?.includes("stage") === true) return "failed";
+  if (workBuildFailed(work, "stage")) return "failed";
   return work?.stands?.stage === true ? "done" : undefined;
 }
 
@@ -892,7 +892,7 @@ function carryingRelease(
 ): Extract<WorkProcess, { at: "merged" }>["release"] {
   const tag = release?.inFlight ?? release?.tag;
   if (tag == null || work?.stands?.release !== "carried") return undefined;
-  if (work.failed?.includes("release") === true) return { tag, state: "failed" };
+  if (workBuildFailed(work, "release")) return { tag, state: "failed" };
   if (release?.inFlight == null) return { tag, state: "ready" };
   return meter == null ? { tag, state: "running" } : { tag, state: "running", ...meter };
 }

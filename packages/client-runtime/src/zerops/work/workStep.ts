@@ -348,6 +348,30 @@ type DecisionOffers = Omit<WorkStepDecision, "cell" | keyof ReturnType<typeof wo
 type TextEvidence = Omit<Parameters<typeof workCellText>[1], "mate">;
 
 /** Work arranges the offers from the owning reads, against the standing those reads prove. */
+/**
+ * Whether HQ's Work row says a work's build failed at one place (the Preview, Stage, its release, its
+ * task): which build, never whether the work failed; its step and its card's mark answer that.
+ */
+export function workBuildFailed(
+  work: { readonly failed?: ReadonlyArray<string> | undefined } | null | undefined,
+  build: HqWorkRow["failed"][number],
+): boolean {
+  return work?.failed?.includes(build) === true;
+}
+
+/**
+ * A change's Work with the builds its `app-work` row records: HQ says which Preview, Stage or
+ * release build runs or failed only there, never on the change's own verdict.
+ */
+export function withWorkBuilds<Work extends object>(
+  work: Work | undefined,
+  row: Pick<HqWorkRow, "busy" | "failed"> | undefined,
+) {
+  return work === undefined || row === undefined
+    ? work
+    : { ...work, busy: row.busy, failed: row.failed };
+}
+
 export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
   const detail = row.detail;
   const evidence = detail ?? row.changeEvidence;

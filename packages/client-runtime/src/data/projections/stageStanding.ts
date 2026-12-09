@@ -24,6 +24,7 @@ import {
   type GitStage,
   type StageStanding,
 } from "../../zerops/work/stageLine.ts";
+import { workBuildFailed } from "../../zerops/work/workStep.ts";
 import { changeWorkKey, type AppWorkRead, type AppWorkRow } from "./appWork.ts";
 import { hqOperationOf } from "./hqOperation.ts";
 import type { CanonicalProjectFlow } from "./projectFlow.ts";
@@ -134,7 +135,7 @@ function standingOf(
       kind: "failed",
       place,
       reason: job?.reason?.trim() || undefined,
-      work: carried?.find((row) => row?.ask?.kind === "fix" && row.failed.includes("stage")),
+      work: carried?.find((row) => row?.ask?.kind === "fix" && workBuildFailed(row, "stage")),
       gitProduction: flow.release.git !== undefined,
     };
   }
@@ -237,7 +238,7 @@ export function workStageStanding(
   release: Release,
 ): StageStanding | undefined {
   if (flow === undefined || (row?.state ?? change.work?.state) !== "merged") return undefined;
-  if (row?.failed.includes("stage")) return undefined;
+  if (workBuildFailed(row, "stage")) return undefined;
   for (const stage of flow.ladder.mainStages) {
     if (stage.target.kind !== "git") continue;
     const jobs = flow.stageEnvironments.find(({ id }) => id === stage.id)?.jobs;
@@ -341,6 +342,16 @@ export function stageRead(stage: StageStandings): boolean {
 
 /** Where one change production does not run stands on the stage. */
 export type StageMark = "on-stage" | "deploying-on-stage" | "failed-on-stage" | "none";
+
+/**
+ * Where a work HQ's offer carries stands on Stage, as its Work row says: on Stage, its Stage build
+ * failed or deploying, or none of these.
+ */
+export function workStageMark(row: Pick<AppWorkRow, "stands" | "busy" | "failed">): StageMark {
+  if (row.stands?.stage === true) return "on-stage";
+  if (workBuildFailed(row, "stage")) return "failed-on-stage";
+  return row.busy.includes("stage") ? "deploying-on-stage" : "none";
+}
 
 /** One service's mark for one change of its list. */
 function markOnService(input: {

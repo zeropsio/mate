@@ -100,7 +100,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "work state words",
     owner: [`${RUNTIME}/work/workStep.ts`, `${RUNTIME}/phaseWords.ts`],
-    answer: ["workStep", "WORK_CELLS"],
+    answer: ["workStep", "WORK_CELLS", "workBuildFailed", "withWorkBuilds"],
     derive: [],
     inputs: {
       reader: `${RUNTIME}/work/workStep.ts`,
@@ -381,6 +381,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "stageRead",
       "stageMarks",
       "workLiveSince",
+      "workStageMark",
     ],
     derive: [],
     inputs: { reader: `${PROJECTIONS}/stageStanding.ts`, fields: ["HqChange.stands"] },
