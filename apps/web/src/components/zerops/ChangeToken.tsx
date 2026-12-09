@@ -4,13 +4,10 @@
  * side panel's tab and header all draw it from the one read of HQ's Work (`useChangeTokenFace`), so
  * they recolour together as the work moves. The Draft's host never names it: the card carries that.
  */
-import {
-  changeTokenFace,
-  type ChangeTokenFace,
-} from "@t3tools/client-runtime/zerops/work/changeToken";
-import { useMemo, type ComponentProps } from "react";
+import type { ChangeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
+import type { ComponentProps } from "react";
 
-import { useWorkChange } from "~/zerops/useAppWork";
+import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { cn } from "~/lib/utils";
 import { InlineButton } from "../ui/button";
 import { StopGlyph, stopInk, type StopGlyphTone } from "../ui/stops";
@@ -21,15 +18,6 @@ const INK: Record<ChangeTokenFace["state"], StopGlyphTone> = {
   failed: "failed",
   ended: "muted",
 };
-
-/** A change's face, from HQ's Work verdict on its own record (held while the caller is drawn). */
-export function useChangeTokenFace(
-  appId: string | null,
-  change: { readonly repo: string; readonly number: number },
-): ChangeTokenFace {
-  const work = useWorkChange(appId, change);
-  return useMemo(() => changeTokenFace(change.number, work), [change.number, work]);
-}
 
 /** The words a tab or a reader says for it: `#N` and its title. */
 export function changeTokenWords(face: ChangeTokenFace): string {
@@ -50,7 +38,7 @@ export function ChangeStopGlyph({
 }
 
 /** `#N` in its stop's ink. */
-export function ChangeNumber({ face }: { readonly face: ChangeTokenFace }) {
+export function ChangeNumberInk({ face }: { readonly face: ChangeTokenFace }) {
   return (
     <span
       className={cn("shrink-0 font-medium tabular-nums", stopInk(face.stop, INK[face.state]))}
@@ -75,7 +63,7 @@ export function ChangeMark({
   return (
     <span className={cn("inline-flex shrink-0 items-center gap-1", className)}>
       <ChangeStopGlyph face={face} waits={waits} />
-      <ChangeNumber face={face} />
+      <ChangeNumberInk face={face} />
     </span>
   );
 }

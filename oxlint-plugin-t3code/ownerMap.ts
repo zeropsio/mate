@@ -420,6 +420,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "the Work title from HQ in appWork",
   },
   {
+    concept: "change token",
+    owner: [`${RUNTIME}/work/changeToken.ts`, `${WEB}/zerops/useChangeTokenFace.ts`],
+    answer: ["changeTokenFace", "ChangeTokenFace", "useChangeTokenFace"],
+    derive: [],
+    read: "`useChangeTokenFace` from `zerops/useChangeTokenFace.ts`",
+  },
+  {
     concept: "readiness",
     owner: [`${PROJECTIONS}/mateArrival.ts`, `${PROJECTIONS}/firstBuild.ts`],
     answer: ["mateArrival", "mateNoticeDecision"],

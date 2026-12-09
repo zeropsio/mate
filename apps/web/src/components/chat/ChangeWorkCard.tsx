@@ -51,7 +51,7 @@ import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { changeCardId } from "../ask/askReveal";
 import { SightedCard } from "../ask/SightedCard";
 import { githubConnectLocation } from "../zerops/gitMirror.logic";
-import { useChangeTokenFace } from "../zerops/ChangeToken";
+import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ChangeCard } from "../zerops/process/ChangeCard";
 import { FoldedWorkRow, WorkCard, type WorkCardMenuItem } from "../zerops/process/WorkCard";
 import { useChangeReviewRead } from "../zerops/review/reviewReads";

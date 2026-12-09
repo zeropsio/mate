@@ -68,12 +68,8 @@ import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 import { PreviewPanelShell, type PreviewPanelMode } from "./RightPanelShell";
 import { Tab, TabPress, TabStrip, useTabFolded } from "./ui/tab-strip";
 import { PierreEntryIcon } from "./chat/PierreEntryIcon";
-import {
-  ChangeNumber,
-  ChangeStopGlyph,
-  changeTokenWords,
-  useChangeTokenFace,
-} from "./zerops/ChangeToken";
+import { ChangeNumberInk, ChangeStopGlyph, changeTokenWords } from "./zerops/ChangeToken";
+import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
 
@@ -637,13 +633,12 @@ function surfaceTitle(
 
 /** The conversation's own change whose Draft a browser tab shows: that tab is named by its token. */
 function browserDraft(
-  surface: RightPanelSurface,
+  url: string | undefined,
   addresses: ReadonlyArray<AppAddress> | undefined,
   groupId: string | undefined,
 ) {
-  if (surface.kind !== "browser" || surface.url === undefined || addresses === undefined)
-    return undefined;
-  const address = addressAtUrl(addresses, surface.url);
+  if (url === undefined || addresses === undefined) return undefined;
+  const address = addressAtUrl(addresses, url);
   if (groupId === undefined || address?.kind !== "draft" || address.change === undefined)
     return undefined;
   return { groupId, repository: address.change.repo, number: address.change.number };
@@ -728,7 +723,7 @@ function ChangeTabFace(props: {
       icon={<ChangeStopGlyph face={face} />}
       name={
         <>
-          <ChangeNumber face={face} />
+          <ChangeNumberInk face={face} />
           {face.title === undefined ? null : <span className="truncate">{face.title}</span>}
         </>
       }
@@ -1026,7 +1021,11 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
             const active = surface.id === props.activeSurfaceId;
             const pending = props.pendingSurfaceIds.has(surface.id);
             const title = surfaceTitle(surface, props.terminalLabelsById, props.addresses);
-            const drafted = browserDraft(surface, props.addresses, props.groupId);
+            const drafted = browserDraft(
+              surface.kind === "browser" ? surface.url : undefined,
+              props.addresses,
+              props.groupId,
+            );
             return (
               <Tab
                 active={active}

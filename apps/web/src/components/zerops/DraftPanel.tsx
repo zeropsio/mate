@@ -11,7 +11,8 @@ import { useOpenReview } from "~/zerops/review";
 import { Button } from "~/components/ui/button";
 import { PanelBar } from "~/components/ui/panel-bar";
 import { Text } from "~/components/ui/text";
-import { ChangeName, changeTokenWords, useChangeTokenFace } from "./ChangeToken";
+import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
+import { ChangeName, changeTokenWords } from "./ChangeToken";
 import { useDraftChange } from "./review/reviewReads";
 import { draftPaneHandover, unheldDraftFace, type DraftPaneFace } from "./DraftPanel.logic";
 
