@@ -46,12 +46,11 @@ const UNDER = "min-w-0 ps-8";
  * 20 px) and their gap (12 px), so the host starts where the title does.
  */
 /**
- * A block whose head opens its place lights as one, head and address line alike: the head's own
- * ground stays clear and the block's lights while the head is under the pointer or focused.
+ * A block whose head opens its place lights as one, head and address line alike: its head is a
+ * `band` row, leaving its ground to the block, which lights while the head is hovered or focused.
  */
 const BLOCK =
   "min-w-0 rounded-control transition-colors duration-150 ease-out-strong has-[[data-block-head]:hover]:bg-item-hover has-[[data-block-head]:focus-visible]:bg-item-hover motion-reduce:transition-none";
-const HEAD_CLEAR = "not-aria-disabled:[:hover,[data-highlighted]]:bg-transparent";
 const ADDRESS_LINE =
   "-mt-1.5 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 ps-11 pe-3 pb-2.5 text-line";
 
@@ -228,7 +227,6 @@ function OverviewPlaceBlock({
     <div className={BLOCK} data-overview-block={place.kind}>
       <Row
         badges={release === undefined ? undefined : <Text variant="meta">{release}</Text>}
-        className={door ? HEAD_CLEAR : undefined}
         control={putLive}
         data-block-head={door ? "" : undefined}
         controlStays
@@ -258,7 +256,7 @@ function OverviewPlaceBlock({
             </span>
           )
         }
-        pressable={door}
+        pressable={door ? "band" : false}
         render={
           door ? (
             <Link
@@ -307,13 +305,12 @@ function OverviewDevMateBlock({
     <div className={BLOCK} data-overview-mate={mate.name}>
       <Row
         badges={<Text variant="meta">{PLACE_WORDS.dev}</Text>}
-        className={HEAD_CLEAR}
         data-block-head=""
         data-overview-place="dev"
         lead={<StopGlyph label={PLACE_WORDS.dev} stop={1} tone="own" />}
         line={overviewMateLine(mate.drafts.length)}
         meta={CHEVRON}
-        pressable
+        pressable="band"
         render={placesLink}
         size="sm"
         title={mate.name}
