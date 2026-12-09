@@ -552,8 +552,14 @@ const HqChangeRecord = Schema.Struct({
   /** HQ's Work verdict on this change: only the application's detail record carries it. */
   work: Schema.optionalKey(HqWorkVerdict),
   authorUserId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** The task this change is for: its brief is the task's words as they stand at HQ's read. */
   task: Schema.optionalKey(
-    Schema.Struct({ id: Schema.String, title: Schema.String, source: ItemTaskSource }),
+    Schema.Struct({
+      id: Schema.String,
+      title: Schema.String,
+      source: ItemTaskSource,
+      brief: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    }),
   ),
   acceptedVersion: Schema.optionalKey(HqAcceptedVersion),
   versions: Schema.optionalKey(Schema.Array(HqVersionSummary)),
