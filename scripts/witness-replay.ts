@@ -24,9 +24,9 @@ const usage =
   "Usage: node scripts/witness-replay.ts [--changed <base>] [--overlap] [<test file>…]\n" +
   "Applies each witness's replacement to its owner, runs the test file, restores the owner and passes\n" +
   "only when the witnessed case fails with an assertion error and passes unmutated. --changed replays\n" +
-  "the witnesses new or changed against <base>. --overlap also\n" +
-  "prints the other cases the mutation kills, one JSON line each; named unit files are compared with\n" +
-  "each other only.";
+  "the cases new or changed against <base> and the witnesses whose mutated owner lines changed.\n" +
+  "--overlap also prints the other cases the mutation kills, one JSON line each; named unit files\n" +
+  "are compared with each other only.";
 
 /** One witness line on one case: the case that must die of the line's mutation. */
 export interface Replay {
@@ -36,23 +36,34 @@ export interface Replay {
   readonly witness: string;
 }
 
-/** The cases of a test file whose witness lines are absent from the same case at the base. */
+/**
+ * The cases of a test file whose witness line, title or own text (title to the end of its call)
+ * differs from every case at the base. With no base every witnessed case counts.
+ */
 export function witnessedCases(file: string, source: string, baseSource?: string): Replay[] {
-  const key = (title: string | undefined, witness: string) => JSON.stringify([title, witness]);
-  const before = new Set(
-    baseSource === undefined
-      ? []
-      : collectTestCases(baseSource, file).flatMap((testCase) =>
-          testCase.witnesses.map((witness) => key(testCase.titles[0], witness)),
-        ),
-  );
-  return collectTestCases(source, file)
-    .filter((testCase) => !testCase.suite)
-    .flatMap((testCase) =>
-      testCase.witnesses
-        .filter((witness) => !before.has(key(testCase.titles[0], witness)))
-        .map((witness) => ({ file, line: testCase.line, titles: testCase.titles, witness })),
-    );
+  const keyed = (text: string) =>
+    collectTestCases(text, file)
+      .filter((testCase) => !testCase.suite)
+      .flatMap((testCase) =>
+        testCase.witnesses.map((witness) => ({
+          testCase,
+          witness,
+          key: JSON.stringify([
+            testCase.titles[0],
+            witness,
+            text.slice(testCase.titleStart, testCase.end),
+          ]),
+        })),
+      );
+  const before = new Set(baseSource === undefined ? [] : keyed(baseSource).map(({ key }) => key));
+  return keyed(source)
+    .filter(({ key }) => !before.has(key))
+    .map(({ testCase, witness }) => ({
+      file,
+      line: testCase.line,
+      titles: testCase.titles,
+      witness,
+    }));
 }
 
 export interface VitestCase {
@@ -434,7 +445,27 @@ export async function replayWitnesses(
   return witnessedAll;
 }
 
-/** The replays a CLI invocation names: a lane's new witnesses, or every witness of the files. */
+/**
+ * Whether the owner lines holding a witness's `<old>` differ from every stretch of the owner at the
+ * base: the mutated code itself is new or edited. A change elsewhere in the owner leaves the
+ * witness's verdict, and `check-sentences.ts` holds that `<old>` still occurs once.
+ */
+export function witnessedLinesChanged(owner: string, baseOwner: string | undefined, old: string) {
+  if (baseOwner === undefined) return true;
+  const at = owner.indexOf(old);
+  if (at < 0) return true;
+  const end = owner.indexOf("\n", at + old.length);
+  return !baseOwner.includes(
+    owner.slice(owner.lastIndexOf("\n", at) + 1, end < 0 ? undefined : end),
+  );
+}
+
+/**
+ * The replays a CLI invocation names. Without a base: every witness of the files. With a base: in
+ * each file (the changed test files when none is named), the cases `witnessedCases` finds changed
+ * and the witnesses whose mutated owner lines changed (`witnessedLinesChanged`); any other case
+ * keeps its verdict.
+ */
 export function selectReplays(
   root: string,
   base: string | undefined,
@@ -446,21 +477,44 @@ export function selectReplays(
   const read = (file: string) => NodeFS.readFileSync(NodePath.join(root, file), "utf8");
   if (base === undefined) return files.flatMap((file) => witnessedCases(file, read(file)));
   const ancestor = comparisonBase(root, base);
-  return changedPaths(root, ancestor)
-    .filter(
-      (path) =>
-        /\.test\.tsx?$/u.test(path) &&
-        (!files.length || files.includes(path)) &&
-        NodeFS.existsSync(NodePath.join(root, path)),
-    )
-    .flatMap((file) => {
-      const before = NodeChildProcess.spawnSync("git", ["show", `${ancestor}:${file}`], {
-        cwd: root,
-        encoding: "utf8",
-        maxBuffer: 64 * 1024 * 1024,
-      });
-      return witnessedCases(file, read(file), before.status === 0 ? before.stdout : undefined);
+  const changed = new Set(changedPaths(root, ancestor));
+  const atBase = (file: string) => {
+    const shown = NodeChildProcess.spawnSync("git", ["show", `${ancestor}:${file}`], {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
     });
+    return shown.status === 0 ? shown.stdout : undefined;
+  };
+  const owners = new Map<string, boolean>();
+  const lines = (witness: string) => {
+    const parsed = parseWitness(witness);
+    if (!parsed || !changed.has(parsed.owner)) return false;
+    const key = JSON.stringify([parsed.owner, parsed.old]);
+    let result = owners.get(key);
+    if (result === undefined) {
+      const path = NodePath.join(root, parsed.owner);
+      result =
+        !NodeFS.existsSync(path) ||
+        witnessedLinesChanged(NodeFS.readFileSync(path, "utf8"), atBase(parsed.owner), parsed.old);
+      owners.set(key, result);
+    }
+    return result;
+  };
+  const scope = files.length
+    ? files
+    : [...changed].filter(
+        (path) => /\.test\.tsx?$/u.test(path) && NodeFS.existsSync(NodePath.join(root, path)),
+      );
+  return scope.flatMap((file) => {
+    const source = read(file);
+    const fresh = changed.has(file) ? witnessedCases(file, source, atBase(file)) : [];
+    const same = (a: Replay, b: Replay) => a.line === b.line && a.witness === b.witness;
+    const owned = witnessedCases(file, source).filter(
+      (replay) => lines(replay.witness) && !fresh.some((candidate) => same(candidate, replay)),
+    );
+    return [...fresh, ...owned];
+  });
 }
 
 /** An unhandled error's message with its causes', e.g. a pool error caused by a worker's signal. */

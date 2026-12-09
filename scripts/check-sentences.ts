@@ -348,6 +348,8 @@ export interface TestCase {
   readonly line: number;
   /** The source offset of the title literal's opening quote: the landing rewrites its id there. */
   readonly titleStart: number;
+  /** The source offset just past the case's call: from the title to here is the case's own text. */
+  readonly end: number;
   /** The first titles of the suites it is declared in, outermost first. */
   readonly within: ReadonlyArray<string>;
 }
@@ -461,6 +463,7 @@ export function collectTestCases(source: string, file: string): TestCase[] {
         suite,
         line: lineOf(Number(node.start)) + 1,
         titleStart: Number(titleNode?.start),
+        end: Number(node.end),
         within,
       });
       if (suite && parameterized) scope = [...own, ...inherited];

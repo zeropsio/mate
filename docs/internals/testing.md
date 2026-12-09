@@ -50,7 +50,10 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   always in the gate, holds the list's format, the mapping of ids to cases, witness lines and
   admission, and prints the list's delta against the base. A landing reads the delta from the branch
   and checks its lists before numbering them.
-  `scripts/witness-replay.ts <file>` replays a file's witnesses.
+  `scripts/witness-replay.ts <file>` replays a file's witnesses. The gate and CI replay
+  (`t1.ts replay <base>`) only the cases new or changed against the base and the witnesses whose
+  mutated owner lines changed; the sentence check holds that every witness's `<old>` still occurs
+  once in its owner.
   Replay allows twice each file's unmutated CPU time per witness, adding user and system time
   from the runner and its Vitest workers. Wall time is diagnostic. After a file crosses its
   allowance, replay reports its outstanding cases as not witnessed.

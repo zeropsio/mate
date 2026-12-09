@@ -8,8 +8,10 @@
  * `units <file>…` runs T1's cases of the given unit files the same way, without the budget: a
  * whole's part checks the units its items touch (`gate-changed.ts --item`); its landing runs T1 whole.
  *
- * `replay <base>` selects CI's unit files from `<base>..HEAD`. `replay-files <file>…` takes the
- * local gate's selection. `witness-replay.ts` owns each file's allowance (docs/internals/testing.md).
+ * `replay <base> [<file>…]` replays the witnesses of the cases new or changed against `<base>` and
+ * those whose owner changed, in the named unit files or, with none named, in the unit files
+ * `<base>..HEAD` selects (CI). `witness-replay.ts` owns each file's allowance
+ * (docs/internals/testing.md).
  */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
@@ -121,29 +123,30 @@ async function runPackage(root: string, config: string, report: string, files: s
   );
 }
 
-/** The diff `<base>..HEAD`'s unit replay; CI's checkout holds only the two commits, so no merge-base. */
-function replayChanged(root: string, base: string): number {
+/** The unit files `<base>..HEAD` selects; CI's checkout holds the base, so no working tree. */
+function changedUnitFiles(root: string, base: string): string[] | undefined {
   const diff = NodeChildProcess.spawnSync(
     "git",
     ["diff", "--name-only", "--no-renames", "-z", base, "HEAD"],
     { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
   );
-  if (diff.status !== 0) {
-    console.error(diff.stderr || diff.error?.message || `git diff ${base} HEAD failed`);
-    return 1;
-  }
-  return replayFiles(root, unitReplaySelection(root, diff.stdout.split("\0").filter(Boolean)));
+  if (diff.status === 0) return unitReplaySelection(root, diff.stdout.split("\0").filter(Boolean));
+  console.error(diff.stderr || diff.error?.message || `git diff ${base} HEAD failed`);
+  return undefined;
 }
 
-function replayFiles(root: string, files: string[]): number {
+/** Replays the changed cases' and changed owners' witnesses of `files` against `base`. */
+function replay(root: string, base: string, files: ReadonlyArray<string> | undefined): number {
+  if (files === undefined) return 1;
   if (!files.length) {
     console.log("T1 replay: no unit file selected");
     return 0;
   }
-  const result = NodeChildProcess.spawnSync("node", ["scripts/witness-replay.ts", ...files], {
-    cwd: root,
-    stdio: "inherit",
-  });
+  const result = NodeChildProcess.spawnSync(
+    "node",
+    ["scripts/witness-replay.ts", "--changed", base, ...files],
+    { cwd: root, stdio: "inherit" },
+  );
   if (result.error) console.error(`T1 replay: ${result.error.message}`);
   if (result.signal)
     console.error(`T1 replay: witness replay was killed by ${result.signal} before its summary`);
@@ -158,13 +161,15 @@ if (import.meta.main) {
   if (args[0] === "run-package" && args.length > 3) {
     await runPackage(root, args[1]!, args[2]!, args.slice(3));
   } else {
-    if (args[0] === "replay" && args.length === 2) process.exit(replayChanged(root, args[1]!));
-    if (args[0] === "replay-files" && args.length > 1)
-      process.exit(replayFiles(root, args.slice(1)));
+    if (args[0] === "replay" && args.length > 1) {
+      const base = args[1]!;
+      const files = args.length > 2 ? args.slice(2) : changedUnitFiles(root, base);
+      process.exit(replay(root, base, files));
+    }
     const selected = args[0] === "units" && args.length > 1 ? args.slice(1) : undefined;
     if (!selected && (args.length > 1 || (args.length === 1 && args[0] !== "--budget"))) {
       console.error(
-        "Usage: node scripts/t1.ts [--budget] | units <file>… | replay <base sha> | replay-files <file>…",
+        "Usage: node scripts/t1.ts [--budget] | units <file>… | replay <base> [<file>…]",
       );
       process.exit(1);
     }
