@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off -- test runner CLI.
 /**
- * T1: every unit's cases, whole, one Vitest run per workspace package, one after another. The
- * gate and CI's `T1` job run it with `--budget` to enforce the worker CPU-time limit. The units
- * come from `check-sentences.ts`; nothing selects them.
+ * T1: every unit's cases, whole, one Vitest run per workspace package, the packages at once so the
+ * longest package sets the wall time. The gate and CI's `T1` job run it with `--budget` to enforce
+ * the worker CPU-time limit. The units come from `check-sentences.ts`; nothing selects them.
  *
  * `units <file>…` runs T1's cases of the given unit files the same way, without the budget: a
  * whole's part checks the units its items touch (`gate-changed.ts --item`); its landing runs T1 whole.
@@ -48,8 +48,27 @@ function packageOf(root: string, file: string): string {
   return directory;
 }
 
+/** One package's Vitest run; its output is printed whole once it ends, so packages never interleave. */
+function runPackageProcess(packageRoot: string, args: ReadonlyArray<string>, timing: string) {
+  return new Promise<{ status: number | null; error?: Error }>((resolve) => {
+    const child = NodeChildProcess.spawn(process.execPath, [import.meta.filename, ...args], {
+      cwd: packageRoot,
+      env: { ...process.env, MATE_T1_CPU_REPORT: timing },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const output: Buffer[] = [];
+    child.stdout.on("data", (chunk: Buffer) => output.push(chunk));
+    child.stderr.on("data", (chunk: Buffer) => output.push(chunk));
+    child.once("error", (error) => resolve({ status: null, error }));
+    child.once("close", (status) => {
+      process.stdout.write(Buffer.concat(output));
+      resolve({ status });
+    });
+  });
+}
+
 /** Runs the unit files, every one by default, and collects each package's test and timing results. */
-function runUnits(root: string, unitFiles = readUnits(root).flatMap((unit) => unit.files)) {
+async function runUnits(root: string, unitFiles = readUnits(root).flatMap((unit) => unit.files)) {
   const packages = new Map<string, string[]>();
   for (const file of unitFiles) {
     const pkg = packageOf(root, file);
@@ -61,25 +80,26 @@ function runUnits(root: string, unitFiles = readUnits(root).flatMap((unit) => un
   let cases = 0;
   let green = true;
   try {
-    for (const [index, [pkg, files]] of [...packages]
-      .toSorted(([a], [b]) => a.localeCompare(b))
-      .entries()) {
-      const report = NodePath.join(reports, `${index}.json`);
-      const timing = NodePath.join(reports, `${index}.cpu`);
-      const packageRoot = NodePath.join(root, pkg);
-      const packageConfig = NodePath.join(packageRoot, "vite.config.ts");
-      const config = NodeFS.existsSync(packageConfig)
-        ? packageConfig
-        : NodePath.join(root, "vite.config.ts");
-      const run = NodeChildProcess.spawnSync(
-        process.execPath,
-        [import.meta.filename, "run-package", config, report, ...files],
-        {
-          cwd: packageRoot,
-          env: { ...process.env, MATE_T1_CPU_REPORT: timing },
-          stdio: "inherit",
-        },
-      );
+    const runs = await Promise.all(
+      [...packages]
+        .toSorted(([a], [b]) => a.localeCompare(b))
+        .map(async ([pkg, files], index) => {
+          const report = NodePath.join(reports, `${index}.json`);
+          const timing = NodePath.join(reports, `${index}.cpu`);
+          const packageRoot = NodePath.join(root, pkg);
+          const packageConfig = NodePath.join(packageRoot, "vite.config.ts");
+          const config = NodeFS.existsSync(packageConfig)
+            ? packageConfig
+            : NodePath.join(root, "vite.config.ts");
+          const run = await runPackageProcess(
+            packageRoot,
+            ["run-package", config, report, ...files],
+            timing,
+          );
+          return { pkg, report, timing, run };
+        }),
+    );
+    for (const { pkg, report, timing, run } of runs) {
       if (run.error) throw new Error(`T1 ${pkg}: ${run.error.message}`);
       if (run.status !== 0) green = false;
       if (NodeFS.existsSync(timing)) timings.push(NodeFS.readFileSync(timing, "utf8"));
@@ -174,7 +194,7 @@ if (import.meta.main) {
       process.exit(1);
     }
     const started = process.hrtime.bigint();
-    const { cases, green, timings } = runUnits(root, selected);
+    const { cases, green, timings } = await runUnits(root, selected);
     const wallSeconds = Number(process.hrtime.bigint() - started) / 1e9;
     const { cpuSeconds, overBudget } = t1CpuBudget(timings, cpuBudgetSeconds);
     console.log(

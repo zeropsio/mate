@@ -4,8 +4,8 @@ The shared [testing rules](../testing-rules.md) say what may become a test; this
 this repository's checks, inputs and suites. Suites other than T1 run only when a maintainer asks
 (`AGENTS.md`).
 
-- T1 is `node scripts/t1.ts`, which runs every unit's cases at every landing and in CI's `T1` job.
-  The local gate runs T1 before witness replay and runs kit render alongside them using the
+- T1 is `node scripts/t1.ts`, which runs every unit's cases at every landing and in CI's `T1` job,
+  one Vitest run per workspace package, the packages at once. The local gate runs T1 before witness replay and runs kit render alongside them using the
   finished web build. When machine admission supplies a core count, T1 leaves
   one core for the Vitest runner and uses the rest for forks, with at least one fork.
   The budget covers user and system CPU time inside Vitest workers. The summary also reports wall
