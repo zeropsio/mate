@@ -259,7 +259,7 @@ function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
 {
   const it = plainIt;
 
-  // witness: packages/client-runtime/src/data/operations/flowWrites.ts | offer.git !== undefined && offer.git.preflight === undefined → offer.git !== undefined && offer.git.preflight !== undefined
+  // witness: packages/client-runtime/src/data/operations/flowWrites.ts | offer.git !== undefined && preflight === undefined → offer.git !== undefined && preflight !== undefined
   it("OP37: A Git production release waits for HQ's ready preflight", () => {
     for (const preflight of [
       [],
