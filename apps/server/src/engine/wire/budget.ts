@@ -50,19 +50,39 @@ const SHOWS_BYTES = ENGINE_WIRE_BUDGETS.itemBytes / 2;
  * item, the output, and last the input's short values, which say what the call is.
  */
 const SHOWS_SPARED = ["item", "result", "rawOutput", "files", "command", "input"] as const;
+/**
+ * What of a driver's own item that carries the call's input (Codex's MCP call, `item.arguments`)
+ * names the call: it goes last, with the input's short values.
+ */
+const ITEM_NAMES_CALL = ["tool", "server", "arguments"] as const;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const namesOf = (item: Readonly<Record<string, unknown>>): Record<string, unknown> =>
+  Object.fromEntries(ITEM_NAMES_CALL.flatMap((name) => (name in item ? [[name, item[name]]] : [])));
+
 /**
  * What a call's row shows within its share of the budget, its heaviest facts left out first. An
  * input's long values go before anything else; its short ones (`action`, `service`, `branch`) say
- * what the call is, and a client reads the call by them, so they go last.
+ * what the call is, and a client reads the call by them, so they go last. The input is the row's
+ * `input`, or a driver's own item's `arguments` where it carries none (Codex's MCP call).
  */
 const fitShows = (shows: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> => {
   let fitted: Record<string, unknown> = { ...shows };
   const fits = () => bytesOf(fitted) <= SHOWS_BYTES;
-  const { input } = fitted;
+  const { item } = fitted;
+  const inItem = !isRecord(fitted.input) && isRecord(item) && isRecord(item.arguments);
+  const input = inItem ? item.arguments : fitted.input;
+  const withInput = (kept: Record<string, unknown>): Record<string, unknown> => {
+    const none = Object.keys(kept).length === 0;
+    if (!inItem) {
+      const { input: _input, ...others } = fitted;
+      return none ? others : { ...others, input: kept };
+    }
+    const { arguments: _arguments, ...rest } = fitted.item as Record<string, unknown>;
+    return { ...fitted, item: none ? rest : { ...rest, arguments: kept } };
+  };
   if (isRecord(input)) {
     const long = Object.entries(input)
       .map(([key, value]) => [key, bytesOf(value)] as const)
@@ -73,8 +93,7 @@ const fitShows = (shows: Readonly<Record<string, unknown>>): Readonly<Record<str
       if (fits()) break;
       const { [key]: _spared, ...rest } = kept;
       kept = rest;
-      const { input: _input, ...others } = fitted;
-      fitted = Object.keys(kept).length === 0 ? others : { ...others, input: kept };
+      fitted = withInput(kept);
     }
   } else if (input !== undefined && !fits() && bytesOf(input) > SHORT) {
     const { input: _spared, ...rest } = fitted;
@@ -82,7 +101,14 @@ const fitShows = (shows: Readonly<Record<string, unknown>>): Readonly<Record<str
   }
   for (const key of SHOWS_SPARED) {
     if (fits()) break;
-    const { [key]: _spared, ...rest } = fitted;
+    const { [key]: spared, ...rest } = fitted;
+    // The item that carries the input keeps what names the call, as the input keeps its short values.
+    fitted =
+      key === "item" && inItem && isRecord(spared) ? { ...rest, item: namesOf(spared) } : rest;
+  }
+  if (inItem && !fits()) {
+    // The input's short values go last, with the rest of the item that carries them.
+    const { item: _named, ...rest } = fitted;
     fitted = rest;
   }
   return fitted;

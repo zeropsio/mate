@@ -324,6 +324,52 @@ it("ED120: What a call's row shows stays within the item's budget, its input's l
   });
 });
 
+// witness: apps/server/src/engine/wire/budget.ts | const inItem = !isRecord(fitted.input) && isRecord(item) && isRecord(item.arguments); → const inItem = !isRecord(fitted.input) && isRecord(item) && isRecord(item.input);
+it("ED190: A call whose driver carries its input in its own item (Codex's MCP call) keeps that input's short values and the tool it names within the item's budget, its long values and the item's other facts left out first; breaks: a Draft a Codex Mate described at length gets no number on its turn's head and no card", () => {
+  const item = {
+    type: "mcpToolCall",
+    id: "call_7",
+    server: "zerops",
+    tool: "zerops_workflow",
+    status: "completed",
+    arguments: {
+      action: "describe-change",
+      branch: "dark-price-suffix",
+      description: "d".repeat(3_000),
+    },
+    result: { content: '{"service":"appdev","pullRequest":7}' },
+  };
+  const described = fitItem(itemCall(1, { tool: { name: "zerops_workflow" }, shows: { item } }));
+  if (described.kind !== "call") throw new Error(described.kind);
+  expect(described.shows).toEqual({
+    item: {
+      type: "mcpToolCall",
+      id: "call_7",
+      server: "zerops",
+      tool: "zerops_workflow",
+      status: "completed",
+      arguments: { action: "describe-change", branch: "dark-price-suffix" },
+      result: { content: '{"service":"appdev","pullRequest":7}' },
+    },
+  });
+
+  // A refusal too long for the rest of the item: what names the call still stands.
+  const refused = fitItem(
+    itemCall(2, {
+      tool: { name: "zerops_workflow" },
+      shows: { item: { ...item, status: "failed", error: { message: "e".repeat(3_000) } } },
+    }),
+  );
+  if (refused.kind !== "call") throw new Error(refused.kind);
+  expect(refused.shows).toEqual({
+    item: {
+      server: "zerops",
+      tool: "zerops_workflow",
+      arguments: { action: "describe-change", branch: "dark-price-suffix" },
+    },
+  });
+});
+
 // witness: apps/server/src/engine/wire/budget.ts | return decoder.decode(bytes.subarray(0, max)).replace(/�+$/u, ""); → return decoder.decode(bytes.subarray(0, max));
 it("ED121: A message over the inline budget is cut to it, naming the part and its whole length in bytes, never splitting a character, and a message within it goes whole", () => {
   const text = "é".repeat(ENGINE_WIRE_BUDGETS.itemTextBytes);
