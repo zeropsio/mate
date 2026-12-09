@@ -294,8 +294,8 @@ next: ZV583
 - ZV473 — A Stage deploy whose replacement is absent from that environment has no standing.
 - ZV474 — Stage jobs that HQ skips or leaves unresolved report their own reason on the change's status.
 - ZV475 — A Stage failure belongs to history once another deploy is current on that service.
-- ZV433 — An accepted version's review opens only the Preview serving that version of its change on its Mate.
-- ZV434 — A first version offers its Draft site and work-built Preview only while each address is offered.
+- ZV433 — An accepted version's review opens only the Preview serving that version of its change on its Mate, never its Draft copy.
+- ZV434 — A first version offers its Draft site only while it is offered, and never the Preview its work built.
 - ZV435 — Starting, failed and stopped version runs offer no address even if the run has allocated a host.
 - ZV436 — A running version offers each public web host once and keeps its published address.
 - ZV437 — A running host stays open while HQ reads the accepted version and only the matching built tree supplies its name.
@@ -366,7 +366,7 @@ next: ZV583
 - ZV525 — A task taken into a Mate and not started counts as its "+N" waiting its turn, never as In progress, while a started one with no Draft yet counts In progress once and its crew's question inks that stop; breaks: a waiting task inflates In progress, or a crew's question stays quiet on the pill
 - ZV553 — A Mate's app bar lets its words go first, in one order (the stops' names, the project's name, Board's word, the crews' "+N", Release's word, the Mate's name), then its version, the stops' two-figure slots, the cluster's size, the hairlines between its parts and last the taken tasks' "+N"; before each step it draws its parts closer at the width it measured closer at that step, and goes only as far as the width needs; breaks: the project's name goes before the stops' names, a wide column folds anything, or a pill drawn closer is taken to save at every step what it saves unfolded and spills its column
 - ZV554 — On a 390 phone every surface's pill fits the room its seat leaves beside the menu's opener, inside both margins, as far as its folds take it: a busy Mate's chat with its side panel press, a crewmate's conversation, the Board, the project page and a Mate's settings with a busy Mate, and the project page with no current Mate; breaks: a busy chat's pill with every word folded keeps its hairlines and runs past the screen's right edge
-- ZV529 — A work's row on a Mate's app bar opens its own Draft's site, and only once it answers; breaks: the press opens another Mate's Draft of the same change, or a site that does not answer yet
+- ZV529 — A work's row on a Mate's app bar opens its own Draft's site, and only once it answers, never its Mate's Preview; breaks: the press opens another Mate's Draft of the same change, a site that does not answer yet, or the Preview
 - ZV530 — A project's faces lead with its working Mate while that Mate's run start is unknown, and with the latest run start where one is known; breaks: an idle Mate with newer words leads over one at work
 - ZV531 — A Mate leads its project's faces only while Needs you holds something of it for the reader (its question, its crew's, its work's), the oldest first, and an automated Mate with no task never outranks another Mate's words; breaks: a colleague's Mate waiting on its person leads the reader's project, or a free automated Mate's last words lead
 - ZV533 — The tasks waiting their turn on a Mate are those taken into it and not started, in the order they were taken, the order they start; breaks: the chat folds a later task above an earlier one, or one taken into another Mate

@@ -5969,7 +5969,6 @@ function ConversationView(props: ChatViewProps) {
           addresses={appAddresses}
           surfaces={rightPanelState.surfaces}
           activeSurfaceId={activeRightPanelSurface?.id ?? null}
-          threadRef={threadRef}
         />
         <PanelBrowser
           key={activeThreadKey}

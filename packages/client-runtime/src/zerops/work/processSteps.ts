@@ -209,7 +209,7 @@ type WorkMoment =
       readonly accepts?: ReadonlyArray<ProcessAccept> | undefined;
       /** The Draft that holds it (HQ's `heldBy`): its work was combined into that one. */
       readonly heldBy?: number | undefined;
-      /** The press for the site that serves this work, once its address is known. */
+      /** The press for its Draft's site, once that address is known. */
       readonly site?: DraftSiteAct | undefined;
       /** HQ offers the reader Drop on it: the Accept step offers it last, quiet. */
       readonly mayDrop?: true | undefined;
@@ -441,7 +441,7 @@ export type ProcessAct =
   | "rebuild-copy"
   | "finish-run";
 
-type DraftSiteAct = "open-draft-site" | "open-site";
+type DraftSiteAct = "open-draft-site";
 
 /**
  * A press: what it does, its label and what happens on click. `primary` is the step's one filled
@@ -978,11 +978,9 @@ function dropPress(look: ProcessPress["look"]): ProcessPress {
   return { act: "drop", label, tip: sentence, look };
 }
 
-/** An openable Draft names its own site. A Preview can serve the work before it has a Draft copy. */
-export function draftSiteAct(hasDraft: boolean, hasPreview: boolean): DraftSiteAct | undefined {
-  if (hasDraft) return "open-draft-site";
-  if (hasPreview) return "open-site";
-  return undefined;
+/** An openable Draft names its own site; nothing else stands for it, a Preview least of all. */
+export function draftSiteAct(hasDraft: boolean): DraftSiteAct | undefined {
+  return hasDraft ? "open-draft-site" : undefined;
 }
 
 type DraftWork = Extract<WorkProcess, { readonly at: "draft" }>;
@@ -1048,7 +1046,7 @@ function acceptDraft(work: DraftWork, reader: ProcessReader, changer: string): P
   if (work.site !== undefined) {
     accepts.push({
       act: work.site,
-      ...(work.site === "open-draft-site" ? PROCESS_PRESS.openDraftSite : PROCESS_PRESS.openSite),
+      ...PROCESS_PRESS.openDraftSite,
       look: "site",
     });
   }
@@ -1321,7 +1319,6 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
               tip: work.mergeSays ?? merge.sentence,
               look: "primary",
             },
-            { act: "open-site", ...PROCESS_PRESS.openSite, look: "site" },
           ],
         }),
       ];

@@ -294,7 +294,7 @@ export function changeSheetVerdict(
       };
     });
   const notice = changeNoticeWords(look.row?.notice, mateName);
-  const { draft: draftSite, previews: previewLinks } = reviewAddresses(addresses, change, look);
+  const { draft: draftSite, live } = reviewAddresses(addresses, change, look);
   const sheet = (words: Omit<ReviewSheetWords, "title">, offeredBases = basePresses) => ({
     ...words,
     title,
@@ -313,7 +313,7 @@ export function changeSheetVerdict(
     reconnect: reconnect === "reconnect" ? githubConnectLocation(change.appId, repo) : undefined,
     firstAccept,
     draftSite,
-    previewLinks,
+    live,
     chatWorking: firstAccept === undefined ? undefined : readerWords.chatWorking,
   });
   const acceptedAt = change.acceptedVersion?.acceptedAt;
@@ -415,7 +415,7 @@ export function changeSheetVerdict(
           body: onPreview
             ? [
                 first,
-                `It is already on the Preview: ${mateName} built it there while working.${previewLinks.length === 0 ? "" : " Open the Preview, then accept it."} Accept only checks that it still answers.`,
+                `It is already on the Preview: ${mateName} built it there while working. Accept only checks that it still answers.`,
               ]
                 .filter(Boolean)
                 .join(" ")

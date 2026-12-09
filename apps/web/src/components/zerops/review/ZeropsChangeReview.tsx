@@ -526,7 +526,7 @@ function AdmittedChangeReview({
         props.onClose?.();
         openDraftSite(site);
       }}
-      onOpenPreview={(address) => {
+      onOpenSite={(address) => {
         props.onClose?.();
         openAddress(change.appId, [change.mateProjectId], address.url);
       }}
@@ -1107,7 +1107,8 @@ export interface ChangeReviewViewProps {
   readonly openFiles?: ReadonlyArray<string> | undefined;
   readonly queue?: ReviewQueueLine | undefined;
   readonly onOpenDraft?: ((site: AppAddress) => void) | undefined;
-  readonly onOpenPreview?: ((site: AppAddress) => void) | undefined;
+  /** Opens an application address over the app: the live site of a change that is live. */
+  readonly onOpenSite?: ((site: AppAddress) => void) | undefined;
   readonly onOlderVersions?: (() => void) | undefined;
   readonly onOpenRun?: (() => void) | undefined;
   /** Returns the refusal if the base repair cannot be handed to the Mate. */
@@ -1240,8 +1241,7 @@ export function ChangeReviewView({
   const openDraft = props.onOpenDraft;
   const draftPress =
     draftSite === undefined || openDraft === undefined ? undefined : () => openDraft(draftSite);
-  const openPreview = props.onOpenPreview;
-  const previewLinks = openPreview === undefined ? [] : copy.previewLinks;
+  const openSite = props.onOpenSite;
   // While the check shows its progress under Now, the fold holds none of it.
   const checkRows = reviewCheckRows(
     copy.previewProgress === undefined ? previewCheckSteps(change.previewBuild) : [],
@@ -1342,7 +1342,7 @@ export function ChangeReviewView({
       crew: props.crew,
       mergeSays: writes.find((action) => action.press === "merge")?.sentence,
       merging: props.operation?.request?.action.press === "merge",
-      site: draftSiteAct(draftPress !== undefined, previewLinks.length > 0),
+      site: draftSiteAct(draftPress !== undefined),
     },
   );
   const hold = moment.hold;
@@ -1362,8 +1362,9 @@ export function ChangeReviewView({
         if (offeredDrop !== undefined) setConfirmation(offeredDrop);
         return;
       case "open-site": {
-        const preview = previewLinks[0];
-        return preview === undefined ? draftPress?.() : openPreview?.(preview);
+        const { live } = copy;
+        if (live !== undefined) openSite?.(live);
+        return;
       }
       case "what-changed":
         description.show();
@@ -1507,8 +1508,7 @@ export function ChangeReviewView({
         basePresses.length > 0 ||
         githubRecovery !== undefined ||
         footReconnect !== undefined ||
-        (unmapped && (draftPress !== undefined || previewLinks.length > 0)) ||
-        previewLinks.length > 1 ||
+        (unmapped && draftPress !== undefined) ||
         runOffer !== null ? (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {extraPresses.map((action) => (
@@ -1581,16 +1581,6 @@ export function ChangeReviewView({
               Open the Draft's site
             </Button>
           ) : null}
-          {(unmapped ? previewLinks : previewLinks.length > 1 ? previewLinks : []).map((part) => (
-            <Button
-              key={part.url}
-              onClick={() => openPreview?.(part)}
-              size="sm"
-              variant="secondary"
-            >
-              Open Preview{previewLinks.length === 1 ? "" : ` · ${part.part ?? part.host}`}
-            </Button>
-          ))}
           {runVersion === undefined ||
           runOffer === null ||
           props.versionRuns === undefined ? null : (

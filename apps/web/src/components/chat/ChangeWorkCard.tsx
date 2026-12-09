@@ -237,7 +237,8 @@ function useChangePresses({
   }, [addresses, detail, work]);
   const conversation = timeline?.threadRef;
   const draft = reviewed?.sites.draft;
-  const preview = reviewed?.sites.previews[0];
+  const preview = reviewed?.sites.preview;
+  const live = reviewed?.sites.live;
   const openSite = (site: { readonly url: string } | undefined) =>
     conversation == null || site === undefined
       ? undefined
@@ -254,7 +255,7 @@ function useChangePresses({
     }
     void operation.press(action);
   };
-  const openPreview = (url: string | undefined) => {
+  const openLive = (url: string | undefined) => {
     if (url === undefined) openReview(target);
     else window.open(url, "_blank", "noopener,noreferrer");
   };
@@ -280,7 +281,7 @@ function useChangePresses({
       case "open-draft-site":
         return openDraftSite?.();
       case "open-site":
-        return openPreview(preview?.url);
+        return openLive(live?.url);
       case "what-changed":
         return openReview(target, { openFold: "what-changed" });
       case "reconnect-github":
@@ -317,17 +318,13 @@ function PressingWorkCard({ card, change, mateProjectId, reader, folded }: CardP
     presses: HQ_PRESSES,
   });
   const hasDraftSite = sites.openDraftSite !== undefined;
-  const hasPreview = sites.preview !== undefined;
   const shown = useMemo(() => {
     const process = mergePressed(card.process, pressing);
     return {
       ...card,
-      process:
-        process.at === "draft"
-          ? { ...process, site: draftSiteAct(hasDraftSite, hasPreview) }
-          : process,
+      process: process.at === "draft" ? { ...process, site: draftSiteAct(hasDraftSite) } : process,
     };
-  }, [card, pressing, hasDraftSite, hasPreview]);
+  }, [card, pressing, hasDraftSite]);
   const onPress = (press: ProcessPress) => onAct(press.act);
   const onOpen = () => openReview(target);
   // Drop where HQ offers it this reader.

@@ -21,7 +21,7 @@ next: RV47
 - RV32 — Accept and Try show their running check under Now, part by part, with Stop described by HQ T8; breaks: a person who pressed Accept is offered Accept again, or cannot tell what Stop will do
 - RV33 — A merged sheet shows the matching Stage result and carries its refusal reason when reported; breaks: a merged change can look deployed when its Stage deploy failed
 - RV34 — Try is offered for the shown version whenever HQ offers it
-- RV35 — The Draft's site press is offered only for its own serving address, and work served only by Preview offers its site press; breaks: the Draft's site press names a Preview as a Draft.
+- RV35 — The Draft's site press is offered only for its own serving address, and work served only by its Mate's Preview offers no site press; breaks: a change opens the Preview as its site.
 - RV36 — Merge describes HQ T9 and T10 including the rollout only when a Stage follows main
 - RV37 — A merged change's sheet names the person HQ recorded merging it, as you for that person; breaks: a colleague's merge reads as anonymous once the conversation no longer has a line for it
 - RV42 — A lone Draft's sheet opens What changed and its Files, and while the sheet walks several Drafts both start closed; breaks: walking two Drafts buries each one's Now under its files

@@ -695,7 +695,7 @@ it("RV34: Try is offered for the shown version whenever HQ offers it", () => {
   expect(offered({ ...accepted, ...standingLiterals.rebuildFailedReader })).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.tsx | site: draftSiteAct(draftPress !== undefined, previewLinks.length > 0), → site: draftSiteAct(false, previewLinks.length > 0),
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.tsx | site: draftSiteAct(draftPress !== undefined), → site: draftSiteAct(false),
 it("RV13: A review offers its Draft's site through a button inside Mate when the Draft serves; breaks: an openable Draft shows no site button or a dropped Draft still offers one.", () => {
   const draftPresses = (markup: string) =>
     markup.match(
@@ -808,11 +808,10 @@ it("RV7: A renewal HQ ended at its retire step is told as a kept key whose previ
   expect(keyRenewFailureWords(key)).toBe(operationFailureWords(key));
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts | if (hasDraft) return "open-draft-site"; → if (hasDraft || hasPreview) return "open-draft-site";
-it("RV35: The Draft's site press is offered only for its own serving address, and work served only by Preview offers its site press; breaks: the Draft's site press names a Preview as a Draft.", () => {
-  expect(draftSiteAct(true, true)).toBe("open-draft-site");
-  expect(draftSiteAct(false, true)).toBe("open-site");
-  expect(draftSiteAct(false, false)).toBeUndefined();
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | return hasDraft ? "open-draft-site" : undefined; → return "open-draft-site";
+it("RV35: The Draft's site press is offered only for its own serving address, and work served only by its Mate's Preview offers no site press; breaks: a change opens the Preview as its site.", () => {
+  expect(draftSiteAct(true)).toBe("open-draft-site");
+  expect(draftSiteAct(false)).toBeUndefined();
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return { whatChanged: !facts.walking, files: facts.draft && !facts.walking }; → return { whatChanged: !facts.walking, files: facts.draft };

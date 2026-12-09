@@ -425,7 +425,7 @@ describe("mateBar", () => {
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts | address.mate?.projectId === mateProjectId && → true &&
-  it("ZV529: A work's row on a Mate's app bar opens its own Draft's site, and only once it answers; breaks: the press opens another Mate's Draft of the same change, or a site that does not answer yet", () => {
+  it("ZV529: A work's row on a Mate's app bar opens its own Draft's site, and only once it answers, never its Mate's Preview; breaks: the press opens another Mate's Draft of the same change, a site that does not answer yet, or the Preview", () => {
     const change = { repo: "acme/shop", number: 11 };
     const draft = (projectId: string, answers: "serves" | "unknown") =>
       ({
@@ -439,6 +439,7 @@ describe("mateBar", () => {
     expect(workSiteOf([draft(LARK, "unknown")], LARK, change)).toBeUndefined();
     const site = draft(LARK, "serves");
     expect(workSiteOf([draft("moss", "serves"), site], LARK, change)).toBe(site);
+    expect(workSiteOf([{ ...site, place: "preview" }], LARK, change)).toBeUndefined();
   });
 });
 

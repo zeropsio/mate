@@ -134,7 +134,12 @@ export interface DraftAddressVersion {
   readonly number?: number;
 }
 
-/** A review can open only the copy or Preview that serves the work it shows. */
+/**
+ * What a review opens: the Draft copy that serves the work it shows; an accepted version's Preview
+ * only while that Preview serves exactly this version of this change (a Preview is its Mate's and
+ * holds whatever its latest Accept put there); and once the work is live the Production's first
+ * open address.
+ */
 export function reviewAddresses(
   addresses: ReadonlyArray<AppAddress>,
   change: Pick<HqChange, "mateProjectId" | "repo" | "number">,
@@ -149,13 +154,15 @@ export function reviewAddresses(
   );
   return {
     draft: look.draft ? matching.find(({ kind }) => kind === "draft") : undefined,
-    previews: matching.filter(({ kind, change }) => {
-      if (kind !== "preview") return false;
-      const placed = change?.preview;
-      return look.draft
-        ? placed?.kind === "work"
-        : placed?.kind === "version" && placed.number === look.version?.number;
-    }),
+    preview: look.draft
+      ? undefined
+      : matching.find(
+          ({ kind, change: served }) =>
+            kind === "preview" &&
+            served?.preview?.kind === "version" &&
+            served.preview.number === look.version?.number,
+        ),
+    live: addresses.find(({ open, place }) => open && place === "production"),
   };
 }
 

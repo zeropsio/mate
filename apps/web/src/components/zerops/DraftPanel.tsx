@@ -1,12 +1,10 @@
 import { draftDisposition } from "@t3tools/client-runtime/zerops/draftLook";
 import type { ChangeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
-import type { ScopedThreadRef } from "@t3tools/contracts";
 import { reviewAddresses } from "@t3tools/client-runtime/zerops";
 import { RotateCwIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useRightPanelStore, type RightPanelSurface } from "~/rightPanelStore";
-import { useOpenAddress } from "~/zerops/openInMatePanel";
+import type { RightPanelSurface } from "~/rightPanelStore";
 import { useOpenReview } from "~/zerops/review";
 import { Button } from "~/components/ui/button";
 import { PanelBar } from "~/components/ui/panel-bar";
@@ -14,7 +12,7 @@ import { Text } from "~/components/ui/text";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ChangeName, changeTokenWords } from "./ChangeToken";
 import { useDraftChange } from "./review/reviewReads";
-import { draftPaneHandover, unheldDraftFace, type DraftPaneFace } from "./DraftPanel.logic";
+import { unheldDraftFace, type DraftPaneFace } from "./DraftPanel.logic";
 
 type DraftSurface = Extract<RightPanelSurface, { kind: "draft" }>;
 
@@ -83,15 +81,11 @@ export function DraftPaneView({
 function LoadedDraft({
   addresses,
   surface,
-  threadRef,
-  active,
   pull,
   token,
 }: {
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly surface: DraftSurface;
-  readonly threadRef: ScopedThreadRef;
-  readonly active: boolean;
   readonly pull: NonNullable<ReturnType<typeof useDraftChange>["pull"]>;
   readonly token: ChangeTokenFace;
 }) {
@@ -99,20 +93,9 @@ function LoadedDraft({
   const change = { mateProjectId: pull.mateProjectId, repo: pull.repository, number: pull.number };
   const draft =
     disposition === "open" ? reviewAddresses(addresses, change, { draft: true }).draft : undefined;
-  const openAddress = useOpenAddress();
   const openReview = useOpenReview();
-  const handover = active
-    ? draftPaneHandover(disposition, addresses, change, pull.acceptedVersion)
-    : undefined;
-  useEffect(() => {
-    if (handover === undefined) return;
-    openAddress(surface.groupId, handover.url, threadRef);
-    useRightPanelStore.getState().closeSurface(threadRef, surface.id);
-  }, [handover, openAddress, surface.groupId, surface.id, threadRef]);
-  const acceptedVersion =
-    handover === undefined && pull.may?.includes("review")
-      ? pull.acceptedVersion?.number
-      : undefined;
+  // An accepted Draft points to its review's accepted version; no change opens a Preview.
+  const acceptedVersion = pull.may?.includes("review") ? pull.acceptedVersion?.number : undefined;
   const line =
     disposition === "accepted"
       ? "This draft has been accepted."
@@ -148,13 +131,9 @@ function LoadedDraft({
 function DraftPanel({
   addresses,
   surface,
-  threadRef,
-  active,
 }: {
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly surface: DraftSurface;
-  readonly threadRef: ScopedThreadRef;
-  readonly active: boolean;
 }) {
   const { pull, read } = useDraftChange(surface);
   const token = useChangeTokenFace(surface.groupId, {
@@ -163,14 +142,7 @@ function DraftPanel({
   });
   if (pull === undefined) return <DraftPaneView change={token} face={unheldDraftFace(read)} />;
   return (
-    <LoadedDraft
-      active={active}
-      addresses={addresses}
-      pull={pull}
-      surface={surface}
-      threadRef={threadRef}
-      token={token}
-    />
+<LoadedDraft addresses={addresses} pull={pull} surface={surface} token={token} />
   );
 }
 
@@ -179,12 +151,10 @@ export function DraftPanels({
   addresses,
   surfaces,
   activeSurfaceId,
-  threadRef,
 }: {
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly surfaces: readonly RightPanelSurface[];
   readonly activeSurfaceId: string | null;
-  readonly threadRef: ScopedThreadRef;
 }) {
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => {
@@ -207,12 +177,7 @@ export function DraftPanels({
         key={surface.id}
         className={surface.id === activeSurfaceId ? "h-full min-h-0" : "hidden"}
       >
-        <DraftPanel
-          active={surface.id === activeSurfaceId}
-          addresses={addresses}
-          surface={surface}
-          threadRef={threadRef}
-        />
+        <DraftPanel addresses={addresses} surface={surface} />
       </div>
     ),
   );

@@ -1052,7 +1052,7 @@ export function ChangeKitState({
             : sheet.held.onClose
       }
       onOpenDraft={noop}
-      onOpenPreview={noop}
+      onOpenSite={noop}
       onReadAgain={noop}
       onSelect={noop}
       openFold={versionsOpen ? "versions" : work?.openFold}

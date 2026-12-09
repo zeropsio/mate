@@ -317,8 +317,8 @@ const wren: AppAddressesInput["mates"][number] = {
   deployments: new Map([[part, appVersionId!]]),
 };
 
-// witness: packages/client-runtime/src/zerops/draftAddress.ts | placed.number === look.version?.number → placed.number !== look.version?.number
-it("ZV433: An accepted version's review opens only the Preview serving that version of its change on its Mate.", () => {
+// witness: packages/client-runtime/src/zerops/draftAddress.ts | served.preview.number === look.version?.number → served.preview.number !== look.version?.number
+it("ZV433: An accepted version's review opens only the Preview serving that version of its change on its Mate, never its Draft copy.", () => {
   const variant = (label: string, placement: Partial<HqPreview>) => ({
     ...preview,
     url: `https://${label}.sprig.example`,
@@ -331,6 +331,7 @@ it("ZV433: An accepted version's review opens only the Preview serving that vers
         ...wren,
         sites: [
           preview,
+          { ...draft, change: { repo, number: 12 } },
           variant("newer", { version: 4 }),
           variant("other-change", { number: 13 }),
           variant("other-repo", { repo: "api" }),
@@ -347,12 +348,12 @@ it("ZV433: An accepted version's review opens only the Preview serving that vers
   });
   const change = { mateProjectId: wren.projectId, repo, number: 12 };
   const review = reviewAddresses(addresses, change, { draft: false, version: { number: 3 } });
-  expect(review.previews.map(({ host }) => host)).toEqual([previewRoute.host]);
+  expect(review.preview?.host).toBe(previewRoute.host);
   expect(review.draft).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/draftAddress.ts | address.open && → !address.open &&
-it("ZV434: A first version offers its Draft site and work-built Preview only while each address is offered.", () => {
+it("ZV434: A first version offers its Draft site only while it is offered, and never the Preview its work built.", () => {
   const change = { mateProjectId: wren.projectId, repo, number: 8 };
   const addresses = appAddresses({
     places: [],
@@ -372,9 +373,11 @@ it("ZV434: A first version offers its Draft site and work-built Preview only whi
     ],
     ...unreadServices,
   });
-  const review = reviewAddresses(addresses, change, { draft: true });
-  expect(review.draft?.host).toBe(draftHost);
-  expect(review.previews.map(({ host }) => host)).toEqual(["work.sprig.example"]);
+  expect(reviewAddresses(addresses, change, { draft: true })).toEqual({
+    draft: expect.objectContaining({ host: draftHost }),
+    preview: undefined,
+    live: undefined,
+  });
 
   const refused = addresses.map((address) => ({
     ...address,
@@ -383,7 +386,8 @@ it("ZV434: A first version offers its Draft site and work-built Preview only whi
   }));
   expect(reviewAddresses(refused, change, { draft: true })).toEqual({
     draft: undefined,
-    previews: [],
+    preview: undefined,
+    live: undefined,
   });
 });
 

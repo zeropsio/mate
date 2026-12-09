@@ -516,8 +516,9 @@ export function mateBar(input: MateBarInput): MateBar {
 }
 
 /**
- * The site a work of the Mate answers at, where one does: its Draft's (or its Preview's) address
- * that serves. What its row's open-in-panel press opens; `undefined` while none answers.
+ * The site a work of the Mate answers at, where one does: its Draft's address that serves, never
+ * the Mate's Preview, which belongs to no change. What its row's open-in-panel press opens;
+ * `undefined` while none answers.
  */
 export function workSiteOf<Address extends Pick<AppAddress, "place" | "open" | "mate" | "change">>(
   addresses: ReadonlyArray<Address>,
@@ -526,7 +527,7 @@ export function workSiteOf<Address extends Pick<AppAddress, "place" | "open" | "
 ): Address | undefined {
   return addresses.find(
     (address) =>
-      (address.place === "draft" || address.place === "preview") &&
+      address.place === "draft" &&
       address.mate?.projectId === mateProjectId &&
       address.change?.repo === change.repo &&
       address.change.number === change.number &&
