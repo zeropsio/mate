@@ -1079,10 +1079,11 @@ function pageHost(page: string): string | null {
 
 /**
  * Each kind of call, as the effort counts it: "2 commands", "the Draft described" — a workflow call
- * by its action, as its row says it; one whose action has no words, by its tool's.
+ * by its action, as its row says it; one whose action has no words (and every one a run's summary
+ * counts, which names no action) says nothing: it is the Mate's bookkeeping.
  */
 const EFFORT_WORDS: Readonly<
-  Record<ActivityKind, (count: number, activity: OutcomeActivity) => string>
+  Record<ActivityKind, (count: number, activity: OutcomeActivity) => string | null>
 > = {
   edit: (count) => (count === 1 ? "1 file edited" : `${count} files edited`),
   command: (count) => (count === 1 ? "1 command" : `${count} commands`),
@@ -1093,7 +1094,7 @@ const EFFORT_WORDS: Readonly<
   fetch: (count) => (count === 1 ? "1 page fetched" : `${count} pages fetched`),
   browser: (count) =>
     count === 1 ? "1 page checked in the browser" : `${count} pages checked in the browser`,
-  workflow: (_count, { action }) => workflowActionWords(action)?.counted ?? "the workflow checked",
+  workflow: (_count, { action }) => workflowActionWords(action)?.counted ?? null,
   guides: () => "the Zerops guides read",
   tool: (count) => (count === 1 ? "1 tool used" : `${count} tools used`),
   helpers: (count) => (count === 1 ? "1 helper" : `${count} helpers`),
@@ -1118,17 +1119,19 @@ function effortParts(outcome: OutcomeModel | null | undefined): ReadonlyArray<{
 }> {
   if (outcome === null || outcome === undefined) return [];
   const changed = outcome.changes.length > 0 || outcome.landed.length > 0;
-  return outcome.activity.flatMap((activity) =>
-    activity.count <= 0 || (activity.kind === "edit" && changed)
+  return outcome.activity.flatMap((activity) => {
+    if (activity.count <= 0 || (activity.kind === "edit" && changed)) return [];
+    const words = EFFORT_WORDS[activity.kind](activity.count, activity);
+    return words === null
       ? []
       : [
           {
-            words: EFFORT_WORDS[activity.kind](activity.count, activity),
+            words,
             changed: activity.kind === "edit",
             bookkeeping: activity.kind === "workflow" || activity.kind === "guides",
           },
-        ],
-  );
+        ];
+  });
 }
 
 /** How many facts a finished run's closed line holds beside its time. */
