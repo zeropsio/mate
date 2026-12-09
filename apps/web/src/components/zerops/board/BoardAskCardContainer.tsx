@@ -200,6 +200,8 @@ function BoardAsk({
     title.trim() !== "" &&
     brief.trim() !== "" &&
     briefOverBy(brief) === 0;
+  // Taken here, the card heads the task (`headed`).
+  const headed = head !== undefined && proposal === null;
   const view = (presses: { readonly press: ReactNode; readonly menu: ReactNode } | null) => (
     <BoardAskCardView
       brief={brief}
@@ -207,6 +209,7 @@ function BoardAsk({
         putTaskId === null &&
         (state.kind === "waiting" || state.kind === "failed" || state.kind === "working")
       }
+      headed={headed}
       life={life}
       mark={
         <TaskLeadMark
@@ -261,12 +264,12 @@ function BoardAsk({
     />
   );
   // Taken here, the card heads the task: its press and ··· are the head's.
-  if (head === undefined || proposal !== null) return view(null);
-  const headed = <TaskAskHead {...head}>{(presses) => view(presses)}</TaskAskHead>;
+  if (!headed) return view(null);
+  const heading = <TaskAskHead {...head}>{(presses) => view(presses)}</TaskAskHead>;
   return head.taskId === null ? (
-    headed
+    heading
   ) : (
-    <SightedCard cardId={taskCardId(head.taskId)}>{headed}</SightedCard>
+    <SightedCard cardId={taskCardId(head.taskId)}>{heading}</SightedCard>
   );
 }
 

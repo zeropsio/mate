@@ -202,6 +202,30 @@ export function TaskLine({
   );
 }
 
+/**
+ * Who put a task, as the head of a task taken into a conversation says it: the change's card there
+ * says where its work stands, so the head names only what it alone knows. Its outcome once it ended.
+ */
+export function TaskPutLine({
+  outcome,
+  putBy,
+}: {
+  readonly outcome: TaskOutcome | null;
+  readonly putBy: TaskPutBy;
+}) {
+  if (outcome !== null) return <TaskOutcomeLine outcome={outcome} />;
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <span aria-hidden="true" className="flex size-4 shrink-0">
+        <PutMark putBy={putBy} />
+      </span>
+      <Text render={<span />} truncate variant="meta">
+        {putWords(putBy)}
+      </Text>
+    </span>
+  );
+}
+
 /** Its phase and words in a plan's list of tasks. */
 export function TaskRowState({
   life,

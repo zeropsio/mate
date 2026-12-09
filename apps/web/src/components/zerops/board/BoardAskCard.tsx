@@ -15,7 +15,7 @@
 import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { taskWorkKey } from "@t3tools/shared/hqWork";
 import { Link } from "@tanstack/react-router";
-import { EllipsisIcon } from "lucide-react";
+import { EllipsisIcon, SquareKanbanIcon } from "lucide-react";
 import { messageWords } from "@t3tools/shared/messagePreview";
 import { type ReactNode, use, useState } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
@@ -28,7 +28,7 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Text } from "../../ui/text";
 import { BoardTaskFields } from "./BoardTaskFields";
 import { BoardTaskQuestion, type BoardAnswer } from "./BoardTaskRow";
-import { TaskLine, type TaskPutBy } from "./TaskLine";
+import { TaskLine, TaskPutLine, type TaskPutBy } from "./TaskLine";
 import type { TaskLife } from "./taskLife.logic";
 
 /** The card's main press and its title: what it does. */
@@ -54,6 +54,7 @@ export function BoardAskCardView({
   question,
   press,
   menu,
+  headed = false,
   onBoard = null,
   onTitle,
   onBrief,
@@ -85,6 +86,11 @@ export function BoardAskCardView({
   readonly press: ReactNode | null;
   /** Taken here, the head's ··· beside its press at the card's end; absent: its place's. */
   readonly menu?: ReactNode | undefined;
+  /**
+   * It heads the task taken into this conversation: the Board's mark leads it, and as the change's
+   * card says where the work stands, its line names only who put it.
+   */
+  readonly headed?: boolean | undefined;
   /** Where it stands on its application's Board, once there: ··· offers its place there. */
   readonly onBoard?: { readonly groupId: string; readonly taskId: string } | null | undefined;
   readonly onTitle: (title: string) => void;
@@ -132,10 +138,14 @@ export function BoardAskCardView({
         end={end}
         lines={
           <span className="flex h-5 min-w-0 items-center">
-            <TaskLine life={life} putBy={putBy} />
+            {headed && putBy !== null ? (
+              <TaskPutLine outcome={life.outcome} putBy={putBy} />
+            ) : (
+              <TaskLine life={life} putBy={putBy} />
+            )}
           </span>
         }
-        mark={mark}
+        mark={headed ? <SquareKanbanIcon aria-hidden="true" /> : mark}
         marks={askMarks({
           askId: requestId,
           kind: "board",

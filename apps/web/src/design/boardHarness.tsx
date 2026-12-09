@@ -458,6 +458,7 @@ function Card({ card }: { readonly card: CardState }) {
     <BoardAskCardView
       brief={BRIEF}
       editable={card.editable === true}
+      headed={card.head !== undefined && card.proposal === undefined}
       life={life}
       mark={
         <TaskLeadMark
