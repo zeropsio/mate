@@ -253,3 +253,44 @@ it("MN480: The notice that HQ's open limit is reached stands until one of the Ma
   expect(limitNotices([ended("2026-11-20T09:00:00.000Z"), ...timelineEntries])).toBe(1);
   expect(limitNotices([...timelineEntries, ended("2026-11-20T10:00:00.000Z")])).toBe(0);
 });
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (refusal != null && !stillWorking) rows.push(refusal); →     if (refusal != null) rows.push(refusal);
+it("MN+1: A refused Draft call is told only once its run stops working: nothing while the Mate still works on it, the notice once the run ends with no later Draft ready, nothing once one is; breaks: the conversation says the Draft needs attention while the Mate is fixing it", () => {
+  const { timelineEntries } = unresolvedChangeConversation.props.timeline.timeline;
+  const startedAt = timelineEntries.find((entry) => entry.kind === "message")!.createdAt;
+  const at = "2026-11-20T09:30:00.000Z";
+  const ready: (typeof timelineEntries)[number] = {
+    id: "describe-draft",
+    kind: "generic-call",
+    createdAt: at,
+    entry: {
+      id: "describe-draft",
+      createdAt: at,
+      label: "zerops_workflow",
+      tone: "tool",
+      toolInput: { action: "describe-change" },
+      toolLifecycleStatus: "completed",
+      detail: JSON.stringify({
+        described: true,
+        pullRequest: 8,
+        pullRequestUrl: "https://hq.example.test/changes/design-shop/shop/8",
+        labels: ["draft ready"],
+      }),
+    },
+  };
+  const notices = (working: boolean, after: typeof timelineEntries = []) =>
+    deriveMessagesTimelineRows({
+      timelineEntries: [...timelineEntries, ...after],
+      isWorking: working,
+      activeTurnStartedAt: working ? startedAt : null,
+      mate: { name: "Nova", projectId: "design-nova" },
+    }).filter(
+      (row) =>
+        row.kind === "event" &&
+        row.event.type === "failed" &&
+        row.event.changeRefusal !== undefined,
+    ).length;
+  expect(notices(true)).toBe(0);
+  expect(notices(false)).toBe(1);
+  expect(notices(false, [ready])).toBe(0);
+});

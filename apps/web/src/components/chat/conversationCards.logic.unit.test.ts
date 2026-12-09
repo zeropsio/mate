@@ -111,7 +111,7 @@ const offerRows = (isWorking: boolean) =>
     ],
   }).flatMap((row) => rowCardAnchors(row));
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |       working && !(turn.live && waited.waitingSince !== null && waited.waitingOnHelpers !== true); →       !working && !(turn.live && waited.waitingSince !== null && waited.waitingOnHelpers !== true);
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |         stillWorking && →         !stillWorking &&
 it("CS+1: A release the Mate offers mid-run stands in the conversation only once that run stops working, under its answer; breaks: the release card stands under a run still working, as if the Mate were done", () => {
   expect(offerRows(true)).not.toContain("offer-v0.1.1");
   expect(offerRows(false)).toContain("offer-v0.1.1");

@@ -4424,14 +4424,15 @@ export function deriveMessagesTimelineRows(input: {
     // words (the owner, 2026-12-02: a card that changed its look once confirmed "is really
     // disruptive").
     const asks: AskRow[] = [];
-    // An offer holds nothing (`proposalIsOffer`): it stands once its run stops working — ended, or
-    // waiting on the person — never under a run still at it. What the Mate waits on stands at once.
-    const atWork =
+    // What the run leaves for the person — a release it offered (`proposalIsOffer`), a call of its
+    // HQ refused — stands once the run stops working: ended, or waiting on the person. While it
+    // works the Mate has it and is on it. What the Mate waits on (an ask) stands at once.
+    const stillWorking =
       working && !(turn.live && waited.waitingSince !== null && waited.waitingOnHelpers !== true);
     for (const item of items) {
       if (item.kind !== "operation") continue;
       if (
-        atWork &&
+        stillWorking &&
         item.operation.proposal !== undefined &&
         proposalIsOffer(item.operation.proposal)
       )
@@ -4517,7 +4518,7 @@ export function deriveMessagesTimelineRows(input: {
       .flatMap((stretch) => stretch.entries)
       .map((entry) => changeRefusalRow(entry, input.mate, drafts))
       .findLast((row) => row !== null);
-    if (refusal != null) rows.push(refusal);
+    if (refusal != null && !stillWorking) rows.push(refusal);
     // What it asked the person for follows its words: they answer it there.
     for (const ask of asks) rows.push(ask);
     lastEnd = last.endedAt ?? last.startedAt;
