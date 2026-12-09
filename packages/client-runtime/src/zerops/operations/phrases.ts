@@ -81,6 +81,70 @@ export function humanizeToolName(toolName: string): string {
   return sentenceCase(toolName.replace(/^zerops_/, ""));
 }
 
+/**
+ * A `zerops_workflow` call by what it does, in the person's words: running, done, and refused.
+ * zcp's action names are the agent's (`describe-change`); an action not named here keeps the
+ * tool's own words.
+ */
+const WORKFLOW_ACTION_WORDS: Readonly<
+  Record<string, { readonly running: string; readonly done: string; readonly refused: string }>
+> = {
+  "open-change": {
+    running: "Opening the Draft",
+    done: "Opened the Draft",
+    refused: "Couldn't open the Draft",
+  },
+  "describe-change": {
+    running: "Describing the Draft",
+    done: "Described the Draft",
+    refused: "Couldn't describe the Draft",
+  },
+  "close-change": {
+    running: "Closing the Draft",
+    done: "Closed the Draft",
+    refused: "Couldn't close the Draft",
+  },
+  status: {
+    running: "Checking where the work stands",
+    done: "Checked where the work stands",
+    refused: "Couldn't check where the work stands",
+  },
+  release: {
+    running: "Handing over the release",
+    done: "Handed over the release",
+    refused: "Couldn't hand over the release",
+  },
+};
+
+/** What a `zerops_workflow` call's action says, or undefined for an action with no words here. */
+export function workflowActionWords(
+  action: unknown,
+): { readonly running: string; readonly done: string; readonly refused: string } | undefined {
+  return typeof action === "string" ? WORKFLOW_ACTION_WORDS[action] : undefined;
+}
+
+/** A literal in a sentence: a hostname with a number, a kebab name, a quote, code. */
+const LITERAL = /["`=_{}<>[\]\\/]|\b[a-z][a-z0-9]*-\d|\b[a-z0-9]+(?:-[a-z0-9]+){2,}\b/u;
+
+/**
+ * A refusal's first sentence a person reads as theirs: one that names none of the call's own
+ * literals (`literals`: its service, branch, action) and no other name or code of the agent's —
+ * "The Draft on apppool-7 needs a picture." is the agent's, "This Mate is not linked yet." is the
+ * person's. Undefined where no sentence is: the row then says nothing under its words.
+ */
+export function plainSentenceOf(text: string, literals: ReadonlyArray<string>): string | undefined {
+  const names = literals.filter((literal) => literal.length > 1 && !/\s/u.test(literal));
+  return text
+    .split(/(?<=[.!?])\s+/u)
+    .map((sentence) => sentence.trim())
+    .find(
+      (sentence) =>
+        sentence.length > 0 &&
+        !LITERAL.test(sentence) &&
+        !names.some((name) => sentence.includes(name)),
+    );
+}
+
 /** "1 error", "3 warnings" — a count with its noun. */
 export function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;

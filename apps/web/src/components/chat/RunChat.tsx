@@ -84,7 +84,7 @@ import { createTravels } from "./runTravel";
 import { sameRecordItem, type RecordItem, type RunStatus } from "./MessagesTimeline.logic";
 import {
   recoveredFailures,
-  runEndedWell,
+  failureStanding,
   runCardShows,
   chooseLiveRunFold,
   setRunFold,
@@ -350,11 +350,12 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
   // The work stands over the line while the run goes on, while it stays open
   // for a reader, and while it folds away into the line.
   const above = shows.work === "above";
-  // The failures that stand quiet (K9) — what a later step undid, and, once the run ended well,
-  // every command, call and background job of it that failed — read once per record, not once
-  // per redraw. While it runs, and where it ended any other way, they stay red.
-  const endedWell = runEndedWell(row.status);
-  const undone = useMemo(() => recoveredFailures(row.items, endedWell), [row.items, endedWell]);
+  // The failures that stand quiet (K9) — every one while the run is at work, what a later step
+  // undid, and, once the run ended well, every command, call and background job of it that
+  // failed — read once per record, not once per redraw. Where it ended any other way, the rest
+  // stay red.
+  const standing = failureStanding(row.status);
+  const undone = useMemo(() => recoveredFailures(row.items, standing), [row.items, standing]);
   // The live slot (pass 35): what the Mate is doing this moment, each thing
   // as the row it becomes; it plops into the history once it ended and
   // stood its minimum. Only the run's last record, while it runs, has one.

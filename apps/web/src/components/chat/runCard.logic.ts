@@ -1407,8 +1407,26 @@ export function runEndedWell(status: RunStatus | null): boolean {
 }
 
 /**
- * The failures that stand quiet (K9). Red always means still broken, so a failure turns quiet
- * once a later step undid it: a command or a call that failed and passed when the Mate ran it
+ * Whether a run is still at work, by the face its line is drawn with: its Mate works on it now, or
+ * waits on what it started. One waiting for a usage limit to reset, or done, is not.
+ */
+export function runAtWork(status: RunStatus | null): boolean {
+  return status !== null && status.live && status.face === "working";
+}
+
+/** How a run stands for its failures (`recoveredFailures`): at work, ended well, or neither. */
+export type FailureStanding = "working" | "endedWell" | "ended";
+
+/** A run's standing for its failures, from its line: at work first, then ended well. */
+export function failureStanding(status: RunStatus | null): FailureStanding {
+  return runAtWork(status) ? "working" : runEndedWell(status) ? "endedWell" : "ended";
+}
+
+/**
+ * The failures that stand quiet (K9). While its run is at work, every failure of it stands quiet,
+ * its mark saying it failed and no red: the Mate is on it, and a refusal it reads and acts on is
+ * no alarm for the person. Once the run is over red always means still broken, so a failure turns
+ * quiet once a later step undid it: a command or a call that failed and passed when the Mate ran it
  * again — the same command, or the same words — a platform operation that failed and then went
  * through on the same service, and a dev server found down and then found running. And once its
  * run `endedWell` (`runEndedWell`), every command, call and background job of it that failed and
@@ -1420,22 +1438,32 @@ export function runEndedWell(status: RunStatus | null): boolean {
  */
 export function recoveredFailures(
   items: ReadonlyArray<RecordItem>,
-  endedWell = false,
+  standing: FailureStanding = "ended",
 ): ReadonlySet<string> {
+  const endedWell = standing === "endedWell";
+  // A background job reporting in that it failed, as its row reads it (`TaskBubble`); never a helper.
+  const jobFailed = (item: (typeof items)[number]) =>
+    item.kind === "task" &&
+    item.entry.agentRole === undefined &&
+    workEntryDisplayIndicatesToolFailure(item.entry);
+  if (standing === "working")
+    return new Set(
+      items.flatMap((item) =>
+        (item.kind === "step" && item.step.state === "failed") ||
+        (item.kind === "operation" && item.operation.phase === "failed") ||
+        jobFailed(item)
+          ? [item.key]
+          : [],
+      ),
+    );
   const undone = new Set<string>();
   // Walking back from the end: what passed later, by what it did.
   const passedLater = new Set<string>();
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]!;
-    // A background job reporting in that it failed, in a run that ended well; never a helper.
+    // A background job reporting in that it failed, in a run that ended well.
     if (item.kind === "task") {
-      if (
-        endedWell &&
-        item.entry.agentRole === undefined &&
-        // As its row reads it (`TaskBubble`).
-        workEntryDisplayIndicatesToolFailure(item.entry)
-      )
-        undone.add(item.key);
+      if (endedWell && jobFailed(item)) undone.add(item.key);
       continue;
     }
     if (item.kind !== "step") continue;
@@ -1450,9 +1478,9 @@ export function recoveredFailures(
   // An operation as the platform's own reading has it: failed, then done on
   // the same target.
   const operations = items.flatMap((item) => (item.kind === "operation" ? [item] : []));
-  const standing = new Set(unrecoveredFailures(operations.map((item) => item.operation)));
+  const unrecovered = new Set(unrecoveredFailures(operations.map((item) => item.operation)));
   for (const item of operations) {
-    if (item.operation.phase === "failed" && !standing.has(item.operation)) undone.add(item.key);
+    if (item.operation.phase === "failed" && !unrecovered.has(item.operation)) undone.add(item.key);
   }
   // A dev server found down, then found running on the same service: the
   // finding stands no more.

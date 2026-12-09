@@ -11,6 +11,7 @@ import {
 } from "./conversation.fixtures";
 import { backgroundJobStates } from "./backgroundJobs.fixtures";
 import { helperTrayStates } from "./helpersTray.fixtures";
+import { refusedCallStates } from "./refusedCall.fixtures";
 import states from "./conversation.states";
 import { defineFlow } from "./mount";
 
@@ -28,6 +29,7 @@ export default defineFlow(states, {
     "asks-watched": watchedAsksConversation,
     ...helperTrayStates,
     ...backgroundJobStates,
+    ...refusedCallStates,
     "change-limit": limitedChangeConversation,
     "change-refused": refusedChangeConversation,
     "change-unresolved": unresolvedChangeConversation,

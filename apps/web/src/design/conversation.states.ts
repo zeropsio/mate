@@ -16,6 +16,11 @@ const jobs = [
   { id: "jobs-many", label: "Five jobs, folded behind their count" },
 ] as const;
 
+const refusals = [
+  { id: "call-refused-working", label: "A refused call while the Mate works on it" },
+  { id: "call-refused-ended", label: "A refused call standing after its run ended" },
+] as const;
+
 export default {
   title: "Conversation",
   area: "Conversation",
@@ -31,5 +36,6 @@ export default {
     { id: "answer-pictures", label: "A Mate's answer with two screenshots, side by side" },
     ...helpers,
     ...jobs,
+    ...refusals,
   ],
 } as const;

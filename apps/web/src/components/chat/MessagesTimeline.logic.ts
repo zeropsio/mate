@@ -127,7 +127,7 @@ import { engineCardEffort, heldLines, withPagedEffort } from "./engineCardPaging
 import type { EngineStart, LiveCall, TurnHeaderActivity } from "./liveCalls.logic";
 import {
   chatItemHasLine,
-  runEndedWell,
+  failureStanding,
   selectChatItems,
   slotModelOf,
   workedMs,
@@ -773,7 +773,7 @@ type MessagesTimelineRowBody =
        * (`jobs:` rows): each job as it stands now, running or reported.
        */
       jobs?: ReadonlyArray<BackgroundJob>;
-      /** Its run ended well (`runEndedWell`): what failed of its jobs says so in no red (K9). */
+      /** Its run is at work or ended well (`failureStanding`): what failed of its jobs says so in no red (K9). */
       quiet?: true;
     }
   | {
@@ -4370,7 +4370,7 @@ export function deriveMessagesTimelineRows(input: {
             helpers: false,
             title: jobs.at(-1)?.title ?? null,
             jobs,
-            ...(runEndedWell(status) ? { quiet: true as const } : {}),
+            ...(failureStanding(status) !== "ended" ? { quiet: true as const } : {}),
           });
         }
       }

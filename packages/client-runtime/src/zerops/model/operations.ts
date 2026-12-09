@@ -168,7 +168,8 @@ function changeRefusedOf(
   const handed = handoverForRefusal(call, handovers);
   if (handed !== undefined && compareAnchors(anchorOf(call), anchorOf(handed)) < 0)
     return { changeRefused: null };
-  return { changeRefused: refused };
+  // With nothing to say and nothing settling it, it is the failed call it was.
+  return refused === null ? {} : { changeRefused: refused };
 }
 
 function anchorOf(call: ZeropsCall): { anchorAt: string; anchorActivityId: string } {

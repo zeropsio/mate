@@ -11,7 +11,7 @@
  * the step its words and is never a row or a status bar of its own — on one
  * forty-minute run, all 27 "background tasks" were commands the Mate waited on.
  */
-import { mateMessageAskedLine } from "@t3tools/client-runtime/zerops/model";
+import { mateMessageAskedLine, workflowActionWords } from "@t3tools/client-runtime/zerops/model";
 
 import type { WorkLogEntry } from "../../session-logic";
 import { spilledOutputOf, spilledOutputPhrase, type SpilledOutput } from "./spilledOutput";
@@ -587,7 +587,7 @@ function phraseOf(verb: string, names: ReadonlyArray<string>, code = true): Step
   return { verb, targets: names.slice(0, 2), more: names.length - 2, code };
 }
 
-/** Zerops tools no card shows, said by what they did. */
+/** Zerops tools no card shows, said by what they did; a workflow call by its action where known. */
 const ZEROPS_WORDS: Readonly<Record<string, readonly [running: string, done: string]>> = {
   zerops_workflow: ["Checking the workflow", "Checked the workflow"],
   zerops_knowledge: ["Reading the Zerops guides", "Read the Zerops guides"],
@@ -759,6 +759,11 @@ function plainWords(entry: WorkLogEntry, kind: StepKind, running: boolean): stri
       // A message sent to another Mate says whom, as its result names it.
       if (entry.mateMessageSent !== undefined) return mateMessageAskedLine(entry.mateMessageSent);
       const named = namedToolCall(entry) ?? entry.toolTitle ?? titleName(entry.label);
+      // A workflow call by what it does: "Described the Draft", never "Checked the workflow".
+      const action = [named, entry.label, entry.toolTitle].includes("zerops_workflow")
+        ? workflowActionWords(entry.toolInput?.action)
+        : undefined;
+      if (action !== undefined) return running ? action.running : action.done;
       const zerops =
         ZEROPS_WORDS[named ?? ""] ??
         ZEROPS_WORDS[entry.label] ??

@@ -67,7 +67,7 @@ function capitalized(value: string): string {
  * "Background job failed · Run the soak test" — and opens onto its report alone: the label is the
  * Mate's note to itself, and glued to its state it read as one garbled sentence ("… new progress
  * lines and run end finished"). Several are counted by state, each count only ever rising, and
- * open onto each, a failure first. `quiet`: its run ended well (`runEndedWell`), so what failed of
+ * open onto each, a failure first. `quiet`: its run is at work or ended well (`failureStanding`), so what failed of
  * it says so in the same words, in no red (K9).
  */
 export function backgroundLineOf(

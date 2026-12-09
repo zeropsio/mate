@@ -384,8 +384,8 @@ export interface ZeropsOperation {
   readonly statusWord: string;
   readonly closing?: string;
   /**
-   * A failed handover belongs outside the run's work. Null when it has no diagnostic or a later
-   * open settled it in this turn. Absent for other operations.
+   * A failed handover belongs outside the run's work. Null when a later open settled it in this
+   * turn: no setback then. Absent for other operations, and for a handover that said nothing.
    */
   readonly changeRefused?: ChangeRefusal | null;
   readonly steps: ReadonlyArray<ZeropsOperationStep>;
