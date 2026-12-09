@@ -339,6 +339,7 @@ const pressIntents: Record<Press, ChangePressIntent> = {
   },
   ask: { kind: "ask-version-merge", ...reviewed, ...CHANGE_PRESSES.ask.pin },
   takeBack: { kind: "take-back-version-merge-ask", ...reviewed, ...CHANGE_PRESSES.takeBack.pin },
+  sendBack: { kind: "send-back-draft", ...reviewed, ...CHANGE_PRESSES.sendBack.pin },
 };
 
 function changeOperations(
@@ -530,6 +531,12 @@ it.effect(
 it.effect(
   "OP80: Take back deletes the ask for the version the author reviewed; breaks: it creates an ask or takes back a newer one's ask",
   () => exercisePress("takeBack"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | api.sendBack(link, { requestId, note: intent.note }) → api.sendBack(link, { requestId, note: intent.note.toLowerCase() })
+it.effect(
+  "OP+1: Send back sends the person's note to the Draft's send-back route under the same request id on retry; breaks: the Mate gets other words, or the note twice",
+  () => exercisePress("sendBack"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: "refused" } : {})

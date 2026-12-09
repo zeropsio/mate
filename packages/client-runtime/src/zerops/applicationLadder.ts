@@ -154,6 +154,11 @@ export function changePressWords(
       };
     case "take-back":
       return { label: "Take your ask back" };
+    case "send-back":
+      return {
+        label: "Send back…",
+        sentence: `${mateName} gets your note and works on the draft again.`,
+      };
     case "drop":
       return { label: "Drop it", sentence: "Closes it. Its code is kept." };
     case "not-now":

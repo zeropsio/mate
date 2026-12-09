@@ -23,6 +23,8 @@ import type {
   MergeRecipientPin,
   MergeVersionReceipt,
   RebuildChangeReceipt,
+  SendBackNote,
+  SendBackReceipt,
   StopBuildPin,
   StopBuildReceipt,
   TakeBackMergeReceipt,
@@ -110,6 +112,7 @@ declare module "../model.ts" {
     readonly "ask-version-merge": ChangePressTarget & MergeRecipientPin;
     readonly "take-back-version-merge-ask": ChangePressTarget & ChangeVersionPin;
     readonly "ask-mate": ChangePressTarget & ChangeVersionPin;
+    readonly "send-back-draft": ChangePressTarget & SendBackNote;
     readonly "close-reviewed-change": ChangePressTarget & CloseChangePin;
   }
   interface OperationResults {
@@ -125,6 +128,7 @@ declare module "../model.ts" {
     readonly "ask-version-merge": AskMergeReceipt;
     readonly "take-back-version-merge-ask": TakeBackMergeReceipt;
     readonly "ask-mate": AskMateReceipt;
+    readonly "send-back-draft": SendBackReceipt;
     readonly "close-reviewed-change": CloseChangeReceipt;
   }
 }
@@ -299,6 +303,7 @@ const CHANGE_PRESS_KINDS = [
   "ask-version-merge",
   "take-back-version-merge-ask",
   "ask-mate",
+  "send-back-draft",
   "close-reviewed-change",
 ] as const;
 

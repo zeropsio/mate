@@ -442,6 +442,7 @@ const HqChangePress = Schema.Literals([
   "review",
   "accept",
   "accept-merge",
+  "send-back",
   "not-now",
   "try-again",
   "stop",
@@ -1245,6 +1246,8 @@ export type AcceptChangePin = ChangeRevisionPin & { readonly wish?: AcceptChange
 export type StopBuildPin = { readonly buildId: string } & (ChangeRevisionPin | ChangeVersionPin);
 export type MergeChangePin = ChangeVersionPin | { readonly expectedHead: string };
 export type MergeRecipientPin = ChangeVersionPin & { readonly userId: string };
+/** Send back's note: the presser's comment HQ hands the Draft's Mate. */
+export type SendBackNote = { readonly note: string };
 export type CloseChangePin = (
   | ChangeVersionPin
   | { readonly expectedHead: string | null; readonly expectedText?: string }
@@ -1277,6 +1280,9 @@ export type TakeBackMergeReceipt = typeof TakeBackMergeReceipt.Type;
 
 export const AskMateReceipt = Schema.Struct({});
 export type AskMateReceipt = typeof AskMateReceipt.Type;
+
+export const SendBackReceipt = Schema.Struct({});
+export type SendBackReceipt = typeof SendBackReceipt.Type;
 
 export const CloseChangeReceipt = Schema.Struct({ state: Schema.Literal("closed") });
 export type CloseChangeReceipt = typeof CloseChangeReceipt.Type;

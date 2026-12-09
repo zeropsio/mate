@@ -49,6 +49,7 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/u
 import { Button, InlineButton } from "~/components/ui/button";
 import { Stops, type StopsTone } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
+import { Textarea } from "~/components/ui/textarea";
 import { PressWithSentence } from "../PressWithSentence";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { useOfficialHq } from "~/zerops/accountHq";
@@ -731,6 +732,57 @@ export interface ChangeReviewViewProps {
 }
 
 const NAME_UNKNOWN = () => undefined;
+
+/**
+ * Send back's note: what the Mate should change, in the person's words, which HQ hands the Mate as
+ * their comment. Send back stays off while it is blank; HQ refuses a note past its bound in its own
+ * words under the foot. Esc cancels.
+ */
+function SendBackField({
+  mateName,
+  disabled,
+  onSend,
+  onCancel,
+}: {
+  readonly mateName: string;
+  readonly disabled: boolean;
+  readonly onSend: (note: string) => void;
+  readonly onCancel: () => void;
+}) {
+  const [text, setText] = useState("");
+  const note = text.trim();
+  const ready = !disabled && note !== "";
+  const question = `What should ${mateName} change?`;
+  return (
+    <div className="grid min-w-0 gap-2" data-review-send-back="">
+      <Textarea
+        aria-label={question}
+        autoFocus
+        disabled={disabled}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            // Esc closes the note and nothing else the sheet would close on it.
+            event.preventDefault();
+            event.stopPropagation();
+            onCancel();
+          }
+        }}
+        placeholder={question}
+        value={text}
+      />
+      <div className="flex items-center justify-end gap-2">
+        <Button onClick={onCancel} size="sm" variant="ghost">
+          Cancel
+        </Button>
+        <Button disabled={!ready} onClick={() => onSend(note)} size="sm" variant="primary">
+          Send back
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 const DIFF_READING = () => ({ kind: "reading" }) as const;
 const NO_COMMITS = { kind: "reading" } as const;
 type OfferedWrite = ReturnType<typeof changeSheetVerdict>["writes"][number];
@@ -761,6 +813,8 @@ export function ChangeReviewView({
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const navigate = useNavigate();
   const [confirmation, setConfirmation] = useState<OfferedWrite | null>(null);
+  // Send back's note field: open once its press is pressed, closed again by Cancel or the send.
+  const [sendingBack, setSendingBack] = useState(false);
   const [initialConfirm, setInitialConfirm] = useState(props.confirmsDrop === true);
   const [baseRefusal, setBaseRefusal] = useState<string>();
   // The Description stands open beside the conversation, where the Draft is tried; wide, the files
@@ -862,6 +916,7 @@ export function ChangeReviewView({
   const stage = moved ? undefined : copy.stage;
   const movedPress = props.operation?.movedPress;
   const offeredDrop = writes.find((action) => action.press === "drop");
+  const offeredSendBack = writes.find((action) => action.press === "send-back");
   /** The foot's one press: the first Accept, Merge, Not now, or Try again. */
   const leads = (action: WriteAction) =>
     action.press === firstAccept ||
@@ -1099,14 +1154,16 @@ export function ChangeReviewView({
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {extraPresses.map((action) => (
             <PressWithSentence
-              disabled={writeDisabled}
+              disabled={writeDisabled || (action.press === "send-back" && sendingBack)}
               key={
                 action.write.kind === "ask-version-merge"
                   ? `ask:${action.write.userId}`
                   : action.press
               }
               label={action.label}
-              onClick={() => pressWrite(action)}
+              onClick={() =>
+                action.write.kind === "send-back-draft" ? setSendingBack(true) : pressWrite(action)
+              }
               sentence={action.sentence}
               size="sm"
               variant={unmapped && leads(action) ? "primary" : "secondary"}
@@ -1163,6 +1220,19 @@ export function ChangeReviewView({
           )}
         </div>
       ) : null}
+      {offeredSendBack === undefined || !sendingBack || moved ? null : (
+        <SendBackField
+          disabled={writeDisabled}
+          mateName={mateName}
+          onCancel={() => setSendingBack(false)}
+          onSend={(note) => {
+            const { write } = offeredSendBack;
+            setSendingBack(false);
+            if (write.kind === "send-back-draft")
+              pressWrite({ ...offeredSendBack, write: { ...write, note } });
+          }}
+        />
+      )}
       {refused === undefined ? null : (
         <ReviewFailed
           what="HQ could not complete the request."

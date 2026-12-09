@@ -84,6 +84,9 @@ function reviewWrite(
         : { kind: "take-back-version-merge-ask" as const, ...version };
     case "ask-mate":
       return version === undefined ? undefined : { kind: "ask-mate" as const, ...version };
+    // Its note is the person's, written where the press opens; HQ pins nothing else.
+    case "send-back":
+      return { kind: "send-back-draft" as const, note: "" };
     case "drop": {
       const kind = "close-reviewed-change" as const;
       if (change.acceptedVersion !== undefined) {

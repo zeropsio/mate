@@ -126,6 +126,13 @@ export const CHANGE_PRESSES = {
   },
   ask: { method: "POST", path: "merge-ask", pin: MERGE_RECIPIENT, status: 200, body: ask },
   takeBack: { method: "DELETE", path: "merge-ask", pin: VERSION_PIN, status: 200, body: takeBack },
+  sendBack: {
+    method: "POST",
+    path: "send-back",
+    pin: { note: "Keep the old prices on the menu." },
+    status: 202,
+    body: {},
+  },
 };
 
 export const CHANGE_REFUSALS = {

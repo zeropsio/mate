@@ -107,3 +107,4 @@ next: OP140
 - OP137 — An accepted Zerops address switch stays in flight while the service read predates the write
 - OP138 — Save records the first Checked mode hint only after HQ confirms the selected mode
 - OP139 — Let its Mate try again asks HQ's retry route of the application for that task once, and HQ's refusal of a reader who did not put it reads in the person's words; breaks: the press stops the failed task or retries another, or a colleague's refused press says only HQ's code
+- OP+1 — Send back sends the person's note to the Draft's send-back route under the same request id on retry; breaks: the Mate gets other words, or the note twice

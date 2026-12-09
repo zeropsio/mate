@@ -68,6 +68,7 @@ type FlowWrites = Pick<
   | "askVersionMerge"
   | "takeBackVersionMergeAsk"
   | "askMate"
+  | "sendBack"
   | "closeReviewedChange"
 > & {
   readonly release: (
@@ -320,6 +321,8 @@ function changePress(
       return result(() =>
         api.askMate(link, { requestId, expectedVersion: intent.expectedVersion }),
       );
+    case "send-back-draft":
+      return result(() => api.sendBack(link, { requestId, note: intent.note }));
     case "close-reviewed-change": {
       const pin =
         "expectedVersion" in intent

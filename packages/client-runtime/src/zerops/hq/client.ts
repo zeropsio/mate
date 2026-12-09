@@ -52,6 +52,8 @@ import {
   type AcceptChangePin,
   AcceptChangeReceipt,
   AskMateReceipt,
+  SendBackReceipt,
+  type SendBackNote,
   AskMergeReceipt,
   AppReposGovernance,
   type HqRepoGovernance,
@@ -1315,6 +1317,11 @@ export interface HqApi {
     link: ChangeLink,
     request: ChangePressRequest<ChangeVersionPin>,
   ) => Promise<CommittedAnswer<AskMateReceipt>>;
+  /** Returns a ready Draft to its Mate with the person's note (`POST C/send-back`). */
+  readonly sendBack: (
+    link: ChangeLink,
+    request: ChangePressRequest<SendBackNote>,
+  ) => Promise<CommittedAnswer<SendBackReceipt>>;
   readonly closeReviewedChange: (
     link: ChangeLink,
     request: ChangePressRequest<CloseChangePin>,
@@ -2054,6 +2061,7 @@ export function makeHqApi(input: {
       | "merge"
       | "merge-ask"
       | "ask-mate"
+      | "send-back"
       | "close",
     request: ChangePressRequest<Pin>,
     readReceipt: (response: Response) => Promise<Answer>,
@@ -2598,6 +2606,13 @@ export function makeHqApi(input: {
         "ask-mate",
         request,
         decodeChangeWrite(AskMateReceipt, "an Ask Mate receipt"),
+      ),
+    sendBack: (link, request) =>
+      changePress(
+        link,
+        "send-back",
+        request,
+        decodeChangeWrite(SendBackReceipt, "a Send back receipt"),
       ),
     closeReviewedChange: (link, request) =>
       changePress(link, "close", request, decodeChangeWrite(CloseChangeReceipt, "a Drop receipt")),

@@ -361,6 +361,11 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-ready", label: "Ready to accept", answer: B.ready },
   { id: "B-ready-github", label: "Ready to accept for GitHub", answer: B.readyAcceptFirst },
   {
+    id: "B-ready-send-back",
+    label: "Ready to accept or send back",
+    answer: { ...B.readyAcceptFirst, may: ["accept", "accept-merge", "send-back", "drop"] },
+  },
+  {
     id: "B-ready-merge-first",
     label: "Ready to accept and merge",
     answer: B.readyMergeFirst,
