@@ -109,17 +109,19 @@ type DrawnProps = Omit<ChangeCardProps, "process" | "reader" | "facts" | "sites"
 
 export function ChangeCard({ process, reader, facts, sites, ...props }: ChangeCardProps) {
   const model = useMemo(() => changeCard(process, reader, facts), [facts, process, reader]);
-  // The reader opened a row or a receipt by hand: it stays open until the card's moment moves on.
-  const [opened, setOpened] = useState<ChangeCardModel["moment"] | undefined>(undefined);
-  const byHand = opened === model.moment && model.size !== "full";
-  const size: ChangeCardSize = byHand ? "full" : model.size;
+  // The size the reader chose by hand for this moment: it holds until the card's moment moves on.
+  const [chosen, setChosen] = useState<
+    { readonly moment: ChangeCardModel["moment"]; readonly size: ChangeCardSize } | undefined
+  >(undefined);
+  const size: ChangeCardSize = chosen?.moment === model.moment ? chosen.size : model.size;
+  const choose = (next: ChangeCardSize) => () => setChosen({ moment: model.moment, size: next });
   const shown = model.shows === "draft" ? sites.draft : sites.preview;
   const site: ShownSite = shown ?? (sites.reading === true ? "reading" : undefined);
   const drawn = { ...props, model, site };
-  if (size === "receipt")
-    return <ReceiptCard {...drawn} onExpand={() => setOpened(model.moment)} />;
-  if (size === "row") return <RowCard {...drawn} onExpand={() => setOpened(model.moment)} />;
-  return <FullCard {...drawn} onCollapse={byHand ? () => setOpened(undefined) : undefined} />;
+  if (size === "receipt") return <ReceiptCard {...drawn} onExpand={choose("full")} />;
+  if (size === "row") return <RowCard {...drawn} onExpand={choose("full")} />;
+  // Whole, it folds to its moment's own smaller size, a row where its moment draws it whole.
+  return <FullCard {...drawn} onCollapse={choose(model.size === "full" ? "row" : model.size)} />;
 }
 
 /** The stop a path stop stands at, as a glyph's index (Backlog is 0). */
@@ -182,7 +184,7 @@ function FullCard({
   pressing = false,
   waits = false,
   onCollapse,
-}: DrawnProps & { readonly onCollapse: (() => void) | undefined }) {
+}: DrawnProps & { readonly onCollapse: () => void }) {
   // The destination hovered or long-pressed: the band, the arrow and the line say where it goes.
   const [hovered, setHovered] = useState<ChangeCardDestination | undefined>(undefined);
   const shown = pressing ? undefined : hovered;
@@ -202,7 +204,7 @@ function FullCard({
               </>
             )}
           </Text>
-          {onCollapse === undefined ? null : <SizeToggle onToggle={onCollapse} open />}
+          <SizeToggle onToggle={onCollapse} open />
           <CardMenu
             number={face.number}
             onClose={onClose}
@@ -508,7 +510,7 @@ function RowCard({
           </Text>
           <span
             className={cn(
-              "hidden min-w-0 flex-1 sm:block",
+              "hidden min-w-0 flex-1 truncate sm:block",
               model.pulse && "animate-status-pulse motion-reduce:animate-none",
             )}
           >
@@ -661,9 +663,9 @@ const siteWord = (model: ChangeCardModel): string =>
 
 /**
  * Its site, scaled into the frame. The frame names which site it is on its own lower edge, in the
- * phase's ink: the path already says the phase, the line says when it was checked, and the site's
- * host is a machine's name the person never needs, so no caption takes a row under it. Pressed,
- * it opens in the side panel, its one way there.
+ * phase's ink: the path already says the phase, the line under it says where it stands, and the
+ * site's host is a machine's name the person never needs, so no caption takes a row under it.
+ * Pressed, it opens in the side panel, its one way there.
  */
 function Picture({
   model,
