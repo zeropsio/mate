@@ -54,6 +54,13 @@ const nothing = () => {};
  */
 const atWork: WorkProcess = { ...ready, changing: true };
 
+/** The ready Draft for a colleague HQ asks nothing of: no Accept is theirs. */
+const watched: WorkProcess = {
+  ...ready,
+  step: hqStep("making", "ready to accept"),
+  accepts: [],
+};
+
 function ChangeCardView({
   process,
   facts: given = facts(),
@@ -148,6 +155,8 @@ export default defineFlow(states, {
     "at-work-other": { process: ready },
     // Lark's run ended without a push: HQ's standing again.
     "at-work-ended": { process: ready },
+    "ready-watcher": { process: watched },
+    "at-work-watcher": { process: { ...watched, changing: true } },
     changing: {
       process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
     },
@@ -221,6 +230,7 @@ export default defineFlow(states, {
       minimised: true,
     },
     "minimised-ready": { process: ready, minimised: true },
+    "minimised-at-work": { process: atWork, minimised: true },
     picked: { process: ready, picked: true },
     "minimised-picked": { process: ready, minimised: true, picked: true },
     "minimised-failed": { process: failed, minimised: true },
