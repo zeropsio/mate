@@ -34,6 +34,7 @@ import {
   HQ_NOT_OPEN,
   mergersRefusalWords,
   outsideProductionRefusalWords,
+  releaseAskRefusalWords,
 } from "../../../zerops/hq/refusals.ts";
 import { HQ_PROTOCOL_MISMATCH, hqProtocolOf, supportsHqCore } from "../../families/hqProtocol.ts";
 import { observeCredentialId, observeRequestScope } from "../../families/hqObserveCredential.ts";
@@ -59,6 +60,7 @@ type FlowWrites = Pick<
   | "rollback"
   | "redeploy"
   | "addService"
+  | "askRelease"
   | "acceptRevision"
   | "stopAutomaticMerge"
   | "resumeDraftRule"
@@ -233,6 +235,12 @@ function flowWrite(
             { kind: "succeeded", evidence: "HQ answered the write." },
           ),
       );
+    case "ask-release":
+      // Its refusals are the ask's own, never a release's: they are said in the ask's words.
+      return Effect.map(
+        Effect.tryPromise({ try: () => api.askRelease(intent.appId), catch: releaseAskFault }),
+        ({ committed, ...answer }) => answered(requestId, intent.appId, answer, committed),
+      );
   }
 }
 
@@ -362,6 +370,14 @@ function mergersFault(cause: unknown): StreamFault | UncertainAcceptance {
   const words =
     cause instanceof HqError && cause.kind === "refused" ? mergersRefusalWords(cause) : undefined;
   return words === undefined ? fault : { ...fault, message: words };
+}
+
+/** HQ's answer to an ask to release as a fault: its refusal in the ask's words. */
+function releaseAskFault(cause: unknown): StreamFault | UncertainAcceptance {
+  const fault = faultOf(cause, true);
+  if (!(cause instanceof HqError) || cause.kind !== "refused") return fault;
+  const said = releaseAskRefusalWords(cause);
+  return said === undefined ? fault : { ...fault, message: said };
 }
 
 /** HQ's answer to a Create as a fault: its refusal, or its not answering, in the route's own words. */

@@ -28,6 +28,7 @@ next: ZV590
 - ZV15 — A throttled Zerops answer tells its caller to wait as long as its Retry-After asks in seconds, never longer than ten minutes, and not at all when it asks nothing readable
 - ZV16 — Releasing an application's production is offered only where HQ allows it: an application HQ has not said of is not offered it, and one HQ never named has no answer at all
 - ZV17 — A release is told as refused by HQ only where HQ refused it; HQ not having said yet is never told as HQ's refusal
+- ZV+1 — A developer the release permission refuses (not_releaser, not_app_merger) is offered an ask to release while no ask stands; where the merge limit names nobody who may release now there is nobody to ask, and once an ask stands nobody is offered another; breaks: a developer who may not release has no way to ask, or one under a limit that names nobody asks into a refusal
 - ZV18 — Adding a stage or a production is offered only on HQ's allowed decision for that tier; a refused or unsaid tier offers nothing, and an application HQ has not said of has no offers yet
 - ZV19 — HQ's offer of a Git environment offers both a stage and a production, its own Zerops offers kept beside it
 - ZV22 — A project takes another Mate while its recipe is being read or stands on main, an open change to it or not, and a project with no Mate yet takes its first without a recipe

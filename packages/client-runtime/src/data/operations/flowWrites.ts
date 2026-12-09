@@ -36,7 +36,11 @@ import type {
   Release,
   ReleaseServicePlan,
 } from "@t3tools/shared/hqRelease";
-import { releasePlanCreates, type ProductionShape } from "@t3tools/shared/hqRelease";
+import {
+  releasePlanCreates,
+  type ProductionShape,
+  type ReleaseAskAnswer,
+} from "@t3tools/shared/hqRelease";
 import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 
 import { jobsByService } from "../../zerops/hq/environments.ts";
@@ -102,6 +106,8 @@ declare module "../model.ts" {
       readonly environment: string;
       readonly service: string;
     };
+    /** Asks the people who may release to release the offered candidate. */
+    readonly "ask-release": { readonly orgId: string; readonly appId: string };
     readonly "accept-revision": ChangePressTarget &
       ChangeRevisionPin & { readonly wish: AcceptChangeWish };
     readonly "stop-automatic-merge": ChangePressTarget & ChangeVersionPin;
@@ -121,6 +127,8 @@ declare module "../model.ts" {
     readonly "roll-back": FlowAnswer;
     readonly redeploy: { readonly deploys: HqDeployAnswer | undefined };
     readonly "add-service": { readonly deploys: HqDeployAnswer | undefined };
+    /** The ask that stands for the offered candidate: perhaps another person's, made first. */
+    readonly "ask-release": ReleaseAskAnswer;
     readonly "accept-revision": AcceptChangeReceipt;
     readonly "stop-preview-build": StopBuildReceipt;
     readonly "rebuild-version": RebuildChangeReceipt;
@@ -293,6 +301,21 @@ const addServiceWrite: OperationKind<"add-service"> = {
   effectHandles: (read, intent) => (added(read, intent) ? [environmentHandle(intent)] : []),
 };
 
+/** Whether HQ's navigation carries an ask to release the application's offered candidate. */
+const releaseAsked = (read: ProjectionReads, appId: string) => {
+  const app = read.fact("hqApp", appId);
+  return app.kind === "known" && app.value.releaseOffer?.asked != null;
+};
+
+const askReleaseWrite: OperationKind<"ask-release"> = {
+  kind: "ask-release",
+  executor: "hq",
+  reflected: (read, intent) => releaseAsked(read, intent.appId),
+  settledBy: (read, intent) => (releaseAsked(read, intent.appId) ? { kind: "succeeded" } : null),
+  // After a lost answer: the ask that stands, whoever's, is the one this press asked for.
+  effectHandles: (read, intent) => (releaseAsked(read, intent.appId) ? [intent.appId] : []),
+};
+
 const CHANGE_PRESS_KINDS = [
   "accept-revision",
   "stop-automatic-merge",
@@ -360,6 +383,7 @@ export const FLOW_WRITE_KINDS = [
   rollBackWrite,
   redeployWrite,
   addServiceWrite,
+  askReleaseWrite,
   ...changePresses,
 ] as const;
 

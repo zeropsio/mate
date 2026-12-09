@@ -82,6 +82,7 @@ import { RecipeTierResponse } from "@t3tools/shared/hqRecipe";
 import { type HqDeployAnswer, WithDeploys } from "@t3tools/shared/hqDeploys";
 import {
   Release,
+  ReleaseAskAnswer,
   ReleaseListResponse,
   ReleaseServicePlan,
   type CreateReleaseRequest,
@@ -1341,6 +1342,8 @@ export interface HqApi {
     signal?: AbortSignal,
   ) => Promise<ReleaseServicePlan>;
   readonly release: (appId: string, request: CreateReleaseRequest) => Promise<Asked<Release>>;
+  /** Asks the people who may release to release the offered candidate, as the person. */
+  readonly askRelease: (appId: string) => Promise<CommittedAnswer<ReleaseAskAnswer>>;
   /** Production back to `tag` as the person: a new release listing its entries. */
   readonly rollback: (
     appId: string,
@@ -3322,6 +3325,21 @@ export function makeHqApi(input: {
           ),
         ["tag_taken"],
       ),
+    // A repeat answers the ask that stands and moves nothing, so a renewed session may send it again.
+    askRelease: async (appId) => {
+      const response = await authorized(
+        `/api/apps/${encodeURIComponent(appId)}/release/ask`,
+        { method: "POST" },
+        true,
+      );
+      // A success status without a readable answer leaves the ask's outcome unknown.
+      return decodeChangeWrite(
+        ReleaseAskAnswer,
+        "an ask to release",
+      )(response).catch(() => {
+        throw uncertain();
+      });
+    },
     // A roll back is a new release HQ names: the newest, rolling back to `tag` at the same `main`,
     // is taken for it.
     rollback: (appId, tag, request) =>

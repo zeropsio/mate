@@ -725,7 +725,7 @@ export function releaseContentsSummary(
 
 /** A verb the person runs on the flow, as the surfaces key its progress. */
 export type FlowVerb =
-  | { readonly kind: "release"; readonly groupId: string }
+  | { readonly kind: "release" | "ask-release"; readonly groupId: string }
   | { readonly kind: "roll-back"; readonly groupId: string; readonly tag: string }
   /**
    * In the environment `projectId`: a service's deploy asked again in HQ, or a service its tier
@@ -746,7 +746,8 @@ export type FlowVerb =
 export function flowVerbKey(verb: FlowVerb): string {
   switch (verb.kind) {
     case "release":
-      return `release ${verb.groupId}`;
+    case "ask-release":
+      return `${verb.kind} ${verb.groupId}`;
     case "roll-back":
       return `roll-back ${verb.groupId} ${verb.tag}`;
     case "redeploy":
@@ -755,8 +756,18 @@ export function flowVerbKey(verb: FlowVerb): string {
   }
 }
 
+/** The ask to release (`releaseAskOf`): what its press says and what it starts. */
+export const RELEASE_ASK_PRESS = {
+  label: "Ask to release",
+  running: "Asking…",
+  sentence: "The people who may release see that you asked for this release.",
+} as const;
+
 /** The wording of a release or environment press. */
-export function flowVerbLabel(kind: FlowVerb["kind"], running: boolean): string {
+export function flowVerbLabel(
+  kind: Exclude<FlowVerb["kind"], "ask-release">,
+  running: boolean,
+): string {
   switch (kind) {
     case "release":
       return running ? "Releasing…" : changePressWords("release").label;

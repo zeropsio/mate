@@ -35,7 +35,7 @@ import {
   withoutUnknownStandingOffers,
 } from "./hqChanges.ts";
 import { EnvironmentBirth, HqDeployOutcome, HqPushOutcome } from "./hqDeploys.ts";
-import { ReleaseRollout, HqReleaseTarget, TierStop } from "./hqRelease.ts";
+import { ReleaseRollout, HqReleaseAsk, HqReleaseTarget, TierStop } from "./hqRelease.ts";
 import { HqWorkAsk, HqWorkRow } from "./hqWork.ts";
 
 export { HqAttentionValue };
@@ -638,8 +638,15 @@ export const HqNavigationReleaseOffer = Schema.Struct({
    */
   summaryRead: Schema.optionalKey(Schema.Literal("pending")),
   gate: HqDecision,
+  /**
+   * Who of the application's merge limit may release now, by Zerops user id, sorted; present only
+   * where the application limits who merges and releases, `[]` while nobody named may.
+   */
+  releasers: Schema.optionalKey(Schema.Array(Schema.String)),
   releaseTarget: Schema.optionalKey(HqReleaseTarget),
   inFlight: Schema.NullOr(Schema.String),
+  /** The ask to release this candidate (`POST /api/apps/:appId/release/ask`); `null` for none. */
+  asked: Schema.optionalKey(Schema.NullOr(HqReleaseAsk)),
 });
 export type HqNavigationReleaseOffer = typeof HqNavigationReleaseOffer.Type;
 export const HqNavigationRelease = Schema.NullOr(HqNavigationReleaseOffer);

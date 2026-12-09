@@ -23,7 +23,7 @@ import { CHAT_LINK_NOT_FOUND } from "@t3tools/shared/hqChatLinks";
 import { HQ_MERGERS_MAX } from "@t3tools/shared/hqMergers";
 import { fileSize } from "../gitBrowse/blob.ts";
 import type { HqOfferState } from "@t3tools/shared/hqOffers";
-import type { ReleaseRefusal } from "@t3tools/shared/hqRelease";
+import type { ReleaseAskRefusal, ReleaseRefusal } from "@t3tools/shared/hqRelease";
 import type { HqZeropsAnswer } from "@t3tools/shared/hqOperationFailure";
 import type { Reason } from "@t3tools/shared/zeropsPermissions";
 
@@ -173,6 +173,31 @@ const RELEASE_WORDS: { readonly [R in ReleaseRefusal]: string } = {
     "Mate couldn't confirm the production branch is ready for this release, so nothing was pushed. Review it again.",
   release_running: "The previous release is still being pushed. Release again once it is pushed.",
 };
+
+/** What a release says where the application's merge limit names nobody who may release now. */
+export const NOBODY_RELEASES = "Nobody can release this now, so there is nobody to ask.";
+
+/**
+ * Why HQ took no ask to release (`RELEASE_ASK_REFUSALS`), in words. A refusal left out does not
+ * compile.
+ */
+const RELEASE_ASK_WORDS: { readonly [R in ReleaseAskRefusal]: string } = {
+  ask_not_needed: "You may release this yourself now.",
+  release_not_offered: "This release can't go out now, so there is nothing to ask.",
+  no_releaser: NOBODY_RELEASES,
+};
+
+/** HQ's refusal of an ask to release in its words; `undefined`: HQ's own words stand. */
+export function releaseAskRefusalWords(refusal: {
+  readonly code: string;
+  readonly reason: string | undefined;
+}): string | undefined {
+  const { code, reason } = refusal;
+  return code === "conflict" && isReleaseAskRefusal(reason) ? RELEASE_ASK_WORDS[reason] : undefined;
+}
+
+const isReleaseAskRefusal = (reason: string | undefined): reason is ReleaseAskRefusal =>
+  reason !== undefined && Object.hasOwn(RELEASE_ASK_WORDS, reason);
 
 /** How long a name HQ takes is. */
 const NAME_LENGTH = "A name has 1 to 100 characters.";

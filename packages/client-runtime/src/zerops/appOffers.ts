@@ -34,3 +34,42 @@ export function releaseGateOf(
         ...(offer.kind === "refused" ? { refusedBy: "hq" as const } : {}),
       };
 }
+
+/**
+ * What the reader may do about a release HQ does not let them make (`POST /api/apps/:appId/release/ask`):
+ *
+ * - `asked`: an ask stands for the offered candidate, the same to every reader; nobody asks again.
+ * - `ask`: the release permission refuses a developer (`not_releaser`, `not_app_merger`) while the
+ *   application's release verdict is open: they may ask the people who may release.
+ * - `nobody`: so refused, where the application's merge limit names nobody who may release now
+ *   (`releasers` is `[]`): there is nobody to ask.
+ * - `none`: the reader may release, the gate is closed for the release itself, or HQ has not said.
+ *
+ * HQ decides the ask again at the press.
+ */
+export type ReleaseAsk =
+  | { readonly kind: "none" }
+  | { readonly kind: "ask" }
+  | { readonly kind: "nobody" }
+  | { readonly kind: "asked"; readonly by: string; readonly at: string };
+
+/** The release permission's refusals an ask answers: a developer who may not release. */
+const ASKING_REFUSALS: ReadonlySet<string> = new Set(["not_releaser", "not_app_merger"]);
+
+const NO_ASK: ReleaseAsk = { kind: "none" };
+
+export function releaseAskOf(
+  offer:
+    | {
+        readonly gate: HqDecision;
+        readonly releasers?: ReadonlyArray<string> | undefined;
+        readonly asked?: { readonly by: string; readonly at: string } | null | undefined;
+      }
+    | null
+    | undefined,
+): ReleaseAsk {
+  if (offer == null) return NO_ASK;
+  if (offer.asked != null) return { kind: "asked", by: offer.asked.by, at: offer.asked.at };
+  if (offer.gate.allow || !ASKING_REFUSALS.has(offer.gate.reason)) return NO_ASK;
+  return offer.releasers?.length === 0 ? { kind: "nobody" } : { kind: "ask" };
+}

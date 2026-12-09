@@ -56,6 +56,7 @@ import type {
 } from "../../zerops/groupDeploys.ts";
 import type { Release, HqReleaseTarget } from "@t3tools/shared/hqRelease";
 import type { GitReleaseReviewFacts } from "../../zerops/release.ts";
+import { releaseAskOf, type ReleaseAsk } from "../../zerops/appOffers.ts";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 
 type ComparedCommits = MovedCommits & { readonly again?: (() => void) | undefined };
@@ -77,6 +78,8 @@ export interface ZeropsReleaseOffer {
    * has not said. HQ asks it again at the press.
    */
   readonly permission: ReleaseGate | undefined;
+  /** What the reader may do about a release HQ does not let them make (`releaseAskOf`). */
+  readonly ask: ReleaseAsk;
   /** The recipe's `main` as read with the offer: what the release tags; HQ refuses one that moved. */
   readonly groupHead: string | undefined;
   /** The next patch, suggested from the newest existing tag. */
@@ -619,6 +622,7 @@ function projectFlow(
             summaryRead: navigation?.summaryRead,
             comparisonFailure: live.moved?.state === "failed" ? live.moved : undefined,
             permission,
+            ask: releaseAskOf(navigation),
             groupHead: gitTarget ? (navigation?.head ?? undefined) : read?.groupHead,
             ...(gitTarget
               ? {
@@ -643,6 +647,7 @@ function projectFlow(
             ...offer,
             gate: { allowed: false, reason: productionWithheld },
             permission,
+            ask: releaseAskOf(undefined),
             groupHead: undefined,
             comparison: [],
             entries: [],

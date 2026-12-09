@@ -17,9 +17,12 @@
  * - `POST /api/apps/:appId/releases` {@link CreateReleaseRequest} → the {@link Release};
  * - `POST /api/apps/:appId/releases/:tag/rollback` {@link RollbackRequest} → a new release named
  *   {@link nextPatch} over every release, listing `:tag`'s entries; `:tag` stays as it was, and an
- *   unknown one is `404 release_not_found`.
+ *   unknown one is `404 release_not_found`;
+ * - `POST /api/apps/:appId/release/ask` (no body) → {@link ReleaseAskAnswer}: a developer the
+ *   release permission refuses asks the people who may release to release the offered candidate.
  *
- * A refusal is `409 conflict` with one of {@link RELEASE_REFUSALS}; the words are the client's.
+ * A refusal is `409 conflict` with one of {@link RELEASE_REFUSALS}, an ask's with one of
+ * {@link RELEASE_ASK_REFUSALS}; the words are the client's.
  *
  * @module hqRelease
  */
@@ -60,6 +63,25 @@ export const GitReleaseEntry = Schema.Struct({ service: RepoName, sha: Sha });
 export type GitReleaseEntry = typeof GitReleaseEntry.Type;
 export const HqReleaseTarget = HqEnvironmentAttachment;
 export type HqReleaseTarget = typeof HqReleaseTarget.Type;
+
+/** The ask to release the offered candidate that stands: who asked, by Zerops user id, and when. */
+export const HqReleaseAsk = Schema.Struct({ by: Schema.String, at: Schema.String });
+export type HqReleaseAsk = typeof HqReleaseAsk.Type;
+
+/** HQ's answer to an ask to release: the ask that stands for the offered candidate. */
+export const ReleaseAskAnswer = Schema.Struct({ asked: HqReleaseAsk });
+export type ReleaseAskAnswer = typeof ReleaseAskAnswer.Type;
+
+/**
+ * Why HQ takes no ask to release: the asker may release themselves, the offer's gate is closed,
+ * or the application's merge limit names nobody who may release now.
+ */
+export const RELEASE_ASK_REFUSALS = [
+  "ask_not_needed",
+  "release_not_offered",
+  "no_releaser",
+] as const;
+export type ReleaseAskRefusal = (typeof RELEASE_ASK_REFUSALS)[number];
 
 const targetFields = {
   target: Schema.optionalKey(Schema.Literals(["zerops", "git"])),
