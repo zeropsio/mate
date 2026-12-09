@@ -278,7 +278,7 @@ function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
   });
 
   // witness: packages/client-runtime/src/data/operations/flowWrites.ts | const preflight = gitCut === undefined ? offer.git?.preflight : gitCut.preflight; → const preflight = gitCut?.preflight ?? offer.git?.preflight;
-  it("OP+1: A Git production's release of chosen merges names their selection and sends HQ's ready preflight of that cut, never main's, and waits while the cut has none; breaks: a Git production's Board cannot leave a merged change in main, or a release of part of main goes out on main's preflight", () => {
+  it("OP141: A Git production's release of chosen merges names their selection and sends HQ's ready preflight of that cut, never main's, and waits while the cut has none; breaks: a Git production's Board cannot leave a merged change in main, or a release of part of main goes out on main's preflight", () => {
     const flow = gitProduction([READY]);
     if (flow === undefined) throw new Error("The Git production's flow must be read");
     const selection = ["c:api:3"];

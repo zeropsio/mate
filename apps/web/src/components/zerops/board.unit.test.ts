@@ -1050,7 +1050,7 @@ it("MN499: A failed task that made no change offers its putter Let its Mate try 
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const approves = row.status === "approval" && row.need === "approve"; → const approves = row.status === "approval";
-it("MN+1: A task from outside the team held for approval stands in Backlog and, to a reader HQ asks to approve it, reads Waits on you to approve with Accept in its row and Dismiss beside it in its panel; to anyone else it reads Waits for approval with no press; breaks: a developer is offered an Accept HQ refuses, or an Owner never sees the outsider's task waiting on them", () => {
+it("MN559: A task from outside the team held for approval stands in Backlog and, to a reader HQ asks to approve it, reads Waits on you to approve with Accept in its row and Dismiss beside it in its panel; to anyone else it reads Waits for approval with no press; breaks: a developer is offered an Accept HQ refuses, or an Owner never sees the outsider's task waiting on them", () => {
   const offer = {
     takeInto: [],
     release: false,

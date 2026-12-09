@@ -15,7 +15,6 @@ import type {
   HqScheduleRule,
   HqSlackChannels,
   HqSlackView,
-  HqTaskApproval,
   HqTaskLimitsView,
 } from "@t3tools/shared/hqIntake";
 
@@ -97,19 +96,6 @@ export function replaceKeysReady(botToken: string, signingSecret: string): boole
 export function channelLine(view: { readonly channel: string }): string {
   return `Takes tasks from #${view.channel}`;
 }
-
-/**
- * A Discord channel's approval choices, in the order its select offers them: which of its tasks
- * wait for an owner's or admin's Accept before a Mate takes one (`HqTaskApproval`).
- */
-export const APPROVAL_CHOICES: ReadonlyArray<{
-  readonly value: HqTaskApproval;
-  readonly label: string;
-}> = [
-  { value: "none", label: "Only the team can ask" },
-  { value: "outside", label: "Hold tasks from outside the team for approval" },
-  { value: "all", label: "Hold every task for approval" },
-];
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 

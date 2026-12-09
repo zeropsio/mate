@@ -10,10 +10,10 @@ import type {
   AppSetting,
   TaskSourceSettingValue,
 } from "@t3tools/client-runtime/data";
+import { APPROVAL_CHOICES, type TaskApproval } from "../../settings/taskApproval";
 import type { ProjectIntakeDown } from "@t3tools/client-runtime/data/projections/project";
 import type {
   HqChannelView,
-  HqDiscordChannelView,
   HqIntakeView,
   HqScheduleRequest,
   HqScheduleRule,
@@ -49,7 +49,6 @@ import {
   sourceDownLine,
 } from "../../settings/automatedMatesSettings.logic";
 import {
-  APPROVAL_CHOICES,
   channelLine,
   scheduleLine,
   scheduleNextLine,
@@ -271,7 +270,7 @@ export function AppChannelView({
         <Problem read={read} />
       </>
     );
-  const held: HqChannelView | HqDiscordChannelView | null = setting.held.channel;
+  const held: (HqChannelView & { readonly approval?: TaskApproval }) | null = setting.held.channel;
   const form =
     choices === undefined
       ? ({ kind: "type", invite: null } as const)

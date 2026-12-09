@@ -1,4 +1,4 @@
-next: OP141
+next: OP142
 
 - OP67 — A birth deletion sends its own id, follows its HQ navigation outcome and presents an unconfirmed-setup warning once before acknowledging it, staying ended afterward; breaks: an accepted start is mistaken for completion, another deletion is followed, the warning repeats, or an acknowledged deletion reopens
 - OP1 — A second retry press while its answer is pending sends no second write
@@ -108,4 +108,4 @@ next: OP141
 - OP138 — Save records the first Checked mode hint only after HQ confirms the selected mode
 - OP139 — Let its Mate try again asks HQ's retry route of the application for that task once, and HQ's refusal of a reader who did not put it reads in the person's words; breaks: the press stops the failed task or retries another, or a colleague's refused press says only HQ's code
 - OP140 — Send back sends the person's note to the Draft's send-back route under the same request id on retry; breaks: the Mate gets other words, or the note twice
-- OP+1 — A Git production's release of chosen merges names their selection and sends HQ's ready preflight of that cut, never main's, and waits while the cut has none; breaks: a Git production's Board cannot leave a merged change in main, or a release of part of main goes out on main's preflight
+- OP141 — A Git production's release of chosen merges names their selection and sends HQ's ready preflight of that cut, never main's, and waits while the cut has none; breaks: a Git production's Board cannot leave a merged change in main, or a release of part of main goes out on main's preflight

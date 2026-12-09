@@ -77,6 +77,9 @@ import {
   type WaitsOn,
 } from "../board/taskLife.logic";
 
+/** A Work ask HQ makes of the reader, by the press that answers it. */
+type WorkAskKind = keyof typeof WORK_ASK_PRESSES;
+
 /** How many tasks Done shows until the rest are asked for, and Merged and Live at least; HQ answers more. */
 export const RECENT_SHOWN = 5;
 
@@ -299,7 +302,7 @@ export interface BoardRow {
    * HQ's Work ask of the reader on the task itself, before any change (`retry`: let its Mate try
    * a failed run again); absent: it asks nothing of them.
    */
-  readonly need?: keyof typeof WORK_ASK_PRESSES | undefined;
+  readonly need?: WorkAskKind | undefined;
   /** Its brief, as its Mate gets it; `null` where HQ answered none. */
   readonly brief: string | null;
   /** What its Mate said it did once it was done, for everyone; `null`: it said nothing, or not yet. */
@@ -445,7 +448,7 @@ export interface BoardContext {
   readonly answers?: ReadonlyArray<BoardWait> | undefined;
   readonly waitingTasks?: ReadonlySet<string> | undefined;
   /** HQ's Work asks of the reader, by Work key (`workAsksOf`): a task's is its own Work's key's. */
-  readonly asks?: ReadonlyMap<string, { readonly kind: keyof typeof WORK_ASK_PRESSES }> | undefined;
+  readonly asks?: ReadonlyMap<string, { readonly kind: WorkAskKind }> | undefined;
   /** What every surface calls a person, by their Zerops user id. */
   readonly personName?: (userId: string) => string | undefined;
   /** A Mate the reader's list holds, by its project: its name; `undefined` where it holds none. */
