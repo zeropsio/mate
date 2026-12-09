@@ -58,7 +58,7 @@ const work = (number: number, process: WorkProcess | null): ConversationWork => 
 });
 
 // witness: packages/client-runtime/src/zerops/work/openWorks.ts | const ROW_FROM = 2; → const ROW_FROM = 1;
-it("WSA+1: The row of open works above the composer stands only where the conversation holds two or more works short of Live, in the conversation's order; breaks: one open work, or one beside a Live work, draws the row", () => {
+it("WSA165: The row of open works above the composer stands only where the conversation holds two or more works short of Live, in the conversation's order; breaks: one open work, or one beside a Live work, draws the row", () => {
   const rows = [
     { works: [work(2, checking), work(3, drafted)], numbers: [2, 3] },
     { works: [work(3, drafted)], numbers: [] },

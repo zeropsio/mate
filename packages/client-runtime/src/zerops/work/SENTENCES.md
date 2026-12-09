@@ -1,4 +1,4 @@
-next: WSA165
+next: WSA166
 
 - WSA144 — A work's sheet offers What changed once, as its own section: the steps it stands, drawn from the card's, carry no What changed press, and every other press stays; breaks: the sheet shows a What changed link a few lines above its What changed section
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
@@ -127,4 +127,4 @@ next: WSA165
 - WSA162 — A change's move is held by the reader where HQ waits on them, else by whom HQ names next — the reader where it names them among others — else by its Mate, never by its author where HQ named nobody; breaks: a Board row leads with the author's face over a Draft its Mate is still building, or with a colleague's face where the move is the reader's
 - WSA163 — An accepted Draft whose HQ Work state is still making stands In progress on its card while its check runs, at the stop HQ's Work state lights, as its Board row does; breaks: the card reads In review over a Board row that stands in In progress
 - WSA164 — A change's token, which its reply's #N, its Draft's link, its card and its side-panel tab all wear, stands at the stop HQ's Work state lights, failed where HQ's Work lists a failure, and with no title and no stop lit before HQ answers; breaks: a reply's #N wears In progress ink while its check has failed, or names "Change #2" beside its own #2
-- WSA+1 — The row of open works above the composer stands only where the conversation holds two or more works short of Live, in the conversation's order; breaks: one open work, or one beside a Live work, draws the row
+- WSA165 — The row of open works above the composer stands only where the conversation holds two or more works short of Live, in the conversation's order; breaks: one open work, or one beside a Live work, draws the row

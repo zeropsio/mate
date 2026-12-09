@@ -4,7 +4,8 @@
  * the next waiting card out of view. Quiet while every waiting card is in view: the same place and
  * size, only its ink changes. Its press opens the list of what waits, newest first — who, the
  * work's title and the need word, the first marked — and a row goes to its card. Its parent places it across
- * the composer's width, just above it; it never changes the composer's height.
+ * the composer's width, just above it, in a line that may hold other parts beside it; it never
+ * changes the composer's height.
  */
 import type { ProcessMate } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
@@ -14,7 +15,7 @@ import {
 } from "@t3tools/client-runtime/zerops/work/waitingCards";
 import { WAITING_CARDS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
@@ -57,13 +58,21 @@ export function WaitingIndicator({
     [conversation, order, sides, waits],
   );
   const [open, setOpen] = useState(defaultOpen);
-  // The list hangs from the indicator's whole row, so it keeps to the composer's width.
-  const [row, setRow] = useState<HTMLDivElement | null>(null);
+  // The list hangs from the line the parent lays across the composer's width, not from the pill's
+  // own box, so it keeps to the composer's width whatever stands beside the pill on that line.
+  const [row, setRow] = useState<HTMLElement | null>(null);
+  const onIndicator = useCallback((node: HTMLDivElement | null) => {
+    setRow(node?.parentElement ?? null);
+  }, []);
   if (view === null) return null;
   const quiet = view.next === null;
   const Way = view.next?.way === "down" ? ChevronDownIcon : ChevronUpIcon;
   return (
-    <div className="pointer-events-none flex justify-end" data-waiting-indicator="" ref={setRow}>
+    <div
+      className="pointer-events-none flex justify-end"
+      data-waiting-indicator=""
+      ref={onIndicator}
+    >
       <Popover onOpenChange={setOpen} open={open}>
         <Tooltip>
           <TooltipTrigger
