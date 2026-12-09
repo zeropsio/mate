@@ -150,8 +150,11 @@ export interface CrewRunPiece {
   readonly who: string;
   /** Its builder is at it now: the face works. */
   readonly busy: boolean;
-  /** Where it stands, in a word: "Building", "Review", "Added". */
-  readonly place: string;
+  /**
+   * Where it stands, in a word: "Building", "Review", "Added"; `null` on a proposed piece while its
+   * plan waits for Accept, where every piece is proposed and the card's line says so.
+   */
+  readonly place: string | null;
   /** What it waits for, or why it stopped, past its place; `null` where the place says it all. */
   readonly words: string | null;
   /**
@@ -579,6 +582,14 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     return { label, does: action.line, command: action.command };
   }
 
+  /** A piece's words; a proposed piece says no word while its plan waits for Accept. */
+  function pieceWords(piece: Placed, stopped: boolean): Pick<CrewRunPiece, "place" | "words"> {
+    const words = crewRunPieceWords(piece, crew!, mateName, input.nowMs, owner, stopped);
+    return waits?.kind === "plan" && piece.task.state === "proposed"
+      ? { ...words, place: null }
+      : words;
+  }
+
   /** Every piece as a row: what waits on this reader first, then by where it stands. */
   function pieceRows(stopped: boolean): ReadonlyArray<CrewRunPiece> {
     const order = (piece: Placed): number =>
@@ -607,7 +618,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
           title,
           who: piece.task.owner,
           busy: piece.kind === "builds",
-          ...crewRunPieceWords(piece, crew!, mateName, input.nowMs, owner, stopped),
+          ...pieceWords(piece, stopped),
           tone:
             piece.kind === "broke"
               ? "failed"

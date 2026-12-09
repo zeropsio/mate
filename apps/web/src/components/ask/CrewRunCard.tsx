@@ -352,9 +352,12 @@ export function PieceLine({
       builder === undefined ? undefined : (
         <MateFace size={16} state={piece.busy ? "working" : "idle"} tint={builder.tint} />
       ),
-    meta: (
-      <span className={piece.tone === null ? undefined : PLACE_INK[piece.tone]}>{piece.place}</span>
-    ),
+    meta:
+      piece.place === null ? undefined : (
+        <span className={piece.tone === null ? undefined : PLACE_INK[piece.tone]}>
+          {piece.place}
+        </span>
+      ),
     role: "listitem",
     size: "xs",
     title:
