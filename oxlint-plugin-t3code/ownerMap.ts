@@ -478,6 +478,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "HqScheduleView",
       "HqSlackChannels",
       "HqSlackView",
+      "HqSourceHealth",
       "HqTakeOverItem",
       "HqTakeOverStarted",
       "HqTaskLimitsView",

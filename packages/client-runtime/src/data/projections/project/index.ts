@@ -7,6 +7,7 @@
  */
 import type { RepoListEntry, RepoRole } from "@t3tools/shared/hqChanges";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
+import type { HqSourceHealth } from "@t3tools/shared/hqIntake";
 
 import type { HqOperation } from "../../../zerops/hq/client.ts";
 import type { HqAppDetailValue } from "../../families/hqAppDetail.ts";
@@ -18,6 +19,7 @@ import { listOfProjects, type ProjectListRead } from "./projectList.ts";
 import { offersOfProject, type ProjectOffersRead } from "./projectOffers.ts";
 import { setupOfProject } from "./projectSetup.ts";
 import { repositoryLinesOf, type RepositoryLinesRead } from "./repositoryLines.ts";
+import { intakeDownOfProject } from "./projectIntakeDown.ts";
 import { sitesOfApplication, type ProjectSitesRead } from "./projectSites.ts";
 import { applicationFlow, type ApplicationFlowKey } from "../applicationFlow.ts";
 import {
@@ -57,6 +59,14 @@ export const projectOffers: Projection<HqAppKey, ProjectOffersRead> = offersOfPr
 export const projectRelease: Projection<HqAppKey, ProjectReleaseRead> = releaseOfProject;
 /** The application's Stage, Production or deploy key setup HQ runs, or none (`project.setup`). */
 export const projectSetup: Projection<HqAppKey, HqOperation | null> = setupOfProject;
+/** A down GitHub issue source: since the attempt that took it down, and why, where HQ names it. */
+export interface ProjectIntakeDown {
+  readonly since: string;
+  readonly cause: HqSourceHealth["cause"];
+}
+/** Whether its GitHub issue source is down, since when and why (`project.intakeDown`). */
+export const projectIntakeDown: Projection<HqAppKey, ProjectIntakeDown | null> =
+  intakeDownOfProject;
 /** Each application whose next release HQ offers the reader, with its change count. */
 export const releaseOffers: Projection<
   string,

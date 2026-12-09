@@ -134,6 +134,20 @@ export const HqChannelView = Schema.Struct({
 export type HqChannelView = typeof HqChannelView.Type;
 
 /**
+ * A task source's health from its last delivery attempt (`SourceHealth`, mate-hq
+ * spec/protocol.md): `since` is the attempt that moved it to its state and cause, `cause` is
+ * `null` while `ok`.
+ */
+export const HqSourceHealth = Schema.Struct({
+  state: Schema.Literals(["ok", "down"]),
+  since: Schema.String,
+  cause: Schema.NullOr(
+    Schema.Literals(["bot-removed", "token-revoked", "channel-gone", "access-lost", "unreachable"]),
+  ),
+});
+export type HqSourceHealth = typeof HqSourceHealth.Type;
+
+/**
  * Discord (`/api/org/discord`, Owner/Admin): the organization connects a Discord application by its
  * id, public key and bot token (sealed). HQ registers `/mate` and answers Discord's interactions at
  * `interactionsUrl`; `inviteUrl` adds the bot to a server. Only a Discord user who linked their account to a

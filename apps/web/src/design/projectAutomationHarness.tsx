@@ -2841,6 +2841,7 @@ function SourceFormFor({ kind }: { readonly kind: SourceKind }) {
       ) : kind === "github" ? (
         <ul className="grid">
           <AppIntakeView
+            down={null}
             appId="tea-shop"
             choices={["acme/tea-shop"]}
             name="Tea Shop"

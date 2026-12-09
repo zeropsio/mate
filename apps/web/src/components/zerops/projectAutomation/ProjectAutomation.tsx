@@ -58,6 +58,7 @@ import { hqPlacementsAtom } from "~/state/zerops";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { orgMateRows, projectMates } from "@t3tools/client-runtime/data/projections/mate";
+import { projectIntakeDown } from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
 import { useAtomValue } from "@effect/atom-react";
 
@@ -261,6 +262,7 @@ function useAutomatedMatePool(groupId: string) {
 const WITHHELD = { state: "withheld" } as const;
 
 const NO_MATES = Atom.make<ReturnType<typeof projectMates.derive>>(undefined);
+const NO_INTAKE_DOWN = Atom.make<ReturnType<typeof projectIntakeDown.derive>>(null);
 
 /**
  * The pool: the project's automated Mates, as HQ places them, each with what it is on; and what
@@ -597,6 +599,12 @@ function AdminSources({
   const webhooks = useAppTaskSource("hqAppWebhooks", groupId);
   const schedules = useAppTaskSource("hqAppSchedules", groupId);
   const github = useGithubApp();
+  const orgId = useAccountOrgId();
+  const intakeDown = useProjection(
+    projectIntakeDown,
+    orgId === null ? null : { orgId, appId: groupId },
+    NO_INTAKE_DOWN,
+  );
   // The app GitHub tells Mate through about the intake's repository.
   const reaching = appReaching(
     github.read.setting.state === "known" ? github.read.setting.held : null,
@@ -655,6 +663,7 @@ function AdminSources({
             <AppIntakeView
               appId={groupId}
               choices={choices}
+              down={intakeDown}
               githubApp={githubApp}
               name={name}
               onSet={intake.set}

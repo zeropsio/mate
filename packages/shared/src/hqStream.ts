@@ -19,6 +19,7 @@ import {
 } from "./mateLink.ts";
 import { RecipeTierResponse } from "./hqRecipe.ts";
 import { HqDecision } from "./hqOffers.ts";
+import { HqSourceHealth } from "./hqIntake.ts";
 import { AppReadValue } from "./hqAppReads.ts";
 import { HqPullRequest } from "./hqGithub.ts";
 import {
@@ -650,6 +651,11 @@ export const HqNavigationIntake = Schema.Struct({
   waiting: Schema.Int,
   /** It takes a public repository's issues (`HqIntakeRequest.public`); absent: it does not. */
   public: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * The GitHub issue source's health from HQ's last comment attempt on an issue of `repo`; null
+   * before any attempt. Absent from an HQ that does not answer it yet.
+   */
+  health: Schema.optionalKey(Schema.NullOr(HqSourceHealth)),
 });
 export type HqNavigationIntake = typeof HqNavigationIntake.Type;
 

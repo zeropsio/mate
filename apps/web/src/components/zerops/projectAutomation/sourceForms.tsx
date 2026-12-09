@@ -10,6 +10,7 @@ import type {
   AppSetting,
   TaskSourceSettingValue,
 } from "@t3tools/client-runtime/data";
+import type { ProjectIntakeDown } from "@t3tools/client-runtime/data/projections/project";
 import type {
   HqChannelView,
   HqIntakeView,
@@ -37,10 +38,15 @@ import {
   pressWords,
   Problem,
   PublicChoice,
+  settingDay,
   TextField,
   working,
 } from "../../settings/automationParts";
-import { intakeAnswerLine, intakeLine } from "../../settings/automatedMatesSettings.logic";
+import {
+  intakeAnswerLine,
+  intakeLine,
+  sourceDownLine,
+} from "../../settings/automatedMatesSettings.logic";
 import {
   channelLine,
   scheduleLine,
@@ -55,6 +61,16 @@ type Controls<F extends AppSetting> = TaskSourceControls<F>;
 
 // ── GitHub issues ───────────────────────────────────────────────────────────────────────────
 
+/** A source's line where it is down; nothing while it delivers. */
+function SourceDownLine({ line }: { readonly line: string | null }) {
+  if (line === null) return null;
+  return (
+    <Text render={<p />} variant="error" data-zerops-source-health="down">
+      {line}
+    </Text>
+  );
+}
+
 /** One application's intake: where it takes tasks from, or the choice of where, from what is read. */
 export function AppIntakeView({
   appId,
@@ -67,6 +83,7 @@ export function AppIntakeView({
   onStop,
   onReadAgain,
   githubApp,
+  down,
 }: {
   readonly appId: string;
   readonly name: string;
@@ -78,6 +95,8 @@ export function AppIntakeView({
   readonly reposFailure?: string | undefined;
   readonly onReadAgain?: (() => void) | undefined;
   readonly read: AppIntakeRead;
+  /** Whether its GitHub issue source is down (`project.intakeDown`). */
+  readonly down: ProjectIntakeDown | null;
   /** `takesPublic`: it takes a public repository's issues too. */
   readonly onSet: (repo: string, label: string, takesPublic: boolean) => void;
   readonly onStop: () => void;
@@ -114,6 +133,7 @@ export function AppIntakeView({
               Stop taking tasks
             </Button>
           </div>
+          <SourceDownLine line={sourceDownLine(down, settingDay)} />
         </IntakeRoom>
       ) : !reposRead && reposFailure !== undefined ? (
         <IntakeRoom choice>

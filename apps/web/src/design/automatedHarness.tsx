@@ -162,6 +162,8 @@ const TAKING: AppIntakeRead = {
   action: { kind: "done", verb: "set" },
   answer: null,
 };
+/** HQ's last comment on one of its issues found the repository's access lost. */
+const DOWN = { since: "2026-12-08T10:00:00.000Z", cause: "access-lost" } as const;
 const PASTE: AppIntakeRead = {
   ...TAKING,
   answer: {
@@ -261,6 +263,7 @@ function Harness() {
             />
             <ul className="grid gap-4 px-3 pb-3 sm:px-4">
               <AppIntakeView
+                down={null}
                 appId="tea-shop"
                 choices={["acme/tea-shop"]}
                 name="Tea Shop"
@@ -270,6 +273,7 @@ function Harness() {
                 reposRead
               />
               <AppIntakeView
+                down={null}
                 appId="tea-shop-paste"
                 choices={["acme/tea-shop"]}
                 name="Tea Shop — set, to paste"
@@ -279,6 +283,7 @@ function Harness() {
                 reposRead
               />
               <AppIntakeView
+                down={null}
                 appId="tea-shop-made"
                 choices={["acme/tea-shop"]}
                 name="Tea Shop — set, webhook made"
@@ -288,6 +293,17 @@ function Harness() {
                 reposRead
               />
               <AppIntakeView
+                down={DOWN}
+                appId="tea-shop-down"
+                choices={["acme/tea-shop"]}
+                name="Tea Shop — set, down"
+                onSet={nothing}
+                onStop={nothing}
+                read={TAKING}
+                reposRead
+              />
+              <AppIntakeView
+                down={null}
                 appId="shop-front"
                 choices={[]}
                 name="Shop Front — its repositories not read"
@@ -299,6 +315,7 @@ function Harness() {
                 reposRead={false}
               />
               <AppIntakeView
+                down={null}
                 appId="notes"
                 choices={[]}
                 name="Notes — no GitHub mirror"

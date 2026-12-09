@@ -2,6 +2,7 @@
  * What Settings › Zerops › HQ says of automated Mates: the organization's API key — set or not,
  * never its value — and, per application, where its automated Mates take tasks from.
  */
+import type { ProjectIntakeDown } from "@t3tools/client-runtime/data/projections/project";
 import type { HqAiKeyView, HqIntakeView } from "@t3tools/shared/hqIntake";
 import type { HqNavigationIntake } from "@t3tools/shared/hqStream";
 
@@ -21,6 +22,28 @@ export function aiKeyLine(
 export function intakeLine(intake: Pick<HqNavigationIntake, "repo" | "label" | "public">): string {
   const line = `Takes issues labelled “${intake.label}” from ${intake.repo}`;
   return intake.public === true ? `${line}, a public repository` : line;
+}
+
+/** Why a source is down, as a sentence's tail; one place for every source's causes. */
+const HEALTH_CAUSE: Record<NonNullable<ProjectIntakeDown["cause"]>, string> = {
+  "access-lost": "Mate lost access to the repository",
+  "token-revoked": "Mate's token was revoked",
+  unreachable: "it was not reachable",
+  "bot-removed": "the bot was removed",
+  "channel-gone": "the channel is gone",
+};
+
+/**
+ * A down source as its settings say it, since when and why ("Down since Dec 8, 2026 — Mate lost
+ * access to the repository."); nothing while it delivers. The next delivered message clears it.
+ */
+export function sourceDownLine(
+  down: ProjectIntakeDown | null,
+  day: (iso: string) => string,
+): string | null {
+  if (down === null) return null;
+  const why = down.cause === null ? "" : ` — ${HEALTH_CAUSE[down.cause]}`;
+  return `Down since ${day(down.since)}${why}.`;
 }
 
 /**
