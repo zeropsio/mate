@@ -143,6 +143,7 @@ function overviewPlacesOf({
       places,
       putLivePrimary: false,
       read: "known",
+      soleMate: undefined,
     }),
   );
 }

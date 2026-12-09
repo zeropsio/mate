@@ -42,15 +42,15 @@ const PLACE_ADDRESSES_SHOWN = 2;
 /** The indent a Mate's work keeps under its Mate's head, past the head's mark. */
 const UNDER = "min-w-0 ps-8";
 /**
- * A block's address line stands under its head's words: past the small row's inset and mark (12 +
- * 20 px) and their gap (12 px), so the host starts where the title does.
- */
-/**
  * A block whose head opens its place lights as one, head and address line alike: its head is a
  * `band` row, leaving its ground to the block, which lights while the head is hovered or focused.
  */
 const BLOCK =
   "min-w-0 rounded-control transition-colors duration-150 ease-out-strong has-[[data-block-head]:hover]:bg-item-hover has-[[data-block-head]:focus-visible]:bg-item-hover motion-reduce:transition-none";
+/**
+ * A block's address line stands under its head's words: past the small row's inset and mark (12 +
+ * 20 px) and their gap (12 px), so the host starts where the title does.
+ */
 const ADDRESS_LINE =
   "-mt-1.5 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 ps-11 pe-3 pb-2.5 text-line";
 
@@ -72,6 +72,7 @@ export function OverviewPlaces({
   places,
   putLivePrimary,
   read,
+  soleMate,
 }: {
   /** The application's open Stage and Production addresses by place (`overviewAddresses`). */
   readonly addresses: Pick<ReturnType<typeof overviewAddresses>, "of">;
@@ -84,6 +85,11 @@ export function OverviewPlaces({
   readonly mates: number | undefined;
   /** Opens the Stage sheet, where HQ offers the reader Add a Stage (`project.offers.addStage`). */
   readonly onAddStage: (() => void) | undefined;
+  /**
+   * The project's one Mate, beside whose conversation its Stage and Production open as its Drafts
+   * do; none with several Mates, whose addresses open in the Mate browser over the app.
+   */
+  readonly soleMate: string | undefined;
   readonly onPutLive: (() => void) | undefined;
   readonly places: ReadonlyArray<SettingsPlaceRow>;
   readonly putLivePrimary: boolean;
@@ -93,9 +99,6 @@ export function OverviewPlaces({
     <Link params={{ groupId }} search={{ tab: "places" }} to="/group/$groupId/settings" />
   );
   const noStage = !places.some(({ kind }) => kind === "stage");
-  // A project with one Mate opens its Stage and Production beside that Mate's conversation, as its
-  // Drafts open; with several, no one Mate is theirs and they open in the Mate browser over the app.
-  const soleMate = dev?.length === 1 ? dev[0]?.projectId : undefined;
   return (
     <Card data-zerops-surface="overview-places" size="rows">
       {read === "reading" ? (

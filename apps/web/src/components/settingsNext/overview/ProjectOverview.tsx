@@ -216,6 +216,7 @@ export function ProjectOverview({
           groupId={groupId}
           mates={mateCount}
           onAddStage={addStage ? () => openAddStage(groupId) : undefined}
+          soleMate={members?.length === 1 ? (members[0]?.projectId ?? undefined) : undefined}
           onPutLive={canPutLive ? () => openPutLive(groupId) : undefined}
           places={placeRows}
           putLivePrimary={step === undefined && (mateCount ?? 0) > 0}
