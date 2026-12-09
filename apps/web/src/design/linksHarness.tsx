@@ -3,7 +3,8 @@
  * one, a pasted address on the web, a named link to the web, and a change of the person's group
  * in the Mate's words and as a bare address (opens its review) — in a sentence, before a full
  * stop, and on a line of their own; and words that only look like an address (a path, a longer
- * word) beside a real one.
+ * word) beside a real one. `?state=change-tokens` names five changes by their tokens in one
+ * sentence, in a list and in a heading, beside a plain line, in an answer's own type.
  *
  * Served by the dev server at `/design-links.html` (`?theme=dark`). Open it at 1786 × 1000; the
  * column is the conversation's (max-w-3xl) beside the owner's 435 px menu.
@@ -15,6 +16,7 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { changeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
 import { changeUrl, parseChangeUrl } from "@t3tools/shared/hqChanges";
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -22,6 +24,7 @@ import { createRoot } from "react-dom/client";
 import ChatMarkdown from "~/components/ChatMarkdown";
 import { ServiceBrowserScope } from "~/components/ServiceBrowserLink";
 import { InlineButton } from "~/components/ui/button";
+import { ChangeTokenView } from "~/components/zerops/ChangeToken";
 import { ZeropsOperationCard } from "~/components/zerops/ZeropsOperationCard";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { ReviewContext, type OpenReview } from "~/zerops/review";
@@ -177,6 +180,42 @@ function AddressAnswer({ state }: { state: string }) {
   );
 }
 
+/** Five open changes at their stops, as a Mate's answer names them. */
+const tokens = [
+  changeTokenFace(45, { state: "making", title: "Make the call button follow the pointer" }),
+  changeTokenFace(46, { state: "checked", title: "Markdown timing in long answers" }),
+  changeTokenFace(42, { state: "merged", title: "Guestbook entries keep their order" }),
+  changeTokenFace(43, { state: "notStarted", title: "Contact page" }),
+  changeTokenFace(44, { state: "live", title: "Footer links open in a new tab" }),
+].map((face) => (
+  <ChangeTokenView
+    face={face}
+    key={face.number}
+    onClick={() => console.info("open change", face.number)}
+  />
+));
+
+/** The tokens in an answer's prose; the markup is ChatMarkdown's, so its stylesheet applies. */
+function TokensAnswer() {
+  return (
+    <div className="min-w-0 flex-1 px-8 py-10">
+      <div className="chat-markdown mx-auto w-full max-w-3xl" data-variant="answer">
+        <p>A plain line of the answer, with no token in it, for the line's own height.</p>
+        <p>
+          The Preview now runs all five of your open changes ({tokens[0]}, {tokens[1]}, {tokens[2]},{" "}
+          {tokens[3]}, {tokens[4]}) on top of the current main.
+        </p>
+        <ul>
+          <li>{tokens[0]} moves the button with the pointer.</li>
+          <li>Then {tokens[2]}, which is already merged.</li>
+        </ul>
+        <h3>What {tokens[1]} changes</h3>
+        <p>It times each block once the answer settles.</p>
+      </div>
+    </div>
+  );
+}
+
 function Harness() {
   const state = new URLSearchParams(location.search).get("state") ?? "default";
   const [version, setVersion] = useState<number>();
@@ -189,7 +228,7 @@ function Harness() {
       <div className="w-[435px] shrink-0 border-e border-border bg-sidebar" />
       <ReviewContext value={openReview}>
         <div className="min-w-0 flex-1">
-          <AddressAnswer state={state} />
+          {state === "change-tokens" ? <TokensAnswer /> : <AddressAnswer state={state} />}
           {version === undefined ? null : (
             <p className="mx-auto max-w-3xl px-8" data-opened-version={version}>
               Opened change #{contactChange.number}, version {version}
