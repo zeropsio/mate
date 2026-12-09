@@ -5,7 +5,11 @@ export default {
     { id: "draft", label: "A Draft beside its conversation", shows: "target" },
     { id: "stage", label: "Switched to Stage in place", shows: "target" },
     { id: "production", label: "Production with its release", shows: "target" },
-    { id: "several-addresses", label: "A Stage answering at two addresses", shows: "target" },
+    {
+      id: "several-addresses",
+      label: "A Stage and a Draft answering at two addresses each",
+      shows: "target",
+    },
     { id: "over-app", label: "Full screen over the app", shows: "target" },
     { id: "empty-preview", label: "A link to an empty Preview", shows: "closed-address" },
     { id: "unknown-host", label: "An address outside the application", shows: "unknown-host" },

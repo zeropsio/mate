@@ -78,6 +78,11 @@ const production = address({
 const all = [draft, preview, finchPreview, stage, production];
 const twoAddresses = [
   draft,
+  address({
+    ...draft,
+    host: "apidev-2-3000.nextstore.example",
+    tab: `${draft.tab} · apidev-2-3000.nextstore.example`,
+  }),
   preview,
   { ...stage, tab: `${stage.tab} · ${stage.host}` },
   address({

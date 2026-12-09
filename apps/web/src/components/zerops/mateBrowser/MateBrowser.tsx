@@ -318,6 +318,7 @@ function AddressMenu({
       groupId={groupId}
       label={named ? version?.label : undefined}
       quiet={named}
+      several={(version?.addresses.length ?? 0) > 1}
     />
   );
   const words = shown.line.join(" · ");
@@ -364,7 +365,13 @@ function AddressMenu({
             }}
             title={address.line.join(" · ")}
           >
-            <AddressName address={address} groupId={groupId} label={each.label} quiet />
+            <AddressName
+              address={address}
+              groupId={groupId}
+              label={each.label}
+              quiet
+              several={each.addresses.length > 1}
+            />
             {address.host === shown.host ? <CheckIcon className="ms-auto" /> : null}
           </MenuItem>
         ))}
@@ -387,22 +394,32 @@ function DraftName({ change }: { readonly change: NonNullable<ReturnType<typeof 
 
 /**
  * An address as the bar names it: a Draft of the conversation's application by its change's token,
- * never its host; any other by its place's mark, its version's label where given, and its host.
+ * and by its host in the quiet ink only where its Draft answers at several; any other by its
+ * place's mark, its version's label where given, and its host.
  */
 function AddressName({
   address,
   groupId,
   label,
   quiet,
+  several,
 }: {
   readonly address: AppAddress;
   readonly groupId: string | undefined;
   readonly label: string | undefined;
   /** Its host in the quiet ink, after a label. */
   readonly quiet: boolean;
+  /** Its version answers at more than this address: its host tells them apart. */
+  readonly several: boolean;
 }) {
   const drafted = draftOf(address, groupId);
-  if (drafted !== undefined) return <DraftName change={drafted} />;
+  if (drafted !== undefined)
+    return (
+      <>
+        <DraftName change={drafted} />
+        {several ? <span className="truncate text-muted-foreground">{address.host}</span> : null}
+      </>
+    );
   return (
     <>
       <StopGlyph label={address.place} stop={PLACE_STOP[address.place]} />
