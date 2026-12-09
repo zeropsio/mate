@@ -1066,6 +1066,20 @@ function stageReads(
   return { files, baseline };
 }
 
+/**
+ * The command a stage's fingerprint names: the comparison base as `<comparison>`, and no path a
+ * single run makes for itself (lockfile policy's pnpm cache under its pid), so a verdict on the same
+ * inputs is the same key in every gate.
+ */
+export function stageCommand(stage: GateStage, comparison: string): GateStage {
+  const { PNPM_CONFIG_CACHE_DIR: _perRun, ...env } = stage.env ?? {};
+  return {
+    ...stage,
+    args: stage.args.map((arg) => (arg === comparison ? "<comparison>" : arg)),
+    ...(stage.env === undefined ? {} : { env }),
+  };
+}
+
 /** Each stage proves its own inputs, rather than invalidating every success on a lane edit. */
 function stageHashes(
   root: string,
@@ -1082,10 +1096,7 @@ function stageHashes(
     toolchain === undefined ? undefined : testStageInputs(root, inventory, cleanBlobs, toolchain);
   return Object.fromEntries(
     stages.flatMap((stage) => {
-      const command = {
-        ...stage,
-        args: stage.args.map((arg) => (arg === comparison ? "<comparison>" : arg)),
-      };
+      const command = stageCommand(stage, comparison);
       if (worktreeTestStages.has(stage.name)) {
         return testInputs === undefined
           ? []
@@ -1116,7 +1127,7 @@ function stageHashes(
   );
 }
 
-const sharedStageNames = new Set(["guard ledgers", "runtime cycle ratchet"]);
+const sharedStageNames = new Set(["guard ledgers", "runtime cycle ratchet", "lockfile policy"]);
 // A stage is reused only when its fingerprint covers every input its verdict reads; a stage whose
 // inputs the gate cannot name without repeating the stage always runs, and is never taken from or
 // written to the shared stage cache. The CI guard stages cost under 2 s together, less than naming

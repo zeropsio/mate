@@ -3,7 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { expect, it } from "vite-plus/test";
-import { buildGateGraph, selectGateSteps, stageInputSets } from "./gate-changed.ts";
+import { buildGateGraph, selectGateSteps, stageCommand, stageInputSets } from "./gate-changed.ts";
 import {
   canReuseStage,
   checkoutIndex,
@@ -316,5 +316,22 @@ it("GA53: A red check shows at most ten failures and names the log that holds th
   );
   expect(failureSummary(errors.join("\n"), "/tmp/stage.log")).toBe(
     [...errors.slice(0, 10), "+2 more in /tmp/stage.log"].join("\n"),
+  );
+});
+
+// witness: scripts/gate-changed.ts |     ...(stage.env === undefined ? {} : { env }), →     env: stage.env,
+it("GA57: A stage's fingerprint names its command without the paths one run makes for itself, so a lockfile policy that passed is reused while the lockfile and manifests match; breaks: every gate and landing runs the lockfile policy again", () => {
+  const policy = (cache: string, args: string[]) => ({
+    name: "lockfile policy",
+    command: "vp",
+    args,
+    env: { PNPM_CONFIG_TRUST_LOCKFILE: "false", PNPM_CONFIG_CACHE_DIR: cache },
+  });
+  const args = ["install", "--frozen-lockfile", "--lockfile-only", "--ignore-scripts"];
+  expect(stageCommand(policy("/tmp/mate-lock-policy-101", args), "base")).toEqual(
+    stageCommand(policy("/tmp/mate-lock-policy-202", args), "base"),
+  );
+  expect(stageCommand(policy("/tmp/mate-lock-policy-101", args), "base")).not.toEqual(
+    stageCommand(policy("/tmp/mate-lock-policy-101", ["install"]), "base"),
   );
 });
