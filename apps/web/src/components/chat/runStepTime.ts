@@ -26,24 +26,20 @@ export const STILL_RUNNING = "Running";
 /** What a call that never returned says once its run settled, where its time would be. */
 export const NO_RESULT = "No result";
 
-/**
- * What a command sent to the background says where its time would be, while
- * its job runs on past the turn: where it runs, never a clock nobody ticks.
- */
-const IN_THE_BACKGROUND = "In the background";
-
 /** A job whose session is gone before it reported: it never will. */
 const NO_REPORT = "Didn't report back";
 
 /** A job stopped before it finished. */
 const STOPPED = "Stopped";
 
-/** How long a step took; one still running says so, one that never returned says that. */
+/**
+ * How long a step took; one still running says so, one that never returned says that. A command
+ * whose job runs on in the background ticks its job's clock instead (`StepBubble`).
+ */
 export function stepTime(step: WorkStep): ReactNode {
   if (step.noResult === "closed") return NO_RESULT;
   if (step.noResult === "stale") return null;
   if (step.state === "running") return STILL_RUNNING;
-  if (step.background?.state === "running") return IN_THE_BACKGROUND;
   if (step.background?.state === "lost") return NO_REPORT;
   if (step.background?.state === "stopped") return STOPPED;
   if (!TIMED.has(step.kind) || step.endedAt === null) return null;

@@ -15,18 +15,24 @@ export function DidMark({ icon: Icon }: { readonly icon: LucideIcon }) {
 /**
  * A step's mark: its Mate's own face at work while it runs, its kind's once it is done (the
  * owner, 2026-10-12: "the active row should always have the mate avatar do the job, it should
- * change to the icon only after it's done") — the kind's arriving by a short fade.
+ * change to the icon only after it's done") — the kind's arriving by a short fade. A command whose
+ * job runs on in the background (`busy`) is no work of the Mate's hands: the spinner, until its
+ * job ends.
  */
 export function StepMark({
   icon,
   running,
+  busy = false,
 }: {
   readonly icon: LucideIcon;
   readonly running: boolean;
+  readonly busy?: boolean;
 }) {
   const ctx = use(TimelineRowCtx);
-  const [ran, setRan] = useState(running);
-  if (running && !ran) setRan(true);
+  const [ran, setRan] = useState(running || busy);
+  if ((running || busy) && !ran) setRan(true);
+  if (busy && !running)
+    return <Spinner aria-hidden="true" role="presentation" size="sm" tone="busy" />;
   if (running)
     return ctx.speaker.helper ? (
       <HelperFace />

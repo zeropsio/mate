@@ -90,7 +90,7 @@ it("CS17: An open request keeps its waiting helper in the tray below the answer 
     afterTurnWork: null,
     afterWorkHasRows: helpers != null,
   });
-  expect(rows.at(-1)).toMatchObject({ kind: "after-work", state: null });
+  expect(rows.at(-1)).toMatchObject({ kind: "after-work" });
 });
 
 // witness: apps/web/src/components/chat/conversationDock.logic.ts |     helperId: named.length === 1 ? (named[0]?.id ?? null) : null, →     helperId: (noteworthy[0] ?? named[0])?.id ?? null,
@@ -116,4 +116,18 @@ it("CS18: When helpers wait and fail together the tray names neither and opens t
     rowId: "tests",
     clock: null,
   });
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   const drawAfterWork = !input.isWorking && input.afterWorkHasRows === true; →   const drawAfterWork = !input.isWorking && (input.afterTurnWork != null || input.afterWorkHasRows === true);
+it("CS+2: After a turn the conversation's tray stands only for helpers still at work, never for the Mate's own background jobs, which stand on the run that sent them; breaks: a running job is said twice, on its run's card and again in a tray under it", () => {
+  const after = (afterWorkHasRows: boolean) =>
+    deriveMessagesTimelineRows({
+      timelineEntries: [],
+      activeTurnStartedAt: null,
+      isWorking: false,
+      afterTurnWork: "working",
+      afterWorkHasRows,
+    }).filter((row) => row.kind === "after-work");
+  expect(after(false)).toHaveLength(0);
+  expect(after(true)).toHaveLength(1);
 });

@@ -4097,8 +4097,6 @@ function ConversationView(props: ChatViewProps) {
   // turn is needed.
   const activeBackgroundLiveness =
     !isWorking && activeThread ? (activeThreadShell?.backgroundLiveness ?? null) : null;
-  // The row names the Mate's own jobs. Helpers have their own roster.
-  const activeBackgroundWork = activeThreadShell?.backgroundWork;
   // Which background jobs the server holds live: one it does not, unreported,
   // never will report — one judgement for the band and the run cards.
   const shellTaskIds = activeThreadShell?.backgroundTaskIds;
@@ -4544,7 +4542,6 @@ function ConversationView(props: ChatViewProps) {
         plan: activePlan ?? null,
         backgroundTasks,
         backgroundLiveness: afterTurnLiveness,
-        backgroundWork: activeBackgroundWork,
         liveJobs,
         // The server's own pause when it keeps one; the thread's last words otherwise.
         pause: limit.kind === "limited" ? { resetsAt: limit.resetsAt } : null,
@@ -4563,7 +4560,6 @@ function ConversationView(props: ChatViewProps) {
       activePlan,
       backgroundTasks,
       afterTurnLiveness,
-      activeBackgroundWork,
       limit,
     ],
   );

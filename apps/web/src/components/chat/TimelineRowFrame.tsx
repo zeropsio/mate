@@ -6,7 +6,7 @@ import {
   RUN_TRAY_SLICE_WHOLE,
   TEXT_EDGE,
 } from "./runTray";
-import { jobsLineStandsFolded } from "./backgroundLine.logic";
+import { jobsListStands } from "./backgroundLine.logic";
 import { runFoldOf, subscribeRunFolds } from "./runCard.logic";
 import { NO_MATE_LIMIT } from "@t3tools/client-runtime/data";
 import {
@@ -209,10 +209,13 @@ export const TimelineRowContent = memo(function TimelineRowContent({ row }: { ro
   const content = <TimelineRowBody row={row} />;
   const { arrivedAfter, standUpAsk, rooms, routeThreadKey } = use(TimelineRowCtx);
   const bare = useCardFolded(routeThreadKey, row.cardOver) && row.cardWhole !== true;
-  // A turn's own background jobs are part of its record: its card folded shows them only while a
-  // failure of theirs still stands (`jobsLineStandsFolded`), and takes no room otherwise.
+  // A turn's own background jobs are part of its record: its card opened says them on their
+  // commands, and folded lists them only while one runs or a failure of theirs still stands
+  // (`jobsListStands`); otherwise they take no room.
   const tucked =
-    bare && row.kind === "background" && row.id.startsWith("jobs:") && !jobsLineStandsFolded(row);
+    row.kind === "background" &&
+    row.id.startsWith("jobs:") &&
+    !jobsListStands(row, bare || row.cardOver === undefined ? "folded" : "open");
   const [entering] = useState(() => messageEnters(row, arrivedAfter));
   const [roomOpens] = useState(() => opensRoom(row) && rooms?.joinedInSight(row.id) === true);
   // Landed from the run's slot, it never rose in: drawn again, it still has arrived.
@@ -405,7 +408,7 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
       {row.kind === "work-line" ? <WorkLineTimelineRow row={row} /> : null}
       {row.kind === "record" ? <RecordTimelineRow row={row} /> : null}
       {row.kind === "working" ? <WorkingTimelineRow row={row} /> : null}
-      {row.kind === "after-work" ? <AfterWorkTimelineRow row={row} /> : null}
+      {row.kind === "after-work" ? <AfterWorkTimelineRow /> : null}
       {row.kind === "work" ? (
         <WorkGroupSection
           groupedEntries={row.groupedEntries}

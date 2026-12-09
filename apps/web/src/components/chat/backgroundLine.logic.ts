@@ -1,15 +1,15 @@
 /**
- * Background work as one quiet line (R3, run 9): what a turn sent to the
- * background, on its own card — what runs, what finished, what failed — and,
- * opened, each task once: a failure first, in its own word, with what it
- * reported. Nothing it opens says the line's own words again (R7: a finished
- * task opened onto its own title, or onto `Background command "…" completed`).
+ * Background work as the conversation draws it. Work no run owns, or that woke the run under it, is
+ * one quiet line (R3, run 9) — what runs, what finished, what failed — and, opened, each task once:
+ * a failure first, with what it reported; nothing it opens says the line's own words again (R7). A
+ * turn's own jobs are a list of steps on its card (`jobListOf`).
  *
- * Pure: the row hands its jobs or its tasks' entries here, and the line draws this.
+ * Pure: the row hands its jobs or its tasks' entries here, and the row draws this.
  */
 import { workEntryDisplayIndicatesToolFailure, type WorkLogEntry } from "../../session-logic";
 import { normalizeCompactToolLabel } from "@t3tools/client-runtime/work-log/presentation";
 import { taskReportWords, taskSaid, type BackgroundJob } from "~/zerops/runSteps/steps";
+import { formatWorkDuration } from "./conversation.logic";
 
 /** "lost": its session is gone and it never reported. */
 export type BackgroundState = "running" | "done" | "failed" | "stopped" | "lost";
@@ -54,7 +54,7 @@ export function reportsInline(report: string): boolean {
 }
 
 /** The word an item wears in the opened list. */
-export function backgroundItemWord(item: BackgroundItem): string {
+export function backgroundItemWord(item: Pick<BackgroundItem, "state">): string {
   return STATE_WORD[item.state];
 }
 
@@ -111,16 +111,7 @@ export function backgroundLineOf(
           ? `${items.length} ${noun} running`
           : `${items.length} ${noun}: ${counts.join(", ")}`,
     detail: null,
-    mark:
-      failed > 0
-        ? "failed"
-        : running > 0
-          ? "running"
-          : lost > 0
-            ? "lost"
-            : stopped === items.length
-              ? "stopped"
-              : "done",
+    mark: standingOf(items.map((item) => item.state)),
     failed: !quiet && failed > 0,
     single: false,
     // A failure first: it is what the person came to read.
@@ -136,28 +127,104 @@ export function backgroundSaid(line: Pick<BackgroundLineModel, "words" | "detail
   return line.detail === null ? line.words : `${line.words} · ${line.detail}`;
 }
 
-/**
- * Whether a turn's own background jobs (`jobs:` rows) draw their line over its card folded to
- * its line. They are part of how the run worked, as its commands are: the card opened ends on
- * them, and folded it shows only a failure of theirs that still stands. Drawn always, the line
- * stood between the Mate's name and its answer and read as the answer's first words.
- */
-export function jobsLineStandsFolded(row: {
-  readonly failed: number;
-  readonly quiet?: true | undefined;
-}): boolean {
-  return row.failed > 0 && row.quiet !== true;
+/** How many jobs a run's card lists straight: past this, they fold behind their count. */
+export const JOBS_LISTED = 3;
+
+/** One job as its row of the list: its mark, its plain name, its time at the right. */
+export interface JobRow {
+  readonly key: string;
+  readonly title: string;
+  readonly state: BackgroundState;
+  /** Running, the clock it ticks from; ended, how long it took; null where neither is known. */
+  readonly time: { readonly since: string } | { readonly took: string } | null;
+  /** What it reported past its title, under a failure only. */
+  readonly report: string | null;
+  /** Its failure still stands, in the failure ink: none once its run ended well (K9). */
+  readonly alarm: boolean;
 }
 
-/** The jobs a turn sent to the background, as the line's items. */
-export function jobItems(jobs: ReadonlyArray<BackgroundJob>): ReadonlyArray<BackgroundItem> {
-  return jobs.map((job) => ({
-    key: job.key,
-    title: capitalized(job.title),
-    state: job.state,
-    report: job.report,
-    mono: true,
-  }));
+/** The jobs a turn sent to the background, as its card lists them (`jobListOf`). */
+export interface JobListModel {
+  /** In the order they were sent: a job's state changes on its own row, which never moves. */
+  readonly rows: ReadonlyArray<JobRow>;
+  /**
+   * Past `JOBS_LISTED`: one row that marks how they stand and counts how many of them ended,
+   * "3/5", opening onto each.
+   */
+  readonly folded: {
+    readonly ended: number;
+    readonly total: number;
+    readonly mark: BackgroundState;
+    readonly alarm: boolean;
+  } | null;
+}
+
+/** How several stand, as one mark: a failure, then anything still running, else how they ended. */
+function standingOf(states: ReadonlyArray<BackgroundState>): BackgroundState {
+  if (states.includes("failed")) return "failed";
+  if (states.includes("running")) return "running";
+  if (states.includes("lost")) return "lost";
+  return states.every((state) => state === "stopped") ? "stopped" : "done";
+}
+
+/**
+ * A turn's background jobs as a list of steps: each a row with its mark, its name and its time,
+ * the state told by the mark, never by a word after the name. A failure stands in the failure ink
+ * with what it reported, unless its run ended well (`quiet`, K9). Past `JOBS_LISTED` they fold
+ * behind one row with their count.
+ */
+export function jobListOf(jobs: ReadonlyArray<BackgroundJob>, quiet = false): JobListModel {
+  const rows = jobs.map((job): JobRow => {
+    const took =
+      job.endedAt === null ? Number.NaN : Date.parse(job.endedAt) - Date.parse(job.startedAt);
+    return {
+      key: job.key,
+      title: capitalized(job.title),
+      state: job.state,
+      time:
+        job.state === "running"
+          ? { since: job.startedAt }
+          : Number.isFinite(took)
+            ? { took: formatWorkDuration(took) }
+            : null,
+      report: job.state === "failed" ? job.report : null,
+      alarm: !quiet && job.state === "failed",
+    };
+  });
+  return {
+    rows,
+    folded:
+      rows.length > JOBS_LISTED
+        ? {
+            ended: rows.filter((row) => row.state !== "running").length,
+            total: rows.length,
+            mark: standingOf(rows.map((row) => row.state)),
+            alarm: rows.some((row) => row.alarm),
+          }
+        : null,
+  };
+}
+
+/**
+ * Whether a turn's own background jobs (`jobs:` rows) stand as their list. Opened, its card's
+ * record says each job on the command that sent it, ticking there while it runs: the list would
+ * say them twice. Folded to its line, the card lists them while one runs or a failure of theirs
+ * still stands, and takes no room otherwise: a list drawn always stood between the Mate's name
+ * and its answer and read as the answer's first words.
+ */
+export function jobsListStands(
+  row: {
+    readonly jobs?: ReadonlyArray<BackgroundJob> | undefined;
+    readonly failed: number;
+    readonly quiet?: true | undefined;
+  },
+  card: "folded" | "open",
+): boolean {
+  if (card === "open") return false;
+  return (
+    (row.jobs?.some((job) => job.state === "running") ?? false) ||
+    (row.failed > 0 && row.quiet !== true)
+  );
 }
 
 /** Tasks that reported in, by task — the last word of each — as the line's items. */
@@ -177,9 +244,8 @@ export function taskItems(entries: ReadonlyArray<WorkLogEntry>): ReadonlyArray<B
 }
 
 /**
- * What a background row's line says: its jobs as they stand, its tasks, or the one helper the panel
- * says finished, with no report of its own here. The same facts title a card they woke
- * (`BackgroundOpener`).
+ * What a background row's line says: its tasks, or the one helper the panel says finished, with no
+ * report of its own here. The same facts title a card they woke (`BackgroundOpener`).
  */
 export function backgroundRowItems(row: {
   readonly key: string;
@@ -188,9 +254,7 @@ export function backgroundRowItems(row: {
   readonly lost?: number;
   readonly helpers: boolean;
   readonly title: string | null;
-  readonly jobs?: ReadonlyArray<BackgroundJob>;
 }): ReadonlyArray<BackgroundItem> {
-  if (row.jobs !== undefined) return jobItems(row.jobs);
   if (row.entries.length > 0) return taskItems(row.entries);
   return [
     {

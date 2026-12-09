@@ -34,6 +34,7 @@ import { TimelineRowCtx } from "./timelineContext";
 import { stepNowWords } from "~/zerops/runSteps/nowWords";
 import { stepOf, type StepKind, type StepPhrase, type WorkStep } from "~/zerops/runSteps/steps";
 import { stepTime } from "./runStepTime";
+import { ElapsedSince } from "./ConversationRows";
 import {
   ChatLineContext,
   InSlotContext,
@@ -240,7 +241,9 @@ export function StepBubble({
   const writeCalls = stepWriteCalls(step);
   const failure: Failure | null = step.state !== "failed" ? null : undone ? "undone" : "broken";
   const running = step.state === "running";
-  const time = stepTime(step);
+  // Its job runs on in the background: its row ticks the job's clock, the one place it ticks.
+  const job = step.background?.state === "running" ? step.background : null;
+  const time = job === null ? stepTime(step) : <ElapsedSince since={job.startedAt} />;
   const showsCode = script !== null && (!bare || step.codeLines > 1);
   // In the log its code is one line: a script of several, or a line that runs
   // past the row, opens onto the whole of it.
@@ -289,7 +292,7 @@ export function StepBubble({
         failure !== null ? (
           <FailedMark failure={failure} />
         ) : (
-          <StepMark icon={STEP_GLYPH[step.kind]} running={running} />
+          <StepMark busy={job !== null} icon={STEP_GLYPH[step.kind]} running={running} />
         )
       }
     >

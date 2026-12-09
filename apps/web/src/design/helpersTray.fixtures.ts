@@ -81,7 +81,6 @@ const tasks: DockModel["tasks"] = {
 function transcript(
   helpers: DockHelpersLine,
   isWorking: boolean,
-  afterJobs: DockModel["afterJobs"] = null,
 ): {
   readonly kind: "route";
   readonly route: { readonly path: "/conversation"; readonly entry: "/conversation" };
@@ -109,13 +108,12 @@ function transcript(
           isWorking,
           activeTurnStartedAt: isWorking ? turnStartedAt : null,
           runningTurnId: isWorking ? turnId : null,
-          afterTurnWork: afterJobs === null ? null : "working",
+          afterTurnWork: isWorking ? null : "working",
           working: {
             operations: [],
             helpers,
             tasks: isWorking ? tasks : null,
             background: null,
-            afterJobs,
             pause: null,
           },
         },
@@ -135,11 +133,8 @@ function transcript(
 
 export const helperTrayStates = {
   "helpers-running": transcript(running, true),
-  "helpers-after-turn": transcript({ ...waiting, failed: 1, names: [], helperId: null }, false, {
-    count: 2,
-    title: "Build the image",
-    startedAt: ago(60),
-  }),
+  "helpers-after-turn": transcript({ ...waiting, failed: 1, names: [], helperId: null }, false),
+  "helpers-working-after-turn": transcript(running, false),
   "helpers-waiting": transcript(waiting, false),
   "helpers-watched": transcript({ ...waiting, waitsOn: "Jonah" }, false),
   "helpers-many": transcript(

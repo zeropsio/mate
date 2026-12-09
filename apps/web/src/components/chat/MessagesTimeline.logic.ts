@@ -650,14 +650,12 @@ type MessagesTimelineRowBody =
     }
   | {
       /**
-       * Work that outlived the turn — a helper still at it, a watch loop: the
-       * Mate at work stays at the conversation's bottom, smaller, with a way
-       * to stop it, until the work ends.
+       * Helpers that outlived the turn: their line stays at the conversation's bottom until they
+       * end. The Mate's own jobs stand on their run's card (`jobs:`).
        */
       kind: "after-work";
       id: string;
       createdAt: string;
-      state: "working" | "monitoring" | null;
     }
   | {
       /** Work no run owns, drawn as it always was: a line of its own. */
@@ -3190,7 +3188,7 @@ export function deriveMessagesTimelineRows(input: {
   earlierFrom?: string | null;
   /** The server's word on work that outlived the turn, while it runs on. */
   afterTurnWork?: "working" | "monitoring" | null;
-  /** The dock has helpers or own jobs to show after the turn. */
+  /** The dock has helpers to show after the turn. */
   afterWorkHasRows?: boolean;
   /** A failure no run shows, at the conversation's end (`threadErrorNotice`). */
   endNotice?: ThreadEndNotice | null;
@@ -3234,9 +3232,7 @@ export function deriveMessagesTimelineRows(input: {
    */
   cache?: MessagesTimelineRowsCache;
 }): MessagesTimelineRow[] {
-  const afterTurnWork = input.afterTurnWork ?? null;
-  const drawAfterWork =
-    !input.isWorking && (afterTurnWork !== null || input.afterWorkHasRows === true);
+  const drawAfterWork = !input.isWorking && input.afterWorkHasRows === true;
   // Where the history import cut: a line at the conversation's top, never a step of the run it
   // was recorded in.
   const cut = input.timelineEntries.find(
@@ -4669,13 +4665,12 @@ export function deriveMessagesTimelineRows(input: {
   }
   placeCrewRuns(rows, cardRanges, input.crewRuns ?? []);
 
-  // The after-turn tray stands under the last answer while the conversation has work left.
+  // The after-turn tray stands under the last answer while helpers work on.
   if (drawAfterWork) {
     rows.push({
       kind: "after-work",
       id: "after-work",
       createdAt: rows.at(-1)?.createdAt ?? "",
-      state: afterTurnWork,
     });
   } else if (!input.isWorking && input.crewmate !== true) {
     // Nothing at work: a message sent to another Mate that has no answer yet is what it waits on.

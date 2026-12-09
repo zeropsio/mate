@@ -12,11 +12,7 @@ import {
   type RuntimeSubagent,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import { standupRunsOn, type ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
-import {
-  INERT_TASK_TYPES,
-  type BackgroundWork,
-  type OrchestrationThreadActivity,
-} from "@t3tools/contracts";
+import { INERT_TASK_TYPES, type OrchestrationThreadActivity } from "@t3tools/contracts";
 
 import type { ActivePlanState, TimelineEntry } from "../../session-logic";
 import { splitBatchDeploy, timelineEntryTurnId } from "./conversation.logic";
@@ -74,12 +70,6 @@ export interface DockModel {
     readonly running: number;
     readonly done: number;
     readonly failed: number;
-  } | null;
-  readonly afterJobs?: {
-    /** A truncated list from an older server may only name some jobs. */
-    readonly count: number | null;
-    readonly title: string | null;
-    readonly startedAt: string | null;
   } | null;
   readonly pause: { readonly resetsAt: string | null } | null;
   /**
@@ -448,34 +438,6 @@ export function helpersLineTone(
       : null;
 }
 
-function afterJobs(
-  work: BackgroundWork | undefined,
-  tasks: ReadonlyArray<DockBackgroundTask>,
-): Exclude<DockModel["afterJobs"], undefined> {
-  const items = work?.items.filter((item) => item.of === "mate") ?? [];
-  const count =
-    work === undefined
-      ? tasks.length
-      : work.helpers !== undefined
-        ? work.count - work.helpers
-        : work.items.length === work.count
-          ? items.length
-          : null;
-  if (count === 0 || (count === null && items.length === 0)) return null;
-  const firstItem = items[0];
-  const firstTask = tasks[0];
-  return {
-    count,
-    title: work === undefined ? (firstTask?.title ?? null) : (firstItem?.title ?? null),
-    startedAt:
-      work === undefined
-        ? (firstTask?.startedAt ?? null)
-        : firstItem === undefined
-          ? null
-          : new Date(firstItem.since).toISOString(),
-  };
-}
-
 export function deriveDock(input: {
   readonly timelineEntries: ReadonlyArray<TimelineEntry>;
   readonly isWorking: boolean;
@@ -490,8 +452,6 @@ export function deriveDock(input: {
   readonly backgroundTasks?: ReadonlyArray<DockBackgroundTask>;
   /** The server's word on work that outlived the turn. */
   readonly backgroundLiveness?: "working" | "monitoring" | null;
-  /** What that work is, by name, where the conversation's row names it. */
-  readonly backgroundWork?: BackgroundWork | undefined;
   /** The jobs the server holds live (`~/zerops/runSteps/liveJobs`): a running one it does not is lost. */
   readonly liveJobs?: LiveJobs | null;
   /** The thread is held by a usage limit: when it resets, if known. */
@@ -533,10 +493,6 @@ export function deriveDock(input: {
       helpers,
       tasks: null,
       background: null,
-      afterJobs: afterJobs(
-        input.backgroundWork,
-        backgroundTasks.filter((task) => task.state === "running"),
-      ),
       pause: null,
     };
   }

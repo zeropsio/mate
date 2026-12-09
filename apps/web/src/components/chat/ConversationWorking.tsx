@@ -35,6 +35,8 @@ import { useOperationCard } from "../zerops/operation/useOperationCard";
 import { useStandupReading } from "../../zerops/activity/useStandupReading";
 import { Button } from "../ui/button";
 import { Row } from "../ui/row";
+import { Spinner } from "../ui/spinner";
+import { StepGlyph } from "../zerops/primitives";
 import {
   formatWorkDuration,
   incidentsAtRest,
@@ -72,7 +74,6 @@ import { useHoldReading } from "./runCardContext";
 import { PlanSteps } from "./RunPlanSteps";
 import { drawerEase, stepHeight, type CarriedRow } from "./stepHeight";
 import { useEasedRoom } from "./runRoom";
-import { STOPPING_WORDS } from "../../zerops/conversationStop.logic";
 import { backgroundBand, TASK_TONE, type BandLine } from "./workingBands.logic";
 
 // ---------------------------------------------------------------------------
@@ -335,9 +336,17 @@ function HelpersLine({
       controlStays
       data-helpers-line=""
       lead={
-        tone === null || line.away ? null : (
-          <span aria-hidden="true">
-            <ToneDot tone={tone} />
+        // How they stand, as a mark: who needs a look in its dot, else the spinner while any
+        // works, the done check once all finished, and none while their Mate is away.
+        line.away ? null : (
+          <span aria-hidden="true" className="flex">
+            {tone !== null ? (
+              <ToneDot tone={tone} />
+            ) : line.done ? (
+              <StepGlyph state="done" />
+            ) : (
+              <Spinner role="presentation" size="sm" tone="busy" />
+            )}
           </span>
         )
       }
@@ -931,27 +940,36 @@ export function ConversationWorking({
 }
 
 /**
- * The conversation's tray after a turn, with the same helpers line and
- * one line of the Mate's own jobs.
+ * The conversation's tray after a turn: the helpers still at work, on the same line as while it
+ * ran. The Mate's own jobs stand on the run that sent them, and the Mate's face in the app bar and
+ * the menu, with the composer's Stop, say it still works: the tray says neither again.
  */
 export function ConversationAfterWork({
   speaker,
-  state,
   dock,
   threadRef,
   onOpenAgents,
-  stopping = false,
 }: {
   readonly speaker: ConversationSpeaker;
-  readonly state: "working" | "monitoring" | null;
-  /** A person's Stop is ending this work: it says so, never that the work goes on. */
-  readonly stopping?: boolean;
   readonly dock: DockModel | null;
   readonly threadRef: ScopedThreadRef | null;
   readonly onOpenAgents: () => void;
 }) {
   const helpers = dock?.helpers ?? null;
-  const jobs = dock?.afterJobs ?? null;
+  return helpers === null ? null : (
+    <HelpersTray speaker={speaker}>
+      <HelpersLine line={helpers} onOpenAgents={onOpenAgents} threadRef={threadRef} />
+    </HelpersTray>
+  );
+}
+
+function HelpersTray({
+  speaker,
+  children,
+}: {
+  readonly speaker: ConversationSpeaker;
+  readonly children: ReactNode;
+}) {
   // As what runs comes and goes, its height eases (`useEasedRoom`).
   const roomRef = useEasedRoom<HTMLElement>(true);
   // Its entrance plays once: the list puts a row back in the page as it moves it, which would
@@ -960,7 +978,7 @@ export function ConversationAfterWork({
   return (
     <section
       ref={roomRef}
-      aria-label={`${speaker.name} at work in the background`}
+      aria-label={`${speaker.name}'s helpers at work`}
       className={cn(
         RUN_TRAY_WHOLE,
         "@container/panel text-card-foreground",
@@ -971,37 +989,7 @@ export function ConversationAfterWork({
         if (event.target === event.currentTarget) setEntered(true);
       }}
     >
-      {state === null ? null : (
-        <Row
-          control={<TrayChevron opens={false} />}
-          controlStays
-          size="bar"
-          title={
-            <span className="text-muted-foreground">
-              {stopping ? STOPPING_WORDS : "Still working in the background"}
-            </span>
-          }
-        />
-      )}
-      {helpers === null ? null : (
-        <HelpersLine line={helpers} onOpenAgents={onOpenAgents} threadRef={threadRef} />
-      )}
-      {jobs === null ? null : (
-        <Row
-          control={<TrayChevron opens={false} />}
-          controlStays
-          meta={jobs.startedAt === null ? null : spanOf(jobs.startedAt, null)}
-          size="bar"
-          title={
-            <>
-              {jobs.count === null
-                ? "Jobs of its own"
-                : `${jobs.count} ${jobs.count === 1 ? "job" : "jobs"} of its own`}
-              {jobs.title ? ` · ${jobs.title}` : null}
-            </>
-          }
-        />
-      )}
+      {children}
     </section>
   );
 }

@@ -22,7 +22,7 @@ import THREE_DEV_SERVERS_RESULT from "../../../../packages/client-runtime/src/ze
 import { enrollmentRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 
-import { ConversationAfterWork, ConversationWorking } from "~/components/chat/ConversationWorking";
+import { ConversationWorking } from "~/components/chat/ConversationWorking";
 import type { ConversationSpeaker } from "~/components/chat/ConversationRows";
 import {
   activityCounts,
@@ -380,11 +380,6 @@ const SETTLED_DOCK: DockModel = {
       }),
     ),
   ],
-};
-
-const AFTER_DOCK: DockModel = {
-  ...EMPTY_DOCK,
-  afterJobs: { count: 1, title: "Watch the change's checks", startedAt: ago(95) },
 };
 
 const REPORT: OutcomeModel = {
@@ -1432,15 +1427,6 @@ function Harness() {
               />
             </Card>
           ))}
-        </State>
-        <State label="After the turn" note="One line for the Mate's own jobs.">
-          <ConversationAfterWork
-            dock={AFTER_DOCK}
-            onOpenAgents={() => undefined}
-            speaker={SPEAKER}
-            state="monitoring"
-            threadRef={null}
-          />
         </State>
         <ResultStates />
       </div>

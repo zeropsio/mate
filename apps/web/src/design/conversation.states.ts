@@ -1,6 +1,7 @@
 const helpers = [
   { id: "helpers-running", label: "A running helper alongside Tasks" },
-  { id: "helpers-after-turn", label: "Helpers and the Mate's own jobs after the turn" },
+  { id: "helpers-after-turn", label: "Helpers after the turn, one needing you, one failed" },
+  { id: "helpers-working-after-turn", label: "A helper still working after the turn" },
   { id: "helpers-waiting", label: "A helper waiting after the turn" },
   { id: "helpers-watched", label: "A colleague reading a helper's wait" },
   { id: "helpers-many", label: "Thirty helpers in one line" },

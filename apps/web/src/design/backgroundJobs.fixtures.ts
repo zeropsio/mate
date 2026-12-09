@@ -1,7 +1,6 @@
 import { MessageId, TurnId } from "@t3tools/contracts";
 import type { ComponentProps } from "react";
 import type { ConversationTranscript } from "~/components/chat/ConversationTranscript";
-import type { DockModel } from "~/components/chat/conversationDock.logic";
 import type { TimelineEntry, WorkLogEntry } from "~/session-logic";
 import { watchedConversation } from "./conversation.fixtures";
 
@@ -151,11 +150,7 @@ function conversation(jobs: ReadonlyArray<Job>): {
       "The badge now listens to the cart store, so the count changes as items go in. The checks run in the background; I'll say when they are through.",
     ),
   ].toSorted((left, right) => left.createdAt.localeCompare(right.createdAt));
-  const running = jobs.filter((job) => job.ended === undefined);
-  const afterJobs: DockModel["afterJobs"] =
-    running[0] === undefined
-      ? null
-      : { count: running.length, title: running[0].words, startedAt: ago(running[0].sent) };
+  const running = jobs.some((job) => job.ended === undefined);
   return {
     kind: "route",
     route: { path: "/conversation", entry: "/conversation" },
@@ -172,13 +167,12 @@ function conversation(jobs: ReadonlyArray<Job>): {
           isWorking: false,
           activeTurnStartedAt: null,
           runningTurnId: null,
-          afterTurnWork: afterJobs === null ? null : "working",
+          afterTurnWork: running ? "working" : null,
           working: {
             operations: [],
             helpers: null,
             tasks: null,
             background: null,
-            afterJobs,
             pause: null,
           },
         },

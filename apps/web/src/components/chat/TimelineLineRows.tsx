@@ -5,14 +5,9 @@ import { PublishedPage } from "./PublishedPage";
 import { ConversationAfterWork } from "./ConversationWorking";
 import { RunChat, RunLine } from "./RunChat";
 import { RUN_TRAY_SLICE, RUN_TRAY_WHOLE, RUN_LINE_BARE } from "./runTray";
-import { BackgroundLine } from "./RunBackgroundLine";
-import { backgroundLineOf, backgroundRowItems } from "./backgroundLine.logic";
-import {
-  TimelineNoticesCtx,
-  TimelineRowActivityCtx,
-  TimelineRowCtx,
-  TimelineWorkingCtx,
-} from "./timelineContext";
+import { BackgroundLine, JobList } from "./RunBackgroundLine";
+import { backgroundLineOf, backgroundRowItems, jobListOf } from "./backgroundLine.logic";
+import { TimelineNoticesCtx, TimelineRowCtx, TimelineWorkingCtx } from "./timelineContext";
 import { ErrorLine, EventLine, NoticeLine, Seam } from "./ConversationRows";
 import { TimelineEarlierSeam } from "./TimelineEarlierSeam";
 import { CrewReport } from "../ask/CrewReport";
@@ -80,22 +75,15 @@ export function WorkLineTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
   );
 }
 
-/** Work that outlived the turn: the Mate at work, smaller, until it ends. */
-export function AfterWorkTimelineRow({
-  row,
-}: {
-  row: Extract<TimelineRow, { kind: "after-work" }>;
-}) {
+/** Helpers that outlived the turn, under its answer until they end. */
+export function AfterWorkTimelineRow() {
   const ctx = use(TimelineRowCtx);
   const dock = use(TimelineWorkingCtx);
-  const { isStopping } = use(TimelineRowActivityCtx);
   return (
     <ConversationAfterWork
       dock={dock}
       onOpenAgents={ctx.onOpenAgents}
       speaker={ctx.speaker}
-      state={row.state}
-      stopping={isStopping === true}
       threadRef={ctx.threadRef}
     />
   );
@@ -112,15 +100,16 @@ export function RecordTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "
 }
 
 /**
- * Background work as one quiet line (`backgroundLine.logic`): what a settled
- * turn sent to the background, on its own card (`jobs:`), work that finished
- * outside any turn, or what woke the run under it.
+ * Background work (`backgroundLine.logic`): what a settled turn sent to the background, as a list
+ * of steps on its own card (`jobs:`); work that finished outside any turn, or what woke the run
+ * under it, as one quiet line.
  */
 export function BackgroundTimelineRow({
   row,
 }: {
   row: Extract<TimelineRow, { kind: "background" }>;
 }) {
+  if (row.jobs !== undefined) return <JobList list={jobListOf(row.jobs, row.quiet === true)} />;
   return (
     <BackgroundLine
       line={backgroundLineOf(
