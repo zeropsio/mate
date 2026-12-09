@@ -36,6 +36,8 @@ export interface FixProblem {
   readonly logName?: string | undefined;
   /** What the Mate is asked to do: "Find out why, fix it, and release again." */
   readonly ask: string;
+  /** The Draft it is of: the composer is aimed at it, and its turn names it (`aimComposer`). */
+  readonly about?: MessageAbout | undefined;
 }
 
 /** At most this many log lines go into the message; the rest stay in the log. */
@@ -122,8 +124,6 @@ export function useAskMateToFix(): (
     readonly branch?: string | undefined;
     /** The change's repository's address: of chats bound to its branch, its own is asked. */
     readonly repositoryUrl?: string | undefined;
-    /** The change it is about: the composer is aimed at it, and its turn names it (`aimComposer`). */
-    readonly about?: MessageAbout | undefined;
   },
 ) => void {
   const askMate = useAskMate();
@@ -135,7 +135,7 @@ export function useAskMateToFix(): (
         fixRequestPrompt(branch === undefined ? problem : { ...problem, branch }),
         {
           send: false,
-          about: options?.about,
+          about: problem.about,
           ...(branch === undefined ? {} : { branch, repositoryUrl: options?.repositoryUrl }),
         },
       );

@@ -901,11 +901,14 @@ function AskChangeMate({
     <Button
       className="max-w-40 wrap-anywhere whitespace-normal"
       onClick={() =>
-        askMateToFix(pull.mateProjectId, changeAskProblem(ask, item), {
-          branch: pull.branch,
-          repositoryUrl: pull.repositoryUrl,
-          about: { kind: "change", repo: pull.repository, number: pull.number },
-        })
+        askMateToFix(
+          pull.mateProjectId,
+          {
+            ...changeAskProblem(ask, item),
+            about: { kind: "change", repo: pull.repository, number: pull.number },
+          },
+          { branch: pull.branch, repositoryUrl: pull.repositoryUrl },
+        )
       }
       size="sm"
       variant="secondary"

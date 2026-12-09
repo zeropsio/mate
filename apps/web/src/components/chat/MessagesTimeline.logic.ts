@@ -2134,6 +2134,10 @@ function changeRefusalRow(
                   what: cause,
                   at: entry.createdAt,
                   ask: "Find out why, fix it, and try again.",
+                  // The Draft it was refused on: the fix's turn names it from its first second.
+                  ...(work === undefined
+                    ? {}
+                    : { about: { kind: "change", repo: work.repo, number: work.number } }),
                 },
               },
       },
