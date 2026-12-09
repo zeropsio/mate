@@ -69,6 +69,7 @@ const PERMISSION_WORDS: { readonly [R in Reason]: string } = {
   not_releaser: "You need more than Read access to production to release.",
   no_own_mate: "Only a person with a Mate of their own in this project takes its tasks.",
   task_not_queued: "This task is no longer waiting in the queue.",
+  task_for_other_mate: "This task was put for another Mate, so only that Mate takes it.",
   task_not_taken: "Nobody has this task taken now.",
   task_not_live: "This task is over.",
   not_task_taker: "Only the person who took this task does this.",

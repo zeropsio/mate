@@ -52,6 +52,7 @@ import {
   doneTaskPermission,
   dropNeedPermission,
   mateRecordPermission,
+  putTaskPermission,
   taskEditable,
   operateMatePermission,
   releaseTaskPermission,
@@ -887,6 +888,7 @@ it("SH16: A task still on the Board is offered Stop by an owner or admin, by the
     givenBack: false,
     protocol: 1,
     taker: { kind: "person", userId: "ben", mateProjectId: "mate-ben" },
+    forMate: null,
   });
   const who = [
     ["owner", boardMember("olga", "OWNER")],
@@ -938,6 +940,7 @@ it("SH17: Take is offered on a queued task only to a person with a Mate of their
     givenBack: false,
     protocol: 1,
     taker: null,
+    forMate: null,
   };
   const answer = (facts: PermissionFacts, task: BoardTask, mateProjectId?: string) => {
     const decision = takeTaskPermission(facts, task, mates, mateProjectId);
@@ -1129,6 +1132,7 @@ it("SH23: A held task's need is dropped by the person who put it or by an owner 
     givenBack: false,
     protocol: 1,
     taker: null,
+    forMate: null,
   });
   const who = [
     ["owner", boardMember("olga", "OWNER")],
@@ -1298,6 +1302,7 @@ it("SH37: The Board offers Edit on a person's put to its putter or an owner or a
     givenBack: false,
     protocol: 1,
     taker: null,
+    forMate: null,
     ...more,
   });
   const ana = boardMember("ana", "BASIC_USER");
@@ -1349,5 +1354,63 @@ it("SH53: HQ's answer to GET /api/mate/state is read with who asked for the Mate
     standupRequestedBy: "owner",
     standupPersona: persona,
     automated: true,
+  });
+});
+
+// witness: packages/shared/src/zeropsPermissions.ts | if (task.forMate !== null && !own.some → if (false && !own.some
+it("SH+1: Take of a task its put named a Mate for is offered only into that Mate, and a task named for nobody into any of the person's own; breaks: a person takes a task put for one Mate onto another of theirs, or a task for any Mate loses Take", () => {
+  const mates = [
+    { projectId: "mate-moss", ownerUserId: "ana", automated: false, boardProtocol: 5 },
+    { projectId: "mate-wren", ownerUserId: "ana", automated: false, boardProtocol: 5 },
+    { projectId: "mate-ben", ownerUserId: "ben", automated: false, boardProtocol: 5 },
+  ];
+  const queued = (forMate: string | null): BoardTask => ({
+    stored: "queued",
+    putBy: "ben",
+    givenBack: false,
+    protocol: 1,
+    taker: null,
+    forMate,
+  });
+  const answer = (facts: PermissionFacts, task: BoardTask, mateProjectId?: string) => {
+    const decision = takeTaskPermission(facts, task, mates, mateProjectId);
+    return decision.allow ? "allow" : decision.reason;
+  };
+  const ana = boardMember("ana", "BASIC_USER");
+  expect({
+    forMossIntoMoss: answer(ana, queued("mate-moss"), "mate-moss"),
+    forMossIntoWren: answer(ana, queued("mate-moss"), "mate-wren"),
+    forMossAny: answer(ana, queued("mate-moss")),
+    forBensAny: answer(ana, queued("mate-ben")),
+    forAnyIntoWren: answer(ana, queued(null), "mate-wren"),
+  }).toEqual({
+    forMossIntoMoss: "allow",
+    forMossIntoWren: "task_for_other_mate",
+    forMossAny: "allow",
+    forBensAny: "task_for_other_mate",
+    forAnyIntoWren: "allow",
+  });
+});
+
+// witness: packages/shared/src/zeropsPermissions.ts | const develops = appPermission(facts, "push_repo", projectIds); → const develops = appPermission(facts, "read_app", projectIds);
+it("SH+2: A Reader of an application puts no task on its Board, directly or from a conversation, while a Basic user of one of its projects does; breaks: a Reader is offered a put HQ refuses not_app_developer", () => {
+  const onProject = (roleCode: string): PermissionFacts => ({
+    member: { userId: "ana", roleCode, status: "ACTIVE" },
+    project: (projectId) => (projectId === "p-app" ? {} : undefined),
+  });
+  const answer = (facts: PermissionFacts, mateProjectId?: string) => {
+    const decision = putTaskPermission(facts, ["p-app", "mate-moss"], mateProjectId);
+    return decision.allow ? "allow" : decision.reason;
+  };
+  expect({
+    readerDirect: answer(onProject("READ_ONLY")),
+    readerFromChat: answer(onProject("READ_ONLY"), "mate-moss"),
+    basicDirect: answer(onProject("BASIC_USER")),
+    basicFromChat: answer(onProject("BASIC_USER"), "mate-moss"),
+  }).toEqual({
+    readerDirect: "not_app_developer",
+    readerFromChat: "not_app_developer",
+    basicDirect: "allow",
+    basicFromChat: "allow",
   });
 });

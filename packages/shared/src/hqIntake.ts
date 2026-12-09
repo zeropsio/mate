@@ -425,6 +425,13 @@ export const HqAppTask = Schema.Struct({
    * HQ that keeps none.
    */
   progress: Schema.optionalKey(KnownTaskProgress),
+  /**
+   * The Mate its put named to take it (`HqPutTaskRequest.forMate`), by project id; `null`: any Mate.
+   * Absent from an HQ that keeps none.
+   */
+  forMate: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** Whether its put made it urgent: in line before every task that is not. */
+  urgent: Schema.optionalKey(Schema.Boolean),
 });
 export type HqAppTask = typeof HqAppTask.Type;
 
@@ -461,6 +468,7 @@ export const boardTaskOf = (task: HqAppTask): BoardTask => ({
   givenBack: task.state === "queued" && task.mate !== null,
   protocol: task.source === undefined ? 1 : mateBoardProtocolOf(task.source),
   taker: task.taker ?? null,
+  forMate: task.forMate ?? null,
 });
 
 /**
@@ -498,6 +506,14 @@ export const HqPutTaskRequest = Schema.Struct({
    * adds it; a surface never names one.
    */
   requestId: Schema.optionalKey(TrimmedNonEmptyString),
+  /**
+   * The Mate placed in the application that takes it, by its project id; absent: any Mate. HQ hands
+   * it to no other automated Mate and lets no person take it onto another (`task_for_other_mate`);
+   * a Mate placed in no or another application is `mate_not_in_app`.
+   */
+  forMate: Schema.optionalKey(TrimmedNonEmptyString),
+  /** In line before every task that is not urgent; absent: by when it came in. */
+  urgent: Schema.optionalKey(Schema.Boolean),
 });
 export type HqPutTaskRequest = typeof HqPutTaskRequest.Type;
 

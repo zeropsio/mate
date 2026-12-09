@@ -51,6 +51,7 @@ const REASONS = [
   "not_releaser",
   "no_own_mate",
   "task_not_queued",
+  "task_for_other_mate",
   "task_not_taken",
   "task_not_live",
   "not_task_taker",
@@ -326,7 +327,8 @@ export function detachPermission(
  * person who put it, from a conversation or on the Board directly, by Zerops user id; `null` for
  * every other source), the least Board protocol a Mate reads its source at
  * (`mateBoardProtocolOf`), who has it, and whether a queued task was given back by a Mate that may
- * still hold it (`givenBack`: handed out, its link down, no other Mate on it yet).
+ * still hold it (`givenBack`: handed out, its link down, no other Mate on it yet), and the Mate its
+ * put named to take it (`forMate`; `null`: any Mate).
  */
 export interface BoardTask {
   readonly stored: string;
@@ -337,6 +339,7 @@ export interface BoardTask {
     | { readonly kind: "pool"; readonly mateProjectId: string }
     | { readonly kind: "person"; readonly userId: string; readonly mateProjectId: string }
     | null;
+  readonly forMate: string | null;
 }
 
 /**
@@ -371,16 +374,17 @@ const puts = (member: Member, task: BoardTask) =>
   task.putBy !== null && member.userId !== undefined && task.putBy === member.userId;
 
 /**
- * Putting work on an application's Board (`put_task`): whoever sees the application, directly on
- * its Board (`mateProjectId` absent) or from a conversation of one of its Mates.
+ * Putting work on an application's Board (`put_task`): whoever develops in the application (as a
+ * push to its repositories; never a Reader), directly on its Board (`mateProjectId` absent) or
+ * from a conversation of one of its Mates.
  */
 export function putTaskPermission(
   facts: PermissionFacts,
   projectIds: ReadonlyArray<string>,
   mateProjectId?: string,
 ): Decision {
-  const seen = appPermission(facts, "read_app", projectIds);
-  if (!seen.allow) return seen;
+  const develops = appPermission(facts, "push_repo", projectIds);
+  if (!develops.allow) return develops;
   return mateProjectId === undefined || projectIds.includes(mateProjectId)
     ? ALLOW
     : refuse("mate_not_in_app");
@@ -389,7 +393,8 @@ export function putTaskPermission(
 /**
  * Taking a queued task (`take_task`) for one of the person's own Mates in the application — one HQ
  * names them owner of, never an automated one, and only one whose server reads the task's source;
- * `mateProjectId` names the Mate, absent: any of theirs (whether the Board offers Take at all).
+ * of a task its put named a Mate for, only that Mate (`task_for_other_mate`). `mateProjectId` names
+ * the Mate, absent: any of theirs (whether the Board offers Take at all).
  */
 export function takeTaskPermission(
   facts: PermissionFacts,
@@ -399,7 +404,7 @@ export function takeTaskPermission(
 ): Decision {
   const member = activeMember(facts.member);
   if (member === undefined) return refuse("not_active_member");
-  const own = mates.some(
+  const own = mates.filter(
     (mate) =>
       !mate.automated &&
       mate.boardProtocol >= task.protocol &&
@@ -407,7 +412,9 @@ export function takeTaskPermission(
       mate.ownerUserId === member.userId &&
       (mateProjectId === undefined || mate.projectId === mateProjectId),
   );
-  if (!own) return refuse("no_own_mate");
+  if (own.length === 0) return refuse("no_own_mate");
+  if (task.forMate !== null && !own.some((mate) => mate.projectId === task.forMate))
+    return refuse("task_for_other_mate");
   return task.stored === "queued" ? ALLOW : refuse("task_not_queued");
 }
 
