@@ -338,6 +338,14 @@ function detail(
 
 const READ = detail();
 
+/** The open Drafts a change brought over before the Preview holds, by number, as their Work names them. */
+const HELD_TITLES = new Map([
+  [10, "Each plant shows its own watering note"],
+  [9, "Orders keep their gift message"],
+  [12, "The checkout test survives a slow network"],
+  [13, "The stock test holds on a busy build"],
+]);
+
 type ChangeKitStateEntry = {
   readonly id: `B-${string}` | "G-hint";
   readonly label: string;
@@ -535,6 +543,16 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
     id: "B-preview-not-yet-colleague",
     label: "Not on the Preview yet, colleague",
     answer: B.rebuildFailedReader,
+    cutover: true,
+  },
+  {
+    id: "B-preview-not-yet-holds",
+    label: "Brought over before the Preview, holding four Drafts, colleague",
+    answer: {
+      ...B.rebuildFailedReader,
+      next: { who: ["u-dana"], move: "accept" },
+      holds: [10, 9, 12, 13].map((number) => ({ number, admitted: "combined" as const })),
+    },
     cutover: true,
   },
   {
@@ -744,7 +762,7 @@ function kitWorkState(standing: HqChange["standing"]): HqWorkState {
   if (kind === undefined) return standing.draft === null ? "ended" : "making";
   if (kind === "merged") return "merged";
   if (kind === "dropped") return "ended";
-  return kind === "rebuilding" || kind === "rebuild-failed" ? "making" : "checked";
+  return "checked";
 }
 
 /**
@@ -803,6 +821,7 @@ export function ChangeKitState({
     id === "B-conflict-other" ||
     id === "B-newer-work-other" ||
     id === "B-preview-not-yet-colleague" ||
+    id === "B-preview-not-yet-holds" ||
     id === "B-mergeable" ||
     previewReplaced ||
     id === "B-version-running-reader"
@@ -859,13 +878,16 @@ export function ChangeKitState({
   const workPreview = (id === "B-first" || id === "B-built-while-working") && !showingBase;
   const previews = workPreview
     ? [{ ...B.previewWork, repo: KIT_LINK.repo, number: KIT_LINK.number }]
-    : !hasVersion || cutover
-      ? []
-      : [
-          previewReplaced
-            ? { ...B.previewVersion, number: KIT_LINK.number + 1, version: 1 }
-            : B.previewVersion,
-        ];
+    : id === "B-preview-not-yet-holds"
+      ? // The shared Preview runs another change's version now.
+        [{ ...B.previewVersion, number: KIT_LINK.number + 1, version: 1 }]
+      : !hasVersion || cutover
+        ? []
+        : [
+            previewReplaced
+              ? { ...B.previewVersion, number: KIT_LINK.number + 1, version: 1 }
+              : B.previewVersion,
+          ];
   const preview = reviewPreviewOf(KIT_LINK, previews);
   const { branch, ...record } = CHANGE;
   const value: ChangeMetadataResponse = {
@@ -1042,7 +1064,11 @@ export function ChangeKitState({
       }
       chatWorking={state.chatWorking}
       nameOf={(userId) => KIT_NAMES.get(userId)}
-      relatedChange={(number) => (layout.number === number ? layout : undefined)}
+      relatedChange={(number) => {
+        if (layout.number === number) return layout;
+        const held = HELD_TITLES.get(number);
+        return held === undefined ? undefined : { title: held };
+      }}
       onAskMate={answer?.title === undefined ? undefined : () => undefined}
       onViewBase={id === "B-blocked-base" ? setOpenedBase : noop}
       now={NOW}

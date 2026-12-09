@@ -4,7 +4,8 @@
  * in the Mate's words and as a bare address (opens its review) — in a sentence, before a full
  * stop, and on a line of their own; and words that only look like an address (a path, a longer
  * word) beside a real one. `?state=change-tokens` names five changes by their tokens in one
- * sentence, in a list and in a heading, beside a plain line, in an answer's own type.
+ * sentence, in a list and in a heading, beside a plain line, in an answer's own type;
+ * `?state=brought-over`, five changes brought over before the Preview existed.
  *
  * Served by the dev server at `/design-links.html` (`?theme=dark`). Open it at 1786 × 1000; the
  * column is the conversation's (max-w-3xl) beside the owner's 435 px menu.
@@ -220,6 +221,42 @@ function TokensAnswer() {
   );
 }
 
+/**
+ * Five changes brought over before the Preview existed, as a Mate's answer names them: HQ's Work
+ * lists each one's Preview failed (its standing is rebuild-failed), while each card stands it In
+ * review, not on the Preview yet; the token wears the card's verdict.
+ */
+const broughtOver = [
+  [42, "Each plant shows its own watering note"],
+  [43, "Orders keep their gift message"],
+  [44, "Bring the cart's totals together"],
+  [45, "The checkout test survives a slow network"],
+  [46, "The stock test holds on a busy build"],
+].map(([number, title]) => {
+  const work = { state: "checked", title: String(title), failed: ["preview"] } as const;
+  const face = changeTokenFace(Number(number), work, { tone: "busy" });
+  return (
+    <ChangeTokenView
+      face={face}
+      key={face.number}
+      onClick={() => console.info("open change", face.number)}
+    />
+  );
+});
+
+function BroughtOverAnswer() {
+  return (
+    <div className="min-w-0 flex-1 px-8 py-10">
+      <div className="chat-markdown mx-auto w-full max-w-3xl" data-variant="answer">
+        <p>
+          Five changes wait for their Accept: {broughtOver[0]}, {broughtOver[1]}, {broughtOver[2]},{" "}
+          {broughtOver[3]} and {broughtOver[4]}. They were made before the Preview existed.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function Harness() {
   const state = new URLSearchParams(location.search).get("state") ?? "default";
   const [version, setVersion] = useState<number>();
@@ -232,7 +269,13 @@ function Harness() {
       <div className="w-[435px] shrink-0 border-e border-border bg-sidebar" />
       <ReviewContext value={openReview}>
         <div className="min-w-0 flex-1">
-          {state === "change-tokens" ? <TokensAnswer /> : <AddressAnswer state={state} />}
+          {state === "change-tokens" ? (
+            <TokensAnswer />
+          ) : state === "brought-over" ? (
+            <BroughtOverAnswer />
+          ) : (
+            <AddressAnswer state={state} />
+          )}
           {version === undefined ? null : (
             <p className="mx-auto max-w-3xl px-8" data-opened-version={version}>
               Opened change #{contactChange.number}, version {version}
