@@ -1,4 +1,4 @@
-next: WSA172
+next: WSA174
 
 - WSA144 — A work's sheet offers its Description once, as its own section: the steps it stands, drawn from the card's, carry no Description press, and every other press stays; breaks: the sheet shows a Description link a few lines above its Description section
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
@@ -121,5 +121,5 @@ next: WSA172
 - WSA164 — A change's token, which its reply's #N, its Draft's link, its card and its side-panel tab all wear, stands at the stop HQ's Work state lights, failed only where its card stands failed, and with no title and no stop lit before HQ answers; breaks: a reply's #N wears In progress ink while its check has failed, a change brought over before the Preview existed wears a failed glyph in a reply while its sheet stands it In review, or names "Change #2" beside its own #2
 - WSA168 — A live change's step offers Open its site only where its host can open that site; breaks: the step shows Open its site and pressing it does nothing
 - WSA170 — A Draft whose check failed reads that its Mate is fixing it, its face at work and no press, while its Mate pushes to it again, whether or not it took the notice; breaks: the card says its Mate knows and is on it, or offers to ask it for the fix, while it is already pushing the fix
-- WSA+1 — A checked change's Merge step names who merges only where HQ names a person, and names nobody where HQ names a role in place of people; breaks: a colleague reads "Merge · a merger", plumbing that names no one they could ask
-- WSA+2 — An accepted change HQ never checked on the Preview, brought over before the Preview existed, stands for a colleague at its Check, not done, then at what holds it short of its merge; breaks: a colleague reads Accepted · Checked · Merge beside "Not on the Preview yet"
+- WSA172 — A checked change's Merge step names who merges only where HQ names a person, and names nobody where HQ names a role in place of people; breaks: a colleague reads "Merge · a merger", plumbing that names no one they could ask
+- WSA173 — An accepted change HQ never checked on the Preview, brought over before the Preview existed, stands for a colleague at its Check, not done, then at what holds it short of its merge; breaks: a colleague reads Accepted · Checked · Merge beside "Not on the Preview yet"

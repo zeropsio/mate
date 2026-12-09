@@ -904,7 +904,7 @@ it("WSA170: A Draft whose check failed reads that its Mate is fixing it, its fac
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |         ...(record.standing?.change?.kind === "rebuild-failed" ? { checkNotPassed: true } : {}), →         ...(record.standing?.change?.kind === "rebuilding" ? { checkNotPassed: true } : {}),
-it('WSA+2: An accepted change HQ never checked on the Preview, brought over before the Preview existed, stands for a colleague at its Check, not done, then at what holds it short of its merge; breaks: a colleague reads Accepted · Checked · Merge beside "Not on the Preview yet"', () => {
+it('WSA173: An accepted change HQ never checked on the Preview, brought over before the Preview existed, stands for a colleague at its Check, not done, then at what holds it short of its merge; breaks: a colleague reads Accepted · Checked · Merge beside "Not on the Preview yet"', () => {
   // HQ asks a colleague nothing and names the author's Accept next.
   const change = {
     ...cutoverChangeLiterals.colleague,
