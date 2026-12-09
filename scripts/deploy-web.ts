@@ -133,10 +133,10 @@ async function main() {
   })();
 
   const api = async (method: string, path: string): Promise<Json> => {
-    const response = await fetch(API + path, {
-      method,
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    // The build idles the keep-alive connection for minutes; the API may have closed it by the
+    // next call (CI: fetch failed, write EPIPE). A failed connection is tried once more.
+    const call = () => fetch(API + path, { method, headers: { Authorization: `Bearer ${token}` } });
+    const response = await call().catch(call);
     if (!response.ok)
       fail(`${method} ${path}: ${response.status} ${(await response.text()).slice(0, 200)}`);
     return (await response.json()) as Json;
