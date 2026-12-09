@@ -879,6 +879,8 @@ const RELEASE_NOT_RUN = offer({
   reason:
     "Production runs only dakar · the merged changes are in firma, medusa and nextstore, which it does not run.",
 });
+/** No Production yet: HQ's gate is closed, and the reader may set Production up. */
+const RELEASE_NO_PRODUCTION = offer({ offered: false, onPutLive: () => undefined });
 const BUSY_TASKS = [...QUEUE, DATES, ROUNDING, SORT, IMAGES, GUIDES];
 
 /**
@@ -1348,6 +1350,11 @@ const STATES: ReadonlyArray<{
         "board-release-not-run",
         "Merges only in parts Production does not run: HQ's words in Release's place, naming the parts",
         RELEASE_NOT_RUN,
+      ],
+      [
+        "board-release-no-production",
+        "No Production yet: Put it live in Release's place, never HQ's closed gate in words",
+        RELEASE_NO_PRODUCTION,
       ],
     ] as const
   ).map(([id, title, release]) => ({

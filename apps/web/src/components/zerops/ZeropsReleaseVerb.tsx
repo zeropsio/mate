@@ -1,4 +1,5 @@
-import { useProjectRelease } from "~/zerops/projectDoor";
+import { useProjectOffers, useProjectRelease } from "~/zerops/projectDoor";
+import { useOpenPutLive } from "~/zerops/placeSheet";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useCallback, useMemo } from "react";
 import { flowVerbKey, flowVerbLabel } from "@t3tools/client-runtime/zerops";
@@ -16,6 +17,9 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
   const { pending } = useFlowVerbs();
   const openReview = useOpenReview();
   const release = useProjectRelease(groupId);
+  // HQ lets the reader set up the Production it lacks: what is merged has nowhere to go yet.
+  const { putLive } = useProjectOffers(groupId);
+  const openPutLive = useOpenPutLive();
   const carriedKeys = useAppWork(groupId || null).answer?.release.carries;
   const onReview = useCallback(
     (from: HTMLElement) => {
@@ -30,7 +34,8 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
   const inFlight = release.inFlight ?? standing?.inFlight ?? undefined;
   return {
     offered: release.offered,
-    reason: release.refused ? (release.says ?? undefined) : undefined,
+    // With no Production, Put it live says what HQ's closed gate would.
+    reason: release.refused && !putLive ? (release.says ?? undefined) : undefined,
     note: release.refused ? undefined : (release.says ?? undefined),
     releasing: inFlight !== undefined || pending.has(flowVerbKey({ kind: "release", groupId })),
     failed: release.failed ?? undefined,
@@ -40,6 +45,7 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
     inFlight,
     standing,
     onReview,
+    ...(putLive ? { onPutLive: () => openPutLive(groupId) } : {}),
   };
 }
 
@@ -101,4 +107,6 @@ export interface ReleaseOffer {
   readonly note?: string | undefined;
   /** Opens the release's review from what was pressed: nothing is tagged from a page (R1). */
   readonly onReview: (from: HTMLElement) => void;
+  /** No Production yet, and HQ lets the reader set it up: opens *Put it live*. */
+  readonly onPutLive?: (() => void) | undefined;
 }

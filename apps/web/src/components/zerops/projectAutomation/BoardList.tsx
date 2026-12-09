@@ -8,6 +8,7 @@
  * stop's lane; Needs you is the menu's list. The keyboard walks every row (↑ ↓ or j k): Enter opens
  * a task's panel or a change's review.
  */
+import { environmentDoorLabel } from "~/zerops/putLive.logic";
 import { changePressWords, flowVerbLabel, type LiveVersion } from "@t3tools/client-runtime/zerops";
 import {
   PLACE_STOP,
@@ -918,11 +919,19 @@ function AskChangeMate({
  * The next release as the Merged lane's heading offers it: a small quiet press with its tag
  * ("Release v0.4.2"), saying on hover what it puts live, or that it is on its way; either opens the
  * release's review. An offer, never a wait: it asks nothing of the reader. HQ's gate words stand
- * one line beside an open press (`note`) or in place of a closed one (`reason`), as HQ wrote them.
+ * one line beside an open press (`note`) or in place of a closed one (`reason`), as HQ wrote them;
+ * where there is no Production yet, Put it live stands in their place.
  */
 function ReleaseOfferPress({ offer }: { readonly offer: ReleaseOffer }) {
-  if (!offer.offered && !offer.releasing)
+  if (!offer.offered && !offer.releasing) {
+    if (offer.onPutLive !== undefined)
+      return (
+        <Button onClick={offer.onPutLive} size="xs" variant="ghost-muted">
+          {environmentDoorLabel("production", "")}
+        </Button>
+      );
     return offer.reason === undefined ? null : <ReleaseGateWords words={offer.reason} />;
+  }
   const words = offer.releasing
     ? { label: flowVerbLabel("release", true), sentence: undefined }
     : changePressWords("release", { tag: offer.tag, carries: offer.carries });
