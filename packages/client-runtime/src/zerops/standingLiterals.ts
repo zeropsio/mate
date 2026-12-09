@@ -122,6 +122,11 @@ export const standingLiterals = {
   sendingBehind: change({ kind: "sending", reason: "behind" }, reviewAndDrop, false),
   sendingDiverged: change({ kind: "sending", reason: "diverged" }, reviewAndDrop, false),
   conflictAuthor: change({ kind: "conflict" }, ["review", "ask-mate", "drop"], true),
+  conflictWith: change(
+    { kind: "conflict", with: { repo: "app", number: 12 } },
+    ["review", "ask-mate", "drop"],
+    true,
+  ),
   conflictWaiting: {
     ...change({ kind: "conflict", notice: "waiting" }, reviewAndDrop, false),
     next: { who: "mate", move: "merge-main" },

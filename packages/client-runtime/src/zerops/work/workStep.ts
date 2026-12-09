@@ -699,9 +699,15 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     if (ask === "ask-mate" || change?.kind === "conflict" || notMergedBecauseOfConflict) {
       const taken =
         (change?.kind === "conflict" || change?.kind === "not-merged") && change.notice === "taken";
+      const clashWith = change?.kind === "conflict" ? change.with?.number : undefined;
       return cell(
         "C8",
-        { taken, watcher: watcher || (!own && ask === undefined), owner: row.holderOwner },
+        {
+          taken,
+          watcher: watcher || (!own && ask === undefined),
+          owner: row.holderOwner,
+          ...(clashWith === undefined ? {} : { clashWith }),
+        },
         writesWith(taken ? undefined : write("ask-mate")),
       );
     }

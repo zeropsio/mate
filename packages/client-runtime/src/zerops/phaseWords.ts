@@ -376,6 +376,8 @@ interface CellEvidence {
   readonly taken?: boolean | undefined;
   readonly checksFailed?: boolean | undefined;
   readonly baseDropped?: boolean | undefined;
+  /** The merged change a conflicting change clashes with (HQ's `standing.change.with`). */
+  readonly clashWith?: number | undefined;
   readonly watcher?: boolean | undefined;
   readonly canMerge?: boolean | undefined;
   readonly canReconnect?: boolean | undefined;
@@ -513,15 +515,19 @@ export const WORK_CELLS = {
     reason === "diverged"
       ? failed("sending to GitHub", "GitHub’s branch has commits Mate didn’t make.")
       : running("sending to GitHub", "Mate brings GitHub in step before merging."),
-  C8: ({ mate, owner, taken, watcher }) =>
-    taken
-      ? running("clashes with main", `${mate} is bringing main in.`)
+  C8: ({ mate, owner, taken, watcher, clashWith }) => {
+    const clash = clashWith === undefined ? "main" : `#${String(clashWith)}`;
+    return taken
+      ? running(`clashes with ${clash}`, `${mate} is bringing main in.`)
       : quiet(
-          "clashes with main",
+          `clashes with ${clash}`,
           watcher
-            ? `It clashes with main. ${owner ?? "Its owner"} can ask ${mate} to bring main in.`
-            : `Main moved and clashes with it. Ask ${mate} to bring main in.`,
-        ),
+            ? `It clashes with ${clash}. ${owner ?? "Its owner"} can ask ${mate} to bring main in.`
+            : clashWith === undefined
+              ? `Main moved and clashes with it. Ask ${mate} to bring main in.`
+              : `${clash} merged into main and clashes with it. Ask ${mate} to bring main in.`,
+        );
+  },
   C9: ({ reason }) => failed("didn’t merge", reason ?? "It hasn’t merged."),
   C10: () =>
     failed(

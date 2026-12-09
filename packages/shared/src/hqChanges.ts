@@ -411,7 +411,17 @@ export const HqAcceptedChangeStanding = Schema.Union([
     kind: Schema.Literal("sending"),
     reason: Schema.Literals(["pending", "behind", "diverged"]),
   }),
-  Schema.Struct({ kind: Schema.Literal("conflict"), notice: Notice }),
+  Schema.Struct({
+    kind: Schema.Literal("conflict"),
+    notice: Notice,
+    /**
+     * The merged change whose landing commit on `main` first changed a conflicting path; `null`
+     * when that commit landed no change. Absent from an answer recorded before HQ said it.
+     */
+    with: Schema.optionalKey(
+      Schema.NullOr(Schema.Struct({ repo: RepoName, number: ChangeNumber })),
+    ),
+  }),
   Schema.Struct({ kind: Schema.Literal("rebuilding") }),
   Schema.Struct({ kind: Schema.Literal("rebuild-failed"), notice: Notice }),
   Schema.Struct({ kind: Schema.Literals(["base-dropped", "base-first", "newer-work"]) }),
