@@ -3,7 +3,6 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { GitCommandError } from "@t3tools/contracts";
-import * as GitVcsDriver from "./GitVcsDriver.ts";
 import { parseRemoteNames } from "../git/remoteRefs.ts";
 import {
   parseUpstreamRefByFirstSeparator,

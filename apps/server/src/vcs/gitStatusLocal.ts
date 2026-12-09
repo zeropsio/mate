@@ -1,7 +1,6 @@
 import * as Cache from "effect/Cache";
 import * as Effect from "effect/Effect";
 import { GitCommandError } from "@t3tools/contracts";
-import * as GitVcsDriver from "./GitVcsDriver.ts";
 import {
   gitCommandContext,
   isMissingGitCwdError,

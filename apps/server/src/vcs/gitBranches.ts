@@ -9,7 +9,7 @@ import type { GitRemotes } from "./gitRemotes.ts";
 
 /** Local branches: rename, switch to, create and list them. */
 export const makeGitBranches = (git: GitProcess & GitRemotes) => {
-  const { executeGit, path, remoteExists, resolveAvailableBranchName, runGitStdout } = git;
+  const { executeGit, resolveAvailableBranchName, runGitStdout } = git;
   const renameBranch: GitVcsDriver.GitVcsDriver["Service"]["renameBranch"] = Effect.fn(
     "renameBranch",
   )(function* (input) {

@@ -25,7 +25,6 @@ export const makeGitRemotes = Effect.fnUntraced(function* (git: GitProcess) {
   const {
     executeGit,
     normalizeRepositoryPathsCacheKey,
-    path,
     resolveRepositoryPaths,
     runGit,
     runGitStdout,

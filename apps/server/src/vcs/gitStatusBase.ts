@@ -1,5 +1,4 @@
 import * as Effect from "effect/Effect";
-import * as GitVcsDriver from "./GitVcsDriver.ts";
 import type { GitProcess } from "./gitProcess.ts";
 import type { GitRemotes } from "./gitRemotes.ts";
 import { DEFAULT_BASE_BRANCH_CANDIDATES } from "./gitDriverLimits.ts";

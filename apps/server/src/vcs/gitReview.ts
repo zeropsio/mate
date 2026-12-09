@@ -30,7 +30,6 @@ export const makeGitReview = (git: GitProcess & GitRemotes & GitStatus & GitRevi
     digest,
     executeGit,
     getReviewCommitDiff,
-    path,
     prepareReviewIndex,
     resolveBaseBranchForNoUpstream,
     resolveCurrentUpstream,
