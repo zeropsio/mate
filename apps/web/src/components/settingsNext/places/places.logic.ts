@@ -46,6 +46,8 @@ export interface SettingsPlaceRow {
   readonly text: string;
   readonly reason?: string | undefined;
   readonly version?: string | undefined;
+  /** What a Stage runs in words: its merged change's title, where known (`placeVersionLines`). */
+  readonly runs?: string | undefined;
   readonly since?: string | undefined;
   readonly previewUrl?: string | undefined;
   readonly brought?: string | undefined;
@@ -224,6 +226,9 @@ export function settingsPlaceRow(
           .filter(Boolean)
           .join(" · ") || undefined,
     version,
+    ...(version === undefined || line.addressVersion?.title === undefined
+      ? {}
+      : { runs: line.addressVersion.title }),
     since: version === undefined ? undefined : since,
     previewUrl:
       state === "running" ? firstAddress(line.addresses, { kind: "application" })?.url : undefined,

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { PHASE_WORDS, PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { ChevronRightIcon } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { ArrowUpRightIcon, ChevronRightIcon, LayersIcon, ServerIcon } from "lucide-react";
+import { Fragment, type ReactElement, type ReactNode } from "react";
 
 import type { AppAddress } from "@t3tools/client-runtime/zerops/placeAddresses";
 
@@ -18,37 +18,54 @@ import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 
 import { OverviewStandInRow } from "./Overview";
 import {
-  overviewDraftRow,
+  OVERVIEW_PLACE_WORDS,
+  overviewMateLine,
   overviewPreviewLine,
+  overviewPlaceWords,
+  overviewRuns,
   type overviewAddresses,
   type OverviewDevMate,
+  type OverviewDraft,
 } from "./overview.logic";
 
 const CHEVRON = <ChevronRightIcon aria-hidden="true" className="size-4" />;
+const OPENS = <ArrowUpRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />;
+// As Places marks a Mate's Preview (a runtime) and its Draft pool.
+const PREVIEW_MARK = <ServerIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />;
+const POOL_MARK = <LayersIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />;
 /** How many of a Stage's or the Production's open addresses its box lists before `n more`. */
 const PLACE_ADDRESSES_SHOWN = 2;
+/** The indent every row under its head keeps, past the head's mark. */
+const UNDER = "min-w-0 ps-8";
 
 /**
- * Where the project runs and every address a person opens there, once, by phase: Dev with each
- * Mate's open Drafts (opened in that Mate's browser) and its Preview as one quiet line, then each
- * place in the project's one order (`projectPlaces`), as Places draws its bands, with its open
- * addresses under it. A place's line opens it in Places; what a place costs is Places'.
+ * Where the project runs, seen from the Mates people work with: each Mate's work in Dev (its open
+ * Drafts with where each stands and its address, what else runs on its computer, its Preview with
+ * what it runs), then each Stage and the Production in the project's one order (`projectPlaces`)
+ * with its state in words and its open addresses; a Stage not added and a Production not live yet
+ * each offer the one action that adds it. A head opens its place in Places; cost is Places'.
  */
 export function OverviewPlaces({
   addresses,
   dev,
   groupId,
+  mates,
+  onAddStage,
   onOpenDraft,
   onPutLive,
   places,
   putLivePrimary,
   read,
 }: {
-  /** The application's open addresses by phase (`overviewAddresses`). */
-  readonly addresses: ReturnType<typeof overviewAddresses>;
-  /** What runs in Dev (`overviewDevLine`); none while the Mates are read. */
-  readonly dev: string | undefined;
+  /** The application's open Stage and Production addresses by place (`overviewAddresses`). */
+  readonly addresses: Pick<ReturnType<typeof overviewAddresses>, "of">;
+  /** Each Mate's work in Dev (`overviewDev`); none while the Mates are read. */
+  readonly dev: ReadonlyArray<OverviewDevMate> | undefined;
   readonly groupId: string;
+  /** How many Mates the project has; none while they are read. */
+  readonly mates: number | undefined;
+  /** Opens the Stage sheet, where the reader may add a Stage (`placesOffers`). */
+  readonly onAddStage: (() => void) | undefined;
   /** Opens a Dev address in its Mate's browser (Settings holds no conversation). */
   readonly onOpenDraft: (mateProjectId: string, url: string) => void;
   readonly onPutLive: (() => void) | undefined;
@@ -56,6 +73,10 @@ export function OverviewPlaces({
   readonly putLivePrimary: boolean;
   readonly read: "reading" | "known" | "unavailable";
 }) {
+  const placesLink = (
+    <Link params={{ groupId }} search={{ tab: "places" }} to="/group/$groupId/settings" />
+  );
+  const noStage = !places.some(({ kind }) => kind === "stage");
   return (
     <Card data-zerops-surface="overview-places" size="rows">
       {read === "reading" ? (
@@ -69,23 +90,40 @@ export function OverviewPlaces({
         <Row size="sm" title="Places are unavailable" />
       ) : (
         <>
-          <Row
-            data-overview-place="dev"
-            lead={<StopGlyph label={PHASE_WORDS.draft} stop={1} tone="own" />}
-            line={dev}
-            meta={CHEVRON}
-            pressable
-            render={
-              <Link params={{ groupId }} search={{ tab: "places" }} to="/group/$groupId/settings" />
-            }
-            size="sm"
-            title={PLACE_WORDS.dev}
-          />
-          {addresses.mates.map((mate) => (
-            <OverviewDevMateBlock key={mate.projectId} mate={mate} onOpen={onOpenDraft} />
-          ))}
+          {dev === undefined || dev.length === 0 ? (
+            <Row
+              data-overview-place="dev"
+              lead={<StopGlyph label={PLACE_WORDS.dev} stop={1} tone="own" />}
+              line={
+                mates === undefined
+                  ? undefined
+                  : mates === 0
+                    ? "No Mates yet"
+                    : dev === undefined
+                      ? undefined
+                      : overviewMateLine(0)
+              }
+              meta={CHEVRON}
+              pressable
+              render={placesLink}
+              size="sm"
+              title={PLACE_WORDS.dev}
+            />
+          ) : (
+            dev.map((mate) => (
+              <OverviewDevMateBlock
+                key={mate.projectId}
+                mate={mate}
+                onOpen={onOpenDraft}
+                placesLink={placesLink}
+              />
+            ))
+          )}
           {places.map((row) => (
             <Fragment key={row.id ?? row.kind}>
+              {row.kind === "production" && noStage ? (
+                <OverviewNoStage onAddStage={onAddStage} />
+              ) : null}
               <OverviewPlaceRow
                 groupId={groupId}
                 place={row}
@@ -112,13 +150,37 @@ export function OverviewPlaces({
               )}
             </Fragment>
           ))}
+          {noStage && !places.some(({ kind }) => kind === "production") ? (
+            <OverviewNoStage onAddStage={onAddStage} />
+          ) : null}
         </>
       )}
     </Card>
   );
 }
 
-/** A place's line: its phase mark, its version and date, and its standing unless it runs calm. */
+/** A Stage not added: what one gives, and the one action that adds it where the reader may. */
+function OverviewNoStage({ onAddStage }: { readonly onAddStage: (() => void) | undefined }) {
+  return (
+    <Row
+      control={
+        onAddStage === undefined ? undefined : (
+          <Button onClick={onAddStage} size="sm" variant="secondary">
+            Add a Stage…
+          </Button>
+        )
+      }
+      controlStays
+      data-overview-place="no-stage"
+      lead={<StopGlyph label={PLACE_WORDS.stage} stop={3} tone="muted" />}
+      line={OVERVIEW_PLACE_WORDS.noStage}
+      size="sm"
+      title={PLACE_WORDS.stage}
+    />
+  );
+}
+
+/** A place's head: its phase mark, its state in words, its release and since when. */
 function OverviewPlaceRow({
   groupId,
   place,
@@ -131,17 +193,17 @@ function OverviewPlaceRow({
   const production = place.kind === "production";
   const calm = place.state === "running";
   const failed = place.state === "failing";
-  // A calm Stage names the branch it delivers to; a calm Production its address, under it.
-  const calmLine = production ? undefined : place.git?.branch;
-  const line = calm ? calmLine : place.slot ? undefined : place.text;
+  const line = overviewPlaceWords(place);
   const door = putLive === undefined;
   const key = place.key;
-  const kind = place.slot ? place.text : place.version;
+  // A release names what Production runs; a Stage's commit is no word for a person.
+  const release = production && !place.slot ? place.version : undefined;
   return (
     <Row
-      badges={kind === undefined ? undefined : <Text variant="meta">{kind}</Text>}
+      badges={release === undefined ? undefined : <Text variant="meta">{release}</Text>}
       control={putLive}
       controlStays
+      data-overview-place={place.kind}
       lead={
         <StopGlyph
           label={production ? "Live" : "Merged"}
@@ -150,7 +212,7 @@ function OverviewPlaceRow({
         />
       }
       line={
-        line === undefined ? undefined : failed || place.tone === "warning" ? (
+        failed || place.tone === "warning" ? (
           <span className="inline-flex max-w-full items-center gap-1.5">
             <Dot tone={failed ? "danger" : "warning"} />
             <span className="truncate">{line}</span>
@@ -183,65 +245,125 @@ function OverviewPlaceRow({
   );
 }
 
-/** The indent every address under its phase's line keeps, past the phase mark. */
-const UNDER = "min-w-0 ps-8";
-
 /**
- * A Mate's open addresses in Dev under its name: each Draft as a row opening it in the Mate's
- * browser, then its Preview as one quiet line saying what runs there.
+ * A Mate's work in Dev: its head (its name and how many Drafts it has open, opening Places), then
+ * each open Draft with where it stands and its address, what else runs on its computer, and its
+ * Preview with what it runs. Each address opens in the Mate's browser.
  */
 function OverviewDevMateBlock({
   mate,
   onOpen,
+  placesLink,
 }: {
   readonly mate: OverviewDevMate;
   readonly onOpen: (mateProjectId: string, url: string) => void;
+  readonly placesLink: ReactElement;
 }) {
+  const open = (address: AppAddress) => () => onOpen(mate.projectId, address.url);
   return (
-    <div className={UNDER} data-overview-mate={mate.name}>
-      <Text className="block px-3 pt-1" variant="meta">
-        {mate.name}
-      </Text>
-      {mate.drafts.map((address) => {
-        const { title, badge, line } = overviewDraftRow(address);
-        return (
+    <div className="min-w-0" data-overview-mate={mate.name}>
+      <Row
+        badges={<Text variant="meta">{PLACE_WORDS.dev}</Text>}
+        data-overview-place="dev"
+        lead={<StopGlyph label={PLACE_WORDS.dev} stop={1} tone="own" />}
+        line={overviewMateLine(mate.drafts.length)}
+        meta={CHEVRON}
+        pressable
+        render={placesLink}
+        size="sm"
+        title={mate.name}
+      />
+      <div className={UNDER}>
+        {mate.drafts.map((draft) => (
+          <OverviewDraftRows draft={draft} key={draft.key} open={open} />
+        ))}
+        {mate.running.map((address) => (
           <Row
-            badges={badge === undefined ? undefined : <Text variant="meta">{badge}</Text>}
             data-overview-address="draft"
             key={address.key}
-            line={line}
+            lead={POOL_MARK}
+            line={address.host}
+            meta={OPENS}
             pressable
-            render={<button onClick={() => onOpen(mate.projectId, address.url)} type="button" />}
+            render={<button onClick={open(address)} type="button" />}
             size="sm"
-            title={title}
+            title={overviewRuns(address) || PLACE_WORDS.draft}
           />
-        );
-      })}
-      {mate.previews.length === 0 ? null : (
-        <div className="flex min-w-0 flex-wrap gap-x-3 px-1.5 pb-1">
-          {mate.previews.map((address) => (
-            <Button
-              className="min-w-0"
-              data-overview-address="preview"
-              key={address.key}
-              onClick={() => onOpen(mate.projectId, address.url)}
-              size="xs"
-              title={address.host}
-              variant="link"
-            >
-              <span className="truncate">{overviewPreviewLine(address, mate.previews.length)}</span>
-            </Button>
-          ))}
-        </div>
-      )}
+        ))}
+        {mate.previews.map((address) => (
+          <Row
+            data-overview-address="preview"
+            key={address.key}
+            lead={PREVIEW_MARK}
+            line={overviewPreviewLine(address)}
+            meta={OPENS}
+            pressable
+            render={<button onClick={open(address)} type="button" />}
+            size="sm"
+            title={PLACE_WORDS.preview}
+          />
+        ))}
+      </div>
     </div>
   );
 }
 
+/** An open Draft: its number in its stop's ink, its title, where it stands, and each address. */
+function OverviewDraftRows({
+  draft,
+  open,
+}: {
+  readonly draft: OverviewDraft;
+  readonly open: (address: AppAddress) => () => void;
+}) {
+  const [first, ...more] = draft.addresses;
+  const lead = <StopGlyph label={draft.word} stop={draft.stop} tone="own" waits={draft.waits} />;
+  const badge = <Text variant="meta">{`#${String(draft.number)}`}</Text>;
+  return (
+    <>
+      {first === undefined ? (
+        <Row
+          badges={badge}
+          data-overview-draft={draft.number}
+          lead={lead}
+          line={`${draft.word} · ${OVERVIEW_PLACE_WORDS.draftNotRunning}`}
+          size="sm"
+          title={draft.title}
+        />
+      ) : (
+        <Row
+          badges={badge}
+          data-overview-address="draft"
+          data-overview-draft={draft.number}
+          lead={lead}
+          line={`${draft.word} · ${first.host}`}
+          meta={OPENS}
+          pressable
+          render={<button onClick={open(first)} type="button" />}
+          size="sm"
+          title={draft.title}
+        />
+      )}
+      {more.map((address) => (
+        <Row
+          data-overview-address="draft"
+          key={address.key}
+          meta={OPENS}
+          pressable
+          render={<button onClick={open(address)} type="button" />}
+          size="sm"
+          title={address.host}
+        />
+      ))}
+    </>
+  );
+}
+
 /**
- * A Stage's or the Production's open addresses under its line, the first few, then `n more` to the
- * place's Addresses page. That page opens only where the reader's Zerops role reads the place's
- * project, as Places offers it (`PlaceInformation`); elsewhere every address is listed here.
+ * A Stage's or the Production's open addresses under its head, the first few, then `n more` to
+ * the place's Addresses page. That page opens only where the reader's Zerops role reads the place's
+ * project, as Places offers it (`PlaceInformation`); elsewhere every address is listed here. A
+ * place with none says so, with the way to add one where that page opens.
  */
 function OverviewPlaceAddresses({
   addresses,
@@ -253,8 +375,25 @@ function OverviewPlaceAddresses({
   readonly projectId: string | undefined;
 }) {
   const { read: opens } = useProjectCapabilities(projectId);
-  if (addresses.length === 0) return null;
   const link = opens ? more : undefined;
+  if (addresses.length === 0)
+    return (
+      <div className={UNDER}>
+        <Row
+          control={
+            link === undefined ? undefined : (
+              <Button render={<Link {...link} />} size="xs" variant="link">
+                {OVERVIEW_PLACE_WORDS.addAddress}
+              </Button>
+            )
+          }
+          controlStays
+          data-overview-address="none"
+          size="sm"
+          title={<Text variant="meta">{OVERVIEW_PLACE_WORDS.noAddress}</Text>}
+        />
+      </div>
+    );
   const shown = link === undefined ? addresses : addresses.slice(0, PLACE_ADDRESSES_SHOWN);
   const rest = addresses.length - shown.length;
   return (

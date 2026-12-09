@@ -21,9 +21,10 @@ import { OverviewPlaces } from "./OverviewPlaces";
 import type { AppAddress } from "@t3tools/client-runtime/zerops/placeAddresses";
 import {
   overviewAddresses,
-  overviewDevLine,
+  overviewDev,
   overviewMatesLine,
   overviewNextStep,
+  type OverviewDevMate,
 } from "./overview.logic";
 
 const {
@@ -102,23 +103,37 @@ const failure = {
 } as const;
 
 function overviewPlaces(...places: SettingsPlaceRow[]) {
-  return overviewPlacesWith(undefined, ...places);
-}
-
-function overviewPlacesWith(dev: string | undefined, ...places: SettingsPlaceRow[]) {
-  return overviewPlacesAt([], dev, ...places);
+  return overviewPlacesAt([], undefined, ...places);
 }
 
 function overviewPlacesAt(
   addresses: ReadonlyArray<AppAddress>,
-  dev: string | undefined,
+  dev: ReadonlyArray<OverviewDevMate> | undefined,
   ...places: SettingsPlaceRow[]
 ) {
+  return overviewPlacesOf({ addresses, dev, places });
+}
+
+function overviewPlacesOf({
+  addresses,
+  dev,
+  mates = 1,
+  onAddStage,
+  places,
+}: {
+  readonly addresses: ReadonlyArray<AppAddress>;
+  readonly dev: ReadonlyArray<OverviewDevMate> | undefined;
+  readonly mates?: number | undefined;
+  readonly onAddStage?: (() => void) | undefined;
+  readonly places: ReadonlyArray<SettingsPlaceRow>;
+}) {
   return inProject(
     createElement(OverviewPlaces, {
       addresses: overviewAddresses(addresses),
       dev,
       groupId,
+      mates,
+      onAddStage,
       onOpenDraft: () => {},
       onPutLive: undefined,
       places,
@@ -145,7 +160,7 @@ it("SNPA2: Overview marks a down place as failed and opens its Places row.", () 
   expect(html).toContain('href="/group/wizzard/settings?tab=places&amp;place=platform-project"');
 });
 
-// witness: apps/web/src/components/settingsNext/overview/OverviewPlaces.tsx | : place.text; → : place.reason;
+// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (place.state !== "running") return place.text; → if (place.state !== "running") return place.reason;
 it("SNPA3: Overview shows a failed deploy in the words of its Places card head.", () => {
   const place = settingsPlaceRow(
     { ...running, dot: "failed", trouble: true },
@@ -187,8 +202,8 @@ it("SNPA4: Overview shows a deploying Stage with its Places wording and phase ma
   expect(html).toContain('data-stop="3"');
 });
 
-// witness: apps/web/src/components/settingsNext/overview/OverviewPlaces.tsx | const calmLine = production ? undefined : place.git?.branch; → const calmLine = production ? place.text : place.git?.branch;
-it("SNPA5: Overview shows a running Production by its version and date alone.", () => {
+// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | return place.brought === undefined ? "Live" : `Live · ${place.brought}`; → return place.text;
+it("SNPA5: Overview shows a running Production as Live with its release and date, never its Places running word.", () => {
   const place = settingsPlaceRow(
     {
       ...running,
@@ -205,6 +220,7 @@ it("SNPA5: Overview shows a running Production by its version and date alone.", 
   const html = overviewPlaces(place);
   expect(html).toContain("v2.3.9");
   expect(html).toContain("Nov 25");
+  expect(html).toContain("Live");
   expect(place.text).not.toBe("");
   expect(html).not.toContain(place.text);
 });
@@ -252,15 +268,15 @@ it("SNPA16: An Overview step opens the named task or change sheet on its project
   }
 });
 
-// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (facts.openDrafts === undefined) return mates; → if (facts.openDrafts === undefined) return undefined;
-it("SNPA19: The Overview's Dev line names the project's Mates and its open Drafts, says no Draft is open only once they are read, opens Places and names no cost; breaks: Dev stays blank while its Drafts are read", () => {
-  expect(overviewDevLine({ mates: undefined, openDrafts: 1 })).toBeUndefined();
-  expect(overviewDevLine({ mates: 1, openDrafts: undefined })).toBe("1 Mate");
-  expect(overviewDevLine({ mates: 4, openDrafts: 0 })).toBe("4 Mates · no Draft open");
-  expect(overviewDevLine({ mates: 1, openDrafts: 1 })).toBe("1 Mate · 1 Draft open");
-  expect(overviewDevLine({ mates: 3, openDrafts: 2 })).toBe("3 Mates · 2 Drafts open");
-  const html = overviewPlacesWith("1 Mate · 1 Draft open");
-  expect(html).toContain("1 Mate · 1 Draft open");
+// witness: apps/web/src/components/settingsNext/overview/OverviewPlaces.tsx | : dev === undefined → : dev === null
+it("SNPA19: With no Mate's work to show, the Overview's Dev is one line opening Places: no Mates yet, or no Draft open once HQ's Drafts are read, never a cost; breaks: Dev says no Draft is open while its Drafts are read", () => {
+  const reading = overviewPlacesOf({ addresses: [], dev: undefined, mates: 2, places: [] });
+  expect(reading).not.toContain("No Draft open");
+  expect(overviewPlacesOf({ addresses: [], dev: [], mates: 0, places: [] })).toContain(
+    "No Mates yet",
+  );
+  const html = overviewPlacesOf({ addresses: [], dev: [], mates: 2, places: [] });
+  expect(html).toContain("No Draft open");
   expect(html).not.toContain("$");
   expect(html).toMatch(
     /<a\b[^>]*href="\/group\/wizzard\/settings\?tab=places"[^>]*data-overview-place="dev"|data-overview-place="dev"[^>]*href="\/group\/wizzard\/settings\?tab=places"/u,
@@ -345,7 +361,7 @@ const address = (
 });
 
 // witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (!address.open) continue; → if (address.answers === "unknown") continue;
-it("SNPA+1: The Overview lists every open address once by phase: under Dev each Mate's Drafts and its Preview as one quiet line saying what runs there, under each Stage and the Production its own open addresses, two and then n more to its Addresses page where the reader's Zerops role reads that place, else all of them; breaks: an address shows twice, under another phase or Mate, one that does not answer is offered, or n more opens a page the reader cannot read", () => {
+it("SNPA+1: The Overview lists every open address once by phase: under Dev each Mate's open Drafts by number and title with where each stands and its address (one with none says it is not running on an address), what else runs on its computer, then its Preview with what it runs; under each Stage and the Production its own open addresses, two and then n more to its Addresses page where the reader's Zerops role reads that place, else all of them; breaks: an address shows twice, under another phase or Mate, one that does not answer is offered, an open Draft is left out, or n more opens a page the reader cannot read", () => {
   const ann = { projectId: "mate-ann", name: "Ann" };
   const bo = { projectId: "mate-bo", name: "Bo" };
   const draft = address("ann-draft.zerops.app", {
@@ -371,6 +387,7 @@ it("SNPA+1: The Overview lists every open address once by phase: under Dev each 
     place: "draft",
     kind: "draft",
     mate: ann,
+    change: { repo: "weather", number: 3 },
     answers: "stopped",
     open: false,
     line: ["In progress", "Old page", "#3"],
@@ -385,15 +402,47 @@ it("SNPA+1: The Overview lists every open address once by phase: under Dev each 
   );
   const addresses = [draft, stopped, preview, run, ...production];
   const phased = overviewAddresses(addresses);
+  const work = [
+    {
+      change: { repo: "weather", number: 21 },
+      title: "Contact page",
+      state: "making",
+      ask: { kind: "accept" },
+    },
+    { change: { repo: "weather", number: 3 }, title: "Old page", state: "making", ask: null },
+    { change: null, title: "A task", state: "notStarted", ask: null },
+  ];
+  const dev = overviewDev({
+    mates: [ann, { projectId: "mate-cy", name: "Cy" }, bo],
+    drafts: [
+      { mateProjectId: "mate-ann", repo: "weather", number: 21 },
+      { mateProjectId: "mate-ann", repo: "weather", number: 3 },
+    ],
+    work,
+    addresses: phased.dev,
+  });
   expect(
-    phased.mates.map(({ name, drafts, previews }) => [
+    dev.map(({ name, drafts, running, previews }) => [
       name,
-      drafts.map(({ host }) => host),
+      drafts.map(({ number, word, addresses }) => [
+        number,
+        word,
+        addresses.map(({ host }) => host),
+      ]),
+      running.map(({ host }) => host),
       previews.map(({ host }) => host),
     ]),
   ).toEqual([
-    ["Ann", ["ann-draft.zerops.app"], ["ann-stage.zerops.app"]],
-    ["Bo", ["bo-run.zerops.app"], []],
+    [
+      "Ann",
+      [
+        [21, "Ready to accept", ["ann-draft.zerops.app"]],
+        [3, "In progress", []],
+      ],
+      [],
+      ["ann-stage.zerops.app"],
+    ],
+    ["Bo", [], ["bo-run.zerops.app"], []],
   ]);
   expect(
     phased.of({ kind: "production", projectId: "wizzard-production" }).map(({ host }) => host),
@@ -405,16 +454,18 @@ it("SNPA+1: The Overview lists every open address once by phase: under Dev each 
     { ...running, projectId: "wizzard-production" },
     { projectId: "wizzard-production", answer: { key: "wizzard-production", source: undefined } },
   );
-  const html = overviewPlacesAt(addresses, "2 Mates · 1 Draft open", place);
+  const html = overviewPlacesAt(addresses, dev, place);
   const count = (text: string) => html.split(text).length - 1;
   expect(count('data-overview-address="draft"')).toBe(2);
   expect(count('data-overview-address="preview"')).toBe(1);
   expect(count('data-overview-address="production"')).toBe(2);
-  expect(html).toContain("Contact page");
-  expect(html).toContain("Preview · Contact page · version 2 · accepted 3 h ago");
+  expect(html).toContain("Ready to accept · ann-draft.zerops.app");
+  expect(html).toContain("In progress · not running on an address now");
+  expect(html).toContain("Runs Contact page · version 2 · accepted 3 h ago · ann-stage.zerops.app");
   expect(html).toContain("1 more");
   expect(html).not.toContain("ann-old.zerops.app");
   expect(html).not.toContain("prod.zerops.app");
+  expect(html).not.toContain('data-overview-mate="Cy"');
   expect(html.indexOf('data-overview-mate="Ann"')).toBeLessThan(html.indexOf("shop.example"));
 
   // A Production whose project the reader's role does not read: its Addresses page would not
@@ -432,4 +483,50 @@ it("SNPA+1: The Overview lists every open address once by phase: under Dev each 
   );
   expect(hidden.split('data-overview-address="production"').length - 1).toBe(3);
   expect(hidden).not.toContain("more");
+});
+
+// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | return place.runs === undefined ? "Running what is merged" : `Running “${place.runs}”`; → return place.text;
+it("SNPA+2: The Overview says each Stage's and the Production's state in words, never a commit: a running Stage names the merged change it runs, a live Production what it brought; a place with no public address says so with Add one to its Addresses page, and a project without a Stage offers Add a Stage where the reader may; breaks: a Stage reads as its commit hash, a place without an address shows nothing, or Add a Stage shows where it cannot be added", () => {
+  const stageLine: PlaceLine = {
+    ...running,
+    kind: "stage",
+    name: "Stage",
+    projectId: "wizzard-production",
+    addressVersion: {
+      kind: "stage",
+      environmentId: undefined,
+      projectId: "wizzard-production",
+      label: "781fe2b",
+      title: "Weather dashboard",
+      line: ["Merged", "Weather dashboard", "781fe2b"],
+    },
+  };
+  const stage = settingsPlaceRow(stageLine, {
+    projectId: "wizzard-production",
+    answer: { key: "wizzard-production", source: undefined },
+  });
+  const html = overviewPlaces(stage);
+  expect(html).toContain("Running “Weather dashboard”");
+  expect(html).not.toContain("781fe2b");
+  expect(html).toContain("No public address yet");
+  expect(html).toContain("Add one");
+  expect(html).toContain("place=wizzard-production");
+  expect(html).not.toContain("Add a Stage");
+
+  const live = settingsPlaceRow(running, {
+    projectId: "platform-project",
+    brought: "Brought Weather dashboard",
+  });
+  const added = overviewPlacesOf({
+    addresses: [],
+    dev: [],
+    onAddStage: () => {},
+    places: [live],
+  });
+  expect(added).toContain("Live · Brought Weather dashboard");
+  expect(added).toContain("Add a Stage…");
+  expect(added.indexOf("Add a Stage…")).toBeLessThan(added.indexOf("Live · Brought"));
+  const notOffered = overviewPlacesOf({ addresses: [], dev: [], places: [live] });
+  expect(notOffered).toContain('data-overview-place="no-stage"');
+  expect(notOffered).not.toContain("Add a Stage…");
 });

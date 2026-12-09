@@ -531,10 +531,12 @@ shows the change the moment it lands.
   the detail and the Board (d_2d52cda9).
 - **Every version has its address.** Each version of a change a person can open has its own URL;
   with several Drafts open, each says what it builds on (d_4713c8a1).
-- **Every address has one home.** The project's Overview lists every open address once, by phase:
-  Dev with each Mate's Drafts and its Preview as one quiet line, then each Stage and the Production
-  with their own. Places manages addresses (domains, records, ports) and opens none that works; a
-  change opens only its Draft's site, and its Live step the Production.
+- **Every address has one home.** The project's Overview lists every open address once, by phase,
+  seen from the Mates: under each Mate its open Drafts (number, title, where each stands, its
+  address) and its Preview with what it runs, then each Stage and the Production with its state in
+  words and its own addresses, or the one action that adds a missing one. Places manages addresses
+  (domains, records, ports) and opens none that works; a change opens only its Draft's site, and
+  its Live step the Production.
 - **The Board** keeps its waiting box, draws no beads and no Mates lane, and its strip puts the
   title first (d_99f652f3).
 - **The menu.** A row says a Mate's state in words only, never with a lit icon; a Mate's own press

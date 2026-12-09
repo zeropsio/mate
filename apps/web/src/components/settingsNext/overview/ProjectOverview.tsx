@@ -19,7 +19,7 @@ import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useFixMates } from "~/zerops/fixMates";
 import { openSiteInPanel } from "~/zerops/openInMatePanel";
 import { useAskMateToFix } from "~/zerops/fixRequest";
-import { useOpenPutLive } from "~/zerops/placeSheet";
+import { useOpenAddStage, useOpenPutLive } from "~/zerops/placeSheet";
 import { UNREAD_REPOSITORIES, useProjectName, useProjectOffers } from "~/zerops/projectDoor";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -27,7 +27,7 @@ import { useOpenMate } from "~/zerops/useOpenMate";
 
 import { OpenOverviewWork, Overview, OverviewStepButton, type OverviewStep } from "./Overview";
 import { OverviewCostDoor, OverviewMatesDoor, OverviewPeopleDoor } from "./OverviewDoors";
-import { overviewAddresses, overviewDevLine, overviewNextStep } from "./overview.logic";
+import { overviewAddresses, overviewDev, overviewNextStep } from "./overview.logic";
 import { OverviewPlaces } from "./OverviewPlaces";
 
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
@@ -62,7 +62,7 @@ export function ProjectOverview({
   );
   const { people: access, openAccess } = useOverviewAccess(groupId, readRequests);
   const mateCount = members?.length;
-  const canPutLive = useProjectOffers(groupId).putLive;
+  const { putLive: canPutLive, addStage } = useProjectOffers(groupId);
   const openPutLive = useOpenPutLive();
   const askFix = useAskMateToFix();
   const failing = placeRows.find(({ problem }) => problem !== undefined);
@@ -168,6 +168,21 @@ export function ProjectOverview({
   const name = useProjectName(groupId);
   const { addresses } = useApplicationAddresses(groupId, application);
   const phased = useMemo(() => overviewAddresses(addresses), [addresses]);
+  const openChanges = detail.openChanges;
+  // Each Mate's work once its Mates and HQ's open Drafts are read.
+  const dev = useMemo(
+    () =>
+      members === undefined || openChanges === undefined
+        ? undefined
+        : overviewDev({
+            mates: members,
+            drafts: openChanges,
+            work: workRows.values(),
+            addresses: phased.dev,
+          }),
+    [members, openChanges, workRows, phased.dev],
+  );
+  const openAddStage = useOpenAddStage();
   const openMate = useOpenMate();
   // Settings holds no conversation: the Mate's opens, with its browser on the address.
   const openDraft = useCallback(
@@ -206,8 +221,10 @@ export function ProjectOverview({
       places={
         <OverviewPlaces
           addresses={phased}
-          dev={overviewDevLine({ mates: mateCount, openDrafts: detail.openChanges?.length })}
+          dev={dev}
           groupId={groupId}
+          mates={mateCount}
+          onAddStage={addStage ? () => openAddStage(groupId) : undefined}
           onOpenDraft={openDraft}
           onPutLive={canPutLive ? () => openPutLive(groupId) : undefined}
           places={placeRows}
