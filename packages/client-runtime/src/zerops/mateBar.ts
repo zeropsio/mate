@@ -11,6 +11,7 @@
 import type { CrewMemberKind, CrewTask, Crewmate, ThreadId } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { nextOnItsMate, type HqAppTask } from "@t3tools/shared/hqIntake";
+import { changeWorkKey } from "@t3tools/shared/hqWork";
 import type { HqWorkRow } from "@t3tools/shared/hqWork";
 
 import {
@@ -120,6 +121,11 @@ export interface MateBarInput {
    * and branches are never a row.
    */
   readonly openWork: ReadonlyArray<MateBarHqWork> | null;
+  /**
+   * The Drafts whose Mate is at work on them (`draftsAtWork`), by Work key: HQ's ask of the reader
+   * marks none of them until it stops, as their cards hold their Accepts.
+   */
+  readonly atWork?: Readonly<Record<string, unknown>> | undefined;
   /** Its builders' own pieces on their way to a Draft and those its open Drafts carry. */
   readonly builderWork: ReadonlyArray<MateBarBuilderPiece>;
   /** The Mate's crews in the order they were made; `null` until each one's feed is read. */
@@ -376,7 +382,8 @@ export function mateBar(input: MateBarInput): MateBar {
     const change = work.change;
     if (stop === undefined || change === null || work.mate !== mateProjectId) return [];
     const failed = work.failed.length > 0;
-    const waits = work.ask !== null;
+    const waits =
+      work.ask !== null && input.atWork?.[changeWorkKey(change.repo, change.number)] === undefined;
     const row = {
       key: keyOf(change),
       title: work.title,

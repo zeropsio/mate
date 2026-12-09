@@ -716,11 +716,22 @@ const draftsStage = (bar: MateBar, words: Readonly<Record<string, string>>, open
     ...(open ? { open: "mate" } : {}),
   });
 
+/**
+ * Two ready Drafts HQ asks the reader to accept: Lark is at work on #16 again (`draftsAtWork`), which
+ * marks no ask until it stops, as its card holds its Accept; #14 still asks.
+ */
+const AT_WORK_BAR: MateBar = { ...QUIET_BAR, inProgress: [HOURS_ROW, quiet(DATE_ROW)] };
+const AT_WORK_WORDS = {
+  [HOURS_ROW.key]: "Ready to accept",
+  [DATE_ROW.key]: "Lark is changing it",
+};
+
 export const appBarFixtures = {
   "p127-drafts": draftsStage(THREE_DRAFTS, DRAFTS_WORDS, false),
   "p128-drafts-list": draftsStage(THREE_DRAFTS, DRAFTS_WORDS, true),
   "p129-drafts-later": draftsStage(DRAFTS_LATER, DRAFTS_LATER_WORDS, false),
   "p130-drafts-later-list": draftsStage(DRAFTS_LATER, DRAFTS_LATER_WORDS, true),
+  "p131-draft-at-work-list": draftsStage(AT_WORK_BAR, AT_WORK_WORDS, true),
   "p110-wren-opens": wrenStage(WREN_OPENS),
   "p111-wren-tasks": wrenStage(WREN_TASKS),
   "p112-wren-hq": wrenStage(WREN_HQ),

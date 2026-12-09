@@ -20,6 +20,7 @@ import {
   unnamedStandingReader,
 } from "@t3tools/client-runtime/zerops";
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
+import type { DraftMark } from "@t3tools/client-runtime/data/projections/work";
 import type { ProcessWho } from "@t3tools/client-runtime/zerops/work/processSteps";
 
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
@@ -127,6 +128,8 @@ export function overviewSections(input: {
   readonly workRows?: WorkRows;
   /** HQ's open Work keys (`app-work` In progress and In review); none where HQ's Work is unread. */
   readonly listed?: ReadonlySet<string> | undefined;
+  /** The Drafts whose Mate is at work on them, with their cards' marks (`draftsAtWork`), by Work key. */
+  readonly atWork?: Readonly<Record<string, DraftMark>> | undefined;
 }) {
   const active = (input.changes ?? []).flatMap((pull) => {
     if (pull.merged) return [];
@@ -178,6 +181,32 @@ export function overviewSections(input: {
             : author === reader.userId
               ? "You"
               : (authorName ?? "The author");
+      // A Draft its Mate is at work on stands as its card does (`draftsAtWork`): its Mate's, in the
+      // card's word, nobody's turn and no press, until it stops.
+      const changing = step.state === "making" ? input.atWork?.[key] : undefined;
+      if (changing?.word !== undefined) {
+        const word = changing.word;
+        drafts.push({
+          pull,
+          title: changeWorkTitle(pull),
+          state: step.state,
+          holder: { kind: "mate" },
+          who,
+          numberLabel: `#${pull.number}`,
+          status: {
+            ...line.status,
+            kind: "building",
+            word,
+            summary: word,
+            sentence: `"${changeWorkTitle(pull)}" · ${word}`,
+          },
+          waitsOnAuthor: undefined,
+          next: undefined,
+          button: undefined,
+          tone: changing.tone === "failed" ? "failed" : "busy",
+        });
+        continue;
+      }
       const row: BoardChangeRow = {
         pull,
         title: changeWorkTitle(pull),

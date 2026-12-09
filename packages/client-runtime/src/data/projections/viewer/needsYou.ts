@@ -22,6 +22,7 @@ import { hqMateOverview } from "../hqMates.ts";
 import { matesAttention } from "../mateAttention.ts";
 import { mateSignIn } from "../mate/mateSignIn.ts";
 import { zeropsViewerId } from "../zeropsPeople.ts";
+import { appDraftsAtWork } from "../work/atWork.ts";
 
 type CrewWait = {
   readonly kind: "crew";
@@ -227,7 +228,10 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
       if (fact.kind !== "known") continue;
       const app = fact.value;
       const asks = Object.entries(app.asks ?? {});
+      // A Draft its Mate is at work on asks nobody yet: its card holds its Accept until it stops.
+      const atWork = asks.length === 0 ? null : appDraftsAtWork(read, { orgId, appId });
       for (const [sourceKey, ask] of asks) {
+        if (atWork?.has(sourceKey) === true) continue;
         const change = workReference(sourceKey).change;
         const told =
           change === null

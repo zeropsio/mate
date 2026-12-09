@@ -1,4 +1,5 @@
 import {
+  type ConversationRow,
   EnvironmentId,
   MATE_ATTENTION_IDS_MAX,
   ThreadId,
@@ -10,18 +11,23 @@ import type { HqWork, HqWorkRow } from "@t3tools/shared/hqWork";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it, onTestFinished } from "vite-plus/test";
 
+import { navigationStandingLiteral, standingLiterals } from "../../zerops/standingLiterals.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
+import { engineRowsScope, engineFactId } from "../families/mateEngine.ts";
+import { engineRow } from "../__fixtures__/mateEngine.ts";
 import {
   hqAppFamily,
   hqAppsScope,
+  mateInventoryFamily,
   placementsScope,
   type HqAppValue,
 } from "../families/hqNavigation.ts";
 import type { ScopeKey } from "../model.ts";
 import type { Row } from "../reducer.ts";
-import { makeAccountStore, type AccountStore } from "../store.ts";
+import { scopeOf } from "../families/spec.ts";
+import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { needsYou } from "./viewer/index.ts";
 
 const orgId = "org";
@@ -482,4 +488,113 @@ it("PJ233: Needs you lists a waiting change that is not its Mate's current Work 
   };
   expect(read().items).toEqual([item]);
   expect(read().byMate[projectId]).toEqual({ items: [item], count: 1 });
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (atWork?.has(sourceKey) === true) continue; → if (atWork === null) continue;
+it("PJ+1: Needs you leaves out a Draft while its Mate's turn is at work on it and lists it again once the turn stops; breaks: the menu counts a Draft for the reader to accept while its card says its Mate is changing it", () => {
+  const { store, read } = account();
+  const environmentId = EnvironmentId.make("wren-environment");
+  seedHqNavigation(store, orgId, {
+    structure: {
+      apps: [
+        {
+          id: appId,
+          name: "Shop",
+          projects: [{ projectId, name: "Wren", kind: "mate", mate: { face: "wren" } }],
+        },
+      ],
+      ungrouped: [],
+    },
+    mates: {
+      [projectId]: {
+        presence,
+        identity: {
+          environmentId,
+          serverVersion: "0.16.400",
+          signIn: "not-needed",
+          runsWithoutSignIn: false,
+        },
+      },
+    },
+    person,
+  });
+  const ask = { kind: "accept", since: at } as const;
+  const draft = (number: number) => ({
+    ...navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals.ready),
+    repo: "api",
+    mateProjectId: projectId,
+    updatedAt: at,
+  });
+  const changes: HqAppValue["changes"] = [draft(3), draft(4)];
+  const shop = readsOfState(store.state()).fact("hqApp", appId);
+  if (shop.kind !== "known") throw new Error("Missing the seeded application");
+  const scopes = [hqAppsScope(orgId), scopeOf(mateInventoryFamily, orgId)].map((scope) => ({
+    scope,
+    generation: store.state().streams.get(scope)?.generation ?? 0,
+  }));
+  store.dispatch({
+    kind: "delivery",
+    via: "hq-stream",
+    scopes,
+    reset: false,
+    removals: [],
+    rows: [
+      {
+        family: "hqApp",
+        id: appId,
+        revision: { ...revision, incarnation: "seed", revision: 9 },
+        value: {
+          ...shop.value,
+          changes,
+          asks: { "c:api:3": ask, "c:api:4": ask },
+        },
+      },
+      {
+        family: "mateInventory",
+        id: projectId,
+        revision: { ...revision, incarnation: "seed", revision: 9 },
+        value: {
+          work: {
+            at,
+            lines: [
+              {
+                repo: "api",
+                host: "dev",
+                branch: "draft-3",
+                head: "a".repeat(40),
+                kind: "lease",
+                unsaved: 1,
+                unpushed: 0,
+                at,
+                change: 3,
+                holder: { conversationId: main },
+              },
+            ],
+          },
+        },
+      },
+    ],
+  });
+  const turn = (state: ConversationRow["state"], seq: number) =>
+    store.dispatch({
+      kind: "delivery",
+      via: "mate-direct",
+      scopes: [{ scope: engineRowsScope(environmentId), generation: 0 }],
+      reset: false,
+      removals: [],
+      rows: [
+        {
+          family: "mateEngineRow",
+          id: engineFactId(environmentId, main),
+          value: { ...engineRow(environmentId, main, { state }), environmentId },
+          revision: { kind: "mate-conversation", environmentId, epoch: 1, seq },
+        },
+      ],
+    });
+  const waiting = () => read().items.map((item) => ("sourceKey" in item ? item.sourceKey : null));
+  expect(waiting()).toEqual(["c:api:3", "c:api:4"]);
+  turn({ kind: "working", since: 0, waitsOnHelpers: false }, 1);
+  expect(waiting()).toEqual(["c:api:4"]);
+  turn({ kind: "idle" }, 2);
+  expect(waiting()).toEqual(["c:api:3", "c:api:4"]);
 });

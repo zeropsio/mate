@@ -2182,6 +2182,40 @@ const ROW_ENDS_CHANGES: BoardChangesView = {
   },
 };
 
+/** Two ready Drafts asking the reader to accept them; Lark is at work on #66 again (`draftsAtWork`). */
+const AT_WORK_CHANGES: BoardChangesView = {
+  ...GRAMMAR_CHANGES,
+  sections: {
+    inProgress: [
+      grammarChange({
+        number: 66,
+        title: "Email a reminder when a plant needs water",
+        mate: "p-lark",
+        who: "Lark",
+        state: "making",
+        place: "draft",
+        kind: "building",
+        word: "Lark is changing it",
+        minutes: 12,
+      }),
+      grammarChange({
+        number: 67,
+        title: "Show each plant's pot size",
+        mate: "p-quill",
+        who: "You",
+        state: "making",
+        place: "draft",
+        kind: "asks",
+        word: "ready",
+        asks: "Accept it",
+        minutes: 30,
+      }),
+    ],
+    inReview: [],
+    merged: [],
+  },
+};
+
 /**
  * A busy shop's Board as a reload meets it, its reads landing in the order production answers
  * them: HQ's changes with their Work first, the tasks' read once HQ answered for the application,
@@ -2388,6 +2422,18 @@ const PAGE_STATES: ReadonlyArray<{
         changes={ROW_ENDS_CHANGES}
         open={null}
         view={board(ROW_ENDS_TASKS, "$9.12 of $50", { live: new Map() })}
+      />
+    ),
+  },
+  {
+    id: "page-draft-at-work",
+    title:
+      "The Board's page with two ready Drafts asking the reader: its Mate is at work on one again, which stands as its card does",
+    view: (
+      <BoardPageAt
+        changes={AT_WORK_CHANGES}
+        open={null}
+        view={board([], "$9.12 of $50", { live: new Map() })}
       />
     ),
   },

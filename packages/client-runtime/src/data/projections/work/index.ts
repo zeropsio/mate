@@ -12,6 +12,7 @@ import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
 import type { MateMessageAbout } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import { workReference } from "@t3tools/shared/hqWork";
 import type { ChangeLiveRelease } from "../../../zerops/changeHistory.ts";
 import {
   stepStanding,
@@ -20,22 +21,20 @@ import {
 } from "../../../zerops/work/workCard.ts";
 import { workStep } from "../../../zerops/work/workStep.ts";
 import { workTitleOf } from "../../../zerops/work/workTitle.ts";
-import { draftAtWork, turnSubject, type TurnAtWork } from "../../../zerops/work/turnSubject.ts";
+import { draftAtWork } from "../../../zerops/work/turnSubject.ts";
 import { releaseMeterOf } from "../../../zerops/work/releaseSteps.ts";
 import { hqAppsScope, placementsScope } from "../../families/hqNavigation.ts";
-import type { Projection, ProjectionReads } from "../../store.ts";
+import type { Projection } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import { appWork } from "../appWork.ts";
 import { sameValue } from "../equal.ts";
 import { hqAppDetail } from "../hqAppDetail.ts";
-import { hqMateOverview } from "../hqMates.ts";
-import { hqAppMateWork } from "../hqNavigation.ts";
-import { engineTurnsAtWork } from "../mateEngine.ts";
 import { mateRow } from "../mate/index.ts";
 import { productionPlace } from "../place/index.ts";
 import { releasesEnded } from "../releasesEnded.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
 import type { WorkStop } from "../../../zerops/phaseWords.ts";
+import { appDraftsAtWork, mateTurnsAtWork } from "./atWork.ts";
 import { draftMarkOf } from "./draftMark.ts";
 import { noticeQuoteOf } from "./noticeQuote.ts";
 import { setupChangeOf, workChangesOf } from "./workReading.ts";
@@ -112,36 +111,6 @@ export const nextRelease: Projection<
   equals: sameValue,
   demand: (_read, { appId }) => [{ family: "hqAppWork", ownerId: appId }],
 };
-
-/**
- * The turns a Mate is at work on (`engineTurnsAtWork`), each conversation also naming the Drafts
- * whose copy HQ's report of the Mate's work says it holds: where their cards stand, whether or not
- * the account holds its records. A helper's copy is the crew's, never its chat's.
- */
-function mateTurnsAtWork(
-  read: ProjectionReads,
-  { orgId, appId, mateProjectId }: { orgId: string; appId: string; mateProjectId: string },
-): ReadonlyArray<TurnAtWork> {
-  const environmentId = hqMateOverview.derive(read, { orgId, projectId: mateProjectId })?.identity
-    ?.environmentId;
-  if (environmentId === undefined) return [];
-  const lines = hqAppMateWork.derive(read, { orgId, appId })[mateProjectId]?.work.lines ?? [];
-  return engineTurnsAtWork
-    .derive(read, environmentId)
-    .map(({ conversationId, subject, named }) => ({
-      subject,
-      named: turnSubject(undefined, [
-        ...named,
-        ...lines.flatMap((line) =>
-          line.change === undefined ||
-          line.kind === "helper" ||
-          line.holder?.conversationId !== conversationId
-            ? []
-            : [{ repository: line.repo, number: line.change }],
-        ),
-      ]),
-    }));
-}
 
 /** A Mate's Draft, by its organization, application, the Mate's project, repository and number. */
 export interface MateDraftKey {
@@ -368,6 +337,32 @@ export const draftMark: Projection<DraftKey, DraftMark | undefined> = {
       viewer: undefined,
     });
     return reading === undefined ? undefined : draftMarkOf(reading, { repo, number });
+  },
+  equals: sameValue,
+  demand: (read, { orgId, appId }) => nextRelease.demand?.(read, { orgId, appId }) ?? [],
+};
+
+/**
+ * HQ's navigation of the application, its Mates' overviews and reports of their work, the rows and
+ * held records of their conversations · each Draft of the application whose Mate is at work on it
+ * (`draftAtWork`) and whose card HQ stands, by Work key, with its card's mark (`draftMark`): the
+ * Board's row of it and its pill row stand as its card does, asking nobody, until the turn stops.
+ */
+export const draftsAtWork: Projection<
+  { readonly orgId: string; readonly appId: string },
+  Readonly<Record<string, DraftMark>>
+> = {
+  name: "draftsAtWork",
+  keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
+  derive: (read, { orgId, appId }) => {
+    const marks: Record<string, DraftMark> = {};
+    for (const key of appDraftsAtWork(read, { orgId, appId })) {
+      const change = workReference(key).change;
+      const mark =
+        change === null ? undefined : draftMark.derive(read, { orgId, appId, ...change });
+      if (mark !== undefined) marks[key] = mark;
+    }
+    return marks;
   },
   equals: sameValue,
   demand: (read, { orgId, appId }) => nextRelease.demand?.(read, { orgId, appId }) ?? [],

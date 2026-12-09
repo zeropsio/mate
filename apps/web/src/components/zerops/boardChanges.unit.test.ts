@@ -14,6 +14,7 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
 
+import { mateBar } from "@t3tools/client-runtime/zerops/mateBar";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import {
   overviewSections,
@@ -915,4 +916,71 @@ it("MN481: Where every row of a lane that waits on the reader waits for the one 
     mixed: { hold: null, words: [true, true, true] },
     alone: { hold: null, words: [true] },
   });
+});
+
+/** Wren's two ready Drafts, each asking the reader to accept it; Wren is at work on #26 again. */
+function atWorkDrafts() {
+  const ask = { kind: "accept", since: "2026-01-15T08:15:00.000Z" } as const;
+  const drafts = [literals.drafts[1], { ...literals.drafts[2], mateProjectId: "wren" }];
+  const keys = drafts.map((change) => changeWorkKey(change.repo, change.number));
+  // Its card's mark while Wren works on it (`draftsAtWork`).
+  const atWork = {
+    [keys[0]!]: {
+      title: drafts[0]!.title,
+      stop: 1,
+      tone: "busy",
+      waits: false,
+      word: "Wren is changing it",
+    },
+  } as const;
+  const sections = overviewSections({
+    changes: drafts.map((change) => flowChange(withWork(change), "https://hq.example")),
+    workAsks: new Map(keys.map((key) => [key, ask])),
+    atWork,
+    mateOf: () => ({ name: "Wren", mine: true }),
+    reader: { userId: "dana", person: () => undefined, clock: (at) => at },
+  });
+  const pill = mateBar({
+    mateProjectId: "wren",
+    tasks: [],
+    working: true,
+    mayMarkDone: () => false,
+    openWork: drafts.map((change) => ({
+      task: null,
+      change: { repo: change.repo, number: change.number },
+      title: change.title,
+      state: "making" as const,
+      ask,
+      mate: "wren",
+      failed: [],
+    })),
+    atWork,
+    builderWork: [],
+    crews: [],
+    live: null,
+    release: {
+      offered: false,
+      releasing: false,
+      failed: false,
+      carries: 0,
+      tag: null,
+      progress: null,
+    },
+  });
+  const rows = new Map(sections.inProgress.map((row) => [row.pull.number, row]));
+  return {
+    board: drafts.map(({ number }) => {
+      const row = rows.get(number);
+      return { word: row?.status.word, asks: row?.button !== undefined, tone: row?.tone };
+    }),
+    pill: pill.inProgress?.map(({ waits }) => waits),
+  };
+}
+
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | step.state === "making" ? input.atWork?.[key] : undefined; → undefined;
+it("MN+1: A ready Draft its Mate is at work on asks nobody: its Board row says its Mate is changing it, with no press, and its pill row carries no ask mark, while the Draft beside it still asks; breaks: the Board and the pill ask the reader to accept a Draft its Mate is still changing", () => {
+  const { board, pill } = atWorkDrafts();
+  expect(board[0]).toEqual({ word: "Wren is changing it", asks: false, tone: "busy" });
+  expect(board[1]?.asks).toBe(true);
+  expect(pill).toEqual([false, true]);
 });

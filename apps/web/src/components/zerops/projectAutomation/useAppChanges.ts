@@ -3,6 +3,8 @@ import { useAtomValue } from "@effect/atom-react";
 import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
 import { flowChange } from "@t3tools/client-runtime/zerops";
 import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
+import { draftsAtWork, type DraftMark } from "@t3tools/client-runtime/data/projections/work";
+import { Atom } from "effect/reactivity";
 import { useProjection } from "~/zerops/accountData";
 import { NO_MATE_ROWS, rowName } from "~/zerops/mateRowFallback";
 import { useMemo } from "react";
@@ -20,6 +22,8 @@ import { applicationChangeStandings } from "../SidebarProjectReview.logic";
 import { overviewSections } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
 import { boardStagesOf } from "./taskBoard.logic";
+
+const NONE_AT_WORK = Atom.make<Readonly<Record<string, DraftMark>>>({});
 
 /**
  * The application's changes for this reader, as the Board draws them: HQ's standing of each
@@ -42,6 +46,14 @@ export function useAppChanges(
     (tree) => tree.groups.find(({ id }) => id === groupId)?.members,
   );
   const mateRows = useProjection(orgMateRows, activeOrganization?.id ?? null, NO_MATE_ROWS);
+  // The Drafts whose Mate is at work on them: their rows stand as their cards do.
+  const atWork = useProjection(
+    draftsAtWork,
+    activeOrganization === null || activeOrganization === undefined
+      ? null
+      : { orgId: activeOrganization.id, appId: groupId },
+    NONE_AT_WORK,
+  );
   const mateOf = useMemo(() => {
     const mates = new Map(
       members?.flatMap((member) => {
@@ -96,6 +108,7 @@ export function useAppChanges(
             workAsks: workAsksOf(waits),
             workRows,
             listed,
+            atWork,
             mateOf,
             ladder: placement.ladder,
             reader: {
@@ -116,6 +129,7 @@ export function useAppChanges(
       waits,
       workRows,
       listed,
+      atWork,
     ],
   );
   return { sections, stages, mateOf };
