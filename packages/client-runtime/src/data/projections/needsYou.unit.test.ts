@@ -608,7 +608,7 @@ it("PJ307: Needs you leaves out a Draft while its Mate's turn is at work on it a
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |         : mark.tone === "failed"; →         : work != null && workStep(work, STEP_READER).tone === "failed";
-it("PJ+1: A change brought over before the Preview existed, which HQ's Work lists as failed on the Preview, is failed on no surface: Needs you, the menu's mark of its Mate, the pill's and the Board's marks and its card's mark all stand it as its card does; breaks: Needs you or the pill count it failed while its card, its sheet and its token stand it In review", () => {
+it("PJ308: A change brought over before the Preview existed, which HQ's Work lists as failed on the Preview, is failed on no surface: Needs you, the menu's mark of its Mate, the pill's and the Board's marks and its card's mark all stand it as its card does; breaks: Needs you or the pill count it failed while its card, its sheet and its token stand it In review", () => {
   const { store, read, registry } = account();
   const ask = { kind: "accept", since: at } as const;
   const literal = navigationStandingLiteral(

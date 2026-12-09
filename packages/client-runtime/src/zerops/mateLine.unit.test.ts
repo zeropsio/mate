@@ -135,7 +135,7 @@ it("ZV315: A failed Draft gives a red dot to the author and a colleague even wit
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts |     failed: mark === undefined ? tone === "failed" : mark.failed, →     failed: tone === "failed",
-it("ZV+2: A Mate's menu row marks its selected change failed only where that change's card stands failed (its mark), once the mark is read; breaks: the row wears a red dot over a Draft whose card says its Mate is fixing it, or one brought over before the Preview existed that its card stands In review", () => {
+it("ZV586: A Mate's menu row marks its selected change failed only where that change's card stands failed (its mark), once the mark is read; breaks: the row wears a red dot over a Draft whose card says its Mate is fixing it, or one brought over before the Preview existed that its card stands In review", () => {
   const [change] = titled(standing.failed);
   if (change === undefined) throw new Error("Missing the failed Draft");
   const key = `c:${change.repo}:${change.number}`;

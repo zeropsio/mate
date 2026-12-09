@@ -999,7 +999,7 @@ it("MN554: A ready Draft its Mate is at work on asks nobody: its Board row says 
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts |         tone: mark?.rung ?? "unknown", →         tone: workRungTone(step),
-it("MN+1: An open change's Board row stands in the ink its card stands it (its mark), failed only where its card stands failed; breaks: the Board inks a change red that clashes with main for a reader it does not ask, while its card, its token and its pill row stand it In review", () => {
+it("MN555: An open change's Board row stands in the ink its card stands it (its mark), failed only where its card stands failed; breaks: the Board inks a change red that clashes with main for a reader it does not ask, while its card, its token and its pill row stand it In review", () => {
   const clash = changeDetailLiteral(
     navigationStandingLiteral(5, "Footer links", standingLiterals.conflictReader),
   );

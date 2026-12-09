@@ -110,6 +110,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
         "HqChange.mergeAsk",
         "HqChange.mergeRoute",
         "HqChange.checksGivenUp",
+        // Which of a work's builds failed: its step and its card's mark say whether it failed.
+        "HqWorkRow.failed",
       ],
     },
     wireTypes: [

@@ -245,7 +245,7 @@ describe("mateBar", () => {
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts |     const failed = mark?.tone === "failed"; →     const failed = (work.failed?.length ?? 0) > 0;
-  it("ZV+1: A Draft's row on a Mate's app bar is failed only where its card stands failed (its mark), whatever HQ's Work lists as failed; breaks: a change brought over before the Preview existed, which HQ's Work lists as failed on the Preview, wears a failed row on the pill while its card stands it In review", () => {
+  it("ZV585: A Draft's row on a Mate's app bar is failed only where its card stands failed (its mark), whatever HQ's Work lists as failed; breaks: a change brought over before the Preview existed, which HQ's Work lists as failed on the Preview, wears a failed row on the pill while its card stands it In review", () => {
     const bar = mateBar(
       input({
         openWork: [

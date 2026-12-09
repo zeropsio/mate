@@ -80,39 +80,69 @@ function readsRecord(record: string | undefined, entry: string | undefined): boo
   return entry.endsWith(":") ? record.startsWith(entry) : record === entry;
 }
 
+/** How a record of one kind is told apart: its own names, its collections' names and its types. */
+interface RecordKind {
+  readonly name: RegExp;
+  readonly collection: RegExp;
+  readonly types: ReadonlySet<string>;
+}
+
 // State and adding are generic names. Restrict them to identifiable Change reads.
-const CHANGE_RECORD_NAME = /^(?:change|pull|[\w$]+Change)$/u;
-const CHANGE_COLLECTION_NAME = /^(?:changes|pulls|pullRequests|[\w$]+Changes)$/u;
-const CHANGE_RECORD_TYPES = new Set([
-  "HqChange",
-  "HqNavigationChange",
-  "HqTaskChange",
-  "FlowPullRequest",
-  "MateFlowChange",
+const CHANGE: RecordKind = {
+  name: /^(?:change|pull|[\w$]+Change)$/u,
+  collection: /^(?:changes|pulls|pullRequests|[\w$]+Changes)$/u,
+  types: new Set([
+    "HqChange",
+    "HqNavigationChange",
+    "HqTaskChange",
+    "FlowPullRequest",
+    "MateFlowChange",
+  ]),
+};
+// Failed is a generic name: a release, a notice or a delivery line says it too. Restrict it to
+// identifiable reads of a work's Work verdict or row.
+const WORK: RecordKind = {
+  name: /^(?:work|[\w$]+Work)$/u,
+  collection: /^(?:works|workRows|[\w$]+Works)$/u,
+  types: new Set([
+    "HqWorkRow",
+    "HqWorkVerdict",
+    "HqCurrentWork",
+    "CurrentWork",
+    "AppWorkRow",
+    "MateBarHqWork",
+    "WorkStepRow",
+  ]),
+};
+// The generic names an input field may have, and the record a read of one must identify.
+const GENERIC_FIELDS: ReadonlyMap<string, RecordKind> = new Map([
+  ["state", CHANGE],
+  ["adding", CHANGE],
+  ["failed", WORK],
 ]);
 
 function typeOf(node: ESTree.Node | undefined) {
   return node !== undefined && "typeAnnotation" in node ? node.typeAnnotation : undefined;
 }
 
-function isChangeType(node: ESTree.Node, collection = false): boolean {
+function isRecordType(node: ESTree.Node, kind: RecordKind, collection = false): boolean {
   switch (node.type) {
     case "TSTypeAnnotation":
     case "TSParenthesizedType":
     case "TSTypeOperator":
-      return isChangeType(node.typeAnnotation, collection);
+      return isRecordType(node.typeAnnotation, kind, collection);
     case "TSUnionType":
     case "TSIntersectionType":
-      return node.types.some((type) => isChangeType(type, collection));
+      return node.types.some((type) => isRecordType(type, kind, collection));
     case "TSArrayType":
-      return collection && isChangeType(node.elementType);
+      return collection && isRecordType(node.elementType, kind);
     case "TSTypeReference": {
       const name = node.typeName.type === "TSQualifiedName" ? node.typeName.right : node.typeName;
       if (name.type !== "Identifier") return false;
       return collection
         ? (name.name === "Array" || name.name === "ReadonlyArray") &&
-            node.typeArguments?.params.some((item) => isChangeType(item)) === true
-        : CHANGE_RECORD_TYPES.has(name.name);
+            node.typeArguments?.params.some((item) => isRecordType(item, kind)) === true
+        : kind.types.has(name.name);
     }
     default:
       return false;
@@ -245,11 +275,11 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
         if (inApp && row !== undefined) report(node, "wire-type", name, row, fingerprint);
       };
 
-      const typedChange = (node: ESTree.Node) => {
+      const typedRecord = (node: ESTree.Node, kind: RecordKind) => {
         const annotation = typeOf(node);
-        return annotation != null && isChangeType(annotation);
+        return annotation != null && isRecordType(annotation, kind);
       };
-      const changeCollectionItem = (binding: ESTree.Node): boolean => {
+      const collectionItem = (binding: ESTree.Node, kind: RecordKind): boolean => {
         const callback = binding.parent;
         if (
           (callback?.type !== "ArrowFunctionExpression" &&
@@ -265,23 +295,27 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
           .map((def) => typeOf(def.name))
           .filter((type) => type != null);
         return annotated.length > 0
-          ? annotated.some((type) => isChangeType(type, true))
-          : CHANGE_COLLECTION_NAME.test(expressionName(collection) ?? "");
+          ? annotated.some((type) => isRecordType(type, kind, true))
+          : kind.collection.test(expressionName(collection) ?? "");
       };
-      const readsChange = (value: ESTree.Node, seen = new Set<ESTree.Node>()): boolean => {
+      const readsKind = (
+        value: ESTree.Node,
+        kind: RecordKind,
+        seen = new Set<ESTree.Node>(),
+      ): boolean => {
         const node = Option.getOrUndefined(unwrapExpression(value));
         if (node === undefined || seen.has(node)) return false;
-        if (CHANGE_RECORD_NAME.test(expressionName(node) ?? "")) return true;
+        if (kind.name.test(expressionName(node) ?? "")) return true;
         seen.add(node);
         return (
           resolveVariable(context, node)?.defs.some(
             (def) =>
-              typedChange(def.name) ||
-              changeCollectionItem(def.name) ||
+              typedRecord(def.name, kind) ||
+              collectionItem(def.name, kind) ||
               (def.node.type === "VariableDeclarator" &&
                 def.node.id.type === "Identifier" &&
                 def.node.init !== null &&
-                readsChange(def.node.init, seen)),
+                readsKind(def.node.init, kind, seen)),
           ) ?? false
         );
       };
@@ -290,9 +324,14 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
         if (inSource || read?.row.inputs === undefined) return;
         report(node, "input", read.input, read.row, read.input, [read.row.inputs.reader]);
       };
-      const readField = (node: ESTree.Node, field: string | undefined, change: () => boolean) => {
+      const readField = (
+        node: ESTree.Node,
+        field: string | undefined,
+        record: (kind: RecordKind) => boolean,
+      ) => {
         if (field === undefined) return;
-        if ((field === "state" || field === "adding") && !change()) return;
+        const kind = GENERIC_FIELDS.get(field);
+        if (kind !== undefined && !record(kind)) return;
         readInput(node, fields.get(field));
       };
 
@@ -375,23 +414,23 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
           if (name !== null) useWireType(node, name.name, `import ${textOf(name)}`);
         },
         MemberExpression(node) {
-          readField(node, staticField(node.property, node.computed), () =>
-            readsChange(node.object),
+          readField(node, staticField(node.property, node.computed), (kind) =>
+            readsKind(node.object, kind),
           );
         },
         ObjectPattern(node) {
           const parent = node.parent;
-          const readsChangePattern = () =>
-            typedChange(node) ||
-            changeCollectionItem(node) ||
+          const readsPattern = (kind: RecordKind) =>
+            typedRecord(node, kind) ||
+            collectionItem(node, kind) ||
             (parent?.type === "VariableDeclarator" &&
               parent.init !== null &&
-              readsChange(parent.init)) ||
+              readsKind(parent.init, kind)) ||
             (parent?.type === "Property" &&
-              CHANGE_RECORD_NAME.test(staticField(parent.key, parent.computed) ?? ""));
+              kind.name.test(staticField(parent.key, parent.computed) ?? ""));
           for (const property of node.properties) {
             if (property.type === "Property") {
-              readField(property, staticField(property.key, property.computed), readsChangePattern);
+              readField(property, staticField(property.key, property.computed), readsPattern);
             }
           }
         },

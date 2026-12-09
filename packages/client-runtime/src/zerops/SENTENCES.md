@@ -1,4 +1,4 @@
-next: ZV585
+next: ZV587
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -9,8 +9,8 @@ next: ZV585
 - ZV500 — Acceptance names what the recorded merge route creates and where checked work waits for a merger
 - ZV577 — The Accept and merger sentences say GitHub when HQ's merge route does, and a change HQ names no route for promises no pull request
 - ZV578 — A Mate's open work is the open Work rows HQ lists for it: its Drafts stand at their Work state's stop, waiting on the reader where HQ asks them, and another Mate's Draft stands nowhere on its pill; breaks: the pill counts a colleague's Mate's Draft as this Mate's and says In review 2 while the Board's In review holds 1
-- ZV+1 — A Draft's row on a Mate's app bar is failed only where its card stands failed (its mark), whatever HQ's Work lists as failed; breaks: a change brought over before the Preview existed, which HQ's Work lists as failed on the Preview, wears a failed row on the pill while its card stands it In review
-- ZV+2 — A Mate's menu row marks its selected change failed only where that change's card stands failed (its mark), once the mark is read; breaks: the row wears a red dot over a Draft whose card says its Mate is fixing it, or one brought over before the Preview existed that its card stands In review
+- ZV585 — A Draft's row on a Mate's app bar is failed only where its card stands failed (its mark), whatever HQ's Work lists as failed; breaks: a change brought over before the Preview existed, which HQ's Work lists as failed on the Preview, wears a failed row on the pill while its card stands it In review
+- ZV586 — A Mate's menu row marks its selected change failed only where that change's card stands failed (its mark), once the mark is read; breaks: the row wears a red dot over a Draft whose card says its Mate is fixing it, or one brought over before the Preview existed that its card stands In review
 - ZV418 — A change that is being rebuilt keeps a progress line in its Mate's menu
 - ZV405 — A describe call's required work build is ordinary progress. Another prerequisite or a real refusal still speaks; breaks: the conversation asks for a repair during a healthy work build
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
