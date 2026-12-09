@@ -107,6 +107,8 @@ the person's desktop.
 - Terminal renderers → `docs/architecture/terminal-renderers.md`.
 - Server services and thin transports → `docs/internals/effect-services.md`; read before adding server code.
 - Platform assumptions our code relies on → `docs/internals/zerops/verified.md` or a comment beside the code.
+- Product foundation (users, journeys, phases, surfaces, UI principles) →
+  `docs/internals/zerops/product.md`; every UI design reads it whole.
 - UI and kit flows → [design system §7](docs/internals/zerops/design-system.md#7-building-with-the-kit).
 - Platform editing rules → `docs/internals/zerops/platform-data-architecture.md`.
 - Instrumentation rules → `docs/operations/observability.md`.
