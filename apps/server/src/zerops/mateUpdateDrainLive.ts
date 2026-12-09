@@ -7,9 +7,10 @@ import { RpcUpdateAdmission } from "../RpcUpdateAdmission.ts";
 import { ProviderUpdateSafety } from "../spi/ProviderUpdateSafety.ts";
 import { TerminalManager } from "../terminal/Manager.ts";
 import { CrewEngine } from "./crew/CrewEngine.ts";
-import { MateAutoUpdatePolicy } from "./MateAutoUpdatePolicy.ts";
+import { automaticUpdateAllowed, MateAutoUpdatePolicy } from "./MateAutoUpdatePolicy.ts";
 import { drainMateUpdate, joinUpdateIdleFacts } from "./mateUpdateDrain.ts";
 import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
+import { ZeropsProjectFeed } from "./ZeropsProjectFeed.ts";
 
 /** The drain and its loopback readiness report read the same actual owners. */
 export const readMateUpdateIdleFacts = Effect.gen(function* () {
@@ -66,6 +67,7 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
       const engineDrain = engine.updateDrain;
       const policyOption = yield* Effect.serviceOption(MateAutoUpdatePolicy);
       const policy = Option.getOrUndefined(policyOption);
+      const feed = Option.getOrUndefined(yield* Effect.serviceOption(ZeropsProjectFeed));
       const subscribeChanges = engineDrain?.subscribeChanges;
       if (
         engineDrain === undefined ||
@@ -117,12 +119,13 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
             Effect.provideService(TerminalManager, terminals),
           );
           return yield* drainMateUpdate({
-            // An automatic ask goes only on HQ's word now that the organisation allows it: HQ
-            // silent postpones it.
+            // An automatic ask goes only on HQ's word now that the organisation allows it, HQ
+            // silent postponing it, except in an unclaimed pool item, which no organisation owns.
             allowed: input.automatic
-              ? (policy?.ask ?? Effect.succeedNone).pipe(
-                  Effect.map((value) => Option.isSome(value) && value.value.enabled),
-                )
+              ? Effect.all([
+                  feed?.ownProject ?? Effect.succeedNone,
+                  policy?.ask ?? Effect.succeedNone,
+                ]).pipe(Effect.map(([own, value]) => automaticUpdateAllowed(own, value)))
               : Effect.succeed(true),
             hold: engineDrain.hold,
             release: engineDrain.release,

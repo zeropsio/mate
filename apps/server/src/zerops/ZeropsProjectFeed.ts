@@ -116,9 +116,11 @@ export class ZeropsProjectFeed extends Context.Service<
   ZeropsProjectFeed,
   {
     /**
-     * The Mate's own project — its name and organisation — as the last read that landed left it.
-     * While none has landed it joins the read in flight (or starts one); none where there is no
-     * own project or no read landed.
+     * The Mate's own project — its name and organisation — as the last read that landed left it,
+     * while the env store holds what it held for that read. While none has landed, or once the
+     * store changed (a pool claim moves the project to its owner's organisation and changes its
+     * key), it joins the read in flight (or starts one); the last landed one where that read
+     * fails, none where there is no own project or no read landed.
      */
     readonly ownProject: Effect.Effect<Option.Option<OwnProject>>;
     /**
@@ -149,13 +151,18 @@ export const ownProjectOf = (body: unknown): OwnProject | undefined => {
  */
 export const make = (own?: {
   readonly read: Effect.Effect<OwnProjectRead>;
+  /** The env store's revision: a project read under an older one is read again. */
+  readonly revision?: Effect.Effect<number>;
   readonly serviceId?: string | undefined;
   readonly live?: (
     organisation: Effect.Effect<string | undefined>,
   ) => Stream.Stream<ProcessLiveEvent>;
 }) =>
   Effect.gen(function* () {
-    const held = yield* Ref.make<OwnProject | undefined>(undefined);
+    const held = yield* Ref.make<
+      { readonly project: OwnProject; readonly revision: number } | undefined
+    >(undefined);
+    const revision = own?.revision ?? Effect.succeed(0);
     const processes = yield* PubSub.unbounded<ProcessLiveEvent>();
     const reportOwnServiceProcess = yield* makeOwnServiceProcessReporter(own?.serviceId);
     const scope = yield* Effect.scope;
@@ -164,18 +171,21 @@ export const make = (own?: {
       undefined,
     );
 
+    // The store's revision is taken before the read, so a change during it reads again.
     const readOnce = (from: NonNullable<typeof own>) =>
-      from.read.pipe(
-        Effect.timeoutOrElse({
-          duration: PROJECT_READ_BUDGET,
-          orElse: () => Effect.succeed<OwnProjectRead>({ kind: "failed", reason: "timeout" }),
-        }),
-        Effect.flatMap((read) =>
-          read.kind === "read"
-            ? Effect.as(Ref.set(held, read.project), read.project)
-            : Effect.logWarning("zerops project feed: the own project read failed", {
-                reason: read.reason,
-              }).pipe(Effect.andThen(Ref.get(held))),
+      Effect.flatMap(revision, (mark) =>
+        from.read.pipe(
+          Effect.timeoutOrElse({
+            duration: PROJECT_READ_BUDGET,
+            orElse: () => Effect.succeed<OwnProjectRead>({ kind: "failed", reason: "timeout" }),
+          }),
+          Effect.flatMap((read) =>
+            read.kind === "read"
+              ? Effect.as(Ref.set(held, { project: read.project, revision: mark }), read.project)
+              : Effect.logWarning("zerops project feed: the own project read failed", {
+                  reason: read.reason,
+                }).pipe(Effect.andThen(Effect.map(Ref.get(held), (last) => last?.project))),
+          ),
         ),
       );
 
@@ -217,7 +227,8 @@ export const make = (own?: {
     return ZeropsProjectFeed.of({
       ownProject: Effect.gen(function* () {
         const known = yield* Ref.get(held);
-        return Option.fromUndefinedOr(known ?? (yield* reread));
+        const current = known !== undefined && known.revision === (yield* revision);
+        return Option.fromUndefinedOr(current ? known.project : yield* reread);
       }),
       processes: Effect.map(PubSub.subscribe(processes), Stream.fromSubscription),
     });
@@ -267,6 +278,7 @@ export const layer = (
       );
       return yield* make({
         read,
+        revision: mateKey.revision,
         serviceId: environment.serviceId,
         live: (organisation) =>
           processEvents({

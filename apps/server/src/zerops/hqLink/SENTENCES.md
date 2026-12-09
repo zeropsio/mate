@@ -1,4 +1,4 @@
-next: HL45
+next: HL46
 
 - HL29 — A relink sends only the up values HQ's acked does not hold of this run: one it holds at the last version goes in no frame, one it holds at another goes again, and the overview changed meanwhile goes as its sections; breaks: every relink sends HQ the whole Mate, or HQ misses a value it never stored
 - HL30 — After the server restarts with a new run every up value goes whole from version 1, whatever HQ holds of another run; breaks: a restarted Mate leaves HQ on the values of the run before
@@ -15,7 +15,7 @@ next: HL45
 - HL17 — What only HQ's operator reads goes up beside the overview as the operator value, whole at a new version when it changed, a stand-up no longer failed included, and in no frame when it did not; breaks: HQ keeps showing a stand-up failure that was run again and stood, or each look sends the same value again
 - HL1 — A link opens at HQ's link address with the project's key in its first frame and nothing in the URL, answers only pings until HQ's welcome and what it holds of the run, then sends the whole overview, and the next link presents the key the container holds then
 - HL2 — A link's hello names the server's run and the version of each down value the Mate holds, read at every dial: a value HQ sends is held at its version once its writer kept it, and named in the next hello; breaks: HQ sends every value again on each link, or names one the Mate never kept
-- HL3 — A Mate whose public origin is unknown dials nothing and says its link is withheld for it, and one whose container holds no key dials nothing until a key appears
+- HL3 — A Mate whose public origin is unknown dials nothing and says its link is withheld for it
 - HL4 — A link whose HQ sends no welcome within 30 s of opening is closed and dialled again, its pings answered meanwhile, while an admitted link is kept until it closes
 - HL5 — A link that hears nothing for three of the ping intervals HQ announced is closed and dialled again though its socket never reports closed, and a superseded link's deadline never closes its successor
 - HL6 — The Git credential HQ sends is handed on, and so is HQ's revocation of it
@@ -42,3 +42,4 @@ next: HL45
 - HL42 — What runs for the application goes up whole as the runs value after the overview, again with a raised version and a later time when it changes, in no frame while it holds, and on a relink only when HQ does not hold its version; breaks: a change's card opens a preview the Mate deleted, or every relink sends HQ runs it holds
 - HL43 — A change HQ delivers as ended is named in state.json's ended and a change's previews HQ delivers as closed in its closed, each by its delivery, then acknowledged, while one the file could not name is not acknowledged; breaks: zcp keeps a merged change's previews running, stops the previews of an accepted change, or HQ takes as told what no file names
 - HL44 — state.json names each ended change and each closed preview HQ delivered in its own list, the latest last and an id once; breaks: zcp's preview pass deletes the previews of a change that only had newer work, or never hears a change ended
+- HL45 — A Mate whose container holds no key dials nothing, and dials the moment its env store changes to hold one, never after a timer; breaks: a claimed pool Mate links seconds after its key landed, its owner watching it come up

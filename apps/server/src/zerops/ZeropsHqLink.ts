@@ -13,7 +13,8 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  * - **Who it is:** the project's key (`ZeropsMateKey`), read afresh before every dial and sent as
  *   the first frame (`hello`, with the service's label); nothing goes in the URL. The HQ is the one
  *   the server was started with (`ZeropsEnvironment.hqOrigin`). While the container holds no key,
- *   nothing is dialled and the link waits as after a failed one.
+ *   nothing is dialled and the link waits for its env store to change, never on a timer: a key
+ *   arrives only as a write to that store (a birth's configure, a pool claim).
  * - **Up values:** once HQ answered the hello with its `welcome` and named what it holds of
  *   this server run (`acked`, by the hello's `run`), the values HQ does not hold, each with a
  *   version raised within the run: the overview (`summary`, `summaryOutbox.ts`): whole when HQ
@@ -1394,10 +1395,12 @@ export const makeZeropsHqLink = (
             yield* SubscriptionRef.update(keyVerdict, (held) =>
               "unresolved" in heard && held !== undefined && "refusal" in held ? held : heard,
             );
-          if (heard !== undefined && "refusal" in heard) {
+          if (ended === "no_key" || (heard !== undefined && "refusal" in heard)) {
             // The same hello hears the same refusal: dial again only once the store changed (the
             // key, or a variable it is judged by), the one event that can change HQ's verdict; a
-            // restart dials afresh.
+            // restart dials afresh. No key dialled nothing: a key comes only as a write to the
+            // store, so the link dials the moment it lands, never after a growing wait that would
+            // leave a claimed pool Mate unlinked for seconds after its owner's key arrived.
             yield* keyStore.changedSince(mark);
             attempt = 0;
             continue;

@@ -1,10 +1,13 @@
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Logger from "effect/Logger";
 import * as Predicate from "effect/Predicate";
 
 import {
+  make as makeProjectFeed,
   makeOwnServiceProcessReporter,
+  type OwnProjectRead,
   type OwnServiceProcessRequest,
 } from "./ZeropsProjectFeed.ts";
 import type { ProcessLiveEvent, ProjectProcess } from "./ZeropsProjectSocket.ts";
@@ -120,4 +123,38 @@ it.effect(
         },
       ]);
     }),
+);
+
+// witness: apps/server/src/zerops/ZeropsProjectFeed.ts | const current = known !== undefined && known.revision === (yield* revision); → const current = known !== undefined;
+it.effect(
+  "RH23: The Mate's own project is read again once its env store changed, so the organisation a pool claim moved it to replaces the pool's, and is kept while the store holds; breaks: a claimed pool Mate binds its usage to the pool's organisation and every usage batch fails as mate-binding-conflict",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        let organisation = "pool-org";
+        let revision = 0;
+        let reads = 0;
+        const feed = yield* makeProjectFeed({
+          read: Effect.sync((): OwnProjectRead => {
+            reads += 1;
+            return { kind: "read", project: { clientId: organisation, name: "Fast pool - Yan" } };
+          }),
+          revision: Effect.sync(() => revision),
+        });
+        expect(Option.map(yield* feed.ownProject, (p) => p.clientId)).toEqual(
+          Option.some("pool-org"),
+        );
+        // The claim moves the project, then writes its owner's key.
+        organisation = "owner-org";
+        expect(Option.map(yield* feed.ownProject, (p) => p.clientId)).toEqual(
+          Option.some("pool-org"),
+        );
+        revision = 1;
+        expect(Option.map(yield* feed.ownProject, (p) => p.clientId)).toEqual(
+          Option.some("owner-org"),
+        );
+        yield* feed.ownProject;
+        expect(reads).toBe(2);
+      }),
+    ),
 );

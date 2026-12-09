@@ -1,4 +1,4 @@
-next: RH23
+next: RH25
 
 - RH1 — An OOM kill raises the critical memory warning only when the container reaches its own limit
 - RH2 — An own-service restart or stop logs one line naming its process, action, user and system standing
@@ -22,3 +22,5 @@ next: RH23
 - RH20 — HQ's stop of a taken task releases the conversation's take and has the Mate's crews let go of it before it is acknowledged, and a stop a crew could not record is left unacknowledged for HQ to tell again; breaks: a crew goes on working a task stopped on the Board while HQ hears the Mate let go
 - RH21 — A Mate whose container holds no key stands unclaimed, waiting for its owner, until a link HQ welcomed is up; with a key it is linking, or refused once HQ refused that key; breaks: a pooled Mate waiting for its owner reads as linking or refused, or a claimed one as still waiting
 - RH22 — A Mate made to stand itself up whose container holds no key yet says its stand-up waits, not linked, with HQ's refusal as the code once HQ refused its key; breaks: a pooled Mate waiting for its owner says nothing of why its stand-up has not started
+- RH23 — The Mate's own project is read again once its env store changed, so the organisation a pool claim moved it to replaces the pool's, and is kept while the store holds; breaks: a claimed pool Mate binds its usage to the pool's organisation and every usage batch fails as mate-binding-conflict
+- RH24 — An automatic update goes without HQ's word only in an unclaimed Mate pool item, whose project is in Zerops' pool organisation; any other Mate, HQ silent or refusing it, waits for HQ's word that its organisation allows it; breaks: a pool item hands its first owner an old Mate that restarts to update in their first minute, or a person's Mate updates under them with no word from its organisation

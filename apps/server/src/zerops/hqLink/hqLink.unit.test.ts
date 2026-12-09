@@ -988,7 +988,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | if (options.publicOrigin === undefined) return Result.fail("no_public_origin" as const); → if (options.publicOrigin === "") return Result.fail("no_public_origin" as const);
 it.effect(
-  "HL3: A Mate whose public origin is unknown dials nothing and says its link is withheld for it, and one whose container holds no key dials nothing until a key appears",
+  "HL3: A Mate whose public origin is unknown dials nothing and says its link is withheld for it",
   () =>
     Effect.gen(function* () {
       yield* Effect.scoped(
@@ -1002,18 +1002,30 @@ it.effect(
           });
         }),
       );
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          const { key, sockets } = yield* rig({ keyless: true });
-          yield* TestClock.adjust(Duration.seconds(1));
-          assert.lengthOf(sockets, 0);
-          yield* Ref.set(key, "zk-1");
-          yield* TestClock.adjust(Duration.millis(30));
-          const socket = yield* opened(sockets, 0);
-          assert.deepStrictEqual(socket.sent, [hello("zk-1")]);
-        }),
-      );
     }),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (ended === "no_key" || (heard !== undefined && "refusal" in heard)) { → if (ended === "no_public_origin" || (heard !== undefined && "refusal" in heard)) {
+it.effect(
+  "HL45: A Mate whose container holds no key dials nothing, and dials the moment its env store changes to hold one, never after a timer; breaks: a claimed pool Mate links seconds after its key landed, its owner watching it come up",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { key, sockets, writeStore } = yield* rig({
+          keyless: true,
+          reconnectDelaysMs: [60_000],
+        });
+        // Its retries would climb to the longest wait while it waits for its owner.
+        yield* TestClock.adjust(Duration.days(1));
+        assert.lengthOf(sockets, 0);
+        yield* Ref.set(key, "zk-1");
+        yield* writeStore;
+        yield* TestClock.adjust(Duration.zero);
+        assert.lengthOf(sockets, 1);
+        const socket = yield* opened(sockets, 0);
+        assert.deepStrictEqual(socket.sent, [hello("zk-1")]);
+      }),
+    ),
 );
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | const HQ_HANDSHAKE_BUDGET = Duration.seconds(30); → const HQ_HANDSHAKE_BUDGET = Duration.seconds(60);
