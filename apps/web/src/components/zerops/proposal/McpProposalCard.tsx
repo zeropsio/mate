@@ -7,6 +7,7 @@ import { use, useState } from "react";
 
 import { AskCard, AskFacts, AskFooter, AskSteps } from "../../ask/AskCard";
 import { AskSecretField } from "../../ask/AskSecret";
+import { NOT_NOW } from "../../ask/ask.logic";
 import { ConversationWatchContext } from "../../chat/conversationWatch";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
@@ -238,7 +239,7 @@ export function McpProposalCard(props: McpProposalCardProps) {
                   size="md"
                   variant="ghost"
                 >
-                  Dismiss
+                  {NOT_NOW}
                 </Button>
               ) : undefined
             }
