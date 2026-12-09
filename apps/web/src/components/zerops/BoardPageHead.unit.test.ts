@@ -7,6 +7,7 @@ import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import { stateElement } from "~/design/mount";
 import projectBoard from "~/design/project-board.flow";
 
+import { sourcesToggle } from "./projectAutomation/boardSearch.ts";
 import { SOURCES_WORDS } from "./projectAutomation/projectAutomation.logic.ts";
 
 const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
@@ -21,8 +22,8 @@ afterAll(() => {
   else Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/BoardPage.tsx |         <BoardPageHead actions={newTask} pool={pool} /> →         <BoardPageHead actions={null} pool={pool} />
-it("MN524: The Board's head under its pill draws no trail and no title, and offers Task sources and New task: the pill already names the project and the Board, and its project part is the way up; breaks: the Board says its way up and its name again under the pill, or its head loses the way to its task sources or to a new task", async () => {
+// witness: apps/web/src/components/zerops/projectAutomation/boardSearch.ts |   return at === null ? { pressed: false, next: { kind: null } } : { pressed: true, next: null }; →   return at === null ? { pressed: false, next: { kind: null } } : { pressed: true, next: { kind: null } };
+it("MN524: The Board's head under its pill draws no trail and no title, and offers Task sources and New task, Task sources a toggle in its place: pressed over the sources page, whether its list or one source's form shows, a second press gives the Board's lanes back: the pill already names the project and the Board, and its project part is the way up; breaks: the Board says its way up and its name again under the pill, its head loses the way to its task sources or to a new task, or Task sources once pressed leaves only the browser's Back to the lanes", async () => {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   try {
@@ -34,9 +35,36 @@ it("MN524: The Board's head under its pill draws no trail and no title, and offe
       presses: [...(board?.querySelectorAll("button") ?? [])]
         .map((press) => press.textContent.trim())
         .filter((words) => words === SOURCES_WORDS.name || words === "New task"),
-    }).toEqual({ title: 0, trail: 0, presses: [SOURCES_WORDS.name, "New task"] });
+      pressed: sourcesPressed(board),
+    }).toEqual({
+      title: 0,
+      trail: 0,
+      presses: [SOURCES_WORDS.name, "New task"],
+      pressed: "false",
+    });
+    await act(() => root.render(stateElement(projectBoard, "sources-admin")));
+    expect(
+      sourcesPressed(container.querySelector<HTMLElement>('[data-zerops-surface="board-page"]')),
+    ).toBe("true");
   } finally {
     await act(() => root.unmount());
     container.remove();
   }
+  // From the lanes the press opens the list; from the list or a form it gives the lanes back.
+  expect([
+    sourcesToggle(null),
+    sourcesToggle({ kind: null }),
+    sourcesToggle({ kind: "schedule" }),
+  ]).toEqual([
+    { pressed: false, next: { kind: null } },
+    { pressed: true, next: null },
+    { pressed: true, next: null },
+  ]);
 });
+
+/** The head's Task sources press: whether it stands pressed. */
+function sourcesPressed(board: HTMLElement | null): string | null | undefined {
+  return [...(board?.querySelectorAll("button") ?? [])]
+    .find((press) => press.textContent.trim() === SOURCES_WORDS.name)
+    ?.getAttribute("aria-pressed");
+}

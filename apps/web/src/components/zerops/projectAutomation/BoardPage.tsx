@@ -2,8 +2,9 @@
  * An application's Board on its own page, `/group/$groupId/board`: the project's pill standing on
  * the Board over it (`boardHead`), then the head, which, like the project page's, repeats neither
  * the way up nor the name the pill already gives: the pool where an automated Mate works it
- * (`PoolLine`) and Task sources and New task at its end. Then the whole Board
- * (`ProjectAutomation`). The work picked in `?work=<Work key>` (HQ's: `t:<task>`, or
+ * (`PoolLine`) and Task sources and New task at its end. Task sources is a toggle in that place:
+ * pressed over its page (`?sub=sources`), where a second press or Esc gives the lanes back
+ * (`sourcesToggle`). Then the whole Board (`ProjectAutomation`). The work picked in `?work=<Work key>` (HQ's: `t:<task>`, or
  * `c:<repo>:<n>` once it made a change in Mate) opens in its one sheet over the page (`WorkSheet`), which never moves for it:
  * the task's own before any change, the change's with the task's facts and folds, so a link or reload
  * restores it. The page stands in the project page's column, centred at its width, so its head
@@ -42,7 +43,8 @@ import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
 import { NewBoardTask } from "./NewBoardTask";
 import { ProjectAutomation, PoolLine, PoolLineHeld, useAppBoard } from "./ProjectAutomation";
-import { SOURCES_WORDS, type SourceKind } from "./projectAutomation.logic";
+import { SOURCES_WORDS } from "./projectAutomation.logic";
+import { sourcesToggle, type SourcesAt } from "./boardSearch";
 import { useWorkSheetWide, WorkSheetCard, type ReviewWide } from "../review/WorkSheet";
 import { ZeropsChangeReview } from "../review/ZeropsChangeReview";
 import {
@@ -74,10 +76,11 @@ export function BoardPage({
   /** Picks a work, by its Work key, or none, in the address. */
   readonly onWork: (work: string | null) => void;
   /** The Task sources page from the address, its form open for one kind; `null`: the Board. */
-  readonly sources: { readonly kind: SourceKind | null } | null;
+  readonly sources: SourcesAt;
   /** Opens the Task sources page, one kind's form on it, or the Board again (`null`). */
-  readonly onSources: (next: { readonly kind: SourceKind | null } | null) => void;
+  readonly onSources: (next: SourcesAt) => void;
 }) {
+  const toggle = sourcesToggle(sources);
   const name = useProjectName(groupId);
   const head = boardHead(useCurrentMate(groupId, undefined));
   const appIds = useMemo(() => [groupId], [groupId]);
@@ -196,8 +199,9 @@ export function BoardPage({
         newTask={
           <span className="flex items-center gap-2">
             <Button
-              data-pressed={sources === null ? undefined : ""}
-              onClick={() => onSources({ kind: null })}
+              aria-pressed={toggle.pressed}
+              data-pressed={toggle.pressed ? "" : undefined}
+              onClick={() => onSources(toggle.next)}
               size="sm"
               variant="ghost"
             >

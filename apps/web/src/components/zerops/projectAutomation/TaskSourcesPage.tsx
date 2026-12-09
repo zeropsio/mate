@@ -1,11 +1,14 @@
 /**
- * Where the project takes tasks from: the Board's Task sources page, in its column under its head
- * with a trail back to the Board (rule A). Each source its mark, what it is, and under it where or
+ * Where the project takes tasks from: the Board's Task sources page, in its column under its head,
+ * whose Task sources press stands pressed over it and, like Esc, gives the Board's lanes back
+ * (`sourcesToggle`). Each source its mark, what it is, and under it where or
  * when and how many of its tasks wait. For an Owner or Admin a row opens its form as the page's
- * next level — its Stop and its Delete live there — and *Add…* offers every kind; with none set yet,
+ * next level, with "← Task sources" back to the list — its Stop and its Delete live there — and
+ * *Add…* offers every kind; with none set yet,
  * the page says so and what a source does, over the kinds to pick from, each with its mark.
  */
 import {
+  ArrowLeftIcon,
   CalendarClockIcon,
   ChevronRightIcon,
   HashIcon,
@@ -13,7 +16,7 @@ import {
   WebhookIcon,
 } from "lucide-react";
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 
@@ -22,7 +25,6 @@ import { Button } from "../../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Row } from "../../ui/row";
 import { Text } from "../../ui/text";
-import { Crumbs } from "../system";
 import { BOARD_ROW, LaneHeading } from "./BoardList";
 import type { SourceControls } from "./boardView";
 import {
@@ -77,7 +79,7 @@ const SOURCE_FORM_WORDS: Record<
   },
 };
 
-/** What a kind's form is titled: its page's last crumb, or a sheet's title over the chat. */
+/** What a kind's form is titled: its page's heading, or a sheet's title over the chat. */
 export function sourceFormTitle(kind: SourceKind): string {
   return SOURCE_FORM_WORDS[kind].title;
 }
@@ -125,18 +127,26 @@ export function TaskSourcesView({
         readonly onBack: () => void;
       }
     | undefined;
+  /** The Board's lanes again: Esc anywhere on the page outside a field, a menu or a dialog. */
   readonly onBoard: () => void;
 }) {
+  useEscapeToBoard(onBoard);
   if (form !== undefined)
     return (
       <div className="grid min-w-0 gap-4" data-settings-sub-page="">
-        <Crumbs
-          trail={[
-            { label: "Board", onClick: onBoard },
-            { label: SOURCES_WORDS.name, onClick: form.onBack },
-            { label: SOURCE_FORM_WORDS[form.kind].title },
-          ]}
-        />
+        <div className="grid min-w-0 justify-items-start gap-1">
+          <Button
+            className="-ms-2.5"
+            data-zerops-sources-back=""
+            onClick={form.onBack}
+            size="sm"
+            variant="ghost-muted"
+          >
+            <ArrowLeftIcon aria-hidden="true" />
+            {SOURCES_WORDS.name}
+          </Button>
+          <LaneHeading name={SOURCE_FORM_WORDS[form.kind].title} />
+        </div>
         <SourceForm kind={form.kind}>{form.body}</SourceForm>
       </div>
     );
@@ -150,7 +160,6 @@ export function TaskSourcesView({
       data-zerops-board={SOURCES_WORDS.name}
       data-zerops-surface="project-automation-sources"
     >
-      <Crumbs trail={[{ label: "Board", onClick: onBoard }, { label: SOURCES_WORDS.name }]} />
       <div>
         <LaneHeading
           action={
@@ -215,6 +224,30 @@ export function TaskSourcesView({
       </div>
     </div>
   );
+}
+
+/**
+ * Esc on the Task sources page gives the Board's lanes back, as the head's pressed Task sources
+ * does. Escape a field, a menu or a dialog takes first is theirs: an open menu or dialog closes
+ * itself and marks the key taken, and Esc in a field never throws away what is typed there.
+ */
+function useEscapeToBoard(onBoard: () => void) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest(
+          "input, textarea, select, [contenteditable], [role=menu], [role=dialog]",
+        )
+      )
+        return;
+      event.preventDefault();
+      onBoard();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onBoard]);
 }
 
 function SourceRowView({
