@@ -723,6 +723,8 @@ export interface WorkChangeFacts {
   readonly site?: Extract<WorkProcess, { at: "draft" }>["site"];
   /** HQ offers the reader Drop on it (`may`). */
   readonly mayDrop?: boolean | undefined;
+  /** HQ offers the reader Let it try again on it. */
+  readonly mayTryAgain?: boolean | undefined;
 }
 
 /**
@@ -777,6 +779,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
             ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }),
             ...(change.site === undefined ? {} : { site: change.site }),
             ...(change.mayDrop === true ? { mayDrop: true } : {}),
+            ...(change.mayTryAgain === true ? { mayTryAgain: true } : {}),
           };
     case "checked":
       // HQ calls a work checked from its Accept on: while its Preview check runs it stands at

@@ -176,6 +176,8 @@ export interface WorkStepPress<Action extends WorkStepAction = WorkStepAction> {
 interface WorkStepDecision extends ReturnType<typeof workCellText> {
   readonly cell: WorkCellId;
   readonly readyDraft?: true;
+  /** Its Preview or Draft build ran and failed: its log says why. */
+  readonly failedBuild?: true;
   readonly composer?: WorkStep["composer"];
   readonly primary?: WorkStepPress | undefined;
   readonly secondary?: WorkStepPress;
@@ -185,6 +187,7 @@ interface WorkStepDecision extends ReturnType<typeof workCellText> {
 export interface WorkStep extends Omit<ReturnType<typeof workCellText>, "tone"> {
   readonly cell: WorkCellId;
   readonly readyDraft?: true;
+  readonly failedBuild?: true;
   readonly state: WorkStepRow["state"];
   readonly tone: NonNullable<WorkStepDecision["tone"]> | "quiet";
   readonly primary?: WorkStepPress | undefined;
@@ -558,7 +561,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       return cell(
         build?.origin === "work" ? "D8" : "D6",
         { reason },
-        writesWith(recovery("preview")),
+        { ...writesWith(recovery("preview")), failedBuild: true },
       );
     }
     if (change?.kind === "newer-work" && revising) return cell("D10", {}, writesWith());

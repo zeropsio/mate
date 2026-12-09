@@ -34,7 +34,7 @@ const draft: WorkProcess = {
 const you = { kind: "person", person: dana } as const;
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |   checking: "row", →   checking: "full",
-it("WSA+2: A change's card is whole for a first version, a passed check that waits on the reader and a failed check, one row while it is tuned, checked or merged, and a receipt once live, with its main press the nearest stop: Accept on a Draft, Merge once checked, none while it checks; breaks: a card the person is not on turn for fills the conversation at every version, or a card that waits on them hides as one row", () => {
+it("WSA+2: A change's card is whole for a first version, a passed check that waits on the reader and a failure, one row while it is tuned, checks, waits on someone else's Merge or is merged, and a receipt once live; its main press is the nearest stop HQ offers: Accept on a Draft, kept where its rule stopped the automatic Accept, Merge once checked, none while it checks; a failed Draft stands at In review only where its check ran, with the build log only where a build ran, and a Draft's card keeps asking its Mate to change it; breaks: a card the person is not on turn for fills the conversation, a card that waits on them hides as one row, or a stopped Draft loses the Accept HQ offers", () => {
   const cases: ReadonlyArray<readonly [WorkProcess, boolean]> = [
     [draft, false],
     [draft, true],
@@ -70,21 +70,58 @@ it("WSA+2: A change's card is whole for a first version, a passed check that wai
       },
       false,
     ],
+    [
+      {
+        ...work,
+        step: step("checked"),
+        at: "checked",
+        accepted: { by: dana },
+        checkParts: 1,
+        merger: { kind: "person", person: { id: "ivo", name: "Ivo" } },
+      },
+      false,
+    ],
+    [
+      {
+        ...draft,
+        step: step("making", { tone: "failed", waits: true, cell: "D7" }),
+        accepts: [{ act: "accept-draft", label: "Accept" }],
+        mayTryAgain: true,
+      },
+      false,
+    ],
+    [
+      {
+        ...draft,
+        step: step("making", { tone: "failed", waits: true, cell: "D6", failedBuild: true }),
+        accepts: [],
+      },
+      false,
+    ],
     [{ ...work, step: step("merged"), at: "merged" }, false],
     [{ ...work, step: step("live"), at: "live", live: { tag: "v0.1.0" } }, false],
   ];
   expect(
     cases.map(([process, again]) => {
       const card = changeCard(process, reader, { ...facts, again });
-      return [card.moment, card.size, card.at, card.press?.destinations[0]?.act ?? null];
+      return [
+        card.moment,
+        card.size,
+        card.at,
+        card.press?.destinations[0]?.act ?? null,
+        card.quiet.map(({ act }) => act),
+      ];
     }),
   ).toEqual([
-    ["first-version", "full", 0, "accept-draft"],
-    ["iterating", "row", 0, "accept-draft"],
-    ["checking", "row", 1, null],
-    ["checked", "full", 1, "merge"],
-    ["failed", "full", 1, null],
-    ["merged", "row", 2, null],
-    ["live", "receipt", 3, null],
+    ["first-version", "full", 0, "accept-draft", ["ask-to-change"]],
+    ["iterating", "row", 0, "accept-draft", ["ask-to-change"]],
+    ["checking", "row", 1, null, []],
+    ["checked", "full", 1, "merge", []],
+    ["failed", "full", 1, null, ["open-log"]],
+    ["waiting", "row", 1, null, []],
+    ["failed", "full", 0, "accept-draft", ["try-again"]],
+    ["failed", "full", 1, null, ["ask-to-fix", "open-log"]],
+    ["merged", "row", 2, null, []],
+    ["live", "receipt", 3, null, []],
   ]);
 });

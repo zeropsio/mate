@@ -24,6 +24,7 @@ import {
   PROCESS_PRESS_WORDS as PROCESS_PRESS,
   PROCESS_STEP_WORDS as PROCESS_STEP,
   WORK_PRESS_WORDS,
+  type WorkCellId,
 } from "../phaseWords.ts";
 
 /* ------------------------------------------------------------ input */
@@ -152,6 +153,10 @@ export interface ProcessWorkStep {
   readonly waits: boolean;
   /** A described Draft HQ stands ready to accept (`workStep`); absent, its Mate is still changing it. */
   readonly readyDraft?: true | undefined;
+  /** HQ's cell for its step (`workStep`): which failure a failed tone is. */
+  readonly cell?: WorkCellId | undefined;
+  /** Its build ran and failed, so it has a log (`workStep`). */
+  readonly failedBuild?: true | undefined;
 }
 
 type WorkMoment =
@@ -208,6 +213,8 @@ type WorkMoment =
       readonly site?: DraftSiteAct | undefined;
       /** HQ offers the reader Drop on it: the Accept step offers it last, quiet. */
       readonly mayDrop?: true | undefined;
+      /** HQ offers the reader Let it try again, where its rule stopped its automatic Accept. */
+      readonly mayTryAgain?: true | undefined;
     }
   /** Accepted: its check runs. */
   | {
@@ -416,6 +423,7 @@ export type ProcessAct =
   | "accept-plan"
   | "answer"
   | "ask-to-fix"
+  | "try-again"
   | "accept-piece"
   | "open-piece-site"
   | "open-piece"

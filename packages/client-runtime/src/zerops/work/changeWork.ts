@@ -109,6 +109,7 @@ export function changeWorkProcess(
     ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }),
     ...(local.site === undefined ? {} : { site: local.site }),
     mayDrop: presses.includes("drop"),
+    mayTryAgain: presses.includes("try-again"),
   };
   return {
     process: workMoment({ mate: reader.mate, owner: people.owner, crew: local.crew }, facts),

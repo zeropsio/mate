@@ -35,6 +35,7 @@ export type ChangeCardMoment =
   | "making"
   | "checking"
   | "checked"
+  | "waiting"
   | "failed"
   | "playing"
   | "merged"
@@ -53,6 +54,7 @@ export const CHANGE_CARD_SIZE: Readonly<Record<ChangeCardMoment, ChangeCardSize>
   making: "row",
   checking: "row",
   checked: "full",
+  waiting: "row",
   failed: "full",
   playing: "row",
   merged: "row",
@@ -313,6 +315,50 @@ function draftPress(
   return { destinations };
 }
 
+/** Quiet beside a Draft's Accept: asking its Mate to change it, where the reader may accept it. */
+function draftAsk(
+  process: Extract<WorkProcess, { readonly at: "draft" }>,
+  reader: ProcessReader,
+): ReadonlyArray<ChangeCardQuiet> {
+  return draftAcceptor(process, reader).kind === "reader"
+    ? [
+        {
+          act: "ask-to-change",
+          label: PROCESS_PRESS_WORDS.askToChangeDraft(process.mate.name).label,
+        },
+      ]
+    : NO_QUIET;
+}
+
+/**
+ * A Draft HQ stands failed, by its cell: its accepted version's check failed (D6) at In review;
+ * its rule stopped its automatic Accept (D7) or it could not be built or prepared (D8) at In
+ * progress, where it was never accepted. HQ's Accepts stay; the build log only where a build ran.
+ */
+function failedDraft(
+  process: Extract<WorkProcess, { readonly at: "draft" }>,
+  press: ChangeCardPress | undefined,
+): Pick<ChangeCardModel, "at" | "quiet" | "press"> {
+  const { cell, failedBuild } = process.step;
+  const fix: ReadonlyArray<ChangeCardQuiet> =
+    cell === "D7"
+      ? process.mayTryAgain === true
+        ? [{ act: "try-again", label: changePressWords("try-again").label }]
+        : NO_QUIET
+      : [
+          {
+            act: "ask-to-fix",
+            label: PROCESS_PRESS_WORDS.askToFix(process.mate.name).label,
+            ...(press === undefined ? { primary: true as const } : {}),
+          },
+        ];
+  return {
+    at: cell === "D6" ? 1 : 0,
+    quiet: [...fix, ...(failedBuild === true ? [BUILD_LOG] : NO_QUIET)],
+    ...(press === undefined ? {} : { press }),
+  };
+}
+
 /** A hold stopping it short of its merge: failed, the reader's step, or someone else's wait. */
 function holdMoment(
   hold: ProcessHold,
@@ -323,7 +369,7 @@ function holdMoment(
       ? NO_QUIET
       : [{ act: hold.press.act, label: hold.press.label, primary: true as const }];
   if (hold.failed) return { moment: "failed", quiet: [...press, BUILD_LOG] };
-  return { moment: press.length > 0 ? "checked" : "checking", quiet: press };
+  return { moment: press.length > 0 ? "checked" : "waiting", quiet: press };
 }
 
 const BUILD_LOG: ChangeCardQuiet = { act: "open-log", label: CHANGE_CARD_WORDS.buildLog };
@@ -351,25 +397,17 @@ export function changeCard(
       case "draft": {
         const press = draftPress(process, reader);
         const draft = { ...base, at: 0 as const, shows: "draft" as const };
-        // HQ stands the check that failed on its Draft: it failed at In review.
         if (process.step.tone === "failed")
           return {
             ...draft,
             moment: "failed",
-            at: 1,
             line: CHANGE_CARD_WORDS.failed(process.step.word),
-            quiet: [
-              {
-                act: "ask-to-fix",
-                label: PROCESS_PRESS_WORDS.askToFix(mate).label,
-                primary: true,
-              },
-              BUILD_LOG,
-            ],
+            ...failedDraft(process, press),
           };
+        const asked = { ...draft, quiet: draftAsk(process, reader) };
         if (process.step.readyDraft !== true)
           return {
-            ...draft,
+            ...asked,
             moment: "making",
             pulse: true,
             line: CHANGE_CARD_WORDS.making(mate),
@@ -378,9 +416,9 @@ export function changeCard(
               : { press: { ...press, waits: CHANGE_CARD_WORDS.acceptWaits(mate) } }),
           };
         return facts.again
-          ? { ...draft, moment: "iterating", press }
+          ? { ...asked, moment: "iterating", press }
           : {
-              ...draft,
+              ...asked,
               moment: "first-version",
               line: CHANGE_CARD_WORDS.firstVersion(facts.app, mate),
               press,
@@ -455,7 +493,9 @@ export function changeCard(
           at: 1 as const,
           line: CHANGE_CARD_WORDS.checked(tookWords(process.checkTookMs)),
         };
-        if (!whoIsReader(process.merger, reader)) return { ...checked, line: standing.word };
+        // Checked, it waits on someone else's Merge: one row, nobody's turn here.
+        if (!whoIsReader(process.merger, reader))
+          return { ...checked, moment: "waiting", line: standing.word };
         return {
           ...checked,
           press: {

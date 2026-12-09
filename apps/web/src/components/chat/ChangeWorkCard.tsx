@@ -83,6 +83,7 @@ const CARD_PRESSES: PressMap = {
   "accept-draft": ["accept"],
   "accept-merge": ["accept-merge"],
   merge: ["merge"],
+  "try-again": ["try-again"],
 };
 
 export interface ChangeWorkCardProps {
@@ -274,7 +275,6 @@ function useChangePresses({
       case "drop":
         return openReview(target, { confirmDrop: true });
       case "ask-to-fix":
-        return askToChange();
       case "ask-to-change":
         return askToChange();
       case "open-draft-site":
