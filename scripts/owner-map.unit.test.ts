@@ -182,6 +182,23 @@ it("GA46: A module outside an object's directory that reads its family is refuse
   expect(findings(`${directory}/repositories.ts`, source)).toEqual([]);
 });
 
+// witness: oxlint-plugin-t3code/rules/owner-map.ts | if (up.type === "TemplateLiteral") return; → if (up.type !== "TemplateLiteral") return;
+it("GA+1: A client source outside the press words' owner that repeats a press consequence, or a press presenter that writes its own sentence, is refused and told the owner; breaks: a review offer says Merge builds nothing in its own words and passes the gate", () => {
+  const owner = "packages/client-runtime/src/zerops/applicationLadder.ts";
+  const offer = `export const merge = (action) => ({ ...action, sentence: "Adds this change to main. Builds nothing." });`;
+  const copied = findings("packages/client-runtime/src/zerops/work/changeReviewOffers.ts", offer);
+  expect(copied.map((report) => [report?.kind, report?.fingerprint])).toEqual([
+    ["copy", "Adds this change to main"],
+  ]);
+  expect(copied[0]?.summary).toContain(owner);
+  const presenter = findings(
+    "apps/web/src/components/zerops/PressWithSentence.tsx",
+    `export const Merge = () => <Press sentence="Merges it now." />;`,
+  );
+  expect(presenter.map((report) => report?.kind)).toEqual(["copy"]);
+  expect(findings(owner, offer)).toEqual([]);
+});
+
 // witness: oxlint-plugin-t3code/rules/owner-map.ts |       if (RECORD_WRAPPERS.has(name.name)) →       if (name.name === "Readonly")
 it("GA51: A read of which builds failed is refused wherever its record is a work's: a work, a `Pick` of a Work row and an item of `appWorkRows`, never a release's; breaks: a surface that reads a Work row's failed builds through a `Pick` of the row or a list of rows calls the work failed on its own and passes the gate", () => {
   const source = `

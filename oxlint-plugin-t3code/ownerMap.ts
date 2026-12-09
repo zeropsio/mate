@@ -22,6 +22,15 @@ export interface OwnerRow {
   readonly inputs?: OwnerInputs;
   readonly wireTypes?: ReadonlyArray<string>;
   readonly read?: string;
+  readonly copy?: OwnedCopy;
+}
+
+/** Words only the row's owners write: a client source repeating them derives the answer again. */
+export interface OwnedCopy {
+  /** Phrases matched against the source text of each string, template and JSX text. */
+  readonly phrases: ReadonlyArray<RegExp>;
+  /** Presenters that render the owner's sentence: a `sentence` they write as a literal is a copy. */
+  readonly presenters?: RegExp;
 }
 
 const RUNTIME = "packages/client-runtime/src/zerops";
@@ -645,6 +654,25 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["changeTokenFace", "ChangeTokenFace", "useChangeTokenFace"],
     derive: [],
     read: "`useChangeTokenFace` from `zerops/useChangeTokenFace.ts`",
+  },
+  {
+    concept: "change and release press consequences",
+    owner: [`${RUNTIME}/applicationLadder.ts`],
+    answer: ["changePressWords", "applicationLadder"],
+    derive: [],
+    copy: {
+      phrases: [
+        /Checks it; it waits under|Checks it, then adds it to main by itself|sees it waiting under/u,
+        /Adds this change to main|Builds nothing|Stage then builds it by itself/u,
+        /Checks this version(?:\.| again on today)|Merge does not need it/u,
+        /Stops the check\.|A build already started may still finish/u,
+        /brings in main and gives you a new version to accept|Closes it\. Its code is kept/u,
+        /You accept each draft|Finished drafts go on the Preview/u,
+        /Tags main as \$\{tag\}\. Production redeploys|Mate pushes .*What happens next is up to/u,
+      ],
+      presenters: /\/(?:PressWithSentence|ZeropsChangeReview(?:\.logic)?)\.tsx?$/u,
+    },
+    read: "`changePressWords` or `applicationLadder` from `@t3tools/client-runtime/zerops/applicationLadder`",
   },
   {
     concept: "readiness",

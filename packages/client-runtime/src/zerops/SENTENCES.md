@@ -5,7 +5,6 @@ next: ZV591
 - ZV417 — Try on today's main describes HQ T18 and T9 holding Merge until the build passes
 - ZV485 — Accept and merge and both automatic merging modes describe HQ T4, T7, T9 and T10 with the applicable Stage rollout
 - ZV486 — Stop describes HQ T8 without promising to recall a build already started
-- ZV487 — HQ change and release press consequences have one client owner
 - ZV500 — Acceptance names what the recorded merge route creates and where checked work waits for a merger
 - ZV577 — The Accept and merger sentences say GitHub when HQ's merge route does, and a change HQ names no route for promises no pull request
 - ZV578 — A Mate's open work is the open Work rows HQ lists for it: its Drafts stand at their Work state's stop, waiting on the reader where HQ asks them, and another Mate's Draft stands nowhere on its pill; breaks: the pill counts a colleague's Mate's Draft as this Mate's and says In review 2 while the Board's In review holds 1

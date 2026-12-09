@@ -27,7 +27,14 @@ const INPUT_SOURCES =
 // The calls that read a data family's facts or one of its indexes by name.
 const FAMILY_READS = new Set(["fact", "index"]);
 
-type Kind = "derive-define" | "derive-use" | "wire-type" | "input" | "family";
+// The client sources whose copy an owned phrase may not repeat.
+const COPY_SOURCES = /^(?:apps\/(?:web|mobile|desktop)|packages\/client-runtime)\/src\//u;
+const COPY_FIXTURE = /\.fixtures\./u;
+const COPY_ROWS = OWNER_MAP.flatMap((row) =>
+  row.copy === undefined ? [] : [{ row, copy: row.copy }],
+);
+
+type Kind = "derive-define" | "derive-use" | "wire-type" | "input" | "family" | "copy";
 
 const rowsBy = (names: (row: OwnerRow) => ReadonlyArray<string>) =>
   new Map(OWNER_MAP.flatMap((row) => names(row).map((name) => [name, row] as const)));
@@ -297,6 +304,39 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
           ),
         });
       };
+      // Owned words: a client source outside the owner neither repeats a phrase nor, in a
+      // presenter, writes a sentence of its own.
+      const copyRows =
+        COPY_SOURCES.test(path) && !COPY_FIXTURE.test(path)
+          ? COPY_ROWS.filter(({ row }) => !row.owner.includes(path))
+          : [];
+      const presenterRows = copyRows.filter(({ copy }) => copy.presenters?.test(`/${path}`));
+      const checkCopy = (node: ESTree.Node) => {
+        for (let up = node.parent; up != null; up = up.parent) {
+          if (up.type === "TemplateLiteral") return;
+        }
+        const text = context.sourceCode.text.slice(node.start, node.end);
+        for (const { row, copy } of copyRows) {
+          for (const phrase of copy.phrases) {
+            const match = phrase.exec(text)?.[0];
+            if (match !== undefined) report(node, "copy", match, row, match);
+          }
+        }
+      };
+      const literalSentence = (key: string | undefined, value: ESTree.Node | null | undefined) => {
+        if (key !== "sentence" || value == null) return;
+        const node =
+          value.type === "JSXExpressionContainer"
+            ? value.expression
+            : Option.getOrUndefined(unwrapExpression(value));
+        if (
+          node === undefined ||
+          !(node.type === "TemplateLiteral" || staticWord(node) !== undefined)
+        )
+          return;
+        for (const { row } of presenterRows)
+          report(node, "copy", "sentence", row, `sentence ${textOf(node)}`);
+      };
       const define = (name: ESTree.BindingIdentifier | null) => {
         if (name === null) return;
         const row = derivations.get(name.name) ?? answers.get(name.name);
@@ -439,6 +479,26 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
           ) {
             define(node.id);
           }
+          if (node.id.type === "Identifier") literalSentence(node.id.name, node.init);
+        },
+        Literal(node) {
+          if (copyRows.length > 0 && typeof node.value === "string") checkCopy(node);
+        },
+        TemplateLiteral(node) {
+          if (copyRows.length > 0) checkCopy(node);
+        },
+        JSXText(node) {
+          if (copyRows.length > 0) checkCopy(node);
+        },
+        Property(node) {
+          literalSentence(staticField(node.key, node.computed), node.value);
+        },
+        AssignmentExpression(node) {
+          if (node.left.type === "Identifier" || node.left.type === "MemberExpression")
+            literalSentence(expressionName(node.left), node.right);
+        },
+        JSXAttribute(node) {
+          if (node.name.type === "JSXIdentifier") literalSentence(node.name.name, node.value);
         },
         ImportSpecifier(node) {
           const name = Option.getOrUndefined(getPropertyName(node.imported));
