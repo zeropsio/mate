@@ -10,12 +10,12 @@
  * facts, so a step is never implied by a mix of flags.
  */
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import type { ReleaseStep } from "@t3tools/shared/hqRelease";
 import { elapsedWords } from "@t3tools/shared/timeWords";
 
 import { changePressWords } from "../applicationLadder.ts";
 import { baseNote, baseNoteSummary } from "../baseNote.ts";
 import { statusLabel } from "../statusPresentation.ts";
+import type { RolloutStep } from "./releaseSteps.ts";
 import { CREW_PROCESS_WORDS, CREW_ROW_VERBS, crewRowVerbLine } from "../crew/phrases.ts";
 import {
   PLACE_WORDS,
@@ -262,7 +262,7 @@ export interface ReleaseProcess {
   /** The Mate a failure is told to. */
   readonly fixer: ProcessMate;
   /** Its steps in production as HQ says them (`ReleaseRollout.steps`). */
-  readonly steps: ReadonlyArray<ReleaseStep>;
+  readonly steps: ReadonlyArray<RolloutStep>;
   /** Where production answers, without its scheme; none where it is not known. */
   readonly host?: string | undefined;
   /** Why its failed step failed, in HQ's words, where it said. */

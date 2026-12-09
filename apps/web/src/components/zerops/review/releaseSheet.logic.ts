@@ -11,7 +11,8 @@ import type {
   ReleaseReplaces,
 } from "@t3tools/client-runtime/zerops";
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
-import type { ReleaseServicePlan, ReleaseStep } from "@t3tools/shared/hqRelease";
+import type { ReleaseServicePlan } from "@t3tools/shared/hqRelease";
+import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type {
   ProcessMate,
   ProcessPerson,
@@ -187,7 +188,7 @@ export function valueStepWords(step: ReleaseValueStep): {
 }
 
 /** The services a release deploys to: HQ's plan, else the services it moves. */
-export function releaseDeploys(
+export function releasePlanned(
   plan: ReleaseServicePlan | undefined,
   services: ReadonlyArray<string>,
 ): ReadonlyArray<string> {
@@ -204,7 +205,7 @@ export function releaseProcessOf(input: {
   readonly tag: string;
   readonly outcome: ReleaseOutcome;
   readonly replaces: ReleaseReplaces;
-  readonly steps: ReadonlyArray<ReleaseStep>;
+  readonly steps: ReadonlyArray<RolloutStep>;
   /** Where production answers, without its scheme. */
   readonly host?: string | undefined;
   readonly released: { readonly by: ProcessPerson; readonly at: string } | undefined;

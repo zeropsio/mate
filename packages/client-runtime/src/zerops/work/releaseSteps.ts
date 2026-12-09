@@ -5,8 +5,11 @@
  */
 import type { ReleaseRollout, ReleaseStep } from "@t3tools/shared/hqRelease";
 
+/** One step of a release in production as HQ says it (`ReleaseStep`): what surfaces draw. */
+export type RolloutStep = ReleaseStep;
+
 /** A release's steps before HQ planned its rollout: each one still to come. */
-export const RELEASE_STEPS_AHEAD: ReadonlyArray<ReleaseStep> = (
+export const RELEASE_STEPS_AHEAD: ReadonlyArray<RolloutStep> = (
   ["build", "deploy", "check", "live"] as const
 ).map((name) => ({ name, state: "next", at: null }));
 
@@ -14,7 +17,7 @@ export const RELEASE_STEPS_AHEAD: ReadonlyArray<ReleaseStep> = (
 export function rolloutStepsOf(
   rollout: ReleaseRollout | null | undefined,
   tag: string | null | undefined,
-): ReadonlyArray<ReleaseStep> | undefined {
+): ReadonlyArray<RolloutStep> | undefined {
   return rollout != null && tag != null && rollout.tag === tag ? rollout.steps : undefined;
 }
 
@@ -23,7 +26,7 @@ export function rolloutStepsOf(
  * many are done; `null` while HQ names no step of its own to count.
  */
 export function releaseMeter(
-  steps: ReadonlyArray<ReleaseStep> | undefined,
+  steps: ReadonlyArray<RolloutStep> | undefined,
 ): { readonly done: number; readonly total: number } | null {
   const own = (steps ?? []).filter((step) => step.name !== "live");
   if (own.length === 0) return null;

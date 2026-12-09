@@ -75,6 +75,7 @@ import type {
 import {
   RELEASE_STEPS_AHEAD,
   rolloutStepsOf,
+  type RolloutStep,
 } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { ProcessLine, StepPress } from "../process/ProcessLine";
 import { WorkCardSheet, type WorkSheetMenuItem } from "./WorkSheet";
@@ -91,7 +92,7 @@ import {
 import { DeployLogDetails } from "../ZeropsDeployLog";
 import { Loading } from "~/components/ui/loading";
 import { Skeleton } from "~/components/ui/skeleton";
-import type { ReleaseServicePlan, ReleaseStep } from "@t3tools/shared/hqRelease";
+import type { ReleaseServicePlan } from "@t3tools/shared/hqRelease";
 
 import { useFixMates } from "~/zerops/fixMates";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
@@ -138,7 +139,7 @@ import { useReleaseSteps, ZeropsReleaseSteps } from "./ZeropsReleaseSteps";
 import {
   inProductionWords,
   releaseNoteSaid,
-  releaseDeploys,
+  releasePlanned,
   releaseProcessOf,
   RELEASE_SHEET_WORDS,
   releaseStopReason,
@@ -1051,7 +1052,7 @@ export interface ReleaseReviewViewProps {
    * HQ's steps of the release in production (`ReleaseRollout.steps`), once production's rollout
    * is this release's; none before.
    */
-  readonly steps?: ReadonlyArray<ReleaseStep> | undefined;
+  readonly steps?: ReadonlyArray<RolloutStep> | undefined;
   /** When the release on its way was made, and who asked for it: "you", or a person's name. */
   readonly started?:
     | { readonly at: string | undefined; readonly by: string | undefined }
@@ -1575,7 +1576,7 @@ function ChangeVersion({ onPress }: { readonly onPress: () => void }) {
 
 /** The step a release stopped on, as HQ says it failed, with the service and reason its job recorded. */
 interface StoppedStep {
-  readonly name: ReleaseStep["name"];
+  readonly name: RolloutStep["name"];
   readonly service: string | undefined;
   readonly reason: string | undefined;
 }
@@ -1592,7 +1593,7 @@ function ReleaseSheet(props: {
   readonly outcome: ReleaseOutcome;
   readonly replaces: ReleaseReplaces;
   /** HQ's steps of it in production (`ReleaseRollout.steps`). */
-  readonly steps: ReadonlyArray<ReleaseStep>;
+  readonly steps: ReadonlyArray<RolloutStep>;
   /** Where production answers, without its scheme. */
   readonly host?: string | undefined;
   /** The service whose job failed it, where HQ recorded one. */
@@ -1873,7 +1874,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   });
   const shown = allRows ? rows : rows.slice(0, ROWS_SHOWN);
   const deployed = new Set([
-    ...releaseDeploys(plan, services),
+    ...releasePlanned(plan, services),
     ...(props.progress?.deploys ?? []).map((deploy) => deploy.service),
   ]);
   // While it releases, a service it redeploys is deploying — its step says so — and what it ran
@@ -2030,7 +2031,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
 
 const NO_PROBLEMS: ReadonlyArray<HqProblem> = [];
 const NO_VALUES: ReadonlyArray<ReleaseValueStep> = [];
-const NO_STEPS: ReadonlyArray<ReleaseStep> = [];
+const NO_STEPS: ReadonlyArray<RolloutStep> = [];
 
 /**
  * A release delivered to a branch of a repository: Mate's push is the hand-over, and what happens
@@ -2467,7 +2468,7 @@ export interface RollbackReviewViewProps {
    * HQ's steps of the roll back in production (`ReleaseRollout.steps`), once production's rollout
    * is the release it made; none before.
    */
-  readonly steps?: ReadonlyArray<ReleaseStep> | undefined;
+  readonly steps?: ReadonlyArray<RolloutStep> | undefined;
   /** Each service and the commit it goes back to, its code where its repository is known. */
   readonly where: ReadonlyArray<{
     readonly service: string;
