@@ -24,8 +24,6 @@ export const PILL_FOLDS = [
   "mate-name",
   /** The version: the project's mark stays. */
   "version",
-  /** The stops' two-figure slots: each figure takes its own width. */
-  "figure-slots",
   /** The crews' cluster at 32: it draws at 20, its corner the needs-you dot only. */
   "cluster-small",
   /** The hairlines between the parts: the parts touch, each on its own press. */

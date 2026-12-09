@@ -265,21 +265,20 @@ function useMateWork(
   );
 }
 
-/** The environment of the Mate whose changes are read; none outside a conversation. */
-type MateEnvironment = EnvironmentId | null;
-
 /**
  * The moment of a change of a Mate's, the one its work card draws (`changeRow`), and the reader it
  * is read for: what a task's head and its capsule stand at (`chapterStanding`). The moment is
  * `null` until HQ's record of the change is read, or where it has no steps.
  */
 export function useChangeMoment(
-  environmentId: MateEnvironment,
+  environmentId: EnvironmentId | null,
   change: { readonly repo: string; readonly number: number } | null,
 ): {
   readonly process: WorkProcess | null;
   readonly reader: ProcessReader;
 } {
+  const projectId = useMateOfEnvironment(environmentId)?.projectId;
+  const { groupId } = useMateGroup(projectId);
   const repository = change?.repo;
   const number = change?.number;
   const asked = useMemo(
@@ -289,41 +288,24 @@ export function useChangeMoment(
         : [{ repo: repository, number }],
     [number, repository],
   );
-  const { processes, reader } = useChangeMoments(environmentId, asked);
-  return { process: processes[0] ?? null, reader };
-}
-
-/**
- * The moments of several changes of a Mate's, in the order asked (`useChangeMoment` for each, in
- * one read): what the row of open works above the composer stands them at.
- */
-export function useChangeMoments(
-  environmentId: MateEnvironment,
-  asked: ReadonlyArray<{ readonly repo: string; readonly number: number }>,
-): {
-  readonly processes: ReadonlyArray<WorkProcess | null>;
-  readonly reader: ProcessReader;
-} {
-  const projectId = useMateOfEnvironment(environmentId)?.projectId;
-  const { groupId } = useMateGroup(projectId);
-  const changes = useMateWork(asked.length === 0 ? undefined : groupId, projectId, asked);
+  const changes = useMateWork(change === null ? undefined : groupId, projectId, asked);
   const [now] = useState(() => Date.now());
-  const rows = useMemo(
+  const row = useMemo(
     () =>
-      asked.map(({ repo, number }) =>
-        changes === undefined ? null : changeRow({ repository: repo, number }, changes),
-      ),
-    [asked, changes],
+      repository === undefined || number === undefined || changes === undefined
+        ? null
+        : changeRow({ repository, number }, changes),
+    [changes, number, repository],
   );
-  const processes = useMemo(() => rows.map((row) => row?.change?.work.process ?? null), [rows]);
-  // Every change is read for the same person: the first read one names them.
-  const person = rows.find((row) => row?.change !== undefined)?.change?.work.reader ?? NO_READER;
+  const work = row?.change?.work;
+  const process = work?.process ?? null;
+  const person = work?.reader ?? NO_READER;
   const clock = changes?.clock;
   const reader = useMemo<ProcessReader>(
     () => ({ person, now, clock: clock ?? ((iso) => iso) }),
     [clock, now, person],
   );
-  return { processes, reader };
+  return { process, reader };
 }
 
 const NO_READER: ProcessPerson = { id: "", name: "You" };

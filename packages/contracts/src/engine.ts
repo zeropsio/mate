@@ -615,18 +615,18 @@ export const WORK_ENDED: ReadonlySet<string> = new Set(["completed", "failed", "
 export const WORK_ALIVE: ReadonlySet<string> = new Set(["running", "waiting"]);
 
 /**
- * What a person's message is about (`MessageAbout`) as it is read back — on the person item, and
- * as the row's `workingOn`: one a later engine adds reads as `unknown`, never a refusal, so a new
- * kind never makes a message or a row unreadable to an older client.
+ * What a person's message is about (`MessageAbout`) as it is read back on the person item: one a
+ * later engine adds reads as `unknown`, never a refusal, so a new kind never makes a message
+ * unreadable to an older client.
  */
-export const ConversationWorkingOn = forwardCompatibleUnion({
+export const ItemAbout = forwardCompatibleUnion({
   key: "kind",
   known: ["change"],
   members: [MessageAbout],
   fallback: Schema.Struct({ kind: Schema.Literal("unknown") }),
   toFallback: () => ({ kind: "unknown" as const }),
 });
-export type ConversationWorkingOn = typeof ConversationWorkingOn.Type;
+export type ItemAbout = typeof ItemAbout.Type;
 
 /**
  * Where a person item's task came from (`MateTaskSource`) as it is read back: a source kind a
@@ -659,10 +659,10 @@ const itemBodyFields = {
      */
     forBoard: Schema.optionalKey(Schema.Literal(true)),
     /**
-     * What a page wrote it about (a review's fix: the change): the row names it as `workingOn`
-     * while this message's run has not ended. Absent: about nothing a page named.
+     * The Draft the person aimed it at from its card, or a fix asked of it: the turn it starts
+     * names that Draft from its first second. Absent: about nothing a page named.
      */
-    about: Schema.optionalKey(ConversationWorkingOn),
+    about: Schema.optionalKey(ItemAbout),
     /**
      * Sent for a task from outside (`MateTask`) on an automated Mate: the issue it brings, drawn as
      * a card. Its words are the brief the agent got, never the person's; absent: not a task's.
@@ -1171,11 +1171,6 @@ export const ConversationRow = Schema.Struct({
    * `MATE_ANSWER_WAIT_MS`. Absent: none.
    */
   awaits: Schema.optionalKey(Schema.Array(Schema.Struct({ ...MateRowRef.fields, since: Millis }))),
-  /**
-   * What a page asked it to work on (the person's message's `about`), while that message's run is
-   * queued, running or waiting; absent once it ended, and where nothing was named.
-   */
-  workingOn: Schema.optionalKey(ConversationWorkingOn),
   /**
    * The Board tasks a person took into this conversation (each brief's `taskId`), in the order of
    * their latest Take. Absent when the conversation carries none.

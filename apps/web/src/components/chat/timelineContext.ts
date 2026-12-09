@@ -69,6 +69,8 @@ export interface TimelineRowSharedState {
   timestampFormat: TimestampFormat;
   routeThreadKey: string;
   threadRef: ScopedThreadRef | null;
+  /** The application its Mate is placed in (`mateRow`): where a Draft it names is read. */
+  appId?: string | undefined;
   markdownCwd: string | undefined;
   resolvedTheme: "light" | "dark";
   workspaceRoot: string | undefined;

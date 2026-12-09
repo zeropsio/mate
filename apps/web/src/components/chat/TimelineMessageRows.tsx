@@ -440,6 +440,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             headed={row.cardWords === true}
             underTask={row.underTask === true}
             olderChapter={row.olderChapter === true}
+            askedSince={row.askedSince}
             taskOutcomes={row.taskOutcomes ?? NO_OUTCOMES}
           />
         </ChapterTaskContext>
@@ -561,6 +562,7 @@ function MateProse({
   headed = false,
   underTask = false,
   olderChapter = false,
+  askedSince,
   taskOutcomes = NO_OUTCOMES,
 }: {
   readonly message: ChatMessage;
@@ -575,6 +577,8 @@ function MateProse({
   readonly underTask?: boolean;
   /** Its chapter is an older one (`MessagesTimelineRow.olderChapter`): its work cards fold. */
   readonly olderChapter?: boolean;
+  /** The person's request asked after it (`MessagesTimelineRow.askedSince`): its change cards minimise. */
+  readonly askedSince?: string | undefined;
   /** What became of the crew task its turn worked (`MessagesTimelineRow.taskOutcomes`). */
   readonly taskOutcomes?: ReadonlyArray<CrewTaskOutcome>;
 }) {
@@ -673,6 +677,7 @@ function MateProse({
       {report === null ? null : (
         <AnswerWork
           className={showMeta ? "mt-6" : "mt-12"}
+          askedSince={askedSince}
           folded={olderChapter}
           outcome={report}
           underTask={underTask}

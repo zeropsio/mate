@@ -433,6 +433,8 @@ function WaitsOnYou({ children }: { readonly children: ReactNode }) {
   );
 }
 
+const GLYPH_SIZE = { sm: "size-3.5", md: "size-4", lg: "size-5" } as const;
+
 /**
  * A work's lead: the glyph of the stop it stands at, in that stop's ink, or the failed ink where it
  * failed and muted where it is stopped; `waits` puts the reader's mark on it (`WaitsOnYou`).
@@ -448,7 +450,8 @@ function StopGlyph({
   readonly stop: StopIndex;
   readonly label: string;
   readonly tone?: StopGlyphTone;
-  readonly size?: "sm" | "lg";
+  /** `sm` 14 px on a card or a row, `md` 16 px on a sheet's path, `lg` 20 px in a phase's tooltip. */
+  readonly size?: "sm" | "md" | "lg";
   /** HQ asks the reader for its next step. */
   readonly waits?: boolean;
 }) {
@@ -456,7 +459,7 @@ function StopGlyph({
   const glyph = (
     <Icon
       aria-label={label}
-      className={cn("shrink-0", size === "sm" ? "size-3.5" : "size-5", stopInk(stop, tone))}
+      className={cn("shrink-0", GLYPH_SIZE[size], stopInk(stop, tone))}
       data-slot="stop-glyph"
       data-stop={stop}
       role="img"

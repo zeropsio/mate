@@ -1,13 +1,12 @@
 /**
  * What the app bar's Mate and crew parts open.
  *
- * - The Mate's popover: its head, the Mate's name with ›, opens the Mate's settings page; under
- *   it its work by stop, as a list. Each stop is headed by its dot, its name and
- *   its count; each work is one row: the Mate's face (the builder's where one crewmate builds it
- *   alone), the title, the crew's faces and meter where a crew builds it, the phase mark and
- *   what it needs as one word at the row's end, and the open-in-panel press where a Draft's site
- *   answers. A row goes to its card, where the ask and its answers stand. With no work it is its
- *   head and "Nothing in progress".
+ * - The Mate's work list, opened from its stops (its own face and name open its settings): its
+ *   work by stop, each stop a muted label (its glyph, its name, its count). A row is the work's
+ *   #N in its phase's ink, wearing the reader's mark where its step is theirs, its title, and at
+ *   its end what its card says of where it stands, where it says anything. The whole row is one
+ *   press: a Draft's opens its side panel, where its presses are. With no row it says "Nothing in
+ *   progress".
  * - The crews' popover: one block per crew in the order they were made, hairlines between them:
  *   its name, at its end the meter with figures, "Up next" or Setting up; under it its task while
  *   it has one; then its line-up at 32. A face opens that crewmate's conversation in that crew (its
@@ -22,58 +21,36 @@ import {
   mateBarLineUp,
   type MateBarCrew,
   type MateBarRow,
-  type MateBarSeat,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import { WORK_CARD_WORDS, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { ArrowUpRightIcon, ChevronRightIcon, PanelRightIcon, UsersIcon } from "lucide-react";
-import { Fragment } from "react";
+import { ArrowUpRightIcon, ChevronRightIcon, UsersIcon } from "lucide-react";
+import { Fragment, type ReactNode } from "react";
 
-import { SettingsPopoverHead } from "~/components/settingsNext/SettingsPopoverHead";
-import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { Chip } from "~/components/ui/chip";
 import { Meter } from "~/components/ui/meter";
 import { PopoverClose } from "~/components/ui/popover";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
-import { StopGlyph, stopInk } from "~/components/ui/stops";
+import { StopGlyph, WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { CrewLineUp, MateFace } from "~/components/zerops/primitives";
+import { CrewLineUp } from "~/components/zerops/primitives";
 import { cn } from "~/lib/utils";
 
-import type { BarFace } from "./AppBar";
-
-/** One work in the Mate's popover: `mateBar`'s row, with who leads it and its presses. */
-export type MatePopoverRow = Omit<MateBarRow, "open"> & {
-  /** Who leads the row: the Mate. */
-  readonly face: BarFace;
-  /** Opens the Draft's site beside the chat, where it answers. */
-  readonly onSite: (() => void) | null;
-  /** Goes where the row opens (`MateBarOpen`): its card, the task, the Code tab. */
+/** One work in the Mate's work list: `mateBar`'s row, its card's words and where it goes. */
+export type MatePopoverRow = Pick<
+  MateBarRow,
+  "key" | "title" | "stop" | "waits" | "failed" | "number"
+> & {
+  /** What its card says of where it stands, drawn by `WorkRowWords`; nothing where it says none. */
+  readonly words: ReactNode;
+  /** Goes where the row opens (`MateBarOpen`): a Draft's side panel, the task, the crew's run. */
   readonly onOpen: () => void;
 };
 
 export interface MatePopoverGroup {
   readonly stop: 1 | 2;
   readonly rows: ReadonlyArray<MatePopoverRow>;
-}
-
-/** A small stack of faces, overlapping a little, each in its mood. */
-function Faces({ seats }: { readonly seats: ReadonlyArray<MateBarSeat> }) {
-  return (
-    <span className="flex shrink-0 items-center">
-      {seats.map((seat, index) => (
-        <span className={index === 0 ? "flex" : "-ms-0.75 flex"} key={seat.handle}>
-          <MateFace
-            shape={seat.shape}
-            size={16}
-            state={seat.asks ? "needs" : seat.working ? "working" : "idle"}
-            tint={seat.tint}
-          />
-        </span>
-      ))}
-    </span>
-  );
 }
 
 function PiecesMeter({
@@ -97,165 +74,72 @@ function PiecesMeter({
   );
 }
 
+/** A row's words at its end, muted; nothing where its card says none. */
+export function WorkRowWords({ words }: { readonly words: string | null }) {
+  return words === null || words === "" ? null : (
+    <Text className="min-w-0" render={<span />} truncate variant="meta">
+      {words}
+    </Text>
+  );
+}
+
+/** A work's row: one press, its #N, its title and its card's words. */
+function WorkRow({ row }: { readonly row: MatePopoverRow }) {
+  const tone = row.failed === true ? "failed" : "own";
+  const chip =
+    row.number === undefined ? null : (
+      <Chip form="change" ink={{ stop: row.stop, tone }}>
+        {WORK_CARD_WORDS.number(row.number)}
+      </Chip>
+    );
+  return (
+    <PopoverClose
+      onClick={row.onOpen}
+      render={<Button className="group/row flex w-full text-start" variant="bare" />}
+    >
+      <span className="grid min-h-11 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-control px-2.5 transition-colors duration-150 ease-out-strong pointer-fine:group-hover/row:bg-item-hover">
+        {chip === null ? <span /> : row.waits ? <WaitsOnYou>{chip}</WaitsOnYou> : chip}
+        <Text render={<span />} truncate variant="heading">
+          {row.title}
+        </Text>
+        {row.words}
+      </span>
+    </PopoverClose>
+  );
+}
+
 export function MatePopover({
   mateName,
   groups,
-  onSettings = null,
 }: {
   readonly mateName: string;
   readonly groups: ReadonlyArray<MatePopoverGroup>;
-  /** Opens the Mate's settings page; `null` where its project's Mates do not list it. */
-  readonly onSettings?: (() => void) | null;
 }) {
-  const anySite = groups.some((group) => group.rows.some((row) => row.onSite !== null));
   const anyRow = groups.some((group) => group.rows.length > 0);
   return (
     <div
       aria-label={MATE_BAR_WORDS.mateSaid(mateName)}
       className={cn(
-        "grid max-w-full min-w-0 gap-2.5 pb-2",
-        anyRow && "@container/work w-180",
-        onSettings === null && "pt-2",
+        "grid max-w-full min-w-0 gap-2.5 py-2 [--mark-ground:var(--color-popover)]",
+        anyRow && "w-140",
       )}
     >
-      {onSettings === null ? null : (
-        <SettingsPopoverHead
-          label={MATE_BAR_WORDS.openSettings(mateName)}
-          name={mateName}
-          onOpen={onSettings}
-          surface="mate-popover-settings"
-        />
-      )}
       {groups.map((group) => {
         if (group.rows.length === 0) return null;
-        const waits = group.rows.some((row) => row.waits);
         const name = WORK_PHASE_WORDS[group.stop];
         return (
-          <section className="mx-3 grid gap-0.5" key={group.stop}>
-            <h4 className="flex h-7 items-center gap-2 px-2 text-caption">
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1.5",
-                  waits ? "text-status-attention-text" : "text-muted-foreground",
-                )}
-              >
-                <Badge aria-label={name} dot tone={waits ? "warning" : "neutral"} />
-                {name}
-              </span>
-              <Badge count tone={waits ? "warning" : "neutral"}>
-                {group.rows.length}
-              </Badge>
-            </h4>
+          <section className="mx-2 grid gap-0.5" key={group.stop}>
+            <Text className="flex h-7 items-center gap-2 px-2.5" render={<h4 />} variant="meta">
+              <StopGlyph label={name} stop={group.stop} />
+              {name}
+              <span>{group.rows.length}</span>
+            </Text>
             <ul className="grid">
-              {group.rows.map((row) => {
-                const tone = row.failed === true ? "failed" : "own";
-                return (
-                  <li
-                    className={cn(
-                      "relative grid min-h-11 items-center gap-3 rounded-control ps-2 pe-1.5 pointer-fine:hover:bg-item-hover",
-                      anySite
-                        ? "grid-cols-[24px_minmax(0,1fr)_minmax(0,max-content)_32px] @xl/work:grid-cols-[24px_minmax(0,1fr)_auto_minmax(0,max-content)_32px]"
-                        : "grid-cols-[24px_minmax(0,1fr)_minmax(0,max-content)] @xl/work:grid-cols-[24px_minmax(0,1fr)_auto_minmax(0,max-content)]",
-                    )}
-                    key={row.key}
-                  >
-                    <span className="flex justify-center">
-                      <MateFace
-                        shape={row.face.shape}
-                        size={24}
-                        state={row.face.state}
-                        tint={row.face.tint}
-                      />
-                    </span>
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <PopoverClose
-                            onClick={row.onOpen}
-                            render={
-                              <Button
-                                className="flex max-w-full min-w-0 items-baseline justify-self-start after:absolute after:inset-0"
-                                variant="bare"
-                              />
-                            }
-                          />
-                        }
-                      >
-                        <Text render={<span />} truncate variant="heading">
-                          {row.title}
-                        </Text>
-                        {row.note === null ? null : (
-                          // The quiet fact gives way before the title does.
-                          <Text
-                            className="ms-2 shrink-[4]"
-                            render={<span />}
-                            translate="no"
-                            truncate
-                            variant="remark"
-                          >
-                            {row.note}
-                          </Text>
-                        )}
-                      </TooltipTrigger>
-                      <TooltipPopup side="bottom">{MATE_BAR_WORDS.showInConversation}</TooltipPopup>
-                    </Tooltip>
-                    <span className="hidden items-center gap-2.5 @xl/work:flex">
-                      {row.crew === null ? null : (
-                        <>
-                          <Faces seats={row.crew.seats} />
-                          {row.crew.meter === null ? null : <PiecesMeter meter={row.crew.meter} />}
-                        </>
-                      )}
-                    </span>
-                    <span className="flex min-w-0 items-center justify-end gap-2">
-                      <StopGlyph label={name} stop={row.stop} tone={tone} waits={row.waits} />
-                      {row.number === undefined ? null : (
-                        <span
-                          className={cn("shrink-0 text-line tabular-nums", stopInk(row.stop, tone))}
-                        >
-                          {WORK_CARD_WORDS.number(row.number)}
-                        </span>
-                      )}
-                      {row.word === null ? null : (
-                        <span
-                          className={cn(
-                            "min-w-0 truncate text-line font-medium",
-                            tone === "failed"
-                              ? stopInk(row.stop, tone)
-                              : row.waits
-                                ? "text-status-attention-text"
-                                : "text-muted-foreground",
-                          )}
-                        >
-                          {row.word}
-                        </span>
-                      )}
-                    </span>
-                    {anySite ? (
-                      row.onSite === null ? (
-                        <span />
-                      ) : (
-                        <Tooltip>
-                          <TooltipTrigger
-                            render={
-                              <PopoverClose
-                                aria-label={MATE_BAR_WORDS.openItsSite}
-                                onClick={row.onSite}
-                                render={
-                                  <Button className="relative z-1" size="icon-sm" variant="ghost" />
-                                }
-                              />
-                            }
-                          >
-                            <PanelRightIcon aria-hidden="true" />
-                          </TooltipTrigger>
-                          <TooltipPopup side="bottom">{MATE_BAR_WORDS.openItsSite}</TooltipPopup>
-                        </Tooltip>
-                      )
-                    ) : null}
-                  </li>
-                );
-              })}
+              {group.rows.map((row) => (
+                <li className="flex" key={row.key}>
+                  <WorkRow row={row} />
+                </li>
+              ))}
             </ul>
           </section>
         );

@@ -90,7 +90,7 @@ export interface EngineCallWire {
           readonly fromPanel?: true;
           /** Sent to be put on the Board: its bubble says so. */
           readonly forBoard?: true;
-          /** What a page wrote it about: its row's `workingOn` while its run is on. */
+          /** The Draft the person aimed it at: its turn names it from its start. */
           readonly about?: MessageAbout;
         }
       | {
@@ -521,7 +521,7 @@ export function makeMateEngineOperations(options: {
         readonly fromPanel?: true;
         /** Sent to be put on the Board: its bubble says so. */
         readonly forBoard?: true;
-        /** What a page wrote it about: its row's `workingOn` while its run is on. */
+        /** The Draft the person aimed it at: its turn names it from its start. */
         readonly about?: MessageAbout;
       },
     ) =>

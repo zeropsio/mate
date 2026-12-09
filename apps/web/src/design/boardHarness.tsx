@@ -523,7 +523,7 @@ function Card({ card }: { readonly card: CardState }) {
     <TaskHeadingEnd
       acts={HERE_ACTS}
       origin={HERE}
-      parts={view}
+      renderParts={view}
       session={card.head}
       task={card.taskTitle === undefined ? SOURCE : { ...SOURCE, title: card.taskTitle }}
     />

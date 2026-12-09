@@ -187,10 +187,6 @@
       "types": "./src/zerops/work/workLadder.ts",
       "default": "./src/zerops/work/workLadder.ts"
     },
-    "./zerops/work/openWorks": {
-      "types": "./src/zerops/work/openWorks.ts",
-      "default": "./src/zerops/work/openWorks.ts"
-    },
     "./zerops/work/workTitle": {
       "types": "./src/zerops/work/workTitle.ts",
       "default": "./src/zerops/work/workTitle.ts"

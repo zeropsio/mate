@@ -14,7 +14,10 @@
  *
  * Left unsent (`send: false`) where the person still writes: a review's "Ask
  * Nova to fix it" and "Ask Nova for changes" put the request in the composer,
- * after whatever the person had typed there, never over it (`askedDraft`).
+ * after whatever the person had typed there, never over it (`askedDraft`). An
+ * ask about a Draft aims the composer at it (the draft store's `aimComposer`), so what the person
+ * sends goes about it; "Ask Nova to change it" on its card writes no words,
+ * and the person says what to change.
  *
  * One seam for every surface that hands work over — a change's page, the
  * crew, the review — so each asks the same way.
@@ -36,7 +39,7 @@ import {
   type ZeropsConversationCandidate,
 } from "@t3tools/client-runtime/zerops";
 import { findCandidate, type CandidateLookup } from "@t3tools/client-runtime/zerops/projections";
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { conversationOfBranch } from "@t3tools/shared/primaryConversation";
 import { useRouter } from "@tanstack/react-router";
 import { useCallback } from "react";
@@ -45,7 +48,6 @@ import { newCommandId, newMessageId } from "../lib/utils";
 import { useThreadShells } from "../state/entities";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { useComposerDraftStore, type ComposerSendIds } from "../composerDraftStore";
-import { leaveAskAbout } from "./askAbout";
 import { useOpenMate } from "./useOpenMate";
 import { useZeropsDetailCandidates } from "./useZeropsCandidates";
 
@@ -70,12 +72,23 @@ export type AskMate = (
     /** The send's ids: whoever asked hears what became of it by them (`sendOutcomeOf`). */
     readonly ids?: ComposerSendIds | undefined;
     /**
-     * What the ask is about (a review's fix: its change): its send says so, and the Mate's row
-     * names it while it works on it — sent now, or once the person sends it (`askAbout.ts`).
+     * The Draft the ask is about: sent now, its send says so; unsent, the composer is aimed at it
+     * (the draft store's `aimComposer`), beside the words when there are any. Either way the turn names the Draft
+     * from its start.
      */
     readonly about?: MessageAbout | undefined;
+    /**
+     * The Draft it is about failed its check, for these words of why: in place of `ask`, the
+     * composer is given the request to fix it ("Ask <Mate> to fix it").
+     */
+    readonly failedCheck?: { readonly reason: string | undefined } | undefined;
   },
 ) => void;
+
+/** What "Ask <Mate> to fix it" leaves in the composer aimed at the Draft whose check failed. */
+function failedCheckAsk(reason: string | undefined): string {
+  return `Its check failed${reason === undefined ? "" : `: ${reason.trim().replace(/[.:]$/u, "")}`}. Find out why and fix it.`;
+}
 
 /**
  * What the composer holds once a request is left in it unsent: the request alone in an empty box;
@@ -151,7 +164,7 @@ export function pageSendIds(
 /**
  * Writes an ask in a conversation's composer: sent where the person already decided (spec §5.4
  * retired for those surfaces by the owner, 2026-09-19); a request left to be read joins what they
- * had typed.
+ * had typed; one about a Draft left to the person aims the composer at it.
  */
 function askIn(
   threadRef: ScopedThreadRef,
@@ -162,8 +175,9 @@ function askIn(
 ): void {
   const drafts = useComposerDraftStore.getState();
   if (!send) {
-    drafts.setPrompt(threadRef, askedDraft(drafts.getComposerDraft(threadRef)?.prompt, ask));
-    if (about !== undefined) leaveAskAbout(scopedThreadKey(threadRef), ask, about);
+    if (about !== undefined) drafts.aimComposer(threadRef, about);
+    if (ask.trim() !== "")
+      drafts.setPrompt(threadRef, askedDraft(drafts.getComposerDraft(threadRef)?.prompt, ask));
   } else {
     const sent = pageSendIds(ids, () => ({ commandId: newCommandId(), messageId: newMessageId() }));
     drafts.requestSend(threadRef, ask, about === undefined ? sent : { ...sent, about });
@@ -182,6 +196,8 @@ export function useAskMate(
   return useCallback<AskMate>(
     (mateProjectId, ask, options) => {
       const send = options?.send !== false;
+      const words =
+        options?.failedCheck === undefined ? ask : failedCheckAsk(options.failedCheck.reason);
       if (mateProjectId === undefined) {
         void router.navigate({ to: "/zerops" });
         return;
@@ -201,12 +217,12 @@ export function useAskMate(
       if (target.kind === "mate" || chat === undefined) {
         // Its door: the conversation it opens — now, or once its own view hands over — is asked.
         openMate(lookup.kind === "found" ? lookup.row : { projectId: mateProjectId }, (opened) => {
-          askIn(opened, ask, send, options?.ids, options?.about);
+          askIn(opened, words, send, options?.ids, options?.about);
         });
         return;
       }
       const threadRef = scopeThreadRef(target.environmentId, chat.id);
-      askIn(threadRef, ask, send, options?.ids, options?.about);
+      askIn(threadRef, words, send, options?.ids, options?.about);
       void router.navigate({
         to: "/$environmentId/$threadId",
         params: buildThreadRouteParams(threadRef),

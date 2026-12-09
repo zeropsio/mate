@@ -1,4 +1,4 @@
-next: PJ303
+next: PJ305
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -191,7 +191,7 @@ next: PJ303
 - PJ213 — A Mate with no HQ owner waits on nobody even when its maker can sign in
 - PJ214 — Working attention with an old result or a queued run has no clock until the displayed conversation reports its run start
 - PJ215 — Later readings of the same run keep its first reported start and a different run uses its own start
-- PJ216 — Needs you lists what waits newest first, by when each began to ask; breaks: a Mate's oldest Draft leads its rows while the pill and the indicator above the composer lead with its newest
+- PJ216 — Needs you lists what waits newest first, by when each began to ask; breaks: a Mate's oldest Draft leads its rows while the pill leads with its newest
 - PJ220 — A Mate page, its chat or its Mate settings, names its own Mate as the current one, whatever the person opened last; breaks: Amos's settings or Skye's chat offers the way back to Dag
 - PJ221 — Off a Mate page, the current Mate is the project's Mate whose conversation this person opened last, ahead of their only own Mate, never another project's; breaks: the Board loses the Mate the person came from (B01, B03), or a reader who read a colleague's Mate is sent to their own (B06)
 - PJ222 — A person who opened no conversation in the project has their only own Mate there as the current one, as the group's press opens it (M04); breaks: the Board of a project with one own Mate offers no way back to it
@@ -267,3 +267,5 @@ next: PJ303
 - PJ300 — A project's row's places tag leaves a merged change's Stage deploy to the row's own Work when that Work is the change, and still says a Stage deploy of another merged change; breaks: a project's only Mate's row says Stage didn't take its change twice, in its line and in its places tag
 - PJ301 — A project's row's places tag leaves Production's failed release to the row's own Work when HQ says that release carries it, and still says it beside a Work it does not carry; breaks: a project's only Mate's row says its change's failed release twice, in its line and in a Release failed tag
 - PJ302 — Each open Draft HQ lists stands as its work card stands it, from its Work row, and one HQ has not stood yet has no stop; breaks: the Overview says a Draft stands elsewhere than its card and the menu
+- PJ303 — A Draft's mark stands where its card stands for the reader, its stop, its ink with failed its own and whether its step is the reader's, and carries its card's short word only while it is open, none where the step is the reader's; breaks: a merged Draft's mark carries a word told without the reader's clock, or an open Draft its Mate works on has none
+- PJ304 — The words a turn quotes for HQ's notice that a Draft's check failed give the reason of the Preview build the notice names, read from navigation's row, and no reason once a later build of the Draft failed; breaks: the quote says why a later build failed as why the one the Mate was told about did

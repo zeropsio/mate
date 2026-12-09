@@ -8,7 +8,6 @@ import {
   mateBarLineUp,
   mateBarSeats,
   upNextOnMate,
-  workSiteOf,
   type MateBarCrewInput,
   type MateBarHqWork,
   type MateBarInput,
@@ -103,7 +102,7 @@ describe("mateBar", () => {
     expect(bar.board).toBe(2);
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts |           waits: waits || runAsks, →           waits: waits,
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |     waits: waits || (runDoing !== null && runAsks), →     waits: waits,
   it("ZV525: A task taken into a Mate and not started counts as its \"+N\" waiting its turn, never as In progress, while a started one with no Draft yet counts In progress once and its crew's question inks that stop; breaks: a waiting task inflates In progress, or a crew's question stays quiet on the pill", () => {
     const bar = mateBar(
       input({
@@ -170,9 +169,8 @@ describe("mateBar", () => {
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts | piece.draft === undefined → true
-  it("ZV539: A Mate's app bar counts at In progress and In review exactly the rows its popover lists there: a task HQ holds in progress with no Draft yet and a builder's own piece each stand as a row, and a Draft that carries a builder's piece stands once, wearing the builder's face; breaks: the pill says In progress 2 while its popover lists no work, or one work stands twice", () => {
+  it("ZV539: A Mate's app bar counts at In progress and In review exactly the rows its popover lists there: a task HQ holds in progress with no Draft yet and a builder's own piece each stand as a row, and a Draft that carries a builder's piece stands once; breaks: the pill says In progress 2 while its popover lists no work, or one work stands twice", () => {
     const piece = (id: string, draft?: { repo: string; number: number }) => ({
-      crewName: "Parts crew",
       task: { id, state: "review" as const, title: id },
       builder: { handle: "pax", displayName: "Pax", tint: "coral" as const, currentThreadId: null },
       ...(draft === undefined ? {} : { draft }),
@@ -190,16 +188,12 @@ describe("mateBar", () => {
         builderWork: [piece("sort"), piece("pot", { repo: "shop", number: 15 })],
       }),
     );
-    expect(bar.inProgress?.map(({ title, crew }) => [title, crew?.seats[0]?.handle])).toEqual([
-      ["wrap", undefined],
-      ["sort", "pax"],
-      ["pot size", "pax"],
-    ]);
+    expect(bar.inProgress?.map(({ title }) => title)).toEqual(["wrap", "sort", "pot size"]);
     expect(bar.inReview).toEqual([]);
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts |     if (work.mate !== mateProjectId || waitingTurn.has(work.task)) return []; →     if (work.mate === null || waitingTurn.has(work.task)) return [];
-  it("ZV575: A Mate's app bar lists at In progress only the work HQ holds as that Mate's: a task HQ holds in progress with no Draft yet stands with HQ's ask of the reader as its word, failed or not and whatever the task's own state, while another Mate's task stands nowhere; breaks: the pill drops a failed task HQ keeps in progress with a retry asked of the reader, or counts another Mate's work as its own", () => {
+  it("ZV575: A Mate's app bar lists at In progress only the work HQ holds as that Mate's: a task HQ holds in progress with no Draft yet stands waiting on the reader where HQ asks them, failed or not and whatever the task's own state, while another Mate's task stands nowhere; breaks: the pill drops a failed task HQ keeps in progress with a retry asked of the reader, or counts another Mate's work as its own", () => {
     const bar = mateBar(
       input({
         // The task's own state says it failed; HQ keeps its Work in progress, asking for a retry.
@@ -214,15 +208,15 @@ describe("mateBar", () => {
         ],
       }),
     );
-    expect(
-      bar.inProgress?.map(({ title, failed, waits, word }) => [title, failed, waits, word]),
-    ).toEqual([["Add a 404 page", true, true, "Try again"]]);
+    expect(bar.inProgress?.map(({ title, failed, waits }) => [title, failed, waits])).toEqual([
+      ["Add a 404 page", true, true],
+    ]);
     // The Mate with nothing HQ holds open lists nothing, whatever its copies keep.
     expect(mateBar(input({ mateProjectId: "rhea-project" })).inProgress).toEqual([]);
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts |     if (stop === undefined || change === null || work.mate !== mateProjectId) return []; →     if (stop === undefined || change === null) return [];
-  it("ZV578: A Mate's open work is the open Work rows HQ lists for it: its Drafts stand at their Work state's stop with HQ's ask of the reader as their word, and another Mate's Draft stands nowhere on its pill; breaks: the pill counts a colleague's Mate's Draft as this Mate's and says In review 2 while the Board's In review holds 1", () => {
+  it("ZV578: A Mate's open work is the open Work rows HQ lists for it: its Drafts stand at their Work state's stop, waiting on the reader where HQ asks them, and another Mate's Draft stands nowhere on its pill; breaks: the pill counts a colleague's Mate's Draft as this Mate's and says In review 2 while the Board's In review holds 1", () => {
     const bar = mateBar(
       input({
         openWork: [
@@ -254,7 +248,6 @@ describe("mateBar", () => {
       input({
         builderWork: [
           {
-            crewName: "Fix crew",
             task: { id: "sort", state: "working", title: "Sort orders" },
             builder: { handle: "theo", displayName: "Theo", tint: "sky", currentThreadId: null },
           },
@@ -422,24 +415,6 @@ describe("mateBar", () => {
     expect(mateBar(input({ tasks: [started], openWork: [held("wrap")] })).inProgress?.length).toBe(
       1,
     );
-  });
-
-  // witness: packages/client-runtime/src/zerops/mateBar.ts | address.mate?.projectId === mateProjectId && → true &&
-  it("ZV529: A work's row on a Mate's app bar opens its own Draft's site, and only once it answers, never its Mate's Preview; breaks: the press opens another Mate's Draft of the same change, a site that does not answer yet, or the Preview", () => {
-    const change = { repo: "acme/shop", number: 11 };
-    const draft = (projectId: string, answers: "serves" | "unknown") =>
-      ({
-        place: "draft",
-        // A Draft is open only on its copy's word that it serves (`isOpen`).
-        open: answers === "serves",
-        mate: { projectId, name: projectId },
-        change,
-      }) as const;
-    expect(workSiteOf([draft("moss", "serves")], LARK, change)).toBeUndefined();
-    expect(workSiteOf([draft(LARK, "unknown")], LARK, change)).toBeUndefined();
-    const site = draft(LARK, "serves");
-    expect(workSiteOf([draft("moss", "serves"), site], LARK, change)).toBe(site);
-    expect(workSiteOf([{ ...site, place: "preview" }], LARK, change)).toBeUndefined();
   });
 });
 

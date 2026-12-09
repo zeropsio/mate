@@ -30,6 +30,7 @@ import {
   ReviewContext,
   ReviewQueueContext,
   reviewTargetKey,
+  ShownChangeContext,
   type OpenReview,
   type OpenReviewOptions,
   type ReviewQueueControl,
@@ -187,7 +188,9 @@ export function ZeropsReviewProvider({ children }: { readonly children: ReactNod
   // without its entrance.
   return (
     <ReviewContext.Provider value={openReview}>
-      {children}
+      <ShownChangeContext value={showing && shown.target.kind === "change" ? shown.target : null}>
+        {children}
+      </ShownChangeContext>
       <ZeropsReviewDialog
         from={shown?.from ?? null}
         labelledBy={titleId}

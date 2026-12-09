@@ -108,6 +108,7 @@ import {
   type Stretch,
   type BrokeOff,
   type WorkLineFace,
+  type TurnDraft,
   saysNothing,
 } from "./conversation.logic";
 import {
@@ -139,6 +140,8 @@ import { vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import type { ThreadEndNotice } from "./threadErrorNotice.logic";
 import type { ChapterTask } from "./chapterTask";
 import type { CrewRunHere } from "@t3tools/client-runtime/zerops/crew/crews";
+import type { NoticeKey } from "@t3tools/client-runtime/data/projections/work";
+import { backgroundLineOf, backgroundRowItems, backgroundSaid } from "./backgroundLine.logic";
 
 export type TimelineLatestTurn = Pick<
   OrchestrationLatestTurn,
@@ -558,6 +561,11 @@ type MessagesTimelineRowBody =
       chapterTask?: ChapterTask;
       /** Its chapter is followed by a newer one: the work cards it left fold to one row. */
       olderChapter?: true;
+      /**
+       * The person's last request, asked after it: the change cards it left minimise by
+       * themselves, again at each newer request.
+       */
+      askedSince?: string;
     }
   | ({
       /**
@@ -587,10 +595,11 @@ type MessagesTimelineRowBody =
       id: string;
       createdAt: string;
       /**
-       * What woke a run nobody wrote to, when its card holds its lines: the card's title, beside
-       * the face, its run's line under it (the owner, 2026-10-14).
+       * What woke a run nobody wrote to, when its card holds its lines: quoted inside the turn,
+       * under its head, as a reply quotes what it answers (the owner, 2026-12-09: a loose line
+       * "floats").
        */
-      opener?: BackgroundOpener;
+      woke?: RunWoke;
       turnKey: string;
       /** The turn it draws (an engine card's id: what it holds of a long run, `engineCardPaging`). */
       turnId?: TurnId | null;
@@ -617,6 +626,8 @@ type MessagesTimelineRowBody =
        * change merged since); null while it runs.
        */
       outcome: OutcomeModel | null;
+      /** The Drafts its head names (`conversationWorkPlacement`): the one it was asked about, then each it left. */
+      drafts?: ReadonlyArray<TurnDraft>;
     }
   | {
       /**
@@ -1212,6 +1223,26 @@ export function carriedRowGrowth(row: {
   )
     return 0;
   return growth;
+}
+
+/**
+ * What woke a run nobody wrote to: background work that finished (`background`), or HQ's notice
+ * that one of its Mate's Drafts failed its check or no longer merges (`notice`).
+ */
+export type RunWoke =
+  | {
+      readonly kind: "background";
+      /** What the background work says of itself (`backgroundSaid`). */
+      readonly said: string;
+      /** It failed: the quote wears the failed ink while the run works. */
+      readonly failed: boolean;
+    }
+  | { readonly kind: "notice"; readonly about: NoticeKey["about"] };
+
+/** What background work that woke a run says of itself, as the run quotes it. */
+function backgroundWoke(facts: BackgroundOpener): RunWoke {
+  const line = backgroundLineOf(backgroundRowItems(facts), facts.helpers);
+  return { kind: "background", said: backgroundSaid(line), failed: line.failed };
 }
 
 /** A background row's facts: what ran, how it ended, whose (`background`). */
@@ -3815,12 +3846,19 @@ export function deriveMessagesTimelineRows(input: {
     if (first === undefined || last === undefined) return;
 
     const lead = first.lead !== null && first.leadIndex !== null ? first.lead : null;
+    let noticeLead: {
+      readonly row: MessagesTimelineRow;
+      readonly about: NoticeKey["about"];
+    } | null = null;
     if (lead !== null) {
       // Keyed by the message, as a loose message's seam is: the seam must not
       // change its identity when a turn claims the message it stands before.
       seamBefore(lead.createdAt, lead.id);
       const person = personRow(lead, first.leadIndex!, first.aside);
-      if (person !== null) rows.push(person);
+      // HQ's notice that woke the run is quoted inside its card once the card is drawn.
+      if (person?.kind === "mate-message" && person.item.kind === "notice")
+        noticeLead = { row: person, about: person.item.about };
+      else if (person !== null) rows.push(person);
       // A /compact is its own event line: it says when the context is
       // condensed, so its run draws no card and no second compaction line.
       // What the person sent while it ran is theirs all the same: it stands
@@ -3858,9 +3896,9 @@ export function deriveMessagesTimelineRows(input: {
     // moments (`WOKE_LAG_MS`) — a word that reached the thread late.
     let woke: WorkLogEntry[] = [];
     let helper: HelperFinish | null = null;
-    /** What woke a run nobody wrote to, and whether its card takes it as its title. */
+    /** What woke a run nobody wrote to, and whether its card quotes it. */
     let wokeFacts: BackgroundOpener | null = null;
-    let titled = false;
+    let quoted = false;
     if (lead === null) {
       woke = wokeBy(turn, false);
       if (woke.length === 0) helper = helperWoke(first.startedAt, false);
@@ -4008,6 +4046,8 @@ export function deriveMessagesTimelineRows(input: {
       turn.brokeOff !== null ||
       turn.interrupted ||
       extras.length > 0;
+    /** The run holds chat of its own: lines, a live edge, or a stop. */
+    const chatted = hasRecord || working || turn.interruption !== undefined;
     // B5 (the owner, 2026-10-12): a run the usage limit cut has not answered. While the limit
     // holds, its card waits open, its face asleep and its last line in its slot, and goes on in
     // place; no notice stands under it. Only the latest limit, not lifted yet, keeps a card waiting.
@@ -4043,7 +4083,6 @@ export function deriveMessagesTimelineRows(input: {
                 : engineCardEffort(engineCard.runs),
             later: turnsAfter(structure, turn.key),
             cards: placement.cards.get(turn.key),
-            again: placement.again,
             ...(unheld ? { unheld } : {}),
           });
     // What the result draws under the line: an outcome of what its calls came
@@ -4070,18 +4109,24 @@ export function deriveMessagesTimelineRows(input: {
           : helper !== null
             ? { key: `woke:${first.key}`, entries: [], ...helperFinishedSummary(helper) }
             : null;
-      // What woke it is its card's title where the card holds its lines and nothing was sent into
-      // the run before it (the owner, 2026-10-14: the line "floating in space" over its card).
-      titled =
-        wokeFacts !== null &&
-        exchanges.length === 0 &&
-        carded &&
-        (hasRecord || working || turn.interruption !== undefined);
-      if (wokeFacts !== null && !titled) {
+      // What woke it is quoted inside its card where the card holds its lines (the owner,
+      // 2026-10-14: the line "floating in space" over its card).
+      quoted = wokeFacts !== null && carded && chatted;
+      if (wokeFacts !== null && !quoted) {
         const { key, ...facts } = wokeFacts;
         rows.push({ kind: "background", id: key, createdAt: first.startedAt, ...facts });
       }
     }
+    // HQ's notice opens its run the same way: quoted inside the card, or its own row with no card.
+    const noticeQuoted = noticeLead !== null && carded && chatted;
+    if (noticeLead !== null && !noticeQuoted) rows.push(noticeLead.row);
+    const named = placement.drafts.get(turn.key);
+    const runWoke: RunWoke | null =
+      noticeQuoted && noticeLead !== null
+        ? { kind: "notice", about: noticeLead.about }
+        : quoted && wokeFacts !== null
+          ? backgroundWoke(wokeFacts)
+          : null;
     rows.push(...exchanges);
     const { personMs, ...waited } = waitedOn(turn);
     const engineWorked =
@@ -4163,7 +4208,6 @@ export function deriveMessagesTimelineRows(input: {
     // Who worked and for how long is said once, on the chat's last line,
     // where the Mate's face stands — the live edge while it works, the run's
     // end once it is over. A run with no chat keeps it as a line of its own.
-    const chatted = hasRecord || working || turn.interruption !== undefined;
     // A run that failed before it did or said anything is its failure, once, in the danger tone:
     // no name line over nothing but the error.
     const failedAtOnce =
@@ -4222,7 +4266,7 @@ export function deriveMessagesTimelineRows(input: {
           kind: "record" as const,
           id: `record:${first.key}`,
           createdAt: first.startedAt,
-          ...(titled && wokeFacts !== null ? { opener: wokeFacts } : {}),
+          ...(runWoke === null ? {} : { woke: runWoke }),
           turnKey: turn.key,
           turnId: turn.turnId,
           live: turn.live || waiting || waitsOnLimit,
@@ -4231,6 +4275,7 @@ export function deriveMessagesTimelineRows(input: {
           answering: answer !== null,
           status,
           outcome,
+          ...(named === undefined ? {} : { drafts: named }),
         };
         const compacting = source.live && (input.isCompacting ?? false);
         const messages = [
@@ -4760,6 +4805,12 @@ export function deriveMessagesTimelineRows(input: {
   const chapters = new Map<number, ChapterTask>();
   const older = new Set<number>();
   const lastHeading = rows.findLastIndex((row) => headedTask(row) !== null);
+  // The person's last request: every answer above it was asked past.
+  const lastAsk = rows.findLastIndex(
+    (row) => row.kind === "message" && row.message.role === "user",
+  );
+  const lastAskRow = rows[lastAsk];
+  const askedSince = lastAskRow?.kind === "message" ? String(lastAskRow.message.id) : undefined;
   // Work with no Draft yet under a task's heading is that task's.
   const taskWork = new Map<number, string>();
   rowChapters(rows).forEach((chapter, index) => {
@@ -4794,6 +4845,7 @@ export function deriveMessagesTimelineRows(input: {
         ...(underTask.has(index) ? { underTask: true as const } : {}),
         ...(chapters.has(index) ? { chapterTask: chapters.get(index)! } : {}),
         ...(older.has(index) ? { olderChapter: true as const } : {}),
+        ...(index < lastAsk && askedSince !== undefined ? { askedSince } : {}),
       };
     }
     return {
@@ -4811,6 +4863,9 @@ export function deriveMessagesTimelineRows(input: {
         ? { chapterTask: chapters.get(index)! }
         : {}),
       ...(older.has(index) && row.kind === "message" ? { olderChapter: true as const } : {}),
+      ...(index < lastAsk && askedSince !== undefined && isMateProse(row) && row.kind === "message"
+        ? { askedSince }
+        : {}),
       ...(row.kind === "crew-card" && toldByRunCard.has(index)
         ? { toldByRunCard: true as const }
         : {}),
@@ -4906,6 +4961,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.change?.number === bm.change?.number &&
         a.underTask === bm.underTask &&
         a.olderChapter === bm.olderChapter &&
+        a.askedSince === bm.askedSince &&
         a.chapterTask?.taskId === bm.chapterTask?.taskId &&
         a.chapterTask?.title === bm.chapterTask?.title &&
         sameValue(a.report, bm.report)

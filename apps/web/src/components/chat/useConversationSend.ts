@@ -89,7 +89,6 @@ import {
 } from "../../types";
 import { useMateCommand } from "../../zerops/accountEnvironments";
 import { captureAccountLifetime } from "../../zerops/accountLifetime";
-import { askAboutOf, forgetAskAbout } from "../../zerops/askAbout";
 import { crewCommands } from "../../zerops/crew/crewCommands";
 import { crewFailureSentence } from "../../zerops/crew/useCrewCommand";
 import { useSendTurnReceipts } from "../../zerops/sentAsk";
@@ -247,6 +246,8 @@ export function useConversationSend(input: ConversationSendInput) {
     clearComposerContent: clearComposerDraftContent,
     getDraftSession,
     setLogicalProjectDraftThreadId,
+    getComposerAim,
+    clearComposerAim,
   } = useComposerDraftStore.getState();
   // The command holds its Mate until it answers, even when the person opens another conversation.
   const startThreadTurn = useMateCommand(threadEnvironment.startTurn, { reportFailure: false });
@@ -585,7 +586,6 @@ export function useConversationSend(input: ConversationSendInput) {
       thread: activeThread,
       project: activeProject,
       promptTyped,
-      promptForSend,
       trimmedPrompt: trimmed,
       forBoard,
       images: composerImagesSnapshot,
@@ -600,15 +600,15 @@ export function useConversationSend(input: ConversationSendInput) {
       baseBranchForWorktree,
     } = route.message;
     const threadIdForSend = activeThread.id;
-    // Words a review left in the composer still go about its change when the person keeps them.
-    const leftAbout =
-      queuedMessage === undefined && sendIds === undefined && activeThreadKey !== null
-        ? askAboutOf(activeThreadKey, promptForSend)
+    // The person's words go about the Draft their composer is aimed at (`aimComposer`).
+    const aimed =
+      queuedMessage === undefined && sendIds === undefined
+        ? getComposerAim(routeThreadRef)
         : undefined;
     const ids: ComposerSendIds | undefined =
-      leftAbout === undefined
+      aimed === undefined
         ? sendIds
-        : { commandId: newCommandId(), messageId: newMessageId(), about: leftAbout };
+        : { commandId: newCommandId(), messageId: newMessageId(), about: aimed };
 
     const accountStillOpen = captureAccountLifetime();
     const releaseSend = sendFlights.begin(routeThreadKey);
@@ -639,9 +639,7 @@ export function useConversationSend(input: ConversationSendInput) {
           ? ids
           : queuedSendAttemptIds({
               given: ids,
-              stored: queuedMessage.sendIds,
-              fromPanel: queuedMessage.fromPanel === true,
-              about: queuedMessage.about,
+              message: queuedMessage,
               mint: () => ({ commandId: newCommandId(), messageId: newMessageId() }),
             });
       // A queued send that did not go goes back to the head of the queue: unheld
@@ -849,6 +847,7 @@ export function useConversationSend(input: ConversationSendInput) {
           text: outgoingMessageText,
           ...(optimisticAttachments.length > 0 ? { attachments: optimisticAttachments } : {}),
           ...(forBoard ? { forBoard: true as const } : {}),
+          ...(attemptIds?.about === undefined ? {} : { about: attemptIds.about }),
           turnId: null,
           createdAt: messageCreatedAt,
           updatedAt: messageCreatedAt,
@@ -1103,8 +1102,8 @@ export function useConversationSend(input: ConversationSendInput) {
           .getState()
           .settleComposerSend(routeThreadRef, messageIdForSend, "accepted");
       }
-      // Gone with its turn: a send that failed went back to the composer still about it.
-      if (!queuedMessage && activeThreadKey !== null) forgetAskAbout(activeThreadKey);
+      // Gone with its turn: a send that failed went back to the composer still aimed.
+      if (aimed !== undefined) clearComposerAim(routeThreadRef);
       input.onTurnContextTold(turnAgentNotes, toldVault);
       // The turn is under way and will spend quota, so that thread's limits
       // snapshot is stale. Uploads may have outlasted a navigation, so only

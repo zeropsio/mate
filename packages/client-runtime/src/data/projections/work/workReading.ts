@@ -55,14 +55,38 @@ function workChangeOf(
   // Its Work is the detail record's, the one the pill and the sheet read: navigation carries none.
   const work = change === undefined ? undefined : detail?.work;
   if (change === undefined) return undefined;
+  const named = namedDrafts(change, own.repo, sources.ended);
   const live =
     work?.state === "live" ? changeLiveRelease(work, sources.releasesEnded()) : undefined;
   return {
     ...change,
     ...(work === undefined ? {} : { work }),
     ...(live === undefined ? {} : { live }),
+    ...(named === undefined ? {} : { named }),
     nextRelease: sources.nextRelease,
   };
+}
+
+/**
+ * The titles of the Drafts a change names beside it (those it holds, the one HQ says it waits
+ * on), as their own Work names them (`workTitleOf`); none before their records are read.
+ */
+function namedDrafts(
+  change: Pick<HqChange, "holds" | "next">,
+  repo: string,
+  ended: ReadonlyArray<HqChange> | undefined,
+): Readonly<Record<number, string>> | undefined {
+  const on = change.next?.on;
+  const numbers = [
+    ...(change.holds ?? []).map(({ number }) => number),
+    ...(on === undefined || on.repo !== repo ? [] : [on.number]),
+  ];
+  const named: Record<number, string> = {};
+  for (const number of numbers) {
+    const work = ended?.find((other) => other.repo === repo && other.number === number)?.work;
+    if (work !== undefined && work.state !== "unknown") named[number] = work.title;
+  }
+  return Object.keys(named).length === 0 ? undefined : named;
 }
 
 /** Each asked change HQ lists, in the order asked. */

@@ -7,6 +7,7 @@ import {
   mergedRepair,
   noticeChanges,
   noticeWithChange,
+  wokenByNotice,
 } from "./mate-notice.fixtures";
 import states from "./mate-notice.states";
 import { defineFlow } from "./mount";
@@ -26,5 +27,7 @@ export default defineFlow(states, {
     "N-commented": commentedNotice,
     "N-setup-working": failedSetup(true),
     "N-setup-resting": failedSetup(false),
+    "N-woke-working": wokenByNotice(true),
+    "N-woke-ended": wokenByNotice(false),
   },
 });

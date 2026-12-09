@@ -122,7 +122,7 @@ export function useAskMateToFix(): (
     readonly branch?: string | undefined;
     /** The change's repository's address: of chats bound to its branch, its own is asked. */
     readonly repositoryUrl?: string | undefined;
-    /** The change it is about, once sent: its Mate's row says it works on it (`MessageAbout`). */
+    /** The change it is about: the composer is aimed at it, and its turn names it (`aimComposer`). */
     readonly about?: MessageAbout | undefined;
   },
 ) => void {

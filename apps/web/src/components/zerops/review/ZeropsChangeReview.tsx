@@ -1,5 +1,4 @@
 import { RECONNECT_GITHUB } from "@t3tools/client-runtime/zerops/standingTable";
-import { GlobeIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import {
   draftModeHintWrite,
@@ -11,7 +10,6 @@ import {
   actOnBasePress,
   baseNote,
   baseNoteLines,
-  baseNoteSummary,
   mergeNotes,
   changeLiveRelease,
   changeReadoutOfRecord,
@@ -32,7 +30,6 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import {
-  draftSiteAct,
   processSteps,
   type ProcessCheckPart,
   type ProcessCrew,
@@ -43,7 +40,6 @@ import { changeWorkProcess } from "@t3tools/client-runtime/zerops/work/changeWor
 import {
   changeWorkPeople,
   previewCheckSteps,
-  workSaid,
   type WorkChangeFacts,
 } from "@t3tools/client-runtime/zerops/work/workCard";
 import { workLine } from "@t3tools/client-runtime/zerops/work/workLadder";
@@ -72,7 +68,7 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button, InlineButton } from "~/components/ui/button";
-import type { StopsTone } from "~/components/ui/stops";
+import { Stops, type StopsTone } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { PressWithSentence } from "../PressWithSentence";
 import { toastManager } from "~/lib/toasts";
@@ -103,6 +99,7 @@ import { useChangeDiscussion, type ChangeDiscussion } from "~/zerops/useChangeDi
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useNowMs } from "~/zerops/useNowMs";
+import { useProjectName } from "~/zerops/projectDoor";
 import { useHqPictureSource, type HqPictureSource } from "~/zerops/useProjectedHqPicture";
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { useReleaseFacts } from "~/zerops/useReleaseFacts";
@@ -124,8 +121,9 @@ import {
 import { RunVersionDialog, RunVersionOpen } from "../RunVersionDialog";
 import { ProcessSteps, type ProcessSubRow } from "../primitives";
 import { RunningClock } from "../system/RunningLine";
-import { ProcessBlock } from "../process/ProcessBlock";
-import { WorkSheet } from "./WorkSheet";
+import { ChangeCardExpanded, NumberChip } from "../process/ChangeCard";
+import { ProcessLine } from "../process/ProcessBlock";
+import { WorkCardSheet, type WorkCardSheetProps } from "./WorkSheet";
 import { mirrorDivergedSince } from "../gitMirror.logic";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
@@ -148,8 +146,6 @@ import {
 } from "./ZeropsChangeReview.logic";
 import type { ReviewFrame } from "./ZeropsReview.logic";
 import { useReviewWide, WorkSheetChecksPassed } from "./WorkSheet";
-import { WorkSheetFacts } from "./WorkSheetFacts";
-import { sheetFacts } from "../board/taskLife.logic";
 import { useReviewHold } from "./ZeropsReviewDialog";
 import {
   ReviewFailed,
@@ -442,6 +438,34 @@ function AdmittedChangeReview({
           onNext: queueView.next === undefined ? undefined : queue.go.bind(null, queueView.next),
         };
 
+  // Asks the Mate about a change in the conversation of its branch, aimed at it off main.
+  const askAbout = (
+    mateProjectId: string,
+    prompt: string,
+    subject: { readonly appId: string; readonly repo: string; readonly number: number },
+    options: {
+      readonly branch: string | undefined;
+      readonly send: boolean;
+      readonly failedCheck?: { readonly reason: string | undefined } | undefined;
+    },
+  ) =>
+    askMate(mateProjectId, prompt, {
+      branch: options.branch,
+      repositoryUrl:
+        hqAddress === undefined ? undefined : repoUrl(hqAddress, subject.appId, subject.repo),
+      about:
+        options.branch === "main"
+          ? undefined
+          : {
+              kind: "change",
+              repo: subject.repo,
+              number: subject.number,
+              ...(look.head === null ? {} : { head: look.head }),
+            },
+      send: options.send,
+      failedCheck: options.failedCheck,
+    });
+
   const reviewView = (
     <ChangeReviewView
       {...props}
@@ -488,24 +512,18 @@ function AdmittedChangeReview({
         orgId != null
           ? (mateProjectId, prompt, subject, branch = change.branch) =>
               operations.sendBaseRepair(orgId, () =>
-                askMate(mateProjectId, prompt, {
-                  branch,
-                  repositoryUrl:
-                    hqAddress === undefined
-                      ? undefined
-                      : repoUrl(hqAddress, subject.appId, subject.repo),
-                  about:
-                    branch === "main"
-                      ? undefined
-                      : {
-                          kind: "change",
-                          repo: subject.repo,
-                          number: subject.number,
-                          ...(look.head === null ? {} : { head: look.head }),
-                        },
-                  send: true,
-                }),
+                askAbout(mateProjectId, prompt, subject, { branch, send: true }),
               )
+          : undefined
+      }
+      onAskChange={
+        conversation.write && person?.mine === true && change.mateGone !== true
+          ? (press, reason) =>
+              askAbout(change.mateProjectId, "", change, {
+                branch: change.branch,
+                send: false,
+                failedCheck: press.act === "ask-to-fix" ? { reason } : undefined,
+              })
           : undefined
       }
       onViewBase={(base, from) => {
@@ -520,14 +538,6 @@ function AdmittedChangeReview({
           to: "/change/$groupId/$repository/$number",
           params: { groupId: base.appId, repository: base.repo, number: String(base.number) },
         });
-      }}
-      onOpenDraft={(site) => {
-        props.onClose?.();
-        openAddress(change.appId, [change.mateProjectId], site.url);
-      }}
-      onOpenSite={(address) => {
-        props.onClose?.();
-        openAddress(change.appId, [change.mateProjectId], address.url);
       }}
       onOpenRun={
         runRef === undefined
@@ -1070,8 +1080,11 @@ export interface ChangeReviewViewProps {
   readonly builtMs?: number | undefined;
   /** Its task's facts in its head and folds after its own (Pieces, Brief, History). */
   readonly task?: ChangeSheetTask | undefined;
-  /** "Ask ‹Mate› to change it": the caller's. */
-  readonly onAskChange?: ((press: ProcessPress) => void) | undefined;
+  /**
+   * "Ask ‹Mate› to change it", and "Ask ‹Mate› to fix it" with its failed check's words: aims the
+   * Mate's composer at this Draft.
+   */
+  readonly onAskChange?: ((press: ProcessPress, reason: string | undefined) => void) | undefined;
   readonly hqAddress?: string | undefined;
   readonly now?: number | undefined;
   readonly code?: (GitRepoAt & { readonly sha: string }) | undefined;
@@ -1105,9 +1118,6 @@ export interface ChangeReviewViewProps {
   readonly openFold?: "conversation" | "versions" | "what-changed" | undefined;
   readonly openFiles?: ReadonlyArray<string> | undefined;
   readonly queue?: ReviewQueueLine | undefined;
-  readonly onOpenDraft?: ((site: AppAddress) => void) | undefined;
-  /** Opens an application address over the app: the live site of a change that is live. */
-  readonly onOpenSite?: ((site: AppAddress) => void) | undefined;
   readonly onOlderVersions?: (() => void) | undefined;
   readonly onOpenRun?: (() => void) | undefined;
   /** Returns the refusal if the base repair cannot be handed to the Mate. */
@@ -1146,6 +1156,17 @@ export function ChangeReviewView({
 }: ChangeReviewViewProps) {
   const sheetWide = useReviewWide();
   const wide = sheetWide?.wide === true && frame !== "page";
+  const appName = useProjectName(detail?.change.appId);
+  // What its card's path says of its application, as its card in the conversation says it.
+  const cardFacts = useMemo(
+    () => ({
+      number: detail?.change.number ?? 0,
+      app: appName ?? detail?.change.repo ?? "",
+      production: detail?.change.work?.reach?.production === true,
+      stage: false,
+    }),
+    [appName, detail?.change.number, detail?.change.repo, detail?.change.work?.reach?.production],
+  );
   const clock = useNowMs(props.now === undefined && detail !== undefined);
   const now = props.now ?? clock;
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -1173,7 +1194,7 @@ export function ChangeReviewView({
   if (detail === undefined) {
     const title = props.reading === true ? "Reading change…" : "Change unavailable";
     return (
-      <WorkSheet
+      <WorkCardSheet
         back={
           props.back === undefined
             ? undefined
@@ -1181,7 +1202,7 @@ export function ChangeReviewView({
         }
         frame={frame === "page" ? "page" : "sheet"}
         trail={props.trail}
-        nowFoot={
+        foot={
           props.onReadAgain === undefined ? undefined : (
             <div>
               <Button onClick={props.onReadAgain} size="sm">
@@ -1190,7 +1211,6 @@ export function ChangeReviewView({
             </div>
           )
         }
-        now={props.onReadAgain === undefined ? undefined : null}
         onClose={props.onClose}
         title={title}
         titleId={props.titleId}
@@ -1207,7 +1227,7 @@ export function ChangeReviewView({
   const look = changeReviewLook(change, props.selectedVersion, props.onAskMate !== undefined);
   const titleOf = (number: number) => props.relatedChange?.(number)?.title;
   const relations = mergeNotes(baseNote(change));
-  const notes = baseNoteLines(relations, titleOf, look.title);
+  const notes = baseNoteLines(relations, titleOf);
   const runVersion = look.version;
   const offered =
     runVersion === undefined ? null : (props.versionRuns?.offer(runVersion.number) ?? null);
@@ -1236,11 +1256,7 @@ export function ChangeReviewView({
     watching: props.watching,
     writeRefused: refused !== undefined,
   });
-  const { basePresses, draftSite, firstAccept, writes } = copy;
-  const openDraft = props.onOpenDraft;
-  const draftPress =
-    draftSite === undefined || openDraft === undefined ? undefined : () => openDraft(draftSite);
-  const openSite = props.onOpenSite;
+  const { basePresses, firstAccept, writes } = copy;
   // While the check shows its progress under Now, the fold holds none of it.
   const checkRows = reviewCheckRows(
     copy.previewProgress === undefined ? previewCheckSteps(change.previewBuild) : [],
@@ -1280,20 +1296,12 @@ export function ChangeReviewView({
       : workDropConfirmation({ action: drop, change, title: look.title, mateName });
   const readout = props.files?.readout ?? changeReadoutOfRecord(change, detail.review);
   const repoAt = props.code;
-  const pr = change.pullRequest;
   const writeDisabled = props.operation?.blocked === true;
   const selected = props.selectedVersion;
   const latest =
     props.onSelect === undefined
       ? undefined
       : () => props.onSelect?.(reviewChangeVersion(undefined));
-  // Whose Mate made it: its author, as the reader's members name them; the reader is "you".
-  const owner =
-    change.authorUserId == null
-      ? null
-      : change.authorUserId === props.viewerId
-        ? "you"
-        : (nameOf(change.authorUserId) ?? null);
   const mergeOffered = writes.some((action) => action.press === "merge");
   const standingReader = {
     mateName,
@@ -1321,10 +1329,15 @@ export function ChangeReviewView({
     now,
     clock: (iso) => formatDayAwareTimestamp(iso, timestampFormat),
   };
-  // The same moment, and the same hold, the work's card in the conversation draws.
+  // The same moment, and the same hold, the work's card in the conversation draws: its steps offer
+  // no Drop, which is the sheet's ··· (`menu`), and no site, which the sheet never opens.
   const moment = changeWorkProcess(
     { ...change, nextRelease: props.nextRelease, live: props.live },
-    { step: hqStep, people, presses: writes.map(({ press }) => press) },
+    {
+      step: hqStep,
+      people,
+      presses: writes.flatMap(({ press }) => (press === "drop" ? [] : [press])),
+    },
     {
       mateName,
       person: standingReader.person,
@@ -1341,20 +1354,11 @@ export function ChangeReviewView({
       crew: props.crew,
       mergeSays: writes.find((action) => action.press === "merge")?.sentence,
       merging: props.operation?.request?.action.press === "merge",
-      site: draftSiteAct(draftPress !== undefined),
     },
   );
   const hold = moment.hold;
-  // Its live step offers Open its site only where the sheet knows that site (`copy.live`) and
-  // its host opens one.
-  const process =
-    moment.process?.at === "live" && copy.live !== undefined && openSite !== undefined
-      ? { ...moment.process, site: true as const }
-      : (moment.process ?? undefined);
-  // Now is the block the Draft's card draws in its Mate's conversation, the same lines dropped.
-  const said = process === undefined ? undefined : workSaid(process, true);
+  const process = moment.process ?? undefined;
   const onProcessPress = (press: ProcessPress) => {
-    if (press.act === "open-draft-site") return draftPress?.();
     if (writeDisabled) return;
     const write = stepPressWrite(press.act, writes, firstAccept);
     if (write !== undefined) {
@@ -1365,14 +1369,12 @@ export function ChangeReviewView({
       case "drop":
         if (offeredDrop !== undefined) setConfirmation(offeredDrop);
         return;
-      case "open-site":
-        if (copy.live !== undefined) openSite?.(copy.live);
-        return;
       case "what-changed":
         description.show();
         return;
       case "ask-to-change":
-        props.onAskChange?.(press);
+      case "ask-to-fix":
+        props.onAskChange?.(press, hold?.reason);
         return;
       // The hold's Reconnect GitHub goes where the sheet's own Reconnect GitHub goes.
       case "reconnect-github":
@@ -1464,9 +1466,6 @@ export function ChangeReviewView({
           {note}
         </Text>
       ))}
-      {notes.length === 0 ? null : (
-        <ChangeRelations lines={notes} summary={baseNoteSummary(relations)} />
-      )}
       {copy.chatWorking === undefined || moved || drop !== undefined ? null : (
         <Text render={<p />} variant="meta">
           {copy.chatWorking}
@@ -1510,7 +1509,6 @@ export function ChangeReviewView({
         basePresses.length > 0 ||
         githubRecovery !== undefined ||
         footReconnect !== undefined ||
-        (unmapped && draftPress !== undefined) ||
         runOffer !== null ? (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {extraPresses.map((action) => (
@@ -1577,12 +1575,6 @@ export function ChangeReviewView({
               {RECONNECT_GITHUB}
             </Button>
           )}
-          {unmapped && draftPress !== undefined ? (
-            <Button onClick={draftPress} size="sm" variant="secondary">
-              <GlobeIcon aria-hidden="true" />
-              Open the Draft's site
-            </Button>
-          ) : null}
           {runVersion === undefined ||
           runOffer === null ||
           props.versionRuns === undefined ? null : (
@@ -1646,57 +1638,39 @@ export function ChangeReviewView({
     </ReviewSection>
   );
   const checksPassed = checkRows.every((row) => row.glyph === "done");
-  return (
-    <WorkSheet
-      aside={wide ? filesSection : undefined}
-      back={
-        props.back === undefined
-          ? undefined
-          : { label: props.back.label, onPress: props.back.onPress }
-      }
-      trail={props.trail}
-      frame={frame === "page" ? "page" : wide ? "wide" : "sheet"}
-      holders={
-        props.task?.facts ?? (
-          <WorkSheetFacts
-            crew={props.crew}
-            face={props.face}
-            facts={sheetFacts(
-              {
-                kind: "change",
-                number: change.number,
-                pullRequest: pr ?? null,
-                owner,
-              },
-              { mate: mateName, crew: props.crew?.name ?? null },
-            )}
-          />
-        )
-      }
-      line={line}
-      menu={menu}
-      now={
-        process === undefined ? undefined : (
-          <>
-            <ReadWhenBehind behind={behind} read={props.onBehind} />
-            <ProcessBlock
-              onPress={onProcessPress}
-              process={process}
-              reader={reader}
-              said={said}
-              sheet
-              writing={writeDisabled || behind}
-            />
-          </>
-        )
-      }
-      nowFoot={nowFoot}
-      onClose={props.onClose}
-      onExpand={frame === "page" ? undefined : sheetWide?.toggle}
-      title={look.title}
-      titleId={props.titleId}
-      walk={props.queue}
-    >
+  // What it includes or is built on, said under its path; its task's facts where it opens as one.
+  const note =
+    notes.length === 0 && props.task === undefined ? undefined : (
+      <div className="grid min-w-0 gap-1">
+        {notes.map((words) => (
+          <Text key={words} render={<p />} variant="meta">
+            {words}
+          </Text>
+        ))}
+        {props.task?.facts === undefined ? null : (
+          <div className="flex min-w-0 items-center gap-2.5">{props.task.facts}</div>
+        )}
+      </div>
+    );
+  const sheet = {
+    aside: wide ? filesSection : undefined,
+    back:
+      props.back === undefined
+        ? undefined
+        : { label: props.back.label, onPress: props.back.onPress },
+    foot: nowFoot,
+    frame: frame === "page" ? "page" : wide ? "wide" : "sheet",
+    menu,
+    number: <NumberChip number={change.number} size="sheet" />,
+    onClose: props.onClose,
+    onExpand: frame === "page" ? undefined : sheetWide?.toggle,
+    title: look.title,
+    titleId: props.titleId,
+    trail: props.trail,
+    walk: props.queue,
+  } satisfies WorkCardSheetProps;
+  const folds = (
+    <>
       <ReviewDescription
         code={repoAt}
         description={look.body}
@@ -1778,7 +1752,46 @@ export function ChangeReviewView({
         />
       )}
       {props.task?.folds}
-    </WorkSheet>
+    </>
+  );
+  return (
+    <WorkCardSheet
+      {...sheet}
+      card={
+        process === undefined ? (
+          // A moment the card draws no step for keeps HQ's line of stops, with no card to grow.
+          <>
+            {line === undefined ? null : (
+              <Stops at={line.at} labelled pulse={line.pulse} stops={line.stops} tone={line.tone} />
+            )}
+            {note}
+          </>
+        ) : (
+          <ChangeCardExpanded
+            facts={cardFacts}
+            note={note}
+            process={process}
+            reader={reader}
+            steps={(run) => (
+              <>
+                <ReadWhenBehind behind={behind} read={props.onBehind} />
+                <ProcessLine
+                  nowMs={now}
+                  onPress={onProcessPress}
+                  process={process}
+                  reader={reader}
+                  run={run}
+                  writing={writeDisabled || behind}
+                />
+              </>
+            )}
+            waits={hqStep.waits}
+          />
+        )
+      }
+    >
+      {folds}
+    </WorkCardSheet>
   );
 }
 
@@ -1818,42 +1831,6 @@ function ReadWhenBehind({
     if (behind) read?.();
   }, [behind, read]);
   return null;
-}
-
-/**
- * What a change is built on and leaves out, said quietly in one line (`baseNoteSummary`) that
- * opens to the changes it names (`baseNoteLines`).
- */
-function ChangeRelations({
-  summary,
-  lines,
-}: {
-  readonly summary: string;
-  readonly lines: ReadonlyArray<string>;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="grid gap-0.5">
-      <Text render={<p />} variant="meta">
-        <InlineButton
-          aria-expanded={open}
-          onClick={() => {
-            setOpen((was) => !was);
-          }}
-          tone="muted"
-        >
-          {summary}
-        </InlineButton>
-      </Text>
-      {open
-        ? lines.map((line) => (
-            <Text key={line} render={<p />} variant="meta">
-              {line}
-            </Text>
-          ))
-        : null}
-    </div>
-  );
 }
 
 function VersionList({

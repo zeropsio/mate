@@ -9,6 +9,7 @@ import type { ProcessMate } from "../../../zerops/work/processSteps.ts";
 import { applicationLadder } from "../../../zerops/applicationLadder.ts";
 import type { ChangePlacement } from "../../../zerops/changeStatus.ts";
 import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
+import type { MateMessageAbout } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ChangeLiveRelease } from "../../../zerops/changeHistory.ts";
@@ -30,6 +31,9 @@ import { mateRow } from "../mate/index.ts";
 import { productionPlace } from "../place/index.ts";
 import { releasesEnded } from "../releasesEnded.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
+import type { WorkStop } from "../../../zerops/phaseWords.ts";
+import { draftMarkOf } from "./draftMark.ts";
+import { noticeQuoteOf } from "./noticeQuote.ts";
 import { setupChangeOf, workChangesOf } from "./workReading.ts";
 
 /** A change as its card draws it: a navigation row or, once navigation dropped it, its detail record. */
@@ -43,6 +47,8 @@ export type WorkChange = (HqNavigationChange | HqChange) & {
   readonly nextRelease?: WorkNextRelease | undefined;
   /** The Board task HQ links it to: its chapter, where its card stands. */
   readonly task?: HqChange["task"];
+  /** The titles of the Drafts it names (those it holds, the one it waits on), by number. */
+  readonly named?: Readonly<Record<number, string>> | undefined;
 };
 
 /** An application, and the Mate whose changes are placed in it where a surface names one. */
@@ -238,4 +244,96 @@ export const openDrafts: Projection<
     { family: "hqAppDetail", ownerId: appId },
     { family: "hqAppWork", ownerId: appId },
   ],
+};
+
+/** A Draft, by its application, repository and number. */
+export interface DraftKey {
+  readonly orgId: string;
+  readonly appId: string;
+  readonly repo: string;
+  readonly number: number;
+}
+
+/** Where a Draft's card stands, in what a chip or a row beside its number draws. */
+export interface DraftMark {
+  readonly title: string;
+  /** Its card's stop: 1 In progress, 2 In review, 3 Merged, 4 Live. */
+  readonly stop: WorkStop;
+  /** Its phase's ink, failed included. */
+  readonly tone: WorkStanding["tone"];
+  /** Its step is the reader's. */
+  readonly waits: boolean;
+  /** Its card's short word while it is open (In progress, In review); none once it is merged. */
+  readonly word?: string;
+}
+
+/**
+ * Navigation's and the detail's record of a Draft, its Mate's reading of it for the reader and its
+ * Work verdict · where its card stands for the reader: its title, stop, ink, whether its step is
+ * the reader's and, while open, its card's word · the release on its way, as `workReading` holds.
+ */
+export const draftMark: Projection<DraftKey, DraftMark | undefined> = {
+  name: "draftMark",
+  keyOf: ({ orgId, appId, repo, number }) => JSON.stringify([orgId, appId, repo, number]),
+  derive: (read, { orgId, appId, repo, number }) => {
+    if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return undefined;
+    const app = read.fact("hqApp", appId);
+    // Its Mate's reading is none until navigation lists the application's changes.
+    if (app.kind !== "known" || app.value.changes === undefined) return undefined;
+    const same = (change: { readonly repo: string; readonly number: number }) =>
+      change.repo === repo && change.number === number;
+    const listed =
+      app.value.changes.find(same) ??
+      hqAppDetail.derive(read, { orgId, appId }).changes?.find(same);
+    if (listed === undefined) return undefined;
+    const reading = workReading.derive(read, {
+      orgId,
+      appId,
+      mateProjectId: listed.mateProjectId,
+      changes: [{ repo, number }],
+      userId: zeropsViewerId(read, orgId),
+      // The organization as the reader sees it names a live Draft's release, which no mark says.
+      viewer: undefined,
+    });
+    return reading === undefined ? undefined : draftMarkOf(reading, { repo, number });
+  },
+  equals: sameValue,
+  demand: (read, { orgId, appId }) => nextRelease.demand?.(read, { orgId, appId }) ?? [],
+};
+
+/** A notice HQ sent a Mate about one of its Drafts, in the organization it was sent in. */
+export interface NoticeKey {
+  readonly orgId: string;
+  /** The notice's change and what HQ asks the Mate to fix, as the notice carries it. */
+  readonly about: typeof MateMessageAbout.Type;
+}
+
+/**
+ * The words a turn quotes under the Draft's number for the HQ notice that woke it · the notice and
+ * the Draft's Preview build on navigation's row, else on its detail record · it conflicts with
+ * main, its check failed (with the reason of the build the notice names), GitHub's checks failed.
+ */
+export const noticeQuote: Projection<NoticeKey, string> = {
+  name: "noticeQuote",
+  keyOf: ({ orgId, about }) =>
+    JSON.stringify([
+      orgId,
+      about.appId,
+      about.repo,
+      about.number,
+      "conflict" in about ? "conflict" : about.failed,
+      "buildId" in about ? about.buildId : null,
+    ]),
+  derive: (read, { orgId, about }) => {
+    const { appId, repo, number } = about;
+    const named = (change: { readonly repo: string; readonly number: number }) =>
+      change.repo === repo && change.number === number;
+    const app = read.members(hqAppsScope(orgId)).ids.includes(appId)
+      ? read.fact("hqApp", appId)
+      : undefined;
+    const row = app?.kind === "known" ? app.value.changes?.find(named) : undefined;
+    const change = row ?? hqAppDetail.derive(read, { orgId, appId }).changes?.find(named);
+    return noticeQuoteOf(about, change?.previewBuild);
+  },
+  equals: sameValue,
 };

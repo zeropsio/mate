@@ -311,6 +311,7 @@ export function ScheduleAskCardView({
   return (
     <AskCard
       askId={`schedule:${ask.key}`}
+      onNotNow={state.kind === "waiting" ? onNotNow : undefined}
       footer={
         <AskFooter
           action={
@@ -324,13 +325,18 @@ export function ScheduleAskCardView({
           }
           also={
             noMates || state.kind !== "waiting" ? undefined : (
-              <Button disabled={unread} onClick={onEdit} size="md" variant="secondary">
+              <Button
+                className="@max-md:flex-1"
+                disabled={unread}
+                onClick={onEdit}
+                size="md"
+                variant="secondary"
+              >
                 Edit…
               </Button>
             )
           }
           main={main}
-          onNotNow={state.kind === "waiting" ? onNotNow : undefined}
           state={state}
         />
       }

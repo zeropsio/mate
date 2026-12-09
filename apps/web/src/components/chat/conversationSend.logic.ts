@@ -57,7 +57,6 @@ interface PreparedSend {
   thread: NonNullable<SendRouteInput["thread"]>;
   project: NonNullable<SendRouteInput["project"]>;
   promptTyped: string;
-  promptForSend: string;
   trimmedPrompt: string;
   forBoard: boolean;
   images: SendComposer["images"];
@@ -206,7 +205,6 @@ export function sendRoute(input: SendRouteInput): SendRoute {
     thread,
     project,
     promptTyped,
-    promptForSend: prompt,
     trimmedPrompt,
     forBoard: boardWords !== null,
     images: messageImages,

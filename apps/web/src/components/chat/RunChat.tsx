@@ -51,6 +51,7 @@ import {
 import { afterLayout } from "~/lib/afterLayout";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { NowLine } from "./RunNowLine";
+import { RunWokeQuote } from "./RunWokeQuote";
 import { QuickCallsBubble } from "./RunCallBubbles";
 import { itemLine } from "./RunItemLine";
 import { LiveSlot } from "./RunLiveSlot";
@@ -76,7 +77,6 @@ import { KeptTimelineContext } from "./keptTimelineContext";
 import { landingHosts, slotMoves } from "./slotMoves.logic";
 import { resultPictures as allResultPictures, stripShowsFiles } from "./runResult.logic";
 import { useStripFiles } from "./resultStripFiles";
-import { backgroundLineOf, backgroundRowItems, backgroundSaid } from "./backgroundLine.logic";
 import { useEngineCardPages } from "./useEngineCardPaging";
 import { easeRooms, type Rooms } from "./runRoom";
 import { createTravels } from "./runTravel";
@@ -789,13 +789,7 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
               head={{
                 steps: row.chatItems.length,
                 toggle: headToggle,
-                ...(row.opener === undefined
-                  ? {}
-                  : {
-                      title: backgroundSaid(
-                        backgroundLineOf(backgroundRowItems(row.opener), row.opener.helpers),
-                      ),
-                    }),
+                ...(row.drafts === undefined ? {} : { drafts: row.drafts }),
               }}
               now={row.live ? now : null}
               outcome={settled ? outcome : null}
@@ -804,6 +798,9 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
               settledHere={watchedLive && settled && motionAllowed}
               status={row.status}
             />
+          )}
+          {row.woke === undefined ? null : (
+            <RunWokeQuote key="woke" live={row.live} woke={row.woke} />
           )}
           {above && scroll !== null ? (
             <div

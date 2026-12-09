@@ -1,0 +1,96 @@
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import { AtomRegistry } from "effect/reactivity";
+import { expect, it } from "@effect/vitest";
+
+import { ORG } from "../__fixtures__/account.ts";
+import { hqAppsScope } from "../families/hqNavigation.ts";
+import { makeAccountStore, readsOfState } from "../store.ts";
+import { noticeQuote } from "./work/index.ts";
+
+const appId = "shop";
+const head = "a".repeat(40);
+
+/** Navigation's row of #14, whose latest Preview build is `buildId`'s, failed for `reason`. */
+function rowWithBuild(buildId: string, reason: string): HqNavigationChange {
+  return {
+    repo: "web",
+    number: 14,
+    mateProjectId: "mate",
+    title: "Add a /status page",
+    state: "open",
+    hasHead: true,
+    updatedAt: "2026-12-09T08:00:00Z",
+    standing: { draft: null, change: null },
+    may: [],
+    asks: false,
+    previewBuild: {
+      id: buildId,
+      repo: "web",
+      number: 14,
+      head,
+      origin: "accept",
+      state: "failed",
+      reason,
+      at: "2026-12-09T08:00:00Z",
+    },
+  };
+}
+
+function quoted(
+  row: HqNavigationChange,
+  failed: ReadonlyArray<"preview-build" | "github">,
+  buildId: string,
+) {
+  const store = makeAccountStore(AtomRegistry.make());
+  const scope = hqAppsScope(ORG);
+  const event = { kind: "stream", key: scope, now: 0 } as const;
+  store.dispatch({ ...event, event: { kind: "demand", demanded: true } });
+  store.dispatch({ ...event, event: { kind: "attempt" } });
+  store.dispatch({ ...event, event: { kind: "handshake" } });
+  store.dispatch({ kind: "baseline-begin", scope, generation: 1 });
+  store.dispatch({
+    kind: "baseline-commit",
+    scope,
+    generation: 1,
+    via: "hq-stream",
+    members: [appId],
+    rows: [
+      {
+        family: "hqApp",
+        id: appId,
+        revision: { kind: "hq", incarnation: "test", revision: 1 },
+        value: {
+          id: appId,
+          name: "Shop",
+          createdAt: "2026-12-01T08:00:00Z",
+          contents: { empty: false, deletingProjectIds: [] },
+          projectIds: ["mate"],
+          environments: [],
+          changes: [row],
+        },
+      },
+    ],
+  });
+  store.dispatch({ ...event, event: { kind: "baseline-committed" } });
+  return noticeQuote.derive(readsOfState(store.state()), {
+    orgId: ORG,
+    about: { appId, repo: "web", number: 14, branch: "status", head, failed, buildId },
+  });
+}
+
+// witness: packages/client-runtime/src/data/projections/work/noticeQuote.ts | build?.state === "failed" && build.id === about.buildId → build?.state === "failed"
+it("PJ304: The words a turn quotes for HQ's notice that a Draft's check failed give the reason of the Preview build the notice names, read from navigation's row, and no reason once a later build of the Draft failed; breaks: the quote says why a later build failed as why the one the Mate was told about did", () => {
+  expect(
+    quoted(rowWithBuild("b-1", "The build step exited with 1."), ["preview-build"], "b-1"),
+  ).toBe("The check failed: The build step exited with 1.");
+  expect(
+    quoted(
+      rowWithBuild("b-1", "The build step exited with 1."),
+      ["preview-build", "github"],
+      "b-1",
+    ),
+  ).toBe("The check failed: The build step exited with 1, and GitHub's checks failed.");
+  expect(quoted(rowWithBuild("b-2", "Health check timed out."), ["preview-build"], "b-1")).toBe(
+    "The check failed.",
+  );
+});

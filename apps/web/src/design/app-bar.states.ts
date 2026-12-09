@@ -3,6 +3,16 @@ export default {
   area: "Conversation",
   states: [
     { id: "p80-parts", label: "The pill, part by part" },
+    {
+      id: "p127-drafts",
+      label: "Three Drafts In progress, two wait on the reader; In review empty",
+    },
+    { id: "p128-drafts-list", label: "Three Drafts In progress, their list open" },
+    { id: "p129-drafts-later", label: "One Draft In review waits on the reader, two In progress" },
+    {
+      id: "p130-drafts-later-list",
+      label: "One Draft In review, two In progress, their list open",
+    },
     { id: "p1-calm", label: "Nothing in flight: no stops" },
     { id: "p114-both-stops", label: "Work at both stops, In progress waiting on the reader" },
     {

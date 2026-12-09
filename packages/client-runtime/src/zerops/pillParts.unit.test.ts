@@ -16,9 +16,6 @@ const row = (stop: 1 | 2, waits = false): MateBarRow => ({
   stop,
   waits,
   number: 2,
-  word: waits ? "Accept" : null,
-  note: null,
-  crew: null,
   open: { kind: "change", repo: "t1", number: 2 },
 });
 

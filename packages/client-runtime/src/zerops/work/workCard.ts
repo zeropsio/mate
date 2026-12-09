@@ -1,8 +1,7 @@
 /**
- * A piece of work's card in its Mate's conversation, and the same card folded to one row: what
- * leads it, what it is called, its Draft's number, and where no chapter head says them the line
- * and the card's word. One derivation for every card and folded row; the process block under the
- * head is `processSteps`', whose person's step a folded row carries small with its one press.
+ * A piece of work's card in its Mate's conversation: what leads it, what it is called, its Draft's
+ * number, and where no chapter head says them the line and the card's word. One derivation for
+ * every card; the process block under the head is `processSteps`'.
  *
  * A conversation becomes a work only once its Mate changes code (`draftlessWorkCards`): talk makes no
  * card. A change HQ reports stands at the moment its facts say (`workMoment`), assembled once from
@@ -23,7 +22,6 @@ import {
   NEEDS_YOU_WORD,
   PLACE_WORDS,
   PROCESS_STEP_WORDS,
-  showsWorkNumber,
   WORK_PHASE,
   WORK_PHASE_WORDS,
   type WorkState,
@@ -36,13 +34,13 @@ import {
 import { BUILD_PHASE_WORDS } from "../buildWords.ts";
 import { workLiveStop } from "./workLadder.ts";
 import {
-  processSteps,
   type ProcessAccept,
   type ProcessCheckPart,
   type ProcessPullRequest,
   type ProcessStage,
   type ProcessCrew,
   type ProcessMate,
+  type ProcessNamedDraft,
   type ProcessPerson,
   type ProcessHold,
   type ProcessWho,
@@ -127,24 +125,12 @@ export interface WorkCardHead {
   readonly crewName?: string | undefined;
 }
 
-/** What a folded row ends in: the step's word, the need of a row that waits, or the reader's press. */
-export type FoldedWorkEnd =
-  | { readonly kind: "word"; readonly text: string }
-  /** The release a merged change goes out in, by its tag. */
-  | { readonly kind: "release"; readonly tag: string }
-  | { readonly kind: "need"; readonly text: string }
-  | { readonly kind: "press"; readonly press: ProcessPress };
-
-export interface FoldedWork {
+/** A task taken into the Mate that waits its turn: its folded row's stop, title and word. */
+export interface UpNextWork {
   readonly stop: WorkStop;
   readonly stopName: string;
-  readonly tone: WorkGlyphTone;
   readonly title: string;
-  readonly tag?: string | undefined;
-  readonly word?: string | undefined;
-  readonly end: FoldedWorkEnd;
-  /** Its step is the reader's: the row stands on the attention ground. */
-  readonly waits: boolean;
+  readonly word: string;
 }
 
 /* ------------------------------------------------------------ standing */
@@ -358,7 +344,19 @@ const ASK_ACTS: Partial<Record<HqWorkAsk["kind"], ProcessPress["act"]>> = {
 export function workHold(
   step: Pick<WorkStep, "cell" | "word" | "tone" | "waits" | "primary">,
   ask: HqWorkAsk | null | undefined,
-  { mateName, who }: { readonly mateName: string; readonly who: ProcessWho },
+  {
+    mateName,
+    who,
+    reason,
+    told,
+  }: {
+    readonly mateName: string;
+    readonly who: ProcessWho;
+    /** Why its check failed, where its build says. */
+    readonly reason?: string | undefined;
+    /** Its Mate took HQ's notice of the failure. */
+    readonly told?: boolean | undefined;
+  },
 ): ProcessHold | undefined {
   const word = workWordWithoutTurn(step.word);
   if (step.cell === "C13") {
@@ -373,12 +371,15 @@ export function workHold(
     };
   }
   const act = ask == null || !step.waits ? undefined : ASK_ACTS[ask.kind];
-  const failed = step.tone === "failed";
+  // Its rule stopping its automatic Accept (D7) is no failure: its Accepts stay the reader's.
+  const failed = step.tone === "failed" && step.cell !== "D7";
   if (!failed && act !== "ask-to-fix") return undefined;
   return {
     word,
     failed,
     who,
+    ...(failed && reason !== undefined ? { reason } : {}),
+    ...(failed && told === true ? { told: true } : {}),
     ...(act === undefined || ask == null
       ? {}
       : { press: { act, label: WORK_ASK_PRESSES[ask.kind].label(mateName), look: "primary" } }),
@@ -568,69 +569,11 @@ export function pieceCardHead(card: PieceCardInput): WorkCardHead {
   };
 }
 
-/* ------------------------------------------------------------ folded */
-
-/** The step's word on a folded row whose step is nobody's to press here. */
-function foldedWord(process: WorkProcess, at: WorkStanding): FoldedWorkEnd {
-  switch (process.at) {
-    case "merged":
-      return process.release === undefined
-        ? { kind: "word", text: at.word }
-        : { kind: "release", tag: process.release.tag };
-    case "live":
-      return { kind: "word", text: PROCESS_STEP_WORDS.liveIn(process.live.tag) };
-    default:
-      return { kind: "word", text: at.word };
-  }
-}
-
-/** Something holds the work short of its merge (`workHold`). */
-const heldBy = (process: WorkProcess): ProcessHold | undefined =>
-  process.at === "checking" || process.at === "checked" ? process.hold : undefined;
-
-/**
- * A work's card folded to one row, as an older chapter keeps it: its stop glyph, what the card is
- * called, and the step's word; where the step is the reader's, the person's step small with its one
- * filled press, or the need of the row that waits on them.
- */
-export function foldedWork(card: WorkCardInput, reader: ProcessReader): FoldedWork {
-  const at = cardStanding(card.process, reader);
-  const hold = heldBy(card.process);
-  const head = workCardHead(card, reader);
-  const view = processSteps(card.process, reader);
-  const person = view.steps.find((item) => item.kind === "person");
-  const first = person?.kind === "person" ? person.presses[0] : undefined;
-  const waitingRow = view.steps
-    .flatMap((item) => (item.kind === "link" ? [] : (item.rows ?? [])))
-    .find((row) => row.open && row.need !== undefined);
-  const end: FoldedWorkEnd =
-    first !== undefined
-      ? { kind: "press", press: first }
-      : waitingRow?.need !== undefined && at.waits
-        ? { kind: "need", text: waitingRow.need }
-        : foldedWord(card.process, at);
-  return {
-    stop: at.stop,
-    stopName: at.stopName,
-    tone: at.tone === "failed" ? "failed" : "own",
-    title: card.title,
-    tag: showsWorkNumber(at.stop) ? head.tag : undefined,
-    word: end.kind === "press" && (hold !== undefined || !at.waits) ? at.word : undefined,
-    end,
-    waits: at.waits,
-  };
-}
+/* ------------------------------------------------------------ up next */
 
 /** A task taken into the Mate that waits its turn behind the work under way: a folded Up next row. */
-export function upNextWork(title: string): FoldedWork {
-  return {
-    stop: 1,
-    stopName: WORK_PHASE_WORDS[1],
-    tone: "own",
-    title,
-    end: { kind: "word", text: WORK_CARD_WORDS.upNext },
-    waits: false,
-  };
+export function upNextWork(title: string): UpNextWork {
+  return { stop: 1, stopName: WORK_PHASE_WORDS[1], title, word: WORK_CARD_WORDS.upNext };
 }
 
 /* ------------------------------------------------------------ from the facts */
@@ -728,6 +671,12 @@ export interface WorkChangeFacts {
   readonly mayDrop?: boolean | undefined;
   /** HQ offers the reader Let it try again on it. */
   readonly mayTryAgain?: boolean | undefined;
+  /** Its Mate is pushing to its Draft now, as HQ's step says (D1, D10). */
+  readonly changing?: boolean | undefined;
+  /** The Drafts HQ combined into it. */
+  readonly includes?: ReadonlyArray<ProcessNamedDraft> | undefined;
+  /** The unmerged Draft it is built on, which must merge first. */
+  readonly waitsOn?: ProcessNamedDraft | undefined;
 }
 
 /**
@@ -745,6 +694,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
   } as const;
   const record = change.record ?? {};
   const accepted = acceptedOf(record, change.person);
+  const reaccepted = changedSinceAccept(record, change.person);
   const checkRuns = previewRuns(record);
   const merging = change.merging === true || record.standing?.change?.kind === "merging";
   const stage = workStage(record.work);
@@ -771,6 +721,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
             check: change.check,
             ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
             ...(change.hold === undefined ? {} : { hold: change.hold }),
+            ...(change.hold?.failed === true && change.changing === true ? { changing: true } : {}),
           }
         : {
             ...work,
@@ -783,6 +734,12 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
             ...(change.site === undefined ? {} : { site: change.site }),
             ...(change.mayDrop === true ? { mayDrop: true } : {}),
             ...(change.mayTryAgain === true ? { mayTryAgain: true } : {}),
+            ...(change.changing === true ? { changing: true } : {}),
+            ...(reaccepted === undefined ? {} : { changedSinceAccept: reaccepted }),
+            ...(change.includes === undefined || change.includes.length === 0
+              ? {}
+              : { includes: change.includes }),
+            ...(change.hold?.failed === true ? { hold: change.hold } : {}),
           };
     case "checked":
       // HQ calls a work checked from its Accept on: while its Preview check runs it stands at
@@ -808,6 +765,10 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         mergeSays: change.mergeSays,
         // A merge under way is what holds it now; a hold returns if the merge does not go through.
         ...(merging ? { merging: true } : change.hold === undefined ? {} : { hold: change.hold }),
+        ...(!merging && change.hold?.failed === true && change.changing === true
+          ? { changing: true }
+          : {}),
+        ...(change.waitsOn === undefined ? {} : { waitsOn: change.waitsOn }),
       };
     case "merged":
       return {
@@ -909,6 +870,21 @@ function acceptedOf(
   return change.standing?.draft?.kind === "accepting" && build?.origin === "accept"
     ? { at: build.at }
     : undefined;
+}
+
+/**
+ * Whom an earlier Accept is put on, where HQ says new work stands since it (`newer-work`): the
+ * Draft waits for its Accept again. No one named for a rule's accept.
+ */
+function changedSinceAccept(
+  change: WorkChangeRecord,
+  person: WorkChangeFacts["person"],
+): { readonly by?: ProcessPerson | undefined } | undefined {
+  if (change.standing?.change?.kind !== "newer-work") return undefined;
+  const version = change.acceptedVersion;
+  return version?.acceptedBy === undefined || version.byRule === true
+    ? {}
+    : { by: namedPerson(version.acceptedBy, person) };
 }
 
 /** The pull request a change's Accept opened on GitHub, as its row draws it; none once GitHub closed it. */

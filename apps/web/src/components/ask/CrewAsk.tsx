@@ -76,14 +76,13 @@ import { PROVIDER_ICON_BY_PROVIDER } from "../chat/providerIconUtils";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Failure } from "../ui/failure";
-import { Separator } from "../ui/separator";
 import { Text } from "../ui/text";
 import { CrewLineUp, FaceCluster } from "../zerops/primitives";
 import { CREW_DEFAULT_LOGIN, crewDevHosts } from "../zerops/crew/CrewEditors.logic";
 import { CrewTaskLimits, type CrewValuesRow } from "../zerops/crew/CrewTaskLimits";
 import { ProcessBlock } from "../zerops/process/ProcessBlock";
 import { crewProcessReader, crewSetupProcess } from "../zerops/crew/CrewSetupProcess.logic";
-import { NOT_NOW } from "./ask.logic";
+import { AskGlyph, ConversationCard, NotNowMenu } from "./AskCard";
 import {
   type CrewAsk,
   crewAskMissing,
@@ -572,126 +571,140 @@ export function CrewAskCardView({
     refused === null ? null : (
       <Failure cause={refused} data-crew-ask-refused="" role="alert" size="line" />
     );
+  const marks = { role: "group", "aria-label": name, "data-crew-ask": step.kind };
+  const mark = <AskGlyph kind="crew" />;
   if (step.kind === "created" || step.kind === "told") {
+    // Settled, the card keeps its head and says what became of it where its presses stood.
     return (
-      <Card data-crew-ask={step.kind} variant="flat">
-        <div className="flex min-w-0 items-center gap-3 px-4 py-3">
-          {cluster.faces.length === 0 ? null : (
-            <FaceCluster faces={cluster.faces} ground="card" size={20} />
-          )}
-          <Text render={<p />} truncate variant="heading">
-            {name}
-          </Text>
-          <span className="grow" />
-          <Text render={<span />} variant="remark">
-            {step.kind === "created" ? CREW_WORDS.createdRow : step.words}
-          </Text>
-        </div>
-      </Card>
+      <ConversationCard
+        end={step.kind === "created" ? CREW_WORDS.createdRow : step.words}
+        mark={mark}
+        marks={marks}
+        title={
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 truncate">{name}</span>
+            {cluster.faces.length === 0 ? null : (
+              <FaceCluster faces={cluster.faces} ground="card" size={20} />
+            )}
+          </span>
+        }
+        told
+      />
     );
   }
   if (step.kind === "setup") {
     return (
-      <Card data-crew-ask={step.kind} variant="flat">
-        <div className="grid min-w-0 gap-3 p-4">
-          <Text render={<p />} truncate variant="heading">
-            {name}
-          </Text>
-          {setup}
-          {refusedLine}
-        </div>
-      </Card>
+      <ConversationCard end={null} mark={mark} marks={marks} title={name} told={false}>
+        {setup}
+        {refusedLine}
+      </ConversationCard>
     );
   }
   // While the Crew tab holds the crew, the card is its name and its line-up: nothing offered twice.
   const offers = step.kind !== "edited";
   return (
-    <Card data-crew-ask={step.kind} tone="attention" variant="wash">
-      <div className="grid min-w-0 gap-4 p-4">
-        <div className="grid min-w-0 gap-1">
-          {/* The crew's name at the Crew tab card's own head: 16/600. */}
-          <p className="truncate font-semibold text-foreground text-typed">{name}</p>
-          {line === undefined ? null : (
-            <Text render={<p />} variant="remark">
-              {line}
-            </Text>
-          )}
-        </div>
-        <div className="grid min-w-0">
-          <CrewLineUp
-            lineUp={crewLineUp({
-              seats,
-              you,
-              editing: false,
-              size: 44,
-              open: job === null ? null : opened,
-            })}
-            onFace={
-              offers && jobs !== null
-                ? (handle) => onOpen(opened === handle ? null : handle)
-                : undefined
-            }
-          />
-          <AnimatedHeight>
-            {offers && job !== null ? <CrewCardJobOpen job={job} /> : null}
-          </AnimatedHeight>
-        </div>
-        {offers ? (
-          <>
-            <div className="grid min-w-0 gap-3">
-              <Separator />
-              <div className="grid min-w-0 gap-1.5">
-                <Text render={<p />} variant="label">
-                  {CREW_WORDS.mayUse}
-                </Text>
-                <CrewTaskLimits {...limits} />
-              </div>
-            </div>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              {step.kind === "use" ? (
-                <Button disabled={busy} onClick={onUse} size="sm">
-                  {crewUseWord(name)}
-                </Button>
-              ) : (
-                <>
-                  <Button disabled={busy || createOff} onClick={onCreate} size="sm">
-                    {CREW_WORDS.create}
-                  </Button>
-                  <Button disabled={busy} onClick={onEdit} size="sm" variant="secondary">
-                    {CREW_WORDS.edit}
-                  </Button>
-                  {signIns.map((agent) => (
-                    <Button
-                      key={agent.agentId}
-                      onClick={() => onSignIn?.(agent.agentId)}
-                      size="sm"
-                      variant="secondary"
-                    >
-                      {`Sign in to ${agent.name}…`}
-                    </Button>
-                  ))}
-                </>
-              )}
-              <span className="grow" />
-              <Button onClick={onNotNow} size="sm" variant="ghost">
-                {step.kind === "use" ? crewAloneWord(mateName) : NOT_NOW}
+    <ConversationCard
+      end={
+        offers ? (
+          step.kind === "use" ? (
+            <>
+              <Button className="@max-md:flex-1" disabled={busy} onClick={onUse} size="md">
+                {crewUseWord(name)}
               </Button>
-            </div>
-          </>
-        ) : null}
-        {note === null ? null : (
-          <Text render={<p />} variant="note">
-            {note}
+              <Button className="@max-md:basis-full" onClick={onNotNow} size="md" variant="ghost">
+                {crewAloneWord(mateName)}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                className="@max-md:flex-1"
+                disabled={busy || createOff}
+                onClick={onCreate}
+                size="md"
+              >
+                {CREW_WORDS.create}
+              </Button>
+              <Button
+                className="@max-md:flex-1"
+                disabled={busy}
+                onClick={onEdit}
+                size="md"
+                variant="secondary"
+              >
+                {CREW_WORDS.edit}
+              </Button>
+              {signIns.map((agent) => (
+                <Button
+                  key={agent.agentId}
+                  onClick={() => onSignIn?.(agent.agentId)}
+                  size="md"
+                  variant="secondary"
+                >
+                  {`Sign in to ${agent.name}…`}
+                </Button>
+              ))}
+            </>
+          )
+        ) : null
+      }
+      lines={
+        line === undefined ? undefined : (
+          <Text render={<p />} variant="remark">
+            {line}
           </Text>
-        )}
-        {missing.map((words) => (
-          <Text data-crew-ask-missing="" key={words} render={<p />} variant="note">
-            {words}
-          </Text>
-        ))}
-        {refusedLine}
+        )
+      }
+      mark={mark}
+      marks={marks}
+      more={
+        offers && step.kind !== "use" ? (
+          <NotNowMenu disabled={busy} onNotNow={onNotNow} />
+        ) : undefined
+      }
+      title={name}
+      told={false}
+      waits={offers}
+    >
+      <div className="grid min-w-0">
+        <CrewLineUp
+          lineUp={crewLineUp({
+            seats,
+            you,
+            editing: false,
+            size: 44,
+            open: job === null ? null : opened,
+          })}
+          onFace={
+            offers && jobs !== null
+              ? (handle) => onOpen(opened === handle ? null : handle)
+              : undefined
+          }
+        />
+        <AnimatedHeight>
+          {offers && job !== null ? <CrewCardJobOpen job={job} /> : null}
+        </AnimatedHeight>
       </div>
-    </Card>
+      {offers ? (
+        <div className="grid min-w-0 gap-1.5">
+          <Text render={<p />} variant="label">
+            {CREW_WORDS.mayUse}
+          </Text>
+          <CrewTaskLimits {...limits} />
+        </div>
+      ) : null}
+      {note === null ? null : (
+        <Text render={<p />} variant="note">
+          {note}
+        </Text>
+      )}
+      {missing.map((words) => (
+        <Text data-crew-ask-missing="" key={words} render={<p />} variant="note">
+          {words}
+        </Text>
+      ))}
+      {refusedLine}
+    </ConversationCard>
   );
 }
 

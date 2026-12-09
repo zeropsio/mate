@@ -184,9 +184,6 @@ import { useExpressGate } from "./express/useExpressGate";
 import { useThreadOnScreen } from "../zerops/threadOnScreen";
 import { startAskPlaces, startAskPlacesKey } from "./ask/startAsk.logic";
 import { useZeropsMateStanding } from "~/components/zerops/SidebarProjectReview.logic";
-import { ConversationWaitingIndicator } from "./chat/ConversationWaitingIndicator";
-import { OpenWorksRow } from "./chat/OpenWorksRow";
-import { CONVERSATION_END_BAND } from "./ask/askReveal";
 import { arrivalOffer } from "../zerops/mateArrival";
 import { zeropsMateAt } from "../zerops/mateIdentities";
 import {
@@ -4249,7 +4246,6 @@ function ConversationView(props: ChatViewProps) {
   }, [gitStatusQuery.data?.hasWorkingTreeChanges, handleSwitchCheckoutToThread]);
 
   const pendingStart = activeThreadShell?.pendingAsk === "start";
-  const activeStart = pendingStart ? startAsks.findLast((ask) => ask.state === "open") : undefined;
   const startUnavailable =
     watching || admissionOwner?.isViewer !== true
       ? "Waiting for the Mate’s owner"
@@ -4266,13 +4262,6 @@ function ConversationView(props: ChatViewProps) {
     }),
     [mateStanding.hqLive, mateStanding.changes, mateStanding.person, startUnavailable],
   );
-  // The start question counts above the composer where this person may answer it.
-  const indicatorStart = startUnavailable === undefined ? activeStart : undefined;
-  // A Mate's conversation keeps a band clear over its composer for the indicator: its last card
-  // scrolls above the pill, and the way back to the end stands over it.
-  const indicatorShown =
-    admissionMate.kind === "mate" && activeThreadRef !== null && zeropsFooter !== "held";
-  const endBand = indicatorShown && !watching ? CONVERSATION_END_BAND : 0;
   // Typing here while the Mate works in another of its chats, Send's hover says so
   // (`alsoWorking.ts`). A crewmate works on its own copy of the code, so another chat's
   // work is no warning there.
@@ -6140,14 +6129,13 @@ function ConversationView(props: ChatViewProps) {
                     anchorMessageId: timelineAnchorMessageId,
                     onAnchorReady: onTimelineAnchorReady,
                     contentInsetEndAdjustment:
-                      watching || zeropsArrivalHoldsComposer ? 0 : timelineInsetEnd + endBand,
+                      watching || zeropsArrivalHoldsComposer ? 0 : timelineInsetEnd,
                     askRoomEnd:
                       watching || zeropsArrivalHoldsComposer
                         ? 0
                         : roomOverEnd({
                             asking: composerAskingHeight,
                             inset: composerOverlayHeight,
-                            band: endBand,
                           }),
                     askInComposer: composerAsks,
                     liveFollowEnabled: timelineLiveFollowEnabled,
@@ -6229,7 +6217,6 @@ function ConversationView(props: ChatViewProps) {
                     <ScrollToEndButton
                       showScrollToBottom={showScrollToBottom}
                       composerOverlayHeight={watching ? 0 : composerOverlayHeight}
-                      clearBand={endBand}
                       onJumpToLatest={() => {
                         if (nextTimelineFollow(false, { type: "jump-to-latest" }))
                           scrollToEnd(true);
@@ -6296,29 +6283,6 @@ function ConversationView(props: ChatViewProps) {
                     </div>
                   ) : (
                     <>
-                      {indicatorShown && admissionMate.kind === "mate" ? (
-                        // The top of what stands over the conversation's end, 8 px over the next
-                        // part as each part there: never on an ask in the composer, and in the
-                        // room the end keeps for that stack. Only its pill and the open works'
-                        // tokens on its line take the pointer; it is held unseen with the composer.
-                        <div
-                          aria-hidden={zeropsArrivalHoldsComposer ? true : undefined}
-                          className={cn(
-                            "pointer-events-none mx-auto flex w-full max-w-3xl items-center gap-2 pb-2 transition-opacity duration-200 ease-out-strong empty:hidden [&>[data-waiting-indicator]]:ms-auto",
-                            zeropsArrivalHoldsComposer && "opacity-0",
-                          )}
-                          data-over-conversation=""
-                          inert={zeropsArrivalHoldsComposer}
-                        >
-                          <OpenWorksRow threadRef={activeThreadRef} />
-                          <ConversationWaitingIndicator
-                            mate={admissionMate.mate}
-                            mine={colleagueReadOnly === null && !watching}
-                            start={indicatorStart}
-                            threadRef={activeThreadRef}
-                          />
-                        </div>
-                      ) : null}
                       {noticesOverComposer ? (
                         // No conversation to hold them: they stand just above the composer, over
                         // the empty state, holding no room in the composer's frame.
@@ -6413,6 +6377,7 @@ function ConversationView(props: ChatViewProps) {
                               composerRef={composerRef}
                               composerDraftTarget={composerDraftTarget}
                               environmentId={environmentId}
+                              mateAppId={activeMateRow.application?.id}
                               routeKind={routeKind}
                               routeThreadRef={routeThreadRef}
                               draftId={draftId}

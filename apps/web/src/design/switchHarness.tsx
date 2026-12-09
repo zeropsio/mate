@@ -19,8 +19,8 @@
  * alongside its run, and `?end=<ms>` for its run's end). `?earlier=1` opens Nova on
  * its newest turns alone, an approval asked in an earlier turn kept above them, and *Load
  * earlier turns* where those turns go (`?earlier=kept`: asked in a turn of its own).
- * `?ask=<ms>` brings the Mate's question with choices into the composer's top under the
- * indicator (`HarnessAskFooter`).
+ * `?ask=<ms>` brings the Mate's question with choices into the composer's top
+ * (`HarnessAskFooter`).
  * `window.__switchHarness
  * .switchTo("juno")` switches from a script, so a per-frame sampler can watch
  * a switch it started itself, `.say("mira", text)` lands a message at a
@@ -28,7 +28,8 @@
  * reading it meets as messages land, `.send(key)` and `.probeSend(key)` send
  * at a conversation's end (`?send=1`) and measure it, and `.follows()` says
  * whether the shown conversation follows its end. `?work=1` leaves a change in Nova's last turn
- * but one; `.workTo(step)` and `.probeWork()` walk its card through its states (`probeWork`).
+ * but one; `.workTo(step)` and `.probeWork()` walk its card through its states (`probeWork`);
+ * `&aim=1` aims the composer at it, as its card's "Ask Nova to change it" does.
  *
  * Fixtures only. Nothing here ships — `design-switch.html` is not
  * `index.html`, and no route imports this module.
@@ -76,7 +77,6 @@ import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import type { ZeropsOperationPullRequest } from "@t3tools/client-runtime/zerops/model";
 import type { HqWork } from "@t3tools/shared/hqWork";
 import type { ProcessMate } from "@t3tools/client-runtime/zerops/work/processSteps";
-import type { WaitSource } from "@t3tools/client-runtime/zerops/work/waitingCards";
 import {
   menuStandingLiterals,
   navigationOfOverviewLiteral,
@@ -99,16 +99,15 @@ import type { ConversationNotice } from "~/components/chat/ConversationRows";
 import { branchChangedNotice, resumeCompactionNotice } from "~/components/chat/conversationNotices";
 import type { MessagesTimeline } from "~/components/chat/MessagesTimeline";
 import { HandedResultFactsContext } from "~/components/chat/runResultFacts";
+import { ComposerAim } from "~/components/chat/ComposerAim";
 import type { ResultFacts } from "~/components/chat/runResult.logic";
 import { handedChanges } from "./handed-work.fixtures";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { readTimelinePosition } from "~/components/chat/timelineScrollAnchoring";
 import type { TimelineEntry } from "~/session-logic";
 import { RegistryContext } from "@effect/atom-react";
-import { CONVERSATION_END_BAND } from "~/components/ask/askReveal";
 import { ComposerAskArrival } from "~/components/chat/ComposerAsk";
 import { ComposerPendingUserInputPanel } from "~/components/chat/ComposerPendingUserInputPanel";
-import { WaitingIndicator } from "~/components/chat/WaitingIndicator";
 import { MateFace } from "~/components/zerops/primitives";
 import { roomOverEnd, useComposerOverlayInsets } from "~/components/useComposerOverlayInsets";
 import { emptyInventoryRegistry } from "./harnessKit";
@@ -128,6 +127,8 @@ const LATENCY_MS = Number(params.get("latency") ?? 320);
 const LINE = params.get("line") === "1";
 /** Nova's last turn but one leaves a change whose card walks through its states (`probeWork`). */
 const WORK = params.get("work") === "1";
+/** The composer aimed at the walk's change (`ComposerAim`). */
+const AIM = WORK && params.get("aim") === "1";
 const ENVIRONMENT = EnvironmentId.make("environment-harness");
 const BASE = Date.parse("2026-09-29T07:00:00.000Z");
 const at = (minute: number, second = 0) =>
@@ -1389,13 +1390,12 @@ function useHarnessThread(key: string) {
 
 /**
  * `design-switch.html?ask=<ms>`: the conversation's foot as ChatView stacks it while the Mate's turn
- * asks a question with choices: the indicator over the composer, the question in the composer's
- * top. It comes `<ms>` after the page opens; Not now takes it away. The foot is measured as ChatView
+ * asks a question with choices: the question in the composer's top. It comes `<ms>` after the page opens; Not now takes it away. The foot is measured as ChatView
  * measures it (`useComposerOverlayInsets`) and the list keeps the stack's room (`roomOverEnd`).
  *
  * `__askHarness.ask(open)` brings or takes the question; `__askHarness.probe()` brings it, or takes
  * it where it stands, and samples every painted frame for a second where the conversation's last
- * row ends against the stack's top, and the indicator's bottom against the question's top.
+ * row ends against the stack's top.
  */
 const ASK_PARAM = params.get("ask");
 /** When the question comes after the page opens (0: it stands as it opens); null outside `?ask=`. */
@@ -1427,32 +1427,6 @@ const QUESTION = {
   ],
   dismissible: true,
 };
-
-const CONVERSATION = { id: "nova-main", main: true } as const;
-
-/** Two cards wait further up the conversation: the indicator is lit, its way up. */
-function waitsOn(mate: ProcessMate): ReadonlyArray<WaitSource<ProcessMate>> {
-  return [
-    {
-      key: "draft",
-      who: mate,
-      title: "Show opening hours in the footer",
-      need: "Accept",
-      since: "2026-09-29T08:10:00.000Z",
-      conversations: [CONVERSATION.id],
-    },
-    {
-      key: "value",
-      who: mate,
-      title: "Mail service key",
-      need: "Answer",
-      since: "2026-09-29T08:40:00.000Z",
-      conversations: [CONVERSATION.id],
-    },
-  ];
-}
-const SIDES = { draft: "above", value: "above" } as const;
-const ORDER = ["draft", "value"];
 
 const nothing = () => {};
 
@@ -1499,18 +1473,6 @@ function HarnessAskFooter({
     >
       <div className="w-full px-5 pb-4">
         <div className="pointer-events-auto relative z-10" data-footer-parts="">
-          <div
-            className="pointer-events-none mx-auto w-full max-w-3xl pb-2 empty:hidden"
-            data-over-conversation=""
-          >
-            <WaitingIndicator
-              conversation={CONVERSATION}
-              onGo={nothing}
-              order={ORDER}
-              sides={SIDES}
-              waits={waitsOn(mate)}
-            />
-          </div>
           <div className="relative" data-footer-composer="">
             <div
               className="chat-composer-glass-shell relative mx-auto w-full max-w-3xl"
@@ -1553,14 +1515,13 @@ function HarnessAskFooter({
 
 /**
  * Brings the question, or takes it where it stands, and samples each painted frame for a second:
- * `clear` is how far the last row's
- * bottom stands above the stack's top (the indicator's, else the question's; below 0 the stack
- * covers it), `gap` the indicator's bottom above the question's top (below 0 they overlap).
+ * `clear` is how far the last row's bottom stands above the stack's top (the question's; below 0
+ * the stack covers it).
  */
 async function probe() {
   const list = shownList();
   if (list === undefined) return null;
-  const frames: Array<{ t: number; clear: number; gap: number | null; scrollTop: number }> = [];
+  const frames: Array<{ t: number; clear: number; scrollTop: number }> = [];
   const start = performance.now();
   await new Promise<void>((resolve) => {
     // Read once the frame has painted: inside the frame's callback the ask's growth has stepped
@@ -1570,17 +1531,12 @@ async function probe() {
       const now = performance.now();
       const rows = list.querySelectorAll<HTMLElement>("[data-timeline-row-id]");
       const last = rows[rows.length - 1];
-      const chip = document.querySelector("[data-waiting-indicator] button");
       const panel = document.querySelector("[data-chat-composer-asks]");
       const shell = document.querySelector('[data-slot="composer-shell"]');
-      const top = (chip ?? panel ?? shell)?.getBoundingClientRect().top ?? 0;
+      const top = (panel ?? shell)?.getBoundingClientRect().top ?? 0;
       frames.push({
         t: Math.round(now - start),
         clear: Math.round(top - (last?.getBoundingClientRect().bottom ?? top)),
-        gap:
-          chip === null || panel === null
-            ? null
-            : Math.round(panel.getBoundingClientRect().top - chip.getBoundingClientRect().bottom),
         scrollTop: Math.round(list.scrollTop),
       });
       if (frames.length === 2) ask(!asking);
@@ -1595,7 +1551,6 @@ async function probe() {
     clearBefore: clears[0],
     clearAfter: clears.at(-1),
     clearMin: Math.min(...clears),
-    gaps: [...new Set(frames.flatMap((frame) => (frame.gap === null ? [] : [frame.gap])))],
     // The view's steps, frame to frame: one glide moves one way.
     steps: scrolls.flatMap((top, index) =>
       index > 0 && top !== scrolls[index - 1] ? [top - scrolls[index - 1]!] : [],
@@ -1737,13 +1692,12 @@ function Pane({ threadKey }: { readonly threadKey: string }) {
             workspaceRoot: undefined,
             anchorMessageId: ANCHORED ? lastPersonMessage(entries) : null,
             onAnchorReady: () => undefined,
-            contentInsetEndAdjustment: asks ? inset + CONVERSATION_END_BAND : COMPOSER_HEIGHT,
+            contentInsetEndAdjustment: asks ? inset : COMPOSER_HEIGHT,
             ...(asks
               ? {
                   askRoomEnd: roomOverEnd({
                     asking: askingHeight,
                     inset,
-                    band: CONVERSATION_END_BAND,
                   }),
                   askInComposer: asksInComposer,
                 }
@@ -1780,11 +1734,16 @@ function Pane({ threadKey }: { readonly threadKey: string }) {
           style={{ height: COMPOSER_HEIGHT }}
         >
           <div
-            className="mx-auto flex max-w-3xl items-end justify-end rounded-sheet border border-border bg-card p-3 shadow-sm"
+            className="mx-auto flex max-w-3xl flex-col items-stretch justify-between rounded-sheet border border-border bg-card p-3 shadow-sm"
             style={{ height: COMPOSER_HEIGHT - 20 }}
           >
-            {SENDS ? (
+            {AIM ? (
               <div className="pointer-events-auto">
+                <HarnessAim />
+              </div>
+            ) : null}
+            {SENDS ? (
+              <div className="pointer-events-auto mt-auto self-end">
                 <Button
                   data-harness-send
                   disabled={sent !== null || loading}
@@ -1913,6 +1872,17 @@ function Harness() {
  */
 /** The change Nova's turn leaves. */
 const WORK_PULL: ZeropsOperationPullRequest = { repository: "app", number: 2 };
+/** The stand-in composer aimed at the walk's change until × clears it. */
+function HarnessAim() {
+  const [aimed, setAimed] = useState(true);
+  return (
+    <ComposerAim
+      appId={undefined}
+      draft={aimed ? { repository: WORK_PULL.repository, number: WORK_PULL.number } : undefined}
+      onClear={() => setAimed(false)}
+    />
+  );
+}
 
 const TITLE = "Add a /status page";
 const ACCEPTED_AT = "2026-09-29T09:20:00.000Z";

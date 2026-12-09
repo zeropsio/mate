@@ -59,12 +59,12 @@ export function MirrorAskCard(props: MirrorAskCardProps) {
     <div data-mirror-request={props.repo} data-mirror-request-face={state.kind}>
       <AskCard
         askId={props.askId}
+        onNotNow={props.onNotNow}
         footer={
           props.pickerFoots === true && picker !== null ? null : (
             <AskFooter
               action={action}
               main={picker === null ? { label: "Connect…", onPress: () => setPicking(true) } : null}
-              onNotNow={props.onNotNow}
               state={state}
             />
           )

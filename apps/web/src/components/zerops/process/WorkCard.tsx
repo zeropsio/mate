@@ -1,26 +1,23 @@
 /**
- * A piece of work's card in its Mate's conversation, and the same card folded to one row. Its head
- * is `workCardHead`'s (who or what leads it, its title, `#N` once a Draft exists, the line and its
- * word, ··· for Drop) and its body the process block (`ProcessBlock`); folded, it is one row
- * (`foldedWork`): the stop glyph, what it is called and the step's word, or, where the step is the
- * reader's, that step small with its filled press, beside what holds the work where something does.
- * What a press does is the caller's (`onPress`).
+ * A piece of work's card in its Mate's conversation. Its head is `workCardHead`'s (who or what
+ * leads it, its title, `#N` once a Draft exists, the line and its word, ··· for Drop) and its body
+ * the process block (`ProcessBlock`). A task waiting its turn folds to one Up next row. What a
+ * press does is the caller's (`onPress`).
  */
 import type { ProcessPress, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
-  foldedWork,
   pieceCardHead,
   upNextWork,
   workCardHead,
   type ChapterStanding,
-  type FoldedWork,
   type PieceCardInput,
+  type UpNextWork,
   type WorkCardInput,
   type WorkCardLead,
   type WorkStanding,
 } from "@t3tools/client-runtime/zerops/work/workCard";
 import { STOP_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { EllipsisIcon, RocketIcon } from "lucide-react";
+import { EllipsisIcon } from "lucide-react";
 import { useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
@@ -127,26 +124,15 @@ function MoreMenu({ items }: { readonly items: ReadonlyArray<WorkCardMenuItem> }
   );
 }
 
-/** The card's title, a press where it opens the work's sheet, with `#N` beside it. */
+/** An Up next row's title, wrapping to as many lines as it needs, a press where it opens the brief. */
 function Title({
   title,
-  tag,
-  tagInk,
   onOpen,
-  wraps = false,
 }: {
   readonly title: string;
-  readonly tag?: string | undefined;
-  readonly tagInk?: string | undefined;
   readonly onOpen?: (() => void) | undefined;
-  /** It wraps to as many lines as it needs, rather than ending in an ellipsis. */
-  readonly wraps?: boolean;
 }) {
-  const words = (
-    <span className={wraps ? "min-w-0 text-start whitespace-normal" : "min-w-0 truncate"}>
-      {title}
-    </span>
-  );
+  const words = <span className="min-w-0 text-start whitespace-normal">{title}</span>;
   return (
     <Text className="flex min-w-0 items-center gap-2" render={<h3 />} variant="headline">
       {onOpen === undefined ? (
@@ -158,11 +144,6 @@ function Title({
             {words}
           </InlineButton>
         </span>
-      )}
-      {tag === undefined ? null : (
-        <Badge>
-          <span className={tagInk}>{tag}</span>
-        </Badge>
       )}
     </Text>
   );
@@ -357,116 +338,26 @@ export function WorkCard({
   );
 }
 
-/** The reader's step as its one filled press, its sentence on hover. */
-function StepPress({
-  press,
-  onPress,
-}: {
-  readonly press: ProcessPress;
-  readonly onPress?: ((press: ProcessPress) => void) | undefined;
-}) {
-  const button = (
-    <Button onClick={() => onPress?.(press)} size="sm" variant="primary">
-      {press.label}
-    </Button>
-  );
-  return press.tip === undefined ? (
-    button
-  ) : (
-    <Tooltip>
-      <TooltipTrigger render={button} />
-      <TooltipPopup>{press.tip}</TooltipPopup>
-    </Tooltip>
-  );
-}
-
-function FoldedEnd({
-  folded,
-  onPress,
-}: {
-  readonly folded: FoldedWork;
-  readonly onPress?: ((press: ProcessPress) => void) | undefined;
-}) {
-  const { end } = folded;
-  switch (end.kind) {
-    case "press":
-      return <StepPress onPress={onPress} press={end.press} />;
-    case "need":
-      return (
-        <span className="text-line font-medium whitespace-nowrap text-status-attention-text">
-          {end.text}
-        </span>
-      );
-    case "release":
-      return (
-        <Text className="flex items-center gap-1.5" variant="remark">
-          <RocketIcon aria-hidden="true" className="size-3.5" />
-          {end.tag}
-        </Text>
-      );
-    case "word":
-      return <Text variant="remark">{end.text}</Text>;
-  }
-}
-
-export interface FoldedWorkRowProps {
-  readonly card: WorkCardInput;
-  readonly reader: ProcessReader;
-  readonly onPress?: ((press: ProcessPress) => void) | undefined;
-  /** Opens the work's sheet from its title. */
-  readonly onOpen?: (() => void) | undefined;
-}
-
-/** One folded row: its glyph, what it is called, and its end; on the attention ground when it waits. */
-function FoldedRow({
-  folded,
-  onPress,
+/** A task taken into the Mate that waits its turn, folded to one row: its glyph, its title, Up next. */
+function UpNextFolded({
+  upNext,
   onOpen,
-  wraps = false,
 }: {
-  readonly folded: FoldedWork;
-  readonly onPress?: ((press: ProcessPress) => void) | undefined;
+  readonly upNext: UpNextWork;
   readonly onOpen?: (() => void) | undefined;
-  /** Its title wraps (`Title`'s `wraps`): an Up next row's, whose title is all it says. */
-  readonly wraps?: boolean;
 }) {
   return (
-    <Card
-      data-work-folded=""
-      tone={folded.waits ? "attention" : "default"}
-      variant={folded.waits ? "wash" : "flat"}
-    >
+    <Card data-work-folded="" variant="flat">
       <div className="grid min-w-0 px-3 py-4 sm:px-4">
         <HeadRow
           tall
-          end={
-            <>
-              {folded.word === undefined ? null : (
-                <span className="text-prose min-w-0 truncate">{folded.word}</span>
-              )}
-              <FoldedEnd folded={folded} onPress={onPress} />
-            </>
-          }
-          lead={<StopGlyph label={folded.stopName} stop={folded.stop} tone={folded.tone} />}
-          title={
-            <Title
-              onOpen={onOpen}
-              tag={folded.tag}
-              tagInk={stopInk(folded.stop, folded.tone)}
-              title={folded.title}
-              wraps={wraps}
-            />
-          }
+          end={<Text variant="remark">{upNext.word}</Text>}
+          lead={<StopGlyph label={upNext.stopName} stop={upNext.stop} tone="own" />}
+          title={<Title onOpen={onOpen} title={upNext.title} />}
         />
       </div>
     </Card>
   );
-}
-
-/** A work's card folded to one row, as an older chapter keeps it (`foldedWork`). */
-export function FoldedWorkRow({ card, reader, onPress, onOpen }: FoldedWorkRowProps) {
-  const folded = useMemo(() => foldedWork(card, reader), [card, reader]);
-  return <FoldedRow folded={folded} onOpen={onOpen} onPress={onPress} />;
 }
 
 /** A task taken into the Mate that waits its turn: the folded Up next row; its title opens its brief. */
@@ -477,6 +368,6 @@ export function UpNextRow({
   readonly title: string;
   readonly onOpen?: (() => void) | undefined;
 }) {
-  const folded = useMemo(() => upNextWork(title), [title]);
-  return <FoldedRow folded={folded} onOpen={onOpen} wraps />;
+  const upNext = useMemo(() => upNextWork(title), [title]);
+  return <UpNextFolded onOpen={onOpen} upNext={upNext} />;
 }

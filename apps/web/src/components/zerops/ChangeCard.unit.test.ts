@@ -51,14 +51,14 @@ const move = (card: Element) => {
   };
 };
 
-// witness: apps/web/src/components/zerops/process/ChangeCard.tsx |               {destinations.map((destination) => ( →               {destinations.filter((destination) => destination.act === shown?.act).map((destination) => (
-it("MN545: A pointer on a ready Draft's Accept moves nothing on its card: the card keeps every element, class and word it had without the pointer, while an arrow draws from In progress to In review and lights In review; breaks: the hover regroups the path or swaps the line under it for a longer one, moving Accept from under the pointer so the hover ends and starts again", async () => {
+// witness: apps/web/src/components/zerops/process/ChangeCard.tsx |               walked={tip.stop <= at} →               walked={tip.stop <= (to ?? at)}
+it("MN545: A pointer on a ready Draft's Accept moves nothing on its card: the card keeps every element, class and word it had without the pointer, while an arrow draws from In progress to In review and lights In review; breaks: the hover lays the path out anew, so the presses under it can move from under the pointer and the hover ends and starts again", async () => {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   try {
-    await act(() => root.render(stateElement(changeCardFlow, "first-build")));
+    await act(() => root.render(stateElement(changeCardFlow, "ready")));
     const card = container.querySelector("[data-change-card]");
-    if (card === null) throw new Error("the first version draws no card");
+    if (card === null) throw new Error("the ready state draws no card");
     const accept = [...card.querySelectorAll("button")].find(
       (press) => press.textContent.trim() === "Accept",
     );

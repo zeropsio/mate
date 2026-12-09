@@ -13,5 +13,7 @@ export default {
     { id: "N-commented", label: "A comment told to the Mate" },
     { id: "N-setup-working", label: "Setup failure while the Mate still works" },
     { id: "N-setup-resting", label: "Setup failure offered for repair" },
+    { id: "N-woke-working", label: "A run the checks notice woke, still working" },
+    { id: "N-woke-ended", label: "A run the checks notice woke, ended" },
   ],
 } as const;

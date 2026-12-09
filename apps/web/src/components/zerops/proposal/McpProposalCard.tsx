@@ -217,22 +217,32 @@ export function McpProposalCard(props: McpProposalCardProps) {
     <div data-mcp-proposal={view.title}>
       <AskCard
         askId={props.askId}
+        onNotNow={face.notNow && !changing && !props.inTools ? props.onDecline : undefined}
         footer={
           <AskFooter
             action={changing ? undefined : action}
             also={
               changing && !saving ? (
-                <Button onClick={() => setChanging(false)} size="md" variant="ghost">
+                <Button
+                  className="@max-md:basis-full"
+                  onClick={() => setChanging(false)}
+                  size="md"
+                  variant="ghost"
+                >
                   Cancel
                 </Button>
               ) : props.inTools && face.notNow && props.onDecline !== undefined ? (
-                <Button onClick={props.onDecline} size="md" variant="ghost">
+                <Button
+                  className="@max-md:basis-full"
+                  onClick={props.onDecline}
+                  size="md"
+                  variant="ghost"
+                >
                   Dismiss
                 </Button>
               ) : undefined
             }
             main={footerMain}
-            onNotNow={face.notNow && !changing && !props.inTools ? props.onDecline : undefined}
             state={footerState}
           />
         }

@@ -36,7 +36,7 @@ import { Row } from "../ui/row";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateFace } from "../zerops/primitives";
-import { ConversationCard } from "./AskCard";
+import { AskGlyph, ConversationCard } from "./AskCard";
 import { crewReportEnd, type CrewReportEnd, type CrewReportPiece } from "./crewReport.logic";
 
 /** A report's heading where it does not name its crew. */
@@ -185,15 +185,15 @@ export function CrewReportView({
         end={
           onOpen === undefined ? null : (
             // The way on, after what it reports: the run in the Crew tab.
-            <Button onClick={onOpen} size="sm" variant="secondary">
+            <Button className="@max-md:flex-1" onClick={onOpen} size="md" variant="secondary">
               Open crew run
             </Button>
           )
         }
-        mark={<UsersIcon />}
+        mark={<AskGlyph kind="crew" />}
         marks={{ role: "group", "aria-label": name }}
         title={
-          <span className="flex min-h-7 min-w-0 items-center gap-2">
+          <span className="flex min-w-0 items-center gap-2">
             <span className="min-w-0">{name}</span>
             {faces.length === 0 ? null : <CrewFaces faces={faces} />}
           </span>

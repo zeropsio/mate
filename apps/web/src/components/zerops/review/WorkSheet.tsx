@@ -1,15 +1,14 @@
 /**
- * The one sheet of a piece of work, task and Draft together: its title with the work's own
- * presses (the walk through Drafts ready at once, ··· with what ends it, Expand, ×), its five-stop
- * line, who has it, then Now — the same process block its card in the chat draws — and under it
- * the folds: What changed, Files, Checks, Versions, Pieces, Brief, History.
+ * The sheets of a piece of work. A task's (`WorkSheet`): its title with the work's own presses
+ * (··· with what ends it, Expand, ×), its five-stop line, who has it, then Now — the process block
+ * — and under it the folds: Pieces, Brief, History; its title, line and Now stay put while the
+ * folds scroll under them. A change's (`WorkCardSheet`): its card in the chat in its expanded
+ * mode — the card's head and path at the sheet's scale, its line grown into this version's steps —
+ * then the folds: What changed, Files, Checks, Versions, Brief; it scrolls as one.
  *
- * The title, the line and Now stay put while the folds scroll under them, so the reader's press
- * never scrolls away. Wide, it stands over the whole conversation with Now and the folds in a
- * column beside what `aside` holds (the Files). A piece of a crew's task has no line of its own:
- * its holders row names it ("Piece 2/4").
- *
- * It draws what it is handed; the reads, the steps and what each press does are its caller's.
+ * Wide, either stands over the whole conversation with its column beside what `aside` holds (the
+ * Files). Each draws what it is handed; the reads, the steps and what each press does are its
+ * caller's.
  */
 import { ArrowLeftIcon, CircleCheckIcon, EllipsisIcon, Maximize2Icon, XIcon } from "lucide-react";
 import {
@@ -38,13 +37,14 @@ import { ReviewQueueSteps, type ReviewQueueLine } from "./ZeropsReviewSurface";
 
 /**
  * Where the sheet stands, over the page, which never narrows for it: 12 in from the window's right
- * and foot and clear of the bar over the conversation (76 from the top), 640 wide and as tall as it
- * says; wide, over the whole conversation from `--work-sheet-left` (where the conversation starts)
+ * and foot and clear of the bar over the conversation (76 from the top), 640 wide (a change's card
+ * sheet 472) and as tall as it says; wide, over the whole conversation from `--work-sheet-left` (where the conversation starts)
  * to the window's right. On a phone it takes the window's width.
  */
 export const WORK_SHEET_PLACE = {
+  // A change's card sheet straight inside it stands 472 wide, so three presses fit one row.
   beside:
-    "top-19 right-3 max-h-[calc(100dvh-88px)] w-[min(640px,calc(100%-24px))] max-sm:top-[max(8px,env(safe-area-inset-top))] max-sm:right-2 max-sm:w-[calc(100%-16px)]",
+    "top-19 right-3 max-h-[calc(100dvh-88px)] w-[min(640px,calc(100%-24px))] has-[>[data-work-sheet-look=card]]:w-[min(472px,calc(100%-24px))] max-sm:top-[max(8px,env(safe-area-inset-top))] max-sm:right-2 max-sm:w-[calc(100%-16px)] max-sm:has-[>[data-work-sheet-look=card]]:w-[calc(100%-16px)]",
   wide: "top-19 right-3 bottom-3 left-[calc(var(--work-sheet-left,0px)+12px)] max-sm:top-[max(8px,env(safe-area-inset-top))] max-sm:right-2 max-sm:left-2",
 } as const;
 
@@ -447,6 +447,170 @@ export function WorkSheet({
       {head}
       {nowZone}
       {folds}
+    </div>
+  );
+}
+
+export interface WorkCardSheetProps {
+  /** `sheet` beside what opened it, `wide` over the whole conversation, `page` at its own address. */
+  readonly frame?: "sheet" | "wide" | "page";
+  /** Its `#N`, before its title. */
+  readonly number?: ReactNode;
+  readonly title: string;
+  readonly titleId?: string | undefined;
+  /** On its own page: where it sits, over its title. */
+  readonly trail?: ReactNode;
+  /** Stepped into from another review (a release's change): the way back to it. */
+  readonly back?: { readonly label: string; readonly onPress: () => void } | undefined;
+  /**
+   * The card expanded under the head (`ChangeCardExpanded`): its path, what it includes or is
+   * built on, its line grown into its steps.
+   */
+  readonly card?: ReactNode;
+  /** Several Drafts ready at once: "1/2" and the steps between them. */
+  readonly walk?: ReviewQueueLine | undefined;
+  readonly menu?: ReadonlyArray<WorkSheetMenuItem> | undefined;
+  /** Opens it wide, or back to the side: an item of its ··· menu. */
+  readonly onExpand?: (() => void) | undefined;
+  readonly onClose?: (() => void) | undefined;
+  /** Said under the steps: a refusal, a Drop to confirm, what the steps draw no step for. */
+  readonly foot?: ReactNode;
+  /** Wide, what stands beside the column: the Files. */
+  readonly aside?: ReactNode;
+  /** The folds, in their order, close under each other. */
+  readonly children?: ReactNode;
+}
+
+/**
+ * The folds under a card sheet's steps: a heading 4 px over what it opens, which stands in line
+ * with the heading's words; an open fold keeps 16 px under it, a closed one none, so closed
+ * headings stand at one even pitch.
+ */
+const CARD_FOLDS =
+  "[&_section>[data-slot=section-header]]:mb-0 [&_section>[data-slot=collapsible-panel]]:ps-5.5 [&_section>[data-slot=collapsible-panel][data-open]]:mt-1 [&_section:has(>[data-slot=collapsible-panel][data-open]):not(:last-child)]:pb-4";
+
+/**
+ * A change's sheet: its card in the chat in its expanded mode. Its head is the card's at the
+ * sheet's scale — `#N`, the title in up to three lines, ··· and × last — with the card's path and
+ * what it includes or is built on under it; the card's line grows into this version's steps, in no
+ * box and under no heading, all on one 24 px edge; the folds stand under a rule. The whole sheet
+ * scrolls as one, so what changed and the brief are never squeezed out by its steps.
+ */
+export function WorkCardSheet({
+  frame = "sheet",
+  number,
+  title,
+  titleId,
+  trail,
+  back,
+  card,
+  walk,
+  menu = [],
+  onExpand,
+  onClose,
+  foot,
+  aside,
+  children,
+}: WorkCardSheetProps) {
+  const Title = frame === "page" ? "h1" : "h2";
+  const page = frame === "page";
+  const items: ReadonlyArray<WorkSheetMenuItem> =
+    onExpand === undefined || page
+      ? menu
+      : [
+          { label: frame === "wide" ? "Back to the side" : "Open wide", onPress: onExpand },
+          ...menu,
+        ];
+  const edge = page ? "" : "px-6 max-sm:px-4";
+  const column = (
+    <>
+      <div
+        className={cn("grid min-w-0 flex-none gap-3", page ? "pb-6" : "pt-5 pb-6", edge, WALK_IN)}
+        data-queue-in={walk?.arrived}
+        data-work-sheet-head=""
+      >
+        {page && trail !== undefined ? <div className="flex min-w-0">{trail}</div> : null}
+        {back === undefined ? null : (
+          <div className="-mb-1 -ms-2.5 flex min-w-0">
+            <Button data-review-back="" onClick={back.onPress} size="sm" variant="ghost-muted">
+              <ArrowLeftIcon aria-hidden="true" />
+              {back.label}
+            </Button>
+          </div>
+        )}
+        <div className="flex min-w-0 items-start gap-2">
+          {number === undefined ? null : <span className="flex h-7 items-center">{number}</span>}
+          <Title
+            className="m-0 line-clamp-3 min-w-0 flex-1 text-title font-semibold text-balance wrap-anywhere text-foreground outline-none"
+            id={titleId}
+            tabIndex={-1}
+          >
+            {title}
+          </Title>
+          {page ? null : (
+            <span className="-me-2 flex h-7 shrink-0 items-center gap-0.5">
+              {walk === undefined ? null : <ReviewQueueSteps queue={walk} />}
+              {items.length === 0 ? null : <WorkMenu items={items} />}
+              {onClose === undefined ? null : (
+                <HeadPress label="Close" onPress={onClose} tip="Close · Esc">
+                  <XIcon aria-hidden="true" />
+                </HeadPress>
+              )}
+            </span>
+          )}
+        </div>
+        {card}
+        {/* Its height its own: the sheet never squeezes it while it opens or closes; with nothing
+            to say it takes no room. */}
+        <div className="min-w-0 has-[[data-work-sheet-foot]:empty]:hidden">
+          <WorkSheetReveal>
+            {foot === undefined ? null : (
+              <div className="grid min-w-0 gap-3" data-work-sheet-foot="">
+                {foot}
+              </div>
+            )}
+          </WorkSheetReveal>
+        </div>
+      </div>
+      <div
+        className={cn(
+          "grid min-w-0 flex-none gap-1 border-t border-rule pt-4.5 pb-5 *:min-w-0 empty:hidden",
+          edge,
+          CARD_FOLDS,
+          WALK_IN,
+        )}
+        data-queue-in={walk?.arrived}
+        data-work-sheet-folds=""
+      >
+        {children}
+      </div>
+    </>
+  );
+  const scrolls =
+    "scrollbar-gutter-stable min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain";
+  if (frame === "wide" && aside !== undefined)
+    return (
+      <div
+        className="flex min-h-0 min-w-0 flex-auto [--mark-ground:var(--color-card)]"
+        data-work-sheet-look="card"
+        data-zerops-surface="work-sheet"
+      >
+        <div className={cn("flex w-118 shrink-0 flex-col border-e border-rule", scrolls)}>
+          {column}
+        </div>
+        <div className={cn("min-w-0 flex-auto px-6 pt-1 pb-6", scrolls)}>{aside}</div>
+      </div>
+    );
+  return (
+    <div
+      className={cn(
+        "flex min-h-0 min-w-0 flex-col [--mark-ground:var(--color-card)]",
+        page ? "" : scrolls,
+      )}
+      data-work-sheet-look="card"
+      data-zerops-surface="work-sheet"
+    >
+      {column}
     </div>
   );
 }

@@ -132,6 +132,7 @@ export function VaultAsk(props: VaultAskProps) {
   return (
     <AskCard
       askId={props.askId}
+      onNotNow={props.onNotNow}
       footer={
         <AskFooter
           action={
@@ -158,7 +159,6 @@ export function VaultAsk(props: VaultAskProps) {
               ? null
               : { label: mainLabel ?? view.main.label, onPress: press, disabled: !canPress }
           }
-          onNotNow={props.onNotNow}
           state={view.state}
         />
       }

@@ -5,9 +5,9 @@
  * title one drawn line (`TaskLine`) — who put it (the proposing Mate's face while it is a
  * proposal), its five stops, where it stands in a few words, its crew's count. While it is a
  * proposal the first lines of its brief stand under it, with **Put on board** and Edit — which
- * opens its title and brief under it as New task writes them (`BoardTaskFields`) — at its end and
- * Not now under ··· beside them. On the Board, its end holds the reader's one press (Take, Review), and
- * taken into this conversation's Mate, the press and ··· of the task's head here (`TaskAskHead`).
+ * opens its title and brief under it as New task writes them (`BoardTaskFields`) — in its last row
+ * and Not now under ··· on its head. On the Board, its last row holds the reader's one press (Take,
+ * Review), and taken into this conversation's Mate, the press of the task's head here (`TaskAskHead`).
  * Under it only what asks something: a Mate's question with the answer field. Once on the Board
  * its title opens the task beside the conversation, and so does the card wherever nothing else is
  * pressed. Props only: `BoardAskCardContainer` reads its sources.
@@ -23,7 +23,6 @@ import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 import { AskFooter, ConversationCard, askMarks } from "../../ask/AskCard";
 import type { AskState } from "../../ask/ask.logic";
 import { NOT_NOW } from "../../ask/ask.logic";
-import { useReportAskOnScreen } from "../../ask/askReveal";
 import { Button } from "../../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Text } from "../../ui/text";
@@ -100,40 +99,39 @@ export function BoardAskCardView({
   // Its fields open at Edit, and stand open where the put failed before HQ took it.
   const [editing, setEditing] = useState(false);
   const fields = editable && (editing || state.kind === "failed");
-  const cardRef = useReportAskOnScreen(requestId);
   const shownTitle = title.trim() === "" ? "A task for the Board" : title;
   const asking = state.kind === "waiting" || state.kind === "working";
-  const presses = (
-    <AskFooter
-      also={
-        editable && !fields ? (
-          <Button onClick={() => setEditing(true)} size="sm" variant="ghost">
-            Edit
-          </Button>
-        ) : undefined
-      }
-      main={{ label: PUT_ON_BOARD, onPress: onPut, disabled: !ready }}
-      state={state}
-    />
-  );
-  const end = asking ? (
-    presses
-  ) : state.kind === "failed" ? (
-    <Button onClick={onPut} size="sm" variant="secondary">
-      Try again
-    </Button>
-  ) : (
-    // On the Board its end is as wide whichever press it holds, or none: the title keeps its lines
-    // as the task moves on.
-    <span className="flex min-w-24 justify-end">{press}</span>
-  );
+  // Its last row: Put on board and Edit while it asks, a refused put's line with Try again, and
+  // on the Board the reader's one press (Take, Review), or no row where there is none.
+  const end =
+    asking || state.kind === "failed" ? (
+      <AskFooter
+        action={
+          state.kind === "failed" ? (
+            <Button onClick={onPut} variant="secondary">
+              Try again
+            </Button>
+          ) : undefined
+        }
+        also={
+          editable && !fields ? (
+            <Button className="@max-md:basis-full" onClick={() => setEditing(true)} variant="ghost">
+              Edit
+            </Button>
+          ) : undefined
+        }
+        main={{ label: PUT_ON_BOARD, onPress: onPut, disabled: !ready }}
+        state={state}
+      />
+    ) : (
+      press
+    );
   return (
     <div data-board-request={requestId} data-board-request-face={state.kind}>
       <ConversationCard
-        cardRef={cardRef}
         end={end}
         lines={
-          <span className="col-start-2 flex h-5 min-w-0 items-center">
+          <span className="flex h-5 min-w-0 items-center">
             <TaskLine life={life} putBy={putBy} />
           </span>
         }
@@ -204,6 +202,7 @@ export function BoardAskCardView({
           )
         }
         told={false}
+        waits={state.kind === "waiting" && !watching}
       >
         {fields ? (
           <BoardTaskFields
@@ -222,11 +221,6 @@ export function BoardAskCardView({
           // fields at Edit. Once on the Board the card draws where it stands instead.
           <Text className="line-clamp-2" render={<p />} variant="remark">
             {messageWords(brief)}
-          </Text>
-        ) : null}
-        {state.kind === "failed" ? (
-          <Text render={<p />} role="alert" variant="error">
-            {state.words}
           </Text>
         ) : null}
         {question === null ? null : (

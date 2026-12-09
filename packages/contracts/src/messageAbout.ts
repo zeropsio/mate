@@ -1,9 +1,8 @@
 /**
  * What a person's message is about, where a page wrote it for something it shows: a change, by
  * its repository and number, at the head the page showed when the person pressed. It rides the
- * message from the composer to the engine, which keeps it on the person's item, and the
- * conversation's row names it as `workingOn` while that message's run has not ended — so the page
- * says its Mate is at it, on every device, until the run ends or the change moves on.
+ * message from the composer to the engine, which keeps it on the person's item, and the turn the
+ * message starts names that change from its first second, on every device.
  *
  * @module messageAbout
  */

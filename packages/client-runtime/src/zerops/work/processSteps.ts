@@ -151,12 +151,8 @@ export interface ProcessWorkStep {
   readonly tone: "busy" | "failed" | "quiet";
   /** Its step is the reader's turn. */
   readonly waits: boolean;
-  /** A described Draft HQ stands ready to accept (`workStep`); absent, its Mate is still changing it. */
-  readonly readyDraft?: true | undefined;
-  /** HQ's cell for its step (`workStep`): which failure a failed tone is. */
+  /** HQ's cell for its step (`workStep`): a rule's stopped Accept (D7) is no failed check. */
   readonly cell?: WorkCellId | undefined;
-  /** Its build ran and failed, so it has a log (`workStep`). */
-  readonly failedBuild?: true | undefined;
 }
 
 type WorkMoment =
@@ -215,6 +211,14 @@ type WorkMoment =
       readonly mayDrop?: true | undefined;
       /** HQ offers the reader Let it try again, where its rule stopped its automatic Accept. */
       readonly mayTryAgain?: true | undefined;
+      /** Its Mate is pushing to it now (HQ's D1, D10): Accept comes back once the push lands. */
+      readonly changing?: true | undefined;
+      /** An earlier version was accepted, by `by` where HQ names a person, and it changed since. */
+      readonly changedSinceAccept?: { readonly by?: ProcessPerson | undefined } | undefined;
+      /** The Drafts HQ combined into it (`baseNote`'s includes): accepting it accepts them too. */
+      readonly includes?: ReadonlyArray<ProcessNamedDraft> | undefined;
+      /** Its Accept's check failed before HQ recorded an accepted version: what holds it. */
+      readonly hold?: ProcessHold | undefined;
     }
   /** Accepted: its check runs. */
   | {
@@ -228,6 +232,8 @@ type WorkMoment =
       readonly pullRequest?: ProcessPullRequest | undefined;
       readonly check: ReadonlyArray<ProcessCheckPart>;
       readonly hold?: ProcessHold | undefined;
+      /** Its check failed and its Mate pushes to it again. */
+      readonly changing?: true | undefined;
     }
   /** Its check passed: it waits for its merger. */
   | {
@@ -245,8 +251,12 @@ type WorkMoment =
       /** What Merge does here, where HQ's delivery says more than the plain words (Stage follows). */
       readonly mergeSays?: string | undefined;
       readonly hold?: ProcessHold | undefined;
+      /** Its check failed and its Mate pushes to it again. */
+      readonly changing?: true | undefined;
       /** Its merge is under way (pressed, or HQ merging it) before main holds it: Merge runs in place. */
       readonly merging?: true | undefined;
+      /** The unmerged Draft it is built on, which must merge first (HQ's C6c). */
+      readonly waitsOn?: ProcessNamedDraft | undefined;
     }
   /** Merged: GitHub's checks run before it is in main. */
   | {
@@ -400,6 +410,12 @@ export type ProcessActor =
   /** A role HQ names in place of people: its words, never a person's face. */
   | { readonly kind: "role"; readonly name: string };
 
+/** Another Draft a moment names: its number, and its title once its own Work is read. */
+export interface ProcessNamedDraft {
+  readonly number: number;
+  readonly title?: string | undefined;
+}
+
 /**
  * What stops an accepted change short of its merge, as HQ says it (a version that no longer builds
  * on main, a clash with main): its words, whose step it is, and their press. The check stops where
@@ -414,6 +430,10 @@ export interface ProcessHold {
   readonly who: ProcessWho;
   /** What they press, where HQ asks it of them. */
   readonly press?: ProcessPress | undefined;
+  /** Why its check failed, where its build says. */
+  readonly reason?: string | undefined;
+  /** Its Mate took HQ's notice of the failure: it knows and is on it. */
+  readonly told?: true | undefined;
 }
 
 export type ProcessAct =
@@ -1055,6 +1075,9 @@ function acceptDraft(work: DraftWork, reader: ProcessReader, changer: string): P
   return personsStep("accept", accepts[0]?.label ?? plain, reader.person, reader, {
     presses: accepts,
     quiet: [
+      ...(work.mayTryAgain === true
+        ? [{ act: "try-again" as const, ...changePressWords("try-again"), look: "quiet" as const }]
+        : []),
       { act: "ask-to-change", ...PROCESS_PRESS.askToChangeDraft(changer), look: "quiet" },
       ...(work.mayDrop === true ? [dropPress("quiet")] : []),
     ],

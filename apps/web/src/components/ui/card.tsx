@@ -25,7 +25,8 @@ import { cn } from "~/lib/utils";
  * `size` is its padding when its content is not rows that carry their own: `sm` for a card in a
  * list or a conversation, `md` for a card that stands alone on a page; `rows` is a card of rows
  * that light their own ground, 6 px around them so a lit row's corner sits inside the card's.
- * `pressable` makes the whole card one press. `tone` is the state of what it holds, worn by its
+ * `pressable` makes the whole card one press. `picked` stands it on the picked ground, the ground its
+ * corner marks are cut out of too: the one a side panel shows or a message is aimed at. `tone` is the state of what it holds, worn by its
  * hairline: `ok` running or done, `busy` under way, `attention` waiting on the person, `failed`
  * a thing that broke (a tool call that failed); a `wash` card wears it as its ground too.
  */
@@ -34,6 +35,7 @@ const cardVariants = cva("", {
     variant: "default",
     size: "none",
     pressable: false,
+    picked: false,
     tone: "default",
   },
   variants: {
@@ -76,6 +78,10 @@ const cardVariants = cva("", {
       true: "cursor-pointer text-start outline-none transition-[background-color,box-shadow] duration-150 ease-out-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background [:hover,:focus-visible,[data-highlighted]]:inset-shadow-[0_0_0_100vmax_var(--color-item-hover)]",
       false: "",
     },
+    picked: {
+      true: "bg-item-picked [--mark-ground:var(--color-item-picked)]",
+      false: "",
+    },
   },
   compoundVariants: [
     { variant: "wash", tone: "default", className: "border-primary/20 bg-primary/6" },
@@ -98,12 +104,22 @@ interface CardProps extends useRender.ComponentProps<"div"> {
   variant?: VariantProps<typeof cardVariants>["variant"];
   size?: VariantProps<typeof cardVariants>["size"];
   pressable?: boolean;
+  picked?: boolean;
   tone?: VariantProps<typeof cardVariants>["tone"];
 }
 
-function Card({ className, render, variant, size, pressable = false, tone, ...props }: CardProps) {
+function Card({
+  className,
+  render,
+  variant,
+  size,
+  pressable = false,
+  picked = false,
+  tone,
+  ...props
+}: CardProps) {
   const defaultProps = {
-    className: cn(cardVariants({ className, variant, size, pressable, tone })),
+    className: cn(cardVariants({ className, variant, size, pressable, picked, tone })),
     "data-slot": "card",
     ...(pressable && render === undefined ? { type: "button" as const } : {}),
   };

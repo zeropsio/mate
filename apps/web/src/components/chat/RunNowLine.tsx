@@ -27,7 +27,8 @@ import {
 import { TypingDots } from "./RunTypingDots";
 import { MateFace } from "../zerops/primitives";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
-import { type BrokeOff, type OutcomeModel } from "./conversation.logic";
+import { type BrokeOff, type OutcomeModel, type TurnDraft } from "./conversation.logic";
+import { DraftChip } from "./DraftChip";
 import { Button } from "../ui/button";
 import { Text } from "../ui/text";
 import { mateFailureWords, mateRestartWords } from "@t3tools/client-runtime/data/mateStatus";
@@ -290,8 +291,11 @@ export function NowLine({
   readonly head?: {
     /** How many things the run's chat holds: said on the line while it works. */
     readonly steps: number;
-    /** What woke a run nobody wrote to: the card's title, its line under it. */
-    readonly title?: string;
+    /**
+     * The Drafts the turn names (`conversationWorkPlacement`), after its one press: each its number in its stop's
+     * ink, going to its card.
+     */
+    readonly drafts?: ReadonlyArray<TurnDraft>;
     readonly toggle: {
       readonly open: boolean;
       readonly onToggle: () => void;
@@ -421,8 +425,8 @@ export function NowLine({
       className={cn(
         RUN_NOW_LINE,
         status.live && "min-h-8 grid-cols-[28px_minmax(0,1fr)_auto]",
-        // A title over the run's line, or a line under it: the head hangs from its first line.
-        (head?.title !== undefined || sub !== null || restWords !== null) && "items-start",
+        // A line under the run's line: the head hangs from its first line.
+        (sub !== null || restWords !== null) && "items-start",
         // The whole head is the work's toggle: its words stand over the press.
         head !== undefined && "relative *:not-data-run-now-fold:pointer-events-none",
         // A working card's last row brings 8 px of its own over the card's foot, as the working
@@ -432,7 +436,6 @@ export function NowLine({
       data-run-now={line.kind}
       data-run-sub={sub === null && restWords === null ? undefined : ""}
       data-run-head={head === undefined ? undefined : ""}
-      data-run-titled={head?.title === undefined ? undefined : ""}
       data-run-status={
         line.kind === "worked" ? status.face : line.kind === "waiting" ? "waiting" : "working"
       }
@@ -480,18 +483,14 @@ export function NowLine({
         )}
         data-work-line={status.face}
       >
-        {head?.title === undefined ? null : (
-          <span className="block min-w-0 truncate text-foreground">{head.title}</span>
-        )}
         {leaving === null ? null : (
-          // The old words leave where they stood, on the run's line under a title; under reduced
+          // The old words leave where they stood, on the run's line; under reduced
           // motion a change is a cut.
           <span
             aria-hidden="true"
             className={cn(
               RUN_NOW_HEAD,
-              "pointer-events-none absolute inset-x-0 animate-run-now-out motion-reduce:hidden",
-              head?.title === undefined ? "top-0" : "top-5",
+              "pointer-events-none absolute inset-x-0 top-0 animate-run-now-out motion-reduce:hidden",
             )}
             key={leaving.words}
           >
@@ -538,6 +537,18 @@ export function NowLine({
               className="ms-0.5 inline size-3.5 align-middle text-muted-foreground transition-[rotate] duration-150 ease-out-strong data-open:rotate-180 motion-reduce:transition-none"
               data-open={toggle.open ? "" : undefined}
             />
+          </span>
+        )}
+        {head?.drafts === undefined || head.drafts.length === 0 ? null : (
+          // Its own presses over the line's: each goes to its Draft's card.
+          <span className="pointer-events-auto relative z-1 ms-2 inline-flex gap-1 align-middle">
+            {head.drafts.map((draft) => (
+              <DraftChip
+                appId={ctx.appId}
+                draft={draft}
+                key={`${draft.repository}#${draft.number}`}
+              />
+            ))}
           </span>
         )}
         {restWords === null ? null : (

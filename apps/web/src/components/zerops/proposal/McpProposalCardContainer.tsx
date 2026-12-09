@@ -12,9 +12,8 @@ import {
   type ProviderDriverKind,
   type ThreadId,
 } from "@t3tools/contracts";
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { use, useCallback, useEffect, useState, type ComponentProps } from "react";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { useCallback, useEffect, useState, type ComponentProps } from "react";
 
 import { useConversationToolsStore } from "~/conversationToolsStore";
 import { useClientSettings } from "~/hooks/useSettings";
@@ -26,7 +25,6 @@ import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProjec
 import { useProposalDecision } from "~/zerops/proposalRecord";
 import { noteMcp } from "~/zerops/mcpTurnNotes";
 import { useMcpServers } from "../../mcp/useMcpServers";
-import { AskCardSighted, offerAsk, withdrawAsk } from "../../ask/askReveal";
 import { McpProposalCard } from "./McpProposalCard";
 import {
   mcpAddInput,
@@ -96,13 +94,7 @@ interface McpProposalHomeProps {
   readonly inTools?: boolean;
   /** The Tools view could not read the Mate: the card holds its actions. */
   readonly disabled?: boolean;
-  /** When the Mate proposed it, where its conversation says: the indicator orders it by it. */
-  readonly askedAt?: string | undefined;
 }
-
-/** The conversation's key the card offers its ask under; `null` outside a conversation. */
-const threadKeyOf = (environmentId: EnvironmentId, threadId: ThreadId | null): string | null =>
-  threadId === null ? null : scopedThreadKey(scopeThreadRef(environmentId, threadId));
 
 export function McpProposalCardContainer(props: McpProposalHomeProps) {
   const { proposal, environmentId } = props;
@@ -114,13 +106,8 @@ export function McpProposalCardContainer(props: McpProposalHomeProps) {
   const chief = mate?.chief === true;
   const nameOf = usePersonNames(home?.orgId);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const threadKey = threadKeyOf(environmentId, props.threadId);
-  const declined = stage === "declined";
-  useEffect(() => {
-    if (declined && threadKey !== null) withdrawAsk(threadKey, proposal.id);
-  }, [declined, proposal.id, threadKey]);
   // A declined card asks the Mate for nothing.
-  if (declined) {
+  if (stage === "declined") {
     const view = mcpProposalView({
       proposal,
       mateName,
@@ -154,14 +141,12 @@ export function McpProposalCardContainer(props: McpProposalHomeProps) {
       chief={chief}
       mateName={mateName}
       stage={stage}
-      threadKey={threadKey}
     />
   );
 }
 
 function LiveMcpProposal(
   props: McpProposalHomeProps & {
-    readonly threadKey: string | null;
     readonly handle: ReturnType<typeof useProposalDecision>;
     readonly homeKnown: boolean;
     readonly chief: boolean;
@@ -239,24 +224,6 @@ function LiveMcpProposal(
       setBusy(false);
     }
   };
-
-  // It waits on the person while undecided, or while its agent waits for a sign-in: then the
-  // indicator counts it, where this is the conversation's own card.
-  const need =
-    status.kind === "proposed"
-      ? NEED_WORDS.add
-      : status.kind === "needs-sign-in"
-        ? NEED_WORDS.signIn
-        : null;
-  const sighted = use(AskCardSighted);
-  const { threadKey, askedAt = "" } = props;
-  const title = proposal.params.server.title;
-  useEffect(() => {
-    if (threadKey === null || !sighted) return;
-    if (need === null) withdrawAsk(threadKey, proposal.id);
-    else
-      offerAsk(threadKey, { key: proposal.id, anchor: proposal.id, title, need, since: askedAt });
-  }, [askedAt, need, proposal.id, sighted, threadKey, title]);
 
   return (
     <McpProposalCardContent

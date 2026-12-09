@@ -103,6 +103,11 @@ export const WORK_ASK_PRESSES = {
   }
 >;
 
+/** Why a Preview build failed: its failed part's reason, else the build's own. */
+export function previewFailureReason(build: HqChange["previewBuild"]): string | undefined {
+  return build?.parts?.find(({ outcome }) => outcome === "failed")?.reason ?? build?.reason;
+}
+
 /** The act a Work ask needs of the person, as every row that lists it ends (`WORK_ASK_PRESSES`). */
 export function workNeedWord(kind: HqWorkAsk["kind"]): string {
   return WORK_ASK_PRESSES[kind].word;
@@ -176,8 +181,6 @@ export interface WorkStepPress<Action extends WorkStepAction = WorkStepAction> {
 interface WorkStepDecision extends ReturnType<typeof workCellText> {
   readonly cell: WorkCellId;
   readonly readyDraft?: true;
-  /** Its Preview or Draft build ran and failed: its log says why. */
-  readonly failedBuild?: true;
   readonly composer?: WorkStep["composer"];
   readonly primary?: WorkStepPress | undefined;
   readonly secondary?: WorkStepPress;
@@ -187,7 +190,6 @@ interface WorkStepDecision extends ReturnType<typeof workCellText> {
 export interface WorkStep extends Omit<ReturnType<typeof workCellText>, "tone"> {
   readonly cell: WorkCellId;
   readonly readyDraft?: true;
-  readonly failedBuild?: true;
   readonly state: WorkStepRow["state"];
   readonly tone: NonNullable<WorkStepDecision["tone"]> | "quiet";
   readonly primary?: WorkStepPress | undefined;
@@ -399,10 +401,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
   const busy = row.busy ?? [];
   const failed = row.failed ?? [];
   const build = evidence?.previewBuild;
-  const reason =
-    row.reason ??
-    build?.parts?.find(({ outcome }) => outcome === "failed")?.reason ??
-    build?.reason;
+  const reason = row.reason ?? previewFailureReason(build);
   const merge = evidence?.merge;
   const mergedSha =
     detail === undefined && merge?.state === "merged" ? merge.mergedSha : detail?.mergedSha;
@@ -561,7 +560,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       return cell(
         build?.origin === "work" ? "D8" : "D6",
         { reason },
-        { ...writesWith(recovery("preview")), failedBuild: true },
+        writesWith(recovery("preview")),
       );
     }
     if (change?.kind === "newer-work" && revising) return cell("D10", {}, writesWith());

@@ -13,7 +13,6 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { nextOnItsMate, type HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqWorkRow } from "@t3tools/shared/hqWork";
 
-import type { AppAddress } from "./placeAddresses.ts";
 import {
   crewCluster,
   crewLineUp,
@@ -22,9 +21,7 @@ import {
   type CrewLineUpModel,
   type CrewLineUpReader,
 } from "./crew/crewLineUp.ts";
-import { FAILED_WORD, NEEDS_YOU_WORD } from "./phaseWords.ts";
 import { taskNotStarted } from "./work/taskWork.ts";
-import { workNeedWord } from "./work/workStep.ts";
 
 /** The two stops a Mate's own work stands at on the pill: In progress (1) and In review (2). */
 export type BarStop = 1 | 2;
@@ -89,10 +86,9 @@ export interface MateBarCrewInput {
  * (`builderPieces`), with the crew the builder sits in.
  */
 export interface MateBarBuilderPiece {
-  readonly crewName: string;
   readonly task: Pick<CrewTask, "id" | "state" | "title">;
   readonly builder: Pick<Crewmate, "handle" | "displayName" | "tint" | "currentThreadId">;
-  /** The Mate's open Draft that carries it: that Draft's row wears the builder's face. */
+  /** The Mate's open Draft that carries it: it stands as that Draft's row, never one of its own. */
   readonly draft?: { readonly repo: string; readonly number: number } | undefined;
 }
 
@@ -144,20 +140,10 @@ export interface MateBarRow {
   readonly key: string;
   readonly title: string;
   readonly stop: BarStop;
-  /** HQ asks the reader for its next step: its word in the attention ink, their mark on its glyph. */
+  /** HQ asks the reader for its next step, or its crew's run asks them: their mark on its #N. */
   readonly waits: boolean;
   readonly failed?: boolean | undefined;
   readonly number?: number | undefined;
-  /** The one word at its end: what it needs of the reader, else that it failed. */
-  readonly word: string | null;
-  /** A quiet second fact after its title; `null`: none. */
-  readonly note: string | null;
-  /** The crew or the builder building it, with its pieces in where a run's are counted. */
-  readonly crew: {
-    readonly name: string;
-    readonly seats: ReadonlyArray<MateBarSeat>;
-    readonly meter: { readonly done: number; readonly total: number } | null;
-  } | null;
   readonly open: MateBarOpen;
 }
 
@@ -209,10 +195,6 @@ export interface MateBar {
 
 /** Where HQ's Work state stands a work on the pill. */
 const STOP_OF: Partial<Record<MateBarHqWork["state"], BarStop>> = { making: 1, checked: 2 };
-
-/** A row's one word: what it needs of the reader (its ask's press), else that it failed. */
-const rowWord = (need: string | null, failed: boolean): string | null =>
-  need ?? (failed ? FAILED_WORD : null);
 
 /**
  * The tasks taken into a Mate and not started, in the order they were taken, the order they start:
@@ -370,23 +352,10 @@ export function mateBar(input: MateBarInput): MateBar {
   const run = crew?.crews.find((row) => row.doing.kind === "at-work");
   const runDoing = run?.doing.kind === "at-work" ? run.doing : null;
   const runAsks = run?.seats.some((seat) => seat.asks) === true;
-  const runRow = (
-    row: Omit<MateBarRow, "crew" | "waits" | "word">,
-    waits: boolean,
-    word: string | null,
-  ): MateBarRow =>
-    run === undefined || runDoing === null
-      ? { ...row, crew: null, waits, word }
-      : {
-          ...row,
-          crew: { name: run.name, seats: run.seats, meter: runDoing.meter },
-          waits: waits || runAsks,
-          word: word ?? (runAsks ? NEEDS_YOU_WORD : null),
-        };
-  const pieceCrew = (piece: MateBarBuilderPiece): MateBarRow["crew"] => ({
-    name: piece.crewName,
-    seats: [builderPieceSeat(piece)],
-    meter: null,
+  // The row the crew's run works waits on the reader where a crewmate of it asks them.
+  const runRow = (row: Omit<MateBarRow, "waits">, waits: boolean): MateBarRow => ({
+    ...row,
+    waits: waits || (runDoing !== null && runAsks),
   });
   const mine = (tasks ?? []).filter((task) => task.taker?.mateProjectId === mateProjectId);
   const runTask = mine.find((task) => runDoing?.task.id != null && task.id === runDoing.task.id);
@@ -401,16 +370,13 @@ export function mateBar(input: MateBarInput): MateBar {
     const row = {
       key: keyOf(change),
       title: work.title,
-      note: null,
       stop,
       number: change.number,
       ...(failed ? { failed: true } : {}),
       open: { kind: "change", ...change },
     } as const;
-    const word = rowWord(work.ask === null ? null : workNeedWord(work.ask.kind), failed);
-    if (sameChange(runTask?.change, change)) return [runRow(row, waits, word)];
-    const piece = input.builderWork.find((each) => sameChange(each.draft, change));
-    return [{ ...row, waits, word, crew: piece === undefined ? null : pieceCrew(piece) }];
+    if (sameChange(runTask?.change, change)) return [runRow(row, waits)];
+    return [{ ...row, waits }];
   });
   // HQ holds a task taken into the Mate as its Work in making before it starts; it waits its turn
   // as the "+N", never as a row.
@@ -427,14 +393,12 @@ export function mateBar(input: MateBarInput): MateBar {
     const row = {
       key: `task:${work.task}`,
       title: work.title,
-      note: null,
       stop,
       ...(failed ? { failed: true } : {}),
     } as const;
-    const word = rowWord(work.ask === null ? null : workNeedWord(work.ask.kind), failed);
     if (work.task !== runTask?.id)
-      return [{ ...row, waits: asks, word, crew: null, open: { kind: "task", taskId: work.task } }];
-    return [runRow({ ...row, open: { kind: "crew-run" } }, asks, word)];
+      return [{ ...row, waits: asks, open: { kind: "task", taskId: work.task } }];
+    return [runRow({ ...row, open: { kind: "crew-run" } }, asks)];
   });
   // The row the crew's run works: its task's Draft, else its task's own row.
   const runChange = runTask?.change ?? null;
@@ -455,12 +419,10 @@ export function mateBar(input: MateBarInput): MateBar {
             {
               key: `crew:${runDoing.task.id ?? run.id}`,
               title: runDoing.task.title,
-              note: null,
               stop: 1,
               open: { kind: "crew-run" },
             },
             false,
-            null,
           ),
         ];
   const pieces = input.builderWork.flatMap((piece): ReadonlyArray<MateBarRow> =>
@@ -469,11 +431,8 @@ export function mateBar(input: MateBarInput): MateBar {
           {
             key: `piece:${piece.task.id}`,
             title: piece.task.title,
-            note: null,
             stop: 1,
             waits: false,
-            word: null,
-            crew: pieceCrew(piece),
             open: { kind: "piece", taskId: piece.task.id },
           },
         ]
@@ -513,26 +472,6 @@ export function mateBar(input: MateBarInput): MateBar {
     version: input.live,
     release,
   };
-}
-
-/**
- * The site a work of the Mate answers at, where one does: its Draft's address that serves, never
- * the Mate's Preview, which belongs to no change. What its row's open-in-panel press opens;
- * `undefined` while none answers.
- */
-export function workSiteOf<Address extends Pick<AppAddress, "place" | "open" | "mate" | "change">>(
-  addresses: ReadonlyArray<Address>,
-  mateProjectId: string,
-  change: { readonly repo: string; readonly number: number },
-): Address | undefined {
-  return addresses.find(
-    (address) =>
-      address.place === "draft" &&
-      address.mate?.projectId === mateProjectId &&
-      address.change?.repo === change.repo &&
-      address.change.number === change.number &&
-      address.open,
-  );
 }
 
 const plural = (count: number, one: string, many: string) =>
@@ -579,10 +518,9 @@ export const MATE_BAR_WORDS = {
   crewmatePage: (name: string) => `${name}'s page`,
   /** The chip's popover: this crewmate starts fresh, keeping its job and its work. */
   clearThisConversation: "Clear this conversation",
-  /** The Mate popover's head: the Mate's settings page, under its project's Mates tab. */
+  /** The Mate's face and name on the pill: its settings page, under its project's Mates tab. */
   openSettings: (mate: string) => `Open ${mate}’s settings`,
   /** The Mate's own start-over: its conversation archived, a fresh one in its place. */
   startFresh: "Archive and start fresh",
-  showInConversation: "Show it in the conversation",
   piecesIn: (done: number, total: number) => `${String(done)} of ${String(total)} pieces are in`,
 } as const;

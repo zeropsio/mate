@@ -7,7 +7,6 @@ import {
 import { chapterStanding, type ChapterRecord } from "@t3tools/client-runtime/zerops/work/workCard";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
-import { EventId, type OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -25,7 +24,6 @@ import {
 import { poolMateMark, type RowPress } from "./projectAutomation/projectAutomation.logic.ts";
 import { takeMenu } from "./projectAutomation/takeMenu.logic.ts";
 import type { TakeCrew } from "../../zerops/crew/useBoardCrewGive.ts";
-import { boardAsksWaiting } from "./board/boardAsk.logic.ts";
 import { sheetFacts, taskLife } from "./board/taskLife.logic.ts";
 import { taskSession } from "../../zerops/taskSession.logic.ts";
 import { taskBeside } from "./board/boardAsk.logic.ts";
@@ -770,36 +768,6 @@ it("MN355: A Board task a conversation names — the task its Board card put, ea
   expect(taskBeside("shop", "t-7")).toEqual({ groupId: "shop", taskId: "t-7" });
   // Proposed, not put yet: no id, nothing to open.
   expect(taskBeside("shop", null)).toBeNull();
-});
-
-// A Board proposal as the engine's request record reaches the thread: its run, and how it stands.
-const proposed = (
-  requestId: string,
-  run: string,
-  state: "open" | "put" | "declined" | "closed",
-): OrchestrationThreadActivity => ({
-  id: EventId.make(`${requestId}#board`),
-  tone: "info",
-  kind: "board.proposed",
-  summary: "Proposed for the Board",
-  payload: { requestId, title: `Task ${requestId}`, brief: "", state, answer: null, taskId: null },
-  turnId: TurnId.make(run),
-  createdAt: "2026-12-02T08:00:00.000Z",
-});
-
-// witness: apps/web/src/components/zerops/board/boardAsk.logic.ts |   return (activities ?? []).flatMap((activity) => →   return (activities ?? []).slice(-1).flatMap((activity) =>
-it("MN463: Every Board proposal still waiting on the person counts in the indicator above the composer, in the order asked, however far back; one put on the Board, put off or closed counts none; breaks: an earlier open proposal goes uncounted while the newest one counts", () => {
-  const keys = (activities: ReadonlyArray<OrchestrationThreadActivity> | undefined) =>
-    boardAsksWaiting(activities).map(({ key }) => key);
-  expect([
-    keys([
-      proposed("r/12", "r/12", "open"),
-      proposed("r/29", "r/29", "put"),
-      proposed("r/30", "r/30", "open"),
-    ]),
-    keys([proposed("r/29", "r/29", "put"), proposed("r/30", "r/30", "declined")]),
-    keys(undefined),
-  ]).toEqual([["r/12", "r/30"], [], []]);
 });
 
 // Mara reads her Board: Sol is the pool's, Ivo took tasks into his Fern, Rhea put some from Moss.

@@ -15,7 +15,6 @@ import {
   chapterStanding,
   workMoment,
   draftlessWorkCards,
-  foldedWork,
   openedPullRequest,
   previewCheckSteps,
   workCardHead,
@@ -27,6 +26,7 @@ import {
   type WorkChangeRecord,
   previewCheck,
 } from "./workCard.ts";
+import { changeCard } from "./changeCard.ts";
 import { changeWorkStep } from "./workStep.ts";
 
 const dana: ProcessPerson = { id: "dana", name: "Dana" };
@@ -54,73 +54,6 @@ const draft: WorkProcess = {
   tookMs: 380_000,
   draft: 11,
 };
-
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | first !== undefined → first === undefined
-it("WSA110: A folded card ends in the step's word, or where the step is the reader's in that step's one filled press; a merged change ends in the release it goes out in; breaks: an older chapter hides that #9 waits for Merge, or a merged change reads as live", () => {
-  const checked = (step: ProcessWorkStep): WorkProcess => ({
-    process: "work",
-    mate: lark,
-    owner: dana,
-    step,
-    at: "checked",
-    accepted: { by: dana, at: "2026-12-06T13:20:00Z" },
-    checkTookMs: 160_000,
-    checkParts: 3,
-    merger: { kind: "person", person: dana },
-  });
-  const card = (process: WorkProcess): WorkCardInput => ({
-    place: "chapter",
-    title: "Show care tips on each plant",
-    draft: 9,
-    process,
-  });
-  const ends = [
-    {
-      process: checked(
-        hq("checked", "accepted by Dana", { summary: "ready to merge", waits: true }),
-      ),
-      person: dana,
-      end: { kind: "press", press: { act: "merge" } },
-    },
-    {
-      process: checked(hq("checked", "waits for Dana")),
-      person: rhea,
-      end: { kind: "word", text: "Waits for Dana" },
-    },
-    { process: draft, person: dana, end: { kind: "press", press: { act: "accept-draft" } } },
-    {
-      process: {
-        process: "work",
-        mate: lark,
-        owner: dana,
-        step: hq("making", "checking", { tone: "busy" }),
-        at: "checking",
-        accepted: { by: dana, at: "2026-12-06T13:20:00Z" },
-        check: [{ name: "Build", state: "running" }],
-      },
-      person: dana,
-      end: { kind: "word" },
-    },
-    {
-      process: {
-        process: "work",
-        mate: lark,
-        owner: dana,
-        step: hq("merged", "in main"),
-        at: "merged",
-        inMainAt: "2026-12-06T11:30:00Z",
-        release: { tag: "v0.4.2", state: "ready" },
-      },
-      person: dana,
-      end: { kind: "release", tag: "v0.4.2" },
-    },
-  ] as const;
-  for (const { process, person, end } of ends) {
-    const folded = foldedWork(card(process), reader(person));
-    expect(folded.end).toMatchObject(end);
-    expect(folded.waits).toBe(end.kind === "press");
-  }
-});
 
 const line = (overrides: Partial<MateWorkLine>): MateWorkLine => ({
   repo: "web",
@@ -233,19 +166,17 @@ it("WSA125: An accepted change HQ says no longer builds on main stops at its fai
     {
       ask: "fix" as const,
       word: "No longer builds on main",
-      waits: true,
-      end: "Ask Opal to fix it",
+      press: "Ask Opal to fix it",
       check: "failed",
     },
     {
       ask: null,
       word: "No longer builds on main",
-      waits: false,
-      end: "No longer builds on main",
+      press: undefined,
       check: "failed",
     },
   ];
-  for (const { ask, word, waits, end, check } of cases) {
+  for (const { ask, word, press, check } of cases) {
     const record = brokenOnMain(ask);
     const step = changeWorkStep(record, { mateName: "Opal", userId: "dana", person: () => "Dana" });
     const hold = workHold(step, record.work.ask, {
@@ -264,24 +195,19 @@ it("WSA125: An accepted change HQ says no longer builds on main stops at its fai
       },
     );
     if (process === null) throw new Error("no moment");
-    const card: WorkCardInput = { place: "chapter", title: "Change #9", draft: 9, process };
-    const folded = foldedWork(card, reader(dana));
+    const card: WorkCardInput = { place: "chat", title: "Change #9", draft: 9, process };
+    // The change card folds to the row that carries the reader's one press.
+    const row = changeCard(process, reader(dana), { number: 9, app: "web", production: true });
     const steps = processSteps(process, reader(dana)).steps;
     const checkStep = steps.find((item) => item.key === "check");
     expect({
-      word: workCardHead({ ...card, place: "chat" }, reader(dana)).line?.word,
-      waits: folded.waits,
-      end:
-        folded.end.kind === "press"
-          ? folded.end.press.label
-          : folded.end.kind === "word"
-            ? folded.end.text
-            : folded.end.kind,
+      word: workCardHead(card, reader(dana)).line?.word,
+      press: row.rowPress?.label,
       check: checkStep?.kind === "step" ? checkStep.mark : undefined,
       stop: steps.some(
-        (item) => item.kind === "step" && item.presses.some((press) => press.act === "stop-check"),
+        (item) => item.kind === "step" && item.presses.some((step) => step.act === "stop-check"),
       ),
-    }).toEqual({ word, waits, end, check, stop: false });
+    }).toEqual({ word, press, check, stop: false });
   }
 });
 
@@ -746,13 +672,12 @@ it("WSA137: Where HQ offers a Draft's reader both Accept and Accept and merge, t
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |       title: card.title, →       title: card.place === "chat" ? card.title : `Change #${String(card.draft)}`,
-it("WSA139: A numbered work card is headed by the work's title and its number in a task's chapter as in the chat, and folded to one row it keeps both; breaks: a card or an older chapter's row is named Change #9 beside the pill and Needs you naming it by its title", () => {
+it("WSA139: A numbered work card is headed by the work's title and its number in a task's chapter as in the chat; breaks: a card is named Change #9 beside the pill and Needs you naming it by its title", () => {
   const title = "Thank each guest by name once they sign";
   for (const place of ["chat", "chapter"] as const) {
     const card: WorkCardInput = { place, title, draft: 9, process: { ...draft, draft: 9 } };
     const head = workCardHead(card, reader(dana));
-    const folded = foldedWork(card, reader(dana));
-    expect([head.title, head.tag, folded.title, folded.tag]).toEqual([title, "#9", title, "#9"]);
+    expect([head.title, head.tag]).toEqual([title, "#9"]);
   }
 });
 
@@ -881,5 +806,94 @@ it("WSA162: A change's move is held by the reader where HQ waits on them, else b
     { kind: "mate" },
     { kind: "mate" },
     { kind: "role", words: "a merger" },
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (hold.failed && changing) { → if (hold.failed && false) {
+it("WSA170: A Draft whose check failed reads that its Mate is fixing it, its face at work and no press, while its Mate pushes to it again, whether or not it took the notice; breaks: the card says its Mate knows and is on it, or offers to ask it for the fix, while it is already pushing the fix", () => {
+  const hold = (told: boolean) => ({
+    word: "Check failed",
+    failed: true,
+    who: { kind: "person" as const, person: dana },
+    reason: "2 tests failed",
+    ...(told ? { told: true as const } : {}),
+    press: { act: "ask-to-fix" as const, label: "Ask Lark to fix it", look: "primary" as const },
+  });
+  const step = hq("making", "check failed", { tone: "failed", waits: true });
+  // Held before HQ recorded its Accept, and after it, at its check.
+  const moments = (told: boolean, changing: boolean): ReadonlyArray<WorkProcess> => [
+    { ...draft, step, hold: hold(told), ...(changing ? { changing: true as const } : {}) },
+    {
+      process: "work",
+      mate: lark,
+      owner: dana,
+      step,
+      at: "checking",
+      accepted: { by: dana },
+      check: [{ name: "Preview", state: "failed" }],
+      hold: hold(told),
+      ...(changing ? { changing: true as const } : {}),
+    },
+  ];
+  const cases = [
+    [false, true],
+    [true, true],
+    [true, false],
+    [false, false],
+  ] as const;
+  expect(
+    cases.map(([told, changing]) => {
+      const [held, checking] = moments(told, changing).map((process) => {
+        const card = changeCard(process, reader(dana), {
+          number: 11,
+          app: "web",
+          production: true,
+        });
+        return {
+          line: card.line,
+          word: card.word,
+          presses: card.presses.map(({ label }) => label),
+        };
+      });
+      expect(checking).toEqual(held);
+      return { told, changing, ...held };
+    }),
+  ).toEqual([
+    {
+      told: false,
+      changing: true,
+      line: {
+        cause: "The check failed: 2 tests failed.",
+        said: "Lark is fixing it.",
+        working: true,
+      },
+      word: { cause: "Check failed,", said: "Lark is fixing it", working: true },
+      presses: [],
+    },
+    {
+      told: true,
+      changing: true,
+      line: {
+        cause: "The check failed: 2 tests failed.",
+        said: "Lark is fixing it.",
+        working: true,
+      },
+      word: { cause: "Check failed,", said: "Lark is fixing it", working: true },
+      presses: [],
+    },
+    {
+      told: true,
+      changing: false,
+      line: { cause: "The check failed: 2 tests failed.", said: "Lark knows and is on it." },
+      word: { cause: "Check failed,", said: "Lark is on it" },
+      presses: [],
+    },
+    {
+      told: false,
+      changing: false,
+      line: { cause: "The check failed: 2 tests failed." },
+      word: { cause: "Check failed: 2 tests failed" },
+      presses: ["Ask Lark to fix it"],
+    },
   ]);
 });

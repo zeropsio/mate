@@ -1,11 +1,10 @@
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
-import type { ChangeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
 import type { WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 
 import { ChangeCard } from "~/components/zerops/process/ChangeCard";
 
 import { defineFlow } from "./mount";
-import { at, dana, hqStep, lark, readerAt } from "./process-block.fixtures";
+import { at, crew, dana, hqStep, lark, readerAt } from "./process-block.fixtures";
 import states from "./change-card.states";
 
 /** Dana reads every state at 16:40, so its clock reads the same on every look. */
@@ -15,36 +14,29 @@ const TITLE = "Simple weather dashboard";
 const NUMBER = 2;
 const you = { kind: "person", person: dana } as const;
 
-/** The Draft's site, as a page of its own: a still stand-in for the address its frame loads. */
-const SITE = `data:text/html,${encodeURIComponent(
-  "<meta charset='utf-8'><body style='margin:0;font:16px system-ui;display:grid;place-items:center;height:100vh;background:#fff;color:#111'><div style='text-align:center'><div style='font-size:64px'>🌧️</div><div style='font-size:72px;font-weight:700'>1°C</div><div>Rain · Prague</div></div></body>",
-)}`;
-
 const facts = (extra: Partial<ChangeCardFacts> = {}): ChangeCardFacts => ({
   number: NUMBER,
   app: "t1",
   production: false,
-  release: "put-live",
-  stage: true,
-  again: false,
   ...extra,
 });
 
-interface Drawn {
+interface CardState {
   readonly process: WorkProcess;
   readonly facts?: ChangeCardFacts;
-  readonly number?: number;
-  readonly title?: string;
+  readonly minimised?: boolean;
+  /** No Draft yet: no number. */
+  readonly unsaved?: boolean;
+  /** Its side panel is open. */
+  readonly picked?: boolean;
 }
 
-interface CardState {
-  /** The cards the conversation holds, oldest first; none while it only talks. */
-  readonly cards: ReadonlyArray<Drawn>;
-}
+/** The other Draft a card may name. */
+const OTHER = { number: 1, title: "Show opening hours" };
 
 const ready: WorkProcess = {
   ...work,
-  step: hqStep("making", "ready to accept", { waits: true, readyDraft: true }),
+  step: hqStep("making", "ready to accept", { waits: true }),
   at: "draft",
   draft: NUMBER,
   tookMs: 193_000,
@@ -54,34 +46,37 @@ const ready: WorkProcess = {
   ],
 };
 
-/** The card's token as HQ's Work would make it at the state drawn. */
-function faceOf(process: WorkProcess, number: number, title: string): ChangeTokenFace {
-  if (!("step" in process))
-    return { state: "reading", stop: 0, number, title: undefined, said: "Reading" };
-  if (process.step.tone === "failed")
-    return { state: "failed", stop: 1, number, title, said: "Failed" };
-  const [stop, said] = PHASE_FACE[process.step.state];
-  return { state: "phase", stop, number, title, said };
+const nothing = () => {};
+
+function ChangeCardView({
+  process,
+  facts: given = facts(),
+  minimised = false,
+  unsaved = false,
+  picked = false,
+}: CardState) {
+  return (
+    <ChangeCard
+      facts={given}
+      minimised={minimised}
+      nowMs={Date.parse(at("16:40"))}
+      number={unsaved ? undefined : NUMBER}
+      onClose={nothing}
+      onCopyLink={nothing}
+      onMinimised={nothing}
+      onOpen={nothing}
+      onPress={nothing}
+      onStop={nothing}
+      process={process}
+      reader={reader}
+      onRelated={() => {}}
+      // HQ asks Dana for the step where its Work step is hers.
+      waits={"step" in process && process.step.waits}
+      picked={picked}
+      title={TITLE}
+    />
+  );
 }
-const PHASE_FACE = {
-  making: [1, "In progress"],
-  checked: [2, "In review"],
-  merged: [3, "Merged"],
-  live: [4, "Live"],
-} as const;
-
-const making: WorkProcess = { ...ready, step: hqStep("making", "building") };
-
-const checking: WorkProcess = {
-  ...work,
-  step: hqStep("making", "checking · 1 of 2", { tone: "busy" }),
-  at: "checking",
-  accepted: { by: dana, at: at("16:39") },
-  check: [
-    { name: "app", state: "running" },
-    { name: "db", state: "queued" },
-  ],
-};
 
 const checked: WorkProcess = {
   ...work,
@@ -93,7 +88,27 @@ const checked: WorkProcess = {
   merger: you,
 };
 
-const failed: WorkProcess = {
+/** Checked, then held by GitHub's lost connection (HQ's C13). */
+const githubDisconnected = (
+  who: NonNullable<Extract<WorkProcess, { at: "checked" }>["hold"]>["who"],
+) =>
+  ({
+    ...checked,
+    step: hqStep("checked", "can’t merge · GitHub disconnected", {
+      waits: who.kind === "person",
+    }),
+    hold: {
+      word: "can’t merge · GitHub disconnected",
+      failed: false,
+      who,
+      ...(who.kind === "person"
+        ? { press: { act: "reconnect-github", label: "Reconnect GitHub…", look: "primary" } }
+        : {}),
+    },
+  }) as const satisfies WorkProcess;
+
+/** Its Accept's check failed; HQ asks Dana to have Lark fix it. */
+const failed = {
   ...work,
   step: hqStep("making", "Preview build failed", { tone: "failed", waits: true }),
   at: "checking",
@@ -104,90 +119,120 @@ const failed: WorkProcess = {
     failed: true,
     who: you,
     press: { act: "ask-to-fix", label: "Ask Lark to fix it", look: "primary" },
+    reason: "2 tests failed",
   },
-};
-
-const merged: WorkProcess = {
-  ...work,
-  step: hqStep("merged", "in main"),
-  at: "merged",
-  inMainAt: at("16:31"),
-};
-
-const live: WorkProcess = {
-  ...work,
-  step: hqStep("live", "live in v0.1.0"),
-  at: "live",
-  inMainAt: at("16:31"),
-  live: { tag: "v0.1.0", at: at("16:36") },
-};
-
-const nothing = () => {};
-
-function Card({ process, facts: given = facts(), number = NUMBER, title = TITLE }: Drawn) {
-  return (
-    <ChangeCard
-      facts={given}
-      face={faceOf(process, number, title)}
-      onClose={nothing}
-      onCopyLink={nothing}
-      onOffer={nothing}
-      onOpen={nothing}
-      onPress={nothing}
-      onStop={nothing}
-      process={process}
-      reader={reader}
-      sites={{ draft: { url: SITE, onOpen: nothing }, preview: { url: SITE, onOpen: nothing } }}
-      title={title}
-    />
-  );
-}
-
-function ChangeCardView({ cards }: CardState) {
-  return (
-    <div className="grid gap-4">
-      {cards.map((card) => (
-        <Card key={card.number ?? NUMBER} {...card} />
-      ))}
-    </div>
-  );
-}
-
-const again = facts({ again: true });
-const three = { number: 3, title: "Hourly forecast" } as const;
+} as const satisfies WorkProcess;
 
 export default defineFlow(states, {
   view: ChangeCardView,
   frame: "conversation",
   states: {
-    talk: { cards: [] },
-    "first-build": { cards: [{ process: ready }] },
-    "how-far": { cards: [{ process: ready }] },
-    iterating: { cards: [{ process: ready, facts: again }] },
-    working: { cards: [{ process: making, facts: again }] },
-    checking: { cards: [{ process: checking }] },
-    checked: { cards: [{ process: checked }] },
-    failed: { cards: [{ process: failed }] },
-    playing: {
-      cards: [{ process: { ...merged, release: { tag: "v0.1.0", state: "running" } } }],
+    ready: { process: ready },
+    "ready-no-merge": {
+      process: { ...ready, accepts: [{ act: "accept-draft", label: "Accept" }] },
     },
-    merged: { cards: [{ process: merged }] },
-    live: { cards: [{ process: live, facts: facts({ production: true, release: undefined }) }] },
-    "after-live": {
-      cards: [
-        { process: live, facts: facts({ production: true, release: undefined }) },
-        {
-          ...three,
-          process: { ...ready, draft: 3 },
-          facts: facts({ number: 3, production: true, release: undefined }),
+    "ready-long-name": { process: { ...ready, mate: { ...lark, name: "Bartholomew-Maximilian" } } },
+    "crew-draft": { process: { ...ready, crew } },
+    "changed-after-accept": { process: { ...ready, changedSinceAccept: { by: dana } } },
+    includes: { process: { ...ready, includes: [OTHER] } },
+    changing: {
+      process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
+    },
+    unsaved: {
+      process: { ...work, at: "building", tookMs: 64_000 },
+      unsaved: true,
+    },
+    checking: {
+      process: {
+        ...work,
+        step: hqStep("making", "checking · 1 of 2", { tone: "busy" }),
+        at: "checking",
+        accepted: { by: dana, at: at("16:39") },
+        check: [
+          { name: "app", state: "running" },
+          { name: "db", state: "queued" },
+        ],
+      },
+    },
+    checked: { process: checked },
+    "built-on": {
+      process: {
+        ...checked,
+        step: hqStep("checked", "waits for Show opening hours"),
+        waitsOn: OTHER,
+      },
+    },
+    "checked-any-merger": {
+      process: {
+        ...checked,
+        step: hqStep("checked", "accepted by Dana Novak"),
+        merger: { kind: "role", words: "a merger" },
+      },
+    },
+    "github-disconnected": { process: githubDisconnected(you) },
+    "github-disconnected-member": {
+      process: githubDisconnected({ kind: "role", words: "an Owner or Admin" }),
+    },
+    failed: { process: failed },
+    "failed-told": {
+      process: {
+        ...work,
+        step: hqStep("making", "Preview build failed", { tone: "failed" }),
+        at: "checking",
+        accepted: { by: dana, at: at("16:31") },
+        check: [{ name: "app", state: "failed" }],
+        hold: {
+          word: "Preview build failed",
+          failed: true,
+          who: you,
+          reason: "2 tests failed",
+          told: true,
         },
-      ],
+      },
     },
-    "in-flight": {
-      cards: [
-        { process: checking },
-        { ...three, process: { ...ready, draft: 3 }, facts: facts({ number: 3, again: true }) },
-      ],
+    merged: {
+      process: { ...work, step: hqStep("merged", "in main"), at: "merged", inMainAt: at("16:31") },
+    },
+    live: {
+      process: {
+        ...work,
+        step: hqStep("live", "live in v0.2.0"),
+        at: "live",
+        inMainAt: at("16:31"),
+        live: { tag: "v0.2.0" },
+      },
+      facts: facts({ production: true }),
+    },
+    minimised: {
+      process: { ...work, step: hqStep("merged", "in main"), at: "merged", inMainAt: at("16:31") },
+      minimised: true,
+    },
+    "minimised-ready": { process: ready, minimised: true },
+    picked: { process: ready, picked: true },
+    "minimised-picked": { process: ready, minimised: true, picked: true },
+    "minimised-failed": { process: failed, minimised: true },
+    "minimised-told": {
+      process: {
+        ...failed,
+        step: { ...failed.step, waits: false },
+        hold: {
+          word: failed.hold.word,
+          failed: true,
+          who: you,
+          reason: "2 tests failed",
+          told: true,
+        },
+      },
+      minimised: true,
+    },
+    "minimised-changing": {
+      process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
+      minimised: true,
+    },
+    "minimised-unsaved": {
+      process: { ...work, at: "building", tookMs: 64_000 },
+      minimised: true,
+      unsaved: true,
     },
   },
 });

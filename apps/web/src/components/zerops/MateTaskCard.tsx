@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, use, useMemo, useState } from "react";
+import { type ReactNode, use, useState } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import {
@@ -36,26 +36,18 @@ import {
   type ConversationTask,
 } from "~/zerops/automatedMate.logic";
 import { spentWords, type TaskSession } from "~/zerops/taskSession.logic";
-import { endedWords, workedWords } from "~/zerops/taskStatus";
+import { workedWords } from "~/zerops/taskStatus";
 import { useMateAppId, useTaskSession } from "~/zerops/useTaskSession";
 import { useOpenTaskConversation } from "~/zerops/useBoardTasks";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useHqPersonNames, usePersonNames, useViewerCalled } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
-import { STOP_WORDS, zeropsAccountDisplay } from "@t3tools/client-runtime/zerops";
+import { zeropsAccountDisplay } from "@t3tools/client-runtime/zerops";
 import { useMateRow } from "~/zerops/useMateRow";
-import { WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
-import {
-  chapterStanding,
-  type ChapterChange,
-  type ChapterStanding,
-} from "@t3tools/client-runtime/zerops/work/workCard";
 import { putOrigin, TAKEN_TASK_PRESSES } from "./projectAutomation/taskBoard.logic";
 import { taskChapterPress } from "./taskChapter.logic";
-import { TaskOutcomeLine } from "./board/TaskLine";
-import { taskOutcome } from "./board/taskLife.logic";
 import {
   taskMessageOrigin,
   taskMessageWords,
@@ -65,19 +57,16 @@ import {
 import { cn } from "~/lib/utils";
 
 import { TEXT_EDGE, TEXT_EDGE_OUT } from "../chat/runTray";
-import { standingWordClass, STOPS_TONE, UpNextRow } from "./process/WorkCard";
-import { useChangeMoment } from "../chat/runResultFacts";
+import { UpNextRow } from "./process/WorkCard";
 import type { UpNextTask } from "../chat/MessagesTimeline.logic";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
 import { Collapsible, CollapsiblePanel } from "../ui/collapsible";
 import { MessageBubble } from "../ui/message-bubble";
 
 import { GitHubIcon } from "../Icons";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { PersonAvatar } from "./primitives";
 import { Button, InlineButton } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
-import { Stops } from "../ui/stops";
 import { AskCard, AskFooter, ConversationCard } from "../ask/AskCard";
 import { SightedCard } from "../ask/SightedCard";
 import { taskCardId } from "../chat/conversationCards.logic";
@@ -177,33 +166,27 @@ interface TaskCardOrigin {
 }
 
 /**
- * The end of a task's head: where it stands, as its chapter's work card says it
- * (`chapterStanding`); its one next press (`taskChapterPress`); and ··· with the rest —
- * Mark done and Put back for a task a person took, Stop (asked first, in place), Open on the
- * Board, the chat it was put from, where it came from, its pull request. One for the task's card
- * and the bar pinning it, so both say the same words. Until where it stands is read, the word
- * keeps its room unseen.
+ * The end of a task's head: its one next press (`taskChapterPress`) and ··· with the rest — Mark
+ * done and Put back for a task a person took, Stop (asked first, in place), Open on the Board, the
+ * chat it was put from, where it came from, its pull request. Where the task stands is its Draft's
+ * card's to say: the head stays where the task came in, and a stop or a word there went stale.
  */
 export function TaskHeadingEnd({
   task,
   session,
-  standing = taskStanding(session),
   acts,
   origin,
-  parts,
+  renderParts,
 }: {
   readonly task: MateTaskSource;
   readonly session: TaskSession;
-  /** Where it stands (`useChapterStanding`); by default its record's, as no change of it is read. */
-  readonly standing?: ChapterStanding | null | undefined;
   readonly acts: TaskActs;
   readonly origin?: TaskCardOrigin | undefined;
   /**
    * Lays its presses out where a card wants them, in place of the end: its one press (or, while
-   * Stop is asked, the question with Keep and Stop) and ··· apart. Where the task stands is then
-   * the card's own to draw.
+   * Stop is asked, the question with Keep and Stop) and ··· apart.
    */
-  readonly parts?:
+  readonly renderParts?:
     | ((parts: { readonly press: ReactNode; readonly menu: ReactNode }) => ReactNode)
     | undefined;
 }) {
@@ -215,13 +198,13 @@ export function TaskHeadingEnd({
   const stopAsk =
     asking && onStop !== undefined ? (
       <span
-        className="ms-auto flex min-w-0 items-center gap-1 text-prose"
+        className="flex min-w-0 flex-wrap items-center gap-2"
         data-zerops-surface="mate-task-stop-ask"
       >
         <span className="min-w-0 truncate text-muted-foreground">
           Stop this task? Its Mate stops where it got to.
         </span>
-        <Button onClick={() => setAsking(false)} size="sm" variant="ghost">
+        <Button onClick={() => setAsking(false)} size="md" variant="ghost">
           Keep
         </Button>
         <Button
@@ -229,7 +212,7 @@ export function TaskHeadingEnd({
             setAsking(false);
             onStop();
           }}
-          size="sm"
+          size="md"
           variant="destructive"
         >
           Stop
@@ -238,50 +221,11 @@ export function TaskHeadingEnd({
     ) : null;
   const chapterPress =
     press === null ? null : (
-      <Button onClick={onDone} size="xs" variant="secondary">
+      <Button onClick={onDone} size="md" variant="secondary">
         {TAKEN_TASK_PRESSES.done}
       </Button>
     );
-  if (stopAsk !== null && parts === undefined) return stopAsk;
-  // Where the task stands, its line lit at its stop in its state's colour, and its word: what tells
-  // one chapter from the next. Until it is read, the word keeps its room unseen.
-  const outcome =
-    session.status === null
-      ? null
-      : taskOutcome(
-          session.status,
-          session.detail ?? null,
-          endedWords(session.endedAt ?? null, Date.now()) ?? "",
-          session.endedAt,
-        );
-  const stands =
-    outcome !== null ? (
-      <TaskOutcomeLine outcome={outcome} />
-    ) : (
-      <span
-        className={cn(
-          "me-1.5 flex shrink-0 items-center gap-3.5",
-          standing === null && "invisible",
-        )}
-        data-zerops-surface="mate-task-status"
-      >
-        {standing?.stop == null ? null : (
-          <Stops
-            at={standing.stop - 1}
-            pulse={standing.pulse}
-            said={`${WORK_PHASE_WORDS[standing.stop]}, ${standing.word}`}
-            stops={standing.liveStop === false ? STOP_WORDS.slice(0, 3) : STOP_WORDS}
-            tone={STOPS_TONE[standing.tone]}
-          />
-        )}
-        <span
-          className={standingWordClass(standing?.tone)}
-          data-zerops-surface="mate-task-status-words"
-        >
-          {standing?.word ?? " "}
-        </span>
-      </span>
-    );
+  if (stopAsk !== null && renderParts === undefined) return stopAsk;
   const menu = (
     <span className="flex">
       <Menu>
@@ -333,13 +277,10 @@ export function TaskHeadingEnd({
       </Menu>
     </span>
   );
-  if (parts !== undefined)
-    return parts({ press: stopAsk ?? chapterPress, menu: stopAsk === null ? menu : null });
-  // Its Mark done stands on the task's own card too, right after the word it answers: no box
-  // under the answer carries it.
+  if (renderParts !== undefined)
+    return renderParts({ press: stopAsk ?? chapterPress, menu: stopAsk === null ? menu : null });
   return (
     <span className="ms-auto flex shrink-0 items-center gap-1.5 text-prose">
-      {stands}
       {chapterPress}
       {menu}
     </span>
@@ -483,7 +424,6 @@ export function TaskChapter({
       attached={{ environmentId, images }}
       origin={head.origin}
       session={head.session}
-      standing={head.standing}
       task={task}
       text={text}
     />
@@ -507,39 +447,15 @@ export interface TaskHeadOf {
 /** What a task's head says and offers: its session, where it stands, its presses, where it came from. */
 function useTaskHead({ task, taskId, environmentId, conversationId }: TaskHeadOf) {
   const { session, acts } = useTaskActs({ source: task, taskId }, environmentId, conversationId);
-  const { standing } = useChapterStanding(session, environmentId);
   const origin = usePutOrigin(task);
-  return { session, standing, acts, origin };
-}
-
-/**
- * Where a task's chapter stands (`chapterStanding`): the moment of the change HQ links to it once
- * read, else what its record says. A head or capsule given no standing reads its record's.
- */
-function taskStanding(session: TaskSession, change?: ChapterChange): ChapterStanding | null {
-  return chapterStanding(session, change);
-}
-
-/**
- * Where a task's chapter stands (`taskStanding`): the moment of the change HQ links to it, as
- * that change's work card reads it (`useChangeMoment`), else what its record says.
- */
-function useChapterStanding(
-  session: TaskSession,
-  environmentId: EnvironmentId,
-): { readonly standing: ChapterStanding | null; readonly worked: boolean } {
-  const { process, reader } = useChangeMoment(environmentId, session.change);
-  return useMemo(
-    () => ({ standing: taskStanding(session, { process, reader }), worked: process !== null }),
-    [process, reader, session],
-  );
+  return { session, acts, origin };
 }
 
 /**
  * The presses of the card of the board ask that proposed a task in this conversation, once the
  * task was taken here (`BoardAskCardView`'s `press` and `menu`): the card is the task's one element
  * here; its line says where the task stands, and `children` lays out its press and ···
- * (`TaskHeadingEnd`'s `parts`).
+ * (`TaskHeadingEnd`'s `renderParts`).
  */
 export function TaskAskHead({
   children,
@@ -552,9 +468,8 @@ export function TaskAskHead({
     <TaskHeadingEnd
       acts={head.acts}
       origin={head.origin}
-      parts={children}
+      renderParts={children}
       session={head.session}
-      standing={head.standing}
       task={props.task}
     />
   );
@@ -604,12 +519,9 @@ export function TaskChapterView({
   attached,
   text = "",
   session = NOT_KNOWN,
-  standing,
   acts = NO_ACTS,
 }: {
   readonly task: MateTaskSource;
-  /** Where it stands (`TaskHeadingEnd`'s `standing`). */
-  readonly standing?: ChapterStanding | null | undefined;
   /** Its presses, at its card's end (`TaskHeadingEnd`). */
   readonly acts?: TaskActs;
   /** Where it came from in the reader's words, a Put on board's (`usePutOrigin`); else its source's. */
@@ -634,54 +546,49 @@ export function TaskChapterView({
     words === null || origin?.putBy === undefined ? null : { name: origin.putBy, words };
   return (
     <article className="grid min-w-0" data-zerops-surface="mate-task-chapter">
-      <ConversationCard
-        end={
-          <>
-            {putter === null ? null : (
-              <Tooltip>
-                <TooltipTrigger
-                  aria-label={putter.words}
-                  render={<span className="me-2 flex" role="img" />}
-                >
-                  <PersonAvatar name={putter.name} size={20} />
-                </TooltipTrigger>
-                <TooltipPopup>{putter.words}</TooltipPopup>
-              </Tooltip>
+      <TaskHeadingEnd
+        acts={acts}
+        origin={origin}
+        renderParts={({ press, menu }) => (
+          <ConversationCard
+            end={press}
+            heading
+            lines={
+              words === null ? null : (
+                <Text className="flex min-w-0 items-center gap-1.5" render={<p />} variant="remark">
+                  {putter === null ? null : (
+                    <PersonAvatar aria-hidden="true" name={putter.name} size={16} />
+                  )}
+                  <span className="min-w-0 truncate">{words}</span>
+                </Text>
+              )
+            }
+            mark={<TaskMark />}
+            title={task.title}
+            more={
+              <>
+                {brief === undefined ? null : <BriefFold brief={brief} />}
+                {menu}
+              </>
+            }
+            folded={brief === undefined ? undefined : !brief.open}
+            told={false}
+          >
+            {brief === undefined ? null : (
+              <>
+                {said === "" ? null : <TaskBrief attached={attached} text={said} />}
+                {facts.length === 0 ? null : (
+                  <Text render={<p />} variant="meta" data-zerops-surface="mate-task-facts">
+                    {facts.join(" · ")}
+                  </Text>
+                )}
+              </>
             )}
-            <TaskHeadingEnd
-              acts={acts}
-              origin={origin}
-              session={session}
-              standing={standing}
-              task={task}
-            />
-          </>
-        }
-        heading
-        lines={
-          words === null || putter !== null ? null : (
-            <Text className="col-start-2 truncate" render={<p />} variant="remark">
-              {words}
-            </Text>
-          )
-        }
-        mark={<TaskMark />}
-        title={task.title}
-        more={brief === undefined ? undefined : <BriefFold brief={brief} />}
-        folded={brief === undefined ? undefined : !brief.open}
-        told={false}
-      >
-        {brief === undefined ? null : (
-          <>
-            {said === "" ? null : <TaskBrief attached={attached} text={said} />}
-            {facts.length === 0 ? null : (
-              <Text render={<p />} variant="meta" data-zerops-surface="mate-task-facts">
-                {facts.join(" · ")}
-              </Text>
-            )}
-          </>
+          </ConversationCard>
         )}
-      </ConversationCard>
+        session={session}
+        task={task}
+      />
     </article>
   );
 }
@@ -827,7 +734,7 @@ export function TaskQuestionView({
             board === null ? (
               // Its room is held while where its task stands is read.
               <span aria-hidden="true" className="invisible" inert>
-                <Button render={<span />} size="sm" variant="primary">
+                <Button render={<span />} size="md" variant="primary">
                   Answer on the Board
                 </Button>
               </span>
@@ -840,7 +747,7 @@ export function TaskQuestionView({
                     to="/group/$groupId/board"
                   />
                 }
-                size="sm"
+                size="md"
                 variant="primary"
               >
                 Answer on the Board

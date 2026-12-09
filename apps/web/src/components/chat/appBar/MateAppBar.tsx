@@ -24,12 +24,12 @@ import {
   MATE_BAR_WORDS,
   mateBar,
   mateBarSeats,
-  workSiteOf,
   type MateBarCrew,
   type MateBarCrewInput,
   type MateBarRow,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import { releaseMeterOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
+import { draftMark } from "@t3tools/client-runtime/data/projections/work";
 import type { PillHere } from "@t3tools/client-runtime/zerops/pillParts";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
@@ -43,13 +43,11 @@ import {
 } from "react";
 
 import { useCrewRunNow } from "~/components/ask/CrewRunCard";
-import { mateSettingsOf } from "~/components/settingsNext/mates/mates.logic";
+import { mateSettingsLocation, mateSettingsOf } from "~/components/settingsNext/mates/mates.logic";
 import { crewCopies } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { useCrewReviewer } from "~/components/zerops/crew/useCrewReader";
 import { useCrewTry } from "~/components/zerops/crew/useCrewTry";
 import { useProjectMarkFaces } from "~/components/zerops/useProjectMarkFaces";
-import { useApplicationAddresses } from "~/components/zerops/system/useApplicationAddresses";
-import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import type { MateFaceProps } from "~/components/zerops/primitives";
 import { panelDraws, panelLaunches } from "~/components/zerops/panelDoors.logic";
 import { useReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
@@ -79,7 +77,6 @@ import { useMateHeaderCues } from "~/zerops/useMateMoments";
 import { useMateReach, useMateWatching } from "~/zerops/useMateReadOnly";
 import { useOpenReview } from "~/zerops/review";
 import { useOpenMate } from "~/zerops/useOpenMate";
-import { useOpenAddress } from "~/zerops/openInMatePanel";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 
 import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
@@ -87,8 +84,9 @@ import { AppBarView, type BarFace } from "./AppBar";
 import {
   CrewPopover,
   MatePopover,
+  WorkRowWords,
   type CrewPopoverCrewmate,
-  type MatePopoverRow,
+  type MatePopoverGroup,
 } from "./AppBarPopovers";
 import { useProjectName } from "~/zerops/projectDoor";
 
@@ -169,54 +167,71 @@ const openingSlot = (face: ReactElement<MateFaceProps>) => (
   <ConversationOpeningAvatar>{face}</ConversationOpeningAvatar>
 );
 
-/** A row of the Mate's popover, with the change whose Draft's site its press opens. */
-type WorkRow = MatePopoverRow & {
-  readonly change: { readonly repo: string; readonly number: number } | null;
-};
+/** A stop's rows of the Mate's work list, each with where its press goes. */
+interface WorkGroup {
+  readonly stop: 1 | 2;
+  readonly rows: ReadonlyArray<{ readonly row: MateBarRow; readonly onOpen: () => void }>;
+}
 
-/** The row's change, where it is a Draft's or a change's. */
-const changeOf = ({ open }: MateBarRow) =>
-  open.kind === "change" ? { repo: open.repo, number: open.number } : null;
+/** A row as the list draws it, with what its card says of where it stands. */
+const listed = (
+  groups: ReadonlyArray<WorkGroup>,
+  wordsOf: (row: MateBarRow) => ReactNode,
+): ReadonlyArray<MatePopoverGroup> =>
+  groups.map(({ stop, rows }) => ({
+    stop,
+    rows: rows.map(({ row, onOpen }) => ({
+      key: row.key,
+      title: row.title,
+      stop: row.stop,
+      waits: row.waits,
+      ...(row.failed === undefined ? {} : { failed: row.failed }),
+      ...(row.number === undefined ? {} : { number: row.number }),
+      words: wordsOf(row),
+      onOpen,
+    })),
+  }));
+
+const NO_MARK = Atom.make(undefined);
+
+/** A Draft's row's words: its card's word, as its mark at the work door says it (`draftMark`). */
+function DraftWords({
+  appId,
+  repo,
+  number,
+}: {
+  readonly appId: string;
+  readonly repo: string;
+  readonly number: number;
+}) {
+  const orgId = useAccountOrgId();
+  const mark = useProjection(
+    draftMark,
+    orgId === null ? null : { orgId, appId, repo, number },
+    NO_MARK,
+  );
+  return <WorkRowWords words={mark?.word ?? null} />;
+}
 
 /**
- * The Mate's popover as it opens: each work's row offers its Draft's site beside the chat where
- * that site answers (`workSiteOf`), and its head opens the Mate's settings page. The application's
- * addresses and the menu's Mates are read only while it is open.
+ * The menu's key of a project's Mate, which its settings page is addressed by; `null` where its
+ * project's Mates do not list it. A key, so the pill draws again only when it changes.
  */
-function MateWorkPopover({
-  groupId,
-  mateProjectId,
-  mateName,
-  groups,
-}: {
-  readonly groupId: string;
-  readonly mateProjectId: string;
-  readonly mateName: string;
-  readonly groups: ReadonlyArray<{ readonly stop: 1 | 2; readonly rows: ReadonlyArray<WorkRow> }>;
-}) {
-  const application = useApplicationPlaces(groupId);
-  const { addresses } = useApplicationAddresses(groupId, application);
-  const openAddress = useOpenAddress();
-  const navigate = useNavigate();
-  const settings = mateSettingsOf(useAtomValue(menuTreeAtom).groups, groupId, mateProjectId);
-  const sited = groups.map((group) => ({
-    ...group,
-    rows: group.rows.map((row) => {
-      const site =
-        row.change === null ? undefined : workSiteOf(addresses, mateProjectId, row.change);
-      return site === undefined
-        ? row
-        : { ...row, onSite: () => openAddress({ url: site.url, groupId, mateProjectId }) };
-    }),
-  }));
-  return (
-    <MatePopover
-      groups={sited}
-      mateName={mateName}
-      onSettings={settings === null ? null : () => void navigate(settings)}
-    />
-  );
-}
+const mateSettingsKey = Atom.family((at: string) =>
+  Atom.make((get) => {
+    const [groupId = "", projectId = ""] = at.split("\u0000");
+    return mateSettingsOf(get(menuTreeAtom).groups, groupId, projectId)?.search.mate ?? null;
+  }),
+);
+const NO_SETTINGS = Atom.make<string | null>(null);
+
+/** The words of a row of the Mate's work list: a Draft's are read while the list is open. */
+const draftWordsOf =
+  (appId: string | null) =>
+  ({ open }: MateBarRow): ReactNode =>
+    appId === null || open.kind !== "change" ? null : (
+      <DraftWords appId={appId} number={open.number} repo={open.repo} />
+    );
 
 /**
  * A crewmate's own presses in the crews' popover, in its conversation: its site while it runs one,
@@ -456,9 +471,7 @@ export function MateAppBar({
       crews.flatMap(({ crew }) =>
         crew.snapshot === null
           ? []
-          : builderPieces(crew.snapshot, mate.projectId ?? "", drafts ?? NO_DRAFTS).map(
-              (piece) => ({ ...piece, crewName: crew.snapshot?.crew?.name ?? "" }),
-            ),
+          : builderPieces(crew.snapshot, mate.projectId ?? "", drafts ?? NO_DRAFTS),
       ),
     [crews, mate.projectId, drafts],
   );
@@ -536,6 +549,11 @@ export function MateAppBar({
     restarting: face.restarting,
   };
   const mark = useProjectMarkFaces(groupId, { projectId: mate.projectId, face: mateBarFace });
+  const settingsKey = useAtomValue(
+    groupId === null || mate.projectId === undefined
+      ? NO_SETTINGS
+      : mateSettingsKey(`${groupId}\u0000${mate.projectId}`),
+  );
   // In a crewmate's conversation, its seat in the crew whose conversation it is.
   const crewOfConversation =
     crewmateHandle === null
@@ -599,16 +617,10 @@ export function MateAppBar({
         return;
     }
   };
-  const rowOf = (row: MateBarRow): WorkRow => ({
-    ...row,
-    change: changeOf(row),
-    face: mateBarFace,
-    onSite: null,
-    onOpen: () => openRow(row),
-  });
-  const groups = [
-    { stop: 1 as const, rows: (bar.inProgress ?? []).map(rowOf) },
-    { stop: 2 as const, rows: (bar.inReview ?? []).map(rowOf) },
+  const rowOf = (row: MateBarRow) => ({ row, onOpen: () => openRow(row) });
+  const groups: ReadonlyArray<WorkGroup> = [
+    { stop: 1, rows: (bar.inProgress ?? []).map(rowOf) },
+    { stop: 2, rows: (bar.inReview ?? []).map(rowOf) },
   ];
   const panelActions = sidePanel?.actions;
   const panelOpenKinds = sidePanel?.open;
@@ -648,18 +660,14 @@ export function MateAppBar({
         crewmate={crewmateFace}
         mate={mateBarFace}
         matePopover={
-          groupId === null || mate.projectId === undefined ? (
-            <MatePopover groups={groups} mateName={mate.name} />
-          ) : (
-            <MateWorkPopover
-              groupId={groupId}
-              groups={groups}
-              mateName={mate.name}
-              mateProjectId={mate.projectId}
-            />
-          )
+          <MatePopover groups={listed(groups, draftWordsOf(groupId))} mateName={mate.name} />
         }
         mateFaceSlot={openingSlot}
+        onSettings={
+          groupId === null || settingsKey === null
+            ? null
+            : () => void navigate(mateSettingsLocation(groupId, settingsKey))
+        }
         // In a crewmate's conversation the person stands on none of the three: the Mate's part
         // goes back to its own conversation.
         here={crewmateFace === null ? here : null}

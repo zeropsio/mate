@@ -635,7 +635,7 @@ it("RV36: Merge describes HQ T9 and T10 including the rollout only when a Stage 
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | return change.standing?.draft?.kind === "accepting" && build?.origin === "accept" → return change.standing?.draft?.kind === "ready" && build?.origin === "accept"
-it("RV32: Accept and Try show their running check under Now, part by part, with Stop described by HQ T8; breaks: a person who pressed Accept is offered Accept again, or cannot tell what Stop will do", () => {
+it("RV32: Accept and Try show their running check in the sheet's steps, part by part, with Stop described by HQ T8; breaks: a person who pressed Accept is offered Accept again, or cannot tell what Stop will do", () => {
   for (const id of ["B-accepting", "B-rebuilding", "B-accepting-already-built"]) {
     const markup = renderChangeState(id);
     const stopId = markup.match(
@@ -693,18 +693,6 @@ it("RV34: Try is offered for the shown version whenever HQ offers it", () => {
   expect(verdict(waitingForMerge).notes).toHaveLength(1);
   expect(offered({ ...accepted, ...standingLiterals.rebuildFailedAuthor })).toBeDefined();
   expect(offered({ ...accepted, ...standingLiterals.rebuildFailedReader })).toBeUndefined();
-});
-
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.tsx | site: draftSiteAct(draftPress !== undefined), → site: draftSiteAct(false),
-it("RV13: A review offers its Draft's site through a button inside Mate when the Draft serves; breaks: an openable Draft shows no site button or a dropped Draft still offers one.", () => {
-  const draftPresses = (markup: string) =>
-    markup.match(
-      /<(?:a|button)\b[^>]*>(?:(?!<\/(?:a|button)>)[\s\S])*?Open the Draft&#x27;s site<\/(?:a|button)>/gu,
-    ) ?? [];
-  expect(draftPresses(renderChangeState("B-ready"))).toEqual([
-    expect.stringMatching(/^<button\b/u),
-  ]);
-  expect(draftPresses(renderChangeState("B-dropped-draft"))).toEqual([]);
 });
 
 const hq = "https://hq.bakery.test";

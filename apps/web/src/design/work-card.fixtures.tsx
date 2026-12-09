@@ -1,11 +1,12 @@
 import type { MateTaskSource } from "@t3tools/contracts";
 import type { ProcessPiece } from "@t3tools/client-runtime/zerops/work/processSteps";
-import type { ChapterStanding, WorkCardInput } from "@t3tools/client-runtime/zerops/work/workCard";
+import type { WorkCardInput } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { ReactElement } from "react";
 
 import { DraftlessLeftLine } from "~/components/chat/DraftlessWorkRow";
 import { TaskChapterView } from "~/components/zerops/MateTaskCard";
-import { FoldedWorkRow, UpNextRow, WorkCard } from "~/components/zerops/process/WorkCard";
+import { ChangeCard } from "~/components/zerops/process/ChangeCard";
+import { UpNextRow, WorkCard } from "~/components/zerops/process/WorkCard";
 
 import {
   at,
@@ -47,10 +48,24 @@ function card(key: string, input: WorkCardInput, menu = drop) {
   };
 }
 
+/** An older chapter's change: its change card folded to one row, as every place draws it. */
 function folded(key: string, input: WorkCardInput) {
   return {
     key,
-    element: <FoldedWorkRow card={input} onOpen={nothing} onPress={nothing} reader={reader} />,
+    element: (
+      <ChangeCard
+        facts={{ number: input.draft, app: "plant-shop", production: true }}
+        minimised
+        number={input.draft}
+        onMinimised={nothing}
+        onOpen={nothing}
+        onPress={nothing}
+        process={input.process}
+        reader={reader}
+        title={input.title}
+        waits={"step" in input.process && input.process.step.waits}
+      />
+    ),
   };
 }
 
@@ -61,15 +76,11 @@ const upNext = (title: string) => ({
 
 const boardTask = (title: string): MateTaskSource => ({ kind: "board", putBy: "u-rhea", title });
 
-/**
- * A taken task's chapter head. `standing` is where its linked change's card stands, which the head
- * reads once HQ's record of the change is read; without one it says its Board record.
- */
+/** A taken task's chapter head: where the task came in, its title, who put it, its brief. */
 function chapter(
   title: string,
   status: "working" | "review" | "merged",
   linkedStanding?: "checked" | "merged",
-  standing?: ChapterStanding,
 ) {
   return {
     key: `chapter:${title}`,
@@ -87,7 +98,6 @@ function chapter(
           change: null,
           pullRequest: null,
         }}
-        standing={standing}
         task={boardTask(title)}
         text={`${title}\n\nKeep it to what a shopper sees first.`}
       />
@@ -186,13 +196,7 @@ export const workCardStates = {
   "p46-draft": {
     rows: [
       // Its Board lane says In progress; its head stands where its Draft does: Dana's Accept.
-      chapter("Offer gift wrapping at checkout", "working", undefined, {
-        stop: 1,
-        word: "Ready to accept",
-        tone: "attention",
-        pulse: false,
-        waits: true,
-      }),
+      chapter("Offer gift wrapping at checkout", "working"),
       card("wrap", {
         place: "chapter",
         title: "Offer gift wrapping at checkout",
@@ -206,13 +210,7 @@ export const workCardStates = {
   // holds Stop.
   "crew-beside-own": {
     rows: [
-      chapter("Show opening hours", "working", undefined, {
-        stop: 1,
-        word: "Ready to accept",
-        tone: "attention",
-        pulse: false,
-        waits: true,
-      }),
+      chapter("Show opening hours", "working"),
       card("hours", {
         place: "chapter",
         title: "Show opening hours",
@@ -314,13 +312,7 @@ export const workCardStates = {
   },
   "hq-broken-on-main": {
     rows: [
-      chapter(theme, "review", undefined, {
-        stop: 2,
-        word: "No longer builds on main",
-        tone: "attention",
-        pulse: false,
-        waits: true,
-      }),
+      chapter(theme, "review"),
       folded("theme", { place: "chapter", title: theme, draft: 9, ...brokenOnMain }),
     ],
   },

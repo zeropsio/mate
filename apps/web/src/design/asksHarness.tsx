@@ -162,17 +162,17 @@ function Card(props: {
   readonly title: string;
   readonly why: string;
   readonly state: AskState;
-  readonly footer: Omit<AskFooterProps, "state">;
+  readonly footer: Omit<AskFooterProps, "state"> & { readonly onNotNow?: () => void };
   readonly note?: string;
   readonly children?: ReactNode;
 }) {
+  const { onNotNow, ...footer } = props.footer;
   return (
     <AskCard
       askId={props.id}
-      footer={
-        <AskFooter destructive={isProduction(props.where)} state={props.state} {...props.footer} />
-      }
+      footer={<AskFooter destructive={isProduction(props.where)} state={props.state} {...footer} />}
       kind={props.id}
+      onNotNow={onNotNow}
       note={props.note}
       state={props.state.kind}
       title={props.title}
@@ -185,7 +185,11 @@ function Card(props: {
 }
 
 const quiet = (words: string, variant: "secondary" | "ghost" = "secondary") => (
-  <Button size="md" variant={variant}>
+  <Button
+    className={variant === "ghost" ? "@max-md:basis-full" : "@max-md:flex-1"}
+    size="md"
+    variant={variant}
+  >
     {words}
   </Button>
 );

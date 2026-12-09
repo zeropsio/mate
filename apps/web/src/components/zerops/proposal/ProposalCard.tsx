@@ -216,6 +216,7 @@ export function ProposalCard(props: ProposalCardProps) {
     <div data-proposal={proposal.id} data-proposal-kind={proposal.kind} data-proposal-stage={stage}>
       <AskCard
         askId={proposal.id}
+        onNotNow={props.onDecline}
         footer={
           <AskFooter
             action={action}
@@ -223,7 +224,6 @@ export function ProposalCard(props: ProposalCardProps) {
             destructive={tier === "production" || proposal.kind === "service.stop"}
             // While its approval runs the presses stand, held, the main one saying what runs.
             main={main}
-            onNotNow={props.onDecline}
             state={state}
           />
         }
@@ -231,7 +231,7 @@ export function ProposalCard(props: ProposalCardProps) {
           stage === "open" && props.onSetUpChief === undefined ? props.approveBlocked : undefined
         }
         details={body ?? undefined}
-        kind="proposal"
+        kind={proposal.kind}
         state={state.kind}
         title={title}
         where={where}

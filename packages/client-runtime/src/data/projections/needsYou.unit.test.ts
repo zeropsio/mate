@@ -340,7 +340,7 @@ it("PJ209: Needs you never lists a ready release, and lists a failed release for
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |     items.sort(newestFirst); →     items.sort((left, right) => newestFirst(right, left));
-it("PJ216: Needs you lists what waits newest first, by when each began to ask; breaks: a Mate's oldest Draft leads its rows while the pill and the indicator above the composer lead with its newest", () => {
+it("PJ216: Needs you lists what waits newest first, by when each began to ask; breaks: a Mate's oldest Draft leads its rows while the pill leads with its newest", () => {
   const { store, read } = account();
   app(store, {
     asks: {

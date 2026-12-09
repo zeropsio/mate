@@ -1051,8 +1051,6 @@ export function ChangeKitState({
             ? noop
             : sheet.held.onClose
       }
-      onOpenDraft={noop}
-      onOpenSite={noop}
       onReadAgain={noop}
       onSelect={noop}
       openFold={versionsOpen ? "versions" : work?.openFold}
@@ -2775,7 +2773,10 @@ export function ReviewPageStage({
   );
 }
 
-/** One state as the work's sheet stands: 640 wide over the page, nothing behind it dimmed. */
+/**
+ * One state as the work's sheet stands: 640 wide over the page (a change's card sheet 472),
+ * nothing behind it dimmed.
+ */
 export function ReviewStage({
   label,
   children,
@@ -2787,7 +2788,9 @@ export function ReviewStage({
     <section className="flex flex-col gap-2" data-review-harness-state={label}>
       <span className="px-2 text-caption font-medium text-muted-foreground">{label}</span>
       <div className="flex justify-end rounded-card bg-background p-3">
-        <div className={`w-160 ${WORK_SHEET_CARD}`}>{children}</div>
+        <div className={`w-160 has-[>[data-work-sheet-look=card]]:w-118 ${WORK_SHEET_CARD}`}>
+          {children}
+        </div>
       </div>
     </section>
   );

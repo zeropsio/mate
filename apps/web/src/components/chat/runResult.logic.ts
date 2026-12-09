@@ -206,8 +206,6 @@ export interface ResultRow {
     readonly link: ChangeLink;
     /** Its work's moment, the one its card and its task's head draw (`changeWork`). */
     readonly work: ChangeWork;
-    /** An earlier answer left it too: its card stands under a version after its first. */
-    readonly again?: true | undefined;
   };
 }
 
@@ -631,10 +629,7 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
   if (changes === undefined) return [];
   return (outcome.cards ?? []).flatMap((own) => {
     const row = changeRow(own, changes, outcome.workedMs);
-    if (row?.change === undefined) return row === null ? [] : [row];
-    return outcome.again?.includes(turnChangeKey(own)) === true
-      ? [{ ...row, change: { ...row.change, again: true as const } }]
-      : [row];
+    return row === null ? [] : [row];
   });
 }
 

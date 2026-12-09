@@ -74,6 +74,7 @@ export function ReleaseOfferAskCard(props: ReleaseOfferAskCardProps) {
     <div data-proposal={proposal.id} data-proposal-kind={proposal.kind}>
       <AskCard
         askId={proposal.id}
+        onNotNow={props.onNotNow}
         footer={
           <AskFooter
             action={
@@ -88,12 +89,11 @@ export function ReleaseOfferAskCard(props: ReleaseOfferAskCardProps) {
               onPress: props.onReview,
               disabled: view.blocked !== undefined,
             }}
-            onNotNow={props.onNotNow}
             state={state}
           />
         }
         note={view.blocked}
-        kind="proposal"
+        kind={proposal.kind}
         state={state.kind}
         title={releaseOfferCardTitle(view.suggestion)}
         where={PRODUCTION}

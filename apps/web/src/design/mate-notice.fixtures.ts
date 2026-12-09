@@ -1,4 +1,4 @@
-import { EnvironmentId, type MateNoticeCheck, MessageId } from "@t3tools/contracts";
+import { EnvironmentId, type MateNoticeCheck, MessageId, TurnId } from "@t3tools/contracts";
 import type { ChangeNoticeRow } from "@t3tools/client-runtime/zerops";
 import { projectChangeNoticeFixtures } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import type { HqChange } from "@t3tools/shared/hqChanges";
@@ -361,5 +361,60 @@ export function failedSetup(working: boolean) {
   return {
     ...fixture,
     props: { ...fixture.props, notices: [setupFailedNotice({ ...setupFailureEvidence, working })] },
+  };
+}
+
+/**
+ * The run HQ's checks notice woke: the notice quoted inside its card, under the head, in the
+ * failed ink while the run still works and quiet once it ends.
+ */
+export function wokenByNotice(live: boolean): EvidenceFixture<TimelineProps> {
+  const fixture = noticeWithChange(noticeChanges.checksFailed, undefined, checkNotices.github);
+  const run = TurnId.make("checks-run");
+  const ranAt = "2026-11-25T12:02:00Z";
+  const answeredAt = "2026-11-25T12:04:00Z";
+  const replyId = MessageId.make("checks-reply");
+  return {
+    ...fixture,
+    props: {
+      ...fixture.props,
+      isWorking: live,
+      activeTurnStartedAt: live ? deliveredAt : null,
+      timelineEntries: [
+        ...fixture.props.timelineEntries,
+        {
+          kind: "work",
+          id: "checks-run",
+          createdAt: ranAt,
+          entry: {
+            id: "checks-run",
+            createdAt: ranAt,
+            turnId: run,
+            toolCallId: "call-checks-run",
+            label: "Run command",
+            tone: "tool",
+            itemType: "command_execution",
+            command: "vp test run web/theme",
+            toolLifecycleStatus: "completed",
+          },
+        },
+        {
+          kind: "message",
+          id: replyId,
+          createdAt: answeredAt,
+          message: {
+            id: replyId,
+            role: "assistant",
+            text: live
+              ? "Release smoke times out on the theme switch; looking at the unit tests next."
+              : "The theme switch waited on a font that never loaded; both checks pass now.",
+            turnId: run,
+            createdAt: answeredAt,
+            updatedAt: answeredAt,
+            streaming: live,
+          },
+        },
+      ],
+    },
   };
 }

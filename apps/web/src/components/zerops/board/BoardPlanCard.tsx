@@ -135,6 +135,7 @@ export function BoardPlanCardView({
     <div data-board-request={requestId} data-board-request-face={state.kind}>
       <AskCard
         askId={requestId}
+        onNotNow={onNotNow}
         footer={
           <AskFooter
             action={
@@ -152,13 +153,17 @@ export function BoardPlanCardView({
             }
             also={
               editable && !fields ? (
-                <Button onClick={() => setEditing(true)} size="sm" variant="ghost">
+                <Button
+                  className="@max-md:basis-full"
+                  onClick={() => setEditing(true)}
+                  size="md"
+                  variant="ghost"
+                >
                   Edit
                 </Button>
               ) : undefined
             }
             main={{ label: PUT_ON_BOARD, onPress: onPut, disabled: !ready }}
-            onNotNow={onNotNow}
             state={state}
           />
         }

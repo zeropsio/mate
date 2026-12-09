@@ -280,7 +280,7 @@ export type Command =
       readonly fromPanel?: true;
       /** Sent to be put on the Board: its bubble says so (the person item's `forBoard`). */
       readonly forBoard?: true;
-      /** What a page wrote it about (the person item's `about`): the row's `workingOn`. */
+      /** The Draft the person aimed it at (the person item's `about`): its turn names it. */
       readonly about?: MessageAbout;
       /** The language of the person's app (`PersonLocale`): the run's `<zerops-where>` names it. */
       readonly locale?: string;

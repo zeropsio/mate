@@ -1,11 +1,12 @@
 /**
- * One box for everything a Mate asks of a person, in the conversation where it was asked, and
- * answered there (the indicator above the composer counts it while it waits). It is one card: the title, the Mate's why on one grey line, and its one main press
- * with ··· for the rest (`AskFooter`); under them only what the press needs (a value's field, a
- * picker opened by its press: `AskSecretField`, `AskSteps`), and behind Details what explains it
- * (`AskFacts`). It keeps that card for its whole life (`askStanding`): answered, put off or
- * replaced, its presses turn into a grey line saying what became of it. Production is the only
- * red: its chip and its main press. Props only: each kind's container reads its source.
+ * One card for everything a Mate asks of a person, in the conversation where it was asked, and
+ * answered there, in the anatomy of the conversation's change card (`ChangeCard`): its kind's glyph,
+ * the title and ··· on one head; under it, on the card's left edge, the Mate's why on one grey line,
+ * what the press needs (a value's field with its hint, a picker opened by its press: `AskSecretField`,
+ * `AskSteps`), what Details unfolds (`AskFacts`), and last its presses in one row (`AskFooter`), Details
+ * the quiet one at its end. It keeps that card for its whole life (`askStanding`): answered, put off
+ * or replaced, its presses turn into a grey line saying what became of it, in their place. Production
+ * is the only red: its chip and its main press. Props only: each kind's container reads its source.
  */
 import {
   CalendarClockIcon,
@@ -15,35 +16,42 @@ import {
   EyeIcon,
   FolderGit2Icon,
   GitBranchIcon,
+  GlobeIcon,
   ImageIcon,
   KeyRoundIcon,
   type LucideIcon,
+  MessageCircleQuestionIcon,
+  MessageSquareIcon,
+  PlayIcon,
   PlugIcon,
-  SparklesIcon,
+  RocketIcon,
+  RotateCwIcon,
+  ShieldIcon,
+  SquareIcon,
   SquareKanbanIcon,
   UserRoundIcon,
   UsersIcon,
+  VariableIcon,
 } from "lucide-react";
 import {
   Children,
   type ComponentType,
   type MouseEvent,
   type ReactNode,
-  type Ref,
   use,
   useState,
 } from "react";
 import { ConversationWatchContext } from "../chat/conversationWatch";
 
 import { Badge } from "../ui/badge";
-import { Button, InlineButton } from "../ui/button";
+import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Collapsible, CollapsiblePanel } from "../ui/collapsible";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Fact, Facts } from "../ui/facts";
 import { Spinner } from "../ui/spinner";
 import { StepNumber, type StepNumberState } from "../ui/step-number";
-import { useReportAskOnScreen } from "./askReveal";
+import { WaitsOnYou } from "../ui/stops";
 import {
   type AskState,
   type AskStateKind,
@@ -62,7 +70,7 @@ import { GitHubIcon } from "../Icons";
 interface AskCardProps {
   /** The ask's identity: what the indicator's row lands on. */
   readonly askId: string;
-  /** Which kind of ask it is ("vault"), for what reads the card. */
+  /** Which kind of ask it is ("vault", a proposal's "service.restart"): its glyph (`ASK_KINDS`). */
   readonly kind: string;
   /** Where it acts; `null` for an ask that acts nowhere (a message, a question). */
   readonly where: AskWhere | null;
@@ -73,18 +81,26 @@ interface AskCardProps {
   /** One line right under the title, saying where its work goes. */
   readonly line?: ReactNode;
   readonly state: AskStateKind;
-  /** One quiet line ("Goes to the vault, not the chat"), under what the press needs while it waits. */
+  /** The hint of what the press needs ("Goes to the vault, not the chat"), tight under it while it waits. */
   readonly note?: ReactNode;
   /** Its kind's words where the kind's own do not fit ("Crew run"). */
   readonly label?: string | undefined;
-  /** What explains it, folded behind Details while it waits. */
+  /** What explains it, unfolded by Details, the quiet press at its presses' end, while it waits. */
   readonly details?: ReactNode | undefined;
   /**
-   * What the press needs, under the card's title while it wants someone; once told, what it became,
+   * What the press needs, under the card's line while it wants someone; once told, what it became,
    * where a kind follows it on (the task a Board put made).
    */
   readonly children?: ReactNode;
+  /** Its presses, or what became of it (`AskFooter`), in the card's last row. */
   readonly footer: ReactNode;
+  /** Not now, under ··· on the card's head while it waits on the reader. */
+  readonly onNotNow?: (() => void) | undefined;
+  /**
+   * It waits on the reader, so its glyph wears their mark; absent, while its state waits. `false`
+   * for a form the reader opened themselves (adding a tool).
+   */
+  readonly waits?: boolean | undefined;
   /**
    * What it became opens beside it (a put task, in the side panel). Its title
    * is that press, named `name` ("Open task …"), and so is the card wherever nothing else is.
@@ -92,7 +108,10 @@ interface AskCardProps {
   readonly open?: { readonly name: string; readonly onOpen: () => void } | undefined;
 }
 
-/** Each kind's mark, and its words for a screen reader before the box's title. */
+/**
+ * Each kind's glyph, saying what the card does, and its words for a screen reader before the
+ * card's title: the one map of kind to glyph for every ask in the conversation.
+ */
 const ASK_KINDS: Readonly<
   Record<string, { readonly words: string; readonly icon: LucideIcon | ComponentType }>
 > = {
@@ -101,8 +120,6 @@ const ASK_KINDS: Readonly<
   origin: { words: "Where the code lives", icon: FolderGit2Icon },
   board: { words: "For the Board", icon: SquareKanbanIcon },
   start: { words: "Starting point", icon: GitBranchIcon },
-  proposal: { words: "Proposal", icon: SparklesIcon },
-  proposal_effect: { words: "Proposal", icon: SparklesIcon },
   reveal: { words: "Reveal", icon: EyeIcon },
   mcp: { words: "Tool", icon: PlugIcon },
   "mcp-add": { words: "Tool", icon: PlugIcon },
@@ -111,8 +128,31 @@ const ASK_KINDS: Readonly<
   crew: { words: "Crew", icon: UsersIcon },
   persona: { words: "Persona", icon: UserRoundIcon },
   question: { words: "Question", icon: CircleHelpIcon },
+  // What HQ proposes, by its proposal's kind.
+  "service.restart": { words: "Restart", icon: RotateCwIcon },
+  "service.start": { words: "Start", icon: PlayIcon },
+  "service.stop": { words: "Stop", icon: SquareIcon },
+  "env.set": { words: "Variable", icon: VariableIcon },
+  "env.reveal": { words: "Reveal", icon: EyeIcon },
+  "domain.add": { words: "Domain", icon: GlobeIcon },
+  "access.set": { words: "Access", icon: ShieldIcon },
+  "mate.message": { words: "Message", icon: MessageSquareIcon },
+  "chief.message": { words: "Question for the Chief", icon: MessageCircleQuestionIcon },
+  "mcp.add": { words: "Tool", icon: PlugIcon },
+  "release.offer": { words: "Release", icon: RocketIcon },
 };
 const ANY_KIND = { words: "Ask", icon: CircleHelpIcon };
+
+/** A kind's glyph and words (`ASK_KINDS`); an unknown kind is an ask's. */
+function askKind(kind: string) {
+  return ASK_KINDS[kind] ?? ANY_KIND;
+}
+
+/** A kind's glyph, for a conversation card that draws its own (`ConversationCard`'s lead). */
+export function AskGlyph({ kind }: { readonly kind: string }) {
+  const Icon = askKind(kind).icon;
+  return <Icon />;
+}
 
 function WhereChip({ where }: { readonly where: AskWhere | null }) {
   if (where === null) return null;
@@ -140,39 +180,57 @@ function bodyOf(children: ReactNode): ReactNode | undefined {
 }
 
 /**
- * The card in the conversation: its kind and where it acts, the title, the why on one quiet line,
- * the main press and ··· beside them; under them what the press needs while it wants someone, and
- * Details folded. Told (answered, put off, replaced), it stays the same card and what became of it
- * stands where its presses stood, and what it became (the task a Board put made) under its title.
- * It says where it stands against the view, so the indicator points the way to it.
+ * The card in the conversation: its kind's glyph (with the reader's mark while it waits on them),
+ * the title and ··· holding Not now; under them the why, what the press needs with its hint, what
+ * Details unfolds, and its presses last. Told (answered, put off, replaced), it stays the same card
+ * and what became of it stands where its presses stood, and what it became (the task a Board put
+ * made) under its line.
  */
 export function AskCard(props: AskCardProps) {
-  const cardRef = useReportAskOnScreen(props.askId);
   const { title, why, where } = props;
+  const watching = use(ConversationWatchContext);
   const body = bodyOf(props.children);
-  const kind = ASK_KINDS[props.kind] ?? ANY_KIND;
+  const kind = askKind(props.kind);
   const Icon = kind.icon;
   const standing = askStanding(props.state);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   const asking = standing === "asking";
-  const told = standing === "told";
   const production = where !== null && isProduction(where);
+  const note = asking && props.note !== undefined && props.note !== null ? props.note : null;
+  const details = asking ? props.details : undefined;
   const { open } = props;
   return (
     <ConversationCard
-      cardRef={cardRef}
-      end={asking || told ? props.footer : null}
-      onGround={open?.onOpen}
+      end={
+        <>
+          {props.footer}
+          {details === undefined || details === null ? null : (
+            <Button
+              aria-expanded={detailsOpen}
+              className="@max-md:basis-full"
+              onClick={() => setDetailsOpen((shown) => !shown)}
+              size="md"
+              variant="ghost"
+            >
+              Details
+              <ChevronDownIcon
+                aria-hidden="true"
+                className={detailsOpen ? "rotate-180" : undefined}
+              />
+            </Button>
+          )}
+        </>
+      }
       lines={
         <>
           {props.line === undefined ? null : (
-            <Text className="col-start-2 line-clamp-2" render={<p />} variant="remark">
+            <Text className="line-clamp-2" render={<p />} variant="remark">
               {props.line}
             </Text>
           )}
           {(why === null || why === undefined) && !production ? null : (
-            <Text className="col-start-2 line-clamp-2" render={<p />} variant="remark" data-ask-why>
+            <Text className="line-clamp-2" render={<p />} variant="remark" data-ask-why>
               {production ? (
                 <Badge className="me-1.5 align-middle" tone="danger">
                   {askWhereWords(where)}
@@ -185,6 +243,12 @@ export function AskCard(props: AskCardProps) {
       }
       mark={<Icon />}
       marks={askMarks(props)}
+      more={
+        asking && !watching && props.onNotNow !== undefined ? (
+          <NotNowMenu disabled={props.state === "working"} onNotNow={props.onNotNow} />
+        ) : undefined
+      }
+      onGround={open?.onOpen}
       title={
         <>
           <span className="sr-only">
@@ -205,36 +269,51 @@ export function AskCard(props: AskCardProps) {
           )}
         </>
       }
-      told={told}
+      told={standing === "told"}
+      waits={(props.waits ?? props.state === "waiting") && !watching}
     >
-      {asking || told ? null : props.footer}
-      {body === undefined ? null : <div className="grid min-w-0 gap-2 empty:hidden">{body}</div>}
-      {asking && props.note !== undefined ? (
-        <Text render={<p />} variant="note">
-          {props.note}
-        </Text>
-      ) : null}
-      {asking && props.details !== undefined ? (
-        <Text className="grid min-w-0 justify-items-start gap-2" render={<div />} variant="remark">
-          <InlineButton
-            aria-expanded={detailsOpen}
-            onClick={() => setDetailsOpen((open) => !open)}
-            tone="muted"
-          >
-            Details
-            <ChevronDownIcon
-              aria-hidden="true"
-              className={detailsOpen ? "ms-0.5 rotate-180" : "ms-0.5"}
-            />
-          </InlineButton>
-          {detailsOpen ? (
-            <div className="grid w-full min-w-0 gap-2 text-body text-foreground">
-              {props.details}
-            </div>
-          ) : null}
-        </Text>
-      ) : null}
+      {body === undefined && note === null ? null : (
+        // What the press needs and its hint, tight under it: one group.
+        <div className="grid min-w-0 gap-1.5">
+          {body === undefined ? null : (
+            <div className="grid min-w-0 gap-2 empty:hidden">{body}</div>
+          )}
+          {note === null ? null : (
+            <Text render={<p />} variant="note">
+              {note}
+            </Text>
+          )}
+        </div>
+      )}
+      {details === undefined || details === null || !detailsOpen ? null : (
+        <div className="grid w-full min-w-0 gap-2 text-body text-foreground">{details}</div>
+      )}
     </ConversationCard>
+  );
+}
+
+/** ··· on an ask's head, holding Not now: the Mate can ask again. */
+export function NotNowMenu({
+  disabled,
+  onNotNow,
+}: {
+  readonly disabled: boolean;
+  readonly onNotNow: () => void;
+}) {
+  return (
+    <Menu>
+      <MenuTrigger
+        disabled={disabled}
+        render={<Button aria-label="More" size="icon-sm" variant="ghost" />}
+      >
+        <EllipsisIcon aria-hidden="true" />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuItem data-ask-not-now="" onClick={onNotNow}>
+          {NOT_NOW}
+        </MenuItem>
+      </MenuPopup>
+    </Menu>
   );
 }
 
@@ -256,13 +335,13 @@ function pressOnGround(event: MouseEvent<HTMLElement>): boolean {
 }
 
 /**
- * The one look of a card in the conversation, an ask's and a task's alike: its kind's mark beside
- * its title, its quiet lines under the title, its end beside them — the presses, or once told what
- * became of it, quiet, in their place — and under the title's edge what it holds. A thing keeps
- * this card for its whole life; only its end's words and presses change.
+ * The one look of a card in the conversation, an ask's, a task's and a crew's alike, in the change
+ * card's anatomy (`ChangeCard`'s open card): a head of its lead (its kind's glyph, a face), its
+ * title and only its own controls (···, a fold); under it, on the card's left edge, its line, then
+ * what it holds, then its presses in one row, or once told what became of it, quiet, in their
+ * place. A thing keeps this card for its whole life; only its row's words and presses change.
  */
 export function ConversationCard({
-  cardRef,
   marks,
   mark,
   title,
@@ -271,45 +350,51 @@ export function ConversationCard({
   lines,
   end,
   told,
+  waits = false,
   onGround,
   folded,
   children,
 }: {
-  readonly cardRef?: Ref<HTMLDivElement> | undefined;
   /** What reads the card finds it by these (`askMarks`). */
   readonly marks?: Readonly<Record<string, string>> | undefined;
-  /** Its kind's mark: a key, a board, a plug. */
+  /** Its lead: its kind's glyph (a key, a board, a plug), or a face. */
   readonly mark: ReactNode;
   readonly title: ReactNode;
   /** Its title heads a part of the conversation (a task's chapter): a heading, not a paragraph. */
   readonly heading?: boolean;
-  /**
-   * ··· for the rest, or the fold of what it holds: at the card's end beside its presses, as an
-   * ask's footer has it, whatever its title's length and whether a press stands there or not.
-   */
+  /** Its own controls at the head's end: ···, the fold of what it holds. Never a press. */
   readonly more?: ReactNode;
-  /** Its quiet lines under the title, each a `col-start-2` line. */
+  /** Its line under the head: where it acts, the Mate's why. */
   readonly lines?: ReactNode;
-  /** Its presses, or what became of it; `null`: none at its end. */
+  /** Its presses, or what became of it, in its last row; `null`: no row. */
   readonly end: ReactNode;
-  /** The end is what became of it: quiet words where its presses stood. */
+  /** The row is what became of it: quiet words where its presses stood. */
   readonly told: boolean;
+  /** It waits on the reader: its lead wears their mark (`WaitsOnYou`). */
+  readonly waits?: boolean;
   /**
    * A press on the card's ground, wherever no control of it stands: what its title's press opens.
    * The title is the press a keyboard reaches; the ground lights under the pointer.
    */
   readonly onGround?: (() => void) | undefined;
   /**
-   * What it holds folds shut (`true`) and open (`false`) under its title, its room easing in the
+   * What it holds folds shut (`true`) and open (`false`) under its line, its room easing in the
    * kit's height transition; absent, it always stands.
    */
   readonly folded?: boolean | undefined;
   readonly children?: ReactNode;
 }) {
-  const holds = <div className="grid min-w-0 gap-2.5 ps-7 pt-3 empty:hidden">{children}</div>;
+  // Each part after the head keeps its 10 px above it, inside its fold, so a shut fold leaves none.
+  const holds = <div className="grid min-w-0 gap-2.5 pt-2.5 empty:hidden">{children}</div>;
+  const lead = (
+    <span aria-hidden="true" className="flex text-muted-foreground [&_svg]:size-4">
+      {mark}
+    </span>
+  );
   return (
     <Card
       {...marks}
+      className="@container"
       onClick={
         onGround === undefined
           ? undefined
@@ -318,80 +403,68 @@ export function ConversationCard({
             }
       }
       pressable={onGround !== undefined}
-      ref={cardRef}
       render={onGround === undefined ? undefined : <div />}
-      variant="flat"
+      variant="default"
     >
-      {/* The box's words stand on the conversation's text edge, 16 px inside its 1 px edge: its
-          title, its reason, and under them everything its press needs. */}
-      <div className="@container grid min-w-0 px-3 py-3.5 sm:px-4">
-        <div
-          className={cn(
-            "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5",
-            more === undefined && "@max-md:grid-cols-1",
-          )}
-        >
-          <div className="grid min-w-0 grid-cols-[20px_minmax(0,1fr)] gap-x-2 gap-y-0.5">
-            {/* Its kind's mark, on the box's text edge beside its title. */}
-            <span
-              aria-hidden="true"
-              className="flex h-6 items-center justify-center text-muted-foreground [&_svg]:size-4"
-            >
-              {mark}
+      <div className="grid min-w-0 px-3 py-3.5 sm:px-4">
+        {/* The head and the line it owns, 8 px apart. */}
+        <div className="grid min-w-0 gap-2">
+          <div className="flex min-w-0 items-start gap-2">
+            <span className="flex h-6 shrink-0 items-center">
+              {waits ? <WaitsOnYou>{lead}</WaitsOnYou> : lead}
             </span>
-            <div className="min-w-0">
-              {heading ? (
-                <Text className="line-clamp-2" render={<h3 />} variant="headline">
-                  {title}
-                </Text>
-              ) : (
-                // A title that is a press stands whole, so the clamp's clip never cuts its focus ring.
-                <Text
-                  className={onGround === undefined ? "line-clamp-2" : undefined}
-                  render={<p />}
-                  variant="headline"
-                >
-                  {title}
-                </Text>
-              )}
-            </div>
-            {lines}
+            {heading ? (
+              <Text className="line-clamp-2 min-w-0 flex-1" render={<h3 />} variant="headline">
+                {title}
+              </Text>
+            ) : (
+              // A title that is a press stands whole, so the clamp's clip never cuts its focus ring.
+              <Text
+                className={cn("min-w-0 flex-1", onGround === undefined && "line-clamp-2")}
+                render={<p />}
+                variant="headline"
+              >
+                {title}
+              </Text>
+            )}
+            {more === undefined ? null : (
+              // Its 28 px controls stand on the title's 24 px line, never deepening the head.
+              <span className="-my-0.5 flex shrink-0 items-center gap-1">{more}</span>
+            )}
           </div>
-          {end === null && more === undefined ? null : (
-            // The end: its presses, and ··· last, on the card's edge. Too narrow for the title
-            // beside them, the presses go under it and ··· stays on the title's first line.
-            <div className="flex min-w-0 items-center justify-end gap-1.5 @max-md:contents">
-              {end === null ? null : told ? (
-                // Told, what became of it stands where its presses stood, quiet: the card keeps
-                // its look and only its presses turn into words.
-                <Text
-                  className="flex min-w-0 justify-end @max-md:col-span-full @max-md:row-start-2"
-                  render={<div />}
-                  variant="remark"
-                >
-                  {end}
-                </Text>
-              ) : (
-                <div className="flex min-w-0 justify-end @max-md:col-span-full @max-md:row-start-2">
-                  {end}
-                </div>
-              )}
-              {more === undefined ? null : (
-                <span className="flex shrink-0 items-center @max-md:col-start-2 @max-md:row-start-1 @max-md:h-6 @max-md:self-start">
-                  {more}
-                </span>
-              )}
-            </div>
+          {lines === undefined ? null : (
+            <div className="flex min-w-0 flex-col gap-0.5 empty:hidden">{lines}</div>
           )}
         </div>
-        {/* What it holds stands under the title, on the title's edge: the kind's mark hangs alone
-            in its column, so the box reads down one line. */}
         {folded === undefined ? (
           holds
         ) : (
           <Collapsible open={!folded}>
             <CollapsiblePanel>{holds}</CollapsiblePanel>
           </Collapsible>
+        )}
+        {end === null ? null : (
+          // Its presses in one row at the card's left edge, last; told, what became of it, quiet,
+          // in their place and at their height, so nothing under the head moves.
+          <div className="grid min-w-0 pt-2.5 has-[>:empty]:hidden">
+            {told ? (
+              <Text
+                className="flex min-h-8 min-w-0 flex-wrap items-center gap-2"
+                render={<div />}
+                variant="remark"
+                data-slot="presses"
+              >
+                {end}
+              </Text>
+            ) : (
+              <div
+                className="flex min-h-8 min-w-0 flex-wrap items-center gap-2 text-body"
+                data-slot="presses"
+              >
+                {end}
+              </div>
+            )}
+          </div>
         )}
       </div>
     </Card>
@@ -477,18 +550,17 @@ export interface AskFooterProps {
     | undefined;
   /** Its target is Production, or it stops or deletes: the main press carries the risk colour. */
   readonly destructive?: boolean;
-  readonly onNotNow?: (() => void) | undefined;
-  /** More presses between the main one and Not now: "Only Juno". */
+  /** More presses after the main one, `secondary` or a quiet `ghost`: "Only Juno", "Edit". */
   readonly also?: ReactNode;
-  /** The one press beside a line: Try again, Ask Petr, Open it again, Hide. */
+  /** The presses beside a line: Try again, Ask Petr, Open it again, Hide. */
   readonly action?: ReactNode;
 }
 
 /**
- * What the ask's state says, in its one place: the presses while it waits (the pressed one
- * spinning while it works, the others held), else one line in the source's words with at most
- * one press beside it. A line that replaces the presses fades in; one drawn as the card first
- * paints is placed.
+ * What the ask's state says, in its card's last row: the presses while it waits (the pressed one
+ * spinning while it works, the others held), else one line in the source's words with its presses
+ * beside it. A line that replaces the presses fades in; one drawn as the card first paints is
+ * placed.
  */
 export function AskFooter(props: AskFooterProps) {
   const watching = use(ConversationWatchContext);
@@ -505,19 +577,24 @@ export function AskFooter(props: AskFooterProps) {
   const [first] = useState(face);
   const [moved, setMoved] = useState(false);
   if (!moved && face !== first) setMoved(true);
-  const told = askStanding(state.kind) === "told";
 
-  const body = pressing ? (
-    <ConversationPresses {...props} />
-  ) : told ? (
-    // What became of it, where its presses stood, and its one way on.
-    <div className="flex min-w-0 items-center gap-x-3">
-      <span className="min-w-0 truncate">{state.words}</span>
-      {action === undefined ? null : <span className="shrink-0">{action}</span>}
-    </div>
-  ) : (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-      <div className="grid min-w-0 flex-1 gap-0.5">
+  if (pressing)
+    return (
+      // The presses stand in the card's row itself, beside its Details.
+      <div className="contents" data-ask-footer={state.kind}>
+        <ConversationPresses {...props} />
+      </div>
+    );
+  return (
+    <div
+      className={cn(
+        "flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2",
+        moved && "motion-safe:animate-zerops-appear",
+      )}
+      data-ask-footer={state.kind}
+      key={face}
+    >
+      <div className="grid min-w-0 gap-0.5">
         <Line state={state} />
         {state.kind === "done" && state.told !== null ? (
           <Text render={<p />} variant="note" data-ask-told>
@@ -525,44 +602,27 @@ export function AskFooter(props: AskFooterProps) {
           </Text>
         ) : null}
       </div>
-      {action}
-    </div>
-  );
-  return (
-    <div
-      className={
-        told
-          ? // Where the presses stood (`AskCard`): their height, so nothing moves.
-            "flex min-h-8 min-w-0 items-center"
-          : "flex min-h-8 min-w-0 items-center text-body"
-      }
-      data-ask-footer={state.kind}
-    >
-      <div
-        className={moved ? "min-w-0 flex-1 motion-safe:animate-zerops-appear" : "min-w-0 flex-1"}
-        key={face}
-      >
-        {body}
-      </div>
+      {action === undefined ? null : <div className="flex flex-wrap gap-2">{action}</div>}
     </div>
   );
 }
 
 /**
- * The conversation's presses: the main one, any the kind adds, and ··· holding Not now — the
- * pressed one spinning while it works, the others held.
+ * The conversation's presses, in the change card's row: the main one, then any the kind adds —
+ * the pressed one spinning while it works, the others held. Not now is under the head's ···; while
+ * it works it spins here.
  */
 function ConversationPresses(props: AskFooterProps) {
   const { state, main } = props;
   const working = state.kind === "working" ? state : null;
   return (
-    <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
-      {working === null ? props.also : null}
+    <>
       {main === null || main === undefined ? null : (
         <Button
+          className="@max-md:flex-1"
           disabled={working !== null || main.disabled === true}
           onClick={main.onPress}
-          size="sm"
+          size="md"
           data-ask-main=""
           variant={props.destructive === true ? "destructive" : "primary"}
         >
@@ -570,63 +630,42 @@ function ConversationPresses(props: AskFooterProps) {
           {working?.pressed === "main" ? working.words : main.label}
         </Button>
       )}
+      {working === null ? props.also : null}
       {working?.pressed === "notNow" ? (
-        <Button disabled size="sm" variant="ghost" data-ask-not-now="">
+        <Button disabled size="md" variant="ghost" data-ask-not-now="">
           <Spinner size="xs" />
           {NOT_NOW}
         </Button>
-      ) : props.onNotNow === undefined ? null : (
-        <Menu>
-          <MenuTrigger
-            disabled={working !== null}
-            render={<Button aria-label="More" size="icon-sm" variant="ghost" />}
-          >
-            <EllipsisIcon aria-hidden="true" />
-          </MenuTrigger>
-          <MenuPopup align="end">
-            <MenuItem data-ask-not-now="" onClick={props.onNotNow}>
-              {NOT_NOW}
-            </MenuItem>
-          </MenuPopup>
-        </Menu>
-      )}
-    </div>
+      ) : null}
+    </>
   );
 }
 
-/** The one line of a settled, failed or someone else's ask, said once with its mark. */
+/** The one grey line of a settled or someone else's ask; a failed one's in the error ink. */
 function Line({ state }: { readonly state: AskState }) {
   switch (state.kind) {
-    case "done":
-      return (
-        <Badge dot tone="success" wrap>
-          {state.words}
-        </Badge>
-      );
     case "failed":
       return (
-        <Badge dot role="alert" tone="danger" wrap>
+        <Text render={<p />} role="alert" variant="error">
           {state.words}
-        </Badge>
-      );
-    case "notNow":
-    case "replaced":
-      return (
-        <span className="text-muted-foreground">
-          <Badge dot wrap>
-            {state.words}
-          </Badge>
-        </span>
+        </Text>
       );
     case "working":
       return (
-        <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
+        <Text className="flex min-w-0 items-center gap-2" render={<p />} variant="remark">
           <Spinner size="xs" />
           {state.words}
-        </span>
+        </Text>
       );
+    case "done":
+    case "notNow":
+    case "replaced":
     case "othersToAnswer":
-      return <Text variant="note">{state.words}</Text>;
+      return (
+        <Text render={<p />} variant="remark">
+          {state.words}
+        </Text>
+      );
     default:
       return null;
   }

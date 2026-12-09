@@ -1,12 +1,12 @@
 /**
  * A crew run as its one card in the conversation, a member of the conversation's own card
  * (`ConversationCard`): the lead's face in the mark's place, the run's title and the rest of the
- * crew beside it, ··· with the quiet ways on, and the reader's one press at its end. Under the
+ * crew beside it, ··· with the quiet ways on, and the reader's one press in its last row. Under the
  * title, compact and literal: one row of what waits on the reader — the face of whom it is about
  * and its words — else the one sentence the count cannot say; one line of how far the run is, a
  * meter with its figures and the run's state in a word; then a fold with every piece as a row
  * (its builder's face, its name, where it stands in a word) beside what the run used of its
- * limits while it runs. It draws `crewRunCard`'s answer and decides nothing; `useCrewRunCard`
+ * limits while it runs; the press last. It draws `crewRunCard`'s answer and decides nothing; `useCrewRunCard`
  * reads it for a card in a conversation and wires its presses, and `useCrewRunNow` the same for
  * the crew's current run, whose rows, usage and press the conversation's header draws with this
  * file's parts.
@@ -16,7 +16,7 @@ import { crewRunOfCard, crewRunPhase } from "@t3tools/client-runtime/zerops/crew
 import { CREW_SETUP_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
-import { ChevronDownIcon, ClockIcon, EllipsisIcon, GaugeIcon, UsersRoundIcon } from "lucide-react";
+import { ChevronDownIcon, ClockIcon, EllipsisIcon, GaugeIcon } from "lucide-react";
 import { type ReactNode, use, useMemo, useState } from "react";
 
 import { cn } from "~/lib/utils";
@@ -44,7 +44,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDialog";
 import { MateDot } from "../zerops/MateDot";
 import { MateFace } from "../zerops/primitives";
-import { ConversationCard } from "./AskCard";
+import { AskGlyph, ConversationCard } from "./AskCard";
 import { CrewFold, type CrewReportFace, CrewReportGroups, useCrewReportFaces } from "./CrewReport";
 import {
   type CrewRunCard,
@@ -124,9 +124,10 @@ export function Press({
       <TooltipTrigger
         render={
           <Button
+            className="@max-md:flex-1"
             disabled={press.disabled}
             onClick={(event) => onPress(press, event.currentTarget)}
-            size="sm"
+            size="md"
             variant={press.variant}
           />
         }
@@ -149,7 +150,7 @@ function More({
   return (
     <Menu>
       <MenuTrigger
-        render={<Button aria-label="More for this run" size="icon-xs" variant="ghost-muted" />}
+        render={<Button aria-label="More for this run" size="icon-sm" variant="ghost" />}
       >
         <EllipsisIcon />
       </MenuTrigger>
@@ -557,24 +558,14 @@ export function CrewRunCardView({
   return (
     <ConversationCard
       end={card.press === null ? null : <Press onPress={onPress} press={card.press} />}
-      // The head stands as tall as its press in every state, so nothing under it moves when a
-      // press comes or goes: the lead's face sits on the taller line's middle.
-      mark={
-        lead === undefined ? (
-          <UsersRoundIcon />
-        ) : (
-          <span className="flex translate-y-0.5">
-            <RosterFace face={lead} />
-          </span>
-        )
-      }
+      mark={lead === undefined ? <AskGlyph kind="crew" /> : <RosterFace face={lead} />}
       marks={{
         role: "group",
         "aria-label": title,
       }}
       onGround={onOpen}
       title={
-        <span className="flex min-h-7 min-w-0 items-center gap-2">
+        <span className="flex min-w-0 items-center gap-2">
           {onOpen === undefined ? (
             <span className="min-w-0">{title}</span>
           ) : (
@@ -592,6 +583,8 @@ export function CrewRunCardView({
       }
       more={card.menu.length === 0 ? undefined : <More menu={card.menu} onMenu={onMenu} />}
       told={false}
+      // What waits on the reader marks the lead, unless the lead's own face already says it needs them.
+      waits={card.waits !== null && (lead === undefined || moodOf(lead) !== "needs")}
     >
       <Notice card={card} />
       <ProgressLine card={card} />

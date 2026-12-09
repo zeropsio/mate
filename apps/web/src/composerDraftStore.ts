@@ -410,6 +410,9 @@ export interface ComposerSendIds {
 }
 
 /** What a surface asked the composer to send: its words, and its ids when it carries some. */
+/** What a composer is aimed at: what its next send goes about (`ComposerSendIds.about`). */
+type ComposerAimAbout = NonNullable<ComposerSendIds["about"]>;
+
 interface ComposerSendRequest {
   readonly prompt: string;
   readonly ids?: ComposerSendIds | undefined;
@@ -430,6 +433,12 @@ interface ComposerDraftStoreState {
    * person did not watch happen, and it must not fire on the next boot.
    */
   sendRequestsByThreadKey: Record<string, ComposerSendRequest>;
+  /**
+   * The Draft each conversation's composer is aimed at ("Ask <Mate> to change it" on its card),
+   * until the person sends or clears it: its chip names it, nothing is written into the field, and
+   * the next send goes about it (`MessageAbout`). Never persisted: a reload leaves it unaimed.
+   */
+  aimsByThreadKey: Record<string, ComposerAimAbout>;
   draftThreadsByThreadKey: Record<string, DraftThreadState>;
   logicalProjectDraftThreadKeyByLogicalProjectKey: Record<string, string>;
   backgroundSubmissionThreadKeys: Record<string, true>;
@@ -524,6 +533,12 @@ interface ComposerDraftStoreState {
   takeSendRequest: (threadRef: ComposerThreadTarget) => ComposerSendRequest | null;
   /** Withdraws the filed request carrying `messageId`; false when none is filed. */
   withdrawSendRequest: (messageId: MessageId) => boolean;
+  /** Aims the conversation's composer at `about`, in place of any aim before. */
+  aimComposer: (threadRef: ComposerThreadTarget, about: ComposerAimAbout) => void;
+  /** The composer is aimed at nothing: its aim went with a send, or the person cleared it. */
+  clearComposerAim: (threadRef: ComposerThreadTarget) => void;
+  /** What the conversation's next send goes about, read once as it goes. */
+  getComposerAim: (threadRef: ComposerThreadTarget) => ComposerAimAbout | undefined;
   setTerminalContexts: (threadRef: ComposerThreadTarget, contexts: TerminalContextDraft[]) => void;
   setModelSelection: (
     threadRef: ComposerThreadTarget,
@@ -1214,6 +1229,11 @@ function resolveComposerThreadId(
     return normalizedTarget.threadId;
   }
   return state.draftThreadsByThreadKey[normalizedTarget]?.threadId ?? null;
+}
+
+/** An aim is kept by the conversation itself, whether or not its composer holds a draft yet. */
+function composerAimKey(target: ComposerThreadTarget): string {
+  return typeof target === "string" ? target : composerTargetKey(target);
 }
 
 function getComposerDraftState(
@@ -2010,6 +2030,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
         draftThreadsByThreadKey: {},
         logicalProjectDraftThreadKeyByLogicalProjectKey: {},
         sendRequestsByThreadKey: {},
+        aimsByThreadKey: {},
         backgroundSubmissionThreadKeys: {},
         stickyModelSelectionByProvider: {},
         stickyActiveProvider: null,
@@ -2454,6 +2475,23 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           });
           return true;
         },
+
+        aimComposer: (threadRef, about) => {
+          const threadKey = composerAimKey(threadRef);
+          set((state) => ({ aimsByThreadKey: { ...state.aimsByThreadKey, [threadKey]: about } }));
+        },
+
+        clearComposerAim: (threadRef) => {
+          const threadKey = composerAimKey(threadRef);
+          if (!(threadKey in get().aimsByThreadKey)) return;
+          set((state) => {
+            const next = { ...state.aimsByThreadKey };
+            delete next[threadKey];
+            return { aimsByThreadKey: next };
+          });
+        },
+
+        getComposerAim: (threadRef) => get().aimsByThreadKey[composerAimKey(threadRef)],
 
         setPrompt: (threadRef, prompt) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
@@ -3519,13 +3557,20 @@ export function useComposerThreadDraft(threadRef: ComposerThreadTarget): Compose
  * A draft beside its words: what stands around a composer's text. A key typed changes the words
  * and none of this, so whoever reads it is not drawn again for the key.
  */
-export function useComposerThreadDraftBesideWords(
-  threadRef: ComposerThreadTarget,
-): Omit<ComposerThreadDraftState, "prompt"> {
+export function useComposerThreadDraftBesideWords(threadRef: ComposerThreadTarget): Omit<
+  ComposerThreadDraftState,
+  "prompt"
+> & {
+  /** The Draft the composer is aimed at (`aimsByThreadKey`). */
+  readonly aim?: ComposerAimAbout;
+} {
   return useComposerDraftStore(
     useShallow((state) => {
       const draft = getComposerDraftState(state, threadRef);
-      if (!draft) return EMPTY_DRAFT_BESIDE_WORDS;
+      const aim = state.aimsByThreadKey[composerAimKey(threadRef)];
+      const aimed = aim === undefined ? {} : { aim };
+      if (!draft)
+        return aim === undefined ? EMPTY_DRAFT_BESIDE_WORDS : { ...EMPTY_DRAFT_BESIDE_WORDS, aim };
       // The first key makes the draft, with lists of its own that hold nothing: the same nothing
       // as before it, so that key draws its reader once (for the words there now are), not again
       // for each list.
@@ -3545,6 +3590,7 @@ export function useComposerThreadDraftBesideWords(
         modelSelectionByProvider: modelSelectionsOrNone(draft.modelSelectionByProvider),
         activeProvider: draft.activeProvider,
         runtimeMode: draft.runtimeMode,
+        ...aimed,
       };
     }),
   );

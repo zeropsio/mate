@@ -235,7 +235,7 @@ function BoardAsk({
               setTaking(true);
               void writes.take(taskId, mateProjectId).finally(() => setTaking(false));
             }}
-            size="sm"
+            size="md"
             variant="secondary"
           >
             Take
@@ -304,7 +304,7 @@ function ReviewPress({
     return (
       <Button
         render={<a href={change.href} rel="noreferrer" target="_blank" />}
-        size="sm"
+        size="md"
         variant="secondary"
       >
         Review
@@ -313,7 +313,7 @@ function ReviewPress({
     );
   if (onOpenChange === undefined) return null;
   return (
-    <Button onClick={() => onOpenChange(change.href)} size="sm" variant="secondary">
+    <Button onClick={() => onOpenChange(change.href)} size="md" variant="secondary">
       Review
     </Button>
   );

@@ -201,13 +201,7 @@ export function BuilderPieceRow({
   if (drafted !== undefined && carried !== undefined)
     return (
       <div className={TEXT_EDGE_OUT}>
-        <ChangeWorkCard
-          change={drafted}
-          folded={false}
-          inChapter={false}
-          mateProjectId={projectId}
-          piece={carried}
-        />
+        <ChangeWorkCard change={drafted} folded={false} mateProjectId={projectId} piece={carried} />
       </div>
     );
   const drop: CrewCommand = { _tag: "discard", taskId: task.id };

@@ -84,6 +84,9 @@ import { BareChangeNumbersProvider } from "../zerops/BareChangeNumber";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
+import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
 import { TaskAtWorkContext } from "~/zerops/useTaskSession";
 import { mateMentionMatcher, useMentionableMates } from "~/zerops/mateMentions";
 import type { ArrivalOffer } from "~/zerops/mateArrival";
@@ -105,7 +108,6 @@ import { useEarlierTurnsAnchor } from "./useEarlierTurnsAnchor";
 import { useOpensInPlace } from "./useOpensInPlace";
 import { useTaskCardReveal } from "./taskCardReveal";
 import { ARRIVAL_GLIDE, type RowReveal, useAskReveal, WAY_BACK_ROOM } from "../ask/askReveal";
-import { usePublishConversationCards } from "./conversationCards";
 import { useRememberPosition } from "./useRememberPosition";
 import { useAskRoom } from "./useAskRoom";
 import { useStableRows } from "./useStableRows";
@@ -464,6 +466,12 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const mateName = mate?.name;
   const mateProjectId = mate?.projectId;
+  const orgId = useAccountOrgId();
+  const appId = useProjection(
+    mateRow,
+    orgId === null || mateProjectId === undefined ? null : { orgId, projectId: mateProjectId },
+    NO_MATE_ROW,
+  ).application?.id;
   const draftlessWork = useChatDraftlessWork(mateProjectId, timelineThread?.threadId).length > 0;
   const builderPieces = useMemo(
     () => (crew === null ? undefined : ownPieces(crew.tasks, crew.crewmate.handle)),
@@ -731,7 +739,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     timelineViewportElement,
   });
   const { notePersonSession } = person;
-  // The Board's Open its conversation lands at the task's card (`?task=`). The indicator's list
+  // The Board's Open its conversation lands at the task's card (`?task=`). Needs you
   // and a waiting Mate's status reveal an ask's card, reading back to where it stands.
   const revealRow = useCallback(
     (index: number, way: RowReveal = "head") => {
@@ -772,7 +780,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     placed: listPlaced,
     conversation: routeThreadKey,
   });
-  usePublishConversationCards(routeThreadKey, rows, kept?.shown ?? true);
 
   useOpensInPlace(timelineViewportElement, listRef, outerFoldsRef, onManualNavigation);
 
@@ -939,6 +946,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       timestampFormat,
       routeThreadKey,
       threadRef,
+      appId,
       markdownCwd,
       resolvedTheme,
       workspaceRoot,
@@ -983,6 +991,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       timestampFormat,
       routeThreadKey,
       threadRef,
+      appId,
       markdownCwd,
       resolvedTheme,
       workspaceRoot,

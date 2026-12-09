@@ -1,0 +1,68 @@
+/**
+ * What woke a turn nobody wrote to, quoted inside it under its head as a reply quotes what it
+ * answers: a bar on its left, the sender, and what happened. HQ's notice about a Draft has the
+ * Draft's number as its sender ("#15 Its build failed."); background work says itself. While the
+ * turn still runs on a failure, the bar and the words wear the failed ink; once it ends, they are
+ * quiet.
+ */
+import { noticeQuote, type NoticeKey } from "@t3tools/client-runtime/data/projections/work";
+import { Atom } from "effect/reactivity";
+import type { ReactNode } from "react";
+
+import { cn } from "~/lib/utils";
+import { useAccountOrgId, useProjection } from "../../zerops/accountData";
+import { DraftChip } from "./DraftChip";
+import type { RunWoke } from "./MessagesTimeline.logic";
+
+/** Outside an account the notice's words are not read: its Draft's number stands alone. */
+const NO_WORDS = Atom.make("");
+
+export function RunWokeQuote({
+  woke,
+  live,
+}: {
+  readonly woke: RunWoke;
+  /** The turn still runs: a failure that woke it stands. */
+  readonly live: boolean;
+}) {
+  return woke.kind === "notice" ? (
+    <NoticeQuote about={woke.about} live={live} />
+  ) : (
+    <Quote failed={live && woke.failed}>
+      <span className="min-w-0 truncate">{woke.said}</span>
+    </Quote>
+  );
+}
+
+function NoticeQuote({
+  about,
+  live,
+}: {
+  readonly about: NoticeKey["about"];
+  readonly live: boolean;
+}) {
+  const orgId = useAccountOrgId();
+  const words = useProjection(noticeQuote, orgId === null ? null : { orgId, about }, NO_WORDS);
+  return (
+    <Quote failed={live}>
+      <DraftChip appId={about.appId} draft={{ repository: about.repo, number: about.number }} />
+      <span className="min-w-0 truncate">{words}</span>
+    </Quote>
+  );
+}
+
+function Quote({ failed, children }: { readonly failed: boolean; readonly children: ReactNode }) {
+  return (
+    <div
+      className={cn(
+        "mt-2 flex min-w-0 items-center gap-1.5 border-s-2 py-0.5 ps-2.5 text-line",
+        failed
+          ? "border-status-failed-text text-status-failed-text"
+          : "border-foreground/18 text-muted-foreground",
+      )}
+      data-run-woke={failed ? "standing" : ""}
+    >
+      {children}
+    </div>
+  );
+}

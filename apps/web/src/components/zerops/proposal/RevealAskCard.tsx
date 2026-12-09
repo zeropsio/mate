@@ -64,6 +64,7 @@ export function RevealAskCard(props: RevealAskCardProps) {
     <div data-proposal={proposal.id} data-proposal-kind={proposal.kind}>
       <AskCard
         askId={proposal.id}
+        onNotNow={props.onNotNow}
         footer={
           <AskFooter
             action={action}
@@ -73,7 +74,6 @@ export function RevealAskCard(props: RevealAskCardProps) {
               onPress: props.onReveal,
               disabled: props.blocked !== undefined,
             }}
-            onNotNow={props.onNotNow}
             state={state}
           />
         }

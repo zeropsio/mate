@@ -56,7 +56,12 @@ export function OriginAskCard({ ask, state, mateName, github, onAnswer }: Origin
             <AskFooter
               also={
                 repository === null ? undefined : (
-                  <Button onClick={inMate.onPress} size="sm" variant="secondary">
+                  <Button
+                    className="@max-md:flex-1"
+                    onClick={inMate.onPress}
+                    size="md"
+                    variant="secondary"
+                  >
                     {inMate.label}
                   </Button>
                 )

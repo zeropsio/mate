@@ -3,16 +3,11 @@ import { flushSync } from "react-dom";
 
 /**
  * The room under the conversation's end for what stands over it (`askRoomEnd`): the whole stack
- * over the composer (`asking`: the indicator, a notice, an ask in the composer's top) past the
- * composer's own inset and the band the end keeps clear anyway (`CONVERSATION_END_BAND`). The
- * conversation's last card stands clear of the stack's real height, never twice its indicator.
+ * over the composer (`asking`: a notice, an ask in the composer's top) past the composer's own
+ * inset. The conversation's last card stands clear of the stack's real height.
  */
-export function roomOverEnd(input: {
-  readonly asking: number;
-  readonly inset: number;
-  readonly band: number;
-}): number {
-  return input.asking > 0 ? Math.max(0, input.asking - input.inset - input.band) : 0;
+export function roomOverEnd(input: { readonly asking: number; readonly inset: number }): number {
+  return input.asking > 0 ? Math.max(0, input.asking - input.inset) : 0;
 }
 
 /** The floating composer's measured height insets the conversation under it (`ConversationView`); a question it asks keeps the inset it had. */

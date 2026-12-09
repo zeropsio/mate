@@ -471,7 +471,7 @@ export const EngineSendInput = Schema.Struct({
   fromPanel: Schema.optionalKey(Schema.Literal(true)),
   /** Sent to be put on the Board: its Mate proposes it as a task. Its bubble says so. */
   forBoard: Schema.optionalKey(Schema.Literal(true)),
-  /** What a page wrote it about (`MessageAbout`): the row's `workingOn` while its run is on. */
+  /** The Draft the person aimed it at (`MessageAbout`): its turn names it from its start. */
   about: Schema.optionalKey(MessageAbout),
   /** The language of the person's app (`PersonLocale`): the agent hears it with the message. */
   locale: Schema.optionalKey(PersonLocale),

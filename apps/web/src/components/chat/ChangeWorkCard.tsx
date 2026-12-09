@@ -1,10 +1,10 @@
 /**
- * A change's card in its Mate's conversation. Under the newest chat answer that changed it
- * (`placeWork`) it is the change card (`ChangeCard`, `changeCard`): one per #N, whole, one row or a
- * receipt by its moment, its site's picture, its path forward with Accept ▾ or Merge, its check and
- * what follows a merge. In a taken task's chapter it is the work card (`WorkCard`), or folded to its one row in an
- * older chapter (`FoldedWorkRow`). Its moment is the one its turn's result read (`changeRow`), the
- * one its task's head stands at, with the crew that built it; a press runs where the review sheet
+ * A change's card in its Mate's conversation: the change card (`ChangeCard`, `changeCard`), one
+ * card from its Draft to Live wherever it stands, under a chat answer and in a taken task's
+ * chapter alike: `#N`, its path with Accept and Merge, the check running in it; it minimises by
+ * hand and by itself once the person asks again, and stands folded to its one row in an older
+ * chapter. Its moment is the one its turn's result read (`changeRow`), the one its task's head
+ * stands at, with the crew that built it; a press runs where the review sheet
  * runs it: Accept and Merge through HQ (`useChangeReviewPress`), Stop as the Preview build's stop,
  * Close and Drop on the review's confirmation, "Ask <Mate> to change it" written into this
  * conversation's composer, unsent, and Reconnect GitHub to where the sheet's own goes. A Draft that carries a builder's own piece stands
@@ -14,11 +14,7 @@
 import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
 import { changeReviewActions, reviewAddresses } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
-import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import type {
-  ChangeCardFacts,
-  ChangeCardOffer,
-} from "@t3tools/client-runtime/zerops/work/changeCard";
+import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import {
   draftSiteAct,
   type ProcessPart,
@@ -26,7 +22,6 @@ import {
   type ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { mergePressed, type WorkCardInput } from "@t3tools/client-runtime/zerops/work/workCard";
-import type { ChangeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { DROP_WORK } from "@t3tools/client-runtime/zerops/work/workDrop";
 import { changeUrl, type HqChangePress } from "@t3tools/shared/hqChanges";
@@ -37,11 +32,9 @@ import { useContext, useMemo, useState } from "react";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useHqAddress } from "../../zerops/projectFlows";
-import { useOpenAddStage, useOpenPutLive } from "../../zerops/placeSheet";
-import { useEnvironmentOffers } from "../../zerops/useAddEnvironment";
 import { useChangeReviewPress } from "../../zerops/changeActs";
 import { openSiteInPanel } from "../../zerops/openInMatePanel";
-import { useOpenReview, type ReviewTarget } from "../../zerops/review";
+import { useOpenReview, useReviewShowsChange, type ReviewTarget } from "../../zerops/review";
 import { useAskMate } from "../../zerops/useAskMate";
 import { useCrewOfDraft } from "../../zerops/crew/useCrew";
 import { useWorkChange } from "../../zerops/useAppWork";
@@ -51,17 +44,14 @@ import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { changeCardId } from "../ask/askReveal";
 import { SightedCard } from "../ask/SightedCard";
 import { githubConnectLocation } from "../zerops/gitMirror.logic";
-import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ChangeCard } from "../zerops/process/ChangeCard";
-import { FoldedWorkRow, WorkCard, type WorkCardMenuItem } from "../zerops/process/WorkCard";
+import { WorkCard, type WorkCardMenuItem } from "../zerops/process/WorkCard";
 import { useChangeReviewRead } from "../zerops/review/reviewReads";
 import { useProjectName } from "../../zerops/projectDoor";
 import { useApplicationAddresses } from "../zerops/system/useApplicationAddresses";
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
-import { ChapterTaskContext } from "./chapterTask";
 import type { ResultRow } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
-import { useProjectOffers, useProjectRelease } from "~/zerops/projectDoor";
 
 type ChangeOfRow = NonNullable<ResultRow["change"]>;
 
@@ -78,7 +68,7 @@ const HQ_PRESSES: PressMap = {
   merge: ["merge"],
 };
 
-/** A change card's: Accept is HQ's plain Accept, ▾ …and merge HQ's Accept and merge. */
+/** A change card's: its Accept is HQ's plain Accept, its Merge on a Draft HQ's Accept and merge. */
 const CARD_PRESSES: PressMap = {
   "accept-draft": ["accept"],
   "accept-merge": ["accept-merge"],
@@ -90,10 +80,13 @@ export interface ChangeWorkCardProps {
   readonly change: ChangeOfRow;
   /** Its Mate's project, whose composer "Ask <Mate> to change it" writes into. */
   readonly mateProjectId: string | undefined;
-  /** It stands in a taken task's chapter, whose head names the work. */
-  readonly inChapter: boolean;
   /** An older chapter's: one row. */
   readonly folded: boolean;
+  /**
+   * The person's request asked after the answer it stands under: a chat's card minimises by itself,
+   * again at each newer request.
+   */
+  readonly askedSince?: string | undefined;
   /**
    * The builder's own piece this Draft carries, drawn in the builder's conversation: the piece's
    * part. Its build time is its row's (`changeRow`).
@@ -104,12 +97,11 @@ export interface ChangeWorkCardProps {
 export function ChangeWorkCard({
   change,
   mateProjectId,
-  inChapter,
   folded,
+  askedSince,
   piece,
 }: ChangeWorkCardProps) {
   const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
-  const chapter = useContext(ChapterTaskContext);
   const timestampFormat = timeline?.timestampFormat ?? "locale";
   const [now] = useState(() => Date.now());
   const session = useZeropsSessionOptional();
@@ -117,9 +109,6 @@ export function ChangeWorkCard({
   // A Draft its Mate's crew worked in names the crew on its Built row.
   const crew = useCrewOfDraft(timeline?.threadRef?.environmentId ?? null, link);
   const title = workTitleOf(link, useWorkChange(link.appId, link));
-  // It stands in the chapter only as the work HQ links to the chapter's task; any other change its
-  // turn left is the chat's, titled and open, whatever heading it follows.
-  const chaptered = inChapter && chapter !== null && work.taskId === chapter.taskId;
   const card = useMemo((): WorkCardInput | null => {
     const moment = work.process;
     if (moment === null) return null;
@@ -128,9 +117,8 @@ export function ChangeWorkCard({
       ...(crew === undefined ? {} : { crew }),
       ...(piece === undefined ? {} : { part: piece.part }),
     };
-    // Under a chat request it is the request's card; in a chapter, its task's.
-    return { place: chaptered ? "chapter" : "chat", title, draft: link.number, process };
-  }, [chaptered, crew, link.number, piece, title, work.process]);
+    return { place: "chat", title, draft: link.number, process };
+  }, [crew, link.number, piece, title, work.process]);
   const reader = useMemo<ProcessReader>(
     () => ({
       person: work.reader,
@@ -139,14 +127,21 @@ export function ChangeWorkCard({
     }),
     [now, timestampFormat, work.reader],
   );
-  if (card === null) return null;
+  // A Draft another holds draws no card of its own: its holder's says it includes it.
+  if (card === null || (card.process.at === "draft" && card.process.heldBy !== undefined))
+    return null;
   const open =
     card.process.at === "draft" || card.process.at === "checking" || card.process.at === "checked";
-  const props = { card, change, mateProjectId, reader, folded: folded && chaptered };
-  // Its presses act through the Zerops session; outside one (a harness) they open its sheet.
+  const props = { card, change, mateProjectId, reader };
+  // Its presses act through the Zerops session; outside one (a harness) they open its sheet. A
+  // builder's piece keeps its work card: its builder and its part's check are the card's facts.
   const drawn =
-    card.place === "chat" && piece === undefined ? (
-      <ChatChangeCard {...props} session={session !== null} />
+    piece === undefined ? (
+      <ChatChangeCard
+        {...props}
+        askedSince={askedSince ?? (folded ? OLDER_CHAPTER : undefined)}
+        session={session !== null}
+      />
     ) : open && session !== null ? (
       <PressingWorkCard {...props} />
     ) : (
@@ -167,7 +162,6 @@ interface CardProps {
   readonly change: ChangeOfRow;
   readonly mateProjectId: string | undefined;
   readonly reader: ProcessReader;
-  readonly folded: boolean;
 }
 
 function targetOf(change: ChangeOfRow): ChangeTarget {
@@ -181,7 +175,7 @@ function targetOf(change: ChangeOfRow): ChangeTarget {
 }
 
 /** A merged or live change, or one outside a session: its presses open its release or its sheet. */
-function SettledWorkCard({ card, change, reader, folded }: CardProps) {
+function SettledWorkCard({ card, change, reader }: CardProps) {
   const openReview = useOpenReview();
   const target = targetOf(change);
   const onPress = (press: ProcessPress) => {
@@ -190,11 +184,7 @@ function SettledWorkCard({ card, change, reader, folded }: CardProps) {
     else openReview(target);
   };
   const onOpen = () => openReview(target);
-  return folded ? (
-    <FoldedWorkRow card={card} onOpen={onOpen} onPress={onPress} reader={reader} />
-  ) : (
-    <WorkCard card={card} named onOpen={onOpen} onPress={onPress} reader={reader} />
-  );
+  return <WorkCard card={card} named onOpen={onOpen} onPress={onPress} reader={reader} />;
 }
 
 /**
@@ -257,12 +247,16 @@ function useChangePresses({
   };
   // The live site opens beside the chat as its Draft's does; its review while it is not known.
   const openLiveSite = openSite(live);
-  const askToChange = () =>
-    askMate(mateProjectId, WORK_CARD_WORDS.askAbout(link.number, card.title), {
+  // Aims the composer at the Draft: the aim says which, so the words are the person's, or the
+  // failed check's request to fix it.
+  const askAbout = (failedCheck?: { readonly reason: string | undefined }) =>
+    askMate(mateProjectId, "", {
       send: false,
       threadId: timeline?.threadRef?.threadId,
       about: { kind: "change", repo: link.repo, number: link.number },
+      failedCheck,
     });
+  const hold = "hold" in card.process ? card.process.hold : undefined;
   const pin = change.status.stop;
   const onAct = (act: ProcessPress["act"]) => {
     const offered = presses[act];
@@ -273,9 +267,10 @@ function useChangePresses({
         return void stop(link, pin);
       case "drop":
         return openReview(target, { confirmDrop: true });
-      case "ask-to-fix":
       case "ask-to-change":
-        return askToChange();
+        return askAbout();
+      case "ask-to-fix":
+        return askAbout({ reason: hold?.reason });
       case "open-draft-site":
         return openDraftSite?.();
       case "open-site":
@@ -306,7 +301,7 @@ function useChangePresses({
 }
 
 /** An open change: Accept, Merge, Stop and Drop act on it here, as its review sheet acts. */
-function PressingWorkCard({ card, change, mateProjectId, reader, folded }: CardProps) {
+function PressingWorkCard({ card, change, mateProjectId, reader }: CardProps) {
   const target = targetOf(change);
   const openReview = useOpenReview();
   const { pressing, mayDrop, sites, onAct } = useChangePresses({
@@ -335,30 +330,51 @@ function PressingWorkCard({ card, change, mateProjectId, reader, folded }: CardP
   const menu: ReadonlyArray<WorkCardMenuItem> = mayDrop
     ? [{ label: `${DROP_WORK}…`, onSelect: () => openReview(target, { confirmDrop: true }) }]
     : [];
-  return folded ? (
-    <FoldedWorkRow card={shown} onOpen={onOpen} onPress={onPress} reader={reader} />
-  ) : (
+  return (
     <WorkCard card={shown} menu={menu} named onOpen={onOpen} onPress={onPress} reader={reader} />
   );
 }
 
+/** An older chapter's chat card minimises as one asked past: no newer request names it. */
+const OLDER_CHAPTER = "older-chapter";
+
 /**
- * A chat answer's change card (`ChangeCard`): its size is its moment's. In a session it reads what
- * it shows and acts on the change; outside one (a harness) a press opens its sheet.
+ * A chat answer's change card (`ChangeCard`): minimised by hand, and by itself at each request the
+ * person sends after it (a hand's choice stands until the next one). Open, or folded with the
+ * reader's press on its row, it reads the change's review and acts on it.
  */
 function ChatChangeCard({
   card,
   change,
   mateProjectId,
   reader,
+  askedSince,
   session,
-}: CardProps & { readonly session: boolean }) {
+}: CardProps & { readonly askedSince: string | undefined; readonly session: boolean }) {
+  const [own, setOwn] = useState<{
+    readonly minimised: boolean;
+    readonly askedSince: string | undefined;
+  }>();
+  // While its side panel is open it stays open where it stands, on the picked ground.
+  const picked = useReviewShowsChange({
+    groupId: change.link.appId,
+    repository: change.link.repo,
+    number: change.link.number,
+  });
+  const minimised =
+    !picked &&
+    (own !== undefined && own.askedSince === askedSince ? own.minimised : askedSince !== undefined);
+  const onMinimised = (next: boolean) => setOwn({ minimised: next, askedSince });
   // HQ asks the reader for its next step: the stop it stands at wears their mark.
   const { appId, repo, number } = change.link;
   const waits = useProjection(changeWaitsOnYou, { appId, repo, number }, NOT_WAITING);
-  const face = useChangeTokenFace(appId, { repo, number });
-  const props = { card, change, mateProjectId, reader, waits, face };
-  return session ? <PressingChatChangeCard {...props} /> : <SettledChatChangeCard {...props} />;
+  const props = { card, change, mateProjectId, reader, minimised, onMinimised, waits, picked };
+  // Folded, it reads no review of the change unless its row carries the reader's press.
+  return !session || (minimised && !waits) ? (
+    <SettledChatChangeCard {...props} />
+  ) : (
+    <PressingChatChangeCard {...props} />
+  );
 }
 
 interface ChatCardProps {
@@ -366,82 +382,78 @@ interface ChatCardProps {
   readonly change: ChangeOfRow;
   readonly mateProjectId: string | undefined;
   readonly reader: ProcessReader;
+  readonly minimised: boolean;
+  readonly onMinimised: (minimised: boolean) => void;
   readonly waits: boolean;
-  readonly face: ChangeTokenFace;
+  readonly picked: boolean;
 }
 
-/** What the change card reads beside its moment: the application's name and what it offers next. */
+/** What the change card's phase tips read beside its moment: the application's name. */
 function useChangeCardFacts(change: ChangeOfRow): ChangeCardFacts {
   const { link } = change;
   const app = useProjectName(link.appId) ?? link.repo;
-  const releaseOffered = useProjectRelease(link.appId).offered;
-  const putLiveOffered = useProjectOffers(link.appId).putLive;
-  // HQ offers the release (`projectRelease`), else setting Production up (`projectOffers`).
-  const releaseAction = releaseOffered ? "release" : putLiveOffered ? "put-live" : undefined;
-  const stage = useEnvironmentOffers()(link.appId)?.stage === true;
   const production = change.work.production;
-  const again = change.again === true;
-  return useMemo(
-    () => ({ number: link.number, app, production, release: releaseAction, stage, again }),
-    [again, app, link.number, production, releaseAction, stage],
-  );
+  return useMemo(() => ({ number: link.number, app, production }), [app, link.number, production]);
 }
 
 /**
- * What the card's offers after a merge open, over the conversation: the put-live sheet, its
- * release, the Stage sheet.
+ * Its card folded with no press of the reader's, or outside a session: it reads no review of the
+ * change, and a press opens its sheet.
  */
-function useOnOffer(appId: string) {
-  const openPutLive = useOpenPutLive();
-  const openAddStage = useOpenAddStage();
-  const openReview = useOpenReview();
-  return (act: ChangeCardOffer["act"]) => {
-    if (act === "put-live") openPutLive(appId);
-    else if (act === "release" || act === "open-release")
-      openReview({ kind: "release", groupId: appId });
-    else openAddStage(appId);
-  };
-}
-
-/** Outside a session: it reads no review of the change, and a press opens its sheet. */
-function SettledChatChangeCard({ card, change, reader, waits, face }: ChatCardProps) {
+function SettledChatChangeCard({
+  card,
+  change,
+  reader,
+  minimised,
+  onMinimised,
+  waits,
+  picked,
+}: ChatCardProps) {
   const openReview = useOpenReview();
   const target = targetOf(change);
   const facts = useChangeCardFacts(change);
-  const onOffer = useOnOffer(change.link.appId);
   return (
     <ChangeCard
       facts={facts}
-      face={face}
-      onOffer={onOffer}
+      minimised={minimised}
+      number={change.link.number}
+      onMinimised={onMinimised}
       onOpen={() => openReview(target)}
       onPress={() => openReview(target)}
       process={card.process}
       reader={reader}
-      sites={NO_SITES}
+      onRelated={(number) =>
+        openReview({
+          kind: "change",
+          groupId: change.link.appId,
+          repository: change.link.repo,
+          number,
+        })
+      }
       title={card.title}
       waits={waits}
+      picked={picked}
     />
   );
 }
 
-const NO_SITES = {};
-
-/** In a session: it shows its site and acts on the change in place. */
+/** Its card open in a session: it acts on the change in place. */
 function PressingChatChangeCard({
   card,
   change,
   mateProjectId,
   reader,
+  minimised,
+  onMinimised,
   waits,
-  face,
+  picked,
 }: ChatCardProps) {
   const { link } = change;
   const target = targetOf(change);
   const openReview = useOpenReview();
   const hqAddress = useHqAddress();
   const { copyToClipboard } = useCopyToClipboard({ target: "link" });
-  const { pressing, mayDrop, sites, onAct, canStop } = useChangePresses({
+  const { pressing, mayDrop, onAct, canStop } = useChangePresses({
     card,
     change,
     mateProjectId,
@@ -449,35 +461,33 @@ function PressingChatChangeCard({
   });
   const process = useMemo(() => mergePressed(card.process, pressing), [card.process, pressing]);
   const facts = useChangeCardFacts(change);
-  const onOffer = useOnOffer(link.appId);
-  // Which of them its picture shows is the card's moment's (`changeCard`'s `shows`).
-  const shown = {
-    draft:
-      sites.draft === undefined ? undefined : { url: sites.draft.url, onOpen: sites.openDraftSite },
-    preview:
-      sites.preview === undefined
-        ? undefined
-        : { url: sites.preview.url, onOpen: sites.openPreviewSite },
-    reading: sites.reading,
-  };
   return (
     <ChangeCard
       facts={facts}
-      face={face}
+      minimised={minimised}
+      number={link.number}
       onClose={mayDrop ? () => openReview(target, { confirmDrop: true }) : undefined}
       onCopyLink={() =>
         copyToClipboard(changeUrl(hqAddress, link.appId, link.repo, link.number), undefined)
       }
-      onOffer={onOffer}
+      onMinimised={onMinimised}
       onOpen={() => openReview(target)}
       onPress={onAct}
       onStop={canStop ? () => onAct("stop-check") : undefined}
       pressing={pressing !== undefined}
       process={process}
       reader={reader}
-      sites={shown}
+      onRelated={(number) =>
+        openReview({
+          kind: "change",
+          groupId: change.link.appId,
+          repository: change.link.repo,
+          number,
+        })
+      }
       title={card.title}
       waits={waits}
+      picked={picked}
     />
   );
 }

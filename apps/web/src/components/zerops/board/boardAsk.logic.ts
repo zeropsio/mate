@@ -10,9 +10,6 @@ import {
   type TaskWriteAction,
 } from "@t3tools/client-runtime/data";
 import type { OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
-import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-
-import type { ConversationAsk } from "../../chat/conversationCards.logic";
 
 import { type AskState, answeredWords, notNowWords } from "../../ask/ask.logic";
 import type { BoardRow } from "../projectAutomation/taskBoard.logic";
@@ -73,30 +70,6 @@ export function boardAskPlaces(key: string): ReadonlyArray<BoardAskPlace> {
       createdAt,
       taskId: taskId === "" ? null : taskId,
     };
-  });
-}
-
-/**
- * The board asks that wait on the person, in the order they were asked, whichever page of the
- * conversation holds their cards, read or not: every one counts in the indicator above the
- * composer and is put on its own card.
- */
-export function boardAsksWaiting(
-  activities: ReadonlyArray<OrchestrationThreadActivity> | undefined,
-): ReadonlyArray<ConversationAsk> {
-  return (activities ?? []).flatMap((activity) => {
-    if (activity.kind !== BOARD_ASK_ACTIVITY_KIND) return [];
-    const payload = activity.payload as BoardAskActivityPayload;
-    if (payload.state !== "open") return [];
-    return [
-      {
-        key: payload.requestId,
-        anchor: payload.requestId,
-        title: payload.title.replaceAll(/\s+/gu, " "),
-        need: NEED_WORDS.putOnBoard,
-        since: activity.createdAt,
-      },
-    ];
   });
 }
 

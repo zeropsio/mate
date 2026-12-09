@@ -164,6 +164,7 @@ import { useZeropsDataMentions } from "../../zerops/useZeropsDataMentions";
 import { composerModelOptionsFor, isNewConversation } from "../../zerops/newConversationEffort";
 import { getProviderModelCapabilities } from "../../providerModels";
 import { ComposerPendingReviewComments } from "./ComposerPendingReviewComments";
+import { ComposerAim } from "./ComposerAim";
 import { shouldUseCompactComposerPrimaryActions } from "../composerFooterLayout";
 import {
   ComposerVaultKeysContext,
@@ -331,6 +332,8 @@ export interface ChatComposerHandle {
 interface ChatComposerProps {
   composerDraftTarget: ScopedThreadRef | DraftId;
   environmentId: EnvironmentId;
+  /** The application the conversation's Mate is placed in: where the Draft it is aimed at is read. */
+  mateAppId?: string | undefined;
   routeKind: "server" | "draft";
   routeThreadRef: ScopedThreadRef;
   draftId: DraftId | null;
@@ -525,6 +528,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const {
     composerDraftTarget,
     environmentId,
+    mateAppId,
     routeKind,
     routeThreadRef,
     draftId,
@@ -664,7 +668,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const syncComposerDraftPersistedAttachments = useComposerDraftStore(
     (store) => store.syncPersistedAttachments,
   );
-  const getComposerDraft = useComposerDraftStore((store) => store.getComposerDraft);
+  const { getComposerDraft, getComposerAim, clearComposerAim } = useComposerDraftStore.getState();
 
   useEffect(() => {
     for (const image of composerImages) {
@@ -2459,6 +2463,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         setHeldSend(null);
         return true;
       }
+      // Then it clears the composer's aim at a Draft; the words stay.
+      if (!menuIsActive && getComposerAim(composerDraftTarget) !== undefined) {
+        clearComposerAim(composerDraftTarget);
+        return true;
+      }
       if (!menuIsActive) {
         // A menu closes first; then Esc takes a full-screen composer back.
         if (fullComposer !== "on") return false;
@@ -3253,6 +3262,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       className="mb-3"
                     />
                   )}
+
+                {isComposerCollapsedMobile || isComposerApprovalState ? null : (
+                  <ComposerAim
+                    draft={
+                      composerDraft.aim === undefined
+                        ? undefined
+                        : { repository: composerDraft.aim.repo, number: composerDraft.aim.number }
+                    }
+                    appId={mateAppId}
+                    onClear={() => clearComposerAim(composerDraftTarget)}
+                  />
+                )}
 
                 <div className="relative">
                   <ComposerVaultKeysContext value={vaultKeys}>

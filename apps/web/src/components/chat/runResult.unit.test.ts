@@ -145,7 +145,7 @@ it("CS20: A reader HQ offers a Draft's Accept who did not author it gets the Acc
   }).toMatchObject({ kind: "person", filled: [{ act: "accept-draft" }], waits: true });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |     .sort((a, b) => a.toward - b.toward); →     .sort(() => 0);
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |     .sort((a, b) => (a.toward ?? 0) - (b.toward ?? 0)) →     .sort(() => 0)
 it("CS31: A Draft's card in the conversation offers the reader the Accepts its sheet offers on the same HQ record, in the sheet's words, its main press the nearest stop (Accept) and Accept and merge under its ▾, whatever order HQ gives them; breaks: a reader whose mode merges by itself gets Accept and merge as the card's main press, sending work to main they meant only to check", () => {
   /** The Accepts Ada's card and her sheet offer on one HQ record: the card's main press first. */
   const offers = (answer: Parameters<typeof navigationStandingLiteral>[2]) => {
@@ -154,12 +154,11 @@ it("CS31: A Draft's card in the conversation offers the reader the Accepts its s
     if (work === undefined) throw new Error("no work card");
     const process = work.process;
     if (process === null) throw new Error("no moment");
-    const card =
-      changeCard(
-        process,
-        { person: work.reader, now: 0, clock: () => "15:19" },
-        { number: 32, app: "web", production: true, stage: false, again: false },
-      ).press?.destinations ?? [];
+    const card = changeCard(
+      process,
+      { person: work.reader, now: 0, clock: () => "15:19" },
+      { number: 32, app: "web", production: true },
+    ).presses.filter(({ act }) => act === "accept-draft" || act === "accept-merge");
     // The sheet accepts the Draft's described revision: HQ answers it on the detail record.
     const detail = {
       ...changeDetailLiteral(record),
@@ -190,6 +189,27 @@ it("CS31: A Draft's card in the conversation offers the reader the Accepts its s
     stepByStep: ["accept-draft", "accept-merge"],
     mergesByItself: ["accept-draft", "accept-merge"],
     sameWords: true,
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   const failed = step.tone === "failed" && step.cell !== "D7"; →   const failed = step.tone === "failed";
+it("CS32: A Draft whose rule stopped its automatic Accept is no failed check: its card says the rule stopped it and keeps the Accept HQ offers the reader, with Let it try again; breaks: the card says the check failed and offers only to ask its Mate to fix it", () => {
+  const record = {
+    ...navigationStandingLiteral(33, "Rule stop", standingLiterals.ruleStoppedWithResume),
+    authorUserId: "ada",
+  };
+  const work = chatStandingRow(record, "app", reader)?.change?.work;
+  if (work === undefined) throw new Error("no work card");
+  const process = work.process;
+  if (process === null) throw new Error("no moment");
+  const card = changeCard(
+    process,
+    { person: work.reader, now: 0, clock: () => "15:19" },
+    { number: 33, app: "web", production: true },
+  );
+  expect({ line: card.line, presses: card.presses.map(({ act }) => act) }).toEqual({
+    line: { said: "Its rule stopped the automatic Accept." },
+    presses: ["accept-draft", "try-again", "ask-to-change"],
   });
 });
 

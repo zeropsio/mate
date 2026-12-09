@@ -345,9 +345,11 @@ export function TaskSheet({
           <TaskFolds
             brief={briefEditor}
             briefFold={briefFold}
-            history={history}
-            historyCount={row.history.length}
-            historyFold={historyFold}
+            history={
+              history === null
+                ? undefined
+                : { moments: history, count: row.history.length, fold: historyFold }
+            }
             pieces={pieces}
             piecesFold={piecesFold}
             related={related}
@@ -363,25 +365,27 @@ type TaskPiece = Pick<ProcessPiece, "id" | "title" | "builder">;
 
 const NO_PIECES: ReadonlyArray<TaskPiece> = [];
 
-/** A task's own folds under its work's: Pieces (its crew's), Brief and History. */
+/** A task's own folds under its work's: Pieces (its crew's), Brief and, where given, History. */
 export function TaskFolds({
   pieces,
   brief,
   related,
   history,
-  historyCount,
   piecesFold,
   briefFold,
-  historyFold,
 }: {
   readonly pieces: ReadonlyArray<TaskPiece>;
   readonly brief: ReactNode;
   readonly related: ReactNode;
-  readonly history: ReactNode;
-  readonly historyCount: number;
+  readonly history?:
+    | {
+        readonly moments: ReactNode;
+        readonly count: number;
+        readonly fold: ReturnType<typeof useReviewFold>;
+      }
+    | undefined;
   readonly piecesFold: ReturnType<typeof useReviewFold>;
   readonly briefFold: ReturnType<typeof useReviewFold>;
-  readonly historyFold: ReturnType<typeof useReviewFold>;
 }) {
   return (
     <>
@@ -408,9 +412,9 @@ export function TaskFolds({
           {related}
         </ReviewSection>
       )}
-      {history === null ? null : (
-        <ReviewSection count={String(historyCount)} fold={historyFold} title="History">
-          {history}
+      {history === undefined ? null : (
+        <ReviewSection count={String(history.count)} fold={history.fold} title="History">
+          {history.moments}
         </ReviewSection>
       )}
     </>
@@ -447,8 +451,8 @@ function taskHistory(row: BoardRow): ReactNode {
 
 /**
  * A task's folds where its sheet is its change's (`ZeropsChangeReview`'s `task`): its crew's
- * pieces where its host knows them, its brief and what it needs, then its history, after the
- * change's own.
+ * pieces where its host knows them, then its brief and what it needs, after the change's own. No
+ * History: the change's steps list what happened to it.
  */
 export function TaskWorkFolds({
   row,
@@ -463,16 +467,12 @@ export function TaskWorkFolds({
 }) {
   const piecesFold = useReviewFold();
   const briefFold = useReviewFold();
-  const historyFold = useReviewFold();
   return (
     <TaskFolds
       pieces={pieces}
       piecesFold={piecesFold}
       brief={row.brief === null ? null : <TaskBrief surface={false} text={row.brief} />}
       briefFold={briefFold}
-      history={taskHistory(row)}
-      historyCount={row.history.length}
-      historyFold={historyFold}
       related={taskRelated(row, board, rows)}
     />
   );

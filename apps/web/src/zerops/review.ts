@@ -69,6 +69,30 @@ export function useOpenReview(): OpenReview {
   return useContext(ReviewContext);
 }
 
+/** A change by its application, repository and number. */
+interface ReviewedChange {
+  readonly groupId: string;
+  readonly repository: string;
+  readonly number: number;
+}
+
+/**
+ * The change the open review shows; none while it is closed or shows another kind. Its provider
+ * owns it.
+ */
+export const ShownChangeContext = createContext<ReviewedChange | null>(null);
+
+/** Whether the open review shows this change: its card stands picked meanwhile. */
+export function useReviewShowsChange(change: ReviewedChange): boolean {
+  const shown = useContext(ShownChangeContext);
+  return (
+    shown !== null &&
+    shown.groupId === change.groupId &&
+    shown.repository === change.repository &&
+    shown.number === change.number
+  );
+}
+
 /**
  * The changes reviewed together in the open review, where it was opened on several: where the
  * person stands, a step to another queued change, and what the person did to one here.

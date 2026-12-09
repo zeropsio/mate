@@ -10,20 +10,17 @@ import { FloatingAction } from "../ui/floating-action";
 export function ScrollToEndButton({
   showScrollToBottom,
   composerOverlayHeight,
-  clearBand = 0,
   onJumpToLatest,
 }: {
   showScrollToBottom: boolean;
   composerOverlayHeight: number;
-  /** The band kept clear above the composer (`CONVERSATION_END_BAND`): it stands over it, never on what it holds. */
-  clearBand?: number;
   onJumpToLatest: () => void;
 }) {
   return (
     <div
       className="pointer-events-none absolute z-30 flex justify-center py-2"
       style={{
-        bottom: composerOverlayHeight + clearBand + 4,
+        bottom: composerOverlayHeight + 4,
         left: "min(calc(50% + 24rem + 0.75rem), calc(100% - 3rem))",
       }}
     >

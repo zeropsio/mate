@@ -690,6 +690,7 @@ const WRITE_ACTS: Partial<Record<ProcessAct, string>> = {
   "accept-merge": "accept-merge",
   merge: "merge",
   "stop-check": "stop",
+  "try-again": "try-again",
 };
 
 /**

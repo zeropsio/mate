@@ -16,7 +16,6 @@ import { useProposalDecisions } from "~/zerops/proposalRecord";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 
 import { AskCard, AskFooter } from "../ask/AskCard";
-import { AskCardSighted } from "../ask/askReveal";
 import { ConversationWatchContext } from "../chat/conversationWatch";
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
@@ -174,16 +173,14 @@ export function McpPanel(props: {
                     : (mateName ?? MATE_WORD) + " proposes it",
               card: (
                 <ConversationWatchContext value={!props.writable}>
-                  <AskCardSighted value={false}>
-                    <McpProposalCardContainer
-                      disabled={offline || state.error !== null}
-                      driver={conversation.driver}
-                      environmentId={props.environmentId}
-                      inTools
-                      proposal={proposal}
-                      threadId={conversation.threadId}
-                    />
-                  </AskCardSighted>
+                  <McpProposalCardContainer
+                    disabled={offline || state.error !== null}
+                    driver={conversation.driver}
+                    environmentId={props.environmentId}
+                    inTools
+                    proposal={proposal}
+                    threadId={conversation.threadId}
+                  />
                 </ConversationWatchContext>
               ),
             },
@@ -1071,7 +1068,13 @@ function McpAddCard(props: {
         footer={
           <AskFooter
             also={
-              <Button disabled={pending} onClick={props.onClose} size="md" variant="ghost">
+              <Button
+                className="@max-md:basis-full"
+                disabled={pending}
+                onClick={props.onClose}
+                size="md"
+                variant="ghost"
+              >
                 {MCP_WORDS.cancel}
               </Button>
             }
@@ -1089,6 +1092,7 @@ function McpAddCard(props: {
         kind="mcp-add"
         state={pending ? "working" : "waiting"}
         title={MCP_WORDS.addTitle(props.mate)}
+        waits={false}
         where={{ scope: "mate", detail: null }}
       >
         <Text render={<p />} variant="note">

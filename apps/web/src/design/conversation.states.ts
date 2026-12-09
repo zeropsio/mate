@@ -20,8 +20,6 @@ export default {
     { id: "asks-open", label: "An ask still open under the answer beside answered ones" },
     { id: "asks-watched", label: "A watcher reading what became of the turn's asks" },
     { id: "answer-pictures", label: "A Mate's answer with two screenshots, side by side" },
-    { id: "reveal-far", label: "Needs you goes to a Draft ending a tall turn far up" },
-    { id: "reveal-near", label: "Needs you goes to a Draft ending a tall turn near the end" },
     ...helpers,
   ],
 } as const;

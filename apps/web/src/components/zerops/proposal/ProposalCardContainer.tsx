@@ -164,7 +164,6 @@ export function ProposalCardContainer({
   if (proposal.kind === "mcp.add") {
     return (
       <McpProposalCardContainer
-        askedAt={operation.anchorAt}
         driver={driver}
         environmentId={environmentId}
         proposal={proposal}

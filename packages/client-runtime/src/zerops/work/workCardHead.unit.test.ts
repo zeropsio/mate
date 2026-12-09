@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import type { ProcessMate, ProcessPerson, WorkProcess } from "./processSteps.ts";
-import { foldedWork, workCardHead, type WorkCardInput } from "./workCard.ts";
+import { workCardHead, type WorkCardInput } from "./workCard.ts";
 
 const dana: ProcessPerson = { id: "dana", name: "Dana" };
 const lark: ProcessMate = { id: "lark", name: "Lark", tint: "violet" };
@@ -47,31 +47,16 @@ const checked: WorkProcess = {
 };
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |   const line = chat || card.draft !== undefined ? at : undefined; →   const line = chat ? at : undefined;
-it("WSA143: A numbered change in a task's chapter has a ladder when open and a phase mark when folded. The folded row names the failure beside its recovery press", () => {
+it("WSA143: A numbered change in a task's chapter has a ladder when open, naming a failure on its line", () => {
   const card = (process: WorkProcess): WorkCardInput => ({
     place: "chapter",
     title: "Sort the guestbook's entries newest first",
     draft: 9,
     process,
   });
-  const said = (process: WorkProcess) => {
-    const folded = foldedWork(card(process), reader);
-    return {
-      open: workCardHead(card(process), reader).line?.word,
-      folded: { phase: folded.stopName, word: folded.word, tone: folded.tone },
-      press: folded.end.kind === "press" ? folded.end.press.act : undefined,
-    };
-  };
+  const said = (process: WorkProcess) => workCardHead(card(process), reader).line?.word;
   expect({ broken: said(broken), checked: said(checked) }).toEqual({
-    broken: {
-      open: "No longer builds on main",
-      folded: { phase: "In review", word: "No longer builds on main", tone: "failed" },
-      press: "ask-to-fix",
-    },
-    checked: {
-      open: "Ready to merge",
-      folded: { phase: "In review", word: undefined, tone: "own" },
-      press: "merge",
-    },
+    broken: "No longer builds on main",
+    checked: "Ready to merge",
   });
 });

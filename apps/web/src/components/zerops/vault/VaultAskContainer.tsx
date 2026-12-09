@@ -1,7 +1,6 @@
 /**
  * A value the Mate asked the person for: its card in the conversation where the Mate's
- * `zerops_env action=request` call stands, answered there; the indicator above the composer counts
- * it while it waits. It reads the engine's record of the ask (open, saved, declined: who and when)
+ * `zerops_env action=request` call stands, answered there. It reads the engine's record of the ask (open, saved, declined: who and when)
  * and its project's vault, held while the card is drawn so it reads with the Vault panel closed. Save to vault writes the value as the person's vault write, then answers the ask saved
  * (only the outcome reaches the engine); Not now answers it declined. A secret asked for in the
  * application's stage or production (`zerops_propose_env secret=true`) is the same ask in that

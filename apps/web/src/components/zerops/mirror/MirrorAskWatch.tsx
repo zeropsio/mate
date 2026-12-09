@@ -1,13 +1,10 @@
 /**
  * The conversation's watch over its open mirror asks, drawn or not: their cards may stand far
  * above the end, unmounted by the list. HQ showing an asked repository's remote — set from the
- * card, the project's page or anywhere else — tells the engine connected, once per request. Every
- * ask still waiting on the person counts in the indicator above the composer. Back from GitHub's install
- * page for an asked repository, the conversation shows that ask's card, whose picker marks what
+ * card, the project's page or anywhere else — tells the engine connected, once per request. Back
+ * from GitHub's install page for an asked repository, the conversation shows that ask's card, whose picker marks what
  * the trip added. Draws nothing itself.
  */
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -16,7 +13,7 @@ import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { useMateRow } from "~/zerops/useMateRow";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useKnownMate } from "~/zerops/useZeropsMates";
-import { offerAsk, showAskInConversation, withdrawAsk } from "../../ask/askReveal";
+import { showAskInConversation } from "../../ask/askReveal";
 import { rememberSeen, SEEN_PARAM } from "../github/githubConnect.logic";
 import { mirrorDeclinePending, useTellMirror } from "./mirrorAnswers";
 import {
@@ -61,34 +58,6 @@ function Watch({
       void tell(ask.requestId, { outcome: "connected", url: remote }, true);
     }
   }, [open, repos, tell]);
-
-  // Every ask HQ shows no remote for waits on the person: the indicator counts it.
-  const threadKey = scopedThreadKey(threadRef);
-  const waiting = useMemo(
-    () => open.filter((ask) => mirrorRemote(ask.repo, repos) === null),
-    [open, repos],
-  );
-  const offered = useRef<ReadonlyArray<string>>([]);
-  useEffect(() => {
-    const keys = waiting.map((ask) => ask.requestId);
-    for (const key of offered.current) if (!keys.includes(key)) withdrawAsk(threadKey, key);
-    offered.current = keys;
-    for (const ask of waiting)
-      offerAsk(threadKey, {
-        key: ask.requestId,
-        anchor: ask.requestId,
-        title: ask.repo,
-        need: NEED_WORDS.connect,
-        since: ask.askedAt,
-      });
-  }, [threadKey, waiting]);
-  useEffect(
-    () => () => {
-      for (const key of offered.current) withdrawAsk(threadKey, key);
-      offered.current = [];
-    },
-    [threadKey],
-  );
 
   // Back from GitHub's install page, the asked repository's card is shown, once.
   const [returned] = useState(() => {

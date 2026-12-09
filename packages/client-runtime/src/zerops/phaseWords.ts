@@ -27,12 +27,6 @@ export const showsWorkNumber = (phase: WorkStop | null): boolean => phase !== nu
 export const NEEDS_YOU_WORD = "Needs you";
 export const READY_TO_ACCEPT_WORD = "ready to accept";
 
-/** The indicator above the composer: what its press does, and how a reader hears its count. */
-export const WAITING_CARDS_WORDS = {
-  opens: "Lists what waits on you in this conversation.",
-  said: (count: number) => `${NEEDS_YOU_WORD}: ${String(count)}`,
-} as const;
-
 /** The stop a place's work stands at, the one place-to-stop rule every surface reads. */
 export const PLACE_STOP = {
   draft: 1,
@@ -164,8 +158,6 @@ export const WORK_CARD_WORDS = {
   change: (draft: number) => `Change #${String(draft)}`,
   /** The card's ··· menu. */
   menu: "More",
-  /** What "Ask <Mate> to change it" writes into the composer, naming the work, for the person to go on. */
-  askAbout: (draft: number, title: string) => `Draft #${String(draft)}, “${title}”: `,
   /** What "Open a Draft" sends the Mate of work no Draft holds yet. */
   openDraftAsk: (title: string) => `Open a Draft of “${title}”.`,
   /** The quiet line of work the Mate stopped on with no Draft: what its copy holds, then where. */
@@ -227,7 +219,6 @@ export const NEED_WORDS = {
   releaseAgain: "Release again",
   signIn: "Sign in",
   add: "Add",
-  connect: "Connect",
   putOnBoard: "Put on board",
 } as const;
 

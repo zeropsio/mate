@@ -296,16 +296,17 @@ export function isQueuedMessageDue(input: {
  */
 export function queuedSendAttemptIds(input: {
   readonly given: ComposerSendIds | undefined;
-  readonly stored: ComposerSendIds | undefined;
+  /**
+   * The queued message: the ids its interrupted attempt went with, and a page's ask and what it
+   * was written about, which its ids carry whichever they are.
+   */
+  readonly message: Pick<QueuedComposerMessage, "sendIds" | "fromPanel" | "about">;
   readonly mint: () => ComposerSendIds;
-  /** The message is a page's ask: the ids say so, whichever they are. */
-  readonly fromPanel?: boolean;
-  /** What a page wrote it about: the ids carry it, whichever they are. */
-  readonly about?: MessageAbout | undefined;
 }): ComposerSendIds {
-  const ids = input.given ?? input.stored ?? input.mint();
-  const asked = input.fromPanel === true ? { ...ids, fromPanel: true as const } : ids;
-  return input.about === undefined ? asked : { ...asked, about: input.about };
+  const { sendIds, fromPanel, about } = input.message;
+  const ids = input.given ?? sendIds ?? input.mint();
+  const asked = fromPanel === true ? { ...ids, fromPanel: true as const } : ids;
+  return about === undefined ? asked : { ...asked, about };
 }
 
 /** What a queued bubble says, and what its ↑ does. */

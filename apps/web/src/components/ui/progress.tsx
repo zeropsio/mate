@@ -58,6 +58,8 @@ function Progress({
   className,
   label,
   renderSurface,
+  size = "md",
+  glyph = true,
 }: {
   /** Each step's words while it runs: "Deploying HQ". */
   readonly steps: readonly string[];
@@ -85,6 +87,13 @@ function Progress({
   readonly label: string;
   /** Places the meter with the surface accompanying the progress row. */
   readonly renderSurface?: ((meter: ReactElement) => ReactNode) | undefined;
+  /**
+   * `md` a row of its own; `sm` inside a line of text (a card's check): its glyph, words and clock
+   * at the line's size, the row no taller than the line, the meter close under it.
+   */
+  readonly size?: "md" | "sm";
+  /** Its state's mark before its words; none where the row stands in a list whose marks say it. */
+  readonly glyph?: boolean | undefined;
 }) {
   const state: ProgressState = view.state;
   // A step once reached stays reached: an input that lags behind never takes the row back.
@@ -127,36 +136,46 @@ function Progress({
   );
   return (
     <div
-      className={cn("flex min-w-0 flex-col", attached ? "gap-4 sm:gap-5" : "gap-2", className)}
+      className={cn(
+        "flex min-w-0 flex-col",
+        attached ? "gap-4 sm:gap-5" : size === "sm" ? "gap-1.5" : "gap-2",
+        className,
+      )}
       data-progress-state={state}
       data-slot="progress"
     >
       <div
         className={cn(
           "flex min-w-0 items-center gap-2",
-          attached ? "min-h-5 justify-center px-5" : "min-h-7",
+          attached ? "min-h-5 justify-center px-5" : size === "sm" ? "min-h-5" : "min-h-7",
         )}
       >
         <span
           aria-hidden="true"
+          hidden={!glyph}
           className={cn(
-            "flex size-4 shrink-0 items-center justify-center",
+            "flex shrink-0 items-center justify-center *:size-full",
+            size === "sm" ? "size-3.5" : "size-4",
             state === "running" && "text-primary",
             state === "done" && "text-success",
             state === "failed" && "text-status-failed-text",
           )}
         >
           {state === "done" ? (
-            <CheckIcon className="size-4" />
+            <CheckIcon />
           ) : state === "failed" ? (
-            <CircleAlertIcon className="size-4" />
+            <CircleAlertIcon />
           ) : (
-            <CircleDashedIcon className="size-4" />
+            <CircleDashedIcon />
           )}
         </span>
         <span
           aria-live="polite"
-          className={cn("min-w-0 text-body text-foreground", !attached && "flex-1")}
+          className={cn(
+            "min-w-0 text-foreground",
+            size === "sm" ? "text-line" : "text-body",
+            !attached && "flex-1",
+          )}
           data-slot="progress-words"
           role={state === "failed" ? "alert" : "status"}
         >
@@ -165,7 +184,8 @@ function Progress({
         {time === "" ? null : (
           <span
             className={cn(
-              "shrink-0 text-caption tabular-nums",
+              "shrink-0 tabular-nums",
+              size === "sm" ? "text-line" : "text-caption",
               clock.overrun ? "text-foreground" : "text-muted-foreground",
             )}
             data-slot="progress-time"

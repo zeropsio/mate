@@ -20,9 +20,6 @@ import type { OrchestrationThreadActivity } from "@t3tools/contracts";
 import { type SecretRecipe, readSecretRecipe, secretRecipeWords } from "./secretGenerate";
 import { mateOnlyWords, mateVaultName } from "./vault.logic";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
-import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-
-import type { ConversationAsk } from "../../chat/conversationCards.logic";
 
 import {
   type AskState,
@@ -295,26 +292,6 @@ export function vaultAskRestartWords(restart: ReadonlyArray<VaultAskRestart>): s
 export function vaultAskAnchor(ask: Pick<VaultAsk, "key" | "scope" | "environment">): string {
   const vault = ask.scope.kind === "shared" ? "" : ask.scope.hostname;
   return `vault:${ask.environment?.projectId ?? ""}:${vault}:${ask.key}`;
-}
-
-/** The asks the engine keeps open in the conversation, in the order asked: each waits on its card. */
-export function vaultAsksOpen(
-  activities: ReadonlyArray<OrchestrationThreadActivity> | undefined,
-): ReadonlyArray<ConversationAsk> {
-  return (activities ?? []).flatMap((activity) => {
-    if (activity.kind !== VAULT_ASK_ACTIVITY_KIND) return [];
-    const payload = activity.payload as VaultAskActivityPayload;
-    if (payload.state !== "open") return [];
-    return [
-      {
-        key: payload.requestId,
-        anchor: vaultAskAnchor(payload),
-        title: vaultAskLabel({ key: payload.key, label: payload.label ?? null }),
-        need: NEED_WORDS.add,
-        since: activity.createdAt,
-      },
-    ];
-  });
 }
 
 // ---------------------------------------------------------------------------

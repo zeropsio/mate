@@ -1,36 +1,34 @@
 /**
- * A change's card under the newest Mate answer that changed it (`changeCard`). Its moment sets its
- * size: the whole card where the reader is on turn (a first version to see, a check that passed or
- * failed), one row while they tune it or it runs by itself, a receipt once live; a row or a receipt
- * opens to the whole card by hand. The whole card: its token's mark (`ChangeMark`: its stop's glyph
- * and `#N` in its ink, as the reply and the side panel wear it) and its title, the picture of its site (named inside its frame by which site it is, opening it beside the chat),
- * its path forward (stops behind shrink to a dot), the one line that says where it stands, its one
- * main press with ▾ for how far it goes, and the quiet words of what may follow a merge. Hovering a
- * destination only paints: the stops it moves through stand in one band, an arrow draws to its
- * last, and its sentence takes the line's place, so nothing on the card moves. What a press does
- * is the caller's.
+ * A change's card under its Mate's answer (`changeCard`): `#N` that opens its detail
+ * (the one place the card names its number; a dashed `#–` before its Mate saves it), its title,
+ * minimise and ···; its path, In progress · In review · Merged · Live, each stop's phase in a
+ * tooltip; the line under the path, a failure's cause first, its Mate's face leading what it does
+ * while it works; the Draft it includes or waits on, which opens it; its presses, each saying in a
+ * tooltip what it does while hovering (or, on a phone, long-pressing) Accept or Merge draws an arrow
+ * from where the card stands to where the press takes it, the stops it moves through in one tinted
+ * band; and its check running in the card at the line's size. No picture: one rarely stands for
+ * the work, and a Draft has no site of its own to open. A hover only paints: nothing on the card
+ * moves or changes size.
+ * Minimised, it is one row. What a press does is the caller's.
  */
 import {
   CHANGE_CARD_WORDS,
   changeCard,
-  type ChangeCardDestination,
   type ChangeCardFacts,
   type ChangeCardModel,
-  type ChangeCardOffer,
   type ChangeCardPress,
-  type ChangeCardSize,
+  type ChangeCardRelation,
+  type ChangeCardWords,
   type PathStop,
   type PhaseTip,
 } from "@t3tools/client-runtime/zerops/work/changeCard";
-import type { ChangeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
 import type {
   ProcessAct,
+  ProcessMate,
   ProcessReader,
   WorkProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { PLACE_WORDS, STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
-  ArrowUpRightIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronsDownUpIcon,
@@ -42,6 +40,7 @@ import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { Chip } from "~/components/ui/chip";
 import { Dot } from "~/components/ui/dot";
 import { Group } from "~/components/ui/group";
 import {
@@ -53,150 +52,300 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "~/components/ui/menu";
-import { PictureFrame } from "~/components/ui/picture-frame";
-import { StopGlyph, stopInk, type StopIndex } from "~/components/ui/stops";
+import { Progress } from "~/components/ui/progress";
+import { StopGlyph, type StopGlyphTone, type StopIndex } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
-import { ADDRESS_LINK_WORDS } from "../addresses/AddressLink";
-import { ChangeMark } from "../ChangeToken";
+import { MateFace } from "../primitives";
 
 /** How long a finger rests on a press before it shows where the press takes the card. */
 const LONG_PRESS_MS = 450;
-
-export interface ChangeCardSite {
-  readonly url: string;
-  /** Opens the site in the side panel. */
-  readonly onOpen?: (() => void) | undefined;
-}
-
-/** The change's two sites; the card's moment says which its picture shows (`shows`). */
-export interface ChangeCardSites {
-  readonly draft?: ChangeCardSite | undefined;
-  readonly preview?: ChangeCardSite | undefined;
-  /** Its addresses are still being read: the frame waits. Read and absent, no picture. */
-  readonly reading?: boolean | undefined;
-}
-
-/** The site the picture shows, or `reading` while its address is still read. */
-type ShownSite = ChangeCardSite | "reading" | undefined;
 
 export interface ChangeCardProps {
   /** The moment it stands at (`changeWorkProcess`), for whom, with what its application offers. */
   readonly process: WorkProcess;
   readonly reader: ProcessReader;
   readonly facts: ChangeCardFacts;
-  /** Its token's face (`useChangeTokenFace`): the reply, the side panel and the card wear one. */
-  readonly face: ChangeTokenFace;
+  /** Its Draft's number; none before its Mate saves it. */
+  readonly number: number | undefined;
   readonly title: string;
-  readonly sites: ChangeCardSites;
+  readonly minimised: boolean;
+  readonly onMinimised: (minimised: boolean) => void;
   /** Opens the change's detail. */
   readonly onOpen: () => void;
   readonly onPress: (act: ProcessAct) => void;
   readonly onStop?: (() => void) | undefined;
-  readonly onOffer: (act: ChangeCardOffer["act"]) => void;
   readonly onCopyLink?: (() => void) | undefined;
-  /** Drop, where HQ offers it the reader. */
+  /** Close, where HQ offers it the reader. */
   readonly onClose?: (() => void) | undefined;
+  /** Opens a Draft it includes or waits on, by its number. */
+  readonly onRelated?: ((number: number) => void) | undefined;
   /** A press under way: its stop breathes and the presses wait. */
   readonly pressing?: boolean | undefined;
   /** HQ asks the reader for its next step: the stop it stands at wears their mark. */
   readonly waits?: boolean | undefined;
+  /**
+   * Its side panel is open, or a message is aimed at it: it stands on the picked ground, and folded
+   * it carries no press (the panel holds them).
+   */
+  readonly picked?: boolean | undefined;
+  /** The caller's clock, for a still picture of a run. */
+  readonly nowMs?: number | undefined;
 }
 
-type DrawnProps = Omit<ChangeCardProps, "process" | "reader" | "facts" | "sites"> & {
+const glyphTone = (tone: ChangeCardModel["tone"]): StopGlyphTone =>
+  tone === "failed" ? "failed" : "own";
+
+/** The card's answer at its moment (`changeCard`): the card and its sheet each read this one. */
+function useChangeCard(
+  process: WorkProcess,
+  reader: ProcessReader,
+  facts: ChangeCardFacts,
+): ChangeCardModel {
+  return useMemo(() => changeCard(process, reader, facts), [facts, process, reader]);
+}
+
+export function ChangeCard({ process, reader, facts, ...props }: ChangeCardProps) {
+  const model = useChangeCard(process, reader, facts);
+  return props.minimised ? (
+    <MinimisedCard {...props} mate={process.mate} model={model} />
+  ) : (
+    <OpenCard {...props} mate={process.mate} model={model} />
+  );
+}
+
+type DrawnProps = Omit<ChangeCardProps, "process" | "reader" | "facts"> & {
   readonly model: ChangeCardModel;
-  readonly site: ShownSite;
+  readonly mate: ProcessMate;
 };
 
-export function ChangeCard({ process, reader, facts, sites, ...props }: ChangeCardProps) {
-  const model = useMemo(() => changeCard(process, reader, facts), [facts, process, reader]);
-  // The size the reader chose by hand for this moment: it holds until the card's moment moves on.
-  const [chosen, setChosen] = useState<
-    { readonly moment: ChangeCardModel["moment"]; readonly size: ChangeCardSize } | undefined
-  >(undefined);
-  const size: ChangeCardSize = chosen?.moment === model.moment ? chosen.size : model.size;
-  const choose = (next: ChangeCardSize) => () => setChosen({ moment: model.moment, size: next });
-  const shown = model.shows === "draft" ? sites.draft : sites.preview;
-  const site: ShownSite = shown ?? (sites.reading === true ? "reading" : undefined);
-  const drawn = { ...props, model, site };
-  if (size === "receipt") return <ReceiptCard {...drawn} onExpand={choose("full")} />;
-  if (size === "row") return <RowCard {...drawn} onExpand={choose("full")} />;
-  // Whole, it folds to its moment's own smaller size, a row where its moment draws it whole.
-  return <FullCard {...drawn} onCollapse={choose(model.size === "full" ? "row" : model.size)} />;
+/** Its number, a dashed `#–` until its Mate saves it. */
+function CardNumber({
+  number,
+  onOpen,
+}: {
+  readonly number: number | undefined;
+  readonly onOpen: () => void;
+}) {
+  return number === undefined ? (
+    <Chip form="unnumbered" muted>
+      {CHANGE_CARD_WORDS.unnumbered}
+    </Chip>
+  ) : (
+    <NumberChip number={number} onOpen={onOpen} />
+  );
 }
 
-/** The stop a path stop stands at, as a glyph's index (Backlog is 0). */
-const glyphStop = (stop: PathStop): StopIndex => (stop + 1) as StopIndex;
-
-/** Its token's mark, glyph and `#N` in its stop's ink (`ChangeMark`), which opens its detail. */
-function NumberHead({
-  face,
-  onOpen,
-  waits = false,
+/**
+ * A state's words in a line's own inks: a failure's cause first in the failed ink, then what
+ * happened or who is on it in the line's own, led by its Mate's face while it works.
+ */
+function CardWords({
+  words,
+  mate,
 }: {
-  readonly face: ChangeTokenFace;
-  readonly onOpen: () => void;
-  readonly waits?: boolean | undefined;
+  readonly words: ChangeCardWords;
+  readonly mate: ProcessMate;
 }) {
+  return (
+    <>
+      {words.cause === undefined ? null : (
+        <span className="text-status-failed-text">{words.cause}</span>
+      )}
+      {words.said === undefined ? null : (
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          {words.working === true ? (
+            <MateFace shape={mate.shape} size={16} state="working" tint={mate.tint} />
+          ) : null}
+          <span className="min-w-0 truncate">{words.said}</span>
+        </span>
+      )}
+    </>
+  );
+}
+
+/**
+ * The card folded to one row: its stop's glyph (breathing while someone works on it, the reader's
+ * mark where the step is theirs), its number, its title, its words short, and where the step is
+ * the reader's its one press, saying in a tooltip what it does. Picked, it has no press: the open
+ * panel holds them.
+ */
+function MinimisedCard({
+  model,
+  mate,
+  number,
+  title,
+  onMinimised,
+  onOpen,
+  onPress,
+  pressing = false,
+  waits,
+  picked = false,
+}: DrawnProps) {
+  const name = model.tips[model.at]?.name ?? "";
+  const press = picked ? undefined : model.rowPress;
+  return (
+    <Card data-change-card="minimised" picked={picked} variant="default">
+      <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:px-4">
+        <span
+          className={cn(
+            "flex shrink-0",
+            (model.pulse || pressing) && "animate-status-pulse motion-reduce:animate-none",
+          )}
+        >
+          <StopGlyph
+            label={name}
+            stop={(model.at + 1) as StopIndex}
+            tone={glyphTone(model.tone)}
+            waits={waits === true}
+          />
+        </span>
+        <CardNumber number={number} onOpen={onOpen} />
+        <Text className="min-w-0 flex-1" truncate variant="heading">
+          {title}
+        </Text>
+        {model.word === undefined ? null : (
+          <Text
+            className="hidden max-w-[45%] min-w-0 shrink-0 items-center gap-1.5 overflow-hidden sm:flex"
+            render={<div />}
+            variant="meta"
+          >
+            <CardWords mate={mate} words={model.word} />
+          </Text>
+        )}
+        {press === undefined ? null : (
+          <Tooltip disabled={press.tip === undefined}>
+            <TooltipTrigger
+              render={
+                <Button
+                  disabled={pressing}
+                  onClick={() => onPress(press.act)}
+                  size="xs"
+                  variant={press.look === "quiet" ? "ghost" : press.look}
+                />
+              }
+            >
+              {press.label}
+            </TooltipTrigger>
+            <TooltipPopup>{press.tip}</TooltipPopup>
+          </Tooltip>
+        )}
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                aria-label={CHANGE_CARD_WORDS.expand}
+                onClick={() => onMinimised(false)}
+                size="icon-sm"
+                variant="ghost"
+              />
+            }
+          >
+            <ChevronsUpDownIcon />
+          </TooltipTrigger>
+          <TooltipPopup>{CHANGE_CARD_WORDS.expand}</TooltipPopup>
+        </Tooltip>
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * The change's `#N`: on the card a press that opens its sheet; at the head of the sheet itself
+ * (`size="sheet"`), larger and pressing nothing.
+ */
+export function NumberChip({
+  number,
+  onOpen,
+  size = "card",
+}: {
+  readonly number: number;
+  readonly onOpen?: (() => void) | undefined;
+  readonly size?: PathSize;
+}) {
+  const chip = (
+    <Chip form="change" size={size === "sheet" ? "lg" : "md"}>{`#${String(number)}`}</Chip>
+  );
+  if (onOpen === undefined) return chip;
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <Button
-            aria-label={CHANGE_CARD_WORDS.open(face.number)}
+            aria-label={CHANGE_CARD_WORDS.open(number)}
             className="shrink-0"
             onClick={onOpen}
             variant="bare"
           />
         }
       >
-        <ChangeMark face={face} waits={waits} />
+        {chip}
       </TooltipTrigger>
-      <TooltipPopup>{CHANGE_CARD_WORDS.open(face.number)}</TooltipPopup>
+      <TooltipPopup>{CHANGE_CARD_WORDS.open(number)}</TooltipPopup>
     </Tooltip>
   );
 }
 
-function SizeToggle({ open, onToggle }: { readonly open: boolean; readonly onToggle: () => void }) {
-  const label = open ? CHANGE_CARD_WORDS.collapse : CHANGE_CARD_WORDS.expand;
+/** The Draft it includes or waits on, in main's relation words; each opens that Draft. */
+function RelationNote({
+  relation,
+  onRelated,
+}: {
+  readonly relation: ChangeCardRelation;
+  readonly onRelated: ChangeCardProps["onRelated"];
+}) {
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={<Button aria-label={label} onClick={onToggle} size="icon-sm" variant="ghost" />}
-      >
-        {open ? <ChevronsDownUpIcon /> : <ChevronsUpDownIcon />}
-      </TooltipTrigger>
-      <TooltipPopup>{label}</TooltipPopup>
-    </Tooltip>
+    <Text
+      className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1"
+      render={<div />}
+      variant="note"
+    >
+      <span>
+        {relation.kind === "includes" ? CHANGE_CARD_WORDS.includes : CHANGE_CARD_WORDS.builtOn}
+      </span>
+      {relation.drafts.map(({ number, title }) => (
+        <Button key={number} onClick={() => onRelated?.(number)} variant="bare">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Chip form="change">{`#${String(number)}`}</Chip>
+            {title === undefined ? null : (
+              <span className="min-w-0 truncate text-foreground">{title}</span>
+            )}
+          </span>
+        </Button>
+      ))}
+    </Text>
   );
 }
 
-function FullCard({
+function OpenCard({
   model,
-  face,
+  mate,
+  number,
   title,
-  site,
+  onMinimised,
   onOpen,
   onPress,
   onStop,
-  onOffer,
   onCopyLink,
   onClose,
+  onRelated,
   pressing = false,
+  nowMs,
   waits = false,
-  onCollapse,
-}: DrawnProps & { readonly onCollapse: () => void }) {
-  // The destination hovered or long-pressed: the band, the arrow and the line say where it goes.
-  const [hovered, setHovered] = useState<ChangeCardDestination | undefined>(undefined);
+  picked = false,
+}: DrawnProps) {
+  // The press hovered or long-pressed: the arrow and the band say where it takes the card.
+  const [hovered, setHovered] = useState<ChangeCardPress | undefined>(undefined);
   const shown = pressing ? undefined : hovered;
-  const pictured = site !== undefined;
-  const destinations = model.press?.destinations ?? [];
+  const run = model.run;
   return (
-    <Card className="@container" data-change-card={model.moment} variant="default">
+    <Card className="@container" data-change-card={model.at} picked={picked} variant="default">
       <div className="grid min-w-0 gap-3 px-3 py-3.5 sm:px-4">
-        <div className="flex min-w-0 items-center gap-2">
-          <NumberHead face={face} onOpen={onOpen} waits={waits} />
+        <div className="flex min-w-0 items-start gap-2">
+          <span className="flex h-6 items-center">
+            <CardNumber number={number} onOpen={onOpen} />
+          </span>
           <Text className="line-clamp-2 min-w-0 flex-1" render={<h3 />} variant="headline">
             {title}
             {model.crewName === undefined ? null : (
@@ -206,193 +355,160 @@ function FullCard({
               </>
             )}
           </Text>
-          <SizeToggle onToggle={onCollapse} open />
-          <CardMenu
-            number={face.number}
-            onClose={onClose}
-            onCopyLink={onCopyLink}
-            onOpen={onOpen}
-          />
-        </div>
-        <div
-          className={cn(
-            "grid min-w-0 gap-3",
-            pictured && "@lg:grid-cols-[240px_minmax(0,1fr)] @lg:gap-4",
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label={CHANGE_CARD_WORDS.minimise}
+                  onClick={() => onMinimised(true)}
+                  size="icon-sm"
+                  variant="ghost"
+                />
+              }
+            >
+              <ChevronsDownUpIcon />
+            </TooltipTrigger>
+            <TooltipPopup>{CHANGE_CARD_WORDS.minimise}</TooltipPopup>
+          </Tooltip>
+          {number === undefined ? null : (
+            <CardMenu number={number} onClose={onClose} onCopyLink={onCopyLink} />
           )}
-        >
-          {site === undefined ? null : <Picture model={model} site={site} />}
-          <div className="grid min-w-0 content-start gap-2.5">
-            <Path
-              at={model.at}
-              failed={model.failed}
-              pulse={model.pulse || pressing}
-              tips={model.tips}
-              toward={shown?.toward ?? model.playing}
-              waits={waits}
-            />
-            {/* The line and each destination's sentence share one cell, sized for the longest: a
-                hover only cross-fades them, so the presses under it never move. */}
-            <div className="grid min-h-5">
-              <LineLayer shown={shown === undefined}>
-                <Text variant={model.failed ? "error" : "remark"}>{model.line}</Text>
-              </LineLayer>
-              {destinations.map((destination) => (
-                <LineLayer key={destination.act} shown={shown?.act === destination.act}>
-                  <Text variant="remark">{destination.leads}</Text>
-                </LineLayer>
-              ))}
+        </div>
+        <div className="grid min-w-0 content-start gap-2.5">
+          <Path
+            at={model.at}
+            pulse={model.pulse || pressing}
+            tips={model.tips}
+            tone={model.tone}
+            toward={shown?.toward}
+            waits={waits}
+          />
+          {model.line === undefined || run !== undefined ? null : (
+            <Text
+              className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5"
+              render={<div />}
+              variant="remark"
+            >
+              <CardWords mate={mate} words={model.line} />
+            </Text>
+          )}
+          {model.relation === undefined ? null : (
+            <RelationNote onRelated={onRelated} relation={model.relation} />
+          )}
+          {run === undefined ? null : (
+            <div className="flex min-w-0 items-start gap-3">
+              <Progress
+                at={run.at}
+                className="min-w-0 flex-1"
+                identity={run.label}
+                label={run.label}
+                nowMs={nowMs}
+                size="sm"
+                startedAtMs={run.startedAt === undefined ? null : Date.parse(run.startedAt)}
+                steps={run.steps}
+              />
+              {onStop === undefined || !model.stoppable ? null : (
+                <Text className="flex min-h-5 items-center" render={<span />} variant="remark">
+                  <InlineButton onClick={onStop} tone="muted">
+                    <SquareIcon /> {CHANGE_CARD_WORDS.stop}
+                  </InlineButton>
+                </Text>
+              )}
             </div>
-            <Presses
-              model={model}
-              number={face.number}
-              onHover={setHovered}
-              onPress={onPress}
-              onStop={onStop}
-              pressing={pressing}
-              size="sm"
-            />
-            {model.offers.length === 0 ? null : <Offers offers={model.offers} onOffer={onOffer} />}
-          </div>
+          )}
+          {model.presses.length === 0 ? null : (
+            <div className="flex flex-wrap gap-2">
+              <CardPresses
+                at={model.at}
+                names={model.tips.map((tip) => tip.name)}
+                disabled={pressing}
+                number={number}
+                onHover={setHovered}
+                onPress={onPress}
+                presses={model.presses}
+              />
+            </div>
+          )}
         </div>
       </div>
     </Card>
   );
 }
 
-/** The main press with how far it goes, Stop beside a running check, then the quiet presses. */
-function Presses({
-  model,
+function CardMenu({
   number,
-  pressing,
-  onHover,
-  onPress,
-  onStop,
-  size,
+  onCopyLink,
+  onClose,
 }: {
-  readonly model: ChangeCardModel;
   readonly number: number;
-  readonly pressing: boolean;
-  readonly onHover: (destination: ChangeCardDestination | undefined) => void;
-  readonly onPress: (act: ProcessAct) => void;
-  readonly onStop: (() => void) | undefined;
-  readonly size: "sm" | "xs";
+  readonly onCopyLink?: (() => void) | undefined;
+  readonly onClose?: (() => void) | undefined;
 }) {
-  const stop = model.stoppable && onStop !== undefined;
-  if (model.press === undefined && !stop && model.quiet.length === 0) return null;
+  if (onCopyLink === undefined && onClose === undefined) return null;
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2">
-      {model.quiet
-        .filter((quiet) => quiet.primary === true)
-        .map((quiet) => (
-          <Button
-            disabled={pressing}
-            key={quiet.act}
-            onClick={() => onPress(quiet.act)}
-            size={size}
-            variant="primary"
-          >
-            {quiet.label}
-          </Button>
-        ))}
-      {model.press === undefined ? null : (
-        <HowFar
-          disabled={pressing}
-          number={number}
-          onHover={onHover}
-          onPress={onPress}
-          press={model.press}
-          size={size}
-        />
-      )}
-      {stop ? (
-        <Button onClick={onStop} size={size} variant="ghost-muted">
-          <SquareIcon /> {CHANGE_CARD_WORDS.stop}
-        </Button>
-      ) : null}
-      {model.quiet
-        .filter((quiet) => quiet.primary !== true)
-        .map((quiet) => (
-          <Button key={quiet.act} onClick={() => onPress(quiet.act)} size={size} variant="ghost">
-            {quiet.label}
-          </Button>
-        ))}
-    </div>
+    <Menu modal={false}>
+      <MenuTrigger
+        render={<Button aria-label={CHANGE_CARD_WORDS.more} size="icon-sm" variant="ghost" />}
+      >
+        <EllipsisIcon aria-hidden="true" />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        {onCopyLink === undefined ? null : (
+          <MenuItem onClick={onCopyLink}>{CHANGE_CARD_WORDS.copyLink}</MenuItem>
+        )}
+        {onCopyLink === undefined || onClose === undefined ? null : <MenuSeparator />}
+        {onClose === undefined ? null : (
+          <MenuItem onClick={onClose}>{CHANGE_CARD_WORDS.close(number)}</MenuItem>
+        )}
+      </MenuPopup>
+    </Menu>
   );
 }
 
 /**
- * One press that moves the card one stop on and, where HQ offers farther, ▾ with every destination:
- * each its own small path and the sentence of what it does. It never remembers a farther choice.
+ * A press that shows, hovered, focused or long-pressed, where it takes the card; what it does is
+ * its tooltip.
  */
-function HowFar({
-  press,
+/**
+ * A card's presses in one row. Where it can go more than one stop on, the nearest leads and ▾
+ * lists every destination, each with its own small path and what it does; the rest follow.
+ */
+function CardPresses({
+  presses,
+  at,
+  names,
   number,
   disabled,
-  size,
   onHover,
   onPress,
 }: {
-  readonly press: ChangeCardPress;
-  readonly number: number;
+  readonly presses: ReadonlyArray<ChangeCardPress>;
+  readonly at: PathStop;
+  /** Each stop's name, in path order (the card's phase tips). */
+  readonly names: ReadonlyArray<string>;
+  readonly number: number | undefined;
   readonly disabled: boolean;
-  readonly size: "sm" | "xs";
-  readonly onHover: (destination: ChangeCardDestination | undefined) => void;
+  readonly onHover: (press: ChangeCardPress | undefined) => void;
   readonly onPress: (act: ProcessAct) => void;
 }) {
-  const [first, ...farther] = press.destinations;
-  const held = useRef<{ timer: number | undefined; shown: boolean }>({
-    timer: undefined,
-    shown: false,
-  });
-  if (first === undefined) return null;
-  const waiting = press.waits !== undefined;
-  const release = () => {
-    window.clearTimeout(held.current.timer);
-    held.current.timer = undefined;
-  };
-  const main = (
-    <Button
-      disabled={disabled || waiting}
-      onBlur={() => onHover(undefined)}
-      onClick={() => {
-        // A long press showed where it goes: lifting the finger is no press.
-        if (held.current.shown) {
-          held.current.shown = false;
-          return;
-        }
-        onHover(undefined);
-        onPress(first.act);
-      }}
-      onFocus={() => onHover(first)}
-      onPointerCancel={release}
-      onPointerDown={(event) => {
-        if (event.pointerType !== "touch") return;
-        held.current.shown = false;
-        held.current.timer = window.setTimeout(() => {
-          held.current.shown = true;
-          onHover(first);
-        }, LONG_PRESS_MS);
-      }}
-      onPointerEnter={(event) => {
-        if (event.pointerType === "mouse") onHover(first);
-      }}
-      onPointerLeave={(event) => {
-        release();
-        if (event.pointerType === "mouse") onHover(undefined);
-      }}
-      onPointerUp={release}
-      size={size}
-      variant="primary"
-    >
-      {first.label}
-    </Button>
+  const destinations = presses.filter((press) => press.toward !== undefined);
+  const [lead] = destinations;
+  const pathPress = (press: ChangeCardPress) => (
+    <PathPress
+      disabled={disabled}
+      key={press.act}
+      onHover={onHover}
+      onPress={onPress}
+      press={press}
+    />
   );
-  const group =
-    farther.length === 0 ? (
-      main
-    ) : (
-      <Group>
-        {main}
+  if (lead === undefined || destinations.length < 2 || number === undefined)
+    return presses.map(pathPress);
+  const howFar = CHANGE_CARD_WORDS.howFar(number);
+  return (
+    <>
+      <Group className="@max-md:flex-1">
+        {pathPress(lead)}
         <Menu
           modal={false}
           onOpenChange={(open) => {
@@ -401,20 +517,15 @@ function HowFar({
         >
           <MenuTrigger
             render={
-              <Button
-                aria-label={CHANGE_CARD_WORDS.howFar(number)}
-                disabled={disabled || waiting}
-                size={size === "sm" ? "icon-sm" : "icon-xs"}
-                variant="primary"
-              />
+              <Button aria-label={howFar} disabled={disabled} size="icon-md" variant="primary" />
             }
           >
             <ChevronDownIcon />
           </MenuTrigger>
           <MenuPopup align="start" className="w-96 max-w-[calc(100vw-2rem)]">
             <MenuGroup>
-              <MenuGroupLabel>{CHANGE_CARD_WORDS.howFar(number)}</MenuGroupLabel>
-              {press.destinations.map((destination) => (
+              <MenuGroupLabel>{howFar}</MenuGroupLabel>
+              {destinations.map((destination) => (
                 <MenuItem
                   className="items-start"
                   key={destination.act}
@@ -425,9 +536,11 @@ function HowFar({
                   <span className="grid w-full min-w-0 gap-1">
                     <span className="flex items-center justify-between gap-3">
                       <span className="font-medium">{destination.label}</span>
-                      <MiniPath from={first.toward - 1} toward={destination.toward} />
+                      <MiniPath at={at} names={names} toward={destination.toward ?? at} />
                     </span>
-                    <Text variant="note">{destination.leads}</Text>
+                    {destination.tip === undefined ? null : (
+                      <Text variant="note">{destination.tip}</Text>
+                    )}
                   </span>
                 </MenuItem>
               ))}
@@ -435,18 +548,21 @@ function HowFar({
           </MenuPopup>
         </Menu>
       </Group>
-    );
-  if (!waiting) return group;
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="inline-flex" />}>{group}</TooltipTrigger>
-      <TooltipPopup>{press.waits}</TooltipPopup>
-    </Tooltip>
+      {presses.filter((press) => press.toward === undefined).map(pathPress)}
+    </>
   );
 }
 
 /** A destination's own small path: the stops it moves through lit, those behind a dot. */
-function MiniPath({ from, toward }: { readonly from: number; readonly toward: PathStop }) {
+function MiniPath({
+  at,
+  names,
+  toward,
+}: {
+  readonly at: PathStop;
+  readonly names: ReadonlyArray<string>;
+  readonly toward: PathStop;
+}) {
   const stops: ReadonlyArray<PathStop> = [0, 1, 2, 3];
   return (
     <span aria-hidden="true" className="flex shrink-0 items-center">
@@ -456,16 +572,18 @@ function MiniPath({ from, toward }: { readonly from: number; readonly toward: Pa
             <span
               className={cn(
                 "h-px w-2.5",
-                stop > from && stop <= toward ? "bg-foreground/45" : "bg-foreground/12",
+                stop > at && stop <= toward ? "bg-foreground/45" : "bg-foreground/12",
               )}
             />
           )}
-          {stop < from ? (
-            <PassedDot />
+          {stop < at ? (
+            <span className="flex size-3.5 items-center justify-center">
+              <Dot size="sm" tone="neutral" />
+            </span>
           ) : (
             <StopGlyph
-              label={STOP_WORDS[stop]}
-              stop={stop <= toward ? glyphStop(stop) : 0}
+              label={names[stop] ?? ""}
+              stop={stop <= toward ? ((stop + 1) as StopIndex) : 0}
               tone={stop <= toward ? "own" : "muted"}
             />
           )}
@@ -475,320 +593,67 @@ function MiniPath({ from, toward }: { readonly from: number; readonly toward: Pa
   );
 }
 
-function PassedDot() {
-  return (
-    <span className="flex size-3.5 items-center justify-center">
-      <Dot size="sm" tone="neutral" />
-    </span>
-  );
-}
-
-/**
- * The quiet row: `#N` and its title, the line that says where it stands, a small picture that
- * opens its site beside the chat, its main press, and opening it to the whole card. Moving on by
- * itself, its path forward stands under it with the band to where it goes.
- */
-function RowCard({
-  model,
-  face,
-  title,
-  site,
-  onOpen,
+function PathPress({
+  press,
+  disabled,
+  onHover,
   onPress,
-  onStop,
-  onOffer,
-  pressing = false,
-  waits = false,
-  onExpand,
-}: DrawnProps & { readonly onExpand: () => void }) {
-  const stop = model.stoppable && onStop !== undefined;
-  return (
-    <Card data-change-card={model.moment} variant="default">
-      <div className="grid min-w-0 gap-1.5 px-3 py-2.5">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <NumberHead face={face} onOpen={onOpen} waits={waits} />
-          <Text className="min-w-0 shrink" truncate variant="heading">
-            {title}
-          </Text>
-          <span
-            className={cn(
-              "hidden min-w-0 flex-1 truncate sm:block",
-              model.pulse && "animate-status-pulse motion-reduce:animate-none",
-            )}
-          >
-            <Text truncate variant={model.failed ? "error" : "meta"}>
-              {model.line}
-            </Text>
-          </span>
-          <span className="flex-1 sm:hidden" />
-          {site === undefined || site === "reading" ? null : <Thumb model={model} site={site} />}
-          {model.press === undefined ? null : (
-            <HowFar
-              disabled={pressing}
-              number={face.number}
-              onHover={() => {}}
-              onPress={onPress}
-              press={model.press}
-              size="xs"
-            />
-          )}
-          {stop ? (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    aria-label={CHANGE_CARD_WORDS.stop}
-                    onClick={onStop}
-                    size="icon-sm"
-                    variant="ghost-muted"
-                  />
-                }
-              >
-                <SquareIcon />
-              </TooltipTrigger>
-              <TooltipPopup>{CHANGE_CARD_WORDS.stop}</TooltipPopup>
-            </Tooltip>
-          ) : null}
-          <SizeToggle onToggle={onExpand} open={false} />
-        </div>
-        {model.playing === undefined && model.offers.length === 0 ? null : (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 ps-0.5">
-            {model.playing === undefined ? null : (
-              <Path
-                at={model.at}
-                failed={false}
-                pulse
-                tips={model.tips}
-                toward={model.playing}
-                waits={false}
-              />
-            )}
-            {model.offers.length === 0 ? null : <Offers offers={model.offers} onOffer={onOffer} />}
-          </div>
-        )}
-      </div>
-    </Card>
-  );
-}
-
-/** Live: one line, where it is and since when; no stops behind it, nothing more to do. */
-function ReceiptCard({
-  model,
-  face,
-  title,
-  onOpen,
-  onCopyLink,
-  onExpand,
-}: DrawnProps & { readonly onExpand: () => void }) {
-  return (
-    <div
-      className="flex min-w-0 items-center gap-2.5 rounded-card border border-foreground/8 px-3 py-2"
-      data-change-card={model.moment}
-    >
-      <NumberHead face={face} onOpen={onOpen} />
-      <Text className="min-w-0 shrink" truncate variant="heading">
-        {title}
-      </Text>
-      <Text className="min-w-0 flex-1" truncate variant="meta">
-        {model.line}
-      </Text>
-      <SizeToggle onToggle={onExpand} open={false} />
-      <CardMenu number={face.number} onCopyLink={onCopyLink} onOpen={onOpen} />
-    </div>
-  );
-}
-
-/** What may come next once merged: quiet words on one line, there for whoever wants them. */
-function Offers({
-  offers,
-  onOffer,
 }: {
-  readonly offers: ReadonlyArray<ChangeCardOffer>;
-  readonly onOffer: (act: ChangeCardOffer["act"]) => void;
+  readonly press: ChangeCardPress;
+  readonly disabled: boolean;
+  readonly onHover: (press: ChangeCardPress | undefined) => void;
+  readonly onPress: (act: ProcessAct) => void;
 }) {
-  return (
-    <Text
-      className="flex min-w-0 flex-wrap items-center gap-x-1.5"
-      data-slot="offers"
-      render={<div />}
-      variant="note"
-    >
-      {offers.map((offer, i) => (
-        <Fragment key={offer.act}>
-          {i === 0 ? null : <span aria-hidden="true">·</span>}
-          <InlineButton onClick={() => onOffer(offer.act)} tone="muted">
-            {offer.label}
-          </InlineButton>
-        </Fragment>
-      ))}
-    </Text>
-  );
-}
-
-function CardMenu({
-  number,
-  onOpen,
-  onCopyLink,
-  onClose,
-}: {
-  readonly number: number;
-  readonly onOpen: () => void;
-  readonly onCopyLink?: (() => void) | undefined;
-  readonly onClose?: (() => void) | undefined;
-}) {
-  return (
-    <Menu modal={false}>
-      <MenuTrigger
-        render={<Button aria-label={CHANGE_CARD_WORDS.more} size="icon-sm" variant="ghost" />}
-      >
-        <EllipsisIcon aria-hidden="true" />
-      </MenuTrigger>
-      <MenuPopup align="end">
-        <MenuItem onClick={onOpen}>{CHANGE_CARD_WORDS.open(number)}</MenuItem>
-        {onCopyLink === undefined ? null : (
-          <MenuItem onClick={onCopyLink}>{CHANGE_CARD_WORDS.copyLink}</MenuItem>
-        )}
-        {onClose === undefined ? null : (
-          <>
-            <MenuSeparator />
-            <MenuItem onClick={onClose}>{CHANGE_CARD_WORDS.close(number)}</MenuItem>
-          </>
-        )}
-      </MenuPopup>
-    </Menu>
-  );
-}
-
-/** Which site the picture shows, in the word its phase gives it. */
-const siteWord = (model: ChangeCardModel): string =>
-  model.shows === "draft" ? PLACE_WORDS.draft : PLACE_WORDS.preview;
-
-/**
- * Its site, scaled into the frame. The frame names which site it is on its own lower edge, in the
- * phase's ink: the path already says the phase, the line under it says where it stands, and the
- * site's host is a machine's name the person never needs, so no caption takes a row under it.
- * Pressed, it opens in the side panel, its one way there.
- */
-function Picture({
-  model,
-  site,
-}: {
-  readonly model: ChangeCardModel;
-  readonly site: ChangeCardSite | "reading";
-}) {
-  const says = siteWord(model);
-  const frame = (
-    <PictureFrame className="aspect-video w-full" waiting={site === "reading"}>
-      {site === "reading" ? null : (
-        <iframe
-          aria-hidden="true"
-          className="pointer-events-none absolute top-0 left-0 h-[400%] w-[400%] origin-top-left scale-25 border-0"
-          sandbox="allow-scripts"
-          src={site.url}
-          tabIndex={-1}
-          title={says}
-        />
-      )}
-      <span
-        className="absolute start-1.5 bottom-1.5 flex items-center gap-1 rounded-full bg-background/90 px-2 py-0.5 text-caption font-medium shadow-xs backdrop-blur-sm"
-        data-slot="site-word"
-      >
-        <StopGlyph
-          label={says}
-          stop={glyphStop(model.shows === "draft" ? 0 : 1)}
-          tone={model.failed ? "failed" : "own"}
-        />
-        <span className={stopInk(glyphStop(model.shows === "draft" ? 0 : 1))}>{says}</span>
-      </span>
-    </PictureFrame>
-  );
-  if (site === "reading" || site.onOpen === undefined)
-    return <div className="min-w-0 content-start">{frame}</div>;
-  // As every address offers it (`AddressLink`): pressed it opens beside, its quiet ↗ a new window.
-  return (
-    <div className="relative min-w-0 self-start">
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              aria-label={`${CHANGE_CARD_WORDS.openBeside}: ${says}`}
-              className="block w-full"
-              onClick={site.onOpen}
-              variant="bare"
-            />
-          }
-        >
-          {frame}
-        </TooltipTrigger>
-        <TooltipPopup>{CHANGE_CARD_WORDS.openBeside}</TooltipPopup>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              aria-label={`${ADDRESS_LINK_WORDS.window}: ${says}`}
-              className="absolute end-1.5 bottom-1.5 bg-background/90 shadow-xs backdrop-blur-sm"
-              render={<a href={site.url} rel="noopener noreferrer" target="_blank" />}
-              size="icon-2xs"
-              variant="ghost-muted"
-            />
-          }
-        >
-          <ArrowUpRightIcon aria-hidden="true" />
-        </TooltipTrigger>
-        <TooltipPopup>{ADDRESS_LINK_WORDS.window}</TooltipPopup>
-      </Tooltip>
-    </div>
-  );
-}
-
-/** The row's small picture of its site: pressed, it opens beside the chat. */
-function Thumb({
-  model,
-  site,
-}: {
-  readonly model: ChangeCardModel;
-  readonly site: ChangeCardSite;
-}) {
-  const says = siteWord(model);
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            aria-label={`${CHANGE_CARD_WORDS.openBeside}: ${says}`}
-            className="hidden shrink-0 sm:block"
-            onClick={site.onOpen}
-            variant="bare"
-          />
+  const held = useRef<{ timer: number | undefined; shown: boolean }>({
+    timer: undefined,
+    shown: false,
+  });
+  const release = () => {
+    window.clearTimeout(held.current.timer);
+    held.current.timer = undefined;
+  };
+  const button = (
+    <Button
+      // On a narrow card Accept and Merge share the row; the quiet press takes a line of its own.
+      className={press.look === "quiet" ? "@max-md:basis-full" : "@max-md:flex-1"}
+      disabled={disabled}
+      onBlur={() => onHover(undefined)}
+      onClick={() => {
+        // A long press showed where it goes: lifting the finger is no press.
+        if (held.current.shown) {
+          held.current.shown = false;
+          return;
         }
-      >
-        <PictureFrame className="aspect-video w-16">
-          <iframe
-            aria-hidden="true"
-            className="pointer-events-none absolute top-0 left-0 h-[1600%] w-[1600%] origin-top-left scale-[0.0625] border-0"
-            sandbox="allow-scripts"
-            src={site.url}
-            tabIndex={-1}
-            title={says}
-          />
-        </PictureFrame>
-      </TooltipTrigger>
-      <TooltipPopup>{`${says} · ${CHANGE_CARD_WORDS.openBeside.toLowerCase()}`}</TooltipPopup>
-    </Tooltip>
+        onHover(undefined);
+        onPress(press.act);
+      }}
+      onFocus={() => onHover(press)}
+      onPointerCancel={release}
+      onPointerDown={(event) => {
+        if (event.pointerType !== "touch") return;
+        held.current.shown = false;
+        held.current.timer = window.setTimeout(() => {
+          held.current.shown = true;
+          onHover(press);
+        }, LONG_PRESS_MS);
+      }}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse") onHover(press);
+      }}
+      onPointerLeave={(event) => {
+        release();
+        if (event.pointerType === "mouse") onHover(undefined);
+      }}
+      onPointerUp={release}
+      size="md"
+      variant={press.look === "quiet" ? "ghost" : press.look}
+    />
   );
-}
-
-/** One of the line's stacked layers: the shown one fades in, the others stay, unseen, holding room. */
-function LineLayer({ shown, children }: { readonly shown: boolean; readonly children: ReactNode }) {
   return (
-    <div
-      aria-hidden={shown ? undefined : true}
-      className="col-start-1 row-start-1 min-w-0 opacity-0 transition-opacity duration-120 ease-out data-shown:opacity-100 motion-reduce:transition-none"
-      data-shown={shown ? "" : undefined}
-    >
-      {children}
-    </div>
+    <Tooltip disabled={press.tip === undefined}>
+      <TooltipTrigger render={button}>{press.label}</TooltipTrigger>
+      <TooltipPopup>{press.tip}</TooltipPopup>
+    </Tooltip>
   );
 }
 
@@ -805,45 +670,34 @@ const BAND =
 /** Where a stop stands in the band of a press's move. */
 type BandPart = "start" | "mid" | "end" | "both";
 
-/** A stop behind the card: a dot without a word, its name in its tooltip. */
-function PassedStop({ tip }: { readonly tip: PhaseTip }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="flex h-6 items-center px-0.5" />}>
-        <span aria-label={tip.name} role="img">
-          <PassedDot />
-        </span>
-      </TooltipTrigger>
-      <TooltipPopup>{tip.name}</TooltipPopup>
-    </Tooltip>
-  );
-}
-
 /**
- * The stop it stands at or one ahead: its glyph and its name, its phase in a tooltip on hover or
- * tap. A stop ahead holds its lit glyph under the hollow one, so lighting it only cross-fades the two.
+ * One stop on the path: its glyph and its name, its phase in a tooltip on hover or tap. A stop
+ * ahead holds its lit glyph under the hollow one, so lighting it only cross-fades the two.
  */
 function PathStopMark({
   tip,
   at,
-  failed,
+  tone,
   pulse,
   band,
   waits,
   open,
   onOpenChange,
+  size,
 }: {
   readonly tip: PhaseTip;
   readonly at: PathStop;
-  readonly failed: boolean;
+  readonly tone: ChangeCardModel["tone"];
   readonly pulse: boolean;
   readonly band: BandPart | undefined;
   /** The work waits on the reader: the stop it stands at wears their mark. */
   readonly waits: boolean;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  readonly size: PathSize;
 }) {
   const i = tip.stop;
+  const glyph = size === "sheet" ? "md" : "sm";
   const ahead = i > at;
   const lit = band === undefined ? undefined : "";
   return (
@@ -872,8 +726,9 @@ function PathStopMark({
             >
               <StopGlyph
                 label={tip.name}
-                stop={ahead ? 0 : glyphStop(i)}
-                tone={i === at ? (failed ? "failed" : "own") : "muted"}
+                size={glyph}
+                stop={(ahead ? 0 : i + 1) as StopIndex}
+                tone={i === at ? glyphTone(tone) : "muted"}
                 waits={i === at && waits}
               />
             </span>
@@ -886,13 +741,14 @@ function PathStopMark({
                 )}
                 data-lit={lit}
               >
-                <StopGlyph label={tip.name} stop={glyphStop(i)} />
+                <StopGlyph label={tip.name} size={glyph} stop={(i + 1) as StopIndex} />
               </span>
             ) : null}
           </span>
           <span
             className={cn(
-              "text-caption whitespace-nowrap",
+              size === "sheet" ? "text-line" : "text-caption",
+              "whitespace-nowrap",
               i === at
                 ? "font-medium text-foreground"
                 : cn("text-muted-foreground data-lit:text-foreground data-lit:duration-200", MOVE),
@@ -913,17 +769,14 @@ function PathStopMark({
 /**
  * The line between two stops; on a press's move it carries the arrow, which draws from the stop it
  * stands at toward the one the press takes it to (`arrow` counts its pieces from there, `head`
- * marks the last of `head` pieces, where its point stands). Between stops behind it is a short
- * walked line.
+ * marks the last of `head` pieces, where its point stands).
  */
 function Connector({
-  behind,
   walked,
   band,
   arrow,
   head,
 }: {
-  readonly behind: boolean;
   readonly walked: boolean;
   readonly band: boolean;
   readonly arrow: number | undefined;
@@ -932,12 +785,7 @@ function Connector({
   return (
     <span
       aria-hidden="true"
-      className={cn(
-        "relative flex shrink-0 items-center self-stretch",
-        behind ? "w-1.5" : "w-3 sm:w-5",
-        MOVE,
-        BAND,
-      )}
+      className={cn("relative flex w-3 shrink-0 items-center self-stretch sm:w-5", MOVE, BAND)}
       data-band={band ? "mid" : undefined}
     >
       <span className={cn("h-px w-full", walked ? "bg-foreground/35" : "bg-foreground/12")} />
@@ -959,26 +807,30 @@ function Connector({
   );
 }
 
+/** The card's own size, or its sheet's: names at 13 px, glyphs at 16 px, wrapped rows 6 px apart. */
+type PathSize = "card" | "sheet";
+
 /**
- * In progress · In review · Merged · Live, forward from where it stands: stops behind shrink to a
- * dot. With `toward`, the arrow draws from where it stands to the stop a hovered press (or the card
- * moving on by itself) takes it to, and the stops it moves through stand in one tinted band. The
- * move only paints: no stop, connector or line moves.
+ * In progress · In review · Merged · Live, where it stands; with `toward`, the arrow draws from it
+ * to the stop a hovered press takes it to, and the stops it moves through stand in one tinted band.
+ * The move only paints: no stop, connector or line moves.
  */
 function Path({
   at,
-  failed,
+  tone,
   pulse,
   tips,
   toward,
   waits,
+  size = "card",
 }: {
   readonly at: PathStop;
-  readonly failed: boolean;
+  readonly tone: ChangeCardModel["tone"];
   readonly pulse: boolean;
   readonly tips: ReadonlyArray<PhaseTip>;
   readonly toward?: PathStop | undefined;
   readonly waits: boolean;
+  readonly size?: PathSize;
 }) {
   const [openTip, setOpenTip] = useState<PathStop | undefined>(undefined);
   const to = toward !== undefined && toward > at ? toward : undefined;
@@ -994,7 +846,13 @@ function Path({
             ? "end"
             : "mid";
   return (
-    <div className="-ms-1.5 flex min-w-0 flex-wrap items-center gap-y-1" data-slot="path">
+    <div
+      className={cn(
+        "-ms-1.5 flex min-w-0 flex-wrap items-center",
+        size === "sheet" ? "gap-y-1.5" : "gap-y-1",
+      )}
+      data-slot="path"
+    >
       {tips.map((tip) => (
         <Fragment key={tip.stop}>
           {tip.stop === 0 ? null : (
@@ -1003,25 +861,21 @@ function Path({
                 to !== undefined && tip.stop > at && tip.stop <= to ? tip.stop - at : undefined
               }
               band={inBand(tip.stop - 1) && inBand(tip.stop)}
-              behind={tip.stop < at}
               head={tip.stop === to ? to - at : undefined}
               walked={tip.stop <= at}
             />
           )}
-          {tip.stop < at ? (
-            <PassedStop tip={tip} />
-          ) : (
-            <PathStopMark
-              at={at}
-              band={bandPart(tip.stop)}
-              failed={failed}
-              onOpenChange={(open) => setOpenTip(open ? tip.stop : undefined)}
-              open={openTip === tip.stop}
-              pulse={pulse}
-              tip={tip}
-              waits={waits}
-            />
-          )}
+          <PathStopMark
+            at={at}
+            band={bandPart(tip.stop)}
+            onOpenChange={(open) => setOpenTip(open ? tip.stop : undefined)}
+            open={openTip === tip.stop}
+            pulse={pulse}
+            size={size}
+            tip={tip}
+            tone={tone}
+            waits={waits}
+          />
         </Fragment>
       ))}
     </div>
@@ -1033,7 +887,7 @@ function PhaseTipBody({ tip }: { readonly tip: PhaseTip }) {
   return (
     <div className="grid w-[300px] max-w-full gap-3 px-1.5 py-2">
       <div className="flex items-center gap-2.5">
-        <StopGlyph label={tip.name} size="lg" stop={glyphStop(tip.stop)} />
+        <StopGlyph label={tip.name} size="lg" stop={(tip.stop + 1) as StopIndex} />
         <div className="grid">
           <Text variant="heading">{tip.name}</Text>
           <Text variant="note">{tip.head}</Text>
@@ -1068,5 +922,42 @@ function PhaseTipBody({ tip }: { readonly tip: PhaseTip }) {
         <Text variant="note">{tip.foot}</Text>
       </div>
     </div>
+  );
+}
+
+/**
+ * The card in its expanded mode, as its sheet draws it under the head: its path at the sheet's
+ * scale, `note` under it, then its line grown into `steps`, handed the check the card runs.
+ */
+export function ChangeCardExpanded({
+  process,
+  reader,
+  facts,
+  waits,
+  note,
+  steps,
+}: {
+  readonly process: WorkProcess;
+  readonly reader: ProcessReader;
+  readonly facts: ChangeCardFacts;
+  /** HQ asks the reader for its next step: the stop it stands at wears their mark. */
+  readonly waits: boolean;
+  readonly note?: ReactNode;
+  readonly steps: (run: ChangeCardModel["run"]) => ReactNode;
+}) {
+  const model = useChangeCard(process, reader, facts);
+  return (
+    <>
+      <Path
+        at={model.at}
+        pulse={model.pulse}
+        size="sheet"
+        tips={model.tips}
+        tone={model.tone}
+        waits={waits}
+      />
+      {note}
+      <div className="min-w-0 pt-2">{steps(model.run)}</div>
+    </>
   );
 }
