@@ -20,10 +20,12 @@ import { OverviewCostDoor, OverviewPeopleDoor } from "./OverviewDoors";
 import { OverviewPlaces } from "./OverviewPlaces";
 import type { AppAddress } from "@t3tools/client-runtime/zerops/placeAddresses";
 import {
+  overviewAddressLine,
   overviewAddresses,
   overviewDev,
   overviewMatesLine,
   overviewNextStep,
+  OVERVIEW_PLACE_WORDS,
   type OverviewDevMate,
 } from "./overview.logic";
 
@@ -116,12 +118,14 @@ function overviewPlacesAt(
 
 function overviewPlacesOf({
   addresses,
+  addressesRead = "ready",
   dev,
   mates = 1,
   onAddStage,
   places,
 }: {
   readonly addresses: ReadonlyArray<AppAddress>;
+  readonly addressesRead?: "reading" | "ready" | "unavailable";
   readonly dev: ReadonlyArray<OverviewDevMate> | undefined;
   readonly mates?: number | undefined;
   readonly onAddStage?: (() => void) | undefined;
@@ -130,6 +134,7 @@ function overviewPlacesOf({
   return inProject(
     createElement(OverviewPlaces, {
       addresses: overviewAddresses(addresses),
+      addressesRead,
       dev,
       groupId,
       mates,
@@ -360,8 +365,8 @@ const address = (
   ...facts,
 });
 
-// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (!address.open) continue; → if (address.answers === "unknown") continue;
-it("SNPA+1: The Overview lists every open address once by phase: under Dev each Mate's open Drafts by number and title with where each stands and its address (one with none says it is not running on an address), what else runs on its computer, then its Preview with what it runs; under each Stage and the Production its own open addresses, two and then n more to its Addresses page where the reader's Zerops role reads that place, else all of them; breaks: an address shows twice, under another phase or Mate, one that does not answer is offered, an open Draft is left out, or n more opens a page the reader cannot read", () => {
+// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | const open = facts.addresses.filter((address) => address.open); → const open = facts.addresses.filter(() => true);
+it("SNPA+1: The Overview lists every open address once by phase: under Dev each Mate's open Drafts by number and title with where each stands and its address (one with none says it is not running on an address, once that is known), what else runs on its computer, then its Preview with what it runs; under each Stage and the Production its own open addresses, two and then n more to its Addresses page where the reader's Zerops role reads that place, else all of them; breaks: an address shows twice, under another phase or Mate, one that does not answer is offered, an open Draft is left out, or n more opens a page the reader cannot read", () => {
   const ann = { projectId: "mate-ann", name: "Ann" };
   const bo = { projectId: "mate-bo", name: "Bo" };
   const draft = address("ann-draft.zerops.app", {
@@ -402,31 +407,41 @@ it("SNPA+1: The Overview lists every open address once by phase: under Dev each 
   );
   const addresses = [draft, stopped, preview, run, ...production];
   const phased = overviewAddresses(addresses);
-  const work = [
-    {
-      change: { repo: "weather", number: 21 },
-      title: "Contact page",
-      state: "making",
-      ask: { kind: "accept" },
-    },
-    { change: { repo: "weather", number: 3 }, title: "Old page", state: "making", ask: null },
-    { change: null, title: "A task", state: "notStarted", ask: null },
-  ];
+  // As the work door names and stands each open Draft (`openDrafts`).
+  const standing = (stop: 1 | 2, word: string, waits: boolean) => ({
+    stop,
+    stopName: "",
+    word,
+    tone: waits ? ("attention" as const) : ("busy" as const),
+    pulse: false,
+    waits,
+  });
   const dev = overviewDev({
     mates: [ann, { projectId: "mate-cy", name: "Cy" }, bo],
     drafts: [
-      { mateProjectId: "mate-ann", repo: "weather", number: 21 },
-      { mateProjectId: "mate-ann", repo: "weather", number: 3 },
+      {
+        mateProjectId: "mate-ann",
+        repo: "weather",
+        number: 21,
+        title: "Contact page",
+        standing: standing(1, "Ready to accept", true),
+      },
+      {
+        mateProjectId: "mate-ann",
+        repo: "weather",
+        number: 3,
+        title: "Old page",
+        standing: standing(1, "Building", false),
+      },
     ],
-    work,
     addresses: phased.dev,
   });
   expect(
     dev.map(({ name, drafts, running, previews }) => [
       name,
-      drafts.map(({ number, word, addresses }) => [
+      drafts.map(({ number, standing, addresses }) => [
         number,
-        word,
+        standing?.word,
         addresses.map(({ host }) => host),
       ]),
       running.map(({ host }) => host),
@@ -437,7 +452,7 @@ it("SNPA+1: The Overview lists every open address once by phase: under Dev each 
       "Ann",
       [
         [21, "Ready to accept", ["ann-draft.zerops.app"]],
-        [3, "In progress", []],
+        [3, "Building", ["ann-old.zerops.app"]],
       ],
       [],
       ["ann-stage.zerops.app"],
@@ -459,9 +474,12 @@ it("SNPA+1: The Overview lists every open address once by phase: under Dev each 
   expect(count('data-overview-address="draft"')).toBe(2);
   expect(count('data-overview-address="preview"')).toBe(1);
   expect(count('data-overview-address="production"')).toBe(2);
-  expect(html).toContain("Ready to accept · ann-draft.zerops.app");
-  expect(html).toContain("In progress · not running on an address now");
-  expect(html).toContain("Runs Contact page · version 2 · accepted 3 h ago · ann-stage.zerops.app");
+  expect(html).toContain("Ready to accept");
+  expect(html).toContain("ann-draft.zerops.app");
+  expect(html).toContain("Runs Contact page · version 2 · accepted 3 h ago");
+  expect(html).toContain("ann-stage.zerops.app");
+  // The fixture's reader does not read Ann's project: that #3 runs on no address is not known.
+  expect(html).not.toContain(OVERVIEW_PLACE_WORDS.draftNotRunning);
   expect(html).toContain("1 more");
   expect(html).not.toContain("ann-old.zerops.app");
   expect(html).not.toContain("prod.zerops.app");
@@ -486,7 +504,7 @@ it("SNPA+1: The Overview lists every open address once by phase: under Dev each 
 });
 
 // witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | return place.runs === undefined ? "Running what is merged" : `Running “${place.runs}”`; → return place.text;
-it("SNPA+2: The Overview says each Stage's and the Production's state in words, never a commit: a running Stage names the merged change it runs, a live Production what it brought; a place with no public address says so with Add one to its Addresses page, and a project without a Stage offers Add a Stage where the reader may; breaks: a Stage reads as its commit hash, a place without an address shows nothing, or Add a Stage shows where it cannot be added", () => {
+it("SNPA+2: The Overview says each Stage's and the Production's state in words, never a commit: a running Stage names the merged change it runs, a live Production what it brought; a place with no public address says so with Add one to its Addresses page once its addresses are read and the reader reads its project, and says nothing before, and a project without a Stage offers Add a Stage where the reader may; breaks: a Stage reads as its commit hash, a place without an address shows nothing, a place whose addresses are unread says it has none, or Add a Stage shows where it cannot be added", () => {
   const stageLine: PlaceLine = {
     ...running,
     kind: "stage",
@@ -512,6 +530,51 @@ it("SNPA+2: The Overview says each Stage's and the Production's state in words, 
   expect(html).toContain("Add one");
   expect(html).toContain("place=wizzard-production");
   expect(html).not.toContain("Add a Stage");
+  // While the addresses are read, or where the reader does not read the place's project, that it
+  // has none is not known: nothing is said.
+  const reading = overviewPlacesOf({
+    addresses: [],
+    addressesRead: "reading",
+    dev: undefined,
+    places: [stage],
+  });
+  expect(reading).toContain("Running “Weather dashboard”");
+  expect(reading).not.toContain(OVERVIEW_PLACE_WORDS.noAddress);
+  const unreadStage = settingsPlaceRow(
+    { ...stageLine, projectId: "unread" },
+    { projectId: "unread", answer: { key: "unread", source: undefined } },
+  );
+  expect(overviewPlaces(unreadStage)).not.toContain(OVERVIEW_PLACE_WORDS.noAddress);
+  const draft = address("ann-draft.zerops.app", {
+    place: "draft",
+    kind: "draft",
+    answers: "unknown",
+    open: false,
+    line: ["In progress"],
+  });
+  expect(overviewAddressLine({ read: "ready", readable: true, addresses: [draft] })).toEqual({
+    kind: "unknown",
+  });
+  expect(
+    overviewAddressLine({
+      read: "ready",
+      readable: true,
+      addresses: [{ ...draft, answers: "stopped" }],
+    }),
+  ).toEqual({ kind: "none" });
+  expect(overviewAddressLine({ read: "reading", readable: true, addresses: [] })).toEqual({
+    kind: "unknown",
+  });
+  expect(overviewAddressLine({ read: "ready", readable: false, addresses: [] })).toEqual({
+    kind: "unknown",
+  });
+  expect(
+    overviewAddressLine({
+      read: "reading",
+      readable: false,
+      addresses: [{ ...draft, open: true }],
+    }),
+  ).toEqual({ kind: "open", addresses: [{ ...draft, open: true }] });
 
   const live = settingsPlaceRow(running, {
     projectId: "platform-project",

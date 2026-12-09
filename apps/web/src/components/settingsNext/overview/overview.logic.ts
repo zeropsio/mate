@@ -1,14 +1,9 @@
 import { workReference, type NeedsYouItem } from "@t3tools/client-runtime/data";
-import {
-  NEEDS_YOU_WORD,
-  PHASE_WORDS,
-  PLACE_WORDS,
-  STOP_WORDS,
-  WORK_CARD_WORDS,
-  type WorkStop,
-} from "@t3tools/client-runtime/zerops/phaseWords";
-import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
+import { PHASE_WORDS, PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import type { DraftStanding } from "@t3tools/client-runtime/data/projections/work";
 import type { AddressPlace, AppAddress } from "@t3tools/client-runtime/zerops/placeAddresses";
+
+import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 
 type WaitingRelease = Extract<NeedsYouItem, { kind: "release-failed" }>;
 type WaitingWork = Extract<NeedsYouItem, { kind: "work" }>;
@@ -67,41 +62,12 @@ export function overviewMatesLine(mates: ReadonlyArray<{ readonly cannotWork: bo
   };
 }
 
-/** HQ's verdict on a change's Work, as far as the Overview reads it (`AppWorkRow`). */
-export type OverviewWork = {
-  readonly change: { readonly repo: string; readonly number: number } | null;
-  readonly title: string;
-  readonly state: string;
-  readonly ask: { readonly kind: string } | null;
-};
-
-/** Where an open Draft stands in words a first-time person reads: its stop and its word. */
-export function overviewDraftStanding(work: OverviewWork | undefined): {
-  readonly stop: WorkStop;
-  readonly word: string;
-  readonly waits: boolean;
-} {
-  const ask = work?.ask?.kind;
-  if (work?.state === "checked")
-    return {
-      stop: 2,
-      word: ask === "merge" ? WORK_CARD_WORDS.readyToMerge : STOP_WORDS[1],
-      waits: ask === "merge",
-    };
-  if (ask === "accept" || ask === "accept-merge")
-    return { stop: 1, word: WORK_CARD_WORDS.readyToAccept, waits: true };
-  if (ask !== undefined) return { stop: 1, word: NEEDS_YOU_WORD, waits: true };
-  return { stop: 1, word: STOP_WORDS[0], waits: false };
-}
-
-/** An open Draft of a Mate, with where it stands and the addresses its work runs on. */
-export interface OverviewDraft {
+/**
+ * An open Draft of a Mate as its work card names and stands it (`openDrafts`), with every address
+ * its work runs on, open or not.
+ */
+export interface OverviewDraft extends DraftStanding {
   readonly key: string;
-  readonly number: number;
-  readonly title: string;
-  readonly stop: WorkStop;
-  readonly word: string;
-  readonly waits: boolean;
   readonly addresses: ReadonlyArray<AppAddress>;
 }
 
@@ -122,15 +88,14 @@ const placeKey = (place: AddressPlace, projectId: string | undefined) =>
 const changeKey = (repo: string, number: number) => `${repo}#${String(number)}`;
 
 /**
- * Every open address of the application (`appAddresses`) in the Overview's phases, each once:
- * each Stage's and the Production's under that place, by the place's kind and Zerops project, and
- * Dev's by Mate (`overviewDev`).
+ * Every address of the application (`appAddresses`) in the Overview's phases, each once: each
+ * Stage's and the Production's under that place, by the place's kind and Zerops project, and Dev's
+ * by Mate (`overviewDev`). Which of them a place shows is its address line's (`overviewAddressLine`).
  */
 export function overviewAddresses(addresses: ReadonlyArray<AppAddress>) {
   const places = new Map<string, Array<AppAddress>>();
   const dev: Array<AppAddress> = [];
   for (const address of addresses) {
-    if (!address.open) continue;
     if (address.place === "stage" || address.place === "production") {
       const key = placeKey(address.place, address.projectId);
       places.set(key, [...(places.get(key) ?? []), address]);
@@ -146,29 +111,40 @@ export function overviewAddresses(addresses: ReadonlyArray<AppAddress>) {
 }
 
 /**
+ * What a place's or a Draft's address line says: its open addresses; that it has none, once the
+ * addresses are read, the reader's Zerops role reads its project and none of them is still being
+ * asked whether it serves; else nothing, since absence is not known.
+ */
+export type OverviewAddressLine =
+  | { readonly kind: "unknown" }
+  | { readonly kind: "none" }
+  | { readonly kind: "open"; readonly addresses: ReadonlyArray<AppAddress> };
+
+export function overviewAddressLine(facts: {
+  readonly read: AppAddressesRead;
+  /** The reader's Zerops role reads the project its addresses run in (`platformCapabilities`). */
+  readonly readable: boolean;
+  readonly addresses: ReadonlyArray<AppAddress>;
+}): OverviewAddressLine {
+  const open = facts.addresses.filter((address) => address.open);
+  if (open.length > 0) return { kind: "open", addresses: open };
+  if (facts.read !== "ready" || !facts.readable) return { kind: "unknown" };
+  return facts.addresses.some(({ state, answers }) => state === "live" && answers === "unknown")
+    ? { kind: "unknown" }
+    : { kind: "none" };
+}
+
+/**
  * Dev seen from each Mate, in the project's Mate order (`projectMatesInOrder`): its open Drafts as
- * HQ lists them (`openChanges`), each with where it stands (`overviewDraftStanding`) and its open
- * addresses, a Draft with none listed too; then what else runs on its computer, then its Preview.
- * A Mate with none of these is left out.
+ * HQ lists them, named and stood as their work cards are (`openDrafts`), each with its addresses, a
+ * Draft with none listed too; then what else runs open on its computer, then its open Preview. A
+ * Mate with none of these is left out.
  */
 export function overviewDev(facts: {
   readonly mates: ReadonlyArray<{ readonly projectId: string | null; readonly name: string }>;
-  readonly drafts: ReadonlyArray<{
-    readonly mateProjectId: string;
-    readonly repo: string;
-    readonly number: number;
-  }>;
-  /** HQ's Work rows of the project (`AppWorkRead.rows`). */
-  readonly work: Iterable<OverviewWork>;
+  readonly drafts: ReadonlyArray<DraftStanding>;
   readonly addresses: ReadonlyArray<AppAddress>;
 }): ReadonlyArray<OverviewDevMate> {
-  const works = new Map(
-    [...facts.work].flatMap((work) =>
-      work.change === null
-        ? []
-        : [[changeKey(work.change.repo, work.change.number), work] as const],
-    ),
-  );
   return facts.mates.flatMap(({ projectId, name }) => {
     if (projectId === null) return [];
     const own = facts.addresses.filter((address) => address.mate?.projectId === projectId);
@@ -176,12 +152,9 @@ export function overviewDev(facts: {
       .filter((draft) => draft.mateProjectId === projectId)
       .map((draft): OverviewDraft => {
         const key = changeKey(draft.repo, draft.number);
-        const work = works.get(key);
         return {
+          ...draft,
           key,
-          number: draft.number,
-          title: workTitleOf(draft.number, work),
-          ...overviewDraftStanding(work),
           addresses: own.filter(
             ({ place, change }) =>
               place === "draft" &&
@@ -191,8 +164,10 @@ export function overviewDev(facts: {
         };
       });
     const held = new Set(drafts.flatMap(({ addresses }) => addresses.map(({ key }) => key)));
-    const running = own.filter(({ place, key }) => place === "draft" && !held.has(key));
-    const previews = own.filter(({ place }) => place === "preview");
+    const running = own.filter(
+      ({ place, key, open }) => open && place === "draft" && !held.has(key),
+    );
+    const previews = own.filter(({ place, open }) => open && place === "preview");
     return drafts.length + running.length + previews.length === 0
       ? []
       : [{ projectId, name, drafts, running, previews }];
@@ -214,10 +189,10 @@ export function overviewRuns(address: AppAddress) {
     .join(" · ");
 }
 
-/** A Mate's Preview's line: what runs there, then its host. */
+/** A Mate's Preview's state line: what runs there; its host is its address line's. */
 export function overviewPreviewLine(address: AppAddress) {
   const runs = overviewRuns(address);
-  return [runs === "" ? undefined : `Runs ${runs}`, address.host].filter(Boolean).join(" · ");
+  return runs === "" ? undefined : `Runs ${runs}`;
 }
 
 /** The words a Dev Mate's head says: how many Drafts it has open. */
@@ -251,7 +226,7 @@ export function overviewPlaceWords(place: {
 export const OVERVIEW_PLACE_WORDS = {
   notLive: "Not live yet · Put it live gives it a public address",
   noAddress: "No public address yet",
-  draftNotRunning: "not running on an address now",
+  draftNotRunning: "Not running on an address now",
   addAddress: "Add one",
   noStage: "No Stage · one runs merged work on its own address before it goes live",
 } as const;

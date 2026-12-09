@@ -4,6 +4,7 @@ import {
   type ProjectMate,
 } from "@t3tools/client-runtime/data/projections/mate";
 import type { NeedsYouItem, ReadAccessRead } from "@t3tools/client-runtime/data";
+import { openDrafts, type DraftStanding } from "@t3tools/client-runtime/data/projections/work";
 import { workReference } from "@t3tools/shared/hqWork";
 import { Atom } from "effect/reactivity";
 import { useCallback, useMemo } from "react";
@@ -21,7 +22,6 @@ import { openSiteInPanel } from "~/zerops/openInMatePanel";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useOpenAddStage, useOpenPutLive } from "~/zerops/placeSheet";
 import { UNREAD_REPOSITORIES, useProjectName, useProjectOffers } from "~/zerops/projectDoor";
-import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useOpenMate } from "~/zerops/useOpenMate";
 
@@ -31,6 +31,7 @@ import { overviewAddresses, overviewDev, overviewNextStep } from "./overview.log
 import { OverviewPlaces } from "./OverviewPlaces";
 
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
+const NO_OPEN_DRAFTS = Atom.make<ReadonlyArray<DraftStanding> | undefined>(undefined);
 
 /**
  * The project's Overview over its owners' reads: the next step, where the app runs, and one door
@@ -51,7 +52,6 @@ export function ProjectOverview({
   readonly waits: ReadonlyArray<NeedsYouItem>;
 }) {
   const { flow, groupRead, release, workReading, workRows } = application;
-  const detail = useHeldHqAppDetail(groupId);
   const { rows: placeRows } = useSettingsPlaceRows(application, groupId);
   const orgId = useAccountOrgId();
   // In the order the menu's group and the Mates tab draw them (`projectMatesInOrder`).
@@ -166,21 +166,20 @@ export function ProjectOverview({
   );
   const now = useNowMs(repos?.some(({ remote }) => remote?.expiresAt != null) ?? false);
   const name = useProjectName(groupId);
-  const { addresses } = useApplicationAddresses(groupId, application);
+  const { addresses, read: addressesRead } = useApplicationAddresses(groupId, application);
   const phased = useMemo(() => overviewAddresses(addresses), [addresses]);
-  const openChanges = detail.openChanges;
+  const drafts = useProjection(
+    openDrafts,
+    orgId === null ? null : { orgId, appId: groupId },
+    NO_OPEN_DRAFTS,
+  );
   // Each Mate's work once its Mates and HQ's open Drafts are read.
   const dev = useMemo(
     () =>
-      members === undefined || openChanges === undefined
+      members === undefined || drafts === undefined
         ? undefined
-        : overviewDev({
-            mates: members,
-            drafts: openChanges,
-            work: workRows.values(),
-            addresses: phased.dev,
-          }),
-    [members, openChanges, workRows, phased.dev],
+        : overviewDev({ mates: members, drafts, addresses: phased.dev }),
+    [members, drafts, phased.dev],
   );
   const openAddStage = useOpenAddStage();
   const openMate = useOpenMate();
@@ -221,6 +220,7 @@ export function ProjectOverview({
       places={
         <OverviewPlaces
           addresses={phased}
+          addressesRead={addressesRead}
           dev={dev}
           groupId={groupId}
           mates={mateCount}
