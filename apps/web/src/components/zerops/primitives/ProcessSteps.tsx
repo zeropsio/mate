@@ -279,7 +279,7 @@ type ProcessSubRow = Readonly<{
  * A process block's item. `step` is a step row: its mark joined to the next one's, its title (the
  * act, in the past once done) and who does it, and at its end in one column its meter (a bar while
  * part of it is done, its figures alone once all of it is), a `tag` chip, a monospaced `figure`,
- * `trailing` presses (What changed ›, Stop), its time, an `end` press after the time (Open its
+ * `trailing` presses (Description ›, Stop), its time, an `end` press after the time (Open its
  * site) and a `word` in the failure ink; its rows under it. `person` is the person's step: their
  * avatar and its title ("You", or what went wrong) on the attention ground (`failed` on the
  * failure ground), what it is about (a `cause`, a plan's bare rows), then its presses: the main

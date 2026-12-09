@@ -733,7 +733,7 @@ export function stepAheadOfRead<Write extends { readonly press: string }>(
 }
 
 /**
- * Which of a change sheet's folds start open: What changed beside the conversation (never wide),
+ * Which of a change sheet's folds start open: the Description beside the conversation (never wide),
  * and a Draft's Files, which its reader tries before Accept; while the sheet walks several Drafts
  * both start closed, so each Draft reads by its Now first.
  */
@@ -749,7 +749,7 @@ const WIDE_OPEN_FILES = 2;
 
 /**
  * Which of a change sheet's files start open on their diff: wide, the first two that change lines
- * of their own (a new file is all additions, its diff no change to read); opened from What changed
+ * of their own (a new file is all additions, its diff no change to read); opened from its Description press
  * beside the conversation, its first file; otherwise none.
  */
 export function sheetFilesOpen(facts: {

@@ -803,7 +803,7 @@ it("RV35: The Draft's site press is offered only for its own serving address, an
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return { whatChanged: !facts.walking, files: facts.draft && !facts.walking }; → return { whatChanged: !facts.walking, files: facts.draft };
-it("RV42: A lone Draft's sheet opens What changed and its Files, and while the sheet walks several Drafts both start closed; breaks: walking two Drafts buries each one's Now under its files", () => {
+it("RV42: A lone Draft's sheet opens its Description and its Files, and while the sheet walks several Drafts both start closed; breaks: walking two Drafts buries each one's Now under its files", () => {
   expect(sheetFoldsOpen({ draft: true, walking: false })).toEqual({
     whatChanged: true,
     files: true,
@@ -819,7 +819,7 @@ it("RV42: A lone Draft's sheet opens What changed and its Files, and while the s
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts |       .filter((file) => file.deletions > 0) →       .filter((file) => file.deletions >= 0)
-it("RV43: A wide change sheet opens the first two files that change lines of their own on their diff, and beside the conversation only the first file, only when opened from What changed; breaks: wide, the sheet opens a long new file's all-green diff instead of the edits to existing code", () => {
+it("RV43: A wide change sheet opens the first two files that change lines of their own on their diff, and beside the conversation only the first file, only when opened from its Description; breaks: wide, the sheet opens a long new file's all-green diff instead of the edits to existing code", () => {
   const files = [
     { path: "web/src/cart/GiftWrap.tsx", deletions: 0 },
     { path: "web/src/cart/Cart.tsx", deletions: 1 },

@@ -738,7 +738,7 @@ it("WSA155: A checked change reads Ready to merge only for the one who merges it
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |   const shown = options.sheet === true ? sheetSteps(named) : named; →   const shown = named;
-it("WSA144: A work's sheet offers What changed once, as its own section: the steps it stands, drawn from the card's, carry no What changed press, and every other press stays; breaks: the sheet shows a What changed link a few lines above its What changed section", () => {
+it("WSA144: A work's sheet offers its Description once, as its own section: the steps it stands, drawn from the card's, carry no Description press, and every other press stays; breaks: the sheet shows a Description link a few lines above its Description section", () => {
   const process = workMoment(
     { mate: lark, owner: dana },
     {

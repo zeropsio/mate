@@ -292,8 +292,8 @@ export const PROCESS_PRESS_WORDS = {
   openDraftSite: { label: "Open the Draft's site", tip: "Opens the Draft's own site." },
   openSite: { label: "Open its site", tip: "Opens its site." },
   whatChanged: {
-    label: "What changed",
-    tip: "Opens its sheet at What changed: the description and the files.",
+    label: "Description",
+    tip: "Opens its sheet at its description and its files.",
   },
   askToChangeDraft: (mate: string) => ({
     label: WORK_PRESS_WORDS.change(mate),

@@ -916,7 +916,7 @@ const doneCount = (parts: ReadonlyArray<{ readonly state: string }>) =>
   parts.filter(({ state }) => state === "done").length;
 
 /**
- * What changed ›, on the step that stands for the work's code at each stop until it is live: Worked
+ * Description ›, on the step that stands for the work's code at each stop until it is live: Worked
  * on a Draft, Accepted, Merge, In main.
  */
 const whatChanged: ProcessPress = {
@@ -926,7 +926,7 @@ const whatChanged: ProcessPress = {
 };
 
 /**
- * A work's steps as its sheet stands them: the sheet holds What changed as a section of its own
+ * A work's steps as its sheet stands them: the sheet holds its Description as a section of its own
  * right under its steps, so no step offers it there again.
  */
 function sheetSteps(steps: ReadonlyArray<ProcessStepView>): ReadonlyArray<ProcessStepView> {
@@ -1641,7 +1641,7 @@ export function processSteps(
   reader: ProcessReader,
   options: {
     readonly said?: ProcessSaid | undefined;
-    /** The steps stand in the work's sheet, which holds What changed as a section of its own. */
+    /** The steps stand in the work's sheet, which holds its Description as a section of its own. */
     readonly sheet?: boolean | undefined;
     /**
      * Where the work stands, in the words the surface's head already says: the reader's step

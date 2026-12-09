@@ -4,7 +4,7 @@
  * — and under it the folds: Pieces, Brief, History; its title, line and Now stay put while the
  * folds scroll under them. A change's (`WorkCardSheet`): its card in the chat in its expanded
  * mode — the card's head and path at the sheet's scale, its line grown into this version's steps —
- * then the folds: What changed, Files, Checks, Versions, Brief; it scrolls as one.
+ * then the folds: Description, Files, Checks, Versions, Brief; it scrolls as one.
  *
  * Wide, either stands over the whole conversation with its column beside what `aside` holds (the
  * Files). Each draws what it is handed; the reads, the steps and what each press does are its

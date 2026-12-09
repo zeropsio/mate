@@ -3284,7 +3284,7 @@ interface SheetWork {
   readonly build: HqChange["previewBuild"];
   /** How many versions it has had accepted; none, no Versions fold. */
   readonly versions?: number | undefined;
-  /** Opened from its card's What changed (P4). */
+  /** Opened from its card's Description press (P4). */
   readonly openFold?: "what-changed" | undefined;
 }
 

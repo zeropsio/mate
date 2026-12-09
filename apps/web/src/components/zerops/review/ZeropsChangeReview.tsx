@@ -1174,7 +1174,7 @@ export function ChangeReviewView({
   const [confirmation, setConfirmation] = useState<OfferedWrite | null>(null);
   const [initialConfirm, setInitialConfirm] = useState(props.confirmsDrop === true);
   const [baseRefusal, setBaseRefusal] = useState<string>();
-  // What changed stands open beside the conversation, where the Draft is tried; wide, the files
+  // The Description stands open beside the conversation, where the Draft is tried; wide, the files
   // beside it say it, and it folds away.
   const foldsOpen = sheetFoldsOpen({
     draft: detail?.change.standing?.draft != null,
@@ -1184,7 +1184,7 @@ export function ChangeReviewView({
   const descriptionWide = useReviewFold();
   const description = wide ? descriptionWide : descriptionBeside;
   const files = useReviewFold((props.openFiles?.length ?? 0) > 0 || foldsOpen.files);
-  // Opened from What changed, the sheet stands open on it: its checks with its first file.
+  // Opened from its Description press, the sheet stands open on it: its checks with its first file.
   const fromWhatChanged = props.openFold === "what-changed";
   const checks = useReviewFold(fromWhatChanged);
   const [checksShownFor, setChecksShownFor] = useState<string>();

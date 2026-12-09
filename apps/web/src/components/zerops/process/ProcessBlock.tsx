@@ -51,7 +51,7 @@ export interface ProcessBlockProps {
   readonly reader: ProcessReader;
   /** Who the surface's head already names: their steps drop their actor line. */
   readonly said?: ProcessSaid | undefined;
-  /** The block stands in the work's sheet: no step offers What changed, the sheet's own section. */
+  /** The block stands in the work's sheet: no step offers its Description, the sheet's own section. */
   readonly sheet?: boolean | undefined;
   /** Where the work stands, as the surface's head already says it (`processSteps`' `standing`). */
   readonly standing?: string | undefined;
@@ -317,7 +317,7 @@ function blockItem(item: ProcessStepView, onPress: ProcessBlockProps["onPress"])
         meter: item.meter,
         tag: item.tag,
         figure: item.figure,
-        // A step's own presses: What changed › and Stop before its time, a site after it.
+        // A step's own presses: Description › and Stop before its time, a site after it.
         trailing: presses(
           item.presses.filter(({ look }) => look === "more" || look === "quiet"),
           onPress,
