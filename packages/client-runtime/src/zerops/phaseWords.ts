@@ -254,10 +254,11 @@ export const PROCESS_STEP_WORDS = {
   inMain: WORK_GROUP_WORDS.inMain,
   stageBuild: "Stage build",
   release: "Release",
-  released: "Released",
+  /** The pressed Release, done: it started the release, whose deploys may still run under it. */
+  released: "Release started",
   /** A roll back's first step: it releases an earlier version again. */
   rollback: "Roll back",
-  rolledBack: "Rolled back",
+  rolledBack: "Roll back started",
   /**
    * Who may release where the reader may not, as HQ decides it: a Zerops production's developers
    * (Full access to its project), a Git production's mergers.
