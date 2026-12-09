@@ -30,7 +30,6 @@ next: GA58
 - GA28 — Adding allowances for new duplicate exports or clones is refused
 - GA29 — A map row pointing to a missing owner path or export is refused
 - GA30 — Lint reports browser storage bypasses outside the stored-state owner and the reviewed sites
-- GA31 — Both landing gates reserve the gate's measured five-core share through machine admission where the host has it, and run directly where it does not
 - GA32 — A rebase keeps both branches' edits to different exception rows and retains repeated findings
 - GA33 — Design state ids distinguish rows in the clone check so a new state can land alongside another flow
 - GA34 — A witness replay whose test worker dies names the witness, its case and the worker's signal; breaks: CI's replay ends red without naming a witness or why

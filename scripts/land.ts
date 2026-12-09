@@ -5,8 +5,7 @@
  * onto `origin/main`, the sentence delta, the mate-hq pin, sentence numbering, the dependency
  * check and one gate (`gate-changed.ts`, under `nice`, so it yields to the landing that
  * holds the lock). That gate runs `--full` unless the board's runner passed this change
- * (`boardPassed`); then the stage fingerprints decide what it reuses from the board's cache. On a host with `zboard` (the builder) both gates reserve its share through
- * `zboard check`; elsewhere they run directly. Every refusal from the first gate is given without
+ * (`boardPassed`); then the stage fingerprints decide what it reuses from the board's cache. Every refusal from the first gate is given without
  * taking the landing lock.
  * Then it queues and takes the lock; holding it, it fetches again: when `origin/main` is still the
  * commit it rebased onto, it pushes the tree it gated; otherwise it rebases onto the new
@@ -84,7 +83,7 @@ const verifyNiceness = "5";
  * while queued), `gate` (the gate is red, before the lock or on the tree rebased under it, or its
  * sentence lists break the branch rule), `branch` (uncommitted changes or merge commits), `empty`
  * (HEAD adds nothing to origin/main), `pin` (the mate-hq pin is unreadable or not on HQ main),
- * `env` (no mate-hq checkout, stale dependencies, gate admission failed), `git` (a git command failed), `contention`
+ * `env` (no mate-hq checkout, stale dependencies), `git` (a git command failed), `contention`
  * (main kept moving while it held the lock), `interrupted` (SIGINT/SIGTERM), `lock` (the landing
  * lock names no holder, so no landing made it), `error` (anything unexpected, an
  * unknown argument included).
@@ -749,22 +748,14 @@ type Verified = {
   readonly tip: string;
 };
 
-/**
- * Uses the same machine admission for the first gate and the gate run under the landing lock, where
- * the host has one (`admitted`: `zboard` is on the PATH); any other host runs the gate directly.
- */
+/** The landing's gate command: the first gate, and the gate run under the landing lock. */
 export function landingGateCommand(
   root: string,
   base: string,
   passed: string | undefined,
-  admitted: boolean,
   reused: boolean,
 ) {
-  // A whole `--full` gate's process tree averages 4.4 cores over its wall; the share is rounded up.
-  const admission = ["zboard", "check", "run", "--cores", "5", "--mem", "4", "--"] as const;
-  return [
-    ...(admitted ? admission : []),
-    ...(passed === undefined ? ["/usr/bin/nice", "-n", verifyNiceness] : []),
+  const gate = [
     process.execPath,
     NodePath.join(root, "scripts/gate-changed.ts"),
     "--base",
@@ -773,19 +764,7 @@ export function landingGateCommand(
     "--landing",
     ...(passed === undefined ? [] : ["--passed", passed]),
   ] as const;
-}
-
-/** Whether an executable of this name is on the PATH. */
-function onPath(name: string): boolean {
-  return (process.env.PATH ?? "").split(NodePath.delimiter).some((directory) => {
-    if (directory === "") return false;
-    try {
-      NodeFS.accessSync(NodePath.join(directory, name), NodeFS.constants.X_OK);
-      return true;
-    } catch {
-      return false;
-    }
-  });
+  return passed === undefined ? (["/usr/bin/nice", "-n", verifyNiceness, ...gate] as const) : gate;
 }
 
 /**
@@ -840,13 +819,11 @@ async function verify(root: string, seen: Seen, passed: string | undefined): Pro
   // `--full`. The tip carries the numbers this landing wrote after `requireSentences` judged the
   // branch by the branch rule: `--landing`.
   const reused = passed === undefined && (await boardPassed(root, base, own));
-  const [command, ...args] = landingGateCommand(root, base, passed, onPath("zboard"), reused);
+  const [command, ...args] = landingGateCommand(root, base, passed, reused);
   const result = await run(command, args, { cwd: root, stderrTail: true }).catch((error: Error) => {
     throw new Refusal("env", error.message);
   });
   if (result.status !== 0) {
-    if (result.lastStderrLine.startsWith("zboard check: "))
-      throw new Refusal("env", result.lastStderrLine);
     // A red gate's last stderr line names its red stages and their logs: `gate red: <stage> (<log>)…`.
     const stages = /^gate red: (.+)$/u.exec(result.lastStderrLine)?.[1];
     const red = stages === undefined ? "" : `: ${stages}`;
