@@ -92,7 +92,7 @@ it("PCO7: The Code list draws no press outside a row: each repository row is one
 });
 
 // witness: packages/client-runtime/src/data/projections/project/repositoryLines.ts | const destinationHref = state.destination?.href; → const destinationHref = undefined;
-it("PCO12: A Code row whose code also lives on GitHub links that repository's page there, opened beside Mate; breaks: from Code a person cannot reach the GitHub repository its code goes to.", async () => {
+it("PCO+1: A Code row whose code also lives on GitHub links that repository's page there, opened beside Mate; breaks: from Code a person cannot reach the GitHub repository its code goes to.", async () => {
   const container = await renderCode();
   try {
     const rows = [...container.querySelectorAll('[data-zerops-surface="project-code"] li')];
