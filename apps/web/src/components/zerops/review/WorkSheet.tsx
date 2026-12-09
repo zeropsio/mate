@@ -191,9 +191,12 @@ export interface WorkSheetProps {
   /** Opens it wide, or back to the side. */
   readonly onExpand?: (() => void) | undefined;
   readonly onClose?: (() => void) | undefined;
-  /** Now: the work's steps, or a task's Take. */
+  /**
+   * The work's steps, or a task's Take, straight under the head: the card's line grown into its
+   * steps, under no heading of its own.
+   */
   readonly now?: ReactNode;
-  /** Said under Now: a refusal, a Drop to confirm. */
+  /** Said under the steps: a refusal, a Drop to confirm. */
   readonly nowFoot?: ReactNode;
   /** Wide, what stands beside the column: the Files. */
   readonly aside?: ReactNode;
@@ -355,9 +358,6 @@ export function WorkSheet({
             data-queue-in={walk?.arrived}
             data-work-sheet-now=""
           >
-            <Text render={<h3 />} variant="label">
-              Now
-            </Text>
             {now}
             {nowFoot}
           </section>
