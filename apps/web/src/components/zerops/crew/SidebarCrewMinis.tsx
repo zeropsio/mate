@@ -83,7 +83,6 @@ export function SidebarCrewMinis({ facts }: { readonly facts: CrewRowFacts }): R
       <span className="sr-only">{facts.words}</span>
       <FaceCluster
         corner={cluster.corner === "asks" ? "asks" : null}
-        emptySeat={cluster.emptySeat}
         faces={cluster.faces.map((face) => ({ ...face, known: facts.known }))}
         greets
         size={20}

@@ -136,7 +136,6 @@ const crewsOf = (crews: ReadonlyArray<MateBarCrewInput>): MateBar["crew"] => {
             : "idle",
       })),
       more: Math.max(0, seats.length - 3),
-      emptySeat: seats.length === 1,
       corner: everyone.some((each) => each.asks)
         ? "asks"
         : everyone.some((each) => each.working) || crews.some((c) => c.doing.kind === "at-work")

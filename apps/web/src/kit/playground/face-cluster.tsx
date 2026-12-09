@@ -36,7 +36,6 @@ import { FaceCluster } from "~/components/zerops/primitives";`,
       <span className="flex items-center gap-1">
         <FaceCluster
           corner={cluster.corner}
-          emptySeat={cluster.emptySeat}
           faces={cluster.faces}
           ground={ground}
           size={Number(size) as FaceClusterSize}
@@ -53,7 +52,6 @@ import { FaceCluster } from "~/components/zerops/primitives";`,
       {
         faces: jsxCode("cluster.faces"),
         corner: jsxCode("cluster.corner"),
-        emptySeat: jsxCode("cluster.emptySeat"),
         size: Number(size),
         ground,
       },
