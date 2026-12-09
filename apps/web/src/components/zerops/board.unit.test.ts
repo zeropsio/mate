@@ -5,6 +5,7 @@ import {
   WORK_PHASE_WORDS,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { chapterStanding, type ChapterRecord } from "@t3tools/client-runtime/zerops/work/workCard";
+import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
@@ -886,6 +887,8 @@ it("MN471: A Board row has a phase mark and says a failure in red with its reaso
     undefined,
     [{ appId: "shop", appName: "Shop", taskId: "a", title: "Payment", at: NOW_ISO }],
   );
+  // Under way with no Draft yet, each says so, as the pill's list does.
+  const NO_DRAFT_YET = { text: MATE_BAR_WORDS.noDraft, tone: "quiet" };
   const look = (id: string) => {
     const row = rows.find((each) => each.id === id);
     if (row === undefined) return null;
@@ -904,14 +907,14 @@ it("MN471: A Board row has a phase mark and says a failure in red with its reaso
   }).toEqual({
     asksYou: {
       asks: true,
-      word: null,
+      word: NO_DRAFT_YET,
       waits: null,
       reason: null,
       said: `${STOP_WORDS[0]} · ${NEEDS_YOU_WORD} · Sol asks: Paid at checkout? · 4m`,
     },
     asksRhea: {
       asks: false,
-      word: null,
+      word: NO_DRAFT_YET,
       waits: { kind: "person", userId: "u-rhea", name: "Rhea", said: "Waits on Rhea" },
       reason: null,
       said: `${STOP_WORDS[0]} · Waits on Rhea · Sol asks: Paid at checkout? · 4m`,
@@ -920,7 +923,7 @@ it("MN471: A Board row has a phase mark and says a failure in red with its reaso
     reason: "No catalogue file.",
     working: {
       asks: false,
-      word: null,
+      word: NO_DRAFT_YET,
       waits: null,
       reason: null,
       said: `${STOP_WORDS[0]} · Sol is at work · 4m`,

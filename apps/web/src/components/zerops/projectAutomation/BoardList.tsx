@@ -9,7 +9,11 @@
  * a task's panel or a change's review.
  */
 import { changePressWords, flowVerbLabel, type LiveVersion } from "@t3tools/client-runtime/zerops";
-import { PLACE_STOP, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import {
+  PLACE_STOP,
+  WORK_PHASE_WORDS,
+  type WorkStop,
+} from "@t3tools/client-runtime/zerops/phaseWords";
 import { WORK_ASK_PRESSES, type SharedHold } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import {
@@ -17,12 +21,10 @@ import {
   crewBudgetWord,
   crewHoursWord,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import { ChevronDownIcon, ClockIcon, DollarSignIcon } from "lucide-react";
+import { ChevronDownIcon, ClockIcon, DollarSignIcon, SquareKanbanIcon } from "lucide-react";
 
 import {
-  createContext,
   Fragment,
-  use,
   useEffect,
   useId,
   useLayoutEffect,
@@ -56,19 +58,13 @@ import {
   MenuTrigger,
 } from "../../ui/menu";
 import { Row } from "../../ui/row";
-import { SectionHeader } from "../../ui/section";
 import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
-import { StopGlyph, stopInk } from "../../ui/stops";
-import { holderWords, type NamedHolder } from "../board/taskLife.logic";
-import {
-  BoardPersonMark,
-  CrewMeter,
-  HolderMark,
-  useHolderMood,
-  useTaskLife,
-} from "../board/TaskLine";
+import { Chip } from "../../ui/chip";
+import { StopGlyph, stopInk, WaitsOnYou } from "../../ui/stops";
+import { TaskGlyph } from "../board/TaskGlyph";
+import { BoardPersonMark, CrewMeter, HolderMark, useTaskLife } from "../board/TaskLine";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { useRowMotion } from "./useRowMotion";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
@@ -78,10 +74,8 @@ import {
   NO_TASKS_WORDS,
   activeTask,
   boardLanes,
-  changeLead,
   changeRowAsk,
   pickedVersion,
-  rowLead,
   rowLook,
   taskStageWords,
   taskVerbs,
@@ -94,6 +88,7 @@ import {
   type RowLook,
   type TaskVerb,
   TAKEN_TASK_PRESSES,
+  LANE_STOP,
 } from "./taskBoard.logic";
 
 const RESTS: RowPress = { kind: "idle" };
@@ -133,11 +128,6 @@ export function faceOfRow(
 export function holderName(row: Pick<BoardRow, "holder">, face: BoardFace | undefined) {
   return row.holder?.kind === "pool" ? (face?.name ?? row.holder.name) : (row.holder?.mate ?? null);
 }
-
-/**
- * Some row of the Board counts its crew's pieces, so the metadata column has room for a meter.
- */
-const CrewRoom = createContext(false);
 
 /**
  * The row's change number, crew count, the colleague it waits on and where its work stands, with
@@ -488,15 +478,16 @@ interface RowOption {
 }
 
 /**
- * One row of the Board, one line: a press across it — which opens what the row is, `onOpen` — its
- * lead, its title and beside it its line (`line`), and at its end what `end` holds: the reader's
- * press, or nothing. On a phone the line stands under the title.
+ * One row of the Board, in the pill's list's anatomy: one press across it — which opens what the
+ * row is beside the page, `onOpen` — its `#N` (`WorkMark`), its title, and at its end what its
+ * card says of where it stands (`RowWords`); past that the reader's press where the Board offers
+ * one (`end`), a press of its own.
  */
 function BoardItemRow({
   rowKey,
-  lead,
+  mark,
   title,
-  line,
+  words,
   end,
   onOpen,
   picked = false,
@@ -506,9 +497,9 @@ function BoardItemRow({
 }: {
   /** The key the keyboard finds the row by. */
   readonly rowKey: string;
-  readonly lead: ReactNode;
+  readonly mark: ReactNode;
   readonly title: string;
-  readonly line: ReactNode;
+  readonly words: ReactNode;
   readonly end: ReactNode;
   readonly onOpen: ((from: HTMLElement) => void) | undefined;
   readonly picked?: boolean;
@@ -517,7 +508,6 @@ function BoardItemRow({
   readonly task?: string | undefined;
   readonly state?: string | undefined;
 }) {
-  const crews = use(CrewRoom);
   // A title cut at the row's end says itself whole on the row's hover and focus.
   const titleRef = useRef<HTMLSpanElement | null>(null);
   const [whole, setWhole] = useState(false);
@@ -557,13 +547,11 @@ function BoardItemRow({
               role="option"
               tabIndex={option.tabIndex}
             >
-              <span className={LEAD}>{lead}</span>
-              <span className={cn(ONE_LINE, end !== null && "sm:col-end-3")}>
-                <span className={TITLE} ref={titleRef}>
-                  {title}
-                </span>
-                <span className={cn(LINE_SLOT, crews && LINE_SLOT_WITH_CREWS)}>{line}</span>
-              </span>
+              <span className={LEAD}>{mark}</span>
+              <Text className={TITLE} ref={titleRef} render={<span />} truncate variant="heading">
+                {title}
+              </Text>
+              <span className={WORDS}>{words}</span>
             </Row>
           }
         />
@@ -575,23 +563,79 @@ function BoardItemRow({
 }
 
 /**
+ * What leads a row, as the pill's list leads it: a Draft's `#N` in its stop's ink, else the
+ * Board's mark for work with no Draft; the reader's mark on it where its next step is theirs.
+ */
+function WorkMark({
+  number,
+  phase,
+  ink,
+  asks,
+}: {
+  /** Its Draft's `#N`; `null` before it has one. */
+  readonly number: string | null;
+  readonly phase: WorkStop | null;
+  readonly ink: "own" | "failed";
+  /** Its next step is the reader's. */
+  readonly asks: boolean;
+}) {
+  const mark =
+    number !== null && phase !== null ? (
+      <Chip form="change" ink={{ stop: phase, tone: ink }}>
+        {number}
+      </Chip>
+    ) : (
+      <SquareKanbanIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+    );
+  return asks ? <WaitsOnYou>{mark}</WaitsOnYou> : mark;
+}
+
+/**
+ * A row's end: its crew's count, the colleague it waits on as a mark, and its card's words in the
+ * pill's muted ink (a failure's in its own), its recorded details on hover. Nothing here presses.
+ */
+function RowWords({ look }: { readonly look: RowLook }) {
+  const { word, waits, reason } = look;
+  const failed = word?.tone === "failed";
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span className="flex min-w-0 items-center justify-end gap-2" />}>
+        <CrewMeter life={look} />
+        {waits === null ? null : (
+          <span aria-label={waits.said} className="flex shrink-0" role="img">
+            {/* Nobody's seat where HQ names no one. */}
+            <BoardPersonMark
+              named={waits.userId === null ? null : waits.name}
+              userId={waits.userId}
+            />
+          </span>
+        )}
+        {word === null ? null : (
+          <Text
+            render={<span role={failed ? "alert" : undefined} />}
+            truncate
+            variant={failed ? "error" : "meta"}
+          >
+            {reason === null ? word.text : `${word.text} · ${reason}`}
+          </Text>
+        )}
+      </TooltipTrigger>
+      <TooltipPopup>{look.said}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
+/**
  * The presses a row offers: Take, and Let its Mate try again on HQ's `retry` ask, as a change's
  * row does. Every other move of the reader's is said by the row's word and pressed in the task's
  * panel or the change's review, which the row opens.
  */
 const ROW_VERBS: ReadonlySet<TaskVerb> = new Set(["take", "retry"]);
 
-/** A row with no holder can place its phase mark in the lead. */
-function stopLead(lead: RowLead, look: RowLook): ReactNode {
-  const { phase, ink, asks } = look;
-  if (lead.kind !== "glyph" || lead.glyph === "failed" || phase === null) return null;
-  return <StopGlyph label={WORK_PHASE_WORDS[phase]} stop={phase} tone={ink} waits={asks} />;
-}
-
 /**
  * What leads a task's row wherever the Board's rows stand (its lanes, a project's Overview card):
- * the face of who holds it in its menu's mood, else its stop's glyph (`stopLead`), else its own
- * mark for its outcome (`HolderMark`).
+ * the face of who holds it in its menu's mood, else, where nobody holds it, its stop's glyph, else
+ * its own mark for its outcome (`HolderMark`).
  */
 export function TaskRowLead({
   lead,
@@ -608,22 +652,23 @@ export function TaskRowLead({
   readonly holderWords: string | null;
   readonly size: 20 | 24;
 }) {
+  const { phase, ink, asks } = look;
+  if (lead.kind === "glyph" && lead.glyph !== "failed" && phase !== null)
+    return <StopGlyph label={WORK_PHASE_WORDS[phase]} stop={phase} tone={ink} waits={asks} />;
   return (
-    stopLead(lead, look) ?? (
-      <HolderMark
-        face={face}
-        lead={lead}
-        size={size}
-        state={state}
-        words={lead.kind === "mate" ? holderWords : null}
-      />
-    )
+    <HolderMark
+      face={face}
+      lead={lead}
+      size={size}
+      state={state}
+      words={lead.kind === "mate" ? holderWords : null}
+    />
   );
 }
 
 /**
- * One task of the Board, in its lane, in the grammar of every row: who holds it, else its stop's
- * glyph (`rowLead`), its title, its state, and Take or Let its Mate try again where the
+ * One task of the Board, in its lane, in the grammar of every row: its `#N` once it has a Draft,
+ * else the Board's mark, its title, its card's words, and Take or Let its Mate try again where the
  * Board offers it.
  */
 function TaskItem({
@@ -643,7 +688,7 @@ function TaskItem({
   const { verbs } = board;
   const face = faceOfRow(row, board);
   const stage = taskStageWords(row, stages);
-  const { life, state, holderWords } = useTaskLife(row, face, null, stage);
+  const { life } = useTaskLife(row, face, null, stage);
   const press = verbs?.pressOf(row.id) ?? RESTS;
   const { primary } = taskVerbs({
     row,
@@ -675,21 +720,10 @@ function TaskItem({
     age: row.age,
     heading,
   });
-  const lead = rowLead(row);
   return (
     <BoardItemRow
       end={end}
-      lead={
-        <TaskRowLead
-          face={face}
-          holderWords={holderWords}
-          lead={lead}
-          look={look}
-          size={24}
-          state={state}
-        />
-      }
-      line={<WorkStateLine look={look} mark={lead.kind !== "glyph"} />}
+      mark={<WorkMark asks={look.asks} ink={look.ink} number={look.number} phase={look.phase} />}
       onOpen={
         pick === undefined
           ? undefined
@@ -703,15 +737,15 @@ function TaskItem({
       state={`${row.lane}:${row.status}`}
       task={row.id}
       title={row.title}
+      words={<RowWords look={look} />}
     />
   );
 }
 
 /**
  * A change on the Board in the grammar of every row, one row with the task it became where the
- * Board holds it, titled by the task: its lead (`changeLead`: its Mate, the person who holds its
- * move, else its phase mark), its change number and state. Pressing the row opens its task's
- * sheet where a task made it, else its review.
+ * Board holds it, titled by the task: its `#N`, its title and its card's words. Pressing the row
+ * opens its task's sheet where a task made it, else its own.
  */
 function ChangeItem({
   item,
@@ -730,14 +764,6 @@ function ChangeItem({
   const { change, task } = item;
   const { pull } = change;
   const mate = changes.mateOf(pull.mateProjectId);
-  const face: BoardFace | undefined =
-    mate === undefined
-      ? undefined
-      : { name: mate.name, tint: mate.tint ?? "slate", shape: mate.shape };
-  const lead = task?.status === "failed" ? rowLead(task) : changeLead(item);
-  const mood = useHolderMood(lead.kind === "mate" ? pull.mateProjectId : null, face).state;
-  // A move that is the reader's puts its Mate's face in the needs mood, whatever its menu says.
-  const state = lead.kind === "mate" && lead.state === "needs" ? "needs" : mood;
   // The change a task became opens as that task's sheet, where the Board picks its tasks
   // (`taskSheetChange` decides which sheet that is); a change no task made, as its own.
   const open = (from: HTMLElement) => {
@@ -745,15 +771,6 @@ function ChangeItem({
     else changes.onOpenChange(pull, from);
   };
   const look = rowLook({ item, age: task?.age ?? item.age ?? "", heading });
-  // Who leads it, in the words a task's lead says it in: its Mate as whose it is, or a person.
-  const named: NamedHolder | null =
-    lead.kind === "mate"
-      ? mate === undefined || mate.automated === true || mate.name === change.who
-        ? { kind: "pool", name: mate?.name ?? change.who }
-        : { kind: "person", name: change.who === "You" ? "you" : change.who, mate: mate.name }
-      : lead.kind === "person"
-        ? { kind: "person", name: lead.name, mate: null }
-        : null;
   const ask = changeRowAsk(item);
   return (
     <BoardItemRow
@@ -762,18 +779,7 @@ function ChangeItem({
           <AskChangeMate ask={ask} item={item} mateName={mate.name} />
         )
       }
-      lead={
-        stopLead(lead, look) ?? (
-          <HolderMark
-            face={face}
-            lead={lead}
-            size={24}
-            state={state}
-            words={holderWords(named, null)}
-          />
-        )
-      }
-      line={<WorkStateLine look={look} mark={lead.kind !== "glyph"} />}
+      mark={<WorkMark asks={look.asks} ink={look.ink} number={look.number} phase={look.phase} />}
       onOpen={open}
       option={option}
       picked={task !== null && task.id === board.selected}
@@ -781,6 +787,7 @@ function ChangeItem({
       state={`change:${String(pull.number)}`}
       task={task?.id}
       title={change.title}
+      words={<RowWords look={look} />}
     />
   );
 }
@@ -959,15 +966,13 @@ function Placeholders({ count }: { readonly count: number }) {
         <li className={ROW} key={at}>
           <Row className={PRESS} columns>
             <span className={LEAD}>
-              <Skeleton className="size-5" surface="card" />
+              <Skeleton className="h-5 w-8" surface="card" />
             </span>
-            <span className={ONE_LINE}>
-              <span className={TITLE}>
-                <Skeleton className="h-3.5 w-1/2" surface="card" />
-              </span>
-              <span className={LINE_SLOT}>
-                <Skeleton className="h-3 w-2/3" surface="card" />
-              </span>
+            <span className={TITLE}>
+              <Skeleton className="h-3.5 w-1/2" surface="card" />
+            </span>
+            <span className={WORDS}>
+              <Skeleton className="h-3 w-20" surface="card" />
             </span>
           </Row>
         </li>
@@ -988,7 +993,10 @@ function ReadFailed({ board, words }: { readonly board: BoardView; readonly word
   );
 }
 
-/** A lane's name and its count, or what its count says ("3 this week"). */
+/**
+ * A lane's head, as the pill's list heads a stop: its glyph, its name and its count, or what its
+ * count says ("3 this week"), in the muted meta ink; its one action after them.
+ */
 export function LaneHeading({
   id,
   lane,
@@ -997,16 +1005,26 @@ export function LaneHeading({
   action,
 }: {
   readonly id?: string | undefined;
-  /** The Board's lane it heads, by which its moves are found (`useRowMotion`). */
-  readonly lane?: string | undefined;
-  readonly name: ReactNode;
+  /** The Board's lane it heads, by which its moves are found (`useRowMotion`) and its glyph drawn. */
+  readonly lane?: Lane | undefined;
+  readonly name: string;
   readonly count?: string | number | undefined;
   /** Its one action, right after its count (the sources' *Add*). */
   readonly action?: ReactNode;
 }) {
+  const stop = lane === undefined ? null : LANE_STOP[lane];
   return (
     <div className={LANE_HEADING} data-zerops-lane={lane}>
-      <SectionHeader action={action} count={count} id={id} level={3} size="group" title={name} />
+      <Text className="flex h-7 min-w-0 items-center gap-2" id={id} render={<h3 />} variant="meta">
+        {stop !== null ? (
+          <StopGlyph label={name} stop={stop} />
+        ) : lane === "done" || lane === "stopped" ? (
+          <TaskGlyph className="size-3.5" glyph={lane} />
+        ) : null}
+        {name}
+        {count === undefined ? null : <span>{count}</span>}
+      </Text>
+      {action}
     </div>
   );
 }
@@ -1056,7 +1074,7 @@ export function BoardLanes({
     versions.find((each) => each.live) ??
     versions[0];
   const version = useMemo(() => (live === undefined ? undefined : pickedVersion(live)), [live]);
-  const { lanes, crews, known } = boardLanes(
+  const { lanes, known } = boardLanes(
     read,
     changes?.sections,
     opened,
@@ -1146,98 +1164,96 @@ export function BoardLanes({
     if (read.state !== "failed") return null;
   }
   return (
-    <CrewRoom value={crews}>
-      <div className={LANES_CLASS} data-zerops-surface="project-automation-board" ref={list}>
-        {read.state === "failed" ? <ReadFailed board={board} words={read.words} /> : null}
-        {changes?.failure === undefined ? null : (
-          <div className={LINE}>
-            <Failure cause={changes.failure} role="alert" size="line" />
-          </div>
-        )}
-        {lanes.map((lane) => {
-          const heading = `${ids}-${lane.id}`;
-          return (
-            <section
-              aria-labelledby={heading}
-              className={LANE}
-              data-zerops-board={lane.name}
-              key={lane.id}
-            >
-              <LaneHeading
-                action={
-                  !known ? undefined : lane.hold !== undefined && changes !== undefined ? (
-                    <LaneHoldPress changes={changes} hold={lane.hold} />
-                  ) : lane.id === "merged" && board.release !== undefined ? (
-                    <ReleaseOfferPress offer={board.release} />
-                  ) : lane.id === "live" && version !== undefined ? (
-                    <LiveVersionPicker
-                      onPick={setPickedTag}
-                      picked={version.tag}
-                      versions={versions}
-                    />
-                  ) : undefined
-                }
-                count={lane.count}
-                id={heading}
-                lane={lane.id}
-                name={lane.name}
-              />
-              {lane.items.length === 0 ? null : (
-                <ul aria-labelledby={heading} className={ROWS} role="listbox">
-                  {lane.items.map((item) => itemRow(item, lane.name))}
-                </ul>
-              )}
-              {lane.rest.length === 0 ? null : (
-                // The rest, opened and shut in place: its room eases open and what stands under it
-                // moves with it. The grounds reach past the page's edge as the rows' above do.
-                <div className="-mx-3">
-                  <Collapsible open={lane.open}>
-                    <CollapsiblePanel>
-                      <ul
-                        aria-labelledby={heading}
-                        className={cn(ROWS, "mx-0 pt-0.5")}
-                        role="listbox"
-                      >
-                        {lane.rest.map((item) => itemRow(item, lane.name))}
-                      </ul>
-                    </CollapsiblePanel>
-                  </Collapsible>
-                </div>
-              )}
-              {lane.note === undefined ? null : (
-                <Text className={LINE} render={<p />} variant="remark">
-                  {lane.note}
-                </Text>
-              )}
-              {lane.placeholders > 0 ? <Placeholders count={lane.placeholders} /> : null}
-              {lane.more ? (
-                // An ended lane past its latest few: opened in place, its words on the titles' edge
-                // in the rows' line ink, so it reads as the list going on rather than a link of its own.
-                <Text className={MORE} render={<div />} variant="remark">
-                  <InlineButton
-                    aria-expanded={lane.open}
-                    onClick={() => {
-                      setOpened((was) => {
-                        const next = new Set(was);
-                        if (!next.delete(lane.id)) next.add(lane.id);
-                        return next;
-                      });
-                    }}
-                    tone="muted"
-                  >
-                    {lane.open ? "Show fewer" : `Show ${String(lane.earlier)} earlier`}
-                    <ChevronDownIcon
-                      aria-hidden="true"
-                      className={cn("transition-transform duration-150", lane.open && "rotate-180")}
-                    />
-                  </InlineButton>
-                </Text>
-              ) : null}
-            </section>
-          );
-        })}
-      </div>
-    </CrewRoom>
+    <div className={LANES_CLASS} data-zerops-surface="project-automation-board" ref={list}>
+      {read.state === "failed" ? <ReadFailed board={board} words={read.words} /> : null}
+      {changes?.failure === undefined ? null : (
+        <div className={LINE}>
+          <Failure cause={changes.failure} role="alert" size="line" />
+        </div>
+      )}
+      {lanes.map((lane) => {
+        const heading = `${ids}-${lane.id}`;
+        return (
+          <section
+            aria-labelledby={heading}
+            className={LANE}
+            data-zerops-board={lane.name}
+            key={lane.id}
+          >
+            <LaneHeading
+              action={
+                !known ? undefined : lane.hold !== undefined && changes !== undefined ? (
+                  <LaneHoldPress changes={changes} hold={lane.hold} />
+                ) : lane.id === "merged" && board.release !== undefined ? (
+                  <ReleaseOfferPress offer={board.release} />
+                ) : lane.id === "live" && version !== undefined ? (
+                  <LiveVersionPicker
+                    onPick={setPickedTag}
+                    picked={version.tag}
+                    versions={versions}
+                  />
+                ) : undefined
+              }
+              count={lane.count}
+              id={heading}
+              lane={lane.id}
+              name={lane.name}
+            />
+            {lane.items.length === 0 ? null : (
+              <ul aria-labelledby={heading} className={ROWS} role="listbox">
+                {lane.items.map((item) => itemRow(item, lane.name))}
+              </ul>
+            )}
+            {lane.rest.length === 0 ? null : (
+              // The rest, opened and shut in place: its room eases open and what stands under it
+              // moves with it. The grounds reach past the page's edge as the rows' above do.
+              <div className="-mx-2.5">
+                <Collapsible open={lane.open}>
+                  <CollapsiblePanel>
+                    <ul
+                      aria-labelledby={heading}
+                      className={cn(ROWS, "mx-0 pt-0.5")}
+                      role="listbox"
+                    >
+                      {lane.rest.map((item) => itemRow(item, lane.name))}
+                    </ul>
+                  </CollapsiblePanel>
+                </Collapsible>
+              </div>
+            )}
+            {lane.note === undefined ? null : (
+              <Text className={LINE} render={<p />} variant="remark">
+                {lane.note}
+              </Text>
+            )}
+            {lane.placeholders > 0 ? <Placeholders count={lane.placeholders} /> : null}
+            {lane.more ? (
+              // An ended lane past its latest few: opened in place, its words on the titles' edge
+              // in the rows' line ink, so it reads as the list going on rather than a link of its own.
+              <Text className={MORE} render={<div />} variant="remark">
+                <InlineButton
+                  aria-expanded={lane.open}
+                  onClick={() => {
+                    setOpened((was) => {
+                      const next = new Set(was);
+                      if (!next.delete(lane.id)) next.add(lane.id);
+                      return next;
+                    });
+                  }}
+                  tone="muted"
+                >
+                  {lane.open ? "Show fewer" : `Show ${String(lane.earlier)} earlier`}
+                  <ChevronDownIcon
+                    aria-hidden="true"
+                    className={cn("transition-transform duration-150", lane.open && "rotate-180")}
+                  />
+                </InlineButton>
+              </Text>
+            ) : null}
+          </section>
+        );
+      })}
+    </div>
   );
 }
 
@@ -1257,15 +1273,13 @@ function NoTasks() {
 }
 
 /**
- * A lane's rows: one grid whose columns run down it — the lead, the words, the press — every row
- * 2 px from the next, no rule between them: the lane's heading parts the groups. Its grounds reach
- * past the page's edge by their own padding, so every lead stands on the heading's edge. The
- * press's column is as wide in every lane (a press wider than it widens its own), so every row's
- * line starts on one edge down the page; on a phone, where the line stands under the title, it is
- * as wide as its press.
+ * A lane's rows, as the pill's list draws its: one grid whose columns run down it — the `#N`, the
+ * title, the card's words, the press — every row 2 px from the next, no rule between them: the
+ * lane's head parts the groups. Its grounds reach past the page's edge by their own padding, so
+ * every `#N` stands on its head's glyph's edge, and every title on one edge down the lane.
  */
 const ROWS =
-  "-mx-3 my-0 grid min-w-0 list-none grid-cols-[auto_minmax(0,1fr)_minmax(6.5rem,auto)] gap-y-0.5 max-sm:grid-cols-[auto_minmax(0,1fr)_auto] p-0 [--row-pad-x:--spacing(3)] [--row-pad-y:--spacing(2.25)]";
+  "-mx-2.5 my-0 grid min-w-0 list-none grid-cols-[minmax(3.5rem,auto)_minmax(0,1fr)_auto_auto] gap-y-0.5 p-0 [--row-pad-x:--spacing(2.5)] [--row-pad-y:--spacing(3)]";
 
 /**
  * A row: its press across it, its end over it. It stays lit while its press is pointed at, unless
@@ -1273,43 +1287,36 @@ const ROWS =
  */
 const ROW =
   "group/task relative col-span-full grid min-w-0 grid-cols-subgrid [&:hover>[data-press]:not([data-picked])]:bg-item-hover";
-const PRESS = "row-start-1 items-center";
+const PRESS = "col-span-full row-start-1 grid grid-cols-subgrid items-center";
 
-/** Who has it, or its mark: one 24 px slot, so every title starts on one edge. */
-const LEAD = "col-start-1 row-start-1 me-3 grid size-6 place-items-center";
-
-/** The title, and its one line under it: a source's row. */
-const TEXT = "col-start-2 row-start-1 grid min-w-0";
-const TITLE =
-  "min-w-0 flex-1 truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal";
-const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";
 /**
- * A piece of work's title and metadata. The metadata keeps its slot within the available width.
- * When the row has a press, the title and metadata end before its grid column. On a phone the
- * metadata stands under the title.
+ * The `#N` or the Board's mark, in one column as wide as a two-figure `#N` with its gap and the
+ * row's own padding (a subgrid's first track holds it), so every title starts on one edge down the
+ * page; a longer `#N` widens its own lane.
  */
-const ONE_LINE =
-  "col-start-2 col-end-4 row-start-1 flex min-w-0 items-center gap-4 max-sm:col-end-3 max-sm:flex-col max-sm:items-stretch max-sm:gap-0.5";
-const LINE_SLOT =
-  "flex min-h-5 w-72 min-w-0 shrink-0 items-center max-sm:w-auto sm:max-w-[50%] sm:@max-3xl:w-56";
-/** The slot where some row counts its crew's pieces: the count's room besides. */
-const LINE_SLOT_WITH_CREWS = "sm:w-80 sm:@max-3xl:w-72";
+const LEAD = "col-start-1 row-start-1 me-2.5 flex h-5 items-center";
+const TITLE = "col-start-2 row-start-1 min-w-0";
+/** The card's words at the row's end, right-aligned; a press after them keeps its own column. */
+const WORDS = "col-start-3 row-start-1 ms-4 flex min-w-0 max-w-72 justify-end";
 
 /** The row's end, inside its ground: the reader's press. */
-const SEAT = "z-1 col-start-3 row-start-1 ms-3 me-3 self-center justify-self-end";
+const SEAT = "z-1 col-start-4 row-start-1 ms-3 me-2.5 self-center justify-self-end";
 
 /**
- * The lanes: each a group 32 px under the last, its heading hugging its rows, so its words stand
+ * The lanes: each a group 32 px under the last, its head hugging its rows, so its words stand
  * more than twice as far from the rows above as from its own.
  */
 const LANES_CLASS = "@container relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8";
-/** A lane, on the page's edge: its heading and its rows' leads stand on the title's edge. */
-const LANE = "grid min-w-0";
-/** A lane's heading on the page's edge, hugging its first row. */
-const LANE_HEADING = "pb-1";
+/** A lane, on the page's edge: its head's glyph and its rows' `#N` stand on one edge. */
+const LANE = "grid min-w-0 gap-0.5";
+/** A lane's head on the page's edge, hugging its first row. */
+const LANE_HEADING = "flex min-w-0 items-center gap-3";
+
+/** A row's quiet words on the Overview's card and the Board's other lists. */
+const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";
 
 /** An ended lane past its latest few, on the titles' edge, and its stand-in while read. */
-const MORE = "flex min-h-8 items-center ps-9 pt-0.5";
+const MORE = "flex min-h-8 items-center";
 
 /** A line of the Board's: a read that failed. */
 const LINE = "flex min-h-10 items-center gap-2 py-1.5";
@@ -1321,14 +1328,22 @@ const PRESSED = "button, a[href], summary, [role=button], [role=menuitem], [role
 /** What stands over the page, open: its keys are its own. */
 const OVER = "[role=dialog][data-open], [role=alertdialog][data-open], [role=menu][data-open]";
 
-/** The rows' anatomy, for the Board's other lists (its sources) to stand on the same edges. */
+/**
+ * The anatomy of the Board's other lists (its sources, the menu's waiting list): one grid whose
+ * columns run down it — the lead, the words, the press — every row 2 px from the next. Its grounds
+ * reach past the page's edge by their own padding, so every lead stands on the heading's edge.
+ */
 export const BOARD_ROW = {
-  rows: ROWS,
+  rows: "-mx-3 my-0 grid min-w-0 list-none grid-cols-[auto_minmax(0,1fr)_minmax(6.5rem,auto)] gap-y-0.5 max-sm:grid-cols-[auto_minmax(0,1fr)_auto] p-0 [--row-pad-x:--spacing(3)] [--row-pad-y:--spacing(2.25)]",
   row: ROW,
-  lead: LEAD,
-  text: TEXT,
-  title: TITLE,
+  /** Who has it, or its mark: one 24 px slot, so every title starts on one edge. */
+  lead: "col-start-1 row-start-1 me-3 grid size-6 place-items-center",
+  /** The title, and its one line under it. */
+  text: "col-start-2 row-start-1 grid min-w-0",
+  title:
+    "min-w-0 flex-1 truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal",
   meta: META,
-  seat: SEAT,
-  lane: LANE,
+  /** The row's end, inside its ground: the reader's press. */
+  seat: "z-1 col-start-3 row-start-1 ms-3 me-3 self-center justify-self-end",
+  lane: "grid min-w-0",
 } as const;

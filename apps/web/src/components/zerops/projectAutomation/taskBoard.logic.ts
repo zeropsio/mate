@@ -18,7 +18,7 @@ import {
   WORK_PHASE_WORDS,
   type WorkStop,
 } from "@t3tools/client-runtime/zerops/phaseWords";
-import { crewPiecesCounted } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { taskWorkStep } from "@t3tools/client-runtime/zerops/work/taskWork";
 import {
   sameHold,
@@ -109,6 +109,17 @@ export const LANES: ReadonlyArray<{ readonly id: Lane; readonly name: string }> 
   { id: "done", name: WORK_ENDED_WORD },
   { id: "stopped", name: STOPPED_WORD },
 ];
+
+/** The stop a lane stands for, whose glyph leads its heading; `null`: an outcome lane (Done, Stopped). */
+export const LANE_STOP: Readonly<Record<Lane, WorkStop | null>> = {
+  queued: 0,
+  progress: 1,
+  review: 2,
+  merged: 3,
+  live: 4,
+  done: null,
+  stopped: null,
+};
 
 /** A lane of ended tasks, which shows its latest few until the rest are asked for (`Board.shown`). */
 export const isEndedLane = (lane: Lane): boolean =>
@@ -1015,17 +1026,7 @@ export function boardLanes(
       },
     ];
   });
-  // Some row counts its crew's pieces: every line keeps a count's room, so the words after the
-  // count stand on one edge on every row of the Board.
-  const crews = listed.some((lane) =>
-    [...lane.items, ...lane.rest].some(
-      (item) =>
-        item.kind === "task" &&
-        item.row.crew !== null &&
-        crewPiecesCounted(item.row.crew.done, item.row.crew.total) !== null,
-    ),
-  );
-  return { lanes: listed, crews, known };
+  return { lanes: listed, known };
 }
 
 /**
@@ -1356,9 +1357,12 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
           ? { text: input.stage.words, tone: "quiet" }
           : life.outcome?.glyph === "stopped"
             ? { text: life.words, tone: "quiet" }
-            : life.standing === null
-              ? null
-              : { text: life.standing, tone: "quiet" });
+            : life.standing !== null
+              ? { text: life.standing, tone: "quiet" }
+              : // Under way with no Draft of it yet, as the pill's list says it.
+                life.phase === 1 && item.change == null
+                ? { text: MATE_BAR_WORDS.noDraft, tone: "quiet" }
+                : null);
   return {
     phase: life.phase,
     asks: item.need !== undefined || life.yours,
