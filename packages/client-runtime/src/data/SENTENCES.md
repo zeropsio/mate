@@ -1,4 +1,4 @@
-next: ST89
+next: ST90
 
 - ST83 — A run's open call takes its live row ahead of a streaming thought, but a closed call does not
 - ST1 — Input that a superseded attempt delivers late is ignored
@@ -83,3 +83,4 @@ next: ST89
 - ST86 — Release views share one HQ comparison across mounts and ask again only when a person retries a failure
 - ST87 — A Zerops project's spend is asked of billing for that project alone, and its recorded answer reads as that project's days; breaks: a project page reads the whole organization's spend
 - ST88 — An application's changes are read one record at a time: one this build cannot read is left out and the others are read; breaks: one record kept in an older shape takes every change card in its application away
+- ST89 — An application's open changes in navigation are read one record at a time: one this build cannot read is left out and the others are read; breaks: one open Draft kept in an older shape takes every change card and Draft mark in its application away

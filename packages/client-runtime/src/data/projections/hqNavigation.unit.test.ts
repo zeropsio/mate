@@ -681,28 +681,8 @@ it("PJ143: A Mate HQ holds no name for takes its identity from the person's own 
 });
 
 // witness: packages/client-runtime/src/data/projections/hqNavigation.ts | value.changes === undefined ? [] : [[id, value.changes]], → [[id, value.changes]],
-it("PJ171: An application whose navigation record holds changes this build cannot read is absent from the told changes, while the others stand; breaks: an accepted change HQ sends in a shape this build cannot read takes every page down", () => {
-  const accepted = {
-    ...CHANGE,
-    acceptedVersion: {
-      number: 1,
-      head: "a".repeat(40),
-      title: "Quicker checkout",
-      acceptedAt: "2026-11-28T20:00:00.000Z",
-    },
-    // HQ omits a part's name where its setup names it (`ReviewBuildPart.part`, omitempty).
-    previewBuild: {
-      id: "b1",
-      repo: "app",
-      number: 7,
-      head: "a".repeat(40),
-      origin: "accept",
-      state: "passed",
-      parts: [{ setup: "web", stage: "web.example", outcome: "ok" }],
-      at: "2026-11-28T20:05:00.000Z",
-    },
-  };
-  const app = (id: string, changes: ReadonlyArray<unknown>) => ({
+it("PJ171: An application whose navigation record carries no change list this build can read (HQ refused its read) is absent from the told changes, while the others stand; breaks: a refused change list takes every page down", () => {
+  const app = (id: string, changes: unknown) => ({
     family: "hqApp" as const,
     id,
     revision: { ...revision, revision: 2 },
@@ -729,7 +709,7 @@ it("PJ171: An application whose navigation record holds changes this build canno
           via: "hq-stream",
           scopes: generations,
           reset: false,
-          rows: [app("shop", [accepted]), app("cafe", [CHANGE])],
+          rows: [app("shop", { refused: "zerops_unavailable" }), app("cafe", [CHANGE])],
           removals: [],
         },
       ]),

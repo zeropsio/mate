@@ -11,6 +11,7 @@
  */
 import {
   HqNavigationApp,
+  HqNavigationChange,
   HqNavigationProject,
   HqNavigationStatus,
   HqPersonFacts as HqPersonFactsSchema,
@@ -36,7 +37,7 @@ import {
   type UnreadEnvironment,
 } from "../../zerops/hq/environments.ts";
 import type { ScopeKey } from "../model.ts";
-import { navigationRecord } from "./navigationRecord.ts";
+import { navigationRecord, readEach } from "./navigationRecord.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
 const Viewer = Schema.Struct({
@@ -83,10 +84,12 @@ const Birth = Schema.Struct({
 /** A birth as navigation sends it, under its application or as `birth:<id>`, with its start. */
 const NavigationBirth = Schema.Struct({ ...Birth.fields, ...HqNavigationBirthStart.fields });
 // The environments arrive raw: the family reads each on its own (`readDeliveryEnvironments`), so
-// one this build cannot read is said beside the readable ones, never taking them down.
+// one this build cannot read is said beside the readable ones, never taking them down. So do the
+// changes (`readEach`): one HQ kept in an older shape never takes the application's others away.
 const App = navigationRecord({
   ...HqNavigationApp.fields,
   environments: Schema.Array(Schema.Unknown),
+  changes: Schema.Array(Schema.Unknown),
   births: Schema.Array(NavigationBirth),
   /** The operation HQ runs on the application: its open one, or its newest that stopped. */
   operation: HqOperation,
@@ -106,7 +109,9 @@ const Project = navigationRecord({
   operation: HqOperation,
 });
 
-export type HqAppValue = Omit<typeof App.Type, "environments"> & {
+export type HqAppValue = Omit<typeof App.Type, "environments" | "changes"> & {
+  /** Its open changes this build can read, in HQ's order; absent while unsaid. */
+  readonly changes?: ReadonlyArray<HqNavigationChange>;
   /** The readable environments in HQ's order, the outside production among them; absent while unsaid. */
   readonly environments?: ReadonlyArray<HqDeliveryEnvironment | HqOutsideEnvironment>;
   /** The environments HQ sent that this build cannot read; absent when none. */
@@ -146,19 +151,27 @@ const decodeAppRecord = Schema.decodeUnknownOption(App);
 const idOfSent = (row: unknown): unknown =>
   typeof row === "object" && row !== null ? Reflect.get(row, "id") : undefined;
 const decodeApp = (raw: unknown): Option.Option<HqAppValue> =>
-  Option.map(decodeAppRecord(raw), ({ environments, ...app }): HqAppValue => {
-    if (environments === undefined) return app;
-    const sent = readDeliveryEnvironments(environments);
-    const order = environments.map(idOfSent);
-    const readable = [...sent.environments, ...(sent.outside === undefined ? [] : [sent.outside])];
-    // The outside production is read apart: put back in HQ's order.
-    readable.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-    return {
-      ...app,
-      environments: readable,
-      ...(sent.unread.length === 0 ? {} : { unreadEnvironments: sent.unread }),
-    };
-  });
+  Option.map(
+    decodeAppRecord(raw),
+    ({ environments, changes: sentChanges, ...record }): HqAppValue => {
+      const changes = readEach(HqNavigationChange)(sentChanges);
+      const app = changes === undefined ? record : { ...record, changes };
+      if (environments === undefined) return app;
+      const sent = readDeliveryEnvironments(environments);
+      const order = environments.map(idOfSent);
+      const readable = [
+        ...sent.environments,
+        ...(sent.outside === undefined ? [] : [sent.outside]),
+      ];
+      // The outside production is read apart: put back in HQ's order.
+      readable.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+      return {
+        ...app,
+        environments: readable,
+        ...(sent.unread.length === 0 ? {} : { unreadEnvironments: sent.unread }),
+      };
+    },
+  );
 const decodeProject = Schema.decodeUnknownOption(Project);
 const decodeInventory = Schema.decodeUnknownOption(Inventory);
 const decodeBirth = Schema.decodeUnknownOption(NavigationBirth);

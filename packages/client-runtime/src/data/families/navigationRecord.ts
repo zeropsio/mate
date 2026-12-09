@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 /** Decode each independent fact; an unreadable sibling cannot discard a record. */
@@ -14,3 +15,14 @@ export function navigationRecord<F extends Schema.Struct.Fields>(fields: F) {
   ) as { readonly [K in keyof F]: ReturnType<typeof unknownable<F[K]>> };
   return Schema.Struct(tolerant);
 }
+
+/**
+ * A list of independent records, each read on its own: one this build cannot read (one HQ kept in
+ * an older shape) is left out, never taking the others down. `undefined` for what is no list.
+ */
+export const readEach =
+  <S extends Schema.Decoder<unknown>>(record: S) =>
+  (raw: unknown): ReadonlyArray<S["Type"]> | undefined => {
+    const read = Schema.decodeUnknownOption(record);
+    return Array.isArray(raw) ? raw.flatMap((sent) => Option.toArray(read(sent))) : undefined;
+  };

@@ -1,7 +1,7 @@
 // @effect-diagnostics globalDate:off -- the spend day has a fixed expected instant.
 import { expect, it } from "vite-plus/test";
 import { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
-import { HqNavigationApp } from "@t3tools/shared/hqStream";
+import { HqNavigationApp, HqNavigationChange } from "@t3tools/shared/hqStream";
 import * as Schema from "effect/Schema";
 import { liveProjects, liveZerops, ORG, zeropsVersion } from "./__fixtures__/account.ts";
 import { gitRemote } from "./__fixtures__/hqWire.ts";
@@ -52,7 +52,7 @@ it("ST13: An app detail that omits its remote keeps its custody, while an explic
   });
 });
 
-// witness: packages/client-runtime/src/data/families/hqAppDetail.ts | ? Option.some(raw.flatMap((sent) => Option.toArray(readChange(sent)))) → ? Option.all(raw.map((sent) => readChange(sent)))
+// witness: packages/client-runtime/src/data/families/hqAppDetail.ts | const readChanges = (raw: unknown) => Option.fromUndefinedOr(readEach(HqChange)(raw)); → const readChanges = Schema.decodeUnknownOption(HqAppDetailFields.changes);
 it("ST88: An application's changes are read one record at a time: one this build cannot read is left out and the others are read; breaks: one record kept in an older shape takes every change card in its application away", () => {
   const sent = (number: number) =>
     Schema.encodeSync(HqChange)(
@@ -63,6 +63,19 @@ it("ST88: An application's changes are read one record at a time: one this build
   const older = { ...sent(2), repo: "" };
   const read = hqAppDetailFamily.hq!.decode([sent(1), older, sent(3)], "changes");
   expect(read?.kind === "changes" ? read.value.map(({ number }) => number) : read).toEqual([1, 3]);
+});
+
+// witness: packages/client-runtime/src/data/families/hqNavigation.ts | changes: Schema.Array(Schema.Unknown), → changes: HqNavigationApp.fields.changes,
+it("ST89: An application's open changes in navigation are read one record at a time: one this build cannot read is left out and the others are read; breaks: one open Draft kept in an older shape takes every change card and Draft mark in its application away", () => {
+  const sent = (number: number) =>
+    Schema.encodeSync(HqNavigationChange)(
+      navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals.working),
+    );
+  const read = hqAppFamily.hq!.decode(
+    { id: "shop", name: "Shop", changes: [sent(1), { ...sent(2), repo: "" }, sent(3)] },
+    "app:shop",
+  );
+  expect(read?.changes?.map(({ number }) => number)).toEqual([1, 3]);
 });
 
 // witness: packages/client-runtime/src/data/families/hqNavigation.ts | adopted: Schema.optionalKey(Schema.Boolean), → adopt: Schema.optionalKey(Schema.Boolean),
