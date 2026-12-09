@@ -23,6 +23,12 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   diff reaches (`t1.ts units`); the whole's landing runs the rest and T1 whole. The web build takes the switches of the `prod` setup in `zerops.yml`, including
   the service worker and the design harness, and fails if they are missing. CI runs its stages against
   a clean checkout.
+- A check is quiet when green and precise when red. The gate, a package's `typecheck` script
+  (`scripts/typecheck.ts`) and a local Vitest run (`scripts/lib/check-reporter.ts`) print one line
+  when green; when red they print each failing test with its assertion or each type error with its
+  file and line, at most ten, then `+N more in <log>`. The whole output goes to the printed log
+  under the temporary directory, kept for a day. `--verbose` replays the gate's stage logs. CI, and
+  Vitest under the gate, keep Vitest's whole default report.
 - When removing duplicate client exports or clones, shrink `scripts/owner-map-baseline.json`.
   `node scripts/check-owner-map.ts --print-baseline` lists the current findings. The gate refuses
   added allowances and allowances that no longer correspond to a duplicate.

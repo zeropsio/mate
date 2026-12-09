@@ -6,7 +6,7 @@
     "dev": "node --watch src/server.ts",
     "start": "node src/server.ts",
     "migrate": "node scripts/migrate.ts",
-    "typecheck": "effect-tsgo tsrs --noEmit"
+    "typecheck": "node ../../scripts/typecheck.ts"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",

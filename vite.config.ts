@@ -1,5 +1,6 @@
 import "vite-plus/test/config";
 import GateTimingReporter from "./scripts/gate-timing-reporter.ts";
+import { checkReporters } from "./scripts/lib/check-reporter.ts";
 import { defineConfig } from "vite-plus";
 import * as NodeURL from "node:url";
 import * as NodeOS from "node:os";
@@ -46,7 +47,7 @@ export default defineConfig({
     },
   },
   test: {
-    reporters: ["default", new GateTimingReporter()],
+    reporters: [...checkReporters(process.env), new GateTimingReporter()],
     env: { VITE_HQ_ORIGIN: "https://hq.example.test" },
     ...(maxWorkers === undefined ? {} : { maxWorkers }),
     environment: "node",

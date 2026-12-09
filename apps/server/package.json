@@ -18,7 +18,7 @@
     "dev": "node --watch src/bin.ts",
     "build:bundle": "vp pack",
     "start": "node dist/bin.mjs",
-    "typecheck": "effect-tsgo tsrs --noEmit",
+    "typecheck": "node ../../scripts/typecheck.ts",
     "test": "vp test run"
   },
   "dependencies": {

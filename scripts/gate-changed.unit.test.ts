@@ -307,3 +307,14 @@ it("GA5: a failed stage reports its first actionable error", () => {
     ).split("\n")[0],
   ).toBe("First error: apps/web/src/theme.css: unsupported motion");
 });
+
+// witness: scripts/gate-log.ts | .slice(0, failureItemCap) → .slice(0)
+it("GA+1: A red check shows at most ten failures and names the log that holds the rest; breaks: a red typecheck or test run pours every error into the reader's context", () => {
+  const errors = Array.from(
+    { length: 12 },
+    (_, index) => `src/a.ts(${index + 1},7): error TS2322: Type 'number' is not assignable.`,
+  );
+  expect(failureSummary(errors.join("\n"), "/tmp/stage.log")).toBe(
+    [...errors.slice(0, 10), "+2 more in /tmp/stage.log"].join("\n"),
+  );
+});

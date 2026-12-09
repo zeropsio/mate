@@ -16,7 +16,7 @@
     "./zoneSource": "./zoneSource.ts"
   },
   "scripts": {
-    "typecheck": "effect-tsgo tsrs --noEmit"
+    "typecheck": "node ../scripts/typecheck.ts"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",

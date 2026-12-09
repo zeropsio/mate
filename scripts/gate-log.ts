@@ -28,36 +28,47 @@ export function failureSummary(output: string, logPath: string): string {
     lines.find((line) => /^\s*FAIL\b/iu.test(line)) ??
     lines.find((line) => line.trim().length > 0) ??
     "Stage produced no output";
-  const starts = lines.flatMap((line, index) =>
-    /^\s*(?:FAIL\b|(?:Assertion|Type|Syntax|Reference)?Error:|[^\s]+\(\d+,\d+\): error|[x✖✘]\s)/u.test(
+  // A failure item opens at a failing test, a type error or a refused check; an error line opens
+  // one only outside an item, since a failing test's own assertion follows its FAIL line.
+  const opens = (line: string) =>
+    /^\s*(?:FAIL\b|[^\s]+\(\d+,\d+\): error|[x✖✘]\s|kit render: )/u.test(line);
+  const errorLine = (line: string) => /^\s*(?:Assertion|Type|Syntax|Reference)?Error:/u.test(line);
+  const closes = (line: string) =>
+    /^\s*(?:Test Files|Tests\s|Duration|ok .+ ·|[✓✔]|PASS\b|⎯|[^\s]+\(\d+,\d+\): (?:suggestion|warning|message)\b)/u.test(
       line,
-    )
-      ? [index]
-      : [],
-  );
+    );
+  const items: string[][] = [];
+  let open: string[] | undefined;
+  for (const line of lines) {
+    if (opens(line) || (open === undefined && errorLine(line))) {
+      open = [line];
+      items.push(open);
+    } else if (open !== undefined && closes(line)) open = undefined;
+    else open?.push(line);
+  }
   if (
-    starts.length > 0 &&
-    (starts.some((index) => /^\s*FAIL\b/u.test(lines[index]!)) ||
+    items.length > 0 &&
+    (lines.some((line) => /^\s*FAIL\b/u.test(line)) ||
       lines.some((line) => /(?:\.[cm]?[jt]sx?:\d+|\(\d+,\d+\): error)/u.test(line)))
   ) {
-    const shown = new Set<number>();
-    for (const start of starts) {
-      for (let index = start; index < Math.min(lines.length, start + 40); index++) {
-        if (
-          index > start &&
-          /^\s*(?:Test Files|Tests\s|Duration|ok .+ ·|[✓✔]|PASS\b|⎯)/u.test(lines[index]!)
-        )
-          break;
-        shown.add(index);
-      }
-    }
-    return `First error: ${first}\n${[...shown]
-      .sort((a, b) => a - b)
-      .map((index) => lines[index])
-      .join("\n")}\nFull log: ${logPath}`;
+    const shown = items
+      .slice(0, failureItemCap)
+      .map((item) => {
+        const body = item.slice(0, failureItemLines);
+        while (body.length > 1 && body.at(-1)!.trim() === "") body.pop();
+        return body.join("\n");
+      })
+      .join("\n");
+    const more = items.length - failureItemCap;
+    const lead = items[0]![0] === first ? "" : `First error: ${first}\n`;
+    return `${lead}${shown}\n${more > 0 ? `+${more} more in ${logPath}` : `Full log: ${logPath}`}`;
   }
   return `First error: ${first}\nTail:\n${lines.slice(-12).join("\n")}\nFull log: ${logPath}`;
 }
+
+/** A red check shows this many failures, each in at most this many lines; its log holds the rest. */
+export const failureItemCap = 10;
+const failureItemLines = 10;
 
 /** Merge stdout/stderr on disk, preserving their order without buffering a whole gate in memory. */
 export function runLogged(
@@ -82,10 +93,7 @@ export function runLogged(
 
 const FAILED_LOG_RETENTION_MS = 24 * 60 * 60 * 1000;
 
-/**
- * A fresh log directory. Only a failed or killed run leaves one behind (a green run calls
- * `removeGateLogs`), so older ones of the same gate are pruned here.
- */
+/** A fresh log directory; those of the same check older than a day are pruned here. */
 export function gateLogDirectory(name: string): string {
   const parent = NodeOS.tmpdir();
   const prefix = `mate-${name}-`;
@@ -108,6 +116,20 @@ export function removeGateLogs(logs: string): void {
   NodeFS.rmSync(logs, { recursive: true, force: true });
 }
 
+/** The test cases a stage's log reports: Vitest's `Tests` lines, else T1's or a `· N cases ·` count. */
+export function caseCount(output: string): number {
+  // oxlint-disable-next-line eslint/no-control-regex -- Terminal colour contains ESC.
+  const plain = output.replace(/\u001b\[[\d;]*m/gu, "");
+  const counts = [...plain.matchAll(/^\s*Tests\s+.*?\((\d+)\)\s*$/gmu)];
+  return (
+    counts.reduce((sum, match) => sum + Number(match[1]), 0) ||
+    [...plain.matchAll(/(?:· |^T1 )(\d+) cases\b/gmu)].reduce(
+      (sum, match) => sum + Number(match[1]),
+      0,
+    )
+  );
+}
+
 /** Each stage owns its full log; verbose replays it without changing the command or verdict. */
 export function stageSummary(
   name: string,
@@ -116,12 +138,7 @@ export function stageSummary(
   output: string,
   files: number,
 ): string {
-  // oxlint-disable-next-line eslint/no-control-regex -- Terminal colour contains ESC.
-  const plain = output.replace(/\u001b\[[\d;]*m/gu, "");
-  const counts = [...plain.matchAll(/^\s*Tests\s+.*?\((\d+)\)\s*$/gmu)];
-  const cases =
-    counts.reduce((sum, match) => sum + Number(match[1]), 0) ||
-    [...plain.matchAll(/· (\d+) cases ·/gu)].reduce((sum, match) => sum + Number(match[1]), 0);
+  const cases = caseCount(output);
   return `${status === 0 ? "ok" : "FAIL"} ${name} · ${cases ? `${cases} cases` : `${files} files`} · ${(durationMs / 1000).toFixed(2)}s`;
 }
 

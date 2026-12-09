@@ -1,6 +1,7 @@
 import "vite-plus/test/config";
 import { defineConfig } from "vite-plus";
 
+import { checkReporters } from "../../scripts/lib/check-reporter.ts";
 import { isDesktopRuntimeExternalDependency } from "../../scripts/lib/desktop-external-packages.ts";
 
 // The main process is bundled the same way the server CLI is: every JS
@@ -75,6 +76,7 @@ export default defineConfig({
     },
   ],
   test: {
+    reporters: checkReporters(process.env),
     // The Windows lane runs workspace suites concurrently; filesystem-heavy
     // desktop integration tests can exceed Vitest's 5 second default there.
     testTimeout: 15_000,

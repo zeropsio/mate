@@ -27,6 +27,7 @@ import { buildHasRoom, DESIGN_HARNESS_PASS } from "./scripts/designHarnessPass.t
 import { normalizeBasePath } from "@t3tools/shared/basePath";
 import { DEV_PROXIED_PATH_PREFIXES } from "@t3tools/shared/devProxy";
 
+import { checkReporters } from "../../scripts/lib/check-reporter.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config";
 import { buildDocumentTitle } from "./src/branding.logic";
 import { embedShellFiles } from "./src/appShell/appShell.logic";
@@ -910,6 +911,7 @@ export default defineConfig(({ command, mode }) => {
       },
     },
     test: {
+      reporters: checkReporters(process.env),
       projects: [defineProject(unitTestProject), defineProject(isolatedUnitTestProject)],
     },
   };

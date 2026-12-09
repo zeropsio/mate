@@ -39,7 +39,7 @@
     "profile:android:hermes": "mkdir -p profiles/review && react-native profile-hermes profiles/review",
     "sync:pierre-icons": "node modules/t3-markdown-text/scripts/sync-pierre-file-icons.mjs",
     "generate": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/generate-uniwind-themes.mts",
-    "typecheck": "effect-tsgo tsrs --noEmit"
+    "typecheck": "node ../../scripts/typecheck.ts"
   },
   "dependencies": {
     "@clerk/expo": "catalog:",

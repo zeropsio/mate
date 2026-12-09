@@ -34,9 +34,9 @@ import {
 } from "./gate/stage-reuse.ts";
 import type { TimeoutRisk } from "./gate-timing-reporter.ts";
 import {
+  caseCount,
   failureSummary,
   gateLogDirectory,
-  removeGateLogs,
   runLoggedAsync,
   stageSummary,
   type StageRun,
@@ -2274,7 +2274,6 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
     // Retain only proven unchanged successes; pending stages are invalidated before any check.
     writeReceipt(receiptPath, receipt);
     const logs = gateLogDirectory("gate-changed");
-    if (verbose) console.log(`Full logs: ${logs}`);
     const record = (result: GateReceipt["results"][number]) => {
       receipt.results = [
         ...receipt.results.filter((prior) => prior.name !== result.name),
@@ -2286,6 +2285,8 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       );
     };
     const running = new Set<StageRun>();
+    let ran = 0;
+    let cases = 0;
     let stopReason = "";
     let interrupted = 0;
     const stopRunning = (reason: string, graceMs: number) => {
@@ -2344,31 +2345,31 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
         ),
       });
       const output = NodeFS.readFileSync(logPath, "utf8");
-      if (verbose || step.name === kitRenderName) process.stdout.write(output);
-      console.log(
-        stageSummary(
-          step.name,
-          status,
-          Date.now() - started,
-          output,
-          step.args.filter((arg) => /\.[cm]?[jt]sx?$|\.md$/u.test(arg)).length,
-        ),
-      );
-      if ((step.name === "t1" || step.name === t1UnitsName) && !verbose) {
-        const line = /^T1 \d+ cases .*$/mu.exec(output)?.[0];
-        if (line) console.log(line);
-      }
+      if (verbose) process.stdout.write(output);
+      // A green stage prints its one line only with --verbose; the gate's last line counts it.
+      if (verbose || status !== 0)
+        console.log(
+          stageSummary(
+            step.name,
+            status,
+            Date.now() - started,
+            output,
+            step.args.filter((arg) => /\.[cm]?[jt]sx?$|\.md$/u.test(arg)).length,
+          ),
+        );
       if (status !== 0) {
-        if (step.name !== kitRenderName) console.error(failureSummary(output, logPath));
+        console.error(failureSummary(output, logPath));
         red.push({ index, name: step.name, logPath });
+      } else {
+        ran += 1;
+        cases += caseCount(output);
       }
       return status;
     };
-    const pending = steps.flatMap((step, index) => {
-      if (!reusable.has(step.name)) return [{ index, step }];
-      console.log(`reused stage: ${step.name}`);
-      return [];
-    });
+    const pending = steps.flatMap((step, index) =>
+      reusable.has(step.name) ? [] : [{ index, step }],
+    );
+    if (verbose && reusable.size) console.log(`reused: ${[...reusable.keys()].join(", ")}`);
     // Every stage must pass. The first phase runs concurrently unless one of `stopsTheRestWhenRed`
     // ends red. The render and the exclusive sequence start after it passes. A signal to the gate
     // stops the stages too: each runs in its own process group, out of reach
@@ -2420,7 +2421,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
     }
     const stageMs = receipt.results.reduce((sum, result) => sum + result.durationMs, 0);
     console.log(
-      `gate · ${((Date.now() - gateStarted) / 1000).toFixed(2)}s wall · ${(stageMs / 1000).toFixed(2)}s of stage time`,
+      `gate ${status === 0 ? "ok" : "FAIL"} · ${ran} stages passed, ${red.length} failed, ${reusable.size} reused${cases ? ` · ${cases} cases` : ""} · ${((Date.now() - gateStarted) / 1000).toFixed(2)}s wall · ${(stageMs / 1000).toFixed(2)}s of stage time · logs ${logs}`,
     );
     if (status !== 0) {
       if (
@@ -2451,7 +2452,6 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
     receipt.completed = true;
     receipt.durationMs = Date.now() - gateStarted;
     writeReceipt(receiptPath, receipt);
-    removeGateLogs(logs);
   }
   return 0;
 }
