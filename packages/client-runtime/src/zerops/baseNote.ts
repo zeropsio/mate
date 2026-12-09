@@ -4,7 +4,7 @@ type ChangeRelations = {
   readonly [Field in "base" | "holds" | "heldBy" | "without"]?: HqChange[Field] | undefined;
 };
 
-interface BaseNote {
+export interface BaseNote {
   readonly kind: "built-on" | "base-newer" | "without" | "includes" | "part-of";
   readonly numbers: ReadonlyArray<number>;
 }
@@ -50,39 +50,23 @@ export function changeReference(number: number, titleOf: TitleOf): string {
   return title === undefined ? `#${number}` : `"${title}"`;
 }
 
-/** The same relation words on the sheet, strip and Preview. */
-export function baseNoteWords(notes: ReadonlyArray<BaseNote>, titleOf: TitleOf): string {
-  return baseNoteLines(notes, titleOf).join(" · ");
-}
-
-export function baseNoteLines(
-  notes: ReadonlyArray<BaseNote>,
-  titleOf: TitleOf,
-  combination?: string,
-): ReadonlyArray<string> {
-  return notes.flatMap(({ kind, numbers }) => {
-    const references = numbers.map((number) => changeReference(number, titleOf));
-    const names = references.join(", ");
-    switch (kind) {
-      case "built-on":
-        return `Built on ${names}`;
-      case "base-newer":
-        return `${names} has a newer accepted version`;
-      case "without":
-        return `Without ${names} (accepted, not merged)`;
-      case "includes":
-        return combination === undefined
-          ? `Includes ${names}`
-          : references.map((child) => `${child} · part of "${combination}"`);
-      case "part-of":
-        return `Part of ${names}`;
-    }
-  });
-}
+/**
+ * A relation's words around the changes it names: a surface draws each of those changes as its
+ * `#N`, as every surface names a change, never by its title.
+ */
+export const BASE_NOTE_WORDS: Readonly<
+  Record<BaseNote["kind"], { readonly before?: string; readonly after?: string }>
+> = {
+  "built-on": { before: "Built on" },
+  "base-newer": { after: "has a newer accepted version" },
+  without: { before: "Without", after: "(accepted, not merged)" },
+  includes: { before: "Includes" },
+  "part-of": { before: "Part of" },
+};
 
 /**
  * The same relations in one short line, for a head that says them quietly and opens to their
- * names (`baseNoteLines`): "Built on #12 · Leaves out 3 accepted changes".
+ * names (`BASE_NOTE_WORDS`): "Built on #12 · Leaves out 3 accepted changes".
  */
 export function baseNoteSummary(notes: ReadonlyArray<BaseNote>): string {
   const counted = (count: number) => `${String(count)} ${count === 1 ? "change" : "changes"}`;

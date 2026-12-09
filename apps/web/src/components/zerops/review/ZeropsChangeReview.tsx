@@ -8,8 +8,8 @@ import {
 } from "@t3tools/client-runtime/data";
 import {
   actOnBasePress,
+  BASE_NOTE_WORDS,
   baseNote,
-  baseNoteLines,
   mergeNotes,
   changeLiveRelease,
   changeReadoutOfRecord,
@@ -25,6 +25,7 @@ import {
   type RunVersionOffer,
   type RunDialog,
   reviewChangeVersion,
+  type BaseNote,
   type ConversationReader,
   type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
@@ -123,6 +124,8 @@ import { TaskBrief } from "../TaskBrief";
 import { ProcessSteps, type ProcessSubRow } from "../primitives";
 import { RunningClock } from "../system/RunningLine";
 import { ChangeCardExpanded, NumberChip } from "../process/ChangeCard";
+import { ChangeTokenView } from "../ChangeToken";
+import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ProcessLine } from "../process/ProcessBlock";
 import { WorkCardSheet, type WorkCardSheetProps } from "./WorkSheet";
 import { mirrorDivergedSince } from "../gitMirror.logic";
@@ -987,6 +990,56 @@ function VersionRunPresses({
   );
 }
 
+/** A relation under the change's path: its words around the changes it names, each by its token. */
+function RelationLine({
+  appId,
+  repo,
+  relation,
+  onOpen,
+}: {
+  readonly appId: string;
+  readonly repo: string;
+  readonly relation: BaseNote;
+  readonly onOpen: ChangeReviewViewProps["onViewBase"];
+}) {
+  const { before, after } = BASE_NOTE_WORDS[relation.kind];
+  return (
+    <Text
+      className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1"
+      render={<div />}
+      variant="meta"
+    >
+      {before === undefined ? null : <span>{before}</span>}
+      {relation.numbers.map((number) => (
+        <RelatedChange appId={appId} key={number} number={number} onOpen={onOpen} repo={repo} />
+      ))}
+      {after === undefined ? null : <span>{after}</span>}
+    </Text>
+  );
+}
+
+/** A change a relation names: its token's mark, never its title; pressed, it opens that change. */
+function RelatedChange({
+  appId,
+  repo,
+  number,
+  onOpen,
+}: {
+  readonly appId: string;
+  readonly repo: string;
+  readonly number: number;
+  readonly onOpen: ChangeReviewViewProps["onViewBase"];
+}) {
+  const face = useChangeTokenFace(appId, { repo, number });
+  return (
+    <ChangeTokenView
+      disabled={onOpen === undefined}
+      face={{ ...face, title: undefined }}
+      onClick={(event) => onOpen?.({ appId, repo, number }, event.currentTarget)}
+    />
+  );
+}
+
 function ReviewVersionPages({
   link,
   cursor,
@@ -1224,7 +1277,6 @@ export function ChangeReviewView({
   const look = changeReviewLook(change, props.selectedVersion, props.onAskMate !== undefined);
   const titleOf = (number: number) => props.relatedChange?.(number)?.title;
   const relations = mergeNotes(baseNote(change));
-  const notes = baseNoteLines(relations, titleOf);
   const runVersion = look.version;
   const offered =
     runVersion === undefined ? null : (props.versionRuns?.offer(runVersion.number) ?? null);
@@ -1641,12 +1693,16 @@ export function ChangeReviewView({
   const brief = taskBrief.trim() === "" ? undefined : taskBrief;
   // What it includes or is built on, said under its path.
   const note =
-    notes.length === 0 ? undefined : (
+    relations.length === 0 ? undefined : (
       <div className="grid min-w-0 gap-1">
-        {notes.map((words) => (
-          <Text key={words} render={<p />} variant="meta">
-            {words}
-          </Text>
+        {relations.map((relation) => (
+          <RelationLine
+            appId={change.appId}
+            key={relation.kind}
+            onOpen={props.onViewBase}
+            relation={relation}
+            repo={change.repo}
+          />
         ))}
       </div>
     );

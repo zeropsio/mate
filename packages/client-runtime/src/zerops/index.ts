@@ -478,13 +478,13 @@ export {
   type MateLineStanding,
 } from "./mateLine.ts";
 export {
+  BASE_NOTE_WORDS,
   baseNote,
-  baseNoteLines,
   baseNoteSummary,
-  baseNoteWords,
   blockingHolds,
   changeReference,
   mergeNotes,
+  type BaseNote,
 } from "./baseNote.ts";
 export {
   codeStanding,
