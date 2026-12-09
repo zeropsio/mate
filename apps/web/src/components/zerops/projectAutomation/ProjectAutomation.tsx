@@ -478,6 +478,7 @@ function useTaskBoard(
       crewsOf: (projectId) => takeCrews.get(projectId)?.crews,
     });
   return {
+    appId: groupId,
     read:
       board !== null
         ? { state: "known", board }

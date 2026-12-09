@@ -1,9 +1,10 @@
 /**
- * A taken task's Now while no Draft holds its work: the In progress card its Mate's conversation
- * draws for that work while its Mate is at it (`draftlessWorkCards`). None once the Mate stops, or where
- * the reader's page holds no conversation the task was taken into.
+ * What a Board task's sheet draws its card from while no Draft holds its work: the Mate that has
+ * it, else whichever takes it, as its path's tips name it; and its In progress card, the one its
+ * Mate's conversation draws while its Mate is at it (`draftlessWorkCards`): none once the Mate
+ * stops, before anyone has it, or where the reader's page holds no conversation it was taken into.
  */
-import type { ProcessPerson } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { ProcessMate, ProcessPerson } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { draftlessWorkCards } from "@t3tools/client-runtime/zerops/work/workCard";
 import { useMemo } from "react";
 
@@ -15,25 +16,29 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 
 import { useProjectName } from "~/zerops/projectDoor";
 
-import { useChatDraftlessWork, useMateGroup } from "../../chat/runResultFacts";
+import { useChatDraftlessWork } from "../../chat/runResultFacts";
 import { holderName } from "./BoardList";
 import type { TaskSheetWork } from "./TaskSheet";
 import type { BoardRow } from "./taskBoard.logic";
 
+/** Who builds a task nobody has taken yet, as its path's tips name them. */
+const WHOEVER_TAKES_IT = "Its Mate";
+
 export function useTaskSheetWork(
   row: BoardRow,
   face: BoardFace | undefined,
-): TaskSheetWork | undefined {
+  /** The application whose Board holds it. */
+  appId: string | undefined,
+): TaskSheetWork {
   const projectId = row.holder?.projectId;
   const conversationId = row.conversationId;
   const lines = useChatDraftlessWork(projectId, conversationId);
   const session = useZeropsSessionOptional();
   const person = useHqPersonNames(session?.activeOrganization?.id);
   const now = useNowMs();
-  const app = useProjectName(useMateGroup(projectId).groupId);
+  const app = useProjectName(appId);
   const userId = session?.user?.id;
   return useMemo(() => {
-    if (projectId === undefined || conversationId === undefined) return undefined;
     const you: ProcessPerson = {
       id: userId ?? "",
       name: (userId === undefined ? undefined : person(userId)) ?? "You",
@@ -43,24 +48,28 @@ export function useTaskSheetWork(
       holder?.kind === "person" && holder.userId !== userId
         ? { id: holder.userId, name: holder.name }
         : you;
-    const work = draftlessWorkCards({
-      mate: {
-        id: projectId,
-        name: holderName(row, face) ?? "",
-        tint: face?.tint ?? "slate",
-        shape: face?.shape,
-      },
-      owner,
-      lines,
-      conversationId,
-      place: "chapter",
-      title: row.title,
-      running: row.atWork,
-    });
+    const mate: ProcessMate = {
+      id: projectId ?? "",
+      name: holderName(row, face) ?? WHOEVER_TAKES_IT,
+      tint: face?.tint ?? "slate",
+      shape: face?.shape,
+    };
+    const work =
+      projectId === undefined || conversationId === undefined
+        ? null
+        : draftlessWorkCards({
+            mate,
+            owner,
+            lines,
+            conversationId,
+            place: "chapter",
+            title: row.title,
+            running: row.atWork,
+          });
     const card = work?.kind === "working" ? work.cards[0]?.card : undefined;
-    if (card === undefined) return undefined;
     return {
-      process: card.process,
+      process: card?.process,
+      mate,
       app: app ?? "",
       reader: { person: you, now, clock: (iso) => formatDayAwareTimestamp(iso, "locale") },
     };

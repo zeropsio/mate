@@ -14,15 +14,7 @@
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  type ComponentProps,
-  type ComponentType,
-  type ReactNode,
-} from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 
 import { liveVersions } from "@t3tools/client-runtime/zerops";
 import { useNavigate } from "@tanstack/react-router";
@@ -47,14 +39,7 @@ import { SOURCES_WORDS } from "./projectAutomation.logic";
 import { sourcesToggle, type SourcesAt } from "./boardSearch";
 import { useWorkSheetWide, WorkSheetCard, type ReviewWide } from "../review/WorkSheet";
 import { ZeropsChangeReview } from "../review/ZeropsChangeReview";
-import {
-  boardRows,
-  LiveTaskSheet,
-  TaskSheet,
-  TaskWorkSheet,
-  type BoardChangeRef,
-  type ChangeSheet,
-} from "./TaskSheet";
+import { boardRows, TaskWorkSheet, type BoardChangeRef, type ChangeSheet } from "./TaskSheet";
 import { boardRead, taskSheetChange } from "./taskBoard.logic";
 import { boardHead } from "./boardHead.logic";
 import { useAppChanges } from "./useAppChanges";
@@ -232,7 +217,6 @@ export function BoardPage({
         onClose={() => {
           onWork(null);
         }}
-        taskSheet={LiveTaskSheet}
       />
     </ZeropsHostedFrame>
   );
@@ -246,7 +230,6 @@ export function BoardPageView({
   board,
   change,
   changeSheet,
-  taskSheet: TaskSheetView = TaskSheet,
   wide,
   onClose,
 }: {
@@ -264,8 +247,6 @@ export function BoardPageView({
    * changes (a harness), so a task's own sheet stands for it.
    */
   readonly changeSheet?: ChangeSheet | undefined;
-  /** A task's own sheet: the product's reads its Now (`LiveTaskSheet`); a harness draws it bare. */
-  readonly taskSheet?: ComponentType<Omit<ComponentProps<typeof TaskSheet>, "work">> | undefined;
   /** The sheet's width, its page's. */
   readonly wide: ReviewWide;
   readonly onClose: () => void;
@@ -299,7 +280,6 @@ export function BoardPageView({
           onClose={close}
           row={row}
           rows={rows}
-          taskSheet={TaskSheetView}
         />
       </WorkSheetCard>
     ) : change !== undefined && changeSheet !== undefined ? (

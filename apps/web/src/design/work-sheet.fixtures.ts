@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 
 import type { WorkSheetState } from "./reviewHarnessStates";
-import { processBlockStates } from "./process-block.fixtures";
+import { lark, processBlockStates } from "./process-block.fixtures";
 import type states from "./work-sheet.states";
 
 export type WorkSheetStateProps = ComponentProps<typeof WorkSheetState>;
@@ -15,7 +15,11 @@ export const workSheetFixtures = {
   "p37-taken-with-crew": {
     step: "p37-taken-with-crew",
     // The same steps its card in the chat draws while a piece asks.
-    work: { ...processBlockStates["p36-asks"], app: "Plant shop" },
+    work: {
+      ...processBlockStates["p36-asks"],
+      mate: lark,
+      app: "Plant shop",
+    },
   },
   "taken-with-draft": { step: "taken-with-draft" },
   "merged-with-pull-request": { step: "merged-with-pull-request" },

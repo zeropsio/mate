@@ -55,6 +55,8 @@ export interface BoardView {
     | { readonly state: "known"; readonly board: Board }
     | { readonly state: "failed"; readonly words: string }
     | { readonly state: "none" };
+  /** The application whose Board it is; absent where a harness draws one. */
+  readonly appId?: string | undefined;
   /** The organization's spend this month against its budget (`monthSpend`); `null` unknown. */
   readonly spend: MonthSpend | null;
   readonly onReadAgain: () => void;

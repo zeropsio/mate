@@ -67,6 +67,7 @@ import { boardOf } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import { takeMenu } from "~/components/zerops/projectAutomation/takeMenu.logic";
 import {
   boardRows,
+  LiveTaskSheet,
   TaskSheet,
   TaskSheetBesideView,
   type TaskSheetWork,
@@ -3262,7 +3263,11 @@ function SheetTask({
   const row = rows.get(task.id);
   return row === undefined ? null : (
     <HarnessSheetCard label={row.title}>
-      <TaskSheet board={board} onClose={noop} row={row} rows={rows} work={work} />
+      {work === undefined ? (
+        <LiveTaskSheet board={board} onClose={noop} row={row} rows={rows} />
+      ) : (
+        <TaskSheet board={board} onClose={noop} row={row} rows={rows} work={work} />
+      )}
     </HarnessSheetCard>
   );
 }
@@ -3425,7 +3430,6 @@ function BesideTask({
         board={sheetBoard(task, released)}
         changeSheet={() => <ChangeKitState sheet={{ ...sheet, held: {} }} state={state} />}
         taskId={task.id}
-        taskSheet={TaskSheet}
       />
     </div>
   );

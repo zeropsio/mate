@@ -2,9 +2,10 @@
  * A Board task's sheet while no Draft holds its work: its card in the chat expanded, the one
  * anatomy every piece of work's sheet has (`WorkCardSheet`), drawn from the Board's row and
  * nothing more — nothing here is fetched or kept. Its head is the Board's mark where a Draft's
- * `#N` stands, its title, ··· and ×; under it its path, where it stands where the path does not say
- * it, and its facts in words (`TaskSheetFacts`): who holds it, which leads to its conversation,
- * its pull request on GitHub, who put it. Then its card's line grown into its steps where its host
+ * `#N` stands, its title, ··· and ×; under it the card's path (In progress lit once a Mate has
+ * it, no stop before), where it stands where the path does not say it, and its facts in words
+ * (`TaskSheetFacts`): who holds it, which leads to its conversation, its pull request on GitHub,
+ * who put it — no step says who put it. Then its card's line grown into its steps where its host
  * knows them (`ChangeCardExpanded`), else what waits on the reader and its presses — a task nobody
  * has taken, what it needs and Take (Edit and ··· beside it). Its folds: Description (what its Mate
  * said it did), Pieces, Brief (open while nobody has it), History. A task whose work is a Draft or
@@ -19,6 +20,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import type {
   ProcessInput,
   ProcessCrew,
+  ProcessMate,
   ProcessPiece,
   ProcessPress,
   ProcessReader,
@@ -26,14 +28,7 @@ import type {
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX, type HqEditTaskRequest } from "@t3tools/shared/hqIntake";
 import { EllipsisIcon, SquareKanbanIcon } from "lucide-react";
-import {
-  useState,
-  type ComponentProps,
-  type ComponentType,
-  type KeyboardEvent,
-  type ReactNode,
-  type Ref,
-} from "react";
+import { useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
 
 import { useRightPanelStore } from "~/rightPanelStore";
 
@@ -47,13 +42,12 @@ import { Loading } from "../../ui/loading";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Row } from "../../ui/row";
 import { Spinner } from "../../ui/spinner";
-import { Stops } from "../../ui/stops";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
 import { BoardTaskQuestion } from "../board/BoardTaskRow";
 import { TaskOutcomeLine, useHolderMood, useTaskLife } from "../board/TaskLine";
 import { sheetFacts } from "../board/taskLife.logic";
-import { ChangeCardExpanded } from "../process/ChangeCard";
+import { ChangeCardExpanded, WorkPath } from "../process/ChangeCard";
 import { ProcessLine } from "../process/ProcessBlock";
 import { ReviewSection, useReviewFold } from "../review/ZeropsReviewSurface";
 import {
@@ -98,7 +92,10 @@ export function boardRows(board: BoardView): ReadonlyMap<string, BoardRow> {
 
 /** The work's steps, where its host knows them: the same steps its card in the chat draws. */
 export interface TaskSheetWork {
-  readonly process: ProcessInput;
+  /** Its card's moment where its page holds the card; none before (`useTaskSheetWork`). */
+  readonly process: ProcessInput | undefined;
+  /** Who builds it, as its path's tips name them: its Mate, else whichever takes it. */
+  readonly mate: ProcessMate;
   /** Its application's name, as its card's stops say it. */
   readonly app: string;
   readonly reader: ProcessReader;
@@ -121,7 +118,7 @@ export function TaskSheet({
   readonly onClose?: (() => void) | undefined;
   /** Its title, which takes the focus as a sheet opens it, so no press lights a ring unasked. */
   readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
-  readonly work?: TaskSheetWork | undefined;
+  readonly work: TaskSheetWork;
 }) {
   const { verbs } = board;
   const wide = useReviewWide();
@@ -233,7 +230,7 @@ export function TaskSheet({
   const related = taskRelated(row, board, rows);
   const history = taskHistory(row);
   const untaken = row.holder === null;
-  const process = work?.process.process === "work" ? work.process : undefined;
+  const process = work.process?.process === "work" ? work.process : undefined;
   const crew = process?.crew;
   // Its crew's pieces, from the same steps its card draws.
   const pieces = process?.at === "building" ? (process.pieces ?? []) : [];
@@ -286,7 +283,7 @@ export function TaskSheet({
     </div>
   );
   const card =
-    process !== undefined && work !== undefined ? (
+    process !== undefined ? (
       <ChangeCardExpanded
         facts={{ number: undefined, app: work.app, production: undefined }}
         note={note}
@@ -307,17 +304,17 @@ export function TaskSheet({
         waits={life.yours}
       />
     ) : (
-      // No steps known: its line of stops, as a change's sheet draws one it knows no steps of.
+      // No steps known: the card's path, lit once a Mate has it, then what waits and its presses.
       <>
-        {life.stops.length === 0 ? null : (
-          <Stops
-            at={life.at}
-            labelled
-            pulse={life.pulse}
-            stops={life.stops.map((stop) => stop.name)}
-            tone={life.tone}
-          />
-        )}
+        <WorkPath
+          app={work.app}
+          at={life.at < 0 ? null : 0}
+          failed={life.tone === "danger"}
+          mate={work.mate}
+          pulse={life.pulse}
+          reader={work.reader}
+          waits={life.yours}
+        />
         {note}
         {now}
       </>
@@ -326,7 +323,9 @@ export function TaskSheet({
     <WorkCardSheet
       card={card}
       // Beside its steps, only where a press of the reader's stands: what ends the work is in ···.
-      foot={work === undefined || press.kind === "idle" ? undefined : <PressWords press={press} />}
+      foot={
+        process === undefined || press.kind === "idle" ? undefined : <PressWords press={press} />
+      }
       frame={wide?.wide === true ? "wide" : "sheet"}
       headingRef={headingRef}
       menu={menu}
@@ -463,7 +462,7 @@ function taskHistory(row: BoardRow): ReactNode {
 
 /** A task's sheet in the product: its Now read from its Mate's conversation (`useTaskSheetWork`). */
 export function LiveTaskSheet(props: Omit<ComponentProps<typeof TaskSheet>, "work">) {
-  const work = useTaskSheetWork(props.row, faceOfRow(props.row, props.board));
+  const work = useTaskSheetWork(props.row, faceOfRow(props.row, props.board), props.board.appId);
   return <TaskSheet {...props} work={work} />;
 }
 
@@ -487,7 +486,7 @@ export type ChangeSheet = (
  * (`taskSheetChange`): once it made a change in Mate, that change's sheet, the same wherever it
  * opens, so nothing of the task stands in it (the change's card says its work; the place that
  * opened it, where it came from), where the page draws changes (`changeSheet`); else its own
- * (`taskSheet`).
+ * (`LiveTaskSheet`).
  */
 export function TaskWorkSheet({
   row,
@@ -496,18 +495,15 @@ export function TaskWorkSheet({
   onClose,
   headingRef,
   changeSheet,
-  taskSheet: TaskSheetView = LiveTaskSheet,
 }: Omit<ComponentProps<typeof TaskSheet>, "work"> & {
   /** Absent where the page cannot read changes (a harness): the task's own sheet stands for it. */
   readonly changeSheet?: ChangeSheet | undefined;
-  /** A task's own sheet: the product's reads its Now (`LiveTaskSheet`); a harness draws it bare. */
-  readonly taskSheet?: ComponentType<Omit<ComponentProps<typeof TaskSheet>, "work">> | undefined;
 }) {
   const change = taskSheetChange(row);
   if (change !== undefined && changeSheet !== undefined)
     return changeSheet({ ...change, builtMs: row.workedMs }, onClose);
   return (
-    <TaskSheetView board={board} headingRef={headingRef} onClose={onClose} row={row} rows={rows} />
+    <LiveTaskSheet board={board} headingRef={headingRef} onClose={onClose} row={row} rows={rows} />
   );
 }
 
@@ -557,26 +553,17 @@ export function TaskSheetBesideView({
   board,
   taskId,
   changeSheet,
-  taskSheet,
 }: {
   readonly board: BoardView;
   readonly taskId: string;
   readonly changeSheet?: ChangeSheet | undefined;
-  readonly taskSheet?: ComponentType<Omit<ComponentProps<typeof TaskSheet>, "work">> | undefined;
 }) {
   const view: BoardView = { ...board, selected: taskId };
   const rows = boardRows(view);
   const row = rows.get(taskId);
   if (row !== undefined)
     return (
-      <TaskWorkSheet
-        board={view}
-        changeSheet={changeSheet}
-        key={row.id}
-        row={row}
-        rows={rows}
-        taskSheet={taskSheet}
-      />
+      <TaskWorkSheet board={view} changeSheet={changeSheet} key={row.id} row={row} rows={rows} />
     );
   const { read } = view;
   return (

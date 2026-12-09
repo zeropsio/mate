@@ -731,7 +731,8 @@ function PathStopMark({
   size,
 }: {
   readonly tip: PhaseTip;
-  readonly at: PathStop;
+  /** Where the work stands; -1 before anyone has it: no stop is lit. */
+  readonly at: PathStop | -1;
   readonly tone: ChangeCardModel["tone"];
   readonly pulse: boolean;
   readonly band: BandPart | undefined;
@@ -861,7 +862,7 @@ type PathSize = "card" | "sheet";
  * The move only paints: no stop, connector or line moves.
  */
 function Path({
-  at,
+  at: stands,
   tone,
   pulse,
   tips,
@@ -869,7 +870,8 @@ function Path({
   waits,
   size = "card",
 }: {
-  readonly at: PathStop;
+  /** Where the work stands; `null` before anyone has it: no stop is lit. */
+  readonly at: PathStop | null;
   readonly tone: ChangeCardModel["tone"];
   readonly pulse: boolean;
   readonly tips: ReadonlyArray<PhaseTip>;
@@ -878,6 +880,8 @@ function Path({
   readonly size?: PathSize;
 }) {
   const [openTip, setOpenTip] = useState<PathStop | undefined>(undefined);
+  // Before anyone has it, it stands before the first stop.
+  const at = stands ?? -1;
   const to = toward !== undefined && toward > at ? toward : undefined;
   const inBand = (i: number) => to !== undefined && i > at && i <= to;
   const bandPart = (i: number): BandPart | undefined =>
@@ -924,6 +928,51 @@ function Path({
         </Fragment>
       ))}
     </div>
+  );
+}
+
+/**
+ * The card's path at its sheet's scale where its page holds no card of the work: a Board task with
+ * no Draft whose Mate's conversation the page does not hold, or that nobody has taken. It stands
+ * at `at` (`null`: nobody has it, no stop lit), in the failed ink where it failed; each stop's tip
+ * says what the card says of work `mate` builds in `app`.
+ */
+export function WorkPath({
+  mate,
+  reader,
+  app,
+  at,
+  failed,
+  pulse,
+  waits,
+}: {
+  readonly mate: ProcessMate;
+  readonly reader: ProcessReader;
+  readonly app: string;
+  readonly at: PathStop | null;
+  readonly failed: boolean;
+  readonly pulse: boolean;
+  readonly waits: boolean;
+}) {
+  // Its tips as the card's for work its Mate has not begun: no press, no step, only the stops.
+  const process = useMemo(
+    (): WorkProcess => ({ process: "work", mate, owner: reader.person, at: "planning" }),
+    [mate, reader.person],
+  );
+  const facts = useMemo(
+    (): ChangeCardFacts => ({ number: undefined, app, production: undefined }),
+    [app],
+  );
+  const model = useChangeCard(process, reader, facts);
+  return (
+    <Path
+      at={at}
+      pulse={pulse}
+      size="sheet"
+      tips={model.tips}
+      tone={failed ? "failed" : model.tone}
+      waits={waits}
+    />
   );
 }
 
