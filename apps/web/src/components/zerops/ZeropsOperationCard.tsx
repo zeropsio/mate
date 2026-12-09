@@ -11,15 +11,17 @@ import { RealName } from "~/components/ui/real-name";
  *
  * Every card heads with one compact row: a kind glyph, then either the
  * status word as the verb label beside the subject (a card that names one
- * service or page, `operationSubject`) or the voice line with the status
- * word at the right; the clock closes the row. A deploy's header says its
+ * service or page, `operationSubject`) or its line in the tense of its state
+ * (`operationLineWords`) with its state's dot at the right; the clock closes
+ * the row. A deploy's header says its
  * own word in sentence case — "Deploying", "Deployed", "Failed" — the
  * service, and how long, the pipeline's own time once it read one. Under
  * it, one dense body per kind — a browser check's thumbnail beside its
  * figures, a deploy's pipeline as one row per step in the Zerops GUI's
  * words, an import's services in the same list, any other kind's steps (a
- * verify's checks among them) one row each — then one quiet row with the
- * result, the version and the links.
+ * verify's checks among them) one row each — then one quiet row with what
+ * the head and the body do not already say (`drawnClosing`), the version and
+ * the links.
  *
  * Under the line that already names it — its status bar in the Mate at
  * work, its step in an opened log — a card is its body alone (`headless`):
@@ -55,6 +57,7 @@ import {
 } from "@t3tools/client-runtime/zerops/activity/pipelineReadout";
 import {
   browserLiveCaption,
+  operationLineWords,
   operationTone,
   type ZeropsOperation,
   type ZeropsOperationKind,
@@ -70,6 +73,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { ConversationAddressContext, ServiceBrowserLink } from "../ServiceBrowserLink";
 import type { DraftAddressLink } from "~/zerops/useDraftAddresses";
 import { ZeropsMark } from "../ZeropsMark";
+import { drawnClosing } from "./operation/drawnClosing";
 import { drawnSteps } from "./operation/drawnSteps";
 import { ExplanationBlock } from "./operation/ExplanationBlock";
 import { BatchServiceRows, type BatchServiceRow } from "./operation/BatchServiceRows";
@@ -191,8 +195,11 @@ interface HeaderStatus {
 /**
  * The one header row. A card that names its subject reads verb label +
  * subject, the status dot carrying the verb as its word; any other card
- * reads its voice line with the status word at the right. A `status` given
- * for it is written in sentence case instead of the label.
+ * reads its line in the tense of its state — "Creating appdev, appstage",
+ * "Import of appdev and appstage failed" — its state's dot at the right
+ * saying the status word to a screen reader alone, never a second time to
+ * the eye. A `status` given for it is written in sentence case instead of
+ * the label.
  */
 function CardHeader({
   durationText,
@@ -217,13 +224,12 @@ function CardHeader({
           role="status"
         >
           <KindGlyph kind={operation.kind} />
-          <span
-            className={cn("shrink-0 text-muted-foreground", status !== undefined && "text-caption")}
-          >
+          {/* Every kind's word at one size: a deploy's and a check's heads read alike. */}
+          <Text className="shrink-0" variant="note">
             <Badge dot pulse={dotTone === "busy"} tone={STATUS_BADGE_TONE[dotTone]}>
               {status?.word ?? operation.statusWord}
             </Badge>
-          </span>
+          </Text>
           <OperationSubjectLine running={running} subject={subject} />
         </div>
         <Text className="flex shrink-0 items-center gap-1.5 pt-0.5" variant="note">
@@ -237,7 +243,7 @@ function CardHeader({
       <Text className="flex min-w-0 items-center gap-2" render={<div />} variant="heading">
         <KindGlyph kind={operation.kind} />
         <span className="min-w-0" data-zerops-voice-source={operation.voiceSource}>
-          {operation.voice}
+          {operationLineWords(operation)}
         </span>
       </Text>
       <Text
@@ -246,10 +252,13 @@ function CardHeader({
         aria-label="Result status"
         role="status"
       >
-        <Badge dot pulse={tone === "busy"} tone={STATUS_BADGE_TONE[tone]}>
-          {operation.statusWord}
-        </Badge>
-        <HeaderMeta durationText={durationText} led running={running} />
+        <Badge
+          aria-label={operation.statusWord}
+          dot
+          pulse={tone === "busy"}
+          tone={STATUS_BADGE_TONE[tone]}
+        />
+        <HeaderMeta durationText={durationText} led={false} running={running} />
       </Text>
     </header>
   );
@@ -680,11 +689,6 @@ function pipelineListed(pipeline: PipelineReadout | undefined): boolean {
 
 function isRunningPhase(operation: ZeropsOperation): boolean {
   return operation.phase === "running";
-}
-
-/** A passed verify's checks already say every check passed; its closing is said only on a failure. */
-function drawnClosing(operation: ZeropsOperation): string | undefined {
-  return operation.kind === "verify" && operation.phase === "done" ? undefined : operation.closing;
 }
 
 function StepsBody({

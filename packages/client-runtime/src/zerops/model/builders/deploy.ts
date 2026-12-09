@@ -21,7 +21,7 @@ import {
 import {
   GIT_PUSH_LABEL,
   OPEN_IN_ZEROPS,
-  gitPushClosing,
+  gitPushStepLabel,
   gitPushVoice,
   operationClosing,
 } from "../../operations/phrases.ts";
@@ -407,6 +407,14 @@ function gitPushSteps(
       return deploySlots(phase, BUILD_STATUS_FAILED_PHASE[pushed.buildStatus ?? ""]);
     case "buildUnconfirmed":
       return [buildStep(GIT_PUSH_STEP_ID, GIT_PUSH_LABEL, "FINISHED")];
+    case "pushed":
+      return [
+        buildStep(
+          GIT_PUSH_STEP_ID,
+          gitPushStepLabel({ branch: pushed.branch, pullRequest: pushed.pullRequest?.number }),
+          UNREPORTED_STEP_STATUS[phase],
+        ),
+      ];
     default:
       return [buildStep(GIT_PUSH_STEP_ID, GIT_PUSH_LABEL, UNREPORTED_STEP_STATUS[phase])];
   }
@@ -447,13 +455,10 @@ function gitPushClosingFor(
       switch (pushed?.outcome) {
         case "delivered":
           return operationClosing("deploy", "done", { host: target });
+        // Its head says it pushed, or that it was up to date, and its step where it went.
         case "pushed":
-          return gitPushClosing("pushed", {
-            branch: pushed.branch,
-            pullRequest: pushed.pullRequest?.number,
-          });
         case "upToDate":
-          return gitPushClosing("upToDate", {});
+          return undefined;
         default:
           return "Finished.";
       }

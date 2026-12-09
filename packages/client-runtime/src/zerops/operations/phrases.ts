@@ -769,7 +769,7 @@ export function gitPushVoice(subject: string): string {
   return `Pushing ${subject}.`;
 }
 
-interface GitPushClosingContext {
+interface GitPushDestination {
   readonly branch?: string | undefined;
   /**
    * The HQ change the pushed branch lands through, when zcp opened or found one — zcp's wire still
@@ -779,22 +779,18 @@ interface GitPushClosingContext {
 }
 
 /**
- * A git push that settled without a build of its own: where its commits went
- * — the HQ change that carries them when there is one, since a Mate's own
- * branch name is long and says less than its number — or that it had none
- * to send.
+ * A git push's one step once it pushed, named by where its commits went — the HQ change that
+ * carries them when there is one, since a Mate's own branch name is long and says less than its
+ * number. Its head says it pushed ("Pushed"): the step says where, and no closing says either
+ * again.
  */
-export function gitPushClosing(
-  outcome: "pushed" | "upToDate",
-  context: GitPushClosingContext,
-): string {
-  if (outcome === "upToDate") {
-    return "Nothing new to push.";
+export function gitPushStepLabel(destination: GitPushDestination): string {
+  if (destination.pullRequest !== undefined) {
+    return `${GIT_PUSH_LABEL} to change #${destination.pullRequest}`;
   }
-  if (context.pullRequest !== undefined) {
-    return `Pushed to change #${context.pullRequest}.`;
-  }
-  return context.branch !== undefined ? `Pushed to ${context.branch}.` : "Pushed.";
+  return destination.branch !== undefined
+    ? `${GIT_PUSH_LABEL} to ${destination.branch}`
+    : GIT_PUSH_LABEL;
 }
 
 /**
@@ -851,6 +847,11 @@ export function operationLineWords(operation: ZeropsOperation): string {
       return failed && !isGitPushOnly(operation)
         ? `Deploy to ${subject} failed`
         : `${statusWord} ${subject}`;
+    // What it imports: the services it named, as the head of a card that says how it ended.
+    case "import": {
+      const services = namesInWords(subject.split(", "));
+      return failed ? `Import of ${services} failed` : `${statusWord} ${services}`;
+    }
     case "subdomain":
       return failed
         ? `The subdomain of ${subject} failed`

@@ -1,4 +1,4 @@
-next: ZV587
+next: ZV588
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -402,3 +402,4 @@ next: ZV587
 - ZV576 — A change keeps its number from its first push through In review, Merged and Live, and a Backlog task or an ended one has none; breaks: a live change's row drops its #N, so the person loses which change went from Draft to production
 - ZV579 — A Stage that delivers to a Git branch stands with the version it serves wherever the application's places stand, like any Stage; breaks: the Browser, the pill and the panel skip a Git Stage that Places lists
 - ZV584 — A release whose deploys failed says each failed service's reason as its production rollout recorded it, whatever job the service ran since; breaks: Production says the release didn't go live with no Zerops error
+- ZV587 — A settled import's line says how it ended, a failed one that the import of its services failed, never the words it ran with; breaks: a failed import's card heads its running words beside its failure

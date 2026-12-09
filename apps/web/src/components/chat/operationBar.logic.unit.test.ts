@@ -45,6 +45,6 @@ const failedAtBuild: PipelineReadout = {
 };
 
 // witness: apps/web/src/components/chat/operationBar.logic.ts | return now === null ? "running" : PIPELINE_MARK[now.state]; → return "running";
-it("CS+1: A running deploy's row in the tray wears the mark of the step its pipeline is on, so a step that failed reads failed while its call still runs; breaks: the row spins on as if the build still ran after its step failed", () => {
+it("CS38: A running deploy's row in the tray wears the mark of the step its pipeline is on, so a step that failed reads failed while its call still runs; breaks: the row spins on as if the build still ran after its step failed", () => {
   expect(operationMark(deploy, failedAtBuild)).toBe("failed");
 });

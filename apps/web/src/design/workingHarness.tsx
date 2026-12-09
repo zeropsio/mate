@@ -195,9 +195,10 @@ const IMPORT_ONE_FAILED: ZeropsOperation = {
   settledAt: ago(9),
   subject: "appdev, appstage",
   kicker: "Import · appdev, appstage",
-  voice: "Importing appdev and appstage.",
+  voice: "Creating appdev, appstage.",
   statusWord: "Import failed",
-  closing: "Failed.",
+  closing: "serviceStackCreateFailed: the project's disk quota is used up",
+  explanation: { reason: "serviceStackCreateFailed: the project's disk quota is used up" },
   target: { hostname: "appdev" },
   steps: [
     {
@@ -218,15 +219,65 @@ const GIT_PUSH = deploy({
   phase: "done",
   settledAt: ago(31),
   statusWord: "Pushed",
-  closing: "Pushed to Nova's workspace.",
   steps: [
     {
       id: "push",
-      label: "Push to Nova's workspace",
+      label: "Push to change #12",
       state: "done",
       stateLabel: "Done",
     },
   ],
+});
+
+/** A deploy whose build failed, its reason the tool's own. */
+const DEPLOY_FAILED = deploy({
+  key: "op:deploy-failed",
+  phase: "failed",
+  statusWord: "Failed",
+  settledAt: ago(5),
+  closing: "Build commands from zerops.yml failed.",
+  explanation: { reason: "Build commands from zerops.yml failed." },
+});
+
+/** A check of one service that found one of its checks failing. */
+const VERIFY_FAILED = deploy({
+  key: "op:verify-failed",
+  kind: "verify",
+  phase: "failed",
+  kicker: "Verify · appdev",
+  voice: "Checking appdev.",
+  statusWord: "Checks failed",
+  settledAt: ago(6),
+  closing: "1 of 3 checks failed.",
+  steps: [
+    { id: "service_running", label: "Service running", state: "done", stateLabel: "Done" },
+    { id: "http_root", label: "HTTP root", state: "failed", stateLabel: "Failed" },
+    { id: "no_errors", label: "No errors in logs", state: "done", stateLabel: "Done" },
+  ],
+});
+
+/** A subdomain switched on: its state's word was all its closing said. */
+const SUBDOMAIN_ON = deploy({
+  key: "op:subdomain",
+  kind: "subdomain",
+  phase: "done",
+  kicker: "Subdomain · appdev",
+  voice: "Updating the subdomain of appdev.",
+  statusWord: "Enabled",
+  settledAt: ago(8),
+  closing: "Enabled.",
+});
+
+/** A scale that settled with the tool's own words. */
+const SCALE_DONE = deploy({
+  key: "op:scale",
+  kind: "scale",
+  phase: "done",
+  kicker: "Scale · appdev",
+  voice: "Scaling appdev.",
+  statusWord: "Scaled",
+  settledAt: ago(12),
+  closing: "appdev now runs 2 containers.",
 });
 
 /** A deploy that landed. */
@@ -1233,11 +1284,15 @@ function Harness() {
         {[
           { label: "An import's card in the conversation", operation: IMPORT_ONE_FAILED },
           { label: "A git push's card in the conversation", operation: GIT_PUSH },
+          { label: "A failed deploy's card in the conversation", operation: DEPLOY_FAILED },
+          { label: "A failed check's card in the conversation", operation: VERIFY_FAILED },
+          { label: "A subdomain's card in the conversation", operation: SUBDOMAIN_ON },
+          { label: "A scale's card in the conversation", operation: SCALE_DONE },
         ].map(({ label, operation }) => (
           <State
             key={label}
             label={label}
-            note="A step per service or push, as a deploy's pipeline lists its own."
+            note="Its head in the tense of its state, a step per service, check or push, and under them only what neither says."
           >
             <div className="max-w-xl">
               <ZeropsOperationCard now={NOW} operation={operation} />

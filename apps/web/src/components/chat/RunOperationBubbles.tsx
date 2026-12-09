@@ -306,9 +306,7 @@ function OperationLine({
       : null;
   const words =
     noResult === undefined
-      ? running
-        ? (operation.liveCallTitle ?? operationLineWords(operation))
-        : operationLineWords(operation)
+      ? ((running ? operation.liveCallTitle : undefined) ?? operationLineWords(operation))
       : operationUnreturnedWords(operation);
   // A deploy's steps are its progress, under its name: the line holds its
   // name and its time alone — no step word, no reason (the owner,
