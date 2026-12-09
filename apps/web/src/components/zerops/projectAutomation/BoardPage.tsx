@@ -60,10 +60,10 @@ import { boardHead } from "./boardHead.logic";
 import { useAppChanges } from "./useAppChanges";
 import { useProjectName } from "~/zerops/projectDoor";
 
-/** The page's column: the project page's (`Page`'s `page` width less its gutters). */
 /** The one value of the head's Task sources segment. */
 const SOURCES_VALUE = "sources";
 
+/** The page's column: the project page's (`Page`'s `page` width less its gutters). */
 const COLUMN = "max-w-[calc(var(--container-4xl)_-_3rem)]";
 
 export function BoardPage({
