@@ -147,7 +147,7 @@ it("GA11: A diff that changes a surface no flow draws removes its ledger entry; 
 });
 
 // witness: scripts/check-guard-exceptions.ts | return entries.filter((entry) => !retired.has(entry.fingerprint)); → return entries.filter((entry) => retired.has(entry.fingerprint));
-it("GA+1: The retired-mechanism ledger admits new exceptions only for a token its base list does not retire yet; breaks: a new chat surface draws the retired work card and buys a ledger entry", () => {
+it("GA50: The retired-mechanism ledger admits new exceptions only for a token its base list does not retire yet; breaks: a new chat surface draws the retired work card and buys a ledger entry", () => {
   const entry = (fingerprint: string) => ({
     path: "apps/web/src/components/chat/Example.tsx",
     kind: "retired-token",

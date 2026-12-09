@@ -124,7 +124,10 @@ it("GA35: A module other than an input's reader that reads the input is refused,
     expected,
   );
   expect(
-    inputsOf("packages/client-runtime/src/zerops/appAddresses.ts", addressRule.source),
+    inputsOf(
+      "packages/client-runtime/src/data/projections/place/appAddresses.ts",
+      addressRule.source,
+    ),
   ).toEqual(expected);
   expect(
     findings(
