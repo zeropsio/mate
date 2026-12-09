@@ -35,13 +35,11 @@ it("ZV241: A review shows the parts and steps HQ recorded for the Preview; break
     ],
   } satisfies NonNullable<HqChange["previewBuild"]>;
   expect(previewBuildParts(build)).toEqual([
-    { name: "webstage", result: build.parts[0], steps: build.steps },
-    { name: "apistage", result: build.parts[1], steps: [] },
+    { name: "web", result: build.parts[0], steps: build.steps },
+    { name: "api", result: build.parts[1], steps: [] },
   ]);
   expect(previewBuildParts({ ...build, parts: [], steps: [] })).toEqual([]);
-  expect(previewBuildParts({ ...build, parts: [] })).toEqual([
-    { name: "webstage", steps: build.steps },
-  ]);
+  expect(previewBuildParts({ ...build, parts: [] })).toEqual([{ name: "web", steps: build.steps }]);
 });
 
 // witness: packages/client-runtime/src/zerops/partLook.ts | build?.state === "queued" → build?.state === "unavailable"

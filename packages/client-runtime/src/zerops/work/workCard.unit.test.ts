@@ -330,6 +330,51 @@ it("WSA149: An accepted change whose Preview check still runs stands at its chec
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | ({ name: partName(hostname), state }) → ({ name: hostname, state })
+it("WSA177: A running Preview check names each part as people read it, its stage hostname without the trailing stage, counting them only where the build has several, and one part's check is the Preview's own; breaks: the card reads Building appstage · 1 of 1 while the change's own preview service builds", () => {
+  const runOf = (
+    steps: ReadonlyArray<{
+      readonly part: string;
+      readonly phase: "build" | "deploy";
+      readonly state: "started" | "passed";
+    }>,
+  ) => {
+    const record: WorkChangeRecord = {
+      acceptedVersion: { acceptedAt: "2026-12-09T21:45:16Z" },
+      previewBuild: {
+        id: "b",
+        repo: "shop",
+        number: 7,
+        head: "a".repeat(40),
+        origin: "accept",
+        at: "2026-12-09T21:45:16Z",
+        state: "building",
+        steps,
+      },
+    };
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 7,
+        step: hq("checked"),
+        record,
+        check: previewCheck(record.previewBuild),
+        merger: { kind: "role", words: "a merger" },
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    return changeCard(process, reader(dana), { number: 7, app: "shop", production: true }).run
+      ?.steps;
+  };
+  expect([
+    runOf([{ part: "appstage", phase: "build", state: "started" }]),
+    runOf([
+      { part: "apistage", phase: "deploy", state: "passed" },
+      { part: "webstage", phase: "build", state: "started" },
+    ]),
+  ]).toEqual([["Building the Preview"], ["Building api · 1 of 2", "Building web · 2 of 2"]]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     : { number: pullRequest.number }; →     : undefined;
 it("WSA130: An accepted change's card carries the pull request its Accept opened on GitHub as a done row named by its number, with no time where HQ gives none, and none once GitHub closed it; breaks: the card goes from Accepted straight to Checked over an open pull request", () => {
   const facts = {

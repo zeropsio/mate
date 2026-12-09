@@ -1,5 +1,6 @@
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { buildProgress, type BuildProgressStep } from "./buildProgress.ts";
+import { partName } from "./recipeTier.ts";
 
 type PreviewBuild = NonNullable<HqChange["previewBuild"]>;
 type PartResult = NonNullable<PreviewBuild["parts"]>[number];
@@ -8,6 +9,7 @@ type PreviewBuildStep = Omit<BuildProgressStep, "state"> & {
 };
 
 export interface PreviewBuildPart {
+  /** The part as people read it (`partName`); HQ reports it by its stage hostname. */
   readonly name: string;
   readonly result?: PartResult;
   readonly steps: ReadonlyArray<PreviewBuildStep>;
@@ -18,9 +20,9 @@ export function previewBuildParts(
   build: HqChange["previewBuild"],
 ): ReadonlyArray<PreviewBuildPart> {
   const parts = new Map<string, { name: string; result?: PartResult; steps: PreviewBuildStep[] }>();
-  const partOf = (name: string) => {
-    const part = parts.get(name) ?? { name, steps: [] };
-    parts.set(name, part);
+  const partOf = (hostname: string) => {
+    const part = parts.get(hostname) ?? { name: partName(hostname), steps: [] };
+    parts.set(hostname, part);
     return part;
   };
   for (const step of buildProgress(build?.steps)) {

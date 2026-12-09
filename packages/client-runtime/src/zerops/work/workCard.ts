@@ -32,6 +32,7 @@ import {
   workWordWithoutTurn,
 } from "../phaseWords.ts";
 import { BUILD_PHASE_WORDS } from "../buildWords.ts";
+import { partName } from "../recipeTier.ts";
 import { standingRungTone, workLiveStop, type WorkRungTone } from "./workLadder.ts";
 import {
   type ProcessAccept,
@@ -809,7 +810,7 @@ function previewRuns(change: WorkChangeRecord): boolean {
   return change.standing?.draft?.kind === "accepting" || state === "queued" || state === "building";
 }
 
-/** Its Preview check part by part: each part's last step, done once its health check passed. */
+/** Its Preview check part by part (`partName`): each part's last step, done once its health check passed. */
 export function previewCheck(build: HqChange["previewBuild"]): ReadonlyArray<ProcessCheckPart> {
   if (build === undefined) return [{ name: PLACE_WORDS.preview, state: "queued" }];
   const parts = new Map<string, ProcessCheckPart["state"]>();
@@ -824,7 +825,8 @@ export function previewCheck(build: HqChange["previewBuild"]): ReadonlyArray<Pro
           : "running",
     );
   }
-  if (parts.size > 0) return [...parts].map(([name, state]) => ({ name, state }));
+  if (parts.size > 0)
+    return [...parts].map(([hostname, state]) => ({ name: partName(hostname), state }));
   const state =
     build.state === "passed"
       ? "done"

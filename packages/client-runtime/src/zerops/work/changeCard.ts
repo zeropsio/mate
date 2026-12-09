@@ -141,8 +141,11 @@ export const CHANGE_CARD_WORDS = {
   /** Under the panel's running check; the chat card's compact check says none. */
   leaveRuns: "It goes on if you leave.",
   checkingLabel: CHECKING_WORD,
+  /** One part's check is the Preview's; several are counted, each by its part's name. */
   checkStep: (part: string, index: number, total: number) =>
-    `Building ${part} · ${String(index + 1)} of ${String(total)}`,
+    total === 1
+      ? `Building the ${PLACE_WORDS.preview}`
+      : `Building ${part} · ${String(index + 1)} of ${String(total)}`,
   changing: (mate: string) => ({ line: `${mate} is changing it.`, word: `${mate} is changing it` }),
   /** A builder's own piece before its Draft: built on its part, checked there, then its Mate's Draft. */
   pieceBuilding: (builder: string) => ({

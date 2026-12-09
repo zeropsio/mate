@@ -112,11 +112,14 @@ function previewWaitWords(reason: BuildWait): string {
   }
 }
 
-/** The same status labels read by the release dialog and the other build detail surfaces. */
+/**
+ * The same status labels read by the release dialog and the other build detail surfaces, beside a
+ * step that already names its part.
+ */
 export function buildStepWords(
   step:
     | { readonly state: "queued" | "building" | "live" }
-    | { readonly state: "failed"; readonly part: string; readonly reason?: string | null },
+    | { readonly state: "failed"; readonly reason?: string | null },
 ): string {
   switch (step.state) {
     case "queued":
@@ -126,7 +129,7 @@ export function buildStepWords(
     case "live":
       return "Deployed";
     case "failed":
-      return step.reason ? `${step.part} failed: ${step.reason}` : `${step.part} failed`;
+      return step.reason ? `Failed: ${step.reason}` : "Failed";
   }
 }
 

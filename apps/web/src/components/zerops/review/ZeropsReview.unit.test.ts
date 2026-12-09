@@ -193,12 +193,12 @@ it("RV16: The sheet's body says whether the Mate was told of a failure", () => {
     {
       label: "failed, Mate told",
       change: { ...failed, ...failedDraftTold },
-      body: "web · build failed: The colour check failed. This version did not become a change. Wren was told.",
+      body: "Build failed: The colour check failed. This version did not become a change. Wren was told.",
     },
     {
       label: "failed, Mate not told",
       change: failed,
-      body: "web · build failed: The colour check failed. This version did not become a change.",
+      body: "Build failed: The colour check failed. This version did not become a change.",
     },
   ];
   const names = new Map([["dana", "Dana"]]);

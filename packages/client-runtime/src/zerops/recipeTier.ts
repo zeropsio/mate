@@ -237,6 +237,16 @@ export function isStageHostname(hostname: string): boolean {
   return hostname.endsWith("stage");
 }
 
+/**
+ * A part as people read it, from the stage hostname that is its id on the wire: without the
+ * trailing `stage` (`apistage` → `api`), as zcp names a change's preview of it (`apic7`). The one
+ * derivation every word that names a part reads; a hostname with nothing before `stage` stays.
+ */
+export function partName(hostname: string): string {
+  const stem = hostname.slice(0, -"stage".length);
+  return isStageHostname(hostname) && stem !== "" ? stem : hostname;
+}
+
 function roleOf(item: TierItem): RecipeServiceRole {
   // A pool or a Box is infrastructure the platform runs for the app, never the app's dev or stage
   // runtime — whatever code keys a tier writes beside it, it is imported with the managed part.

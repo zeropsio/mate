@@ -1,4 +1,4 @@
-next: WSA177
+next: WSA178
 
 - WSA144 — A work's sheet offers its Description once, as its own section: the steps it stands, drawn from the card's, carry no Description press, and every other press stays; breaks: the sheet shows a Description link a few lines above its Description section
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
@@ -118,3 +118,4 @@ next: WSA177
 - WSA174 — A Draft's Mate is at work on it while a turn of its Mate's works on it, or works on something not known in the conversation where its card stands, and a turn known to work on another Draft leaves it alone; breaks: a person accepts a Draft its Mate is retrying, or one busy run takes every Draft's Accept away
 - WSA175 — A ready Draft whose Mate is at work on it reads that its Mate is changing it, In progress and nobody's turn, with no Accept on its card or in its side panel's steps, and offers HQ's Accept again once its Mate stops; breaks: a person accepts a Draft its Mate is still fixing, or a Draft keeps saying it is being changed after its Mate stopped
 - WSA176 — A conversation's run is at work while its Mate's turn runs or what the turn started runs on after it, with no Stop in force, and never while it waits on the person, is queued, paused, failed or over; every surface that asks reads this one answer; breaks: a run waiting on the person's answer, or being stopped, still holds its Draft's Accept and keeps its refusals and failures quiet
+- WSA177 — A running Preview check names each part as people read it, its stage hostname without the trailing stage, counting them only where the build has several, and one part's check is the Preview's own; breaks: the card reads Building appstage · 1 of 1 while the change's own preview service builds

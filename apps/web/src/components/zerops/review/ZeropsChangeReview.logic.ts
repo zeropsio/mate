@@ -133,6 +133,7 @@ interface ReviewSheetWords {
 
 const MAIN_MOVED_NOTE = "Main has changed since this was built.";
 
+/** Each part that failed, by its name where the build has several, its phase and reason. */
 export function failedParts(parts: ReadonlyArray<PreviewBuildPart>): string {
   return parts
     .flatMap(({ name, result }) => {
@@ -141,7 +142,10 @@ export function failedParts(parts: ReadonlyArray<PreviewBuildPart>): string {
         result.phase === undefined ? "" : `${BUILD_PHASE_WORDS[result.phase].toLowerCase()} `;
       const state = result.outcome === "failed" ? "failed" : "did not answer";
       const reason = result.reason === undefined ? "" : `: ${result.reason.replace(/\.$/u, "")}`;
-      return [`${name} · ${phase}${state}${reason}.`];
+      const said = `${phase}${state}${reason}.`;
+      return [
+        parts.length > 1 ? `${name} · ${said}` : said.charAt(0).toUpperCase() + said.slice(1),
+      ];
     })
     .join(" ");
 }
@@ -151,11 +155,17 @@ function reviewPreviewProgress(
   running: boolean,
   since: string | undefined,
 ) {
+  // One part's steps are the build's own; several are each said with their part's name.
+  const several = parts.length > 1;
   const timelines = parts.flatMap(({ name, steps, result }) => {
     const remaining = previewPartPhases(steps);
     if (remaining.length === 0) return [];
     const timeline = remaining.map((phase): ProcessStep => {
-      const step = { id: `${name}:${phase}`, label: `${name} · ${BUILD_PHASE_WORDS[phase]}` };
+      const phaseWord = BUILD_PHASE_WORDS[phase];
+      const step = {
+        id: `${name}:${phase}`,
+        label: several ? `${name} · ${phaseWord}` : phaseWord,
+      };
       const reported = steps.find((report) => report.phase === phase)?.state;
       if (reported === "started" && running) {
         return { ...step, state: "running", stateLabel: buildStepWords({ state: "building" }) };
@@ -167,11 +177,7 @@ function reviewPreviewProgress(
         return {
           ...step,
           state: "failed",
-          stateLabel: buildStepWords({
-            state: "failed",
-            part: name,
-            reason: result?.reason ?? null,
-          }),
+          stateLabel: buildStepWords({ state: "failed", reason: result?.reason ?? null }),
         };
       }
       return { ...step, state: "queued", stateLabel: buildStepWords({ state: "queued" }) };
