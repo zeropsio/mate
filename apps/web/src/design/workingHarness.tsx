@@ -825,7 +825,7 @@ function Card({
   );
 }
 
-// A stand-up call's bar in each state its builds reach: made-up services, a
+// A stand-up call's row in each state its builds reach: made-up services, a
 // reading per state in place of the platform's.
 function standupOp(key: string, subject: "development" | "stage"): ZeropsOperation {
   return {
@@ -948,7 +948,7 @@ function StandupStates() {
     <StandupReadings value={STANDUP_READINGS}>
       <State
         label="Standing up"
-        note="A stand-up call's bar: a segment per service of the environment, the build that runs, how many are up."
+        note="A stand-up call's row: the mark of where its services stand, the build that runs, how many are up."
       >
         {STANDUP_STATES.map((state, index) => {
           const operation = standupOp(`op:standup-${index}`, state.subject);
@@ -1168,7 +1168,7 @@ function Harness() {
         </State>
         <State
           label="Doing, with work alongside"
-          note="Every kind of line the chat holds; the call it makes on the now line; the bars under it."
+          note="Every kind of line the chat holds; the call it makes on the now line; the rows under it."
         >
           <Card>
             <RunChat row={record({ turnKey: "busy-run", now: RUNNING_STEP })} />
@@ -1214,7 +1214,7 @@ function Harness() {
           <State
             key={label}
             label={label}
-            note="Its name, a segment per service, its state once; opened, a line per service."
+            note="Its mark, its name, its state once; opened, a line per service."
           >
             <Card>
               <RunChat
@@ -1428,8 +1428,8 @@ function Harness() {
           </Card>
         </State>
         <State
-          label="Settled bars"
-          note="A deploy that landed and a batch that failed, as the bars say it."
+          label="Settled rows"
+          note="A deploy that landed and a batch that failed, as their rows say it."
         >
           <Card>
             <ConversationWorking

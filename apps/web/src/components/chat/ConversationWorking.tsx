@@ -1,13 +1,14 @@
 /**
- * What runs alongside the Mate while it works, under its record: a status
- * bar for each thing that runs — a deploy stepping through its pipeline in the
+ * What runs alongside the Mate while it works, under its record: a row for
+ * each thing that runs — a deploy on the step of its pipeline it is on in the
  * Zerops GUI's words, a service in trouble, the task list, the helpers, the
- * background tasks. A bar says what runs now; the chat says when it started
- * and how it ended. The browser is no drawer here: a check is its row of the
- * chat, from its start. Pipelines and tasks unfold here. The helpers line
- * opens the Helpers page.
+ * background tasks — each its mark, its name and its time, the step rows'
+ * anatomy. A row says what runs now; the chat says when it started and how it
+ * ended. The browser is no drawer here: a check is its row of the chat, from
+ * its start. Pipelines and tasks unfold here. The helpers line opens the
+ * Helpers page.
  *
- * It is the card's bottom, so it may change shape: a bar that arrives opens
+ * It is the card's bottom, so it may change shape: a row that arrives opens
  * its room, and one that leaves gives it back, easing shut as a run's work
  * folds into its line. After the turn the helpers and the Mate's own jobs
  * stand at the conversation's bottom until they finish.
@@ -27,6 +28,8 @@ import {
 } from "react";
 
 import { ChevronDownIcon, ChevronRightIcon, TerminalIcon } from "lucide-react";
+
+import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
@@ -48,15 +51,15 @@ import { standInOf } from "@t3tools/client-runtime/zerops/serviceMap";
 import { useZeropsMateCopies, useZeropsTopology } from "../../zerops/useZeropsFeeds";
 import {
   detailLines,
-  importLines,
-  lineSegments,
+  liveOperationStep,
   observedLinesOf,
+  operationMark,
   operationSubject,
-  PIPELINE_BAR,
+  importLines,
   settledOperationWords,
+  type RowMark,
 } from "./operationBar.logic";
 import { opensOnto, standsOpen } from "./opens.logic";
-import { StatusBar, type BarTone } from "./StatusBar";
 import { TooltipWhole } from "../ui/tooltip";
 import {
   helpersLineStates,
@@ -68,7 +71,7 @@ import { ElapsedSince, type ConversationSpeaker } from "./ConversationRows";
 import { DetailRow, spanOf, ToneDot } from "./DetailRow";
 import { usePanelDraws } from "./conversationWatch";
 import { showHelpers } from "./helperFocus";
-import { standupBar } from "./standupBar.logic";
+import { standupLine } from "./standupBar.logic";
 import { OperationDetail } from "./RunOperationBubbles";
 import { useHoldReading } from "./runCardContext";
 import { PlanSteps } from "./RunPlanSteps";
@@ -96,22 +99,38 @@ function useArrivedLive(): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// The status bars
+// The rows
 // ---------------------------------------------------------------------------
 
-const STEP_BAR: Record<string, BarTone> = {
-  done: "done",
-  running: "running",
-  failed: "failed",
-  queued: "waiting",
-};
-
-const INCIDENT_BAR: Record<IncidentModel["tone"], BarTone> = {
+/** A service in trouble's tone as its row's mark. */
+const INCIDENT_MARK: Record<IncidentModel["tone"], RowMark> = {
   attention: "attention",
   ok: "done",
   failed: "failed",
   rest: "waiting",
 };
+
+/** A background task's tone as its row's mark. */
+const TONE_MARK: Record<ServiceStatusToneId, RowMark> = {
+  busy: "running",
+  ok: "done",
+  failed: "failed",
+  attention: "attention",
+  off: "stopped",
+};
+
+/** A row's mark, as the helpers' and the steps' beside it: the spinner while it runs, else its step's glyph. */
+function RowMarkGlyph({ mark }: { readonly mark: RowMark }) {
+  return (
+    <span aria-hidden="true" className="flex">
+      {mark === "running" ? (
+        <Spinner role="presentation" size="sm" tone="busy" />
+      ) : (
+        <StepGlyph state={mark === "attention" ? "waits" : mark} />
+      )}
+    </span>
+  );
+}
 
 function TrayChevron({ opens }: { readonly opens: boolean }) {
   return opens ? (
@@ -128,12 +147,13 @@ function TrayChevron({ opens }: { readonly opens: boolean }) {
 }
 
 /**
- * One pipeline's status bar in the tray's grid, with its current step and
- * clock. Given `onToggle`, its chevron opens the detail below it.
+ * One thing that runs, as a row of the tray: its mark, its name, the step it
+ * is on in words, and its clock. Given `onToggle`, its chevron opens the
+ * detail below it.
  */
-function Instrument({
+function OperationRow({
   subject,
-  bar,
+  mark,
   words,
   figure = null,
   failed = false,
@@ -142,7 +162,7 @@ function Instrument({
   onToggle = null,
 }: {
   readonly subject: string;
-  readonly bar: ReadonlyArray<{ readonly key: string; readonly tone: BarTone }>;
+  readonly mark: RowMark;
   readonly words: ReactNode;
   readonly figure?: ReactNode;
   readonly failed?: boolean;
@@ -150,20 +170,15 @@ function Instrument({
   readonly open?: boolean;
   readonly onToggle?: (() => void) | null;
 }) {
-  // Narrow, the name takes its own line over the bar and the words, so the
-  // words stay readable; either way a name past its room gives way, whole on
-  // hover, and nothing runs over the figure.
+  // The words give way first; a name past its room then gives way too, whole on hover.
   const title = (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 @md/panel:flex-nowrap">
+    <span className="flex min-w-0 items-center gap-2">
       <TooltipWhole
-        render={
-          <span className="min-w-0 basis-full truncate text-start font-medium text-foreground @md/panel:min-w-24 @md/panel:max-w-1/2 @md/panel:shrink-0 @md/panel:basis-auto" />
-        }
+        render={<span className="min-w-0 truncate text-start text-foreground" />}
         side="top"
       >
         {subject}
       </TooltipWhole>
-      <StatusBar className="w-14 shrink-0 @md/panel:w-28" segments={bar} />
       <span
         className={cn(
           "min-w-0 flex-1 truncate text-start",
@@ -174,12 +189,14 @@ function Instrument({
       </span>
     </span>
   );
+  const lead = <RowMarkGlyph mark={mark} />;
   if (onToggle === null) {
     return (
       <Row
         aria-label={label}
         control={<TrayChevron opens={false} />}
         controlStays
+        lead={lead}
         meta={figure}
         role="group"
         size="bar"
@@ -193,6 +210,7 @@ function Instrument({
       aria-label={label}
       control={<TrayChevron opens />}
       controlStays
+      lead={lead}
       meta={figure}
       onClick={onToggle}
       pressable
@@ -242,7 +260,7 @@ function Band({
       )}
     </span>
   );
-  const lead = <ToneDot tone={line.tone} />;
+  const lead = <RowMarkGlyph mark={TONE_MARK[line.tone]} />;
   const meta = spanOf(line.startedAt, line.endedAt);
   if (onToggle === null) {
     return (
@@ -373,7 +391,7 @@ function HelpersLine({
   );
 }
 
-/** What a bar holds, opened under it: it eases into its room, once. */
+/** What a row holds, opened under it: it eases into its room, once. */
 function InstrumentDetail({ children }: { readonly children: ReactNode }) {
   return (
     <div className="grid animate-room-open motion-reduce:animate-none" data-working-detail>
@@ -385,61 +403,29 @@ function InstrumentDetail({ children }: { readonly children: ReactNode }) {
 }
 
 /**
- * Where a deploy stands: the step running now in the Zerops GUI's own
- * sentence, a segment per step of its pipeline in its state's tone.
+ * Where a deploy stands: the step it is on, by its name in the Zerops GUI's
+ * words, and that step's mark; settled, its own word and how it ended.
  */
 function useDeployReading(operation: ZeropsOperation, environmentId: EnvironmentId | null) {
   const regions = useOperationCard(operation, environmentId);
   const pipeline = regions.observed?.pipeline;
-  const steps = regions.observed?.steps ?? operation.steps;
   const running = operation.phase === "running";
-  const failed = operation.phase === "failed";
-  const pipelineStep =
-    pipeline === undefined
-      ? undefined
-      : (pipeline.steps.find((step) => step.id === pipeline.currentStepId) ??
-        pipeline.steps.at(-1));
-  const fallbackStep =
-    steps.find((step) => step.state === "running") ??
-    steps.find((step) => step.state === "failed") ??
-    steps.findLast((step) => step.state === "done");
   // A service of a batch has one step, named by the service: its state is
   // the words, never its name a second time. A git push is its status word
   // throughout ("Pushing", "Pushed"): it has no build to watch.
-  const pushOnly = isGitPushOnly(operation);
-  const words =
-    !running || pushOnly
-      ? operation.statusWord
-      : pipeline?.calculating
-        ? "Calculating steps"
-        : pipelineStep !== undefined
-          ? pipelineStep.sentence
-          : fallbackStep !== undefined && fallbackStep.label !== operation.subject
-            ? fallbackStep.label
-            : operation.statusWord;
-  const live =
-    pipeline !== undefined && pipeline.steps.length > 0
-      ? pipeline.steps.map((step) => ({ key: step.id, tone: PIPELINE_BAR[step.state] }))
-      : steps.length > 0
-        ? steps.map((step) => ({ key: step.id, tone: STEP_BAR[step.state] ?? "waiting" }))
-        : [{ key: "whole", tone: "running" as const }];
-  // Settled, the bar says how it ended even when the feed has not caught up:
-  // a deploy that finished is whole, one that failed stops where it failed.
-  const bar = live.map((segment) => ({
-    key: segment.key,
-    tone: running
-      ? segment.tone
-      : failed
-        ? segment.tone === "running"
-          ? ("failed" as const)
-          : segment.tone
-        : ("done" as const),
-  }));
-  return { regions, words, bar, running, failed };
+  const step = running && !isGitPushOnly(operation) ? liveOperationStep(operation, pipeline) : null;
+  const words = step === null || step === operation.subject ? operation.statusWord : step;
+  return {
+    regions,
+    words,
+    mark: operationMark(operation, pipeline),
+    running,
+    failed: operation.phase === "failed",
+  };
 }
 
 /**
- * A bar whose control stopped opening — its rows dropped to none — is shut,
+ * A row whose control stopped opening — its rows dropped to none — is shut,
  * not left open behind it: when it opens again it starts closed, never
  * springing open by itself.
  */
@@ -449,7 +435,7 @@ function useShutWhenItStopsOpening(open: boolean, opens: boolean, onShut: () => 
   });
 }
 
-/** A deploy's status bar: its service, its pipeline, the step running now, how long. */
+/** A deploy's row: the step it is on, its service, how long. */
 function DeployInstrument({
   operation,
   environmentId,
@@ -469,9 +455,8 @@ function DeployInstrument({
 }) {
   const reading = useDeployReading(operation, environmentId);
   const { running } = reading;
-  // An import is its services: a segment each, and settled, how many failed.
+  // An import is its services: settled, how many failed.
   const lines = operation.kind === "import" ? importLines(operation) : null;
-  const bar = lines === null ? reading.bar : lineSegments(lines);
   const words = (lines === null ? null : settledOperationWords(operation, lines)) ?? reading.words;
   const failed = lines === null ? reading.failed : lines.some((line) => line.state === "failed");
   const subject = operationSubject(operation);
@@ -489,8 +474,7 @@ function DeployInstrument({
   useShutWhenItStopsOpening(open, opens, onShut);
   return (
     <>
-      <Instrument
-        bar={bar}
+      <OperationRow
         failed={failed}
         figure={
           running ? (
@@ -500,6 +484,7 @@ function DeployInstrument({
           ) : null
         }
         label={`${subject}: ${words}.${opens ? ` ${shown ? "Hide" : "Show"} ${lines === null ? "the pipeline" : "each service"}` : ""}`}
+        mark={reading.mark}
         onToggle={opens ? onToggle : null}
         open={shown}
         subject={subject}
@@ -510,11 +495,9 @@ function DeployInstrument({
   );
 }
 
-/** A step's key: its words, and how many times the same words came before it. */
 /**
- * A stand-up call's status bar: the half it stands up, a segment per service
- * of its environment, the build that runs — or how many do — and how many are up.
- * No clock: the run's is the now line's (K3).
+ * A stand-up call's row: the half it stands up, the build that runs — or how
+ * many do — and how many are up. No clock: the run's is the now line's (K3).
  */
 function StandupInstrument({
   operation,
@@ -535,7 +518,7 @@ function StandupInstrument({
 }) {
   // The band draws it only while its turn runs.
   const reading = useStandupReading(operation, environmentId, true);
-  const { words, figure, segments, failed } = standupBar(reading);
+  const { words, figure, mark, failed } = standupLine(reading);
   const subject = operationSubject(operation);
   // No service read yet: nothing to open to.
   const opens = opensOnto({
@@ -547,11 +530,11 @@ function StandupInstrument({
   useShutWhenItStopsOpening(open, opens, onShut);
   return (
     <>
-      <Instrument
-        bar={segments}
+      <OperationRow
         failed={failed && reading !== null && reading.building === 0}
         figure={figure}
         label={`${subject}: ${words}${figure === null ? "" : `, ${figure}`}.${opens ? ` ${shown ? "Hide" : "Show"} each service` : ""}`}
+        mark={mark}
         onToggle={opens ? onToggle : null}
         open={shown}
         subject={subject}
@@ -562,7 +545,7 @@ function StandupInstrument({
   );
 }
 
-/** A status bar arriving: it opens its room, once, when it arrived live. */
+/** A row arriving: it opens its room, once, when it arrived live. */
 function Arriving({ children }: { readonly children: ReactNode }) {
   const arrived = useArrivedLive();
   return (
@@ -577,7 +560,7 @@ function Arriving({ children }: { readonly children: ReactNode }) {
 // The panel
 // ---------------------------------------------------------------------------
 
-/** How long the room of a bar that left takes to close: a run's fold's. */
+/** How long the room of a row that left takes to close: a run's fold's. */
 const ROOM_CLOSE_MS = 360;
 
 /** The panel's room: in a card, its slice of the card; alone, its own. */
@@ -586,8 +569,8 @@ function roomOf(panel: HTMLElement): HTMLElement {
 }
 
 /**
- * The room of what runs alongside, in its card: it follows its bars up at
- * once — an arriving bar opens its own (`Arriving`) — and gives back the room
+ * The room of what runs alongside, in its card: it follows its rows up at
+ * once — an arriving row opens its own (`Arriving`) — and gives back the room
  * of one that leaves, or of one the person closed, easing shut as a run's work
  * folds into its line (the owner, 2026-09-30, of a finished deploy's room
  * kept under a live line: "what's up with the big space … at the bottom").
@@ -669,7 +652,7 @@ function usePanelRoom({
     const panel = panelRef.current;
     if (panel === null) return;
     const room = roomOf(panel);
-    // What grows it without a draw of its own — a bar opening its room over
+    // What grows it without a draw of its own — a row opening its room over
     // 420 ms — moves where it stands.
     const observer = new ResizeObserver(() => {
       if (closingRef.current === null) stoodRef.current = room.getBoundingClientRect().height;
@@ -703,7 +686,7 @@ function usePanelRoom({
   return { panelRef, settle };
 }
 
-/** Whether anything in the dock runs alongside the Mate: a bar of its own under the live line. */
+/** Whether anything in the dock runs alongside the Mate: a row of its own under the live line. */
 export function dockDraws(dock: DockModel | null): boolean {
   return (
     dock !== null &&
@@ -715,9 +698,9 @@ export function dockDraws(dock: DockModel | null): boolean {
 }
 
 /**
- * A status bar for each thing that runs — the deploys, a service in trouble,
+ * A row for each thing that runs — the deploys, a service in trouble,
  * the task list, the helpers, the background tasks. `onDrawn` hears every
- * draw of its own, so the room of a bar
+ * draw of its own, so the room of a row
  * the person closed is given back too.
  */
 function Instruments({
@@ -737,7 +720,7 @@ function Instruments({
 }) {
   const hold = useHoldReading();
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
-  // A bar whose control stopped opening is shut (`useShutWhenItStopsOpening`).
+  // A row whose control stopped opening is shut (`useShutWhenItStopsOpening`).
   const shut = (key: string) =>
     setOpen((current) => {
       if (!current.has(key)) return current;
@@ -766,14 +749,14 @@ function Instruments({
   const tasks = dock?.tasks ?? null;
   const background = dock?.background ?? null;
   if (!dockDraws(dock) && standing.length === 0) return null;
-  // One task's row would say the bar's own title and time again.
+  // One task's row would say the row's own title and time again.
   const backgroundOpens =
     background !== null && opensOnto({ control: "background-bar", tasks: background.tasks.length });
   const backgroundShown = standsOpen(open.has("background"), backgroundOpens);
   if (open.has("background") && !backgroundOpens) shut("background");
   const toggle = (key: string) => {
     // What the person opened is theirs to read: the conversation stops
-    // following its end, so the bar they pressed stays where it is (K12).
+    // following its end, so the row they pressed stays where it is (K12).
     hold(!open.has(key), key);
     setOpen((current) => {
       const next = new Set(current);
@@ -819,10 +802,10 @@ function Instruments({
       })}
       {standing.map((incident) => (
         <Arriving key={incident.key}>
-          <Instrument
-            bar={[{ key: "whole", tone: INCIDENT_BAR[incident.tone] }]}
+          <OperationRow
             failed={incident.tone === "failed"}
             label={`${incident.hostname}: ${incident.phases.join(", ")}`}
+            mark={INCIDENT_MARK[incident.tone]}
             subject={incident.hostname}
             words={incident.phases.join(" · ")}
           />

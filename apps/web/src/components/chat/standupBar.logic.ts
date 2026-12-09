@@ -1,10 +1,9 @@
 /**
- * A stand-up call's docked bar, from where its environment stands
- * (`@t3tools/client-runtime/zerops/activity/standupReading`): a segment per
- * service — the data, the utilities, the runtimes — in its own state, the
- * build that runs in the Zerops GUI's words — or how many run, when several
- * do — and how many are up, of how many. The run's clock is the now line's
- * (K3): the bar counts services, not time.
+ * A stand-up call's row, from where its environment stands
+ * (`@t3tools/client-runtime/zerops/activity/standupReading`): the mark of
+ * where its services stand, the build that runs in the Zerops GUI's words —
+ * or how many run, when several do — and how many are up, of how many. The
+ * run's clock is the now line's (K3): the row counts services, not time.
  */
 import type {
   StandupReading,
@@ -12,22 +11,14 @@ import type {
 } from "@t3tools/client-runtime/zerops/activity/standupReading";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
-import type { BarTone } from "./StatusBar";
+import type { RowMark } from "./operationBar.logic";
 
-const SEGMENT: Record<StandupServiceRow["state"], BarTone> = {
-  waits: "waiting",
-  building: "running",
-  up: "done",
-  failed: "failed",
-  // Neither a colour nor a word: a settled call that failed did not check it.
-  unchecked: "waiting",
-};
-
-export interface StandupBarModel {
+export interface StandupLineModel {
   readonly words: string;
   /** "4 of 6 up": up, of the environment's services; null before any is known. */
   readonly figure: string | null;
-  readonly segments: ReadonlyArray<{ readonly key: string; readonly tone: BarTone }>;
+  /** Running while any builds or waits; failed once one failed and none builds; done once all are up. */
+  readonly mark: RowMark;
   readonly failed: boolean;
 }
 
@@ -46,26 +37,24 @@ function words(reading: StandupReading): string {
   return "Getting ready";
 }
 
-/** `null`: nothing read yet — one running segment, no count. */
-export function standupBar(reading: StandupReading | null): StandupBarModel {
+/** `null`: nothing read yet — running, no count. */
+export function standupLine(reading: StandupReading | null): StandupLineModel {
   if (reading === null) {
-    return {
-      words: "Getting ready",
-      figure: null,
-      segments: [{ key: "whole", tone: "running" }],
-      failed: false,
-    };
+    return { words: "Getting ready", figure: null, mark: "running", failed: false };
   }
   // The count is of what is known: a service its call did not check is none of it.
   const total = reading.rows.length - reading.unchecked;
+  const failed = reading.failed > 0;
   return {
     words: words(reading),
     figure: total === 0 ? null : `${reading.up} of ${total} up`,
-    segments:
-      reading.rows.length === 0
-        ? [{ key: "whole", tone: "running" }]
-        : reading.rows.map((row) => ({ key: row.hostname, tone: SEGMENT[row.state] })),
-    failed: reading.failed > 0,
+    mark:
+      failed && reading.building === 0
+        ? "failed"
+        : total > 0 && reading.up === total
+          ? "done"
+          : "running",
+    failed,
   };
 }
 

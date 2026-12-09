@@ -1215,4 +1215,15 @@ export const RETIRED_MECHANISMS: ReadonlyArray<RetiredMechanism> = [
     reason:
       "a piece of work's steps are its card's line grown into them (`ProcessLine`), not numbered steps in a tray",
   },
+  {
+    token: '"./StatusBar"',
+    family: "design: steps",
+    reason:
+      "what runs is a row of the step rows' anatomy (its mark, its step's name, its time), not a bar of segments",
+  },
+  {
+    token: "BarTone",
+    family: "design: steps",
+    reason: "a row's state is its mark (`RowMark`), never a segment's tone",
+  },
 ];

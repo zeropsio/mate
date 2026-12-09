@@ -38,19 +38,17 @@ import {
   type IncidentModel,
 } from "./conversation.logic";
 import { useRunsPast } from "./useRunsPast";
-import { StatusBar } from "./StatusBar";
 import { versionNameLabel } from "@t3tools/client-runtime/zerops/versionName";
 import { ImportDetail } from "./ImportDetail";
 import { useStandupReading } from "../../zerops/activity/useStandupReading";
 import {
   detailLines,
   batchProgressWord,
-  liveOperationBar,
+  liveOperationStep,
   observedLinesOf,
-  settledOperationBar,
   showsCardInSlot,
 } from "./operationBar.logic";
-import { standupBar, type StandupBarModel } from "./standupBar.logic";
+import { standupLine, type StandupLineModel } from "./standupBar.logic";
 import { opensOnto } from "./opens.logic";
 import { StandupDetail } from "./StandupDetail";
 import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
@@ -137,9 +135,9 @@ function ZeropsOperationDetail({
 
 /**
  * A platform operation as its bubble — a deploy, a subdomain, a restart:
- * what it did in a sentence, its pipeline as a bar, and its time; while it
- * runs, what the Mate waits on beside its face (the bar under the chat has
- * its clock). Its card — the pipeline, the build log — opens under it.
+ * what it did in a sentence, the step it is on while it runs, and its time;
+ * while it runs, what the Mate waits on beside its face (the row under the
+ * chat has its clock). Its card — the pipeline, the build log — opens under it.
  */
 /** Whether the turn an operation ran in still runs: what it started may still be read live. */
 function useTurnRuns(operation: ZeropsOperation): boolean {
@@ -165,7 +163,7 @@ export function StandupBubble({
     <OperationBubble
       lines={detailLines(operation, reading?.rows.length ?? null)}
       operation={operation}
-      standing={reading === null || reading.rows.length === 0 ? undefined : standupBar(reading)}
+      standing={reading === null || reading.rows.length === 0 ? undefined : standupLine(reading)}
       undone={undone}
     />
   );
@@ -184,21 +182,21 @@ interface OperationLineProps {
   /** How much it opens to: its services' lines, its card's parts (`detailLines`). */
   readonly lines?: number;
   /**
-   * A stand-up's own instrument while its call runs: a segment a service, what they do and how
-   * many are up (`standupBar`), the same reading the band under the card draws once its call
-   * returned. None for any other operation, or before any service is read.
+   * A stand-up's own reading while its call runs: what its services do and how many are up
+   * (`standupLine`), the same reading the row under the card draws once its call returned. None
+   * for any other operation, or before any service is read.
    */
-  readonly standing?: StandupBarModel | undefined;
+  readonly standing?: StandupLineModel | undefined;
 }
 
 /**
  * An operation's line. In the live slot, a deploy — the one kind whose card
  * draws a pipeline and a build log — reads the platform there, from its start
- * to its plop: its bar follows its pipeline, and the newest running one stands
+ * to its plop: its words follow its pipeline's step, and the newest running one stands
  * open on its card (the pipeline's steps, the build's newest lines, the way to
  * the whole log) once the store has read any of it (pass 36: "the running
  * builds, their logs ... seem to be completely gone"). A batch deploy is one
- * line like any call: its bar a segment per service, its card the service the
+ * line like any call: its words how many are out, its card the service the
  * platform says is building.
  */
 export function OperationBubble(props: OperationLineProps) {
@@ -278,7 +276,7 @@ function OperationLine({
   const lines = inBand ? 0 : (given ?? detailLines(operation, null, observed, devServerUrl));
   // In the slot the newest running deploy stands open on what its card read, and lands so. A
   // stand-up stands open on its services the same way: each one's state is its progress, and a
-  // line with a bar alone said nothing of it for the minutes its builds take.
+  // closed line said nothing of it for the minutes its builds take.
   const disclosure = useDisclosure(
     inSlot &&
       line !== null &&
@@ -291,28 +289,21 @@ function OperationLine({
   const failed = operation.phase === "failed";
   const failure: Failure | null = !failed ? null : undone ? "undone" : "broken";
   const running = noResult === undefined && operation.phase === "running";
-  // Live in the slot, its pipeline as it goes and the step it is on. A batch's rows carry each
-  // service's state: its line says how many are out, and its words' sweep is its one running mark.
+  // Live in the slot, the step it is on. A batch's rows carry each service's state: its line says
+  // how many are out, and its words' sweep is its one running mark.
   const batch = operation.kind === "deploy" && operation.batch === true;
   const live =
     running && inSlot
-      ? batch
-        ? { segments: [], word: batchProgressWord(regions?.observed?.services) }
-        : standing !== undefined
-          ? {
-              segments: standing.segments,
-              word:
-                standing.figure === null
-                  ? standing.words
-                  : `${standing.words} · ${standing.figure}`,
-            }
-          : liveOperationBar(
-              operation,
-              operation.batch === true ? undefined : regions?.observed?.pipeline,
-            )
+      ? {
+          word: batch
+            ? batchProgressWord(regions?.observed?.services)
+            : standing !== undefined
+              ? standing.figure === null
+                ? standing.words
+                : `${standing.words} · ${standing.figure}`
+              : liveOperationStep(operation, regions?.observed?.pipeline),
+        }
       : null;
-  // Settled, a bar only where it says what the line does not (`settledOperationBar`).
-  const settled = batch ? [] : settledOperationBar(operation, undone, inSlot ? "slot" : "log");
   const words =
     noResult === undefined
       ? running
@@ -320,7 +311,7 @@ function OperationLine({
         : operationLineWords(operation)
       : operationUnreturnedWords(operation);
   // A deploy's steps are its progress, under its name: the line holds its
-  // name and its time alone — no bar, no step word, no reason (the owner,
+  // name and its time alone — no step word, no reason (the owner,
   // 2026-10-05: "it should be steps, but they should be visible").
   const stepped = noResult === undefined && readsPipeline(operation);
   const reason =
@@ -358,15 +349,8 @@ function OperationLine({
         >
           <ServiceNamed name={operation.target?.hostname} words={words} />
         </RunShimmer>
-        {stepped ? null : live !== null ? (
-          <>
-            {live.segments.length === 0 ? null : (
-              <StatusBar className="w-12" segments={live.segments} />
-            )}
-            {live.word === null ? null : <span className="text-muted-foreground">{live.word}</span>}
-          </>
-        ) : running || noResult !== undefined || settled.length === 0 ? null : (
-          <StatusBar className="w-12" segments={settled} />
+        {stepped || live === null || live.word === null ? null : (
+          <span className="text-muted-foreground">{live.word}</span>
         )}
         {detail === null ? null : spoken ? (
           <Text

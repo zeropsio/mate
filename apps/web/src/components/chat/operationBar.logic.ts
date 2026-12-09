@@ -1,7 +1,7 @@
 /**
- * A platform operation's docked bar, in one model for every kind the card
- * docks — a stand-up, an import, a deploy: a label that names the operation
- * (never a list of hosts that truncates), a segment per service, words that
+ * A platform operation's row, in one model for every kind the card docks —
+ * a stand-up, an import, a deploy: a label that names the operation (never a
+ * list of hosts that truncates), the mark of the step it is on, words that
  * say its state once, and, opened, a plain line per service: its state, the
  * step it is on, or — failed — why. "Failed" never stands alone: the reason
  * lives on the failed service's line.
@@ -11,11 +11,22 @@ import type {
   PipelineReadout,
   PipelineSpokenState,
 } from "@t3tools/client-runtime/zerops/activity/pipelineReadout";
-import { standupStepRole, type ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
+import {
+  standupStepRole,
+  type ZeropsOperation,
+  type ZeropsOperationKind,
+  type ZeropsOperationPhase,
+  type ZeropsOperationStep,
+} from "@t3tools/client-runtime/zerops/model";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import { drawnSteps } from "../zerops/operation/drawnSteps";
-import type { BarTone } from "./StatusBar";
+
+/**
+ * How a row's mark says it stands, as the step rows beside it say theirs: running, done, failed,
+ * still to come, stopped before its end, or done with something it found wrong.
+ */
+export type RowMark = "running" | "done" | "failed" | "waiting" | "stopped" | "attention";
 
 type OperationLineState = "waits" | "building" | "up" | "failed";
 
@@ -97,22 +108,6 @@ export function settledOperationWords(
   return failed === lines.length ? "Failed" : `${failed} of ${lines.length} failed`;
 }
 
-const LINE_SEGMENT: Record<OperationLineState, BarTone> = {
-  waits: "waiting",
-  building: "running",
-  up: "done",
-  failed: "failed",
-};
-
-/** A segment per service, in its state's tone. */
-export function lineSegments(
-  lines: ReadonlyArray<OperationLine>,
-): ReadonlyArray<{ readonly key: string; readonly tone: BarTone }> {
-  return lines.length === 0
-    ? [{ key: "whole", tone: "running" }]
-    : lines.map((line) => ({ key: line.host, tone: LINE_SEGMENT[line.state] }));
-}
-
 const LINE_WORD: Record<
   OperationLineState,
   { readonly tone: ServiceStatusToneId; readonly word: string }
@@ -160,52 +155,6 @@ export function processReasons(
 }
 
 /**
- * A settled operation's bar in the chat, from what it knew of its steps: it
- * carries what the call found, not only that the call ran. A step that found
- * something wrong — a check that did not pass, from a call that itself went
- * through — amber; a call that failed cut where it failed, red while that
- * still stands and quiet once a later one undid it (K9). Its segments are its
- * services where they mean services — a batch, an import, a mount, a
- * stand-up, a check of every service — and kept however they went. In the
- * log, empty — no bar — where it would say nothing its mark, its words and
- * its time do not: one segment, or every one only done (pass 43). In the live
- * slot it keeps the bar it wore while it ran, so nothing beside it moves as
- * it settles; the rule applies once it stands in the log.
- */
-export function settledOperationBar(
-  operation: ZeropsOperation,
-  undone: boolean,
-  where: "slot" | "log" = "log",
-): ReadonlyArray<{ readonly key: string; readonly tone: BarTone }> {
-  const failed = operation.phase === "failed";
-  const cut: BarTone = undone ? "waiting" : "failed";
-  // A stage a stand-up queued or held back is no segment of this call.
-  const steps =
-    operation.kind === "standup"
-      ? operation.steps.filter((step) => standupStepRole(step) === "own")
-      : operation.steps;
-  if (steps.length === 0)
-    return where === "slot" ? [{ key: "whole", tone: failed ? cut : "done" }] : [];
-  if (steps.length < 2 && where === "log") return [];
-  const segments = steps.map((step): { readonly key: string; readonly tone: BarTone } => ({
-    key: step.id,
-    tone: failed
-      ? step.state === "done"
-        ? "done"
-        : step.state === "failed" || step.state === "running"
-          ? cut
-          : "waiting"
-      : step.state === "failed"
-        ? undone
-          ? "waiting"
-          : "attention"
-        : "done",
-  }));
-  if (where === "slot" || segmentsAreServices(operation)) return segments;
-  return segments.every((segment) => segment.tone === "done") ? [] : segments;
-}
-
-/**
  * How far a running batch deploy is, said once some of its services are out: "2 of 7 deployed".
  * Its rows carry each service's state, so its line wears no bead per service.
  */
@@ -217,30 +166,14 @@ export function batchProgressWord(
   return deployed === 0 ? null : `${deployed} of ${services.length} deployed`;
 }
 
-/** Whether an operation's steps are its services: a batch, an import, a mount, a stand-up, a check of every service. */
-function segmentsAreServices(operation: ZeropsOperation): boolean {
-  switch (operation.kind) {
-    case "deploy":
-      return operation.batch === true;
-    case "import":
-    case "mount":
-    case "standup":
-      return true;
-    case "verify":
-      return operation.subject === "all services";
-    default:
-      return false;
-  }
-}
-
-/** A pipeline step's state as its segment's tone. */
-export const PIPELINE_BAR: Record<PipelineSpokenState, BarTone> = {
+/** A pipeline step's state as its row's mark. */
+const PIPELINE_MARK: Record<PipelineSpokenState, RowMark> = {
   finished: "done",
   running: "running",
   activating: "running",
   failed: "failed",
   waiting: "waiting",
-  cancelled: "waiting",
+  cancelled: "stopped",
 };
 
 /** A pipeline whose steps the platform has listed. */
@@ -248,57 +181,74 @@ function listed(pipeline: PipelineReadout): boolean {
   return !pipeline.calculating && pipeline.steps.length > 0;
 }
 
+/** What a row reads of an operation for its step and its mark: its kind, how it stands, its steps. */
+interface SteppedOperation {
+  readonly kind: ZeropsOperationKind;
+  readonly phase: ZeropsOperationPhase;
+  readonly steps: ReadonlyArray<ZeropsOperationStep>;
+}
+
+/** The step a pipeline is on: the one it names, else the one running. */
+function pipelineNow(pipeline: PipelineReadout) {
+  return (
+    pipeline.steps.find((step) => step.id === pipeline.currentStepId) ??
+    pipeline.steps.find((step) => PIPELINE_MARK[step.state] === "running") ??
+    null
+  );
+}
+
 /**
- * A running operation's bar in the live slot: a segment per step in its
- * state's tone, one running segment while it names none, and the step it is
- * on in words — "Build", as the Zerops GUI names it, or the sentence of the
- * step that failed. A deploy's pipeline, read
- * off the platform (`pipeline`), stands for the steps its call reserved.
+ * The step a running operation is on, in words: its name as the Zerops GUI names it ("Build"), or
+ * the sentence of the step that failed — never as if it ran on. A deploy's pipeline, read off the
+ * platform (`pipeline`), stands for the steps its call reserved; null while it names none.
  */
-export function liveOperationBar(
-  operation: ZeropsOperation,
+export function liveOperationStep(
+  operation: SteppedOperation,
   pipeline?: PipelineReadout,
-): {
-  readonly segments: ReadonlyArray<{ readonly key: string; readonly tone: BarTone }>;
-  readonly word: string | null;
-} {
+): string | null {
   if (pipeline !== undefined && listed(pipeline)) {
-    const now =
-      pipeline.steps.find((step) => step.id === pipeline.currentStepId) ??
-      pipeline.steps.find((step) => PIPELINE_BAR[step.state] === "running") ??
-      null;
-    return {
-      segments: pipeline.steps.map((step) => ({ key: step.id, tone: PIPELINE_BAR[step.state] })),
-      // A step that failed is named with how it ended, never as if it ran on.
-      word: now === null ? null : now.state === "failed" ? now.sentence : now.label,
-    };
+    const now = pipelineNow(pipeline);
+    return now === null ? null : now.state === "failed" ? now.sentence : now.label;
   }
+  if (pipeline?.calculating === true) return "Calculating steps";
   const steps =
     operation.kind === "standup"
       ? operation.steps.filter((step) => standupStepRole(step) === "own")
       : operation.steps;
-  const calculating = pipeline?.calculating === true ? "Calculating steps" : null;
-  if (steps.length === 0) {
-    return { segments: [{ key: "whole", tone: "running" }], word: calculating };
-  }
   const now =
     steps.find((step) => step.state === "running") ??
     steps.find((step) => step.state === "failed") ??
     null;
-  return {
-    segments: steps.map((step) => ({
-      key: step.id,
-      tone:
-        step.state === "done"
-          ? "done"
-          : step.state === "running"
-            ? "running"
-            : step.state === "failed"
-              ? "failed"
-              : "waiting",
-    })),
-    word: calculating ?? (now === null ? null : now.stateLabel || now.label),
-  };
+  return now === null ? null : now.label;
+}
+
+/**
+ * An operation's mark on its row: while it runs, the mark of the step it is on — its pipeline's,
+ * else its own: one still to come waits, one that failed has failed — and running while it names
+ * none; settled, how it ended — a call that went through with a step that found something wrong
+ * in the attention ink, one declined, stopped or cut off before its end stopped.
+ */
+export function operationMark(operation: SteppedOperation, pipeline?: PipelineReadout): RowMark {
+  switch (operation.phase) {
+    case "running": {
+      if (pipeline !== undefined && listed(pipeline)) {
+        const now = pipelineNow(pipeline);
+        return now === null ? "running" : PIPELINE_MARK[now.state];
+      }
+      const { steps } = operation;
+      if (steps.some((step) => step.state === "running")) return "running";
+      if (steps.some((step) => step.state === "failed")) return "failed";
+      return steps.length > 0 && steps.every((step) => step.state === "queued")
+        ? "waiting"
+        : "running";
+    }
+    case "failed":
+      return "failed";
+    case "done":
+      return operation.steps.some((step) => step.state === "failed") ? "attention" : "done";
+    default:
+      return "stopped";
+  }
 }
 
 /**
