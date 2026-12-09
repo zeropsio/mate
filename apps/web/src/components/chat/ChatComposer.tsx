@@ -122,6 +122,7 @@ import type { DraftId } from "../../composerDraftId";
 import { usePromptStashStore } from "../../promptStashStore";
 import { ComposerStashBadge } from "./ComposerStashBadge";
 import { FULL_COMPOSER_MS, fullComposerHeight } from "./fullComposer.logic";
+import { composerFoldsOnBlur } from "./composerFold.logic";
 import { ComposerStashMenu } from "./ComposerStashMenu";
 import { useComposerTriggerState } from "./useComposerTriggerState";
 import {
@@ -2757,6 +2758,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   };
 
   const composerFilePickerRef = useRef<HTMLInputElement>(null);
+  const composerFilePickingRef = useRef(false);
+  const onComposerFilePicking = useCallback((open: boolean) => {
+    composerFilePickingRef.current = open;
+  }, []);
 
   const insertComposerTextAtEnd = (
     text: string,
@@ -2831,10 +2836,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     submitComposer();
   }, [applyPromptReplacement, promptRef, submitComposer]);
   const scheduleComposerCollapseCheck = useCallback(() => {
-    if (!isMobileViewport) {
-      return;
-    }
-    if (mobileComposerExpandInFlightRef.current) {
+    const folds = (focusWithin: boolean) =>
+      composerFoldsOnBlur({
+        phone: isMobileViewport,
+        opening: mobileComposerExpandInFlightRef.current,
+        picking: composerFilePickingRef.current,
+        focusWithin,
+      });
+    if (!folds(false)) {
       return;
     }
     if (composerBlurFrameRef.current !== null) {
@@ -2842,23 +2851,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     }
     composerBlurFrameRef.current = window.requestAnimationFrame(() => {
       composerBlurFrameRef.current = null;
-      if (mobileComposerExpandInFlightRef.current) {
-        return;
-      }
       const composerSurface = composerSurfaceRef.current;
       const composerForm = composerFormRef.current;
       const activeElement = document.activeElement;
-      if (activeElement instanceof Element && isInsideComposerFloatingLayer(activeElement)) {
-        return;
-      }
-      if (
-        activeElement instanceof Node &&
-        ((composerSurface && composerSurface.contains(activeElement)) ||
-          (composerForm && composerForm.contains(activeElement)))
-      ) {
-        return;
-      }
-      setIsComposerFocused(false);
+      const focusWithin =
+        (activeElement instanceof Element && isInsideComposerFloatingLayer(activeElement)) ||
+        (activeElement instanceof Node &&
+          ((composerSurface?.contains(activeElement) ?? false) ||
+            (composerForm?.contains(activeElement) ?? false)));
+      if (folds(focusWithin)) setIsComposerFocused(false);
     });
   }, [isMobileViewport]);
 
@@ -3100,6 +3101,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             window.cancelAnimationFrame(composerBlurFrameRef.current);
             composerBlurFrameRef.current = null;
           }
+          // Back in the composer, the picker is closed even where it said no `cancel`.
+          composerFilePickingRef.current = false;
           setIsComposerFocused(true);
         }}
         onBlurCapture={() => {
@@ -3518,6 +3521,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       })}
                       pickerRef={composerFilePickerRef}
                       onFiles={attachComposerFiles}
+                      onPicking={onComposerFilePicking}
                     />
                     {boardOffered ? (
                       <ComposerPutOnBoardButton

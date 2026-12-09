@@ -1,23 +1,35 @@
 import { PaperclipIcon } from "lucide-react";
-import type { RefObject } from "react";
+import { type RefObject, useEffect } from "react";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 /**
  * The way to attach where nothing is dropped or pasted, as on a phone. `pictures`: only pictures go
- * (a New task's brief), and the picker offers only them.
+ * (a New task's brief), and the picker offers only them. `onPicking` hears the picker open and
+ * close (files picked, or cancelled).
  */
 export function ComposerAttachFilesButton({
   disabled,
   pictures = false,
   pickerRef,
   onFiles,
+  onPicking,
 }: {
   readonly disabled: boolean;
   readonly pictures?: boolean;
   readonly pickerRef: RefObject<HTMLInputElement | null>;
   readonly onFiles: (files: File[]) => void;
+  readonly onPicking?: (open: boolean) => void;
 }) {
+  // React wires no `cancel` on an input: the picker closed without files is heard here.
+  useEffect(() => {
+    const picker = pickerRef.current;
+    if (!picker || !onPicking) return;
+    const closed = () => onPicking(false);
+    picker.addEventListener("cancel", closed);
+    return () => picker.removeEventListener("cancel", closed);
+  }, [pickerRef, onPicking]);
+
   return (
     <>
       <Tooltip>
@@ -33,7 +45,12 @@ export function ComposerAttachFilesButton({
               // The caret stays where it was in the text, and a phone's composer
               // stays open under the picker.
               onPointerDown={(event) => event.preventDefault()}
-              onClick={() => pickerRef.current?.click()}
+              onClick={() => {
+                const picker = pickerRef.current;
+                if (!picker) return;
+                onPicking?.(true);
+                picker.click();
+              }}
             >
               <PaperclipIcon aria-hidden="true" />
             </Button>
@@ -54,6 +71,7 @@ export function ComposerAttachFilesButton({
           const files = Array.from(event.currentTarget.files ?? []);
           // Cleared, so the same file picked again is a change again.
           event.currentTarget.value = "";
+          onPicking?.(false);
           if (files.length > 0) onFiles(files);
         }}
       />
