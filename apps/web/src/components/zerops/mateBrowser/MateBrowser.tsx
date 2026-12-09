@@ -38,6 +38,7 @@ import { Loading } from "~/components/ui/loading";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { PanelBar } from "~/components/ui/panel-bar";
 import { StopGlyph } from "~/components/ui/stops";
+import { ChangeName, useChangeTokenFace } from "~/components/zerops/ChangeToken";
 import { useApplicationAddresses } from "~/components/zerops/system/useApplicationAddresses";
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useBrowserOverApp, type BrowserOverApp } from "~/zerops/browserOverApp";
@@ -165,6 +166,7 @@ export function MateBrowser({
         <div className="flex min-w-0 flex-1">
           {target === undefined ? null : (
             <AddressMenu
+              groupId={groupId}
               named={overApp}
               onShow={onShow}
               shown={target}
@@ -292,12 +294,14 @@ export function MateBrowser({
  * than this address, it opens the list of every version's addresses to switch to.
  */
 function AddressMenu({
+  groupId,
   named,
   shown,
   version,
   versions,
   onShow,
 }: {
+  readonly groupId: string | undefined;
   readonly named: boolean;
   readonly shown: AppAddress;
   readonly version: BrowserVersion | undefined;
@@ -308,15 +312,12 @@ function AddressMenu({
     each.addresses.map((address) => ({ version: each, address })),
   );
   const face = (
-    <>
-      <StopGlyph label={shown.place} stop={PLACE_STOP[shown.place]} />
-      {named && version !== undefined ? (
-        <span className="shrink-0 text-foreground">{version.label}</span>
-      ) : null}
-      <span className={cn("truncate", named ? "text-muted-foreground" : "text-foreground")}>
-        {shown.host}
-      </span>
-    </>
+    <AddressName
+      address={shown}
+      groupId={groupId}
+      label={named ? version?.label : undefined}
+      quiet={named}
+    />
   );
   const words = shown.line.join(" · ");
   if (choices.length < 2)
@@ -362,14 +363,53 @@ function AddressMenu({
             }}
             title={address.line.join(" · ")}
           >
-            <StopGlyph label={each.place} stop={PLACE_STOP[each.place]} />
-            <span className="shrink-0">{each.label}</span>
-            <span className="truncate text-muted-foreground">{address.host}</span>
+            <AddressName address={address} groupId={groupId} label={each.label} quiet />
             {address.host === shown.host ? <CheckIcon className="ms-auto" /> : null}
           </MenuItem>
         ))}
       </MenuPopup>
     </Menu>
+  );
+}
+
+/** The conversation's own change a Draft's address serves: the bar names it by its token. */
+function draftOf(address: AppAddress, groupId: string | undefined) {
+  return address.kind !== "draft" || address.change === undefined || groupId === undefined
+    ? undefined
+    : { groupId, repo: address.change.repo, number: address.change.number };
+}
+
+function DraftName({ change }: { readonly change: NonNullable<ReturnType<typeof draftOf>> }) {
+  const face = useChangeTokenFace(change.groupId, change);
+  return <ChangeName face={face} />;
+}
+
+/**
+ * An address as the bar names it: a Draft of the conversation's application by its change's token,
+ * never its host; any other by its place's mark, its version's label where given, and its host.
+ */
+function AddressName({
+  address,
+  groupId,
+  label,
+  quiet,
+}: {
+  readonly address: AppAddress;
+  readonly groupId: string | undefined;
+  readonly label: string | undefined;
+  /** Its host in the quiet ink, after a label. */
+  readonly quiet: boolean;
+}) {
+  const drafted = draftOf(address, groupId);
+  if (drafted !== undefined) return <DraftName change={drafted} />;
+  return (
+    <>
+      <StopGlyph label={address.place} stop={PLACE_STOP[address.place]} />
+      {label === undefined ? null : <span className="shrink-0 text-foreground">{label}</span>}
+      <span className={cn("truncate", quiet ? "text-muted-foreground" : "text-foreground")}>
+        {address.host}
+      </span>
+    </>
   );
 }
 

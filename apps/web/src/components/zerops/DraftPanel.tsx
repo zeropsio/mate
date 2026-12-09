@@ -1,6 +1,5 @@
 import { draftDisposition } from "@t3tools/client-runtime/zerops/draftLook";
-import { draftAddressLine } from "@t3tools/client-runtime/zerops";
-import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
+import type { ChangeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { reviewAddresses } from "@t3tools/client-runtime/zerops";
@@ -12,6 +11,7 @@ import { useOpenReview } from "~/zerops/review";
 import { Button } from "~/components/ui/button";
 import { PanelBar } from "~/components/ui/panel-bar";
 import { Text } from "~/components/ui/text";
+import { ChangeName, changeTokenWords, useChangeTokenFace } from "./ChangeToken";
 import { useDraftChange } from "./review/reviewReads";
 import { draftPaneHandover, unheldDraftFace, type DraftPaneFace } from "./DraftPanel.logic";
 
@@ -19,26 +19,25 @@ type DraftSurface = Extract<RightPanelSurface, { kind: "draft" }>;
 
 /** The pane's display is also used by the design flow for each state. */
 export function DraftPaneView({
-  addressLine,
+  change,
   face,
   onViewAccepted,
 }: {
-  readonly addressLine: ReadonlyArray<string>;
+  /** The work it shows, named by its token (`ChangeName`), never by its Draft's host. */
+  readonly change: ChangeTokenFace;
   readonly face: DraftPaneFace;
   readonly onViewAccepted?: (version: number, from: HTMLElement) => void;
 }) {
   const frame = face.frame;
   const [reload, setReload] = useState(0);
-  const heading = addressLine.join(" · ");
+  const heading = changeTokenWords(change);
   const acceptedVersion = face.acceptedVersion;
   return (
     <section className="flex h-full min-h-0 flex-col bg-background" aria-label={heading}>
       <PanelBar>
-        <div className="min-w-0 flex-1">
-          <Text data-address-version-line="" title={heading} truncate variant="note">
-            {heading}
-          </Text>
-        </div>
+        <Text className="min-w-0 flex-1" render={<div />} variant="note">
+          <ChangeName face={change} />
+        </Text>
         <Button
           variant="ghost"
           size="icon-sm"
@@ -86,16 +85,17 @@ function LoadedDraft({
   threadRef,
   active,
   pull,
+  token,
 }: {
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly surface: DraftSurface;
   readonly threadRef: ScopedThreadRef;
   readonly active: boolean;
   readonly pull: NonNullable<ReturnType<typeof useDraftChange>["pull"]>;
+  readonly token: ChangeTokenFace;
 }) {
   const disposition = draftDisposition(pull);
   const change = { mateProjectId: pull.mateProjectId, repo: pull.repository, number: pull.number };
-  const title = changeWorkTitle(pull);
   const draft =
     disposition === "open" ? reviewAddresses(addresses, change, { draft: true }).draft : undefined;
   const openAddress = useOpenAddress();
@@ -122,7 +122,7 @@ function LoadedDraft({
           : "This draft has no reported site.";
   return (
     <DraftPaneView
-      addressLine={draft?.line ?? draftAddressLine({ title, number: pull.number }, false)}
+      change={token}
       face={{
         frame: draft?.url,
         line: draft === undefined ? line : undefined,
@@ -156,13 +156,11 @@ function DraftPanel({
   readonly active: boolean;
 }) {
   const { pull, read } = useDraftChange(surface);
-  if (pull === undefined)
-    return (
-      <DraftPaneView
-        addressLine={draftAddressLine({ number: surface.number }, false)}
-        face={unheldDraftFace(read)}
-      />
-    );
+  const token = useChangeTokenFace(surface.groupId, {
+    repo: surface.repository,
+    number: surface.number,
+  });
+  if (pull === undefined) return <DraftPaneView change={token} face={unheldDraftFace(read)} />;
   return (
     <LoadedDraft
       active={active}
@@ -170,6 +168,7 @@ function DraftPanel({
       pull={pull}
       surface={surface}
       threadRef={threadRef}
+      token={token}
     />
   );
 }

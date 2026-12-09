@@ -1,4 +1,5 @@
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
+import { changeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
 import type { WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 
 import { ChangeCard } from "~/components/zerops/process/ChangeCard";
@@ -60,9 +61,18 @@ function ChangeCardView({
   return (
     <ChangeCard
       facts={given}
+      face={changeTokenFace(
+        NUMBER,
+        "step" in process
+          ? {
+              state: process.step.state,
+              title: TITLE,
+              failed: process.step.tone === "failed" ? ["preview"] : [],
+            }
+          : undefined,
+      )}
       minimised={minimised}
       nowMs={Date.parse(at("16:40"))}
-      number={NUMBER}
       onClose={nothing}
       onCopyLink={nothing}
       onMinimised={nothing}

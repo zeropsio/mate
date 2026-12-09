@@ -178,6 +178,12 @@ const inlineButtonVariants = cva(
         muted: "text-muted-foreground hover:text-foreground",
         /** A name that opens what it names (a file, a release, a run): the text's own ink. */
         plain: "text-foreground",
+        /**
+         * A change's token in a line of text (`ChangeTokenView`): its mark and title on a quiet
+         * ground that marks it as one name; a long title wraps inside it.
+         */
+        token:
+          "max-w-full gap-1 rounded-mark bg-foreground/6 px-1 align-baseline whitespace-normal text-foreground hover:bg-foreground/10 hover:no-underline",
         destructive: "text-destructive/80 hover:text-destructive",
         /** Opens a menu from inside a sentence; the dotted underline marks it as a choice. */
         picker:

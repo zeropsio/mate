@@ -159,6 +159,10 @@
       "types": "./src/zerops/work/changeCard.ts",
       "default": "./src/zerops/work/changeCard.ts"
     },
+    "./zerops/work/changeToken": {
+      "types": "./src/zerops/work/changeToken.ts",
+      "default": "./src/zerops/work/changeToken.ts"
+    },
     "./zerops/work/changeWork": {
       "types": "./src/zerops/work/changeWork.ts",
       "default": "./src/zerops/work/changeWork.ts"

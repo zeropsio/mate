@@ -2,6 +2,7 @@ import { useImageIntent } from "~/assets/MateImages";
 import { AssetImage } from "~/assets/AssetImage";
 import { ServiceBrowserLink, useLinkDestination } from "./ServiceBrowserLink";
 import { renderBareChangeNumbers } from "./zerops/BareChangeNumber";
+import { ChangeToken } from "./zerops/ChangeToken";
 import { ZeropsChangeLinkChip } from "./zerops/ZeropsChangeLinkChip";
 import { CrewAskFence } from "./ask/CrewAsk";
 import { CrewRunAskFence } from "./ask/CrewRunAsk";
@@ -2573,7 +2574,11 @@ const CHAT_MARKDOWN_COMPONENTS = {
       fileLinkChip,
       text,
     } = use(ChatMarkdownRendererContext);
-    const { destination, href: resolvedHref } = useLinkDestination(href, {
+    const {
+      destination,
+      href: resolvedHref,
+      addressLink,
+    } = useLinkDestination(href, {
       appAddressesOnly: true,
     });
     const normalizedHref = href ? normalizeMarkdownLinkHrefKey(href) : "";
@@ -2581,6 +2586,22 @@ const CHAT_MARKDOWN_COMPONENTS = {
       ? (markdownFileLinkMetaByHref.get(normalizedHref) ??
         resolveMarkdownFileLinkMeta(normalizedHref, cwd))
       : null;
+    // A link to the conversation's own Draft is its change's token, never the Draft's host; a
+    // copy keeps the address as written.
+    const drafted = addressLink?.change;
+    if (drafted !== undefined) {
+      const open = addressLink?.kind === "live" ? () => addressLink.open() : addressLink?.open;
+      return (
+        <ChangeToken
+          appId={drafted.groupId}
+          data-markdown-copy={href}
+          disabled={open === undefined}
+          number={drafted.number}
+          onClick={(press) => open?.(press.currentTarget)}
+          repo={drafted.repository}
+        />
+      );
+    }
     if (!fileLinkMeta) {
       const faviconHost = resolveExternalWebLinkHost(resolvedHref);
       const isSameDocumentLink = href?.startsWith("#") ?? false;

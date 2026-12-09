@@ -31,13 +31,13 @@ import {
   type AppAddress,
   type ChangeReadout,
   type FlowPullRequest,
-  draftAddressLine,
   type FlowReleaseRow,
   type ReleaseFailureReads,
   type ReviewPress,
   type RunVersionLabel,
 } from "@t3tools/client-runtime/zerops";
 import { NO_ANSWER_IN_TIME, type ReleaseStanding } from "@t3tools/client-runtime/data";
+import { changeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import { type HqJob, mergeLimitWords } from "@t3tools/client-runtime/zerops/hq";
 import type { CrewTask } from "@t3tools/contracts";
@@ -148,7 +148,7 @@ export function DraftLookStage() {
       {panes.map((face) => (
         <div className="min-h-36 overflow-hidden border" key={face.line ?? face.frame}>
           <DraftPaneView
-            addressLine={draftAddressLine({ title: "Colours", number: KIT_LINK.number }, false)}
+            change={changeTokenFace(KIT_LINK.number, { state: "making", title: "Colours" })}
             face={{
               frame: face.frame,
               line: face.line,

@@ -5905,6 +5905,7 @@ function ConversationView(props: ChatViewProps) {
     const tabs = (
       <RightPanelTabs
         addresses={browserAddresses}
+        groupId={viewGroupId}
         mode={shouldUseRightPanelSheet ? "sheet" : "inline"}
         {...(shouldUseRightPanelSheet
           ? {}

@@ -96,7 +96,13 @@ export function useLinkDestination(
   const known = addressLink ?? resolveDraft?.(href);
   if (known)
     return known.kind === "live"
-      ? { destination: "preview", open: known.open, href: known.href, role: known.address.place }
+      ? {
+          destination: "preview",
+          open: known.open,
+          href: known.href,
+          role: known.address.place,
+          addressLink: known,
+        }
       : { destination: undefined, open: null, href: undefined, addressLink: known };
   // A page inside this app wins over both a preview and a new tab: it is the
   // same change, drawn by the surface that owns it.

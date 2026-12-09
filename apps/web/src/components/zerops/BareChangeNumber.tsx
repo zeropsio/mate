@@ -23,6 +23,7 @@ import { useHqAppDetails } from "~/zerops/useHqAppDetail";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { renderSkillInlineMarkdownChildren } from "../chat/SkillInlineText";
 import { InlineButton } from "../ui/button";
+import { ChangeToken } from "./ChangeToken";
 import {
   changeActionOf,
   indexChangeNumbers,
@@ -103,14 +104,14 @@ function BareChangeText({
         {target === undefined ? (
           renderSkillInlineMarkdownChildren(text, skills)
         ) : (
-          // A change's number is a name that opens what it names, as its chip is: the text's ink.
-          // Blue is for the words that act (`ChangeActionButton`).
-          <InlineButton
+          // A change's number is its token (`ChangeToken`), the face its card and side panel wear.
+          <ChangeToken
+            appId={target.groupId}
+            data-markdown-copy={text}
+            number={target.number}
             onClick={(press) => openReview(target, { from: press.currentTarget })}
-            tone="plain"
-          >
-            {text}
-          </InlineButton>
+            repo={target.repository}
+          />
         )}
       </Fragment>
     );

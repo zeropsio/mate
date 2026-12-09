@@ -1,8 +1,6 @@
-import { useDraftChange } from "./zerops/review/reviewReads";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import type { ContextMenuItem, ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import { addressAtUrl, type AppAddress } from "@t3tools/client-runtime/zerops";
-import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
 import {
   Bot,
@@ -70,6 +68,12 @@ import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 import { PreviewPanelShell, type PreviewPanelMode } from "./RightPanelShell";
 import { Tab, TabPress, TabStrip, useTabFolded } from "./ui/tab-strip";
 import { PierreEntryIcon } from "./chat/PierreEntryIcon";
+import {
+  ChangeNumber,
+  ChangeStopGlyph,
+  changeTokenWords,
+  useChangeTokenFace,
+} from "./zerops/ChangeToken";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
 
@@ -87,6 +91,8 @@ interface RightPanelTabsProps {
   onClosePanel?: (() => void) | undefined;
   surfaces: readonly RightPanelSurface[];
   addresses?: ReadonlyArray<AppAddress>;
+  /** The conversation's application: a tab showing one of its Drafts is named by its change. */
+  groupId?: string | undefined;
   activeSurfaceId: string | null;
   pendingSurfaceIds: ReadonlySet<string>;
   terminalLabelsById: ReadonlyMap<string, string>;
@@ -629,6 +635,20 @@ function surfaceTitle(
   }
 }
 
+/** The conversation's own change whose Draft a browser tab shows: that tab is named by its token. */
+function browserDraft(
+  surface: RightPanelSurface,
+  addresses: ReadonlyArray<AppAddress> | undefined,
+  groupId: string | undefined,
+) {
+  if (surface.kind !== "browser" || surface.url === undefined || addresses === undefined)
+    return undefined;
+  const address = addressAtUrl(addresses, surface.url);
+  if (groupId === undefined || address?.kind !== "draft" || address.change === undefined)
+    return undefined;
+  return { groupId, repository: address.change.repo, number: address.change.number };
+}
+
 function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "light" | "dark" }) {
   switch (surface.kind) {
     case "files":
@@ -681,8 +701,40 @@ function DraftTabFace(props: {
   readonly onActivate: () => void;
   readonly onClose: () => void;
 }) {
-  const { pull } = useDraftChange(props.surface);
-  return <SurfaceTabFace {...props} title={pull === undefined ? "Draft" : changeWorkTitle(pull)} />;
+  const { groupId, repository, number } = props.surface;
+  return <ChangeTabFace {...props} change={{ groupId, repository, number }} />;
+}
+
+/**
+ * A tab that shows the conversation's own change, its Draft or its Draft's site: named by the
+ * change's token, its stop's glyph for its icon and `#N` in that stop's ink before its title.
+ */
+function ChangeTabFace(props: {
+  readonly change: {
+    readonly groupId: string;
+    readonly repository: string;
+    readonly number: number;
+  };
+  readonly active: boolean;
+  readonly pending: boolean;
+  readonly onActivate: () => void;
+  readonly onClose: () => void;
+}) {
+  const { groupId, repository, number } = props.change;
+  const face = useChangeTokenFace(groupId, { repo: repository, number });
+  return (
+    <SurfaceTabFace
+      {...props}
+      icon={<ChangeStopGlyph face={face} />}
+      name={
+        <>
+          <ChangeNumber face={face} />
+          {face.title === undefined ? null : <span className="truncate">{face.title}</span>}
+        </>
+      }
+      title={changeTokenWords(face)}
+    />
+  );
 }
 
 /** A Board task's tab, named by the task's title once the Board's read holds it. */
@@ -712,6 +764,8 @@ function TaskTabFace(props: {
 function SurfaceTabFace(props: {
   readonly icon: ReactNode;
   readonly title: string;
+  /** Its name drawn, where more than its title's words: a change's token. */
+  readonly name?: ReactNode;
   readonly active: boolean;
   readonly pending: boolean;
   readonly onActivate: () => void;
@@ -729,7 +783,11 @@ function SurfaceTabFace(props: {
             {props.icon}
             {pendingDot}
           </span>
-          <span className="truncate">{props.title}</span>
+          {props.name === undefined ? (
+            <span className="truncate">{props.title}</span>
+          ) : (
+            <span className="flex min-w-0 items-center gap-1">{props.name}</span>
+          )}
         </TabPress>
         {props.active ? (
           <Button
@@ -770,7 +828,11 @@ function SurfaceTabFace(props: {
         {pendingDot}
       </PanelTabCloseButton>
       <TooltipWhole render={<TabPress onClick={props.onActivate} />} whole={props.title}>
-        <span className="truncate">{props.title}</span>
+        {props.name === undefined ? (
+          <span className="truncate">{props.title}</span>
+        ) : (
+          <span className="flex min-w-0 items-center gap-1">{props.name}</span>
+        )}
       </TooltipWhole>
     </>
   );
@@ -964,6 +1026,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
             const active = surface.id === props.activeSurfaceId;
             const pending = props.pendingSurfaceIds.has(surface.id);
             const title = surfaceTitle(surface, props.terminalLabelsById, props.addresses);
+            const drafted = browserDraft(surface, props.addresses, props.groupId);
             return (
               <Tab
                 active={active}
@@ -978,6 +1041,14 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                     surface={surface}
                     active={active}
                     icon={<SurfaceIcon surface={surface} theme={resolvedTheme} />}
+                    onActivate={() => props.onActivate(surface)}
+                    onClose={() => props.onCloseSurface(surface)}
+                    pending={pending}
+                  />
+                ) : drafted !== undefined ? (
+                  <ChangeTabFace
+                    active={active}
+                    change={drafted}
                     onActivate={() => props.onActivate(surface)}
                     onClose={() => props.onCloseSurface(surface)}
                     pending={pending}

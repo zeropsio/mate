@@ -55,7 +55,7 @@ const SIZES = variantsOf<ButtonSize>({
 const TEXT_SIZES = SIZES.filter((size) => !size.startsWith("icon"));
 const ICON_SIZES = SIZES.filter((size) => size.startsWith("icon"));
 
-const INLINE_TONES = ["default", "muted", "plain", "destructive", "picker"] as const;
+const INLINE_TONES = ["default", "muted", "plain", "destructive", "picker", "token"] as const;
 
 function ButtonSpecimens() {
   return (

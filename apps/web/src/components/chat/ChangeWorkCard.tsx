@@ -26,6 +26,7 @@ import {
   type ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { mergePressed, type WorkCardInput } from "@t3tools/client-runtime/zerops/work/workCard";
+import type { ChangeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { DROP_WORK } from "@t3tools/client-runtime/zerops/work/workDrop";
 import { changeUrl, type HqChangePress } from "@t3tools/shared/hqChanges";
@@ -50,6 +51,7 @@ import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { changeCardId } from "../ask/askReveal";
 import { SightedCard } from "../ask/SightedCard";
 import { githubConnectLocation } from "../zerops/gitMirror.logic";
+import { useChangeTokenFace } from "../zerops/ChangeToken";
 import { ChangeCard } from "../zerops/process/ChangeCard";
 import { FoldedWorkRow, WorkCard, type WorkCardMenuItem } from "../zerops/process/WorkCard";
 import { useChangeReviewRead } from "../zerops/review/reviewReads";
@@ -373,7 +375,8 @@ function ChatChangeCard({
   // HQ asks the reader for its next step: the stop it stands at wears their mark.
   const { appId, repo, number } = change.link;
   const waits = useProjection(changeWaitsOnYou, { appId, repo, number }, NOT_WAITING);
-  const props = { card, change, mateProjectId, reader, minimised, onMinimised, waits };
+  const face = useChangeTokenFace(appId, { repo, number });
+  const props = { card, change, mateProjectId, reader, minimised, onMinimised, waits, face };
   return minimised || !session ? (
     <SettledChatChangeCard {...props} />
   ) : (
@@ -389,6 +392,7 @@ interface ChatCardProps {
   readonly minimised: boolean;
   readonly onMinimised: (minimised: boolean) => void;
   readonly waits: boolean;
+  readonly face: ChangeTokenFace;
 }
 
 /** What the change card reads beside its moment: the application's name and what it offers next. */
@@ -431,6 +435,7 @@ function SettledChatChangeCard({
   minimised,
   onMinimised,
   waits,
+  face,
 }: ChatCardProps) {
   const openReview = useOpenReview();
   const target = targetOf(change);
@@ -439,8 +444,8 @@ function SettledChatChangeCard({
   return (
     <ChangeCard
       facts={facts}
+      face={face}
       minimised={minimised}
-      number={change.link.number}
       onMinimised={onMinimised}
       onOffer={onOffer}
       onOpen={() => openReview(target)}
@@ -465,6 +470,7 @@ function PressingChatChangeCard({
   minimised,
   onMinimised,
   waits,
+  face,
 }: ChatCardProps) {
   const { link } = change;
   const target = targetOf(change);
@@ -490,8 +496,8 @@ function PressingChatChangeCard({
   return (
     <ChangeCard
       facts={facts}
+      face={face}
       minimised={minimised}
-      number={link.number}
       onClose={mayDrop ? () => openReview(target, { confirmDrop: true }) : undefined}
       onCopyLink={() =>
         copyToClipboard(changeUrl(hqAddress, link.appId, link.repo, link.number), undefined)

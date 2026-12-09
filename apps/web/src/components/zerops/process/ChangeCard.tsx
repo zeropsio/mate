@@ -1,7 +1,8 @@
 /**
  * A change's card under its Mate's answer (`changeCard`): a picture of its site that opens it
- * beside the conversation, named under it by which version it shows, `#N` that opens its detail
- * (the one place the card names its number), its title, minimise and ···; its path, In
+ * beside the conversation, named under it by which version it shows, its token's mark (`ChangeMark`:
+ * its stop's glyph and `#N` in its ink, as the reply and the side panel name it) that opens its
+ * detail, its title, minimise and ···; its path, In
  * progress · In review · Merged · Live, each stop's phase in a tooltip; the line under the path,
  * which says what a hovered (or, on a phone, long-pressed) Accept or Merge does while an arrow draws
  * from where the card stands to where the press takes it and the stops it moves through stand in one
@@ -19,6 +20,7 @@ import {
   type PathStop,
   type PhaseTip,
 } from "@t3tools/client-runtime/zerops/work/changeCard";
+import type { ChangeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
 import type {
   ProcessAct,
   ProcessReader,
@@ -35,7 +37,6 @@ import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
-import { Chip } from "~/components/ui/chip";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "~/components/ui/menu";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Progress } from "~/components/ui/progress";
@@ -43,6 +44,7 @@ import { StopGlyph, type StopGlyphTone, type StopIndex } from "~/components/ui/s
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
+import { ChangeMark } from "../ChangeToken";
 
 /** How long a finger rests on a press before it shows where the press takes the card. */
 const LONG_PRESS_MS = 450;
@@ -61,7 +63,8 @@ export interface ChangeCardProps {
   readonly process: WorkProcess;
   readonly reader: ProcessReader;
   readonly facts: ChangeCardFacts;
-  readonly number: number;
+  /** Its token's face (`useChangeTokenFace`): the reply, the side panel and the card wear one. */
+  readonly face: ChangeTokenFace;
   readonly title: string;
   readonly site: ChangeCardSite;
   readonly minimised: boolean;
@@ -98,18 +101,11 @@ type DrawnProps = Omit<ChangeCardProps, "process" | "reader" | "facts"> & {
   readonly model: ChangeCardModel;
 };
 
-function MinimisedCard({ model, number, title, onMinimised, onOpen, waits }: DrawnProps) {
-  const name = model.tips[model.at]?.name ?? "";
+function MinimisedCard({ model, face, title, onMinimised, onOpen, waits }: DrawnProps) {
   return (
     <Card data-change-card="minimised" variant="default">
       <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:px-4">
-        <StopGlyph
-          label={name}
-          stop={(model.at + 1) as StopIndex}
-          tone={glyphTone(model.tone)}
-          waits={waits === true}
-        />
-        <NumberChip number={number} onOpen={onOpen} />
+        <NumberChip face={face} onOpen={onOpen} waits={waits === true} />
         <Text className="min-w-0 flex-1" truncate variant="heading">
           {title}
         </Text>
@@ -136,29 +132,38 @@ function MinimisedCard({ model, number, title, onMinimised, onOpen, waits }: Dra
   );
 }
 
-function NumberChip({ number, onOpen }: { readonly number: number; readonly onOpen: () => void }) {
+/** Its token's mark, glyph and `#N` in its stop's ink, which opens its detail. */
+function NumberChip({
+  face,
+  onOpen,
+  waits = false,
+}: {
+  readonly face: ChangeTokenFace;
+  readonly onOpen: () => void;
+  readonly waits?: boolean;
+}) {
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <Button
-            aria-label={CHANGE_CARD_WORDS.open(number)}
+            aria-label={CHANGE_CARD_WORDS.open(face.number)}
             className="shrink-0"
             onClick={onOpen}
             variant="bare"
           />
         }
       >
-        <Chip form="change">{`#${String(number)}`}</Chip>
+        <ChangeMark face={face} waits={waits} />
       </TooltipTrigger>
-      <TooltipPopup>{CHANGE_CARD_WORDS.open(number)}</TooltipPopup>
+      <TooltipPopup>{CHANGE_CARD_WORDS.open(face.number)}</TooltipPopup>
     </Tooltip>
   );
 }
 
 function OpenCard({
   model,
-  number,
+  face,
   title,
   site,
   onMinimised,
@@ -182,7 +187,7 @@ function OpenCard({
       <div className="grid min-w-0 gap-3 px-3 py-3.5 sm:px-4">
         <div className="flex min-w-0 items-start gap-2">
           <span className="flex h-6 items-center">
-            <NumberChip number={number} onOpen={onOpen} />
+            <NumberChip face={face} onOpen={onOpen} />
           </span>
           <Text className="line-clamp-2 min-w-0 flex-1" render={<h3 />} variant="headline">
             {title}
@@ -208,7 +213,7 @@ function OpenCard({
             </TooltipTrigger>
             <TooltipPopup>{CHANGE_CARD_WORDS.minimise}</TooltipPopup>
           </Tooltip>
-          <CardMenu number={number} onClose={onClose} onCopyLink={onCopyLink} />
+          <CardMenu number={face.number} onClose={onClose} onCopyLink={onCopyLink} />
         </div>
         <div
           className={cn(

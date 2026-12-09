@@ -13,7 +13,12 @@ type AddressChange = Pick<HqChange, keyof ChangeLink | "acceptedVersion" | "vers
 export type DraftAddress =
   | { readonly kind: "live"; readonly address: AppAddress; readonly href: string }
   | { readonly kind: "accepted"; readonly change: ChangeLink; readonly version: number }
-  | { readonly kind: "unavailable"; readonly address?: AppAddress };
+  | {
+      readonly kind: "unavailable";
+      readonly address?: AppAddress;
+      /** The change a handover named for it, where no listed address answers. */
+      readonly change?: ChangeLink;
+    };
 
 const hostOf = (url: string) => (isBrowsableUrl(url) ? new URL(url).hostname : undefined);
 
@@ -110,7 +115,7 @@ export function draftAddress(input: {
   }
   if (first === undefined) return undefined;
   const change = input.changes?.find((change) => sameChange(change, first.change));
-  if (change === undefined) return { kind: "unavailable" };
+  if (change === undefined) return { kind: "unavailable", change: first.change };
   const version = versionAfter(change, first.at);
   if (
     version === undefined ||
@@ -119,7 +124,7 @@ export function draftAddress(input: {
         sameChange(draft.change, first.change) && versionAfter(change, draft.at) === version,
     )
   )
-    return { kind: "unavailable" };
+    return { kind: "unavailable", change: first.change };
   return { kind: "accepted", change: first.change, version };
 }
 
