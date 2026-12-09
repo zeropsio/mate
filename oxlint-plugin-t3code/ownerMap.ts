@@ -427,6 +427,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useChangeTokenFace` from `zerops/useChangeTokenFace.ts`",
   },
   {
+    concept: "open works",
+    owner: [`${WEB}/components/chat/useOpenWorks.ts`, `${RUNTIME}/work/openWorks.ts`],
+    answer: ["useOpenWorks"],
+    derive: ["openWorks"],
+    read: "`useOpenWorks` from `components/chat/useOpenWorks.ts`",
+  },
+  {
     concept: "readiness",
     owner: [`${PROJECTIONS}/mateArrival.ts`, `${PROJECTIONS}/firstBuild.ts`],
     answer: ["mateArrival", "mateNoticeDecision"],

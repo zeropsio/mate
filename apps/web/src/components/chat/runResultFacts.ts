@@ -265,13 +265,16 @@ function useMateWork(
   );
 }
 
+/** The environment of the Mate whose changes are read; none outside a conversation. */
+type MateEnvironment = EnvironmentId | null;
+
 /**
  * The moment of a change of a Mate's, the one its work card draws (`changeRow`), and the reader it
  * is read for: what a task's head and its capsule stand at (`chapterStanding`). The moment is
  * `null` until HQ's record of the change is read, or where it has no steps.
  */
 export function useChangeMoment(
-  environmentId: EnvironmentId | null,
+  environmentId: MateEnvironment,
   change: { readonly repo: string; readonly number: number } | null,
 ): {
   readonly process: WorkProcess | null;
@@ -295,7 +298,7 @@ export function useChangeMoment(
  * one read): what the row of open works above the composer stands them at.
  */
 export function useChangeMoments(
-  environmentId: EnvironmentId | null,
+  environmentId: MateEnvironment,
   asked: ReadonlyArray<{ readonly repo: string; readonly number: number }>,
 ): {
   readonly processes: ReadonlyArray<WorkProcess | null>;
