@@ -34,6 +34,7 @@ import {
   CREW_WORKING_WITH_YOU,
   CREW_WORKS_WHEN_ASKED,
   CREW_WRAPPING_UP,
+  crewLeadFinishesWords,
   crewBrokenCopyWord,
   crewBrokeWords,
   crewInCodeWord,
@@ -833,6 +834,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       say = failedPieceWords(failure, snapshot, mateName);
     } else if (brokenCopy !== undefined) {
       say = `${nameOf(brokenCopy.handle)}: ${lowered(brokenCopy.words)}`;
+    } else if (allIn && lead !== undefined) {
+      say = crewLeadFinishesWords(nameOf(lead.handle), mateName);
     }
   }
 
@@ -917,7 +920,12 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   const referred = phase === "late" ? late?.handle : phase === "refused" ? refused?.handle : null;
   const sayFace =
     referred ??
-    (running ? (question?.face ?? failure?.task.owner ?? brokenCopy?.handle) : null) ??
+    (running
+      ? (question?.face ??
+        failure?.task.owner ??
+        brokenCopy?.handle ??
+        (allIn ? lead?.handle : undefined))
+      : null) ??
     null;
   const roster = crew.map((mate, index) => {
     const { handle } = mate;

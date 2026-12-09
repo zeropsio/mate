@@ -320,7 +320,7 @@ it("AK+1: A crewmate's question that waits on the reader is answered on the run 
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |         : allIn && !leads →         : allIn && leads
-it("AK+2: A crew run with every piece in and nothing asked is its lead's to finish, Finish above Stop behind ··· should it not; with no lead, Finish is the reader's press; breaks: a run with no lead waits for a finish nobody will give, or the person is pressed to do the lead's act", () => {
+it("AK+2: A crew run with every piece in and nothing asked is its lead's to finish, its line saying so in the lead's face, Finish above Stop behind ··· should it not; with no lead, Finish is the reader's press; breaks: a run with no lead waits for a finish nobody will give, or the person is pressed to do the lead's act, or the card stops at its count with no word of what comes next", () => {
   const allIn = (crewmates: CrewSnapshot["crewmates"]) => {
     const card = crewRunCard(
       input(
@@ -338,6 +338,7 @@ it("AK+2: A crew run with every piece in and nothing asked is its lead's to fini
       ),
     );
     return {
+      say: card?.say === null ? null : { words: card?.say?.words, face: card?.say?.face },
       press: card?.press?.kind === "command" ? card.press.command._tag : null,
       menu: card?.menu.map((item) => item.label),
     };
@@ -346,7 +347,11 @@ it("AK+2: A crew run with every piece in and nothing asked is its lead's to fini
     allIn(FIXTURE.crewmates),
     allIn(FIXTURE.crewmates.filter((crewmate) => crewmate.kind !== "lead")),
   ]).toEqual([
-    { press: null, menu: ["Finish", "Stop"] },
-    { press: "finish", menu: ["Stop"] },
+    {
+      say: { words: "Lead finishes the run, then Fen opens a Draft", face: "lead" },
+      press: null,
+      menu: ["Finish", "Stop"],
+    },
+    { say: null, press: "finish", menu: ["Stop"] },
   ]);
 });

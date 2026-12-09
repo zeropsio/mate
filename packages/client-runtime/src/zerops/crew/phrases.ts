@@ -104,6 +104,10 @@ export const CREW_WORKING_WITH_YOU = "Working with you";
 /** The mode line, and the crew card, while a crewmate's copy is still being made. */
 export const CREW_COPIES_READYING = "Getting the copies ready";
 
+/** A run's line once every piece is in: its lead finishes it and the Mate opens a Draft. */
+export const crewLeadFinishesWords = (lead: string, mate: string): string =>
+  `${lead} finishes the run, then ${mate} opens a Draft`;
+
 /** The mode line while a run ends. */
 export const CREW_WRAPPING_UP = "Wrapping up";
 
