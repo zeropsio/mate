@@ -1,4 +1,4 @@
-next: SH55
+next: SH57
 
 - SH34 — HQ can name an accepted change's running Rebuild without clearing its offered Stop
 - SH36 — A mergeable standing keeps HQ's current notes and does not read the retired rule note as mergeable
@@ -52,5 +52,5 @@ next: SH55
 - SH51 — A crewmate of the Mate read from crewmates.yaml carries its persona, its template reference included, so a seat in another crew keeps it; breaks: seating a crewmate in a second crew writes its record back without its persona
 - SH52 — A person's reach in a Mate opens read from Read only up, work and administer from Basic user up, and operate to the conversation's operator alone; breaks: a Read-only colleague opens the container's terminal, or a colleague's role lets them write in the owner's conversation
 - SH53 — HQ's answer to GET /api/mate/state is read with who asked for the Mate's stand-up, the persona chosen then and whether it is automated, the rest of the answer passed by; breaks: a Mate made with a persona stands up as its default, or an automated one waits for a person's sign-in
-- SH+1 — Take of a task its put named a Mate for is offered only into that Mate, and a task named for nobody into any of the person's own; breaks: a person takes a task put for one Mate onto another of theirs, or a task for any Mate loses Take
-- SH+2 — A Reader of an application puts no task on its Board, directly or from a conversation, while a Basic user of one of its projects does; breaks: a Reader is offered a put HQ refuses not_app_developer
+- SH55 — Take of a task its put named a Mate for is offered only into that Mate, and a task named for nobody into any of the person's own; breaks: a person takes a task put for one Mate onto another of theirs, or a task for any Mate loses Take
+- SH56 — A Reader of an application puts no task on its Board, directly or from a conversation, while a Basic user of one of its projects does; breaks: a Reader is offered a put HQ refuses not_app_developer

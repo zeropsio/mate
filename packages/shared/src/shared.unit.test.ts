@@ -1358,7 +1358,7 @@ it("SH53: HQ's answer to GET /api/mate/state is read with who asked for the Mate
 });
 
 // witness: packages/shared/src/zeropsPermissions.ts | if (task.forMate !== null && !own.some → if (false && !own.some
-it("SH+1: Take of a task its put named a Mate for is offered only into that Mate, and a task named for nobody into any of the person's own; breaks: a person takes a task put for one Mate onto another of theirs, or a task for any Mate loses Take", () => {
+it("SH55: Take of a task its put named a Mate for is offered only into that Mate, and a task named for nobody into any of the person's own; breaks: a person takes a task put for one Mate onto another of theirs, or a task for any Mate loses Take", () => {
   const mates = [
     { projectId: "mate-moss", ownerUserId: "ana", automated: false, boardProtocol: 5 },
     { projectId: "mate-wren", ownerUserId: "ana", automated: false, boardProtocol: 5 },
@@ -1393,7 +1393,7 @@ it("SH+1: Take of a task its put named a Mate for is offered only into that Mate
 });
 
 // witness: packages/shared/src/zeropsPermissions.ts | const develops = appPermission(facts, "push_repo", projectIds); → const develops = appPermission(facts, "read_app", projectIds);
-it("SH+2: A Reader of an application puts no task on its Board, directly or from a conversation, while a Basic user of one of its projects does; breaks: a Reader is offered a put HQ refuses not_app_developer", () => {
+it("SH56: A Reader of an application puts no task on its Board, directly or from a conversation, while a Basic user of one of its projects does; breaks: a Reader is offered a put HQ refuses not_app_developer", () => {
   const onProject = (roleCode: string): PermissionFacts => ({
     member: { userId: "ana", roleCode, status: "ACTIVE" },
     project: (projectId) => (projectId === "p-app" ? {} : undefined),

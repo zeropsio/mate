@@ -67,9 +67,9 @@ export function boardTaskOffer(
 }
 
 export interface BoardOffers {
-  /** Whether a New task may be put on the Board directly: wherever the person sees the application. */
+  /** Whether a New task may be put on the Board directly: wherever the person develops in the application (never a Reader). */
   readonly put: boolean;
-  /** The application's Mates a Put on board may come from: all of them, where the person sees it. */
+  /** The application's Mates a Put on board may come from: all of them, where the person develops in it. */
   readonly putFrom: ReadonlyArray<string>;
   /** Each task HQ answered, by its id; `undefined` while the Board is not read. */
   readonly tasks: Readonly<Record<string, BoardTaskOffer>> | undefined;
