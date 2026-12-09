@@ -877,6 +877,7 @@ export function ChangeKitState({
       },
       ...(showingBase ? { number: layout.number } : {}),
       ...(work === undefined ? {} : { number: work.number }),
+      ...(work?.task === undefined ? {} : { task: work.task }),
       title,
       body,
       authorUserId: previewReplaced ? null : "u-dana",
@@ -3123,6 +3124,7 @@ export function ReleaseDialogTry({
 export type WorkSheetStep =
   | "p4-draft-ready"
   | "p4-draft-ready-no-drop"
+  | "task-change-with-brief"
   | "p6-backlog-task"
   | "p9-backlog-task-sketch"
   | "p36-taken-on-the-board"
@@ -3294,6 +3296,8 @@ interface SheetWork {
   readonly versions?: number | undefined;
   /** Opened from its card's Description press (P4). */
   readonly openFold?: "what-changed" | undefined;
+  /** The task it is for, as HQ names it on the change. */
+  readonly task?: HqChange["task"];
 }
 
 /** A Draft's own build on its site, passed: built, then deployed (P4). */
@@ -3346,6 +3350,19 @@ const FOOTER_WORK: SheetWork = {
   ]),
   build: sheetBuild(11, ["web"]),
   openFold: "what-changed",
+};
+
+/** The same Draft, done for a task Dana put on the Board: the change names it and its brief. */
+const FOOTER_TASK_WORK: SheetWork = {
+  ...FOOTER_WORK,
+  openFold: undefined,
+  task: {
+    id: "task-footer",
+    title: FOOTER_WORK.title,
+    source: { kind: "board", putBy: "u-dana", title: FOOTER_WORK.title },
+    brief:
+      "Group the footer's links under **Shop**, **Help** and **About**, and drop the ones that lead nowhere.\n\nKeep the newsletter sign-up where it is.",
+  },
 };
 
 const WRAP_DIFF = [
@@ -3632,6 +3649,13 @@ export function WorkSheetState({
       return (
         <ChangeKitState
           sheet={{ face: SHEET_LARK, builtMs: SHEET_BUILT_MS, work: FOOTER_WORK }}
+          state={SHEET_READY}
+        />
+      );
+    case "task-change-with-brief":
+      return (
+        <ChangeKitState
+          sheet={{ face: SHEET_LARK, builtMs: SHEET_BUILT_MS, work: FOOTER_TASK_WORK }}
           state={SHEET_READY}
         />
       );

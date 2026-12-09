@@ -119,6 +119,7 @@ import {
   type GitRepoAt,
 } from "../gitBrowser/GitBrowserLink";
 import { RunVersionDialog, RunVersionOpen } from "../RunVersionDialog";
+import { TaskBrief } from "../TaskBrief";
 import { ProcessSteps, type ProcessSubRow } from "../primitives";
 import { RunningClock } from "../system/RunningLine";
 import { ChangeCardExpanded, NumberChip } from "../process/ChangeCard";
@@ -1177,6 +1178,8 @@ export function ChangeReviewView({
   const descriptionBeside = useReviewFold(foldsOpen.whatChanged);
   const descriptionWide = useReviewFold();
   const description = wide ? descriptionWide : descriptionBeside;
+  // A Mate has the task once it has a change: its brief folds away, as the Board's does then.
+  const briefFold = useReviewFold();
   const files = useReviewFold((props.openFiles?.length ?? 0) > 0 || foldsOpen.files);
   // Opened from its Description press, the sheet stands open on it: its checks with its first file.
   const fromWhatChanged = props.openFold === "what-changed";
@@ -1634,6 +1637,8 @@ export function ChangeReviewView({
     </ReviewSection>
   );
   const checksPassed = checkRows.every((row) => row.glyph === "done");
+  const taskBrief = change.task?.brief ?? "";
+  const brief = taskBrief.trim() === "" ? undefined : taskBrief;
   // What it includes or is built on, said under its path.
   const note =
     notes.length === 0 ? undefined : (
@@ -1673,6 +1678,12 @@ export function ChangeReviewView({
         pictures={props.pictures}
         reading={false}
       />
+      {brief === undefined ? null : (
+        // The task this change is for, in the words it was put in, as the Board's task sheet says it.
+        <ReviewSection fold={briefFold} title="Brief">
+          <TaskBrief surface={false} text={brief} />
+        </ReviewSection>
+      )}
       {wide ? null : filesSection}
       {checkCount === 0 ? null : (
         <ReviewSection
