@@ -91,13 +91,13 @@ export function runLogged(
   }
 }
 
-const FAILED_LOG_RETENTION_MS = 24 * 60 * 60 * 1000;
+const LOG_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 /** A fresh log directory; those of the same check older than a day are pruned here. */
 export function gateLogDirectory(name: string): string {
   const parent = NodeOS.tmpdir();
   const prefix = `mate-${name}-`;
-  const cutoff = Date.now() - FAILED_LOG_RETENTION_MS;
+  const cutoff = Date.now() - LOG_RETENTION_MS;
   for (const entry of NodeFS.readdirSync(parent)) {
     if (!entry.startsWith(prefix)) continue;
     const stale = NodePath.join(parent, entry);
@@ -111,7 +111,7 @@ export function gateLogDirectory(name: string): string {
   return NodeFS.mkdtempSync(NodePath.join(parent, prefix));
 }
 
-/** A passed gate has nothing to show; its logs go with it. */
+/** A witnessed replay has nothing to show; its logs go with it. */
 export function removeGateLogs(logs: string): void {
   NodeFS.rmSync(logs, { recursive: true, force: true });
 }

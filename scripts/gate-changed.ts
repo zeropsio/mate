@@ -2420,10 +2420,10 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       for (const signal of forwarded) process.off(signal, onSignal);
     }
     const stageMs = receipt.results.reduce((sum, result) => sum + result.durationMs, 0);
-    console.log(
-      `gate ${status === 0 ? "ok" : "FAIL"} · ${ran} stages passed, ${red.length} failed, ${reusable.size} reused${cases ? ` · ${cases} cases` : ""} · ${((Date.now() - gateStarted) / 1000).toFixed(2)}s wall · ${(stageMs / 1000).toFixed(2)}s of stage time · logs ${logs}`,
-    );
+    const verdict = (word: "ok" | "FAIL") =>
+      `gate ${word} · ${ran} stages passed, ${red.length} failed, ${reusable.size} reused${cases ? ` · ${cases} cases` : ""} · ${((Date.now() - gateStarted) / 1000).toFixed(2)}s wall · ${(stageMs / 1000).toFixed(2)}s of stage time · logs ${logs}`;
     if (status !== 0) {
+      console.log(verdict("FAIL"));
       if (
         !reusable.has("guard ledgers") &&
         receipt.results.some((result) => result.name === "guard ledgers" && result.status === 0) &&
@@ -2444,6 +2444,8 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       throw new Error(
         "Lane revision, diff or selection inputs changed during the gate; run again for the changed code.",
       );
+    // The verdict follows the check that the gate judged the lane as it still is.
+    console.log(verdict("ok"));
     if (shared)
       for (const step of steps) {
         const key = shareable(step.name) ? fingerprints[step.name] : undefined;

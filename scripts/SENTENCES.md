@@ -1,4 +1,4 @@
-next: GA53
+next: GA54
 
 - GA1 — A required CI job cannot run a command outside the landing gate's stage table
 - GA2 — A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta
@@ -52,4 +52,4 @@ next: GA53
 - GA48 — A declared owner's answers are no raw names and its own files are no UI files; breaks: an owner row the map declares is refused as a new raw name, or the owner's reads of its inputs count against the surfaces
 - GA49 — A top-level binding's type annotation names the types it holds, never bindings it declares, so a plain type another binding's annotation names stays plain; breaks: a type turns raw the moment a raw value's annotation names it, and every surface that draws it is refused as a new raw read
 - GA50 — The retired-mechanism ledger admits new exceptions only for a token its base list does not retire yet; breaks: a new chat surface draws the retired work card and buys a ledger entry
-- GA+1 — A red check shows at most ten failures and names the log that holds the rest; breaks: a red typecheck or test run pours every error into the reader's context
+- GA53 — A red check shows at most ten failures and names the log that holds the rest; breaks: a red typecheck or test run pours every error into the reader's context

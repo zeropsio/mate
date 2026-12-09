@@ -27,8 +27,9 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   (`scripts/typecheck.ts`) and a local Vitest run (`scripts/lib/check-reporter.ts`) print one line
   when green; when red they print each failing test with its assertion or each type error with its
   file and line, at most ten, then `+N more in <log>`. The whole output goes to the printed log
-  under the temporary directory, kept for a day. `--verbose` replays the gate's stage logs. CI, and
-  Vitest under the gate, keep Vitest's whole default report.
+  under the temporary directory, kept for a day. `--verbose` replays the gate's stage logs. CI runs each
+  stage as `--stage <id>`, whose output goes whole to the job log; Vitest under the gate keeps its
+  default report.
 - When removing duplicate client exports or clones, shrink `scripts/owner-map-baseline.json`.
   `node scripts/check-owner-map.ts --print-baseline` lists the current findings. The gate refuses
   added allowances and allowances that no longer correspond to a duplicate.

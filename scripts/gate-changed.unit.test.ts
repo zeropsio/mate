@@ -309,7 +309,7 @@ it("GA5: a failed stage reports its first actionable error", () => {
 });
 
 // witness: scripts/gate-log.ts | .slice(0, failureItemCap) → .slice(0)
-it("GA+1: A red check shows at most ten failures and names the log that holds the rest; breaks: a red typecheck or test run pours every error into the reader's context", () => {
+it("GA53: A red check shows at most ten failures and names the log that holds the rest; breaks: a red typecheck or test run pours every error into the reader's context", () => {
   const errors = Array.from(
     { length: 12 },
     (_, index) => `src/a.ts(${index + 1},7): error TS2322: Type 'number' is not assignable.`,
