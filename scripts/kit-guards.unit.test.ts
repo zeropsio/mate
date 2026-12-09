@@ -6,7 +6,7 @@ import { missingKitCoverage } from "@t3tools/oxlint-plugin-t3code/rules/kit-modu
 import { surfacesWithoutFlow } from "@t3tools/oxlint-plugin-t3code/rules/surface-in-flow";
 import { repeatedTooltip } from "@t3tools/oxlint-plugin-t3code/rules/no-tooltip-repeat";
 import { parseSync, Visitor } from "oxc-parser";
-import { changedSurfacesWithoutFlow } from "./check-guard-exceptions.ts";
+import { changedSurfacesWithoutFlow, retiredTokenSeeds } from "./check-guard-exceptions.ts";
 import { guardCacheKey, hashGuardGraphSources } from "./lib/guard-cache.ts";
 
 function moduleGraph(edges: Readonly<Record<string, ReadonlyArray<string>>>): WebModuleGraph {
@@ -144,6 +144,28 @@ it("GA11: A diff that changes a surface no flow draws removes its ledger entry; 
   expect(
     changedSurfacesWithoutFlow(entries, new Set(["apps/web/src/components/Shown.tsx"])),
   ).toEqual([]);
+});
+
+// witness: scripts/check-guard-exceptions.ts | return entries.filter((entry) => !retired.has(entry.fingerprint)); → return entries.filter((entry) => retired.has(entry.fingerprint));
+it("GA+1: The retired-mechanism ledger admits new exceptions only for a token its base list does not retire yet; breaks: a new chat surface draws the retired work card and buys a ledger entry", () => {
+  const entry = (fingerprint: string) => ({
+    path: "apps/web/src/components/chat/Example.tsx",
+    kind: "retired-token",
+    fingerprint,
+    owner: "design: work card",
+    reason: "Existing use of the retired anatomy.",
+    expires: "never",
+  });
+  const baseList = `[
+    { token: "useOldReader", family: "work", reason: "the data layer reads it" },
+    { token: '"mate:account"', family: "sign-in/session", reason: "no caller" },
+  ]`;
+  expect(
+    retiredTokenSeeds(
+      [entry("useOldReader"), entry('"mate:account"'), entry("<WorkCard")],
+      baseList,
+    ),
+  ).toEqual([entry("<WorkCard")]);
 });
 
 // witness: oxlint-plugin-t3code/rules/no-tooltip-repeat.ts | const plain = (text: string) => text.replaceAll(/\s+/gu, " ").trim().toLowerCase(); → const plain = (text: string) => text;

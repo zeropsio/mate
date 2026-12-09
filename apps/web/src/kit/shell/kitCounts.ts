@@ -194,7 +194,7 @@ export const KIT_GUARDS = [
     rule: "no-retired-mechanism",
     area: "Data and words",
     name: "Retired mechanisms",
-    line: "A new use of a mechanism the data layer retired",
+    line: "A new use of a mechanism or anatomy the data layer or the design retired",
   },
 ] as const satisfies ReadonlyArray<{
   readonly rule: string;

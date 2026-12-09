@@ -1,13 +1,17 @@
 /**
- * Mechanisms the client data-layer rewrite retires: identifiers, storage keys and call patterns
- * whose every remaining site is a step still to take. `no-retired-mechanism` reports each
- * occurrence outside comments; its exception ledger lists today's sites and only shrinks. A token
- * is matched as written, on word boundaries where it begins or ends with a name.
+ * Mechanisms a rewrite retires: identifiers, storage keys and call patterns the client data-layer
+ * rewrite replaces, and components drawing an anatomy the design replaced (`<WorkCard`), whose
+ * every remaining site is a step still to take. `no-retired-mechanism` reports each occurrence
+ * outside comments; its exception ledger lists today's sites and only shrinks. A token is matched
+ * as written, on word boundaries where it begins or ends with a name.
  */
 export interface RetiredMechanism {
   /** The text that marks a site: a name, a storage key or a call pattern. */
   readonly token: string;
-  /** The fact family whose rewrite removes it. */
+  /**
+   * What its rewrite moves: a data-layer fact family ("work"), or a design anatomy ("design: steps")
+   * whose current form the reason names.
+   */
   readonly family: string;
   /** What replaces it, in one clause; the finding message quotes it. */
   readonly reason: string;
@@ -1187,5 +1191,28 @@ export const RETIRED_MECHANISMS: ReadonlyArray<RetiredMechanism> = [
     token: '"mate:account"',
     family: "sign-in/session",
     reason: "the account broadcast channel has no caller; delete it",
+  },
+  {
+    token: "PipelineSegments",
+    family: "design: steps",
+    reason:
+      "steps are a list of rows, a pipeline kind's the deploy pipeline's (`PipelineStepList`)",
+  },
+  {
+    token: "CheckChips",
+    family: "design: steps",
+    reason: "a verify's checks are a list of rows (`ProcessSteps`)",
+  },
+  {
+    token: "<WorkCard",
+    family: "design: work card",
+    reason:
+      "a piece of work is one card from request to Live in every place (`ChangeCard`), its sheet the card expanded (`WorkCardSheet`)",
+  },
+  {
+    token: "<ProcessBlock",
+    family: "design: steps",
+    reason:
+      "a piece of work's steps are its card's line grown into them (`ProcessLine`), not numbered steps in a tray",
   },
 ];

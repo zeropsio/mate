@@ -250,6 +250,35 @@ export const ownerMapSeeds = (
       OWNER_MAP_NAMED_KINDS.has(entry.kind) && !baseMap.includes(JSON.stringify(entry.fingerprint)),
   );
 
+const decodeStringLiteral = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.String));
+
+/** The tokens a revision's `retiredMechanisms.ts` retires, as their ledger entries fingerprint them. */
+const retiredTokensOf = (list: string): ReadonlySet<string> =>
+  new Set(
+    Array.from(
+      list.matchAll(/\btoken:\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/gu),
+      ([, literal = ""]) =>
+        normalizeFingerprint(
+          literal.startsWith('"')
+            ? decodeStringLiteral(literal)
+            : literal.slice(1, -1).replaceAll("\\'", "'"),
+        ),
+    ),
+  );
+
+/**
+ * A token `retiredMechanisms.ts` gains is retired with the code that uses it today: an exception
+ * for a token the base list does not retire is that token's seed. The next landing's base list
+ * retires it, so from there its exceptions only shrink.
+ */
+export const retiredTokenSeeds = (
+  entries: ReadonlyArray<ExceptionEntry>,
+  baseList: string,
+): ReadonlyArray<ExceptionEntry> => {
+  const retired = retiredTokensOf(baseList);
+  return entries.filter((entry) => !retired.has(entry.fingerprint));
+};
+
 /** The ledger a guard born with findings holds in the working tree. */
 const firstLedger = (cwd: string, ruleName: string): ReadonlyArray<ExceptionEntry> =>
   loadExceptionLedger(ruleName, NodePath.join(cwd, "oxlint-plugin-t3code/exceptions")).entries;
@@ -484,6 +513,13 @@ export const loadRatchetBaseline = (cwd: string, base: string): RatchetBaseline 
         if (ruleName === "owner-map") {
           const baseMap = git(["show", `${revision}:oxlint-plugin-t3code/ownerMap.ts`]);
           return [ruleName, [...entries, ...ownerMapSeeds(firstLedger(cwd, ruleName), baseMap)]];
+        }
+        if (ruleName === "no-retired-mechanism") {
+          const baseList = git(["show", `${revision}:oxlint-plugin-t3code/retiredMechanisms.ts`]);
+          return [
+            ruleName,
+            [...entries, ...retiredTokenSeeds(firstLedger(cwd, ruleName), baseList)],
+          ];
         }
         return [
           ruleName,

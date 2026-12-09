@@ -10,9 +10,10 @@ import { compactSyntax, functionNamed, syntaxNodes } from "./boundaries.ts";
 import { RETIRED_MECHANISMS, type RetiredMechanism } from "../retiredMechanisms.ts";
 
 /**
- * A mechanism the data-layer rewrite retires gains no new site: every occurrence of a retired
- * token (`retiredMechanisms.ts`) outside comments is reported in the client sources and HQ. Its
- * ledger is the rewrite's remaining work; a site goes when its family moves to the new layer.
+ * A mechanism a rewrite retires gains no new site: every occurrence of a retired token
+ * (`retiredMechanisms.ts`) outside comments is reported in the client sources. Its ledger is the
+ * rewrites' remaining work; a site goes when its family moves to the data layer or its surface to
+ * the current anatomy.
  */
 const RULE_NAME = "no-retired-mechanism";
 const LEDGER_DIRECTORY_ENV = "T3CODE_RETIRED_MECHANISM_LEDGER_DIRECTORY";
@@ -109,7 +110,7 @@ export default defineRule({
     type: "problem",
     docs: {
       description:
-        "A mechanism the client data-layer rewrite retires gains no new site; its ledger only shrinks.",
+        "A mechanism the data layer or the design retires gains no new site; its ledger only shrinks.",
     },
   },
   create(context) {
